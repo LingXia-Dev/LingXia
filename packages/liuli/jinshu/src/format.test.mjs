@@ -333,7 +333,7 @@ describe('applyOps is constrained and never throws', () => {
     assert.equal(r1.problems[0].code, 'INVALID');
     const r2 = applyOps(doc, [{ op: 'update', id: 'img', attributes: { caption: 'text' } }], registry);
     assert.equal(r2.problems[0].code, 'INVALID');
-    const r3 = applyOps(doc, [{ op: 'update', id: 'img', attributes: { colour: 'red' } }], registry);
+    const r3 = applyOps(doc, [{ op: 'update', id: 'img', attributes: { color: 'red' } }], registry);
     assert.equal(r3.problems[0].code, 'UNKNOWN_FIELD');
     for (const key of ['runs', 'type', 'id', 'rows']) {
       const r = applyOps(doc, [{ op: 'update', id: key === 'rows' ? 't' : 'p', attributes: { [key]: [] } }], registry);

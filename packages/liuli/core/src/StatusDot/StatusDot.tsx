@@ -13,7 +13,7 @@ export interface StatusDotProps {
   labelHidden?: boolean;
   /** @default 'neutral' */
   tone?: StatusDotTone;
-  /** A category's colour in place of a tone, one of the theme's eight hues: which calendar, which project. Not for a status. */
+  /** A category's color in place of a tone, one of the theme's eight hues: which calendar, which project. Not for a status. */
   hue?: Hue;
   /** @default 'md' */
   size?: StatusDotSize;
@@ -23,13 +23,13 @@ export interface StatusDotProps {
   'data-testid'?: string;
 }
 
-/** How something stands, as a small coloured dot and a word: a service, a device, a record. */
+/** How something stands, as a small colored dot and a word: a service, a device, a record. */
 export function StatusDot({ label, labelHidden = false, tone = 'neutral', hue, size = 'md', pulsing = false, className, 'data-testid': testId, ...attributes }: StatusDotProps) {
-  const colour = hue !== undefined ? r.dot.hue[hue] : r.dot.tone[tone];
-  const halo = pulsing && <view aria-hidden className={cx(r.halo.base, colour)} />;
-  const dot = <view aria-hidden={!labelHidden || undefined} className={cx(r.dot.base, r.dot.size[size], colour)}>{halo}</view>;
+  const color = hue !== undefined ? r.dot.hue[hue] : r.dot.tone[tone];
+  const halo = pulsing && <view aria-hidden className={cx(r.halo.base, color)} />;
+  const dot = <view aria-hidden={!labelHidden || undefined} className={cx(r.dot.base, r.dot.size[size], color)}>{halo}</view>;
   if (labelHidden) {
-    return <view role="img" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.dot.base, r.dot.size[size], colour, className)}>{halo}</view>;
+    return <view role="img" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.dot.base, r.dot.size[size], color, className)}>{halo}</view>;
   }
   return (
     <view data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, r.root.size[size], className)}>

@@ -37,7 +37,7 @@ export function Content() {
         </StageGrid>
       </PageSection>
       <PageSection title={t('section.inContext')}>
-        <Stage caption={doc("ButtonGroup.examples.Toolbar", "A toolbar: clusters split by a hairline, the labelled action in the end lane")}>
+        <Stage caption={doc("ButtonGroup.examples.Toolbar", "A toolbar: clusters split by a hairline, the labeled action in the end lane")}>
           <Toolbar />
         </Stage>
       </PageSection>

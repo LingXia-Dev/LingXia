@@ -10,7 +10,7 @@ const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.string
 test('Join: an image named by what it is for; the modules are drawn, not read', async () => {
   const screen = await renderExample('QRCode/QRCode', 'Join');
   const code = screen.getByTestId('join');
-  assert.deepEqual([code.props.role, code.props.ariaLabel, code.props.width], ['img', 'Code to join Harbour Café Guest', 160]);
+  assert.deepEqual([code.props.role, code.props.ariaLabel, code.props.width], ['img', 'Code to join Harbor Café Guest', 160]);
   const [vector] = code.children;
   assert.equal(vector.props.ariaHidden, 1);
   const source = wire(vector.props.vectorSource);
@@ -145,8 +145,8 @@ test('the WIFI guidance: its example reads back to the name and password it says
     else if (char === ';') { if (key) fields[key] = text; key = ''; text = ''; inKey = true; }
     else text += char;
   }
-  assert.deepEqual(fields, { T: 'WPA', S: 'Harbour Café; Upstairs', P: 'tide:pool,73' });
-  assert.ok(line.includes('"Harbour Café; Upstairs"') && line.includes('"tide:pool,73"'), 'the words match the value');
+  assert.deepEqual(fields, { T: 'WPA', S: 'Harbor Café; Upstairs', P: 'tide:pool,73' });
+  assert.ok(line.includes('"Harbor Café; Upstairs"') && line.includes('"tide:pool,73"'), 'the words match the value');
 });
 
 test('qrCodeSVG: a standalone SVG of the same modules, with the quiet zone; a value too long throws', async () => {

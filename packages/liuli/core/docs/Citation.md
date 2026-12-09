@@ -85,7 +85,7 @@ export function Answer() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `citationRecipe` from `@liulidesign/core/Citation/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-callout`, `--shadow-raised`, `--radius-container`.
-- Colour roles it paints with, set by the theme pack: `accent`, `accent-soft`, `focus`, `line`, `on-accent-soft`, `surface`, `surface-overlay`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `accent`, `accent-soft`, `focus`, `line`, `on-accent-soft`, `surface`, `surface-overlay`, `text`, `text-muted`.
 
 ## Accessibility
 

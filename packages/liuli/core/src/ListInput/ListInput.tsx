@@ -68,8 +68,8 @@ export function ListInput(props: ListInputProps) {
   latest.current = rowKeys;
   const pending = useRef<{ key: string; target: ElementHandle } | null>(null);
   const remove = (index: number) => {
-    const neighbour = rowKeys[index + 1] ?? rowKeys[index - 1];
-    const target = neighbour !== undefined && rowKeys.length - 1 > min ? removers.get(neighbour) : undefined;
+    const neighbor = rowKeys[index + 1] ?? rowKeys[index - 1];
+    const target = neighbor !== undefined && rowKeys.length - 1 > min ? removers.get(neighbor) : undefined;
     pending.current = { key: rowKeys[index], target: target ?? add };
     onRemove(index);
   };
@@ -133,7 +133,7 @@ export function ListInput(props: ListInputProps) {
   );
 }
 
-/** A row's remove button, its handle kept by row key so a removal can hand focus to a neighbour. */
+/** A row's remove button, its handle kept by row key so a removal can hand focus to a neighbor. */
 function RemoveButton({ removers, rowKey, label, disabled, onClick, testId }: {
   removers: Map<string, ElementHandle>;
   rowKey: string;

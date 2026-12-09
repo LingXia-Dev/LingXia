@@ -92,8 +92,8 @@ function reassigned(scope, name) {
 
 /**
  * What a closure created during render captures from its enclosing render, or `null` when its
- * identity cannot stand for its behaviour: it reads `this` or `arguments`, or a captured binding is
- * reassigned or not yet initialised where the closure is made. Module `let`/`var` bindings count as
+ * identity cannot stand for its behavior: it reads `this` or `arguments`, or a captured binding is
+ * reassigned or not yet initialized where the closure is made. Module `let`/`var` bindings count as
  * captures; module constants, imports and globals do not.
  */
 function captures(fn, file, moduleNames) {

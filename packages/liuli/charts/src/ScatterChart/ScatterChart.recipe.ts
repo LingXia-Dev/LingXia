@@ -5,8 +5,8 @@ export const scatterChartParts = {
 } as const;
 
 /**
- * Dots in the series colours, a little see-through so a crowd shows its density; bubbles more so,
- * as they overlap more. The chosen point is ringed in the text colour.
+ * Dots in the series colors, a little see-through so a crowd shows its density; bubbles more so,
+ * as they overlap more. The chosen point is ringed in the text color.
  */
 export const scatterChartRecipe = {
   drawing: {

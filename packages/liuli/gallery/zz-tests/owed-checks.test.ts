@@ -30,7 +30,7 @@ test('checkbox info: the info button sits beside the box, light and dark', { id:
   const info = view.getByRole('button', { name: 'About mobile data' });
   await expect(info).toBeVisible();
   const [box, button] = [await sync.boundingBox(), await info.boundingBox()];
-  // A lone label is centred in the checkbox, and the info button with it.
+  // A lone label is centered in the checkbox, and the info button with it.
   expect(Math.abs((box.y + box.height / 2) - (button.y + button.height / 2))).toBeLessThan(1);
   await expect(view.getByRole('button', { name: 'About originals' })).toBeVisible();
   for (const theme of ['light', 'dark'] as const) {

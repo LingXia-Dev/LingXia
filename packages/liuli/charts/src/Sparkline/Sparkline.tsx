@@ -19,7 +19,7 @@ export interface SparklineProps {
   curve?: ChartCurve;
   /** Marks the latest value with a dot. Lines and areas only. @default false */
   hasEndDot?: boolean;
-  /** `series` is the first chart colour; `positive` and `negative` say the trend is good or bad. @default 'series' */
+  /** `series` is the first chart color; `positive` and `negative` say the trend is good or bad. @default 'series' */
   tone?: SparklineTone;
   /** The lowest value drawn. A line fits its data; an area or bars start from zero. */
   minDomain?: number;
@@ -56,7 +56,7 @@ export function Sparkline({
   className,
   'data-testid': testId,
 }: SparklineProps) {
-  // The paths depend on the values and the encoding, never on the theme: colours are role names.
+  // The paths depend on the values and the encoding, never on the theme: colors are role names.
   const paths = remember(values, 'sparkline', JSON.stringify([variant, curve, hasEndDot, tone, minDomain, maxDomain]), () => {
     const role = toneRole[tone];
     const drawn = thin(values);

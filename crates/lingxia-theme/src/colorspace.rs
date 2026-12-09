@@ -1,4 +1,4 @@
-//! CSS Color 4 colour spaces: conversion through XYZ-D65, `color-mix()` interpolation and gamut
+//! CSS Color 4 color spaces: conversion through XYZ-D65, `color-mix()` interpolation and gamut
 //! mapping to sRGB. HSL/HWB keep saturation, lightness, whiteness and blackness in 0–1.
 
 use crate::Rgba;
@@ -137,7 +137,7 @@ const D50: [f64; 3] = [0.3457 / 0.3585, 1.0, (1.0 - 0.3457 - 0.3585) / 0.3585];
 const EPSILON: f64 = 216.0 / 24389.0;
 const KAPPA: f64 = 24389.0 / 27.0;
 
-/// A `color()`/`color-mix()` colour space.
+/// A `color()`/`color-mix()` color space.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ColorSpace {
     Srgb,
@@ -264,7 +264,7 @@ impl HueMethod {
     }
 }
 
-/// A colour in its own space; `None` is a missing (`none`) component.
+/// A color in its own space; `None` is a missing (`none`) component.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Float {
     pub space: ColorSpace,
@@ -490,7 +490,7 @@ impl Float {
         self.c.map(|v| v.unwrap_or(0.0))
     }
 
-    /// This colour in `space`, missing components carried where the two spaces share them.
+    /// This color in `space`, missing components carried where the two spaces share them.
     pub fn convert(self, space: ColorSpace) -> Float {
         if self.space == space {
             return self;
@@ -644,7 +644,7 @@ impl Float {
     }
 }
 
-/// `color-mix()` of two resolved sRGB colours, for a mix that follows the theme.
+/// `color-mix()` of two resolved sRGB colors, for a mix that follows the theme.
 pub fn mix_rgba(space: ColorSpace, hue: HueMethod, a: Rgba, p: f64, b: Rgba, q: f64) -> Rgba {
     mix_float(space, hue, Float::from_rgba(a), p, Float::from_rgba(b), q).rgba()
 }

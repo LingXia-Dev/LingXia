@@ -25,7 +25,7 @@ export const navListParts = {
 export const navListRecipe = {
   root: {
     base: 'gap-0.5',
-    /** A column of square marks, centred in the rail. */
+    /** A column of square marks, centered in the rail. */
     rail: 'items-center',
   },
   /** The header, the rows and the footer: only the rows scroll. */

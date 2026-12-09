@@ -125,7 +125,7 @@ export function NoChanges() {
 | change | `<view>` | no | One change, in a card tinted by its kind. |
 | changeHeader | `<view>` | no | The change's kind and the block's type. |
 | words | `<text>` | no | A modified block's text with removed words struck through and inserted words tinted. |
-| sides | `<view>` | no | A heavily modified block, before then after, each labelled. |
+| sides | `<view>` | no | A heavily modified block, before then after, each labeled. |
 | attributes | `<view>` | no | Attribute changes that have no text: a callout's tone, an image's size. |
 | empty | `<text>` | no | One line when the versions are the same. |
 
@@ -134,7 +134,7 @@ export function NoChanges() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `jinshuDiffRecipe` from `@liulidesign/jinshu/JinshuDiff/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`, `--radius-control`, `--radius-container`.
-- Colour roles it paints with, set by the theme pack: `accent`, `danger`, `danger-soft`, `info`, `info-soft`, `line`, `success`, `success-soft`, `surface`, `surface-sunken`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `accent`, `danger`, `danger-soft`, `info`, `info-soft`, `line`, `success`, `success-soft`, `surface`, `surface-sunken`, `text`, `text-muted`.
 
 ## Accessibility
 
@@ -142,7 +142,7 @@ export function NoChanges() {
 - Name: none; its content is read.
 - Description: none.
 - Each card names its kind in words (added, removed, moved, changed), so the tint is never the only sign.
-- Removed words are struck through as well as tinted; the before and after sides of a heavy edit are labelled.
+- Removed words are struck through as well as tinted; the before and after sides of a heavy edit are labeled.
 - The stepper's buttons are named Previous and Next, and the position is read beside them.
 
 | Contrast | Pair | Minimum | Light | Dark |

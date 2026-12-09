@@ -8,7 +8,7 @@ A field joined edge to edge with fixed text, a select or a button, as one contro
 import { InputGroup, InputGroupText } from '@liulidesign/core/InputGroup';
 ```
 
-InputGroup joins a TextInput with what completes it: fixed text such as a scheme or a unit (InputGroupText), a Select such as a currency, or the Button that acts on it. Neighbours share an edge and only the group's two ends are round; the text field takes the room the others leave. Each control keeps its own name, and the group is named once.
+InputGroup joins a TextInput with what completes it: fixed text such as a scheme or a unit (InputGroupText), a Select such as a currency, or the Button that acts on it. Neighbors share an edge and only the group's two ends are round; the text field takes the room the others leave. Each control keeps its own name, and the group is named once.
 
 ## Examples
 
@@ -136,7 +136,7 @@ export function Sizes() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `inputGroupRecipe` from `@liulidesign/core/InputGroup/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--text-callout`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `line-strong`, `surface-sunken`, `text-faint`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `line-strong`, `surface-sunken`, `text-faint`, `text-muted`.
 
 ## Accessibility
 

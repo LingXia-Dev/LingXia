@@ -161,7 +161,7 @@ import { hueFor } from '@liulidesign/core/hue';
 import { Avatar } from '@liulidesign/core/Avatar';
 
 /** A rounded square for what is not a person: a team, a workspace. */
-/** Each name gets its own hue, the same one every time, so a list of initials is not a column of one colour. */
+/** Each name gets its own hue, the same one every time, so a list of initials is not a column of one color. */
 export function Hues() {
   const people = ['Ana Lima', 'Kai Chen', 'Mira Patel', 'Tomas Reyes', 'Yuki Sato', 'Noor Haddad'];
   return (
@@ -179,13 +179,13 @@ export function Hues() {
 | `name` (required) | `string` |  | Whose avatar: the accessible name, and the source of the initials. |
 | `src` | `string` |  | A photo; initials show until it loads and if it fails. |
 | `initials` | `string` |  | Overrides the initials taken from the first letters of the first two words of `name`. |
-| `hue` | `Hue` |  | The colour behind the initials, one of the theme's eight hues; `hueFor(name)` from `@liulidesign/core/hue` gives each name its own. Without it, the accent's soft step. |
+| `hue` | `Hue` |  | The color behind the initials, one of the theme's eight hues; `hueFor(name)` from `@liulidesign/core/hue` gives each name its own. Without it, the accent's soft step. |
 | `size` | `AvatarSize` | `'md', or the group's size` |  |
 | `shape` | `AvatarShape` | `'circle', or the group's shape` |  |
 | `status` | `AvatarStatus` |  | A dot at the bottom end edge: whether the person is around. Give `statusLabel` with it. |
 | `statusLabel` | `string` |  | The status in words, read after the name: "Online", "In a meeting". |
 | `badge` | `Child` |  | Drawn on the top end edge: a Badge with a count. It is read by its own label. |
-| `surface` | `AvatarGroupSurface` | `'surface', or the group's` | The surface the avatar sits on; the status dot's edge takes its colour. |
+| `surface` | `AvatarGroupSurface` | `'surface', or the group's` | The surface the avatar sits on; the status dot's edge takes its color. |
 | `decorative` | `boolean` | `false` | Hides it from assistive tech when the name is already beside it. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
@@ -197,7 +197,7 @@ export function Hues() {
 | root | `<view>` | yes | The circle, on a translucent neutral fill, or a hue's soft fill. |
 | initials | `<text>` | yes | Taken from `name`, or `initials`; under the picture, so a slow load never shows an empty circle. |
 | image | `<image>` | no | The picture from `src`, named by `name`; dropped if it fails. |
-| group | `<view>` | no | AvatarGroup: a named group, each one cut out of the next by a ring in the surface colour. |
+| group | `<view>` | no | AvatarGroup: a named group, each one cut out of the next by a ring in the surface color. |
 | overflow | `<text>` | no | The "+n" for avatars past `max`, named by `overflowLabel`. |
 
 ## What an app may override
@@ -205,7 +205,7 @@ export function Hues() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `avatarRecipe` from `@liulidesign/core/Avatar/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-callout`, `--radius-control`, `--radius-container`, `--radius-checkbox`, `--radius-segment`.
-- Colour roles it paints with, set by the theme pack: `danger-mark`, `focus`, `hue-1-soft`, `hue-2-soft`, `hue-3-soft`, `hue-4-soft`, `hue-5-soft`, `hue-6-soft`, `hue-7-soft`, `hue-8-soft`, `line`, `neutral-soft`, `success-mark`, `surface`, `surface-raised`, `surface-sunken`, `text`, `warning-mark`.
+- Color roles it paints with, set by the theme pack: `danger-mark`, `focus`, `hue-1-soft`, `hue-2-soft`, `hue-3-soft`, `hue-4-soft`, `hue-5-soft`, `hue-6-soft`, `hue-7-soft`, `hue-8-soft`, `line`, `neutral-soft`, `success-mark`, `surface`, `surface-raised`, `surface-sunken`, `text`, `warning-mark`.
 
 ## Accessibility
 
@@ -214,7 +214,7 @@ export function Hues() {
 - Description: none.
 - Read as a picture of the person, by name, whether it shows the photo or the initials. Set `decorative` when the name is already written beside it.
 - The group is read by its label, then each name; the count by the app's own words.
-- A status dot is drawn only: `statusLabel` is read after the name, "Ana Lima, Online". The four statuses differ by colour, and offline also by being hollow, so always pass the label.
+- A status dot is drawn only: `statusLabel` is read after the name, "Ana Lima, Online". The four statuses differ by color, and offline also by being hollow, so always pass the label.
 - A `badge` is read by its own label; say what the number counts in a label beside the avatar or in the row it sits in.
 
 | Contrast | Pair | Minimum | Light | Dark |

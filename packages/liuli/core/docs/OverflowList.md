@@ -18,7 +18,7 @@ OverflowList lays out items on one line and measures them: when they do not all 
 import { Token } from '@liulidesign/core/Token';
 import { OverflowList } from '@liulidesign/core/OverflowList';
 
-const tags = ['Design', 'Research', 'Mobile', 'Accessibility', 'Performance', 'Charts', 'Localisation', 'Testing'];
+const tags = ['Design', 'Research', 'Mobile', 'Accessibility', 'Performance', 'Charts', 'Localization', 'Testing'];
 
 /** Tags on one line: those that do not fit become a count. */
 export function Tags() {
@@ -130,7 +130,7 @@ export function FromStart() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `overflowListRecipe` from `@liulidesign/core/OverflowList/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - It reads no Liuli scale token.
-- It paints with no colour role of its own.
+- It paints with no color role of its own.
 
 ## Accessibility
 

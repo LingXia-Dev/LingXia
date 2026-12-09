@@ -17,7 +17,7 @@ export const stepperParts = {
 
 /**
  * Numbered markers joined by a line. A finished step is a filled tick and its line is filled; the
- * step in progress is ringed in the accent with its label in the text colour; what is ahead is quiet.
+ * step in progress is ringed in the accent with its label in the text color; what is ahead is quiet.
  */
 export const stepperRecipe = {
   root: {

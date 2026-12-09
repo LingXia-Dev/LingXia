@@ -21,7 +21,7 @@ import { Split } from '@liulidesign/core/Split';
 
 const comments = [
   { name: 'Ana Lima', time: '09:12', text: 'Can the legend sit under the map on a phone? It covers the north loop.' },
-  { name: 'Kai Chen', time: '10:40', text: 'Agree. And the closed paths need more than colour to tell them apart.' },
+  { name: 'Kai Chen', time: '10:40', text: 'Agree. And the closed paths need more than color to tell them apart.' },
   { name: 'Mira Patel', time: 'Yesterday', text: 'The elevation numbers read well at this size.' },
 ];
 const notes = [
@@ -63,7 +63,7 @@ export function Resizable() {
           >
             <scroll className="grow min-h-0">
               <view className="px-6 py-5 gap-3">
-                <text role="heading" aria-level={1} className="text-title font-semibold text-text">Harbour ferries return for the summer</text>
+                <text role="heading" aria-level={1} className="text-title font-semibold text-text">Harbor ferries return for the summer</text>
                 <text className="text-body text-text">The north pier reopens on Monday, with boats leaving every half hour from seven until dusk.</text>
                 <text className="text-body text-text">Crossings to the island take twenty minutes; the last boat back leaves at nine.</text>
               </view>
@@ -90,7 +90,7 @@ import { Split } from '@liulidesign/core/Split';
 
 const chat = [
   { name: 'Mira Patel', text: 'The light on the water right now!' },
-  { name: 'Sam Ortiz', text: 'Which harbour is this?' },
+  { name: 'Sam Ortiz', text: 'Which harbor is this?' },
   { name: 'Ana Lima', text: 'The north pier, the boats leave at seven.' },
   { name: 'Kai Chen', text: 'Watching from the train, the sound is perfect.' },
 ];
@@ -139,7 +139,7 @@ export function LiveStreamSplit() {
             <IconButton label={muted.value ? 'Unmute' : 'Mute'} icon={muted.value ? 'mute' : 'volume'} variant="ghost" onClick={() => muted.set(!muted.value)} />
             <view className="grow shrink min-w-0 ps-2">
               <text className="text-footnote font-semibold text-text truncate">Evening boats at the north pier</text>
-              <text className="text-caption text-muted truncate">Harbour Lights · started 42 minutes ago</text>
+              <text className="text-caption text-muted truncate">Harbor Lights · started 42 minutes ago</text>
             </view>
             <IconButton label={large.value ? 'Exit full screen' : 'Full screen'} icon={large.value ? 'collapse' : 'expand'} variant="ghost" onClick={() => large.set(!large.value)} />
           </view>
@@ -161,7 +161,7 @@ import { Split } from '@liulidesign/core/Split';
 
 const comments = [
   { name: 'Ana Lima', time: '09:12', text: 'Can the legend sit under the map on a phone? It covers the north loop.' },
-  { name: 'Kai Chen', time: '10:40', text: 'Agree. And the closed paths need more than colour to tell them apart.' },
+  { name: 'Kai Chen', time: '10:40', text: 'Agree. And the closed paths need more than color to tell them apart.' },
   { name: 'Mira Patel', time: 'Yesterday', text: 'The elevation numbers read well at this size.' },
 ];
 
@@ -223,7 +223,7 @@ export function DocumentSheetSplit() {
             <text role="heading" aria-level={3} className="text-callout font-semibold text-text">Goals</text>
             <text className="text-body text-text">Walkers should find the loop that suits the time they have, and see where a path is closed before they reach it.</text>
             <text role="heading" aria-level={3} className="text-callout font-semibold text-text">What changes</text>
-            <text className="text-body text-text">The map keeps the coast at the top. Each loop gets one colour and a pattern, its length in kilometres and its climb in metres beside the name.</text>
+            <text className="text-body text-text">The map keeps the coast at the top. Each loop gets one color and a pattern, its length in kilometres and its climb in meters beside the name.</text>
             <text className="text-body text-text">Closed paths are drawn dashed with a short reason, such as a fallen tree or a nesting season.</text>
           </view>
         </scroll>
@@ -268,7 +268,7 @@ export function DocumentSheetSplit() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `splitRecipe` from `@liulidesign/core/Split/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - It reads no Liuli scale token.
-- Colour roles it paints with, set by the theme pack: `accent`, `canvas`, `line`, `line-strong`.
+- Color roles it paints with, set by the theme pack: `accent`, `canvas`, `line`, `line-strong`.
 
 ## Accessibility
 

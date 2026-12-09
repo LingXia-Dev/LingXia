@@ -135,7 +135,7 @@ function tokenizeShorthand(text: string, offset: number): Token[] {
   });
 }
 
-/** A space to insert into a field's runs: its offset, and the marks both neighbours share. */
+/** A space to insert into a field's runs: its offset, and the marks both neighbors share. */
 export interface SpaceInsert {
   readonly at: number;
   readonly marks: Omit<InlineRun, 'text'>;

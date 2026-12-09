@@ -43,7 +43,7 @@ export function render() {
 ```
 
 A finger does not need to land inside a small control. A press that misses every box goes to the
-nearest control whose box, grown around its centre to the platform's touch target (44 px on iOS and
+nearest control whose box, grown around its center to the platform's touch target (44 px on iOS and
 HarmonyOS, 48 px on Android), reaches the point; a press inside another control's box always belongs
 to that control. A mouse gets no such growth. `touch-target-none` keeps a control to its own box.
 Automation reports the grown box as `targetRect`.
@@ -182,7 +182,7 @@ want taps and holds use it.
 
 `pointerHold` makes a pointer resting on the element for the system's long-press time (the
 accessibility hold-delay setting included) send `hold`, with a haptic tick. The press under it is
-cancelled, so a `<button>` does not click on release, and from there the gesture is the element's
+canceled, so a `<button>` does not click on release, and from there the gesture is the element's
 on both axes whatever `pointerAxis` says: no scroll, drag element, pull to refresh or back swipe
 starts. Then come `move`s and one `up` (no `taps`) or `cancel`. Movement past the slop or a second
 finger before the time cancels the hold. It works for touch, pen and a mouse's primary button, and
@@ -241,7 +241,7 @@ reads "2 of 3".
 fingers, a trackpad pinch, Ctrl + wheel (Cmd + wheel on Apple), the `+` and `-` keys and a screen
 reader's "Zoom in" and "Zoom out" all arrive the same way: `start`, `move`s, then `end` or
 `cancel`. `event.scale` is the factor since the previous event, so `zoom * event.scale` is the
-new zoom and nothing is lost along the way; above 1 zooms in. `event.x`/`event.y` is the centre in
+new zoom and nothing is lost along the way; above 1 zooms in. `event.x`/`event.y` is the center in
 the content box and `event.panX`/`event.panY` how far it moved; `event.source` is `touch`,
 `trackpad`, `mouse` (Ctrl + wheel) or `keyboard`. `end` after fingers carries the
 release velocity.
@@ -332,7 +332,7 @@ export function render() {
   element lands, not while it moves; setting it springs the element there. While a finger holds the
   element, a value set from code waits for the release, and the finger's point wins.
 - `onDragStart()` runs once the finger has moved past slop on the element's axis (a press inside it is
-  cancelled then); `onDragEnd({ index, velocity })` on release, with the point it heads for and px/s.
+  canceled then); `onDragEnd({ index, velocity })` on release, with the point it heads for and px/s.
 - A finger on a moving element catches it where it is.
 - The release springs with the element's `transition-transform` timing; bare `duration-*`/`ease-*`
   time the release alone and, as in Tailwind, animate no class change. Without either: 300 ms, no bounce.
@@ -506,6 +506,6 @@ test, `screen.command('Mod+K')` runs it.
 On desktop, `lx.ui.toast`, `alert`, `confirm` and `actionSheet` draw above the page
 in the View itself. The toast is a polite live region and a dark HUD in every theme, as on the phones;
 the modal and the action sheet take the theme's roles and are dialogs that hold keyboard focus, and each answers Logic as a WebView page would (the modal
-with `confirm`/`cancel`, the sheet with `tapIndex`, `-1` for cancel). Button colours follow the roles
+with `confirm`/`cancel`, the sheet with `tapIndex`, `-1` for cancel). Button colors follow the roles
 (`accent`, `text-muted`), not `confirmColor`/`cancelColor`. Any other call Logic makes into the View is
 refused at once with `E_NOT_SUPPORTED`. On phones these APIs stay native.

@@ -29,7 +29,7 @@ const sales = [
   { product: 'Monitors', units: 120 }, { product: 'Headphones', units: 90 }, { product: 'Cables', units: 40 },
 ];
 
-/** Units sold by product, one colour. */
+/** Units sold by product, one color. */
 export function Sales() {
   return <TreemapChart rows={sales} x="product" y="units" color={4} label="Units sold by product" title="Units sold" data-testid="sales" />;
 }

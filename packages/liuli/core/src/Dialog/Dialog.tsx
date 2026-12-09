@@ -38,13 +38,13 @@ interface DialogOwnProps {
   /**
    * The body is not a scroll: `children`, one element, fills the room between the header and the footer and scrolls
    * itself, such as a `<List>` that pages in with its own `scrollEdgeAction`. The panel stands at its tallest, since
-   * the content gives it no height: a centred one at 85% of the screen, a `fit` sheet at 90%. @default false
+   * the content gives it no height: a centered one at 85% of the screen, a `fit` sheet at 90%. @default false
    */
   contentScrolls?: boolean;
   /** The footer, typically Buttons, the main action last. */
   actions?: Child;
   /** Beside the title, before the close button: one small control that acts on the whole panel, such as Refresh. */
-  headerAction?: Child;
+  headerEnd?: Child;
   /**
    * Shows a close button in the header. @default true, except at the bottom, where Escape, a tap outside,
    * Back or a drag already close it
@@ -137,7 +137,7 @@ function shapeOf(detents: DialogDetents, initial: 'full' | 'half' | number): Sha
 }
 
 /**
- * A modal panel over the page: centred, on a side edge, or on the bottom edge. Focus moves in when it is
+ * A modal panel over the page: centered, on a side edge, or on the bottom edge. Focus moves in when it is
  * opened from a keyboard and returns on close; assistive tech reads only the dialog while it is open.
  */
 export function Dialog(props: DialogProps) {
@@ -146,7 +146,7 @@ export function Dialog(props: DialogProps) {
 
 function panel(props: DialogProps, isAlert: boolean) {
   const {
-    open, onOpenChange, label, labelHidden = false, description, children, contentScrolls = false, actions, headerAction,
+    open, onOpenChange, label, labelHidden = false, description, children, contentScrolls = false, actions, headerEnd,
     closeLabel = liuliText('@liuli.close'), dismissOn = isAlert ? 'close-request' : 'any', className, 'data-testid': testId,
     placement: asked = 'center', size, media, detents = 'fit', defaultDetent = 'half', modal = true, hasCloseButton: ownClose, ...attributes
   } = props as DialogOwnProps & { placement?: DialogPlacement; size?: DialogSize; media?: Child; detents?: DialogDetents; defaultDetent?: 'full' | 'half' | number; modal?: boolean };
@@ -201,10 +201,10 @@ function panel(props: DialogProps, isAlert: boolean) {
           {hasCloseButton && closeButton(r.mediaClose.base)}
         </view>
       )}
-      {(!labelHidden || headerAction !== undefined || (hasCloseButton && !hasMedia)) && (
+      {(!labelHidden || headerEnd !== undefined || (hasCloseButton && !hasMedia)) && (
         <view className={cx(r.header.base, isSheet && r.header.sheet, labelHidden && r.header.bare)}>
           {!labelHidden && <text role="heading" aria-level={2} className={cx(r.title.base, isSheet && r.title.sheet)}>{label}</text>}
-          {headerAction !== undefined && <view className={cx(r.headerAction.base, isSheet && r.headerAction.sheet)}>{headerAction}</view>}
+          {headerEnd !== undefined && <view className={cx(r.headerEnd.base, isSheet && r.headerEnd.sheet)}>{headerEnd}</view>}
           {hasCloseButton && !hasMedia && closeButton(cx(r.close.base, isSheet && r.close.sheet))}
         </view>
       )}
@@ -264,7 +264,7 @@ export type AlertDialogProps = AlertDialogAnswers & {
   description?: string;
   /** Names the action by its outcome ("Delete"). */
   confirmLabel: string;
-  /** Draws the action in the danger colour, for something that cannot be undone. @default false */
+  /** Draws the action in the danger color, for something that cannot be undone. @default false */
   destructive?: boolean;
   /** Names the cancel button. Defaults to "Cancel" in the page's language. */
   cancelLabel?: string;

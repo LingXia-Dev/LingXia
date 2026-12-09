@@ -18,7 +18,7 @@ export const statParts = {
 
 /**
  * Label, figure, then the change and its note on one line, then the chart. The figure is the only
- * strong thing; the change takes its tone's colour, an arrow and footnote size.
+ * strong thing; the change takes its tone's color, an arrow and footnote size.
  */
 export const statRecipe = {
   root: {

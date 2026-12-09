@@ -7,7 +7,7 @@ export const doc: ComponentDoc = {
   since: '2026-12-03',
   summary: 'Prices over time as candles: open, high, low and close',
   description:
-    'CandlestickChart draws one candle per period: a body between its open and close on a wick from its low to its high, in one colour when it closed higher and the other when lower. ' +
+    'CandlestickChart draws one candle per period: a body between its open and close on a wick from its low to its high, in one color when it closed higher and the other when lower. ' +
     'Rising periods are green and falling ones red by default, the other way round in Chinese, Japanese and Korean pages; `risingColor` sets it. ' +
     'Give `volumeField` for quiet bars along the foot on their own scale. With `onChange` a tap chooses a period and its four prices are read out.',
   keywords: ['candlestick chart', 'ohlc', 'stock chart', 'price chart', 'k line', 'finance', 'trading', 'chart', 'graph'],
@@ -33,7 +33,7 @@ export const doc: ComponentDoc = {
       { what: 'scale labels', pair: ['text-muted', 'surface'], minimum: '4.5:1' },
     ],
     notes: [
-      'Each period is read with its four prices in words, so rising and falling do not rest on colour.',
+      'Each period is read with its four prices in words, so rising and falling do not rest on color.',
       'The summary reads the closing prices: their range, first and last, and whether they rose or fell.',
     ],
   },

@@ -10,7 +10,7 @@ const theme = await palette();
 const isStep = value => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
 // Hairlines and pills are no scale's step: a 1 pt rule, a visually hidden box, and the full radius.
 const unscaled = new Set([0, 1, -1, 16384]);
-const transparent = colour => /^#[0-9a-f]{6}00$/i.test(colour);
+const transparent = color => /^#[0-9a-f]{6}00$/i.test(color);
 const quiet = new Set(['text/8', 'text/12']);
 
 /** `[module, example]` for each example of the package at `dir`, a module per component folder. */
@@ -42,7 +42,7 @@ const seeThrough = role => Object.values(theme.roles).some(roles => roles[role]?
 const fillOf = node => {
   const background = node.props.background;
   if (typeof background !== 'string' || background.startsWith('#')) return undefined;
-  return { colour: background, translucent: background.includes('/') || background.endsWith('-soft') || seeThrough(background), node };
+  return { color: background, translucent: background.includes('/') || background.endsWith('-soft') || seeThrough(background), node };
 };
 
 /** What an edge of `node` lies on: the opaque ground from `from` up, with the translucent fill nearest it over that ground. */
@@ -52,27 +52,27 @@ function groundOf(from) {
     const found = fillOf(at);
     if (!found) continue;
     if (found.translucent) { fill ??= found; continue; }
-    return fill ? { pair: fill.colour, over: found.colour, by: fill.node } : { pair: found.colour, by: at };
+    return fill ? { pair: fill.color, over: found.color, by: fill.node } : { pair: found.color, by: at };
   }
-  return fill ? { pair: fill.colour, over: 'canvas', by: fill.node } : { pair: 'canvas' };
+  return fill ? { pair: fill.color, over: 'canvas', by: fill.node } : { pair: 'canvas' };
 }
 
-const measure = (roles, colour, ground) => ratio(roles, { pair: [colour, ground.pair], ...(ground.over ? { over: ground.over } : {}) });
+const measure = (roles, color, ground) => ratio(roles, { pair: [color, ground.pair], ...(ground.over ? { over: ground.over } : {}) });
 
 /** Every edge `node` draws in its resting look: its border, its rings, or the whole box as a 1 pt rule. */
 function edgesOf(node) {
   const { props } = node;
   const edges = [];
   const bordered = ['borderWidth', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderInlineStartWidth', 'borderInlineEndWidth'].some(key => props[key] > 0);
-  if (bordered && typeof props.borderColor === 'string') edges.push({ what: 'border', colour: props.borderColor });
+  if (bordered && typeof props.borderColor === 'string') edges.push({ what: 'border', color: props.borderColor });
   if (typeof props.ring === 'string' && props.ring.startsWith('{')) {
     const ring = JSON.parse(props.ring);
-    if (ring.inner?.width > 0) edges.push({ what: 'inset ring', colour: ring.inner.color });
+    if (ring.inner?.width > 0) edges.push({ what: 'inset ring', color: ring.inner.color });
     // A translucent ring around a solid border is a halo; the border is the edge.
-    if (ring.outer?.width > 0 && !(bordered && ring.outer.color.includes('/'))) edges.push({ what: 'ring', colour: ring.outer.color });
+    if (ring.outer?.width > 0 && !(bordered && ring.outer.color.includes('/'))) edges.push({ what: 'ring', color: ring.outer.color });
   }
-  if ((props.width === 1 || props.height === 1) && typeof props.background === 'string') edges.push({ what: 'rule', colour: props.background });
-  return edges.filter(({ colour }) => !colour.startsWith('#') || !transparent(colour));
+  if ((props.width === 1 || props.height === 1) && typeof props.background === 'string') edges.push({ what: 'rule', color: props.background });
+  return edges.filter(({ color }) => !color.startsWith('#') || !transparent(color));
 }
 
 const hidden = node => {
@@ -83,7 +83,7 @@ const hidden = node => {
 /**
  * Renders every example of the package at `dir` (with `pages`, more page sources of the package) at a
  * phone and a desktop viewport, each again a few points larger so a length taken from the viewport moves.
- * Returns the literal lengths and colours as `module/example: field=value`, and the high-contrast edges under
+ * Returns the literal lengths and colors as `module/example: field=value`, and the high-contrast edges under
  * 3:1, each `{ example, edge, ratio }`.
  */
 export async function probe(dir, { pages = [], group = 6 } = {}) {
@@ -94,7 +94,7 @@ export async function probe(dir, { pages = [], group = 6 } = {}) {
   sources.push(...pages);
   const scaled = new Set();
   const lengths = new Map();
-  const colours = new Set();
+  const colors = new Set();
   const edges = [];
 
   const read = screen => {
@@ -103,8 +103,8 @@ export async function probe(dir, { pages = [], group = 6 } = {}) {
       for (const [key, value] of Object.entries(props)) {
         if (isStep(value)) scaled.add(key);
         else if (typeof value === 'number' && !unscaled.has(value)) found.push([key, `${ownerOf(node)}: ${key}=${Math.round(value * 100) / 100}`]);
-        // A colour is a role; a literal one, other than nothing, no theme reaches. A video's letterbox is the runtime's black.
-        else if (node.tag !== 'video' && typeof value === 'string' && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(value) && !transparent(value)) colours.add(`${ownerOf(node)}: ${key}=${value}`);
+        // A color is a role; a literal one, other than nothing, no theme reaches. A video's letterbox is the runtime's black.
+        else if (node.tag !== 'video' && typeof value === 'string' && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(value) && !transparent(value)) colors.add(`${ownerOf(node)}: ${key}=${value}`);
       }
     };
     for (const node of screen.nodes) walk(node.props, node);
@@ -115,11 +115,11 @@ export async function probe(dir, { pages = [], group = 6 } = {}) {
     for (const node of screen.nodes) {
       if (hidden(node)) continue;
       const own = fillOf(node);
-      for (const { what, colour } of edgesOf(node)) {
-        const role = colour.split('/')[0];
+      for (const { what, color } of edgesOf(node)) {
+        const role = color.split('/')[0];
         // Not an edge to measure: the quiet edge only a disabled look may draw, a tone's edge on its own soft fill,
-        // media chrome, and a cutout drawn in a surface's colour to part overlapping shapes.
-        if (quiet.has(colour) || role === 'on-media' || own?.colour === `${role}-soft` || surfaceRoles.has(role)) continue;
+        // media chrome, and a cutout drawn in a surface's color to part overlapping shapes.
+        if (quiet.has(color) || role === 'on-media' || own?.color === `${role}-soft` || surfaceRoles.has(role)) continue;
         // An inset ring lies on the box's own fill; a border and a rule on what is around the box.
         const ground = groundOf(what === 'inset ring' && own && !own.translucent ? node : node.parent);
         // Inside a disabled look, whose box keeps the quiet edge; or an overlay's panel, which its scrim sets apart.
@@ -127,9 +127,9 @@ export async function probe(dir, { pages = [], group = 6 } = {}) {
         for (const look of ['high-contrast-light', 'high-contrast-dark']) {
           const roles = theme.roles[look];
           // A box whose own opaque fill stands 3:1 off its ground shows its bounds without the border.
-          if (what === 'border' && own && !own.translucent && measure(roles, own.colour, ground).value >= 3) continue;
-          const result = measure(roles, colour, ground);
-          if (!result.missing && result.value < 3) edges.push({ example: ownerOf(node), edge: `${what} ${colour} on ${ground.over ? `${ground.pair} over ${ground.over}` : ground.pair} (${look})`, ratio: format(result.value) });
+          if (what === 'border' && own && !own.translucent && measure(roles, own.color, ground).value >= 3) continue;
+          const result = measure(roles, color, ground);
+          if (!result.missing && result.value < 3) edges.push({ example: ownerOf(node), edge: `${what} ${color} on ${ground.over ? `${ground.pair} over ${ground.over}` : ground.pair} (${look})`, ratio: format(result.value) });
         }
       }
     }
@@ -149,7 +149,7 @@ export async function probe(dir, { pages = [], group = 6 } = {}) {
   }));
   return {
     lengths: [...lengths].filter(([, key]) => scaled.has(key)).map(([line]) => line).sort(),
-    colours: [...colours].sort(),
+    colors: [...colors].sort(),
     edges: [...new Map(edges.map(found => [`${found.example}: ${found.edge}`, found])).values()],
   };
 }

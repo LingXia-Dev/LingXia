@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing/wire';
 import { renderExample } from '../testing/harness.mjs';
 
-test('Recent: a level-2 heading with its line, the action centred on the title\'s first line, then the content', async () => {
+test('Recent: a level-2 heading with its line, the action centered on the title\'s first line, then the content', async () => {
   const screen = await renderExample('Section/Section', 'Recent');
   const [header, content] = screen.getByTestId('recent').children;
   const [heading, action] = header.children;
@@ -12,7 +12,7 @@ test('Recent: a level-2 heading with its line, the action centred on the title\'
   assert.equal(textOf(action.children[1]), 'See all');
   assert.equal(action.props.shrink, 0, 'the action keeps its width; the heading gives way');
   // Level with the title's first line, not the description's last, at any text size: a strut in the title's style
-  // makes the box one title line tall, and the controls, with no height of their own, centre on it.
+  // makes the box one title line tall, and the controls, with no height of their own, center on it.
   const [strut, controls] = action.children;
   const title = heading.children[0];
   assert.deepEqual([strut.props.fontSize, strut.props.lineHeight, strut.props.width, strut.props.ariaHidden], [title.props.fontSize, title.props.lineHeight, 0, 1]);

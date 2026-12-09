@@ -11,7 +11,7 @@ const center = screen => textOf(screen.queryAll(node => node.props.role === 'sta
 /** The radius of a path's first arc. */
 const rim = path => Number(/A([\d.]+) /.exec(path.d)[1]);
 
-test('Spending: a ring of gapped slices in series colours, the total in the hole, and the legend as the reading', async () => {
+test('Spending: a ring of gapped slices in series colors, the total in the hole, and the legend as the reading', async () => {
   const screen = await renderExample('PieChart/PieChart', 'Spending');
   assert.equal(screen.getByTestId('spending').props.ariaLabel, 'Spending by category');
   const paths = slices(screen);
@@ -52,7 +52,7 @@ test('Spending: a legend row chooses its part: the slice grows, the others step 
   assert.deepEqual(slices(screen).map(rim), [46, 46, 46, 50, 46]);
 });
 
-test('Solid: every slice is cut back from its neighbours, so the gaps show whatever surface the chart sits on', async () => {
+test('Solid: every slice is cut back from its neighbors, so the gaps show whatever surface the chart sits on', async () => {
   const screen = await renderExample('PieChart/PieChart', 'Solid');
   const paths = slices(screen);
   const start = d => /^M([\d.]+) ([\d.]+)/.exec(d).slice(1).map(Number);
@@ -62,11 +62,11 @@ test('Solid: every slice is cut back from its neighbours, so the gaps show whate
     const next = paths[(index + 1) % paths.length];
     const gap = Math.hypot(start(next.d)[0] - end(path.d)[0], start(next.d)[1] - end(path.d)[1]);
     assert.ok(Math.abs(gap - 1.6) < 0.05, `the gap after slice ${index} is ${gap} of 100 units`);
-    assert.ok(!/surface|canvas|#/.test(JSON.stringify(path)), 'no slice paints a background colour');
+    assert.ok(!/surface|canvas|#/.test(JSON.stringify(path)), 'no slice paints a background color');
   }
 });
 
-test('Solid: slices meet short of the centre, no hole text, and the legend rows are not buttons without onChange', async () => {
+test('Solid: slices meet short of the center, no hole text, and the legend rows are not buttons without onChange', async () => {
   const screen = await renderExample('PieChart/PieChart', 'Solid');
   const paths = slices(screen);
   assert.equal(paths.length, 4);
@@ -93,7 +93,7 @@ test('parts without a positive amount are left out; without otherLabel every par
   `);
   assert.equal(slices(screen).length, 6);
   assert.deepEqual(screen.getByTestId('pie-legend').children.map(textOf), ['a3', 'd1', 'e1', 'f1', 'g1', 'h1']);
-  assert.deepEqual(slices(screen).map(path => path.fill).slice(4), ['chart-5', 'chart-6'], 'a sixth part takes the sixth chart colour');
+  assert.deepEqual(slices(screen).map(path => path.fill).slice(4), ['chart-5', 'chart-6'], 'a sixth part takes the sixth chart color');
 });
 
 test('states: a part chosen from outside; one part is a whole ring; loading, empty and error replace the plot', async () => {

@@ -195,7 +195,7 @@ const plans = [
 ];
 const series: readonly ChartSeries<(typeof plans)[number]>[] = [{ field: 'free', label: 'Free' }, { field: 'team', label: 'Team' }, { field: 'pro', label: 'Pro' }];
 
-/** Three lines told apart by dash as well as colour; the legend shows and hides each. */
+/** Three lines told apart by dash as well as color; the legend shows and hides each. */
 export function Series() {
   const hidden = useLocal<readonly string[]>([]);
   return (

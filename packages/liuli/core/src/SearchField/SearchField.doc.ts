@@ -72,7 +72,7 @@ export const doc: ComponentDoc = {
   examples: [
     { name: 'Notes', title: 'A list that narrows as you type' },
     { name: 'Loading', title: 'While a search runs' },
-    { name: 'Labelled', title: 'With its label shown' },
+    { name: 'Labeled', title: 'With its label shown' },
     { name: 'Sizes', title: 'Sizes' },
     { name: 'Orders', title: 'With filters: orders by status, date and text' },
     { name: 'FiltersEmpty', title: 'With filters, none yet: the text and the filter button' },
@@ -101,7 +101,7 @@ export const doc: ComponentDoc = {
       hero: 'Notes',
       variants: [
         { name: 'Loading', title: 'A spinner in the magnifier\'s place while a search runs elsewhere' },
-        { name: 'Labelled', title: 'With its label shown, among other fields' },
+        { name: 'Labeled', title: 'With its label shown, among other fields' },
         { name: 'Orders', title: 'With filters: type a status, or tap the filter button' },
         { name: 'FiltersEmpty', title: 'With filters, none yet' },
       ],

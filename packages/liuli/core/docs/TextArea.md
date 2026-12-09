@@ -8,7 +8,7 @@ Multi-line text field that grows with its text, with label, help text and status
 import { TextArea } from '@liulidesign/core/TextArea';
 ```
 
-TextArea is a labelled editor for notes, comments, replies and descriptions. It shows `rows` lines, grows with the text up to `maxRows`, then scrolls. Bind it to a `useLocal` cell, or pass `value` and `onChange` when the app owns the text.
+TextArea is a labeled editor for notes, comments, replies and descriptions. It shows `rows` lines, grows with the text up to `maxRows`, then scrolls. Bind it to a `useLocal` cell, or pass `value` and `onChange` when the app owns the text.
 
 ## Examples
 
@@ -181,7 +181,7 @@ export function CheckedOnLeave() {
 
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
-| box | `<view>` | yes | The bordered box; it takes the focus colour while the editor has focus and the status colour otherwise. |
+| box | `<view>` | yes | The bordered box; it takes the focus color while the editor has focus and the status color otherwise. |
 | editor | `<textarea>` | yes | The editor; it fills the box, shows `rows` lines and grows to `maxRows`. |
 
 ## What an app may override
@@ -190,7 +190,7 @@ export function CheckedOnLeave() {
 - `controlClassName`: Classes for the bordered box.
 - The recipe, `textAreaRecipe` from `@liulidesign/core/TextArea/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`, `--text-callout`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `accent`, `danger`, `line`, `line-strong`, `surface`, `surface-sunken`, `text`, `text-faint`, `text-muted`, `warning`.
+- Color roles it paints with, set by the theme pack: `accent`, `danger`, `line`, `line-strong`, `surface`, `surface-sunken`, `text`, `text-faint`, `text-muted`, `warning`.
 
 ## Accessibility
 

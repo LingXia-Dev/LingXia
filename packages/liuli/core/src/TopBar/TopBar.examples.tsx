@@ -46,7 +46,7 @@ export function Standard() {
 }
 
 const mail = [
-  { from: 'Harbour Lights', subject: 'Your tickets for Saturday', when: '09:41' },
+  { from: 'Harbor Lights', subject: 'Your tickets for Saturday', when: '09:41' },
   { from: 'Kai Chen', subject: 'Photos from the coast walk', when: 'Yesterday' },
   { from: 'Trail Club', subject: 'November route and meeting point', when: 'Mon' },
 ];

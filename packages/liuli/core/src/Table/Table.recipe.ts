@@ -74,7 +74,7 @@ export const tableRecipe = {
     /** The sort bar after the checkbox for all, whose cell brings its own start inset. */
     select: 'pe-4',
   },
-  /** A row's checkbox, in its own cell before the row's grid, centred on the row or the whole record. */
+  /** A row's checkbox, in its own cell before the row's grid, centered on the row or the whole record. */
   select: {
     base: 'shrink-0 flex-row items-center justify-center gap-1 ps-4',
   },
@@ -124,7 +124,7 @@ export const tableRecipe = {
   heading: {
     base: 'text-footnote font-medium text-muted',
     align: { start: 'text-start', end: 'text-end' } satisfies Record<TableAlign, string>,
-    /** The column the rows are ordered by reads in the text colour. */
+    /** The column the rows are ordered by reads in the text color. */
     sorted: 'text-text',
   },
   /** A heading that orders the rows: its words and a mark, the whole heading height pressable, padded into the row's inset. */
@@ -138,7 +138,7 @@ export const tableRecipe = {
     off: 'text-faint',
   },
   /** Stacked: the sort menu's trigger and the order's button at the top of the records, over the hairline the heading would draw. */
-  /** Each column's summary, under its heading: a total, in the text colour so it reads as a result. */
+  /** Each column's summary, under its heading: a total, in the text color so it reads as a result. */
   summary: {
     base: 'grid items-center gap-x-3',
     text: 'text-footnote font-semibold text-text tabular-nums',
@@ -189,7 +189,7 @@ export const tableRecipe = {
     select: 'start-0',
     // Held where it rests, its background reaching back over the inset before it, so nothing scrolls by on either side of it.
     // Stretched to the row's height, so a taller cell scrolling under it does not show above or below, its content
-    // centred as the grid centres the others. After the checkbox cell, held at that cell's measured width.
+    // centered as the grid centers the others. After the checkbox cell, held at that cell's measured width.
     first: { full: 'start-0 -ms-4 ps-4 self-stretch justify-center', afterSelect: '-ms-3 ps-3 self-stretch justify-center' },
     layer: { page: 'bg-surface', overlay: 'bg-surface-overlay' } satisfies Record<Layer, string>,
     selected: 'bg-accent-soft',
@@ -264,7 +264,7 @@ export const tableRecipe = {
     spinner: 'size-4',
     text: 'text-footnote text-muted',
   },
-  /** The rows could not be shown: an error mark over the words, and the retry button centred under them. */
+  /** The rows could not be shown: an error mark over the words, and the retry button centered under them. */
   childLine: {
     base: 'flex-row items-center gap-2 py-2',
     text: 'text-footnote text-muted',

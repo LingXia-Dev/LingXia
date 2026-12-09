@@ -15,7 +15,7 @@ export const badgeRecipe = {
     /** High contrast keeps a soft pill light and draws its edge; a solid fill needs none. */
     highContrast: 'inset-ring inset-ring-line',
     soft: {
-      // A quiet tint of the text colour: it reads as a pill on any surface, where a sunken surface reads as a hole.
+      // A quiet tint of the text color: it reads as a pill on any surface, where a sunken surface reads as a hole.
       neutral: 'bg-text/8 text-text',
       accent: 'bg-accent-soft text-on-accent-soft',
       info: 'bg-info-soft text-text',

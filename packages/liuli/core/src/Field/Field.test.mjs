@@ -60,7 +60,7 @@ test('At large text: the optional mark and the info button stay on the label\'s 
   const screen = await renderExample('Field/Field', 'Info');
   const button = screen.queryAll(node => node.tag === 'button' && node.props.ariaLabel === 'About the VAT number')[0];
   const row = button.parent;
-  assert.deepEqual([row.props.flexDirection, row.props.align], ['row', 'baseline'], 'the label and the optional mark share a baseline, not a centre');
+  assert.deepEqual([row.props.flexDirection, row.props.align], ['row', 'baseline'], 'the label and the optional mark share a baseline, not a center');
   assert.equal(button.props.alignSelf, 'start');
-  assert.deepEqual([button.props.marginTop, button.props.marginBottom, button.props.height], [-7, -7, 32], 'centred on an 18 pt first line and no taller than it');
+  assert.deepEqual([button.props.marginTop, button.props.marginBottom, button.props.height], [-7, -7, 32], 'centered on an 18 pt first line and no taller than it');
 });

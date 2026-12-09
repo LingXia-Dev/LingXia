@@ -1,5 +1,5 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
-import { Common, Filled, Colours, Labelled, Mirrored, Custom, Sizes, Inline, Everything } from '../../core/src/Icon/Icon.examples';
+import { Common, Filled, Colors, Labeled, Mirrored, Custom, Sizes, Inline, Everything } from '../../core/src/Icon/Icon.examples';
 import { t } from '@lingxia/view';
 import { Lead, PageSection, Stage } from '../components/Layout';
 import { doc } from '../components/docText';
@@ -14,11 +14,11 @@ export function Content() {
         <Stage caption={doc("Icon.examples.Filled", "Closed shapes, filled")}>
           <Filled />
         </Stage>
-        <Stage caption={doc("Icon.examples.Colours", "An icon takes the colour of the text around it")}>
-          <Colours />
+        <Stage caption={doc("Icon.examples.Colors", "An icon takes the color of the text around it")}>
+          <Colors />
         </Stage>
-        <Stage caption={doc("Icon.examples.Labelled", "Alone, it needs a label; beside text that says the same, it stays silent")}>
-          <Labelled />
+        <Stage caption={doc("Icon.examples.Labeled", "Alone, it needs a label; beside text that says the same, it stays silent")}>
+          <Labeled />
         </Stage>
         <Stage caption={doc("Icon.examples.Mirrored", "Left to right above, right to left below: the first three turn round, the search glass does not")}>
           <Mirrored />

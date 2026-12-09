@@ -4,7 +4,7 @@ export const textAreaParts = { box: 'view', editor: 'textarea', count: 'text' } 
 
 /**
  * The same box as TextInput: a 3:1 boundary, the 2 px accent edge on focus, the status
- * colour otherwise. The editor fills the box and keeps its own inset, so the first line sits where a
+ * color otherwise. The editor fills the box and keeps its own inset, so the first line sits where a
  * TextInput's text does.
  */
 export const textAreaRecipe = {
@@ -15,7 +15,7 @@ export const textAreaRecipe = {
     /** As TextInput's: full-strength text on a sunken box with a quiet edge. */
     readOnly: 'bg-surface-sunken border-line focus-within:border-line-strong focus-within:inset-ring-0',
   },
-  /** Inside the box, under the text at the end: it turns to the text colour when the limit is reached. */
+  /** Inside the box, under the text at the end: it turns to the text color when the limit is reached. */
   count: {
     base: 'self-end px-3 pb-2 text-caption text-muted tabular-nums',
     full: 'text-text font-medium',

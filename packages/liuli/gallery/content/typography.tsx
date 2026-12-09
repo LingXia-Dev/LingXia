@@ -59,8 +59,8 @@ export function Content() {
           ))}
         </Stage>
       </PageSection>
-      <PageSection title={t('content.typography.textColour')}>
-        <Stage caption={t('content.typography.textColourCaption')}>
+      <PageSection title={t('content.typography.textColor')}>
+        <Stage caption={t('content.typography.textColorCaption')}>
           {inks.map(ink => (
             <view key={ink.name} className="gap-0.5">
               <text className={`text-body ${ink.className}`}>{t(ink.sample)}</text>

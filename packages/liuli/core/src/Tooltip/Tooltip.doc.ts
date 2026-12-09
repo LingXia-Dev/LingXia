@@ -48,7 +48,7 @@ export const doc: ComponentDoc = {
   },
   examples: [
     { name: 'Below', title: 'Opening below' },
-    { name: 'Labelled', title: 'Off while the labels are drawn' },
+    { name: 'Labeled', title: 'Off while the labels are drawn' },
     { name: 'OnWords', title: 'On words' },
     { name: 'InSentence', title: 'On a link in a sentence' },
   ],
@@ -69,7 +69,7 @@ export const doc: ComponentDoc = {
       lead: 'Use a tooltip to name a trigger in words; an icon button names itself. Rest a pointer on the trigger, or long-press it on a phone.',
       hero: 'Below',
       parts: { name: 'Parts', title: 'The hint' },
-      variants: [{ name: 'Labelled', title: 'Off while the labels are drawn: disabled' }],
+      variants: [{ name: 'Labeled', title: 'Off while the labels are drawn: disabled' }],
       inContext: [{ name: 'OnWords', title: 'On words: wrapped in one plain button' }, { name: 'InSentence', title: 'On a link in a sentence' }],
     },
   },

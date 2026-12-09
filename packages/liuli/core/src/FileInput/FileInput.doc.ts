@@ -34,7 +34,7 @@ export const doc: ComponentDoc = {
     ],
     notes: [
       'The button is named "label: pickLabel" and described by the help text and status.',
-      'The files are a list; a failed file has an error icon and says why in words, not only in colour.',
+      'The files are a list; a failed file has an error icon and says why in words, not only in color.',
       'Each ring is a progressbar named by `progressLabel`; each remove button says what it removes.',
     ],
   },

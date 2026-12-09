@@ -11,7 +11,7 @@ export const breadcrumbParts = {
 
 /**
  * A quiet line of levels: the ways back are muted and firm up under a pointer, the current page
- * is in the text colour and a heavier weight. A trail wider than its room folds its middle levels, and wraps by whole
+ * is in the text color and a heavier weight. A trail wider than its room folds its middle levels, and wraps by whole
  * levels only if it is still too wide.
  */
 export const breadcrumbRecipe = {

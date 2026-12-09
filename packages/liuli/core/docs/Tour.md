@@ -122,7 +122,7 @@ export function Spotlight() {
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
 | callout | `<view>` | yes | A popover anchored to the target, on the inverted surface, clear of the target by its margin. |
-| caret | `<view>` | yes | A small point on the edge facing the target, on the target's centre line even when the callout is shifted to fit; it follows a flip. |
+| caret | `<view>` | yes | A small point on the edge facing the target, on the target's center line even when the callout is shifted to fit; it follows a flip. |
 | title | `<text>` | yes | The step's title, a heading. |
 | description | `<text>` | yes | One or two sentences under the title. |
 | count | `<text>` | yes | Where the tour is, from `stepLabel`. |
@@ -133,7 +133,7 @@ export function Spotlight() {
 - No class props: it takes its look from its props, the tokens and the roles below.
 - The recipe, `tourRecipe` from `@liulidesign/core/Tour/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`, `--shadow-raised`, `--radius-container`.
-- Colour roles it paints with, set by the theme pack: `surface`, `text`.
+- Color roles it paints with, set by the theme pack: `surface`, `text`.
 
 ## Accessibility
 

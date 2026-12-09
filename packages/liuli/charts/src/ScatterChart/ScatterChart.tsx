@@ -23,7 +23,7 @@ export type ScatterChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNa
   xLabel?: string;
   /** What the y axis measures, over it: "Weight (kg)". */
   yLabel?: string;
-  /** The field that puts each point in a group, drawn in its own colour, up to eight; the legend names each and shows or hides it. */
+  /** The field that puts each point in a group, drawn in its own color, up to eight; the legend names each and shows or hides it. */
   groupField?: ChartCategoryField<Row>;
   /** The field that sizes each point by area, as a bubble. */
   sizeField?: ChartNumberField<Row>;
@@ -84,7 +84,7 @@ const bubbleWidths = [8, 13, 19, 26, 34];
 const maxRead = 60;
 const round = (value: number) => Math.round(value * 100) / 100;
 
-/** Points placed by two numbers, to show how one goes with the other; in groups by colour, or as bubbles sized by a third. */
+/** Points placed by two numbers, to show how one goes with the other; in groups by color, or as bubbles sized by a third. */
 export function ScatterChart<Row extends ChartRecord<Row>>({
   rows, x, y, xLabel, yLabel, groupField, sizeField, keyField, label: ownLabel, title, description, formatX: givenX, formatY: givenY, formatSize: givenSize, summarize,
   xDomain, yDomain, xScale = 'linear', yScale = 'linear', legendPlacement = 'bottom', legendLabel, value, onChange, defaultValue, bind, hiddenSeries: givenHidden, onHiddenSeriesChange: onHiddenChange,
@@ -110,8 +110,8 @@ export function ScatterChart<Row extends ChartRecord<Row>>({
     return [{ key: keys[index], x: across, y: up, size: sizeField ? numberOf(row, sizeField) : NaN, group: groupField ? textOf(row, groupField) : '', row }];
   });
   const groups = [...new Set(all.map(dot => dot.group))].slice(0, maxGroups);
-  const colours = new Map(groups.map((group, index) => [group, colorOf(index)] as const));
-  const shown = all.filter(dot => colours.has(dot.group) && !hiddenSeries.includes(dot.group));
+  const colors = new Map(groups.map((group, index) => [group, colorOf(index)] as const));
+  const shown = all.filter(dot => colors.has(dot.group) && !hiddenSeries.includes(dot.group));
   // The axes hold every point, hidden or not, so showing a group does not move the others.
   // Bubbles stand further in from the edges than dots: the largest is 34 points across.
   const inset = sizeField ? 0.1 : 0.04;
@@ -141,7 +141,7 @@ export function ScatterChart<Row extends ChartRecord<Row>>({
   const ring: VectorPath[] = chosen ? [
     { key: 'ring', d: `M${at(chosen).join(' ')}h0.01`, stroke: 'text', strokeWidth: (sizeField ? bubbleWidths[stepOf(chosen.size)] : dotWidth[size]) + 6, strokeLinecap: 'round', fill: 'none', vectorEffect: 'non-scaling-stroke' },
     { key: 'ring-inner', d: `M${at(chosen).join(' ')}h0.01`, stroke: 'surface', strokeWidth: (sizeField ? bubbleWidths[stepOf(chosen.size)] : dotWidth[size]) + 3, strokeLinecap: 'round', fill: 'none', vectorEffect: 'non-scaling-stroke' },
-    { key: 'chosen', d: `M${at(chosen).join(' ')}h0.01`, stroke: roleOf(colours.get(chosen.group) ?? 1), strokeWidth: sizeField ? bubbleWidths[stepOf(chosen.size)] : dotWidth[size], strokeLinecap: 'round', fill: 'none', vectorEffect: 'non-scaling-stroke' },
+    { key: 'chosen', d: `M${at(chosen).join(' ')}h0.01`, stroke: roleOf(colors.get(chosen.group) ?? 1), strokeWidth: sizeField ? bubbleWidths[stepOf(chosen.size)] : dotWidth[size], strokeLinecap: 'round', fill: 'none', vectorEffect: 'non-scaling-stroke' },
   ] : [];
 
   // A tap chooses the point nearest it within a finger's reach; elsewhere it lets the choice go.
@@ -211,7 +211,7 @@ export function ScatterChart<Row extends ChartRecord<Row>>({
       legend={groups.length > 1 && (
         <ChartLegend
           label={legendLabel ?? label}
-          items={groups.map(group => ({ key: group, label: group, color: colours.get(group) as ChartColor, hidden: hiddenSeries.includes(group) }))}
+          items={groups.map(group => ({ key: group, label: group, color: colors.get(group) as ChartColor, hidden: hiddenSeries.includes(group) }))}
           pressedState="shown"
           onItemClick={onHiddenSeriesChange && (group => onHiddenSeriesChange(hiddenSeries.includes(group) ? hiddenSeries.filter(each => each !== group) : [...hiddenSeries, group]))}
           data-testid={testId === undefined ? undefined : `${testId}-legend`}

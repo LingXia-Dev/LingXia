@@ -91,7 +91,7 @@ function pairDelimiters(first: Delimiter | undefined) {
     for (; opener && opener.index > floor; opener = opener.prev) {
       if (opener.char !== closer.char || !opener.canOpen) continue;
       if (closer.char === '~') break;
-      // CommonMark's rule of three: `*a**b*` is not `a` emphasised then `b`.
+      // CommonMark's rule of three: `*a**b*` is not `a` emphasized then `b`.
       const odd = (opener.canClose || closer.canOpen) && (opener.length + closer.length) % 3 === 0 && (opener.length % 3 !== 0 || closer.length % 3 !== 0);
       if (!odd) break;
     }

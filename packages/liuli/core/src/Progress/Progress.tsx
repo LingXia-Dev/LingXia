@@ -55,7 +55,7 @@ interface ProgressCommonProps {
   label: string;
   /** The amount as the app words it ("3 of 8 files"): read in place of a percentage, drawn after a bar's label and in a ring's middle at `md` and `lg`. */
   valueLabel?: string;
-  /** The fill's colour, for a meter: storage, a quota, a goal. Say the state in `valueLabel` too. @default 'accent' */
+  /** The fill's color, for a meter: storage, a quota, a goal. Say the state in `valueLabel` too. @default 'accent' */
   tone?: ProgressTone;
   className?: string;
   /** On the element that reports the progress. */

@@ -8,7 +8,7 @@ A live log that follows new lines, filters by level and searches. Status: previe
 import { LogStream } from '@liulidesign/core/LogStream';
 ```
 
-LogStream shows log lines in the fixed-width face, one row each with its time to the millisecond, its level and its source; warnings and errors tint their rows. ANSI colour codes in a line are drawn in the theme's colours. At the end it follows new lines; read further up and it holds still, with a button back to the latest. Above it, toggles filter by level, a search keeps the lines that match and marks the match, and pause holds new lines back until it is released. Append to `items` to grow it; it draws only the rows in view.
+LogStream shows log lines in the fixed-width face, one row each with its time to the millisecond, its level and its source; warnings and errors tint their rows. ANSI color codes in a line are drawn in the theme's colors. At the end it follows new lines; read further up and it holds still, with a button back to the latest. Above it, toggles filter by level, a search keeps the lines that match and marks the match, and pause holds new lines back until it is released. Append to `items` to grow it; it draws only the rows in view.
 
 ## Examples
 
@@ -73,7 +73,7 @@ export function Empty() {
 | `id` (required) | `string` |  | Stable across appends; keys the row. |
 | `time` (required) | `number` |  | When it was logged, in epoch ms. |
 | `level` (required) | `LogLevel` |  |  |
-| `text` (required) | `string` |  | One line; ANSI colour codes in it are drawn in the theme's colours. |
+| `text` (required) | `string` |  | One line; ANSI color codes in it are drawn in the theme's colors. |
 | `source` | `string` |  | What wrote it: a service, a step, a file. |
 
 ## Anatomy
@@ -87,9 +87,9 @@ export function Empty() {
 | list | `<list>` | yes | The lines, drawn only while in view. |
 | row | `<text>` | yes | One line; a warning or an error tints it. |
 | time | `<span>` | no | With `hasTimestamps`: the time of day to the millisecond, on the 24-hour clock. |
-| level | `<span>` | yes | DEBUG, INFO, WARN or ERROR, in the level's colour. |
+| level | `<span>` | yes | DEBUG, INFO, WARN or ERROR, in the level's color. |
 | source | `<span>` | no | What wrote the line, in brackets. |
-| text | `<span>` | yes | The line, in the colours its ANSI codes ask for. |
+| text | `<span>` | yes | The line, in the colors its ANSI codes ask for. |
 | match | `<span>` | no | Where the search matches, on the accent tint. |
 | empty | `<text>` | no | "Nothing logged yet", or "No lines match" when the filters hide every line. |
 
@@ -98,14 +98,14 @@ export function Empty() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `logStreamRecipe` from `@liulidesign/core/LogStream/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `accent`, `accent-soft`, `chart-5`, `danger`, `danger-soft`, `info`, `line`, `success`, `text`, `text-muted`, `warning`, `warning-soft`.
+- Color roles it paints with, set by the theme pack: `accent`, `accent-soft`, `chart-5`, `danger`, `danger-soft`, `info`, `line`, `success`, `text`, `text-muted`, `warning`, `warning-soft`.
 
 ## Accessibility
 
 - Pattern: none.
 - Name: label.
 - Description: none.
-- Each line is named by its level in words, its time, its source and its text, so the colours are not the only sign of a level.
+- Each line is named by its level in words, its time, its source and its text, so the colors are not the only sign of a level.
 - The pause button's name says how many lines are waiting.
 
 | Contrast | Pair | Minimum | Light | Dark |
@@ -126,7 +126,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 ## Limits
 
 - Search matches plain text, case ignored; it takes no patterns.
-- ANSI background colours, underline and 256-colour codes draw in the default look.
+- ANSI background colors, underline and 256-color codes draw in the default look.
 - A line wraps at the box's width; it never scrolls sideways.
 
 Related: Code, JumpToLatest, SearchField.

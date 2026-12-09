@@ -7,7 +7,7 @@ import { doc } from '../components/docText';
 export function Content() {
   return (
     <>
-      <Lead text={doc("Dialog.lead", "Use a dialog for a decision or a short task that must be finished before going on: centred, beside the page, or at the bottom in reach of a thumb.")}>
+      <Lead text={doc("Dialog.lead", "Use a dialog for a decision or a short task that must be finished before going on: centered, beside the page, or at the bottom in reach of a thumb.")}>
         <Confirm />
       </Lead>
       <PageSection title={t('section.parts')}>

@@ -7,8 +7,8 @@ test('Between: a hairline across, one pixel tall, not read', async () => {
   assert.deepEqual([line.props.height, line.props.background, line.props.ariaHidden, line.props.alignSelf], [1, 'line', 1, 'stretch']);
 });
 
-test('Labelled: the word is read where it stands, between two lines that are not', async () => {
-  const row = (await renderExample('Divider/Divider', 'Labelled')).getByTestId('or');
+test('Labeled: the word is read where it stands, between two lines that are not', async () => {
+  const row = (await renderExample('Divider/Divider', 'Labeled')).getByTestId('or');
   assert.deepEqual(row.children.map(node => (node.tag === 'text' ? node.text : node.props.ariaHidden)), [1, 'or', 1]);
   assert.deepEqual(row.children.map(node => node.props.grow ?? 0), [1, 0, 1]);
 });

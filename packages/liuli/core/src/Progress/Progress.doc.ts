@@ -24,7 +24,7 @@ export const doc: ComponentDoc = {
     { part: 'ring', required: false, description: 'A ring: the track, and the arc from twelve o\'clock, clockwise; while the amount is unknown, Spinner\'s turning mark.' },
     { part: 'ringValue', required: false, description: '`valueLabel` in a ring\'s middle, at `md` and `lg`; beside the ring once it outgrows the middle.' },
     { part: 'spinner', required: false, description: "Spinner's spinning arc." },
-    { part: 'loading', required: false, description: 'A Spinner with its label shown: the ring over its label, centred; the words are drawn only, the name is read once.' },
+    { part: 'loading', required: false, description: 'A Spinner with its label shown: the ring over its label, centered; the words are drawn only, the name is read once.' },
   ],
   accessibility: {
     pattern: null,

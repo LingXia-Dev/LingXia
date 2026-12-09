@@ -74,7 +74,7 @@ test('Weight: the scale is round numbers at the start edge, each level with a ha
   assert.deepEqual(scale.children[0].children.map(textOf), ['72.5 kg', '72.0 kg', '71.5 kg', '71.0 kg', ''], 'an unseen copy, in the flow, gives the column its width');
   const labels = ticks(scale).map(tick => tick.children[0]);
   assert.deepEqual(labels.map(label => [label.props.fontSize, label.props.color, label.props.fontVariantNumeric]), Array(5).fill([13, 'text-muted', 'tabular-nums']));
-  assert.ok(labels.every(label => wire(label.props.transform).translate[1] === '-50%'), 'each label is centred on its line');
+  assert.ok(labels.every(label => wire(label.props.transform).translate[1] === '-50%'), 'each label is centered on its line');
   const grid = plot.children.find(node => node.props.position === 'absolute' && ticks(node).length === 5);
   assert.deepEqual(levels(grid), levels(scale), 'the hairlines stand where the labels do');
   assert.deepEqual(ticks(grid).map(tick => [tick.children[0].props.height, tick.children[0].props.background]), [...Array(4).fill([1, 'line']), [1, 'line-strong']], 'quiet lines, a firmer one under the values');
@@ -88,7 +88,7 @@ test('Weight: the scale is round numbers at the start edge, each level with a ha
   const [mover] = end.children;
   assert.deepEqual([mover.props.grow, down(mover), textOf(mover)], [1, 100, '70.5 kg'], 'the plot\'s height, moved all the way down: the latest value is the foot');
   assert.equal(mover.children[0].props.height, 0);
-  assert.equal(wire(mover.children[0].children[0].props.transform).translate[1], '-50%', 'the figure is centred on the value\'s height');
+  assert.equal(wire(mover.children[0].children[0].props.transform).translate[1], '-50%', 'the figure is centered on the value\'s height');
   const ghosts = screen.getByText('6 Oct').parent.parent.parent.children.filter(node => node.props.height === 0);
   assert.deepEqual(ghosts.map(textOf), ['72.5 kg72.0 kg71.5 kg71.0 kg', '70.5 kg'], 'unseen copies of the scale and the end figure inset the category labels as much');
 });
@@ -136,7 +136,7 @@ test('Area: one series is filled down to the foot and measured from zero', async
   assert.equal(lineVector(screen).props.paddingBottom, undefined, 'the fill reaches the rule');
 });
 
-test('Series: lines differ by dash as well as colour, and the legend repeats both and hides a series', async () => {
+test('Series: lines differ by dash as well as color, and the legend repeats both and hides a series', async () => {
   const screen = laidOut(await renderExample('LineChart/LineChart', 'Series'));
   const lines = () => drawing(screen).paths.filter(path => path.strokeWidth === 2);
   assert.deepEqual(lines().map(path => path.stroke), ['chart-1', 'chart-2', 'chart-3']);
@@ -228,11 +228,11 @@ test('category labels: every label that fits is written under its point; a narro
   assert.deepEqual(labels(seven).map(node => node.text), ['Day 1', 'Day 7'], 'before the row is measured: the ends');
   measure(seven, 308, 28);
   assert.deepEqual(labels(seven).map(node => node.text), ['Day 1', 'Day 2', 'Day 3', 'Day 4', 'Day 5', 'Day 6', 'Day 7']);
-  assert.deepEqual(labels(seven).map(node => node.props.insetLeft), [0, 40, 90, 140, 190, 240, 280], 'each centred on its point, 50 pt apart inside the 4 pt inset; the ends held inside the row');
+  assert.deepEqual(labels(seven).map(node => node.props.insetLeft), [0, 40, 90, 140, 190, 240, 280], 'each centered on its point, 50 pt apart inside the 4 pt inset; the ends held inside the row');
   assert.deepEqual(labels(seven).map(node => node.props.textAlign), ['start', 'center', 'center', 'center', 'center', 'center', 'end']);
   assert.ok(labels(seven).every(node => node.props.width === 28));
   measure(seven, 308, 36);
-  assert.deepEqual(labels(seven).map(node => node.text), ['Day 1', 'Day 3', 'Day 5', 'Day 7'], 'an end label is held half its width nearer its neighbour, so every second: it reaches both ends');
+  assert.deepEqual(labels(seven).map(node => node.text), ['Day 1', 'Day 3', 'Day 5', 'Day 7'], 'an end label is held half its width nearer its neighbor, so every second: it reaches both ends');
   const eight = await renderPage(page(8));
   measure(eight, 308, 40);
   assert.deepEqual(labels(eight).map(node => node.text), ['Day 2', 'Day 4', 'Day 6', 'Day 8'], 'no step reaches both ends of eight, so the count runs back from the latest');
@@ -321,7 +321,7 @@ test('before the plot is laid out the line is hidden along its length; the fill 
   const [fill, line] = drawing(screen).paths;
   assert.deepEqual([line.key, line.pathLength, line.strokeDasharray, line.strokeDashoffset, line.strokeLinecap], ['visits-line', 1, [1], 1, 'butt']);
   const layer = () => drawings(screen).find(node => node.parent.props.position === 'absolute').parent;
-  assert.equal(fill.fill, 'chart-1/16', 'the fill keeps its colour; its layer is clear');
+  assert.equal(fill.fill, 'chart-1/16', 'the fill keeps its color; its layer is clear');
   assert.equal(layer().props.opacity, 0);
   laidOut(screen);
   const [, after] = drawing(screen).paths;
@@ -555,7 +555,7 @@ test('Band: the range between two fields is one shade behind the line, the scale
   const screen = laidOut(await renderExample('LineChart/LineChart', 'Band'));
   const paths = screen.queryAll(node => node.tag === 'vector').flatMap(node => wire(node.props.vectorSource).paths);
   const band = paths.find(path => path.key === 'band-area');
-  assert.equal(band.fill, 'chart-1/16', "in the first series' colour");
+  assert.equal(band.fill, 'chart-1/16', "in the first series' color");
   assert.equal(band.d.split('M').length - 1, 1, 'one shape: the highs forward, the lows back');
   assert.ok(!paths.some(path => path.key === 'mean-area'), 'the line itself is not filled');
   assert.match(textOf(screen.getByTestId('forecast')), /Wed: Mean 13\.8°, Range 9\.0°–19\.0°/);
@@ -611,7 +611,7 @@ test('LogScale: each power of ten takes the same height, and each value is drawn
   assert.deepEqual([heights[0], heights[heights.length - 1]], [Math.round((6 - Math.log10(120)) * 2500) / 100, Math.round((6 - Math.log10(310_000)) * 2500) / 100]);
 });
 
-test('color: a single y field draws in the colour given', async () => {
+test('color: a single y field draws in the color given', async () => {
   const screen = laidOut(await renderPage(`
     import { LineChart } from '@liulidesign/charts/LineChart';
     const rows = [3, 5, 4].map((v, index) => ({ t: 'd' + index, v }));

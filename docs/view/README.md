@@ -87,7 +87,7 @@ rendered by the test suite. Blocks marked `tsx error VIEW_…` show code that is
 | [Styling](guide/styling.md) | utilities, arbitrary values, variants, themes, `style` |
 | [Text](guide/text.md) | whitespace, fonts, numerics, rich text, links, selection |
 | [Images and vectors](guide/images-and-vectors.md) | images, fit, caching, vectors, icons |
-| [Canvas](guide/canvas.md) | `paint`, drawing from handlers, `paintFrame`, the 2D context, colours and fonts |
+| [Canvas](guide/canvas.md) | `paint`, drawing from handlers, `paintFrame`, the 2D context, colors and fonts |
 | [Video and web content](guide/video-and-web.md) | `<video>` and its player, full screen, `<webview>` and a shared live document |
 | [Inputs and forms](guide/inputs-and-forms.md) | editors, styled text, paste, toggles, radios, sliders, keyboards, pickers |
 | [Lists and scrolling](guide/lists-and-scrolling.md) | `<List>`, `<scroll>`, anchors, reach events, overscroll |

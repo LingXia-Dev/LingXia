@@ -1,4 +1,4 @@
-// A small syntax colouring for CodeBlock: a few kinds of token, found in one pass that consumes
+// A small syntax coloring for CodeBlock: a few kinds of token, found in one pass that consumes
 // everything it reads, so any input, however long or malformed, costs time in proportion to it.
 
 export type TokenKind = 'keyword' | 'string' | 'number' | 'comment' | 'type';
@@ -182,7 +182,7 @@ function stringEnd(code: string, at: number, quote: string, spans: boolean): num
   return code.length;
 }
 
-/** Code as runs of one kind each, neighbours of the same kind merged; plain text for an unknown language. */
+/** Code as runs of one kind each, neighbors of the same kind merged; plain text for an unknown language. */
 export function highlight(code: string, language: string | undefined): CodeRun[] {
   const grammar = grammarOf(language);
   if (grammar === undefined) return code === '' ? [] : [{ text: code }];
@@ -274,5 +274,5 @@ export function highlight(code: string, language: string | undefined): CodeRun[]
   return runs;
 }
 
-/** The languages `highlight` colours, by the names and file extensions it takes. */
+/** The languages `highlight` colors, by the names and file extensions it takes. */
 export const languages: readonly string[] = Object.keys(names);

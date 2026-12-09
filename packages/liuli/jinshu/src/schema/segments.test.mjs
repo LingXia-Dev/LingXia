@@ -52,7 +52,7 @@ function holds(source, dialect, existingAtoms = []) {
     assert.ok(s.parts.length > 0 && s.parts.every(p => p.text !== ''), `no empty part in ${what}`);
   }
   for (let i = 1; i < segments.length; i++) {
-    assert.notDeepEqual(segments[i].marks, segments[i - 1].marks, `neighbours differ in ${what}`);
+    assert.notDeepEqual(segments[i].marks, segments[i - 1].marks, `neighbors differ in ${what}`);
   }
   const want = inlineUnits(shorthandToInlines(source, { dialect, existingAtoms }));
   assert.deepEqual(segmentUnits(segments), want, `reads as the codec does: ${what}`);

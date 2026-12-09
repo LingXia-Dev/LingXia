@@ -4,7 +4,7 @@ export const toggleButtonParts = { root: 'button', glyph: 'vector', label: 'text
 
 /**
  * A secondary button that stays down while on: the soft accent fill and an accent hairline, so the
- * state is in the fill and the edge, not the label's colour alone. Disabled keeps that fill when on,
+ * state is in the fill and the edge, not the label's color alone. Disabled keeps that fill when on,
  * so a locked option still shows its state.
  */
 export const toggleButtonRecipe = {

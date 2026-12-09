@@ -11,7 +11,7 @@ export function Content() {
         <Results />
       </Lead>
       <PageSection title={t('section.variants')}>
-        <Stage caption={doc("Pagination.examples.Pages", "Page numbers: first, last, the current page and its neighbours")}>
+        <Stage caption={doc("Pagination.examples.Pages", "Page numbers: first, last, the current page and its neighbors")}>
           <Pages />
         </Stage>
         <Stage caption={doc("Pagination.examples.Compact", "The arrows and the position")}>
@@ -20,7 +20,7 @@ export function Content() {
         <Stage caption={doc("Pagination.examples.Jump", "A page to type: go straight to it")}>
           <Jump />
         </Stage>
-        <Stage caption={doc("Pagination.examples.Narrow", "Page numbers at 280 and 232 points: fewer neighbours, then the position")}>
+        <Stage caption={doc("Pagination.examples.Narrow", "Page numbers at 280 and 232 points: fewer neighbors, then the position")}>
           <Narrow />
         </Stage>
         <Stage caption={doc("Pagination.examples.Cursor", "A cursor: no count, Next stops where nothing follows")}>

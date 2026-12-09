@@ -48,7 +48,7 @@ test('At large text: every radio mark keeps its size and its circle, never squee
   }
 });
 
-test('At large text: each radio mark is centred on its label\'s first line, in a line box of the label\'s type', async () => {
+test('At large text: each radio mark is centered on its label\'s first line, in a line box of the label\'s type', async () => {
   const screen = await renderExample('RadioGroup/RadioGroup', 'Sizes');
   for (const radio of screen.queryAll(node => node.props.role === 'radio')) {
     const [line, text] = radio.children;
@@ -58,7 +58,7 @@ test('At large text: each radio mark is centred on its label\'s first line, in a
     assert.equal(ghost.props.opacity, undefined);
     const label = text.children[0];
     assert.deepEqual([ghost.props.fontSize, ghost.props.lineHeight], [label.props.fontSize, label.props.lineHeight]);
-    assert.equal(circle.props.marginTop, undefined, 'no fixed nudge: the line centres it');
+    assert.equal(circle.props.marginTop, undefined, 'no fixed nudge: the line centers it');
   }
 });
 

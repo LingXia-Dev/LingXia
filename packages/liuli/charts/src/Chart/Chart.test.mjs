@@ -73,7 +73,7 @@ test('states: loading is busy with a hidden skeleton; empty shows its words; an 
   for (const screen of [empty, error]) assert.equal(screen.queryAll(node => node.props.role === 'list').length, 0);
 });
 
-test('Spending: a sixth, seventh and eighth series take their own chart colours', async () => {
+test('Spending: a sixth, seventh and eighth series take their own chart colors', async () => {
   const screen = await renderExample('Chart/Chart', 'Spending');
   assert.deepEqual(['health', 'leisure', 'clothes', 'gifts'].map(key => screen.getByTestId(`part-${key}`).props.background), ['chart-5', 'chart-6', 'chart-7', 'chart-8']);
 });

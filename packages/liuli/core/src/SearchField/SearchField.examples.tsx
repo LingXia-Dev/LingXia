@@ -33,7 +33,7 @@ export function Loading() {
 }
 
 /** With a label above, where the field is one of several on a form. */
-export function Labelled() {
+export function Labeled() {
   const query = useLocal('');
   return <SearchField label="Find an order" placeholder="Order number or name" clearLabel="Clear" bind={query} data-testid="order" />;
 }
@@ -66,7 +66,7 @@ export function StateDisabled() {
 }
 
 const fields: SearchFilterField[] = [
-  { id: 'status', label: 'Status', kind: 'choice', options: [{ value: 'open', label: 'Open' }, { value: 'shipped', label: 'Shipped' }, { value: 'delivered', label: 'Delivered' }, { value: 'cancelled', label: 'Cancelled' }] },
+  { id: 'status', label: 'Status', kind: 'choice', options: [{ value: 'open', label: 'Open' }, { value: 'shipped', label: 'Shipped' }, { value: 'delivered', label: 'Delivered' }, { value: 'canceled', label: 'Canceled' }] },
   { id: 'customer', label: 'Customer', kind: 'text' },
   { id: 'total', label: 'Total', kind: 'number' },
   { id: 'placed', label: 'Placed', kind: 'date' },
@@ -79,7 +79,7 @@ const orders = [
   { id: 'A-1038', customer: 'Harbor Books', status: 'shipped', total: 64, placed: '2026-02-26' },
   { id: 'A-1032', customer: 'North Bakery', status: 'delivered', total: 420, placed: '2026-02-11' },
   { id: 'A-1027', customer: 'Green Cycles', status: 'open', total: 95, placed: '2026-01-30' },
-  { id: 'A-1019', customer: 'Harbor Books', status: 'cancelled', total: 38, placed: '2025-11-20' },
+  { id: 'A-1019', customer: 'Harbor Books', status: 'canceled', total: 38, placed: '2025-11-20' },
 ];
 const dayOf = (text: string) => Date.UTC(Number(text.slice(0, 4)), Number(text.slice(5, 7)) - 1, Number(text.slice(8, 10)));
 

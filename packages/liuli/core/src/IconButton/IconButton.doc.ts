@@ -15,7 +15,7 @@ export const doc: ComponentDoc = {
   propsType: 'IconButtonProps',
   recipe: { map: 'iconButtonRecipe', parts: 'iconButtonParts' },
   anatomy: [
-    { part: 'root', required: true, description: 'The button: a square of 32, 40 or 48 points with the icon centred, in Button\'s variant; the spinner takes the icon\'s place while loading.' },
+    { part: 'root', required: true, description: 'The button: a square of 32, 40 or 48 points with the icon centered, in Button\'s variant; the spinner takes the icon\'s place while loading.' },
   ],
   accessibility: {
     pattern: 'button',
@@ -34,7 +34,7 @@ export const doc: ComponentDoc = {
     notes: [
       'Role button, named by `label`; the icon is hidden. The name stays the same while loading.',
       'The label shows as a Tooltip on hover and keyboard focus; `hasTooltip={false}` turns it off where the name is drawn beside it. A Tooltip around it, or a Menu it opens, keeps the one hint.',
-      'On touch, a finger reaches a 32 or 40 point button within 44 points around it, never over a neighbour; the drawn square stays its size.',
+      'On touch, a finger reaches a 32 or 40 point button within 44 points around it, never over a neighbor; the drawn square stays its size.',
       'The quiet variant has no edge at rest, so it relies on its place (a toolbar, the end of a row) to read as a control.',
     ],
   },

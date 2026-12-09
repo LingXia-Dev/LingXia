@@ -16,7 +16,7 @@ const activity = [
   { name: 'Stand', value: 9, max: 12 },
 ];
 
-/** Three goals as rings round one centre, each against its own scale. */
+/** Three goals as rings round one center, each against its own scale. */
 export function Rings() {
   return <GaugeChart variant="rings" rows={activity} x="name" y="value" maxField="max" label="Today's activity against its goals" title="Today" data-testid="rings" />;
 }

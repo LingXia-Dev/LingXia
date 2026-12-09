@@ -125,7 +125,7 @@ fn a_pair_that_misses_names_the_nearest_value_that_passes() {
 }
 
 #[test]
-fn explicit_high_contrast_colours_win_and_are_held_to_boosted_pairs() {
+fn explicit_high_contrast_colors_win_and_are_held_to_boosted_pairs() {
     let mut pack = default_pack();
     let mut strong = pack.appearance.light.clone();
     strong.insert("text-muted".into(), hex("#596579"));
@@ -542,7 +542,7 @@ fn info_is_a_fixed_blue_and_a_blue_accent_lends_its_family() {
             assert!((theme.color(Role::InfoSoft).oklch().h - 250.0).abs() < 6.0);
         }
     }
-    // A grey accent still gets a blue notice.
+    // A gray accent still gets a blue notice.
     let prefs = Prefs {
         accent: Some(hex("#808080")),
         ..Prefs::default()
@@ -590,7 +590,7 @@ fn warm_pack() -> Pack {
     complete(pack)
 }
 
-/// The default pack with its success written on the colour its teal hue would take.
+/// The default pack with its success written on the color its teal hue would take.
 fn status_on_a_hue_pack() -> Pack {
     let mut pack = default_pack();
     pack.name = "status-on-hue".into();
@@ -743,7 +743,7 @@ fn completion_copies_authored_and_fixed_roles_and_never_a_derived_one() {
 }
 
 #[test]
-fn a_pack_of_authored_roles_derives_a_whole_theme_from_its_own_colours() {
+fn a_pack_of_authored_roles_derives_a_whole_theme_from_its_own_colors() {
     let pack = warm_pack();
     assert_eq!(check(&pack), Vec::new());
     let base = default_pack();
@@ -797,7 +797,7 @@ fn a_pack_of_authored_roles_derives_a_whole_theme_from_its_own_colours() {
 }
 
 #[test]
-fn a_crowded_colour_gives_way_to_a_spare_in_both_appearances() {
+fn a_crowded_color_gives_way_to_a_spare_in_both_appearances() {
     let angle = |theme: &ResolvedTheme, role: Role| theme.color(role).oklch().h;
     let near = |a: f64, b: f64| derive::apart(a, b) < 4.0;
     let warm = warm_pack();
@@ -815,7 +815,7 @@ fn a_crowded_colour_gives_way_to_a_spare_in_both_appearances() {
         assert!(near(angle(&theme, Role::Hue3), 267.0), "{appearance:?}");
         assert!(near(angle(&theme, Role::Hue5), 150.0), "{appearance:?}");
         // The brown series, crowded by the accent in dark, goes violet: blue is taken, and a
-        // series is never grey.
+        // series is never gray.
         let violet = theme.color(Role::Chart6).oklch();
         assert!(near(violet.h, 290.0) && violet.c > 0.1, "{appearance:?}");
         let default = resolve(&base, &prefs).unwrap();
@@ -927,7 +927,7 @@ fn hues_and_series_stand_apart_under_any_accent() {
                         (least(&theme, &hues, None), 9.4),
                         (least(&theme, &hues, Some(&own)), 9.4),
                         // An accent that crowds two series leaves the second's spare a little
-                        // nearer its neighbours: series stay colours, never grey.
+                        // nearer its neighbors: series stay colors, never gray.
                         (least(&theme, &series, None), 9.5),
                     ] {
                         let (gap, a, b) = found;
@@ -969,7 +969,7 @@ fn shipped_packs() -> [Pack; 2] {
 }
 
 #[test]
-fn every_shipped_chart_colour_is_a_colour_apart_from_the_other_seven() {
+fn every_shipped_chart_color_is_a_color_apart_from_the_other_seven() {
     let series = [
         Role::Chart1,
         Role::Chart2,
@@ -992,7 +992,7 @@ fn every_shipped_chart_colour_is_a_colour_apart_from_the_other_seven() {
                 let chroma = theme.color(role).oklch().c;
                 assert!(
                     chroma >= 0.08,
-                    "{label}: {} is grey ({chroma:.3})",
+                    "{label}: {} is gray ({chroma:.3})",
                     role.name()
                 );
             }
@@ -1165,7 +1165,7 @@ fn a_derived_role_a_pack_writes_is_used_as_written_and_held_to_its_pairs() {
     every(|prefs, label| {
         let theme = resolve(&pack, &prefs).unwrap();
         assert_eq!(theme.color(Role::DangerSoft), hex("#ffe0e6"), "{label}");
-        // High contrast boosts what the pack wrote like any authored colour.
+        // High contrast boosts what the pack wrote like any authored color.
         if prefs.high_contrast {
             let ratio = contrast(theme.color(Role::Hue3), theme.color(Role::Surface));
             assert!(ratio >= 4.5, "{label}: {ratio:.2}");
@@ -1255,7 +1255,7 @@ fn the_default_hues_stand_off_their_surfaces_and_carry_text_on_their_fills() {
             let ratio = contrast(theme.color(Role::Text), theme.color(soft));
             assert!(ratio >= 4.5, "text on {}: {ratio:.2}", soft.name());
         }
-        // Neighbours in the series differ in lightness, so they stay apart without hue.
+        // Neighbors in the series differ in lightness, so they stay apart without hue.
         for pair in hues.windows(2) {
             let (a, b) = (
                 theme.color(pair[0].0).oklch(),
@@ -1272,7 +1272,7 @@ fn the_default_hues_stand_off_their_surfaces_and_carry_text_on_their_fills() {
 }
 
 #[test]
-fn advice_names_a_status_colour_that_reads_as_a_hue() {
+fn advice_names_a_status_color_that_reads_as_a_hue() {
     assert_eq!(advise(&default_pack()), Vec::new());
     let advice: Vec<String> = advise(&warm_pack())
         .iter()
@@ -1281,7 +1281,7 @@ fn advice_names_a_status_colour_that_reads_as_a_hue() {
     assert_eq!(
         advice,
         [
-            "light: warning is 3.2 from hue-4; under 5 they read as one colour",
+            "light: warning is 3.2 from hue-4; under 5 they read as one color",
             "light: accent is 4.10:1 on surface-sunken; as link text it needs 4.5:1",
             "light: accent is 4.16:1 on accent-soft; as link text it needs 4.5:1",
         ]
@@ -1763,7 +1763,7 @@ fn app_colors_pack() -> Pack {
 }
 
 #[test]
-fn app_colours_resolve_per_look_and_a_fill_gets_its_label() {
+fn app_colors_resolve_per_look_and_a_fill_gets_its_label() {
     let pack = app_colors_pack();
     assert_eq!(check(&pack), vec![]);
     let light = resolve(&pack, &Prefs::default()).unwrap();
@@ -1787,11 +1787,11 @@ fn app_colours_resolve_per_look_and_a_fill_gets_its_label() {
             "the label is one of the palette's inks"
         );
     }
-    assert_eq!(light.app.len(), 4, "three colours and one label");
+    assert_eq!(light.app.len(), 4, "three colors and one label");
 }
 
 #[test]
-fn high_contrast_boosts_an_app_colour_unless_it_wrote_its_own() {
+fn high_contrast_boosts_an_app_color_unless_it_wrote_its_own() {
     let mut pack = app_colors_pack();
     for appearance in [Appearance::Light, Appearance::Dark] {
         let theme = resolve(
@@ -1830,7 +1830,7 @@ fn high_contrast_boosts_an_app_colour_unless_it_wrote_its_own() {
 }
 
 #[test]
-fn an_app_colour_that_misses_names_the_nearest_value_and_the_graphic_way_out() {
+fn an_app_color_that_misses_names_the_nearest_value_and_the_graphic_way_out() {
     let mut pack = app_colors_pack();
     pack.colors.get_mut("trend-up").unwrap().light = hex("#7fbf9f");
     let missed = |pack: &Pack| {
@@ -1876,7 +1876,7 @@ fn a_fill_under_an_unreadable_label_names_the_nearest_fill() {
 }
 
 #[test]
-fn check_refuses_app_colour_names_surfaces_and_labels_it_cannot_honour() {
+fn check_refuses_app_color_names_surfaces_and_labels_it_cannot_honor() {
     let mut pack = app_colors_pack();
     let mut extra: BTreeMap<String, AppColor> = serde_json::from_value(serde_json::json!({
         "accent": { "light": "#1f7a4d", "dark": "#4cc38a", "use": "graphic" },
@@ -1889,11 +1889,11 @@ fn check_refuses_app_colour_names_surfaces_and_labels_it_cannot_honour() {
     pack.colors.append(&mut extra);
     let problems: Vec<String> = check(&pack).iter().map(ToString::to_string).collect();
     for expected in [
-        "pack: colour accent is a role; name it for what it marks",
-        "pack: colour on-band: on- names a fill's label and is made for each fill",
-        "pack: colour Trend_Down must be a kebab-case name",
-        "pack: colour home-mode is on paper, which is not a role",
-        "pack: colour series-up: on-color labels a fill only",
+        "pack: color accent is a role; name it for what it marks",
+        "pack: color on-band: on- names a fill's label and is made for each fill",
+        "pack: color Trend_Down must be a kebab-case name",
+        "pack: color home-mode is on paper, which is not a role",
+        "pack: color series-up: on-color labels a fill only",
     ] {
         assert!(
             problems.contains(&expected.to_string()),
@@ -1910,7 +1910,7 @@ fn check_refuses_app_colour_names_surfaces_and_labels_it_cannot_honour() {
     assert!(
         problems
             .iter()
-            .any(|p| p.ends_with("app colours; a theme names at most 32")),
+            .any(|p| p.ends_with("app colors; a theme names at most 32")),
         "{problems:?}"
     );
     assert!(
@@ -2024,7 +2024,7 @@ fn under_high_contrast_a_separator_stands_off_every_tint_it_sits_on() {
 }
 
 #[test]
-fn a_pack_colour_is_any_fixed_css_colour_and_never_a_role() {
+fn a_pack_color_is_any_fixed_css_color_and_never_a_role() {
     let pack: Pack = serde_json::from_str(
         r##"{ "name": "c", "version": 1, "appearance": { "light": { "accent": "oklch(0.55 0.2 265)", "danger": "#c00", "text": "rgb(23 32 51)" } } }"##,
     )

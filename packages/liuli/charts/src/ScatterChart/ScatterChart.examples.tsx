@@ -9,7 +9,7 @@ const people = Array.from({ length: 36 }, (_, index) => {
   return { id: `p${index + 1}`, height, weight, group };
 });
 
-/** Three groups by colour: tap a point to read it; the legend shows and hides a group. */
+/** Three groups by color: tap a point to read it; the legend shows and hides a group. */
 export function Groups() {
   const point = useLocal<string | null>(null);
   return (

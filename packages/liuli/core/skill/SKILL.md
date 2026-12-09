@@ -36,10 +36,10 @@ Liuli parts are TSX source compiled with your GPU pages: import each from its ow
 - A page's own header row is `TopBar`. Change layout with `regular:` classes, or
   `useEnv().sizeClass` when the tree itself differs.
 
-## 2. Roles and steps, never raw colours or sizes
+## 2. Roles and steps, never raw colors or sizes
 
-- Colours are theme roles: `text-text`, `text-muted`, `text-accent`, `text-danger`, `bg-accent`,
-  `bg-text/8`, `border-text/12`. Never hex, never `dark:` on a colour: roles follow appearance.
+- Colors are theme roles: `text-text`, `text-muted`, `text-accent`, `text-danger`, `bg-accent`,
+  `bg-text/8`, `border-text/12`. Never hex, never `dark:` on a color: roles follow appearance.
 - Type and spacing are steps: `text-footnote`, `text-body`, `text-title`, `gap-3`, `p-4`.
 - Fonts come only from the theme's type steps and weights (`font-medium`, `font-mono`), never a px size or a named family; canvas text is sized in em with a generic family (`0.875em sans-serif`).
 - Restyle a part through its `className` with the same roles and steps; it is merged last and wins.

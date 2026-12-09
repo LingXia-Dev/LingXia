@@ -155,7 +155,7 @@ export function Failure() {
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
 | root | `<view>` | yes | The tinted box, in the tone's soft fill with a hairline of the tone. |
-| icon | `<vector>` | yes | The tone's glyph, hidden from assistive tech; the tone is never carried by colour alone. |
+| icon | `<vector>` | yes | The tone's glyph, hidden from assistive tech; the tone is never carried by color alone. |
 | text | `<view>` | yes | The column holding title, description and action. |
 | title | `<text>` | yes | The point, in a few words; with `error`, the failure in words chosen by its code. |
 | description | `<text>` | no | What it means or what to do, in a sentence. |
@@ -167,7 +167,7 @@ export function Failure() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `bannerRecipe` from `@liulidesign/core/Banner/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-body`, `--radius-container`.
-- Colour roles it paints with, set by the theme pack: `danger`, `danger-soft`, `focus`, `info`, `info-soft`, `line`, `success`, `success-soft`, `text`, `text-muted`, `warning`, `warning-soft`.
+- Color roles it paints with, set by the theme pack: `danger`, `danger-soft`, `focus`, `info`, `info-soft`, `line`, `success`, `success-soft`, `text`, `text-muted`, `warning`, `warning-soft`.
 
 ## Accessibility
 

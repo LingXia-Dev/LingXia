@@ -190,7 +190,7 @@ export function CodeFrame({
   const marked = new Set(block.highlightLines ?? []);
   const hasMarks = marked.size > 0;
 
-  // One <text> for the whole block (one selection, one select budget slot), coloured per token.
+  // One <text> for the whole block (one selection, one select budget slot), colored per token.
   let runsLeft = CODE_RUN_BUDGET;
   const body = lines.map((line, idx) => {
     const end = idx < lines.length - 1 ? '\n' : '';

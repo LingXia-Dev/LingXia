@@ -108,8 +108,8 @@ export function InCard() {
 
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
-| root | `<view>` | yes | A centred column with no fill or border, so it sits in whatever holds it. |
-| media | `<view>` | no | `media`: the app's icon or illustration, in the faint text colour; hidden from assistive tech. |
+| root | `<view>` | yes | A centered column with no fill or border, so it sits in whatever holds it. |
+| media | `<view>` | no | `media`: the app's icon or illustration, in the faint text color; hidden from assistive tech. |
 | title | `<text>` | yes | A heading at `headingLevel`. |
 | description | `<text>` | no | What to do about it. |
 | actions | `<view>` | no | `actions`: one or two Buttons, wrapping onto a second line on a narrow screen. |
@@ -119,7 +119,7 @@ export function InCard() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `emptyStateRecipe` from `@liulidesign/core/EmptyState/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-body`, `--text-callout`.
-- Colour roles it paints with, set by the theme pack: `text`, `text-faint`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `text`, `text-faint`, `text-muted`.
 
 ## Accessibility
 

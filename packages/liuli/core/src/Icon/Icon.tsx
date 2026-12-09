@@ -9,7 +9,7 @@ export type { IconDefinition, IconSet } from './definition';
 export { iconNames, iconKeywords, type IconName } from './names';
 
 const fillable = ['heart', 'star', 'bookmark', 'folder', 'message', 'cloud', 'notifications', 'shield'] as const;
-/** A closed shape of the set, filled in its colour: for the chosen tab, a starred item. */
+/** A closed shape of the set, filled in its color: for the chosen tab, a starred item. */
 export type FilledIconName = `${(typeof fillable)[number]}-filled`;
 
 /** An icon prop's value: a name from the set in use, filled or not, or a definition drawn as given, as `Icon` takes in `name` or `icon`. */
@@ -50,7 +50,7 @@ export const iconGrid = grid;
 const drawn = new WeakMap<IconDefinition, Map<number, VectorPath[]>>();
 
 /**
- * An icon's paths on the 24-unit grid, stroked in the current colour at 1.5 pt whatever its size. `weight` is a
+ * An icon's paths on the 24-unit grid, stroked in the current color at 1.5 pt whatever its size. `weight` is a
  * stroke in grid units that grows with the icon instead, for a mark that must stay solid when small (a tick).
  */
 export function iconPaths(icon: IconDefinition, weight?: number): VectorPath[] {
@@ -65,7 +65,7 @@ export function iconPaths(icon: IconDefinition, weight?: number): VectorPath[] {
 }
 
 const filled = new WeakMap<IconDefinition, IconDefinition>();
-/** A closed shape's definition with its outline filled in the same colour. */
+/** A closed shape's definition with its outline filled in the same color. */
 function fill(icon: IconDefinition): IconDefinition {
   let shape = filled.get(icon);
   if (!shape) filled.set(icon, (shape = { ...icon, paths: icon.paths.map(path => (typeof path === 'string' ? { d: path, ...stroke, fill: 'currentColor' } : path)) }));
@@ -91,7 +91,7 @@ export function useIconRef(ref: IconRef): IconDefinition {
   return set[ref as IconName] ?? lucide[ref as IconName];
 }
 
-/** One icon from the set in use, in the colour of the text around it. */
+/** One icon from the set in use, in the color of the text around it. */
 export function Icon(props: IconProps) {
   const { size = 'md', label, className, 'data-testid': testId } = props;
   const named = useIconRef(props.name ?? 'close');

@@ -15,7 +15,7 @@ export type WaterfallChartProps<Row extends ChartRecord<Row> = ChartRow> = Chart
   x: ChartCategoryField<Row>;
   /** The field of each step's change: up when positive, down when negative. A total with a number sets the running total, a starting amount; without one it shows the total so far. */
   y: ChartNumberField<Row>;
-  /** The keys of the rows drawn from zero in the totals' colour: a starting amount, "Gross profit", "Net". @default [] */
+  /** The keys of the rows drawn from zero in the totals' color: a starting amount, "Gross profit", "Net". @default [] */
   totals?: readonly string[];
   /** The key field for `totals` and `value`. By default `x`. */
   keyField?: ChartCategoryField<Row>;
@@ -25,7 +25,7 @@ export type WaterfallChartProps<Row extends ChartRecord<Row> = ChartRow> = Chart
   summarize?: ChartSummarize;
   /** By default red in Chinese, Japanese and Korean pages, green elsewhere; a fall takes the other. */
   risingColor?: ChartRisingColor;
-  /** The totals' colour. @default 1 */
+  /** The totals' color. @default 1 */
   totalColor?: ChartColor;
   /** The chosen step's key: its change and the total after it are read out. */
   value?: string | null;
@@ -47,8 +47,8 @@ export type WaterfallChartProps<Row extends ChartRecord<Row> = ChartRow> = Chart
   'data-testid'?: string;
 };
 
-// Steps labelled one by one up to this many; past it, every few.
-const maxLabelled = 6;
+// Steps labeled one by one up to this many; past it, every few.
+const maxLabeled = 6;
 const round = (value: number) => Math.round(value * 100) / 100;
 
 /** A starting amount, the changes that move it, and the totals they reach, each change a bar floating from the total before it. */
@@ -119,7 +119,7 @@ export function WaterfallChart<Row extends ChartRecord<Row>>({
   const words = (index: number) => (steps[index].isTotal
     ? formatValue(steps[index].after)
     : Number.isFinite(steps[index].change) ? `${signed(steps[index].change)}, ${liuliText('@liuli.chart.totalSoFar', { total: formatValue(steps[index].after) })}` : '–');
-  const every = count > maxLabelled ? Math.ceil(count / maxLabelled) : 1;
+  const every = count > maxLabeled ? Math.ceil(count / maxLabeled) : 1;
   const labels: CartesianLabel[] = data.flatMap((row, index) => (index % every === 0 ? [{ share: (index + 0.5) / count, text: textOf(row, x), isCentered: true }] : []));
   const drawn = steps.some(step => step.isTotal ? step.after !== 0 : Number.isFinite(step.change));
   const changes = steps.flatMap((step, index) => (!step.isTotal && Number.isFinite(step.change) ? [{ x: textOf(data[index], x), change: step.change }] : []));

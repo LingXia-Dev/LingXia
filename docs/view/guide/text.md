@@ -34,7 +34,7 @@ style down: `text-*`, `font-*`, `leading-*`, `tracking-*` and the other typograp
 
 Text is 14 px, weight 400, in the system sans font, colored with the `text` role. Buttons are unstyled,
 editors draw a `surface`, and the root `canvas`. Roles follow the theme and
-appearance, so pages never set dark colours themselves.
+appearance, so pages never set dark colors themselves.
 
 ## Whitespace
 
@@ -123,8 +123,8 @@ export function render() {
 
 `<span>` is valid only inside `<text>` (`VIEW_TEXT` elsewhere); a block that navigates is `<button to>` ([Interaction](interaction.md#composed-controls)), and a `<link>` outside `<text>` is refused (`VIEW_PROP`).
 
-An underline or a strike takes a line style and its own colour, on the element that draws the line:
-`underline decoration-dotted decoration-accent/50` (`decoration-dashed` too). Without a colour the line
+An underline or a strike takes a line style and its own color, on the element that draws the line:
+`underline decoration-dotted decoration-accent/50` (`decoration-dashed` too). Without a color the line
 follows the text. Thickness, offset and a wavy line are refused.
 
 ## Links

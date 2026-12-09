@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { highlight, languages } from './highlight.ts';
 
-/** The coloured runs only, as [kind, text]. */
+/** The colored runs only, as [kind, text]. */
 const kinds = (code, language) => highlight(code, language).filter(run => run.kind).map(run => [run.kind, run.text]);
 
-test('the runs always give back the code, neighbours of one kind merged', () => {
+test('the runs always give back the code, neighbors of one kind merged', () => {
   const code = 'const a = 1; // one\nlet b = "two";';
   for (const language of [...languages, 'klingon', undefined]) {
     const runs = highlight(code, language);

@@ -20,7 +20,7 @@ const painted = ({ stateStyles, onCheckedChange, ...props }) => props.checked ==
 const track = color => [field.radius, 16384, field.radiusTopLeft, 16384, field.radiusTopRight, 16384, field.radiusBottomRight, 16384, field.radiusBottomLeft, 16384, field.background, color];
 
 test('a bound switch paints exactly as it did when checked: resolved from its value', () => {
-  // The track colour each recipe drew before, by [checked, disabled].
+  // The track color each recipe drew before, by [checked, disabled].
   const before = {
     recipe: { 'false,false': 'line-strong/45', 'false,true': 'text/12', 'true,false': 'accent-solid', 'true,true': 'text/20' },
     loading: { 'false,false': 'line-strong/45', 'false,true': 'line-strong/45', 'true,false': 'accent-solid', 'true,true': 'accent-solid' },

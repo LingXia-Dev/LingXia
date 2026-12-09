@@ -19,7 +19,7 @@ export const tourRecipe = {
   },
   /**
    * A square turned on its corner, half out of the callout's edge facing the target, on the target's
-   * centre line even when the callout is pushed in from a screen edge; large enough to read against a filled target.
+   * center line even when the callout is pushed in from a screen edge; large enough to read against a filled target.
    * Its tip is rounded in step with the callout's corners. Hidden until the callout lands on its side.
    */
   caret: {
@@ -47,7 +47,7 @@ export const tourRecipe = {
   actions: {
     base: 'flex-row flex-wrap items-center justify-end gap-1 ms-auto',
   },
-  /** Ghost buttons on the inverted surface take its text colour. */
+  /** Ghost buttons on the inverted surface take its text color. */
   quiet: {
     base: 'text-surface hover:bg-surface/10 active:bg-surface/15',
   },

@@ -8,13 +8,13 @@ import { collectClassAnalysis, traceClasses } from '../compiler/class-usage.mjs'
 import { moduleChecker, parseSource, sourceChecker } from '../compiler/source.mjs';
 
 // Traces every className in one page module: the class words it can see, and why it cannot follow the rest.
-function analyse(source) {
+function analyze(source) {
   const file = parseSource('page.tsx', `import { cx } from '@lingxia/view';\n${source}`);
   return summary(collectClassAnalysis([file], sourceChecker(file)));
 }
 
 // The same over several modules that import each other.
-function analyseFiles(files) {
+function analyzeFiles(files) {
   const dir = mkdtempSync(join(tmpdir(), 'lingxia-view-class-usage-'));
   try {
     const parsed = Object.entries(files).map(([name, text]) => {
@@ -68,19 +68,19 @@ const traced = [
 ];
 for (const [name, source, classes] of traced)
   test(`class tracing follows ${name}`, () => {
-    const result = analyse(source);
+    const result = analyze(source);
     assert.deepEqual(result.untraced, []);
     assert.deepEqual(result.classes, classes);
     assert.ok(result.complete);
   });
 
 test('a class passed through props is checked on the element it lands on', () => {
-  const result = analyse(`function Part({ className }: { className?: string }) { return <text className={className}/>; } export const A = () => <Part className="p-1"/>;`);
+  const result = analyze(`function Part({ className }: { className?: string }) { return <text className={className}/>; } export const A = () => <Part className="p-1"/>;`);
   assert.deepEqual(result.on.sort(), ['Part p-1', 'text p-1']);
 });
 
 test('class tracing follows a default-exported part imported under another name', () => {
-  const result = analyseFiles({
+  const result = analyzeFiles({
     'part.tsx': `export default function Part({ className }: { className?: string }) { return <view className={className}/>; }`,
     'page.tsx': `import Thing from './part'; export const A = () => <Thing className="p-1"/>;`,
   });
@@ -89,7 +89,7 @@ test('class tracing follows a default-exported part imported under another name'
 });
 
 test('class tracing follows a part through a re-export and a renamed import', () => {
-  const result = analyseFiles({
+  const result = analyzeFiles({
     'part.tsx': `export function Part({ className }: { className?: string }) { return <view className={className}/>; }`,
     'index.ts': `export { Part } from './part';`,
     'page.tsx': `import { Part as P } from './index'; export const A = () => <P className="p-1"/>;`,
@@ -99,7 +99,7 @@ test('class tracing follows a part through a re-export and a renamed import', ()
 });
 
 test('undefined, null, false and an empty string are no class, not untraced', () => {
-  const result = analyse(`const on = Math.random() > 0.5; <view className={cx(undefined, null, false, '', on ? undefined : 'p-1')}/>; <view className={on ? null : ''}/>`);
+  const result = analyze(`const on = Math.random() > 0.5; <view className={cx(undefined, null, false, '', on ? undefined : 'p-1')}/>; <view className={on ? null : ''}/>`);
   assert.deepEqual(result.untraced, []);
   assert.deepEqual(result.classes, ['p-1']);
 });
@@ -123,17 +123,17 @@ const untraced = [
 ];
 for (const [name, source, reason] of untraced)
   test(`class tracing reports ${name} as untraced`, () => {
-    const result = analyse(source);
+    const result = analyze(source);
     assert.ok(result.untraced.some(line => reason.test(line)), result.untraced.join('\n') || 'nothing untraced');
   });
 
 test('a spread typed with only an index signature carries no className', () => {
-  const result = analyse(`function dataOf(props: object): Record<string, unknown> { return {}; } function Part(props: object) { return <view {...dataOf(props)} className="p-1"/>; } <view {...dataOf({})}/>`);
+  const result = analyze(`function dataOf(props: object): Record<string, unknown> { return {}; } function Part(props: object) { return <view {...dataOf(props)} className="p-1"/>; } <view {...dataOf({})}/>`);
   assert.deepEqual(result.untraced, []);
 });
 
 test('a spread of a Record at a call site writes no className prop', () => {
-  const result = analyse(`function Part({ className }: { className?: string }) { return <view className={cx('p-1', className)}/>; } declare const edits: Record<string, string>; export const A = () => <Part {...edits}/>;`);
+  const result = analyze(`function Part({ className }: { className?: string }) { return <view className={cx('p-1', className)}/>; } declare const edits: Record<string, string>; export const A = () => <Part {...edits}/>;`);
   assert.deepEqual(result.untraced, []);
 });
 
@@ -148,13 +148,13 @@ test('class tracing reports a failure of its own instead of throwing', () => {
 });
 
 test('a computed key checks every member of a map of class text, and of a map indexed again', () => {
-  const result = analyse(`function Part({ tone, size }: { tone: 'a' | 'b'; size: 's' | 'm' }) { const R = { a: 'p-1', b: 'p-2' }; const N = { a: { s: 'm-1', m: 'm-2' }, b: { s: 'm-3', m: 'm-4' } }; return <view className={cx(R[tone], N[tone][size])}/>; } export const A = () => <Part tone="a" size="s"/>;`);
+  const result = analyze(`function Part({ tone, size }: { tone: 'a' | 'b'; size: 's' | 'm' }) { const R = { a: 'p-1', b: 'p-2' }; const N = { a: { s: 'm-1', m: 'm-2' }, b: { s: 'm-3', m: 'm-4' } }; return <view className={cx(R[tone], N[tone][size])}/>; } export const A = () => <Part tone="a" size="s"/>;`);
   assert.deepEqual(result.untraced, []);
   assert.deepEqual(result.classes, ['m-1', 'm-2', 'm-3', 'm-4', 'p-1', 'p-2']);
 });
 
 test('a computed key over a map holding an object reads only the members its values name', () => {
-  const result = analyse(`function Part({ k }: { k: 'a' | 'b' | 'nested' }) { const R = { a: 'p-1', b: 'p-2', nested: { c: 'p-3' } }; return <view className={R[k]}/>; } export const A = () => <Part k="b"/>;`);
+  const result = analyze(`function Part({ k }: { k: 'a' | 'b' | 'nested' }) { const R = { a: 'p-1', b: 'p-2', nested: { c: 'p-3' } }; return <view className={R[k]}/>; } export const A = () => <Part k="b"/>;`);
   assert.deepEqual(result.untraced, []);
   assert.deepEqual(result.classes, ['p-2']);
 });
@@ -187,7 +187,7 @@ test('class answers kept from an earlier build follow an imported value that cha
 });
 
 test('an empty className expression is no class and no failure', () => {
-  const result = analyse(`<view className={}/>`);
+  const result = analyze(`<view className={}/>`);
   assert.deepEqual(result.untraced, []);
   assert.deepEqual(result.classes, []);
 });

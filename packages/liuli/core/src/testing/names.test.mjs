@@ -36,24 +36,24 @@ test('names: the props of every component are read', () => {
   assert.ok(props.size >= components.length, `${props.size} props types for ${components.length} components`);
 });
 
-test('rule 3: a label is hidden by `labelHidden`; there is no `isLabelShown`', () => {
+test('a label is hidden by `labelHidden`; there is no `isLabelShown`', () => {
   assert.deepEqual(offenders(name => /LabelShown$/.test(name)), []);
 });
 
-test('rule 2: what opens takes `open`/`onOpenChange` and starts by `defaultOpen`; a set of open rows is `open<Rows>`/`onOpen<Rows>Change`/`defaultOpen<Rows>`', () => {
+test('what opens takes `open`/`onOpenChange` and starts by `defaultOpen`; a set of open rows is `open<Rows>`/`onOpen<Rows>Change`/`defaultOpen<Rows>`', () => {
   assert.deepEqual(offenders(name => /Collapsed|Expanded|^defaultClosed$|^expanded$|^isExpanded$|^collapsed$/.test(name)), []);
 });
 
 // A table keeps `columns` and `rows`, two collections named for what they are.
-test('rule 5: a component\'s one collection is `items`', () => {
+test('a component\'s one collection is `items`', () => {
   assert.deepEqual(offenders(name => ['options', 'nodes', 'choices', 'entries', 'data'].includes(name)), []);
 });
 
-test('rule 4: every accessible name is `label`, and empty copy is `emptyLabel`; no component takes `aria-label`', () => {
+test('every accessible name is `label`, and empty copy is `emptyLabel`; no component takes `aria-label`', () => {
   assert.deepEqual(offenders(name => name === 'aria-label' || /^empty(Text|Message)$/.test(name)), []);
 });
 
-test('rule 1: the one value a person changes is `bind`, or `value` with `onChange`', () => {
+test('the one value a person changes is `bind`, or `value` with `onChange`', () => {
   const retired = ['selectedKey', 'current', 'page', 'range', 'isPressed', 'isChecked', 'onRowClick', 'onStepClick', 'index'];
   assert.deepEqual(offenders(name => retired.includes(name) || /^on(Range|Pressed|Checked|Step|Page|Index|Selection|Selected)Change$/.test(name)), []);
 });

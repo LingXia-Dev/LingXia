@@ -64,6 +64,9 @@ export interface ComposerDictation {
   onListeningChange: (listening: boolean) => void;
 }
 
+/** What a Composer sends: the draft, trimmed, and the long pastes held beside it. */
+export interface ComposerMessage { readonly text: string; readonly pasted: readonly string[] }
+
 export type ComposerProps = ComposerBinding & ComposerStop & {
   /** A `useEditor()` handle on the text box: to focus it or edit the draft from code, as a Popover's `initialFocus`. */
   ref?: Editor;
@@ -80,7 +83,7 @@ export type ComposerProps = ComposerBinding & ComposerStop & {
    * Runs with the draft, trimmed, and the long pastes held beside it, from the send button or the
    * keyboard\'s send key. The app sends them and empties the draft; the pastes clear themselves.
    */
-  onSubmit: (message: { text: string; pasted: readonly string[] }) => void;
+  onSubmit: (message: ComposerMessage) => void;
   /** A paste at least this many characters long is held beside the draft as a block, which a press previews and a button removes. @default 1000 */
   longPasteLength?: number;
   /** The send button\'s name: "Send". Defaults to "Send" in the page's language. */

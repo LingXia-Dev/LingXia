@@ -3,7 +3,7 @@ export const linkParts = {
   arrow: 'span',
 } as const;
 
-/** The accent colour and an underline: colour alone does not tell a link from the words around it. */
+/** The accent color and an underline: color alone does not tell a link from the words around it. */
 export const linkRecipe = {
   root: {
     base: 'text-accent underline active:text-accent/70',

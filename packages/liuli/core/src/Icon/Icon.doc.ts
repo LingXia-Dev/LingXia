@@ -7,7 +7,7 @@ export const doc: ComponentDoc = {
   since: '2026-11-14',
   summary: 'An icon by what it means, from a set an app or theme can replace',
   description:
-    'Icon draws one icon in the colour of the text around it. Code asks for an icon by meaning, such as `close`, `search` or `chevron-end`, ' +
+    'Icon draws one icon in the color of the text around it. Code asks for an icon by meaning, such as `close`, `search` or `chevron-end`, ' +
     'and the set in use decides its shape: the default set is 134 icons from Lucide, and `IconSetProvider` swaps in another set, or a single icon, for everything inside it. ' +
     'Icons that point along the reading direction turn round in right-to-left layouts.',
   keywords: ['icon', 'glyph', 'symbol', 'pictogram', 'lucide', 'icon set', 'vector'],
@@ -15,7 +15,7 @@ export const doc: ComponentDoc = {
   otherPropsTypes: ['IconSetProviderProps'],
   recipe: { map: 'iconRecipe', parts: 'iconParts' },
   anatomy: [
-    { part: 'glyph', required: true, description: 'The drawing, on a 24-unit grid, in the current text colour.' },
+    { part: 'glyph', required: true, description: 'The drawing, on a 24-unit grid, in the current text color.' },
     { part: 'box', required: false, description: 'A box around the drawing that carries `label`; present only with a label.' },
   ],
   accessibility: {
@@ -25,7 +25,7 @@ export const doc: ComponentDoc = {
     states: [],
     keyboard: [],
     contrast: [
-      { what: 'an icon that stands alone, in text colour', pair: ['text', 'surface'], minimum: '3:1' },
+      { what: 'an icon that stands alone, in text color', pair: ['text', 'surface'], minimum: '3:1' },
       { what: 'an icon that stands alone, muted', pair: ['text-muted', 'surface'], minimum: '3:1' },
     ],
     notes: [
@@ -38,7 +38,7 @@ export const doc: ComponentDoc = {
   guidance: {
     do: [
       'Ask by meaning: `name="delete"`, not the shape. A theme may draw it differently.',
-      'Set the colour on the icon or its container with a text colour class; the icon follows it.',
+      'Set the color on the icon or its container with a text color class; the icon follows it.',
       'Use `sm` beside footnote text, `md` beside body text and in controls, `lg` on its own.',
       'Use `inline` in a heading or a line of another size; the icon grows with that text and with the reader\'s text size.',
       'Draw an icon the set lacks with `icon`, on a 24-unit grid with a stroke of the same weight.',
@@ -55,8 +55,8 @@ export const doc: ComponentDoc = {
     { name: 'Common', title: 'Icons by name' },
     { name: 'Sizes', title: 'Sizes' },
     { name: 'Inline', title: 'The size of the text around it' },
-    { name: 'Colours', title: 'Colour from the text around it' },
-    { name: 'Labelled', title: 'Read, or silent' },
+    { name: 'Colors', title: 'Color from the text around it' },
+    { name: 'Labeled', title: 'Read, or silent' },
     { name: 'Mirrored', title: 'Right to left' },
     { name: 'Filled', title: 'Closed shapes, filled' },
     { name: 'Custom', title: 'Your own icon, and a swapped one' },
@@ -75,8 +75,8 @@ export const doc: ComponentDoc = {
       hero: 'Common',
       variants: [
         { name: 'Filled', title: 'Closed shapes, filled' },
-        { name: 'Colours', title: 'An icon takes the colour of the text around it' },
-        { name: 'Labelled', title: 'Alone, it needs a label; beside text that says the same, it stays silent' },
+        { name: 'Colors', title: 'An icon takes the color of the text around it' },
+        { name: 'Labeled', title: 'Alone, it needs a label; beside text that says the same, it stays silent' },
         { name: 'Mirrored', title: 'Left to right above, right to left below: the first three turn round, the search glass does not' },
         { name: 'Custom', title: 'An icon of your own, the default close, then a set that redraws close and keeps the rest' },
       ],

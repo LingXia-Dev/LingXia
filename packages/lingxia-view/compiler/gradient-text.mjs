@@ -1,4 +1,4 @@
-// Text on a gradient with an app colour among its stops names an `on-` pair, measured against
+// Text on a gradient with an app color among its stops names an `on-` pair, measured against
 // every opaque stop in each look the theme resolves to.
 
 const channel = value => {
@@ -18,8 +18,8 @@ const base = rule => rule && !rule.error && !Object.keys(rule.when ?? {}).length
 const opaqueName = color => typeof color === 'string' && !color.startsWith('#') && !color.includes('/');
 
 /**
- * Problems with the text colour of one element's classes over its gradient. `looks` maps each look
- * (`light`, `dark`, `high-contrast-light`, `high-contrast-dark`) to wire colour names and their hex;
+ * Problems with the text color of one element's classes over its gradient. `looks` maps each look
+ * (`light`, `dark`, `high-contrast-light`, `high-contrast-dark`) to wire color names and their hex;
  * without it only the pairing is checked.
  */
 export function gradientTextProblems(names, rulesByName, looks) {
@@ -35,7 +35,7 @@ export function gradientTextProblems(names, rulesByName, looks) {
   const pair = label.color.replace(/^app\./, '');
   if (!pair.startsWith('on-') || !opaqueName(label.color)) {
     const stop = stops.find(stop => stop.color.startsWith('app.')).color.slice(4);
-    return [`VIEW_COLOR: ${label.name} on a gradient over an app colour cannot be checked; name the stop's pair, such as text-on-${stop}`];
+    return [`VIEW_COLOR: ${label.name} on a gradient over an app color cannot be checked; name the stop's pair, such as text-on-${stop}`];
   }
   if (!looks) return [];
   let worst;

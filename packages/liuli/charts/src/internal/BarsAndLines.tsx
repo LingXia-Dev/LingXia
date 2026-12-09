@@ -46,8 +46,8 @@ export interface BarsAndLinesProps {
 
 const maxBars = 3;
 const maxLines = 2;
-// Categories labelled one by one up to this many; past it, every few.
-const maxLabelled = 8;
+// Categories labeled one by one up to this many; past it, every few.
+const maxLabeled = 8;
 const round = (value: number) => Math.round(value * 100) / 100;
 
 /** BarChart with `lines`: amounts as bars, a rate or a second measure as a line, on its own scale or the bars'. */
@@ -113,7 +113,7 @@ export function BarsAndLines({
     points.forEach(([px, py], index) => { if (finite[index]) path += `${index > 0 && finite[index - 1] ? 'L' : 'M'}${px} ${py}`; });
     const role = roleOf(series.color);
     return [
-      // A halo in the surface colour lifts the line off the bars it crosses.
+      // A halo in the surface color lifts the line off the bars it crosses.
       { key: `halo-${series.field}`, d: path || 'M0 0', stroke: 'surface', strokeWidth: 5, strokeLinejoin: 'round', strokeLinecap: 'round', fill: 'none', vectorEffect: 'non-scaling-stroke' },
       { key: `line-${series.field}`, d: path || 'M0 0', stroke: role, strokeWidth: 2, strokeLinejoin: 'round', strokeLinecap: 'round', fill: 'none', vectorEffect: 'non-scaling-stroke' },
       { key: `dots-${series.field}`, d: points.filter((_, index) => finite[index]).map(([px, py]) => `M${px} ${py}h0.01`).join('') || 'M0 0', stroke: role, strokeWidth: 6, strokeLinecap: 'round', fill: 'none', vectorEffect: 'non-scaling-stroke' },
@@ -135,7 +135,7 @@ export function BarsAndLines({
     return Number.isFinite(amount) ? [`${series.label || series.unit || series.field} ${series.format(amount)}`] : [];
   }).join(', ');
   const facts = shown.flatMap(series => seriesFacts(data, x, series, series.format) ?? []);
-  const every = count > maxLabelled ? Math.ceil(count / maxLabelled) : 1;
+  const every = count > maxLabeled ? Math.ceil(count / maxLabeled) : 1;
   const labels: CartesianLabel[] = data.flatMap((row, index) => (index % every === 0 ? [{ share: (index + 0.5) / count, text: textOf(row, x), isCentered: true }] : []));
   const picked = chosen >= 0 ? data[chosen] : undefined;
 

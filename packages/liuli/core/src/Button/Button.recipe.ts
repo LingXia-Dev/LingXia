@@ -9,7 +9,7 @@ export const buttonParts = { root: 'button', glyph: 'vector', icon: 'view', spin
  */
 export const buttonRecipe = {
   root: {
-    // Neighbours never squeeze a button into wrapping its label; only a button wider than its whole row wraps it.
+    // Neighbors never squeeze a button into wrapping its label; only a button wider than its whole row wraps it.
     base: 'flex-row items-center shrink-0 rounded-control transition-colors duration-fast ease-standard focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
     variant: {
       primary: 'bg-accent-solid text-on-accent-solid border border-transparent shadow-control-solid hover:bg-accent-solid-hover active:bg-accent-solid-pressed',
@@ -23,7 +23,7 @@ export const buttonRecipe = {
     /** Secondary inside a dialog, sheet or popover takes the overlay's surface: on the page's it reads as a hole. */
     overlay: 'bg-surface-overlay',
     /**
-     * Disabled drops the variant's colour for a faint ink fill and muted text, which stays above
+     * Disabled drops the variant's color for a faint ink fill and muted text, which stays above
      * 4.5:1 in both themes; fading the variant would leave its label below 3:1.
      */
     disabled: {
@@ -73,12 +73,12 @@ export const buttonRecipe = {
     /** A link where a part sets an edge: no padding on that side, so its text meets the content edge. */
     flush: { start: 'ps-0', end: 'pe-0' } satisfies Record<ButtonEdge, string>,
     /**
-     * In an attached group: neighbours share an edge and only the group's ends are round. The focus
+     * In an attached group: neighbors share an edge and only the group's ends are round. The focus
      * ring is drawn inside the button, where the next button cannot cover it.
      */
     attached: 'rounded-none first:rounded-s-control last:rounded-e-control -ms-px first:ms-0 focus-visible:ring-0 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
-    /** The same, stacked: neighbours share a top and bottom edge. */
-    /** Centred; in a stacked group the labels start together, so their icons line up. */
+    /** The same, stacked: neighbors share a top and bottom edge. */
+    /** Centered; in a stacked group the labels start together, so their icons line up. */
     justify: { center: 'justify-center-safe', start: 'justify-start' },
     attachedVertical: 'rounded-none first:rounded-t-control last:rounded-b-control -mt-px first:mt-0 focus-visible:ring-0 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
     /** Joined to a field: its edge and no lift, so the button reads as the row's end. */

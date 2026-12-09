@@ -51,6 +51,9 @@ export interface TableSort<Row = TableRow> {
   direction: TableSortDirection;
 }
 
+/** A column's width, in px, after the person resized it. */
+export interface TableColumnWidth { readonly field: string; readonly width: number }
+
 export interface TableColumn<Row = TableRow> {
   /** The row field this column shows. */
   field: TableField<Row>;
@@ -229,7 +232,7 @@ export type TableProps<Row = TableRow> = TableBinding & TableLoadMore & TableExp
   /** With `onCheckedRowsChange`: what to do with the checked rows, in a bar over the headings that says how many there are, while any are. */
   bulkActions?: readonly TableBulkAction[];
   /** Runs with a resizable column's width in px when a drag or an arrow key on its edge ends: to keep it for the next visit. */
-  onColumnWidthChange?: (change: { field: string; width: number }) => void;
+  onColumnResize?: (change: TableColumnWidth) => void;
   className?: string;
   /** On the table; a row is `<id>-<key>`. */
   'data-testid'?: string;
@@ -321,7 +324,7 @@ type Line =
 export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps<Row>) {
   const {
   label, columns: allColumns, rows, keyField, layout = 'auto', density: ownDensity, maxHeight, bind, onChange: ownChange, value: own, emptyLabel, emptyHint, error, onRetry, retryLabel = liuliText('@liuli.tryAgain'), loading = false, sort: ownSort, defaultSort = null, onSortChange, presorted = false, checkedRows = [], onCheckedRowsChange, rowMenu, onReorder: ownReorder, reorderLabel = (index: number) => liuliText('@liuli.reorderItem', { number: index + 1 }), loadMoreAction, hasMore = false,
-  renderRowDetail, rowChildren, onLoadRowChildren, openRows, defaultOpenRows = [], onOpenRowsChange, groupBy, hiddenColumns, onHiddenColumnsChange, bulkActions, onColumnWidthChange, className, 'data-testid': testId, ...attributes
+  renderRowDetail, rowChildren, onLoadRowChildren, openRows, defaultOpenRows = [], onOpenRowsChange, groupBy, hiddenColumns, onHiddenColumnsChange, bulkActions, onColumnResize, className, 'data-testid': testId, ...attributes
 } = props as unknown as TableProps;
   // The types refuse both; an untyped caller is told once, and the table carries on.
   if (loadMoreAction && maxHeight === undefined) warnOnce(`Table "${label}": loadMoreAction needs maxHeight; without it the end is never reached, so page with Pagination`);
@@ -513,7 +516,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   const resize = (column: TableColumn, width: number, isDone: boolean) => {
     const given = allColumns.find(each => each.field === column.field)?.width ?? null;
     dragged.set({ ...dragged.value, [column.field]: { width, given } });
-    if (isDone) onColumnWidthChange?.({ field: column.field, width });
+    if (isDone) onColumnResize?.({ field: column.field, width });
   };
 
   const directionOf = (column: TableColumn) => (sort && sort.field === column.field ? sort.direction : undefined);
@@ -539,7 +542,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
         </view>
       );
     }
-    // Held in a box of its own: a text box cannot centre itself in the height it stretches to, and a sort button's hover tint is not opaque.
+    // Held in a box of its own: a text box cannot center itself in the height it stretches to, and a sort button's hover tint is not opaque.
     return column === columns[0] && firstHeld ? <view key={column.field} style={pin?.at} className={firstHeld}>{own}</view> : own;
   };
   // Without its own scroll the heading holds to the scroll around the table, if there is one.
@@ -854,7 +857,7 @@ function ColumnEdge({ header, width, min, max, onResize, testId }: {
     if (!from) return;
     if (phase === 'move') return onResize(fitted(from.width + outward * (event.pageX - from.x)), false);
     grab.set(null);
-    // A cancelled drag puts the column back; a release keeps it where the pointer let go.
+    // A canceled drag puts the column back; a release keeps it where the pointer let go.
     if (phase === 'cancel') return onResize(from.width, false);
     if (phase === 'up') onResize(fitted(from.width + outward * (event.pageX - from.x)), true);
   };

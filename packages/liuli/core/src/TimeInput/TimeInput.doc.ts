@@ -5,7 +5,7 @@ export const doc: ComponentDoc = {
   category: 'inputs',
   status: 'preview',
   since: '2026-11-13',
-  summary: 'A labelled time field that opens an hour and minute picker',
+  summary: 'A labeled time field that opens an hour and minute picker',
   description:
     'TimeInput takes a time of day: a reminder, an alarm, the start of quiet hours. A tap opens the View\'s time picker, ' +
     'in the user\'s 12- or 24-hour clock; `step` sets the minutes offered. It has Field\'s label, help text and status. ' +
@@ -14,7 +14,7 @@ export const doc: ComponentDoc = {
   propsType: 'TimeInputProps',
   recipe: { map: 'timeInputRecipe', parts: 'timeInputParts' },
   anatomy: [
-    { part: 'box', required: true, description: 'TextInput\'s bordered box; it takes the focus colour while the field is focused and the status colour otherwise.' },
+    { part: 'box', required: true, description: 'TextInput\'s bordered box; it takes the focus color while the field is focused and the status color otherwise.' },
     { part: 'input', required: true, description: 'The time editor; the time shows in the user\'s clock, and a tap opens the picker.' },
     { part: 'icon', required: true, description: 'A clock mark at the start, before the value in either direction, that grows with the text; hidden from assistive tech.' },
   ],

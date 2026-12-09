@@ -232,7 +232,7 @@ export function Wide() {
 
 const orders = Array.from({ length: 2000 }, (_, index) => ({
   id: `ORD-${String(index + 1).padStart(4, '0')}`,
-  customer: ['Kestrel & Co', 'Northwind', 'Blue Harbour', 'Atlas Supply', 'Juniper Ltd'][index % 5],
+  customer: ['Kestrel & Co', 'Northwind', 'Blue Harbor', 'Atlas Supply', 'Juniper Ltd'][index % 5],
   total: ((index * 7919) % 50000) / 100 + 12,
 }));
 
@@ -446,7 +446,7 @@ export function Resizable() {
         ]}
         rows={members}
         keyField="name"
-        onColumnWidthChange={({ field, width }) => kept.set(`${field}: ${width} pt`)}
+        onColumnResize={({ field, width }) => kept.set(`${field}: ${width} pt`)}
         data-testid="resizable"
       />
       {kept.value !== '' && <text className="text-footnote text-muted">{kept.value}</text>}

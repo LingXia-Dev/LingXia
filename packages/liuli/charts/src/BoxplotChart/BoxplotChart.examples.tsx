@@ -25,7 +25,7 @@ const deliveries = [
   ...[3, 4, 5, 5, 6, 6, 7, 8, 8, 10].map(days => ({ courier: 'Courier C', days })),
 ];
 
-/** Days to deliver by courier, smaller, in the third colour. */
+/** Days to deliver by courier, smaller, in the third color. */
 export function Delivery() {
   return <BoxplotChart rows={deliveries} x="courier" y="days" color={3} label="Days to deliver by courier" title="Delivery" size="sm" data-testid="delivery" />;
 }

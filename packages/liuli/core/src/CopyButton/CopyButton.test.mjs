@@ -18,7 +18,7 @@ test('Inline: a press puts the text on the clipboard; the button is renamed Copi
   assert.equal(screen.getByTestId('code').props.ariaLabel, 'Copy', 'and the button is Copy again');
 });
 
-test('InviteLink: a labelled button keeps its words, and copies the link', async () => {
+test('InviteLink: a labeled button keeps its words, and copies the link', async () => {
   const screen = await renderExample('CopyButton/CopyButton', 'InviteLink');
   screen.press(screen.getByTestId('invite'));
   await screen.settle();

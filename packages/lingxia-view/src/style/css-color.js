@@ -1,9 +1,9 @@
 // The one `<color>` grammar: CSS Color 4/5 plus theme roles, `role/NN` and `app.<name>[/NN]`.
-// `parseColor` normalises authored text; `wireColor` writes what native resolves at paint.
+// `parseColor` normalizes authored text; `wireColor` writes what native resolves at paint.
 import { roles } from '../generated/contract.js';
 import { mix, polarSpaces, spaceNames, toRgba8 } from './colorspace.js';
 
-/** The 148 CSS named colours, `name → rrggbb`. */
+/** The 148 CSS named colors, `name → rrggbb`. */
 export const namedColors = Object.freeze(Object.fromEntries(('aliceblue f0f8ff antiquewhite faebd7 aqua 00ffff aquamarine 7fffd4 azure f0ffff beige f5f5dc bisque ffe4c4 black 000000 ' +
   'blanchedalmond ffebcd blue 0000ff blueviolet 8a2be2 brown a52a2a burlywood deb887 cadetblue 5f9ea0 chartreuse 7fff00 chocolate d2691e ' +
   'coral ff7f50 cornflowerblue 6495ed cornsilk fff8dc crimson dc143c cyan 00ffff darkblue 00008b darkcyan 008b8b darkgoldenrod b8860b ' +
@@ -26,7 +26,7 @@ export const namedColors = Object.freeze(Object.fromEntries(('aliceblue f0f8ff a
   'wheat f5deb3 white ffffff whitesmoke f5f5f5 yellow ffff00 yellowgreen 9acd32').split(' ').reduce((pairs, word, i, all) => (i % 2 ? pairs : [...pairs, [word, all[i + 1]]]), [])));
 const NAMED = namedColors;
 
-/** CSS system colours mean "the platform's colour for this job", which in LingXia is the theme. */
+/** CSS system colors mean "the platform's color for this job", which in LingXia is the theme. */
 export const systemColors = Object.freeze({
   canvas: 'canvas', canvastext: 'text', accentcolor: 'accent-solid', accentcolortext: 'on-accent-solid',
   field: 'surface', fieldtext: 'text', graytext: 'text-faint', highlight: 'selection', highlighttext: 'text',
@@ -48,7 +48,7 @@ class Refusal extends Error {
 const invalid = message => { throw new Refusal('invalid', message); };
 const unsupported = message => { throw new Refusal('unsupported', message); };
 
-// CSS tokens, enough for colour values: ident, function, hash, number/percentage/dimension, delims.
+// CSS tokens, enough for color values: ident, function, hash, number/percentage/dimension, delims.
 function tokenize(text) {
   const tokens = [];
   let i = 0;
@@ -87,7 +87,7 @@ class Cursor {
 const hexTable = { 3: 1, 4: 1, 6: 2, 8: 2 };
 function hexColor(digits) {
   const width = hexTable[digits.length];
-  if (!width || !/^[0-9a-f]+$/i.test(digits)) invalid(`#${digits} is not a hex colour; write #rgb, #rgba, #rrggbb or #rrggbbaa`);
+  if (!width || !/^[0-9a-f]+$/i.test(digits)) invalid(`#${digits} is not a hex color; write #rgb, #rgba, #rrggbb or #rrggbbaa`);
   const parts = digits.match(width === 1 ? /./g : /../g).map(part => parseInt(part.repeat(3 - width), 16) / 255);
   return fixed('srgb', parts.slice(0, 3), parts[3] ?? 1);
 }
@@ -132,17 +132,17 @@ function identColor(cursor, token) {
   if (word === 'transparent') return fixed('srgb', [0, 0, 0], 0);
   if (word.startsWith('app.')) {
     const name = word.slice(4);
-    if (!KEBAB.test(name)) invalid(`${token.raw} is not an app colour name; app colours are kebab-case, as in app.trend-up`);
+    if (!KEBAB.test(name)) invalid(`${token.raw} is not an app color name; app colors are kebab-case, as in app.trend-up`);
     return { kind: 'app', app: name, alpha: alphaSuffix(cursor, token) };
   }
   const role = systemColors[word] ?? (ROLES.has(word) ? word : undefined);
   if (role) return { kind: 'role', role, alpha: alphaSuffix(cursor, token) };
   if (NAMED[word]) return hexColor(NAMED[word]);
-  if (DEPRECATED_SYSTEM.has(word)) unsupported(`${token.raw} is a deprecated CSS system colour; use a role such as 'surface' or 'text'`);
-  invalid(`'${token.raw}' is not a colour${nearest(word)}`);
+  if (DEPRECATED_SYSTEM.has(word)) unsupported(`${token.raw} is a deprecated CSS system color; use a role such as 'surface' or 'text'`);
+  invalid(`'${token.raw}' is not a color${nearest(word)}`);
 }
 
-// The arguments of a colour function up to its `)`: values, and whether commas or `/` split them.
+// The arguments of a color function up to its `)`: values, and whether commas or `/` split them.
 function functionArgs(cursor, name) {
   const items = [];
   let commas = 0, slash = -1;
@@ -157,7 +157,7 @@ function functionArgs(cursor, name) {
         unsupported(`${token.v}() inside ${name}() is not supported; write the number`);
       invalid(`${token.raw}() is not a ${name}() argument`);
     }
-    if (token.t === 'ident' && token.v === 'from' && !items.length) unsupported('relative colour syntax (from …) is valid CSS but not supported; use a role with /NN for alpha, or color-mix()');
+    if (token.t === 'ident' && token.v === 'from' && !items.length) unsupported('relative color syntax (from …) is valid CSS but not supported; use a role with /NN for alpha, or color-mix()');
     if (token.t !== 'num' && token.t !== 'ident') invalid(`unexpected '${token.t === 'hash' ? '#' + token.v : token.t}' in ${name}()`);
     items.push(token);
   }
@@ -233,7 +233,7 @@ function colorFunction(cursor, token) {
   }
   // color(<space> c1 c2 c3 [/ a])
   const [space, ...rest] = args.items;
-  if (space?.t !== 'ident') invalid('color() names a colour space first, as in color(display-p3 1 0 0)');
+  if (space?.t !== 'ident') invalid('color() names a color space first, as in color(display-p3 1 0 0)');
   const known = space.v === 'xyz' ? 'xyz-d65' : space.v;
   if (!spaceNames.includes(known) || polarSpaces.has(known) || known === 'lab' || known === 'lch' || known === 'oklab' || known === 'oklch') {
     if (space.v.startsWith('--')) unsupported(`color(${space.raw} …) needs @color-profile, which is not supported`);
@@ -246,9 +246,9 @@ function colorFunction(cursor, token) {
 
 function lightDark(cursor, token) {
   const light = operand(cursor, 'light-dark()');
-  cursor.expect(',', 'two colours in light-dark()');
+  cursor.expect(',', 'two colors in light-dark()');
   const dark = operand(cursor, 'light-dark()');
-  if (cursor.next()?.t !== ')') invalid('light-dark() takes exactly two colours');
+  if (cursor.next()?.t !== ')') invalid('light-dark() takes exactly two colors');
   return look(side(light, 0), side(dark, 1));
 }
 // A light-dark() inside one side of another collapses to that side.
@@ -284,7 +284,7 @@ function colorMix(cursor) {
       if (word?.t !== 'ident' || word.v !== 'hue') invalid(`write the hue method as '${method.v} hue'`);
       hue = method.v;
     }
-    cursor.expect(',', "',' after the colour space");
+    cursor.expect(',', "',' after the color space");
   }
   const sides = [];
   for (;;) {
@@ -292,7 +292,7 @@ function colorMix(cursor) {
     const take = () => {
       const token = cursor.peek();
       if (token?.t !== 'num' || token.unit !== '%') return false;
-      if (percent !== undefined) invalid('a color-mix() colour takes one percentage');
+      if (percent !== undefined) invalid('a color-mix() color takes one percentage');
       cursor.next();
       if (token.v < 0 || token.v > 100) invalid('color-mix() percentages are 0%-100%');
       percent = token.v;
@@ -304,10 +304,10 @@ function colorMix(cursor) {
     sides.push({ color, percent });
     const token = cursor.next();
     if (token?.t === ')') break;
-    if (token?.t !== ',') invalid('color-mix() separates its colours with commas');
-    if (sides.length === 2) unsupported('color-mix() of more than two colours is not supported');
+    if (token?.t !== ',') invalid('color-mix() separates its colors with commas');
+    if (sides.length === 2) unsupported('color-mix() of more than two colors is not supported');
   }
-  if (sides.length !== 2) unsupported('color-mix() of one colour is not supported; write the colour');
+  if (sides.length !== 2) unsupported('color-mix() of one color is not supported; write the color');
   let [{ percent: p }, { percent: q }] = sides;
   if (p === undefined && q === undefined) p = q = 50;
   else if (p === undefined) p = 100 - q;
@@ -319,7 +319,7 @@ function colorMix(cursor) {
 
 function mixNode(space, hue, a, b) {
   const kinds = [a.color.kind, b.color.kind];
-  if (kinds.includes('mix')) unsupported('a color-mix() of a theme colour cannot be mixed again');
+  if (kinds.includes('mix')) unsupported('a color-mix() of a theme color cannot be mixed again');
   if (kinds.every(kind => kind === 'fixed')) return { kind: 'fixed', color: mix(space, hue, a.color.color, a.percent, b.color.color, b.percent) };
   const fixedLook = value => value.kind === 'look' && value.light.kind === 'fixed' && value.dark.kind === 'fixed';
   if (kinds.every((kind, i) => kind === 'fixed' || fixedLook([a, b][i].color)))
@@ -336,7 +336,7 @@ function mixNode(space, hue, a, b) {
 
 function colorAt(cursor) {
   const token = cursor.next();
-  if (!token) invalid('expected a colour');
+  if (!token) invalid('expected a color');
   if (token.t === 'hash') return hexColor(token.v);
   if (token.t === 'ident') return identColor(cursor, token);
   if (token.t === 'fn') {
@@ -345,16 +345,16 @@ function colorAt(cursor) {
         return colorFunction(cursor, token);
       case 'light-dark': return lightDark(cursor, token);
       case 'color-mix': return colorMix(cursor);
-      case 'var': case 'env': case 'attr': unsupported(`${token.v}() is not a colour here; the stylesheet resolves var()`);
+      case 'var': case 'env': case 'attr': unsupported(`${token.v}() is not a color here; the stylesheet resolves var()`);
       case 'device-cmyk': case 'contrast-color': case 'color-contrast': unsupported(`${token.v}() is valid CSS but not supported`);
-      default: invalid(`${token.raw}() is not a colour function`);
+      default: invalid(`${token.raw}() is not a color function`);
     }
   }
-  if (token.t === 'num') invalid(`${token.v}${token.unit} is not a colour`);
+  if (token.t === 'num') invalid(`${token.v}${token.unit} is not a color`);
   invalid(`unexpected '${token.t}'`);
 }
 
-// Fixed colours leave the parser as 8-bit sRGB; theme-dependent ones keep their structure.
+// Fixed colors leave the parser as 8-bit sRGB; theme-dependent ones keep their structure.
 function finish(value) {
   switch (value.kind) {
     case 'fixed': return { kind: 'rgba', rgba: toRgba8(value.color) };
@@ -375,14 +375,14 @@ const CACHE_SIZE = 512;
 const cache = new Map();
 
 /**
- * One authored colour, normalised. Results: `{ kind: 'rgba', rgba: [r, g, b, a] }` (sRGB, each 0–255),
+ * One authored color, normalized. Results: `{ kind: 'rgba', rgba: [r, g, b, a] }` (sRGB, each 0–255),
  * `{ kind: 'role', role, alpha }`, `{ kind: 'app', app, alpha }` (alpha percent 0–100),
  * `{ kind: 'light-dark', light, dark }`, `{ kind: 'current' }`,
  * `{ kind: 'mix', space, hue, a: { color, percent }, b: { color, percent } }` for a mix native
  * resolves at paint, or a refusal `{ kind: 'invalid' | 'unsupported', message }`.
  */
 export function parseColor(text) {
-  if (typeof text !== 'string') return { kind: 'invalid', message: `a colour is a string, not ${typeof text}` };
+  if (typeof text !== 'string') return { kind: 'invalid', message: `a color is a string, not ${typeof text}` };
   const hit = cache.get(text);
   if (hit) return hit;
   let result;
@@ -390,7 +390,7 @@ export function parseColor(text) {
     const cursor = new Cursor(tokenize(text));
     const value = colorAt(cursor);
     const extra = cursor.peek();
-    if (extra) invalid(`unexpected text after the colour in ${JSON.stringify(text.trim())}`);
+    if (extra) invalid(`unexpected text after the color in ${JSON.stringify(text.trim())}`);
     result = finish(value);
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
@@ -407,7 +407,7 @@ const number = n => String(Math.round(n * 1000) / 1000);
 const withAlpha = (name, alpha) => alpha === 100 ? name : `${name}/${alpha}`;
 
 /**
- * The wire form of a parsed colour: `#rrggbb[aa]`, `role[/NN]`, `app.x[/NN]`, `light-dark(a,b)`,
+ * The wire form of a parsed color: `#rrggbb[aa]`, `role[/NN]`, `app.x[/NN]`, `light-dark(a,b)`,
  * `currentColor`, or `color-mix(in <space>[ <hue> hue], a p%, b q%)` with wire operands and both
  * percentages written (their sum below 100 scales alpha). Undefined for a refusal.
  */

@@ -33,7 +33,7 @@ export const doc: ComponentDoc = {
     ],
     notes: [
       'The pairs are a list, so a screen reader says how many there are; a text pair is read as one phrase, "Due: 9 November 2026".',
-      'A value that is not text is read as itself after its label, so it must carry its meaning: a Badge with its label, not a coloured dot.',
+      'A value that is not text is read as itself after its label, so it must carry its meaning: a Badge with its label, not a colored dot.',
     ],
   },
   guidance: {

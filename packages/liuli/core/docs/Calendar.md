@@ -153,7 +153,7 @@ export function Booking() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `calendarRecipe` from `@liulidesign/core/Calendar/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-body`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `accent-soft`, `accent-solid`, `accent-solid-hover`, `accent-solid-pressed`, `focus`, `line-strong`, `on-accent-solid`, `text`, `text-faint`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `accent-soft`, `accent-solid`, `accent-solid-hover`, `accent-solid-pressed`, `focus`, `line-strong`, `on-accent-solid`, `text`, `text-faint`, `text-muted`.
 
 ## Accessibility
 
@@ -172,7 +172,7 @@ export function Booking() {
 - A chosen day, both ends of a span and the days between them report selected.
 - The month's title is a status: moving to another month announces it.
 - A day that cannot be chosen stays in the grid, dimmed and disabled, so the weeks keep their shape.
-- Today is marked by a ring and named in words; the chosen day by a fill. Neither depends on colour alone.
+- Today is marked by a ring and named in words; the chosen day by a fill. Neither depends on color alone.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |

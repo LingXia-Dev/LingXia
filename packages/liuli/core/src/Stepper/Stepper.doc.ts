@@ -45,7 +45,7 @@ export const doc: ComponentDoc = {
       'The steps are a list, so a screen reader says how many there are and where each stands.',
       'Each step is read as its name and its state in the app\'s words: "Address, Current step"; an optional step adds "Optional". The markers and lines are not read.',
       'Folded to one line, the stepper is read as one phrase: "Checkout steps, 2 of 4, Delivery address, Current step". Steps cannot be gone back to from it, so offer a Back button.',
-      'State is carried by the marker\'s shape (tick, ring, thin ring) and the label\'s weight, not by colour alone.',
+      'State is carried by the marker\'s shape (tick, ring, thin ring) and the label\'s weight, not by color alone.',
       'A vertical step that can be pressed is as tall as its two lines, about 44 px; a horizontal one is smaller, so offer a Back button as well.',
     ],
   },

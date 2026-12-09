@@ -40,7 +40,7 @@ export function Address() {
         <FormLayout
           columns={2}
           marks="optional"
-          actions={<><Button label="Cancel" onClick={() => say('Cancelled')} /><Button label="Save address" variant="primary" onClick={() => say('Saved the address')} /></>}
+          actions={<><Button label="Cancel" onClick={() => say('Canceled')} /><Button label="Save address" variant="primary" onClick={() => say('Saved the address')} /></>}
           data-testid="address"
         >
           <TextInput label="First name" bind={first} autoComplete="given-name" required />
@@ -120,7 +120,7 @@ export function Profile() {
 - `className` on FormSpan: classes merged after the recipe's, so they win.
 - The recipe, `formLayoutRecipe` from `@liulidesign/core/FormLayout/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - It reads no Liuli scale token.
-- It paints with no colour role of its own.
+- It paints with no color role of its own.
 
 ## Accessibility
 

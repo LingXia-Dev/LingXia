@@ -5,12 +5,28 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cssColorLists, physical, standardProps, hasParts, instants, statusDomains, pastOrProgressive, booleanVerb, british, britishIn, copiedLiterals, eventTense, facts, isStandardProp, kebab, kindParameters, nameFindings, sharedEvents, standardTypes, statuses, timeName, vocabularies, webNames, webTwins, words } from '../naming/rules.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const baselinePath = join(root, 'contracts/view/style-baseline.json');
 const read = path => readFileSync(join(root, path), 'utf8');
-const api = JSON.parse(read('packages/lingxia-view/api.json'));
-const declarations = read('packages/lingxia-view/src/generated/authoring.d.ts');
+// `--api <file>` and `--declarations <file>` check another contract and print its findings as JSON:
+// the checker's own test plants violations that way.
+const option = name => { const at = process.argv.indexOf(name); return at > 0 ? process.argv[at + 1] : undefined; };
+const planted = option('--api') !== undefined;
+const api = JSON.parse(planted ? readFileSync(option('--api'), 'utf8') : read('packages/lingxia-view/api.json'));
+const declarations = option('--declarations') ? readFileSync(option('--declarations'), 'utf8') : read('packages/lingxia-view/src/generated/authoring.d.ts');
+// String-literal aliases, so a value check sees through `size: BadgeSize`.
+const aliases = new Map([...declarations.matchAll(/^export type (\w+)(?:<[^>]*>)? = ([^;]*);/gm)].map(([, name, body]) => [name, body]));
+const literalsOf = (type, depth = 0) => [
+  ...[...type.matchAll(/"([^"]*)"/g)].map(match => match[1]),
+  ...(depth < 3 ? [...type.matchAll(/\b([A-Z]\w*)\b/g)].flatMap(([, name]) => (aliases.has(name) && !standardTypes.has(name) && !copiedLiterals.has(name) ? literalsOf(aliases.get(name), depth + 1) : [])) : []),
+];
+// A type written as an alias's name reads as the alias's body.
+const resolved = (type, depth = 0) => {
+  const bare = type.replace(/\s*\|\s*undefined$/, '').replace(/^\((.*)\)$/, '$1').trim();
+  return depth < 3 && aliases.has(bare) ? resolved(aliases.get(bare), depth + 1) : bare;
+};
 
 const rules = {
   'summary': 'every exported member, type, element and prop has a one-sentence summary',
@@ -26,7 +42,22 @@ const rules = {
   'boolean-position': 'no boolean parameter past the first: a flag goes in an options object',
   'status-values': 'a resource `status` is one of idle, pending, streaming, done, failed, canceled, connecting, connected, closed',
   'literal-case': 'a string literal is kebab-case, unless it copies a standard (HTML, ARIA, CSS, SVG, Canvas, key names); an error reason is the camelCase id of the lx error registry it shares with Logic, and a `code` is UPPER_SNAKE',
-  'kind-name': '`kind` names only a data discriminant, never a parameter',
+  'kind-name': '`kind` names only a data discriminant, never a prop or a parameter',
+  'content-slot': 'a <part>Content slot is typed as a child',
+  'american': 'names, values and docs are American English: an editor shows the docs on hover',
+  'event-tense': 'an `on<X>` is present tense, never past or -ing, unless it keeps a native event\'s name',
+  'select-value': '`onSelect` is one choice and takes the bare value',
+  'abbreviation': 'no abbreviations beyond min, max, ref, src, id, ms and the size scale',
+  'concept': 'one word per concept',
+  'bounds': 'a limit is `min<X>` or `max<X>`, never `<x>Min` or `<x>Max`',
+  'test-id': 'the test id is `data-testid`, never `testId`',
+  'id-casing': 'acronyms are words: `Id`, `Url`',
+  'index-name': 'an event\'s number that names a place in a list ends in `Index`',
+  'count': 'how many is `count` or `<noun>Count`; total is a sum of amounts',
+  'direction': 'directions are `start`/`end`; a physical one is a listed exception',
+  'vocabulary': '`size`, `tone` and `width` take the shared vocabularies',
+  'label-string': '`label` and `<part>Label` are strings',
+  'stale-exception': 'every listed exception still matches a name; remove one that does not',
   'boolean-name': 'a boolean is a bare adjective or participle: `is`/`should` only on members copied from a web standard, `can<X>` only for a listed fact',
 };
 
@@ -122,16 +153,18 @@ for (const [, target] of renamed.matchAll(/:\s*'([^']+)'/g)) {
   if (!api.props.some(prop => prop.name === target)) find('hint-contract', `renamed → ${target}`);
 }
 
+// Exceptions met while checking; one never met is stale.
+const used = new Set();
+const standardType = name => standardTypes.has(name) && Boolean(used.add(`standardTypes ${name}`));
+
 // Fields of every documented type, with the doc that says what they hold.
 const fields = api.types.flatMap(type => (type.fields ?? []).map(field => ({ ...field, owner: type.name })));
 const fieldDoc = field => `${field.summary} ${field.description}`;
 
 // ms-suffix: a doc that gives the value in milliseconds, or a name that is a span of time.
 const saysMs = /\bthis many milliseconds\b|^[^.]*:\s*milliseconds\b|\bin (?:ms|milliseconds)\b/i;
-const timeName = /^(?:time|delta|duration|delay|timeout|interval)$|(?:Delay|After|Duration|Timeout|Interval)$/;
-const webTwins = new Set(['timeStamp', 'Video.currentTime', 'Video.duration', 'VideoMetadata.duration', 'LoadedMetadataEvent.duration']);
 const blockDoc = new Map(blocks.map(block => [block.name, block.doc]));
-const timed = (path, name, doc) => !/Ms$/.test(name) && !webTwins.has(name) && !webTwins.has(path) && (timeName.test(name) || saysMs.test(doc));
+const timed = (path, name, doc) => !/Ms$/.test(name) && !webTwins.has(name) && !webTwins.has(path) && !instants.has(path) && (timeName.test(name) || saysMs.test(doc));
 for (const prop of api.props) {
   for (const variant of prop.variants) {
     if (/^number\b/.test(variant.type) && timed(prop.name, prop.name, variant.doc)) find('ms-suffix', `prop ${prop.name}`);
@@ -167,13 +200,6 @@ for (const prop of api.props) {
 }
 
 // handler-event: the event type a handler's name gives, unless the name is a value callback.
-const sharedEvents = {
-  onFocus: 'FocusChangeEvent', onBlur: 'FocusChangeEvent',
-  onPlay: 'VideoEvent', onPlaying: 'VideoEvent', onWaiting: 'VideoEvent', onEnded: 'VideoEvent',
-  onTimeUpdate: 'VideoTimeEvent', onSeeked: 'VideoTimeEvent',
-  // The web's `PointerEvent` and `WheelEvent` have other shapes.
-  onPointer: 'PointerInputEvent', onWheel: 'WheelInputEvent',
-};
 const elementNames = { webview: 'WebView' };
 const typeNamed = new Map(api.types.map(type => [type.name, type]));
 const valueCallback = (name, elements) => {
@@ -189,7 +215,7 @@ for (const prop of api.props) {
     if (!awaited && valueCallback(prop.name, variant.elements)) continue;
     const named = variant.type.match(/^\(event: (\w+)\) =>/)?.[1];
     const base = awaited ? prop.name[0].toUpperCase() + prop.name.slice(1, -'Action'.length) : prop.name.slice(2);
-    const expected = new Set([sharedEvents[prop.name] ?? `${base}Event`,
+    const expected = new Set([sharedEvents.get(prop.name)?.[0] ?? `${base}Event`,
       ...variant.elements.map(tag => `${elementNames[tag] ?? tag[0].toUpperCase() + tag.slice(1)}${base}Event`)]);
     const type = named && typeNamed.get(named);
     if (!type || !expected.has(named) || !type.fields?.some(field => field.name === 'timeStamp')) {
@@ -208,8 +234,6 @@ for (const member of api.members) {
   if (member.signatures.some(signature => /^(?:readonly )?\[(?![^\]]*\]\s+extends\b)|^Promise</.test(signature.returns))) find('hook-shape', member.path);
 }
 
-// Members copied from a web standard keep its names, literals and argument order.
-const standardTypes = /^(?:Canvas|TextMetrics|Path2D|ImageData|DOMMatrix|EditorKeyName|EditingKeyName|KeyCommand|ArrowChord|KeyLetter|BackgroundGradient|VectorPath|Style|AbortSignal)/;
 
 // boolean-position
 const booleanPast = list => {
@@ -230,69 +254,167 @@ for (const member of api.members) {
   }
 }
 for (const field of fields) {
-  if (standardTypes.test(field.owner)) continue;
+  if (standardType(field.owner)) continue;
   const shape = parameters(field.type);
   if (shape && booleanPast(shape.list)) find('boolean-position', `${field.owner}.${field.name}`);
 }
 
-// status-values
-const statuses = new Set(['idle', 'pending', 'streaming', 'done', 'failed', 'canceled', 'connecting', 'connected', 'closed']);
-const typeTexts = [...api.types.map(type => [type.name, type.text ?? '']), ...fields.map(field => [`${field.owner}.${field.name}`, `status: ${field.name === 'status' ? field.type : ''}`])];
-for (const [name, text] of typeTexts) {
-  for (const [, union] of text.matchAll(/\bstatus\??:\s*((?:"[^"]+"\s*\|?\s*)+)/g)) {
-    for (const [, value] of union.matchAll(/"([^"]+)"/g)) if (!statuses.has(value)) find('status-values', `${name}: "${value}"`);
+// Every slot an app writes or reads: props, type fields, function parameters and returns, and the
+// fields of an inline object inside any of them. Props and `Props` fields named for HTML or ARIA keep them.
+const standardSlot = (owner, name) => (owner === 'prop' || owner === 'Props') && isStandardProp(name);
+const slots = [];
+for (const prop of api.props) for (const variant of prop.variants) slots.push({ path: `prop ${prop.name}`, owner: 'prop', name: prop.name, type: variant.type, doc: variant.doc ?? '' });
+for (const field of fields) if (!standardType(field.owner)) slots.push({ path: `${field.owner}.${field.name}`, owner: field.owner, name: field.name, type: field.type, doc: fieldDoc(field) });
+for (const member of api.members) {
+  if (standardType(member.path.split('.')[0])) continue;
+  for (const signature of member.signatures ?? []) {
+    for (const parameter of signature.parameters) slots.push({ path: `${member.path}(${parameter.name})`, owner: member.path, name: parameter.name, type: parameter.type, doc: '', parameter: true });
+    if (signature.returns) slots.push({ path: `${member.path}()`, owner: member.path, name: '', type: signature.returns, doc: '', returns: true });
   }
 }
-
-// literal-case: props and type fields; standards copied verbatim are exempt.
-const standardProps = /^(?:aria-|role$|autoComplete$|inputMode$|enterKeyHint$|autoCapitalize$|closedBy$|type$|dir$|keys$|chord$)/;
-const kebab = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$|^[A-Z0-9_]+$/;
-const literals = type => [...type.matchAll(/"([^"]*)"/g)].map(match => match[1]).filter(value => value && !kebab.test(value) && !/[`$]/.test(value));
-for (const prop of api.props) {
-  if (standardProps.test(prop.name)) continue;
-  for (const value of new Set(prop.variants.flatMap(variant => literals(variant.type)))) find('literal-case', `prop ${prop.name}: "${value}"`);
+for (const slot of [...slots]) {
+  for (const [, body] of slot.type.matchAll(/\{([^{}]*)\}/g)) {
+    for (const [, name, type] of body.matchAll(/(?:readonly )?([\w-]+)\??:\s*([^;]+)/g)) slots.push({ path: `${slot.path}.${name}`, owner: slot.path, name, type: type.trim(), doc: '' });
+  }
 }
-// Literals copied verbatim from elsewhere, each with why.
-const copiedLiterals = new Set([
-  // SVG's gradientUnits values.
-  'VectorGradient.units',
-  // The camelCase ids of the lx error registry, shared with Logic.
-  'VideoErrorReason',
-  // CSS's system colour keywords.
-  'SystemColor',
-]);
-for (const field of fields) {
-  // An error's `name` is the ECMAScript / DOMException one (`AbortError`, `TimeoutError`).
-  if (standardTypes.test(field.owner) || standardProps.test(field.name) || (field.name === 'name' && /Error$/.test(field.owner)) || copiedLiterals.has(`${field.owner}.${field.name}`)) continue;
-  for (const value of new Set(literals(field.type))) find('literal-case', `${field.owner}.${field.name}: "${value}"`);
+const checked = slots.filter(slot => !standardSlot(slot.owner, slot.name) && !copiedLiterals.has(slot.path) && !(slot.name === 'name' && /Error$/.test(slot.owner)));
+
+// literal-case and american over every value a slot takes, through aliases.
+const literals = type => [...type.matchAll(/"([^"]*)"/g)].map(match => match[1]).filter(value => value && !kebab.test(value) && !/[`$]/.test(value));
+for (const slot of checked) {
+  const values = new Set(literalsOf(slot.type));
+  for (const value of values) if (value && !kebab.test(value) && !/[`$]/.test(value)) find('literal-case', `${slot.path}: "${value}"`);
+  for (const word of new Set(britishIn([...values].join(' ')))) find('american', `${slot.path}: "${word}" → ${british.get(word)}`);
 }
 // An alias that is a union of string literals only; mixed aliases are CSS values and prop-key lists.
 for (const [, name, body] of declarations.matchAll(/^export type (\w+)(?:<[^>]*>)? = ([^;]*);/gm)) {
-  if (standardTypes.test(name) || copiedLiterals.has(name) || !/^\s*"[^"]*"(?:\s*\|\s*"[^"]*")*\s*$/.test(body)) continue;
+  if (standardType(name) || copiedLiterals.has(name) || !/^\s*"[^"]*"(?:\s*\|\s*"[^"]*")*\s*$/.test(body)) continue;
   for (const value of new Set(literals(body))) find('literal-case', `${name}: "${value}"`);
 }
 
-// kind-name: parameters named `kind`, each listed exception with why.
-const kindParameters = new Set([
-  // Logic's `lx.device.haptics(kind)` and its `HapticKind`, which View re-exports; the name never appears at a call site.
-  'haptics',
-]);
+
+// ms-suffix over parameters and inline fields too.
+for (const slot of checked) if (!slot.returns && /^number\b/.test(slot.type) && timed(slot.path, slot.name, slot.doc)) find('ms-suffix', slot.path);
+
+// status-values: a slot named status or <x>Status, through aliases; a domain's own states are listed.
+for (const slot of checked) {
+  if (!/^status$|[a-z]Status$/.test(slot.name) || statusDomains.has(`${slot.owner}.${slot.name}`)) continue;
+  for (const value of new Set(literalsOf(slot.type))) if (!statuses.has(value)) find('status-values', `${slot.path}: "${value}"`);
+}
+
+// kind-name: parameters named `kind`, each listed exception with why in the shared rules.
 for (const member of api.members) {
   if (kindParameters.has(member.path)) continue;
   if ((member.signatures ?? []).some(signature => signature.parameters.some(parameter => parameter.name === 'kind'))) find('kind-name', member.path);
 }
 
-// boolean-name: the facts a `can<X>` may state, each a capability the device has or lacks.
-const facts = new Set(['Env.canDock']);
-const booleanNamed = (path, name, type) => {
-  if (!/^boolean\b/.test(type)) return;
-  if (/^(?:is|should)[A-Z0-9]/.test(name) || (/^can[A-Z]/.test(name) && !facts.has(path))) find('boolean-name', path);
-};
-for (const field of fields) if (!standardTypes.test(field.owner)) booleanNamed(`${field.owner}.${field.name}`, field.name, field.type);
-for (const prop of api.props) for (const variant of prop.variants) booleanNamed(`prop ${prop.name}`, prop.name, variant.type);
+
+// boolean-name: what is, not what to do; can<X> and has<X> are listed.
+const booleanish = type => /^(?:boolean\b|(?:Bind|Signal|ReadonlySignal)<boolean>)|\|\s*boolean\b/.test(resolved(type));
+for (const slot of checked) {
+  if (slot.returns || !booleanish(slot.type)) continue;
+  const key = slot.owner === 'prop' ? slot.path : `${slot.owner}.${slot.name}`;
+  if (booleanVerb.test(slot.name)) find('boolean-name', slot.path);
+  else if (/^(?:can|has)[A-Z]/.test(slot.name)) {
+    if (facts.has(key)) used.add(`facts ${key}`);
+    else if (hasParts.has(key)) used.add(`hasParts ${key}`);
+    else find('boolean-name', slot.path);
+  }
+}
+
+// american: names, string values and the docs an editor shows.
+for (const member of api.members) for (const word of new Set(britishIn(`${member.path} ${member.summary ?? ''} ${member.description ?? ''}`))) find('american', `${member.path}: ${word} → ${british.get(word)}`);
+for (const type of api.types) for (const word of new Set(britishIn(`${type.name} ${type.summary ?? ''} ${type.description ?? ''}`))) find('american', `${type.name}: ${word} → ${british.get(word)}`);
+for (const field of fields) for (const word of new Set(britishIn(`${field.name} ${field.type} ${fieldDoc(field)}`))) find('american', `${field.owner}.${field.name}: ${word} → ${british.get(word)}`);
+for (const prop of api.props) for (const variant of prop.variants) for (const word of new Set(britishIn(`${prop.name} ${variant.type} ${variant.doc ?? ''} ${prop.summary ?? ''}`))) find('american', `prop ${prop.name}: ${word} → ${british.get(word)}`);
+for (const block of blocks) for (const word of new Set(britishIn(block.doc))) find('american', `${block.name}: ${word} → ${british.get(word)}`);
+
+// The names an app writes: props, type fields, members and their parameters, and type names.
+const isNumber = type => /^number\b/.test(type ?? '');
+const named = (path, name, type) => { if (webNames.has(path)) { used.add(`webNames ${path}`); return; } for (const [rule, message] of nameFindings(name, { number: isNumber(type), owner: path.split('.')[0] })) find(rule, `${path}: ${message}`); };
+for (const prop of api.props) if (!isStandardProp(prop.name)) named(`prop ${prop.name}`, prop.name, prop.variants[0]?.type);
+for (const field of fields) if (!standardType(field.owner) && !standardSlot(field.owner, field.name)) named(`${field.owner}.${field.name}`, field.name, field.type);
+for (const type of api.types) if (!standardType(type.name)) named(type.name, type.name);
+for (const member of api.members) {
+  if (standardType(member.path)) continue;
+  named(member.path, member.path.split('.').pop());
+  for (const signature of member.signatures ?? []) for (const parameter of signature.parameters) named(`${member.path}(${parameter.name})`, parameter.name, parameter.type);
+}
+
+// event-tense and select-value.
+for (const prop of api.props) {
+  if (/^on[A-Z]/.test(prop.name) && pastOrProgressive(prop.name)) { if (eventTense.has(prop.name)) used.add(`eventTense ${prop.name}`); else find('event-tense', `prop ${prop.name}`); }
+  if (prop.name === 'onSelect' && prop.variants.some(variant => /^\(\w+: \w+Event\)/.test(variant.type))) find('select-value', 'prop onSelect');
+}
+
+// direction, vocabulary, label-string, content-slot and kind, over every slot.
+for (const slot of checked) {
+  if (slot.returns) continue;
+  const { path, name } = slot;
+  const type = resolved(slot.type);
+  const label = /(?:^l|.L)abel$/.test(name) && !/^(?:has|is|aria-)/.test(name);
+  if (/=>/.test(type) && !label) continue;
+  const values = literalsOf(slot.type);
+  if (values.some(value => words(value).some(word => word === 'left' || word === 'right'))) find('direction', path);
+  const vocabulary = vocabularies[name] ?? vocabularies[name.match(/[a-z](Size|Tone|Width)$/)?.[1].toLowerCase()];
+  if (vocabulary && values.some(value => !vocabulary.has(value))) find('vocabulary', path);
+  if (label && !/^(?:string|LocalizedString)\b|=> (?:string|LocalizedString)\b/.test(type)) find('label-string', path);
+  if (/.Content$/.test(name) && !/\b(?:Child|ViewNode)\b/.test(type)) find('content-slot', path);
+  if (name === 'kind' && (slot.owner === 'prop' || slot.parameter) && !kindParameters.has(slot.owner)) find('kind-name', path);
+}
+
+// Handlers and awaited callbacks that are type fields: the same shape and tense as props, through aliases.
+for (const field of fields) {
+  if (standardType(field.owner)) continue;
+  const awaited = /[a-z]Action$/.test(field.name);
+  if (!awaited && !/^on[A-Z]/.test(field.name)) continue;
+  const shape = parameters(resolved(field.type));
+  if (!shape) { if (awaited) find('handler-shape', `${field.owner}.${field.name}: not a callback`); continue; }
+  if (shape.count > 1 || shape.returns !== (awaited ? 'void | Promise<unknown>' : 'void')) find('handler-shape', `${field.owner}.${field.name}`);
+  if (!awaited && pastOrProgressive(field.name)) { if (eventTense.has(field.name)) used.add(`eventTense ${field.name}`); else find('event-tense', `${field.owner}.${field.name}`); }
+}
+// `<x>Action` is reserved for awaited callbacks.
+for (const prop of api.props) if (/[a-z]Action$/.test(prop.name) && prop.variants.some(variant => !/=>/.test(resolved(variant.type)))) find('handler-shape', `prop ${prop.name}: not a callback`);
+
+// american over every text file of the View package, its docs and its contract sources.
+const textFiles = [...['packages/lingxia-view/src', 'packages/lingxia-view/compiler', 'docs/view', 'contracts/view'].flatMap(dir =>
+  readdirSync(join(root, dir), { recursive: true }).map(file => join(dir, String(file))))]
+  .filter(file => /\.(?:m?js|d\.ts|md|json)$/.test(file) && !file.endsWith('check-style.test.mjs'));
+for (const file of textFiles) {
+  const grayAllowed = cssColorLists.has(file);
+  if (grayAllowed) used.add(`cssColorLists ${file}`);
+  for (const word of new Set(britishIn(read(file)))) if (!(grayAllowed && british.get(word).startsWith('gray'))) find('american', `${file}: ${word} → ${british.get(word)}`);
+}
+
+// stale-exception: each listed exception the View owns still matches something.
+for (const key of copiedLiterals.keys()) if (!typeNamed.has(key) && !fields.some(field => `${field.owner}.${field.name}` === key)) find('stale-exception', `copiedLiterals ${key}`);
+for (const key of kindParameters.keys()) if (!api.members.some(member => member.path === key)) find('stale-exception', `kindParameters ${key}`);
+for (const key of webTwins.keys()) if (!fields.some(field => field.name === key || `${field.owner}.${field.name}` === key)) find('stale-exception', `webTwins ${key}`);
+for (const key of eventTense.keys()) if (!used.has(`eventTense ${key}`)) find('stale-exception', `eventTense ${key}`);
+for (const key of webNames.keys()) if (!used.has(`webNames ${key}`)) find('stale-exception', `webNames ${key}`);
+for (const key of standardTypes.keys()) if (!typeNamed.has(key)) find('stale-exception', `standardTypes ${key}`);
+for (const key of facts.keys()) if (key.includes('.') && !used.has(`facts ${key}`)) find('stale-exception', `facts ${key}`);
+for (const key of cssColorLists.keys()) if (!used.has(`cssColorLists ${key}`) || !britishIn(read(key)).some(word => british.get(word).startsWith('gray'))) find('stale-exception', `cssColorLists ${key}`);
+for (const key of physical.keys()) if (typeNamed.has(key.split('.')[0]) && !fields.some(field => `${field.owner}.${field.name}` === key)) find('stale-exception', `physical ${key}`);
+for (const key of standardProps.keys()) if (!api.props.some(prop => prop.name === key)) find('stale-exception', `standardProps ${key}`);
+for (const key of hasParts.keys()) if (key.startsWith('prop ') && !used.has(`hasParts ${key}`)) find('stale-exception', `hasParts ${key}`);
+for (const key of sharedEvents.keys()) if (!api.props.some(prop => prop.name === key)) find('stale-exception', `sharedEvents ${key}`);
 
 const current = [...new Set(findings)].sort();
+if (planted) {
+  console.log(JSON.stringify(current));
+  process.exit(0);
+}
+// Naming findings are fixed or listed with a reason in contracts/naming/rules.mjs, never baselined.
+const namingRules = new Set(['ms-suffix', 'handler-shape', 'handler-event', 'boolean-position', 'status-values', 'literal-case', 'kind-name',
+  'american', 'boolean-name', 'event-tense', 'select-value', 'abbreviation', 'concept', 'bounds', 'test-id', 'id-casing', 'index-name', 'count',
+  'direction', 'vocabulary', 'label-string', 'content-slot', 'stale-exception', 'length-unit']);
 if (process.argv.includes('--write')) {
+  const naming = current.filter(finding => namingRules.has(finding.slice(0, finding.indexOf(' '))));
+  if (naming.length) {
+    console.error(`View contract style: naming findings are never baselined; fix them or list a reasoned exception in contracts/naming/rules.mjs:\n  ${naming.join('\n  ')}`);
+    process.exit(1);
+  }
   const byRule = Object.fromEntries(Object.keys(rules).map(rule => [rule, current.filter(f => f.startsWith(`${rule} `)).map(f => f.slice(rule.length + 1))]));
   writeFileSync(baselinePath, `${JSON.stringify(byRule, null, 2)}\n`);
   console.log(`wrote ${relative(root, baselinePath)} (${current.length} findings)`);
@@ -300,6 +422,11 @@ if (process.argv.includes('--write')) {
 }
 
 const baseline = JSON.parse(readFileSync(baselinePath, 'utf8'));
+const baselinedNaming = Object.entries(baseline).filter(([rule, paths]) => namingRules.has(rule) && paths.length);
+if (baselinedNaming.length) {
+  console.error(`View contract style: the baseline holds naming findings (${baselinedNaming.map(([rule]) => rule).join(', ')}); naming is never baselined.`);
+  process.exit(1);
+}
 const allowed = new Set(Object.entries(baseline).flatMap(([rule, paths]) => paths.map(path => `${rule} ${path}`)));
 const fresh = current.filter(finding => !allowed.has(finding));
 const stale = [...allowed].filter(finding => !current.includes(finding));

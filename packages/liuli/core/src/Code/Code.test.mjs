@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { renderExample, renderPage } from '../testing/harness.mjs';
 import { palette, ratio } from '../../scripts/contrast.mjs';
 
-/** A text's runs as [text, colour], colour null for plain text. */
+/** A text's runs as [text, color], color null for plain text. */
 const runs = node => (node.children.length ? node.children : [node]).map(child => [child.text, child.tag === 'span' ? child.props.color ?? null : null]);
 const textOf = node => runs(node).map(([text]) => text).join('');
 
@@ -84,7 +84,7 @@ test('Diff: signs in their own column, the code without them, headers quiet', as
   const shown = textOf(code).split('\n');
   assert.deepEqual([shown[0], shown[2], shown[3], shown[6]], ['--- a/cart.ts', '@@ -42,4 +42,4 @@', '  let sum = 0;', '    sum += item.price * item.count;'], 'headers whole, code lines without their sign');
   assert.deepEqual(runs(code).slice(0, 1), [['--- a/cart.ts\n+++ b/cart.ts\n@@ -42,4 +42,4 @@\n', 'text-muted']], 'headers quiet, not read as code');
-  assert.ok(runs(code).some(([text, color]) => text === 'let' && color === 'accent'), 'the code is coloured by its language');
+  assert.ok(runs(code).some(([text, color]) => text === 'let' && color === 'accent'), 'the code is colored by its language');
   assert.deepEqual(tints.children.map(row => row.props.background ?? null), ['text/6', 'text/6', 'text/6', null, null, 'danger-soft', 'success-soft', null]);
 });
 
@@ -94,7 +94,7 @@ test('diffKinds: a file header only before a hunk; a lone "---" line is a remova
   assert.deepEqual(diffKinds(['--- not a header', 'y']), ['removed', 'context']);
 });
 
-test('Numbered: keywords, numbers and types take their colours; names and punctuation stay the text colour', async () => {
+test('Numbered: keywords, numbers and types take their colors; names and punctuation stay the text color', async () => {
   const block = (await renderExample('Code/Code', 'Numbered')).getByTestId('numbered');
   const code = block.children[1].children[0].children[2];
   const colored = runs(code).filter(([, color]) => color !== null);
@@ -113,7 +113,7 @@ test('an unknown language, or none, draws the code plain in one run', async () =
   }
 });
 
-test('code past about 800 coloured runs is several texts, stacked, together the whole code', async () => {
+test('code past about 800 colored runs is several texts, stacked, together the whole code', async () => {
   const code = Array.from({ length: 400 }, (_, index) => `const v${index} = ${index}; // n`).join('\n');
   const screen = await renderPage(`
     import { CodeBlock } from '@liulidesign/core/Code';
@@ -128,7 +128,7 @@ test('code past about 800 coloured runs is several texts, stacked, together the 
   assert.equal(column.children.map(textOf).join('\n'), code);
 });
 
-test('a block that fits is one text: 120 coloured lines, under 800 spans', async () => {
+test('a block that fits is one text: 120 colored lines, under 800 spans', async () => {
   const code = Array.from({ length: 120 }, (_, index) => `const v${index} = ${index}; // n`).join('\n');
   const screen = await renderPage(`
     import { CodeBlock } from '@liulidesign/core/Code';
@@ -155,7 +155,7 @@ test('plain code past 64 KiB is several texts, each within it', async () => {
   assert.equal(column.children.map(textOf).join('\n'), code);
 });
 
-test('every syntax colour reads at 4.5:1 on the block and on each line tint, light and dark', async () => {
+test('every syntax color reads at 4.5:1 on the block and on each line tint, light and dark', async () => {
   const { roles } = await palette();
   const grounds = [{ pair: ['', 'text/6'], over: 'surface' }, { pair: ['', 'success-soft'] }, { pair: ['', 'danger-soft'] }, { pair: ['', 'accent-soft'] }];
   for (const appearance of ['light', 'dark'])

@@ -27,15 +27,15 @@ const appPoints = new Set([
 /** Lengths measured from the text they hold, which follow a pack through it: a sideways table is as wide as its columns' floors. */
 const measured = line => /^Table\/(Wide|Selectable|Totals|Loading)[A-Za-z]*: (width|insetInlineStart)=/.test(line);
 
-/** Lengths Liuli cannot state in a step yet: the info button centred on a label's line mixes a space step and a type leading. */
+/** Lengths Liuli cannot state in a step yet: the info button centered on a label's line mixes a space step and a type leading. */
 const mixedScales = new Set(['Field/Info: marginBottom=-7', 'Field/Info: marginTop=-7']);
 
 test('every length Liuli draws is a theme step, so a pack reaches it', () => {
   assert.deepEqual(found.lengths.filter(line => !appPoints.has(line) && !mixedScales.has(line) && !measured(line)), []);
 });
 
-test('every colour drawn is a theme role', () => {
-  assert.deepEqual(found.colours, []);
+test('every color drawn is a theme role', () => {
+  assert.deepEqual(found.colors, []);
 });
 
 test('in high contrast every edge stands 3:1 off what it lies on', () => {

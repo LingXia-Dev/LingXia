@@ -65,8 +65,8 @@ export function FileInput(props: FileInputProps) {
   latest.current = files;
   const pending = useRef<{ id: string; target: ElementHandle } | null>(null);
   const remove = (index: number) => {
-    const neighbour = files[index + 1] ?? files[index - 1];
-    const target = neighbour === undefined ? undefined : removers.get(neighbour.id);
+    const neighbor = files[index + 1] ?? files[index - 1];
+    const target = neighbor === undefined ? undefined : removers.get(neighbor.id);
     pending.current = { id: files[index].id, target: target ?? pick };
     onRemove(files[index].id);
   };
@@ -122,7 +122,7 @@ export function FileInput(props: FileInputProps) {
   );
 }
 
-/** A file's remove button, its handle kept by file id so a removal can hand focus to a neighbour. */
+/** A file's remove button, its handle kept by file id so a removal can hand focus to a neighbor. */
 function RemoveButton({ removers, id, label, disabled, onClick, testId }: {
   removers: Map<string, ElementHandle>;
   id: string;

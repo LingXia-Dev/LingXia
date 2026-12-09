@@ -115,7 +115,7 @@ describe('jinshu diff', () => {
     assert.match(same.out, /0 added, 0 removed, 0 modified, 0 moved, 5 unchanged/);
   });
 
-  it('summarises added, removed and modified blocks, words included', async () => {
+  it('summarizes added, removed and modified blocks, words included', async () => {
     const b = structuredClone(prose);
     b.blocks[1].runs[0].text = 'A limit tells where ';
     b.blocks.splice(2, 1);

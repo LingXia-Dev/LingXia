@@ -38,7 +38,7 @@ export const textInputRecipe = {
     /** Matches the Button label at each size. */
     size: { sm: 'text-footnote', md: 'text-body', lg: 'text-callout' } satisfies Record<FieldSize, string>,
   },
-  /** `endContent`: its own size, centred in the box. */
+  /** `endContent`: its own size, centered in the box. */
   end: {
     base: 'shrink-0 flex-row items-center gap-1',
   },

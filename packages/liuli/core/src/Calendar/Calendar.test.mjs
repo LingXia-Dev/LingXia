@@ -52,7 +52,7 @@ test('Stay: a span is selected end to end with a band between; a press starts ov
   const day = date => screen.getByTestId(`stay-${date}`);
   assert.deepEqual(selected(screen), ['18', '19', '20', '21', '22', '23', '24']);
   assert.equal(day('2026-11-21').parent.props.background, 'accent-soft');
-  // An end's band is the slot's half toward the span, so it meets the filled day at its centre.
+  // An end's band is the slot's half toward the span, so it meets the filled day at its center.
   const band = d => day(`2026-11-${d}`).parent.children.find(node => node.props.background === 'accent-soft');
   assert.deepEqual(['18', '24'].map(d => [band(d).props.widthPercent, band(d).props.insetInlineEnd, band(d).props.insetInlineStart]), [[50, 0, undefined], [50, undefined, 0]]);
   assert.deepEqual(['18', '21', '24'].map(d => day(`2026-11-${d}`).props.background), ['accent-solid', undefined, 'accent-solid'], 'the ends are filled, the days between sit on the band');

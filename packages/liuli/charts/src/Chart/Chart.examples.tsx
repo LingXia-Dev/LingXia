@@ -44,7 +44,7 @@ const eight = {
   1: 'bg-chart-1', 2: 'bg-chart-2', 3: 'bg-chart-3', 4: 'bg-chart-4', 5: 'bg-chart-5', 6: 'bg-chart-6', 7: 'bg-chart-7', 8: 'bg-chart-8',
 } as const;
 
-/** Eight series colours, the theme's `chart-1` to `chart-8`. Past eight, merge the rest. */
+/** Eight series colors, the theme's `chart-1` to `chart-8`. Past eight, merge the rest. */
 export function Spending() {
   return (
     <Chart

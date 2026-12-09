@@ -1,5 +1,5 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
-import { ColourSpecimen, TypographySpecimen, ShapeAndSpacingSpecimen, ElevationSpecimen, MotionSpecimen, GesturesSpecimen, PlaygroundSpecimen } from '../components/Specimens';
+import { ColorSpecimen, TypographySpecimen, ShapeAndSpacingSpecimen, ElevationSpecimen, MotionSpecimen, GesturesSpecimen, PlaygroundSpecimen } from '../components/Specimens';
 import { t } from '@lingxia/view';
 import { Category, Tile } from '../components/Layout';
 import { doc } from '../components/docText';
@@ -10,13 +10,13 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
       <text className="text-body text-muted">{t("category.foundations.lead")}</text>
       <Category title={t("count.guides", { count: 7 })}>
         <Tile
-          name={t("guide.colour.title")}
-          tagline={t("guide.colour.tagline")}
-          page={"colour"}
+          name={t("guide.color.title")}
+          tagline={t("guide.color.tagline")}
+          page={"color"}
           onSelect={onSelect}
-          testId={"open-colour"}
+          testId={"open-color"}
         >
-          <ColourSpecimen />
+          <ColorSpecimen />
         </Tile>
         <Tile
           name={t("guide.typography.title")}

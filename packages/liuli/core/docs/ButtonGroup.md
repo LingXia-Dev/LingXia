@@ -117,7 +117,7 @@ import { Button } from '@liulidesign/core/Button';
 import { IconButton } from '@liulidesign/core/IconButton';
 import { ButtonGroup, ButtonGroupDivider, ButtonGroupSpacer } from '@liulidesign/core/ButtonGroup';
 
-/** A toolbar over a message: clusters split by a hairline, the labelled action in the end lane, all one stop for the keyboard. */
+/** A toolbar over a message: clusters split by a hairline, the labeled action in the end lane, all one stop for the keyboard. */
 export function Toolbar() {
   return (
     <Said>
@@ -213,7 +213,7 @@ export function Vertical() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `buttonGroupRecipe` from `@liulidesign/core/ButtonGroup/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - It reads no Liuli scale token.
-- Colour roles it paints with, set by the theme pack: `line`.
+- Color roles it paints with, set by the theme pack: `line`.
 
 ## Accessibility
 

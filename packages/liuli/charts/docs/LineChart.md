@@ -8,7 +8,7 @@ A number over time, as a line that fits its data or an area from zero, for up to
 import { LineChart } from '@liulidesign/charts/LineChart';
 ```
 
-LineChart shows how a number moves: a weight over weeks, visits over a month, accounts by plan. It takes rows and the names of their fields to draw, fields of the rows' own type (`Row`), so a misspelt one fails to compile. A line fits the range of its data, so small changes show; an area is measured from zero, because its fill is an amount. A goal or an average can be drawn across the plot as a named reference line. A series that names `lowField` and `highField` draws an error bar at each of its points, up to 40 rows; a stack draws none. Rows without a number are gaps, long series are reduced to the points that hold their shape, and several lines differ by dash as well as colour. A solid line draws in once the plot is laid out and moves to new data, and its end figure and the scale move with it; a dashed line appears whole. With reduced motion all of it is drawn at once.
+LineChart shows how a number moves: a weight over weeks, visits over a month, accounts by plan. It takes rows and the names of their fields to draw, fields of the rows' own type (`Row`), so a misspelt one fails to compile. A line fits the range of its data, so small changes show; an area is measured from zero, because its fill is an amount. A goal or an average can be drawn across the plot as a named reference line. A series that names `lowField` and `highField` draws an error bar at each of its points, up to 40 rows; a stack draws none. Rows without a number are gaps, long series are reduced to the points that hold their shape, and several lines differ by dash as well as color. A solid line draws in once the plot is laid out and moves to new data, and its end figure and the scale move with it; a dashed line appears whole. With reduced motion all of it is drawn at once.
 
 ## Examples
 
@@ -341,7 +341,7 @@ const plans = [
 ];
 const series: readonly ChartSeries<(typeof plans)[number]>[] = [{ field: 'free', label: 'Free' }, { field: 'team', label: 'Team' }, { field: 'pro', label: 'Pro' }];
 
-/** Three lines told apart by dash as well as colour; the legend shows and hides each. */
+/** Three lines told apart by dash as well as color; the legend shows and hides each. */
 export function Series() {
   const hidden = useLocal<readonly string[]>([]);
   return (
@@ -422,7 +422,7 @@ export function LogScale() {
 | `x` (required) | `ChartCategoryField<Row>` |  | The field that names each point: "month". |
 | `y` (required) | `ChartNumberField<Row> \| readonly ChartSeries<Row>[]` |  | The field that holds the number, or up to five series drawn as separate lines. A row without a number is a gap. |
 | `keyField` | `ChartCategoryField<Row>` |  | The field that identifies a row across updates and in `value`. By default `x`. |
-| `color` | `ChartColor` | `1` | The colour of a single `y` field; a series list gives each series its own. |
+| `color` | `ChartColor` | `1` | The color of a single `y` field; a series list gives each series its own. |
 | `description` | `string` |  |  |
 | `formatValue` | `((value: number) => string)` |  | Turns a number into the text shown and read. By default the number as the page's language writes it, grouped (`Intl.NumberFormat`). |
 | `formatScale` | `((value: number) => string)` |  | Turns a number on the scale into words. By default `formatValue` when given, else the number, compact once the values reach ten thousand ("40K"); build one with `numberFormat` from `@liulidesign/charts/format`. |
@@ -478,7 +478,7 @@ export function LogScale() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `lineChartRecipe` from `@liulidesign/charts/LineChart/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`.
-- Colour roles it paints with, set by the theme pack: `line`, `line-strong`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `line`, `line-strong`, `text`, `text-muted`.
 
 ## Accessibility
 
@@ -489,7 +489,7 @@ export function LogScale() {
 - Left and Right: With `onChange`, on the plot: chooses the previous or next row.
 - With `summarize`, a sentence per series with its range, lowest and highest values and trend is read first.
 - Then every row is read as a list item: "3 Nov: 71.2 kg", or "Apr: Free 492, Team 171, Pro 88". Past 60 rows only the summary is read.
-- The second to fifth lines are dashed, each differently, and the legend draws the same dash, so series survive without colour.
+- The second to fifth lines are dashed, each differently, and the legend draws the same dash, so series survive without color.
 - A reference (`references`) is a dashed line across the plot, named at the end edge with its value, and read after the values as "Target, 150". Its label sits above the line at the end edge, below it when that is taken, slid along the line toward the start when both are, and shows the value alone only when it cannot slide; it never covers another label, a line's latest point or the plot's edge. It takes no press or focus.
 - A place (`{ x }`) is a dashed line down the plot, a span (`{ x, to }`) shades between two, each named at its top and read after the values as "Release, 12 Sep". A trend (`{ auto: 'trend' }`) is a dashed line from the first point to the last, named where it ends and read as "Trend, 2,100 to 3,050".
 - The scale and the end figure are hidden from assistive tech: the same numbers are in the summary and the list.
@@ -503,13 +503,13 @@ export function LogScale() {
 | --- | --- | --- | --- | --- |
 | a reference's label | `text-muted` on `surface` | 4.5:1 | 5.89:1 | 6.64:1 |
 | a reference's dashed line | `text-muted` on `surface` | 3:1 | 5.89:1 | 6.64:1 |
-| first mark colour | `chart-1` on `surface` | 3:1 | 5.62:1 | 6.19:1 |
-| second mark colour | `chart-2` on `surface` | 3:1 | 4.30:1 | 7.21:1 |
-| third mark colour | `chart-3` on `surface` | 3:1 | 4.36:1 | 7.60:1 |
-| fourth mark colour | `chart-4` on `surface` | 3:1 | 5.81:1 | 7.11:1 |
-| fifth mark colour | `chart-5` on `surface` | 3:1 | 5.65:1 | 8.32:1 |
-| second mark colour, straight on the page | `chart-2` on `canvas` | 3:1 | 4.01:1 | 7.96:1 |
-| third mark colour, straight on the page | `chart-3` on `canvas` | 3:1 | 4.07:1 | 8.39:1 |
+| first mark color | `chart-1` on `surface` | 3:1 | 5.62:1 | 6.19:1 |
+| second mark color | `chart-2` on `surface` | 3:1 | 4.30:1 | 7.21:1 |
+| third mark color | `chart-3` on `surface` | 3:1 | 4.36:1 | 7.60:1 |
+| fourth mark color | `chart-4` on `surface` | 3:1 | 5.81:1 | 7.11:1 |
+| fifth mark color | `chart-5` on `surface` | 3:1 | 5.65:1 | 8.32:1 |
+| second mark color, straight on the page | `chart-2` on `canvas` | 3:1 | 4.01:1 | 7.96:1 |
+| third mark color, straight on the page | `chart-3` on `canvas` | 3:1 | 4.07:1 | 8.39:1 |
 | title and figures | `text` on `surface` | 4.5:1 | 16.26:1 | 13.87:1 |
 | description, labels and legend | `text-muted` on `surface` | 4.5:1 | 5.89:1 | 6.64:1 |
 

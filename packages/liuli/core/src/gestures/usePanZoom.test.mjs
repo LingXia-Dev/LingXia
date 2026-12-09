@@ -41,7 +41,7 @@ export function render() {
   };
 }
 
-// Where a content point (box coordinates at scale 1) lands on screen: transformed about the box centre.
+// Where a content point (box coordinates at scale 1) lands on screen: transformed about the box center.
 const onScreen = ({ scale, x, y }, [px, py]) => [box.width / 2 + x + scale * (px - box.width / 2), box.height / 2 + y + scale * (py - box.height / 2)];
 
 test('pinch: the content under the fingers stays under them, and their movement pans it', async () => {

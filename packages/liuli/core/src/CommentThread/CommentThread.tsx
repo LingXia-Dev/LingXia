@@ -141,13 +141,16 @@ export function CommentPin({ author, x, y, replies = 0, selected = false, resolv
   );
 }
 
+/** Where a comment goes on a picture, as shares of its width and height. */
+export interface CommentPlace { readonly x: number; readonly y: number }
+
 export interface CommentLayerProps {
   /** What the comments are on: a picture, a page drawn at its own size. */
   children: Child;
   /** CommentPins, placed over it. */
   pins?: Child;
   /** Makes a tap on the picture start a comment there; runs with the place as shares of its width and height. */
-  onPlace?: (place: { x: number; y: number }) => void;
+  onPlace?: (place: CommentPlace) => void;
   className?: string;
   /** On the layer; the area that takes a tap is `<id>-target`. */
   'data-testid'?: string;

@@ -40,7 +40,7 @@ export const radioGroupRecipe = {
       off: 'border-line',
     } satisfies Record<'on' | 'off', string>,
   },
-  /** The label's first line box, holding the mark centred on it at any text size. */
+  /** The label's first line box, holding the mark centered on it at any text size. */
   line: {
     base: 'shrink-0 flex-row items-center',
   },
@@ -66,7 +66,7 @@ export const radioGroupRecipe = {
     base: 'size-[0.53em] rounded-full bg-on-accent-solid transition duration-fast ease-standard starting:scale-50 starting:opacity-0',
     disabled: 'bg-muted',
   },
-  /** Between the circle and the label, centred on the label's first line. */
+  /** Between the circle and the label, centered on the label's first line. */
   start: {
     base: 'shrink-0 flex-row items-center gap-2 text-muted',
     disabled: 'text-faint',

@@ -19,7 +19,7 @@ export type ChartNumberField<Row> = [Row] extends [never]
   // Rows typed as plain records (`ChartRow`) name their fields only at run time.
   : string extends keyof Row ? string
   : { [K in keyof Row]-?: Row[K] extends number | null | undefined ? K : never }[keyof Row] & string;
-/** A series colour: the theme's `chart-1` to `chart-8`. */
+/** A series color: the theme's `chart-1` to `chart-8`. */
 export type ChartColor = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 export interface ChartSeries<Row = ChartRow> {
@@ -27,7 +27,7 @@ export interface ChartSeries<Row = ChartRow> {
   field: ChartNumberField<Row>;
   /** Its name in the legend and in readings: "Online". */
   label: string;
-  /** Its colour; by default series take the eight in order. */
+  /** Its color; by default series take the eight in order. */
   color?: ChartColor;
   /** With `highField`, the low end of an error bar round each value: a measurement's uncertainty, an estimate's interval. */
   lowField?: ChartNumberField<Row>;
@@ -257,12 +257,12 @@ export function seriesFacts(
   };
 }
 
-/** Which colour a rise takes: green, as in most markets, or red, as in China, Japan and Korea. */
+/** Which color a rise takes: green, as in most markets, or red, as in China, Japan and Korea. */
 export type ChartRisingColor = 'green' | 'red';
 
 const redUp = new Set(['zh', 'ja', 'ko']);
 
-/** The mark colours for a rise and a fall: by default red rises in Chinese, Japanese and Korean pages. */
+/** The mark colors for a rise and a fall: by default red rises in Chinese, Japanese and Korean pages. */
 export function risingRoles(language: string, tone?: ChartRisingColor): readonly ['success-mark' | 'danger-mark', 'success-mark' | 'danger-mark'] {
   return (tone ?? (redUp.has(language.split('-')[0]) ? 'red' : 'green')) === 'red' ? ['danger-mark', 'success-mark'] : ['success-mark', 'danger-mark'];
 }

@@ -69,7 +69,7 @@ export const commentThreadRecipe = {
     base: 'absolute inset-0',
   },
   pin: {
-    // The author's face centred on its point, on a rim that stands it off any picture.
+    // The author's face centered on its point, on a rim that stands it off any picture.
     base: 'absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-surface p-0.5 shadow-raised focus-visible:ring-2 focus-visible:ring-focus',
     selected: 'ring-2 ring-accent-solid',
     resolved: 'bg-success',

@@ -8,7 +8,7 @@ export const treemapChartParts = {
 } as const;
 
 /**
- * Tiles tinted in their group's colour, a hairline apart, the chosen one firmer and the rest fainter;
+ * Tiles tinted in their group's color, a hairline apart, the chosen one firmer and the rest fainter;
  * a tile names itself in its top corner once it is large enough, its amount under the name once taller.
  */
 export const treemapChartRecipe = {

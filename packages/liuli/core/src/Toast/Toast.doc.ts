@@ -45,7 +45,7 @@ export const doc: ComponentDoc = {
     notes: [
       'Each new message is announced politely; a danger toast is announced assertively.',
       'The announcement comes from live text that lives as long as the region, as a region inserted with its message is not announced.',
-      'The tone is in the glyph and the words, never in colour alone.',
+      'The tone is in the glyph and the words, never in color alone.',
       'A busy toast is reported busy and never closes by itself; the toast that replaces it is announced like any other.',
       'A toast without an action closes after `durationMs`; the count pauses while it is pressed, under a resting pointer or holding focus. A toast with an action stays until closed.',
       'A toast is not modal: Escape and back go to whatever has focus, never to the toast. The dismiss button is its keyboard path.',

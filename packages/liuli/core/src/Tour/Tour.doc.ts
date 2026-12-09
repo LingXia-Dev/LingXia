@@ -16,7 +16,7 @@ export const doc: ComponentDoc = {
   recipe: { map: 'tourRecipe', parts: 'tourParts' },
   anatomy: [
     { part: 'callout', required: true, description: 'A popover anchored to the target, on the inverted surface, clear of the target by its margin.' },
-    { part: 'caret', required: true, description: 'A small point on the edge facing the target, on the target\'s centre line even when the callout is shifted to fit; it follows a flip.' },
+    { part: 'caret', required: true, description: 'A small point on the edge facing the target, on the target\'s center line even when the callout is shifted to fit; it follows a flip.' },
     { part: 'title', required: true, description: 'The step\'s title, a heading.' },
     { part: 'description', required: true, description: 'One or two sentences under the title.' },
     { part: 'count', required: true, description: 'Where the tour is, from `stepLabel`.' },

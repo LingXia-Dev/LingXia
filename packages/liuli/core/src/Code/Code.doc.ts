@@ -9,7 +9,7 @@ export const doc: ComponentDoc = {
   description:
     'Code is a run inside a sentence, in the fixed-width face on a tint: a file name, a key, a value to type exactly. ' +
     'CodeBlock keeps lines of code as they were written: it scrolls sideways, or wraps them at its width with `wrapped`, and it can carry a title, a copy button and one action of the app\'s. ' +
-    'It can number its lines, mark some of them, show a change as a unified diff or the old file beside the new, cap its height with `maxHeight`, and colour the code by its `language`: keywords, strings, numbers, types and comments, the rest in the text colour.',
+    'It can number its lines, mark some of them, show a change as a unified diff or the old file beside the new, cap its height with `maxHeight`, and color the code by its `language`: keywords, strings, numbers, types and comments, the rest in the text color.',
   keywords: ['code', 'code block', 'snippet', 'monospace', 'pre', 'terminal', 'command'],
   propsType: 'CodeBlockProps',
   recipe: { map: 'codeRecipe', parts: 'codeParts' },
@@ -27,7 +27,7 @@ export const doc: ComponentDoc = {
     { part: 'gutter', required: false, description: 'The line numbers, before a hairline.' },
     { part: 'signs', required: false, description: 'In a diff, each line\'s `+`, `-` or space, in its own column.' },
     { part: 'text', required: false, description: 'The code, fixed-width, with its own line breaks.' },
-    { part: 'syntax', required: false, description: 'A token in its kind\'s colour: a keyword, a string, a number or literal, a type, a comment.' },
+    { part: 'syntax', required: false, description: 'A token in its kind\'s color: a keyword, a string, a number or literal, a type, a comment.' },
   ],
   accessibility: {
     pattern: null,
@@ -56,7 +56,7 @@ export const doc: ComponentDoc = {
       'A block is a group named by `label`; its code is read as text, line by line.',
       'The copy button is named "Copy" and, for a moment after a copy, "Copied"; the bubble saying so is a status, read once.',
       'The action is the app\'s own Button or IconButton, with its own name.',
-      'Line numbers are not read; a diff\'s signs are, so a change reads without its colour.',
+      'Line numbers are not read; a diff\'s signs are, so a change reads without its color.',
       'A marked line is marked by its tint alone; say in the text around the block why it is marked.',
       'Inline code is read with its sentence; nothing announces the change of face.',
     ],
@@ -87,9 +87,9 @@ export const doc: ComponentDoc = {
   ],
   gaps: [],
   limits: [
-    'Colouring reads tokens, not meaning: a name is coloured as a type by its capital, and a regular expression in JavaScript is not told from division.',
+    'Coloring reads tokens, not meaning: a name is colored as a type by its capital, and a regular expression in JavaScript is not told from division.',
     'With numbers, a diff or marked lines, a line is never wrapped, even at large text; it scrolls. `wrapped` does not go with them.',
-    'Code past 64 KiB or about 800 coloured runs is several texts, one under another; a selection stays inside one of them.',
+    'Code past 64 KiB or about 800 colored runs is several texts, one under another; a selection stays inside one of them.',
   ],
   playground: { props: { code: 'npm run build', label: 'Build command', title: 'Terminal' } },
   related: ['Markdown', 'Kbd'],

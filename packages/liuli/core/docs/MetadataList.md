@@ -28,7 +28,7 @@ export function Invoice() {
         { id: 'status', label: 'Status', value: <Badge label="Overdue" tone="danger" size="sm" /> },
         { id: 'issued', label: 'Issued', value: '9 October 2026' },
         { id: 'due', label: 'Due', value: '9 November 2026' },
-        { id: 'address', label: 'Billing address', value: '14 Quay Street, Harbour Buildings, Unit 3, Bristol BS1 4DA' },
+        { id: 'address', label: 'Billing address', value: '14 Quay Street, Harbor Buildings, Unit 3, Bristol BS1 4DA' },
       ]}
       data-testid="invoice"
     />
@@ -94,7 +94,7 @@ export function Stacked() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `metadataListRecipe` from `@liulidesign/core/MetadataList/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-body`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `accent`, `focus`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `accent`, `focus`, `text`, `text-muted`.
 
 ## Accessibility
 
@@ -103,7 +103,7 @@ export function Stacked() {
 - Description: none.
 - Press target: .
 - The pairs are a list, so a screen reader says how many there are; a text pair is read as one phrase, "Due: 9 November 2026".
-- A value that is not text is read as itself after its label, so it must carry its meaning: a Badge with its label, not a coloured dot.
+- A value that is not text is read as itself after its label, so it must carry its meaning: a Badge with its label, not a colored dot.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |

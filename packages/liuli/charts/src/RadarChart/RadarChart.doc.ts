@@ -14,10 +14,10 @@ export const doc: ComponentDoc = {
   propsType: 'RadarChartProps',
   recipe: { map: 'radarChartRecipe', parts: 'radarChartParts' },
   anatomy: [
-    { part: 'plot', required: true, description: 'The box that centres the web.' },
+    { part: 'plot', required: true, description: 'The box that centers the web.' },
     { part: 'web', required: true, description: 'A square holding the drawing and the spoke names.' },
     { part: 'drawing', required: true, description: 'The rings, the spokes and one shape per series; with `onChange` a tap chooses the nearest spoke. Hidden from assistive tech, which reads the spokes in a list.' },
-    { part: 'axisLabel', required: false, description: 'Each spoke\'s name outside the rim, leaning away from it; the chosen one in the text colour. Not at `xs`.' },
+    { part: 'axisLabel', required: false, description: 'Each spoke\'s name outside the rim, leaning away from it; the chosen one in the text color. Not at `xs`.' },
     { part: 'reading', required: true, description: 'Every spoke as "name: values", for assistive tech only; with `onChange` each is a button.' },
   ],
   accessibility: {
@@ -30,13 +30,13 @@ export const doc: ComponentDoc = {
       { keys: 'Enter or Space', effect: 'Chooses the spoke, or lets it go; shows or hides a series' },
     ],
     contrast: [
-      { what: 'first mark colour', pair: ['chart-1', 'surface'], minimum: '3:1' },
-      { what: 'second mark colour', pair: ['chart-2', 'surface'], minimum: '3:1' },
+      { what: 'first mark color', pair: ['chart-1', 'surface'], minimum: '3:1' },
+      { what: 'second mark color', pair: ['chart-2', 'surface'], minimum: '3:1' },
       { what: 'spoke names', pair: ['text-muted', 'surface'], minimum: '4.5:1' },
     ],
     notes: [
       'The spokes are read in order as a list, each with every series\' value; a spoke without a number reads as a dash.',
-      'Series are told apart by their outlines and the legend as well as by colour; their fills are light enough to see the others through.',
+      'Series are told apart by their outlines and the legend as well as by color; their fills are light enough to see the others through.',
     ],
   },
   guidance: {
@@ -57,8 +57,8 @@ export const doc: ComponentDoc = {
   ],
   gaps: [],
   limits: [
-    'A spoke without a number is drawn at the centre.',
-    'Values below zero are drawn at the centre; the web starts at zero.',
+    'A spoke without a number is drawn at the center.',
+    'Values below zero are drawn at the center; the web starts at zero.',
   ],
   related: ['Chart', 'BarChart', 'LineChart'],
   gallery: {

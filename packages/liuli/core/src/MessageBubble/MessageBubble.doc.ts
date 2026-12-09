@@ -28,7 +28,7 @@ export const doc: ComponentDoc = {
     { part: 'toolLine', required: false, description: 'MessageToolCall\'s line: the mark for where it stands, the label, "Failed" or "Denied" in words, the meta; a button when it has details.' },
     { part: 'toolDetails', required: false, description: 'Its details, behind the same rule as the reasoning; open while the step waits.' },
     { part: 'toolAnswers', required: false, description: 'Deny, then Allow, while it waits.' },
-    { part: 'note', required: false, description: 'MessageNote: a quiet caption centred between the messages.' },
+    { part: 'note', required: false, description: 'MessageNote: a quiet caption centered between the messages.' },
     { part: 'typing', required: false, description: 'MessageTyping: their bubble with three dots that rise in turn, still where motion is reduced; read as a status.' },
     { part: 'divider', required: false, description: 'MessageDivider: "New messages" between two accent hairlines.' },
     { part: 'actions', required: false, description: 'MessageActions: reactions, copy, try again, and thumbs up and down that toggle.' },
@@ -57,7 +57,7 @@ export const doc: ComponentDoc = {
     ],
     notes: [
       'It is read in order: the name, the message, then the line under it. Put the list in the View\'s list so a screen reader steps message by message.',
-      'A failed message says so in words and with an error mark under the bubble, not with colour alone.',
+      'A failed message says so in words and with an error mark under the bubble, not with color alone.',
       'The side tells whose it is to the eye; say it in `author` for the ear, or name the list by who is speaking.',
       'A tool step is named by its label and where it stands ("npm test, failed"), so the mark is never the only sign.',
     ],
@@ -70,7 +70,7 @@ export const doc: ComponentDoc = {
       'Name what allowing does when it cannot be undone: `allowLabel` "Delete 3 files" with `destructive`.',
     ],
     dont: [
-      'Colour bubbles per person; side and name tell them apart.',
+      'Color bubbles per person; side and name tell them apart.',
       'Put a whole form in a bubble; a bubble holds a message, a picture or a file.',
     ],
   },

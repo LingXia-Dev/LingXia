@@ -11,7 +11,7 @@ export function Invoice() {
         { id: 'status', label: 'Status', value: <Badge label="Overdue" tone="danger" size="sm" /> },
         { id: 'issued', label: 'Issued', value: '9 October 2026' },
         { id: 'due', label: 'Due', value: '9 November 2026' },
-        { id: 'address', label: 'Billing address', value: '14 Quay Street, Harbour Buildings, Unit 3, Bristol BS1 4DA' },
+        { id: 'address', label: 'Billing address', value: '14 Quay Street, Harbor Buildings, Unit 3, Bristol BS1 4DA' },
       ]}
       data-testid="invoice"
     />

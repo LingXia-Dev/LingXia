@@ -17,7 +17,7 @@ const mean = (values: readonly number[]) => {
 
 /**
  * `values` reduced to at most `maxPoints` by largest-triangle-three-buckets: each bucket keeps the
- * reading that stands out most from its neighbours, so peaks and dips survive where an average
+ * reading that stands out most from its neighbors, so peaks and dips survive where an average
  * would flatten them. A bucket with no finite reading stays a gap.
  */
 export function thin(values: readonly number[]): readonly number[] {
@@ -169,7 +169,7 @@ export function circle(radius: number): string {
 
 /**
  * A slice from angle `from` to `to` (radians, clockwise from the top) between two radii. `gap` is
- * the distance kept clear between neighbours, the same at the rim and near the centre, so each
+ * the distance kept clear between neighbors, the same at the rim and near the center, so each
  * straight edge is moved in by half of it. A slice too thin for the gap is drawn without one.
  */
 export function sector(inner: number, outer: number, from: number, to: number, gap: number): string {
@@ -191,7 +191,7 @@ export function sector(inner: number, outer: number, from: number, to: number, g
     const [b0, b1] = [top + from + edge(inner), top + to - edge(inner)];
     return `${rim}L${at(polar(inner, b1))}${halves(inner, b1, b0, 0)}Z`;
   }
-  // The two moved edges meet on the slice's middle line, short of the centre.
+  // The two moved edges meet on the slice's middle line, short of the center.
   const reach = trim && sweep < Math.PI ? Math.min(outer, trim / Math.sin(sweep / 2)) : Math.max(inner, 0);
   return `${rim}L${at(polar(reach, top + from + sweep / 2))}Z`;
 }
@@ -207,7 +207,7 @@ export const roundUp = (value: number) => (value > 0 ? leading(value, [1, 1.2, 1
 
 
 /**
- * Which of `count` evenly spaced labels to write when neighbours are `pitch` apart and a label
+ * Which of `count` evenly spaced labels to write when neighbors are `pitch` apart and a label
  * needs `need`: every one, or every nth counted from the `anchor` end, so a series in time keeps
  * its latest label. A step that reaches both ends is preferred when it is under twice the
  * smallest that fits.

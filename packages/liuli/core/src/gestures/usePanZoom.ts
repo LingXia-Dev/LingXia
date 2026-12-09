@@ -1,6 +1,6 @@
 import { useLocal, useRef, type PinchEvent, type PointerInputEvent, type WheelInputEvent } from '@lingxia/view';
 import { GLIDE, RUBBER_BAND } from './constants';
-import { useGesture, type GestureAxis, type GesturePoint, type PanEvent, type SwipeEvent } from './useGesture';
+import { useGesture, type GestureAxis, type GestureEvent, type PanEvent, type SwipeEvent } from './useGesture';
 
 export interface PanZoomState { readonly scale: number; readonly x: number; readonly y: number }
 
@@ -14,7 +14,7 @@ export interface PanZoomOptions {
   /** One-finger and wheel panning by the hook. `false` when panning is a scroll's. @default true */
   pan?: boolean;
   /** A tap that was not a double tap: show or hide chrome. */
-  onTap?: (event: GesturePoint) => void;
+  onTap?: (event: GestureEvent) => void;
   /** A vertical swipe while not zoomed: close a viewer. The element keeps the vertical axis then, so a pager around it still pages. */
   onSwipe?: (event: SwipeEvent) => void;
   /** The gesture ended and the scale is inside its limits: commit it (a reader lays out wider). */
@@ -55,7 +55,7 @@ function follow(value: number, delta: number, limit: number) {
 
 /**
  * A scale and an offset with limits, driven by pinch, pan, wheel, double tap and the zoom keys.
- * The content fills the element at scale 1 and is transformed about its centre:
+ * The content fills the element at scale 1 and is transformed about its center:
  * `style={{ scale, translate: [x, y] }}`.
  */
 export function usePanZoom(options: PanZoomOptions = {}): PanZoom {
@@ -147,7 +147,7 @@ export function usePanZoom(options: PanZoomOptions = {}): PanZoom {
     commit({ scale: next, x: clamp((x * next) / scale, bound.x), y: clamp((y * next) / scale, bound.y), settling: true });
     settled();
   };
-  const onDoubleTap = (event: GesturePoint) => {
+  const onDoubleTap = (event: GestureEvent) => {
     measure(event);
     if (doubleTap === false) return;
     if (model.current.scale > min + EPSILON) return reset();

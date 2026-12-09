@@ -5,7 +5,7 @@ import { IconButton } from '../IconButton/IconButton';
 import { Token } from '../Token/Token';
 import { OverflowList, type OverflowListProps } from './OverflowList';
 
-const tags = ['Design', 'Research', 'Mobile', 'Accessibility', 'Performance', 'Charts', 'Localisation', 'Testing'];
+const tags = ['Design', 'Research', 'Mobile', 'Accessibility', 'Performance', 'Charts', 'Localization', 'Testing'];
 
 /** Tags on one line: those that do not fit become a count. */
 export function Tags() {

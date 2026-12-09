@@ -5,19 +5,19 @@ export const doc: ComponentDoc = {
   category: 'overlays',
   status: 'preview',
   since: '2026-11-12',
-  summary: 'A modal panel: centred, on a side edge, or a sheet on the bottom edge',
+  summary: 'A modal panel: centered, on a side edge, or a sheet on the bottom edge',
   description:
     'Dialog interrupts the page to ask for a decision or a short piece of input, and keeps focus and assistive tech inside until it closes. ' +
     'It is controlled: `open` shows it, `onOpenChange(false)` reports every close request. ' +
     '`placement` says where it sits: `center` for a decision or a short task; `end` or `start`, the screen\'s height on a side edge, for filters, a record or an app\'s places beside the page (on a compact window these come up from the bottom); `bottom`, in reach of a thumb, as tall as its content, or opening halfway and dragging up (`detents="expandable"`), or resting at the heights `detents` lists. A drag off screen closes a bottom sheet, and its scrim fades as it is dragged down. `modal={false}` makes a bottom sheet part of the page: no scrim, the page around it stays in use. ' +
     'The body scrolls when it outgrows the panel; `contentScrolls` hands that to the content instead: one child, such as a `<List>` that pages in with its own `scrollEdgeAction`, fills the room between the header and the footer and scrolls itself. ' +
     'AlertDialog, from the same import, is the two-answer confirmation: it runs its action, loads until it settles and keeps a failure in the dialog.',
-  keywords: ['dialog', 'infinite scroll', 'virtualised list', 'modal', 'confirm', 'alert', 'popup', 'overlay', 'prompt', 'drawer', 'side sheet', 'side panel', 'slide over', 'off-canvas', 'bottom sheet', 'sheet', 'detents'],
+  keywords: ['dialog', 'infinite scroll', 'virtualized list', 'modal', 'confirm', 'alert', 'popup', 'overlay', 'prompt', 'drawer', 'side sheet', 'side panel', 'slide over', 'off-canvas', 'bottom sheet', 'sheet', 'detents'],
   propsType: 'DialogProps',
   otherPropsTypes: ['AlertDialogProps'],
   recipe: { map: 'dialogRecipe', parts: 'dialogParts' },
   anatomy: [
-    { part: 'panel', required: true, description: 'The dialog primitive in the top layer above a scrim: centred on the overlay surface (at `full` it covers the screen on the page\'s canvas); on a side edge, the screen\'s height, rounded on its inner side; or on the bottom edge, rounded at the top, following the finger between its detents.' },
+    { part: 'panel', required: true, description: 'The dialog primitive in the top layer above a scrim: centered on the overlay surface (at `full` it covers the screen on the page\'s canvas); on a side edge, the screen\'s height, rounded on its inner side; or on the bottom edge, rounded at the top, following the finger between its detents.' },
     { part: 'grabber', required: false, description: 'At the bottom, the handle at the top edge; decoration, hidden from assistive tech.' },
     { part: 'media', required: false, description: '`media`: a picture above the title, reaching the panel\'s top edges; hidden from assistive tech.' },
     { part: 'mediaClose', required: false, description: 'With `media`, the close button sits over the picture on its own dock.' },
@@ -26,10 +26,10 @@ export const doc: ComponentDoc = {
     { part: 'description', required: false, description: 'Text under the title.' },
     { part: 'body', required: false, description: '`children`, in a scroll that takes the remaining height. A hairline shows at an edge while content is scrolled under it.' },
     { part: 'content', required: false, description: 'With `contentScrolls`, in place of the body: a cell that takes the remaining height, which its one child fills and scrolls itself; no hairlines.' },
-    { part: 'headerAction', required: false, description: '`headerAction`: one small control beside the title that acts on the whole panel, such as Refresh.' },
+    { part: 'headerEnd', required: false, description: '`headerEnd`: one small control beside the title that acts on the whole panel, such as Refresh.' },
     { part: 'failed', required: false, description: 'AlertDialog: the failure row, in the body, when `confirmAction` fails.' },
     { part: 'failedIcon', required: false, description: 'AlertDialog: the danger glyph that marks the failure.' },
-    { part: 'failedText', required: false, description: 'AlertDialog: the failure message, in the body colour.' },
+    { part: 'failedText', required: false, description: 'AlertDialog: the failure message, in the body color.' },
     { part: 'footer', required: false, description: '`actions`: on a phone they share the width equally, the main one last; wider, they keep their own widths at the end, wrapping when narrow.' },
   ],
   accessibility: {
@@ -71,7 +71,7 @@ export const doc: ComponentDoc = {
     ],
     dont: [
       'Open a dialog from a dialog; finish or close the first.',
-      'Put a long scrolling list in a centred dialog; use a bottom sheet or a page.',
+      'Put a long scrolling list in a centered dialog; use a bottom sheet or a page.',
       'Use `dismissOn="none"` unless the step must be answered.',
       'Give `contentScrolls` content that does not scroll itself, or several children; it fills one cell and nothing scrolls it.',
       'Place it inside a Button; overlays cannot sit in a pressable control.',
@@ -97,7 +97,7 @@ export const doc: ComponentDoc = {
   limits: [
     'A side panel does not follow the finger; it opens and closes as a whole.',
     'With `contentScrolls` the body draws no hairlines at its edges: the content\'s scroll edges are its own.',
-    'Centred and side panels are always modal: a panel that stays open beside the page is the aside of a Split. Only a bottom sheet takes `modal={false}`.',
+    'Centered and side panels are always modal: a panel that stays open beside the page is the aside of a Split. Only a bottom sheet takes `modal={false}`.',
   ],
   gaps: [
     {
@@ -113,7 +113,7 @@ export const doc: ComponentDoc = {
     tagline: 'A decision, on top',
     order: 1,
     page: {
-      lead: 'Use a dialog for a decision or a short task that must be finished before going on: centred, beside the page, or at the bottom in reach of a thumb.',
+      lead: 'Use a dialog for a decision or a short task that must be finished before going on: centered, beside the page, or at the bottom in reach of a thumb.',
       hero: 'Confirm',
       parts: { name: 'Parts', title: 'Title, then the body, then the actions with the main one last' },
       variants: [

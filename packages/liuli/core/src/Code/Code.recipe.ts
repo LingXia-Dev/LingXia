@@ -30,7 +30,7 @@ export const codeParts = {
 
 /**
  * Code is the one text whose meaning needs a face: the platform's fixed-width one, by its generic
- * name, on a tint of the text colour. Markdown's code uses the same classes.
+ * name, on a tint of the text color. Markdown's code uses the same classes.
  */
 export const codeRecipe = {
   inline: {
@@ -90,7 +90,7 @@ export const codeRecipe = {
     base: 'shrink-0 ps-3 font-mono text-footnote leading-[1.5] whitespace-pre select-none',
     numbered: 'ps-2',
   },
-  /** A changed line's number and sign carry the change, so it reads without the tint's colour. */
+  /** A changed line's number and sign carry the change, so it reads without the tint's color. */
   mark: {
     context: 'text-muted',
     header: 'text-muted',
@@ -101,8 +101,8 @@ export const codeRecipe = {
     base: 'text-muted',
   },
   /**
-   * A few kinds of token, each in one colour that reads at 4.5:1 on the block and on its line tints;
-   * names, operators and punctuation stay the text colour. Categorical hues, never status ones: a
+   * A few kinds of token, each in one color that reads at 4.5:1 on the block and on its line tints;
+   * names, operators and punctuation stay the text color. Categorical hues, never status ones: a
    * string is not a success.
    */
   syntax: {

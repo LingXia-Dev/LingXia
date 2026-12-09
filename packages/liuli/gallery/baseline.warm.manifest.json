@@ -227,12 +227,12 @@
       "height": 2556,
       "sha256": "5b4415cee37e069c9e51e856e5d1e9faf14e46a1cb53c1a23aa74ac8553993e6"
     },
-    "iphone-15-pro/colour-dark.png": {
+    "iphone-15-pro/color-dark.png": {
       "width": 1179,
       "height": 2556,
       "sha256": "925afc9f5b786f51db2f4d2fd1b1d5fe26ad1d6def63b2d4c4e21da26022514d"
     },
-    "iphone-15-pro/colour-light.png": {
+    "iphone-15-pro/color-light.png": {
       "width": 1179,
       "height": 2556,
       "sha256": "4c7589afa55e7a1bc676d04206bb26aa59657c72e93c4706bd270b91e2b21835"
@@ -1137,12 +1137,12 @@
       "height": 1412,
       "sha256": "6879e1a1f50cb7c17aed02ae99f932c53964ea52f6e19d3432f3566ab9ecf1f1"
     },
-    "desktop-1280/colour-dark.png": {
+    "desktop-1280/color-dark.png": {
       "width": 2536,
       "height": 1412,
       "sha256": "78983c0be195636e7ff4fe3b4af2e5a57c649231df97cf9f6c877be06e3acb7b"
     },
-    "desktop-1280/colour-light.png": {
+    "desktop-1280/color-light.png": {
       "width": 2536,
       "height": 1412,
       "sha256": "49de60a5e019102c77f873152e0a9566599cdb78e3fe2eba569f65ca05818a41"

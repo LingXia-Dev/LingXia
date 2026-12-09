@@ -11,183 +11,59 @@ import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
+import { pastOrProgressive, placeWords, booleanVerb, british, defaultTrue, hasParts, initialTargets, vocabularyExceptions, britishIn, eventTense, facts as sharedFacts, instants, isStandardProp, kebab, kindParameters, nameFindings, physical, statusDomains, statuses, timeName, vocabularies, webTwins, words } from '../../../contracts/naming/rules.mjs';
 
 const liuli = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-// Facts Liuli reports; the closed list rule 3 allows.
-const facts = new Set(['hasMore', 'hasMedia', 'takesFiles', 'canUndo', 'canRedo', 'canGoBack']);
+// Facts Liuli reports; the closed list rule 1 allows.
+// The facts a has<X>/can<X>/takes<X> may state, each listed with why in the shared rules.
+const facts = new Set([...sharedFacts.keys()].filter(name => !name.includes('.')));
 
-// has<Part> names reviewed as "show or leave out a part the component draws". Adding one is a reviewed one-line diff.
-export const hasParts = new Set([
-  'hasAction',
-  'hasAgentFeedback',
-  'hasArea',
-  'hasAvatarSpace',
-  'hasButtons',
-  'hasCancel',
-  'hasChevron',
-  'hasClear',
-  'hasCloseButton',
-  'hasCodeCopyButton',
-  'hasCopyButton',
-  'hasCount',
-  'hasDisclosure',
-  'hasEndDot',
-  'hasEndLabel',
-  'hasHours',
-  'hasIcon',
-  'hasLead',
-  'hasLineGuides',
-  'hasLineNumbers',
-  'hasMeta',
-  'hasMoreButton',
-  'hasRequiredMark',
-  'hasScale',
-  'hasScales',
-  'hasSearch',
-  'hasSelectAll',
-  'hasSite',
-  'hasSpotlight',
-  'hasSteppers',
-  'hasTeams',
-  'hasTime',
-  'hasTimestamps',
-  'hasTitle',
-  'hasToolbar',
-  'hasTooltip',
-  'hasUpdateHighlights',
-  'hasValueBubble',
-  'hasWeekNumbers',
-  'hasZero',
-  'hasZoom',
-]);
 
-// Booleans that default to true outside has*/default*, by `Owner.name`, each with the clause that allows it.
-export const defaultTrue = new Map([
-  ['DialogProps.modal', 'rule 2 (e): Dialog modal'],
-  ['MenuCheckboxData.keepOpen', 'rule 2 (e): a checkable menu row shows its change'],
-  ['MenuRadioData.keepOpen', 'rule 2 (e): a checkable menu row shows its change'],
-  ['JinshuEditorProps.confirmLeave', 'rule 2 (c): a safeguard'],
-  ['JinshuSourceOptions.guardLargeAgentEdits', 'rule 2 (c): a safeguard'],
-  ['GestureOptions.enabled', 'rule 2 (d): switches the hook'],
-  ['PanZoomOptions.pan', 'rule 2 (d): switches one gesture'],
-]);
 
-// Event names that keep a native event's spelling.
-export const eventTense = new Set([
-  'onBlocked', // the View <webview> element's own event, passed through
-]);
-
-// Values that name a physical direction on purpose, each beside a logical one.
-export const physical = new Map([
-  ['SwipeEvent.direction', 'a swipe is a motion on the glass; `inline` gives it as start/end'],
-]);
-
-// Values outside the shared size/tone/width words, each a different axis the prop also has to say.
-export const vocabularyExceptions = new Map([
-  ['IconProps.size', '`inline` follows the surrounding text line'],
-  ['ChartProps.size', '`content` hugs a plot that has its own height, the width word'],
-  ['SkeletonProps.textSize', 'a text style from the type scale (body, title), not the size scale'],
-  ['ListDetailProps.contentWidth', 'a reading measure (prose, wide), not stretch or hug'],
-  ['JinshuViewProps.contentWidth', 'a reading measure (prose), as ListDetail\'s contentWidth'],
-  ['SparklineProps.tone', '`series` takes the chart series color, as in a chart'],
-  ['SpinnerProps.tone', '`on-media` says it sits on a photo or video'],
-  ['PageControlProps.tone', '`on-media` says it sits on a photo or video'],
-  ['CalloutBlock.tone', '`tip` is the Markdown alert type the stored block round-trips'],
-]);
-
-// British spellings an identifier or value must not use. Explicit words only: -ise is not a pattern.
-const britishStems = {
-  colour: 'color', centre: 'center', behaviour: 'behavior', grey: 'gray', favourite: 'favorite', honour: 'honor',
-  neighbour: 'neighbor', flavour: 'flavor', labour: 'labor', rumour: 'rumor', humour: 'humor', armour: 'armor',
-  harbour: 'harbor', vapour: 'vapor', odour: 'odor', catalogue: 'catalog', dialogue: 'dialog', analogue: 'analog',
-  programme: 'program', licence: 'license', defence: 'defense', offence: 'offense', metre: 'meter', litre: 'liter',
-  fibre: 'fiber', theatre: 'theater', calibre: 'caliber', sombre: 'somber', artefact: 'artifact', aluminium: 'aluminum',
-  cheque: 'check', tyre: 'tire', mould: 'mold', storey: 'story', jewellery: 'jewelry', judgement: 'judgment',
-  ageing: 'aging', manoeuvre: 'maneuver', enrol: 'enroll', fulfil: 'fulfill', instalment: 'installment', practise: 'practice',
-  sceptic: 'skeptic', plough: 'plow', aeroplane: 'airplane', kerb: 'curb', cosy: 'cozy', whilst: 'while', amongst: 'among',
-};
-const britishInflected = {
-  cancelled: 'canceled', cancelling: 'canceling', labelled: 'labeled', labelling: 'labeling', modelled: 'modeled',
-  modelling: 'modeling', travelled: 'traveled', travelling: 'traveling', signalled: 'signaled', signalling: 'signaling',
-  totalled: 'totaled', totalling: 'totaling', levelled: 'leveled', levelling: 'leveling', channelled: 'channeled',
-  marshalled: 'marshaled', tunnelling: 'tunneling', focussed: 'focused', focussing: 'focusing', dialling: 'dialing',
-  fuelled: 'fueled', grey: 'gray', greyed: 'grayed', greys: 'grays', analyse: 'analyze', analysed: 'analyzed',
-  analysing: 'analyzing', paralyse: 'paralyze', catalogued: 'cataloged', centred: 'centered', centres: 'centers',
-  centring: 'centering', coloured: 'colored', colouring: 'coloring', colours: 'colors', colourful: 'colorful',
-  behaviours: 'behaviors', favourites: 'favorites', honoured: 'honored', neighbours: 'neighbors', neighbouring: 'neighboring',
-  enrolment: 'enrollment', fulfilment: 'fulfillment', metres: 'meters', licences: 'licenses', judgements: 'judgments',
-};
-const iseVerbs = ['organ', 'recogn', 'initial', 'normal', 'optim', 'minim', 'maxim', 'summar', 'custom', 'priorit', 'synchron',
-  'serial', 'deserial', 'visual', 'util', 'emphas', 'final', 'author', 'apolog', 'categor', 'memor', 'standard', 'special',
-  'real', 'local', 'capital', 'character', 'symbol', 'token', 'sanit', 'stabil', 'personal', 'random', 'virtual', 'material',
-  'central', 'general', 'internal', 'external', 'modern', 'polar', 'harmon', 'critic', 'theor', 'fantas', 'equal', 'neutral',
-  'item', 'global', 'linear', 'factor', 'parameter', 'mobil', 'immobil', 'public'];
-const british = new Map([...Object.entries(britishStems), ...Object.entries(britishInflected)]);
-for (const stem of iseVerbs)
-  for (const [gb, us] of [['ise', 'ize'], ['ised', 'ized'], ['ises', 'izes'], ['ising', 'izing'], ['isation', 'ization'], ['isations', 'izations'], ['iser', 'izer']])
-    british.set(`${stem}${gb}`, `${stem}${us}`);
-for (const [gb, us] of Object.entries(britishStems)) if (!british.has(`${gb}s`)) british.set(`${gb}s`, `${us}s`);
 
 export const clauses = {
-  prefix: 'rule 2: a boolean is a bare adjective or participle, no is/should/can prefix',
-  hasPart: 'rule 3: has<X> only shows or leaves out a part the component draws (reviewed list)',
-  hasSlot: 'rule 3: a part the app supplies is a slot; passing it is the switch',
-  content: 'rule 6: *Content is reserved for slots typed Child',
-  render: 'rule 6: a slot that takes data is render<Part>(data) => Child, or children',
-  british: 'rule 12: American English',
-  param: 'rule 5: a callback parameter is named for the value, never is*',
-  internalExport: 'rule 13: internal state and context types are not exported',
-  unexported: 'rule 13: every type named in a public prop is exported',
-  defaultDoc: 'rule 2: every optional boolean has @default, or says what unset means',
-  defaultTrue: 'rule 2: default true only for has<Part>, default<X>, or a listed exception',
-  defaultCode: 'rule 2: @default matches the default the code writes',
-  defaultSame: 'rule 2: one name, one default across Liuli, unless the component\'s doc states the exception ("Unlike …")',
-  tense: 'rule 5: events are bare present tense, never past or -ing',
-  direction: 'rule 11: directions are start/end, never left/right',
-  kebab: 'rule 11: multi-word values are kebab-case',
-  label: 'rule 9: <part>Label is a string, or a function of what it describes returning one',
-  neverArm: 'rule 2: a `?: never` arm names a prop another arm has',
-  initial: 'rule 4: initial<X> only names a one-off target; starting state is default<X>',
-  concept: 'rule 12: one word per concept',
-  abbreviation: 'rule 12: no abbreviations beyond min, max, ref, src, id, ms and the size scale',
-  eventArgs: 'rule 5: an event receives one value or one <Name>Event; further context goes in a trailing details object',
-  eventReturn: 'rule 5: on* returns void; a callback the component waits on is <verb>Action',
-  count: 'rule 10: how many is count or <noun>Count; total is a sum of amounts',
-  unionName: 'rule 11: each union is exported as <Component><Prop>',
-  vocabulary: 'rule 11: size, tone and width take the shared vocabularies',
-  ms: 'rule 10: a duration in milliseconds ends in Ms; media time in seconds keeps the web name, and an instant (epoch ms) is not a duration',
-  bounds: 'rule 10: a limit is min<X> or max<X>, never <x>Min or <x>Max',
-  testId: 'rule 12: the test id is the data-testid prop, never testId',
+  prefix: 'rule 1: a boolean is a bare adjective or participle, never a verb (show, enable, allow) or is/should, and can<X> only for a listed fact',
+  hasPart: 'rule 1: has<X> only shows or leaves out a part the component draws (reviewed list)',
+  hasSlot: 'rule 8: a part the app supplies is a slot; passing it is the switch',
+  content: 'rule 8: *Content is reserved for slots typed Child',
+  render: 'rule 8: a slot that takes data is render<Part>(data) => Child, or children',
+  british: 'rule 7: American English',
+  param: 'rule 2: a callback parameter is named for the value, never is*',
+  internalExport: 'rule 9: internal state and context types are not exported',
+  unexported: 'rule 9: every type named in a public prop is exported',
+  defaultDoc: 'rule 1: every optional boolean has @default, or says what unset means',
+  defaultTrue: 'rule 1: default true only for has<Part>, default<X>, or a listed exception',
+  defaultCode: 'rule 1: @default matches the default the code writes',
+  defaultSame: 'rule 9: one name, one default across Liuli, unless the component\'s doc states the exception ("Unlike …")',
+  tense: 'rule 2: events are bare present tense, never past or -ing',
+  direction: 'rule 6: directions are start/end, never left/right, in values and names',
+  kebab: 'rule 5: multi-word values are kebab-case',
+  label: 'rule 8: <part>Label is a string, or a function of what it describes returning one',
+  neverArm: 'rule 9: a `?: never` arm names a prop another arm has',
+  initial: 'rule 9: initial<X> only names a one-off target; starting state is default<X>',
+  concept: 'rule 7: one word per concept',
+  abbreviation: 'rule 7: no abbreviations beyond min, max, ref, src, id, ms and the size scale',
+  eventArgs: 'rule 2: an event receives one named value or one <X>Event that has timeStamp; further context goes in a trailing details object',
+  eventReturn: 'rule 2: on* returns void; a callback the component waits on is <verb>Action',
+  count: 'rule 4: how many is count or <noun>Count; total is a sum of amounts',
+  unionName: 'rule 9: each union is exported as <Component><Prop>',
+  vocabulary: 'rule 6: size, tone and width take the shared vocabularies',
+  ms: 'rule 4: a duration in milliseconds ends in Ms; media time in seconds keeps the web name, and an instant (epoch ms) is not a duration',
+  bounds: 'rule 4: a limit is min<X> or max<X>, never <x>Min or <x>Max',
+  testId: 'rule 7: the test id is the data-testid prop, never testId',
+  select: 'rule 2: onSelect is one choice and takes the bare value; onSelectionChange is an editor\'s text selection',
+  status: 'rule 5: a resource status is one of the shared status words',
+  britishDoc: 'rule 7: American English in public docs too: an editor shows them on hover',
+  britishText: 'rule 7: American English in every file a person reads: docs, examples, messages and comments',
+  idCasing: 'rule 7: acronyms are words: Id, Url',
+  index: 'rule 4: an event\'s number that names a place in a list ends in Index',
+  action: 'rule 3: <x>Action is a callback the component waits on: at most one value, returning void or a Promise',
+  kind: 'rule 6: kind names only a data discriminant, never a parameter',
+  staleException: 'every listed exception still matches a name; remove one that does not',
 };
 
-// Rule 11's shared vocabularies, by the union's name or the prop's.
-const vocabularies = {
-  size: new Set(['xs', 'sm', 'md', 'lg', 'xl', 'full']),
-  tone: new Set(['neutral', 'info', 'success', 'warning', 'danger', 'accent', 'positive', 'negative']),
-  width: new Set(['fill', 'content', 'full']),
-};
-
-// One word per concept: the word Liuli uses instead.
-const concepts = new Map([['choose', 'select'], ['chooses', 'selects'], ['choosing', 'selecting'], ['chose', 'selected'], ['chosen', 'selected']]);
-// Abbreviations, with the word to write. `ops` and `doc` are kept (owner 2026-12-08).
-const abbreviations = new Map([
-  ['attr', 'attribute'], ['attrs', 'attributes'], ['msg', 'message'], ['msgs', 'messages'], ['btn', 'button'], ['idx', 'index'],
-  ['num', 'number'], ['val', 'value'], ['vals', 'values'], ['img', 'image'], ['opts', 'options'], ['opt', 'option'], ['ctx', 'context'],
-  ['err', 'error'], ['evt', 'event'], ['elem', 'element'], ['prev', 'previous'], ['cur', 'current'], ['curr', 'current'],
-  ['desc', 'description'], ['len', 'length'], ['pos', 'position'], ['str', 'string'], ['obj', 'object'], ['arr', 'array'],
-  ['tmp', 'temporary'], ['cnt', 'count'], ['col', 'column'], ['cols', 'columns'], ['config', 'configuration'], ['auth', 'authorization'],
-  ['init', 'initial'], ['dir', 'direction'], ['ts', 'timestamp'], ['res', 'result'],
-  ['req', 'request'], ['cb', 'callback'], ['fn', 'function'],
-]);
-// A number named for time: a duration, delay or timeout, which ends in Ms when it is in milliseconds.
-const timeName = /^(?:time|delta|duration|delay|timeout|interval)$|(?:Delay|After|Duration|Timeout|Interval)$/;
-// initial<X> names that are one-off targets.
-const initialTargets = new Set(['initialFocus']);
-
-const words = text => text.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').split(/[\s_\-./:]+/).filter(Boolean).map(word => word.toLowerCase());
-const britishIn = text => words(text).filter(word => british.has(word));
-const wordsFrom = (text, table) => words(text).filter(word => table.has(word));
+const isFactIn = (used, name) => facts.has(name) && Boolean(used.add(`facts ${name}`));
 
 /** The packages' public entry files: every `exports` target that is TypeScript, `./internal/*` aside. */
 export function entriesOf(dir) {
@@ -213,7 +89,22 @@ export function entriesOf(dir) {
  * Runs the rule over the packages in `dirs`. `compilerOptions` defaults to jinshu's tsconfig, whose
  * paths reach everything the three packages import. Returns `{ findings, ms }`.
  */
-export function checkNames({ dirs = ['core', 'charts', 'jinshu'].map(name => join(liuli, name)), compilerOptions, base = liuli } = {}) {
+// A type written inline, `{…}`, alone or inside Readonly<…>, an intersection or a union.
+function inlineObject(node) {
+  if (!node) return false;
+  if (ts.isTypeLiteralNode(node)) return true;
+  if (ts.isParenthesizedTypeNode(node) || ts.isTypeOperatorNode(node)) return inlineObject(node.type);
+  if (ts.isUnionTypeNode(node) || ts.isIntersectionTypeNode(node)) return node.types.some(inlineObject);
+  if (ts.isTypeReferenceNode(node) && ['Readonly', 'Partial', 'Required'].includes(node.typeName.getText())) return (node.typeArguments ?? []).some(inlineObject);
+  return false;
+}
+
+export function checkNames({ dirs, compilerOptions, base = liuli } = {}) {
+  // Stale exceptions are only knowable over every package.
+  const whole = !dirs;
+  dirs ??= ['core', 'charts', 'jinshu'].map(name => join(liuli, name));
+  const used = new Set();
+  const isFact = name => isFactIn(used, name);
   const started = performance.now();
   const entries = dirs.flatMap(dir => entriesOf(dir));
   let options = compilerOptions;
@@ -350,15 +241,16 @@ export function checkNames({ dirs = ['core', 'charts', 'jinshu'].map(name => joi
 
   const checkValue = (value, node, owner) => {
     for (const word of britishIn(value)) report('british', node, owner, `'${value}'`, `'${value}': ${word} → ${british.get(word)}`);
-    if (words(value).some(word => word === 'left' || word === 'right') && !physical.has(owner)) report('direction', node, owner, `'${value}'`, `'${value}': use start/end`);
-    if (/^[A-Za-z][A-Za-z0-9]*$/.test(value) && /[a-z][A-Z]/.test(value)) report('kebab', node, owner, `'${value}'`, `'${value}' → '${value.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()}'`);
-    else if (/^[a-z0-9]+(?:_[a-z0-9]+)+$/.test(value)) report('kebab', node, owner, `'${value}'`, `'${value}' → '${value.replaceAll('_', '-')}'`);
+    if (words(value).some(word => word === 'left' || word === 'right') && !(physical.has(owner) && used.add(`physical ${owner}`))) report('direction', node, owner, `'${value}'`, `'${value}': use start/end`);
+    if (/^[A-Za-z][\w -]*$/.test(value) && !kebab.test(value)) report('kebab', node, owner, `'${value}'`, `'${value}' → '${words(value).join('-')}'`);
   };
 
-  const checkName = (name, node, owner) => {
+  const ruleIds = { 'test-id': 'testId', 'id-casing': 'idCasing', 'index-name': 'index' };
+  const checkName = (name, node, owner, type) => {
     for (const word of britishIn(name)) report('british', node, owner, name, `${name}: ${word} → ${british.get(word)}`);
-    for (const word of wordsFrom(name, concepts)) report('concept', node, owner, name, `${name}: ${word} → ${concepts.get(word)}`);
-    for (const word of wordsFrom(name, abbreviations)) report('abbreviation', node, owner, name, `${name}: ${word} → ${abbreviations.get(word)}`);
+    const number = !!type && strip(type).length > 0 && strip(type).every(member => member.flags & ts.TypeFlags.NumberLike);
+    if (isStandardProp(name)) return;
+    for (const [rule, message] of nameFindings(name, { number, owner })) report(ruleIds[rule] ?? rule, node, owner, name, `${name}: ${message}`);
   };
 
   const checkLeak = (type, from, owner) => {
@@ -379,9 +271,15 @@ export function checkNames({ dirs = ['core', 'charts', 'jinshu'].map(name => joi
       const type = checker.getTypeOfSymbol(parameter);
       if (declaration && own(declaration.getSourceFile().fileName)) {
         const name = parameter.name;
-        if (isCallback && /^(?:is|should|can)[A-Z]/.test(name) && !facts.has(name))
+        if (isCallback && /^(?:is|should|can)[A-Z]/.test(name) && !isFact(name))
           report('param', declaration, owner, name, `${owner}(${name}): name the parameter for the value (${name.replace(/^(?:is|should|can)([A-Z])/, (_, c) => c.toLowerCase())})`);
-        checkName(name, declaration, owner);
+        checkName(name, declaration, owner, type);
+        if (timeName.test(name) && !/Ms$/.test(name) && strip(type).every(member => member.flags & ts.TypeFlags.NumberLike) && !webTwins.has(name))
+          report('ms', declaration, owner, name, `${owner}(${name}): a duration in milliseconds ends in Ms`);
+        if (name === 'kind') {
+          if (kindParameters.has(owner)) used.add(`kindParameters ${owner}`);
+          else report('kind', declaration, owner, name, `${owner}(kind): name the parameter for what it picks`);
+        }
       }
       walk(type, `${owner}(${parameter.name})`, declaration ?? node);
     }
@@ -400,10 +298,12 @@ export function checkNames({ dirs = ['core', 'charts', 'jinshu'].map(name => joi
     const typeNode = ts.isPropertySignature(declaration) || ts.isPropertyDeclaration(declaration) ? declaration.type : undefined;
     const optional = !!(property.flags & ts.SymbolFlags.Optional);
 
-    if (/^(?:is|should|can)[A-Z]/.test(name) && !facts.has(name) && isBooleanish(type))
-      report('prefix', node, owner, name, `${name} → ${name.replace(/^(?:is|should|can)([A-Z])/, (_, c) => c.toLowerCase())}`);
-    if (/^has[A-Z]/.test(name) && !facts.has(name) && !hasParts.has(name))
-      report('hasPart', node, owner, name, `${name}: not a reviewed has<Part>; behaviour never uses has`);
+    if ((booleanVerb.test(name) || /^can[A-Z]/.test(name)) && !isFact(name) && (isBooleanish(type) || strip(type).some(member => member.flags & ts.TypeFlags.BooleanLike)))
+      report('prefix', node, owner, name, `${name}: say what is, not what to do`);
+    if (name === 'kind' && /(?:Props|Options)$/.test(owner))
+      report('kind', node, owner, name, `${owner}.kind: a prop or option says what it picks; kind is a data discriminant`);
+    if (/^has[A-Z]/.test(name) && !isFact(name) && !(hasParts.has(name) && used.add(`hasParts ${name}`)))
+      report('hasPart', node, owner, name, `${name}: not a reviewed has<Part>; behavior never uses has`);
     if (/^has[A-Z]/.test(name)) {
       const slot = name[3].toLowerCase() + name.slice(4);
       const sibling = ownerType && checker.getPropertyOfType(ownerType, slot);
@@ -413,27 +313,55 @@ export function checkNames({ dirs = ['core', 'charts', 'jinshu'].map(name => joi
     }
     if (/.Content$/.test(name) && !referencesChild(typeNode))
       report('content', node, owner, name, `${name}: typed ${typeNode ? typeNode.getText() : checker.typeToString(type)}, not Child`);
-    if (/^on[A-Z]/.test(name) && /(?:ed|ing)$/.test(name) && !eventTense.has(name))
+    if (/^on[A-Z]/.test(name) && pastOrProgressive(name) && !(eventTense.has(name) && used.add(`eventTense ${name}`)))
       report('tense', node, owner, name, `${name}: past tense or -ing`);
     if (/^on[A-Z]/.test(name))
       for (const signature of callSignatures(type)) {
         const parameters = signature.getParameters();
         if (parameters.length > 1 && !(parameters.length === 2 && parameters[1].name === 'details'))
           report('eventArgs', node, owner, name, `${name}(${parameters.map(each => each.name).join(', ')})`);
+        // The payload is a named value, or a time-stamped <X>Event; an inline object is neither.
+        const payload = parameters[0] && strip(checker.getTypeOfSymbol(parameters[0]))[0];
+        if (parameters[0] && inlineObject(parameters[0].valueDeclaration?.type))
+          report('eventArgs', node, owner, name, `${name}(${parameters[0].name}: ${checker.typeToString(payload)}): name the value's type, or pass an <X>Event`);
+        else if (payload && payload.flags & ts.TypeFlags.Object && !payload.getCallSignatures().length && !checker.isArrayType(payload)) {
+          const typeName = payload.aliasSymbol?.name ?? payload.getSymbol()?.name ?? '';
+          const event = /Event$/.test(typeName);
+          // An <X>Event's own fields are checked where it is declared.
+          if (!event)
+            for (const field of payload.getProperties())
+              if (placeWords.has(field.name) && checker.getTypeOfSymbol(field).flags & ts.TypeFlags.NumberLike)
+                report('index', node, owner, field.name, `${name}: ${field.name} names a place in a list; end it in Index`);
+          if (event && !payload.getProperty('timeStamp')) report('eventArgs', node, owner, name, `${name}: ${typeName} has no timeStamp`);
+          else if (!event && parameters[0].name === 'event') report('eventArgs', node, owner, name, `${name}(event: ${typeName}): an event's type is <X>Event`);
+        }
         const returns = signature.getReturnType();
         if (!(returns.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)))
           report('eventReturn', node, owner, name, `${name} returns ${checker.typeToString(returns)}`);
       }
-    if (timeName.test(name) && !/Ms$/.test(name) && strip(type).every(member => member.flags & ts.TypeFlags.NumberLike) && !/\bseconds?\b|\bepoch\b/i.test(jsdoc(declaration).text))
+    if (timeName.test(name) && !/Ms$/.test(name) && strip(type).every(member => member.flags & ts.TypeFlags.NumberLike) && !webTwins.has(name) && !webTwins.has(`${owner}.${name}`) && !(instants.has(`${owner}.${name}`) && used.add(`instants ${owner}.${name}`)))
       report('ms', node, owner, name, `${name} → ${name}Ms`);
-    if (/[a-z](?:Min|Max)$/.test(name))
-      report('bounds', node, owner, name, `${name} → ${name.slice(-3).toLowerCase()}${name[0].toUpperCase()}${name.slice(1, -3)}`);
-    if (name === 'testId')
-      report('testId', node, owner, name, 'testId → data-testid');
-    if (/^initial[A-Z]/.test(name) && !initialTargets.has(name))
+    if (/[a-z]Action$/.test(name) && !callSignatures(type).length)
+      report('action', node, owner, name, `${name}: not a callback; the suffix is reserved for one the component waits on`);
+    if (/[a-z]Action$/.test(name))
+      for (const signature of callSignatures(type)) {
+        const returns = strip(signature.getReturnType());
+        const ok = returns.every(member => member.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined) || member.getSymbol()?.name === 'Promise');
+        if (signature.getParameters().length > 1 || !ok) report('action', node, owner, name, `${name}(${signature.getParameters().map(each => each.name).join(', ')}) returns ${checker.typeToString(signature.getReturnType())}`);
+      }
+    if (name === 'onSelect')
+      for (const signature of callSignatures(type)) {
+        const first = signature.getParameters()[0];
+        const named = first && checker.getTypeOfSymbol(first).getSymbol()?.name;
+        if (named && /Event$/.test(named)) report('select', node, owner, name, `onSelect(${first.name}: ${named}): pass the value`);
+      }
+    const isStatus = /^status$|[a-z]Status$/.test(name);
+    if (isStatus && statusDomains.has(`${owner}.${name}`)) used.add(`statusDomains ${owner}.${name}`);
+    else if (isStatus)
+      for (const member of strip(type)) if (member.isStringLiteral() && !statuses.has(member.value)) report('status', node, owner, `'${member.value}'`, `${name} '${member.value}': not a shared status word`);
+    for (const word of new Set(britishIn(jsdoc(declaration).text))) report('britishDoc', node, owner, name, `${name} doc: ${word} → ${british.get(word)}`);
+    if (/^initial[A-Z]/.test(name) && !(initialTargets.has(name) && used.add(`initialTargets ${name}`)))
       report('initial', node, owner, name, `${name} → default${name.slice(7)}`);
-    if (/^total[A-Z]\w*s$/.test(name) && strip(type).every(member => member.flags & ts.TypeFlags.NumberLike))
-      report('count', node, owner, name, `${name} → ${name[5].toLowerCase()}${name.slice(6, -1)}Count`);
     const bare = typeNode && ts.isParenthesizedTypeNode(typeNode) ? typeNode.type : typeNode;
     if (inProps && bare && ts.isUnionTypeNode(bare) && bare.types.filter(each => ts.isLiteralTypeNode(each) && ts.isStringLiteral(each.literal)).length >= 2)
       report('unionName', node, owner, name, `${name}: inline ${bare.getText()}; export it as a named union`);
@@ -446,7 +374,7 @@ export function checkNames({ dirs = ['core', 'charts', 'jinshu'].map(name => joi
       if (signatures.length && signatures.every(signature => isChildType(signature.getReturnType())))
         report('render', node, owner, name, `${name}: a function returning Child → render${name[0].toUpperCase()}${name.slice(1)}`);
     }
-    checkName(name, node, owner);
+    checkName(name, node, owner, type);
 
     if (isBoolean(type) && strip(type).length === 2) {
       const { tag, text } = jsdoc(declaration);
@@ -456,7 +384,7 @@ export function checkNames({ dirs = ['core', 'charts', 'jinshu'].map(name => joi
       // Without a tag, the code's initializer or the prose ("Default `true`.") says it.
       const prose = /\bdefaults?(?: to)?:? `?true`?/i.test(text);
       const value = tag ?? (codes?.size === 1 ? [...codes][0] : prose ? 'true' : undefined);
-      if (value !== undefined && /^true\b/.test(value) && !hasParts.has(name) && !/^default[A-Z]/.test(name) && !facts.has(name) && !defaultTrue.has(`${owner}.${name}`))
+      if (value !== undefined && /^true\b/.test(value) && !hasParts.has(name) && !/^default[A-Z]/.test(name) && !isFact(name) && !(defaultTrue.has(`${owner}.${name}`) && used.add(`defaultTrue ${owner}.${name}`)))
         report('defaultTrue', node, owner, name, `${name}: defaults to true${tag === undefined ? (prose ? ' (in prose)' : ' (in code)') : ''}`);
       if (tag !== undefined && /^(?:true|false)$/.test(tag) && codes) {
         const literal = [...codes].filter(code => /^(?:true|false)$/.test(code));
@@ -514,7 +442,7 @@ export function checkNames({ dirs = ['core', 'charts', 'jinshu'].map(name => joi
       if (vocabulary) {
         const allowed = vocabularies[(vocabulary[1] ?? vocabulary[2]).toLowerCase()];
         for (const member of type.types)
-          if (member.flags & ts.TypeFlags.StringLiteral && !allowed.has(member.value) && !vocabularyExceptions.has(owner))
+          if (member.flags & ts.TypeFlags.StringLiteral && !allowed.has(member.value) && !(vocabularyExceptions.has(owner) && used.add(`vocabularyExceptions ${owner}`)))
             report('vocabulary', at && own(at.getSourceFile().fileName) ? at : from, owner, `'${member.value}'`, `'${member.value}' is not a ${(vocabulary[1] ?? vocabulary[2]).toLowerCase()} (${[...allowed].join(' ')})`);
       }
       for (const member of type.types) walk(member, owner, at && own(at.getSourceFile().fileName) ? at : from, position);
@@ -538,9 +466,10 @@ export function checkNames({ dirs = ['core', 'charts', 'jinshu'].map(name => joi
       internalExports.get(declaration).entries.push(entry);
     }
     const at = declaration.name ?? declaration;
-    // Rule 11's named unions are about component props: a props type, or a component's parameter.
+    // Rule 9's named unions are about component props: a props type, or a component's parameter.
     inProps = /Props$/.test(name) || (/^[A-Z]/.test(name) && !!(symbol.flags & ts.SymbolFlags.Function));
     checkName(name, at, name);
+    for (const word of new Set(britishIn(ts.getJSDocCommentsAndTags(declaration).map(each => (ts.isJSDoc(each) ? ts.getTextOfJSDocComment(each.comment) ?? '' : '')).join(' ')))) report('britishDoc', at, name, name, `${name} doc: ${word} → ${british.get(word)}`);
     // A recipe entry's names are part names an app reads to restyle; only their spelling is the rule's.
     if (entry.endsWith('/recipe')) {
       const parts = type => {
@@ -584,6 +513,32 @@ export function checkNames({ dirs = ['core', 'charts', 'jinshu'].map(name => joi
     for (const use of uses) report('defaultSame', use.node, use.owner, name, `${name} defaults to ${use.value} here; across Liuli ${summary}`);
   }
 
+  // Every text file of the packages, the gallery with them in the whole run.
+  const textRoots = whole ? [...dirs, join(liuli, 'gallery')] : dirs;
+  for (const root of textRoots) {
+    for (const file of readdirSync(root, { recursive: true }).map(String)) {
+      if (!/\.(?:tsx?|mjs|md|json)$/.test(file) || /(?:^|\/)(?:node_modules|dist|test-results|\.[^/]+)\//.test(file)) continue;
+      readFileSync(join(root, file), 'utf8').split('\n').forEach((text, index) => {
+        for (const word of new Set(britishIn(text)))
+          findings.push({ rule: 'britishText', clause: clauses.britishText, file: relative(base, join(root, file)), line: index + 1, owner: file, name: word, message: `${word} → ${british.get(word)}` });
+      });
+    }
+  }
+
+  if (whole) {
+    const rulesFile = relative(base, resolve(liuli, '../../contracts/naming/rules.mjs'));
+    const stale = (table, keys) => { for (const key of keys) if (!used.has(`${table} ${key}`)) findings.push({ rule: 'staleException', clause: clauses.staleException, file: rulesFile, line: 1, owner: table, name: key, message: `${table}: ${key} matches nothing` }); };
+    // View's own entries are the View checker's to find.
+    const viewTypes = new Set(JSON.parse(readFileSync(resolve(liuli, '../lingxia-view/api.json'), 'utf8')).types.map(type => type.name));
+    stale('physical', [...physical.keys()].filter(key => !viewTypes.has(key.split('.')[0])));
+    stale('statusDomains', statusDomains.keys());
+    stale('hasParts', [...hasParts.keys()].filter(key => !key.startsWith('prop ')));
+    stale('defaultTrue', defaultTrue.keys());
+    stale('vocabularyExceptions', vocabularyExceptions.keys());
+    stale('initialTargets', initialTargets.keys());
+    stale('facts', facts);
+    stale('instants', instants.keys());
+  }
   const order = Object.keys(clauses);
   findings.sort((a, b) => order.indexOf(a.rule) - order.indexOf(b.rule) || a.file.localeCompare(b.file) || a.line - b.line || a.name.localeCompare(b.name));
   return { findings, ms: Math.round(performance.now() - started) };

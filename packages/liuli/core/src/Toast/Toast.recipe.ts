@@ -57,7 +57,7 @@ export const toastRecipe = {
     base: 'grow shrink basis-0 min-w-0 items-start pb-1',
   },
   message: {
-    /** The message's line: the icon's slot centres on one of it. */
+    /** The message's line: the icon's slot centers on one of it. */
     type: 'py-1.5 text-body',
     base: 'grow shrink basis-0 min-w-0 py-1.5 text-body text-text whitespace-pre-line',
     under: 'self-stretch py-1.5 text-body text-text whitespace-pre-line',

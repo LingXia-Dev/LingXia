@@ -12,7 +12,7 @@ export const bannerParts = {
 
 /**
  * A soft tint of the tone with a hairline of it; the text stays in the text role, as soft status
- * tints are not proven for small coloured text. The icon carries the tone.
+ * tints are not proven for small colored text. The icon carries the tone.
  */
 export const bannerRecipe = {
   root: {

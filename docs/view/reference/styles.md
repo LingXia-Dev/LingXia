@@ -26,10 +26,10 @@ Numbers are px. **Paint** keys are the only ones `focus:`, `active:` and `hover:
 | `marginBlock` | `number \| "auto"` |  |  | all but `<span>` `<link>` | Space outside the top and bottom borders. |
 | `position` | `"relative" \| "absolute" \| "fixed" \| "sticky"` | `position` |  | all but `<span>` `<link>` | `relative` offsets it from its place; `absolute` places it in its parent; `fixed` in the screen; `sticky` holds it inside the nearest scroll on each axis, and leaves it in place along an axis nothing scrolls. |
 | `inset` | `` number \| `${number}%` `` |  |  | all but `<span>` `<link>` | Offset of every edge from the containing box, for a positioned element. |
-| `top` | `` number \| `${number}%` \| "anchor(center)" `` | `top` |  | all but `<span>` `<link>` | Offset of the top edge; `anchor(center)` centres an anchored popover on its anchor. |
-| `right` | `` number \| `${number}%` \| "anchor(center)" `` | `right` |  | all but `<span>` `<link>` | Offset of the right edge; `anchor(center)` centres an anchored popover on its anchor. |
-| `bottom` | `` number \| `${number}%` \| "anchor(center)" `` | `bottom` |  | all but `<span>` `<link>` | Offset of the bottom edge; `anchor(center)` centres an anchored popover on its anchor. |
-| `left` | `` number \| `${number}%` \| "anchor(center)" `` | `left` |  | all but `<span>` `<link>` | Offset of the left edge; `anchor(center)` centres an anchored popover on its anchor. |
+| `top` | `` number \| `${number}%` \| "anchor(center)" `` | `top` |  | all but `<span>` `<link>` | Offset of the top edge; `anchor(center)` centers an anchored popover on its anchor. |
+| `right` | `` number \| `${number}%` \| "anchor(center)" `` | `right` |  | all but `<span>` `<link>` | Offset of the right edge; `anchor(center)` centers an anchored popover on its anchor. |
+| `bottom` | `` number \| `${number}%` \| "anchor(center)" `` | `bottom` |  | all but `<span>` `<link>` | Offset of the bottom edge; `anchor(center)` centers an anchored popover on its anchor. |
+| `left` | `` number \| `${number}%` \| "anchor(center)" `` | `left` |  | all but `<span>` `<link>` | Offset of the left edge; `anchor(center)` centers an anchored popover on its anchor. |
 | `insetInlineStart` | `` number \| `${number}%` \| "anchor(center)" `` | `inset-inline-start` |  | all but `<span>` `<link>` | Offset of the start edge, following the text direction. |
 | `insetInlineEnd` | `` number \| `${number}%` \| "anchor(center)" `` | `inset-inline-end` |  | all but `<span>` `<link>` | Offset of the end edge, following the text direction. |
 | `insetInline` | `` number \| `${number}%` `` |  |  | all but `<span>` `<link>` | Offset of the start and end edges, following the text direction. |
@@ -71,7 +71,7 @@ Numbers are px. **Paint** keys are the only ones `focus:`, `active:` and `hover:
 | `borderInlineStartWidth` | `number` | `border-inline-start-width` |  | all but `<span>` `<link>` | Width of the start-side border, following the text direction. |
 | `borderInlineEndWidth` | `number` | `border-inline-end-width` |  | all but `<span>` `<link>` | Width of the end-side border, following the text direction. |
 | `borderStyle` | `"solid" \| "dashed" \| "dotted"` | `border-style` |  | all but `<span>` `<link>` | Line style of every border. |
-| `borderColor` | `Color` | `border-color` | yes | all but `<span>` `<link>` | Colour of every border. |
+| `borderColor` | `Color` | `border-color` | yes | all but `<span>` `<link>` | Color of every border. |
 | `boxShadow` | `ReadonlyArray<BoxShadow> \| "none"` |  | yes | all but `<span>` `<link>` | Shadows painted outside the border box, up to the first listed on top. |
 | `ring` | `Ring \| "none"` |  | yes | all but `<span>` `<link>` | A focus-style outline: an outer ring with an optional gap, and an inner ring. |
 | `backdropFilter` | `string` |  |  | all but `<span>` `<link>` | Filter applied to what is behind it, such as `blur(12px)` for frosted glass. |
@@ -105,7 +105,7 @@ Numbers are px. **Paint** keys are the only ones `focus:`, `active:` and `hover:
 | `gridAutoRows` | `string` | `grid-auto-rows` |  | `<view>` `<popover>` `<page>` `<button>` `<dialog>` | Size of rows the grid creates on its own. |
 | `gridAutoFlow` | `"row" \| "column" \| "row dense" \| "column dense"` | `grid-auto-flow` |  | `<view>` `<popover>` `<page>` `<button>` `<dialog>` | Direction items without a place fill the grid in; `dense` fills earlier holes. |
 | `justifyItems` | `"start" \| "center" \| "end" \| "stretch" \| "baseline" \| "safe center" \| "safe end"` | `justify-items` |  | `<view>` `<popover>` `<page>` `<button>` `<dialog>` | Inline alignment of every grid item in its cell. |
-| `color` | `Color` | `color` | yes | all but `<image>` `<video>` `<webview>` | Text and icon colour; inherited. |
+| `color` | `Color` | `color` | yes | all but `<image>` `<video>` `<webview>` | Text and icon color; inherited. |
 | `font` | `string` | `font` |  | all but `<image>` `<slider>` `<vector>` `<video>` `<webview>` `<canvas>` | The CSS `font` shorthand, as in `'600 15px/1.4 Inter, sans-serif'`; it resets the longhands it covers. |
 | `fontSize` | `FontSize` | `font-size` |  | all but `<image>` `<slider>` `<vector>` `<video>` `<webview>` `<canvas>` | Font size as a number of px, `px`, `pt`, `rem`, `em` or `%` of the parent's size, or a keyword such as `large`; scaled by the system text size; inherited. |
 | `maxTextScale` | `number` |  |  | all but `<image>` `<slider>` `<vector>` `<video>` `<webview>` `<canvas>` | Caps system text scaling (`1` = `text-scale-none`); for text in a graphic or fixed-size control only; inherited. |
@@ -121,7 +121,7 @@ Numbers are px. **Paint** keys are the only ones `focus:`, `active:` and `hover:
 | `textAlign` | `"start" \| "end" \| "left" \| "center" \| "right" \| "justify"` | `text-align` |  | all but `<image>` `<slider>` `<vector>` `<span>` `<link>` `<video>` `<webview>` `<canvas>` | Horizontal alignment of lines; `start` and `end` follow the text direction. |
 | `textDecorationLine` | `"none" \| "line-through" \| "underline"` | `text-decoration-line` |  | all but `<image>` `<slider>` `<vector>` `<video>` `<webview>` `<canvas>` | Underline or strike-through. |
 | `textDecorationStyle` | `"solid" \| "dashed" \| "dotted"` | `text-decoration-style` |  | all but `<image>` `<slider>` `<vector>` `<video>` `<webview>` `<canvas>` | Line style of the decoration. |
-| `textDecorationColor` | `Color` | `text-decoration-color` |  | all but `<image>` `<slider>` `<vector>` `<video>` `<webview>` `<canvas>` | Colour of the decoration. |
+| `textDecorationColor` | `Color` | `text-decoration-color` |  | all but `<image>` `<slider>` `<vector>` `<video>` `<webview>` `<canvas>` | Color of the decoration. |
 | `textTransform` | `"none" \| "uppercase" \| "lowercase" \| "capitalize"` | `text-transform` |  | all but `<image>` `<slider>` `<vector>` `<span>` `<link>` `<video>` `<webview>` `<canvas>` | Case change applied when shown; the text itself is unchanged. |
 | `backgroundClip` | `"border-box" \| "text"` | `background-clip` |  | `<text>` `<select>` | `text` paints the background through the glyphs only. |
 | `whiteSpace` | `"normal" \| "nowrap" \| "pre" \| "pre-wrap" \| "pre-line"` | `white-space` |  | all but `<image>` `<slider>` `<vector>` `<span>` `<link>` `<video>` `<webview>` `<canvas>` | How spaces and newlines collapse and whether lines wrap. |
@@ -135,7 +135,7 @@ Numbers are px. **Paint** keys are the only ones `focus:`, `active:` and `hover:
 | `scrollSnapStop` | `"normal" \| "always"` | `scroll-snap-stop` |  | `<scroll>` `<List>` | `always` stops a swipe at each snap point instead of skipping past. |
 | `scrollSnapType` | `"none" \| "x" \| "y"` | `scroll-snap-type` |  | `<scroll>` `<List>` | Axis a scroll snaps along, to its children's `scrollSnapAlign`. |
 | `scrollSnapAlign` | `"none" \| "start" \| "center" \| "end"` | `scroll-snap-align` |  | all but `<span>` `<link>` | Edge of this child a snapping scroll rests on. |
-| `placeholderColor` | `Color` |  | yes | `<input>` `<textarea>` `<select>` | Colour of an editor's placeholder. |
+| `placeholderColor` | `Color` |  | yes | `<input>` `<textarea>` `<select>` | Color of an editor's placeholder. |
 | `objectFit` | `"cover" \| "contain" \| "fill"` | `object-fit` |  | `<image>` `<vector>` `<video>` | How the picture fills its box: `cover` crops, `contain` letterboxes, `fill` stretches. |
 | `objectPosition` | `string` | `object-position` |  | `<image>` `<video>` | Where the picture sits in its box when it does not fill it, such as `top` or `25% 75%`. |
 
@@ -227,14 +227,14 @@ Numbers are px. **Paint** keys are the only ones `focus:`, `active:` and `hover:
 
 `width`, `height`, `minWidth`, `minHeight`, `maxWidth`, `aspectRatio`, `maxHeight`, `margin`, `marginTop`, `marginRight`, `marginBottom`, `marginLeft`, `marginInlineStart`, `marginInlineEnd`, `marginInline`, `marginBlock`, `position`, `inset`, `top`, `right`, `bottom`, `left`, `insetInlineStart`, `insetInlineEnd`, `insetInline`, `insetBlock`, `zIndex`, `positionArea`, `cursor`, `pointerEvents`, `flexGrow`, `flexShrink`, `flexBasis`, `alignSelf`, `gridColumn`, `gridColumnStart`, `gridColumnEnd`, `gridRow`, `gridRowStart`, `gridRowEnd`, `justifySelf`, `order`, `opacity`, `overflow`, `backgroundColor`, `backgroundImage`, `borderRadius`, `borderTopLeftRadius`, `borderTopRightRadius`, `borderBottomRightRadius`, `borderBottomLeftRadius`, `borderStartStartRadius`, `borderStartEndRadius`, `borderEndStartRadius`, `borderEndEndRadius`, `borderWidth`, `borderTopWidth`, `borderRightWidth`, `borderBottomWidth`, `borderLeftWidth`, `borderInlineStartWidth`, `borderInlineEndWidth`, `borderStyle`, `borderColor`, `boxShadow`, `ring`, `backdropFilter`, `translate`, `rotate`, `scale`, `transformOrigin`, `filter`, `display`, `touchTarget`, `scrollSnapAlign`, `padding`, `paddingTop`, `paddingRight`, `paddingBottom`, `paddingLeft`, `paddingInlineStart`, `paddingInlineEnd`, `paddingInline`, `paddingBlock`, `color`
 
-## Colour roles
+## Color roles
 
-Any CSS colour is accepted where a colour is; a theme role, optionally with an alpha percent (`accent/12`), follows
+Any CSS color is accepted where a color is; a theme role, optionally with an alpha percent (`accent/12`), follows
 the theme. The utility drops a `text-`
 prefix (`text-muted`, not `text-text-muted`). The theme pack resolves each role per appearance and proves the
 listed contrast minimums. `defaultPalette` from `@lingxia/view/theme` holds the default pack resolved for light,
 dark, `high-contrast-light` and `high-contrast-dark`, derived accent roles included, for proving contrast in code.
-In TypeScript a role is `ColorRole`, an app colour `AppColor` (`app.<name>`), and any colour `Color`. A theme's own `colors` add
+In TypeScript a role is `ColorRole`, an app color `AppColor` (`app.<name>`), and any color `Color`. A theme's own `colors` add
 role-shaped classes and `app.<name>` values beside the roles.
 
 A pack writes the authored roles. Fixed roles are the same in every pack, and derived roles are computed from the
@@ -285,14 +285,14 @@ authored ones and the accent seed, unless a pack sets them.
 | `on-info` | derived | 4.5:1 on `info` | Text and icons on info. |
 | `info-soft` | derived |  | Information containers; text on it uses text. |
 | `info-mark` | derived | 3:1 on `surface`, 3:1 on `surface-sunken` | Information as a dot or shape, never text. |
-| `hue-1` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-1-soft` | First categorical hue, for tags, avatars and series past the chart colours: a dot or shape, never text. |
-| `hue-2` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-2-soft` | Second categorical hue, for tags, avatars and series past the chart colours: a dot or shape, never text. |
-| `hue-3` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-3-soft` | Third categorical hue, for tags, avatars and series past the chart colours: a dot or shape, never text. |
-| `hue-4` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-4-soft` | Fourth categorical hue, for tags, avatars and series past the chart colours: a dot or shape, never text. |
-| `hue-5` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-5-soft` | Fifth categorical hue, for tags, avatars and series past the chart colours: a dot or shape, never text. |
-| `hue-6` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-6-soft` | Sixth categorical hue, for tags, avatars and series past the chart colours: a dot or shape, never text. |
-| `hue-7` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-7-soft` | Seventh categorical hue, for tags, avatars and series past the chart colours: a dot or shape, never text. |
-| `hue-8` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-8-soft` | Eighth categorical hue, for tags, avatars and series past the chart colours: a dot or shape, never text. |
+| `hue-1` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-1-soft` | First categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text. |
+| `hue-2` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-2-soft` | Second categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text. |
+| `hue-3` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-3-soft` | Third categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text. |
+| `hue-4` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-4-soft` | Fourth categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text. |
+| `hue-5` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-5-soft` | Fifth categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text. |
+| `hue-6` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-6-soft` | Sixth categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text. |
+| `hue-7` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-7-soft` | Seventh categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text. |
+| `hue-8` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-8-soft` | Eighth categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text. |
 | `hue-1-soft` | derived |  | Fill behind the first hue; text on it uses text. |
 | `hue-2-soft` | derived |  | Fill behind the second hue; text on it uses text. |
 | `hue-3-soft` | derived |  | Fill behind the third hue; text on it uses text. |

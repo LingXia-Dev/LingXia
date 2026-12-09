@@ -3,7 +3,7 @@ _Generated from the View schema (`schema.json`) and the compiler; do not edit._
 # Utilities
 
 Every utility of Tailwind's default theme, run through the native lowering and grouped by family.
-Colour families take roles (`bg-surface`, `text-muted`), Tailwind's palette and any CSS colour; your `@theme` tokens add other names (`rounded-card`); arbitrary values
+Color families take roles (`bg-surface`, `text-muted`), Tailwind's palette and any CSS color; your `@theme` tokens add other names (`rounded-card`); arbitrary values
 (`w-[72px]`, `grid-cols-[1fr_auto]`) follow the rules of the family they extend. A supported utility
 is still refused on an element that does not render its style ([styles.md](styles.md)).
 Unlike Tailwind, `ring-offset-<n>` leaves a transparent gap between box and ring; `ring-offset-<role>` fills it. Rings are strokes, not shadows, yet they ease with `transition` and `transition-shadow`.
@@ -128,7 +128,7 @@ Unlike Tailwind, `ring-offset-<n>` leaves a transparent gap between box and ring
 | --- | --- | --- |
 | `break` | `break-all`, `break-keep`, `break-normal` | break-after (8); break-before (8); break-inside (4) |
 | `capitalize` | `capitalize` |  |
-| `decoration` | `decoration-accent`, `decoration-accent-soft`, `decoration-accent-solid`, `decoration-accent-solid-hover`, `decoration-accent-solid-pressed`, … (364) | text-decoration-thickness (5); text-decoration-style (2); 'inherit' is not a colour (1) |
+| `decoration` | `decoration-accent`, `decoration-accent-soft`, `decoration-accent-solid`, `decoration-accent-solid-hover`, `decoration-accent-solid-pressed`, … (364) | text-decoration-thickness (5); text-decoration-style (2); 'inherit' is not a color (1) |
 | `diagonal` | `diagonal-fractions` |  |
 | `font` | `font-black`, `font-bold`, `font-extrabold`, `font-extralight`, `font-light`, … (12) |  |
 | `font-stretch` | `font-stretch-50%`, `font-stretch-75%`, `font-stretch-90%`, `font-stretch-95%`, `font-stretch-100%`, … (19) |  |
@@ -148,7 +148,7 @@ Unlike Tailwind, `ring-offset-<n>` leaves a transparent gap between box and ring
 | `slashed` | `slashed-zero` |  |
 | `stacked` | `stacked-fractions` |  |
 | `tabular` | `tabular-nums` |  |
-| `text` | `text-2xl`, `text-3xl`, `text-4xl`, `text-5xl`, `text-6xl`, … (382) | text-wrap (4); 'inherit' is not a colour (1) |
+| `text` | `text-2xl`, `text-3xl`, `text-4xl`, `text-5xl`, `text-6xl`, … (382) | text-wrap (4); 'inherit' is not a color (1) |
 | `text-shadow` | `text-shadow` | text shadows (363); text-shadow (6) |
 | `tracking` | `tracking-normal`, `tracking-tight`, `tracking-tighter`, `tracking-wide`, `tracking-wider`, `tracking-widest` | em sizes only width, height, padding, margin, gap and inset (6) |
 | `truncate` | `truncate` |  |
@@ -165,9 +165,9 @@ Unlike Tailwind, `ring-offset-<n>` leaves a transparent gap between box and ring
 | `bg-conic` | `bg-conic`, `bg-conic-0`, `bg-conic-30`, `bg-conic-60`, `bg-conic-90`, … (13) | unsupported gradient shape (12) |
 | `bg-linear` | `bg-linear-0`, `bg-linear-30`, `bg-linear-60`, `bg-linear-90`, `bg-linear-120`, … (20) | unsupported gradient shape (12) |
 | `bg-radial` | `bg-radial` |  |
-| `from` | `from-0%`, `from-5%`, `from-10%`, `from-15%`, `from-20%`, … (382) | 'inherit' is not a colour (1) |
-| `to` | `to-0%`, `to-5%`, `to-10%`, `to-15%`, `to-20%`, … (382) | 'inherit' is not a colour (1) |
-| `via` | `via-0%`, `via-5%`, `via-10%`, `via-15%`, `via-20%`, … (383) | 'inherit' is not a colour (1) |
+| `from` | `from-0%`, `from-5%`, `from-10%`, `from-15%`, `from-20%`, … (382) | 'inherit' is not a color (1) |
+| `to` | `to-0%`, `to-5%`, `to-10%`, `to-15%`, `to-20%`, … (382) | 'inherit' is not a color (1) |
+| `via` | `via-0%`, `via-5%`, `via-10%`, `via-15%`, `via-20%`, … (383) | 'inherit' is not a color (1) |
 
 ## Radius
 
@@ -193,7 +193,7 @@ Unlike Tailwind, `ring-offset-<n>` leaves a transparent gap between box and ring
 
 | Family | Supported | Refused |
 | --- | --- | --- |
-| `border` | `border`, `border-0`, `border-2`, `border-4`, `border-8`, … (369) | border-style (3); border-collapse (2); 'inherit' is not a colour (1) |
+| `border` | `border`, `border-0`, `border-2`, `border-4`, `border-8`, … (369) | border-style (3); border-collapse (2); 'inherit' is not a color (1) |
 | `border-b` | `border-b`, `border-b-0`, `border-b-2`, `border-b-4`, `border-b-8` | border-bottom-color (362) |
 | `border-be` | `border-be`, `border-be-0`, `border-be-2`, `border-be-4`, `border-be-8` | border-block-end-color (362) |
 | `border-bs` | `border-bs`, `border-bs-0`, `border-bs-2`, `border-bs-4`, `border-bs-8` | border-block-start-color (362) |
@@ -204,7 +204,7 @@ Unlike Tailwind, `ring-offset-<n>` leaves a transparent gap between box and ring
 | `border-t` | `border-t`, `border-t-0`, `border-t-2`, `border-t-4`, `border-t-8` | border-top-color (362) |
 | `border-x` | `border-x`, `border-x-0`, `border-x-2`, `border-x-4`, `border-x-8` | border-inline-color (362) |
 | `border-y` | `border-y`, `border-y-0`, `border-y-2`, `border-y-4`, `border-y-8` | border-block-color (362) |
-| `divide` | `divide-accent`, `divide-accent-soft`, `divide-accent-solid`, `divide-accent-solid-hover`, `divide-accent-solid-pressed`, … (364) | border-style (2); 'inherit' is not a colour (1) |
+| `divide` | `divide-accent`, `divide-accent-soft`, `divide-accent-solid`, `divide-accent-solid-hover`, `divide-accent-solid-pressed`, … (364) | border-style (2); 'inherit' is not a color (1) |
 | `divide-x` | `divide-x`, `divide-x-0`, `divide-x-2`, `divide-x-4`, `divide-x-8` | reversed space/divide order (1) |
 | `divide-y` | `divide-y`, `divide-y-0`, `divide-y-2`, `divide-y-4`, `divide-y-8` | reversed space/divide order (1) |
 | `sr` | `sr-only` |  |
@@ -215,24 +215,24 @@ Unlike Tailwind, `ring-offset-<n>` leaves a transparent gap between box and ring
 | --- | --- | --- |
 | `backdrop-blur` | `backdrop-blur-2xl`, `backdrop-blur-3xl`, `backdrop-blur-lg`, `backdrop-blur-md`, `backdrop-blur-none`, … (8) |  |
 | `backdrop-saturate` | `backdrop-saturate-0`, `backdrop-saturate-50`, `backdrop-saturate-100`, `backdrop-saturate-150`, `backdrop-saturate-200` |  |
-| `inset-ring` | `inset-ring`, `inset-ring-0`, `inset-ring-1`, `inset-ring-2`, `inset-ring-4`, … (367) | 'inherit' is not a colour (1) |
+| `inset-ring` | `inset-ring`, `inset-ring-0`, `inset-ring-1`, `inset-ring-2`, `inset-ring-4`, … (367) | 'inherit' is not a color (1) |
 | `mask` | `mask-none` | mask-position (9); mask-clip (7); mask-origin (6) |
-| `mask-b-from` | `mask-b-from-0`, `mask-b-from-0%`, `mask-b-from-0.5`, `mask-b-from-1`, `mask-b-from-1.5`, … (415) | 'inherit' is not a colour (1); mask colour currentcolor (1) |
-| `mask-b-to` | `mask-b-to-0`, `mask-b-to-0%`, `mask-b-to-0.5`, `mask-b-to-1`, `mask-b-to-1.5`, … (415) | 'inherit' is not a colour (1); mask colour currentcolor (1) |
-| `mask-l-from` | `mask-l-from-0`, `mask-l-from-0%`, `mask-l-from-0.5`, `mask-l-from-1`, `mask-l-from-1.5`, … (415) | 'inherit' is not a colour (1); mask colour currentcolor (1) |
-| `mask-l-to` | `mask-l-to-0`, `mask-l-to-0%`, `mask-l-to-0.5`, `mask-l-to-1`, `mask-l-to-1.5`, … (415) | 'inherit' is not a colour (1); mask colour currentcolor (1) |
-| `mask-r-from` | `mask-r-from-0`, `mask-r-from-0%`, `mask-r-from-0.5`, `mask-r-from-1`, `mask-r-from-1.5`, … (415) | 'inherit' is not a colour (1); mask colour currentcolor (1) |
-| `mask-r-to` | `mask-r-to-0`, `mask-r-to-0%`, `mask-r-to-0.5`, `mask-r-to-1`, `mask-r-to-1.5`, … (415) | 'inherit' is not a colour (1); mask colour currentcolor (1) |
-| `mask-t-from` | `mask-t-from-0`, `mask-t-from-0%`, `mask-t-from-0.5`, `mask-t-from-1`, `mask-t-from-1.5`, … (415) | 'inherit' is not a colour (1); mask colour currentcolor (1) |
-| `mask-t-to` | `mask-t-to-0`, `mask-t-to-0%`, `mask-t-to-0.5`, `mask-t-to-1`, `mask-t-to-1.5`, … (415) | 'inherit' is not a colour (1); mask colour currentcolor (1) |
-| `mask-x-from` | `mask-x-from-0`, `mask-x-from-0%`, `mask-x-from-0.5`, `mask-x-from-1`, `mask-x-from-1.5`, … (415) | 'inherit' is not a colour (1); mask colour currentcolor (1) |
-| `mask-x-to` | `mask-x-to-0`, `mask-x-to-0%`, `mask-x-to-0.5`, `mask-x-to-1`, `mask-x-to-1.5`, … (415) | 'inherit' is not a colour (1); mask colour currentcolor (1) |
-| `mask-y-from` | `mask-y-from-0`, `mask-y-from-0%`, `mask-y-from-0.5`, `mask-y-from-1`, `mask-y-from-1.5`, … (415) | 'inherit' is not a colour (1); mask colour currentcolor (1) |
-| `mask-y-to` | `mask-y-to-0`, `mask-y-to-0%`, `mask-y-to-0.5`, `mask-y-to-1`, `mask-y-to-1.5`, … (415) | 'inherit' is not a colour (1); mask colour currentcolor (1) |
+| `mask-b-from` | `mask-b-from-0`, `mask-b-from-0%`, `mask-b-from-0.5`, `mask-b-from-1`, `mask-b-from-1.5`, … (415) | 'inherit' is not a color (1); mask color currentcolor (1) |
+| `mask-b-to` | `mask-b-to-0`, `mask-b-to-0%`, `mask-b-to-0.5`, `mask-b-to-1`, `mask-b-to-1.5`, … (415) | 'inherit' is not a color (1); mask color currentcolor (1) |
+| `mask-l-from` | `mask-l-from-0`, `mask-l-from-0%`, `mask-l-from-0.5`, `mask-l-from-1`, `mask-l-from-1.5`, … (415) | 'inherit' is not a color (1); mask color currentcolor (1) |
+| `mask-l-to` | `mask-l-to-0`, `mask-l-to-0%`, `mask-l-to-0.5`, `mask-l-to-1`, `mask-l-to-1.5`, … (415) | 'inherit' is not a color (1); mask color currentcolor (1) |
+| `mask-r-from` | `mask-r-from-0`, `mask-r-from-0%`, `mask-r-from-0.5`, `mask-r-from-1`, `mask-r-from-1.5`, … (415) | 'inherit' is not a color (1); mask color currentcolor (1) |
+| `mask-r-to` | `mask-r-to-0`, `mask-r-to-0%`, `mask-r-to-0.5`, `mask-r-to-1`, `mask-r-to-1.5`, … (415) | 'inherit' is not a color (1); mask color currentcolor (1) |
+| `mask-t-from` | `mask-t-from-0`, `mask-t-from-0%`, `mask-t-from-0.5`, `mask-t-from-1`, `mask-t-from-1.5`, … (415) | 'inherit' is not a color (1); mask color currentcolor (1) |
+| `mask-t-to` | `mask-t-to-0`, `mask-t-to-0%`, `mask-t-to-0.5`, `mask-t-to-1`, `mask-t-to-1.5`, … (415) | 'inherit' is not a color (1); mask color currentcolor (1) |
+| `mask-x-from` | `mask-x-from-0`, `mask-x-from-0%`, `mask-x-from-0.5`, `mask-x-from-1`, `mask-x-from-1.5`, … (415) | 'inherit' is not a color (1); mask color currentcolor (1) |
+| `mask-x-to` | `mask-x-to-0`, `mask-x-to-0%`, `mask-x-to-0.5`, `mask-x-to-1`, `mask-x-to-1.5`, … (415) | 'inherit' is not a color (1); mask color currentcolor (1) |
+| `mask-y-from` | `mask-y-from-0`, `mask-y-from-0%`, `mask-y-from-0.5`, `mask-y-from-1`, `mask-y-from-1.5`, … (415) | 'inherit' is not a color (1); mask color currentcolor (1) |
+| `mask-y-to` | `mask-y-to-0`, `mask-y-to-0%`, `mask-y-to-0.5`, `mask-y-to-1`, `mask-y-to-1.5`, … (415) | 'inherit' is not a color (1); mask color currentcolor (1) |
 | `opacity` | `opacity-0`, `opacity-5`, `opacity-10`, `opacity-15`, `opacity-20`, … (21) |  |
-| `ring` | `ring`, `ring-0`, `ring-1`, `ring-2`, `ring-4`, … (367) | 'inherit' is not a colour (1); ring-inset (1) |
-| `ring-offset` | `ring-offset-0`, `ring-offset-1`, `ring-offset-2`, `ring-offset-4`, `ring-offset-8`, … (366) | 'inherit' is not a colour (1) |
-| `shadow` | `shadow`, `shadow-2xl`, `shadow-2xs`, `shadow-accent`, `shadow-accent-soft`, … (369) | 'inherit' is not a colour (1); 'initial' is not a colour (1); currentColor inside color-mix() is valid CSS but not supported (1) |
+| `ring` | `ring`, `ring-0`, `ring-1`, `ring-2`, `ring-4`, … (367) | 'inherit' is not a color (1); ring-inset (1) |
+| `ring-offset` | `ring-offset-0`, `ring-offset-1`, `ring-offset-2`, `ring-offset-4`, `ring-offset-8`, … (366) | 'inherit' is not a color (1) |
+| `shadow` | `shadow`, `shadow-2xl`, `shadow-2xs`, `shadow-accent`, `shadow-accent-soft`, … (369) | 'inherit' is not a color (1); 'initial' is not a color (1); currentColor inside color-mix() is valid CSS but not supported (1) |
 
 ## Transforms
 
@@ -267,7 +267,7 @@ Unlike Tailwind, `ring-offset-<n>` leaves a transparent gap between box and ring
 
 | Family | Supported | Refused |
 | --- | --- | --- |
-| `placeholder` | `placeholder-accent`, `placeholder-accent-soft`, `placeholder-accent-solid`, `placeholder-accent-solid-hover`, `placeholder-accent-solid-pressed`, … (361) | 'inherit' is not a colour (1) |
+| `placeholder` | `placeholder-accent`, `placeholder-accent-soft`, `placeholder-accent-solid`, `placeholder-accent-solid-hover`, `placeholder-accent-solid-pressed`, … (361) | 'inherit' is not a color (1) |
 
 ## Images and vectors
 

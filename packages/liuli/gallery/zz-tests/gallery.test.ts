@@ -9,7 +9,7 @@ const pause = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, m
 // Home's category cards and each category page's tiles, in order; core's gallery.test.mjs keeps these
 // equal to the gallery.
 const categories: Record<string, string[]> = {
-  'category-foundations': ['colour', 'typography', 'shape-and-spacing', 'elevation', 'motion', 'gestures', 'playground'],
+  'category-foundations': ['color', 'typography', 'shape-and-spacing', 'elevation', 'motion', 'gestures', 'playground'],
   'category-actions': ['button', 'toggle-button', 'icon-button', 'button-group', 'copy-button'],
   'category-inputs': ['text-input', 'text-area', 'date-input', 'time-input', 'slider', 'field', 'search-field', 'number-input', 'calendar', 'date-range-input', 'form-layout', 'file-input', 'composer', 'list-input', 'input-group', 'tokenizer'],
   'category-selection': ['checkbox', 'radio-group', 'switch', 'select', 'segmented-control', 'combobox', 'checkbox-list', 'token', 'multi-select', 'transfer-list'],
@@ -229,8 +229,8 @@ test('text area: typing reaches it, it grows, and Send submits the reply', { sta
   const view = t.app.view;
   const note = view.getByRole('textbox', { name: 'Delivery note' });
   const before = (await note.boundingBox())!.height;
-  await note.fill('Blue door.\nRing twice.\nLeave it with the neighbour.\nThank you.');
-  await expect(note).toHaveValue('Blue door.\nRing twice.\nLeave it with the neighbour.\nThank you.');
+  await note.fill('Blue door.\nRing twice.\nLeave it with the neighbor.\nThank you.');
+  await expect(note).toHaveValue('Blue door.\nRing twice.\nLeave it with the neighbor.\nThank you.');
   expect((await note.boundingBox())!.height).toBeGreaterThan(before);
   const reply = view.getByRole('textbox', { name: 'Reply' });
   await reply.fill('On my way');

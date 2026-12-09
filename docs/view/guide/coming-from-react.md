@@ -79,7 +79,7 @@ Unknown tags fail the build (`VIEW_TAG`). Text must be inside `<text>`; a bare s
 | `useState` | `useLocal(initial)`; JSON values only |
 | Rules of Hooks | a hook may sit under a condition (each call is keyed by its call site; a skipped one drops its state), but not in a loop or `.map` callback (`VIEW_HOOK`): render each item as a keyed component |
 | `useEffect` + `fetch` | `useRead(action, { params })` |
-| `useEffect` + `setInterval` | `useEvery(ms, fn, { enabled })` |
+| `useEffect` + `setInterval` | `useEvery(ms, callback, { enabled })` |
 | `setTimeout` in a handler | `const t = useTimer()`, then `t.after(ms, fn)` |
 | `useEffect` subscriptions, WebSockets, streamed responses | `useChannel`; `useAction` or `useRead` on an `async *` action |
 | `useContext` | `createContext` and `useContext`, `useView()` for the page data, or `useEnv()` for the environment |
@@ -147,10 +147,10 @@ A render that throws keeps the previous frame on screen ([Diagnostics](diagnosti
 - `data-*` variants match `data-*` props on the element itself; `has-*` covers checked, disabled and
   focused descendants; `group-active:` follows the enclosing pressed control. `aria-*`, other `group-*`,
   `peer-*` and container queries are refused: compute the condition in TypeScript and choose the class.
-- A token-based theme ports by aliasing its colour names to roles in `@theme` (`--color-card:
+- A token-based theme ports by aliasing its color names to roles in `@theme` (`--color-card:
   var(--color-surface)`), its classes become `@utility` rules ([Styling](styling.md#themes-and-tokens)).
   Two names are roles already and cannot be rebound: write its soft `bg-accent` as `bg-accent-soft` and its
-  grey `bg-muted` as `bg-surface-sunken`.
+  gray `bg-muted` as `bg-surface-sunken`.
 - A `<button>` is unstyled, as after Tailwind's preflight: give it its fill, padding and radius.
 - Transitions and animations are utilities ([Motion](motion.md)), including `starting:`/`exit:` and
   `transition-layout` and `transition-size`; 3D transforms are not supported.

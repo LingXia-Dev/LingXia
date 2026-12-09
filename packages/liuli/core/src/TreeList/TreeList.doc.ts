@@ -23,7 +23,7 @@ export const doc: ComponentDoc = {
     { part: 'description', required: false, description: 'A second line under the label, muted and cut short.' },
     { part: 'end', required: false, description: 'A count or a size at the end of the row.' },
     { part: 'endContent', required: false, description: 'The node\'s own content after the count: a Badge, an IconButton. The row then carries the fill around it and its button.' },
-    { part: 'guide', required: false, description: 'With `hasLineGuides`: a hairline centred under a parent\'s chevron, down its children.' },
+    { part: 'guide', required: false, description: 'With `hasLineGuides`: a hairline centered under a parent\'s chevron, down its children.' },
   ],
   accessibility: {
     pattern: 'tree',

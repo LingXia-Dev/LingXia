@@ -20,7 +20,7 @@ export const doc: ComponentDoc = {
     { part: 'comment', required: true, description: 'A comment: its author\'s face, name, time and text, and the app\'s `actions` at the end of its line.' },
     { part: 'folded', required: false, description: 'Once resolved: the opening comment on one line, how many replies there are, and Reopen.' },
     { part: 'layer', required: false, description: 'CommentLayer: the picture, the area that takes a tap with `onPlace`, and the pins over it.' },
-    { part: 'pin', required: false, description: 'CommentPin: a button with the author\'s face, centred on its place.' },
+    { part: 'pin', required: false, description: 'CommentPin: a button with the author\'s face, centered on its place.' },
   ],
   accessibility: {
     pattern: null,

@@ -28,7 +28,7 @@ test('Prices: a tap chooses a day and reads its open, high, low and close; again
   assert.equal(paths(screen).some(path => path.key === 'chosen'), false);
 });
 
-test('RedUp: rising candles take the red mark colour', async () => {
+test('RedUp: rising candles take the red mark color', async () => {
   const screen = await renderExample('CandlestickChart/CandlestickChart', 'RedUp');
   assert.equal(paths(screen).find(path => path.key === 'up-bodies').fill, 'danger-mark');
   assert.equal(paths(screen).find(path => path.key === 'down-bodies').fill, 'success-mark');

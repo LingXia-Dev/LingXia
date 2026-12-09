@@ -21,13 +21,13 @@ function bytesOf(text: string): number {
   return bytes;
 }
 
-/** A run of code and what colours it: a token's kind, a line's mark, or a diff header. No kind is plain text. */
+/** A run of code and what colors it: a token's kind, a line's mark, or a diff header. No kind is plain text. */
 export interface Run { text: string; token?: TokenKind; mark?: LineKind; isHeader?: boolean }
 
 const alike = (a: Run, b: Run) => a.token === b.token && a.mark === b.mark && a.isHeader === b.isHeader;
 const isPlain = (run: Run) => run.token === undefined && run.mark === undefined && !run.isHeader;
 
-/** Lines of runs as texts' runs: neighbours with one class merged, a new text started before one would pass a limit. */
+/** Lines of runs as texts' runs: neighbors with one class merged, a new text started before one would pass a limit. */
 function chunks(lines: readonly (readonly Run[])[]): Run[][] {
   const out: Run[][] = [[]];
   let bytes = 0;
@@ -38,7 +38,7 @@ function chunks(lines: readonly (readonly Run[])[]): Run[][] {
   };
   for (const line of lines) {
     const merged: Run[] = [];
-    // A single line past the limit keeps its first runs' colours and goes on plain.
+    // A single line past the limit keeps its first runs' colors and goes on plain.
     line.forEach((run, index) => add(merged, index < maxRuns - 1 ? run : { text: run.text }));
     let current = out[out.length - 1];
     const joins = current.length > 0 && merged.length > 0 && alike(current[current.length - 1], merged[0]);
@@ -85,8 +85,8 @@ export function codeColumn(className: string, lineRuns: readonly (readonly Run[]
   return <view aria-hidden={hidden} className={r.chunks.base}>{parts.map((runs, index) => <text key={`${index}`} aria-hidden={hidden} className={className}>{shown(runs)}</text>)}</view>;
 }
 
-/** Code coloured by its language's grammar, line by line. */
-export function colouredLines(code: string, language: string | undefined): Run[][] {
+/** Code colored by its language's grammar, line by line. */
+export function coloredLines(code: string, language: string | undefined): Run[][] {
   const count = code.split('\n').length;
   return linesOf(highlight(code, language), count).map(line => line.map(run => ({ text: run.text, token: run.kind })));
 }

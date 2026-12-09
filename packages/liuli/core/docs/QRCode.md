@@ -21,9 +21,9 @@ import { QRCode } from '@liulidesign/core/QRCode';
 export function Join() {
   return (
     <view className="flex-row items-center gap-4">
-      <QRCode value="WIFI:T:WPA;S:Harbour Café Guest;P:tide-pool-73;;" label="Code to join Harbour Café Guest" data-testid="join" />
+      <QRCode value="WIFI:T:WPA;S:Harbor Café Guest;P:tide-pool-73;;" label="Code to join Harbor Café Guest" data-testid="join" />
       <view className="shrink min-w-0 gap-1">
-        <text className="text-callout font-semibold text-text">Harbour Café Guest</text>
+        <text className="text-callout font-semibold text-text">Harbor Café Guest</text>
         <text className="text-footnote text-muted">Password tide-pool-73</text>
       </view>
     </view>
@@ -69,7 +69,7 @@ export function Sizes() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `value` (required) | `string` |  | What the code holds: a link, a join code, Wi-Fi details. Text of any language. |
-| `label` (required) | `string` |  | What the code is for, read in its place: "Code to join Harbour Café Guest". |
+| `label` (required) | `string` |  | What the code is for, read in its place: "Code to join Harbor Café Guest". |
 | `size` | `QRCodeSize` | `'md'` | 96, 160 or 240 px square. |
 | `level` | `QRLevel` | `'M'` | How much of the code may be lost and still read: L 7 %, M 15 %, Q 25 %, H 30 %. Higher levels make denser codes. |
 | `className` | `string` |  |  |
@@ -87,7 +87,7 @@ export function Sizes() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `qrCodeRecipe` from `@liulidesign/core/QRCode/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `text`.
+- Color roles it paints with, set by the theme pack: `text`.
 
 ## Accessibility
 
@@ -105,11 +105,11 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Guidance
 
-- Do: Say what scanning does in `label`: "Code to join Harbour Café Guest".
+- Do: Say what scanning does in `label`: "Code to join Harbor Café Guest".
 - Do: Show the link or password beside the code for whoever cannot scan.
 - Do: Check a value that comes from data with `fitsQRCode` and show it as text when it does not fit.
 - Do: To save or share the code, give your own button `qrCodeSVG(value, level)`: the same code as an SVG document.
-- Do: In a `WIFI:` value, put a backslash before every `\`, `;`, `,`, `"` and `:` in the name and password, and wrap a name or password made only of hex digits in double quotes, or readers take it as hex: `WIFI:T:WPA;S:Harbour Café\; Upstairs;P:tide\:pool\,73;;` joins "Harbour Café; Upstairs" with the password "tide:pool,73".
+- Do: In a `WIFI:` value, put a backslash before every `\`, `;`, `,`, `"` and `:` in the name and password, and wrap a name or password made only of hex digits in double quotes, or readers take it as hex: `WIFI:T:WPA;S:Harbor Café\; Upstairs;P:tide\:pool\,73;;` joins "Harbor Café; Upstairs" with the password "tide:pool,73".
 - Don't: Draw it smaller than `sm`; phone cameras read a 96 pt code at arm's length.
 - Don't: Raise `level` without a reason; each step makes the code denser.
 

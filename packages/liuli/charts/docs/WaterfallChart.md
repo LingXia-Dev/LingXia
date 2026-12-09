@@ -8,7 +8,7 @@ A starting amount, the changes that move it, and the totals they reach. Status: 
 import { WaterfallChart } from '@liulidesign/charts/WaterfallChart';
 ```
 
-WaterfallChart breaks a total into the steps that make it: revenue less costs down to profit, members won and lost by month. Each change is a bar floating from the total before it, up in one mark colour and down in the other; a dashed step joins it to the next bar at the total between them. Rows whose keys are in `totals` are drawn from zero in the totals' colour: one with a number sets the running total, a starting amount; one without shows the total so far. Rises are green and falls red by default, the other way round in Chinese, Japanese and Korean pages; `risingColor` sets it. With `onChange` a tap chooses a step and reads its change and the total after it.
+WaterfallChart breaks a total into the steps that make it: revenue less costs down to profit, members won and lost by month. Each change is a bar floating from the total before it, up in one mark color and down in the other; a dashed step joins it to the next bar at the total between them. Rows whose keys are in `totals` are drawn from zero in the totals' color: one with a number sets the running total, a starting amount; one without shows the total so far. Rises are green and falls red by default, the other way round in Chinese, Japanese and Korean pages; `risingColor` sets it. With `onChange` a tap chooses a step and reads its change and the total after it.
 
 ## Examples
 
@@ -70,13 +70,13 @@ export function Members() {
 | `rows` (required) | `readonly Row[]` |  | One row per step, in order: a starting amount, each change, and any totals between. |
 | `x` (required) | `ChartCategoryField<Row>` |  | The field that names each step. |
 | `y` (required) | `ChartNumberField<Row>` |  | The field of each step's change: up when positive, down when negative. A total with a number sets the running total, a starting amount; without one it shows the total so far. |
-| `totals` | `readonly string[]` | `[]` | The keys of the rows drawn from zero in the totals' colour: a starting amount, "Gross profit", "Net". |
+| `totals` | `readonly string[]` | `[]` | The keys of the rows drawn from zero in the totals' color: a starting amount, "Gross profit", "Net". |
 | `keyField` | `ChartCategoryField<Row>` |  | The key field for `totals` and `value`. By default `x`. |
 | `description` | `string` |  |  |
 | `formatValue` | `((value: number) => string)` |  | Turns an amount into words: a currency, say. By default the number as the page's language writes it. |
 | `summarize` | `ChartSummarize` |  |  |
 | `risingColor` | `ChartRisingColor` |  | By default red in Chinese, Japanese and Korean pages, green elsewhere; a fall takes the other. |
-| `totalColor` | `ChartColor` | `1` | The totals' colour. |
+| `totalColor` | `ChartColor` | `1` | The totals' color. |
 | `value` | `string \| null` |  | The chosen step's key: its change and the total after it are read out. |
 | `onChange` | `((key: string \| null) => void)` |  | Makes a tap choose the step under it; runs with its key, or `null` when the chosen one is tapped again. |
 | `defaultValue` | `string \| null` |  |  |
@@ -104,7 +104,7 @@ export function Members() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `waterfallChartRecipe` from `@liulidesign/charts/WaterfallChart/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - It reads no Liuli scale token.
-- It paints with no colour role of its own.
+- It paints with no color role of its own.
 
 ## Accessibility
 
@@ -114,7 +114,7 @@ export function Members() {
 - States: pressed (from value); busy (from loading).
 - Tab: Moves through the steps in the reading list.
 - Enter or Space: Chooses the step, or lets it go.
-- Each change is read signed, with the total after it, so rising and falling do not rest on colour.
+- Each change is read signed, with the total after it, so rising and falling do not rest on color.
 - The summary reads the steps, the end, and the largest rise and fall.
 
 | Contrast | Pair | Minimum | Light | Dark |

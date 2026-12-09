@@ -9,7 +9,7 @@ export const doc: ComponentDoc = {
   description:
     'SankeyChart draws where an amount goes: visits from their sources to sign-up, a budget from income to spending. ' +
     'Each row is one flow, its source, its target and its amount; stages fall into columns by their flows, the first sources at the start and the final ends together at the end. ' +
-    'Each stage is a bar as tall as what passes through it, in its own colour, and each flow a band in its source\'s colour; a flow that would loop back is left out. ' +
+    'Each stage is a bar as tall as what passes through it, in its own color, and each flow a band in its source\'s color; a flow that would loop back is left out. ' +
     'With `onChange` a tap chooses a stage: its flows stay full while the rest step back, and they are read out.',
   keywords: ['sankey chart', 'sankey', 'flow chart', 'flows', 'funnel', 'budget', 'alluvial', 'chart', 'graph'],
   propsType: 'SankeyChartProps',

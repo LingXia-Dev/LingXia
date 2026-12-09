@@ -133,7 +133,7 @@ export function Ordered() {
   const stops = useLocal<readonly { id: string; place: string }[]>([
     { id: 's1', place: 'Depot' },
     { id: 's2', place: 'Market Street' },
-    { id: 's3', place: 'Harbour' },
+    { id: 's3', place: 'Harbor' },
   ]);
   const next = useLocal(4);
   return (
@@ -204,7 +204,7 @@ export function Ordered() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `listInputRecipe` from `@liulidesign/core/ListInput/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`.
-- Colour roles it paints with, set by the theme pack: `text-muted`.
+- Color roles it paints with, set by the theme pack: `text-muted`.
 
 ## Accessibility
 

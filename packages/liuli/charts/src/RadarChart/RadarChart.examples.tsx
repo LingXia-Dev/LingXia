@@ -4,7 +4,7 @@ import { RadarChart } from './RadarChart';
 
 const skills = [
   { skill: 'Speed', ana: 8, ben: 6 }, { skill: 'Accuracy', ana: 6, ben: 9 }, { skill: 'Stamina', ana: 7, ben: 5 },
-  { skill: 'Teamwork', ana: 9, ben: 7 }, { skill: 'Strategy', ana: 5, ben: 8 }, { skill: 'Defence', ana: 6, ben: 6 },
+  { skill: 'Teamwork', ana: 9, ben: 7 }, { skill: 'Strategy', ana: 5, ben: 8 }, { skill: 'Defense', ana: 6, ben: 6 },
 ];
 const players: readonly ChartSeries<(typeof skills)[number]>[] = [{ field: 'ana', label: 'Ana' }, { field: 'ben', label: 'Ben' }];
 

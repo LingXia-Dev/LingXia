@@ -165,7 +165,7 @@ export function Pins() {
 | --- | --- | --- | --- |
 | `children` (required) | `Child` |  | What the comments are on: a picture, a page drawn at its own size. |
 | `pins` | `Child` |  | CommentPins, placed over it. |
-| `onPlace` | `((place: { x: number; y: number; }) => void)` |  | Makes a tap on the picture start a comment there; runs with the place as shares of its width and height. |
+| `onPlace` | `((place: CommentPlace) => void)` |  | Makes a tap on the picture start a comment there; runs with the place as shares of its width and height. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the layer; the area that takes a tap is `<id>-target`. |
 
@@ -178,7 +178,7 @@ export function Pins() {
 | comment | `<view>` | yes | A comment: its author's face, name, time and text, and the app's `actions` at the end of its line. |
 | folded | `<view>` | no | Once resolved: the opening comment on one line, how many replies there are, and Reopen. |
 | layer | `<view>` | no | CommentLayer: the picture, the area that takes a tap with `onPlace`, and the pins over it. |
-| pin | `<button>` | no | CommentPin: a button with the author's face, centred on its place. |
+| pin | `<button>` | no | CommentPin: a button with the author's face, centered on its place. |
 
 ## What an app may override
 
@@ -186,7 +186,7 @@ export function Pins() {
 - `className` on CommentLayer: classes merged after the recipe's, so they win.
 - The recipe, `commentThreadRecipe` from `@liulidesign/core/CommentThread/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`, `--shadow-raised`, `--radius-container`.
-- Colour roles it paints with, set by the theme pack: `accent-solid`, `focus`, `line`, `success`, `surface`, `surface-sunken`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `accent-solid`, `focus`, `line`, `success`, `surface`, `surface-sunken`, `text`, `text-muted`.
 
 ## Accessibility
 

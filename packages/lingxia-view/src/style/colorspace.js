@@ -1,5 +1,5 @@
-// CSS Color 4 colour spaces: conversion through XYZ-D65, `color-mix()` interpolation and
-// gamut mapping to sRGB. A colour is `{ space, c: [x, y, z], alpha }`; a missing (`none`)
+// CSS Color 4 color spaces: conversion through XYZ-D65, `color-mix()` interpolation and
+// gamut mapping to sRGB. A color is `{ space, c: [x, y, z], alpha }`; a missing (`none`)
 // component or alpha is `null`. HSL/HWB keep saturation, lightness, whiteness and blackness in 0–1.
 
 const mul = (m, [a, b, c]) => [m[0][0] * a + m[0][1] * b + m[0][2] * c, m[1][0] * a + m[1][1] * b + m[1][2] * c, m[2][0] * a + m[2][1] * b + m[2][2] * c];

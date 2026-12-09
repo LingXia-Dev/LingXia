@@ -23,7 +23,7 @@ export function Address() {
         <FormLayout
           columns={2}
           marks="optional"
-          actions={<><Button label="Cancel" onClick={() => say('Cancelled')} /><Button label="Save address" variant="primary" onClick={() => say('Saved the address')} /></>}
+          actions={<><Button label="Cancel" onClick={() => say('Canceled')} /><Button label="Save address" variant="primary" onClick={() => say('Saved the address')} /></>}
           data-testid="address"
         >
           <TextInput label="First name" bind={first} autoComplete="given-name" required />

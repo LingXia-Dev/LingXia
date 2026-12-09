@@ -149,7 +149,7 @@ function Bookmarks({ data, actions }: View) {
           startContent={<SiteIcon host={hostOf(entry.url)} icon={data.icons[originOf(entry.url) ?? '']} />}
           density="compact"
           onClick={() => { void openUrl.run({ url: entry.url }); }}
-          endAction={{ label: t('bookmarks.editNamed', { title }), icon: 'more', onClick: () => openEdit(entry), 'data-testid': `bookmark-edit-${entry.id}` }}
+          endButton={{ label: t('bookmarks.editNamed', { title }), icon: 'more', onClick: () => openEdit(entry), 'data-testid': `bookmark-edit-${entry.id}` }}
           className="h-14 rounded-control"
         />
       </Menu>

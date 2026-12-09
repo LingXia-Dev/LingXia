@@ -35,7 +35,7 @@ export function Skeleton({ shape = 'text', textSize = 'body', lines = 1, classNa
     <view aria-hidden data-testid={testId} {...dataOf(attributes)} className={cx(r.lines.base, className)}>
       {Array.from({ length: count }, (_, index) => (
         <view key={String(index)} className={cx(r.line.base, count > 1 && index === count - 1 && r.line.last)}>
-          {/* An empty run in the type gives the line its height; the bar is that type's x-height band, centred. */}
+          {/* An empty run in the type gives the line its height; the bar is that type's x-height band, centered. */}
           <text className={cx(r.ghost.base, r.size[textSize])}>{'\u200B'}</text>
           <view className={cx(r.bone.base, r.bone.shape.text, r.size[textSize])}>
             <view className={r.glint.base} />

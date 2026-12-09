@@ -24,7 +24,7 @@ export type ItemPress = Press<{
   onClick: () => void;
 }>;
 
-/** A row is pressable (`onClick` or `to`) or holds its own controls in `endContent`, never both; a pressable row may add one `endAction`. */
+/** A row is pressable (`onClick` or `to`) or holds its own controls in `endContent`, never both; a pressable row may add one `endButton`. */
 export type ItemAction =
   | (ItemPress & {
       /** A chevron at the end, for a row that opens another page. @default false */
@@ -51,7 +51,7 @@ export type ItemSwipeVariant = 'default' | 'accent' | 'destructive';
  * One button at the row's end, its own control beside the row's press: a remove × on a row that
  * opens its record. One, by its shape: more actions belong in `swipeActions` or a menu.
  */
-export type ItemEndAction = Press<{ onClick: () => void }> & {
+export type ItemEndButton = Press<{ onClick: () => void }> & {
   /** The accessible name: what pressing it does, naming the row ("Remove Lena's tablet"). */
   label: string;
   icon: IconRef;
@@ -98,7 +98,7 @@ export type ItemProps = ItemAction & {
   /** On the label's line, after it: a status Badge beside a name. The name truncates first; this is never squeezed. On a pressable row its text is read after the name, before the second line. */
   labelEnd?: Child;
   /** One icon button after `endContent`, a control of its own: pressing it never presses the row, and it is reached on its own by keyboard and screen reader. */
-  endAction?: ItemEndAction;
+  endButton?: ItemEndButton;
   /** After the text: a value, a badge, or, on a row without `onClick`, a control such as a Button. On a pressable row its text is read after the second line, as the row's description. */
   endContent?: Child;
   /** The row's height and padding. By default the ItemList's, else `comfortable`. */
@@ -121,7 +121,7 @@ const swipeActionWidth = 72;
 const tileGrowth = 1.3;
 
 export function Item(props: ItemProps) {
-  const { label, variant = 'default', description, startContent, startIcon, labelEnd, endContent, endAction, swipeActions, className, 'data-testid': testId } = props;
+  const { label, variant = 'default', description, startContent, startIcon, labelEnd, endContent, endButton, swipeActions, className, 'data-testid': testId } = props;
   const listDensity = useContext(ItemDensityContext);
   const screenDensity = useDensity();
   const density = props.density ?? listDensity ?? screenDensity;
@@ -137,7 +137,7 @@ export function Item(props: ItemProps) {
   const disabled = props.disabled ?? false;
   const help = disabled && props.disabledMessage !== undefined ? props.disabledMessage : description;
   const pressable = props.onClick !== undefined || props.to !== undefined;
-  if (pressable && (holdsControl(labelEnd) || holdsControl(endContent))) warnOnce(`Item "${typeof label === 'string' ? label : ''}": a control in labelEnd or endContent of a pressable row cannot be reached; use endAction for one button, or make the row not pressable`);
+  if (pressable && (holdsControl(labelEnd) || holdsControl(endContent))) warnOnce(`Item "${typeof label === 'string' ? label : ''}": a control in labelEnd or endContent of a pressable row cannot be reached; use endButton for one button, or make the row not pressable`);
   const selected = props.selected ?? false;
   // labelEnd stays beside a name that fits whole, or that keeps at least half the line; a name left less is cut to a few letters, so labelEnd goes under it.
   const labelLine = useElement();
@@ -147,7 +147,7 @@ export function Item(props: ItemProps) {
   const stacked = room !== null && nameBox.box !== null && nameBox.box.maxContentWidth > room && room < labelLine.box!.width / 2;
   const name = <text dir={dataDirection(label)} ref={labelEnd !== undefined ? nameBox : undefined} className={cx(r.label.base, r.label.variant[variant], selected && r.label.selected, labelEnd !== undefined && r.label.beside, stacked && r.label.stacked)}>{label}</text>;
   const tile = useTextGrowth(32, tileGrowth);
-  // Leading content centres on a row of one or two lines, and on the first line of a taller one; the chevron stays centred.
+  // Leading content centers on a row of one or two lines, and on the first line of a taller one; the chevron stays centered.
   const line = useElement();
   const textBox = useElement();
   const tall = line.box !== null && textBox.box !== null && textBox.box.height > line.box.height * 2 + 1;
@@ -184,19 +184,19 @@ export function Item(props: ItemProps) {
       {!isEndUnder && end}
       {props.hasChevron && <Glyph name="chevron-end" className={cx(r.chevron.base, selected && r.chevron.selected)} />}
       {/* Outermost: the chevron belongs to the row's press, the action is a control of its own at the edge. */}
-      {endAction !== undefined && (
+      {endButton !== undefined && (
         <IconButton
-          label={endAction.label}
-          icon={endAction.icon}
+          label={endButton.label}
+          icon={endButton.icon}
           size="sm"
           edge="end"
           // A hint cannot sit inside the row's press; the name is read with the action.
           hasTooltip={false}
-          {...(endAction.to !== undefined ? { to: endAction.to } : { onClick: endAction.onClick })}
-          disabled={endAction.disabled}
-          disabledMessage={endAction.disabledMessage}
-          data-testid={endAction['data-testid']}
-          className={cx(r.endAction.base, r.endAction.variant[endAction.variant ?? 'default'])}
+          {...(endButton.to !== undefined ? { to: endButton.to } : { onClick: endButton.onClick })}
+          disabled={endButton.disabled}
+          disabledMessage={endButton.disabledMessage}
+          data-testid={endButton['data-testid']}
+          className={cx(r.endButton.base, r.endButton.variant[endButton.variant ?? 'default'])}
         />
       )}
     </>
@@ -299,7 +299,7 @@ export function ItemList({ children, label, title, description, density, flush =
   const layer = useContext(LayerContext);
   const hasFrame = title !== undefined || description !== undefined;
   const all = childrenToArray(children);
-  if (ownReorder && rowKeys?.length !== all.length) warnOnce('ItemList onReorder needs one rowKeys entry per row, in order, or a moved row takes its neighbour\'s state.');
+  if (ownReorder && rowKeys?.length !== all.length) warnOnce('ItemList onReorder needs one rowKeys entry per row, in order, or a moved row takes its neighbor\'s state.');
   const { onReorder, status } = useReorder(all.length, ownReorder);
   const wrapped = hasFrame || status !== null;
   const gripLabel = (index: number) => reorderLabel?.(index) ?? liuliText('@liuli.reorderItem', { number: index + 1 });

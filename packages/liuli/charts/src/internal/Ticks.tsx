@@ -5,7 +5,7 @@ import { fitPlaced, fitTicks } from './geometry';
 interface TicksProps {
   /** Every category's label, in data order. */
   texts: readonly string[];
-  /** `points` spreads the data edge to edge inside `inset`; `slots` centres each in an equal share. */
+  /** `points` spreads the data edge to edge inside `inset`; `slots` centers each in an equal share. */
   layout: 'points' | 'slots';
   inset?: number;
   /** With `points`, each label's place from 0 to 1 instead of an even spread. */
@@ -32,7 +32,7 @@ export function Ticks({ texts, layout, inset = 0, places, children }: TicksProps
   const pitch = layout === 'points' ? (width - inset * 2) / Math.max(1, count - 1) : width / Math.max(1, count);
   const center = (index: number) => (places ? inset + places[index] * (width - inset * 2) : layout === 'points' ? (count > 1 ? inset + index * pitch : width / 2) : (index + 0.5) * pitch);
   const left = (index: number) => Math.round(Math.min(Math.max(0, width - tick), Math.max(0, center(index) - tick / 2)) * 2) / 2;
-  // A label at an edge is held inside the row, up to half its width nearer its neighbour.
+  // A label at an edge is held inside the row, up to half its width nearer its neighbor.
   const held = Math.max(0, tick / 2 - (layout === 'points' ? inset : pitch / 2));
   const fitted = !isMeasured ? [] : places ? fitPlaced(places, width - inset * 2, tick + gap) : fitTicks(count, pitch, tick + gap + held, layout === 'points' ? 'end' : 'start');
   return (

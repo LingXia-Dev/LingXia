@@ -210,7 +210,7 @@ submits, and the corrected text is reported through `onChange`. The value stays 
 With `type="date"` or `type="time"`, tapping the input opens the View's own picker instead of a
 keyboard, drawn in the theme's roles and the same on every platform: a popover under the field with a
 mouse or trackpad, on touch a bottom sheet with Cancel, a title and Done along its top, where a tap picks and Done commits. The date picker shows a month (weeks
-start on `env.firstWeekday`), marks today and the value, and greys days outside `min`/`max` and those
+start on `env.firstWeekday`), marks today and the value, and grays days outside `min`/`max` and those
 `disabledDays` names (`{ weekdays, dates }`, a weekday 1 = Monday … 7 = Sunday); arrows move by day and week, Page Up/Down by month, digits
 typed in the language's order (12232026 in en-US) jump to a date, Return picks, Escape cancels. The time picker has hour and minute
 columns (and AM/PM when `env.hourCycle` is `h12`) that snap as they scroll; `step` (seconds) sets the
@@ -268,7 +268,7 @@ export function render() {
 The track comes after the label; `trackPlacement="start"` puts it before. The whole row stays one target either way, and `start` follows the
 reading direction.
 
-A disabled switch or checkbox that is on keeps its accent at reduced strength. To centre a composed switch's
+A disabled switch or checkbox that is on keeps its accent at reduced strength. To center a composed switch's
 or checkbox's content, use `my-auto` or `self-center` on it, not `grow`: `grow` takes the free space first.
 
 A checkbox that stands for a set which is partly chosen takes `indeterminate`: it draws a dash, a
@@ -313,7 +313,7 @@ export function render() {
 State changes on parts ease over 150 ms; the thumb follows the value directly. The touch target is the
 slider's own box and never shrinks with the thumb's look, so a `thumb:size-0` scrubber stays fully draggable.
 The track ends sit inside the padding by half the thumb's widest state.
-The thumb's centre therefore travels less than the box is wide: a press at 90 % of the box is past 90 % of the
+The thumb's center therefore travels less than the box is wide: a press at 90 % of the box is past 90 % of the
 range, and may land on the last step.
 
 `onChangeEnd(value)` runs once a change is finished: when the finger or mouse that made it lifts, or at

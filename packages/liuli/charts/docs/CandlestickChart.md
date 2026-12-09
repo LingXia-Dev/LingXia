@@ -8,7 +8,7 @@ Prices over time as candles: open, high, low and close. Status: preview.
 import { CandlestickChart } from '@liulidesign/charts/CandlestickChart';
 ```
 
-CandlestickChart draws one candle per period: a body between its open and close on a wick from its low to its high, in one colour when it closed higher and the other when lower. Rising periods are green and falling ones red by default, the other way round in Chinese, Japanese and Korean pages; `risingColor` sets it. Give `volumeField` for quiet bars along the foot on their own scale. With `onChange` a tap chooses a period and its four prices are read out.
+CandlestickChart draws one candle per period: a body between its open and close on a wick from its low to its high, in one color when it closed higher and the other when lower. Rising periods are green and falling ones red by default, the other way round in Chinese, Japanese and Korean pages; `risingColor` sets it. Give `volumeField` for quiet bars along the foot on their own scale. With `onChange` a tap chooses a period and its four prices are read out.
 
 ## Examples
 
@@ -118,7 +118,7 @@ export function RedUp() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `candlestickChartRecipe` from `@liulidesign/charts/CandlestickChart/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - It reads no Liuli scale token.
-- It paints with no colour role of its own.
+- It paints with no color role of its own.
 
 ## Accessibility
 
@@ -128,7 +128,7 @@ export function RedUp() {
 - States: pressed (from value); busy (from loading).
 - Tab: Moves through the periods in the reading list.
 - Enter or Space: Chooses the period, or lets it go.
-- Each period is read with its four prices in words, so rising and falling do not rest on colour.
+- Each period is read with its four prices in words, so rising and falling do not rest on color.
 - The summary reads the closing prices: their range, first and last, and whether they rose or fell.
 
 | Contrast | Pair | Minimum | Light | Dark |

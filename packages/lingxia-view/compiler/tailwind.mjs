@@ -12,7 +12,7 @@ import { parseFontLonghand } from '../src/style/font.js';
 // reports everything else instead of quietly producing a different design.
 
 class Unsupported extends Error {}
-// A colour the grammar refuses; reported as VIEW_COLOR rather than unsupported.
+// A color the grammar refuses; reported as VIEW_COLOR rather than unsupported.
 class ColorError extends Unsupported {}
 const unsupported = message => { throw new Unsupported(message); };
 
@@ -154,18 +154,18 @@ function values(value, count, lower) {
   return count === 4 ? [top, right, bottom, left] : count === 2 ? [top, right] : [top];
 }
 
-// One colour through the shared grammar; Tailwind's `role(x)` theme values are the role itself.
+// One color through the shared grammar; Tailwind's `role(x)` theme values are the role itself.
 function parsed(value) {
   const result = parseCssColor(value.replace(/\brole\(((?:app\.)?[a-z0-9-]+)\)/g, '$1'));
   if (result.kind === 'invalid' || result.kind === 'unsupported') throw new ColorError(result.message.replace(/^VIEW_COLOR: /, ''));
   return result;
 }
 
-/** A colour as the wire carries it: `#rrggbb[aa]`, a role or app colour, `light-dark()`, a live `color-mix()`. */
+/** A color as the wire carries it: `#rrggbb[aa]`, a role or app color, `light-dark()`, a live `color-mix()`. */
 const color = value => wireColor(parsed(value));
 const isColor = value => { try { parsed(value); return true; } catch { return false; } };
 
-/** The Tailwind colour names for the roles: `text-muted` is `muted`, so the class reads `text-muted`. */
+/** The Tailwind color names for the roles: `text-muted` is `muted`, so the class reads `text-muted`. */
 // The View's own variants and utility: `exit:` styles a removed element's ghost; `track:`, `range:`,
 // `secondary:` and `thumb:` style a slider's parts; `transition-layout`
 // adds FLIP position motion to whatever `transition-*` sets; `ease-spring*` time a transition by a spring;
@@ -209,13 +209,13 @@ export const viewExtensions = `@custom-variant exit (&:where(.lx-exit));
   transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
   transition-duration: var(--tw-duration, var(--default-transition-duration));
 }`;
-/** The `@theme` for an app's own colours: `bg-trend-up` lowers to `app.trend-up`. */
+/** The `@theme` for an app's own colors: `bg-trend-up` lowers to `app.trend-up`. */
 export const appColorTheme = names => names.length ? `@theme inline {\n${names.map(name => `  --color-${name}: role(app.${name});`).join('\n')}\n}` : '';
 
-// Colour utilities an app colour's name must not already complete.
+// Color utilities an app color's name must not already complete.
 const colorUtilities = ['bg', 'text', 'border', 'outline', 'ring', 'divide', 'fill', 'stroke', 'from', 'via', 'to', 'decoration', 'shadow', 'accent', 'caret', 'placeholder'];
 
-/** For each name, the colour utility Tailwind already gives a meaning without the app's colours. */
+/** For each name, the color utility Tailwind already gives a meaning without the app's colors. */
 export async function appColorClashes(names) {
   const candidates = names.flatMap(name => colorUtilities.map(prefix => `${prefix}-${name}`));
   const taken = new Set((await compileUtilities(new Set(candidates))).map(rule => rule.name));
@@ -227,7 +227,7 @@ export async function appColorClashes(names) {
 
 export const roleTheme = `@theme inline {\n${roles.map(role => `  --color-${role.replace(/^text-/, '')}: role(${role});`).join('\n')}\n}`;
 
-// Steps stay symbolic: the host's pack decides their values at run time, as for colours.
+// Steps stay symbolic: the host's pack decides their values at run time, as for colors.
 const themeName = { type: name => `--text-${name}`, leading: name => `--text-${name}--line-height`, radius: name => name === 'DEFAULT' ? '--radius' : `--radius-${name}`, space: () => '--spacing', duration: name => `--transition-duration-${name}`, ease: name => `--ease-${name}` };
 export const scaleTheme = `@theme inline {\n${scales.filter(slot => themeName[slot.family]).flatMap(slot => {
   const name = themeName[slot.family](slot.name.split('.').slice(1).join('.'));
@@ -359,7 +359,7 @@ function cssGradient(value) {
     const [tint, ...positions] = postcss.list.space(arg);
     if (!isStop(tint) || positions.length > 2) unsupported(`unsupported gradient stop: ${arg}`);
     const hex = color(tint);
-    if (hex === 'currentColor') unsupported('currentColor in a gradient stop (name the colour)');
+    if (hex === 'currentColor') unsupported('currentColor in a gradient stop (name the color)');
     if (!positions.length) stops.push({ color: hex });
     for (const position of positions) stops.push({ color: hex, offset: offset(position) });
   }
@@ -483,7 +483,7 @@ function shadowDeclaration(prop, raw, local, shadow) {
   }
   else if (prop === '--tw-ring-offset-color') shadow.ringOffsetColor = color(variables(raw,local));
   else if (prop === '--tw-ring-offset-shadow') {
-    // The band CSS paints in the offset colour; the native ring leaves a gap unless a role fills it.
+    // The band CSS paints in the offset color; the native ring leaves a gap unless a role fills it.
     if (!/^var\(--tw-ring-inset,\)\s+0 0 0 var\(--tw-ring-offset-width\) var\(--tw-ring-offset-color\)$/i.test(raw)) unsupported(`unsupported ring offset: ${raw}`);
   }
   else if (prop === '--tw-inset-ring-color') shadow.insetRingColor = color(variables(raw,local));
@@ -528,12 +528,12 @@ function maskPosition(text) {
   if (unit === 'px' || (unit === '' && value === 0)) return { px: value };
   return unsupported(`unsupported mask position: ${text}`);
 }
-// A fade reads only the colour's alpha: a role's `/NN`, or a fixed colour's own.
+// A fade reads only the color's alpha: a role's `/NN`, or a fixed color's own.
 function maskAlpha(text) {
   const value = parsed(text.trim());
   if (value.kind === 'rgba') return value.rgba[3] / 255;
   if (value.kind === 'role' || value.kind === 'app') return value.alpha / 100;
-  return unsupported(`mask colour ${text} (a mask reads only alpha; write black/NN or transparent)`);
+  return unsupported(`mask color ${text} (a mask reads only alpha; write black/NN or transparent)`);
 }
 function maskLayer(source) {
   const match = source.trim().match(/^linear-gradient\(([\s\S]*)\)$/);
@@ -637,7 +637,7 @@ function lowered(prop, key, value) {
     case 'basis': return value === 'auto' ? 'auto' : dimension(value);
     case 'margin': return value === 'auto' ? 'auto' : number(value, true);
     case 'inset': {
-      // `anchor(center)` puts this edge on the centre line of the anchor of the popover it sits in.
+      // `anchor(center)` puts this edge on the center line of the anchor of the popover it sits in.
       if (/^anchor\(/.test(value)) {
         if (/^anchor\(\s*center\s*\)$/.test(value)) return 'anchor(center)';
         unsupported(`inset ${value} (only anchor(center) is supported, on an absolutely positioned element inside an anchored popover)`);
@@ -762,7 +762,7 @@ const transitionTargets = {
   width: ['size'], height: ['size'],
   color: ['fg'], fill: ['fg'], stroke: ['fg'], 'text-decoration-color': ['fg'], 'background-color': ['bg'],
   '--tw-gradient-from': ['bg'], '--tw-gradient-via': ['bg'], '--tw-gradient-to': ['bg'], 'border-color': ['border'], 'box-shadow': ['shadow'],
-  // `transition-[d]`: a <vector>'s paths, strokes and solid colours move between sources of the same shape.
+  // `transition-[d]`: a <vector>'s paths, strokes and solid colors move between sources of the same shape.
   d: ['d'],
   all: ['opacity', 'transform', 'bg', 'fg', 'border', 'shadow'],
 };
@@ -841,7 +841,7 @@ function declarations(nodes, vars, root) {
     if (prop.startsWith('--tw-backdrop-') || prop === 'backdrop-filter' || prop === '-webkit-backdrop-filter') { backdropDeclaration(prop, node.value, local, backdrop); continue; }
     if (prop.startsWith('--tw-shadow') || prop.startsWith('--tw-ring-') || prop.startsWith('--tw-inset-') || prop === 'box-shadow') { shadowDeclaration(prop, node.value, local, shadow); continue; }
     if (prop.startsWith('--tw-gradient-') || prop === 'background-image') { gradientDeclaration(prop, node.value, local, gradient); continue; }
-    // `background: <gradient>, <colour>`: one image layer over the base colour.
+    // `background: <gradient>, <color>`: one image layer over the base color.
     if (prop === 'background') {
       const layers = postcss.list.comma(variables(node.value, local).trim());
       const base = /gradient\(/.test(layers.at(-1)) ? undefined : layers.pop();
@@ -1111,7 +1111,7 @@ function inert(name) {
 const lookKey = /^(color|[a-z]+Color)$/;
 const lookFree = new Set(['gradient', 'backgroundImage', 'maskImage', 'fill', 'stroke']);
 
-/** `light` and `dark` as one value whose differing colours become `light-dark(…)`, so an
+/** `light` and `dark` as one value whose differing colors become `light-dark(…)`, so an
  * appearance switch repaints without a rerun; undefined when anything else differs. */
 function pairLooks(light, dark, key = '') {
   if (JSON.stringify(light) === JSON.stringify(dark)) return light;
@@ -1130,7 +1130,7 @@ function pairLooks(light, dark, key = '') {
   return out;
 }
 
-// A role already follows appearance, so `dark:` on one is a mistake; a fixed colour may pair by look.
+// A role already follows appearance, so `dark:` on one is a mistake; a fixed color may pair by look.
 const themed = value => typeof value === 'string' && value !== 'currentColor' && !value.startsWith('#');
 const paintsRole = result => Object.entries(result.style).some(([key, value]) => styleTable[key]?.lower === 'color' && themed(value)) ||
   ['fromColor', 'viaColor', 'toColor'].some(key => themed(result.gradient?.[key])) ||

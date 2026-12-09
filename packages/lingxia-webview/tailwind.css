@@ -1,5 +1,5 @@
 /* Generated from contracts/view/schema.json; do not edit. */
-/* The View's colour roles as Tailwind colours over the host's `--lx-<role>` variables: `text-muted` is `muted`, as in the View. */
+/* The View's color roles as Tailwind colors over the host's `--lx-<role>` variables: `text-muted` is `muted`, as in the View. */
 @theme inline {
   --color-canvas: var(--lx-canvas);
   --color-surface: var(--lx-surface);

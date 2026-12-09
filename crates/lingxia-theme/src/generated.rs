@@ -90,21 +90,21 @@ pub enum Role {
     InfoSoft = 41,
     /// Information as a dot or shape, never text.
     InfoMark = 42,
-    /// First categorical hue, for tags, avatars and series past the chart colours: a dot or shape, never text.
+    /// First categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text.
     Hue1 = 43,
-    /// Second categorical hue, for tags, avatars and series past the chart colours: a dot or shape, never text.
+    /// Second categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text.
     Hue2 = 44,
-    /// Third categorical hue, for tags, avatars and series past the chart colours: a dot or shape, never text.
+    /// Third categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text.
     Hue3 = 45,
-    /// Fourth categorical hue, for tags, avatars and series past the chart colours: a dot or shape, never text.
+    /// Fourth categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text.
     Hue4 = 46,
-    /// Fifth categorical hue, for tags, avatars and series past the chart colours: a dot or shape, never text.
+    /// Fifth categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text.
     Hue5 = 47,
-    /// Sixth categorical hue, for tags, avatars and series past the chart colours: a dot or shape, never text.
+    /// Sixth categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text.
     Hue6 = 48,
-    /// Seventh categorical hue, for tags, avatars and series past the chart colours: a dot or shape, never text.
+    /// Seventh categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text.
     Hue7 = 49,
-    /// Eighth categorical hue, for tags, avatars and series past the chart colours: a dot or shape, never text.
+    /// Eighth categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text.
     Hue8 = 50,
     /// Fill behind the first hue; text on it uses text.
     Hue1Soft = 51,
@@ -380,7 +380,7 @@ impl Role {
     }
 }
 
-/// Who gives a role its colour.
+/// Who gives a role its color.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tier {
     /// The pack writes it.

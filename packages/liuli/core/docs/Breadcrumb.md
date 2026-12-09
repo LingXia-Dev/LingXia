@@ -181,7 +181,7 @@ export function Siblings() {
 | root | `<view>` | yes | The trail, a list named by `label`; it wraps by whole levels. |
 | item | `<view>` | yes | One level with the separator before it. |
 | link | `<button>` | no | A level above the current page: a button in muted text. |
-| label | `<text>` | yes | A level's name, cut short past twelve characters' width or so; the current page is heavier and in the text colour. |
+| label | `<text>` | yes | A level's name, cut short past twelve characters' width or so; the current page is heavier and in the text color. |
 | separator | `<vector>` | no | A chevron between levels; it mirrors for right-to-left text and is not read. |
 
 ## What an app may override
@@ -189,7 +189,7 @@ export function Siblings() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `breadcrumbRecipe` from `@liulidesign/core/Breadcrumb/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `focus`, `text`, `text-faint`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `focus`, `text`, `text-faint`, `text-muted`.
 
 ## Accessibility
 
@@ -200,7 +200,7 @@ export function Siblings() {
 - Enter or Space: Opens the level.
 - Press target: sm 32 px.
 - The trail is a list, so a screen reader says how many levels there are and where each stands.
-- The current page is the last item and plain text: it is told apart by not being a button, by its weight and by its colour.
+- The current page is the last item and plain text: it is told apart by not being a button, by its weight and by its color.
 - Folded levels are in a menu, "More levels" unless `moreLabel` says otherwise; they stay reachable, in order.
 - A level is 32 px tall, below the touch minimum: on a phone the page's own back button is the main way up, and the trail is for seeing where one is.
 

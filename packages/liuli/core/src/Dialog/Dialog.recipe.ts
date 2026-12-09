@@ -9,7 +9,7 @@ export const dialogParts = {
   mediaClose: 'button',
   header: 'view',
   title: 'text',
-  headerAction: 'view',
+  headerEnd: 'view',
   close: 'button',
   closeIcon: 'vector',
   description: 'text',
@@ -22,9 +22,9 @@ export const dialogParts = {
 } as const;
 
 /**
- * A modal panel. Centred, it fades and scales from 95%; on a side edge it slides in from that edge, rounded
+ * A modal panel. Centered, it fades and scales from 95%; on a side edge it slides in from that edge, rounded
  * on its inner side; on the bottom edge it slides up, rounded at the top, and follows the finger between its
- * detents, keeping to 640 px centred on a wide screen. Under reduced motion each only fades. The backdrop is
+ * detents, keeping to 640 px centered on a wide screen. Under reduced motion each only fades. The backdrop is
  * the primitive's `bg-scrim`.
  */
 export const dialogRecipe = {
@@ -72,7 +72,7 @@ export const dialogRecipe = {
     sheet: 'pt-1',
   },
   /** One small control beside the title, on the close button's line. */
-  headerAction: {
+  headerEnd: {
     base: 'shrink-0 flex-row items-center gap-1 min-h-8 -mt-1',
     sheet: 'mt-0',
   },
@@ -104,7 +104,7 @@ export const dialogRecipe = {
     base: 'flex-row flex-wrap justify-end gap-2',
   },
   /**
-   * An AlertDialog's failed action, in the body above the buttons: the words in the body colour, which
+   * An AlertDialog's failed action, in the body above the buttons: the words in the body color, which
    * reads on every surface, marked by the danger glyph.
    */
   failed: {

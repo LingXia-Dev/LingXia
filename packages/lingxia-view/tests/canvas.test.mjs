@@ -12,7 +12,7 @@ const byId = (nodes, id) => nodes.find(node => node.testId === id);
 const record = (...args) => { const drawing = recordStream(...args); assert.ok(drawing.ops instanceof Float64Array); return { ...drawing, ops: [...drawing.ops] }; };
 const layout = (width, height) => JSON.stringify({ width, height, minContentWidth: 0, maxContentWidth: 0 });
 
-test('paint state reaches the stream only when a fill or stroke uses it; theme colours through one table, fixed ones inline', () => {
+test('paint state reaches the stream only when a fill or stroke uses it; theme colors through one table, fixed ones inline', () => {
   const { ops, styles } = record(ctx => {
     ctx.fillStyle = 'accent';
     ctx.strokeStyle = '#ff0000';
@@ -31,7 +31,7 @@ test('paint state reaches the stream only when a fill or stroke uses it; theme c
   ]);
 });
 
-test('restore brings back the paint state, so the next fill sends its colour again', () => {
+test('restore brings back the paint state, so the next fill sends its color again', () => {
   const { ops } = record(ctx => {
     ctx.save(); ctx.fillStyle = 'danger'; ctx.fillRect(0, 0, 1, 1); ctx.restore();
     ctx.fillRect(0, 0, 1, 1);
@@ -94,7 +94,7 @@ test('roundRect radii follow the CSS shorthand and an arc remembers its directio
   });
 });
 
-test('every CSS colour is taken; one the canvas cannot take is ignored, keeps the previous value and is said once', t => {
+test('every CSS color is taken; one the canvas cannot take is ignored, keeps the previous value and is said once', t => {
   const failures = [];
   globalThis.__lingxiaCanvasFailed = message => failures.push(message);
   t.after(() => { delete globalThis.__lingxiaCanvasFailed; });
@@ -108,13 +108,13 @@ test('every CSS colour is taken; one the canvas cannot take is ignored, keeps th
       ctx.fillRect(0, 0, 1, 1);
     }
     ctx.strokeStyle = 'accent';
-    for (const bad of ['not a colour', 'rgb(from red r g b)', 42, 'not a colour']) ctx.strokeStyle = bad;
+    for (const bad of ['not a color', 'rgb(from red r g b)', 42, 'not a color']) ctx.strokeStyle = bad;
     assert.equal(ctx.strokeStyle, 'accent', 'an ignored value keeps the previous one');
   });
   assert.deepEqual(styles, ['canvas', 'accent/40', 'light-dark(#ffffff,#000000)', 'color-mix(in oklab, accent 40%, surface 60%)']);
   assert.deepEqual(ops.slice(0, 12), [OP.FILL_RGBA, 0xff0000ff, OP.FILL_RECT, 0, 0, 1, 1, OP.FILL_RGBA, 0x0000ff80, OP.FILL_RECT, 0, 0]);
   assert.equal(failures.length, 3, 'once per distinct value');
-  assert.match(failures[0], /VIEW_CANVAS: strokeStyle = "not a colour" was ignored \(invalid\); the previous value stays/);
+  assert.match(failures[0], /VIEW_CANVAS: strokeStyle = "not a color" was ignored \(invalid\); the previous value stays/);
   assert.match(failures[1], /\(valid CSS, not supported\)/);
   assert.match(failures[2], /strokeStyle = 42 was ignored \(invalid\)/);
 });
@@ -123,8 +123,8 @@ test('a drawing past its own limits fails with VIEW_CANVAS', () => {
   const marks = new Array((limits.canvasMarks + 1) * 2).fill(1);
   assert.throws(() => record(ctx => ctx.points(marks, 1)), /VIEW_CANVAS: a drawing adds at most/);
   assert.throws(() => record(ctx => { for (let i = 0; i <= limits.canvasOps; i++) ctx.beginPath(); }), /VIEW_CANVAS: a drawing records at most \d+ commands/);
-  const colours = Array.from({ length: 600 }, (_, i) => `app.colour-${i}`);
-  assert.throws(() => record(ctx => { for (const colour of colours) { ctx.fillStyle = colour; ctx.fillRect(0, 0, 1, 1); } }),
+  const colors = Array.from({ length: 600 }, (_, i) => `app.color-${i}`);
+  assert.throws(() => record(ctx => { for (const color of colors) { ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1); } }),
     /VIEW_CANVAS: a drawing names at most/);
 });
 
@@ -364,11 +364,11 @@ test('gradients refuse what the standard refuses', () => {
     const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 5);
     assert.throws(() => g.addColorStop(1.5, 'accent'), { name: 'IndexSizeError', code: 'VIEW_CANVAS' });
     assert.throws(() => g.addColorStop(Infinity, 'accent'), { name: 'TypeError', code: 'VIEW_CANVAS' });
-    assert.throws(() => g.addColorStop(0, 'not a colour'), { name: 'SyntaxError', code: 'VIEW_CANVAS' });
+    assert.throws(() => g.addColorStop(0, 'not a color'), { name: 'SyntaxError', code: 'VIEW_CANVAS' });
     assert.throws(() => g.addColorStop(0, 'color(--brand 1 0 0)'), { name: 'SyntaxError' });
     g.addColorStop(0, 'rgb(255 0 0)'); g.addColorStop(0, 'currentColor');
     for (let i = 2; i < 64; i++) g.addColorStop(i / 64, 'accent');
-    assert.throws(() => g.addColorStop(1, 'accent'), /VIEW_CANVAS: a gradient takes at most 64 colour stops/);
+    assert.throws(() => g.addColorStop(1, 'accent'), /VIEW_CANVAS: a gradient takes at most 64 color stops/);
   });
 });
 
@@ -829,7 +829,7 @@ test('a shadow reaches the stream with the draw it applies to; its blur and offs
   record(ctx => {
     const gradient = ctx.createLinearGradient(0, 0, 1, 0);
     ctx.shadowColor = gradient;
-    assert.equal(ctx.shadowColor, 'rgba(0, 0, 0, 0)', 'a shadow takes a colour only');
+    assert.equal(ctx.shadowColor, 'rgba(0, 0, 0, 0)', 'a shadow takes a color only');
   });
 });
 
@@ -858,10 +858,10 @@ test('filter takes blur, opacity and drop-shadow, reads back as set, and ignores
   assert.match(native.failures[1], /filter = "blur\(-1px\)" was ignored \(invalid\)/);
   assert.match(native.failures[2], /filter = "blur\(1em\)" was ignored \(valid CSS, not supported\)/);
   assert.match(native.failures[3], /filter = "blur\(2px" was ignored \(invalid\)/);
-  assert.match(native.failures[4], /drop-shadow\(2px red 2px\)" was ignored \(invalid\)/, 'the colour splits the lengths');
+  assert.match(native.failures[4], /drop-shadow\(2px red 2px\)" was ignored \(invalid\)/, 'the color splits the lengths');
 });
 
-test('a filter function ends at its closing parenthesis, and drop-shadow takes its colour first or last', () => {
+test('a filter function ends at its closing parenthesis, and drop-shadow takes its color first or last', () => {
   const { ops } = record(ctx => {
     ctx.filter = 'blur(2px)opacity(.5)';
     assert.equal(ctx.filter, 'blur(2px)opacity(.5)');
@@ -912,7 +912,7 @@ test('ImageData is the standard object, and putImageData sends the dirty rectang
     assert.deepEqual([blank.width, blank.height, blank.data.every(v => v === 0)], [3, 2, true]);
     ctx.translate(50, 50);
     ctx.putImageData(image, 10.7, 20);
-    // Dirty rectangle (1, 1, -5, 4): normalised to (-4, 1, 5, 4), then cropped to column 0 of row 1.
+    // Dirty rectangle (1, 1, -5, 4): normalized to (-4, 1, 5, 4), then cropped to column 0 of row 1.
     ctx.putImageData(image, 0, 0, 1, 1, -5, 4);
     ctx.putImageData(image, 0, 0, 5, 5, 1, 1);
     assert.throws(() => ctx.putImageData({}, 0, 0), TypeError);

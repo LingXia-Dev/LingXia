@@ -29,7 +29,7 @@ test('sign-in: errors appear only after an attempt, and a valid form signs in', 
   assert.ok(has(screen, 'signed-in'));
 });
 
-test('settings: deleting the account asks first, and can be cancelled after', async () => {
+test('settings: deleting the account asks first, and can be canceled after', async () => {
   const screen = await open('settings');
   screen.press(screen.getByTestId('delete-account'));
   screen.press(screen.getByTestId('delete-dialog-confirm'));

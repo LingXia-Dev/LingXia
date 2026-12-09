@@ -5,7 +5,7 @@ export const candlestickChartParts = {
 } as const;
 
 /**
- * Rising periods in one mark colour and falling ones in the other, each a filled body on a hairline wick;
+ * Rising periods in one mark color and falling ones in the other, each a filled body on a hairline wick;
  * volume as quiet bars along the foot. The chosen period is marked by a dashed line through it.
  */
 export const candlestickChartRecipe = {

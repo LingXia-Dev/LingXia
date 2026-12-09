@@ -1,5 +1,5 @@
 {
-  "about": "The <color> grammar: input → wire form, or refusal kind. Read by the JS and Rust parser tests; a hex result from a colour function may differ by 1 per channel.",
+  "about": "The <color> grammar: input → wire form, or refusal kind. Read by the JS and Rust parser tests; a hex result from a color function may differ by 1 per channel.",
   "cases": [
     {"in":"red","wire":"#ff0000"},
     {"in":"RED","wire":"#ff0000"},

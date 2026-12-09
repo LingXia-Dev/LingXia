@@ -198,7 +198,7 @@ export function Slider(props: SliderProps) {
         <view className={r.held.base}>
           {control}
           {held.value && (
-            // Seated as a mark is, at the value's share of the width the thumb's centre travels.
+            // Seated as a mark is, at the value's share of the width the thumb's center travels.
             <view aria-hidden className={cx(r.bubbleRow.base, r.bubbleRow.size[size])} data-testid={testId && `${testId}-bubble`}>
               <view style={{ width: `${Math.min(100, Math.max(0, (((props.bind ? props.bind.value : props.value) as number) - min) / (max - min) * 100))}%` }} />
               <view className={r.bubbleSeat.base}>

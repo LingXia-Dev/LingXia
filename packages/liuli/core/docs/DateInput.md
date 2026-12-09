@@ -2,13 +2,13 @@
 
 # DateInput
 
-A labelled date field that opens a month picker, with an optional time of day. Status: preview.
+A labeled date field that opens a month picker, with an optional time of day. Status: preview.
 
 ```ts
 import { DateInput } from '@liulidesign/core/DateInput';
 ```
 
-DateInput takes one day: a due date, a birthday, the day a trip starts. A tap opens the View's month picker, which marks today, greys days outside `min` and `max`, and starts weeks on the user's first weekday. It has Field's label, help text and status. The value is `YYYY-MM-DD`, or `null` while empty. With `hasTime` a TimeInput sits beside the day under the same label, and the value is `YYYY-MM-DDTHH:mm` once both parts are set, in the user's own time; the app converts it.
+DateInput takes one day: a due date, a birthday, the day a trip starts. A tap opens the View's month picker, which marks today, grays days outside `min` and `max`, and starts weeks on the user's first weekday. It has Field's label, help text and status. The value is `YYYY-MM-DD`, or `null` while empty. With `hasTime` a TimeInput sits beside the day under the same label, and the value is `YYYY-MM-DDTHH:mm` once both parts are set, in the user's own time; the app converts it.
 
 ## Examples
 
@@ -216,8 +216,8 @@ export function Delivery() {
 | `dateLabel` | `string` |  | With `hasTime`, the date part's accessible name: "Start date". Defaults to "Date" in the page's language. |
 | `timeLabel` | `string` |  | With `hasTime`, the time part's accessible name: "Start time". Defaults to "Time" in the page's language. |
 | `ref` | `ElementHandle` |  | A `useElement()` handle on the date field (with `hasTime`, its date part): to focus it from code, as a Popover's `initialFocus`. |
-| `min` | `string` |  | The earliest day offered, `YYYY-MM-DD`, greyed before it in the picker; with `hasTime`, `YYYY-MM-DDTHH:mm`, whose time holds on that day. |
-| `disabledDays` | `DisabledDays` |  | Days the picker greys and will not choose: `weekdays` 1 = Monday … 7 = Sunday, and `dates` as `YYYY-MM-DD`; with `hasTime`, on the day part. |
+| `min` | `string` |  | The earliest day offered, `YYYY-MM-DD`, grayed before it in the picker; with `hasTime`, `YYYY-MM-DDTHH:mm`, whose time holds on that day. |
+| `disabledDays` | `DisabledDays` |  | Days the picker grays and will not choose: `weekdays` 1 = Monday … 7 = Sunday, and `dates` as `YYYY-MM-DD`; with `hasTime`, on the day part. |
 | `max` | `string` |  | The latest day offered, `YYYY-MM-DD`; with `hasTime`, `YYYY-MM-DDTHH:mm`. |
 | `hasClear` | `boolean` | `false` | A button at the end that empties the field, shown while it holds a value and is enabled; with `hasTime` it empties both parts. |
 | `clearLabel` | `string` |  | Names the clear button. Defaults to "Clear" and the field's label, in the page's language. |
@@ -231,7 +231,7 @@ export function Delivery() {
 
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
-| box | `<view>` | yes | TextInput's bordered box; it takes the focus colour while the field is focused and the status colour otherwise. |
+| box | `<view>` | yes | TextInput's bordered box; it takes the focus color while the field is focused and the status color otherwise. |
 | input | `<input>` | yes | The date editor; the day shows in the user's language, and a tap opens the picker. |
 | icon | `<vector>` | yes | A calendar mark at the start, before the value in either direction, that grows with the text; hidden from assistive tech. |
 | group | `<view>` | no | With `hasTime`, the day and the time in a row that wraps: a group named by the label. |
@@ -244,7 +244,7 @@ export function Delivery() {
 - `className`: Classes for the field column.
 - The recipe, `dateInputRecipe` from `@liulidesign/core/DateInput/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--text-callout`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `accent`, `danger`, `focus`, `line-strong`, `surface`, `text`, `text-faint`, `text-muted`, `warning`.
+- Color roles it paints with, set by the theme pack: `accent`, `danger`, `focus`, `line-strong`, `surface`, `text`, `text-faint`, `text-muted`, `warning`.
 
 ## Accessibility
 

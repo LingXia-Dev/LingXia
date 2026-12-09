@@ -41,7 +41,7 @@ import { Tooltip } from '@liulidesign/core/Tooltip';
 const tools = [{ name: 'Undo', icon: 'undo' }, { name: 'Redo', icon: 'redo' }, { name: 'Share', icon: 'share' }] as const;
 
 /** Buttons that draw their labels only sometimes: with the labels drawn the hints would say them again, so they are off. */
-export function Labelled() {
+export function Labeled() {
   const labels = useLocal(false);
   return (
     <view className="gap-3">
@@ -125,7 +125,7 @@ export function InSentence() {
 - No class props: it takes its look from its props, the tokens and the roles below.
 - The recipe, `tooltipRecipe` from `@liulidesign/core/Tooltip/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--shadow-raised`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `surface`, `text`.
+- Color roles it paints with, set by the theme pack: `surface`, `text`.
 
 ## Accessibility
 

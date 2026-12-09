@@ -41,13 +41,13 @@ export const doc: ComponentDoc = {
       { what: 'chosen card edge', pair: ['accent', 'surface'], minimum: '3:1' },
     ],
     notes: [
-      'A card shows the choice twice, in its edge and in the circle, so it never rests on colour alone.',
+      'A card shows the choice twice, in its edge and in the circle, so it never rests on color alone.',
       'With nothing chosen, Tab lands on the first option without choosing it.',
     ],
   },
   guidance: {
     do: [
-      'At large text, expect the circle to keep its size, centred on the label\'s first line as that line grows; the label wraps, the mark is never squeezed.',
+      'At large text, expect the circle to keep its size, centered on the label\'s first line as that line grows; the label wraps, the mark is never squeezed.',
       'Choose a sensible default when one exists; leave the group empty only when the person must decide.',
       'Use cards when each option needs a second line: plans, delivery, shipping speed.',
       'Put a value that compares the options, such as a price, in `endContent`, at the end of the label\'s line; keep the label to the option\'s name.',

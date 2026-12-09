@@ -2017,7 +2017,7 @@
   var hexTable = { 3: 1, 4: 1, 6: 2, 8: 2 };
   function hexColor(digits) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const width = hexTable[digits.length];
-    if (!width || !/^[0-9a-f]+$/i.test(digits)) invalid(`#${digits} is not a hex colour; write #rgb, #rgba, #rrggbb or #rrggbbaa`);
+    if (!width || !/^[0-9a-f]+$/i.test(digits)) invalid(`#${digits} is not a hex color; write #rgb, #rgba, #rrggbb or #rrggbbaa`);
     const parts2 = digits.match(width === 1 ? /./g : /../g).map((part) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return parseInt(part.repeat(3 - width), 16) / 255});
     return fixed("srgb", parts2.slice(0, 3), parts2[3] ?? 1);
   }
@@ -2061,14 +2061,14 @@
     if (word2 === "transparent") return fixed("srgb", [0, 0, 0], 0);
     if (word2.startsWith("app.")) {
       const name2 = word2.slice(4);
-      if (!KEBAB.test(name2)) invalid(`${token2.raw} is not an app colour name; app colours are kebab-case, as in app.trend-up`);
+      if (!KEBAB.test(name2)) invalid(`${token2.raw} is not an app color name; app colors are kebab-case, as in app.trend-up`);
       return { kind: "app", app: name2, alpha: alphaSuffix(cursor, token2) };
     }
     const role = systemColors[word2] ?? (ROLES.has(word2) ? word2 : void 0);
     if (role) return { kind: "role", role, alpha: alphaSuffix(cursor, token2) };
     if (NAMED[word2]) return hexColor(NAMED[word2]);
-    if (DEPRECATED_SYSTEM.has(word2)) unsupported(`${token2.raw} is a deprecated CSS system colour; use a role such as 'surface' or 'text'`);
-    invalid(`'${token2.raw}' is not a colour${nearest(word2)}`);
+    if (DEPRECATED_SYSTEM.has(word2)) unsupported(`${token2.raw} is a deprecated CSS system color; use a role such as 'surface' or 'text'`);
+    invalid(`'${token2.raw}' is not a color${nearest(word2)}`);
   }
   function functionArgs(cursor, name2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const items = [];
@@ -2093,7 +2093,7 @@
           unsupported(`${token2.v}() inside ${name2}() is not supported; write the number`);
         invalid(`${token2.raw}() is not a ${name2}() argument`);
       }
-      if (token2.t === "ident" && token2.v === "from" && !items.length) unsupported("relative colour syntax (from \u2026) is valid CSS but not supported; use a role with /NN for alpha, or color-mix()");
+      if (token2.t === "ident" && token2.v === "from" && !items.length) unsupported("relative color syntax (from \u2026) is valid CSS but not supported; use a role with /NN for alpha, or color-mix()");
       if (token2.t !== "num" && token2.t !== "ident") invalid(`unexpected '${token2.t === "hash" ? "#" + token2.v : token2.t}' in ${name2}()`);
       items.push(token2);
     }
@@ -2168,7 +2168,7 @@
       return fixed(name2, [l, c, component(values2[2], name2, { angle: true })], alphaOf(alpha2, name2));
     }
     const [space, ...rest] = args.items;
-    if (space?.t !== "ident") invalid("color() names a colour space first, as in color(display-p3 1 0 0)");
+    if (space?.t !== "ident") invalid("color() names a color space first, as in color(display-p3 1 0 0)");
     const known = space.v === "xyz" ? "xyz-d65" : space.v;
     if (!spaceNames.includes(known) || polarSpaces.has(known) || known === "lab" || known === "lch" || known === "oklab" || known === "oklch") {
       if (space.v.startsWith("--")) unsupported(`color(${space.raw} \u2026) needs @color-profile, which is not supported`);
@@ -2180,9 +2180,9 @@
   }
   function lightDark(cursor, token2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const light = operand(cursor, "light-dark()");
-    cursor.expect(",", "two colours in light-dark()");
+    cursor.expect(",", "two colors in light-dark()");
     const dark = operand(cursor, "light-dark()");
-    if (cursor.next()?.t !== ")") invalid("light-dark() takes exactly two colours");
+    if (cursor.next()?.t !== ")") invalid("light-dark() takes exactly two colors");
     return look(side(light, 0), side(dark, 1));
   }
   var side = (value, index) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value.kind === "look" ? index ? value.dark : value.light : value};
@@ -2215,7 +2215,7 @@
         if (word2?.t !== "ident" || word2.v !== "hue") invalid(`write the hue method as '${method.v} hue'`);
         hue = method.v;
       }
-      cursor.expect(",", "',' after the colour space");
+      cursor.expect(",", "',' after the color space");
     }
     const sides3 = [];
     for (; ; ) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -2223,7 +2223,7 @@
       const take = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const token3 = cursor.peek();
         if (token3?.t !== "num" || token3.unit !== "%") return false;
-        if (percent2 !== void 0) invalid("a color-mix() colour takes one percentage");
+        if (percent2 !== void 0) invalid("a color-mix() color takes one percentage");
         cursor.next();
         if (token3.v < 0 || token3.v > 100) invalid("color-mix() percentages are 0%-100%");
         percent2 = token3.v;
@@ -2235,10 +2235,10 @@
       sides3.push({ color, percent: percent2 });
       const token2 = cursor.next();
       if (token2?.t === ")") break;
-      if (token2?.t !== ",") invalid("color-mix() separates its colours with commas");
-      if (sides3.length === 2) unsupported("color-mix() of more than two colours is not supported");
+      if (token2?.t !== ",") invalid("color-mix() separates its colors with commas");
+      if (sides3.length === 2) unsupported("color-mix() of more than two colors is not supported");
     }
-    if (sides3.length !== 2) unsupported("color-mix() of one colour is not supported; write the colour");
+    if (sides3.length !== 2) unsupported("color-mix() of one color is not supported; write the color");
     let [{ percent: p }, { percent: q }] = sides3;
     if (p === void 0 && q === void 0) p = q = 50;
     else if (p === void 0) p = 100 - q;
@@ -2253,7 +2253,7 @@
   }
   function mixNode(space, hue, a, b) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const kinds2 = [a.color.kind, b.color.kind];
-    if (kinds2.includes("mix")) unsupported("a color-mix() of a theme colour cannot be mixed again");
+    if (kinds2.includes("mix")) unsupported("a color-mix() of a theme color cannot be mixed again");
     if (kinds2.every((kind) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return kind === "fixed"})) return { kind: "fixed", color: mix(space, hue, a.color.color, a.percent, b.color.color, b.percent) };
     const fixedLook = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value.kind === "look" && value.light.kind === "fixed" && value.dark.kind === "fixed"};
     if (kinds2.every((kind, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return kind === "fixed" || fixedLook([a, b][i].color)}))
@@ -2268,7 +2268,7 @@
   }
   function colorAt(cursor) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const token2 = cursor.next();
-    if (!token2) invalid("expected a colour");
+    if (!token2) invalid("expected a color");
     if (token2.t === "hash") return hexColor(token2.v);
     if (token2.t === "ident") return identColor(cursor, token2);
     if (token2.t === "fn") {
@@ -2291,16 +2291,16 @@
         case "var":
         case "env":
         case "attr":
-          unsupported(`${token2.v}() is not a colour here; the stylesheet resolves var()`);
+          unsupported(`${token2.v}() is not a color here; the stylesheet resolves var()`);
         case "device-cmyk":
         case "contrast-color":
         case "color-contrast":
           unsupported(`${token2.v}() is valid CSS but not supported`);
         default:
-          invalid(`${token2.raw}() is not a colour function`);
+          invalid(`${token2.raw}() is not a color function`);
       }
     }
-    if (token2.t === "num") invalid(`${token2.v}${token2.unit} is not a colour`);
+    if (token2.t === "num") invalid(`${token2.v}${token2.unit} is not a color`);
     invalid(`unexpected '${token2.t}'`);
   }
   function finish(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -2329,7 +2329,7 @@
   var CACHE_SIZE = 512;
   var cache = /* @__PURE__ */ new Map();
   function parseColor(text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (typeof text !== "string") return { kind: "invalid", message: `a colour is a string, not ${typeof text}` };
+    if (typeof text !== "string") return { kind: "invalid", message: `a color is a string, not ${typeof text}` };
     const hit = cache.get(text);
     if (hit) return hit;
     let result;
@@ -2337,7 +2337,7 @@
       const cursor = new Cursor(tokenize(text));
       const value = colorAt(cursor);
       const extra = cursor.peek();
-      if (extra) invalid(`unexpected text after the colour in ${JSON.stringify(text.trim())}`);
+      if (extra) invalid(`unexpected text after the color in ${JSON.stringify(text.trim())}`);
       result = finish(value);
     } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!(error instanceof Refusal)) throw error;
@@ -2380,7 +2380,7 @@
     const parsed = parseColor(value);
     const wire = wireColor(parsed);
     if (wire === void 0) throw Error(named(where2, parsed.message));
-    if (!current3 && wire === "currentColor") throw Error(named(where2, "currentColor in a gradient stop is valid CSS but not supported; name the colour"));
+    if (!current3 && wire === "currentColor") throw Error(named(where2, "currentColor in a gradient stop is valid CSS but not supported; name the color"));
     return wire;
   }
 
@@ -2393,7 +2393,7 @@
       return typeof value;
     }
   };
-  var COLOR_FORMS = "a colour";
+  var COLOR_FORMS = "a color";
   function normalizeShadows(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === "none") return value;
     const invalid6 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -6402,7 +6402,7 @@ ${compose(hook, seen)}`;}
         const value = path[key];
         if (value === void 0 || value === "none") continue;
         const id = typeof value === "string" && value.match(/^url\(#(.+)\)$/)?.[1];
-        if (!id && typeof value === "string" && /^url\(/i.test(value)) throw Error(`VIEW_VECTOR: ${key} takes 'none', a colour or url(#id) of one of its gradients; got ${JSON.stringify(value)}`);
+        if (!id && typeof value === "string" && /^url\(/i.test(value)) throw Error(`VIEW_VECTOR: ${key} takes 'none', a color or url(#id) of one of its gradients; got ${JSON.stringify(value)}`);
         if (id) {
           if (!has(gradients2, id)) throw Error(`VIEW_VECTOR: unknown gradient ${id}`);
           continue;
@@ -7747,10 +7747,10 @@ ${compose(hook, seen)}`;}
       }
       const colorAt2 = args.findIndex((arg) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !/^[+-]?[\d.]/.test(arg)});
       const apart = colorAt2 > 0 && colorAt2 < args.length - 1;
-      if (lengths.length < 2 || lengths.length > 3 || colors.length > 1 || apart) return invalid4("drop-shadow() takes 2 or 3 lengths and a colour before or after them");
+      if (lengths.length < 2 || lengths.length > 3 || colors.length > 1 || apart) return invalid4("drop-shadow() takes 2 or 3 lengths and a color before or after them");
       if (lengths[2] < 0) return invalid4("drop-shadow() takes a blur of 0 or more");
       const color = colors.length ? wireColor(parseColor(colors[0])) ?? parseColor(colors[0]) : "currentColor";
-      if (typeof color !== "string") return color.kind === "unsupported" ? color : invalid4(`${JSON.stringify(colors[0])} is not a colour`);
+      if (typeof color !== "string") return color.kind === "unsupported" ? color : invalid4(`${JSON.stringify(colors[0])} is not a color`);
       return [FILTER.DROP_SHADOW, lengths[0], lengths[1], lengths[2] ?? 0, color];
     }
     if (COLOR_MATRIX.has(name2) || name2 === "url") return unsupported3(`${name2}() is a CSS filter the canvas does not draw`);
@@ -7948,7 +7948,7 @@ ${compose(hook, seen)}`;}
     fail(`VIEW_CANVAS: ${what} = ${show5(value)} was ignored (${why}); the previous value stays. ${refusal2.message}`);
   }
   function wirePaint(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (typeof value !== "string") return { kind: "invalid", message: `VIEW_COLOR: a colour is a string, not ${value === null ? "null" : typeof value}` };
+    if (typeof value !== "string") return { kind: "invalid", message: `VIEW_COLOR: a color is a string, not ${value === null ? "null" : typeof value}` };
     const parsed = parseColor(value);
     return wireColor(parsed) ?? parsed;
   }
@@ -7976,8 +7976,8 @@ ${compose(hook, seen)}`;}
         if (typeof offset !== "number" || !Number.isFinite(offset)) throw thrown("TypeError", "addColorStop takes a finite offset");
         if (offset < 0 || offset > 1) throw thrown("IndexSizeError", "addColorStop takes an offset from 0 to 1");
         const wire = wirePaint(color);
-        if (typeof wire !== "string") throw thrown("SyntaxError", `addColorStop: ${show5(color)} is not a colour the canvas takes. ${wire.message}`);
-        if (data.stops.length >= GRADIENT_STOPS) throw canvasError(`VIEW_CANVAS: a gradient takes at most ${GRADIENT_STOPS} colour stops`);
+        if (typeof wire !== "string") throw thrown("SyntaxError", `addColorStop: ${show5(color)} is not a color the canvas takes. ${wire.message}`);
+        if (data.stops.length >= GRADIENT_STOPS) throw canvasError(`VIEW_CANVAS: a gradient takes at most ${GRADIENT_STOPS} color stops`);
         data.stops.push([offset, wire]);
         data.version++;
       }
@@ -8161,7 +8161,7 @@ ${compose(hook, seen)}`;}
       let index = styleIndex.get(value);
       if (index === void 0) {
         styleBytes += value.length;
-        if (styleBytes > limits.canvasStyleBytes) throw over2(`VIEW_CANVAS: a drawing names at most ${limits.canvasStyleBytes} bytes of colours`);
+        if (styleBytes > limits.canvasStyleBytes) throw over2(`VIEW_CANVAS: a drawing names at most ${limits.canvasStyleBytes} bytes of colors`);
         styleIndex.set(value, index = styles.length);
         styles.push(value);
       }
@@ -8396,7 +8396,7 @@ ${compose(hook, seen)}`;}
         return shownPaint(state2.shadowColor);
       },
       set shadowColor(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        const wire = gradients.has(value) || patterns.has(value) ? { kind: "invalid", message: "VIEW_CANVAS: a shadow takes a colour" } : wirePaint(value);
+        const wire = gradients.has(value) || patterns.has(value) ? { kind: "invalid", message: "VIEW_CANVAS: a shadow takes a color" } : wirePaint(value);
         if (typeof wire === "string") state2.shadowColor = wire;
         else ignored("shadowColor", value, wire);
       },
@@ -8777,7 +8777,7 @@ ${compose(hook, seen)}`;}
           op(OP.STROKE_RECT, x, y, w, h2);
         }
       },
-      // Neither alpha nor colour applies: it erases to transparent, within the transform and clips.
+      // Neither alpha nor color applies: it erases to transparent, within the transform and clips.
       clearRect(x, y, w, h2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         op(OP.CLEAR_RECT, x, y, w, h2);
       },

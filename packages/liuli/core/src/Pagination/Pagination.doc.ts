@@ -8,7 +8,7 @@ export const doc: ComponentDoc = {
   summary: 'Moves through a long set a page at a time',
   description:
     'Pagination sits under a table or a list that is shown a page at a time. With a mouse it is a row of page numbers between two arrows: the first, the last, ' +
-    'the current page and its neighbours. With a finger it is the two arrows around the position, "3 / 12", since a row of small numbers is hard to press. ' +
+    'the current page and its neighbors. With a finger it is the two arrows around the position, "3 / 12", since a row of small numbers is hard to press. ' +
     'Without a count, as with a cursor, it is the arrows around the page number, and `hasMore` says whether Next goes anywhere. ' +
     'With `pageSizes` the reader chooses how many rows a page holds; a new size keeps the first row of the page in view rather than going back to page 1, so the reader keeps their place. The app holds the page and loads its rows.',
   keywords: ['pagination', 'pager', 'pages', 'page numbers', 'next page', 'previous page', 'paging'],
@@ -48,7 +48,7 @@ export const doc: ComponentDoc = {
   guidance: {
     do: [
       'Say beside it which rows are shown: "Showing 41–60 of 240".',
-      'Leave `variant` on `auto`. With `pages`, numbers that do not fit their row drop their neighbours, then give way to the position.',
+      'Leave `variant` on `auto`. With `pages`, numbers that do not fit their row drop their neighbors, then give way to the position.',
       'Keep the page in the app\'s state, so coming back to the list keeps the place.',
     ],
     dont: [
@@ -78,10 +78,10 @@ export const doc: ComponentDoc = {
       lead: 'Use pagination under a table or list that is shown a page at a time.',
       hero: 'Results',
       variants: [
-        { name: 'Pages', title: 'Page numbers: first, last, the current page and its neighbours' },
+        { name: 'Pages', title: 'Page numbers: first, last, the current page and its neighbors' },
         { name: 'Compact', title: 'The arrows and the position' },
         { name: 'Jump', title: 'A page to type: go straight to it' },
-        { name: 'Narrow', title: 'Page numbers at 280 and 232 points: fewer neighbours, then the position' },
+        { name: 'Narrow', title: 'Page numbers at 280 and 232 points: fewer neighbors, then the position' },
         { name: 'Cursor', title: 'A cursor: no count, Next stops where nothing follows' },
         { name: 'PageSize', title: 'Rows per page, keeping the first row in view' },
       ],

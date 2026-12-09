@@ -267,7 +267,7 @@ function theming(recipeMap, entry) {
   return {
     classProps,
     tokens: scaleTokens.filter(each => each.pattern.test(classes)).map(each => each.token),
-    // `text-muted` is the role `text-muted` as a text colour, not the role `muted`.
+    // `text-muted` is the role `text-muted` as a text color, not the role `muted`.
     roles: [...new Set([...[...classes.matchAll(rolePattern)].map(match => match[1]), ...[...classes.matchAll(textRolePattern)].map(match => `text-${match[1]}`)])].sort(),
   };
 }
@@ -306,7 +306,7 @@ function reference(doc, entry) {
   else lines.push('- No class props: it takes its look from its props, the tokens and the roles below.');
   lines.push(`- The recipe, \`${doc.recipe.map}\` from \`${entry.import}/recipe\`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.`);
   lines.push(t.tokens.length ? `- Scale tokens it reads, set in the app's stylesheet under \`@theme\`: ${t.tokens.map(token => `\`${token}\``).join(', ')}.` : '- It reads no Liuli scale token.');
-  lines.push(t.roles.length ? `- Colour roles it paints with, set by the theme pack: ${t.roles.map(role => `\`${role}\``).join(', ')}.` : '- It paints with no colour role of its own.');
+  lines.push(t.roles.length ? `- Color roles it paints with, set by the theme pack: ${t.roles.map(role => `\`${role}\``).join(', ')}.` : '- It paints with no color role of its own.');
   lines.push('', '## Accessibility', '');
   lines.push(`- Pattern: ${a.pattern ?? 'none'}.`, `- Name: ${a.name ?? 'none; its content is read'}.`);
   lines.push(`- Description: ${a.description.length ? a.description.join(', then ') : 'none'}.`);
@@ -762,7 +762,7 @@ if (isCore) {
         [`guide.${camel(guide.page)}.tagline`, message(guide.tagline, `The line on the ${guide.title} tile; one line of a half-width phone tile.`)],
         [`guide.${camel(guide.page)}.summary`, message(guide.summary ?? guide.tagline, `What a search result for ${guide.title} says it holds.`)],
       ]),
-      ['section.parts', message('Parts', 'A component page heading: the labelled anatomy of the component.')],
+      ['section.parts', message('Parts', 'A component page heading: the labeled anatomy of the component.')],
       ['section.variants', message('Variants', 'A component page heading: the forms the component takes.')],
       ['section.sizes', message('Sizes', 'A component page heading: the component at each size.')],
       ['section.states', message('States', 'A component page heading: the component in each of its states.')],

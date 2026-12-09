@@ -65,7 +65,7 @@ export function StateInvalid() {
 }
 
 export function StateReadOnly() {
-  return <Checkbox value onChange={unused} label="Two-step sign-in" description="Set by your organisation" readOnly data-testid="read-only-checked" />;
+  return <Checkbox value onChange={unused} label="Two-step sign-in" description="Set by your organization" readOnly data-testid="read-only-checked" />;
 }
 
 export function StateDisabled() {

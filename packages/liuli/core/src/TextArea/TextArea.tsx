@@ -46,7 +46,7 @@ export type TextAreaProps = FieldOwnProps & TextInputBinding & {
   'data-testid'?: string;
 };
 
-/** A labelled editor for several lines, growing with its text up to `maxRows`. */
+/** A labeled editor for several lines, growing with its text up to `maxRows`. */
 export function TextArea(props: TextAreaProps) {
   const {
     label, labelHidden, description, status, required, hasRequiredMark, optionalLabel, info, disabled = false, disabledMessage, size: ownSize,

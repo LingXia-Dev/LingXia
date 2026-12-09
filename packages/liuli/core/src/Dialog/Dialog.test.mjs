@@ -617,7 +617,7 @@ test('History: on a compact window the side panel comes up as a sheet that stand
   assert.equal(screen.getByTestId('history-list').parent, bodyCell(panel));
 });
 
-test('contentScrolls: a centred panel stands at its tallest; full screen and a sheet with detents keep their own height', async () => {
+test('contentScrolls: a centered panel stands at its tallest; full screen and a sheet with detents keep their own height', async () => {
   const screen = await renderPage(`
     import { List } from '@lingxia/view';
     import { Dialog } from '@liulidesign/core/Dialog';
@@ -625,7 +625,7 @@ test('contentScrolls: a centred panel stands at its tallest; full screen and a s
     const list = () => <List aria-label="Rows" items={rows} getKey={row => row} renderItem={row => <text>{row}</text>} />;
     export function render() {
       return <page>
-        <Dialog open onOpenChange={() => {}} label="Centred" contentScrolls data-testid="center">{list()}</Dialog>
+        <Dialog open onOpenChange={() => {}} label="Centered" contentScrolls data-testid="center">{list()}</Dialog>
         <Dialog open onOpenChange={() => {}} label="Plain" data-testid="plain"><text>Body</text></Dialog>
         <Dialog open onOpenChange={() => {}} label="Full" size="full" contentScrolls data-testid="full">{list()}</Dialog>
         <Dialog placement="bottom" detents="expandable" open onOpenChange={() => {}} label="Sheet" contentScrolls data-testid="sheet">{list()}</Dialog>

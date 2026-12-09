@@ -5,7 +5,7 @@ export const boxplotChartParts = {
 } as const;
 
 /**
- * One colour: the middle half as a tinted box with its outline, the median a firm line across it, whiskers
+ * One color: the middle half as a tinted box with its outline, the median a firm line across it, whiskers
  * with caps to the rest, and outliers as dots. Groups not chosen step back to a faint tone.
  */
 export const boxplotChartRecipe = {

@@ -73,7 +73,7 @@ export const listDetailRecipe = {
     inList: 'absolute top-5 end-3',
     inDetail: 'absolute top-5 start-3',
   },
-  /** Wide screen, nothing chosen: the placeholder, centred in the pane. */
+  /** Wide screen, nothing chosen: the placeholder, centered in the pane. */
   placeholder: {
     base: 'grow items-center justify-center p-8',
   },

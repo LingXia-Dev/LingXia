@@ -26,7 +26,7 @@ export type LineChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNamin
   y: ChartNumberField<Row> | readonly ChartSeries<Row>[];
   /** The field that identifies a row across updates and in `value`. By default `x`. */
   keyField?: ChartCategoryField<Row>;
-  /** The colour of a single `y` field; a series list gives each series its own. @default 1 */
+  /** The color of a single `y` field; a series list gives each series its own. @default 1 */
   color?: ChartColor;
   description?: string;
   /** Turns a number into the text shown and read. By default the number as the page's language writes it, grouped (`Intl.NumberFormat`). */
@@ -123,7 +123,7 @@ export type LineChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNamin
   'data-testid'?: string;
 };
 
-// The second and later lines differ by dash as well as colour, so they survive without colour.
+// The second and later lines differ by dash as well as color, so they survive without color.
 const dashes: readonly (readonly number[])[] = [[], [6, 4], [2, 3], [9, 3, 2, 3], [4, 2]];
 const strokeWidth = 2;
 const dotWidth = 6;
@@ -154,7 +154,7 @@ export interface LineChartBand<Row = ChartRow> {
   highField: ChartNumberField<Row>;
   /** What the range is: "Range", "Forecast". */
   label: string;
-  /** Its colour; by default the first series'. */
+  /** Its color; by default the first series'. */
   color?: ChartColor;
 }
 
@@ -259,7 +259,7 @@ export function LineChart<Row extends ChartRecord<Row>>({
       const stroke = roleOf(series.color);
       const lines = runs(thinned(drawnColumns[index]), range, places);
       const joined = lines.filter(points => points.length > 1);
-      // A stacked band lies between this total and the one under it, a shade firmer so neighbours part.
+      // A stacked band lies between this total and the one under it, a shade firmer so neighbors part.
       const floor = index > 0 && isStacked ? runs(thinned(drawnColumns[index - 1]), range, places)[0] : undefined;
       if (isArea && joined.length) paths.push({
         key: `${series.field}-area`,
@@ -320,18 +320,18 @@ export function LineChart<Row extends ChartRecord<Row>>({
     return [{ start: x - endClear, end: x + endClear, top: y - endClear, bottom: y + endClear }, ...segments];
   }) : [];
   // A trend is named where it ends, as a level is.
-  const labelled = [...references, ...trends.map(each => each.level)];
+  const labeled = [...references, ...trends.map(each => each.level)];
   // A trend's label stands on its slope; a place's beside its line down the plot.
   const pointAt = (index: number) => (laid ? edge + xAt(index) * (laid.width - edge * 2) : 0);
   const slopes = [...references.map(() => undefined), ...trends.map(each => ({ from: [pointAt(0), height(each.start)] as const, to: [pointAt(data.length - 1), height(each.end)] as const }))];
-  const refs = useReferences(labelled, formatValue, value => height(place(value)), laid, taken, { slopes, spans: spans.map(each => ({ texts: each.texts, x: pointAt(each.from) })) });
-  const readings = refs.texts.map((text, index) => (index >= references.length && index < labelled.length ? { ...text, spoken: trends[index - references.length].spoken } : text));
+  const refs = useReferences(labeled, formatValue, value => height(place(value)), laid, taken, { slopes, spans: spans.map(each => ({ texts: each.texts, x: pointAt(each.from) })) });
+  const readings = refs.texts.map((text, index) => (index >= references.length && index < labeled.length ? { ...text, spoken: trends[index - references.length].spoken } : text));
   // A label's height as a share of the inset box the levels are drawn in.
-  const levelShare = (each: (typeof labelled)[number], index: number) => {
+  const levelShare = (each: (typeof labeled)[number], index: number) => {
     const at = refs.places[index]?.at;
     return at !== undefined && laid ? ((at - edge) / Math.max(1, laid.height - edge - foot)) * 100 : (scaleY(place(referenceTop(each)), range) / box) * 100;
   };
-  // A whisker from each value's low to its high, capped at both ends, under the line's own colour.
+  // A whisker from each value's low to its high, capped at both ends, under the line's own color.
   const errorBars: VectorPath[] = hasErrors ? shown.flatMap(series => {
     const cap = (capHalf * frame[2]) / Math.max(1, laid?.width ?? 300);
     const d = data.map((row, index) => {
@@ -492,8 +492,8 @@ export function LineChart<Row extends ChartRecord<Row>>({
           {layer(over, 'over')}
           {marker.length > 0 && <vector aria-hidden paths={marker} viewBox={frame} className={cx(r.drawing.base, r.drawing.moves, r.drawing.over)} />}
           {refs.ghost}
-          <ReferenceLabels texts={refs.texts} places={refs.places} shares={labelled.map(levelShare)} frame={cx(r.grid.base, r.inset.base, !isArea && r.inset.open)} />
-          <SpanLabels texts={refs.texts.slice(labelled.length)} places={refs.places.slice(labelled.length)} shares={spanShares} />
+          <ReferenceLabels texts={refs.texts} places={refs.places} shares={labeled.map(levelShare)} frame={cx(r.grid.base, r.inset.base, !isArea && r.inset.open)} />
+          <SpanLabels texts={refs.texts.slice(labeled.length)} places={refs.places.slice(labeled.length)} shares={spanShares} />
           {/* Over the marks: it hears the pointer, and is the stop the arrow keys and a screen reader step. */}
           {brushPointer && !scrub && <view onPointer={brushPointer} pointerAxis="x" aria-hidden data-testid={testId === undefined ? undefined : `${testId}-plot`} className={r.scrubber.base} />}
           {scrub && (

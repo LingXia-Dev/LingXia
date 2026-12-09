@@ -1,19 +1,19 @@
 // Generated from contracts/view/schema.json; do not edit.
-// The View's canvas and colour types, so a draw function typed against either runs in both.
-/** A theme colour role; it resolves per appearance, so `dark:` is never needed on one. */
+// The View's canvas and color types, so a draw function typed against either runs in both.
+/** A theme color role; it resolves per appearance, so `dark:` is never needed on one. */
 export type ColorRole = "canvas" | "surface" | "surface-raised" | "surface-sunken" | "line" | "text" | "text-muted" | "text-faint" | "accent" | "on-accent" | "accent-soft" | "on-accent-soft" | "danger" | "on-danger" | "danger-soft" | "success" | "on-success" | "success-soft" | "warning" | "on-warning" | "warning-soft" | "focus" | "scrim" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "line-strong" | "selection" | "shadow" | "media" | "on-media" | "surface-overlay" | "knob" | "success-mark" | "warning-mark" | "danger-mark" | "media-canvas" | "info" | "on-info" | "info-soft" | "info-mark" | "hue-1" | "hue-2" | "hue-3" | "hue-4" | "hue-5" | "hue-6" | "hue-7" | "hue-8" | "hue-1-soft" | "hue-2-soft" | "hue-3-soft" | "hue-4-soft" | "hue-5-soft" | "hue-6-soft" | "hue-7-soft" | "hue-8-soft" | "chart-6" | "chart-7" | "chart-8" | "accent-solid" | "on-accent-solid" | "danger-solid" | "on-danger-solid" | "accent-solid-hover" | "accent-solid-pressed" | "danger-solid-hover" | "danger-solid-pressed" | "neutral-soft";
-/** A colour the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`). */
+/** A color the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`). */
 export type AppColor = `app.${string}`;
-/** A CSS named colour; any case is taken. */
+/** A CSS named color; any case is taken. */
 export type NamedColor = "aliceblue" | "antiquewhite" | "aqua" | "aquamarine" | "azure" | "beige" | "bisque" | "black" | "blanchedalmond" | "blue" | "blueviolet" | "brown" | "burlywood" | "cadetblue" | "chartreuse" | "chocolate" | "coral" | "cornflowerblue" | "cornsilk" | "crimson" | "cyan" | "darkblue" | "darkcyan" | "darkgoldenrod" | "darkgray" | "darkgreen" | "darkgrey" | "darkkhaki" | "darkmagenta" | "darkolivegreen" | "darkorange" | "darkorchid" | "darkred" | "darksalmon" | "darkseagreen" | "darkslateblue" | "darkslategray" | "darkslategrey" | "darkturquoise" | "darkviolet" | "deeppink" | "deepskyblue" | "dimgray" | "dimgrey" | "dodgerblue" | "firebrick" | "floralwhite" | "forestgreen" | "fuchsia" | "gainsboro" | "ghostwhite" | "gold" | "goldenrod" | "gray" | "green" | "greenyellow" | "grey" | "honeydew" | "hotpink" | "indianred" | "indigo" | "ivory" | "khaki" | "lavender" | "lavenderblush" | "lawngreen" | "lemonchiffon" | "lightblue" | "lightcoral" | "lightcyan" | "lightgoldenrodyellow" | "lightgray" | "lightgreen" | "lightgrey" | "lightpink" | "lightsalmon" | "lightseagreen" | "lightskyblue" | "lightslategray" | "lightslategrey" | "lightsteelblue" | "lightyellow" | "lime" | "limegreen" | "linen" | "magenta" | "maroon" | "mediumaquamarine" | "mediumblue" | "mediumorchid" | "mediumpurple" | "mediumseagreen" | "mediumslateblue" | "mediumspringgreen" | "mediumturquoise" | "mediumvioletred" | "midnightblue" | "mintcream" | "mistyrose" | "moccasin" | "navajowhite" | "navy" | "oldlace" | "olive" | "olivedrab" | "orange" | "orangered" | "orchid" | "palegoldenrod" | "palegreen" | "paleturquoise" | "palevioletred" | "papayawhip" | "peachpuff" | "peru" | "pink" | "plum" | "powderblue" | "purple" | "rebeccapurple" | "red" | "rosybrown" | "royalblue" | "saddlebrown" | "salmon" | "sandybrown" | "seagreen" | "seashell" | "sienna" | "silver" | "skyblue" | "slateblue" | "slategray" | "slategrey" | "snow" | "springgreen" | "steelblue" | "tan" | "teal" | "thistle" | "tomato" | "turquoise" | "violet" | "wheat" | "white" | "whitesmoke" | "yellow" | "yellowgreen";
-/** A CSS system colour; each is a theme role (`Canvas` is `canvas`), so it follows light and dark. */
+/** A CSS system color; each is a theme role (`Canvas` is `canvas`), so it follows light and dark. */
 export type SystemColor = "Canvas" | "CanvasText" | "AccentColor" | "AccentColorText" | "Field" | "FieldText" | "GrayText" | "Highlight" | "HighlightText" | "LinkText" | "VisitedText" | "ActiveText" | "Mark" | "MarkText" | "ButtonFace" | "ButtonText" | "ButtonBorder" | "SelectedItem" | "SelectedItemText";
 /**
- * Any CSS colour: hex (3, 4, 6 or 8 digits), a named or system colour, `transparent`,
- * `currentColor`, a colour function, `light-dark()` or `color-mix()`; or a theme role, a role at an
- * alpha percent (`'accent/12'`) or an app colour. A role, an app colour or a `light-dark()` or
- * `color-mix()` of them follows light and dark; a fixed colour paints as written in every look.
- * Wide gamut maps to sRGB. Relative colour syntax is not supported.
+ * Any CSS color: hex (3, 4, 6 or 8 digits), a named or system color, `transparent`,
+ * `currentColor`, a color function, `light-dark()` or `color-mix()`; or a theme role, a role at an
+ * alpha percent (`'accent/12'`) or an app color. A role, an app color or a `light-dark()` or
+ * `color-mix()` of them follows light and dark; a fixed color paints as written in every look.
+ * Wide gamut maps to sRGB. Relative color syntax is not supported.
  */
 export type Color = ColorRole | `${ColorRole}/${number}` | AppColor | NamedColor | SystemColor | "transparent" | "currentColor" | `#${string}`
   | `${"rgb" | "rgba" | "hsl" | "hsla" | "hwb" | "lab" | "lch" | "oklab" | "oklch" | "color" | "color-mix" | "light-dark"}(${string})`;
@@ -97,10 +97,10 @@ export type CanvasCompositeOperation = "source-over" | "source-in" | "source-out
 /**
  * The recording 2D context a canvas's `paint`, `paintFrame`, `draw` and `append` hand their
  * callback: a subset of the web's `CanvasRenderingContext2D`. A member that exists has the
- * standard's signature and behaviour; a missing member does not exist here. The extensions: theme
- * roles and app colours as colours, `drawImage(src)` taking a source string, `points`, `rects` and
+ * standard's signature and behavior; a missing member does not exist here. The extensions: theme
+ * roles and app colors as colors, `drawImage(src)` taking a source string, `points`, `rects` and
  * `lines`, the size as the callback's second argument, and `currentColor` as the default fill and stroke.
- * A call throws where the standard throws, with its error name and `code: 'VIEW_CANVAS'`; a colour
+ * A call throws where the standard throws, with its error name and `code: 'VIEW_CANVAS'`; a color
  * or font the canvas cannot take is ignored, as the web ignores it, and reported once. Coordinates
  * are px from the content box's top-left. Each callback starts from the default state; no
  * pixels are read back (`getImageData` does not exist; `toImage` writes the picture to a file).
@@ -113,8 +113,8 @@ export interface CanvasContext extends CanvasPathMethods {
   /** `src` is a source string, as `drawImage` takes; a pattern exists at once and draws once its image has loaded. */
   createPattern(src: string, repetition: "repeat" | "repeat-x" | "repeat-y" | "no-repeat" | "" | null): CanvasPattern;
   /**
-   * Drawn under fills, strokes, text and images: a colour, offset in canvas px whatever the
-   * transform, blurred by `shadowBlur` (a deviation of half of it). A transparent colour, or no
+   * Drawn under fills, strokes, text and images: a color, offset in canvas px whatever the
+   * transform, blurred by `shadowBlur` (a deviation of half of it). A transparent color, or no
    * offset and no blur, draws none.
    */
   shadowColor: Color; shadowBlur: number; shadowOffsetX: number; shadowOffsetY: number;
@@ -167,7 +167,7 @@ export interface CanvasContext extends CanvasPathMethods {
   /** Erases to transparent, so what lies under the canvas shows; within the transform and clips. */
   clearRect(x: number, y: number, width: number, height: number): void;
   /**
-   * The CSS `font` shorthand; it reads back serialised. `px`/`pt` sizes are fixed; `em`, `%`, `rem`
+   * The CSS `font` shorthand; it reads back serialized. `px`/`pt` sizes are fixed; `em`, `%`, `rem`
    * and size keywords follow the `<canvas>` element's font size and so the system text size. Up
    * to 4 families the page declared, each drawn once loaded, then the generic; line height is
    * ignored.
@@ -191,7 +191,7 @@ export interface CanvasContext extends CanvasPathMethods {
    * `em`, `%` or `rem` follows the element, so measure in `paint`: it runs again when that changes or a font loads.
    */
   measureText(text: string): TextMetrics;
-  /** Text is shaped when the drawing reaches the canvas, with the fonts loaded then; glyphs draw as outlines, so colour emoji draw in the fill. */
+  /** Text is shaped when the drawing reaches the canvas, with the fonts loaded then; glyphs draw as outlines, so color emoji draw in the fill. */
   fillText(text: string, x: number, y: number, maxWidth?: number): void;
   strokeText(text: string, x: number, y: number, maxWidth?: number): void;
   /**

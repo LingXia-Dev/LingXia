@@ -336,8 +336,8 @@
     "source": "cbb6a822"
   },
   "ButtonGroup.examples.Toolbar": {
-    "text": "A toolbar: clusters split by a hairline, the labelled action in the end lane",
-    "source": "671205fb"
+    "text": "A toolbar: clusters split by a hairline, the labeled action in the end lane",
+    "source": "7e1214fd"
   },
   "ButtonGroup.examples.Vertical": {
     "text": "Stacked and attached: one shape, each button as wide as the widest",
@@ -456,8 +456,8 @@
     "source": "6ecf89bc"
   },
   "Chart.examples.Spending": {
-    "text": "Eight parts, each in its own chart colour",
-    "source": "c5186bbc"
+    "text": "Eight parts, each in its own chart color",
+    "source": "67f72f5f"
   },
   "Chart.examples.StateEmpty": {
     "text": "With no data",
@@ -928,14 +928,14 @@
     "source": "b8c2e1ee"
   },
   "Dialog.lead": {
-    "text": "Use a dialog for a decision or a short task that must be finished before going on: centred, beside the page, or at the bottom in reach of a thumb.",
-    "source": "f9b1f180"
+    "text": "Use a dialog for a decision or a short task that must be finished before going on: centered, beside the page, or at the bottom in reach of a thumb.",
+    "source": "2a96332b"
   },
   "Dialog.tagline": {
     "text": "A decision, on top",
     "source": "20ee9954"
   },
-  "Divider.examples.Labelled": {
+  "Divider.examples.Labeled": {
     "text": "A word on the line",
     "source": "3136979c"
   },
@@ -1044,8 +1044,8 @@
     "source": "efb51850"
   },
   "FunnelChart.examples.Hiring": {
-    "text": "A hiring round, smaller, in the second colour",
-    "source": "09fd207f"
+    "text": "A hiring round, smaller, in the second color",
+    "source": "5e4863de"
   },
   "FunnelChart.lead": {
     "text": "Use a funnel chart for a process people move through in order, and where they drop out.",
@@ -1083,9 +1083,9 @@
     "text": "Shaded cells",
     "source": "1ca498df"
   },
-  "Icon.examples.Colours": {
-    "text": "An icon takes the colour of the text around it",
-    "source": "e130f527"
+  "Icon.examples.Colors": {
+    "text": "An icon takes the color of the text around it",
+    "source": "0c00c2a0"
   },
   "Icon.examples.Custom": {
     "text": "An icon of your own, the default close, then a set that redraws close and keeps the rest",
@@ -1103,7 +1103,7 @@
     "text": "Inline: the size of the text around it, in a title and in a footnote",
     "source": "28bdb786"
   },
-  "Icon.examples.Labelled": {
+  "Icon.examples.Labeled": {
     "text": "Alone, it needs a label; beside text that says the same, it stays silent",
     "source": "dbc1f49d"
   },
@@ -1436,8 +1436,8 @@
     "source": "93732de0"
   },
   "LineChart.examples.Series": {
-    "text": "Three series, told apart by dash and colour",
-    "source": "c8b2151b"
+    "text": "Three series, told apart by dash and color",
+    "source": "49e1fb0a"
   },
   "LineChart.examples.Sizes": {
     "text": "Small without labels, and large",
@@ -1832,12 +1832,12 @@
     "source": "64b49fec"
   },
   "Pagination.examples.Narrow": {
-    "text": "Page numbers at 280 and 232 points: fewer neighbours, then the position",
-    "source": "260ea1b8"
+    "text": "Page numbers at 280 and 232 points: fewer neighbors, then the position",
+    "source": "5c526a5b"
   },
   "Pagination.examples.Pages": {
-    "text": "Page numbers: first, last, the current page and its neighbours",
-    "source": "349a280e"
+    "text": "Page numbers: first, last, the current page and its neighbors",
+    "source": "218441a5"
   },
   "Pagination.examples.PageSize": {
     "text": "Rows per page, keeping the first row in view",
@@ -2139,7 +2139,7 @@
     "text": "With filters, none yet",
     "source": "3ae95ffe"
   },
-  "SearchField.examples.Labelled": {
+  "SearchField.examples.Labeled": {
     "text": "With its label shown, among other fields",
     "source": "884e5247"
   },
@@ -2292,8 +2292,8 @@
     "source": "61ac9e1c"
   },
   "Slider.examples.Marks": {
-    "text": "Marks: ticks under the track, labelled where it helps",
-    "source": "8f3e40ee"
+    "text": "Marks: ticks under the track, labeled where it helps",
+    "source": "c355ef88"
   },
   "Slider.examples.Position": {
     "text": "A position in a recording, with what has loaded",
@@ -2987,7 +2987,7 @@
     "text": "On a link in a sentence",
     "source": "8776102c"
   },
-  "Tooltip.examples.Labelled": {
+  "Tooltip.examples.Labeled": {
     "text": "Off while the labels are drawn: disabled",
     "source": "e9e1821b"
   },
@@ -3064,8 +3064,8 @@
     "source": "41c26192"
   },
   "TreemapChart.examples.Sales": {
-    "text": "Units sold by product, one colour",
-    "source": "fd084bc4"
+    "text": "Units sold by product, one color",
+    "source": "2a95f497"
   },
   "TreemapChart.lead": {
     "text": "Use a treemap to show what makes up a whole when there are many parts.",

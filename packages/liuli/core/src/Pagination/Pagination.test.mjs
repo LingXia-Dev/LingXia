@@ -29,7 +29,7 @@ test('Results, with a mouse: page numbers, the current one marked as the current
   assert.equal(screen.getByTestId('results-4').props.ariaLabel, 'Page 4');
 });
 
-test('Pages: first, last, the current page and its neighbours; a gap of one page is that page', async () => {
+test('Pages: first, last, the current page and its neighbors; a gap of one page is that page', async () => {
   const screen = await renderExample('Pagination/Pagination', 'Pages');
   assert.deepEqual(shown(screen, 'pages'), ['1', '…', '5', '6', '7', '…', '12']);
   const six = screen.getByTestId('pages-6');
@@ -47,11 +47,11 @@ test('Compact: the position is "1 / 4" without words from the app', async () => 
   assert.equal(screen.getByTestId('compact').children[1].text, '1 / 4');
 });
 
-test('Pages in a narrow row: fewer neighbours first, then the position', async () => {
+test('Pages in a narrow row: fewer neighbors first, then the position', async () => {
   const screen = await renderExample('Pagination/Pagination', 'Pages');
   const control = () => screen.getByTestId('pages');
   screen.layout(control(), { width: 288, height: 40 });
-  assert.deepEqual(shown(screen, 'pages'), ['1', '…', '6', '…', '12'], 'seven places need 364 pt; without neighbours, 276');
+  assert.deepEqual(shown(screen, 'pages'), ['1', '…', '6', '…', '12'], 'seven places need 364 pt; without neighbors, 276');
   screen.layout(control(), { width: 240, height: 40 });
   assert.equal(control().children[1].text, '6 / 12', 'no room for numbers at all');
 });

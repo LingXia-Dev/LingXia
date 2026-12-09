@@ -1,4 +1,4 @@
-//! Theme packs: colour roles per appearance plus numeric scales, resolved for user
+//! Theme packs: color roles per appearance plus numeric scales, resolved for user
 //! preferences into one palette every renderer and host chrome paints from.
 
 mod color;
@@ -48,7 +48,7 @@ pub fn app_pack(key: &str) -> Option<Pack> {
 
 /// `pack` with every authored and fixed role, the accent seed and every scale step it leaves
 /// out taken from the default pack, so an lxapp pack may change only its accent. Derived roles
-/// and the near-blacks are never copied: [`resolve`] computes them from the pack's own colours.
+/// and the near-blacks are never copied: [`resolve`] computes them from the pack's own colors.
 pub fn complete(pack: Pack) -> Pack {
     complete_from(pack, &default_pack())
 }
@@ -133,16 +133,16 @@ pub struct Appearances {
     pub high_contrast_dark: Option<Colors>,
 }
 
-/// At most this many app colours, so each look's map stays small.
+/// At most this many app colors, so each look's map stays small.
 pub const APP_COLOR_LIMIT: usize = 32;
 
-/// A colour an app names for itself, proven against the surface roles it is drawn on.
+/// A color an app names for itself, proven against the surface roles it is drawn on.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct AppColor {
     pub light: Rgba,
     pub dark: Rgba,
-    /// Without one, high contrast boosts the colour as it does an authored role.
+    /// Without one, high contrast boosts the color as it does an authored role.
     #[serde(
         default,
         rename = "high-contrast-light",
@@ -160,7 +160,7 @@ pub struct AppColor {
     /// The surface roles it appears on; a fill is held to its label and advised on these.
     #[serde(default = "default_grounds")]
     pub on: Vec<String>,
-    /// A fill's label colour; without one, the look's `text` or `on-accent`, whichever reads more.
+    /// A fill's label color; without one, the look's `text` or `on-accent`, whichever reads more.
     #[serde(default, rename = "on-color", skip_serializing_if = "Option::is_none")]
     pub on_color: Option<Rgba>,
 }
@@ -189,7 +189,7 @@ impl ColorUse {
     }
 }
 
-/// The colour every derived role starts from. Accent roles the pack wrote are used as written and
+/// The color every derived role starts from. Accent roles the pack wrote are used as written and
 /// the rest come from the seed. With `derive`, a user accent preference replaces the seed and the
 /// whole accent family then comes from it.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
@@ -341,7 +341,7 @@ pub struct ResolvedTheme {
     pub appearance: Appearance,
     pub high_contrast: bool,
     pub palette: [Rgba; ROLE_COUNT],
-    /// App colours by name, with `on-<name>` for each fill's label.
+    /// App colors by name, with `on-<name>` for each fill's label.
     pub app: BTreeMap<String, Rgba>,
     pub typography: Typography,
     pub shape: Shape,
@@ -370,7 +370,7 @@ const ACCENT_FAMILY: [Role; 7] = [
 const NEAR_BLACKS: [Role; 3] = [Role::Scrim, Role::Media, Role::MediaCanvas];
 
 /// The pack resolved for `prefs`: its authored and fixed roles as written, boosted under high
-/// contrast, then every derived role it left out, built to pass its pairs. A colour the pack
+/// contrast, then every derived role it left out, built to pass its pairs. A color the pack
 /// wrote is proven by [`check`], not here.
 pub fn resolve(pack: &Pack, prefs: &Prefs) -> Result<ResolvedTheme, String> {
     let (base, explicit_high_contrast) = colors_for(pack, prefs.appearance, prefs.high_contrast);
@@ -436,7 +436,7 @@ pub fn resolve(pack: &Pack, prefs: &Prefs) -> Result<ResolvedTheme, String> {
             }
         }
     }
-    // Both appearances move the same categorical colours, so each lends its side.
+    // Both appearances move the same categorical colors, so each lends its side.
     let both = [&pack.appearance.light, &pack.appearance.dark];
     let side =
         |role: Role| both.map(|colors| *colors.get(role.name()).unwrap_or(&palette[role as usize]));
@@ -471,7 +471,7 @@ pub fn resolve(pack: &Pack, prefs: &Prefs) -> Result<ResolvedTheme, String> {
     })
 }
 
-/// Each app colour for `prefs`, boosted under high contrast unless it wrote its own value there,
+/// Each app color for `prefs`, boosted under high contrast unless it wrote its own value there,
 /// and each fill's label chosen after the boost.
 fn resolve_app_colors(
     pack: &Pack,
@@ -519,7 +519,7 @@ fn auto_ink(fill: Rgba, palette: &[Rgba; ROLE_COUNT]) -> Rgba {
     }
 }
 
-/// The resolved surfaces an app colour declares; unknown names are left to [`check`].
+/// The resolved surfaces an app color declares; unknown names are left to [`check`].
 fn grounds(color: &AppColor, palette: &[Rgba; ROLE_COUNT]) -> Vec<Rgba> {
     color
         .on
@@ -538,7 +538,7 @@ fn is_kebab(name: &str) -> bool {
     }) && name.starts_with(|first: char| first.is_ascii_lowercase())
 }
 
-/// Every reason the pack's app colours would not stand as declared: their names and surfaces,
+/// Every reason the pack's app colors would not stand as declared: their names and surfaces,
 /// and each pair in light, dark and both high-contrast looks.
 fn check_app_colors(pack: &Pack, problems: &mut Vec<Problem>) {
     let mut problem = |appearance, message: String| {
@@ -551,38 +551,35 @@ fn check_app_colors(pack: &Pack, problems: &mut Vec<Problem>) {
         problem(
             "pack",
             format!(
-                "{} app colours; a theme names at most {APP_COLOR_LIMIT}",
+                "{} app colors; a theme names at most {APP_COLOR_LIMIT}",
                 pack.colors.len()
             ),
         );
     }
     for (name, color) in &pack.colors {
         if !is_kebab(name) {
-            problem("pack", format!("colour {name} must be a kebab-case name"));
+            problem("pack", format!("color {name} must be a kebab-case name"));
         } else if Role::from_name(name).is_some() {
             problem(
                 "pack",
-                format!("colour {name} is a role; name it for what it marks"),
+                format!("color {name} is a role; name it for what it marks"),
             );
         } else if name.starts_with("on-") {
             problem(
                 "pack",
-                format!("colour {name}: on- names a fill's label and is made for each fill"),
+                format!("color {name}: on- names a fill's label and is made for each fill"),
             );
         }
         for ground in &color.on {
             if Role::from_name(ground).is_none() {
                 problem(
                     "pack",
-                    format!("colour {name} is on {ground}, which is not a role"),
+                    format!("color {name} is on {ground}, which is not a role"),
                 );
             }
         }
         if color.on_color.is_some() && color.usage != ColorUse::Fill {
-            problem(
-                "pack",
-                format!("colour {name}: on-color labels a fill only"),
-            );
+            problem("pack", format!("color {name}: on-color labels a fill only"));
         }
     }
     if pack.colors.is_empty() {
@@ -913,13 +910,13 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
             let (ink, ground) = (theme.color(foreground), theme.color(background));
             let actual = pair_contrast(&theme, foreground, background);
             if actual + 1e-9 < needed {
-                // A derived foreground follows its ground, so the ground is the colour to move.
+                // A derived foreground follows its ground, so the ground is the color to move.
                 let (moved, near, against) = if foreground.tier() == Tier::Derived {
                     (background, ensure_contrast(ground, ink, needed), ink)
                 } else {
                     (foreground, ensure_contrast(ink, ground, needed), ground)
                 };
-                // A translucent colour's nearest value would also be a question of alpha.
+                // A translucent color's nearest value would also be a question of alpha.
                 let nearest = if ink.0[3] == 255 && contrast(near, against) + 1e-9 >= needed {
                     format!(
                         "; {} {} is the nearest that passes",
@@ -1019,10 +1016,10 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
     problems
 }
 
-/// Under this distance two colours read as one.
+/// Under this distance two colors read as one.
 pub(crate) const ALIKE: f64 = 5.0;
 
-/// Colours that pass every pair yet read alike or poorly: a status colour beside a hue or the
+/// Colors that pass every pair yet read alike or poorly: a status color beside a hue or the
 /// accent, the accent as link text on sunken and tinted grounds, a solid fill lost on the surface.
 /// Advice for the pack's author, not a failure.
 pub fn advise(pack: &Pack) -> Vec<Problem> {
@@ -1046,7 +1043,7 @@ pub fn advise(pack: &Pack) -> Vec<Problem> {
                     advice.push(Problem {
                         appearance: name,
                         message: format!(
-                            "{} is {apart:.1} from {}; under {ALIKE:.0} they read as one colour",
+                            "{} is {apart:.1} from {}; under {ALIKE:.0} they read as one color",
                             status.name(),
                             other.name()
                         ),

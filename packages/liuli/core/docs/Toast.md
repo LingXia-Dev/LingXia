@@ -125,7 +125,7 @@ export function Faces() {
 - No class props: it takes its look from its props, the tokens and the roles below.
 - The recipe, `toastRecipe` from `@liulidesign/core/Toast/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-body`, `--shadow-raised`, `--radius-container`.
-- Colour roles it paints with, set by the theme pack: `danger`, `focus`, `info`, `line`, `success`, `surface-overlay`, `text`, `text-muted`, `warning`.
+- Color roles it paints with, set by the theme pack: `danger`, `focus`, `info`, `line`, `success`, `surface-overlay`, `text`, `text-muted`, `warning`.
 
 ## Accessibility
 
@@ -138,7 +138,7 @@ export function Faces() {
 - Press target: md 36 px.
 - Each new message is announced politely; a danger toast is announced assertively.
 - The announcement comes from live text that lives as long as the region, as a region inserted with its message is not announced.
-- The tone is in the glyph and the words, never in colour alone.
+- The tone is in the glyph and the words, never in color alone.
 - A busy toast is reported busy and never closes by itself; the toast that replaces it is announced like any other.
 - A toast without an action closes after `durationMs`; the count pauses while it is pressed, under a resting pointer or holding focus. A toast with an action stays until closed.
 - A toast is not modal: Escape and back go to whatever has focus, never to the toast. The dismiss button is its keyboard path.

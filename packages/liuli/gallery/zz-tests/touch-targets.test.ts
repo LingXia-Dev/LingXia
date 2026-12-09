@@ -1,7 +1,7 @@
 import { expect, test } from '@lingxia/test';
 import { reveal, tap, touchMinimum } from './finger.js';
 
-// A press target shorter than the platform minimum takes a finger in a centred band around it,
+// A press target shorter than the platform minimum takes a finger in a centered band around it,
 // with no change to its reported box.
 
 test('text-input: a finger just outside a 32 pt field focuses it', {

@@ -85,8 +85,8 @@ test('a Tooltip as the trigger of a Popover or Menu: the one button opens the pa
   assert.equal(screen.queryAll(node => node.tag === 'button').length, 2, 'no wrapper button around either');
 });
 
-test('Labelled: with the labels drawn the hints are off, and the buttons stay as they are', async () => {
-  const screen = await renderExample('Tooltip/Tooltip', 'Labelled');
+test('Labeled: with the labels drawn the hints are off, and the buttons stay as they are', async () => {
+  const screen = await renderExample('Tooltip/Tooltip', 'Labeled');
   assert.ok(screen.getByTestId('tool-undo').props.interestFor, 'an icon button names itself in a hint');
   screen.toggle(screen.getByTestId('labels'), true);
   const undo = screen.getByTestId('tool-undo');

@@ -49,7 +49,7 @@ export function usePaneResize(options: {
     if (!from) return;
     if (phase === 'move') return dragged.set(fitted(from.width + outward * (event.pageX - from.x)));
     grab.set(null);
-    // A cancelled drag puts the pane back; a release keeps it where the pointer let go.
+    // A canceled drag puts the pane back; a release keeps it where the pointer let go.
     if (phase === 'cancel') return dragged.set(from.width);
     if (phase === 'up') {
       const next = fitted(from.width + outward * (event.pageX - from.x));

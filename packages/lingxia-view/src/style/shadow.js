@@ -4,7 +4,7 @@ const show = value => {
   try { return (JSON.stringify(value) ?? typeof value).slice(0, 40); }
   catch { return typeof value; }
 };
-const COLOR_FORMS = 'a colour';
+const COLOR_FORMS = 'a color';
 export function normalizeShadows(value) {
   if (value === 'none') return value;
   const invalid = () => { throw Error(`VIEW_SHADOW: boxShadow takes 'none' or 0..8 layers of { offsetX?: -1024..1024, offsetY?: -1024..1024, blur?: 0..256, spread?: -1024..1024, color?: ${COLOR_FORMS} }; got ${show(value)}`); };

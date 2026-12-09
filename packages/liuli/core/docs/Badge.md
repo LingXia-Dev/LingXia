@@ -121,8 +121,8 @@ export function InARow() {
 | --- | --- | --- | --- |
 | `tone` | `"neutral" \| BadgeStatusTone` | `'neutral'` | What the badge marks; `neutral` comes soft only. |
 | `emphasis` | `BadgeEmphasis` | `'soft'` | `solid` for a badge that must stand out; at most one per view. |
-| `hue` | `Hue` |  | A category's colour, one of the theme's eight hues: a dot in the hue on its soft fill. For kinds of things (a project, a label), never a status. |
-| `label` (required) | `string` |  | The text, read as it is shown. Say the status in words: "Overdue", not a colour. |
+| `hue` | `Hue` |  | A category's color, one of the theme's eight hues: a dot in the hue on its soft fill. For kinds of things (a project, a label), never a status. |
+| `label` (required) | `string` |  | The text, read as it is shown. Say the status in words: "Overdue", not a color. |
 | `size` | `BadgeSize` | `'md'` |  |
 | `icon` | `IconRef` |  | An icon by name from the set, or a definition, before the label; hidden from assistive tech. |
 | `className` | `string` |  |  |
@@ -144,7 +144,7 @@ export function InARow() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `badgeRecipe` from `@liulidesign/core/Badge/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`.
-- Colour roles it paints with, set by the theme pack: `accent`, `accent-soft`, `danger`, `danger-soft`, `hue-1`, `hue-1-soft`, `hue-2`, `hue-2-soft`, `hue-3`, `hue-3-soft`, `hue-4`, `hue-4-soft`, `hue-5`, `hue-5-soft`, `hue-6`, `hue-6-soft`, `hue-7`, `hue-7-soft`, `hue-8`, `hue-8-soft`, `info`, `info-soft`, `line`, `on-accent`, `on-accent-soft`, `on-danger`, `on-info`, `on-success`, `on-warning`, `success`, `success-soft`, `text`, `warning`, `warning-soft`.
+- Color roles it paints with, set by the theme pack: `accent`, `accent-soft`, `danger`, `danger-soft`, `hue-1`, `hue-1-soft`, `hue-2`, `hue-2-soft`, `hue-3`, `hue-3-soft`, `hue-4`, `hue-4-soft`, `hue-5`, `hue-5-soft`, `hue-6`, `hue-6-soft`, `hue-7`, `hue-7-soft`, `hue-8`, `hue-8-soft`, `info`, `info-soft`, `line`, `on-accent`, `on-accent-soft`, `on-danger`, `on-info`, `on-success`, `on-warning`, `success`, `success-soft`, `text`, `warning`, `warning-soft`.
 
 ## Accessibility
 
@@ -152,8 +152,8 @@ export function InARow() {
 - Name: label.
 - Description: none.
 - Not a control and not announced on change. A badge whose change matters sits next to a status region the app keeps.
-- The tone is colour only; the label carries the meaning in words.
-- A hue is colour only too: the label names the category, and the dot is not read.
+- The tone is color only; the label carries the meaning in words.
+- A hue is color only too: the label names the category, and the dot is not read.
 - A solid badge is a label, so it takes its tone's own pair, not the solid fills of pressed controls: a row of solid badges reads as one family in both appearances.
 
 | Contrast | Pair | Minimum | Light | Dark |
@@ -191,7 +191,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Guidance
 
-- Do: Say the status in the label; the colour only repeats it.
+- Do: Say the status in the label; the color only repeats it.
 - Do: Keep one solid badge per view at most.
 - Do: In a pressable Item the badge is read after the row's second line, so the second line need not repeat it.
 - Do: At large text, the pill grows taller with its label; keep the label to a word or two.

@@ -24,7 +24,7 @@ export const doc: ComponentDoc = {
     { part: 'change', required: false, description: 'One change, in a card tinted by its kind.' },
     { part: 'changeHeader', required: false, description: 'The change\'s kind and the block\'s type.' },
     { part: 'words', required: false, description: 'A modified block\'s text with removed words struck through and inserted words tinted.' },
-    { part: 'sides', required: false, description: 'A heavily modified block, before then after, each labelled.' },
+    { part: 'sides', required: false, description: 'A heavily modified block, before then after, each labeled.' },
     { part: 'attributes', required: false, description: 'Attribute changes that have no text: a callout\'s tone, an image\'s size.' },
     { part: 'empty', required: false, description: 'One line when the versions are the same.' },
   ],
@@ -45,7 +45,7 @@ export const doc: ComponentDoc = {
     ],
     notes: [
       'Each card names its kind in words (added, removed, moved, changed), so the tint is never the only sign.',
-      'Removed words are struck through as well as tinted; the before and after sides of a heavy edit are labelled.',
+      'Removed words are struck through as well as tinted; the before and after sides of a heavy edit are labeled.',
       'The stepper\'s buttons are named Previous and Next, and the position is read beside them.',
     ],
   },

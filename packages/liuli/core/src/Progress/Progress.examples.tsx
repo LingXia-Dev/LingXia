@@ -182,7 +182,7 @@ export function Ring() {
 export function RingInRows() {
   return (
     <ItemList label="Uploads">
-      <Item label="Harbour at dawn.jpg" description="4.2 MB" endContent={<Progress shape="ring" label="Uploading Harbour at dawn.jpg" value={64} valueLabel="64%" size="sm" data-testid="ring-row" />} />
+      <Item label="Harbor at dawn.jpg" description="4.2 MB" endContent={<Progress shape="ring" label="Uploading Harbor at dawn.jpg" value={64} valueLabel="64%" size="sm" data-testid="ring-row" />} />
       <Item label="Market stalls.jpg" description="3.1 MB" endContent={<Progress shape="ring" label="Uploading Market stalls.jpg" size="sm" data-testid="ring-waiting" />} />
       <Item label="Tram 28.jpg" description="5.6 MB" endContent={<Progress shape="ring" label="Uploaded Tram 28.jpg" value={100} valueLabel="Done" size="sm" tone="success" />} />
     </ItemList>

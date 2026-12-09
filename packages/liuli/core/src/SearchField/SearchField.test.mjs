@@ -40,9 +40,9 @@ test('Loading: busy, with a spinner where the magnifier was', async () => {
   assert.equal(field.props.ariaLabel, 'Search the catalogue');
 });
 
-test('Labelled and Sizes: the label can be drawn; three heights', async () => {
-  const labelled = await renderExample('SearchField/SearchField', 'Labelled');
-  assert.equal(labelled.queryAll(node => node.tag === 'text' && node.text === 'Find an order').length, 1);
+test('Labeled and Sizes: the label can be drawn; three heights', async () => {
+  const labeled = await renderExample('SearchField/SearchField', 'Labeled');
+  assert.equal(labeled.queryAll(node => node.tag === 'text' && node.text === 'Find an order').length, 1);
   const sizes = await renderExample('SearchField/SearchField', 'Sizes');
   const height = id => sizes.getByTestId(id).parent.props.minHeight ?? sizes.getByTestId(id).props.minHeight;
   assert.deepEqual([height('small'), height('large')], [32, 48]);
@@ -148,7 +148,7 @@ test('Orders: three matches to a field, then a More row that opens the field\'s 
   const screen = await renderExample('SearchField/SearchField', 'Orders');
   // "e" is in every status but Open's, which is already a filter, so three show.
   screen.type(screen.getByTestId('orders'), 'e');
-  assert.deepEqual(matchRows(screen).map(textOf), ['Status is Shipped', 'Status is Delivered', 'Status is Cancelled']);
+  assert.deepEqual(matchRows(screen).map(textOf), ['Status is Shipped', 'Status is Delivered', 'Status is Canceled']);
   screen.press(screen.getByTestId('orders-filter-0-remove'));
   assert.deepEqual(matchRows(screen).map(textOf), ['Status is Open', 'Status is Shipped', 'Status is Delivered', 'More in Status…']);
   screen.press(screen.getByTestId('orders-more-status'));

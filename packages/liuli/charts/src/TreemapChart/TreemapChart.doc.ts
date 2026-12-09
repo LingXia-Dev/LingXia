@@ -9,7 +9,7 @@ export const doc: ComponentDoc = {
   description:
     'TreemapChart shows what makes up a whole when there are too many parts for a pie: what fills a disk, where a budget goes. ' +
     'Each part is a tile as large as its amount, laid out as near square as it can be, largest first. ' +
-    'With `groupField` the parts gather in regions of their own colour, each named in its corner. ' +
+    'With `groupField` the parts gather in regions of their own color, each named in its corner. ' +
     'With `onChange` each tile is a button; the chosen one is firmer and the rest step back.',
   keywords: ['treemap', 'tree map', 'storage', 'budget', 'hierarchy', 'part of whole', 'chart'],
   propsType: 'TreemapChartProps',
@@ -39,7 +39,7 @@ export const doc: ComponentDoc = {
   },
   examples: [
     { name: 'Storage', title: 'What fills a disk, in groups, a tile chosen by a tap' },
-    { name: 'Sales', title: 'Units sold by product, one colour' },
+    { name: 'Sales', title: 'Units sold by product, one color' },
   ],
   gaps: [],
   limits: ['Parts of zero or less are left out.', 'One level of groups.'],
@@ -51,7 +51,7 @@ export const doc: ComponentDoc = {
     page: {
       lead: 'Use a treemap to show what makes up a whole when there are many parts.',
       hero: 'Storage',
-      variants: [{ name: 'Sales', title: 'Units sold by product, one colour' }],
+      variants: [{ name: 'Sales', title: 'Units sold by product, one color' }],
     },
   },
 };

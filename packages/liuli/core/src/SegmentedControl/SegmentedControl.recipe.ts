@@ -53,7 +53,7 @@ export const segmentedControlRecipe = {
     row: 'shrink-0',
     stacked: 'min-w-0',
   },
-  /** Leading, as tall as the label's line; the thumb, not the colour, shows which is chosen. */
+  /** Leading, as tall as the label's line; the thumb, not the color, shows which is chosen. */
   icon: {
     size: { sm: 'size-4 shrink-0', md: 'size-5 shrink-0' } satisfies Record<SegmentedControlSize, string>,
     selected: 'text-text',

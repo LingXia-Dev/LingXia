@@ -12,7 +12,7 @@ import { Content as CategoryCharts } from '../content/category-charts';
 import { Content as CategoryMedia } from '../content/category-media';
 import { Content as CategoryDocuments } from '../content/category-documents';
 import { Content as CategoryPatterns } from '../content/category-patterns';
-import { Content as Colour } from '../content/colour';
+import { Content as Color } from '../content/color';
 import { Content as Typography } from '../content/typography';
 import { Content as ShapeAndSpacing } from '../content/shape-and-spacing';
 import { Content as Elevation } from '../content/elevation';
@@ -148,7 +148,7 @@ export const contents: Record<string, GalleryContent> = {
   "category-media": CategoryMedia,
   "category-documents": CategoryDocuments,
   "category-patterns": CategoryPatterns,
-  "colour": Colour,
+  "color": Color,
   "typography": Typography,
   "shape-and-spacing": ShapeAndSpacing,
   "elevation": Elevation,

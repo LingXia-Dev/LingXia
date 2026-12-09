@@ -7,13 +7,13 @@ export const doc: ComponentDoc = {
   since: '2026-11-12',
   summary: 'Single-line text field with label, help text, status and an optional clear button',
   description:
-    'TextInput is a labelled one-line editor for names, emails, codes, amounts and searches. ' +
+    'TextInput is a labeled one-line editor for names, emails, codes, amounts and searches. ' +
     'Bind it to a `useLocal` cell for View-local drafts, or pass `value` and `onChange` when the app owns the text.',
   keywords: ['text input', 'text field', 'input', 'textbox', 'email', 'password', 'search', 'form'],
   propsType: 'TextInputProps',
   recipe: { map: 'textInputRecipe', parts: 'textInputParts' },
   anatomy: [
-    { part: 'box', required: true, description: 'The bordered box; it takes the focus colour while the editor has focus and the status colour otherwise.' },
+    { part: 'box', required: true, description: 'The bordered box; it takes the focus color while the editor has focus and the status color otherwise.' },
     { part: 'icon', required: false, description: '`startIcon` by name, or the spinner in its place while `loading`; 16 px, muted, hidden from assistive tech.' },
     { part: 'input', required: true, description: 'The editor; it fills the box height so taps above and below the text land in it.' },
     { part: 'clear', required: false, description: 'Empties the text; shown while there is text and `hasClear` is on.' },

@@ -31,7 +31,7 @@ export const switchRecipe = {
     base: 'min-h-8 track:rounded-full track:bg-line-strong/45 contrast-more:track:bg-line-strong checked:track:bg-accent-solid thumb:rounded-full thumb:bg-knob thumb:border thumb:border-line thumb:shadow-contact disabled:track:bg-text/12 disabled:checked:track:bg-text/20 read-only:thumb:shadow-none',
     /** With the label hidden: the track alone, as wide as it is. */
     bare: 'self-start',
-    /** Beside its words with an info button: the track, centred on them. */
+    /** Beside its words with an info button: the track, centered on them. */
     beside: 'shrink-0',
     size: {
       sm: 'track:w-9 track:h-5 thumb:size-4',
@@ -45,7 +45,7 @@ export const switchRecipe = {
     /** A row a press would change lights under a pointer; a read-only one does not. */
     pressableRow: 'hover:bg-text/4',
   },
-  /** Centred against the track; the primitive lays it out beside the track. */
+  /** Centered against the track; the primitive lays it out beside the track. */
   text: {
     base: 'min-w-0 gap-0.5 self-stretch my-auto',
     /** Beside the track rather than inside the switch: it takes the room the track leaves. */

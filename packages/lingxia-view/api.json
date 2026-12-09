@@ -208,7 +208,7 @@
       "kind": "function",
       "entry": "@lingxia/view",
       "summary": "A failure as text for the person, in the page's language, chosen by its `code` (`E_*`, and a `ImageError`, `VideoError` or `WebViewError` code): a network, timeout, permission, unsupported, not-found or limit failure says what to do; any other reads `fallback`, else \"That didn't work.",
-      "description": "A failure as text for the person, in the page's language, chosen by its `code` (`E_*`, and a\n`ImageError`, `VideoError` or `WebViewError` code): a network, timeout, permission, unsupported, not-found or\nlimit failure says what to do; any other reads `fallback`, else \"That didn't work. Try again.\".\n`null` for no error (null or undefined) and for `E_ABORT`, a cancel, so `{errorText(error)}` shows\nnothing for either. `message` stays English for logs. Override a word by naming its `@view.error.*` key in the lxapp's catalogue. In render or an\nevent handler.",
+      "description": "A failure as text for the person, in the page's language, chosen by its `code` (`E_*`, and a\n`ImageError`, `VideoError` or `WebViewError` code): a network, timeout, permission, unsupported, not-found or\nlimit failure says what to do; any other reads `fallback`, else \"That didn't work. Try again.\".\n`null` for no error (null or undefined) and for `E_ABORT`, a cancel, so `{errorText(error)}` shows\nnothing for either. `message` stays English for logs. Override a word by naming its `@view.error.*` key in the lxapp's catalog. In render or an\nevent handler.",
       "signatures": [
         {
           "text": "errorText(error: { readonly code?: string } | null | undefined, fallback?: string): string | null",
@@ -419,8 +419,8 @@
       "path": "packageText",
       "kind": "function",
       "entry": "@lingxia/view",
-      "summary": "A component library's word `key` (`@liuli.dialog.close`) in the page's language: the lxapp's own catalogue entry for the key when it has one, else the package's, else the package's source language.",
-      "description": "A component library's word `key` (`@liuli.dialog.close`) in the page's language: the lxapp's own\ncatalogue entry for the key when it has one, else the package's, else the package's source\nlanguage. In render or an event handler.",
+      "summary": "A component library's word `key` (`@liuli.dialog.close`) in the page's language: the lxapp's own catalog entry for the key when it has one, else the package's, else the package's source language.",
+      "description": "A component library's word `key` (`@liuli.dialog.close`) in the page's language: the lxapp's own\ncatalog entry for the key when it has one, else the package's, else the package's source\nlanguage. In render or an event handler.",
       "signatures": [
         {
           "text": "packageText(words: PackageWords, key: string, args?: Readonly<Record<string, unknown>>): string",
@@ -940,7 +940,7 @@
       "description": "Calls `fn` every `ms` (100 to ten minutes) while the component is rendered, the page shows and\n`enabled` is not false; the latest render's `fn`, first one interval after it starts. A new `ms`\nor `enabled` turning true restarts the wait. Repetition faster than 100 ms is motion.",
       "signatures": [
         {
-          "text": "useEvery(ms: number, fn: () => void, options?: { enabled?: boolean }): void",
+          "text": "useEvery(ms: number, callback: () => void, options?: { enabled?: boolean }): void",
           "parameters": [
             {
               "name": "ms",
@@ -948,7 +948,7 @@
               "required": true
             },
             {
-              "name": "fn",
+              "name": "callback",
               "type": "() => void",
               "required": true
             },
@@ -1305,8 +1305,8 @@
     },
     {
       "name": "AppColor",
-      "summary": "A colour the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`).",
-      "description": "A colour the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`).",
+      "summary": "A color the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`).",
+      "description": "A color the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`).",
       "text": "`app.${string}`",
       "source": "src/generated/authoring.d.ts:1371",
       "kind": "type",
@@ -1519,7 +1519,7 @@
           "type": "(paint: (ctx: CanvasContext, size: CanvasSize) => void) => void",
           "required": true,
           "summary": "Records `paint` on top of the picture, sending only the new calls; from handlers only.",
-          "description": "Records `paint` on top of the picture, sending only the new calls; from handlers only. Limits\nbound one append: past them, or after many appends, what the canvas shows is flattened into\npixels at the device scale, keeping its colours through a theme change and its size through\na resize. A `paint` prop or the next `paintFrame` replaces what was appended."
+          "description": "Records `paint` on top of the picture, sending only the new calls; from handlers only. Limits\nbound one append: past them, or after many appends, what the canvas shows is flattened into\npixels at the device scale, keeping its colors through a theme change and its size through\na resize. A `paint` prop or the next `paintFrame` replaces what was appended."
         },
         {
           "name": "toImage",
@@ -1563,7 +1563,7 @@
     {
       "name": "CanvasContext",
       "summary": "The recording 2D context a canvas's `paint`, `paintFrame`, `draw` and `append` hand their callback: a subset of the web's `CanvasRenderingContext2D`.",
-      "description": "The recording 2D context a canvas's `paint`, `paintFrame`, `draw` and `append` hand their\ncallback: a subset of the web's `CanvasRenderingContext2D`. A member that exists has the\nstandard's signature and behaviour; a missing member does not exist here. The extensions: theme\nroles and app colours as colours, `drawImage(src)` taking a source string, `points`, `rects` and\n`lines`, the size as the callback's second argument, and `currentColor` as the default fill and stroke.\nA call throws where the standard throws, with its error name and `code: 'VIEW_CANVAS'`; a colour\nor font the canvas cannot take is ignored, as the web ignores it, and reported once. Coordinates\nare px from the content box's top-left. Each callback starts from the default state; no\npixels are read back (`getImageData` does not exist; `toImage` writes the picture to a file).",
+      "description": "The recording 2D context a canvas's `paint`, `paintFrame`, `draw` and `append` hand their\ncallback: a subset of the web's `CanvasRenderingContext2D`. A member that exists has the\nstandard's signature and behavior; a missing member does not exist here. The extensions: theme\nroles and app colors as colors, `drawImage(src)` taking a source string, `points`, `rects` and\n`lines`, the size as the callback's second argument, and `currentColor` as the default fill and stroke.\nA call throws where the standard throws, with its error name and `code: 'VIEW_CANVAS'`; a color\nor font the canvas cannot take is ignored, as the web ignores it, and reported once. Coordinates\nare px from the content box's top-left. Each callback starts from the default state; no\npixels are read back (`getImageData` does not exist; `toImage` writes the picture to a file).",
       "source": "src/generated/authoring.d.ts:1163",
       "kind": "interface",
       "fields": [
@@ -1613,8 +1613,8 @@
           "name": "shadowColor",
           "type": "Color",
           "required": true,
-          "summary": "Drawn under fills, strokes, text and images: a colour, offset in canvas px whatever the transform, blurred by `shadowBlur` (a deviation of half of it).",
-          "description": "Drawn under fills, strokes, text and images: a colour, offset in canvas px whatever the\ntransform, blurred by `shadowBlur` (a deviation of half of it). A transparent colour, or no\noffset and no blur, draws none."
+          "summary": "Drawn under fills, strokes, text and images: a color, offset in canvas px whatever the transform, blurred by `shadowBlur` (a deviation of half of it).",
+          "description": "Drawn under fills, strokes, text and images: a color, offset in canvas px whatever the\ntransform, blurred by `shadowBlur` (a deviation of half of it). A transparent color, or no\noffset and no blur, draws none."
         },
         {
           "name": "shadowBlur",
@@ -1907,8 +1907,8 @@
           "name": "font",
           "type": "string",
           "required": true,
-          "summary": "The CSS `font` shorthand; it reads back serialised. `px`/`pt` sizes are fixed; `em`, `%`, `rem` and size keywords follow the `<canvas>` element's font size and so the system text size.",
-          "description": "The CSS `font` shorthand; it reads back serialised. `px`/`pt` sizes are fixed; `em`, `%`, `rem`\nand size keywords follow the `<canvas>` element's font size and so the system text size. Up\nto 4 families the page declared, each drawn once loaded, then the generic; line height is\nignored."
+          "summary": "The CSS `font` shorthand; it reads back serialized. `px`/`pt` sizes are fixed; `em`, `%`, `rem` and size keywords follow the `<canvas>` element's font size and so the system text size.",
+          "description": "The CSS `font` shorthand; it reads back serialized. `px`/`pt` sizes are fixed; `em`, `%`, `rem`\nand size keywords follow the `<canvas>` element's font size and so the system text size. Up\nto 4 families the page declared, each drawn once loaded, then the generic; line height is\nignored."
         },
         {
           "name": "textAlign",
@@ -1984,8 +1984,8 @@
           "name": "fillText",
           "type": "(text: string, x: number, y: number, maxWidth?: number) => void",
           "required": true,
-          "summary": "Text is shaped when the drawing reaches the canvas, with the fonts loaded then; glyphs draw as outlines, so colour emoji draw in the fill.",
-          "description": "Text is shaped when the drawing reaches the canvas, with the fonts loaded then; glyphs draw as outlines, so colour emoji draw in the fill."
+          "summary": "Text is shaped when the drawing reaches the canvas, with the fonts loaded then; glyphs draw as outlines, so color emoji draw in the fill.",
+          "description": "Text is shaped when the drawing reaches the canvas, with the fonts loaded then; glyphs draw as outlines, so color emoji draw in the fill."
         },
         {
           "name": "strokeText",
@@ -2665,8 +2665,8 @@
     },
     {
       "name": "Color",
-      "summary": "Any CSS colour: hex (3, 4, 6 or 8 digits), a named or system colour, `transparent`, `currentColor`, a colour function, `light-dark()` or `color-mix()`; or a theme role, a role at an alpha percent (`'accent/12'`) or an app colour.",
-      "description": "Any CSS colour: hex (3, 4, 6 or 8 digits), a named or system colour, `transparent`,\n`currentColor`, a colour function, `light-dark()` or `color-mix()`; or a theme role, a role at an\nalpha percent (`'accent/12'`) or an app colour. A role, an app colour or a `light-dark()` or\n`color-mix()` of them follows light and dark; a fixed colour paints as written in every look.\nWide gamut maps to sRGB. Relative colour syntax is not supported.",
+      "summary": "Any CSS color: hex (3, 4, 6 or 8 digits), a named or system color, `transparent`, `currentColor`, a color function, `light-dark()` or `color-mix()`; or a theme role, a role at an alpha percent (`'accent/12'`) or an app color.",
+      "description": "Any CSS color: hex (3, 4, 6 or 8 digits), a named or system color, `transparent`,\n`currentColor`, a color function, `light-dark()` or `color-mix()`; or a theme role, a role at an\nalpha percent (`'accent/12'`) or an app color. A role, an app color or a `light-dark()` or\n`color-mix()` of them follows light and dark; a fixed color paints as written in every look.\nWide gamut maps to sRGB. Relative color syntax is not supported.",
       "text": "ColorRole | `${ColorRole}/${number}` | AppColor | NamedColor | SystemColor | \"transparent\" | \"currentColor\" | `#${string}` | `${\"rgb\" | \"rgba\" | \"hsl\" | \"hsla\" | \"hwb\" | \"lab\" | \"lch\" | \"oklab\" | \"oklch\" | \"color\" | \"color-mix\" | \"light-dark\"}(${string})`",
       "source": "src/generated/authoring.d.ts:1383",
       "kind": "type",
@@ -2733,8 +2733,8 @@
           "name": "x",
           "type": "number",
           "required": true,
-          "summary": "The point in px from the top-left of the element's content box; the element's centre from the keyboard.",
-          "description": "The point in px from the top-left of the element's content box; the element's centre from the keyboard."
+          "summary": "The point in px from the top-left of the element's content box; the element's center from the keyboard.",
+          "description": "The point in px from the top-left of the element's content box; the element's center from the keyboard."
         },
         {
           "name": "y",
@@ -3554,8 +3554,8 @@
     },
     {
       "name": "GradientStop",
-      "summary": "A stop colour: any colour but `currentColor`.",
-      "description": "A stop colour: any colour but `currentColor`.",
+      "summary": "A stop color: any color but `currentColor`.",
+      "description": "A stop color: any color but `currentColor`.",
       "source": "src/generated/authoring.d.ts:1047",
       "kind": "interface",
       "fields": [
@@ -4054,8 +4054,8 @@
           "name": "name",
           "type": "\"LxError\" | \"AbortError\" | \"TimeoutError\"",
           "required": true,
-          "summary": "`'AbortError'` for `E_ABORT` and `'TimeoutError'` for `E_TIMEOUT`, as other code recognises them; else `'LxError'`.",
-          "description": "`'AbortError'` for `E_ABORT` and `'TimeoutError'` for `E_TIMEOUT`, as other code recognises them; else `'LxError'`."
+          "summary": "`'AbortError'` for `E_ABORT` and `'TimeoutError'` for `E_TIMEOUT`, as other code recognizes them; else `'LxError'`.",
+          "description": "`'AbortError'` for `E_ABORT` and `'TimeoutError'` for `E_TIMEOUT`, as other code recognizes them; else `'LxError'`."
         },
         {
           "name": "code",
@@ -4126,8 +4126,8 @@
     },
     {
       "name": "MessageKey",
-      "summary": "A key of a message without tags from the lxapp's `i18n/` catalogues, as `t` takes (or `string` until the build generates `LxAppMessages`).",
-      "description": "A key of a message without tags from the lxapp's `i18n/` catalogues, as `t` takes (or `string` until the build generates `LxAppMessages`).",
+      "summary": "A key of a message without tags from the lxapp's `i18n/` catalogs, as `t` takes (or `string` until the build generates `LxAppMessages`).",
+      "description": "A key of a message without tags from the lxapp's `i18n/` catalogs, as `t` takes (or `string` until the build generates `LxAppMessages`).",
       "text": "keyof LxAppMessages extends never ? string : Exclude<keyof LxAppMessages & string, keyof LxAppMessageTags>",
       "source": "src/generated/authoring.d.ts:356",
       "kind": "type",
@@ -4151,8 +4151,8 @@
     },
     {
       "name": "NamedColor",
-      "summary": "A CSS named colour; any case is taken.",
-      "description": "A CSS named colour; any case is taken.",
+      "summary": "A CSS named color; any case is taken.",
+      "description": "A CSS named color; any case is taken.",
       "text": "\"aliceblue\" | \"antiquewhite\" | \"aqua\" | \"aquamarine\" | \"azure\" | \"beige\" | \"bisque\" | \"black\" | \"blanchedalmond\" | \"blue\" | \"blueviolet\" | \"brown\" | \"burlywood\" | \"cadetblue\" | \"chartreuse\" | \"chocolate\" | \"coral\" | \"cornflowerblue\" | \"cornsilk\" | \"crimson\" | \"cyan\" | \"darkblue\" | \"darkcyan\" | \"darkgoldenrod\" | \"darkgray\" | \"darkgreen\" | \"darkgrey\" | \"darkkhaki\" | \"darkmagenta\" | \"darkolivegreen\" | \"darkorange\" | \"darkorchid\" | \"darkred\" | \"darksalmon\" | \"darkseagreen\" | \"darkslateblue\" | \"darkslategray\" | \"darkslategrey\" | \"darkturquoise\" | \"darkviolet\" | \"deeppink\" | \"deepskyblue\" | \"dimgray\" | \"dimgrey\" | \"dodgerblue\" | \"firebrick\" | \"floralwhite\" | \"forestgreen\" | \"fuchsia\" | \"gainsboro\" | \"ghostwhite\" | \"gold\" | \"goldenrod\" | \"gray\" | \"green\" | \"greenyellow\" | \"grey\" | \"honeydew\" | \"hotpink\" | \"indianred\" | \"indigo\" | \"ivory\" | \"khaki\" | \"lavender\" | \"lavenderblush\" | \"lawngreen\" | \"lemonchiffon\" | \"lightblue\" | \"lightcoral\" | \"lightcyan\" | \"lightgoldenrodyellow\" | \"lightgray\" | \"lightgreen\" | \"lightgrey\" | \"lightpink\" | \"lightsalmon\" | \"lightseagreen\" | \"lightskyblue\" | \"lightslategray\" | \"lightslategrey\" | \"lightsteelblue\" | \"lightyellow\" | \"lime\" | \"limegreen\" | \"linen\" | \"magenta\" | \"maroon\" | \"mediumaquamarine\" | \"mediumblue\" | \"mediumorchid\" | \"mediumpurple\" | \"mediumseagreen\" | \"mediumslateblue\" | \"mediumspringgreen\" | \"mediumturquoise\" | \"mediumvioletred\" | \"midnightblue\" | \"mintcream\" | \"mistyrose\" | \"moccasin\" | \"navajowhite\" | \"navy\" | \"oldlace\" | \"olive\" | \"olivedrab\" | \"orange\" | \"orangered\" | \"orchid\" | \"palegoldenrod\" | \"palegreen\" | \"paleturquoise\" | \"palevioletred\" | \"papayawhip\" | \"peachpuff\" | \"peru\" | \"pink\" | \"plum\" | \"powderblue\" | \"purple\" | \"rebeccapurple\" | \"red\" | \"rosybrown\" | \"royalblue\" | \"saddlebrown\" | \"salmon\" | \"sandybrown\" | \"seagreen\" | \"seashell\" | \"sienna\" | \"silver\" | \"skyblue\" | \"slateblue\" | \"slategray\" | \"slategrey\" | \"snow\" | \"springgreen\" | \"steelblue\" | \"tan\" | \"teal\" | \"thistle\" | \"tomato\" | \"turquoise\" | \"violet\" | \"wheat\" | \"white\" | \"whitesmoke\" | \"yellow\" | \"yellowgreen\"",
       "source": "src/generated/authoring.d.ts:1373",
       "kind": "type",
@@ -4326,8 +4326,8 @@
     },
     {
       "name": "PasteEvent",
-      "summary": "A paste into an editor, before anything is inserted. `files` are a pasted picture or copied files, as copies in the lxapp's temp storage; `omitted` names a flavour the platform left out (too large, or files it could not copy).",
-      "description": "A paste into an editor, before anything is inserted. `files` are a pasted picture or copied files,\nas copies in the lxapp's temp storage; `omitted` names a flavour the platform left out (too large,\nor files it could not copy). A picture that comes with text is pasted as the text.",
+      "summary": "A paste into an editor, before anything is inserted. `files` are a pasted picture or copied files, as copies in the lxapp's temp storage; `omitted` names a flavor the platform left out (too large, or files it could not copy).",
+      "description": "A paste into an editor, before anything is inserted. `files` are a pasted picture or copied files,\nas copies in the lxapp's temp storage; `omitted` names a flavor the platform left out (too large,\nor files it could not copy). A picture that comes with text is pasted as the text.",
       "source": "src/generated/authoring.d.ts:838",
       "kind": "interface",
       "fields": [
@@ -4537,8 +4537,8 @@
           "name": "x",
           "type": "number",
           "required": true,
-          "summary": "The centre: the middle of the fingers, the cursor, or the element's centre from a key.",
-          "description": "The centre: the middle of the fingers, the cursor, or the element's centre from a key."
+          "summary": "The center: the middle of the fingers, the cursor, or the element's center from a key.",
+          "description": "The center: the middle of the fingers, the cursor, or the element's center from a key."
         },
         {
           "name": "y",
@@ -4565,8 +4565,8 @@
           "name": "pageX",
           "type": "number",
           "required": true,
-          "summary": "The centre on the page, as `PointerInputEvent`'s.",
-          "description": "The centre on the page, as `PointerInputEvent`'s."
+          "summary": "The center on the page, as `PointerInputEvent`'s.",
+          "description": "The center on the page, as `PointerInputEvent`'s."
         },
         {
           "name": "pageY",
@@ -4586,8 +4586,8 @@
           "name": "panX",
           "type": "number",
           "required": true,
-          "summary": "How far the centre moved since the previous event, in px, positive toward the bottom and the right: add it to a pan.",
-          "description": "How far the centre moved since the previous event, in px, positive toward the bottom\nand the right: add it to a pan. 0 on `start`, `end` and `cancel`."
+          "summary": "How far the center moved since the previous event, in px, positive toward the bottom and the right: add it to a pan.",
+          "description": "How far the center moved since the previous event, in px, positive toward the bottom\nand the right: add it to a pan. 0 on `start`, `end` and `cancel`."
         },
         {
           "name": "panY",
@@ -4607,8 +4607,8 @@
           "name": "velocityX",
           "type": "number",
           "required": false,
-          "summary": "On `end` after fingers: the centre's release speed in px per second, when it was moving.",
-          "description": "On `end` after fingers: the centre's release speed in px per second, when it was moving."
+          "summary": "On `end` after fingers: the center's release speed in px per second, when it was moving.",
+          "description": "On `end` after fingers: the center's release speed in px per second, when it was moving."
         },
         {
           "name": "velocityY",
@@ -4927,8 +4927,8 @@
           "name": "translate",
           "type": "\"no\"",
           "required": false,
-          "summary": "The text in this subtree, its own labels included, reads the same in every language (a name, code, a specimen), so `lingxia check` asks for no catalogue key.",
-          "description": "The text in this subtree, its own labels included, reads the same in every language (a name, code, a specimen), so\n`lingxia check` asks for no catalogue key. Build-time only: the page never receives it."
+          "summary": "The text in this subtree, its own labels included, reads the same in every language (a name, code, a specimen), so `lingxia check` asks for no catalog key.",
+          "description": "The text in this subtree, its own labels included, reads the same in every language (a name, code, a specimen), so\n`lingxia check` asks for no catalog key. Build-time only: the page never receives it."
         },
         {
           "name": "id",
@@ -5383,8 +5383,8 @@
     },
     {
       "name": "SystemColor",
-      "summary": "A CSS system colour; each is a theme role (`Canvas` is `canvas`), so it follows light and dark.",
-      "description": "A CSS system colour; each is a theme role (`Canvas` is `canvas`), so it follows light and dark.",
+      "summary": "A CSS system color; each is a theme role (`Canvas` is `canvas`), so it follows light and dark.",
+      "description": "A CSS system color; each is a theme role (`Canvas` is `canvas`), so it follows light and dark.",
       "text": "\"Canvas\" | \"CanvasText\" | \"AccentColor\" | \"AccentColorText\" | \"Field\" | \"FieldText\" | \"GrayText\" | \"Highlight\" | \"HighlightText\" | \"LinkText\" | \"VisitedText\" | \"ActiveText\" | \"Mark\" | \"MarkText\" | \"ButtonFace\" | \"ButtonText\" | \"ButtonBorder\" | \"SelectedItem\" | \"SelectedItemText\"",
       "source": "src/generated/authoring.d.ts:1375",
       "kind": "type",
@@ -5526,8 +5526,8 @@
           "name": "running",
           "type": "boolean",
           "required": true,
-          "summary": "True from `after` until it fires or is cancelled; read in render, the component re-renders on change.",
-          "description": "True from `after` until it fires or is cancelled; read in render, the component re-renders on change."
+          "summary": "True from `after` until it fires or is canceled; read in render, the component re-renders on change.",
+          "description": "True from `after` until it fires or is canceled; read in render, the component re-renders on change."
         }
       ]
     },
@@ -5663,8 +5663,8 @@
     },
     {
       "name": "VectorPaint",
-      "summary": "A vector paint: a colour, `none`, or `url(#id)` naming one of the vector's `gradients`.",
-      "description": "A vector paint: a colour, `none`, or `url(#id)` naming one of the vector's `gradients`.",
+      "summary": "A vector paint: a color, `none`, or `url(#id)` naming one of the vector's `gradients`.",
+      "description": "A vector paint: a color, `none`, or `url(#id)` naming one of the vector's `gradients`.",
       "text": "Color | \"none\" | `url(#${string})`",
       "source": "src/generated/authoring.d.ts:1054",
       "kind": "type",
@@ -6340,8 +6340,8 @@
     },
     {
       "name": "WebViewBlockedEvent",
-      "summary": "A navigation the host cancelled: an address outside trustedDomains, or a scheme other than https.",
-      "description": "A navigation the host cancelled: an address outside trustedDomains, or a scheme other than https.",
+      "summary": "A navigation the host canceled: an address outside trustedDomains, or a scheme other than https.",
+      "description": "A navigation the host canceled: an address outside trustedDomains, or a scheme other than https.",
       "source": "src/generated/authoring.d.ts:534",
       "kind": "interface",
       "fields": [
@@ -7751,7 +7751,7 @@
           "name": "autoCapitalize",
           "type": "\"none\" | \"sentences\" | \"words\" | \"characters\" | \"off\" | \"on\"",
           "required": false,
-          "doc": "Which letters the keyboard capitalises on its own."
+          "doc": "Which letters the keyboard capitalizes on its own."
         },
         {
           "name": "spellCheck",
@@ -7781,7 +7781,7 @@
           "name": "disabledDays",
           "type": "DisabledDays",
           "required": false,
-          "doc": "On `type=\"date\"`: days the picker greys and will not choose, by `Weekday` (1 = Monday … 7 = Sunday) or by date, besides those outside `min` and `max`. Text typed or set by the page is not checked."
+          "doc": "On `type=\"date\"`: days the picker grays and will not choose, by `Weekday` (1 = Monday … 7 = Sunday) or by date, besides those outside `min` and `max`. Text typed or set by the page is not checked."
         }
       ],
       "styles": [
@@ -7953,7 +7953,7 @@
           "name": "autoCapitalize",
           "type": "\"none\" | \"sentences\" | \"words\" | \"characters\" | \"off\" | \"on\"",
           "required": false,
-          "doc": "Which letters the keyboard capitalises on its own."
+          "doc": "Which letters the keyboard capitalizes on its own."
         },
         {
           "name": "spellCheck",
@@ -8811,7 +8811,7 @@
           "name": "onBlocked",
           "type": "(event: WebViewBlockedEvent) => void",
           "required": false,
-          "doc": "Called with a navigation the host cancelled: outside trustedDomains, or not https."
+          "doc": "Called with a navigation the host canceled: outside trustedDomains, or not https."
         },
         {
           "name": "onError",
@@ -8981,7 +8981,7 @@
         {
           "type": "\"no\"",
           "required": false,
-          "doc": "The text in this subtree, its own labels included, reads the same in every language (a name, code, a specimen), so\n`lingxia check` asks for no catalogue key. Build-time only: the page never receives it.",
+          "doc": "The text in this subtree, its own labels included, reads the same in every language (a name, code, a specimen), so\n`lingxia check` asks for no catalog key. Build-time only: the page never receives it.",
           "elements": [
             "*"
           ]
@@ -10828,7 +10828,7 @@
         {
           "type": "\"none\" | \"sentences\" | \"words\" | \"characters\" | \"off\" | \"on\"",
           "required": false,
-          "doc": "Which letters the keyboard capitalises on its own.",
+          "doc": "Which letters the keyboard capitalizes on its own.",
           "elements": [
             "input",
             "textarea"
@@ -10924,7 +10924,7 @@
         {
           "type": "DisabledDays",
           "required": false,
-          "doc": "On `type=\"date\"`: days the picker greys and will not choose, by `Weekday` (1 = Monday … 7 = Sunday) or by date, besides those outside `min` and `max`. Text typed or set by the page is not checked.",
+          "doc": "On `type=\"date\"`: days the picker grays and will not choose, by `Weekday` (1 = Monday … 7 = Sunday) or by date, besides those outside `min` and `max`. Text typed or set by the page is not checked.",
           "elements": [
             "input"
           ]
@@ -11443,7 +11443,7 @@
         {
           "type": "(event: WebViewBlockedEvent) => void",
           "required": false,
-          "doc": "Called with a navigation the host cancelled: outside trustedDomains, or not https.",
+          "doc": "Called with a navigation the host canceled: outside trustedDomains, or not https.",
           "elements": [
             "webview"
           ]
@@ -11578,7 +11578,7 @@
       ],
       "severity": "warning",
       "when": "A frame used at least three quarters of a page limit, or a dialog or popover past topLayer stayed closed.",
-      "fix": "Reduce rendered nodes/overlays or virtualise long lists with <List>."
+      "fix": "Reduce rendered nodes/overlays or virtualize long lists with <List>."
     },
     {
       "name": "VIEW_BUFFER",
@@ -11610,8 +11610,8 @@
         "native"
       ],
       "severity": "error",
-      "when": "A <canvas> drawing is invalid or too large: a colour or font it ignored, a bad image source, radius or dash list, a ref that is not a useCanvas handle or one handle on two canvases, a draw or append in render, a paintFrame that threw (it stops until a render passes a new one), a frame skipped at a limit, saves nested past 64, or past the canvasOps, canvasValues, canvasMarks, canvasStyleBytes, canvasTextBytes, canvasSegments or canvasWork limits (append counts everything since the last draw).",
-      "fix": "Draw the picture in paint and motion in paintFrame, with an aria-label; draw with CSS or theme colours and a CSS font; draw and append only from handlers and redraw with draw when appends pile up; thin the data or split it across canvases to stay within the limits."
+      "when": "A <canvas> drawing is invalid or too large: a color or font it ignored, a bad image source, radius or dash list, a ref that is not a useCanvas handle or one handle on two canvases, a draw or append in render, a paintFrame that threw (it stops until a render passes a new one), a frame skipped at a limit, saves nested past 64, or past the canvasOps, canvasValues, canvasMarks, canvasStyleBytes, canvasTextBytes, canvasSegments or canvasWork limits (append counts everything since the last draw).",
+      "fix": "Draw the picture in paint and motion in paintFrame, with an aria-label; draw with CSS or theme colors and a CSS font; draw and append only from handlers and redraw with draw when appends pile up; thin the data or split it across canvases to stay within the limits."
     },
     {
       "name": "VIEW_CHANNEL",
@@ -11673,7 +11673,7 @@
         "build"
       ],
       "severity": "error",
-      "when": "A border, divide or ring colour, or the fill of a 1 px divider, is a non-line role at an opacity (`border-text/12`, `ring-text/10`, `h-px bg-text/8`), which high contrast does not strengthen.",
+      "when": "A border, divide or ring color, or the fill of a 1 px divider, is a non-line role at an opacity (`border-text/12`, `ring-text/10`, `h-px bg-text/8`), which high contrast does not strengthen.",
       "fix": "Use a `line` role: `border-line`, `ring-line` or `bg-line` for a separator, `border-line-strong` or `ring-line-strong` for an interactive boundary. Exempt: `disabled:` edges, `on-media` edges, a tone's edge on its own `-soft` fill (`border-accent/40 bg-accent-soft`), and a wide inset ring used as a pressed fill (`active:inset-ring-[999px] inset-ring-text/7`)."
     },
     {
@@ -11716,8 +11716,8 @@
         "native"
       ],
       "severity": "error",
-      "when": "A colour is not valid CSS, is valid CSS the View leaves out (relative colour syntax, a mix of a mix), names an app colour the theme lacks, or a role colour class uses dark:. A literal fails the build; a value computed at run time is dropped, logged and fails a test.",
-      "fix": "Write a CSS colour (#e5484d, oklch(…), light-dark(…), color-mix(…)) or a theme role (text-muted, accent/12, app.brand); roles follow appearance, so drop dark: on them."
+      "when": "A color is not valid CSS, is valid CSS the View leaves out (relative color syntax, a mix of a mix), names an app color the theme lacks, or a role color class uses dark:. A literal fails the build; a value computed at run time is dropped, logged and fails a test.",
+      "fix": "Write a CSS color (#e5484d, oklch(…), light-dark(…), color-mix(…)) or a theme role (text-muted, accent/12, app.brand); roles follow appearance, so drop dark: on them."
     },
     {
       "name": "VIEW_COMMIT",
@@ -11882,7 +11882,7 @@
       ],
       "severity": "recovery",
       "when": "The GPU device failed mid-frame; after a second failure the page shows its recovery screen.",
-      "fix": "Reload the page; if persistent on one device, verify driver fallback behaviour."
+      "fix": "Reload the page; if persistent on one device, verify driver fallback behavior."
     },
     {
       "name": "VIEW_GRADIENT",
@@ -11893,7 +11893,7 @@
       ],
       "severity": "error",
       "when": "A gradient has geometry its kind does not take, or invalid stops.",
-      "fix": "Use linear, radial or conic gradient syntax with 2..16 valid colour stops."
+      "fix": "Use linear, radial or conic gradient syntax with 2..16 valid color stops."
     },
     {
       "name": "VIEW_GRID",
@@ -11944,8 +11944,8 @@
         "runtime"
       ],
       "severity": "error",
-      "when": "t() names a key no catalogue has, the lxapp has no i18n/ catalogues, or t.rich() lacks a function for one of the message's tags or one returns other than a <span> or <link>.",
-      "fix": "Add the key to i18n/<source>.json and regenerate catalogues with lingxia check; pass t.rich() a function per tag returning a <span> or <link>."
+      "when": "t() names a key no catalog has, the lxapp has no i18n/ catalogs, or t.rich() lacks a function for one of the message's tags or one returns other than a <span> or <link>.",
+      "fix": "Add the key to i18n/<source>.json and regenerate catalogs with lingxia check; pass t.rich() a function per tag returning a <span> or <link>."
     },
     {
       "name": "VIEW_ID",
@@ -12424,7 +12424,7 @@
       ],
       "severity": "error",
       "when": "An lxapp that declares several languages writes text a reader sees or hears (JSX text, an aria-label, a placeholder, alt, a page title) as a literal with letters. lingxia dev warns once instead.",
-      "fix": "Put the text in the i18n catalogues and render it with t('key'); symbols and numbers need no key. Mark a subtree that reads the same in every language (a name, code, a specimen) translate=\"no\"."
+      "fix": "Put the text in the i18n catalogs and render it with t('key'); symbols and numbers need no key. Mark a subtree that reads the same in every language (a name, code, a specimen) translate=\"no\"."
     },
     {
       "name": "VIEW_TEXT_SCALE",
@@ -13146,7 +13146,7 @@
       "css": [
         "top"
       ],
-      "doc": "Offset of the top edge; `anchor(center)` centres an anchored popover on its anchor.",
+      "doc": "Offset of the top edge; `anchor(center)` centers an anchored popover on its anchor.",
       "elements": [
         "view",
         "popover",
@@ -13181,7 +13181,7 @@
       "css": [
         "right"
       ],
-      "doc": "Offset of the right edge; `anchor(center)` centres an anchored popover on its anchor.",
+      "doc": "Offset of the right edge; `anchor(center)` centers an anchored popover on its anchor.",
       "elements": [
         "view",
         "popover",
@@ -13216,7 +13216,7 @@
       "css": [
         "bottom"
       ],
-      "doc": "Offset of the bottom edge; `anchor(center)` centres an anchored popover on its anchor.",
+      "doc": "Offset of the bottom edge; `anchor(center)` centers an anchored popover on its anchor.",
       "elements": [
         "view",
         "popover",
@@ -13251,7 +13251,7 @@
       "css": [
         "left"
       ],
-      "doc": "Offset of the left edge; `anchor(center)` centres an anchored popover on its anchor.",
+      "doc": "Offset of the left edge; `anchor(center)` centers an anchored popover on its anchor.",
       "elements": [
         "view",
         "popover",
@@ -14659,7 +14659,7 @@
       "css": [
         "border-color"
       ],
-      "doc": "Colour of every border.",
+      "doc": "Color of every border.",
       "paint": true,
       "elements": [
         "view",
@@ -15581,7 +15581,7 @@
       "css": [
         "color"
       ],
-      "doc": "Text and icon colour; inherited.",
+      "doc": "Text and icon color; inherited.",
       "paint": true,
       "elements": [
         "view",
@@ -16045,7 +16045,7 @@
       "css": [
         "text-decoration-color"
       ],
-      "doc": "Colour of the decoration.",
+      "doc": "Color of the decoration.",
       "elements": [
         "view",
         "popover",
@@ -16349,7 +16349,7 @@
       "kind": "style",
       "type": "Color",
       "css": [],
-      "doc": "Colour of an editor's placeholder.",
+      "doc": "Color of an editor's placeholder.",
       "paint": true,
       "elements": [
         "input",
@@ -16740,7 +16740,7 @@
         "borderColor",
         "borderStyle"
       ],
-      "refused": "border-style (3); border-collapse (2); 'inherit' is not a colour (1)"
+      "refused": "border-style (3); border-collapse (2); 'inherit' is not a color (1)"
     },
     {
       "name": "border-b",
@@ -17192,7 +17192,7 @@
         "textDecorationColor",
         "textDecorationStyle"
       ],
-      "refused": "text-decoration-thickness (5); text-decoration-style (2); 'inherit' is not a colour (1)"
+      "refused": "text-decoration-thickness (5); text-decoration-style (2); 'inherit' is not a color (1)"
     },
     {
       "name": "delay",
@@ -17240,7 +17240,7 @@
         "borderColor",
         "borderStyle"
       ],
-      "refused": "border-style (2); 'inherit' is not a colour (1)"
+      "refused": "border-style (2); 'inherit' is not a color (1)"
     },
     {
       "name": "divide-x",
@@ -17464,7 +17464,7 @@
       "keys": [
         "backgroundImage"
       ],
-      "refused": "'inherit' is not a colour (1)"
+      "refused": "'inherit' is not a color (1)"
     },
     {
       "name": "gap",
@@ -17731,7 +17731,7 @@
       "keys": [
         "boxShadow"
       ],
-      "refused": "'inherit' is not a colour (1)"
+      "refused": "'inherit' is not a color (1)"
     },
     {
       "name": "inset-s",
@@ -18034,7 +18034,7 @@
       "keys": [
         "maskImage"
       ],
-      "refused": "'inherit' is not a colour (1); mask colour currentcolor (1)"
+      "refused": "'inherit' is not a color (1); mask color currentcolor (1)"
     },
     {
       "name": "mask-b-to",
@@ -18052,7 +18052,7 @@
       "keys": [
         "maskImage"
       ],
-      "refused": "'inherit' is not a colour (1); mask colour currentcolor (1)"
+      "refused": "'inherit' is not a color (1); mask color currentcolor (1)"
     },
     {
       "name": "mask-conic",
@@ -18094,7 +18094,7 @@
       "keys": [
         "maskImage"
       ],
-      "refused": "'inherit' is not a colour (1); mask colour currentcolor (1)"
+      "refused": "'inherit' is not a color (1); mask color currentcolor (1)"
     },
     {
       "name": "mask-l-to",
@@ -18112,7 +18112,7 @@
       "keys": [
         "maskImage"
       ],
-      "refused": "'inherit' is not a colour (1); mask colour currentcolor (1)"
+      "refused": "'inherit' is not a color (1); mask color currentcolor (1)"
     },
     {
       "name": "mask-linear",
@@ -18154,7 +18154,7 @@
       "keys": [
         "maskImage"
       ],
-      "refused": "'inherit' is not a colour (1); mask colour currentcolor (1)"
+      "refused": "'inherit' is not a color (1); mask color currentcolor (1)"
     },
     {
       "name": "mask-r-to",
@@ -18172,7 +18172,7 @@
       "keys": [
         "maskImage"
       ],
-      "refused": "'inherit' is not a colour (1); mask colour currentcolor (1)"
+      "refused": "'inherit' is not a color (1); mask color currentcolor (1)"
     },
     {
       "name": "mask-radial",
@@ -18222,7 +18222,7 @@
       "keys": [
         "maskImage"
       ],
-      "refused": "'inherit' is not a colour (1); mask colour currentcolor (1)"
+      "refused": "'inherit' is not a color (1); mask color currentcolor (1)"
     },
     {
       "name": "mask-t-to",
@@ -18240,7 +18240,7 @@
       "keys": [
         "maskImage"
       ],
-      "refused": "'inherit' is not a colour (1); mask colour currentcolor (1)"
+      "refused": "'inherit' is not a color (1); mask color currentcolor (1)"
     },
     {
       "name": "mask-x-from",
@@ -18258,7 +18258,7 @@
       "keys": [
         "maskImage"
       ],
-      "refused": "'inherit' is not a colour (1); mask colour currentcolor (1)"
+      "refused": "'inherit' is not a color (1); mask color currentcolor (1)"
     },
     {
       "name": "mask-x-to",
@@ -18276,7 +18276,7 @@
       "keys": [
         "maskImage"
       ],
-      "refused": "'inherit' is not a colour (1); mask colour currentcolor (1)"
+      "refused": "'inherit' is not a color (1); mask color currentcolor (1)"
     },
     {
       "name": "mask-y-from",
@@ -18294,7 +18294,7 @@
       "keys": [
         "maskImage"
       ],
-      "refused": "'inherit' is not a colour (1); mask colour currentcolor (1)"
+      "refused": "'inherit' is not a color (1); mask color currentcolor (1)"
     },
     {
       "name": "mask-y-to",
@@ -18312,7 +18312,7 @@
       "keys": [
         "maskImage"
       ],
-      "refused": "'inherit' is not a colour (1); mask colour currentcolor (1)"
+      "refused": "'inherit' is not a color (1); mask color currentcolor (1)"
     },
     {
       "name": "max-block",
@@ -18950,7 +18950,7 @@
       "keys": [
         "placeholderColor"
       ],
-      "refused": "'inherit' is not a colour (1)"
+      "refused": "'inherit' is not a color (1)"
     },
     {
       "name": "pointer",
@@ -19118,7 +19118,7 @@
       "keys": [
         "boxShadow"
       ],
-      "refused": "'inherit' is not a colour (1); ring-inset (1)"
+      "refused": "'inherit' is not a color (1); ring-inset (1)"
     },
     {
       "name": "ring-offset",
@@ -19136,7 +19136,7 @@
       "keys": [
         "boxShadow"
       ],
-      "refused": "'inherit' is not a colour (1)"
+      "refused": "'inherit' is not a color (1)"
     },
     {
       "name": "rotate",
@@ -19844,7 +19844,7 @@
       "keys": [
         "boxShadow"
       ],
-      "refused": "'inherit' is not a colour (1); 'initial' is not a colour (1); currentColor inside color-mix() is valid CSS but not supported (1)"
+      "refused": "'inherit' is not a color (1); 'initial' is not a color (1); currentColor inside color-mix() is valid CSS but not supported (1)"
     },
     {
       "name": "shrink",
@@ -20113,7 +20113,7 @@
         "textOverflow",
         "maxTextScale"
       ],
-      "refused": "text-wrap (4); 'inherit' is not a colour (1)"
+      "refused": "text-wrap (4); 'inherit' is not a color (1)"
     },
     {
       "name": "text-shadow",
@@ -20144,7 +20144,7 @@
       "keys": [
         "backgroundImage"
       ],
-      "refused": "'inherit' is not a colour (1)"
+      "refused": "'inherit' is not a color (1)"
     },
     {
       "name": "top",
@@ -20344,7 +20344,7 @@
       "keys": [
         "backgroundImage"
       ],
-      "refused": "'inherit' is not a colour (1)"
+      "refused": "'inherit' is not a color (1)"
     },
     {
       "name": "visible",

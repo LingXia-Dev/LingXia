@@ -17,7 +17,7 @@ export const doc: ComponentDoc = {
     { part: 'root', required: true, description: 'The trail, a list named by `label`; it wraps by whole levels.' },
     { part: 'item', required: true, description: 'One level with the separator before it.' },
     { part: 'link', required: false, description: 'A level above the current page: a button in muted text.' },
-    { part: 'label', required: true, description: 'A level\'s name, cut short past twelve characters\' width or so; the current page is heavier and in the text colour.' },
+    { part: 'label', required: true, description: 'A level\'s name, cut short past twelve characters\' width or so; the current page is heavier and in the text color.' },
     { part: 'separator', required: false, description: 'A chevron between levels; it mirrors for right-to-left text and is not read.' },
   ],
   accessibility: {
@@ -36,7 +36,7 @@ export const doc: ComponentDoc = {
     ],
     notes: [
       'The trail is a list, so a screen reader says how many levels there are and where each stands.',
-      'The current page is the last item and plain text: it is told apart by not being a button, by its weight and by its colour.',
+      'The current page is the last item and plain text: it is told apart by not being a button, by its weight and by its color.',
       'Folded levels are in a menu, "More levels" unless `moreLabel` says otherwise; they stay reachable, in order.',
       'A level is 32 px tall, below the touch minimum: on a phone the page\'s own back button is the main way up, and the trail is for seeing where one is.',
     ],

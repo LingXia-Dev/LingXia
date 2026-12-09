@@ -3,7 +3,7 @@ import type { FieldSize, FieldStatusType } from '../Field/Field';
 export const dateInputParts = { box: 'view', input: 'input', icon: 'vector', clear: 'button', group: 'view', measure: 'view', sample: 'text' } as const;
 
 /**
- * TextInput's box: a 3:1 boundary that takes the focus colour, the editor borderless inside it. The
+ * TextInput's box: a 3:1 boundary that takes the focus color, the editor borderless inside it. The
  * mark at the start says a tap opens a picker, not a keyboard.
  */
 export const dateInputRecipe = {

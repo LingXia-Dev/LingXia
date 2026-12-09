@@ -30,7 +30,7 @@ export const doc: ComponentDoc = {
     notes: [
       'Without `onClick` it is an image read by `alt`; pass an empty `alt` when the name is already beside it, as in a row.',
       'With `onClick` it is a button named by `alt`; the selected one reports itself as selected.',
-      'The selected ring is a shape, not only a colour.',
+      'The selected ring is a shape, not only a color.',
     ],
   },
   guidance: {

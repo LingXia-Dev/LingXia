@@ -20,9 +20,9 @@ export const gaugeChartParts = {
 } as const;
 
 /**
- * A measure in its colour over a quiet track, narrower over ranges so they show at its edges: a half dial with its figure in the middle and its ends under
- * it, rings round one centre with a key beside them, or bars on shaded ranges with a target tick. Ranges
- * go from faint to firm, so they read without colour.
+ * A measure in its color over a quiet track, narrower over ranges so they show at its edges: a half dial with its figure in the middle and its ends under
+ * it, rings round one center with a key beside them, or bars on shaded ranges with a target tick. Ranges
+ * go from faint to firm, so they read without color.
  */
 export const gaugeChartRecipe = {
   plot: {
@@ -39,7 +39,7 @@ export const gaugeChartRecipe = {
     base: 'absolute inset-0',
   },
   figure: {
-    // The figure sits in the bowl of the dial, its baseline near the centre.
+    // The figure sits in the bowl of the dial, its baseline near the center.
     base: 'absolute start-0 end-0 bottom-0 items-center',
   },
   value: {

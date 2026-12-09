@@ -6,7 +6,7 @@ const isAddress = (text: string) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) ? u
 
 /** Who an invitation goes to: type or paste addresses, separated by commas; one that is not an address stays to be fixed. */
 export function Recipients() {
-  const to = useLocal<readonly string[]>(['mira@harbour.co']);
+  const to = useLocal<readonly string[]>(['mira@harbor.co']);
   return (
     <Tokenizer
       bind={to}
@@ -25,7 +25,7 @@ export function Tags() {
   return <Tokenizer bind={tags} label="Tags" placeholder="Add a tag" size="sm" data-testid="tags" />;
 }
 
-const topics = ['design', 'design systems', 'research', 'accessibility', 'animation', 'typography', 'colour', 'layout'];
+const topics = ['design', 'design systems', 'research', 'accessibility', 'animation', 'typography', 'color', 'layout'];
 
 /** Topics for a profile: suggestions while typing, a new one added from the list, five at most, all cleared at once. */
 export function Topics() {

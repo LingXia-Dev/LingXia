@@ -191,14 +191,14 @@ export function People() {
 | description | `<text>` | no | A second line under the label, muted and cut short. |
 | end | `<text>` | no | A count or a size at the end of the row. |
 | endContent | `<view>` | no | The node's own content after the count: a Badge, an IconButton. The row then carries the fill around it and its button. |
-| guide | `<view>` | no | With `hasLineGuides`: a hairline centred under a parent's chevron, down its children. |
+| guide | `<view>` | no | With `hasLineGuides`: a hairline centered under a parent's chevron, down its children. |
 
 ## What an app may override
 
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `treeListRecipe` from `@liulidesign/core/TreeList/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-body`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `accent`, `accent-soft`, `focus`, `line`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `accent`, `accent-soft`, `focus`, `line`, `text`, `text-muted`.
 
 ## Accessibility
 

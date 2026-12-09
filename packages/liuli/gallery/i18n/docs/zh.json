@@ -337,7 +337,7 @@
   },
   "ButtonGroup.examples.Toolbar": {
     "text": "工具栏：各簇以细线隔开，带标签的操作位于末端",
-    "source": "671205fb"
+    "source": "7e1214fd"
   },
   "ButtonGroup.examples.Vertical": {
     "text": "纵向相连：浑然一体，每个按钮与最宽的一样宽",
@@ -457,7 +457,7 @@
   },
   "Chart.examples.Spending": {
     "text": "八个部分，各用一种图表颜色",
-    "source": "c5186bbc"
+    "source": "67f72f5f"
   },
   "Chart.examples.StateEmpty": {
     "text": "无数据",
@@ -929,13 +929,13 @@
   },
   "Dialog.lead": {
     "text": "必须先做出决定或完成一项简短任务才能继续时，使用对话框：居中、在页面旁，或在底部单手可及处。",
-    "source": "f9b1f180"
+    "source": "2a96332b"
   },
   "Dialog.tagline": {
     "text": "浮在上层的决定",
     "source": "20ee9954"
   },
-  "Divider.examples.Labelled": {
+  "Divider.examples.Labeled": {
     "text": "线上带文字",
     "source": "3136979c"
   },
@@ -1045,7 +1045,7 @@
   },
   "FunnelChart.examples.Hiring": {
     "text": "一轮招聘，较小尺寸，使用第二种颜色",
-    "source": "09fd207f"
+    "source": "5e4863de"
   },
   "FunnelChart.lead": {
     "text": "用漏斗图展示人们依次经过的流程，以及在哪一步流失。",
@@ -1083,9 +1083,9 @@
     "text": "深浅不一的格子",
     "source": "1ca498df"
   },
-  "Icon.examples.Colours": {
+  "Icon.examples.Colors": {
     "text": "图标跟随周围文字的颜色",
-    "source": "e130f527"
+    "source": "0c00c2a0"
   },
   "Icon.examples.Custom": {
     "text": "自定义图标、默认的关闭图标，以及一套只重绘关闭、其余照旧的图标",
@@ -1103,7 +1103,7 @@
     "text": "行内：与周围文字同大，分别在标题和脚注中",
     "source": "28bdb786"
   },
-  "Icon.examples.Labelled": {
+  "Icon.examples.Labeled": {
     "text": "单独使用时需要标签；旁边文字已说明同样意思时，图标不再朗读",
     "source": "dbc1f49d"
   },
@@ -1437,7 +1437,7 @@
   },
   "LineChart.examples.Series": {
     "text": "三个系列，以线型和颜色区分",
-    "source": "c8b2151b"
+    "source": "49e1fb0a"
   },
   "LineChart.examples.Sizes": {
     "text": "小号不带标签，以及大号",
@@ -1833,11 +1833,11 @@
   },
   "Pagination.examples.Narrow": {
     "text": "280 点和 232 点宽的页码：相邻页更少，再到只显示位置",
-    "source": "260ea1b8"
+    "source": "5c526a5b"
   },
   "Pagination.examples.Pages": {
     "text": "页码：首页、末页、当前页及其相邻页",
-    "source": "349a280e"
+    "source": "218441a5"
   },
   "Pagination.examples.PageSize": {
     "text": "每页行数，切换时第一行保持可见",
@@ -2139,7 +2139,7 @@
     "text": "带筛选，尚未添加",
     "source": "3ae95ffe"
   },
-  "SearchField.examples.Labelled": {
+  "SearchField.examples.Labeled": {
     "text": "显示标签，与其他字段并列",
     "source": "884e5247"
   },
@@ -2293,7 +2293,7 @@
   },
   "Slider.examples.Marks": {
     "text": "刻度：轨道下方的刻度线，必要处加标签",
-    "source": "8f3e40ee"
+    "source": "c355ef88"
   },
   "Slider.examples.Position": {
     "text": "录音中的位置，并显示已加载的部分",
@@ -2987,7 +2987,7 @@
     "text": "在句中的链接上",
     "source": "8776102c"
   },
-  "Tooltip.examples.Labelled": {
+  "Tooltip.examples.Labeled": {
     "text": "标签已显示时关闭：disabled",
     "source": "e9e1821b"
   },
@@ -3065,7 +3065,7 @@
   },
   "TreemapChart.examples.Sales": {
     "text": "各产品的销量，单一颜色",
-    "source": "fd084bc4"
+    "source": "2a95f497"
   },
   "TreemapChart.lead": {
     "text": "组成部分很多时，用矩形树图显示整体由什么构成。",

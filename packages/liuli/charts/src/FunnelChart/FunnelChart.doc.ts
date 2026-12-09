@@ -8,7 +8,7 @@ export const doc: ComponentDoc = {
   summary: 'Stages that narrow in order, with the share kept from one to the next',
   description:
     'FunnelChart shows how many reach each stage of a process: views to purchases, applicants to hires. ' +
-    'Each stage is a centred bar as wide as its count against the widest, its name and count above it; between two stages a faint neck narrows from one width to the next, with the share kept written on it. ' +
+    'Each stage is a centered bar as wide as its count against the widest, its name and count above it; between two stages a faint neck narrows from one width to the next, with the share kept written on it. ' +
     'With `onChange` each stage is a button, and the others step back while one is chosen.',
   keywords: ['funnel chart', 'funnel', 'conversion', 'pipeline', 'stages', 'drop-off', 'chart', 'graph'],
   propsType: 'FunnelChartProps',
@@ -17,7 +17,7 @@ export const doc: ComponentDoc = {
     { part: 'stages', required: true, description: 'The stages from first to last; a list for assistive tech when they cannot be pressed.' },
     { part: 'stage', required: true, description: 'One stage: its head and its bar, and the neck to the next. With `onChange` it is a button.' },
     { part: 'head', required: false, description: 'The stage\'s name and count over its bar; the smallest size has none.' },
-    { part: 'bar', required: true, description: 'A centred bar as wide as the stage\'s count against the widest.' },
+    { part: 'bar', required: true, description: 'A centered bar as wide as the stage\'s count against the widest.' },
     { part: 'step', required: false, description: 'Between two stages: the neck from one width to the next, and the share kept.' },
   ],
   accessibility: {
@@ -50,7 +50,7 @@ export const doc: ComponentDoc = {
   },
   examples: [
     { name: 'Checkout', title: 'A checkout, a stage chosen by a press' },
-    { name: 'Hiring', title: 'A hiring round, smaller, in the second colour' },
+    { name: 'Hiring', title: 'A hiring round, smaller, in the second color' },
   ],
   gaps: [],
   limits: ['A stage with a negative count is left out; a missing one (`NaN`) keeps its place as a gap, read by its name alone.'],
@@ -62,7 +62,7 @@ export const doc: ComponentDoc = {
     page: {
       lead: 'Use a funnel chart for a process people move through in order, and where they drop out.',
       hero: 'Checkout',
-      variants: [{ name: 'Hiring', title: 'A hiring round, smaller, in the second colour' }],
+      variants: [{ name: 'Hiring', title: 'A hiring round, smaller, in the second color' }],
     },
   },
 };

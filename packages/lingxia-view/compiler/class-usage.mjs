@@ -209,7 +209,7 @@ function empty(checker, node) {
 }
 
 /**
- * Where values flow from: a binding to what initialises it, a parameter to the arguments of each
+ * Where values flow from: a binding to what initializes it, a parameter to the arguments of each
  * call or element that uses its function, a member read to the members of the written objects it
  * reads, a call to its function's returns. Each answer is `{ values: [{ node, crossed }] }` or
  * `{ why, at }`; `crossed` marks a value from another function, where the reader's conditions mean nothing.

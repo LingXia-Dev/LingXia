@@ -11,7 +11,7 @@ const anchor = screen => wire(list(screen).props.listAnchor);
 const lines = screen => wire(list(screen).props.listItemKeys);
 const zh = { env: { language: 'zh-CN' } };
 
-test('ansiRuns: colour and weight codes split the line, a reset ends them, and other escape codes are dropped', () => {
+test('ansiRuns: color and weight codes split the line, a reset ends them, and other escape codes are dropped', () => {
   assert.deepEqual(ansiRuns('plain'), [{ text: 'plain' }]);
   assert.deepEqual(ansiRuns('\x1b[1;31mfail\x1b[0m: \x1b[92mok\x1b[39m.'), [
     { text: 'fail', isBold: true, color: 'danger' },
@@ -30,7 +30,7 @@ const oneLine = async (level, text) => renderPage(`
     return <page><LogStream label="Build output" items={[{ id: 'a', time: Date.UTC(2026, 0, 12, 9, 41, 3, 805), level: ${JSON.stringify(level)}, source: 'test', text: ${JSON.stringify(text)} }]} data-testid="log" /></page>;
   }`, { env: { timeZone: 'UTC' } });
 
-test('a line is named by its level in words, time, source and text; its codes become colours and a level that needs attention tints the row', async () => {
+test('a line is named by its level in words, time, source and text; its codes become colors and a level that needs attention tints the row', async () => {
   const error = await oneLine('error', '\x1b[31m✗ checkout total includes tax\x1b[0m: expected 21.40');
   const row = error.getByTestId('log-a');
   assert.equal(error.getByTestId('log-list').props.ariaLabel, 'Build output');

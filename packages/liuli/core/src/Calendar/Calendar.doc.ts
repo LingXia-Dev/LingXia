@@ -56,7 +56,7 @@ export const doc: ComponentDoc = {
       'A chosen day, both ends of a span and the days between them report selected.',
       'The month\'s title is a status: moving to another month announces it.',
       'A day that cannot be chosen stays in the grid, dimmed and disabled, so the weeks keep their shape.',
-      'Today is marked by a ring and named in words; the chosen day by a fill. Neither depends on colour alone.',
+      'Today is marked by a ring and named in words; the chosen day by a fill. Neither depends on color alone.',
     ],
   },
   guidance: {

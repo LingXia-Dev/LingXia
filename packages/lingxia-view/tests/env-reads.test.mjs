@@ -6,7 +6,7 @@ import { envReads } from '../src/runtime/hooks.js';
 const env = { appearance: 'light', highContrast: false, sizeClass: 'compact', viewport: { width: 300, height: 500 } };
 const run = page => { prepare(page, createView({}, env, 0)); commit(); return envReads(); };
 
-test('a page of role colours reads neither the appearance nor the host context', () => {
+test('a page of role colors reads neither the appearance nor the host context', () => {
   reset(); configureClasses([{ name: 'card', when: {}, style: { backgroundColor: 'surface' } }]);
   assert.equal(run(() => h('page', {}, h('view', { className: 'card' }), h('text', {}, 'x'))), 0);
 });

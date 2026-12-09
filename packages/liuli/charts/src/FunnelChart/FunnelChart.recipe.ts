@@ -14,7 +14,7 @@ export const funnelChartParts = {
 } as const;
 
 /**
- * One colour throughout: each stage a centred bar as wide as its count against the widest, its name and
+ * One color throughout: each stage a centered bar as wide as its count against the widest, its name and
  * count above it; between two stages a faint neck from one width to the next, the share kept written on it.
  */
 export const funnelChartRecipe = {

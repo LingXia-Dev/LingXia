@@ -17,8 +17,8 @@ export const doc: ComponentDoc = {
   anatomy: [
     { part: 'group', required: false, description: 'SkeletonGroup: a status region named by `label`, marked busy.' },
     { part: 'lines', required: false, description: 'With `shape` text, the column of lines; the last of several is shorter.' },
-    { part: 'bone', required: true, description: 'One shape: a faint fill in the text colour.' },
-    { part: 'glint', required: true, description: 'A soft band of the surface colour that crosses the shape, then rests.' },
+    { part: 'bone', required: true, description: 'One shape: a faint fill in the text color.' },
+    { part: 'glint', required: true, description: 'A soft band of the surface color that crosses the shape, then rests.' },
   ],
   accessibility: {
     pattern: null,

@@ -41,7 +41,7 @@ export const doc: ComponentDoc = {
       { what: 'underline', pair: ['accent', 'surface'], minimum: '3:1' },
     ],
     notes: [
-      'The chosen state is in the text weight and colour and in the indicator, never in colour alone.',
+      'The chosen state is in the text weight and color and in the indicator, never in color alone.',
     ],
   },
   guidance: {

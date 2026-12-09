@@ -162,7 +162,7 @@
         ],
         "notes": [
           "Each card names its kind in words (added, removed, moved, changed), so the tint is never the only sign.",
-          "Removed words are struck through as well as tinted; the before and after sides of a heavy edit are labelled.",
+          "Removed words are struck through as well as tinted; the before and after sides of a heavy edit are labeled.",
           "The stepper's buttons are named Previous and Next, and the position is read beside them."
         ]
       },
@@ -678,7 +678,7 @@
         "History, saving, the change bar, the review queue and the activity mark need a live `channel`; a page-held `doc` has none of them.",
         "`openAt` brings the block to the nearest edge of the scroll, not to its top.",
         "A table's header row scrolls with the page; it does not stay pinned.",
-        "`typewriterMode` centres the caret's line in paragraph and heading fields; in lists, quotes, tables and the other block editors the scroll follows the caret only as far as it must.",
+        "`typewriterMode` centers the caret's line in paragraph and heading fields; in lists, quotes, tables and the other block editors the scroll follows the caret only as far as it must.",
         "Find counts and steps through at most 999 matches; Replace all replaces every one."
       ],
       "theming": {

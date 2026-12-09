@@ -256,7 +256,7 @@ function dateBody(words, env, titled) {
         color: selected ? 'on-accent-solid' : !inMonth || !enabled ? 'text-faint' : 'text', fontSize: 14, fontWeight: selected || isToday ? 600 : 400 } },
       String(date.day));
   };
-  // Content-sized and centred, so a full-width sheet keeps the month compact.
+  // Content-sized and centered, so a full-width sheet keeps the month compact.
   return h('view', { style: { gap: 8, alignSelf: 'center' } },
     h('view', { style: { flexDirection: 'row', alignItems: 'center', gap: 4, justifyContent: titled ? 'start' : 'space-between' } },
       titled && h('text', { 'data-testid': 'lx-picker-title', 'aria-live': 'polite', style: { flexGrow: 1, fontSize: 16, fontWeight: 600, color: 'text', paddingLeft: 8 } }, title),

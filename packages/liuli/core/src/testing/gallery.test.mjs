@@ -133,7 +133,7 @@ test('gallery catalogues: zh translates every source key with the same arguments
     const key = titleKey(`${page.path}.tsx`);
     if (key) assert.ok(key in catalogues.en, `${page.name}: ${key}`);
   }
-  for (const name of [...categoryPages, 'colour', 'sign-in', 'list-and-detail'])
+  for (const name of [...categoryPages, 'color', 'sign-in', 'list-and-detail'])
     assert.ok(titleKey(`pages/${name}/index.tsx`), `${name}'s title follows the language`);
 });
 

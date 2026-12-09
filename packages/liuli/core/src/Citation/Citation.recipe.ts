@@ -24,7 +24,7 @@ export const citationRecipe = {
   content: {
     base: 'gap-2',
   },
-  /** A run, so it takes only colour and type: a small accent number, as a reference reads in print. */
+  /** A run, so it takes only color and type: a small accent number, as a reference reads in print. */
   mark: {
     base: 'text-caption font-semibold tabular-nums text-accent no-underline',
   },

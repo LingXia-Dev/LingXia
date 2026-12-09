@@ -18,7 +18,7 @@ Page-wide bounds the runtime and the native decoder both enforce. Exceeding one 
 | `transitionMs` | 10000 | Longest transition duration or delay, in milliseconds. |
 | `evalBudgetMs` | 100 | CPU-time budget for one View render or callback. A render that finishes past it is kept and warned about (`VIEW_OVERRUN`); a callback past it keeps its effects. |
 | `editorTextBytes` | 65536 (64 KiB) | Text one editor holds, as UTF-8. |
-| `pasteHtmlBytes` | 2097152 (2 MiB) | The HTML flavour an `onPaste` event carries; a larger one is listed in `omitted`. |
+| `pasteHtmlBytes` | 2097152 (2 MiB) | The HTML flavor an `onPaste` event carries; a larger one is listed in `omitted`. |
 | `transferFiles` | 64 | Files one paste or drop carries; the platform leaves the rest out and names `files` in `omitted`. |
 | `textBytes` | 65536 (64 KiB) | Text of one node, as UTF-8; a `<text>` with `<span>` and `<link>` runs counts all of them together. |
 | `identifierBytes` | 256 | One `key` or `data-testid`, as UTF-8. |
@@ -32,7 +32,7 @@ Page-wide bounds the runtime and the native decoder both enforce. Exceeding one 
 | `canvasOps` | 65536 | Commands one `<canvas>` drawing records; a `points` or `rects` call counts once. A `paint`, `paintFrame` or `draw` past any `canvas*` limit keeps the previous picture and reports `VIEW_CANVAS` once, never throwing; each limit bounds one `append`, since a chain past it is first flattened into pixels. |
 | `canvasValues` | 262144 | Numbers one `<canvas>` drawing records, its commands and their arguments together. |
 | `canvasMarks` | 65536 | Dots and rectangles the `points` and `rects` calls of one drawing add. |
-| `canvasStyleBytes` | 4096 (4 KiB) | Distinct colours one drawing names, as UTF-8. |
+| `canvasStyleBytes` | 4096 (4 KiB) | Distinct colors one drawing names, as UTF-8. |
 | `canvasWork` | 524288 | Numbers all canvases of one frame draw; a drawing past it waits for the next frame. |
 | `canvasSegments` | 4194304 | Line segments one `<canvas>` drawing flattens into, estimated at 4 device pixels per px before the renderer does it. |
 | `canvasTextBytes` | 65536 (64 KiB) | Text one `<canvas>` drawing writes with `fillText` and `strokeText`, font families included, as UTF-8. |

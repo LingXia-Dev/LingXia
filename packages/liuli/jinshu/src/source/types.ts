@@ -49,7 +49,7 @@ export type PickResult =
  * picker (`lx.pick.media`), a recorder. Without an adapter the editor offers no media entries.
  */
 export interface JinshuMediaAdapter {
-  /** Runs when the author asks to insert or replace media; `null` means they cancelled. */
+  /** Runs when the author asks to insert or replace media; `null` means they canceled. */
   readonly pick: (request: {
     readonly kind: 'image' | 'video' | 'audio' | 'file';
     readonly replacing?: JinshuBlock;
@@ -288,7 +288,7 @@ export type ChannelClientMessage =
       readonly files?: readonly { readonly path: string; readonly type: string; readonly name?: string; readonly size: number }[];
     };
 
-export type StreamStatus = 'streaming' | 'done' | 'aborted';
+export type StreamStatus = 'streaming' | 'done' | 'canceled';
 
 export type ChannelServerMessage =
   | { readonly t: 'snapshot'; readonly revision: number; readonly doc: JinshuDocument; readonly policy?: SnapshotPolicy }

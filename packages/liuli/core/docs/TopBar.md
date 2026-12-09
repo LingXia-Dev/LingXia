@@ -72,7 +72,7 @@ import { SearchField } from '@liulidesign/core/SearchField';
 import { TopBar } from '@liulidesign/core/TopBar';
 
 const mail = [
-  { from: 'Harbour Lights', subject: 'Your tickets for Saturday', when: '09:41' },
+  { from: 'Harbor Lights', subject: 'Your tickets for Saturday', when: '09:41' },
   { from: 'Kai Chen', subject: 'Photos from the coast walk', when: 'Yesterday' },
   { from: 'Trail Club', subject: 'November route and meeting point', when: 'Mon' },
 ];
@@ -124,7 +124,7 @@ export function WithSearch() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `topBarRecipe` from `@liulidesign/core/TopBar/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-body`.
-- Colour roles it paints with, set by the theme pack: `line`, `surface`, `text`.
+- Color roles it paints with, set by the theme pack: `line`, `surface`, `text`.
 
 ## Accessibility
 

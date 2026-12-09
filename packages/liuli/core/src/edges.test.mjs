@@ -17,10 +17,10 @@ test('recipe edges use the line roles; only disabled looks stay quiet', () => {
     let source;
     try { source = readFileSync(file, 'utf8'); } catch { continue; }
     for (const line of source.split('\n')) {
-      for (const [, prefix, colour] of line.matchAll(/([a-z-:]*)(?:border|divide)(?:-[xytblrse])?-((?:text|line)[a-z/0-9-]*)/g)) {
-        if (tiers.has(colour) || other.test(colour) || prefix.includes('hover:')) continue;
-        if (quiet.has(colour) && (prefix.includes('disabled:') || disabledKey.test(line))) continue;
-        stray.push(`${name}: ${prefix}${colour}`);
+      for (const [, prefix, color] of line.matchAll(/([a-z-:]*)(?:border|divide)(?:-[xytblrse])?-((?:text|line)[a-z/0-9-]*)/g)) {
+        if (tiers.has(color) || other.test(color) || prefix.includes('hover:')) continue;
+        if (quiet.has(color) && (prefix.includes('disabled:') || disabledKey.test(line))) continue;
+        stray.push(`${name}: ${prefix}${color}`);
       }
     }
   }

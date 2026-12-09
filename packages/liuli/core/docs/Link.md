@@ -8,7 +8,7 @@ A link among the words of a sentence. Status: preview.
 import { Link } from '@liulidesign/core/Link';
 ```
 
-Link is a run of text that goes somewhere: it sits inside a `<text>`, takes the size and weight of the words around it, and is told apart by the accent colour and an underline. It goes where `to` says, a page of the app or a web address (`{ url }`), or calls `onClick`. A web address is marked with an arrow after the words and read as opening a website. A link that stands alone, outside a sentence, is a Button with `variant="link"`. Link takes no `ref`: it is a run of its `<text>`; a link the app focuses is a Button with `variant="link"`.
+Link is a run of text that goes somewhere: it sits inside a `<text>`, takes the size and weight of the words around it, and is told apart by the accent color and an underline. It goes where `to` says, a page of the app or a web address (`{ url }`), or calls `onClick`. A web address is marked with an arrow after the words and read as opening a website. A link that stands alone, outside a sentence, is a Button with `variant="link"`. Link takes no `ref`: it is a run of its `<text>`; a link the app focuses is a Button with `variant="link"`.
 
 ## Examples
 
@@ -114,14 +114,14 @@ export function ToWebsite() {
 
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
-| root | `<link>` | yes | The linked words, underlined in the accent colour. |
+| root | `<link>` | yes | The linked words, underlined in the accent color. |
 
 ## What an app may override
 
 - No class props: it takes its look from its props, the tokens and the roles below.
 - The recipe, `linkRecipe` from `@liulidesign/core/Link/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - It reads no Liuli scale token.
-- Colour roles it paints with, set by the theme pack: `accent`, `text-faint`.
+- Color roles it paints with, set by the theme pack: `accent`, `text-faint`.
 
 ## Accessibility
 
@@ -133,7 +133,7 @@ export function ToWebsite() {
 - Enter: Follows it.
 - Press target: .
 - It is read as a link, by its label. Write the label so it makes sense out of its sentence: "the March invoice", not "here".
-- The underline tells it from the text around it without colour.
+- The underline tells it from the text around it without color.
 - A link in a line of text is as tall as the line; a finger press that misses goes to the nearest link within reach.
 - A disabled link is read as unavailable and takes no press.
 - A link to a web address is read as "terms of service, opens a website"; its arrow is not read.

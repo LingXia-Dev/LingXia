@@ -27,14 +27,14 @@ export type BadgeLook =
       hue?: never;
     }
   | {
-      /** A category's colour, one of the theme's eight hues: a dot in the hue on its soft fill. For kinds of things (a project, a label), never a status. */
+      /** A category's color, one of the theme's eight hues: a dot in the hue on its soft fill. For kinds of things (a project, a label), never a status. */
       hue: Hue;
       tone?: never;
       emphasis?: never;
     };
 
 export type BadgeProps = BadgeLook & {
-  /** The text, read as it is shown. Say the status in words: "Overdue", not a colour. */
+  /** The text, read as it is shown. Say the status in words: "Overdue", not a color. */
   label: string;
   /** @default 'md' */
   size?: BadgeSize;

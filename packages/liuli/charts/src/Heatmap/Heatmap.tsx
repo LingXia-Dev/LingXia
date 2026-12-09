@@ -34,9 +34,9 @@ export type HeatmapProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming 
   formatValue?: (value: number) => string;
   /** Writes the summary a screen reader hears from the chart's facts. By default, sentences in the page's language (`@liulidesign/charts/summary`). */
   summarize?: ChartSummarize;
-  /** How many shades the values are sorted into, from the lightest to the full colour. @default 5 */
+  /** How many shades the values are sorted into, from the lightest to the full color. @default 5 */
   steps?: number;
-  /** The colour whose shades the cells take. @default 1 */
+  /** The color whose shades the cells take. @default 1 */
   color?: ChartColor;
   /** Where the key "Less … More", naming each shade's range, goes. @default 'bottom' */
   legendPlacement?: ChartLegendPlacement;

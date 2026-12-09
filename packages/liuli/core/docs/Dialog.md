@@ -2,7 +2,7 @@
 
 # Dialog
 
-A modal panel: centred, on a side edge, or a sheet on the bottom edge. Status: preview.
+A modal panel: centered, on a side edge, or a sheet on the bottom edge. Status: preview.
 
 ```ts
 import { Dialog, AlertDialog, useAlertDialog } from '@liulidesign/core/Dialog';
@@ -254,7 +254,7 @@ import { Button } from '@liulidesign/core/Button';
 import { Item, ItemList } from '@liulidesign/core/Item';
 import { Dialog } from '@liulidesign/core/Dialog';
 
-const places = ['Harbour café', 'Pier bakery', 'Old town market', 'Lighthouse museum', 'Ferry terminal', 'Botanic garden', 'Hill viewpoint', 'River walk'];
+const places = ['Harbor café', 'Pier bakery', 'Old town market', 'Lighthouse museum', 'Ferry terminal', 'Botanic garden', 'Hill viewpoint', 'River walk'];
 
 /** From the start edge, for the places of an app. */
 export function Navigation() {
@@ -357,7 +357,7 @@ export function MoveTo() {
       <Button label="Move note" width="content" onClick={() => open.set(true)} data-testid="move-open" />
       <text className="text-footnote text-muted" data-testid="folder">{`In ${folder.value}`}</text>
       <Dialog placement="bottom" open={open.value} onOpenChange={next => open.set(next)} label="Move to"
-        headerAction={<IconButton icon="add" label="New folder" size="sm" onClick={unused} data-testid="move-new-folder" />}
+        headerEnd={<IconButton icon="add" label="New folder" size="sm" onClick={unused} data-testid="move-new-folder" />}
         data-testid="move"
       >
         <ItemList label="Folders">
@@ -422,7 +422,7 @@ import { Button } from '@liulidesign/core/Button';
 import { Item, ItemList } from '@liulidesign/core/Item';
 import { Dialog } from '@liulidesign/core/Dialog';
 
-const places = ['Harbour café', 'Pier bakery', 'Old town market', 'Lighthouse museum', 'Ferry terminal', 'Botanic garden', 'Hill viewpoint', 'River walk'];
+const places = ['Harbor café', 'Pier bakery', 'Old town market', 'Lighthouse museum', 'Ferry terminal', 'Botanic garden', 'Hill viewpoint', 'River walk'];
 
 /** Results over a map: the sheet rests low, at half or high, so the map stays in view while the list is browsed. */
 export function Detents() {
@@ -448,7 +448,7 @@ import { Button } from '@liulidesign/core/Button';
 import { Item, ItemList } from '@liulidesign/core/Item';
 import { Dialog } from '@liulidesign/core/Dialog';
 
-const places = ['Harbour café', 'Pier bakery', 'Old town market', 'Lighthouse museum', 'Ferry terminal', 'Botanic garden', 'Hill viewpoint', 'River walk'];
+const places = ['Harbor café', 'Pier bakery', 'Old town market', 'Lighthouse museum', 'Ferry terminal', 'Botanic garden', 'Hill viewpoint', 'River walk'];
 
 /** A sheet that leaves the page in use: no scrim, and the button beside it still counts while it rests low. */
 export function Beside() {
@@ -561,9 +561,9 @@ export function Required() {
 | `labelHidden` | `boolean` | `false` | Keeps `label` as the name without drawing it as a title. |
 | `description` | `string` |  | One or two sentences under the title, read as the dialog's description. |
 | `children` | `Child` |  | The body; it scrolls when the panel reaches its height, unless `contentScrolls`. |
-| `contentScrolls` | `boolean` | `false` | The body is not a scroll: `children`, one element, fills the room between the header and the footer and scrolls itself, such as a `<List>` that pages in with its own `scrollEdgeAction`. The panel stands at its tallest, since the content gives it no height: a centred one at 85% of the screen, a `fit` sheet at 90%. |
+| `contentScrolls` | `boolean` | `false` | The body is not a scroll: `children`, one element, fills the room between the header and the footer and scrolls itself, such as a `<List>` that pages in with its own `scrollEdgeAction`. The panel stands at its tallest, since the content gives it no height: a centered one at 85% of the screen, a `fit` sheet at 90%. |
 | `actions` | `Child` |  | The footer, typically Buttons, the main action last. |
-| `headerAction` | `Child` |  | Beside the title, before the close button: one small control that acts on the whole panel, such as Refresh. |
+| `headerEnd` | `Child` |  | Beside the title, before the close button: one small control that acts on the whole panel, such as Refresh. |
 | `hasCloseButton` | `boolean` | `true, except at the bottom, where Escape, a tap outside, Back or a drag already close it` | Shows a close button in the header. |
 | `closeLabel` | `string` |  | Names the close button. Defaults to "Close" in the page's language. |
 | `dismissOn` | `DialogDismissOn` | `'any'` | Which requests close it: `any` adds a backdrop tap (and at the bottom a drag off screen) to `close-request` (Escape, back); `none` leaves closing to your code, for a step that must finish. |
@@ -588,7 +588,7 @@ export function Required() {
 | `label` (required) | `string` |  | The question, as the title and the dialog's accessible name ("Delete this note?"). |
 | `description` | `string` |  | What happens if the person goes on. |
 | `confirmLabel` (required) | `string` |  | Names the action by its outcome ("Delete"). |
-| `destructive` | `boolean` | `false` | Draws the action in the danger colour, for something that cannot be undone. |
+| `destructive` | `boolean` | `false` | Draws the action in the danger color, for something that cannot be undone. |
 | `cancelLabel` | `string` |  | Names the cancel button. Defaults to "Cancel" in the page's language. |
 | `failedMessage` | `string` |  | Shown in the dialog when `confirmAction` fails; the person can try again or cancel. Defaults to "That didn't work. Try again." in the page's language. |
 | `data-testid` | `string` |  |  |
@@ -597,7 +597,7 @@ export function Required() {
 
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
-| panel | `<dialog>` | yes | The dialog primitive in the top layer above a scrim: centred on the overlay surface (at `full` it covers the screen on the page's canvas); on a side edge, the screen's height, rounded on its inner side; or on the bottom edge, rounded at the top, following the finger between its detents. |
+| panel | `<dialog>` | yes | The dialog primitive in the top layer above a scrim: centered on the overlay surface (at `full` it covers the screen on the page's canvas); on a side edge, the screen's height, rounded on its inner side; or on the bottom edge, rounded at the top, following the finger between its detents. |
 | grabber | `<view>` | no | At the bottom, the handle at the top edge; decoration, hidden from assistive tech. |
 | media | `<view>` | no | `media`: a picture above the title, reaching the panel's top edges; hidden from assistive tech. |
 | mediaClose | `<button>` | no | With `media`, the close button sits over the picture on its own dock. |
@@ -606,10 +606,10 @@ export function Required() {
 | description | `<text>` | no | Text under the title. |
 | body | `<scroll>` | no | `children`, in a scroll that takes the remaining height. A hairline shows at an edge while content is scrolled under it. |
 | content | `<view>` | no | With `contentScrolls`, in place of the body: a cell that takes the remaining height, which its one child fills and scrolls itself; no hairlines. |
-| headerAction | `<view>` | no | `headerAction`: one small control beside the title that acts on the whole panel, such as Refresh. |
+| headerEnd | `<view>` | no | `headerEnd`: one small control beside the title that acts on the whole panel, such as Refresh. |
 | failed | `<view>` | no | AlertDialog: the failure row, in the body, when `confirmAction` fails. |
 | failedIcon | `<vector>` | no | AlertDialog: the danger glyph that marks the failure. |
-| failedText | `<text>` | no | AlertDialog: the failure message, in the body colour. |
+| failedText | `<text>` | no | AlertDialog: the failure message, in the body color. |
 | footer | `<view>` | no | `actions`: on a phone they share the width equally, the main one last; wider, they keep their own widths at the end, wrapping when narrow. |
 
 ## What an app may override
@@ -617,7 +617,7 @@ export function Required() {
 - `className`: Classes for the panel.
 - The recipe, `dialogRecipe` from `@liulidesign/core/Dialog/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-body`, `--text-title`, `--shadow-modal`, `--radius-dialog`.
-- Colour roles it paints with, set by the theme pack: `canvas`, `danger`, `focus`, `line`, `line-strong`, `media`, `on-media`, `surface-overlay`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `canvas`, `danger`, `focus`, `line`, `line-strong`, `media`, `on-media`, `surface-overlay`, `text`, `text-muted`.
 
 ## Accessibility
 
@@ -656,7 +656,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Give a long or paged list in a side panel or a sheet `contentScrolls` and a `<List>` with its own `scrollEdgeAction`, rather than every row and a "Load more" button.
 - Do: At the bottom, use `expandable` for a list that can grow long and `fit` for a few rows; open with `defaultDetent="full"` when the working field sits at the sheet's bottom, a composer or a form.
 - Don't: Open a dialog from a dialog; finish or close the first.
-- Don't: Put a long scrolling list in a centred dialog; use a bottom sheet or a page.
+- Don't: Put a long scrolling list in a centered dialog; use a bottom sheet or a page.
 - Don't: Use `dismissOn="none"` unless the step must be answered.
 - Don't: Give `contentScrolls` content that does not scroll itself, or several children; it fills one cell and nothing scrolls it.
 - Don't: Place it inside a Button; overlays cannot sit in a pressable control.
@@ -671,6 +671,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 - A side panel does not follow the finger; it opens and closes as a whole.
 - With `contentScrolls` the body draws no hairlines at its edges: the content's scroll edges are its own.
-- Centred and side panels are always modal: a panel that stays open beside the page is the aside of a Split. Only a bottom sheet takes `modal={false}`.
+- Centered and side panels are always modal: a panel that stays open beside the page is the aside of a Split. Only a bottom sheet takes `modal={false}`.
 
 Related: Button, Menu, ActionSheet, Split.

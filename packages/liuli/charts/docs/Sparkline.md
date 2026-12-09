@@ -161,7 +161,7 @@ export function InRows() {
 | `variant` | `SparklineVariant` | `'line'` | `area` fills under the line; `bar` draws one bar per value. |
 | `curve` | `ChartCurve` | `'straight'` | How the line goes between points: `smooth` rounds it without passing above or below them; `step` holds each value level across its point and changes halfway to the next. Lines and areas only. |
 | `hasEndDot` | `boolean` | `false` | Marks the latest value with a dot. Lines and areas only. |
-| `tone` | `SparklineTone` | `'series'` | `series` is the first chart colour; `positive` and `negative` say the trend is good or bad. |
+| `tone` | `SparklineTone` | `'series'` | `series` is the first chart color; `positive` and `negative` say the trend is good or bad. |
 | `minDomain` | `number` |  | The lowest value drawn. A line fits its data; an area or bars start from zero. |
 | `maxDomain` | `number` |  | The highest value drawn. |
 | `size` | `SparklineSize` | `'md'` | The height: 24, 32 or 48. In a column the width fills the container; in a row give it one with `className` (`w-20`, `grow`). |
@@ -180,7 +180,7 @@ export function InRows() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `sparklineRecipe` from `@liulidesign/charts/Sparkline/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - It reads no Liuli scale token.
-- It paints with no colour role of its own.
+- It paints with no color role of its own.
 
 ## Accessibility
 
@@ -191,7 +191,7 @@ export function InRows() {
 - It takes no focus and has no actions.
 - It is two elements however many values it draws, and its paths are rebuilt only for a new `values` array or encoding.
 - The fill under an area is decoration and has no contrast minimum: the line above it carries the values.
-- Positive and negative tones differ by colour alone, so the label, or the figure beside it, must say which it is.
+- Positive and negative tones differ by color alone, so the label, or the figure beside it, must say which it is.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |

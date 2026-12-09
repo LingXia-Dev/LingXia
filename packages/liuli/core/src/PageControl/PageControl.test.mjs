@@ -12,7 +12,7 @@ test('Welcome: a tab per page named by the app; pressing one goes there and stre
   screen.getByText('Share what you choose');
 });
 
-test('OnMedia: the marks take the on-media colour', async () => {
+test('OnMedia: the marks take the on-media color', async () => {
   const dots = (await renderExample('PageControl/PageControl', 'OnMedia')).getByTestId('photos').children;
   assert.deepEqual(dots.map(dot => dot.children[0].props.background), ['on-media/40', 'on-media', 'on-media/40', 'on-media/40', 'on-media/40']);
 });

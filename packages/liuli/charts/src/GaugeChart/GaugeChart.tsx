@@ -30,7 +30,7 @@ export type GaugeChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNami
   /** Turns a value into words: a percent, a currency. By default the number as the page's language writes it. */
   formatValue?: (value: number) => string;
   summarize?: ChartSummarize;
-  /** The colour of the first measure; the rest take the following ones. @default 1 */
+  /** The color of the first measure; the rest take the following ones. @default 1 */
   color?: ChartColor;
   /** @default 'md' */
   size?: ChartSize;
@@ -102,7 +102,7 @@ export function GaugeChart<Row extends ChartRecord<Row>>({
   );
 
   const dial = (measure: Measure) => {
-    // A half circle over its centre, from the left end to the right.
+    // A half circle over its center, from the left end to the right.
     const [mx, my, radius, wide] = [50, 46, 38, 10];
     const angle = (share: number) => Math.PI + share * Math.PI;
     const levels = bands(measure);
@@ -131,7 +131,7 @@ export function GaugeChart<Row extends ChartRecord<Row>>({
         </view>
         {size !== 'xs' && (
           <view aria-hidden className={r.ends.base}>
-            {/* Each centred under its end of the dial, which lies 12% in from the drawing's sides. */}
+            {/* Each centered under its end of the dial, which lies 12% in from the drawing's sides. */}
             <text className={r.end.base} style={{ left: '12%', translate: ['-50%', 0] }}>{formatValue(0)}</text>
             <text className={r.end.base} style={{ left: '88%', translate: ['-50%', 0] }}>{formatValue(measure.max)}</text>
           </view>

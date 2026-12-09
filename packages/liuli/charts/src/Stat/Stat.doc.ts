@@ -20,7 +20,7 @@ export const doc: ComponentDoc = {
     { part: 'figure', required: false, description: 'With a `unit`, the row that sets the figure and its unit on one baseline.' },
     { part: 'unit', required: false, description: 'The unit after the figure, smaller and muted, read straight after it.' },
     { part: 'change', required: false, description: 'The line under the figure: the change, then the note.' },
-    { part: 'delta', required: false, description: 'The arrow and `delta`, in the tone\'s colour.' },
+    { part: 'delta', required: false, description: 'The arrow and `delta`, in the tone\'s color.' },
     { part: 'deltaSpoken', required: false, description: '`deltaLabel`, read in place of the arrow and `delta`; not drawn.' },
     { part: 'description', required: false, description: 'A short note after the change.' },
     { part: 'chart', required: false, description: 'The slot under the figure, as wide as the Stat.' },
@@ -46,7 +46,7 @@ export const doc: ComponentDoc = {
     notes: [
       'A group named by `label`, read in order: the figure, the change, the note, then the chart by its own label.',
       'The arrow is hidden. With `deltaLabel` the drawn change is hidden too and the words are read: "Up 12.4% from last month". Without it only `delta` is read, which loses the direction.',
-      'Direction is drawn as an arrow and tone as colour, so the change never depends on colour alone.',
+      'Direction is drawn as an arrow and tone as color, so the change never depends on color alone.',
       'While loading the group is reported busy and keeps its name; the skeleton is hidden.',
       'It takes no focus. To make it open a page, put it in a ClickableCard.',
     ],

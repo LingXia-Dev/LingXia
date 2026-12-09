@@ -16,7 +16,7 @@ export const heatmapParts = {
 } as const;
 
 /**
- * Square cells in one colour's shades, the gutters between them the only lines; row names down the start,
+ * Square cells in one color's shades, the gutters between them the only lines; row names down the start,
  * column names along the top, and a key of the shades under it.
  */
 export const heatmapRecipe = {

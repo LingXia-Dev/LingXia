@@ -33,7 +33,7 @@ export function render() {
 - **A popover stays under the bars.** One that opens near the tab bar is drawn beneath it: open it
   upward with `style={{ positionArea: 'top' }}` (or `top span-inline-start`, …) or use a sheet (a dialog) there.
 - **Beside the anchor.** `positionArea: 'inline-end'` (or `inline-start`) puts an anchored popover at the anchor's
-  side, centred on it; add `span-block-end` or `span-block-start` to line up its top or bottom with the
+  side, centered on it; add `span-block-end` or `span-block-start` to line up its top or bottom with the
   anchor's (a submenu). With no room it flips to the other side, and with room on neither it opens below
   or above the anchor rather than over it ([below](#where-an-anchored-popover-opens)).
 - Opening either never shows or hides the tab bar.
@@ -126,7 +126,7 @@ above the page and its top layer, so a page's dialog never covers it.
 
 ## Sheets
 
-A dialog is centred by auto margins; `mt-auto mb-0 w-full` sits it on the bottom edge as a sheet. Add
+A dialog is centered by auto margins; `mt-auto mb-0 w-full` sits it on the bottom edge as a sheet. Add
 `drag="y"`, `dragSnapPoints` and `snapBind` for detents ([Dragging an element](interaction.md#dragging-an-element)): a sheet that
 comes to rest wholly off screen is a close request (unless `closedBy="none"`), and its backdrop fades with
 how much of it shows. Its `exit:` styles have nothing left to show by then.

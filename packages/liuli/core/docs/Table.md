@@ -408,7 +408,7 @@ const columns: TableColumn[] = [
 ];
 const orders = Array.from({ length: 2000 }, (_, index) => ({
   id: `ORD-${String(index + 1).padStart(4, '0')}`,
-  customer: ['Kestrel & Co', 'Northwind', 'Blue Harbour', 'Atlas Supply', 'Juniper Ltd'][index % 5],
+  customer: ['Kestrel & Co', 'Northwind', 'Blue Harbor', 'Atlas Supply', 'Juniper Ltd'][index % 5],
   total: ((index * 7919) % 50000) / 100 + 12,
 }));
 
@@ -659,7 +659,7 @@ const columns: TableColumn[] = [
 ];
 const orders = Array.from({ length: 2000 }, (_, index) => ({
   id: `ORD-${String(index + 1).padStart(4, '0')}`,
-  customer: ['Kestrel & Co', 'Northwind', 'Blue Harbour', 'Atlas Supply', 'Juniper Ltd'][index % 5],
+  customer: ['Kestrel & Co', 'Northwind', 'Blue Harbor', 'Atlas Supply', 'Juniper Ltd'][index % 5],
   total: ((index * 7919) % 50000) / 100 + 12,
 }));
 const spend: readonly Spend[] = [
@@ -793,7 +793,7 @@ const sortableColumns: TableColumn[] = [
 ];
 const orders = Array.from({ length: 2000 }, (_, index) => ({
   id: `ORD-${String(index + 1).padStart(4, '0')}`,
-  customer: ['Kestrel & Co', 'Northwind', 'Blue Harbour', 'Atlas Supply', 'Juniper Ltd'][index % 5],
+  customer: ['Kestrel & Co', 'Northwind', 'Blue Harbor', 'Atlas Supply', 'Juniper Ltd'][index % 5],
   total: ((index * 7919) % 50000) / 100 + 12,
 }));
 
@@ -935,7 +935,7 @@ export function Resizable() {
         ]}
         rows={members}
         keyField="name"
-        onColumnWidthChange={({ field, width }) => kept.set(`${field}: ${width} pt`)}
+        onColumnResize={({ field, width }) => kept.set(`${field}: ${width} pt`)}
         data-testid="resizable"
       />
       {kept.value !== '' && <text className="text-footnote text-muted">{kept.value}</text>}
@@ -985,7 +985,7 @@ export function Resizable() {
 | `hiddenColumns` | `readonly NoInfer<TableField<Row>>[]` |  | The fields of the columns not shown. Leave it out to let the Columns menu own it, starting with every column shown. |
 | `onHiddenColumnsChange` | `((fields: readonly NoInfer<TableField<Row>>[]) => void)` |  | Runs with the hidden fields, in the columns' order, when the Columns menu shows or hides one. |
 | `bulkActions` | `readonly TableBulkAction[]` |  | With `onCheckedRowsChange`: what to do with the checked rows, in a bar over the headings that says how many there are, while any are. |
-| `onColumnWidthChange` | `((change: { field: string; width: number; }) => void)` |  | Runs with a resizable column's width in px when a drag or an arrow key on its edge ends: to keep it for the next visit. |
+| `onColumnResize` | `((change: TableColumnWidth) => void)` |  | Runs with a resizable column's width in px when a drag or an arrow key on its edge ends: to keep it for the next visit. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the table; a row is `<id>-<key>`. |
 
@@ -1049,7 +1049,7 @@ export function Resizable() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `tableRecipe` from `@liulidesign/core/Table/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--text-footnote`, `--text-body`, `--radius-control`, `--radius-container`, `--radius-checkbox`.
-- Colour roles it paints with, set by the theme pack: `accent`, `accent-soft`, `danger`, `focus`, `line`, `line-strong`, `surface`, `surface-overlay`, `surface-sunken`, `text`, `text-faint`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `accent`, `accent-soft`, `danger`, `focus`, `line`, `line-strong`, `surface`, `surface-overlay`, `surface-sunken`, `text`, `text-faint`, `text-muted`.
 
 ## Accessibility
 
@@ -1095,7 +1095,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: At large text, leave `layout` on `auto`: the table stacks before a word breaks or a number is cut; `columns` holds and breaks words instead.
 - Do: Keep a row's details short, a few lines that belong to it; open a page or a Dialog for a whole record.
 - Do: Mark as `hideable` only the columns a reader may not need; leave the one that names the record always shown.
-- Do: Keep the widths people drag to with `onColumnWidthChange` and pass them back as each column's `width` on the next visit.
+- Do: Keep the widths people drag to with `onColumnResize` and pass them back as each column's `width` on the next visit.
 - Don't: Use a table for layout, or for a list whose rows have one field; that is an ItemList.
 - Don't: Pass thousands of rows; page them, or filter first.
 - Don't: Give both `renderRowDetail` and `rowChildren`; a row opens one way. Use `rowChildren` for a hierarchy and `groupBy` for a flat list sorted into kinds.

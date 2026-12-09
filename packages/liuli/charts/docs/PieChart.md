@@ -146,7 +146,7 @@ export function Months() {
 | `maxParts` | `number` | `5` | How many parts keep their own slice when `otherLabel` is set. |
 | `legendPlacement` | `ChartLegendPlacement` | `'bottom'` | The legend lists each part with its amount and share. |
 | `legendLabel` | `string` |  | The legend's accessible name; by default the chart's `label`. |
-| `value` | `string \| null` |  | The chosen part's key; its slice grows a little and keeps its colour, the rest step back. |
+| `value` | `string \| null` |  | The chosen part's key; its slice grows a little and keeps its color, the rest step back. |
 | `onChange` | `((key: string \| null) => void)` |  | Makes each legend row a button; runs with its part's key, or `null` when the chosen one is pressed again. |
 | `defaultValue` | `string \| null` |  | Where the choice starts when the chart keeps it itself: give this instead of `value`; `onChange` still hears each choice. |
 | `bind` | `Local<string \| null>` |  | A View-local cell holding the chosen key, read and written instead of `value` with `onChange`; `onChange` still hears each choice. |
@@ -164,7 +164,7 @@ export function Months() {
 
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
-| plot | `<view>` | yes | The box that centres the ring. |
+| plot | `<view>` | yes | The box that centers the ring. |
 | drawing | `<vector>` | no | The slices, clockwise from the top with a constant gap between them; with `onChange` a tap chooses a slice. Hidden from assistive tech, which chooses in the legend. |
 | center | `<view>` | no | A donut's hole: the total under `totalLabel`, or the chosen part; announced when it changes. |
 
@@ -173,7 +173,7 @@ export function Months() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `pieChartRecipe` from `@liulidesign/charts/PieChart/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-callout`.
-- Colour roles it paints with, set by the theme pack: `text`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `text`, `text-muted`.
 
 ## Accessibility
 
@@ -187,19 +187,19 @@ export function Months() {
 - The legend is the reading: a list where each part is its name, amount and share. With `onChange` each row is a button that reports pressed.
 - With `summarize`, a sentence with the number of parts, the total, and the largest and smallest part is read first.
 - The hole is a status region: choosing a part announces its name and amount.
-- Slices are told apart by colour and by their order, which the legend repeats from the top clockwise; the gap between slices keeps neighbours apart without relying on hue.
+- Slices are told apart by color and by their order, which the legend repeats from the top clockwise; the gap between slices keeps neighbors apart without relying on hue.
 - A legend row is 36 px tall and as wide as the chart.
 - The ring is one drawing, rebuilt only for a new `rows` array, encoding or chosen part; the legend is five elements per part.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
-| first mark colour | `chart-1` on `surface` | 3:1 | 5.62:1 | 6.19:1 |
-| second mark colour | `chart-2` on `surface` | 3:1 | 4.30:1 | 7.21:1 |
-| third mark colour | `chart-3` on `surface` | 3:1 | 4.36:1 | 7.60:1 |
-| fourth mark colour | `chart-4` on `surface` | 3:1 | 5.81:1 | 7.11:1 |
-| fifth mark colour | `chart-5` on `surface` | 3:1 | 5.65:1 | 8.32:1 |
-| second mark colour, straight on the page | `chart-2` on `canvas` | 3:1 | 4.01:1 | 7.96:1 |
-| third mark colour, straight on the page | `chart-3` on `canvas` | 3:1 | 4.07:1 | 8.39:1 |
+| first mark color | `chart-1` on `surface` | 3:1 | 5.62:1 | 6.19:1 |
+| second mark color | `chart-2` on `surface` | 3:1 | 4.30:1 | 7.21:1 |
+| third mark color | `chart-3` on `surface` | 3:1 | 4.36:1 | 7.60:1 |
+| fourth mark color | `chart-4` on `surface` | 3:1 | 5.81:1 | 7.11:1 |
+| fifth mark color | `chart-5` on `surface` | 3:1 | 5.65:1 | 8.32:1 |
+| second mark color, straight on the page | `chart-2` on `canvas` | 3:1 | 4.01:1 | 7.96:1 |
+| third mark color, straight on the page | `chart-3` on `canvas` | 3:1 | 4.07:1 | 8.39:1 |
 | title and figures | `text` on `surface` | 4.5:1 | 16.26:1 | 13.87:1 |
 | description, labels and legend | `text-muted` on `surface` | 4.5:1 | 5.89:1 | 6.64:1 |
 | a merged remainder slice | `line-strong` on `surface` | 3:1 | 3.47:1 | 3.53:1 |

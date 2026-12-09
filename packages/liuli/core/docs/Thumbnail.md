@@ -191,7 +191,7 @@ export function Attachments() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `thumbnailRecipe` from `@liulidesign/core/Thumbnail/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `accent`, `focus`, `media`, `on-media`, `text`.
+- Color roles it paints with, set by the theme pack: `accent`, `focus`, `media`, `on-media`, `text`.
 
 ## Accessibility
 
@@ -203,7 +203,7 @@ export function Attachments() {
 - Press target: sm 48 px.
 - Without `onClick` it is an image read by `alt`; pass an empty `alt` when the name is already beside it, as in a row.
 - With `onClick` it is a button named by `alt`; the selected one reports itself as selected.
-- The selected ring is a shape, not only a colour.
+- The selected ring is a shape, not only a color.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |

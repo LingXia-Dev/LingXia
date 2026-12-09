@@ -20,14 +20,14 @@ export const fieldParts = {
 
 /**
  * Field chrome around one control. Status text stays in the text role: status roles reach 3:1,
- * enough for the icon but not for small text, so the icon carries the colour.
+ * enough for the icon but not for small text, so the icon carries the color.
  */
 export const fieldRecipe = {
   /** 8 from label to control (gap plus the label's own bottom space), 6 from control to help. */
   root: {
     base: 'gap-1.5',
   },
-  /** Labels beside: a third of the row for the label, at most 192 pt so a wide form keeps label and control together, centred on a one-line control's height; the rest for the control, its help and status. */
+  /** Labels beside: a third of the row for the label, at most 192 pt so a wide form keeps label and control together, centered on a one-line control's height; the rest for the control, its help and status. */
   beside: {
     base: 'flex-row items-start gap-4',
   },
@@ -48,7 +48,7 @@ export const fieldRecipe = {
     /** Beside, the optional word goes under the label rather than squeezing it. */
     beside: 'flex-col items-start gap-0',
   },
-  /** The 32 px info button, centred on the label's first line and no taller than it, so a wrapped label keeps it at its start. */
+  /** The 32 px info button, centered on the label's first line and no taller than it, so a wrapped label keeps it at its start. */
   info: {
     base: 'self-start',
     size: { sm: '-my-2', md: '-my-[7px]', lg: '-my-[5px]' } satisfies Record<FieldSize, string>,
@@ -69,7 +69,7 @@ export const fieldRecipe = {
     /** Like the description, a message never widens the field. */
     shown: 'w-0 min-w-full flex-row items-start gap-1.5',
   },
-  /** The message's first line box, holding the icon centred on it at any text size. */
+  /** The message's first line box, holding the icon centered on it at any text size. */
   statusLine: {
     base: 'shrink-0 flex-row items-center text-footnote',
   },

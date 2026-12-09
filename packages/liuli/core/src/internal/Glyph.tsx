@@ -6,7 +6,7 @@ import { iconRecipe } from '../Icon/Icon.recipe';
 export const glyphGrowth = 1.5;
 
 /**
- * An icon inside a component: drawn from the set in use like `Icon`, but sized and coloured by
+ * An icon inside a component: drawn from the set in use like `Icon`, but sized and colored by
  * the component's own recipe, and never read. `weight` is the stroke on the 24-unit grid, for a
  * mark that must stay solid when small (a tick in a checkbox).
  */

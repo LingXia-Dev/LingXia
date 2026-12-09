@@ -40,7 +40,7 @@ test('Orders: all seven bars are one outline in one drawing; each bar runs from 
   assert.equal(up.fit, 'fill');
   const outline = up.paths[0];
   assert.deepEqual([outline.fill, outline.stroke, outline.strokeWidth, outline.strokeLinejoin, outline.vectorEffect], ['chart-1', 'chart-1', 6, 'round', 'non-scaling-stroke']);
-  assert.equal(up.opacity, 0.85, 'the series colour a little under full strength');
+  assert.equal(up.opacity, 0.85, 'the series color a little under full strength');
   const drawn = bars(outline.d);
   assert.equal(drawn.length, 7);
   assert.deepEqual(drawn[4], [60.71, 0, 7.14], 'Friday, the highest, reaches the top; a bar is half its slot wide');
@@ -110,7 +110,7 @@ test('Grouped: one outline per series, a pair closer than two groups; the scale\
   assert.equal(legend.props.ariaPressed, 1);
   screen.press(legend);
   assert.equal(slots(chart())[0].props.ariaLabel, 'Q1: In store $31k');
-  assert.deepEqual(drawings(chart())[0].paths.map(path => path.fill), ['chart-2'], 'a series keeps its colour when another is hidden');
+  assert.deepEqual(drawings(chart())[0].paths.map(path => path.fill), ['chart-2'], 'a series keeps its color when another is hidden');
   assert.deepEqual(figure(slots(chart())[0]), [18.42, '$31k'], 'one series of four bars: each bar carries its value, and the range refits');
   assert.equal(screen.getByTestId('channels-legend-online').props.ariaPressed, 0);
 });
@@ -150,7 +150,7 @@ export function render() {
   assert.ok(timing(vector).durationMs !== undefined && timing(vector).easing !== undefined, 'the pack\'s timing, not the default');
 });
 
-test('Month: thirty bars are still buttons, with a smaller corner, the top of the scale and, until the row is measured, the first and last day labelled', async () => {
+test('Month: thirty bars are still buttons, with a smaller corner, the top of the scale and, until the row is measured, the first and last day labeled', async () => {
   const screen = await renderExample('BarChart/BarChart', 'Month');
   const chart = screen.getByTestId('steps');
   const buttons = slots(chart);
@@ -190,7 +190,7 @@ test('a theme change or an unrelated render draws the same outlines', async () =
   `);
   const source = () => text(find(screen.getByTestId('chart'), node => node.tag === 'vector')[0].props.vectorSource);
   const before = source();
-  assert.doesNotMatch(before, /#[0-9a-f]{3,8}/i, 'colours are role names, resolved by the theme outside the page');
+  assert.doesNotMatch(before, /#[0-9a-f]{3,8}/i, 'colors are role names, resolved by the theme outside the page');
   screen.press(screen.getByTestId('again'));
   screen.rerender({ env: { appearance: 'dark' } });
   assert.equal(source(), before);
@@ -297,7 +297,7 @@ test('category labels: every label once the row shows they fit, each under its b
   assert.deepEqual(labels(ten).map(node => node.text), ['0', '9'], 'before the row is measured, past seven bars: the ends');
   measure(ten, 300, 10);
   assert.deepEqual(labels(ten).map(node => node.text), ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
-  assert.deepEqual(labels(ten).map(node => node.props.insetLeft), [10, 40, 70, 100, 130, 160, 190, 220, 250, 280], 'centred in slots of 30 pt');
+  assert.deepEqual(labels(ten).map(node => node.props.insetLeft), [10, 40, 70, 100, 130, 160, 190, 220, 250, 280], 'centered in slots of 30 pt');
   measure(ten, 300, 40);
   assert.deepEqual(labels(ten).map(node => node.text), ['0', '3', '6', '9'], '48 pt a label and 5 more for the one an edge holds in, 30 pt a slot: every third lands on the last');
   const all = await renderPage(page('xLabels="all"', many(10)));
@@ -538,7 +538,7 @@ test('right to left, the plot keeps time left to right: bars, figures, press slo
     const ticks = screen.queryAll(node => node.tag === 'text' && textOf(node) === 'Mon');
     assert.deepEqual([direction(slot), ...ticks.map(direction)], ['ltr', 'ltr', 'ltr'], `${env.direction ?? 'ltr'}: slots and labels in a left-to-right row`);
     assert.deepEqual(slots(chart).map(each => each.props.ariaLabel.split(':')[0]), ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], 'in time order');
-    // Slot i spans [i, i + 1] sevenths of the plot; bar i and its figure's gap are centred in it.
+    // Slot i spans [i, i + 1] sevenths of the plot; bar i and its figure's gap are centered in it.
     const [drawing] = drawings(chart);
     const middles = bars(drawing.paths[0].d).map(([x, , width]) => x + width / 2);
     middles.forEach((middle, index) => assert.ok(Math.abs(middle - ((index + 0.5) * 100) / 7) < 0.05, `bar ${index} at ${middle}`));
@@ -669,7 +669,7 @@ test('Tones: each bar takes its row\'s tone, one outline per tone; Highlight pic
     return screen.queryAll(node => node.tag === 'vector').flatMap(node => wire(node.props.vectorSource).paths).filter(path => !/^(reference|zone)/.test(path.key)).map(path => [path.key, path.fill, path.d.split('M').length - 1]);
   };
   const tones = await fills('Tones');
-  assert.deepEqual(tones.map(([key, fill]) => [key, fill]), [['net-success-mark', 'success-mark'], ['net-danger-mark', 'danger-mark']], 'every bar toned: the series colour has none left');
+  assert.deepEqual(tones.map(([key, fill]) => [key, fill]), [['net-success-mark', 'success-mark'], ['net-danger-mark', 'danger-mark']], 'every bar toned: the series color has none left');
   assert.equal(tones.reduce((sum, [, , count]) => sum + count, 0), 6, 'every month a bar');
   const picked = await fills('Highlight');
   assert.deepEqual(picked.map(([key, fill, count]) => [key, fill, count]), [['orders', 'chart-1', 1], ['orders-line', 'line', 6]]);
@@ -748,7 +748,7 @@ test('WithLines: hiding the line in the legend drops it and its reading, and kee
   assert.ok(comboTexts(screen).includes('2,000'));
 });
 
-test('WithLinesShared: one scale for all; twelve weeks labelled every other one', async () => {
+test('WithLinesShared: one scale for all; twelve weeks labeled every other one', async () => {
   const screen = await renderExample('BarChart/BarChart', 'WithLinesShared');
   assert.equal(comboTexts(screen).some(text => /%$/.test(text)), false);
   assert.ok(comboTexts(screen).includes('W1') && comboTexts(screen).includes('W3') && !comboTexts(screen).includes('W2'));
@@ -769,7 +769,7 @@ test('WithLines: a reference widens the bars\' scale and is drawn and read with 
   assert.ok(comboTexts(screen).includes('Goal, 300'));
 });
 
-test('color: a single y field draws in the colour given', async () => {
+test('color: a single y field draws in the color given', async () => {
   const screen = laidOut(await renderPage(`
     import { BarChart } from '@liulidesign/charts/BarChart';
     const rows = [3, 5, 4].map((v, index) => ({ t: 'd' + index, v }));

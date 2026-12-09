@@ -25,7 +25,7 @@ const SOFT_FILLS: [Role; 13] = [
 
 const WHITE: Rgba = Rgba([255, 255, 255, 255]);
 
-/// A categorical colour, light then dark: hue angle, chroma, and contrast with the surface.
+/// A categorical color, light then dark: hue angle, chroma, and contrast with the surface.
 /// Only lightness is solved per pack, so the set keeps its character on any surface.
 #[derive(Clone, Copy)]
 struct Swatch {
@@ -73,9 +73,9 @@ const HUE_SPARES: [Swatch; 4] = [
     swatch([80.0, 88.0], [0.14, 0.16], [3.7, 7.6]),
     swatch([38.0, 30.0], [0.17, 0.17], [4.3, 6.2]),
 ];
-/// Where a crowded series goes: blue, teal, violet, gold, lime, sky, red or rose. Never a grey: a series
-/// must read as a colour beside the neutral hue and the page's text, so an accent that crowds two
-/// series may leave the second a little nearer its neighbours than the rest.
+/// Where a crowded series goes: blue, teal, violet, gold, lime, sky, red or rose. Never a gray: a series
+/// must read as a color beside the neutral hue and the page's text, so an accent that crowds two
+/// series may leave the second a little nearer its neighbors than the rest.
 const SERIES_SPARES: [Swatch; 8] = [
     swatch([267.0; 2], [0.202, 0.156], [5.6, 6.2]),
     swatch([180.0; 2], [0.11, 0.115], [4.6, 9.0]),
@@ -92,10 +92,10 @@ const CROWDED: [f64; 2] = [10.0, 12.0];
 /// What a step in the chroma plane counts for in a [`gap`]: half of `CROWDED` there is crowded
 /// at any lightness.
 const PLANE: f64 = 2.0;
-/// Angles closer than this read as one colour.
+/// Angles closer than this read as one color.
 const NEAR: f64 = 20.0;
 const INFO_HUE: f64 = 250.0;
-/// Below this chroma a colour has no hue to speak of.
+/// Below this chroma a color has no hue to speak of.
 const GREY: f64 = 0.02;
 
 /// Chroma of a soft fill, light then dark.
@@ -116,7 +116,7 @@ const WARNING_BAND: [f64; 2] = [75.0, 95.0];
 /// widens fast across the band, and a pale yellow at a set chroma turns beige where it is wide.
 const WARNING_SHARE: [f64; 2] = [0.83, 0.7];
 /// Ink must beat white by this much to be the text on a fill: on a mid tone white reads as
-/// the label of a coloured control, and the fill darkens a little to carry it.
+/// the label of a colored control, and the fill darkens a little to carry it.
 const WHITE_BIAS: f64 = 1.25;
 /// How far overlays lift off `surface-raised` in dark, where a shadow alone does not separate them.
 const OVERLAY_LIFT: f64 = 0.045;
@@ -237,7 +237,7 @@ pub(crate) fn nearest_passing(
     })
 }
 
-/// OKLab lightness from which an accent seed is light: a yellow or a pale tint keeps its colour
+/// OKLab lightness from which an accent seed is light: a yellow or a pale tint keeps its color
 /// on solids under dark ink, where a mid tone deepens to carry white.
 const LIGHT_SEED: f64 = 0.75;
 /// White on a dark-appearance solid fill: past the 4.5 it needs, so rounding never takes it under.
@@ -288,7 +288,7 @@ pub(crate) fn apart(a: f64, b: f64) -> f64 {
     ((a - b + 540.0).rem_euclid(360.0) - 180.0).abs()
 }
 
-/// The hue angle of a colour that has one.
+/// The hue angle of a color that has one.
 fn hue_of(color: Rgba) -> Option<f64> {
     let tone = color.oklch();
     (tone.c >= GREY).then_some(tone.h)
@@ -313,7 +313,7 @@ enum Tint {
     Share(f64),
 }
 
-/// What a pack's two appearances lend to the placing of its categorical colours, light then
+/// What a pack's two appearances lend to the placing of its categorical colors, light then
 /// dark, so both move the same ones.
 pub(crate) struct Sides {
     pub surface: [Rgba; 2],
@@ -336,8 +336,8 @@ fn tones(swatch: &Swatch, surface: [Rgba; 2]) -> [Rgba; 2] {
     })
 }
 
-/// [`distance`] with lightness left out: how far apart two colours are in hue and chroma. Two
-/// greys are together here and a grey is apart from any strong colour, which an angle cannot say.
+/// [`distance`] with lightness left out: how far apart two colors are in hue and chroma. Two
+/// grays are together here and a gray is apart from any strong color, which an angle cannot say.
 pub(crate) fn plane(a: Rgba, b: Rgba) -> f64 {
     let (x, y) = (a.oklch(), b.oklch());
     let turn = libm::cos((x.h - y.h).to_radians());
@@ -345,9 +345,9 @@ pub(crate) fn plane(a: Rgba, b: Rgba) -> f64 {
     100.0 * square.max(0.0).sqrt()
 }
 
-/// How far apart two colours of one family read: their [`distance`], but no more than `PLANE`
+/// How far apart two colors of one family read: their [`distance`], but no more than `PLANE`
 /// times their distance in the chroma plane. Lightness is not a category cue: a teal and a
-/// deep teal are one colour in a legend.
+/// deep teal are one color in a legend.
 fn gap(a: Rgba, b: Rgba) -> f64 {
     distance(a, b).min(PLANE * plane(a, b))
 }
@@ -360,8 +360,8 @@ fn clearance(color: [Rgba; 2], others: &[[Rgba; 2]]) -> f64 {
     gaps.fold(f64::INFINITY, f64::min)
 }
 
-/// The swatch each colour of a family uses in a pack. The family's own swatches stand clear of
-/// each other; what a pack brings is `fixed`: the accent's colour, the neutral. A swatch one of
+/// The swatch each color of a family uses in a pack. The family's own swatches stand clear of
+/// each other; what a pack brings is `fixed`: the accent's color, the neutral. A swatch one of
 /// those crowds in either appearance gives way, in both, to the first spare that stands clear of
 /// the rest of the family, or to the one that stands farthest when none does. Clear is a
 /// [`gap`], so neither a crowded swatch nor a spare is saved by lightness alone. A swatch that
@@ -517,7 +517,7 @@ fn away(color: Rgba, end: f64, passes: impl Fn(Rgba) -> bool) -> Rgba {
 }
 
 /// One palette being filled in. `written` marks what the pack set; `strong` builds against the
-/// high-contrast thresholds; `movable` lets a status colour move to carry its text.
+/// high-contrast thresholds; `movable` lets a status color move to carry its text.
 pub(crate) struct Build<'a> {
     pub palette: &'a mut [Rgba; ROLE_COUNT],
     pub written: [bool; ROLE_COUNT],
@@ -561,7 +561,7 @@ impl Build<'_> {
         for [status, on, soft, mark] in STATUSES {
             self.family(status, on, soft, mark, tint, self.movable);
         }
-        // Before the solids, info and the knob are taken from the colours it moves.
+        // Before the solids, info and the knob are taken from the colors it moves.
         self.text_on_tints();
         match self.light_seed(seed) {
             Some(ink) => {
@@ -632,7 +632,7 @@ impl Build<'_> {
     }
 
     /// The tints made after the accent family: info's soft fill gives way to the accent on it,
-    /// the chart colours a code block borrows read on its wash, and a strong edge on the well.
+    /// the chart colors a code block borrows read on its wash, and a strong edge on the well.
     fn late_text_on_tints(&mut self) {
         if !(self.strong && self.movable) {
             return;
@@ -679,7 +679,7 @@ impl Build<'_> {
             return;
         }
         if moves && !fixed(self, role) {
-            // A colour with solids keeps room for their hover and pressed steps.
+            // A color with solids keeps room for their hover and pressed steps.
             let room = if matches!(role, Role::Accent | Role::Danger) {
                 2.0 * SHADE_STEP + 0.01
             } else {
@@ -970,8 +970,8 @@ impl Build<'_> {
         color
     }
 
-    /// A status colour as a dot or shape. In light a fuller, lighter tone, so it reads as its
-    /// colour and not as brown; in dark the status tone is already that.
+    /// A status color as a dot or shape. In light a fuller, lighter tone, so it reads as its
+    /// color and not as brown; in dark the status tone is already that.
     fn mark(&self, status: Rgba) -> Rgba {
         let (surface, off) = (self.get(Role::Surface), self.need(3.0));
         let tone = status.oklch();
@@ -984,7 +984,7 @@ impl Build<'_> {
         ensure_contrast(start, self.get(Role::SurfaceSunken), off)
     }
 
-    /// The text, soft fill and mark of a status colour. The warning fill is a yellow whatever
+    /// The text, soft fill and mark of a status color. The warning fill is a yellow whatever
     /// the seed.
     fn family(
         &mut self,
@@ -1031,7 +1031,7 @@ impl Build<'_> {
             }
             let accent = self.get(Role::Accent).oklch();
             let blue = Oklch {
-                // A grey accent would leave a grey notice.
+                // A gray accent would leave a gray notice.
                 c: accent.c.max(0.1),
                 h: INFO_HUE,
                 ..accent

@@ -31,7 +31,7 @@ export const carouselRecipe = {
     full: 'w-full',
   },
   button: {
-    // The full height of the edge, centring its chip.
+    // The full height of the edge, centering its chip.
     base: 'absolute inset-y-0 justify-center',
     chip: 'rounded-full bg-surface-overlay shadow-raised',
     start: 'start-2',

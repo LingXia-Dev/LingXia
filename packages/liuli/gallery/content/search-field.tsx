@@ -1,5 +1,5 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
-import { Notes, Loading, Labelled, Orders, FiltersEmpty, Sizes, StateEmpty, StateFilled, StateNothing, StateDisabled } from '../../core/src/SearchField/SearchField.examples';
+import { Notes, Loading, Labeled, Orders, FiltersEmpty, Sizes, StateEmpty, StateFilled, StateNothing, StateDisabled } from '../../core/src/SearchField/SearchField.examples';
 import { t } from '@lingxia/view';
 import { Lead, PageSection, Stage, StageGrid } from '../components/Layout';
 import { doc } from '../components/docText';
@@ -14,8 +14,8 @@ export function Content() {
         <Stage caption={doc("SearchField.examples.Loading", "A spinner in the magnifier's place while a search runs elsewhere")}>
           <Loading />
         </Stage>
-        <Stage caption={doc("SearchField.examples.Labelled", "With its label shown, among other fields")}>
-          <Labelled />
+        <Stage caption={doc("SearchField.examples.Labeled", "With its label shown, among other fields")}>
+          <Labeled />
         </Stage>
         <Stage caption={doc("SearchField.examples.Orders", "With filters: type a status, or tap the filter button")}>
           <Orders />

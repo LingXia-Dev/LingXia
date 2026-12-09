@@ -70,7 +70,7 @@
           "name": "color",
           "type": "ChartColor",
           "required": false,
-          "description": "The colour of a single `y` field; a series list gives each series its own.",
+          "description": "The color of a single `y` field; a series list gives each series its own.",
           "values": [
             1,
             2,
@@ -154,7 +154,7 @@
           "name": "value",
           "type": "string | null",
           "required": false,
-          "description": "The chosen row's key; its bars keep their colour and the rest step back."
+          "description": "The chosen row's key; its bars keep their color and the rest step back."
         },
         {
           "name": "onChange",
@@ -178,7 +178,7 @@
           "name": "toneOf",
           "type": "((row: Row, index: number) => BarChartTone | undefined)",
           "required": false,
-          "description": "Colours each bar by its row: `positive` and `negative` for a gain and a loss, `neutral` to step one back, or a series colour to pick one out. Undefined keeps the series colour. One series only; say the meaning in the label or the values too, as a colour alone is not read."
+          "description": "Colors each bar by its row: `positive` and `negative` for a gain and a loss, `neutral` to step one back, or a series color to pick one out. Undefined keeps the series color. One series only; say the meaning in the label or the values too, as a color alone is not read."
         },
         {
           "name": "layout",
@@ -519,12 +519,12 @@
           "A reference (`references`) is a dashed line across the plot, named at the end edge with its value, and read after the values as \"Target, 160\". Its label sits above the line at the end edge, below it when that is taken, slid along the line toward the start when both are, and shows the value alone only when it cannot slide; it never covers another label, a figure or the plot's edge. The line lies under the bars and breaks around each figure it would cross. It takes no press or focus.",
           "A place (`{ x }`) is a dashed line down the plot, a span (`{ x, to }`) shades between two, each named at its top and read after the values as \"Release, 12 Sep\". A trend (`{ auto: 'trend' }`) is a dashed line from the first point to the last, named where it ends and read as \"Trend, 2,100 to 3,050\".",
           "Figures over the bars and the scale label are hidden from assistive tech: each category already reads its values.",
-          "The chosen category keeps its colour and the others step back to 30%, which is not a contrast claim: the pressed state and the readout say which is chosen.",
+          "The chosen category keeps its color and the others step back to 30%, which is not a contrast claim: the pressed state and the readout say which is chosen.",
           "A category's press target is its full-height slot, as wide as the plot divided by the number of categories: 41 px for seven bars at 360 pt, under 10 px for thirty. Past 36 categories the bars are not buttons.",
           "With `onChange`, a finger dragged across the bars chooses each it passes, and a vertical drag that starts on the chart still scrolls the page. Past 36 categories the plot is one keyboard stop instead: a tap chooses the bar it lifts on, and Left and Right or a screen reader's adjust step through the categories.",
           "The zero line is a quiet rule with no contrast minimum: the bars' own feet show where zero is.",
           "A chart is one element per category and about a dozen more, whatever the number of bars; the bars themselves are one or two drawings.",
-          "Series in a group differ by colour and by position, and the legend lists them in the order drawn."
+          "Series in a group differ by color and by position, and the legend lists them in the order drawn."
         ]
       },
       "examples": [
@@ -586,17 +586,17 @@
         {
           "name": "Tones",
           "title": "Gains and losses in their own tones",
-          "source": "import { BarChart } from '@liulidesign/charts/BarChart';\n\nconst thousands = (value: number) => `${value < 0 ? '-' : ''}$${Math.abs(value)}k`;\nconst cash = [\n  { month: 'Jan', net: 12 }, { month: 'Feb', net: -5 }, { month: 'Mar', net: 8 }, { month: 'Apr', net: -11 },\n  { month: 'May', net: 3 }, { month: 'Jun', net: 15 },\n];\n\n/** Each bar takes the tone of what its value means: a gain, a loss. The figures keep their signs, so colour is not the only cue. */\nexport function Tones() {\n  return (\n    <BarChart\n      rows={cash}\n      x=\"month\"\n      y=\"net\"\n      toneOf={row => (row.net < 0 ? 'negative' : 'positive')}\n      label=\"Net cash flow by month\"\n      title=\"Net cash flow\"\n      formatValue={thousands}\n      data-testid=\"tones\"\n    />\n  );\n}"
+          "source": "import { BarChart } from '@liulidesign/charts/BarChart';\n\nconst thousands = (value: number) => `${value < 0 ? '-' : ''}$${Math.abs(value)}k`;\nconst cash = [\n  { month: 'Jan', net: 12 }, { month: 'Feb', net: -5 }, { month: 'Mar', net: 8 }, { month: 'Apr', net: -11 },\n  { month: 'May', net: 3 }, { month: 'Jun', net: 15 },\n];\n\n/** Each bar takes the tone of what its value means: a gain, a loss. The figures keep their signs, so color is not the only cue. */\nexport function Tones() {\n  return (\n    <BarChart\n      rows={cash}\n      x=\"month\"\n      y=\"net\"\n      toneOf={row => (row.net < 0 ? 'negative' : 'positive')}\n      label=\"Net cash flow by month\"\n      title=\"Net cash flow\"\n      formatValue={thousands}\n      data-testid=\"tones\"\n    />\n  );\n}"
         },
         {
           "name": "Highlight",
           "title": "One bar picked out, the rest stepped back",
-          "source": "import { BarChart } from '@liulidesign/charts/BarChart';\n\nconst week = [\n  { day: 'Mon', orders: 132 }, { day: 'Tue', orders: 148 }, { day: 'Wed', orders: 121 }, { day: 'Thu', orders: 163 },\n  { day: 'Fri', orders: 187 }, { day: 'Sat', orders: 96 }, { day: 'Sun', orders: 74 },\n];\n\n/** One bar picked out in another colour, the rest stepped back: the latest week. */\nexport function Highlight() {\n  return (\n    <BarChart\n      rows={week}\n      x=\"day\"\n      y=\"orders\"\n      toneOf={(_, index) => (index === week.length - 1 ? 1 : 'neutral')}\n      label=\"Orders by weekday, today picked out\"\n      title=\"Orders\"\n      description=\"Today against the week\"\n      data-testid=\"highlight\"\n    />\n  );\n}"
+          "source": "import { BarChart } from '@liulidesign/charts/BarChart';\n\nconst week = [\n  { day: 'Mon', orders: 132 }, { day: 'Tue', orders: 148 }, { day: 'Wed', orders: 121 }, { day: 'Thu', orders: 163 },\n  { day: 'Fri', orders: 187 }, { day: 'Sat', orders: 96 }, { day: 'Sun', orders: 74 },\n];\n\n/** One bar picked out in another color, the rest stepped back: the latest week. */\nexport function Highlight() {\n  return (\n    <BarChart\n      rows={week}\n      x=\"day\"\n      y=\"orders\"\n      toneOf={(_, index) => (index === week.length - 1 ? 1 : 'neutral')}\n      label=\"Orders by weekday, today picked out\"\n      title=\"Orders\"\n      description=\"Today against the week\"\n      data-testid=\"highlight\"\n    />\n  );\n}"
         },
         {
           "name": "Month",
           "title": "Thirty bars",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { BarChart } from '@liulidesign/charts/BarChart';\n\nconst days = Array.from({ length: 30 }, (_, index) => ({ day: `${index + 1} Jun`, steps: 4200 + ((index * 37) % 11) * 610 + (index % 7 === 5 ? 3800 : 0) }));\n\n/** Thirty bars at phone width: the bars narrow, and only the first and last are labelled. */\nexport function Month() {\n  const day = useLocal<string | null>('14 Jun');\n  return <BarChart rows={days} x=\"day\" y=\"steps\" label=\"Steps by day in June\" title=\"Steps\" description=\"June\" bind={day} data-testid=\"steps\" />;\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { BarChart } from '@liulidesign/charts/BarChart';\n\nconst days = Array.from({ length: 30 }, (_, index) => ({ day: `${index + 1} Jun`, steps: 4200 + ((index * 37) % 11) * 610 + (index % 7 === 5 ? 3800 : 0) }));\n\n/** Thirty bars at phone width: the bars narrow, and only the first and last are labeled. */\nexport function Month() {\n  const day = useLocal<string | null>('14 Jun');\n  return <BarChart rows={days} x=\"day\" y=\"steps\" label=\"Steps by day in June\" title=\"Steps\" description=\"June\" bind={day} data-testid=\"steps\" />;\n}"
         },
         {
           "name": "Revenue",
@@ -631,7 +631,7 @@
           "today": "All category labels up to seven bars, the first and last beyond; a press on a bar."
         },
         {
-          "missing": "Series told apart without colour.",
+          "missing": "Series told apart without color.",
           "needs": "pattern fills",
           "today": "Position within the group, the legend's order, and each bar's spoken name."
         }
@@ -974,12 +974,12 @@
         {
           "name": "Delivery",
           "title": "Days to deliver by courier, smaller",
-          "source": "import { BoxplotChart } from '@liulidesign/charts/BoxplotChart';\n\nconst deliveries = [\n  ...[2, 3, 3, 3, 4, 4, 4, 5, 5, 6, 9].map(days => ({ courier: 'Courier A', days })),\n  ...[1, 2, 2, 2, 2, 3, 3, 3, 4].map(days => ({ courier: 'Courier B', days })),\n  ...[3, 4, 5, 5, 6, 6, 7, 8, 8, 10].map(days => ({ courier: 'Courier C', days })),\n];\n\n/** Days to deliver by courier, smaller, in the third colour. */\nexport function Delivery() {\n  return <BoxplotChart rows={deliveries} x=\"courier\" y=\"days\" color={3} label=\"Days to deliver by courier\" title=\"Delivery\" size=\"sm\" data-testid=\"delivery\" />;\n}"
+          "source": "import { BoxplotChart } from '@liulidesign/charts/BoxplotChart';\n\nconst deliveries = [\n  ...[2, 3, 3, 3, 4, 4, 4, 5, 5, 6, 9].map(days => ({ courier: 'Courier A', days })),\n  ...[1, 2, 2, 2, 2, 3, 3, 3, 4].map(days => ({ courier: 'Courier B', days })),\n  ...[3, 4, 5, 5, 6, 6, 7, 8, 8, 10].map(days => ({ courier: 'Courier C', days })),\n];\n\n/** Days to deliver by courier, smaller, in the third color. */\nexport function Delivery() {\n  return <BoxplotChart rows={deliveries} x=\"courier\" y=\"days\" color={3} label=\"Days to deliver by courier\" title=\"Delivery\" size=\"sm\" data-testid=\"delivery\" />;\n}"
         }
       ],
       "gaps": [],
       "limits": [
-        "Quartiles are worked out between neighbouring values, as spreadsheets do."
+        "Quartiles are worked out between neighboring values, as spreadsheets do."
       ],
       "theming": {
         "classProps": [
@@ -1023,7 +1023,7 @@
       "status": "preview",
       "since": "2026-12-03",
       "summary": "Prices over time as candles: open, high, low and close",
-      "description": "CandlestickChart draws one candle per period: a body between its open and close on a wick from its low to its high, in one colour when it closed higher and the other when lower. Rising periods are green and falling ones red by default, the other way round in Chinese, Japanese and Korean pages; `risingColor` sets it. Give `volumeField` for quiet bars along the foot on their own scale. With `onChange` a tap chooses a period and its four prices are read out.",
+      "description": "CandlestickChart draws one candle per period: a body between its open and close on a wick from its low to its high, in one color when it closed higher and the other when lower. Rising periods are green and falling ones red by default, the other way round in Chinese, Japanese and Korean pages; `risingColor` sets it. Give `volumeField` for quiet bars along the foot on their own scale. With `onChange` a tap chooses a period and its four prices are read out.",
       "keywords": [
         "candlestick chart",
         "ohlc",
@@ -1275,7 +1275,7 @@
           }
         ],
         "notes": [
-          "Each period is read with its four prices in words, so rising and falling do not rest on colour.",
+          "Each period is read with its four prices in words, so rising and falling do not rest on color.",
           "The summary reads the closing prices: their range, first and last, and whether they rose or fell."
         ]
       },
@@ -1348,7 +1348,7 @@
         "readout",
         "plot",
         "graph",
-        "data visualisation",
+        "data visualization",
         "empty",
         "loading"
       ],
@@ -1655,7 +1655,7 @@
         },
         "contrast": [
           {
-            "what": "first mark colour",
+            "what": "first mark color",
             "pair": [
               "chart-1",
               "surface"
@@ -1663,7 +1663,7 @@
             "minimum": "3:1"
           },
           {
-            "what": "second mark colour",
+            "what": "second mark color",
             "pair": [
               "chart-2",
               "surface"
@@ -1671,7 +1671,7 @@
             "minimum": "3:1"
           },
           {
-            "what": "third mark colour",
+            "what": "third mark color",
             "pair": [
               "chart-3",
               "surface"
@@ -1679,7 +1679,7 @@
             "minimum": "3:1"
           },
           {
-            "what": "fourth mark colour",
+            "what": "fourth mark color",
             "pair": [
               "chart-4",
               "surface"
@@ -1687,7 +1687,7 @@
             "minimum": "3:1"
           },
           {
-            "what": "fifth mark colour",
+            "what": "fifth mark color",
             "pair": [
               "chart-5",
               "surface"
@@ -1695,7 +1695,7 @@
             "minimum": "3:1"
           },
           {
-            "what": "sixth mark colour",
+            "what": "sixth mark color",
             "pair": [
               "chart-6",
               "surface"
@@ -1703,7 +1703,7 @@
             "minimum": "3:1"
           },
           {
-            "what": "seventh mark colour",
+            "what": "seventh mark color",
             "pair": [
               "chart-7",
               "surface"
@@ -1711,7 +1711,7 @@
             "minimum": "3:1"
           },
           {
-            "what": "eighth mark colour",
+            "what": "eighth mark color",
             "pair": [
               "chart-8",
               "surface"
@@ -1719,7 +1719,7 @@
             "minimum": "3:1"
           },
           {
-            "what": "second mark colour, straight on the page",
+            "what": "second mark color, straight on the page",
             "pair": [
               "chart-2",
               "canvas"
@@ -1727,7 +1727,7 @@
             "minimum": "3:1"
           },
           {
-            "what": "third mark colour, straight on the page",
+            "what": "third mark color, straight on the page",
             "pair": [
               "chart-3",
               "canvas"
@@ -1765,7 +1765,7 @@
           "The readout is a status region: choosing a datum announces its category and figures.",
           "The legend is a list. An entry that hides a series reports pressed while the series is shown; an entry that selects reports pressed while chosen.",
           "An error is an alert and is announced when it appears. While loading the group is busy and the skeleton is hidden.",
-          "Legend swatches repeat the mark: a square for bars and slices, a stroke with the line's dash for lines, so a series is never named by colour alone.",
+          "Legend swatches repeat the mark: a square for bars and slices, a stroke with the line's dash for lines, so a series is never named by color alone.",
           "An inline legend entry is 18 px tall; on touch, prefer the list variant (36 px rows) when entries can be pressed.",
           "Right to left, the plot and its axis keep their left-to-right order, as the data does; the title, legend and readout follow the page."
         ]
@@ -1778,8 +1778,8 @@
         },
         {
           "name": "Spending",
-          "title": "Eight series colours",
-          "source": "import { cx } from '@lingxia/view';\nimport { Chart, ChartLegend } from '@liulidesign/charts/Chart';\n\nconst percent = (amount: number, parts: readonly { amount: number }[]) => Math.round((amount / parts.reduce((sum, part) => sum + part.amount, 0)) * 100);\nconst dollars = (value: number) => `$${String(value).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ',')}`;\nconst spending = [\n  { key: 'rent', label: 'Rent', amount: 1400, color: 1 as const },\n  { key: 'food', label: 'Food', amount: 620, color: 2 as const },\n  { key: 'transport', label: 'Transport', amount: 310, color: 3 as const },\n  { key: 'utilities', label: 'Utilities', amount: 240, color: 4 as const },\n  { key: 'health', label: 'Health', amount: 180, color: 5 as const },\n  { key: 'leisure', label: 'Leisure', amount: 160, color: 6 as const },\n  { key: 'clothes', label: 'Clothes', amount: 120, color: 7 as const },\n  { key: 'gifts', label: 'Gifts', amount: 70, color: 8 as const },\n];\nconst eight = {\n  1: 'bg-chart-1', 2: 'bg-chart-2', 3: 'bg-chart-3', 4: 'bg-chart-4', 5: 'bg-chart-5', 6: 'bg-chart-6', 7: 'bg-chart-7', 8: 'bg-chart-8',\n} as const;\n\n/** Eight series colours, the theme's `chart-1` to `chart-8`. Past eight, merge the rest. */\nexport function Spending() {\n  return (\n    <Chart\n      label=\"Spending in May\"\n      title=\"Spending\"\n      description=\"May, $3,100\"\n      summary=\"Rent is 45% of spending; food 20%; the other six kinds share the rest.\"\n      size=\"content\"\n      legend={<ChartLegend label=\"Kinds\" variant=\"list\" items={spending.map(part => ({ key: part.key, label: part.label, color: part.color, value: dollars(part.amount) }))} data-testid=\"spending-legend\" />}\n      data-testid=\"spending\"\n    >\n      <view aria-hidden className=\"flex-row gap-0.5\">\n        {spending.map(part => <view key={part.key} className={cx('h-6 basis-0 rounded-[calc(var(--radius-sm)*0.5)]', eight[part.color])} style={{ flexGrow: percent(part.amount, spending) }} data-testid={`part-${part.key}`} />)}\n      </view>\n    </Chart>\n  );\n}"
+          "title": "Eight series colors",
+          "source": "import { cx } from '@lingxia/view';\nimport { Chart, ChartLegend } from '@liulidesign/charts/Chart';\n\nconst percent = (amount: number, parts: readonly { amount: number }[]) => Math.round((amount / parts.reduce((sum, part) => sum + part.amount, 0)) * 100);\nconst dollars = (value: number) => `$${String(value).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ',')}`;\nconst spending = [\n  { key: 'rent', label: 'Rent', amount: 1400, color: 1 as const },\n  { key: 'food', label: 'Food', amount: 620, color: 2 as const },\n  { key: 'transport', label: 'Transport', amount: 310, color: 3 as const },\n  { key: 'utilities', label: 'Utilities', amount: 240, color: 4 as const },\n  { key: 'health', label: 'Health', amount: 180, color: 5 as const },\n  { key: 'leisure', label: 'Leisure', amount: 160, color: 6 as const },\n  { key: 'clothes', label: 'Clothes', amount: 120, color: 7 as const },\n  { key: 'gifts', label: 'Gifts', amount: 70, color: 8 as const },\n];\nconst eight = {\n  1: 'bg-chart-1', 2: 'bg-chart-2', 3: 'bg-chart-3', 4: 'bg-chart-4', 5: 'bg-chart-5', 6: 'bg-chart-6', 7: 'bg-chart-7', 8: 'bg-chart-8',\n} as const;\n\n/** Eight series colors, the theme's `chart-1` to `chart-8`. Past eight, merge the rest. */\nexport function Spending() {\n  return (\n    <Chart\n      label=\"Spending in May\"\n      title=\"Spending\"\n      description=\"May, $3,100\"\n      summary=\"Rent is 45% of spending; food 20%; the other six kinds share the rest.\"\n      size=\"content\"\n      legend={<ChartLegend label=\"Kinds\" variant=\"list\" items={spending.map(part => ({ key: part.key, label: part.label, color: part.color, value: dollars(part.amount) }))} data-testid=\"spending-legend\" />}\n      data-testid=\"spending\"\n    >\n      <view aria-hidden className=\"flex-row gap-0.5\">\n        {spending.map(part => <view key={part.key} className={cx('h-6 basis-0 rounded-[calc(var(--radius-sm)*0.5)]', eight[part.color])} style={{ flexGrow: percent(part.amount, spending) }} data-testid={`part-${part.key}`} />)}\n      </view>\n    </Chart>\n  );\n}"
         },
         {
           "name": "Legends",
@@ -1861,7 +1861,7 @@
           "variants": [
             {
               "name": "Spending",
-              "title": "Eight parts, each in its own chart colour"
+              "title": "Eight parts, each in its own chart color"
             },
             {
               "name": "Legends",
@@ -2057,7 +2057,7 @@
       "status": "preview",
       "since": "2026-12-03",
       "summary": "Stages that narrow in order, with the share kept from one to the next",
-      "description": "FunnelChart shows how many reach each stage of a process: views to purchases, applicants to hires. Each stage is a centred bar as wide as its count against the widest, its name and count above it; between two stages a faint neck narrows from one width to the next, with the share kept written on it. With `onChange` each stage is a button, and the others step back while one is chosen.",
+      "description": "FunnelChart shows how many reach each stage of a process: views to purchases, applicants to hires. Each stage is a centered bar as wide as its count against the widest, its name and count above it; between two stages a faint neck narrows from one width to the next, with the share kept written on it. With `onChange` each stage is a button, and the others step back while one is chosen.",
       "keywords": [
         "funnel chart",
         "funnel",
@@ -2296,8 +2296,8 @@
         },
         {
           "name": "Hiring",
-          "title": "A hiring round, smaller, in the second colour",
-          "source": "import { FunnelChart } from '@liulidesign/charts/FunnelChart';\n\nconst hiring = [\n  { stage: 'Applied', people: 320 }, { stage: 'Screened', people: 96 }, { stage: 'Interviewed', people: 31 }, { stage: 'Offered', people: 8 }, { stage: 'Hired', people: 6 },\n];\n\n/** A hiring round in the second colour, smaller. */\nexport function Hiring() {\n  return <FunnelChart rows={hiring} x=\"stage\" y=\"people\" label=\"Candidates at each hiring stage\" title=\"Hiring\" color={2} size=\"sm\" data-testid=\"hiring\" />;\n}"
+          "title": "A hiring round, smaller, in the second color",
+          "source": "import { FunnelChart } from '@liulidesign/charts/FunnelChart';\n\nconst hiring = [\n  { stage: 'Applied', people: 320 }, { stage: 'Screened', people: 96 }, { stage: 'Interviewed', people: 31 }, { stage: 'Offered', people: 8 }, { stage: 'Hired', people: 6 },\n];\n\n/** A hiring round in the second color, smaller. */\nexport function Hiring() {\n  return <FunnelChart rows={hiring} x=\"stage\" y=\"people\" label=\"Candidates at each hiring stage\" title=\"Hiring\" color={2} size=\"sm\" data-testid=\"hiring\" />;\n}"
         }
       ],
       "gaps": [],
@@ -2339,7 +2339,7 @@
           "variants": [
             {
               "name": "Hiring",
-              "title": "A hiring round, smaller, in the second colour"
+              "title": "A hiring round, smaller, in the second color"
             }
           ]
         }
@@ -2355,7 +2355,7 @@
       "status": "preview",
       "since": "2026-12-03",
       "summary": "How far a measure has come against its scale: a dial, rings or bullet bars",
-      "description": "GaugeChart shows progress against a scale: a score out of 100, goals for the day, sales against a target. The `gauge` variant is a half dial for one measure with its figure in the middle; `rings` draws up to four measures round one centre with a key beside them; `bullet` gives each measure a bar on shaded ranges. Each measure is read against its own top of scale (`maxField`) or `max`; a `targetField` draws a tick, and `ranges` split the scale into bands from faint to firm.",
+      "description": "GaugeChart shows progress against a scale: a score out of 100, goals for the day, sales against a target. The `gauge` variant is a half dial for one measure with its figure in the middle; `rings` draws up to four measures round one center with a key beside them; `bullet` gives each measure a bar on shaded ranges. Each measure is read against its own top of scale (`maxField`) or `max`; a `targetField` draws a tick, and `ranges` split the scale into bands from faint to firm.",
       "keywords": [
         "gauge chart",
         "gauge",
@@ -2459,7 +2459,7 @@
           "name": "color",
           "type": "ChartColor",
           "required": false,
-          "description": "The colour of the first measure; the rest take the following ones.",
+          "description": "The color of the first measure; the rest take the following ones.",
           "values": [
             1,
             2,
@@ -2585,8 +2585,8 @@
           }
         ],
         "notes": [
-          "Each measure is read with its value against its top and its target, so no part rests on colour.",
-          "Ranges step from faint to firm, so they read in grey as well as in colour."
+          "Each measure is read with its value against its top and its target, so no part rests on color.",
+          "Ranges step from faint to firm, so they read in gray as well as in color."
         ]
       },
       "examples": [
@@ -2598,7 +2598,7 @@
         {
           "name": "Rings",
           "title": "Three goals as rings",
-          "source": "import { GaugeChart } from '@liulidesign/charts/GaugeChart';\n\nconst activity = [\n  { name: 'Move', value: 420, max: 500 },\n  { name: 'Exercise', value: 24, max: 30 },\n  { name: 'Stand', value: 9, max: 12 },\n];\n\n/** Three goals as rings round one centre, each against its own scale. */\nexport function Rings() {\n  return <GaugeChart variant=\"rings\" rows={activity} x=\"name\" y=\"value\" maxField=\"max\" label=\"Today's activity against its goals\" title=\"Today\" data-testid=\"rings\" />;\n}"
+          "source": "import { GaugeChart } from '@liulidesign/charts/GaugeChart';\n\nconst activity = [\n  { name: 'Move', value: 420, max: 500 },\n  { name: 'Exercise', value: 24, max: 30 },\n  { name: 'Stand', value: 9, max: 12 },\n];\n\n/** Three goals as rings round one center, each against its own scale. */\nexport function Rings() {\n  return <GaugeChart variant=\"rings\" rows={activity} x=\"name\" y=\"value\" maxField=\"max\" label=\"Today's activity against its goals\" title=\"Today\" data-testid=\"rings\" />;\n}"
         },
         {
           "name": "Bullets",
@@ -2668,7 +2668,7 @@
       "status": "preview",
       "since": "2026-12-03",
       "summary": "A number for each pair of two categories, or for each day, as shaded cells",
-      "description": "Heatmap draws a grid of square cells, one per row of data, each shaded by its number in one colour sorted into a few steps. Give `x` and `y` to lay out a matrix (hours by weekday), or `dateField` for a calendar of days: one column a week from the user's first weekday. A key under it reads \"Less … More\". With `onChange` a tap on a cell chooses it and its number is read out.",
+      "description": "Heatmap draws a grid of square cells, one per row of data, each shaded by its number in one color sorted into a few steps. Give `x` and `y` to lay out a matrix (hours by weekday), or `dateField` for a calendar of days: one column a week from the user's first weekday. A key under it reads \"Less … More\". With `onChange` a tap on a cell chooses it and its number is read out.",
       "keywords": [
         "heatmap",
         "heat map",
@@ -2745,14 +2745,14 @@
           "name": "steps",
           "type": "number",
           "required": false,
-          "description": "How many shades the values are sorted into, from the lightest to the full colour.",
+          "description": "How many shades the values are sorted into, from the lightest to the full color.",
           "default": "5"
         },
         {
           "name": "color",
           "type": "ChartColor",
           "required": false,
-          "description": "The colour whose shades the cells take.",
+          "description": "The color whose shades the cells take.",
           "values": [
             1,
             2,
@@ -2999,7 +2999,7 @@
       "status": "preview",
       "since": "2026-11-14",
       "summary": "A number over time, as a line that fits its data or an area from zero, for up to five series",
-      "description": "LineChart shows how a number moves: a weight over weeks, visits over a month, accounts by plan. It takes rows and the names of their fields to draw, fields of the rows' own type (`Row`), so a misspelt one fails to compile. A line fits the range of its data, so small changes show; an area is measured from zero, because its fill is an amount. A goal or an average can be drawn across the plot as a named reference line. A series that names `lowField` and `highField` draws an error bar at each of its points, up to 40 rows; a stack draws none. Rows without a number are gaps, long series are reduced to the points that hold their shape, and several lines differ by dash as well as colour. A solid line draws in once the plot is laid out and moves to new data, and its end figure and the scale move with it; a dashed line appears whole. With reduced motion all of it is drawn at once.",
+      "description": "LineChart shows how a number moves: a weight over weeks, visits over a month, accounts by plan. It takes rows and the names of their fields to draw, fields of the rows' own type (`Row`), so a misspelt one fails to compile. A line fits the range of its data, so small changes show; an area is measured from zero, because its fill is an amount. A goal or an average can be drawn across the plot as a named reference line. A series that names `lowField` and `highField` draws an error bar at each of its points, up to 40 rows; a stack draws none. Rows without a number are gaps, long series are reduced to the points that hold their shape, and several lines differ by dash as well as color. A solid line draws in once the plot is laid out and moves to new data, and its end figure and the scale move with it; a dashed line appears whole. With reduced motion all of it is drawn at once.",
       "keywords": [
         "line chart",
         "area chart",
@@ -3051,7 +3051,7 @@
           "name": "color",
           "type": "ChartColor",
           "required": false,
-          "description": "The colour of a single `y` field; a series list gives each series its own.",
+          "description": "The color of a single `y` field; a series list gives each series its own.",
           "values": [
             1,
             2,
@@ -3378,7 +3378,7 @@
             "minimum": "3:1"
           },
           {
-            "what": "first mark colour",
+            "what": "first mark color",
             "pair": [
               "chart-1",
               "surface"
@@ -3386,7 +3386,7 @@
             "minimum": "3:1"
           },
           {
-            "what": "second mark colour",
+            "what": "second mark color",
             "pair": [
               "chart-2",
               "surface"
@@ -3394,7 +3394,7 @@
             "minimum": "3:1"
           },
           {
-            "what": "third mark colour",
+            "what": "third mark color",
             "pair": [
               "chart-3",
               "surface"
@@ -3402,7 +3402,7 @@
             "minimum": "3:1"
           },
           {
-            "what": "fourth mark colour",
+            "what": "fourth mark color",
             "pair": [
               "chart-4",
               "surface"
@@ -3410,7 +3410,7 @@
             "minimum": "3:1"
           },
           {
-            "what": "fifth mark colour",
+            "what": "fifth mark color",
             "pair": [
               "chart-5",
               "surface"
@@ -3418,7 +3418,7 @@
             "minimum": "3:1"
           },
           {
-            "what": "second mark colour, straight on the page",
+            "what": "second mark color, straight on the page",
             "pair": [
               "chart-2",
               "canvas"
@@ -3426,7 +3426,7 @@
             "minimum": "3:1"
           },
           {
-            "what": "third mark colour, straight on the page",
+            "what": "third mark color, straight on the page",
             "pair": [
               "chart-3",
               "canvas"
@@ -3453,7 +3453,7 @@
         "notes": [
           "With `summarize`, a sentence per series with its range, lowest and highest values and trend is read first.",
           "Then every row is read as a list item: \"3 Nov: 71.2 kg\", or \"Apr: Free 492, Team 171, Pro 88\". Past 60 rows only the summary is read.",
-          "The second to fifth lines are dashed, each differently, and the legend draws the same dash, so series survive without colour.",
+          "The second to fifth lines are dashed, each differently, and the legend draws the same dash, so series survive without color.",
           "A reference (`references`) is a dashed line across the plot, named at the end edge with its value, and read after the values as \"Target, 150\". Its label sits above the line at the end edge, below it when that is taken, slid along the line toward the start when both are, and shows the value alone only when it cannot slide; it never covers another label, a line's latest point or the plot's edge. It takes no press or focus.",
           "A place (`{ x }`) is a dashed line down the plot, a span (`{ x, to }`) shades between two, each named at its top and read after the values as \"Release, 12 Sep\". A trend (`{ auto: 'trend' }`) is a dashed line from the first point to the last, named where it ends and read as \"Trend, 2,100 to 3,050\".",
           "The scale and the end figure are hidden from assistive tech: the same numbers are in the summary and the list.",
@@ -3523,7 +3523,7 @@
         {
           "name": "Series",
           "title": "Three series, with a legend that hides them",
-          "source": "import { useLocal } from '@lingxia/view';\nimport type { ChartSeries } from '@liulidesign/charts/Chart';\nimport { LineChart } from '@liulidesign/charts/LineChart';\n\nconst plans = [\n  { month: 'Jan', free: 410, team: 120, pro: 64 }, { month: 'Feb', free: 455, team: 131, pro: 71 }, { month: 'Mar', free: 440, team: 150, pro: 83 },\n  { month: 'Apr', free: 492, team: 171, pro: 88 }, { month: 'May', free: 530, team: 204, pro: 97 }, { month: 'Jun', free: 561, team: 236, pro: 121 },\n];\nconst series: readonly ChartSeries<(typeof plans)[number]>[] = [{ field: 'free', label: 'Free' }, { field: 'team', label: 'Team' }, { field: 'pro', label: 'Pro' }];\n\n/** Three lines told apart by dash as well as colour; the legend shows and hides each. */\nexport function Series() {\n  const hidden = useLocal<readonly string[]>([]);\n  return (\n    <LineChart\n      rows={plans}\n      x=\"month\"\n      y={series}\n      label=\"Accounts by plan and month\"\n      title=\"Accounts by plan\"\n      hiddenSeries={hidden.value}\n      onHiddenSeriesChange={hidden.set}\n      data-testid=\"plans\"\n    />\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport type { ChartSeries } from '@liulidesign/charts/Chart';\nimport { LineChart } from '@liulidesign/charts/LineChart';\n\nconst plans = [\n  { month: 'Jan', free: 410, team: 120, pro: 64 }, { month: 'Feb', free: 455, team: 131, pro: 71 }, { month: 'Mar', free: 440, team: 150, pro: 83 },\n  { month: 'Apr', free: 492, team: 171, pro: 88 }, { month: 'May', free: 530, team: 204, pro: 97 }, { month: 'Jun', free: 561, team: 236, pro: 121 },\n];\nconst series: readonly ChartSeries<(typeof plans)[number]>[] = [{ field: 'free', label: 'Free' }, { field: 'team', label: 'Team' }, { field: 'pro', label: 'Pro' }];\n\n/** Three lines told apart by dash as well as color; the legend shows and hides each. */\nexport function Series() {\n  const hidden = useLocal<readonly string[]>([]);\n  return (\n    <LineChart\n      rows={plans}\n      x=\"month\"\n      y={series}\n      label=\"Accounts by plan and month\"\n      title=\"Accounts by plan\"\n      hiddenSeries={hidden.value}\n      onHiddenSeriesChange={hidden.set}\n      data-testid=\"plans\"\n    />\n  );\n}"
         },
         {
           "name": "Selected",
@@ -3608,7 +3608,7 @@
             },
             {
               "name": "Series",
-              "title": "Three series, told apart by dash and colour"
+              "title": "Three series, told apart by dash and color"
             },
             {
               "name": "Marks",
@@ -3806,7 +3806,7 @@
           "name": "value",
           "type": "string | null",
           "required": false,
-          "description": "The chosen part's key; its slice grows a little and keeps its colour, the rest step back."
+          "description": "The chosen part's key; its slice grows a little and keeps its color, the rest step back."
         },
         {
           "name": "onChange",
@@ -3928,7 +3928,7 @@
         },
         "contrast": [
           {
-            "what": "first mark colour",
+            "what": "first mark color",
             "pair": [
               "chart-1",
               "surface"
@@ -3936,7 +3936,7 @@
             "minimum": "3:1"
           },
           {
-            "what": "second mark colour",
+            "what": "second mark color",
             "pair": [
               "chart-2",
               "surface"
@@ -3944,7 +3944,7 @@
             "minimum": "3:1"
           },
           {
-            "what": "third mark colour",
+            "what": "third mark color",
             "pair": [
               "chart-3",
               "surface"
@@ -3952,7 +3952,7 @@
             "minimum": "3:1"
           },
           {
-            "what": "fourth mark colour",
+            "what": "fourth mark color",
             "pair": [
               "chart-4",
               "surface"
@@ -3960,7 +3960,7 @@
             "minimum": "3:1"
           },
           {
-            "what": "fifth mark colour",
+            "what": "fifth mark color",
             "pair": [
               "chart-5",
               "surface"
@@ -3968,7 +3968,7 @@
             "minimum": "3:1"
           },
           {
-            "what": "second mark colour, straight on the page",
+            "what": "second mark color, straight on the page",
             "pair": [
               "chart-2",
               "canvas"
@@ -3976,7 +3976,7 @@
             "minimum": "3:1"
           },
           {
-            "what": "third mark colour, straight on the page",
+            "what": "third mark color, straight on the page",
             "pair": [
               "chart-3",
               "canvas"
@@ -4020,7 +4020,7 @@
           "The legend is the reading: a list where each part is its name, amount and share. With `onChange` each row is a button that reports pressed.",
           "With `summarize`, a sentence with the number of parts, the total, and the largest and smallest part is read first.",
           "The hole is a status region: choosing a part announces its name and amount.",
-          "Slices are told apart by colour and by their order, which the legend repeats from the top clockwise; the gap between slices keeps neighbours apart without relying on hue.",
+          "Slices are told apart by color and by their order, which the legend repeats from the top clockwise; the gap between slices keeps neighbors apart without relying on hue.",
           "A legend row is 36 px tall and as wide as the chart.",
           "The ring is one drawing, rebuilt only for a new `rows` array, encoding or chosen part; the legend is five elements per part."
         ]
@@ -4374,7 +4374,7 @@
         ],
         "contrast": [
           {
-            "what": "first mark colour",
+            "what": "first mark color",
             "pair": [
               "chart-1",
               "surface"
@@ -4382,7 +4382,7 @@
             "minimum": "3:1"
           },
           {
-            "what": "second mark colour",
+            "what": "second mark color",
             "pair": [
               "chart-2",
               "surface"
@@ -4400,14 +4400,14 @@
         ],
         "notes": [
           "The spokes are read in order as a list, each with every series' value; a spoke without a number reads as a dash.",
-          "Series are told apart by their outlines and the legend as well as by colour; their fills are light enough to see the others through."
+          "Series are told apart by their outlines and the legend as well as by color; their fills are light enough to see the others through."
         ]
       },
       "examples": [
         {
           "name": "Players",
           "title": "Two players compared, a spoke chosen by a tap",
-          "source": "import { useLocal } from '@lingxia/view';\nimport type { ChartSeries } from '@liulidesign/charts/Chart';\nimport { RadarChart } from '@liulidesign/charts/RadarChart';\n\nconst skills = [\n  { skill: 'Speed', ana: 8, ben: 6 }, { skill: 'Accuracy', ana: 6, ben: 9 }, { skill: 'Stamina', ana: 7, ben: 5 },\n  { skill: 'Teamwork', ana: 9, ben: 7 }, { skill: 'Strategy', ana: 5, ben: 8 }, { skill: 'Defence', ana: 6, ben: 6 },\n];\nconst players: readonly ChartSeries<(typeof skills)[number]>[] = [{ field: 'ana', label: 'Ana' }, { field: 'ben', label: 'Ben' }];\n\n/** Two players' scores out of ten over each other: tap near a spoke to read both; the legend shows and hides each. */\nexport function Players() {\n  const skill = useLocal<string | null>(null);\n  return (\n    <RadarChart\n      rows={skills}\n      x=\"skill\"\n      y={players}\n      label=\"Scores by skill\"\n      title=\"Scores\"\n      description=\"Out of 10\"\n      maxDomain={10}\n      bind={skill}\n      defaultHiddenSeries={[]}\n      data-testid=\"players\"\n    />\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport type { ChartSeries } from '@liulidesign/charts/Chart';\nimport { RadarChart } from '@liulidesign/charts/RadarChart';\n\nconst skills = [\n  { skill: 'Speed', ana: 8, ben: 6 }, { skill: 'Accuracy', ana: 6, ben: 9 }, { skill: 'Stamina', ana: 7, ben: 5 },\n  { skill: 'Teamwork', ana: 9, ben: 7 }, { skill: 'Strategy', ana: 5, ben: 8 }, { skill: 'Defense', ana: 6, ben: 6 },\n];\nconst players: readonly ChartSeries<(typeof skills)[number]>[] = [{ field: 'ana', label: 'Ana' }, { field: 'ben', label: 'Ben' }];\n\n/** Two players' scores out of ten over each other: tap near a spoke to read both; the legend shows and hides each. */\nexport function Players() {\n  const skill = useLocal<string | null>(null);\n  return (\n    <RadarChart\n      rows={skills}\n      x=\"skill\"\n      y={players}\n      label=\"Scores by skill\"\n      title=\"Scores\"\n      description=\"Out of 10\"\n      maxDomain={10}\n      bind={skill}\n      defaultHiddenSeries={[]}\n      data-testid=\"players\"\n    />\n  );\n}"
         },
         {
           "name": "Single",
@@ -4417,8 +4417,8 @@
       ],
       "gaps": [],
       "limits": [
-        "A spoke without a number is drawn at the centre.",
-        "Values below zero are drawn at the centre; the web starts at zero."
+        "A spoke without a number is drawn at the center.",
+        "Values below zero are drawn at the center; the web starts at zero."
       ],
       "theming": {
         "classProps": [
@@ -4467,7 +4467,7 @@
       "status": "preview",
       "since": "2026-12-03",
       "summary": "Amounts flowing between stages, each flow a band as wide as its amount",
-      "description": "SankeyChart draws where an amount goes: visits from their sources to sign-up, a budget from income to spending. Each row is one flow, its source, its target and its amount; stages fall into columns by their flows, the first sources at the start and the final ends together at the end. Each stage is a bar as tall as what passes through it, in its own colour, and each flow a band in its source's colour; a flow that would loop back is left out. With `onChange` a tap chooses a stage: its flows stay full while the rest step back, and they are read out.",
+      "description": "SankeyChart draws where an amount goes: visits from their sources to sign-up, a budget from income to spending. Each row is one flow, its source, its target and its amount; stages fall into columns by their flows, the first sources at the start and the final ends together at the end. Each stage is a bar as tall as what passes through it, in its own color, and each flow a band in its source's color; a flow that would loop back is left out. With `onChange` a tap chooses a stage: its flows stay full while the rest step back, and they are read out.",
       "keywords": [
         "sankey chart",
         "sankey",
@@ -4538,7 +4538,7 @@
           "name": "colorOf",
           "type": "((name: string) => ChartColor | undefined)",
           "required": false,
-          "description": "A stage's colour by its name; by default stages take the eight series colours in the order they first appear."
+          "description": "A stage's color by its name; by default stages take the eight series colors in the order they first appear."
         },
         {
           "name": "value",
@@ -4749,7 +4749,7 @@
       "status": "preview",
       "since": "2026-12-03",
       "summary": "Points placed by two numbers, to show how one goes with the other",
-      "description": "ScatterChart places one point per row by two numeric fields, on round-numbered scales across and up with a hairline at each. Give `groupField` to colour points by group (the legend shows and hides each), or `sizeField` to draw bubbles whose area follows a third number. With `onChange` a tap chooses the nearest point; it is ringed and its numbers read out.",
+      "description": "ScatterChart places one point per row by two numeric fields, on round-numbered scales across and up with a hairline at each. Give `groupField` to color points by group (the legend shows and hides each), or `sizeField` to draw bubbles whose area follows a third number. With `onChange` a tap chooses the nearest point; it is ringed and its numbers read out.",
       "keywords": [
         "scatter chart",
         "scatter plot",
@@ -4808,7 +4808,7 @@
           "name": "groupField",
           "type": "ChartCategoryField<Row>",
           "required": false,
-          "description": "The field that puts each point in a group, drawn in its own colour, up to eight; the legend names each and shows or hides it."
+          "description": "The field that puts each point in a group, drawn in its own color, up to eight; the legend names each and shows or hides it."
         },
         {
           "name": "sizeField",
@@ -5044,7 +5044,7 @@
         ],
         "contrast": [
           {
-            "what": "first mark colour",
+            "what": "first mark color",
             "pair": [
               "chart-1",
               "surface"
@@ -5062,15 +5062,15 @@
         ],
         "notes": [
           "The summary gives the number of points, each axis's range and whether y tends to rise or fall with x.",
-          "Groups are told apart by colour and named in the legend and in each point's reading.",
+          "Groups are told apart by color and named in the legend and in each point's reading.",
           "Points are drawn in one path per group (and per bubble size), so a thousand points cost a handful of paths."
         ]
       },
       "examples": [
         {
           "name": "Groups",
-          "title": "Three groups by colour, a point chosen by a tap",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { ScatterChart } from '@liulidesign/charts/ScatterChart';\n\nconst people = Array.from({ length: 36 }, (_, index) => {\n  const group = ['Rowers', 'Runners', 'Climbers'][index % 3];\n  const height = 158 + ((index * 37) % 34) + (group === 'Rowers' ? 8 : 0);\n  const weight = Math.round((height - 100) * (group === 'Runners' ? 0.82 : group === 'Rowers' ? 1.02 : 0.92) + ((index * 13) % 9) - 4);\n  return { id: `p${index + 1}`, height, weight, group };\n});\n\n/** Three groups by colour: tap a point to read it; the legend shows and hides a group. */\nexport function Groups() {\n  const point = useLocal<string | null>(null);\n  return (\n    <ScatterChart\n      rows={people}\n      x=\"height\"\n      y=\"weight\"\n      xLabel=\"Height (cm)\"\n      yLabel=\"Weight (kg)\"\n      groupField=\"group\"\n      keyField=\"id\"\n      label=\"Height and weight by sport\"\n      title=\"Height and weight\"\n      description=\"36 athletes\"\n      bind={point}\n      defaultHiddenSeries={[]}\n      data-testid=\"people\"\n    />\n  );\n}"
+          "title": "Three groups by color, a point chosen by a tap",
+          "source": "import { useLocal } from '@lingxia/view';\nimport { ScatterChart } from '@liulidesign/charts/ScatterChart';\n\nconst people = Array.from({ length: 36 }, (_, index) => {\n  const group = ['Rowers', 'Runners', 'Climbers'][index % 3];\n  const height = 158 + ((index * 37) % 34) + (group === 'Rowers' ? 8 : 0);\n  const weight = Math.round((height - 100) * (group === 'Runners' ? 0.82 : group === 'Rowers' ? 1.02 : 0.92) + ((index * 13) % 9) - 4);\n  return { id: `p${index + 1}`, height, weight, group };\n});\n\n/** Three groups by color: tap a point to read it; the legend shows and hides a group. */\nexport function Groups() {\n  const point = useLocal<string | null>(null);\n  return (\n    <ScatterChart\n      rows={people}\n      x=\"height\"\n      y=\"weight\"\n      xLabel=\"Height (cm)\"\n      yLabel=\"Weight (kg)\"\n      groupField=\"group\"\n      keyField=\"id\"\n      label=\"Height and weight by sport\"\n      title=\"Height and weight\"\n      description=\"36 athletes\"\n      bind={point}\n      defaultHiddenSeries={[]}\n      data-testid=\"people\"\n    />\n  );\n}"
         },
         {
           "name": "Bubbles",
@@ -5203,7 +5203,7 @@
           "name": "tone",
           "type": "SparklineTone",
           "required": false,
-          "description": "`series` is the first chart colour; `positive` and `negative` say the trend is good or bad.",
+          "description": "`series` is the first chart color; `positive` and `negative` say the trend is good or bad.",
           "values": [
             "positive",
             "negative",
@@ -5308,7 +5308,7 @@
           "It takes no focus and has no actions.",
           "It is two elements however many values it draws, and its paths are rebuilt only for a new `values` array or encoding.",
           "The fill under an area is decoration and has no contrast minimum: the line above it carries the values.",
-          "Positive and negative tones differ by colour alone, so the label, or the figure beside it, must say which it is."
+          "Positive and negative tones differ by color alone, so the label, or the figure beside it, must say which it is."
         ]
       },
       "examples": [
@@ -5658,7 +5658,7 @@
         "notes": [
           "A group named by `label`, read in order: the figure, the change, the note, then the chart by its own label.",
           "The arrow is hidden. With `deltaLabel` the drawn change is hidden too and the words are read: \"Up 12.4% from last month\". Without it only `delta` is read, which loses the direction.",
-          "Direction is drawn as an arrow and tone as colour, so the change never depends on colour alone.",
+          "Direction is drawn as an arrow and tone as color, so the change never depends on color alone.",
           "While loading the group is reported busy and keeps its name; the skeleton is hidden.",
           "It takes no focus. To make it open a page, put it in a ClickableCard."
         ]
@@ -5786,7 +5786,7 @@
       "status": "preview",
       "since": "2026-12-03",
       "summary": "Parts of a whole as tiles, each as large as its amount, in groups",
-      "description": "TreemapChart shows what makes up a whole when there are too many parts for a pie: what fills a disk, where a budget goes. Each part is a tile as large as its amount, laid out as near square as it can be, largest first. With `groupField` the parts gather in regions of their own colour, each named in its corner. With `onChange` each tile is a button; the chosen one is firmer and the rest step back.",
+      "description": "TreemapChart shows what makes up a whole when there are too many parts for a pie: what fills a disk, where a budget goes. Each part is a tile as large as its amount, laid out as near square as it can be, largest first. With `groupField` the parts gather in regions of their own color, each named in its corner. With `onChange` each tile is a button; the chosen one is firmer and the rest step back.",
       "keywords": [
         "treemap",
         "tree map",
@@ -5831,7 +5831,7 @@
           "name": "groupField",
           "type": "ChartCategoryField<Row>",
           "required": false,
-          "description": "The field that puts parts in groups: each group a region of its own colour, named in its corner."
+          "description": "The field that puts parts in groups: each group a region of its own color, named in its corner."
         },
         {
           "name": "keyField",
@@ -5861,7 +5861,7 @@
           "name": "color",
           "type": "ChartColor",
           "required": false,
-          "description": "Without groups, the tiles' colour.",
+          "description": "Without groups, the tiles' color.",
           "values": [
             1,
             2,
@@ -6018,8 +6018,8 @@
         },
         {
           "name": "Sales",
-          "title": "Units sold by product, one colour",
-          "source": "import { TreemapChart } from '@liulidesign/charts/TreemapChart';\n\nconst sales = [\n  { product: 'Laptops', units: 420 }, { product: 'Phones', units: 380 }, { product: 'Tablets', units: 160 },\n  { product: 'Monitors', units: 120 }, { product: 'Headphones', units: 90 }, { product: 'Cables', units: 40 },\n];\n\n/** Units sold by product, one colour. */\nexport function Sales() {\n  return <TreemapChart rows={sales} x=\"product\" y=\"units\" color={4} label=\"Units sold by product\" title=\"Units sold\" data-testid=\"sales\" />;\n}"
+          "title": "Units sold by product, one color",
+          "source": "import { TreemapChart } from '@liulidesign/charts/TreemapChart';\n\nconst sales = [\n  { product: 'Laptops', units: 420 }, { product: 'Phones', units: 380 }, { product: 'Tablets', units: 160 },\n  { product: 'Monitors', units: 120 }, { product: 'Headphones', units: 90 }, { product: 'Cables', units: 40 },\n];\n\n/** Units sold by product, one color. */\nexport function Sales() {\n  return <TreemapChart rows={sales} x=\"product\" y=\"units\" color={4} label=\"Units sold by product\" title=\"Units sold\" data-testid=\"sales\" />;\n}"
         }
       ],
       "gaps": [],
@@ -6060,7 +6060,7 @@
           "variants": [
             {
               "name": "Sales",
-              "title": "Units sold by product, one colour"
+              "title": "Units sold by product, one color"
             }
           ]
         }
@@ -6076,7 +6076,7 @@
       "status": "preview",
       "since": "2026-12-03",
       "summary": "A starting amount, the changes that move it, and the totals they reach",
-      "description": "WaterfallChart breaks a total into the steps that make it: revenue less costs down to profit, members won and lost by month. Each change is a bar floating from the total before it, up in one mark colour and down in the other; a dashed step joins it to the next bar at the total between them. Rows whose keys are in `totals` are drawn from zero in the totals' colour: one with a number sets the running total, a starting amount; one without shows the total so far. Rises are green and falls red by default, the other way round in Chinese, Japanese and Korean pages; `risingColor` sets it. With `onChange` a tap chooses a step and reads its change and the total after it.",
+      "description": "WaterfallChart breaks a total into the steps that make it: revenue less costs down to profit, members won and lost by month. Each change is a bar floating from the total before it, up in one mark color and down in the other; a dashed step joins it to the next bar at the total between them. Rows whose keys are in `totals` are drawn from zero in the totals' color: one with a number sets the running total, a starting amount; one without shows the total so far. Rises are green and falls red by default, the other way round in Chinese, Japanese and Korean pages; `risingColor` sets it. With `onChange` a tap chooses a step and reads its change and the total after it.",
       "keywords": [
         "waterfall chart",
         "bridge chart",
@@ -6122,7 +6122,7 @@
           "name": "totals",
           "type": "readonly string[]",
           "required": false,
-          "description": "The keys of the rows drawn from zero in the totals' colour: a starting amount, \"Gross profit\", \"Net\".",
+          "description": "The keys of the rows drawn from zero in the totals' color: a starting amount, \"Gross profit\", \"Net\".",
           "default": "[]"
         },
         {
@@ -6163,7 +6163,7 @@
           "name": "totalColor",
           "type": "ChartColor",
           "required": false,
-          "description": "The totals' colour.",
+          "description": "The totals' color.",
           "values": [
             1,
             2,
@@ -6321,7 +6321,7 @@
           }
         ],
         "notes": [
-          "Each change is read signed, with the total after it, so rising and falling do not rest on colour.",
+          "Each change is read signed, with the total after it, so rising and falling do not rest on color.",
           "The summary reads the steps, the end, and the largest rise and fall."
         ]
       },

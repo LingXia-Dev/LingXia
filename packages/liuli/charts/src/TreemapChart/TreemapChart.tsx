@@ -12,7 +12,7 @@ export type TreemapChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNa
   x: ChartCategoryField<Row>;
   /** The field of each part's amount. */
   y: ChartNumberField<Row>;
-  /** The field that puts parts in groups: each group a region of its own colour, named in its corner. */
+  /** The field that puts parts in groups: each group a region of its own color, named in its corner. */
   groupField?: ChartCategoryField<Row>;
   /** The key field for `value`. By default `x`. */
   keyField?: ChartCategoryField<Row>;
@@ -20,7 +20,7 @@ export type TreemapChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNa
   /** Turns an amount into words: "2.4 GB". By default the number as the page's language writes it. */
   formatValue?: (value: number) => string;
   summarize?: ChartSummarize;
-  /** Without groups, the tiles' colour. @default 1 */
+  /** Without groups, the tiles' color. @default 1 */
   color?: ChartColor;
   /** The chosen part's key: the rest step back. */
   value?: string | null;

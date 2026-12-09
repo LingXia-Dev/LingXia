@@ -125,7 +125,7 @@ test('Floating: a raised shadow from the class, in place of the variant\'s hairl
   assert.deepEqual(wire(button.props.boxShadow).map(layer => layer.blur), [2, 24]);
 });
 
-test('At large text: rows of buttons wrap; a button grows in height and its neighbours never squeeze it', async () => {
+test('At large text: rows of buttons wrap; a button grows in height and its neighbors never squeeze it', async () => {
   for (const example of ['Variants', 'Hero', 'VariantsEveryday', 'Specimen']) {
     const screen = await renderExample('Button/Button', example);
     const button = screen.queryAll(node => node.tag === 'button')[0];

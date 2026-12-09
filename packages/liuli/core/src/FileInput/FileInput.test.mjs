@@ -24,7 +24,7 @@ test('Documents: the app adds what its picker returns, and a remove button takes
   assert.equal(screen.queryAll(node => node.testId === 'documents-scan').length, 0);
 });
 
-test('Empty: no list, and the error colours the button', async () => {
+test('Empty: no list, and the error colors the button', async () => {
   const screen = await renderExample('FileInput/FileInput', 'Empty');
   assert.equal(screen.queryAll(node => node.props.role === 'list').length, 0);
   assert.equal(screen.getByTestId('proof').props.borderColor, 'danger');

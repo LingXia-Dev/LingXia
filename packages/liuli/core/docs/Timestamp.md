@@ -83,14 +83,14 @@ export function Formats() {
 
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
-| root | `<text>` | yes | The text; its size and colour come from `className`. |
+| root | `<text>` | yes | The text; its size and color come from `className`. |
 
 ## What an app may override
 
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `timestampRecipe` from `@liulidesign/core/Timestamp/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - It reads no Liuli scale token.
-- It paints with no colour role of its own.
+- It paints with no color role of its own.
 
 ## Accessibility
 
@@ -103,7 +103,7 @@ export function Formats() {
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
-| in the muted colour | `text-muted` on `surface` | 4.5:1 | 5.89:1 | 6.64:1 |
+| in the muted color | `text-muted` on `surface` | 4.5:1 | 5.89:1 | 6.64:1 |
 
 Ratios are computed from @lingxia/view/theme and rounded down.
 

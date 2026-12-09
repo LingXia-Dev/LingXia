@@ -8,7 +8,7 @@ export const doc: ComponentDoc = {
   summary: 'A short list of actions about one thing, with Cancel apart from them',
   description:
     'ActionSheet asks what to do with one thing: a photo, a draft, a message. Its rows are the answers, each a verb, ' +
-    'a destructive one in the danger colour; Cancel stands apart under a hairline. On a phone it is a sheet on the ' +
+    'a destructive one in the danger color; Cancel stands apart under a hairline. On a phone it is a sheet on the ' +
     'bottom edge, in reach of a thumb, that drags off to cancel; on a wide window it is a small panel in the middle. ' +
     'Choosing a row closes the sheet and runs its action. The window feedback layer draws `lx.ui.actionSheet` with it.',
   keywords: ['action sheet', 'actions', 'choice', 'sheet', 'menu', 'modal', 'overlay', 'destructive'],

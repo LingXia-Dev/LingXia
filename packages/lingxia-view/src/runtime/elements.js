@@ -1101,7 +1101,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
         throw Error('VIEW_SELECT: defaultValue names an option of a select without value or bind');
       // The core takes the default once per element and shows each later choice itself.
       const chosen = options.find(option => option.value === (props.value ?? props.defaultValue));
-      // The box shows the chosen label, else the placeholder in placeholder colour.
+      // The box shows the chosen label, else the placeholder in placeholder color.
       result.text = chosen?.label ?? props.placeholder ?? '';
       if (props.ariaLabel !== undefined) wire('ariaLabel', props.ariaLabel);
       // Unbound (no value or bind): the core keeps the choice and shows its label.

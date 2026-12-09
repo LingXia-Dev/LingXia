@@ -36,7 +36,7 @@ test('Plain: label and figure only', async () => {
   assert.equal(stat.children.length, 2);
 });
 
-test('Tones: the arrow follows the direction and the colour follows the tone', async () => {
+test('Tones: the arrow follows the direction and the color follows the tone', async () => {
   const screen = await renderExample('Stat/Stat', 'Tones');
   const latency = delta(screen.getByTestId('latency'));
   const errors = delta(screen.getByTestId('errors'));

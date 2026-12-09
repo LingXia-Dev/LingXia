@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing/wire';
 import { renderExample } from '../testing/harness.mjs';
 
-// A row's text colour: the accent marks the heading being read.
+// A row's text color: the accent marks the heading being read.
 const tint = (screen, id) => screen.getByTestId(`outline-${id}`).children[0].props.color;
 
 const zh = { env: { language: 'zh-CN' } };

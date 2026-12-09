@@ -7,7 +7,7 @@ import { box } from '../internal/geometry';
 import { summarize as summarizeFacts } from '../summary';
 import { candlestickChartRecipe as r } from './CandlestickChart.recipe';
 
-/** Which colour a rising period takes: green, as in most markets, or red, as in China, Japan and Korea. */
+/** Which color a rising period takes: green, as in most markets, or red, as in China, Japan and Korea. */
 export type CandlestickRisingColor = ChartRisingColor;
 
 /** `Row` is the app's own record type, so the fields named are its own and a typo fails to compile. */
@@ -52,8 +52,8 @@ export type CandlestickChartProps<Row extends ChartRecord<Row> = ChartRow> = Cha
   'data-testid'?: string;
 };
 
-// Categories labelled one by one up to this many; past it, every few.
-const maxLabelled = 6;
+// Categories labeled one by one up to this many; past it, every few.
+const maxLabeled = 6;
 // With volume, the prices keep the upper part of the plot and the volume bars this share at the foot.
 const volumeShare = 0.2;
 const round = (value: number) => Math.round(value * 100) / 100;
@@ -140,7 +140,7 @@ export function CandlestickChart<Row extends ChartRecord<Row>>({
       ...(Number.isFinite(each.volume) ? [liuliText('@liuli.chart.volume', { volume: formatVolume(each.volume) })] : []),
     ].join(', ');
   };
-  const every = count > maxLabelled ? Math.ceil(count / maxLabelled) : 1;
+  const every = count > maxLabeled ? Math.ceil(count / maxLabeled) : 1;
   const labels: CartesianLabel[] = data.flatMap((row, index) => (index % every === 0 ? [{ share: (index + 0.5) / count, text: textOf(row, x), isCentered: true }] : []));
   const facts = seriesFacts(data, x, { field: close as string, label: '' }, formatValue);
   const picked = chosen >= 0 && whole[chosen] ? candles[chosen] : undefined;

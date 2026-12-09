@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import { renderExample, zh } from '../testing/harness.mjs';
 
 const desk = { sizeClass: 'regular', pointer: 'fine', viewport: { width: 1280, height: 900 } };
-const labelled = (screen, label) => screen.queryAll(node => node.props.ariaLabel === label);
+const labeled = (screen, label) => screen.queryAll(node => node.props.ariaLabel === label);
 
 test('Draft: the toolbar and its controls are named in the page language', async () => {
   const en = await renderExample('JinshuEditor/JinshuEditor', 'Draft', { env: desk });
-  assert.equal(labelled(en, 'Document toolbar').length, 1);
-  assert.equal(labelled(en, 'Find and replace').length, 1);
+  assert.equal(labeled(en, 'Document toolbar').length, 1);
+  assert.equal(labeled(en, 'Find and replace').length, 1);
   const cn = await renderExample('JinshuEditor/JinshuEditor', 'Draft', { env: { ...desk, ...zh.env } });
-  assert.equal(labelled(cn, '文档编辑工具栏').length, 1);
-  assert.equal(labelled(cn, '查找与替换').length, 1);
+  assert.equal(labeled(cn, '文档编辑工具栏').length, 1);
+  assert.equal(labeled(cn, '查找与替换').length, 1);
 });
 
 test('Draft: every block is drawn', async () => {
@@ -21,7 +21,7 @@ test('Draft: every block is drawn', async () => {
 
 test('ReadOnly: no toolbar', async () => {
   const screen = await renderExample('JinshuEditor/JinshuEditor', 'ReadOnly', { env: desk });
-  assert.equal(labelled(screen, 'Document toolbar').length, 0);
+  assert.equal(labeled(screen, 'Document toolbar').length, 0);
   assert.ok(screen.getByText('What a limit says'));
 });
 
@@ -38,7 +38,7 @@ const labelOf = n => n.props.ariaLabel ?? n.props['aria-label'];
 const hasLabel = (screen, label) => screen.queryAll(n => labelOf(n) === label).length > 0;
 const byLabel = (screen, label) => {
   const hit = screen.queryAll(n => labelOf(n) === label)[0];
-  assert.ok(hit, `no element labelled "${label}"`);
+  assert.ok(hit, `no element labeled "${label}"`);
   return hit;
 };
 const hasText = (screen, text) => screen.queryAll(n => n.props.text === text || n.text === text).length > 0 || (() => {

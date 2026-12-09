@@ -12,7 +12,7 @@ export const tokenParts = {
   list: 'view',
 } as const;
 
-/** A pill on a tint of the text colour: one chosen thing, with a small button that takes it away. */
+/** A pill on a tint of the text color: one chosen thing, with a small button that takes it away. */
 export const tokenRecipe = {
   root: {
     base: 'flex-row items-center shrink-0 max-w-full rounded-full bg-text/8 text-text',
@@ -26,7 +26,7 @@ export const tokenRecipe = {
     /** High contrast keeps the tint light and draws its edge. */
     highContrast: 'inset-ring inset-ring-line',
     /**
-     * Faded by an opaque colour: opacity would cost a layer, and an ink with alpha lays each path of an icon
+     * Faded by an opaque color: opacity would cost a layer, and an ink with alpha lays each path of an icon
      * on its own, so where two cross is darker. Hue and selection give way to it.
      */
     disabled: 'bg-text/5 text-faint',

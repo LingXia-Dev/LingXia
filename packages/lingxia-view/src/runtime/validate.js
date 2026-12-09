@@ -23,7 +23,7 @@ const show = value => {
   catch { return typeof value; }
 };
 
-// A colour the grammar refuses is dropped, as SVG ignores a bad paint, and reported.
+// A color the grammar refuses is dropped, as SVG ignores a bad paint, and reported.
 function paint(value, where, options) {
   try { return lowerColor(value, where, options); }
   catch (error) { dropValue(`${error.message}; it was left off`); }
@@ -69,7 +69,7 @@ export function vector(props, fit) {
       const value = path[key];
       if (value === undefined || value === 'none') continue;
       const id = typeof value === 'string' && value.match(/^url\(#(.+)\)$/)?.[1];
-      if (!id && typeof value === 'string' && /^url\(/i.test(value)) throw Error(`VIEW_VECTOR: ${key} takes 'none', a colour or url(#id) of one of its gradients; got ${JSON.stringify(value)}`);
+      if (!id && typeof value === 'string' && /^url\(/i.test(value)) throw Error(`VIEW_VECTOR: ${key} takes 'none', a color or url(#id) of one of its gradients; got ${JSON.stringify(value)}`);
       if (id) {
         if (!has(gradients, id)) throw Error(`VIEW_VECTOR: unknown gradient ${id}`);
         continue;

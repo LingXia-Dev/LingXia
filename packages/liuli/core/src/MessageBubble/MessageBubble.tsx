@@ -339,7 +339,7 @@ export interface MessageActionsProps {
   /** The emoji people answered with, each with how many and whether the person is among them. @default [] */
   reactions?: readonly MessageReaction[];
   /** Makes each reaction a toggle of the person's own, and adds a button that offers `reactionChoices`. Runs with the emoji and whether the person now has it. */
-  onReact?: (reaction: { emoji: string; mine: boolean }) => void;
+  onReact?: (reaction: MessageReactionToggle) => void;
   /** The emoji the add button offers. @default ['👍', '❤️', '😂', '😮', '😢', '🙏'] */
   reactionChoices?: readonly string[];
   /** Keeps an avatar's width empty before it, so it lines up with the bubbles of a run. @default false */
@@ -348,6 +348,9 @@ export interface MessageActionsProps {
   /** On the row; the buttons get `<testid>-copy`, `-retry`, `-good`, `-bad`, `-react`, each reaction `-reaction-<emoji>`. */
   'data-testid'?: string;
 }
+
+/** A reaction the person toggled: the emoji, and whether they now have it. */
+export interface MessageReactionToggle { readonly emoji: string; readonly mine: boolean }
 
 /** One emoji people answered a message with. */
 export interface MessageReaction {

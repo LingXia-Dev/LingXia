@@ -201,7 +201,7 @@ export function svgPath(source, emit) {
 }
 const SVG_END = Symbol('svg path end');
 
-// An SVG endpoint arc as an `ellipse` from its centre (SVG 1.1, F.6.5), radii scaled up to reach.
+// An SVG endpoint arc as an `ellipse` from its center (SVG 1.1, F.6.5), radii scaled up to reach.
 function svgArc(emit, x0, y0, rx, ry, phi, large, sweep, x, y) {
   if (x0 === x && y0 === y) return;
   if (!rx || !ry) { emit(P.LINE, x, y); return; }

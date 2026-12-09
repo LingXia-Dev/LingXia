@@ -71,7 +71,7 @@ export type CodeBlockProps = CodeBlockLayout & {
   /** Shown over the code: a file name, a language. */
   title?: string;
   /**
-   * Colours the code by its language's grammar: `ts`, `tsx`, `js`, `json`, `css`, `html`, `xml`, `python`, `bash`, `yaml`, `toml`,
+   * Colors the code by its language's grammar: `ts`, `tsx`, `js`, `json`, `css`, `html`, `xml`, `python`, `bash`, `yaml`, `toml`,
    * `rust`, `kotlin`, `swift`, `java`, `go`, `c`, `cpp` or `sql`, by name or file extension. Any other stays plain.
    */
   language?: string;
@@ -180,7 +180,7 @@ export function CodeBlock(props: CodeBlockProps) {
   const isFoldable = allRows.length > shownLines + 2;
   const open = useLocal(false);
   const isFolded = isFoldable && !open.value;
-  // Folded, the lines below are not drawn at all; the grammar still reads the whole code, so a fold mid-string colours right.
+  // Folded, the lines below are not drawn at all; the grammar still reads the whole code, so a fold mid-string colors right.
   const rows = isFolded ? allRows.slice(0, shownLines) : allRows;
   const first = Math.max(1, Math.floor(startLineNumber));
   const marked = new Set(highlightLines ?? []);

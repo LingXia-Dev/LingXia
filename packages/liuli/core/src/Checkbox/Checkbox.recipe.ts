@@ -36,11 +36,11 @@ export const checkboxRecipe = {
     /** A press would change it: the row lights under a pointer. */
     pressable: 'hover:bg-text/4',
   },
-  /** Centred in the primitive's minimum height when the content is shorter. */
+  /** Centered in the primitive's minimum height when the content is shorter. */
   row: {
     base: 'flex-row items-start gap-3 py-1 my-auto',
   },
-  /** The label's first line box, holding the mark centred on it at any text size. */
+  /** The label's first line box, holding the mark centered on it at any text size. */
   line: {
     base: 'shrink-0 flex-row items-center',
   },
@@ -73,7 +73,7 @@ export const checkboxRecipe = {
     base: 'h-0.5 w-[0.66em] rounded-full bg-on-accent-solid',
     disabled: 'bg-muted',
   },
-  /** Between the mark and the label, centred on the label's first line. */
+  /** Between the mark and the label, centered on the label's first line. */
   start: {
     base: 'shrink-0 flex-row items-center gap-2 text-muted',
     disabled: 'text-faint',
@@ -102,8 +102,8 @@ export const checkboxRecipe = {
     base: 'w-0 min-w-full text-footnote text-muted whitespace-pre-line',
   },
   /**
-   * The checkbox and its info button. A lone label is centred in the checkbox's height, so the
-   * button centres on the row beside it; with a description the checkbox takes the row, so the
+   * The checkbox and its info button. A lone label is centered in the checkbox's height, so the
+   * button centers on the row beside it; with a description the checkbox takes the row, so the
    * description wraps at its width, and the button ends the label's first line.
    */
   infoRow: {

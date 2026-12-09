@@ -61,7 +61,7 @@ export type PaginationProps = PaginationBinding & {
   'data-testid'?: string;
 };
 
-/** The pages to show: the first, the last, the current one with its neighbours, and `null` where pages are left out. */
+/** The pages to show: the first, the last, the current one with its neighbors, and `null` where pages are left out. */
 export function pagesShown(page: number, pageCount: number, siblings: number): (number | null)[] {
   const wanted = new Set([1, pageCount]);
   for (let each = page - siblings; each <= page + siblings; each++) if (each >= 1 && each <= pageCount) wanted.add(each);
@@ -91,7 +91,7 @@ export function Pagination({
   const wantsCompact = pageCount === undefined || variant === 'compact' || (variant === 'auto' && env.pointer === 'coarse');
   const current = pageCount === undefined ? Math.max(1, page) : Math.min(Math.max(1, page), Math.max(1, pageCount));
   const last = pageCount ?? current;
-  // The numbers are shown only where they fit: first with fewer neighbours, then as the position.
+  // The numbers are shown only where they fit: first with fewer neighbors, then as the position.
   const box = useElement();
   const room = box.box?.width ?? Infinity;
   const fits = (around: number) => arrows + pagesShown(current, last, around).reduce<number>((sum, each) => sum + (each === null ? gapWidth : pageWidth) + between, 0) <= room;

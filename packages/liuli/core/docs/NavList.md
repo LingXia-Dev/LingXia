@@ -192,7 +192,7 @@ export function Rail() {
 - `className`: On the outermost box: the list, or the column holding the header, the rows and the footer.
 - The recipe, `navListRecipe` from `@liulidesign/core/NavList/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`, `--shadow-raised`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `accent`, `accent-soft`, `focus`, `line`, `on-accent`, `surface`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `accent`, `accent-soft`, `focus`, `line`, `on-accent`, `surface`, `text`, `text-muted`.
 
 ## Accessibility
 

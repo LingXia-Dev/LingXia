@@ -64,7 +64,7 @@ without restarting. Without such a dialog, the bare picture fills the window. Ba
 `<webview src>` embeds a web document: help pages, a payment form, a map. It needs `aria-label`. The
 host app needs the `webview` capability in `lingxia.yaml`.
 
-- Navigation stays inside the lxapp's `trustedDomains` over https; anything else is cancelled and
+- Navigation stays inside the lxapp's `trustedDomains` over https; anything else is canceled and
   reported to `onBlocked({ url })`.
 - `onLoad({ url, title })` fires when a document has loaded; `onError`'s `event.error.code` is a `WEBVIEW_*` code.
 - The web page talks to the View with `window.lingxia.postMessage(data)`, which arrives at

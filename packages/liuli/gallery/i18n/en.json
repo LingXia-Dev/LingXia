@@ -17,7 +17,7 @@
   },
   "home.group.foundations": {
     "defaultMessage": "Foundations",
-    "description": "Heading of the home page's group of guides to colour, type, shape and motion."
+    "description": "Heading of the home page's group of guides to color, type, shape and motion."
   },
   "home.group.components": {
     "defaultMessage": "Components",
@@ -71,181 +71,181 @@
     "defaultMessage": "Gallery pages",
     "description": "Accessible name of the list of every gallery page."
   },
-  "content.colour.lead": {
-    "defaultMessage": "Components never name a colour, only a role. The theme gives each role a light and a dark value, so this page changes with the appearance.",
-    "description": "The opening paragraph of the Colour guide."
+  "content.color.lead": {
+    "defaultMessage": "Components never name a color, only a role. The theme gives each role a light and a dark value, so this page changes with the appearance.",
+    "description": "The opening paragraph of the Color guide."
   },
-  "content.colour.surfaces": {
+  "content.color.surfaces": {
     "defaultMessage": "Surfaces",
-    "description": "Section heading on the Colour guide: the surface roles."
+    "description": "Section heading on the Color guide: the surface roles."
   },
-  "content.colour.canvasUse": {
+  "content.color.canvasUse": {
     "defaultMessage": "The page behind everything",
-    "description": "The use under the canvas role on the Colour guide's swatch list."
+    "description": "The use under the canvas role on the Color guide's swatch list."
   },
-  "content.colour.surfaceUse": {
+  "content.color.surfaceUse": {
     "defaultMessage": "Cards, stages and inputs",
-    "description": "The use under the surface role on the Colour guide's swatch list."
+    "description": "The use under the surface role on the Color guide's swatch list."
   },
-  "content.colour.surfaceRaisedUse": {
+  "content.color.surfaceRaisedUse": {
     "defaultMessage": "Raised cards and segment thumbs",
-    "description": "The use under the surface-raised role on the Colour guide's swatch list."
+    "description": "The use under the surface-raised role on the Color guide's swatch list."
   },
-  "content.colour.surfaceOverlayUse": {
+  "content.color.surfaceOverlayUse": {
     "defaultMessage": "Menus, popovers, dialogs and sheets",
-    "description": "The use under the surface-overlay role on the Colour guide's swatch list."
+    "description": "The use under the surface-overlay role on the Color guide's swatch list."
   },
-  "content.colour.surfaceSunkenUse": {
+  "content.color.surfaceSunkenUse": {
     "defaultMessage": "Wells inside a surface",
-    "description": "The use under the surface-sunken role on the Colour guide's swatch list."
+    "description": "The use under the surface-sunken role on the Color guide's swatch list."
   },
-  "content.colour.scrimUse": {
+  "content.color.scrimUse": {
     "defaultMessage": "Dims the page behind a modal dialog",
-    "description": "The use under the scrim role on the Colour guide's swatch list."
+    "description": "The use under the scrim role on the Color guide's swatch list."
   },
-  "content.colour.text": {
+  "content.color.text": {
     "defaultMessage": "Text",
-    "description": "Section heading on the Colour guide: the text roles."
+    "description": "Section heading on the Color guide: the text roles."
   },
-  "content.colour.textUse": {
+  "content.color.textUse": {
     "defaultMessage": "Body text and titles",
-    "description": "The use under the text role on the Colour guide's swatch list."
+    "description": "The use under the text role on the Color guide's swatch list."
   },
-  "content.colour.textMutedUse": {
+  "content.color.textMutedUse": {
     "defaultMessage": "Secondary text and captions",
-    "description": "The use under the text-muted role on the Colour guide's swatch list."
+    "description": "The use under the text-muted role on the Color guide's swatch list."
   },
-  "content.colour.textFaintUse": {
+  "content.color.textFaintUse": {
     "defaultMessage": "Placeholders and hints",
-    "description": "The use under the text-faint role on the Colour guide's swatch list."
+    "description": "The use under the text-faint role on the Color guide's swatch list."
   },
-  "content.colour.selectionUse": {
+  "content.color.selectionUse": {
     "defaultMessage": "Selected text",
-    "description": "The use under the selection role on the Colour guide's swatch list."
+    "description": "The use under the selection role on the Color guide's swatch list."
   },
-  "content.colour.lines": {
+  "content.color.lines": {
     "defaultMessage": "Lines",
-    "description": "Section heading on the Colour guide: the line roles (dividers, borders, focus)."
+    "description": "Section heading on the Color guide: the line roles (dividers, borders, focus)."
   },
-  "content.colour.lineUse": {
+  "content.color.lineUse": {
     "defaultMessage": "Dividers between rows",
-    "description": "The use under the line role on the Colour guide's swatch list."
+    "description": "The use under the line role on the Color guide's swatch list."
   },
-  "content.colour.lineStrongUse": {
+  "content.color.lineStrongUse": {
     "defaultMessage": "Input borders, 3:1 on a surface",
-    "description": "The use under the line-strong role on the Colour guide's swatch list. 3:1 is a contrast ratio."
+    "description": "The use under the line-strong role on the Color guide's swatch list. 3:1 is a contrast ratio."
   },
-  "content.colour.focusUse": {
+  "content.color.focusUse": {
     "defaultMessage": "The ring around a focused control",
-    "description": "The use under the focus role on the Colour guide's swatch list."
+    "description": "The use under the focus role on the Color guide's swatch list."
   },
-  "content.colour.accent": {
+  "content.color.accent": {
     "defaultMessage": "Accent",
-    "description": "Section heading on the Colour guide: the accent roles."
+    "description": "Section heading on the Color guide: the accent roles."
   },
-  "content.colour.accentUse": {
+  "content.color.accentUse": {
     "defaultMessage": "Links, selection and marks; text that reads on any surface",
-    "description": "The use under the accent role on the Colour guide's swatch list."
+    "description": "The use under the accent role on the Color guide's swatch list."
   },
-  "content.colour.accentSolidUse": {
+  "content.color.accentSolidUse": {
     "defaultMessage": "Controls that are pressed or switched: the primary button, checked marks, the Switch track; with on-accent-solid",
-    "description": "The use under the accent-solid role on the Colour guide's swatch list. Switch and on-accent-solid are names: keep them."
+    "description": "The use under the accent-solid role on the Color guide's swatch list. Switch and on-accent-solid are names: keep them."
   },
-  "content.colour.accentSoftUse": {
+  "content.color.accentSoftUse": {
     "defaultMessage": "Quiet highlights, with on-accent-soft",
-    "description": "The use under the accent-soft role on the Colour guide's swatch list. on-accent-soft is a role name: keep it."
+    "description": "The use under the accent-soft role on the Color guide's swatch list. on-accent-soft is a role name: keep it."
   },
-  "content.colour.knobUse": {
+  "content.color.knobUse": {
     "defaultMessage": "Switch and slider thumbs, white in both appearances",
-    "description": "The use under the knob role on the Colour guide's swatch list."
+    "description": "The use under the knob role on the Color guide's swatch list."
   },
-  "content.colour.status": {
+  "content.color.status": {
     "defaultMessage": "Status",
-    "description": "Section heading on the Colour guide: the status roles (danger, warning, success)."
+    "description": "Section heading on the Color guide: the status roles (danger, warning, success)."
   },
-  "content.colour.statusNote": {
-    "defaultMessage": "Each status has three tones: the status colour for words and filled badges, its mark for dots and shapes, its soft for fills behind text. A mark is never used for text.",
-    "description": "Note under the Status heading of the Colour guide; mark and soft name role suffixes."
+  "content.color.statusNote": {
+    "defaultMessage": "Each status has three tones: the status color for words and filled badges, its mark for dots and shapes, its soft for fills behind text. A mark is never used for text.",
+    "description": "Note under the Status heading of the Color guide; mark and soft name role suffixes."
   },
-  "content.colour.dangerUse": {
+  "content.color.dangerUse": {
     "defaultMessage": "Errors, in words",
-    "description": "The use under the danger role on the Colour guide's swatch list."
+    "description": "The use under the danger role on the Color guide's swatch list."
   },
-  "content.colour.dangerSolidUse": {
+  "content.color.dangerSolidUse": {
     "defaultMessage": "The destructive button, with on-danger-solid",
-    "description": "The use under the danger-solid role on the Colour guide's swatch list. on-danger-solid is a role name: keep it."
+    "description": "The use under the danger-solid role on the Color guide's swatch list. on-danger-solid is a role name: keep it."
   },
-  "content.colour.dangerMarkUse": {
+  "content.color.dangerMarkUse": {
     "defaultMessage": "A dot or a shape that says danger",
-    "description": "The use under the danger-mark role on the Colour guide's swatch list."
+    "description": "The use under the danger-mark role on the Color guide's swatch list."
   },
-  "content.colour.dangerSoftUse": {
+  "content.color.dangerSoftUse": {
     "defaultMessage": "Behind an error label",
-    "description": "The use under the danger-soft role on the Colour guide's swatch list."
+    "description": "The use under the danger-soft role on the Color guide's swatch list."
   },
-  "content.colour.warningUse": {
+  "content.color.warningUse": {
     "defaultMessage": "Something needs a look, in words",
-    "description": "The use under the warning role on the Colour guide's swatch list."
+    "description": "The use under the warning role on the Color guide's swatch list."
   },
-  "content.colour.warningMarkUse": {
+  "content.color.warningMarkUse": {
     "defaultMessage": "A dot or a shape that says take care",
-    "description": "The use under the warning-mark role on the Colour guide's swatch list."
+    "description": "The use under the warning-mark role on the Color guide's swatch list."
   },
-  "content.colour.warningSoftUse": {
+  "content.color.warningSoftUse": {
     "defaultMessage": "Behind a warning label",
-    "description": "The use under the warning-soft role on the Colour guide's swatch list."
+    "description": "The use under the warning-soft role on the Color guide's swatch list."
   },
-  "content.colour.successUse": {
+  "content.color.successUse": {
     "defaultMessage": "Done, or healthy, in words",
-    "description": "The use under the success role on the Colour guide's swatch list."
+    "description": "The use under the success role on the Color guide's swatch list."
   },
-  "content.colour.successMarkUse": {
+  "content.color.successMarkUse": {
     "defaultMessage": "A dot or a shape that says all is well",
-    "description": "The use under the success-mark role on the Colour guide's swatch list."
+    "description": "The use under the success-mark role on the Color guide's swatch list."
   },
-  "content.colour.successSoftUse": {
+  "content.color.successSoftUse": {
     "defaultMessage": "Behind a success label",
-    "description": "The use under the success-soft role on the Colour guide's swatch list."
+    "description": "The use under the success-soft role on the Color guide's swatch list."
   },
-  "content.colour.appColours": {
-    "defaultMessage": "App colours",
-    "description": "Section heading on the Colour guide: colours an app defines in its own theme."
+  "content.color.appColors": {
+    "defaultMessage": "App colors",
+    "description": "Section heading on the Color guide: colors an app defines in its own theme."
   },
-  "content.colour.appColoursNote": {
-    "defaultMessage": "Colours an app owns go in its theme's colors, each with a light and a dark value and a use the build proves. They become classes like the roles: bg-sunrise, text-on-sunrise, from-sunrise.",
-    "description": "Note under App colours on the Colour guide. `colors` is a theme field and the bg-…/text-…/from-… names are class names: keep them."
+  "content.color.appColorsNote": {
+    "defaultMessage": "Colors an app owns go in its theme's colors, each with a light and a dark value and a use the build proves. They become classes like the roles: bg-sunrise, text-on-sunrise, from-sunrise.",
+    "description": "Note under App colors on the Color guide. `colors` is a theme field and the bg-…/text-…/from-… names are class names: keep them."
   },
-  "content.colour.trailUse": {
+  "content.color.trailUse": {
     "defaultMessage": "graphic: a route on a map, 3:1 on the surfaces it sits on",
-    "description": "The use under the app colour trail on the Colour guide. The leading word is the theme's use value (graphic): keep it."
+    "description": "The use under the app color trail on the Color guide. The leading word is the theme's use value (graphic): keep it."
   },
-  "content.colour.climbUse": {
-    "defaultMessage": "text: metres gained, 4.5:1 on the surface",
-    "description": "The use under the app colour climb on the Colour guide. The leading word is the theme's use value (text): keep it."
+  "content.color.climbUse": {
+    "defaultMessage": "text: meters gained, 4.5:1 on the surface",
+    "description": "The use under the app color climb on the Color guide. The leading word is the theme's use value (text): keep it."
   },
-  "content.colour.sunriseUse": {
+  "content.color.sunriseUse": {
     "defaultMessage": "fill: a band that carries words, with on-sunrise",
-    "description": "The use under the app colour sunrise on the Colour guide. The leading word is the theme's use value (fill): keep it."
+    "description": "The use under the app color sunrise on the Color guide. The leading word is the theme's use value (fill): keep it."
   },
-  "content.colour.duskUse": {
+  "content.color.duskUse": {
     "defaultMessage": "fill: with on-dusk",
-    "description": "The use under the app colour dusk on the Colour guide. The leading word is the theme's use value (fill): keep it."
+    "description": "The use under the app color dusk on the Color guide. The leading word is the theme's use value (fill): keep it."
   },
-  "content.colour.goldenHour": {
+  "content.color.goldenHour": {
     "defaultMessage": "Golden hour",
-    "description": "Sample words on a sunrise-to-dusk gradient band on the Colour guide; short."
+    "description": "Sample words on a sunrise-to-dusk gradient band on the Color guide; short."
   },
-  "content.colour.gradientNote": {
-    "defaultMessage": "A gradient between app colours; its words are measured against every stop",
-    "description": "What the sunrise-to-dusk gradient sample on the Colour guide shows: text contrast is checked at each colour stop."
+  "content.color.gradientNote": {
+    "defaultMessage": "A gradient between app colors; its words are measured against every stop",
+    "description": "What the sunrise-to-dusk gradient sample on the Color guide shows: text contrast is checked at each color stop."
   },
-  "content.colour.data": {
+  "content.color.data": {
     "defaultMessage": "Data",
-    "description": "Section heading on the Colour guide: the chart series colours."
+    "description": "Section heading on the Color guide: the chart series colors."
   },
-  "content.colour.dataNote": {
+  "content.color.dataNote": {
     "defaultMessage": "chart-1 to chart-5: chart series, in this order",
-    "description": "Caption under the five chart colour bars on the Colour guide; chart-1 and chart-5 are role names: keep them."
+    "description": "Caption under the five chart color bars on the Color guide; chart-1 and chart-5 are role names: keep them."
   },
   "content.conversation.yesterday": {
     "defaultMessage": "Yesterday",
@@ -547,8 +547,8 @@
     "defaultMessage": "Dialogs, over a scrim that dims the page",
     "description": "What the Modal level is for, on the Elevation guide."
   },
-  "content.gestures.harbour": {
-    "defaultMessage": "Harbour",
+  "content.gestures.harbor": {
+    "defaultMessage": "Harbor",
     "description": "A sample place on the swipeable card deck of the Gestures guide; short, one or two words."
   },
   "content.gestures.orchard": {
@@ -1527,13 +1527,13 @@
     "defaultMessage": "Three weights; nothing lighter or heavier",
     "description": "Caption of the font weights on the Typography guide."
   },
-  "content.typography.textColour": {
-    "defaultMessage": "Text colour",
-    "description": "Section heading on the Typography guide: the colour roles for text."
+  "content.typography.textColor": {
+    "defaultMessage": "Text color",
+    "description": "Section heading on the Typography guide: the color roles for text."
   },
-  "content.typography.textColourCaption": {
+  "content.typography.textColorCaption": {
     "defaultMessage": "Three roles carry all text on a surface",
-    "description": "Caption of the text colour roles on the Typography guide."
+    "description": "Caption of the text color roles on the Typography guide."
   },
   "content.typography.ownTypeface": {
     "defaultMessage": "Your own typeface",
@@ -1616,11 +1616,11 @@
     "description": "A gallery category: its home row, workspace heading and page title."
   },
   "category.foundations.description": {
-    "defaultMessage": "Colour, type, shape and motion",
+    "defaultMessage": "Color, type, shape and motion",
     "description": "The line under Foundations on the home page; one short line on a phone."
   },
   "category.foundations.lead": {
-    "defaultMessage": "The colour roles, type, shape, elevation and motion every component draws from.",
+    "defaultMessage": "The color roles, type, shape, elevation and motion every component draws from.",
     "description": "The sentence that opens the Foundations page."
   },
   "category.actions.title": {
@@ -1755,17 +1755,17 @@
     "defaultMessage": "Whole screens built from the components: forms, settings, lists with their records, and dashboards.",
     "description": "The sentence that opens the Patterns page."
   },
-  "guide.colour.title": {
-    "defaultMessage": "Colour",
+  "guide.color.title": {
+    "defaultMessage": "Color",
     "description": "A guide page: its tile, workspace entry and page title."
   },
-  "guide.colour.tagline": {
-    "defaultMessage": "Theme colour roles",
-    "description": "The line on the Colour tile; one line of a half-width phone tile."
+  "guide.color.tagline": {
+    "defaultMessage": "Theme color roles",
+    "description": "The line on the Color tile; one line of a half-width phone tile."
   },
-  "guide.colour.summary": {
-    "defaultMessage": "The theme's colour roles and what each is for",
-    "description": "What a search result for Colour says it holds."
+  "guide.color.summary": {
+    "defaultMessage": "The theme's color roles and what each is for",
+    "description": "What a search result for Color says it holds."
   },
   "guide.typography.title": {
     "defaultMessage": "Typography",
@@ -1913,7 +1913,7 @@
   },
   "section.parts": {
     "defaultMessage": "Parts",
-    "description": "A component page heading: the labelled anatomy of the component."
+    "description": "A component page heading: the labeled anatomy of the component."
   },
   "section.variants": {
     "defaultMessage": "Variants",

@@ -8,8 +8,8 @@ export const doc: ComponentDoc = {
   summary: 'A starting amount, the changes that move it, and the totals they reach',
   description:
     'WaterfallChart breaks a total into the steps that make it: revenue less costs down to profit, members won and lost by month. ' +
-    'Each change is a bar floating from the total before it, up in one mark colour and down in the other; a dashed step joins it to the next bar at the total between them. ' +
-    'Rows whose keys are in `totals` are drawn from zero in the totals\' colour: one with a number sets the running total, a starting amount; one without shows the total so far. ' +
+    'Each change is a bar floating from the total before it, up in one mark color and down in the other; a dashed step joins it to the next bar at the total between them. ' +
+    'Rows whose keys are in `totals` are drawn from zero in the totals\' color: one with a number sets the running total, a starting amount; one without shows the total so far. ' +
     'Rises are green and falls red by default, the other way round in Chinese, Japanese and Korean pages; `risingColor` sets it. With `onChange` a tap chooses a step and reads its change and the total after it.',
   keywords: ['waterfall chart', 'bridge chart', 'profit and loss', 'breakdown', 'running total', 'variance', 'chart', 'graph'],
   propsType: 'WaterfallChartProps',
@@ -34,7 +34,7 @@ export const doc: ComponentDoc = {
       { what: 'scale labels', pair: ['text-muted', 'surface'], minimum: '4.5:1' },
     ],
     notes: [
-      'Each change is read signed, with the total after it, so rising and falling do not rest on colour.',
+      'Each change is read signed, with the total after it, so rising and falling do not rest on color.',
       'The summary reads the steps, the end, and the largest rise and fall.',
     ],
   },

@@ -11,7 +11,7 @@ export const sankeyChartParts = {
 } as const;
 
 /**
- * Stages as solid bars in their colours, flows as tinted bands from their source's colour; each stage's
+ * Stages as solid bars in their colors, flows as tinted bands from their source's color; each stage's
  * name over its amount after its bar, on one line for a short stage; the last column's names in a gutter at the plot's end.
  */
 export const sankeyChartRecipe = {

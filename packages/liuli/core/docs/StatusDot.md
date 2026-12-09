@@ -8,7 +8,7 @@ How something stands, as a dot and a word. Status: preview.
 import { StatusDot } from '@liulidesign/core/StatusDot';
 ```
 
-StatusDot is a small dot in a status mark colour with the status in words beside it: a service that is running, a record that needs review. The word carries the meaning; the dot lets the eye find it down a column. Neutral is a hollow ring. For a status that should stand out in a line of text, use a Badge.
+StatusDot is a small dot in a status mark color with the status in words beside it: a service that is running, a record that needs review. The word carries the meaning; the dot lets the eye find it down a column. Neutral is a hollow ring. For a status that should stand out in a line of text, use a Badge.
 
 ## Examples
 
@@ -113,7 +113,7 @@ export function Live() {
 | `label` (required) | `string` |  | The status in words: "Online", "Degraded", "Paused". Shown beside the dot, and what is read. |
 | `labelHidden` | `boolean` | `false` | Hides the words, keeping them as the dot\'s name: only where the same words are already beside it. |
 | `tone` | `StatusDotTone` | `'neutral'` |  |
-| `hue` | `Hue` |  | A category's colour in place of a tone, one of the theme's eight hues: which calendar, which project. Not for a status. |
+| `hue` | `Hue` |  | A category's color in place of a tone, one of the theme's eight hues: which calendar, which project. Not for a status. |
 | `size` | `StatusDotSize` | `'md'` |  |
 | `pulsing` | `boolean` | `false` | A halo that keeps ringing out from the dot, for a state that is live right now: recording, on a call. Still when motion is reduced. |
 | `className` | `string` |  |  |
@@ -124,7 +124,7 @@ export function Live() {
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
 | root | `<view>` | yes | The dot and its word in a row. |
-| dot | `<view>` | yes | A filled dot in the tone's mark colour; a hollow ring for neutral. |
+| dot | `<view>` | yes | A filled dot in the tone's mark color; a hollow ring for neutral. |
 | label | `<text>` | no | The status in words. |
 
 ## What an app may override
@@ -132,7 +132,7 @@ export function Live() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `statusDotRecipe` from `@liulidesign/core/StatusDot/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-body`.
-- Colour roles it paints with, set by the theme pack: `accent`, `danger-mark`, `hue-1`, `hue-2`, `hue-3`, `hue-4`, `hue-5`, `hue-6`, `hue-7`, `hue-8`, `info-mark`, `line-strong`, `success-mark`, `text`, `warning-mark`.
+- Color roles it paints with, set by the theme pack: `accent`, `danger-mark`, `hue-1`, `hue-2`, `hue-3`, `hue-4`, `hue-5`, `hue-6`, `hue-7`, `hue-8`, `info-mark`, `line-strong`, `success-mark`, `text`, `warning-mark`.
 
 ## Accessibility
 
@@ -141,7 +141,7 @@ export function Live() {
 - Description: none.
 - Press target: .
 - The word is read; the dot is not. With `labelHidden` the dot is an image named by the word.
-- Colour is never the only sign: the word says the status, and neutral differs by shape.
+- Color is never the only sign: the word says the status, and neutral differs by shape.
 - It does not announce a change; say that with a Toast or a status of your own.
 
 | Contrast | Pair | Minimum | Light | Dark |

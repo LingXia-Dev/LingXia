@@ -123,7 +123,7 @@ export function Fitted() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `tabsRecipe` from `@liulidesign/core/Tabs/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-md`, `--text-caption`, `--text-footnote`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `accent`, `focus`, `line`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `accent`, `focus`, `line`, `text`, `text-muted`.
 
 ## Accessibility
 
@@ -135,7 +135,7 @@ export function Fitted() {
 - Left, Right: The previous or next tab, chosen on arrival; wraps at the ends..
 - Home, End: The first or last tab..
 - Press target: md 40 px.
-- The chosen state is in the text weight and colour and in the indicator, never in colour alone.
+- The chosen state is in the text weight and color and in the indicator, never in color alone.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |

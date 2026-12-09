@@ -202,7 +202,7 @@ export function SavedLabelHidden() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `switchRecipe` from `@liulidesign/core/Switch/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--shadow-contact`.
-- Colour roles it paints with, set by the theme pack: `accent-solid`, `danger`, `focus`, `knob`, `line`, `line-strong`, `text`, `text-faint`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `accent-solid`, `danger`, `focus`, `knob`, `line`, `line-strong`, `text`, `text-faint`, `text-muted`.
 
 ## Accessibility
 
@@ -212,7 +212,7 @@ export function SavedLabelHidden() {
 - States: checked (from value or bind); disabled (from disabled).
 - Space: Flips it..
 - Press target: sm 32 px, md 32 px.
-- On and off differ in the thumb's side as well as the track colour, never in colour alone.
+- On and off differ in the thumb's side as well as the track color, never in color alone.
 - The standalone switch is 32 px tall at both sizes; the row variant gives it a 48 px row.
 - The off track is decorative and has no contrast minimum: off is carried by the thumb at the start and the missing accent.
 - Disabled and on, the track keeps its accent at reduced strength, so the state still reads.

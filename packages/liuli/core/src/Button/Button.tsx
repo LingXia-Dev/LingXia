@@ -15,7 +15,7 @@ import { HoverHint } from '../internal/HoverHint';
 import { LayerContext } from '../internal/layer';
 import { SharedRowContext } from '../internal/footer';
 
-// On a solid fill the spinner's ring is the fill's own on-colour, faint.
+// On a solid fill the spinner's ring is the fill's own on-color, faint.
 const spinnerRing: Partial<Record<ButtonVariant, Color>> = { primary: 'on-accent-solid/30', destructive: 'on-danger-solid/30' };
 
 export type ButtonVariant = 'primary' | 'secondary' | 'tonal' | 'ghost' | 'link' | 'destructive';

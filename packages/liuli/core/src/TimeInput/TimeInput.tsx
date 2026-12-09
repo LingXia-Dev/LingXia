@@ -31,7 +31,7 @@ export type TimeInputProps = FieldOwnProps & PickerBinding & {
 };
 
 /**
- * A labelled time field. A tap opens the View's time picker, in the user's 12- or 24-hour clock.
+ * A labeled time field. A tap opens the View's time picker, in the user's 12- or 24-hour clock.
  * The value is `HH:MM` (or `HH:MM:SS`), or `null` while empty.
  */
 export function TimeInput(props: TimeInputProps) {

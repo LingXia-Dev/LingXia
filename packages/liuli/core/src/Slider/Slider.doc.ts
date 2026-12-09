@@ -88,7 +88,7 @@ export const doc: ComponentDoc = {
         { name: 'Stepped', title: 'Whole steps, named in words' },
         { name: 'Range', title: 'A range: two thumbs that stop at each other, each with its own name' },
         { name: 'InList', title: 'As a row in a list, beside Item rows' },
-        { name: 'Marks', title: 'Marks: ticks under the track, labelled where it helps' },
+        { name: 'Marks', title: 'Marks: ticks under the track, labeled where it helps' },
         { name: 'Vertical', title: 'Vertical: faders that run up from their minimum' },
         { name: 'VerticalRange', title: 'A vertical range: the bottom thumb is the lower end' },
         { name: 'SaveOnRelease', title: 'Saving once, when the drag ends' },

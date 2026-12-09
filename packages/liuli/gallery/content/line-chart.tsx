@@ -17,7 +17,7 @@ export function Content() {
         <Stage caption={doc("LineChart.examples.Smooth", "Smoothed: through every reading, never beyond one")}>
           <Smooth />
         </Stage>
-        <Stage caption={doc("LineChart.examples.Series", "Three series, told apart by dash and colour")}>
+        <Stage caption={doc("LineChart.examples.Series", "Three series, told apart by dash and color")}>
           <Series />
         </Stage>
         <Stage caption={doc("LineChart.examples.Marks", "The highest and lowest, worked out from the data")}>

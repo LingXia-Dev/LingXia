@@ -175,7 +175,7 @@ export async function buildSharedChunk(root, output, {
   runtimeRoot,
   compiledMessages,
   sharedPackages,
-  analyse,
+  analyze,
   writeAtomic,
   shimDir,
 }) {
@@ -229,10 +229,10 @@ export async function buildSharedChunk(root, output, {
           const contents = await readFile(path, 'utf8');
           const loader = scriptLoader(path);
           const label = relative(root, path).split('\\').join('/');
-          const analysed = analyse(path, contents, label, sourceLabel(root, path), loader, dev, appColors);
+          const analyzed = analyze(path, contents, label, sourceLabel(root, path), loader, dev, appColors);
           const owner = authored(root, path) ? null : packageOf(path);
-          modules.set(pathKey(path), { names: analysed.names, file: analysed.file, problems: analysed.problems, owner });
-          return { contents: analysed.annotated, loader, resolveDir: dirname(path) };
+          modules.set(pathKey(path), { names: analyzed.names, file: analyzed.file, problems: analyzed.problems, owner });
+          return { contents: analyzed.annotated, loader, resolveDir: dirname(path) };
         });
       },
     }],

@@ -7,13 +7,13 @@ export const doc: ComponentDoc = {
   since: '2026-11-13',
   summary: 'Multi-line text field that grows with its text, with label, help text and status',
   description:
-    'TextArea is a labelled editor for notes, comments, replies and descriptions. It shows `rows` lines, grows with the text ' +
+    'TextArea is a labeled editor for notes, comments, replies and descriptions. It shows `rows` lines, grows with the text ' +
     'up to `maxRows`, then scrolls. Bind it to a `useLocal` cell, or pass `value` and `onChange` when the app owns the text.',
   keywords: ['textarea', 'text area', 'multiline', 'multi-line', 'note', 'comment', 'reply', 'message', 'description', 'form'],
   propsType: 'TextAreaProps',
   recipe: { map: 'textAreaRecipe', parts: 'textAreaParts' },
   anatomy: [
-    { part: 'box', required: true, description: 'The bordered box; it takes the focus colour while the editor has focus and the status colour otherwise.' },
+    { part: 'box', required: true, description: 'The bordered box; it takes the focus color while the editor has focus and the status color otherwise.' },
     { part: 'editor', required: true, description: 'The editor; it fills the box, shows `rows` lines and grows to `maxRows`.' },
   ],
   accessibility: {

@@ -133,14 +133,14 @@ export function InRows() {
 
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
-| root | `<button>` | yes | The button: a square of 32, 40 or 48 points with the icon centred, in Button's variant; the spinner takes the icon's place while loading. |
+| root | `<button>` | yes | The button: a square of 32, 40 or 48 points with the icon centered, in Button's variant; the spinner takes the icon's place while loading. |
 
 ## What an app may override
 
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `iconButtonRecipe` from `@liulidesign/core/IconButton/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - It reads no Liuli scale token.
-- It paints with no colour role of its own.
+- It paints with no color role of its own.
 
 ## Accessibility
 
@@ -151,7 +151,7 @@ export function InRows() {
 - Press target: sm 32 px, md 40 px, lg 48 px.
 - Role button, named by `label`; the icon is hidden. The name stays the same while loading.
 - The label shows as a Tooltip on hover and keyboard focus; `hasTooltip={false}` turns it off where the name is drawn beside it. A Tooltip around it, or a Menu it opens, keeps the one hint.
-- On touch, a finger reaches a 32 or 40 point button within 44 points around it, never over a neighbour; the drawn square stays its size.
+- On touch, a finger reaches a 32 or 40 point button within 44 points around it, never over a neighbor; the drawn square stays its size.
 - The quiet variant has no edge at rest, so it relies on its place (a toolbar, the end of a row) to read as a control.
 
 | Contrast | Pair | Minimum | Light | Dark |

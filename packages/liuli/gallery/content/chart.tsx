@@ -11,7 +11,7 @@ export function Content() {
         <Budget />
       </Lead>
       <PageSection title={t('section.variants')}>
-        <Stage caption={doc("Chart.examples.Spending", "Eight parts, each in its own chart colour")}>
+        <Stage caption={doc("Chart.examples.Spending", "Eight parts, each in its own chart color")}>
           <Spending />
         </Stage>
         <Stage caption={doc("Chart.examples.Legends", "Squares for bars and slices, strokes for lines; the second can hide a series")}>

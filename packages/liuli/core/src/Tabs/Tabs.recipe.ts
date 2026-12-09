@@ -64,13 +64,13 @@ export const tabsRecipe = {
     /** On the content, not the tab, so the tab's measured box is all of it. */
     pad: { fill: 'px-2', content: 'px-3' },
   },
-  /** Leading, 20 pt; the indicator, not the colour, shows the chosen tab. */
+  /** Leading, 20 pt; the indicator, not the color, shows the chosen tab. */
   icon: {
     base: 'size-5 shrink-0',
     selected: 'text-text',
     unselected: 'text-muted',
   },
-  /** A count after the label: a quiet pill, in the label's colour. */
+  /** A count after the label: a quiet pill, in the label's color. */
   badge: {
     base: 'min-w-5 h-5 px-1.5 items-center justify-center rounded-full bg-text/8',
     label: 'text-caption font-medium tabular-nums',

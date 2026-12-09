@@ -51,7 +51,7 @@ export const doc: ComponentDoc = {
     { name: 'Delivery', title: 'Days to deliver by courier, smaller' },
   ],
   gaps: [],
-  limits: ['Quartiles are worked out between neighbouring values, as spreadsheets do.'],
+  limits: ['Quartiles are worked out between neighboring values, as spreadsheets do.'],
   related: ['Chart', 'ScatterChart', 'BarChart'],
   gallery: {
     specimen: 'Specimen',

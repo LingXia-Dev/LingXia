@@ -38,7 +38,7 @@ export type PieChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming
   legendPlacement?: ChartLegendPlacement;
   /** The legend's accessible name; by default the chart's `label`. */
   legendLabel?: string;
-  /** The chosen part's key; its slice grows a little and keeps its colour, the rest step back. */
+  /** The chosen part's key; its slice grows a little and keeps its color, the rest step back. */
   value?: string | null;
   /** Makes each legend row a button; runs with its part's key, or `null` when the chosen one is pressed again. */
   onChange?: (key: string | null) => void;
@@ -99,7 +99,7 @@ export function PieChart<Row extends ChartRecord<Row>>({
   const parted = Number.isFinite(maxParts) ? Math.floor(maxParts) : 5;
   const keep = otherLabel !== undefined ? Math.max(1, Math.min(parted, maxSlices - 1)) : maxSlices - 1;
   const rest = listed.slice(keep);
-  // The remainder has no colour of its own: it is not one thing.
+  // The remainder has no color of its own: it is not one thing.
   const parts: { key: string; name: string; amount: number; color?: ChartColor }[] = [
     ...listed.slice(0, rest.length > 1 ? keep : listed.length).map((part, index) => ({ ...part, color: colorOf(index) })),
     ...(rest.length > 1 ? [{ key: otherKey, name: otherLabel ?? liuliText('@liuli.chart.other'), amount: rest.reduce((sum, part) => sum + part.amount, 0) }] : []),
@@ -108,7 +108,7 @@ export function PieChart<Row extends ChartRecord<Row>>({
   const chosen = parts.find(part => part.key === selectedKey);
   const inner = variant === 'donut' ? hole : 0;
 
-  // The slices depend on the data, the encoding and the chosen part, never on the theme: colours are role names.
+  // The slices depend on the data, the encoding and the chosen part, never on the theme: colors are role names.
   const paths = remember(data, 'slices', JSON.stringify([name, value, keyField, variant, otherLabel, maxParts, selectedKey]), () => {
     let turned = 0;
     return parts.map((part): VectorPath => {

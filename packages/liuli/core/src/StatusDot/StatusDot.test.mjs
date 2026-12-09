@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing/wire';
 import { renderExample } from '../testing/harness.mjs';
 
-test('Services: the word is read and the dot is not; the dot takes the mark colour, neutral a ring', async () => {
+test('Services: the word is read and the dot is not; the dot takes the mark color, neutral a ring', async () => {
   const screen = await renderExample('StatusDot/StatusDot', 'Services');
   const [dot, word] = screen.getByTestId('sync').children;
   assert.deepEqual([dot.props.background, dot.props.ariaHidden, dot.props.width, textOf(word)], ['success-mark', 1, 8, 'Running']);
@@ -24,7 +24,7 @@ test('info and hues: the info mark, and a hue\'s mark in place of a tone', async
   assert.ok(hue.children[0].props.ariaHidden);
 });
 
-test('Live: a pulsing dot holds a halo in its own colour that rings out only when motion is allowed, and is not read', async () => {
+test('Live: a pulsing dot holds a halo in its own color that rings out only when motion is allowed, and is not read', async () => {
   const screen = await renderExample('StatusDot/StatusDot', 'Live');
   const [dot, word] = screen.getByTestId('recording').children;
   assert.equal(textOf(word), 'Recording');

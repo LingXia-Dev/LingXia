@@ -1,6 +1,6 @@
 {
   "foundations": [
-    { "page": "colour", "title": "Colour", "tagline": "Theme colour roles", "summary": "The theme's colour roles and what each is for" },
+    { "page": "color", "title": "Color", "tagline": "Theme color roles", "summary": "The theme's color roles and what each is for" },
     { "page": "typography", "title": "Typography", "tagline": "Sizes and weights", "summary": "Six type sizes, their line heights and weights" },
     { "page": "shape-and-spacing", "title": "Shape & spacing", "tagline": "Corners and heights", "summary": "Corner radii, control heights, spacing steps and focus shapes" },
     { "page": "elevation", "title": "Elevation", "tagline": "Raised and modal", "summary": "Flat, resting, raised and modal surfaces" },

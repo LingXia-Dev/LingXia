@@ -98,7 +98,7 @@ export const menuRecipe = {
   itemCheck: {
     base: 'size-4 shrink-0 text-accent',
   },
-  /** Partly on: a dash where the check goes, in the check's colour and width. */
+  /** Partly on: a dash where the check goes, in the check's color and width. */
   itemDash: {
     base: 'w-2.5 h-0.5 mx-0.75 shrink-0 rounded-full bg-accent',
   },

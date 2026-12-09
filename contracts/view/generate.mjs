@@ -20,7 +20,7 @@ import { docs } from './docs.mjs';
 import { namedColors, systemColors } from '../../packages/lingxia-view/src/style/css-color.js';
 import { genericFamilies } from '../../packages/lingxia-view/src/style/font.js';
 
-// System colours as CSS writes them (`CanvasText`); the parser takes any case.
+// System colors as CSS writes them (`CanvasText`); the parser takes any case.
 const SYSTEM_WORDS = ['Selected', 'Highlight', 'Visited', 'Accent', 'Button', 'Canvas', 'Active', 'Border', 'Color', 'Field', 'Gray', 'Item', 'Link', 'Mark', 'Text', 'Face'];
 const casedSystemColor = name => name.replace(new RegExp(SYSTEM_WORDS.join('|'), 'gi'), word => SYSTEM_WORDS.find(known => known.toLowerCase() === word.toLowerCase()));
 export {
@@ -288,7 +288,7 @@ function ground_(key) {
   return found && { role: found[1], percent: found[2] && Number(found[2]), under: found[3] };
 }
 
-/** JSON Schema for a theme file, so editors complete role names and flag bad colours. */
+/** JSON Schema for a theme file, so editors complete role names and flag bad colors. */
 function themeSchema(schema) {
   // Hover and pressed shades come from their solid fill; a theme does not write them.
   const roles = schema.roles.filter(role => !/-solid-(hover|pressed)$/.test(role.name));
@@ -431,7 +431,7 @@ ${['authored', 'fixed'].map(tier => `            ${roles.filter(role => role.tie
     }
 }
 
-/// Who gives a role its colour.
+/// Who gives a role its color.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tier {
     /// The pack writes it.
@@ -739,17 +739,17 @@ const styleGroupDocs = {
   flex: 'Whether a flex container wraps.',
   gap: 'Space between children.',
   grid: 'Grid tracks and auto placement.',
-  text: 'Text colour, font, line height, spacing, alignment, decoration, wrapping and selection; inherited.',
+  text: 'Text color, font, line height, spacing, alignment, decoration, wrapping and selection; inherited.',
   textBlock: 'Line clamping, overflow and clipping a background to the text.',
   scroll: 'Which axes scroll.',
   overscroll: 'Overscroll hand-off and snapping.',
-  editor: 'The placeholder colour of an editor.',
+  editor: 'The placeholder color of an editor.',
   parts: 'The parts of a control.',
   media: 'How an image or video fits its box.',
   imagePlacement: 'Where a fitted image or video sits in its box.',
-  accent: 'The accent colour of a control.',
+  accent: 'The accent color of a control.',
   ellipsis: 'How cut text ends.',
-  run: 'Colour, font and decoration of a run inside text.',
+  run: 'Color, font and decoration of a run inside text.',
 };
 
 /** The authored keys of each style group, named as \`elements.*.style\` names them. */
@@ -859,20 +859,20 @@ export interface Env {
 ${Object.entries(schema.environment).filter(([, entry]) => !entry.internal).map(([key, entry]) => `${entry.doc ? `  /** ${entry.doc} */\n` : ''}  readonly ${key}${entry.absent ? '?' : ''}: ${entry.type};`).join('\n')}
 }
 
-/** A theme colour role; it resolves per appearance, so \`dark:\` is never needed on one. */
+/** A theme color role; it resolves per appearance, so \`dark:\` is never needed on one. */
 export type ColorRole = ${schema.roles.filter(role => !role.internal).map(role => JSON.stringify(role.name)).join(' | ')};
-/** A colour the app's theme names, optionally at an alpha percent (\`'app.trend-up'\`, \`'app.trend-up/40'\`). */
+/** A color the app's theme names, optionally at an alpha percent (\`'app.trend-up'\`, \`'app.trend-up/40'\`). */
 export type AppColor = \`app.\${string}\`;
-/** A CSS named colour; any case is taken. */
+/** A CSS named color; any case is taken. */
 export type NamedColor = ${Object.keys(namedColors).map(name => JSON.stringify(name)).join(' | ')};
-/** A CSS system colour; each is a theme role (\`Canvas\` is \`canvas\`), so it follows light and dark. */
+/** A CSS system color; each is a theme role (\`Canvas\` is \`canvas\`), so it follows light and dark. */
 export type SystemColor = ${Object.keys(systemColors).map(name => JSON.stringify(casedSystemColor(name))).join(' | ')};
 /**
- * Any CSS colour: hex (3, 4, 6 or 8 digits), a named or system colour, \`transparent\`,
- * \`currentColor\`, a colour function, \`light-dark()\` or \`color-mix()\`; or a theme role, a role at an
- * alpha percent (\`'accent/12'\`) or an app colour. A role, an app colour or a \`light-dark()\` or
- * \`color-mix()\` of them follows light and dark; a fixed colour paints as written in every look.
- * Wide gamut maps to sRGB. Relative colour syntax is not supported.
+ * Any CSS color: hex (3, 4, 6 or 8 digits), a named or system color, \`transparent\`,
+ * \`currentColor\`, a color function, \`light-dark()\` or \`color-mix()\`; or a theme role, a role at an
+ * alpha percent (\`'accent/12'\`) or an app color. A role, an app color or a \`light-dark()\` or
+ * \`color-mix()\` of them follows light and dark; a fixed color paints as written in every look.
+ * Wide gamut maps to sRGB. Relative color syntax is not supported.
  */
 export type Color = ColorRole | \`\${ColorRole}/\${number}\` | AppColor | NamedColor | SystemColor | "transparent" | "currentColor" | \`#\${string}\`
   | \`\${"rgb" | "rgba" | "hsl" | "hsla" | "hwb" | "lab" | "lch" | "oklab" | "oklch" | "color" | "color-mix" | "light-dark"}(\${string})\`;
@@ -901,7 +901,7 @@ export namespace JSX {
   interface Element { readonly __ui: unique symbol }
   interface IntrinsicAttributes {
     key?: string | number;
-    /** This subtree reads the same in every language, so it needs no catalogue key; build-time only. */
+    /** This subtree reads the same in every language, so it needs no catalog key; build-time only. */
     translate?: "no";
   }
   interface ElementChildrenAttribute { children: {} }
@@ -983,7 +983,7 @@ export const commonProps = ${JSON.stringify(common)};
 export const textProps = ${JSON.stringify(Object.fromEntries(Object.entries(schema.elements).map(([name, element]) => [name, Object.keys(element.props).filter(prop => element.props[prop].text)]).filter(([, props]) => props.length)))};
 /** Authoring admission the wire does not carry: where a role goes, and what an element's role allows. */
 export const authoringRules = ${JSON.stringify(rules(schema, common))};
-/** Colour roles a page may name, in palette-slot order. */
+/** Color roles a page may name, in palette-slot order. */
 export const roles = ${JSON.stringify(schema.roles.filter(role => !role.internal).map(role => role.name))};
 /** What a lifted surface hands its contents: surface → { role → the role it draws as there }. */
 export const surfaceLines = ${JSON.stringify(surfaceLines(schema))};
@@ -1420,14 +1420,14 @@ function declarations(authoring, first, last) {
  */
 function webview(schema, authoring) {
   const roles = schema.roles.filter(role => !role.internal).map(role => role.name);
-  const types = `${header}// The View's canvas and colour types, so a draw function typed against either runs in both.
+  const types = `${header}// The View's canvas and color types, so a draw function typed against either runs in both.
 ${declarations(authoring, 'ColorRole', 'Color')}${declarations(authoring, 'CanvasMatrix', 'CanvasFrame')}`;
   const tables = `${header}export const roles: ReadonlySet<string> = new Set(${JSON.stringify(roles)});
-/** CSS system colours, lower-cased, to the role each paints as. */
+/** CSS system colors, lower-cased, to the role each paints as. */
 export const systemColors: Readonly<Record<string, string>> = ${JSON.stringify(systemColors)};
 `;
   const css = `/* Generated from contracts/view/schema.json; do not edit. */
-/* The View's colour roles as Tailwind colours over the host's \`--lx-<role>\` variables: \`text-muted\` is \`muted\`, as in the View. */
+/* The View's color roles as Tailwind colors over the host's \`--lx-<role>\` variables: \`text-muted\` is \`muted\`, as in the View. */
 @theme inline {
 ${roles.map(role => `  --color-${role.replace(/^text-/, '')}: var(--lx-${role});`).join('\n')}
 }

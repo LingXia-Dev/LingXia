@@ -25,7 +25,7 @@ export function Welcome() {
 
 const photo = (n: number) => `public/photos/photo-${n}.png`;
 
-/** Over a picture, in the colour that reads on media. */
+/** Over a picture, in the color that reads on media. */
 export function OnMedia() {
   const page = useLocal(1);
   return (

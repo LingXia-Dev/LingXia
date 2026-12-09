@@ -8,7 +8,7 @@ export const doc: ComponentDoc = {
   summary: 'Points placed by two numbers, to show how one goes with the other',
   description:
     'ScatterChart places one point per row by two numeric fields, on round-numbered scales across and up with a hairline at each. ' +
-    'Give `groupField` to colour points by group (the legend shows and hides each), or `sizeField` to draw bubbles whose area follows a third number. ' +
+    'Give `groupField` to color points by group (the legend shows and hides each), or `sizeField` to draw bubbles whose area follows a third number. ' +
     'With `onChange` a tap chooses the nearest point; it is ringed and its numbers read out.',
   keywords: ['scatter chart', 'scatter plot', 'bubble chart', 'xy chart', 'correlation', 'distribution', 'points', 'chart', 'graph'],
   propsType: 'ScatterChartProps',
@@ -28,12 +28,12 @@ export const doc: ComponentDoc = {
       { keys: 'Enter or Space', effect: 'Chooses the point, or lets it go; shows or hides a group' },
     ],
     contrast: [
-      { what: 'first mark colour', pair: ['chart-1', 'surface'], minimum: '3:1' },
+      { what: 'first mark color', pair: ['chart-1', 'surface'], minimum: '3:1' },
       { what: 'scale labels', pair: ['text-muted', 'surface'], minimum: '4.5:1' },
     ],
     notes: [
       'The summary gives the number of points, each axis\'s range and whether y tends to rise or fall with x.',
-      'Groups are told apart by colour and named in the legend and in each point\'s reading.',
+      'Groups are told apart by color and named in the legend and in each point\'s reading.',
       'Points are drawn in one path per group (and per bubble size), so a thousand points cost a handful of paths.',
     ],
   },
@@ -45,11 +45,11 @@ export const doc: ComponentDoc = {
     ],
     dont: [
       'Use it for a measure over time; use a LineChart.',
-      'Colour more than four or five groups; split them into charts side by side.',
+      'Color more than four or five groups; split them into charts side by side.',
     ],
   },
   examples: [
-    { name: 'Groups', title: 'Three groups by colour, a point chosen by a tap' },
+    { name: 'Groups', title: 'Three groups by color, a point chosen by a tap' },
     { name: 'Bubbles', title: 'Bubbles sized by a third number' },
     { name: 'LogScale', title: 'A log scale for numbers that span powers of ten' },
     { name: 'TimeScale', title: 'A time scale on round days' },

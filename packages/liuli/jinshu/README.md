@@ -3,7 +3,7 @@
 Jinshu (锦书) is a block document that people and AI agents edit together: a JSON format with stable ids,
 a Logic-side source that owns the draft, saving, history and review, and GPU page components that read,
 edit and compare it. It follows `@liulidesign/core` in every convention: one import path per component,
-a recipe beside each, colours from the app's theme roles, words from a catalogue the app can override.
+a recipe beside each, colors from the app's theme roles, words from a catalogue the app can override.
 
 Status: preview. The schema and source are unit-tested in Node; each component has a reference page in
 `docs/`, and `jinshu-showcase` in the repository's examples is a document app built on it.

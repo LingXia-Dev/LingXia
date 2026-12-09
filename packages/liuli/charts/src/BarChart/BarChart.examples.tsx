@@ -113,7 +113,7 @@ export function Signed() {
   return <BarChart rows={cash} x="month" y="net" label="Net cash flow by month" title="Net cash flow" formatValue={thousands} data-testid="cash" />;
 }
 
-/** Each bar takes the tone of what its value means: a gain, a loss. The figures keep their signs, so colour is not the only cue. */
+/** Each bar takes the tone of what its value means: a gain, a loss. The figures keep their signs, so color is not the only cue. */
 export function Tones() {
   return (
     <BarChart
@@ -129,7 +129,7 @@ export function Tones() {
   );
 }
 
-/** One bar picked out in another colour, the rest stepped back: the latest week. */
+/** One bar picked out in another color, the rest stepped back: the latest week. */
 export function Highlight() {
   return (
     <BarChart
@@ -212,7 +212,7 @@ export function HorizontalGrouped() {
 
 const days = Array.from({ length: 30 }, (_, index) => ({ day: `${index + 1} Jun`, steps: 4200 + ((index * 37) % 11) * 610 + (index % 7 === 5 ? 3800 : 0) }));
 
-/** Thirty bars at phone width: the bars narrow, and only the first and last are labelled. */
+/** Thirty bars at phone width: the bars narrow, and only the first and last are labeled. */
 export function Month() {
   const day = useLocal<string | null>('14 Jun');
   return <BarChart rows={days} x="day" y="steps" label="Steps by day in June" title="Steps" description="June" bind={day} data-testid="steps" />;

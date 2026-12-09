@@ -8,7 +8,7 @@ export const doc: ComponentDoc = {
   summary: 'A field joined edge to edge with fixed text, a select or a button, as one control',
   description:
     'InputGroup joins a TextInput with what completes it: fixed text such as a scheme or a unit (InputGroupText), a Select such as a currency, or the Button that acts on it. ' +
-    'Neighbours share an edge and only the group\'s two ends are round; the text field takes the room the others leave. Each control keeps its own name, and the group is named once.',
+    'Neighbors share an edge and only the group\'s two ends are round; the text field takes the room the others leave. Each control keeps its own name, and the group is named once.',
   keywords: ['input group', 'input addon', 'prefix', 'suffix', 'unit', 'currency', 'joined field', 'attached input', 'field with button'],
   propsType: 'InputGroupProps',
   recipe: { map: 'inputGroupRecipe', parts: 'inputGroupParts' },

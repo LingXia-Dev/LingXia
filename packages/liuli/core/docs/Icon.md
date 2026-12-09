@@ -8,7 +8,7 @@ An icon by what it means, from a set an app or theme can replace. Status: previe
 import { iconNames, iconKeywords, iconPaths, useIcon, useIconRef, Icon, IconSetProvider } from '@liulidesign/core/Icon';
 ```
 
-Icon draws one icon in the colour of the text around it. Code asks for an icon by meaning, such as `close`, `search` or `chevron-end`, and the set in use decides its shape: the default set is 134 icons from Lucide, and `IconSetProvider` swaps in another set, or a single icon, for everything inside it. Icons that point along the reading direction turn round in right-to-left layouts.
+Icon draws one icon in the color of the text around it. Code asks for an icon by meaning, such as `close`, `search` or `chevron-end`, and the set in use decides its shape: the default set is 134 icons from Lucide, and `IconSetProvider` swaps in another set, or a single icon, for everything inside it. Icons that point along the reading direction turn round in right-to-left layouts.
 
 ## Examples
 
@@ -71,13 +71,13 @@ export function Inline() {
 }
 ```
 
-### Colour from the text around it
+### Color from the text around it
 
 ```tsx
 import { Icon } from '@liulidesign/core/Icon';
 
-/** An icon takes the colour of the text around it. */
-export function Colours() {
+/** An icon takes the color of the text around it. */
+export function Colors() {
   return (
     <view className="gap-3">
       <view className="flex-row items-center gap-2 text-text">
@@ -94,7 +94,7 @@ export function Colours() {
       </view>
       <view className="flex-row items-center gap-2 text-text/40">
         <Icon name="close" size="sm" data-testid="faded" />
-        <text className="text-footnote">Cancelled</text>
+        <text className="text-footnote">Canceled</text>
       </view>
     </view>
   );
@@ -107,7 +107,7 @@ export function Colours() {
 import { Icon } from '@liulidesign/core/Icon';
 
 /** Alone, an icon needs a label to be read; beside text that says the same, it stays silent. */
-export function Labelled() {
+export function Labeled() {
   return (
     <view className="flex-row items-center gap-5">
       <Icon name="lock" label="Private" className="text-muted" data-testid="private" />
@@ -241,7 +241,7 @@ export function Everything() {
 
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
-| glyph | `<vector>` | yes | The drawing, on a 24-unit grid, in the current text colour. |
+| glyph | `<vector>` | yes | The drawing, on a 24-unit grid, in the current text color. |
 | box | `<view>` | no | A box around the drawing that carries `label`; present only with a label. |
 
 ## What an app may override
@@ -249,7 +249,7 @@ export function Everything() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `iconRecipe` from `@liulidesign/core/Icon/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - It reads no Liuli scale token.
-- It paints with no colour role of its own.
+- It paints with no color role of its own.
 
 ## Accessibility
 
@@ -263,7 +263,7 @@ export function Everything() {
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
-| an icon that stands alone, in text colour | `text` on `surface` | 3:1 | 16.26:1 | 13.87:1 |
+| an icon that stands alone, in text color | `text` on `surface` | 3:1 | 16.26:1 | 13.87:1 |
 | an icon that stands alone, muted | `text-muted` on `surface` | 3:1 | 5.89:1 | 6.64:1 |
 
 Ratios are computed from @lingxia/view/theme and rounded down.
@@ -271,7 +271,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 ## Guidance
 
 - Do: Ask by meaning: `name="delete"`, not the shape. A theme may draw it differently.
-- Do: Set the colour on the icon or its container with a text colour class; the icon follows it.
+- Do: Set the color on the icon or its container with a text color class; the icon follows it.
 - Do: Use `sm` beside footnote text, `md` beside body text and in controls, `lg` on its own.
 - Do: Use `inline` in a heading or a line of another size; the icon grows with that text and with the reader's text size.
 - Do: Draw an icon the set lacks with `icon`, on a 24-unit grid with a stroke of the same weight.

@@ -9,15 +9,15 @@ test('Tags: a comma or Enter turns the text into a token; a pasted list splits; 
   const screen = await renderExample('Tokenizer/Tokenizer', 'Tags');
   const editor = () => screen.getByTestId('tags');
   assert.deepEqual([screen.getByTestId('tags-box').props.role, editor().props.ariaLabel], ['group', 'Tags']);
-  screen.type(editor(), 'harbour, isl');
-  assert.deepEqual(tokens(screen, 'tags'), ['ferries', 'summer', 'harbour']);
+  screen.type(editor(), 'harbor, isl');
+  assert.deepEqual(tokens(screen, 'tags'), ['ferries', 'summer', 'harbor']);
   assert.equal(editor().props.inputValue, 'isl', 'the unfinished entry stays');
   screen.type(editor(), 'island');
   screen.key(editor(), 'Enter');
-  assert.deepEqual(tokens(screen, 'tags'), ['ferries', 'summer', 'harbour', 'island']);
+  assert.deepEqual(tokens(screen, 'tags'), ['ferries', 'summer', 'harbor', 'island']);
   assert.equal(editor().props.inputValue, '');
   screen.type(editor(), 'boats; summer\npier,');
-  assert.deepEqual(tokens(screen, 'tags'), ['ferries', 'summer', 'harbour', 'island', 'boats', 'pier']);
+  assert.deepEqual(tokens(screen, 'tags'), ['ferries', 'summer', 'harbor', 'island', 'boats', 'pier']);
   const remove = screen.getByTestId('tags-token-ferries-remove');
   assert.equal(remove.props.ariaLabel, 'Remove ferries');
   screen.press(remove);
@@ -29,13 +29,13 @@ test('Recipients: a refused entry stays in the editor with the reason as the fie
   const editor = () => screen.getByTestId('invite');
   screen.type(editor(), 'sam@pier.co, ana');
   screen.key(editor(), 'Enter');
-  assert.deepEqual(tokens(screen, 'invite'), ['mira@harbour.co', 'sam@pier.co']);
+  assert.deepEqual(tokens(screen, 'invite'), ['mira@harbor.co', 'sam@pier.co']);
   assert.equal(editor().props.inputValue, 'ana');
   assert.ok(screen.getByText('"ana" is not an email address.'));
   screen.type(editor(), 'ana@lima.co');
   assert.equal(screen.queryAll(node => textOf(node) === '"ana" is not an email address.').length, 0, 'typing clears the reason');
   screen.blur(editor());
-  assert.deepEqual(tokens(screen, 'invite'), ['mira@harbour.co', 'sam@pier.co', 'ana@lima.co']);
+  assert.deepEqual(tokens(screen, 'invite'), ['mira@harbor.co', 'sam@pier.co', 'ana@lima.co']);
 });
 
 test('Topics: suggestions narrow as text is typed; arrows and Return take one, the typed text is offered as new', async () => {

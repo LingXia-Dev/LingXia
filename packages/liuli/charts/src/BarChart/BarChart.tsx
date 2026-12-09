@@ -14,7 +14,7 @@ import { useBoxes } from '@liulidesign/core/internal/boxes';
 export type BarChartLabels = 'fit' | 'all' | 'ends' | 'none';
 export type BarChartValueLabels = 'auto' | 'always' | 'none';
 export type BarChartLayout = 'grouped' | 'stacked';
-/** A bar's own colour: a series colour, or what its value means. */
+/** A bar's own color: a series color, or what its value means. */
 export type BarChartTone = ChartColor | 'positive' | 'negative' | 'neutral';
 
 const toneRoles = { positive: 'success-mark', negative: 'danger-mark', neutral: 'line' } as const;
@@ -31,7 +31,7 @@ export type BarChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming
   y: ChartNumberField<Row> | readonly ChartSeries<Row>[];
   /** The field that identifies a row across updates and in `value`. By default `x`. */
   keyField?: ChartCategoryField<Row>;
-  /** The colour of a single `y` field; a series list gives each series its own. @default 1 */
+  /** The color of a single `y` field; a series list gives each series its own. @default 1 */
   color?: ChartColor;
   description?: string;
   /** Turns a number into the text shown and read: units, separators, the locale. By default the number as the page's language writes it, grouped (`Intl.NumberFormat`). */
@@ -55,7 +55,7 @@ export type BarChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming
   legendPlacement?: ChartLegendPlacement;
   /** The legend's accessible name; by default the chart's `label`. */
   legendLabel?: string;
-  /** The chosen row's key; its bars keep their colour and the rest step back. */
+  /** The chosen row's key; its bars keep their color and the rest step back. */
   value?: string | null;
   /**
    * Makes each category a button, up to 36 of them; runs with its key, or `null` when the chosen
@@ -67,9 +67,9 @@ export type BarChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming
   /** A View-local cell holding the chosen key, read and written instead of `value` with `onChange`; `onChange` still hears each choice. */
   bind?: Local<string | null>;
   /**
-   * Colours each bar by its row: `positive` and `negative` for a gain and a loss, `neutral` to step
-   * one back, or a series colour to pick one out. Undefined keeps the series colour. One series
-   * only; say the meaning in the label or the values too, as a colour alone is not read.
+   * Colors each bar by its row: `positive` and `negative` for a gain and a loss, `neutral` to step
+   * one back, or a series color to pick one out. Undefined keeps the series color. One series
+   * only; say the meaning in the label or the values too, as a color alone is not read.
    */
   toneOf?: (row: Row, index: number) => BarChartTone | undefined;
   /** `stacked` piles a category's series into one bar, each on the one before, so the bar is their total; the scale reaches the largest. @default 'grouped' */
@@ -145,7 +145,7 @@ export type BarChartLines<Row extends ChartRecord<Row> = ChartRow> =
 
 // Past this many categories a bar is too narrow to press; selection then comes from outside.
 const maxPressable = 36;
-const maxLabelled = 7;
+const maxLabeled = 7;
 const denseFrom = 16;
 const maxValued = 8;
 // The least space between two figures, and the figures' line before one is measured.
@@ -256,7 +256,7 @@ function barPaths(
   const span = high + depth > 0 ? high + depth : 1;
   const level = (value: number) => at(((high - value) / span) * box);
   series.forEach((each, column) => {
-    // One outline per colour: the series' own, and each tone its bars take.
+    // One outline per color: the series' own, and each tone its bars take.
     const own = roleOf(each.color);
     const outlines = new Map<ColorRole, { full: string; dimmed: string }>([[own, { full: '', dimmed: '' }]]);
     rows.forEach((row, index) => {
@@ -286,7 +286,7 @@ function barPaths(
     for (const side of ['full', 'dimmed'] as const)
       if (whiskers[side]) errorBars[side].push({ key: `${each.field}-error`, d: whiskers[side], stroke: 'text/70', strokeWidth: 1.5, strokeLinecap: 'round', fill: 'none', vectorEffect: 'non-scaling-stroke' });
   });
-  // Whiskers over every bar, so a neighbour's bar never covers one.
+  // Whiskers over every bar, so a neighbor's bar never covers one.
   out.full.push(...errorBars.full);
   out.dimmed.push(...errorBars.dimmed);
   return out;
@@ -413,7 +413,7 @@ export function BarChart<Row extends ChartRecord<Row>>({
   const chosen = selectedKey == null ? -1 : keys.indexOf(selectedKey);
   // Narrow bars take the small corner: many bars, counting each of a group, or the smallest plot, where a bar is a few points wide.
   const density = data.length * (isStacked ? 1 : Math.max(1, shown.length)) >= denseFrom || size === 'xs' ? 'dense' : 'regular';
-  // Colours are role names, so the outlines outlive a theme change; they are rebuilt only for new data, encoding or choice.
+  // Colors are role names, so the outlines outlive a theme change; they are rebuilt only for new data, encoding or choice.
   // Until the plot is first laid out the bars stand at zero; a chart that comes back does not grow them again.
   const grown = laidOutOnce(data, `bar:${label}`, plot.box !== null);
   const corner = radius[density];
@@ -512,10 +512,10 @@ export function BarChart<Row extends ChartRecord<Row>>({
     const [top, bottom] = value < 0 ? [y, y + lane + corner] : [y - lane - corner, y];
     return [{ start: middle - figureWidth / 2, end: middle + figureWidth / 2, top, bottom }];
   }) : [];
-  const labelled = [...references, ...trends.map(each => each.level)];
+  const labeled = [...references, ...trends.map(each => each.level)];
   const spanAt = (each: (typeof spans)[number]) => (each.from === each.to ? middleAt(each.from) : each.from / data.length);
-  const refs = useReferences(labelled, formatValue, down, plotSize, figures, { spans: spans.map(each => ({ texts: each.texts, x: spanAt(each) * (plotSize?.width ?? 0) })) });
-  const readings = refs.texts.map((text, index) => (index >= references.length && index < labelled.length ? { ...text, spoken: trends[index - references.length].spoken } : text));
+  const refs = useReferences(labeled, formatValue, down, plotSize, figures, { spans: spans.map(each => ({ texts: each.texts, x: spanAt(each) * (plotSize?.width ?? 0) })) });
+  const readings = refs.texts.map((text, index) => (index >= references.length && index < labeled.length ? { ...text, spoken: trends[index - references.length].spoken } : text));
   // Each figure's own text box, where a reference line breaks so it never crosses digits.
   const slotWidth = (plotSize?.width ?? 0) / Math.max(1, data.length);
   const middles = data.map((_, index) => (index + 0.5) * slotWidth);
@@ -633,7 +633,7 @@ export function BarChart<Row extends ChartRecord<Row>>({
         <view ref={plot} dir={env.direction} role={isPressable ? undefined : 'list'} aria-label={isPressable ? undefined : label} className={r.lying.lines}>{lines}</view>
         {scaled && (
           <view aria-hidden dir={env.direction} className={r.lying.scale}>
-            {/* Each label centred on its line; one at an edge of the plot starts or ends there. */}
+            {/* Each label centered on its line; one at an edge of the plot starts or ends there. */}
             {scaled.ticks.map(value => {
               const share = parseFloat(across(value));
               const lean = share <= 0 ? '0%' : share >= 100 ? '-100%' : '-50%';
@@ -668,7 +668,7 @@ export function BarChart<Row extends ChartRecord<Row>>({
       legend={legend}
       axis={labels === 'none' || !data.length ? undefined : labels === 'fit' ? (
         <view className={r.labels.fit}>
-          <Ticks texts={data.map(row => textOf(row, x))} layout="slots">{row(data.length <= maxLabelled ? 'all' : 'ends', r.labels.cover)}</Ticks>
+          <Ticks texts={data.map(row => textOf(row, x))} layout="slots">{row(data.length <= maxLabeled ? 'all' : 'ends', r.labels.cover)}</Ticks>
         </view>
       ) : row(labels === 'ends' && data.length < 2 ? 'all' : labels, r.labels.row)}
     >
@@ -682,8 +682,8 @@ export function BarChart<Row extends ChartRecord<Row>>({
           {drawing(paths.dimmed, true)}
           {trendLines.length > 0 && <vector paths={trendLines} viewBox={[0, 0, box, box]} className={cx(r.drawing.base, r.motion.base)} />}
           <view className={cx(r.zero.base, r.motion.base)} style={{ translate: [0, `${zero}%`] }}><view className={r.baseline.base} /></view>
-          <ReferenceLabels texts={refs.texts} places={refs.places} shares={labelled.map(each => fall(referenceTop(each)) * 100)} />
-          <SpanLabels texts={refs.texts.slice(labelled.length)} places={refs.places.slice(labelled.length)} shares={spans.map(each => spanAt(each) * 100)} />
+          <ReferenceLabels texts={refs.texts} places={refs.places} shares={labeled.map(each => fall(referenceTop(each)) * 100)} />
+          <SpanLabels texts={refs.texts.slice(labeled.length)} places={refs.places.slice(labeled.length)} shares={spans.map(each => spanAt(each) * 100)} />
         </view>
         {refs.ghost}
         <view

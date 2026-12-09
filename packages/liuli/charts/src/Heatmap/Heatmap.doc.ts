@@ -7,7 +7,7 @@ export const doc: ComponentDoc = {
   since: '2026-12-03',
   summary: 'A number for each pair of two categories, or for each day, as shaded cells',
   description:
-    'Heatmap draws a grid of square cells, one per row of data, each shaded by its number in one colour sorted into a few steps. ' +
+    'Heatmap draws a grid of square cells, one per row of data, each shaded by its number in one color sorted into a few steps. ' +
     'Give `x` and `y` to lay out a matrix (hours by weekday), or `dateField` for a calendar of days: one column a week from the user\'s first weekday. ' +
     'A key under it reads "Less … More". With `onChange` a tap on a cell chooses it and its number is read out.',
   keywords: ['heatmap', 'heat map', 'matrix', 'calendar heatmap', 'contributions', 'activity', 'density', 'chart', 'graph'],
@@ -48,7 +48,7 @@ export const doc: ComponentDoc = {
     ],
     dont: [
       'Use it to compare exact values; use a BarChart.',
-      'Use it for values below and above zero meaning opposite things; one colour cannot show two directions.',
+      'Use it for values below and above zero meaning opposite things; one color cannot show two directions.',
     ],
   },
   examples: [

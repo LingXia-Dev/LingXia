@@ -32,7 +32,7 @@ export const lineChartRecipe = {
   },
   scaleLabel: {
     base: 'text-footnote text-muted tabular-nums whitespace-nowrap',
-    // A box taller than its line is not centred on it by layout; half its own height up is.
+    // A box taller than its line is not centered on it by layout; half its own height up is.
     level: '-translate-y-1/2',
   },
   plot: {
@@ -88,7 +88,7 @@ export const lineChartRecipe = {
   },
   endLabel: {
     base: 'text-footnote font-medium text-text tabular-nums whitespace-nowrap',
-    // A box taller than its line is not centred on it by layout; half its own height up is.
+    // A box taller than its line is not centered on it by layout; half its own height up is.
     level: '-translate-y-1/2',
   },
   ghost: {

@@ -21,7 +21,7 @@ export const cardRecipe = {
     } satisfies Record<CardPadding, string>,
     // A press is a wash over the card's own surface: an inset ring wide enough to fill it, so the fill underneath stays.
     pressable: 'items-stretch transition-colors duration-fast ease-standard hover:border-line-strong active:inset-ring-[999px] active:inset-ring-text/7 disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
-    /** A wider accent border; it swaps colour and width, never the card's size. */
+    /** A wider accent border; it swaps color and width, never the card's size. */
     selected: 'border-accent ring-1 ring-accent',
     /** With a corner check, the content keeps clear of it: its 12 pt inset, its 20 pt and an 8 pt gap. */
     checkRoom: 'pe-10',

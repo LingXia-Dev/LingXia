@@ -198,7 +198,7 @@ import { Progress } from '@liulidesign/core/Progress';
 export function RingInRows() {
   return (
     <ItemList label="Uploads">
-      <Item label="Harbour at dawn.jpg" description="4.2 MB" endContent={<Progress shape="ring" label="Uploading Harbour at dawn.jpg" value={64} valueLabel="64%" size="sm" data-testid="ring-row" />} />
+      <Item label="Harbor at dawn.jpg" description="4.2 MB" endContent={<Progress shape="ring" label="Uploading Harbor at dawn.jpg" value={64} valueLabel="64%" size="sm" data-testid="ring-row" />} />
       <Item label="Market stalls.jpg" description="3.1 MB" endContent={<Progress shape="ring" label="Uploading Market stalls.jpg" size="sm" data-testid="ring-waiting" />} />
       <Item label="Tram 28.jpg" description="5.6 MB" endContent={<Progress shape="ring" label="Uploaded Tram 28.jpg" value={100} valueLabel="Done" size="sm" tone="success" />} />
     </ItemList>
@@ -215,7 +215,7 @@ export function RingInRows() {
 | `progress` | `TransferProgress \| null` |  | A transfer's latest progress, such as a streaming `useAction(...).value`: determinate while it has a `fraction`, unknown while it has none or is `null` before the first value. The accessible value is in bytes when the total is known. |
 | `label` (required) | `string` |  | The accessible name: what is in progress ("Uploading photos"). A bar draws it above the track; a ring does not. |
 | `valueLabel` | `string` |  | The amount as the app words it ("3 of 8 files"): read in place of a percentage, drawn after a bar's label and in a ring's middle at `md` and `lg`. |
-| `tone` | `ProgressTone` | `'accent'` | The fill's colour, for a meter: storage, a quota, a goal. Say the state in `valueLabel` too. |
+| `tone` | `ProgressTone` | `'accent'` | The fill's color, for a meter: storage, a quota, a goal. Say the state in `valueLabel` too. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the element that reports the progress. |
 | `shape` | `"bar" \| "ring"` | `'bar'` | A ring: for a tile, a row or a button where a bar has no room. |
@@ -254,7 +254,7 @@ export function RingInRows() {
 | ring | `<view>` | no | A ring: the track, and the arc from twelve o'clock, clockwise; while the amount is unknown, Spinner's turning mark. |
 | ringValue | `<text>` | no | `valueLabel` in a ring's middle, at `md` and `lg`; beside the ring once it outgrows the middle. |
 | spinner | `<view>` | no | Spinner's spinning arc. |
-| loading | `<view>` | no | A Spinner with its label shown: the ring over its label, centred; the words are drawn only, the name is read once. |
+| loading | `<view>` | no | A Spinner with its label shown: the ring over its label, centered; the words are drawn only, the name is read once. |
 
 ## What an app may override
 
@@ -262,7 +262,7 @@ export function RingInRows() {
 - `className` on Spinner: classes merged after the recipe's, so they win.
 - The recipe, `progressRecipe` from `@liulidesign/core/Progress/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-callout`, `--animate-progress-march`, `--animate-progress-march-rtl`.
-- Colour roles it paints with, set by the theme pack: `accent`, `danger-mark`, `line`, `on-media`, `success-mark`, `surface-raised`, `text`, `text-muted`, `warning-mark`.
+- Color roles it paints with, set by the theme pack: `accent`, `danger-mark`, `line`, `on-media`, `success-mark`, `surface-raised`, `text`, `text-muted`, `warning-mark`.
 
 ## Accessibility
 

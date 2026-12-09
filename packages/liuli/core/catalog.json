@@ -11,7 +11,7 @@
       "status": "preview",
       "since": "2026-11-25",
       "summary": "A short list of actions about one thing, with Cancel apart from them",
-      "description": "ActionSheet asks what to do with one thing: a photo, a draft, a message. Its rows are the answers, each a verb, a destructive one in the danger colour; Cancel stands apart under a hairline. On a phone it is a sheet on the bottom edge, in reach of a thumb, that drags off to cancel; on a wide window it is a small panel in the middle. Choosing a row closes the sheet and runs its action. The window feedback layer draws `lx.ui.actionSheet` with it.",
+      "description": "ActionSheet asks what to do with one thing: a photo, a draft, a message. Its rows are the answers, each a verb, a destructive one in the danger color; Cancel stands apart under a hairline. On a phone it is a sheet on the bottom edge, in reach of a thumb, that drags off to cancel; on a wide window it is a small panel in the middle. Choosing a row closes the sheet and runs its action. The window feedback layer draws `lx.ui.actionSheet` with it.",
       "keywords": [
         "action sheet",
         "actions",
@@ -682,7 +682,7 @@
           "name": "hue",
           "type": "Hue",
           "required": false,
-          "description": "The colour behind the initials, one of the theme's eight hues; `hueFor(name)` from `@liulidesign/core/hue` gives each name its own. Without it, the accent's soft step.",
+          "description": "The color behind the initials, one of the theme's eight hues; `hueFor(name)` from `@liulidesign/core/hue` gives each name its own. Without it, the accent's soft step.",
           "values": [
             1,
             2,
@@ -746,7 +746,7 @@
           "name": "surface",
           "type": "AvatarGroupSurface",
           "required": false,
-          "description": "The surface the avatar sits on; the status dot's edge takes its colour.",
+          "description": "The surface the avatar sits on; the status dot's edge takes its color.",
           "values": [
             "surface",
             "raised",
@@ -926,7 +926,7 @@
         "notes": [
           "Read as a picture of the person, by name, whether it shows the photo or the initials. Set `decorative` when the name is already written beside it.",
           "The group is read by its label, then each name; the count by the app's own words.",
-          "A status dot is drawn only: `statusLabel` is read after the name, \"Ana Lima, Online\". The four statuses differ by colour, and offline also by being hollow, so always pass the label.",
+          "A status dot is drawn only: `statusLabel` is read after the name, \"Ana Lima, Online\". The four statuses differ by color, and offline also by being hollow, so always pass the label.",
           "A `badge` is read by its own label; say what the number counts in a label beside the avatar or in the row it sits in."
         ]
       },
@@ -969,7 +969,7 @@
         {
           "name": "Hues",
           "title": "A hue for each person",
-          "source": "import { hueFor } from '@liulidesign/core/hue';\nimport { Avatar } from '@liulidesign/core/Avatar';\n\n/** A rounded square for what is not a person: a team, a workspace. */\n/** Each name gets its own hue, the same one every time, so a list of initials is not a column of one colour. */\nexport function Hues() {\n  const people = ['Ana Lima', 'Kai Chen', 'Mira Patel', 'Tomas Reyes', 'Yuki Sato', 'Noor Haddad'];\n  return (\n    <view className=\"flex-row flex-wrap gap-3\">\n      {people.map(name => <Avatar key={name} name={name} hue={hueFor(name)} data-testid={`hue-${name.split(' ')[0].toLowerCase()}`} />)}\n    </view>\n  );\n}"
+          "source": "import { hueFor } from '@liulidesign/core/hue';\nimport { Avatar } from '@liulidesign/core/Avatar';\n\n/** A rounded square for what is not a person: a team, a workspace. */\n/** Each name gets its own hue, the same one every time, so a list of initials is not a column of one color. */\nexport function Hues() {\n  const people = ['Ana Lima', 'Kai Chen', 'Mira Patel', 'Tomas Reyes', 'Yuki Sato', 'Noor Haddad'];\n  return (\n    <view className=\"flex-row flex-wrap gap-3\">\n      {people.map(name => <Avatar key={name} name={name} hue={hueFor(name)} data-testid={`hue-${name.split(' ')[0].toLowerCase()}`} />)}\n    </view>\n  );\n}"
         }
       ],
       "gaps": [],
@@ -1108,7 +1108,7 @@
         "tone",
         "hue",
         "category",
-        "colour"
+        "color"
       ],
       "props": [
         {
@@ -1141,7 +1141,7 @@
           "name": "hue",
           "type": "Hue",
           "required": false,
-          "description": "A category's colour, one of the theme's eight hues: a dot in the hue on its soft fill. For kinds of things (a project, a label), never a status.",
+          "description": "A category's color, one of the theme's eight hues: a dot in the hue on its soft fill. For kinds of things (a project, a label), never a status.",
           "values": [
             1,
             2,
@@ -1157,7 +1157,7 @@
           "name": "label",
           "type": "string",
           "required": true,
-          "description": "The text, read as it is shown. Say the status in words: \"Overdue\", not a colour."
+          "description": "The text, read as it is shown. Say the status in words: \"Overdue\", not a color."
         },
         {
           "name": "size",
@@ -1443,8 +1443,8 @@
         ],
         "notes": [
           "Not a control and not announced on change. A badge whose change matters sits next to a status region the app keeps.",
-          "The tone is colour only; the label carries the meaning in words.",
-          "A hue is colour only too: the label names the category, and the dot is not read.",
+          "The tone is color only; the label carries the meaning in words.",
+          "A hue is color only too: the label names the category, and the dot is not read.",
           "A solid badge is a label, so it takes its tone's own pair, not the solid fills of pressed controls: a row of solid badges reads as one family in both appearances."
         ]
       },
@@ -2069,7 +2069,7 @@
         ],
         "notes": [
           "The trail is a list, so a screen reader says how many levels there are and where each stands.",
-          "The current page is the last item and plain text: it is told apart by not being a button, by its weight and by its colour.",
+          "The current page is the last item and plain text: it is told apart by not being a button, by its weight and by its color.",
           "Folded levels are in a menu, \"More levels\" unless `moreLabel` says otherwise; they stay reachable, in order.",
           "A level is 32 px tall, below the touch minimum: on a phone the page's own back button is the main way up, and the trail is for seeing where one is."
         ]
@@ -2807,7 +2807,7 @@
         {
           "name": "Toolbar",
           "title": "A toolbar",
-          "source": "import { Said } from '../example';\nimport { Button } from '@liulidesign/core/Button';\nimport { IconButton } from '@liulidesign/core/IconButton';\nimport { ButtonGroup, ButtonGroupDivider, ButtonGroupSpacer } from '@liulidesign/core/ButtonGroup';\n\n/** A toolbar over a message: clusters split by a hairline, the labelled action in the end lane, all one stop for the keyboard. */\nexport function Toolbar() {\n  return (\n    <Said>\n      {say => (\n        <ButtonGroup label=\"Message actions\" size=\"sm\" data-testid=\"message\">\n          <IconButton label=\"Reply\" icon=\"message\" onClick={() => say('Replied')} data-testid=\"reply\" />\n          <IconButton label=\"Forward\" icon=\"send\" onClick={() => say('Forwarded')} />\n          <ButtonGroupDivider />\n          <IconButton label=\"Delete\" icon=\"delete\" onClick={() => say('Deleted the message')} />\n          <ButtonGroupSpacer />\n          <Button label=\"Archive\" startIcon=\"folder\" onClick={() => say('Archived the message')} data-testid=\"archive\" />\n        </ButtonGroup>\n      )}\n    </Said>\n  );\n}"
+          "source": "import { Said } from '../example';\nimport { Button } from '@liulidesign/core/Button';\nimport { IconButton } from '@liulidesign/core/IconButton';\nimport { ButtonGroup, ButtonGroupDivider, ButtonGroupSpacer } from '@liulidesign/core/ButtonGroup';\n\n/** A toolbar over a message: clusters split by a hairline, the labeled action in the end lane, all one stop for the keyboard. */\nexport function Toolbar() {\n  return (\n    <Said>\n      {say => (\n        <ButtonGroup label=\"Message actions\" size=\"sm\" data-testid=\"message\">\n          <IconButton label=\"Reply\" icon=\"message\" onClick={() => say('Replied')} data-testid=\"reply\" />\n          <IconButton label=\"Forward\" icon=\"send\" onClick={() => say('Forwarded')} />\n          <ButtonGroupDivider />\n          <IconButton label=\"Delete\" icon=\"delete\" onClick={() => say('Deleted the message')} />\n          <ButtonGroupSpacer />\n          <Button label=\"Archive\" startIcon=\"folder\" onClick={() => say('Archived the message')} data-testid=\"archive\" />\n        </ButtonGroup>\n      )}\n    </Said>\n  );\n}"
         },
         {
           "name": "Overflow",
@@ -2885,7 +2885,7 @@
           "inContext": [
             {
               "name": "Toolbar",
-              "title": "A toolbar: clusters split by a hairline, the labelled action in the end lane"
+              "title": "A toolbar: clusters split by a hairline, the labeled action in the end lane"
             }
           ]
         }
@@ -3180,7 +3180,7 @@
           "A chosen day, both ends of a span and the days between them report selected.",
           "The month's title is a status: moving to another month announces it.",
           "A day that cannot be chosen stays in the grid, dimmed and disabled, so the weeks keep their shape.",
-          "Today is marked by a ring and named in words; the chosen day by a fill. Neither depends on colour alone."
+          "Today is marked by a ring and named in words; the chosen day by a fill. Neither depends on color alone."
         ]
       },
       "examples": [
@@ -3569,8 +3569,8 @@
         ],
         "notes": [
           "Card is not a control; its content is read in order. The button pattern applies to ClickableCard.",
-          "ClickableCard is read as its `label` only, so the label summarises what the card shows.",
-          "Selection is a thicker accent border as well as a colour, so it does not rest on colour alone.",
+          "ClickableCard is read as its `label` only, so the label summarizes what the card shows.",
+          "Selection is a thicker accent border as well as a color, so it does not rest on color alone.",
           "In a ClickableCardGroup each card is a radio: checked, and the group takes one Tab stop. With `selection=\"multiple\"` the group is a group, each card is read as pressed and is its own Tab stop, and a check in its corner shows it."
         ]
       },
@@ -3598,7 +3598,7 @@
         {
           "name": "Several",
           "title": "Choosing any number of cards",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { ClickableCard, ClickableCardGroup } from '@liulidesign/core/Card';\n\nconst topics = [\n  { id: 'design', name: 'Design', detail: 'Type, colour, layout' },\n  { id: 'code', name: 'Code', detail: 'Reviews and releases' },\n  { id: 'research', name: 'Research', detail: 'Papers and notes' },\n] as const;\n\n/** Choosing any number: each card turns on and off on its own, with a check in its corner. */\nexport function Several() {\n  const chosen = useLocal<readonly string[]>(['design']);\n  return (\n    <view className=\"gap-3\">\n      <ClickableCardGroup label=\"Topics\" selection=\"multiple\" bind={chosen} data-testid=\"topics\">\n        {topics.map(item => (\n          <ClickableCard key={item.id} value={item.id} label={item.name} description={item.detail} padding=\"sm\" data-testid={`topic-${item.id}`}>\n            <text className=\"text-callout font-semibold text-text\">{item.name}</text>\n            <text className=\"text-footnote text-muted\">{item.detail}</text>\n          </ClickableCard>\n        ))}\n      </ClickableCardGroup>\n      <text className=\"text-footnote text-muted\" data-testid=\"topics-count\">{chosen.value.length === 1 ? '1 topic' : `${chosen.value.length} topics`}</text>\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { ClickableCard, ClickableCardGroup } from '@liulidesign/core/Card';\n\nconst topics = [\n  { id: 'design', name: 'Design', detail: 'Type, color, layout' },\n  { id: 'code', name: 'Code', detail: 'Reviews and releases' },\n  { id: 'research', name: 'Research', detail: 'Papers and notes' },\n] as const;\n\n/** Choosing any number: each card turns on and off on its own, with a check in its corner. */\nexport function Several() {\n  const chosen = useLocal<readonly string[]>(['design']);\n  return (\n    <view className=\"gap-3\">\n      <ClickableCardGroup label=\"Topics\" selection=\"multiple\" bind={chosen} data-testid=\"topics\">\n        {topics.map(item => (\n          <ClickableCard key={item.id} value={item.id} label={item.name} description={item.detail} padding=\"sm\" data-testid={`topic-${item.id}`}>\n            <text className=\"text-callout font-semibold text-text\">{item.name}</text>\n            <text className=\"text-footnote text-muted\">{item.detail}</text>\n          </ClickableCard>\n        ))}\n      </ClickableCardGroup>\n      <text className=\"text-footnote text-muted\" data-testid=\"topics-count\">{chosen.value.length === 1 ? '1 topic' : `${chosen.value.length} topics`}</text>\n    </view>\n  );\n}"
         },
         {
           "name": "ToPage",
@@ -3888,7 +3888,7 @@
         {
           "name": "Rail",
           "title": "A rail of cards",
-          "source": "import { Carousel } from '@liulidesign/core/Carousel';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\nconst albums = [\n  [1, 'Coast, November', '48 photos'],\n  [4, 'The valley', '112 photos'],\n  [2, 'Fields', '23 photos'],\n  [3, 'The ridge at dusk', '61 photos'],\n  [1, 'Harbour walk', '17 photos'],\n] as const;\n\n/** A rail of cards, several in view, that stops on each; the buttons move one card. */\nexport function Rail() {\n  return (\n    <Carousel\n      label=\"Albums\"\n      itemWidth={160}\n      dots=\"none\"\n      hasButtons\n      previousLabel=\"Previous albums\"\n      nextLabel=\"More albums\"\n      itemLabel={(page, count) => `Album ${page + 1} of ${count}`}\n      data-testid=\"rail\"\n    >\n      {albums.map(([n, title, count]) => (\n        <view key={title} className=\"gap-2\">\n          <image src={photo(n)} alt=\"\" className=\"w-full aspect-square rounded-control object-cover\" />\n          <view className=\"gap-0.5\">\n            <text className=\"text-footnote font-medium text-text truncate\">{title}</text>\n            <text className=\"text-caption text-muted\">{count}</text>\n          </view>\n        </view>\n      ))}\n    </Carousel>\n  );\n}"
+          "source": "import { Carousel } from '@liulidesign/core/Carousel';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\nconst albums = [\n  [1, 'Coast, November', '48 photos'],\n  [4, 'The valley', '112 photos'],\n  [2, 'Fields', '23 photos'],\n  [3, 'The ridge at dusk', '61 photos'],\n  [1, 'Harbor walk', '17 photos'],\n] as const;\n\n/** A rail of cards, several in view, that stops on each; the buttons move one card. */\nexport function Rail() {\n  return (\n    <Carousel\n      label=\"Albums\"\n      itemWidth={160}\n      dots=\"none\"\n      hasButtons\n      previousLabel=\"Previous albums\"\n      nextLabel=\"More albums\"\n      itemLabel={(page, count) => `Album ${page + 1} of ${count}`}\n      data-testid=\"rail\"\n    >\n      {albums.map(([n, title, count]) => (\n        <view key={title} className=\"gap-2\">\n          <image src={photo(n)} alt=\"\" className=\"w-full aspect-square rounded-control object-cover\" />\n          <view className=\"gap-0.5\">\n            <text className=\"text-footnote font-medium text-text truncate\">{title}</text>\n            <text className=\"text-caption text-muted\">{count}</text>\n          </view>\n        </view>\n      ))}\n    </Carousel>\n  );\n}"
         },
         {
           "name": "PhotosAndVideo",
@@ -4973,7 +4973,7 @@
       "status": "preview",
       "since": "2026-11-15",
       "summary": "Code as it was written, in a sentence or as a block",
-      "description": "Code is a run inside a sentence, in the fixed-width face on a tint: a file name, a key, a value to type exactly. CodeBlock keeps lines of code as they were written: it scrolls sideways, or wraps them at its width with `wrapped`, and it can carry a title, a copy button and one action of the app's. It can number its lines, mark some of them, show a change as a unified diff or the old file beside the new, cap its height with `maxHeight`, and colour the code by its `language`: keywords, strings, numbers, types and comments, the rest in the text colour.",
+      "description": "Code is a run inside a sentence, in the fixed-width face on a tint: a file name, a key, a value to type exactly. CodeBlock keeps lines of code as they were written: it scrolls sideways, or wraps them at its width with `wrapped`, and it can carry a title, a copy button and one action of the app's. It can number its lines, mark some of them, show a change as a unified diff or the old file beside the new, cap its height with `maxHeight`, and color the code by its `language`: keywords, strings, numbers, types and comments, the rest in the text color.",
       "keywords": [
         "code",
         "code block",
@@ -5058,7 +5058,7 @@
           "name": "language",
           "type": "string",
           "required": false,
-          "description": "Colours the code by its language's grammar: `ts`, `tsx`, `js`, `json`, `css`, `html`, `xml`, `python`, `bash`, `yaml`, `toml`, `rust`, `kotlin`, `swift`, `java`, `go`, `c`, `cpp` or `sql`, by name or file extension. Any other stays plain."
+          "description": "Colors the code by its language's grammar: `ts`, `tsx`, `js`, `json`, `css`, `html`, `xml`, `python`, `bash`, `yaml`, `toml`, `rust`, `kotlin`, `swift`, `java`, `go`, `c`, `cpp` or `sql`, by name or file extension. Any other stays plain."
         },
         {
           "name": "hasCopyButton",
@@ -5278,7 +5278,7 @@
           "A block is a group named by `label`; its code is read as text, line by line.",
           "The copy button is named \"Copy\" and, for a moment after a copy, \"Copied\"; the bubble saying so is a status, read once.",
           "The action is the app's own Button or IconButton, with its own name.",
-          "Line numbers are not read; a diff's signs are, so a change reads without its colour.",
+          "Line numbers are not read; a diff's signs are, so a change reads without its color.",
           "A marked line is marked by its tint alone; say in the text around the block why it is marked.",
           "Inline code is read with its sentence; nothing announces the change of face."
         ]
@@ -5302,7 +5302,7 @@
         {
           "name": "Wrapped",
           "title": "Long lines wrapped",
-          "source": "import { CodeBlock } from '@liulidesign/core/Code';\n\nconst prompt = 'Summarise the note in three short bullet points, keep every date and amount exactly as written, and end with one line listing anything that still needs an answer.';\n\n/** Prose-like text, such as a prompt, wrapped at the block's width rather than scrolled. */\nexport function Wrapped() {\n  return <CodeBlock code={prompt} label=\"Prompt\" title=\"Prompt\" wrapped data-testid=\"wrapped\" />;\n}"
+          "source": "import { CodeBlock } from '@liulidesign/core/Code';\n\nconst prompt = 'Summarize the note in three short bullet points, keep every date and amount exactly as written, and end with one line listing anything that still needs an answer.';\n\n/** Prose-like text, such as a prompt, wrapped at the block's width rather than scrolled. */\nexport function Wrapped() {\n  return <CodeBlock code={prompt} label=\"Prompt\" title=\"Prompt\" wrapped data-testid=\"wrapped\" />;\n}"
         },
         {
           "name": "Plain",
@@ -5337,9 +5337,9 @@
       ],
       "gaps": [],
       "limits": [
-        "Colouring reads tokens, not meaning: a name is coloured as a type by its capital, and a regular expression in JavaScript is not told from division.",
+        "Coloring reads tokens, not meaning: a name is colored as a type by its capital, and a regular expression in JavaScript is not told from division.",
         "With numbers, a diff or marked lines, a line is never wrapped, even at large text; it scrolls. `wrapped` does not go with them.",
-        "Code past 64 KiB or about 800 coloured runs is several texts, one under another; a selection stays inside one of them."
+        "Code past 64 KiB or about 800 colored runs is several texts, one under another; a selection stays inside one of them."
       ],
       "playground": {
         "props": {
@@ -6441,7 +6441,7 @@
           },
           {
             "name": "onPlace",
-            "type": "((place: { x: number; y: number; }) => void)",
+            "type": "((place: CommentPlace) => void)",
             "required": false,
             "description": "Makes a tap on the picture start a comment there; runs with the place as shares of its width and height."
           },
@@ -6683,7 +6683,7 @@
         },
         {
           "name": "onSubmit",
-          "type": "(message: { text: string; pasted: readonly string[]; }) => void",
+          "type": "(message: ComposerMessage) => void",
           "required": true,
           "description": "Runs with the draft, trimmed, and the long pastes held beside it, from the send button or the keyboard\\'s send key. The app sends them and empties the draft; the pastes clear themselves."
         },
@@ -7208,8 +7208,8 @@
       "category": "inputs",
       "status": "preview",
       "since": "2026-11-13",
-      "summary": "A labelled date field that opens a month picker, with an optional time of day",
-      "description": "DateInput takes one day: a due date, a birthday, the day a trip starts. A tap opens the View's month picker, which marks today, greys days outside `min` and `max`, and starts weeks on the user's first weekday. It has Field's label, help text and status. The value is `YYYY-MM-DD`, or `null` while empty. With `hasTime` a TimeInput sits beside the day under the same label, and the value is `YYYY-MM-DDTHH:mm` once both parts are set, in the user's own time; the app converts it.",
+      "summary": "A labeled date field that opens a month picker, with an optional time of day",
+      "description": "DateInput takes one day: a due date, a birthday, the day a trip starts. A tap opens the View's month picker, which marks today, grays days outside `min` and `max`, and starts weeks on the user's first weekday. It has Field's label, help text and status. The value is `YYYY-MM-DD`, or `null` while empty. With `hasTime` a TimeInput sits beside the day under the same label, and the value is `YYYY-MM-DDTHH:mm` once both parts are set, in the user's own time; the app converts it.",
       "keywords": [
         "date input",
         "date time",
@@ -7379,13 +7379,13 @@
           "name": "min",
           "type": "string",
           "required": false,
-          "description": "The earliest day offered, `YYYY-MM-DD`, greyed before it in the picker; with `hasTime`, `YYYY-MM-DDTHH:mm`, whose time holds on that day."
+          "description": "The earliest day offered, `YYYY-MM-DD`, grayed before it in the picker; with `hasTime`, `YYYY-MM-DDTHH:mm`, whose time holds on that day."
         },
         {
           "name": "disabledDays",
           "type": "DisabledDays",
           "required": false,
-          "description": "Days the picker greys and will not choose: `weekdays` 1 = Monday … 7 = Sunday, and `dates` as `YYYY-MM-DD`; with `hasTime`, on the day part."
+          "description": "Days the picker grays and will not choose: `weekdays` 1 = Monday … 7 = Sunday, and `dates` as `YYYY-MM-DD`; with `hasTime`, on the day part."
         },
         {
           "name": "max",
@@ -8417,12 +8417,12 @@
       "category": "overlays",
       "status": "preview",
       "since": "2026-11-12",
-      "summary": "A modal panel: centred, on a side edge, or a sheet on the bottom edge",
+      "summary": "A modal panel: centered, on a side edge, or a sheet on the bottom edge",
       "description": "Dialog interrupts the page to ask for a decision or a short piece of input, and keeps focus and assistive tech inside until it closes. It is controlled: `open` shows it, `onOpenChange(false)` reports every close request. `placement` says where it sits: `center` for a decision or a short task; `end` or `start`, the screen's height on a side edge, for filters, a record or an app's places beside the page (on a compact window these come up from the bottom); `bottom`, in reach of a thumb, as tall as its content, or opening halfway and dragging up (`detents=\"expandable\"`), or resting at the heights `detents` lists. A drag off screen closes a bottom sheet, and its scrim fades as it is dragged down. `modal={false}` makes a bottom sheet part of the page: no scrim, the page around it stays in use. The body scrolls when it outgrows the panel; `contentScrolls` hands that to the content instead: one child, such as a `<List>` that pages in with its own `scrollEdgeAction`, fills the room between the header and the footer and scrolls itself. AlertDialog, from the same import, is the two-answer confirmation: it runs its action, loads until it settles and keeps a failure in the dialog.",
       "keywords": [
         "dialog",
         "infinite scroll",
-        "virtualised list",
+        "virtualized list",
         "modal",
         "confirm",
         "alert",
@@ -8480,7 +8480,7 @@
           "name": "contentScrolls",
           "type": "boolean",
           "required": false,
-          "description": "The body is not a scroll: `children`, one element, fills the room between the header and the footer and scrolls itself, such as a `<List>` that pages in with its own `scrollEdgeAction`. The panel stands at its tallest, since the content gives it no height: a centred one at 85% of the screen, a `fit` sheet at 90%.",
+          "description": "The body is not a scroll: `children`, one element, fills the room between the header and the footer and scrolls itself, such as a `<List>` that pages in with its own `scrollEdgeAction`. The panel stands at its tallest, since the content gives it no height: a centered one at 85% of the screen, a `fit` sheet at 90%.",
           "default": "false"
         },
         {
@@ -8490,7 +8490,7 @@
           "description": "The footer, typically Buttons, the main action last."
         },
         {
-          "name": "headerAction",
+          "name": "headerEnd",
           "type": "Child",
           "required": false,
           "description": "Beside the title, before the close button: one small control that acts on the whole panel, such as Refresh."
@@ -8628,7 +8628,7 @@
             "name": "destructive",
             "type": "boolean",
             "required": false,
-            "description": "Draws the action in the danger colour, for something that cannot be undone.",
+            "description": "Draws the action in the danger color, for something that cannot be undone.",
             "default": "false"
           },
           {
@@ -8670,7 +8670,7 @@
         "mediaClose": "button",
         "header": "view",
         "title": "text",
-        "headerAction": "view",
+        "headerEnd": "view",
         "close": "button",
         "closeIcon": "vector",
         "description": "text",
@@ -8803,7 +8803,7 @@
         {
           "name": "Navigation",
           "title": "Navigation, from the start edge",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { Item, ItemList } from '@liulidesign/core/Item';\nimport { Dialog } from '@liulidesign/core/Dialog';\n\nconst places = ['Harbour café', 'Pier bakery', 'Old town market', 'Lighthouse museum', 'Ferry terminal', 'Botanic garden', 'Hill viewpoint', 'River walk'];\n\n/** From the start edge, for the places of an app. */\nexport function Navigation() {\n  const open = useLocal(false);\n  return (\n    <view className=\"items-start\">\n      <Button label=\"Menu\" startIcon=\"menu\" onClick={() => open.set(true)} data-testid=\"nav-open\" />\n      <Dialog placement=\"start\" open={open.value} onOpenChange={next => open.set(next)} label=\"Notes\" description=\"ana@example.com\" size=\"sm\" data-testid=\"nav\">\n        <ItemList label=\"Places\">\n          <Item label=\"All notes\" startIcon=\"file\" onClick={() => open.set(false)} data-testid=\"nav-all\" />\n          <Item label=\"Shared with me\" startIcon=\"users\" onClick={() => open.set(false)} />\n          <Item label=\"Archive\" startIcon=\"folder\" onClick={() => open.set(false)} />\n          <Item label=\"Settings\" startIcon=\"settings\" onClick={() => open.set(false)} />\n        </ItemList>\n      </Dialog>\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { Item, ItemList } from '@liulidesign/core/Item';\nimport { Dialog } from '@liulidesign/core/Dialog';\n\nconst places = ['Harbor café', 'Pier bakery', 'Old town market', 'Lighthouse museum', 'Ferry terminal', 'Botanic garden', 'Hill viewpoint', 'River walk'];\n\n/** From the start edge, for the places of an app. */\nexport function Navigation() {\n  const open = useLocal(false);\n  return (\n    <view className=\"items-start\">\n      <Button label=\"Menu\" startIcon=\"menu\" onClick={() => open.set(true)} data-testid=\"nav-open\" />\n      <Dialog placement=\"start\" open={open.value} onOpenChange={next => open.set(next)} label=\"Notes\" description=\"ana@example.com\" size=\"sm\" data-testid=\"nav\">\n        <ItemList label=\"Places\">\n          <Item label=\"All notes\" startIcon=\"file\" onClick={() => open.set(false)} data-testid=\"nav-all\" />\n          <Item label=\"Shared with me\" startIcon=\"users\" onClick={() => open.set(false)} />\n          <Item label=\"Archive\" startIcon=\"folder\" onClick={() => open.set(false)} />\n          <Item label=\"Settings\" startIcon=\"settings\" onClick={() => open.set(false)} />\n        </ItemList>\n      </Dialog>\n    </view>\n  );\n}"
         },
         {
           "name": "History",
@@ -8813,7 +8813,7 @@
         {
           "name": "MoveTo",
           "title": "A bottom sheet as tall as its list",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { unused } from '../example';\nimport { Button } from '@liulidesign/core/Button';\nimport { IconButton } from '@liulidesign/core/IconButton';\nimport { Item, ItemList } from '@liulidesign/core/Item';\nimport { Dialog } from '@liulidesign/core/Dialog';\n\nconst moveTargets = ['Inbox', 'Travel', 'Work', 'Recipes'];\n\n/** Choosing where a note goes: a sheet as tall as its list, dragged down or tapped outside to cancel. */\nexport function MoveTo() {\n  const open = useLocal(false);\n  const folder = useLocal('Inbox');\n  return (\n    <view className=\"gap-3\">\n      <Button label=\"Move note\" width=\"content\" onClick={() => open.set(true)} data-testid=\"move-open\" />\n      <text className=\"text-footnote text-muted\" data-testid=\"folder\">{`In ${folder.value}`}</text>\n      <Dialog placement=\"bottom\" open={open.value} onOpenChange={next => open.set(next)} label=\"Move to\"\n        headerAction={<IconButton icon=\"add\" label=\"New folder\" size=\"sm\" onClick={unused} data-testid=\"move-new-folder\" />}\n        data-testid=\"move\"\n      >\n        <ItemList label=\"Folders\">\n          {moveTargets.map(name => (\n            <Item key={name} label={name} onClick={() => { folder.set(name); open.set(false); }} data-testid={`folder-${name}`} />\n          ))}\n        </ItemList>\n      </Dialog>\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { unused } from '../example';\nimport { Button } from '@liulidesign/core/Button';\nimport { IconButton } from '@liulidesign/core/IconButton';\nimport { Item, ItemList } from '@liulidesign/core/Item';\nimport { Dialog } from '@liulidesign/core/Dialog';\n\nconst moveTargets = ['Inbox', 'Travel', 'Work', 'Recipes'];\n\n/** Choosing where a note goes: a sheet as tall as its list, dragged down or tapped outside to cancel. */\nexport function MoveTo() {\n  const open = useLocal(false);\n  const folder = useLocal('Inbox');\n  return (\n    <view className=\"gap-3\">\n      <Button label=\"Move note\" width=\"content\" onClick={() => open.set(true)} data-testid=\"move-open\" />\n      <text className=\"text-footnote text-muted\" data-testid=\"folder\">{`In ${folder.value}`}</text>\n      <Dialog placement=\"bottom\" open={open.value} onOpenChange={next => open.set(next)} label=\"Move to\"\n        headerEnd={<IconButton icon=\"add\" label=\"New folder\" size=\"sm\" onClick={unused} data-testid=\"move-new-folder\" />}\n        data-testid=\"move\"\n      >\n        <ItemList label=\"Folders\">\n          {moveTargets.map(name => (\n            <Item key={name} label={name} onClick={() => { folder.set(name); open.set(false); }} data-testid={`folder-${name}`} />\n          ))}\n        </ItemList>\n      </Dialog>\n    </view>\n  );\n}"
         },
         {
           "name": "Comments",
@@ -8823,12 +8823,12 @@
         {
           "name": "Detents",
           "title": "A bottom sheet resting at its own heights",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { Item, ItemList } from '@liulidesign/core/Item';\nimport { Dialog } from '@liulidesign/core/Dialog';\n\nconst places = ['Harbour café', 'Pier bakery', 'Old town market', 'Lighthouse museum', 'Ferry terminal', 'Botanic garden', 'Hill viewpoint', 'River walk'];\n\n/** Results over a map: the sheet rests low, at half or high, so the map stays in view while the list is browsed. */\nexport function Detents() {\n  const open = useLocal(false);\n  return (\n    <view className=\"gap-3\">\n      <Button label=\"Show nearby\" width=\"content\" onClick={() => open.set(true)} data-testid=\"nearby-open\" />\n      <Dialog placement=\"bottom\" open={open.value} onOpenChange={next => open.set(next)} label=\"Nearby\" detents={[0.25, 0.5, 0.9]} hasCloseButton data-testid=\"nearby\">\n        <ItemList label=\"Places\">\n          {places.map(name => <Item key={name} label={name} onClick={() => open.set(false)} />)}\n        </ItemList>\n      </Dialog>\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { Item, ItemList } from '@liulidesign/core/Item';\nimport { Dialog } from '@liulidesign/core/Dialog';\n\nconst places = ['Harbor café', 'Pier bakery', 'Old town market', 'Lighthouse museum', 'Ferry terminal', 'Botanic garden', 'Hill viewpoint', 'River walk'];\n\n/** Results over a map: the sheet rests low, at half or high, so the map stays in view while the list is browsed. */\nexport function Detents() {\n  const open = useLocal(false);\n  return (\n    <view className=\"gap-3\">\n      <Button label=\"Show nearby\" width=\"content\" onClick={() => open.set(true)} data-testid=\"nearby-open\" />\n      <Dialog placement=\"bottom\" open={open.value} onOpenChange={next => open.set(next)} label=\"Nearby\" detents={[0.25, 0.5, 0.9]} hasCloseButton data-testid=\"nearby\">\n        <ItemList label=\"Places\">\n          {places.map(name => <Item key={name} label={name} onClick={() => open.set(false)} />)}\n        </ItemList>\n      </Dialog>\n    </view>\n  );\n}"
         },
         {
           "name": "Beside",
           "title": "A bottom sheet that leaves the page in use",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { Item, ItemList } from '@liulidesign/core/Item';\nimport { Dialog } from '@liulidesign/core/Dialog';\n\nconst places = ['Harbour café', 'Pier bakery', 'Old town market', 'Lighthouse museum', 'Ferry terminal', 'Botanic garden', 'Hill viewpoint', 'River walk'];\n\n/** A sheet that leaves the page in use: no scrim, and the button beside it still counts while it rests low. */\nexport function Beside() {\n  const open = useLocal(false);\n  const zoom = useLocal(1);\n  return (\n    <view className=\"gap-3\">\n      <Button label=\"Show places\" width=\"content\" onClick={() => open.set(true)} data-testid=\"beside-open\" />\n      <Button label={`Zoom ${zoom.value}×`} width=\"content\" variant=\"secondary\" onClick={() => zoom.set(zoom.value + 1)} data-testid=\"beside-zoom\" />\n      <Dialog placement=\"bottom\" modal={false} open={open.value} onOpenChange={next => open.set(next)} label=\"Places\" detents={[0.25, 0.6]} hasCloseButton data-testid=\"beside\">\n        <ItemList label=\"Places\">\n          {places.map(name => <Item key={name} label={name} onClick={() => open.set(false)} />)}\n        </ItemList>\n      </Dialog>\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { Item, ItemList } from '@liulidesign/core/Item';\nimport { Dialog } from '@liulidesign/core/Dialog';\n\nconst places = ['Harbor café', 'Pier bakery', 'Old town market', 'Lighthouse museum', 'Ferry terminal', 'Botanic garden', 'Hill viewpoint', 'River walk'];\n\n/** A sheet that leaves the page in use: no scrim, and the button beside it still counts while it rests low. */\nexport function Beside() {\n  const open = useLocal(false);\n  const zoom = useLocal(1);\n  return (\n    <view className=\"gap-3\">\n      <Button label=\"Show places\" width=\"content\" onClick={() => open.set(true)} data-testid=\"beside-open\" />\n      <Button label={`Zoom ${zoom.value}×`} width=\"content\" variant=\"secondary\" onClick={() => zoom.set(zoom.value + 1)} data-testid=\"beside-zoom\" />\n      <Dialog placement=\"bottom\" modal={false} open={open.value} onOpenChange={next => open.set(next)} label=\"Places\" detents={[0.25, 0.6]} hasCloseButton data-testid=\"beside\">\n        <ItemList label=\"Places\">\n          {places.map(name => <Item key={name} label={name} onClick={() => open.set(false)} />)}\n        </ItemList>\n      </Dialog>\n    </view>\n  );\n}"
         },
         {
           "name": "TallForm",
@@ -8851,7 +8851,7 @@
       "limits": [
         "A side panel does not follow the finger; it opens and closes as a whole.",
         "With `contentScrolls` the body draws no hairlines at its edges: the content's scroll edges are its own.",
-        "Centred and side panels are always modal: a panel that stays open beside the page is the aside of a Split. Only a bottom sheet takes `modal={false}`."
+        "Centered and side panels are always modal: a panel that stays open beside the page is the aside of a Split. Only a bottom sheet takes `modal={false}`."
       ],
       "playground": {
         "props": {
@@ -8900,7 +8900,7 @@
         "tagline": "A decision, on top",
         "order": 1,
         "page": {
-          "lead": "Use a dialog for a decision or a short task that must be finished before going on: centred, beside the page, or at the bottom in reach of a thumb.",
+          "lead": "Use a dialog for a decision or a short task that must be finished before going on: centered, beside the page, or at the bottom in reach of a thumb.",
           "hero": "Confirm",
           "parts": {
             "name": "Parts",
@@ -9065,9 +9065,9 @@
           "source": "import { Divider } from '@liulidesign/core/Divider';\n\n/** Between two blocks of a card that belong apart. */\nexport function Between() {\n  return (\n    <view className=\"gap-4\">\n      <view className=\"gap-1\">\n        <text className=\"text-body font-medium text-text\">Delivery</text>\n        <text className=\"text-footnote text-muted\">Tuesday 17 November, between 9 and 12</text>\n      </view>\n      <Divider data-testid=\"line\" />\n      <view className=\"gap-1\">\n        <text className=\"text-body font-medium text-text\">Payment</text>\n        <text className=\"text-footnote text-muted\">Card ending 4421</text>\n      </view>\n    </view>\n  );\n}"
         },
         {
-          "name": "Labelled",
+          "name": "Labeled",
           "title": "With a word on the line",
-          "source": "import { Said } from '../example';\nimport { Button } from '@liulidesign/core/Button';\nimport { Divider } from '@liulidesign/core/Divider';\n\n/** A word on the line, between two ways to do the same thing. */\nexport function Labelled() {\n  return (\n    <Said>\n      {say => (\n        <view className=\"gap-4\">\n          <Button label=\"Continue with email\" variant=\"primary\" width=\"fill\" onClick={() => say('Continued with email')} />\n          <Divider label=\"or\" data-testid=\"or\" />\n          <Button label=\"Use a passkey\" width=\"fill\" onClick={() => say('Used a passkey')} />\n        </view>\n      )}\n    </Said>\n  );\n}"
+          "source": "import { Said } from '../example';\nimport { Button } from '@liulidesign/core/Button';\nimport { Divider } from '@liulidesign/core/Divider';\n\n/** A word on the line, between two ways to do the same thing. */\nexport function Labeled() {\n  return (\n    <Said>\n      {say => (\n        <view className=\"gap-4\">\n          <Button label=\"Continue with email\" variant=\"primary\" width=\"fill\" onClick={() => say('Continued with email')} />\n          <Divider label=\"or\" data-testid=\"or\" />\n          <Button label=\"Use a passkey\" width=\"fill\" onClick={() => say('Used a passkey')} />\n        </view>\n      )}\n    </Said>\n  );\n}"
         },
         {
           "name": "Vertical",
@@ -9111,7 +9111,7 @@
           "hero": "Between",
           "variants": [
             {
-              "name": "Labelled",
+              "name": "Labeled",
               "title": "A word on the line"
             },
             {
@@ -9857,7 +9857,7 @@
         ],
         "notes": [
           "The button is named \"label: pickLabel\" and described by the help text and status.",
-          "The files are a list; a failed file has an error icon and says why in words, not only in colour.",
+          "The files are a list; a failed file has an error icon and says why in words, not only in color.",
           "Each ring is a progressbar named by `progressLabel`; each remove button says what it removes."
         ]
       },
@@ -10063,7 +10063,7 @@
         {
           "name": "Address",
           "title": "A delivery address",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Said } from '../example';\nimport { Button } from '@liulidesign/core/Button';\nimport { Select } from '@liulidesign/core/Select';\nimport { TextArea } from '@liulidesign/core/TextArea';\nimport { TextInput } from '@liulidesign/core/TextInput';\nimport { FormLayout, FormSpan } from '@liulidesign/core/FormLayout';\n\nconst countries = [{ value: 'pt', label: 'Portugal' }, { value: 'es', label: 'Spain' }, { value: 'fr', label: 'France' }];\n\n/** A delivery address: one column on a phone, two where there is room; the street and the notes take a whole line. Every field is needed but the notes, so the form marks the optional one instead of six asterisks. */\nexport function Address() {\n  const first = useLocal('Ana');\n  const last = useLocal('Lima');\n  const street = useLocal('');\n  const city = useLocal('');\n  const post = useLocal('');\n  const country = useLocal<string | null>('pt');\n  const notes = useLocal('');\n  return (\n    <Said>\n      {say => (\n        <FormLayout\n          columns={2}\n          marks=\"optional\"\n          actions={<><Button label=\"Cancel\" onClick={() => say('Cancelled')} /><Button label=\"Save address\" variant=\"primary\" onClick={() => say('Saved the address')} /></>}\n          data-testid=\"address\"\n        >\n          <TextInput label=\"First name\" bind={first} autoComplete=\"given-name\" required />\n          <TextInput label=\"Last name\" bind={last} autoComplete=\"family-name\" required />\n          <FormSpan><TextInput label=\"Street and number\" bind={street} required data-testid=\"street\" /></FormSpan>\n          <TextInput label=\"City\" bind={city} required />\n          <TextInput label=\"Postcode\" bind={post} required />\n          <Select label=\"Country\" bind={country} items={countries} required />\n          <FormSpan><TextArea label=\"Notes for the courier\" bind={notes} /></FormSpan>\n        </FormLayout>\n      )}\n    </Said>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Said } from '../example';\nimport { Button } from '@liulidesign/core/Button';\nimport { Select } from '@liulidesign/core/Select';\nimport { TextArea } from '@liulidesign/core/TextArea';\nimport { TextInput } from '@liulidesign/core/TextInput';\nimport { FormLayout, FormSpan } from '@liulidesign/core/FormLayout';\n\nconst countries = [{ value: 'pt', label: 'Portugal' }, { value: 'es', label: 'Spain' }, { value: 'fr', label: 'France' }];\n\n/** A delivery address: one column on a phone, two where there is room; the street and the notes take a whole line. Every field is needed but the notes, so the form marks the optional one instead of six asterisks. */\nexport function Address() {\n  const first = useLocal('Ana');\n  const last = useLocal('Lima');\n  const street = useLocal('');\n  const city = useLocal('');\n  const post = useLocal('');\n  const country = useLocal<string | null>('pt');\n  const notes = useLocal('');\n  return (\n    <Said>\n      {say => (\n        <FormLayout\n          columns={2}\n          marks=\"optional\"\n          actions={<><Button label=\"Cancel\" onClick={() => say('Canceled')} /><Button label=\"Save address\" variant=\"primary\" onClick={() => say('Saved the address')} /></>}\n          data-testid=\"address\"\n        >\n          <TextInput label=\"First name\" bind={first} autoComplete=\"given-name\" required />\n          <TextInput label=\"Last name\" bind={last} autoComplete=\"family-name\" required />\n          <FormSpan><TextInput label=\"Street and number\" bind={street} required data-testid=\"street\" /></FormSpan>\n          <TextInput label=\"City\" bind={city} required />\n          <TextInput label=\"Postcode\" bind={post} required />\n          <Select label=\"Country\" bind={country} items={countries} required />\n          <FormSpan><TextArea label=\"Notes for the courier\" bind={notes} /></FormSpan>\n        </FormLayout>\n      )}\n    </Said>\n  );\n}"
         },
         {
           "name": "Profile",
@@ -10144,7 +10144,7 @@
       "status": "preview",
       "since": "2026-11-14",
       "summary": "An icon by what it means, from a set an app or theme can replace",
-      "description": "Icon draws one icon in the colour of the text around it. Code asks for an icon by meaning, such as `close`, `search` or `chevron-end`, and the set in use decides its shape: the default set is 134 icons from Lucide, and `IconSetProvider` swaps in another set, or a single icon, for everything inside it. Icons that point along the reading direction turn round in right-to-left layouts.",
+      "description": "Icon draws one icon in the color of the text around it. Code asks for an icon by meaning, such as `close`, `search` or `chevron-end`, and the set in use decides its shape: the default set is 134 icons from Lucide, and `IconSetProvider` swaps in another set, or a single icon, for everything inside it. Icons that point along the reading direction turn round in right-to-left layouts.",
       "keywords": [
         "icon",
         "glyph",
@@ -10384,7 +10384,7 @@
         "keyboard": [],
         "contrast": [
           {
-            "what": "an icon that stands alone, in text colour",
+            "what": "an icon that stands alone, in text color",
             "pair": [
               "text",
               "surface"
@@ -10424,14 +10424,14 @@
           "source": "import { Icon } from '@liulidesign/core/Icon';\n\n/** `inline` takes its size from the text around it: larger in a title, smaller in a footnote. */\nexport function Inline() {\n  return (\n    <view className=\"gap-3 text-text\">\n      <view className=\"flex-row items-center gap-2 text-title\">\n        <Icon name=\"calendar\" size=\"inline\" data-testid=\"in-title\" />\n        <text className=\"text-title font-semibold\">Planning</text>\n      </view>\n      <view className=\"flex-row items-center gap-1.5 text-footnote text-muted\">\n        <Icon name=\"clock\" size=\"inline\" data-testid=\"in-footnote\" />\n        <text className=\"text-footnote text-muted\">Updated an hour ago</text>\n      </view>\n    </view>\n  );\n}"
         },
         {
-          "name": "Colours",
-          "title": "Colour from the text around it",
-          "source": "import { Icon } from '@liulidesign/core/Icon';\n\n/** An icon takes the colour of the text around it. */\nexport function Colours() {\n  return (\n    <view className=\"gap-3\">\n      <view className=\"flex-row items-center gap-2 text-text\">\n        <Icon name=\"document\" />\n        <text className=\"text-body\">Quarterly report</text>\n      </view>\n      <view className=\"flex-row items-center gap-2 text-muted\">\n        <Icon name=\"clock\" size=\"sm\" />\n        <text className=\"text-footnote\">Edited 2 hours ago</text>\n      </view>\n      <view className=\"flex-row items-center gap-2 text-danger\">\n        <Icon name=\"error\" size=\"sm\" data-testid=\"tinted\" />\n        <text className=\"text-footnote\">Upload failed</text>\n      </view>\n      <view className=\"flex-row items-center gap-2 text-text/40\">\n        <Icon name=\"close\" size=\"sm\" data-testid=\"faded\" />\n        <text className=\"text-footnote\">Cancelled</text>\n      </view>\n    </view>\n  );\n}"
+          "name": "Colors",
+          "title": "Color from the text around it",
+          "source": "import { Icon } from '@liulidesign/core/Icon';\n\n/** An icon takes the color of the text around it. */\nexport function Colors() {\n  return (\n    <view className=\"gap-3\">\n      <view className=\"flex-row items-center gap-2 text-text\">\n        <Icon name=\"document\" />\n        <text className=\"text-body\">Quarterly report</text>\n      </view>\n      <view className=\"flex-row items-center gap-2 text-muted\">\n        <Icon name=\"clock\" size=\"sm\" />\n        <text className=\"text-footnote\">Edited 2 hours ago</text>\n      </view>\n      <view className=\"flex-row items-center gap-2 text-danger\">\n        <Icon name=\"error\" size=\"sm\" data-testid=\"tinted\" />\n        <text className=\"text-footnote\">Upload failed</text>\n      </view>\n      <view className=\"flex-row items-center gap-2 text-text/40\">\n        <Icon name=\"close\" size=\"sm\" data-testid=\"faded\" />\n        <text className=\"text-footnote\">Canceled</text>\n      </view>\n    </view>\n  );\n}"
         },
         {
-          "name": "Labelled",
+          "name": "Labeled",
           "title": "Read, or silent",
-          "source": "import { Icon } from '@liulidesign/core/Icon';\n\n/** Alone, an icon needs a label to be read; beside text that says the same, it stays silent. */\nexport function Labelled() {\n  return (\n    <view className=\"flex-row items-center gap-5\">\n      <Icon name=\"lock\" label=\"Private\" className=\"text-muted\" data-testid=\"private\" />\n      <view className=\"flex-row items-center gap-1.5 text-success\">\n        <Icon name=\"success\" size=\"sm\" data-testid=\"silent\" />\n        <text className=\"text-footnote font-medium\">Paid</text>\n      </view>\n    </view>\n  );\n}"
+          "source": "import { Icon } from '@liulidesign/core/Icon';\n\n/** Alone, an icon needs a label to be read; beside text that says the same, it stays silent. */\nexport function Labeled() {\n  return (\n    <view className=\"flex-row items-center gap-5\">\n      <Icon name=\"lock\" label=\"Private\" className=\"text-muted\" data-testid=\"private\" />\n      <view className=\"flex-row items-center gap-1.5 text-success\">\n        <Icon name=\"success\" size=\"sm\" data-testid=\"silent\" />\n        <text className=\"text-footnote font-medium\">Paid</text>\n      </view>\n    </view>\n  );\n}"
         },
         {
           "name": "Mirrored",
@@ -10489,11 +10489,11 @@
               "title": "Closed shapes, filled"
             },
             {
-              "name": "Colours",
-              "title": "An icon takes the colour of the text around it"
+              "name": "Colors",
+              "title": "An icon takes the color of the text around it"
             },
             {
-              "name": "Labelled",
+              "name": "Labeled",
               "title": "Alone, it needs a label; beside text that says the same, it stays silent"
             },
             {
@@ -10741,7 +10741,7 @@
         "notes": [
           "Role button, named by `label`; the icon is hidden. The name stays the same while loading.",
           "The label shows as a Tooltip on hover and keyboard focus; `hasTooltip={false}` turns it off where the name is drawn beside it. A Tooltip around it, or a Menu it opens, keeps the one hint.",
-          "On touch, a finger reaches a 32 or 40 point button within 44 points around it, never over a neighbour; the drawn square stays its size.",
+          "On touch, a finger reaches a 32 or 40 point button within 44 points around it, never over a neighbor; the drawn square stays its size.",
           "The quiet variant has no edge at rest, so it relies on its place (a toolbar, the end of a row) to read as a control."
         ]
       },
@@ -11111,7 +11111,7 @@
       "status": "preview",
       "since": "2026-11-26",
       "summary": "A field joined edge to edge with fixed text, a select or a button, as one control",
-      "description": "InputGroup joins a TextInput with what completes it: fixed text such as a scheme or a unit (InputGroupText), a Select such as a currency, or the Button that acts on it. Neighbours share an edge and only the group's two ends are round; the text field takes the room the others leave. Each control keeps its own name, and the group is named once.",
+      "description": "InputGroup joins a TextInput with what completes it: fixed text such as a scheme or a unit (InputGroupText), a Select such as a currency, or the Button that acts on it. Neighbors share an edge and only the group's two ends are round; the text field takes the room the others leave. Each control keeps its own name, and the group is named once.",
       "keywords": [
         "input group",
         "input addon",
@@ -11478,8 +11478,8 @@
           "description": "On the label's line, after it: a status Badge beside a name. The name truncates first; this is never squeezed. On a pressable row its text is read after the name, before the second line."
         },
         {
-          "name": "endAction",
-          "type": "ItemEndAction",
+          "name": "endButton",
+          "type": "ItemEndButton",
           "required": false,
           "description": "One icon button after `endContent`, a control of its own: pressing it never presses the row, and it is reached on its own by keyboard and screen reader."
         },
@@ -11660,7 +11660,7 @@
         "description": "text",
         "status": "view",
         "end": "view",
-        "endAction": "button",
+        "endButton": "button",
         "chevron": "vector",
         "swipe": "view",
         "slide": "view",
@@ -11836,17 +11836,17 @@
         {
           "name": "WithRemove",
           "title": "A row with a remove button of its own",
-          "source": "import { Said } from '../example';\nimport { Item, ItemList } from '@liulidesign/core/Item';\n\nconst devices = [\n  { id: 'tablet', name: \"Lena's tablet\", note: 'Online · 2 h today' },\n  { id: 'phone', name: \"Lena's phone\", note: 'Offline since 9:40' },\n] as const;\n\n/** A row that opens its device, with a remove button of its own at the end. */\nexport function WithRemove() {\n  return (\n    <Said>\n      {say => (\n        <ItemList label=\"Lena's devices\" data-testid=\"devices\">\n          {devices.map(device => (\n            <Item\n              key={device.id}\n              label={device.name}\n              description={device.note}\n              startIcon=\"phone\"\n              onClick={() => say(`Opened ${device.name}`)}\n              endAction={{ label: `Remove ${device.name}`, icon: 'close', onClick: () => say(`Removed ${device.name}`), 'data-testid': `device-${device.id}-remove` }}\n              data-testid={`device-${device.id}`}\n            />\n          ))}\n        </ItemList>\n      )}\n    </Said>\n  );\n}"
+          "source": "import { Said } from '../example';\nimport { Item, ItemList } from '@liulidesign/core/Item';\n\nconst devices = [\n  { id: 'tablet', name: \"Lena's tablet\", note: 'Online · 2 h today' },\n  { id: 'phone', name: \"Lena's phone\", note: 'Offline since 9:40' },\n] as const;\n\n/** A row that opens its device, with a remove button of its own at the end. */\nexport function WithRemove() {\n  return (\n    <Said>\n      {say => (\n        <ItemList label=\"Lena's devices\" data-testid=\"devices\">\n          {devices.map(device => (\n            <Item\n              key={device.id}\n              label={device.name}\n              description={device.note}\n              startIcon=\"phone\"\n              onClick={() => say(`Opened ${device.name}`)}\n              endButton={{ label: `Remove ${device.name}`, icon: 'close', onClick: () => say(`Removed ${device.name}`), 'data-testid': `device-${device.id}-remove` }}\n              data-testid={`device-${device.id}`}\n            />\n          ))}\n        </ItemList>\n      )}\n    </Said>\n  );\n}"
         },
         {
           "name": "WithStop",
           "title": "An action that ends something at once, in danger",
-          "source": "import { Said } from '../example';\nimport { Item, ItemList } from '@liulidesign/core/Item';\n\n/** Downloads under way: stopping one ends it at once, with nothing to confirm, so the action is in danger. */\nexport function WithStop() {\n  return (\n    <Said>\n      {say => (\n        <ItemList label=\"Downloads\" data-testid=\"downloads\">\n          <Item label=\"Coast, November.mov\" description=\"1.2 of 3.4 GB\" startIcon=\"download\" endAction={{ label: 'Stop downloading Coast, November.mov', icon: 'close', variant: 'destructive', onClick: () => say('Stopped Coast, November.mov'), 'data-testid': 'download-coast-stop' }} />\n        </ItemList>\n      )}\n    </Said>\n  );\n}"
+          "source": "import { Said } from '../example';\nimport { Item, ItemList } from '@liulidesign/core/Item';\n\n/** Downloads under way: stopping one ends it at once, with nothing to confirm, so the action is in danger. */\nexport function WithStop() {\n  return (\n    <Said>\n      {say => (\n        <ItemList label=\"Downloads\" data-testid=\"downloads\">\n          <Item label=\"Coast, November.mov\" description=\"1.2 of 3.4 GB\" startIcon=\"download\" endButton={{ label: 'Stop downloading Coast, November.mov', icon: 'close', variant: 'destructive', onClick: () => say('Stopped Coast, November.mov'), 'data-testid': 'download-coast-stop' }} />\n        </ItemList>\n      )}\n    </Said>\n  );\n}"
         },
         {
           "name": "RightToLeft",
           "title": "Rows on a right-to-left page",
-          "source": "import { unused } from '../example';\nimport { Avatar } from '@liulidesign/core/Avatar';\nimport { Badge } from '@liulidesign/core/Badge';\nimport { Item, ItemList } from '@liulidesign/core/Item';\n\n/** Rows on a right-to-left page: the avatar starts the row, the status follows the name, and the action ends it on the left. */\nexport function RightToLeft() {\n  return (\n    <view dir=\"rtl\" data-testid=\"rtl-family\">\n      <ItemList label=\"חברי הצוות\">\n        <Item label=\"לנה\" labelEnd={<Badge tone=\"success\" size=\"sm\" label=\"במשמרת\" />} description=\"עד 18:00 היום\" startContent={<Avatar name=\"Lena\" hue={7} decorative />} hasChevron onClick={unused} />\n        <Item label=\"הטאבלט של לנה\" description=\"מחובר\" startIcon=\"phone\" onClick={unused} endAction={{ label: 'הסרת הטאבלט של לנה', icon: 'close', onClick: unused }} />\n        <Item label=\"אלכסנדרה-שרלוט מונטגומרי\" labelEnd={<Badge size=\"sm\" label=\"לא זמינה\" />} description=\"חוזרת ביום שני · 3 משימות פתוחות\" startContent={<Avatar name=\"Alexandra\" hue={5} decorative />} hasChevron onClick={unused} />\n      </ItemList>\n    </view>\n  );\n}"
+          "source": "import { unused } from '../example';\nimport { Avatar } from '@liulidesign/core/Avatar';\nimport { Badge } from '@liulidesign/core/Badge';\nimport { Item, ItemList } from '@liulidesign/core/Item';\n\n/** Rows on a right-to-left page: the avatar starts the row, the status follows the name, and the action ends it on the left. */\nexport function RightToLeft() {\n  return (\n    <view dir=\"rtl\" data-testid=\"rtl-family\">\n      <ItemList label=\"חברי הצוות\">\n        <Item label=\"לנה\" labelEnd={<Badge tone=\"success\" size=\"sm\" label=\"במשמרת\" />} description=\"עד 18:00 היום\" startContent={<Avatar name=\"Lena\" hue={7} decorative />} hasChevron onClick={unused} />\n        <Item label=\"הטאבלט של לנה\" description=\"מחובר\" startIcon=\"phone\" onClick={unused} endButton={{ label: 'הסרת הטאבלט של לנה', icon: 'close', onClick: unused }} />\n        <Item label=\"אלכסנדרה-שרלוט מונטגומרי\" labelEnd={<Badge size=\"sm\" label=\"לא זמינה\" />} description=\"חוזרת ביום שני · 3 משימות פתוחות\" startContent={<Avatar name=\"Alexandra\" hue={5} decorative />} hasChevron onClick={unused} />\n      </ItemList>\n    </view>\n  );\n}"
         },
         {
           "name": "TitledLists",
@@ -12617,7 +12617,7 @@
       "status": "preview",
       "since": "2026-11-15",
       "summary": "A link among the words of a sentence",
-      "description": "Link is a run of text that goes somewhere: it sits inside a `<text>`, takes the size and weight of the words around it, and is told apart by the accent colour and an underline. It goes where `to` says, a page of the app or a web address (`{ url }`), or calls `onClick`. A web address is marked with an arrow after the words and read as opening a website. A link that stands alone, outside a sentence, is a Button with `variant=\"link\"`. Link takes no `ref`: it is a run of its `<text>`; a link the app focuses is a Button with `variant=\"link\"`.",
+      "description": "Link is a run of text that goes somewhere: it sits inside a `<text>`, takes the size and weight of the words around it, and is told apart by the accent color and an underline. It goes where `to` says, a page of the app or a web address (`{ url }`), or calls `onClick`. A web address is marked with an arrow after the words and read as opening a website. A link that stands alone, outside a sentence, is a Button with `variant=\"link\"`. Link takes no `ref`: it is a run of its `<text>`; a link the app focuses is a Button with `variant=\"link\"`.",
       "keywords": [
         "link",
         "anchor",
@@ -12714,7 +12714,7 @@
         ],
         "notes": [
           "It is read as a link, by its label. Write the label so it makes sense out of its sentence: \"the March invoice\", not \"here\".",
-          "The underline tells it from the text around it without colour.",
+          "The underline tells it from the text around it without color.",
           "A link in a line of text is as tall as the line; a finger press that misses goes to the nearest link within reach.",
           "A disabled link is read as unavailable and takes no press.",
           "A link to a web address is read as \"terms of service, opens a website\"; its arrow is not read."
@@ -13323,7 +13323,7 @@
         {
           "name": "Ordered",
           "title": "Rows a person puts in order",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { reorder } from '@liulidesign/core/reorder';\nimport { TextInput } from '@liulidesign/core/TextInput';\nimport { ListInput } from '@liulidesign/core/ListInput';\n\n/** Stops on a route, in the order they are driven: each row's grip moves it. */\nexport function Ordered() {\n  const stops = useLocal<readonly { id: string; place: string }[]>([\n    { id: 's1', place: 'Depot' },\n    { id: 's2', place: 'Market Street' },\n    { id: 's3', place: 'Harbour' },\n  ]);\n  const next = useLocal(4);\n  return (\n    <ListInput\n      label=\"Stops\"\n      description=\"Drag a stop by its grip, or use the arrow keys on it.\"\n      rowKeys={stops.value.map(stop => stop.id)}\n      renderRow={index => (\n        <TextInput label={`Stop ${index + 1}`} labelHidden value={stops.value[index].place} onChange={place => stops.set(stops.value.map((stop, at) => (at === index ? { ...stop, place } : stop)))} data-testid={`stop-${stops.value[index].id}`} />\n      )}\n      onAdd={() => { stops.set([...stops.value, { id: `s${next.value}`, place: '' }]); next.set(next.value + 1); }}\n      addLabel=\"Add a stop\"\n      onRemove={index => stops.set(stops.value.filter((_, at) => at !== index))}\n      removeLabel={index => `Remove stop ${index + 1}`}\n      onReorder={event => stops.set(reorder(stops.value, event))}\n      reorderLabel={index => `Move stop ${index + 1}`}\n      min={2}\n      data-testid=\"stops\"\n    />\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { reorder } from '@liulidesign/core/reorder';\nimport { TextInput } from '@liulidesign/core/TextInput';\nimport { ListInput } from '@liulidesign/core/ListInput';\n\n/** Stops on a route, in the order they are driven: each row's grip moves it. */\nexport function Ordered() {\n  const stops = useLocal<readonly { id: string; place: string }[]>([\n    { id: 's1', place: 'Depot' },\n    { id: 's2', place: 'Market Street' },\n    { id: 's3', place: 'Harbor' },\n  ]);\n  const next = useLocal(4);\n  return (\n    <ListInput\n      label=\"Stops\"\n      description=\"Drag a stop by its grip, or use the arrow keys on it.\"\n      rowKeys={stops.value.map(stop => stop.id)}\n      renderRow={index => (\n        <TextInput label={`Stop ${index + 1}`} labelHidden value={stops.value[index].place} onChange={place => stops.set(stops.value.map((stop, at) => (at === index ? { ...stop, place } : stop)))} data-testid={`stop-${stops.value[index].id}`} />\n      )}\n      onAdd={() => { stops.set([...stops.value, { id: `s${next.value}`, place: '' }]); next.set(next.value + 1); }}\n      addLabel=\"Add a stop\"\n      onRemove={index => stops.set(stops.value.filter((_, at) => at !== index))}\n      removeLabel={index => `Remove stop ${index + 1}`}\n      onReorder={event => stops.set(reorder(stops.value, event))}\n      reorderLabel={index => `Move stop ${index + 1}`}\n      min={2}\n      data-testid=\"stops\"\n    />\n  );\n}"
         }
       ],
       "gaps": [],
@@ -13400,7 +13400,7 @@
       "status": "preview",
       "since": "2026-12-03",
       "summary": "A live log that follows new lines, filters by level and searches",
-      "description": "LogStream shows log lines in the fixed-width face, one row each with its time to the millisecond, its level and its source; warnings and errors tint their rows. ANSI colour codes in a line are drawn in the theme's colours. At the end it follows new lines; read further up and it holds still, with a button back to the latest. Above it, toggles filter by level, a search keeps the lines that match and marks the match, and pause holds new lines back until it is released. Append to `items` to grow it; it draws only the rows in view.",
+      "description": "LogStream shows log lines in the fixed-width face, one row each with its time to the millisecond, its level and its source; warnings and errors tint their rows. ANSI color codes in a line are drawn in the theme's colors. At the end it follows new lines; read further up and it holds still, with a button back to the latest. Above it, toggles filter by level, a search keeps the lines that match and marks the match, and pause holds new lines back until it is released. Append to `items` to grow it; it draws only the rows in view.",
       "keywords": [
         "log",
         "logs",
@@ -13482,7 +13482,7 @@
             "name": "text",
             "type": "string",
             "required": true,
-            "description": "One line; ANSI colour codes in it are drawn in the theme's colours."
+            "description": "One line; ANSI color codes in it are drawn in the theme's colors."
           },
           {
             "name": "source",
@@ -13548,7 +13548,7 @@
           }
         ],
         "notes": [
-          "Each line is named by its level in words, its time, its source and its text, so the colours are not the only sign of a level.",
+          "Each line is named by its level in words, its time, its source and its text, so the colors are not the only sign of a level.",
           "The pause button's name says how many lines are waiting."
         ]
       },
@@ -13572,7 +13572,7 @@
       "gaps": [],
       "limits": [
         "Search matches plain text, case ignored; it takes no patterns.",
-        "ANSI background colours, underline and 256-colour codes draw in the default look.",
+        "ANSI background colors, underline and 256-color codes draw in the default look.",
         "A line wraps at the box's width; it never scrolls sideways."
       ],
       "theming": {
@@ -13830,7 +13830,7 @@
           "Headings are read as headings at their level, lists as lists whose items report their position, links as links named by their text.",
           "A task's mark is read before its text, \"Done\" or \"Not done\" in the page's language.",
           "A table is a Table: each cell is read with its column's heading.",
-          "Links are underlined as well as coloured, so they do not depend on colour.",
+          "Links are underlined as well as colored, so they do not depend on color.",
           "Without `onLinkClick` a link is plain text and not a control: nothing looks pressable that is not."
         ]
       },
@@ -13858,7 +13858,7 @@
         {
           "name": "Picture",
           "title": "Pictures, and one that cannot load",
-          "source": "import { Markdown } from '@liulidesign/core/Markdown';\n\nconst trip = 'The harbour at seven, before the boats went out.\\n\\n![The harbour at dawn, boats at their moorings](public/photos/photo-3.png)\\n\\nThe route map did not upload; its description stands in.\\n\\n![Route map: the coast path from the harbour to the lighthouse](public/photos/route-map.png)';\n\n/** Pictures alone in their paragraphs, at most the text's width; one that cannot load reads as its description. */\nexport function Picture() {\n  return <Markdown source={trip} data-testid=\"picture\" />;\n}"
+          "source": "import { Markdown } from '@liulidesign/core/Markdown';\n\nconst trip = 'The harbor at seven, before the boats went out.\\n\\n![The harbor at dawn, boats at their moorings](public/photos/photo-3.png)\\n\\nThe route map did not upload; its description stands in.\\n\\n![Route map: the coast path from the harbor to the lighthouse](public/photos/route-map.png)';\n\n/** Pictures alone in their paragraphs, at most the text's width; one that cannot load reads as its description. */\nexport function Picture() {\n  return <Markdown source={trip} data-testid=\"picture\" />;\n}"
         }
       ],
       "gaps": [
@@ -14467,8 +14467,8 @@
       "examples": [
         {
           "name": "Basic",
-          "title": "Labelled trigger",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Menu } from '@liulidesign/core/Menu';\nimport { Button } from '@liulidesign/core/Button';\n\n/** A labelled trigger; the menu lines up with its start edge. */\nexport function Basic() {\n  const order = useLocal('Name');\n  return (\n    <view className=\"flex-row items-center gap-3\">\n      <Menu\n        label=\"Sort by\"\n        items={[\n          { label: 'Name', onClick: () => order.set('Name'), 'data-testid': 'sort-name' },\n          { label: 'Last updated', description: 'Newest first', onClick: () => order.set('Last updated'), 'data-testid': 'sort-updated' },\n          { label: 'Size', onClick: () => order.set('Size') },\n        ]}\n      >\n        <Button label=\"Sort by\" endIcon=\"chevron-down\" data-testid=\"sort\" />\n      </Menu>\n      <text data-testid=\"order\" className=\"text-footnote text-muted\">{order.value}</text>\n    </view>\n  );\n}"
+          "title": "Labeled trigger",
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Menu } from '@liulidesign/core/Menu';\nimport { Button } from '@liulidesign/core/Button';\n\n/** A labeled trigger; the menu lines up with its start edge. */\nexport function Basic() {\n  const order = useLocal('Name');\n  return (\n    <view className=\"flex-row items-center gap-3\">\n      <Menu\n        label=\"Sort by\"\n        items={[\n          { label: 'Name', onClick: () => order.set('Name'), 'data-testid': 'sort-name' },\n          { label: 'Last updated', description: 'Newest first', onClick: () => order.set('Last updated'), 'data-testid': 'sort-updated' },\n          { label: 'Size', onClick: () => order.set('Size') },\n        ]}\n      >\n        <Button label=\"Sort by\" endIcon=\"chevron-down\" data-testid=\"sort\" />\n      </Menu>\n      <text data-testid=\"order\" className=\"text-footnote text-muted\">{order.value}</text>\n    </view>\n  );\n}"
         },
         {
           "name": "Shortcuts",
@@ -14543,7 +14543,7 @@
         {
           "name": "ContextSubmenu",
           "title": "A context menu with a submenu, the row marked while it is up",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Menu } from '@liulidesign/core/Menu';\nimport { Item, ItemList } from '@liulidesign/core/Item';\n\n/** A context menu with a submenu and a link row; the row stays marked while its menu is up, so it is clear what the menu acts on. */\nexport function ContextSubmenu() {\n  const last = useLocal('');\n  const open = useLocal(false);\n  return (\n    <view className=\"gap-2\">\n      <ItemList label=\"Photos\">\n        <Menu\n          openOn=\"context\"\n          label=\"Dunes at noon\"\n          data-testid=\"photo-dunes\"\n          onOpenChange={open.set}\n          items={[\n            { label: 'Add to album', 'data-testid': 'add-album', items: [{ label: 'Holidays', onClick: () => last.set('Added to Holidays'), 'data-testid': 'album-holidays' }, { label: 'Favourites', onClick: () => last.set('Added to Favourites') }] },\n            { label: 'Share', onClick: () => last.set('Shared Dunes at noon') },\n            { label: 'Album settings', to: { page: 'settings' }, 'data-testid': 'album-settings' },\n            { type: 'divider' },\n            { label: 'Delete', variant: 'destructive', onClick: () => last.set('Deleted Dunes at noon'), 'data-testid': 'photo-delete' },\n          ]}\n        >\n          <Item label=\"Dunes at noon\" description=\"Taken in May\" hasChevron onClick={() => last.set('Opened Dunes at noon')} className={open.value ? 'bg-text/6' : undefined} data-testid=\"dunes-row\" />\n        </Menu>\n      </ItemList>\n      {last.value !== '' && <text role=\"status\" className=\"text-footnote text-muted\">{last.value}</text>}\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Menu } from '@liulidesign/core/Menu';\nimport { Item, ItemList } from '@liulidesign/core/Item';\n\n/** A context menu with a submenu and a link row; the row stays marked while its menu is up, so it is clear what the menu acts on. */\nexport function ContextSubmenu() {\n  const last = useLocal('');\n  const open = useLocal(false);\n  return (\n    <view className=\"gap-2\">\n      <ItemList label=\"Photos\">\n        <Menu\n          openOn=\"context\"\n          label=\"Dunes at noon\"\n          data-testid=\"photo-dunes\"\n          onOpenChange={open.set}\n          items={[\n            { label: 'Add to album', 'data-testid': 'add-album', items: [{ label: 'Holidays', onClick: () => last.set('Added to Holidays'), 'data-testid': 'album-holidays' }, { label: 'Favorites', onClick: () => last.set('Added to Favorites') }] },\n            { label: 'Share', onClick: () => last.set('Shared Dunes at noon') },\n            { label: 'Album settings', to: { page: 'settings' }, 'data-testid': 'album-settings' },\n            { type: 'divider' },\n            { label: 'Delete', variant: 'destructive', onClick: () => last.set('Deleted Dunes at noon'), 'data-testid': 'photo-delete' },\n          ]}\n        >\n          <Item label=\"Dunes at noon\" description=\"Taken in May\" hasChevron onClick={() => last.set('Opened Dunes at noon')} className={open.value ? 'bg-text/6' : undefined} data-testid=\"dunes-row\" />\n        </Menu>\n      </ItemList>\n      {last.value !== '' && <text role=\"status\" className=\"text-footnote text-muted\">{last.value}</text>}\n    </view>\n  );\n}"
         }
       ],
       "gaps": [
@@ -15079,7 +15079,7 @@
           },
           {
             "name": "onReact",
-            "type": "((reaction: { emoji: string; mine: boolean; }) => void)",
+            "type": "((reaction: MessageReactionToggle) => void)",
             "required": false,
             "description": "Makes each reaction a toggle of the person's own, and adds a button that offers `reactionChoices`. Runs with the emoji and whether the person now has it."
           },
@@ -15239,7 +15239,7 @@
         ],
         "notes": [
           "It is read in order: the name, the message, then the line under it. Put the list in the View's list so a screen reader steps message by message.",
-          "A failed message says so in words and with an error mark under the bubble, not with colour alone.",
+          "A failed message says so in words and with an error mark under the bubble, not with color alone.",
           "The side tells whose it is to the eye; say it in `author` for the ear, or name the list by who is speaking.",
           "A tool step is named by its label and where it stands (\"npm test, failed\"), so the mark is never the only sign."
         ]
@@ -15540,14 +15540,14 @@
         ],
         "notes": [
           "The pairs are a list, so a screen reader says how many there are; a text pair is read as one phrase, \"Due: 9 November 2026\".",
-          "A value that is not text is read as itself after its label, so it must carry its meaning: a Badge with its label, not a coloured dot."
+          "A value that is not text is read as itself after its label, so it must carry its meaning: a Badge with its label, not a colored dot."
         ]
       },
       "examples": [
         {
           "name": "Invoice",
           "title": "Labels beside their values",
-          "source": "import { Badge } from '@liulidesign/core/Badge';\nimport { MetadataList } from '@liulidesign/core/MetadataList';\n\n/** What is known about a record: the labels in one column, the values in the next. */\nexport function Invoice() {\n  return (\n    <MetadataList\n      label=\"Invoice details\"\n      items={[\n        { id: 'customer', label: 'Customer', value: 'Blue Harbor Ltd' },\n        { id: 'status', label: 'Status', value: <Badge label=\"Overdue\" tone=\"danger\" size=\"sm\" /> },\n        { id: 'issued', label: 'Issued', value: '9 October 2026' },\n        { id: 'due', label: 'Due', value: '9 November 2026' },\n        { id: 'address', label: 'Billing address', value: '14 Quay Street, Harbour Buildings, Unit 3, Bristol BS1 4DA' },\n      ]}\n      data-testid=\"invoice\"\n    />\n  );\n}"
+          "source": "import { Badge } from '@liulidesign/core/Badge';\nimport { MetadataList } from '@liulidesign/core/MetadataList';\n\n/** What is known about a record: the labels in one column, the values in the next. */\nexport function Invoice() {\n  return (\n    <MetadataList\n      label=\"Invoice details\"\n      items={[\n        { id: 'customer', label: 'Customer', value: 'Blue Harbor Ltd' },\n        { id: 'status', label: 'Status', value: <Badge label=\"Overdue\" tone=\"danger\" size=\"sm\" /> },\n        { id: 'issued', label: 'Issued', value: '9 October 2026' },\n        { id: 'due', label: 'Due', value: '9 November 2026' },\n        { id: 'address', label: 'Billing address', value: '14 Quay Street, Harbor Buildings, Unit 3, Bristol BS1 4DA' },\n      ]}\n      data-testid=\"invoice\"\n    />\n  );\n}"
         },
         {
           "name": "Stacked",
@@ -15898,7 +15898,7 @@
       ],
       "gaps": [],
       "limits": [
-        "The error state colours the boundary but is not reported as invalid on the group."
+        "The error state colors the boundary but is not reported as invalid on the group."
       ],
       "playground": {
         "props": {
@@ -17046,7 +17046,7 @@
         {
           "name": "Tags",
           "title": "Tags, then a count",
-          "source": "import { Token } from '@liulidesign/core/Token';\nimport { OverflowList } from '@liulidesign/core/OverflowList';\n\nconst tags = ['Design', 'Research', 'Mobile', 'Accessibility', 'Performance', 'Charts', 'Localisation', 'Testing'];\n\n/** Tags on one line: those that do not fit become a count. */\nexport function Tags() {\n  return (\n    <OverflowList\n      label=\"Tags\"\n      items={tags}\n      keyOf={tag => tag}\n      renderItem={tag => <Token label={tag} size=\"sm\" />}\n      renderOverflow={hidden => <Token label={`+${hidden.length}`} size=\"sm\" data-testid=\"tags-more\" />}\n      data-testid=\"tags\"\n    />\n  );\n}"
+          "source": "import { Token } from '@liulidesign/core/Token';\nimport { OverflowList } from '@liulidesign/core/OverflowList';\n\nconst tags = ['Design', 'Research', 'Mobile', 'Accessibility', 'Performance', 'Charts', 'Localization', 'Testing'];\n\n/** Tags on one line: those that do not fit become a count. */\nexport function Tags() {\n  return (\n    <OverflowList\n      label=\"Tags\"\n      items={tags}\n      keyOf={tag => tag}\n      renderItem={tag => <Token label={tag} size=\"sm\" />}\n      renderOverflow={hidden => <Token label={`+${hidden.length}`} size=\"sm\" data-testid=\"tags-more\" />}\n      data-testid=\"tags\"\n    />\n  );\n}"
         },
         {
           "name": "Actions",
@@ -17248,7 +17248,7 @@
         ],
         "notes": [
           "Each dot is a tab named by `itemLabel` and reports whether it is the selected one.",
-          "The current dot is told apart by its width, not only its colour; the other dots are faint on purpose.",
+          "The current dot is told apart by its width, not only its color; the other dots are faint on purpose.",
           "A dot is 14 by 26 px to the finger; a press that misses goes to the nearest dot within reach."
         ]
       },
@@ -17261,7 +17261,7 @@
         {
           "name": "OnMedia",
           "title": "Over a picture",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { PageControl } from '@liulidesign/core/PageControl';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\n\n/** Over a picture, in the colour that reads on media. */\nexport function OnMedia() {\n  const page = useLocal(1);\n  return (\n    <view className=\"relative h-40 justify-end overflow-hidden rounded-container bg-media pb-1\">\n      <image src={photo(page.value + 1)} alt=\"\" className=\"absolute inset-0 size-full object-cover\" />\n      <PageControl label=\"Photos\" count={5} bind={page} tone=\"on-media\" itemLabel={(at, count) => `Photo ${at + 1} of ${count}`} data-testid=\"photos\" />\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { PageControl } from '@liulidesign/core/PageControl';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\n\n/** Over a picture, in the color that reads on media. */\nexport function OnMedia() {\n  const page = useLocal(1);\n  return (\n    <view className=\"relative h-40 justify-end overflow-hidden rounded-container bg-media pb-1\">\n      <image src={photo(page.value + 1)} alt=\"\" className=\"absolute inset-0 size-full object-cover\" />\n      <PageControl label=\"Photos\" count={5} bind={page} tone=\"on-media\" itemLabel={(at, count) => `Photo ${at + 1} of ${count}`} data-testid=\"photos\" />\n    </view>\n  );\n}"
         }
       ],
       "gaps": [],
@@ -17325,7 +17325,7 @@
       "status": "preview",
       "since": "2026-11-15",
       "summary": "Moves through a long set a page at a time",
-      "description": "Pagination sits under a table or a list that is shown a page at a time. With a mouse it is a row of page numbers between two arrows: the first, the last, the current page and its neighbours. With a finger it is the two arrows around the position, \"3 / 12\", since a row of small numbers is hard to press. Without a count, as with a cursor, it is the arrows around the page number, and `hasMore` says whether Next goes anywhere. With `pageSizes` the reader chooses how many rows a page holds; a new size keeps the first row of the page in view rather than going back to page 1, so the reader keeps their place. The app holds the page and loads its rows.",
+      "description": "Pagination sits under a table or a list that is shown a page at a time. With a mouse it is a row of page numbers between two arrows: the first, the last, the current page and its neighbors. With a finger it is the two arrows around the position, \"3 / 12\", since a row of small numbers is hard to press. Without a count, as with a cursor, it is the arrows around the page number, and `hasMore` says whether Next goes anywhere. With `pageSizes` the reader chooses how many rows a page holds; a new size keeps the first row of the page in view rather than going back to page 1, so the reader keeps their place. The app holds the page and loads its rows.",
       "keywords": [
         "pagination",
         "pager",
@@ -17554,7 +17554,7 @@
         {
           "name": "Pages",
           "title": "Page numbers",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Pagination } from '@liulidesign/core/Pagination';\n\nconst words = { pageLabel: (page: number) => `Page ${page}`, previousLabel: 'Previous page', nextLabel: 'Next page' };\n\n/** The page numbers, whatever the pointer: first, last, the current page and its neighbours. */\nexport function Pages() {\n  const page = useLocal(6);\n  return <Pagination label=\"Pages\" variant=\"pages\" bind={page} pageCount={12} {...words} data-testid=\"pages\" />;\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Pagination } from '@liulidesign/core/Pagination';\n\nconst words = { pageLabel: (page: number) => `Page ${page}`, previousLabel: 'Previous page', nextLabel: 'Next page' };\n\n/** The page numbers, whatever the pointer: first, last, the current page and its neighbors. */\nexport function Pages() {\n  const page = useLocal(6);\n  return <Pagination label=\"Pages\" variant=\"pages\" bind={page} pageCount={12} {...words} data-testid=\"pages\" />;\n}"
         },
         {
           "name": "Compact",
@@ -17564,7 +17564,7 @@
         {
           "name": "Narrow",
           "title": "Page numbers in a narrow row",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Pagination } from '@liulidesign/core/Pagination';\n\nconst words = { pageLabel: (page: number) => `Page ${page}`, previousLabel: 'Previous page', nextLabel: 'Next page' };\n\n/** Page numbers in a row too narrow for them: the neighbours go first, then the numbers give way to the position. */\nexport function Narrow() {\n  const page = useLocal(6);\n  return (\n    <view className=\"gap-3\">\n      <view className=\"w-70\"><Pagination label=\"Pages\" variant=\"pages\" bind={page} pageCount={12} {...words} data-testid=\"narrow\" /></view>\n      <view className=\"w-58\"><Pagination label=\"Pages\" variant=\"pages\" bind={page} pageCount={12} {...words} data-testid=\"narrower\" /></view>\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Pagination } from '@liulidesign/core/Pagination';\n\nconst words = { pageLabel: (page: number) => `Page ${page}`, previousLabel: 'Previous page', nextLabel: 'Next page' };\n\n/** Page numbers in a row too narrow for them: the neighbors go first, then the numbers give way to the position. */\nexport function Narrow() {\n  const page = useLocal(6);\n  return (\n    <view className=\"gap-3\">\n      <view className=\"w-70\"><Pagination label=\"Pages\" variant=\"pages\" bind={page} pageCount={12} {...words} data-testid=\"narrow\" /></view>\n      <view className=\"w-58\"><Pagination label=\"Pages\" variant=\"pages\" bind={page} pageCount={12} {...words} data-testid=\"narrower\" /></view>\n    </view>\n  );\n}"
         },
         {
           "name": "Cursor",
@@ -17630,7 +17630,7 @@
           "variants": [
             {
               "name": "Pages",
-              "title": "Page numbers: first, last, the current page and its neighbours"
+              "title": "Page numbers: first, last, the current page and its neighbors"
             },
             {
               "name": "Compact",
@@ -17642,7 +17642,7 @@
             },
             {
               "name": "Narrow",
-              "title": "Page numbers at 280 and 232 points: fewer neighbours, then the position"
+              "title": "Page numbers at 280 and 232 points: fewer neighbors, then the position"
             },
             {
               "name": "Cursor",
@@ -17953,7 +17953,7 @@
         {
           "missing": "A panel beside its trigger, at the start or end side.",
           "needs": "side values for a popover's `positionArea` (`inline-end`, `inline-start`), flipping to the other side where there is no room",
-          "today": "Above or below the trigger, lined up with its start, centre or end."
+          "today": "Above or below the trigger, lined up with its start, center or end."
         }
       ],
       "playground": {
@@ -18099,7 +18099,7 @@
           "name": "tone",
           "type": "ProgressTone",
           "required": false,
-          "description": "The fill's colour, for a meter: storage, a quota, a goal. Say the state in `valueLabel` too.",
+          "description": "The fill's color, for a meter: storage, a quota, a goal. Say the state in `valueLabel` too.",
           "values": [
             "accent",
             "success",
@@ -18409,7 +18409,7 @@
         {
           "name": "RingInRows",
           "title": "Rings at the end of rows",
-          "source": "import { Item, ItemList } from '@liulidesign/core/Item';\nimport { Progress } from '@liulidesign/core/Progress';\n\n/** Small rings at the end of rows, where a bar has no room; without a value one spins. */\nexport function RingInRows() {\n  return (\n    <ItemList label=\"Uploads\">\n      <Item label=\"Harbour at dawn.jpg\" description=\"4.2 MB\" endContent={<Progress shape=\"ring\" label=\"Uploading Harbour at dawn.jpg\" value={64} valueLabel=\"64%\" size=\"sm\" data-testid=\"ring-row\" />} />\n      <Item label=\"Market stalls.jpg\" description=\"3.1 MB\" endContent={<Progress shape=\"ring\" label=\"Uploading Market stalls.jpg\" size=\"sm\" data-testid=\"ring-waiting\" />} />\n      <Item label=\"Tram 28.jpg\" description=\"5.6 MB\" endContent={<Progress shape=\"ring\" label=\"Uploaded Tram 28.jpg\" value={100} valueLabel=\"Done\" size=\"sm\" tone=\"success\" />} />\n    </ItemList>\n  );\n}"
+          "source": "import { Item, ItemList } from '@liulidesign/core/Item';\nimport { Progress } from '@liulidesign/core/Progress';\n\n/** Small rings at the end of rows, where a bar has no room; without a value one spins. */\nexport function RingInRows() {\n  return (\n    <ItemList label=\"Uploads\">\n      <Item label=\"Harbor at dawn.jpg\" description=\"4.2 MB\" endContent={<Progress shape=\"ring\" label=\"Uploading Harbor at dawn.jpg\" value={64} valueLabel=\"64%\" size=\"sm\" data-testid=\"ring-row\" />} />\n      <Item label=\"Market stalls.jpg\" description=\"3.1 MB\" endContent={<Progress shape=\"ring\" label=\"Uploading Market stalls.jpg\" size=\"sm\" data-testid=\"ring-waiting\" />} />\n      <Item label=\"Tram 28.jpg\" description=\"5.6 MB\" endContent={<Progress shape=\"ring\" label=\"Uploaded Tram 28.jpg\" value={100} valueLabel=\"Done\" size=\"sm\" tone=\"success\" />} />\n    </ItemList>\n  );\n}"
         }
       ],
       "gaps": [],
@@ -18580,7 +18580,7 @@
           "name": "label",
           "type": "string",
           "required": true,
-          "description": "What the code is for, read in its place: \"Code to join Harbour Café Guest\"."
+          "description": "What the code is for, read in its place: \"Code to join Harbor Café Guest\"."
         },
         {
           "name": "size",
@@ -18643,7 +18643,7 @@
         {
           "name": "Join",
           "title": "A network to join",
-          "source": "import { QRCode } from '@liulidesign/core/QRCode';\n\n/** A guest network to join: the code, and the same details in words for whoever cannot scan. */\nexport function Join() {\n  return (\n    <view className=\"flex-row items-center gap-4\">\n      <QRCode value=\"WIFI:T:WPA;S:Harbour Café Guest;P:tide-pool-73;;\" label=\"Code to join Harbour Café Guest\" data-testid=\"join\" />\n      <view className=\"shrink min-w-0 gap-1\">\n        <text className=\"text-callout font-semibold text-text\">Harbour Café Guest</text>\n        <text className=\"text-footnote text-muted\">Password tide-pool-73</text>\n      </view>\n    </view>\n  );\n}"
+          "source": "import { QRCode } from '@liulidesign/core/QRCode';\n\n/** A guest network to join: the code, and the same details in words for whoever cannot scan. */\nexport function Join() {\n  return (\n    <view className=\"flex-row items-center gap-4\">\n      <QRCode value=\"WIFI:T:WPA;S:Harbor Café Guest;P:tide-pool-73;;\" label=\"Code to join Harbor Café Guest\" data-testid=\"join\" />\n      <view className=\"shrink min-w-0 gap-1\">\n        <text className=\"text-callout font-semibold text-text\">Harbor Café Guest</text>\n        <text className=\"text-footnote text-muted\">Password tide-pool-73</text>\n      </view>\n    </view>\n  );\n}"
         },
         {
           "name": "Link",
@@ -18974,7 +18974,7 @@
           }
         ],
         "notes": [
-          "A card shows the choice twice, in its edge and in the circle, so it never rests on colour alone.",
+          "A card shows the choice twice, in its edge and in the circle, so it never rests on color alone.",
           "With nothing chosen, Tab lands on the first option without choosing it."
         ]
       },
@@ -19290,7 +19290,7 @@
             "name": "hue",
             "type": "Hue",
             "required": false,
-            "description": "Its colour, one of the eight hues; events of one kind share one.",
+            "description": "Its color, one of the eight hues; events of one kind share one.",
             "values": [
               1,
               2,
@@ -19866,9 +19866,9 @@
           "source": "import { Held } from '../example';\nimport { SearchField } from '@liulidesign/core/SearchField';\n\n/** While a search runs elsewhere, the magnifier gives way to a spinner. */\nexport function Loading() {\n  return <Held value=\"lamp\">{(query, set) => <SearchField label=\"Search the catalogue\" labelHidden placeholder=\"Search the catalogue\" value={query} onChange={set} loading resultsLabel=\"Searching\" data-testid=\"catalogue\" />}</Held>;\n}"
         },
         {
-          "name": "Labelled",
+          "name": "Labeled",
           "title": "With its label shown",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { SearchField } from '@liulidesign/core/SearchField';\n\n/** With a label above, where the field is one of several on a form. */\nexport function Labelled() {\n  const query = useLocal('');\n  return <SearchField label=\"Find an order\" placeholder=\"Order number or name\" clearLabel=\"Clear\" bind={query} data-testid=\"order\" />;\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { SearchField } from '@liulidesign/core/SearchField';\n\n/** With a label above, where the field is one of several on a form. */\nexport function Labeled() {\n  const query = useLocal('');\n  return <SearchField label=\"Find an order\" placeholder=\"Order number or name\" clearLabel=\"Clear\" bind={query} data-testid=\"order\" />;\n}"
         },
         {
           "name": "Sizes",
@@ -19878,12 +19878,12 @@
         {
           "name": "Orders",
           "title": "With filters: orders by status, date and text",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { SearchField, type SearchFilter, type SearchFilterField } from '@liulidesign/core/SearchField';\n\nconst fields: SearchFilterField[] = [\n  { id: 'status', label: 'Status', kind: 'choice', options: [{ value: 'open', label: 'Open' }, { value: 'shipped', label: 'Shipped' }, { value: 'delivered', label: 'Delivered' }, { value: 'cancelled', label: 'Cancelled' }] },\n  { id: 'customer', label: 'Customer', kind: 'text' },\n  { id: 'total', label: 'Total', kind: 'number' },\n  { id: 'placed', label: 'Placed', kind: 'date' },\n];\nconst orders = [\n  { id: 'A-1041', customer: 'North Bakery', status: 'open', total: 180, placed: '2026-03-02' },\n  { id: 'A-1038', customer: 'Harbor Books', status: 'shipped', total: 64, placed: '2026-02-26' },\n  { id: 'A-1032', customer: 'North Bakery', status: 'delivered', total: 420, placed: '2026-02-11' },\n  { id: 'A-1027', customer: 'Green Cycles', status: 'open', total: 95, placed: '2026-01-30' },\n  { id: 'A-1019', customer: 'Harbor Books', status: 'cancelled', total: 38, placed: '2025-11-20' },\n];\n\n/**\n * Orders narrowed by status and date as well as text: tap a filter to change it, or the filter button to add one.\n * Typing a status, \"ship\", offers it as a filter.\n */\nexport function Orders() {\n  const filters = useLocal<readonly SearchFilter[]>([{ field: 'status', operator: 'is', value: 'open' }, { field: 'placed', operator: 'within', value: '90' }]);\n  const query = useLocal('');\n  const typed = query.value.trim().toLowerCase();\n  const found = orders.filter(order => filters.value.every(filter => matches(order, filter)) && (typed === '' || `${order.id} ${order.customer}`.toLowerCase().includes(typed)));\n  return (\n    <view className=\"self-stretch gap-3\">\n      <SearchField label=\"Search orders\" labelHidden placeholder=\"Search orders\" bind={query} filters={{ fields, bind: filters }}\n        resultsLabel={found.length === 0 ? 'No orders match' : `${found.length} of ${orders.length} orders`} resultsLabelHidden data-testid=\"orders\" />\n      <view role=\"list\" aria-label=\"Orders found\" className=\"gap-1\">\n        {found.map(order => <text key={order.id} role=\"listitem\" className=\"text-footnote text-text\">{`${order.id} · ${order.customer} · ${order.total}`}</text>)}\n        {found.length === 0 && <text className=\"text-footnote text-muted\">No orders match</text>}\n      </view>\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { SearchField, type SearchFilter, type SearchFilterField } from '@liulidesign/core/SearchField';\n\nconst fields: SearchFilterField[] = [\n  { id: 'status', label: 'Status', kind: 'choice', options: [{ value: 'open', label: 'Open' }, { value: 'shipped', label: 'Shipped' }, { value: 'delivered', label: 'Delivered' }, { value: 'canceled', label: 'Canceled' }] },\n  { id: 'customer', label: 'Customer', kind: 'text' },\n  { id: 'total', label: 'Total', kind: 'number' },\n  { id: 'placed', label: 'Placed', kind: 'date' },\n];\nconst orders = [\n  { id: 'A-1041', customer: 'North Bakery', status: 'open', total: 180, placed: '2026-03-02' },\n  { id: 'A-1038', customer: 'Harbor Books', status: 'shipped', total: 64, placed: '2026-02-26' },\n  { id: 'A-1032', customer: 'North Bakery', status: 'delivered', total: 420, placed: '2026-02-11' },\n  { id: 'A-1027', customer: 'Green Cycles', status: 'open', total: 95, placed: '2026-01-30' },\n  { id: 'A-1019', customer: 'Harbor Books', status: 'canceled', total: 38, placed: '2025-11-20' },\n];\n\n/**\n * Orders narrowed by status and date as well as text: tap a filter to change it, or the filter button to add one.\n * Typing a status, \"ship\", offers it as a filter.\n */\nexport function Orders() {\n  const filters = useLocal<readonly SearchFilter[]>([{ field: 'status', operator: 'is', value: 'open' }, { field: 'placed', operator: 'within', value: '90' }]);\n  const query = useLocal('');\n  const typed = query.value.trim().toLowerCase();\n  const found = orders.filter(order => filters.value.every(filter => matches(order, filter)) && (typed === '' || `${order.id} ${order.customer}`.toLowerCase().includes(typed)));\n  return (\n    <view className=\"self-stretch gap-3\">\n      <SearchField label=\"Search orders\" labelHidden placeholder=\"Search orders\" bind={query} filters={{ fields, bind: filters }}\n        resultsLabel={found.length === 0 ? 'No orders match' : `${found.length} of ${orders.length} orders`} resultsLabelHidden data-testid=\"orders\" />\n      <view role=\"list\" aria-label=\"Orders found\" className=\"gap-1\">\n        {found.map(order => <text key={order.id} role=\"listitem\" className=\"text-footnote text-text\">{`${order.id} · ${order.customer} · ${order.total}`}</text>)}\n        {found.length === 0 && <text className=\"text-footnote text-muted\">No orders match</text>}\n      </view>\n    </view>\n  );\n}"
         },
         {
           "name": "FiltersEmpty",
           "title": "With filters, none yet: the text and the filter button",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { SearchField, type SearchFilter, type SearchFilterField } from '@liulidesign/core/SearchField';\n\nconst fields: SearchFilterField[] = [\n  { id: 'status', label: 'Status', kind: 'choice', options: [{ value: 'open', label: 'Open' }, { value: 'shipped', label: 'Shipped' }, { value: 'delivered', label: 'Delivered' }, { value: 'cancelled', label: 'Cancelled' }] },\n  { id: 'customer', label: 'Customer', kind: 'text' },\n  { id: 'total', label: 'Total', kind: 'number' },\n  { id: 'placed', label: 'Placed', kind: 'date' },\n];\n\n/** No filters yet: the text, and the filter button at the end. */\nexport function FiltersEmpty() {\n  const filters = useLocal<readonly SearchFilter[]>([]);\n  const query = useLocal('');\n  return <SearchField label=\"Search people\" labelHidden placeholder=\"Search people\" bind={query} filters={{ fields: fields.slice(0, 2), bind: filters }} data-testid=\"people\" />;\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { SearchField, type SearchFilter, type SearchFilterField } from '@liulidesign/core/SearchField';\n\nconst fields: SearchFilterField[] = [\n  { id: 'status', label: 'Status', kind: 'choice', options: [{ value: 'open', label: 'Open' }, { value: 'shipped', label: 'Shipped' }, { value: 'delivered', label: 'Delivered' }, { value: 'canceled', label: 'Canceled' }] },\n  { id: 'customer', label: 'Customer', kind: 'text' },\n  { id: 'total', label: 'Total', kind: 'number' },\n  { id: 'placed', label: 'Placed', kind: 'date' },\n];\n\n/** No filters yet: the text, and the filter button at the end. */\nexport function FiltersEmpty() {\n  const filters = useLocal<readonly SearchFilter[]>([]);\n  const query = useLocal('');\n  return <SearchField label=\"Search people\" labelHidden placeholder=\"Search people\" bind={query} filters={{ fields: fields.slice(0, 2), bind: filters }} data-testid=\"people\" />;\n}"
         }
       ],
       "gaps": [
@@ -19959,7 +19959,7 @@
               "title": "A spinner in the magnifier's place while a search runs elsewhere"
             },
             {
-              "name": "Labelled",
+              "name": "Labeled",
               "title": "With its label shown, among other fields"
             },
             {
@@ -20338,7 +20338,7 @@
           }
         ],
         "notes": [
-          "The chosen segment is in the raised thumb and the label's colour together, and is read as checked. With icon-only segments the thumb alone shows it, so its edge is drawn in `line-strong`.",
+          "The chosen segment is in the raised thumb and the label's color together, and is read as checked. With icon-only segments the thumb alone shows it, so its edge is drawn in `line-strong`.",
           "Segments are 28 and 36 px tall, below the 44 pt touch minimum; keep it to pointer layouts and compact rows with room around them.",
           "The thumb's edge is decorative and has no contrast minimum: the chosen segment is carried by its label and the raised thumb."
         ]
@@ -21480,7 +21480,7 @@
             },
             {
               "name": "Marks",
-              "title": "Marks: ticks under the track, labelled where it helps"
+              "title": "Marks: ticks under the track, labeled where it helps"
             },
             {
               "name": "Vertical",
@@ -21676,17 +21676,17 @@
         {
           "name": "Resizable",
           "title": "An aside whose edge drags",
-          "source": "import { Avatar } from '@liulidesign/core/Avatar';\nimport { Said } from '../example';\nimport { Split } from '@liulidesign/core/Split';\n\nconst comments = [\n  { name: 'Ana Lima', time: '09:12', text: 'Can the legend sit under the map on a phone? It covers the north loop.' },\n  { name: 'Kai Chen', time: '10:40', text: 'Agree. And the closed paths need more than colour to tell them apart.' },\n  { name: 'Mira Patel', time: 'Yesterday', text: 'The elevation numbers read well at this size.' },\n];\nconst notes = [\n  { name: 'Mira Patel', text: 'Can the second paragraph lead? It is the news.' },\n  { name: 'Sam Ortiz', text: 'Agreed, and the quote fits better after it.' },\n  { name: 'Ana Lima', text: 'Checked the figures in the table, all match the report.' },\n];\n\n/** A document and its comments: drag the comments' edge, or step it with the arrow keys, to give either more room. */\nexport function Resizable() {\n  return (\n    <Said>\n      {say => (\n        <view className=\"h-100 overflow-hidden rounded-container border border-line\">\n          <Split\n            resizable\n            paneWidth={300}\n            asideLabel=\"Comments\"\n            onPaneWidthChange={width => say(`Comments kept at ${width} pt`)}\n            aside={\n              <view className=\"grow min-h-0\">\n                <text role=\"heading\" aria-level={2} className=\"px-4 pt-3 pb-2 text-callout font-semibold text-text\">Comments</text>\n                <scroll className=\"grow min-h-0\">\n                  <view className=\"px-4 pb-3 gap-3\">\n                    {notes.map(each => (\n                      <view key={each.name} className=\"flex-row gap-2\">\n                        <Avatar name={each.name} size=\"sm\" decorative />\n                        <view className=\"grow basis-0 min-w-0 gap-0.5\">\n                          <text className=\"text-footnote font-medium text-text\">{each.name}</text>\n                          <text className=\"text-footnote text-muted\">{each.text}</text>\n                        </view>\n                      </view>\n                    ))}\n                  </view>\n                </scroll>\n              </view>\n            }\n            data-testid=\"resizable\"\n          >\n            <scroll className=\"grow min-h-0\">\n              <view className=\"px-6 py-5 gap-3\">\n                <text role=\"heading\" aria-level={1} className=\"text-title font-semibold text-text\">Harbour ferries return for the summer</text>\n                <text className=\"text-body text-text\">The north pier reopens on Monday, with boats leaving every half hour from seven until dusk.</text>\n                <text className=\"text-body text-text\">Crossings to the island take twenty minutes; the last boat back leaves at nine.</text>\n              </view>\n            </scroll>\n          </Split>\n        </view>\n      )}\n    </Said>\n  );\n}"
+          "source": "import { Avatar } from '@liulidesign/core/Avatar';\nimport { Said } from '../example';\nimport { Split } from '@liulidesign/core/Split';\n\nconst comments = [\n  { name: 'Ana Lima', time: '09:12', text: 'Can the legend sit under the map on a phone? It covers the north loop.' },\n  { name: 'Kai Chen', time: '10:40', text: 'Agree. And the closed paths need more than color to tell them apart.' },\n  { name: 'Mira Patel', time: 'Yesterday', text: 'The elevation numbers read well at this size.' },\n];\nconst notes = [\n  { name: 'Mira Patel', text: 'Can the second paragraph lead? It is the news.' },\n  { name: 'Sam Ortiz', text: 'Agreed, and the quote fits better after it.' },\n  { name: 'Ana Lima', text: 'Checked the figures in the table, all match the report.' },\n];\n\n/** A document and its comments: drag the comments' edge, or step it with the arrow keys, to give either more room. */\nexport function Resizable() {\n  return (\n    <Said>\n      {say => (\n        <view className=\"h-100 overflow-hidden rounded-container border border-line\">\n          <Split\n            resizable\n            paneWidth={300}\n            asideLabel=\"Comments\"\n            onPaneWidthChange={width => say(`Comments kept at ${width} pt`)}\n            aside={\n              <view className=\"grow min-h-0\">\n                <text role=\"heading\" aria-level={2} className=\"px-4 pt-3 pb-2 text-callout font-semibold text-text\">Comments</text>\n                <scroll className=\"grow min-h-0\">\n                  <view className=\"px-4 pb-3 gap-3\">\n                    {notes.map(each => (\n                      <view key={each.name} className=\"flex-row gap-2\">\n                        <Avatar name={each.name} size=\"sm\" decorative />\n                        <view className=\"grow basis-0 min-w-0 gap-0.5\">\n                          <text className=\"text-footnote font-medium text-text\">{each.name}</text>\n                          <text className=\"text-footnote text-muted\">{each.text}</text>\n                        </view>\n                      </view>\n                    ))}\n                  </view>\n                </scroll>\n              </view>\n            }\n            data-testid=\"resizable\"\n          >\n            <scroll className=\"grow min-h-0\">\n              <view className=\"px-6 py-5 gap-3\">\n                <text role=\"heading\" aria-level={1} className=\"text-title font-semibold text-text\">Harbor ferries return for the summer</text>\n                <text className=\"text-body text-text\">The north pier reopens on Monday, with boats leaving every half hour from seven until dusk.</text>\n                <text className=\"text-body text-text\">Crossings to the island take twenty minutes; the last boat back leaves at nine.</text>\n              </view>\n            </scroll>\n          </Split>\n        </view>\n      )}\n    </Said>\n  );\n}"
         },
         {
           "name": "LiveStreamSplit",
           "title": "A live stream and its chat",
-          "source": "import { cx, useEnv, useLocal } from '@lingxia/view';\nimport { Avatar } from '@liulidesign/core/Avatar';\nimport { Badge } from '@liulidesign/core/Badge';\nimport { Composer } from '@liulidesign/core/Composer';\nimport { Icon } from '@liulidesign/core/Icon';\nimport { IconButton } from '@liulidesign/core/IconButton';\nimport { MessageBubble } from '@liulidesign/core/MessageBubble';\nimport { Split } from '@liulidesign/core/Split';\n\nconst chat = [\n  { name: 'Mira Patel', text: 'The light on the water right now!' },\n  { name: 'Sam Ortiz', text: 'Which harbour is this?' },\n  { name: 'Ana Lima', text: 'The north pier, the boats leave at seven.' },\n  { name: 'Kai Chen', text: 'Watching from the train, the sound is perfect.' },\n];\n\n/** A live stream and its chat: side by side on a wide screen, the chat under the stream on a phone. */\nexport function LiveStreamSplit() {\n  const env = useEnv();\n  const draft = useLocal('');\n  const playing = useLocal(true);\n  const muted = useLocal(false);\n  const large = useLocal(false);\n  return (\n    <view className={cx('overflow-hidden rounded-container border border-line', env.sizeClass === 'regular' ? 'h-100' : 'h-150')}>\n      <Split\n        paneWidth={300}\n        asideLabel=\"Live chat\"\n        aside={\n          <view className=\"grow min-h-0\">\n            <view className=\"flex-row items-center justify-between px-4 pt-3 pb-2\">\n              <text role=\"heading\" aria-level={2} className=\"text-callout font-semibold text-text\">Live chat</text>\n              <text className=\"text-caption text-muted tabular-nums\">1,284 watching</text>\n            </view>\n            <scroll className=\"grow min-h-0\">\n              <view className=\"px-4 pb-2 gap-2\">\n                {chat.map(line => (\n                  <MessageBubble key={line.name} author={line.name} avatar={<Avatar name={line.name} size=\"sm\" decorative />} text={line.text} />\n                ))}\n              </view>\n            </scroll>\n            <view className=\"px-3 pb-3 pt-2 border-t border-line\">\n              <Composer bind={draft} label=\"Message\" placeholder=\"Say something\" onSubmit={() => draft.set('')} />\n            </view>\n          </view>\n        }\n        data-testid=\"live-split\"\n      >\n        <view className=\"grow min-h-0 p-4 gap-3\">\n          <view className=\"grow min-h-0 rounded-control bg-media-canvas items-center justify-center\">\n            <Icon name=\"video\" size=\"lg\" className=\"text-on-media/60\" />\n            <view className=\"absolute start-3 top-3\">\n              <Badge label=\"Live\" tone=\"danger\" emphasis=\"solid\" />\n            </view>\n          </view>\n          <view className=\"flex-row items-center gap-1\">\n            <IconButton label={playing.value ? 'Pause' : 'Play'} icon={playing.value ? 'pause' : 'play'} variant=\"ghost\" onClick={() => playing.set(!playing.value)} />\n            <IconButton label={muted.value ? 'Unmute' : 'Mute'} icon={muted.value ? 'mute' : 'volume'} variant=\"ghost\" onClick={() => muted.set(!muted.value)} />\n            <view className=\"grow shrink min-w-0 ps-2\">\n              <text className=\"text-footnote font-semibold text-text truncate\">Evening boats at the north pier</text>\n              <text className=\"text-caption text-muted truncate\">Harbour Lights · started 42 minutes ago</text>\n            </view>\n            <IconButton label={large.value ? 'Exit full screen' : 'Full screen'} icon={large.value ? 'collapse' : 'expand'} variant=\"ghost\" onClick={() => large.set(!large.value)} />\n          </view>\n        </view>\n      </Split>\n    </view>\n  );\n}"
+          "source": "import { cx, useEnv, useLocal } from '@lingxia/view';\nimport { Avatar } from '@liulidesign/core/Avatar';\nimport { Badge } from '@liulidesign/core/Badge';\nimport { Composer } from '@liulidesign/core/Composer';\nimport { Icon } from '@liulidesign/core/Icon';\nimport { IconButton } from '@liulidesign/core/IconButton';\nimport { MessageBubble } from '@liulidesign/core/MessageBubble';\nimport { Split } from '@liulidesign/core/Split';\n\nconst chat = [\n  { name: 'Mira Patel', text: 'The light on the water right now!' },\n  { name: 'Sam Ortiz', text: 'Which harbor is this?' },\n  { name: 'Ana Lima', text: 'The north pier, the boats leave at seven.' },\n  { name: 'Kai Chen', text: 'Watching from the train, the sound is perfect.' },\n];\n\n/** A live stream and its chat: side by side on a wide screen, the chat under the stream on a phone. */\nexport function LiveStreamSplit() {\n  const env = useEnv();\n  const draft = useLocal('');\n  const playing = useLocal(true);\n  const muted = useLocal(false);\n  const large = useLocal(false);\n  return (\n    <view className={cx('overflow-hidden rounded-container border border-line', env.sizeClass === 'regular' ? 'h-100' : 'h-150')}>\n      <Split\n        paneWidth={300}\n        asideLabel=\"Live chat\"\n        aside={\n          <view className=\"grow min-h-0\">\n            <view className=\"flex-row items-center justify-between px-4 pt-3 pb-2\">\n              <text role=\"heading\" aria-level={2} className=\"text-callout font-semibold text-text\">Live chat</text>\n              <text className=\"text-caption text-muted tabular-nums\">1,284 watching</text>\n            </view>\n            <scroll className=\"grow min-h-0\">\n              <view className=\"px-4 pb-2 gap-2\">\n                {chat.map(line => (\n                  <MessageBubble key={line.name} author={line.name} avatar={<Avatar name={line.name} size=\"sm\" decorative />} text={line.text} />\n                ))}\n              </view>\n            </scroll>\n            <view className=\"px-3 pb-3 pt-2 border-t border-line\">\n              <Composer bind={draft} label=\"Message\" placeholder=\"Say something\" onSubmit={() => draft.set('')} />\n            </view>\n          </view>\n        }\n        data-testid=\"live-split\"\n      >\n        <view className=\"grow min-h-0 p-4 gap-3\">\n          <view className=\"grow min-h-0 rounded-control bg-media-canvas items-center justify-center\">\n            <Icon name=\"video\" size=\"lg\" className=\"text-on-media/60\" />\n            <view className=\"absolute start-3 top-3\">\n              <Badge label=\"Live\" tone=\"danger\" emphasis=\"solid\" />\n            </view>\n          </view>\n          <view className=\"flex-row items-center gap-1\">\n            <IconButton label={playing.value ? 'Pause' : 'Play'} icon={playing.value ? 'pause' : 'play'} variant=\"ghost\" onClick={() => playing.set(!playing.value)} />\n            <IconButton label={muted.value ? 'Unmute' : 'Mute'} icon={muted.value ? 'mute' : 'volume'} variant=\"ghost\" onClick={() => muted.set(!muted.value)} />\n            <view className=\"grow shrink min-w-0 ps-2\">\n              <text className=\"text-footnote font-semibold text-text truncate\">Evening boats at the north pier</text>\n              <text className=\"text-caption text-muted truncate\">Harbor Lights · started 42 minutes ago</text>\n            </view>\n            <IconButton label={large.value ? 'Exit full screen' : 'Full screen'} icon={large.value ? 'collapse' : 'expand'} variant=\"ghost\" onClick={() => large.set(!large.value)} />\n          </view>\n        </view>\n      </Split>\n    </view>\n  );\n}"
         },
         {
           "name": "DocumentSheetSplit",
           "title": "A document and its comments",
-          "source": "import { useEnv, useLocal } from '@lingxia/view';\nimport { Avatar } from '@liulidesign/core/Avatar';\nimport { Button } from '@liulidesign/core/Button';\nimport { Composer } from '@liulidesign/core/Composer';\nimport { Split } from '@liulidesign/core/Split';\n\nconst comments = [\n  { name: 'Ana Lima', time: '09:12', text: 'Can the legend sit under the map on a phone? It covers the north loop.' },\n  { name: 'Kai Chen', time: '10:40', text: 'Agree. And the closed paths need more than colour to tell them apart.' },\n  { name: 'Mira Patel', time: 'Yesterday', text: 'The elevation numbers read well at this size.' },\n];\n\n/** A document and its comments: beside it on a wide screen, in a sheet the reader opens on a phone. */\nexport function DocumentSheetSplit() {\n  const env = useEnv();\n  const commentsOpen = useLocal(false);\n  const reply = useLocal('');\n  const isCompact = env.sizeClass !== 'regular';\n  return (\n    <view className=\"h-110 overflow-hidden rounded-container border border-line\">\n      <Split\n        compact=\"sheet\"\n        bind={commentsOpen}\n        asideLabel=\"Comments\"\n        paneWidth={300}\n        aside={\n          <view className=\"h-full min-h-0\">\n            <text role=\"heading\" aria-level={2} className=\"px-4 pt-3 pb-2 text-callout font-semibold text-text\">Comments</text>\n            <scroll className=\"grow min-h-0\">\n              <view className=\"px-4 pb-3 gap-4\">\n                {comments.map(comment => (\n                  <view key={comment.name} className=\"flex-row gap-3\">\n                    <Avatar name={comment.name} size=\"sm\" decorative />\n                    <view className=\"grow shrink min-w-0 gap-0.5\">\n                      <view className=\"flex-row items-baseline justify-between gap-2\">\n                        <text className=\"text-footnote font-semibold text-text\">{comment.name}</text>\n                        <text className=\"text-caption text-muted\">{comment.time}</text>\n                      </view>\n                      <text className=\"text-footnote text-text\">{comment.text}</text>\n                    </view>\n                  </view>\n                ))}\n              </view>\n            </scroll>\n            <view className=\"px-4 pt-3 border-t border-line\" data-testid=\"doc-reply-row\">\n              <Composer bind={reply} label=\"Reply\" placeholder=\"Add a comment\" onSubmit={() => reply.set('')} data-testid=\"doc-reply\" />\n            </view>\n          </view>\n        }\n        data-testid=\"doc-split\"\n      >\n        <scroll className=\"grow min-h-0\">\n          <view className=\"p-4 gap-3\">\n            <view className=\"gap-1\">\n              <text role=\"heading\" aria-level={2} className=\"text-title font-semibold tracking-tight text-text\">Trail map redesign</text>\n              <text className=\"text-caption text-muted\">Draft · edited 2 hours ago</text>\n            </view>\n            {isCompact && (\n              <Button\n                label=\"Comments (3)\"\n                variant=\"secondary\"\n                width=\"content\"\n                startIcon=\"message\"\n                onClick={() => commentsOpen.set(true)}\n                data-testid=\"doc-open-comments\"\n              />\n            )}\n            <text role=\"heading\" aria-level={3} className=\"text-callout font-semibold text-text\">Goals</text>\n            <text className=\"text-body text-text\">Walkers should find the loop that suits the time they have, and see where a path is closed before they reach it.</text>\n            <text role=\"heading\" aria-level={3} className=\"text-callout font-semibold text-text\">What changes</text>\n            <text className=\"text-body text-text\">The map keeps the coast at the top. Each loop gets one colour and a pattern, its length in kilometres and its climb in metres beside the name.</text>\n            <text className=\"text-body text-text\">Closed paths are drawn dashed with a short reason, such as a fallen tree or a nesting season.</text>\n          </view>\n        </scroll>\n      </Split>\n    </view>\n  );\n}"
+          "source": "import { useEnv, useLocal } from '@lingxia/view';\nimport { Avatar } from '@liulidesign/core/Avatar';\nimport { Button } from '@liulidesign/core/Button';\nimport { Composer } from '@liulidesign/core/Composer';\nimport { Split } from '@liulidesign/core/Split';\n\nconst comments = [\n  { name: 'Ana Lima', time: '09:12', text: 'Can the legend sit under the map on a phone? It covers the north loop.' },\n  { name: 'Kai Chen', time: '10:40', text: 'Agree. And the closed paths need more than color to tell them apart.' },\n  { name: 'Mira Patel', time: 'Yesterday', text: 'The elevation numbers read well at this size.' },\n];\n\n/** A document and its comments: beside it on a wide screen, in a sheet the reader opens on a phone. */\nexport function DocumentSheetSplit() {\n  const env = useEnv();\n  const commentsOpen = useLocal(false);\n  const reply = useLocal('');\n  const isCompact = env.sizeClass !== 'regular';\n  return (\n    <view className=\"h-110 overflow-hidden rounded-container border border-line\">\n      <Split\n        compact=\"sheet\"\n        bind={commentsOpen}\n        asideLabel=\"Comments\"\n        paneWidth={300}\n        aside={\n          <view className=\"h-full min-h-0\">\n            <text role=\"heading\" aria-level={2} className=\"px-4 pt-3 pb-2 text-callout font-semibold text-text\">Comments</text>\n            <scroll className=\"grow min-h-0\">\n              <view className=\"px-4 pb-3 gap-4\">\n                {comments.map(comment => (\n                  <view key={comment.name} className=\"flex-row gap-3\">\n                    <Avatar name={comment.name} size=\"sm\" decorative />\n                    <view className=\"grow shrink min-w-0 gap-0.5\">\n                      <view className=\"flex-row items-baseline justify-between gap-2\">\n                        <text className=\"text-footnote font-semibold text-text\">{comment.name}</text>\n                        <text className=\"text-caption text-muted\">{comment.time}</text>\n                      </view>\n                      <text className=\"text-footnote text-text\">{comment.text}</text>\n                    </view>\n                  </view>\n                ))}\n              </view>\n            </scroll>\n            <view className=\"px-4 pt-3 border-t border-line\" data-testid=\"doc-reply-row\">\n              <Composer bind={reply} label=\"Reply\" placeholder=\"Add a comment\" onSubmit={() => reply.set('')} data-testid=\"doc-reply\" />\n            </view>\n          </view>\n        }\n        data-testid=\"doc-split\"\n      >\n        <scroll className=\"grow min-h-0\">\n          <view className=\"p-4 gap-3\">\n            <view className=\"gap-1\">\n              <text role=\"heading\" aria-level={2} className=\"text-title font-semibold tracking-tight text-text\">Trail map redesign</text>\n              <text className=\"text-caption text-muted\">Draft · edited 2 hours ago</text>\n            </view>\n            {isCompact && (\n              <Button\n                label=\"Comments (3)\"\n                variant=\"secondary\"\n                width=\"content\"\n                startIcon=\"message\"\n                onClick={() => commentsOpen.set(true)}\n                data-testid=\"doc-open-comments\"\n              />\n            )}\n            <text role=\"heading\" aria-level={3} className=\"text-callout font-semibold text-text\">Goals</text>\n            <text className=\"text-body text-text\">Walkers should find the loop that suits the time they have, and see where a path is closed before they reach it.</text>\n            <text role=\"heading\" aria-level={3} className=\"text-callout font-semibold text-text\">What changes</text>\n            <text className=\"text-body text-text\">The map keeps the coast at the top. Each loop gets one color and a pattern, its length in kilometres and its climb in meters beside the name.</text>\n            <text className=\"text-body text-text\">Closed paths are drawn dashed with a short reason, such as a fallen tree or a nesting season.</text>\n          </view>\n        </scroll>\n      </Split>\n    </view>\n  );\n}"
         }
       ],
       "gaps": [],
@@ -21737,7 +21737,7 @@
       "status": "preview",
       "since": "2026-11-15",
       "summary": "How something stands, as a dot and a word",
-      "description": "StatusDot is a small dot in a status mark colour with the status in words beside it: a service that is running, a record that needs review. The word carries the meaning; the dot lets the eye find it down a column. Neutral is a hollow ring. For a status that should stand out in a line of text, use a Badge.",
+      "description": "StatusDot is a small dot in a status mark color with the status in words beside it: a service that is running, a record that needs review. The word carries the meaning; the dot lets the eye find it down a column. Neutral is a hollow ring. For a status that should stand out in a line of text, use a Badge.",
       "keywords": [
         "status",
         "dot",
@@ -21779,7 +21779,7 @@
           "name": "hue",
           "type": "Hue",
           "required": false,
-          "description": "A category's colour in place of a tone, one of the theme's eight hues: which calendar, which project. Not for a status.",
+          "description": "A category's color in place of a tone, one of the theme's eight hues: which calendar, which project. Not for a status.",
           "values": [
             1,
             2,
@@ -21961,7 +21961,7 @@
         ],
         "notes": [
           "The word is read; the dot is not. With `labelHidden` the dot is an image named by the word.",
-          "Colour is never the only sign: the word says the status, and neutral differs by shape.",
+          "Color is never the only sign: the word says the status, and neutral differs by shape.",
           "It does not announce a change; say that with a Toast or a status of your own."
         ]
       },
@@ -22294,7 +22294,7 @@
           "The steps are a list, so a screen reader says how many there are and where each stands.",
           "Each step is read as its name and its state in the app's words: \"Address, Current step\"; an optional step adds \"Optional\". The markers and lines are not read.",
           "Folded to one line, the stepper is read as one phrase: \"Checkout steps, 2 of 4, Delivery address, Current step\". Steps cannot be gone back to from it, so offer a Back button.",
-          "State is carried by the marker's shape (tick, ring, thin ring) and the label's weight, not by colour alone.",
+          "State is carried by the marker's shape (tick, ring, thin ring) and the label's weight, not by color alone.",
           "A vertical step that can be pressed is as tall as its two lines, about 44 px; a horizontal one is smaller, so offer a Back button as well."
         ]
       },
@@ -22607,7 +22607,7 @@
           }
         ],
         "notes": [
-          "On and off differ in the thumb's side as well as the track colour, never in colour alone.",
+          "On and off differ in the thumb's side as well as the track color, never in color alone.",
           "The standalone switch is 32 px tall at both sizes; the row variant gives it a 48 px row.",
           "The off track is decorative and has no contrast minimum: off is carried by the thumb at the start and the missing accent.",
           "Disabled and on, the track keeps its accent at reduced strength, so the state still reads.",
@@ -23019,8 +23019,8 @@
           "description": "With `onCheckedRowsChange`: what to do with the checked rows, in a bar over the headings that says how many there are, while any are."
         },
         {
-          "name": "onColumnWidthChange",
-          "type": "((change: { field: string; width: number; }) => void)",
+          "name": "onColumnResize",
+          "type": "((change: TableColumnWidth) => void)",
           "required": false,
           "description": "Runs with a resizable column's width in px when a drag or an arrow key on its edge ends: to keep it for the next visit."
         },
@@ -23368,7 +23368,7 @@
         {
           "name": "Long",
           "title": "Two thousand rows, built as they come into view",
-          "source": "import { Table, type TableColumn } from '@liulidesign/core/Table';\n\nconst columns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr' },\n  { field: 'due', header: 'Due' },\n  { field: 'amount', header: 'Amount', align: 'end', format: money },\n];\nconst orders = Array.from({ length: 2000 }, (_, index) => ({\n  id: `ORD-${String(index + 1).padStart(4, '0')}`,\n  customer: ['Kestrel & Co', 'Northwind', 'Blue Harbour', 'Atlas Supply', 'Juniper Ltd'][index % 5],\n  total: ((index * 7919) % 50000) / 100 + 12,\n}));\n\n/** Two thousand rows under a cap: only the rows near the screen are built, so it scrolls as lightly as ten. */\nexport function Long() {\n  return (\n    <Table\n      label=\"Orders\"\n      columns={[{ field: 'id', header: 'Order', width: 96 }, { field: 'customer', header: 'Customer' }, { field: 'total', header: 'Total', align: 'end', format: value => `$${Number(value).toFixed(2)}` }]}\n      rows={orders}\n      keyField=\"id\"\n      density=\"compact\"\n      maxHeight={288}\n      data-testid=\"orders\"\n    />\n  );\n}"
+          "source": "import { Table, type TableColumn } from '@liulidesign/core/Table';\n\nconst columns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr' },\n  { field: 'due', header: 'Due' },\n  { field: 'amount', header: 'Amount', align: 'end', format: money },\n];\nconst orders = Array.from({ length: 2000 }, (_, index) => ({\n  id: `ORD-${String(index + 1).padStart(4, '0')}`,\n  customer: ['Kestrel & Co', 'Northwind', 'Blue Harbor', 'Atlas Supply', 'Juniper Ltd'][index % 5],\n  total: ((index * 7919) % 50000) / 100 + 12,\n}));\n\n/** Two thousand rows under a cap: only the rows near the screen are built, so it scrolls as lightly as ten. */\nexport function Long() {\n  return (\n    <Table\n      label=\"Orders\"\n      columns={[{ field: 'id', header: 'Order', width: 96 }, { field: 'customer', header: 'Customer' }, { field: 'total', header: 'Total', align: 'end', format: value => `$${Number(value).toFixed(2)}` }]}\n      rows={orders}\n      keyField=\"id\"\n      density=\"compact\"\n      maxHeight={288}\n      data-testid=\"orders\"\n    />\n  );\n}"
         },
         {
           "name": "LoadMore",
@@ -23403,7 +23403,7 @@
         {
           "name": "Tree",
           "title": "Rows with their own rows, a level in",
-          "source": "import { Table, type TableColumn } from '@liulidesign/core/Table';\n\nconst grouped = (value: unknown, decimals: number) => Number(value).toFixed(decimals).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ',');\nconst columns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr' },\n  { field: 'due', header: 'Due' },\n  { field: 'amount', header: 'Amount', align: 'end', format: money },\n];\nconst orders = Array.from({ length: 2000 }, (_, index) => ({\n  id: `ORD-${String(index + 1).padStart(4, '0')}`,\n  customer: ['Kestrel & Co', 'Northwind', 'Blue Harbour', 'Atlas Supply', 'Juniper Ltd'][index % 5],\n  total: ((index * 7919) % 50000) / 100 + 12,\n}));\nconst spend: readonly Spend[] = [\n  { name: 'Engineering', owner: 'Ana Lima', spend: 48200, teams: [\n    { name: 'Platform', owner: 'Kai Chen', spend: 30100, teams: [{ name: 'Build tools', owner: 'Ravi Patel', spend: 9100 }, { name: 'Runtime', owner: 'Kai Chen', spend: 21000 }] },\n    { name: 'Apps', owner: 'Noor Haddad', spend: 18100 },\n  ] },\n  { name: 'Design', owner: 'Ben Okafor', spend: 12400, teams: [{ name: 'Brand', owner: 'Chloé Martin', spend: 5200 }, { name: 'Product design', owner: 'Ben Okafor', spend: 7200 }] },\n  { name: 'Support', owner: 'Sam Ito', spend: 6300 },\n];\n\n/** Things inside things: each department's teams under it, a level in. Sorting orders each level on its own. */\nexport function Tree() {\n  return (\n    <Table\n      label=\"Spend by team\"\n      columns={[\n        { field: 'name', header: 'Team', width: '2fr', sortable: true },\n        { field: 'owner', header: 'Owner' },\n        { field: 'spend', header: 'Spend', align: 'end', sortable: true, format: value => `$${grouped(value, 0)}` },\n      ]}\n      rows={spend}\n      keyField=\"name\"\n      rowChildren={team => team.teams}\n      data-testid=\"tree\"\n    />\n  );\n}"
+          "source": "import { Table, type TableColumn } from '@liulidesign/core/Table';\n\nconst grouped = (value: unknown, decimals: number) => Number(value).toFixed(decimals).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ',');\nconst columns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr' },\n  { field: 'due', header: 'Due' },\n  { field: 'amount', header: 'Amount', align: 'end', format: money },\n];\nconst orders = Array.from({ length: 2000 }, (_, index) => ({\n  id: `ORD-${String(index + 1).padStart(4, '0')}`,\n  customer: ['Kestrel & Co', 'Northwind', 'Blue Harbor', 'Atlas Supply', 'Juniper Ltd'][index % 5],\n  total: ((index * 7919) % 50000) / 100 + 12,\n}));\nconst spend: readonly Spend[] = [\n  { name: 'Engineering', owner: 'Ana Lima', spend: 48200, teams: [\n    { name: 'Platform', owner: 'Kai Chen', spend: 30100, teams: [{ name: 'Build tools', owner: 'Ravi Patel', spend: 9100 }, { name: 'Runtime', owner: 'Kai Chen', spend: 21000 }] },\n    { name: 'Apps', owner: 'Noor Haddad', spend: 18100 },\n  ] },\n  { name: 'Design', owner: 'Ben Okafor', spend: 12400, teams: [{ name: 'Brand', owner: 'Chloé Martin', spend: 5200 }, { name: 'Product design', owner: 'Ben Okafor', spend: 7200 }] },\n  { name: 'Support', owner: 'Sam Ito', spend: 6300 },\n];\n\n/** Things inside things: each department's teams under it, a level in. Sorting orders each level on its own. */\nexport function Tree() {\n  return (\n    <Table\n      label=\"Spend by team\"\n      columns={[\n        { field: 'name', header: 'Team', width: '2fr', sortable: true },\n        { field: 'owner', header: 'Owner' },\n        { field: 'spend', header: 'Spend', align: 'end', sortable: true, format: value => `$${grouped(value, 0)}` },\n      ]}\n      rows={spend}\n      keyField=\"name\"\n      rowChildren={team => team.teams}\n      data-testid=\"tree\"\n    />\n  );\n}"
         },
         {
           "name": "LazyTree",
@@ -23413,7 +23413,7 @@
         {
           "name": "Grouped",
           "title": "Rows under group headings",
-          "source": "import { Badge } from '@liulidesign/core/Badge';\nimport { Table, type TableColumn, type TableRow } from '@liulidesign/core/Table';\n\nconst invoices = [\n  { id: 'INV-1042', customer: 'Northwind', due: '3 Nov', amount: 1280, status: 'Paid' },\n  { id: 'INV-1043', customer: 'Blue Harbor', due: '9 Nov', amount: 420.5, status: 'Due' },\n  { id: 'INV-1044', customer: 'Kestrel & Co', due: '12 Nov', amount: 96, status: 'Overdue' },\n  { id: 'INV-1045', customer: 'Lumen Studio', due: '20 Nov', amount: 3150, status: 'Due' },\n];\nconst grouped = (value: unknown, decimals: number) => Number(value).toFixed(decimals).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ',');\nconst status = (row: TableRow) => (row.status === 'Paid' ? <Badge label=\"Paid\" tone=\"success\" size=\"sm\" />\n  : row.status === 'Overdue' ? <Badge label=\"Overdue\" tone=\"danger\" size=\"sm\" /> : <Badge label={String(row.status)} size=\"sm\" />);\nconst columns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr' },\n  { field: 'due', header: 'Due' },\n  { field: 'amount', header: 'Amount', align: 'end', format: money },\n];\nconst bills = [\n  { id: 'INV-1042', customer: 'Northwind', dueOn: '2026-11-03', amount: 1280 },\n  { id: 'INV-1043', customer: 'Blue Harbor', dueOn: '2026-11-09', amount: 420.5 },\n  { id: 'INV-1044', customer: 'Kestrel & Co', dueOn: '2026-10-28', amount: 96 },\n  { id: 'INV-1045', customer: 'Lumen Studio', dueOn: '2026-11-20', amount: 3150 },\n  { id: 'INV-1046', customer: 'Atlas Freight', dueOn: '2026-11-14', amount: null },\n];\nconst sortableColumns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr', sortable: true },\n  { field: 'dueOn', header: 'Due', format: day, sortable: true },\n  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), sortable: true },\n];\nconst orders = Array.from({ length: 2000 }, (_, index) => ({\n  id: `ORD-${String(index + 1).padStart(4, '0')}`,\n  customer: ['Kestrel & Co', 'Northwind', 'Blue Harbour', 'Atlas Supply', 'Juniper Ltd'][index % 5],\n  total: ((index * 7919) % 50000) / 100 + 12,\n}));\n\n/** The invoices under a heading for each status; sorting orders the rows inside each group. */\nexport function Grouped() {\n  return <Table label=\"Invoices\" columns={sortableColumns} rows={bills.map((bill, at) => ({ ...bill, status: invoices[at]?.status ?? 'Draft' }))} keyField=\"id\" groupBy={bill => String(bill.status)} data-testid=\"grouped\" />;\n}"
+          "source": "import { Badge } from '@liulidesign/core/Badge';\nimport { Table, type TableColumn, type TableRow } from '@liulidesign/core/Table';\n\nconst invoices = [\n  { id: 'INV-1042', customer: 'Northwind', due: '3 Nov', amount: 1280, status: 'Paid' },\n  { id: 'INV-1043', customer: 'Blue Harbor', due: '9 Nov', amount: 420.5, status: 'Due' },\n  { id: 'INV-1044', customer: 'Kestrel & Co', due: '12 Nov', amount: 96, status: 'Overdue' },\n  { id: 'INV-1045', customer: 'Lumen Studio', due: '20 Nov', amount: 3150, status: 'Due' },\n];\nconst grouped = (value: unknown, decimals: number) => Number(value).toFixed(decimals).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ',');\nconst status = (row: TableRow) => (row.status === 'Paid' ? <Badge label=\"Paid\" tone=\"success\" size=\"sm\" />\n  : row.status === 'Overdue' ? <Badge label=\"Overdue\" tone=\"danger\" size=\"sm\" /> : <Badge label={String(row.status)} size=\"sm\" />);\nconst columns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr' },\n  { field: 'due', header: 'Due' },\n  { field: 'amount', header: 'Amount', align: 'end', format: money },\n];\nconst bills = [\n  { id: 'INV-1042', customer: 'Northwind', dueOn: '2026-11-03', amount: 1280 },\n  { id: 'INV-1043', customer: 'Blue Harbor', dueOn: '2026-11-09', amount: 420.5 },\n  { id: 'INV-1044', customer: 'Kestrel & Co', dueOn: '2026-10-28', amount: 96 },\n  { id: 'INV-1045', customer: 'Lumen Studio', dueOn: '2026-11-20', amount: 3150 },\n  { id: 'INV-1046', customer: 'Atlas Freight', dueOn: '2026-11-14', amount: null },\n];\nconst sortableColumns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr', sortable: true },\n  { field: 'dueOn', header: 'Due', format: day, sortable: true },\n  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), sortable: true },\n];\nconst orders = Array.from({ length: 2000 }, (_, index) => ({\n  id: `ORD-${String(index + 1).padStart(4, '0')}`,\n  customer: ['Kestrel & Co', 'Northwind', 'Blue Harbor', 'Atlas Supply', 'Juniper Ltd'][index % 5],\n  total: ((index * 7919) % 50000) / 100 + 12,\n}));\n\n/** The invoices under a heading for each status; sorting orders the rows inside each group. */\nexport function Grouped() {\n  return <Table label=\"Invoices\" columns={sortableColumns} rows={bills.map((bill, at) => ({ ...bill, status: invoices[at]?.status ?? 'Draft' }))} keyField=\"id\" groupBy={bill => String(bill.status)} data-testid=\"grouped\" />;\n}"
         },
         {
           "name": "ColumnVisibility",
@@ -23428,7 +23428,7 @@
         {
           "name": "Resizable",
           "title": "Columns widened by dragging their edge",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Table, type TableColumn } from '@liulidesign/core/Table';\n\nconst columns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr' },\n  { field: 'due', header: 'Due' },\n  { field: 'amount', header: 'Amount', align: 'end', format: money },\n];\nconst members = [\n  { name: 'Alexandra Papadopoulou-Vandersteen', role: 'Engineering manager', joined: '12 Jan 2021', hours: 1642.5 },\n  { name: 'Ben Okafor', role: 'Designer', joined: '3 Mar 2023', hours: 918 },\n  { name: 'Chloé Martin', role: 'Support', joined: '28 Oct 2024', hours: 86.25 },\n];\n\n/** Headings whose end edge a drag, or the arrow keys, moves: the reader widens the column they read. */\nexport function Resizable() {\n  const kept = useLocal('');\n  return (\n    <view className=\"self-stretch gap-2\">\n      <Table\n        label=\"Members\"\n        layout=\"columns\"\n        columns={[\n          { field: 'name', header: 'Name', resizable: true },\n          { field: 'role', header: 'Role', resizable: true },\n          { field: 'joined', header: 'Joined', width: 112, resizable: true },\n        ]}\n        rows={members}\n        keyField=\"name\"\n        onColumnWidthChange={({ field, width }) => kept.set(`${field}: ${width} pt`)}\n        data-testid=\"resizable\"\n      />\n      {kept.value !== '' && <text className=\"text-footnote text-muted\">{kept.value}</text>}\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Table, type TableColumn } from '@liulidesign/core/Table';\n\nconst columns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr' },\n  { field: 'due', header: 'Due' },\n  { field: 'amount', header: 'Amount', align: 'end', format: money },\n];\nconst members = [\n  { name: 'Alexandra Papadopoulou-Vandersteen', role: 'Engineering manager', joined: '12 Jan 2021', hours: 1642.5 },\n  { name: 'Ben Okafor', role: 'Designer', joined: '3 Mar 2023', hours: 918 },\n  { name: 'Chloé Martin', role: 'Support', joined: '28 Oct 2024', hours: 86.25 },\n];\n\n/** Headings whose end edge a drag, or the arrow keys, moves: the reader widens the column they read. */\nexport function Resizable() {\n  const kept = useLocal('');\n  return (\n    <view className=\"self-stretch gap-2\">\n      <Table\n        label=\"Members\"\n        layout=\"columns\"\n        columns={[\n          { field: 'name', header: 'Name', resizable: true },\n          { field: 'role', header: 'Role', resizable: true },\n          { field: 'joined', header: 'Joined', width: 112, resizable: true },\n        ]}\n        rows={members}\n        keyField=\"name\"\n        onColumnResize={({ field, width }) => kept.set(`${field}: ${width} pt`)}\n        data-testid=\"resizable\"\n      />\n      {kept.value !== '' && <text className=\"text-footnote text-muted\">{kept.value}</text>}\n    </view>\n  );\n}"
         }
       ],
       "gaps": [
@@ -23770,7 +23770,7 @@
           }
         ],
         "notes": [
-          "The chosen state is in the text weight and colour and in the indicator, never in colour alone."
+          "The chosen state is in the text weight and color and in the indicator, never in color alone."
         ]
       },
       "examples": [
@@ -23876,7 +23876,7 @@
       "status": "preview",
       "since": "2026-11-13",
       "summary": "Multi-line text field that grows with its text, with label, help text and status",
-      "description": "TextArea is a labelled editor for notes, comments, replies and descriptions. It shows `rows` lines, grows with the text up to `maxRows`, then scrolls. Bind it to a `useLocal` cell, or pass `value` and `onChange` when the app owns the text.",
+      "description": "TextArea is a labeled editor for notes, comments, replies and descriptions. It shows `rows` lines, grows with the text up to `maxRows`, then scrolls. Bind it to a `useLocal` cell, or pass `value` and `onChange` when the app owns the text.",
       "keywords": [
         "textarea",
         "text area",
@@ -24378,7 +24378,7 @@
       "status": "preview",
       "since": "2026-11-12",
       "summary": "Single-line text field with label, help text, status and an optional clear button",
-      "description": "TextInput is a labelled one-line editor for names, emails, codes, amounts and searches. Bind it to a `useLocal` cell for View-local drafts, or pass `value` and `onChange` when the app owns the text.",
+      "description": "TextInput is a labeled one-line editor for names, emails, codes, amounts and searches. Bind it to a `useLocal` cell for View-local drafts, or pass `value` and `onChange` when the app owns the text.",
       "keywords": [
         "text input",
         "text field",
@@ -24626,7 +24626,7 @@
           "name": "startIcon",
           "type": "IconRef",
           "required": false,
-          "description": "An icon by name from the set, or a definition, inside the box, before the text, 16 px in the muted colour."
+          "description": "An icon by name from the set, or a definition, inside the box, before the text, 16 px in the muted color."
         },
         {
           "name": "prefix",
@@ -25098,7 +25098,7 @@
         "notes": [
           "Without `onClick` it is an image read by `alt`; pass an empty `alt` when the name is already beside it, as in a row.",
           "With `onClick` it is a button named by `alt`; the selected one reports itself as selected.",
-          "The selected ring is a shape, not only a colour."
+          "The selected ring is a shape, not only a color."
         ]
       },
       "examples": [
@@ -25204,7 +25204,7 @@
       "category": "inputs",
       "status": "preview",
       "since": "2026-11-13",
-      "summary": "A labelled time field that opens an hour and minute picker",
+      "summary": "A labeled time field that opens an hour and minute picker",
       "description": "TimeInput takes a time of day: a reminder, an alarm, the start of quiet hours. A tap opens the View's time picker, in the user's 12- or 24-hour clock; `step` sets the minutes offered. It has Field's label, help text and status. The value is `HH:MM` (or `HH:MM:SS`), or `''` while empty.",
       "keywords": [
         "time input",
@@ -25866,7 +25866,7 @@
         "target": {},
         "contrast": [
           {
-            "what": "in the muted colour",
+            "what": "in the muted color",
             "pair": [
               "text-muted",
               "surface"
@@ -26110,7 +26110,7 @@
         "notes": [
           "Each new message is announced politely; a danger toast is announced assertively.",
           "The announcement comes from live text that lives as long as the region, as a region inserted with its message is not announced.",
-          "The tone is in the glyph and the words, never in colour alone.",
+          "The tone is in the glyph and the words, never in color alone.",
           "A busy toast is reported busy and never closes by itself; the toast that replaces it is announced like any other.",
           "A toast without an action closes after `durationMs`; the count pauses while it is pressed, under a resting pointer or holding focus. A toast with an action stays until closed.",
           "A toast is not modal: Escape and back go to whatever has focus, never to the toast. The dismiss button is its keyboard path."
@@ -26410,10 +26410,10 @@
           }
         ],
         "notes": [
-          "The state is read as pressed and drawn as the fill and the edge, never as the label's colour alone.",
+          "The state is read as pressed and drawn as the fill and the edge, never as the label's color alone.",
           "Disabled keeps the soft fill when on, so a locked option still shows its state.",
           "An icon-only toggle keeps its label as its name; `pressedIcon` changes the picture, never the name.",
-          "Sizes sm and md are shorter than the 44 pt touch minimum; a finger still reaches them in a 44 pt band around the box, which the host adds without changing what is drawn. Leave room between neighbours, since two bands that meet share the gap."
+          "Sizes sm and md are shorter than the 44 pt touch minimum; a finger still reaches them in a 44 pt band around the box, which the host adds without changing what is drawn. Leave room between neighbors, since two bands that meet share the gap."
         ]
       },
       "examples": [
@@ -26590,7 +26590,7 @@
           "name": "hue",
           "type": "Hue",
           "required": false,
-          "description": "A category's colour, one of the theme's eight hues: the pill takes the hue's soft fill, with a dot (or the icon) in the hue.",
+          "description": "A category's color, one of the theme's eight hues: the pill takes the hue's soft fill, with a dot (or the icon) in the hue.",
           "values": [
             1,
             2,
@@ -27247,7 +27247,7 @@
         {
           "name": "Recipients",
           "title": "Email addresses, checked as they are entered",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Tokenizer } from '@liulidesign/core/Tokenizer';\n\nconst isAddress = (text: string) => (/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(text) ? undefined : `\"${text}\" is not an email address.`);\n\n/** Who an invitation goes to: type or paste addresses, separated by commas; one that is not an address stays to be fixed. */\nexport function Recipients() {\n  const to = useLocal<readonly string[]>(['mira@harbour.co']);\n  return (\n    <Tokenizer\n      bind={to}\n      label=\"Invite\"\n      placeholder=\"name@example.com\"\n      description=\"Press Enter or type a comma after each address.\"\n      validate={isAddress}\n      data-testid=\"invite\"\n    />\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Tokenizer } from '@liulidesign/core/Tokenizer';\n\nconst isAddress = (text: string) => (/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(text) ? undefined : `\"${text}\" is not an email address.`);\n\n/** Who an invitation goes to: type or paste addresses, separated by commas; one that is not an address stays to be fixed. */\nexport function Recipients() {\n  const to = useLocal<readonly string[]>(['mira@harbor.co']);\n  return (\n    <Tokenizer\n      bind={to}\n      label=\"Invite\"\n      placeholder=\"name@example.com\"\n      description=\"Press Enter or type a comma after each address.\"\n      validate={isAddress}\n      data-testid=\"invite\"\n    />\n  );\n}"
         },
         {
           "name": "Tags",
@@ -27257,7 +27257,7 @@
         {
           "name": "Topics",
           "title": "Suggestions, a limit and clearing",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Tokenizer } from '@liulidesign/core/Tokenizer';\n\nconst topics = ['design', 'design systems', 'research', 'accessibility', 'animation', 'typography', 'colour', 'layout'];\n\n/** Topics for a profile: suggestions while typing, a new one added from the list, five at most, all cleared at once. */\nexport function Topics() {\n  const chosen = useLocal<readonly string[]>(['research']);\n  return (\n    <Tokenizer\n      bind={chosen}\n      label=\"Topics\"\n      placeholder=\"Add a topic\"\n      description=\"Up to five.\"\n      suggestions={topics}\n      maxEntries={5}\n      hasClear\n      data-testid=\"topics\"\n    />\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Tokenizer } from '@liulidesign/core/Tokenizer';\n\nconst topics = ['design', 'design systems', 'research', 'accessibility', 'animation', 'typography', 'color', 'layout'];\n\n/** Topics for a profile: suggestions while typing, a new one added from the list, five at most, all cleared at once. */\nexport function Topics() {\n  const chosen = useLocal<readonly string[]>(['research']);\n  return (\n    <Tokenizer\n      bind={chosen}\n      label=\"Topics\"\n      placeholder=\"Add a topic\"\n      description=\"Up to five.\"\n      suggestions={topics}\n      maxEntries={5}\n      hasClear\n      data-testid=\"topics\"\n    />\n  );\n}"
         },
         {
           "name": "Empty",
@@ -27468,9 +27468,9 @@
           "source": "import { IconButton } from '@liulidesign/core/IconButton';\nimport { Tooltip } from '@liulidesign/core/Tooltip';\n\n/** Below the trigger, where there is no room above. */\nexport function Below() {\n  return (\n    <view className=\"flex-row\">\n      <Tooltip content=\"Print\" placement=\"bottom\" data-testid=\"print\"><IconButton label=\"Print\" icon=\"print\" data-testid=\"print\" /></Tooltip>\n    </view>\n  );\n}"
         },
         {
-          "name": "Labelled",
+          "name": "Labeled",
           "title": "Off while the labels are drawn",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { IconButton } from '@liulidesign/core/IconButton';\nimport { Switch } from '@liulidesign/core/Switch';\nimport { Said } from '../example';\nimport { Tooltip } from '@liulidesign/core/Tooltip';\n\nconst tools = [{ name: 'Undo', icon: 'undo' }, { name: 'Redo', icon: 'redo' }, { name: 'Share', icon: 'share' }] as const;\n\n/** Buttons that draw their labels only sometimes: with the labels drawn the hints would say them again, so they are off. */\nexport function Labelled() {\n  const labels = useLocal(false);\n  return (\n    <view className=\"gap-3\">\n      <Switch label=\"Show labels\" bind={labels} data-testid=\"labels\" />\n      <Said>\n        {say => (\n          <view className=\"flex-row items-center gap-1\">\n            {tools.map(tool => (\n              <Tooltip key={tool.name} content={tool.name} disabled={labels.value} data-testid={`tool-${tool.icon}`}>\n                {labels.value\n                  ? <Button label={tool.name} startIcon={tool.icon} variant=\"ghost\" size=\"sm\" onClick={() => say(tool.name)} data-testid={`tool-${tool.icon}`} />\n                  : <IconButton label={tool.name} icon={tool.icon} onClick={() => say(tool.name)} data-testid={`tool-${tool.icon}`} />}\n              </Tooltip>\n            ))}\n          </view>\n        )}\n      </Said>\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { IconButton } from '@liulidesign/core/IconButton';\nimport { Switch } from '@liulidesign/core/Switch';\nimport { Said } from '../example';\nimport { Tooltip } from '@liulidesign/core/Tooltip';\n\nconst tools = [{ name: 'Undo', icon: 'undo' }, { name: 'Redo', icon: 'redo' }, { name: 'Share', icon: 'share' }] as const;\n\n/** Buttons that draw their labels only sometimes: with the labels drawn the hints would say them again, so they are off. */\nexport function Labeled() {\n  const labels = useLocal(false);\n  return (\n    <view className=\"gap-3\">\n      <Switch label=\"Show labels\" bind={labels} data-testid=\"labels\" />\n      <Said>\n        {say => (\n          <view className=\"flex-row items-center gap-1\">\n            {tools.map(tool => (\n              <Tooltip key={tool.name} content={tool.name} disabled={labels.value} data-testid={`tool-${tool.icon}`}>\n                {labels.value\n                  ? <Button label={tool.name} startIcon={tool.icon} variant=\"ghost\" size=\"sm\" onClick={() => say(tool.name)} data-testid={`tool-${tool.icon}`} />\n                  : <IconButton label={tool.name} icon={tool.icon} onClick={() => say(tool.name)} data-testid={`tool-${tool.icon}`} />}\n              </Tooltip>\n            ))}\n          </view>\n        )}\n      </Said>\n    </view>\n  );\n}"
         },
         {
           "name": "OnWords",
@@ -27527,7 +27527,7 @@
           },
           "variants": [
             {
-              "name": "Labelled",
+              "name": "Labeled",
               "title": "Off while the labels are drawn: disabled"
             }
           ],
@@ -27642,7 +27642,7 @@
         {
           "name": "WithSearch",
           "title": "A search field at the middle",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { unused } from '../example';\nimport { IconButton } from '@liulidesign/core/IconButton';\nimport { Item, ItemList } from '@liulidesign/core/Item';\nimport { SearchField } from '@liulidesign/core/SearchField';\nimport { TopBar } from '@liulidesign/core/TopBar';\n\nconst mail = [\n  { from: 'Harbour Lights', subject: 'Your tickets for Saturday', when: '09:41' },\n  { from: 'Kai Chen', subject: 'Photos from the coast walk', when: 'Yesterday' },\n  { from: 'Trail Club', subject: 'November route and meeting point', when: 'Mon' },\n];\n\n/** A search field at the middle of the bar. */\nexport function WithSearch() {\n  const query = useLocal('');\n  return (\n    <view className=\"overflow-hidden rounded-container border border-line bg-canvas\">\n      <TopBar\n        heading=\"Mail\"\n        centerContent={<SearchField label=\"Search mail\" labelHidden placeholder=\"Search mail\" bind={query} data-testid=\"mail-search\" />}\n        endContent={<IconButton icon=\"add\" label=\"New message\" variant=\"ghost\" onClick={unused} />}\n        data-testid=\"mail-topbar\"\n      />\n      <ItemList label=\"Inbox\" flush>\n        {mail.map(message => (\n          <Item key={message.from} label={message.from} description={message.subject} endContent={<text className=\"text-footnote text-muted\">{message.when}</text>} />\n        ))}\n      </ItemList>\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { unused } from '../example';\nimport { IconButton } from '@liulidesign/core/IconButton';\nimport { Item, ItemList } from '@liulidesign/core/Item';\nimport { SearchField } from '@liulidesign/core/SearchField';\nimport { TopBar } from '@liulidesign/core/TopBar';\n\nconst mail = [\n  { from: 'Harbor Lights', subject: 'Your tickets for Saturday', when: '09:41' },\n  { from: 'Kai Chen', subject: 'Photos from the coast walk', when: 'Yesterday' },\n  { from: 'Trail Club', subject: 'November route and meeting point', when: 'Mon' },\n];\n\n/** A search field at the middle of the bar. */\nexport function WithSearch() {\n  const query = useLocal('');\n  return (\n    <view className=\"overflow-hidden rounded-container border border-line bg-canvas\">\n      <TopBar\n        heading=\"Mail\"\n        centerContent={<SearchField label=\"Search mail\" labelHidden placeholder=\"Search mail\" bind={query} data-testid=\"mail-search\" />}\n        endContent={<IconButton icon=\"add\" label=\"New message\" variant=\"ghost\" onClick={unused} />}\n        data-testid=\"mail-topbar\"\n      />\n      <ItemList label=\"Inbox\" flush>\n        {mail.map(message => (\n          <Item key={message.from} label={message.from} description={message.subject} endContent={<text className=\"text-footnote text-muted\">{message.when}</text>} />\n        ))}\n      </ItemList>\n    </view>\n  );\n}"
         }
       ],
       "gaps": [],

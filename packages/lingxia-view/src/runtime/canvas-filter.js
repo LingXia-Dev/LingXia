@@ -78,20 +78,20 @@ function step(fn) {
       if (refused(value)) return value;
       (typeof value === 'number' ? lengths : colors).push(value);
     }
-    // The lengths run together, the colour before or after them.
+    // The lengths run together, the color before or after them.
     const colorAt = args.findIndex(arg => !/^[+-]?[\d.]/.test(arg));
     const apart = colorAt > 0 && colorAt < args.length - 1;
-    if (lengths.length < 2 || lengths.length > 3 || colors.length > 1 || apart) return invalid('drop-shadow() takes 2 or 3 lengths and a colour before or after them');
+    if (lengths.length < 2 || lengths.length > 3 || colors.length > 1 || apart) return invalid('drop-shadow() takes 2 or 3 lengths and a color before or after them');
     if (lengths[2] < 0) return invalid('drop-shadow() takes a blur of 0 or more');
     const color = colors.length ? wireColor(parseColor(colors[0])) ?? parseColor(colors[0]) : 'currentColor';
-    if (typeof color !== 'string') return color.kind === 'unsupported' ? color : invalid(`${JSON.stringify(colors[0])} is not a colour`);
+    if (typeof color !== 'string') return color.kind === 'unsupported' ? color : invalid(`${JSON.stringify(colors[0])} is not a color`);
     return [FILTER.DROP_SHADOW, lengths[0], lengths[1], lengths[2] ?? 0, color];
   }
   if (COLOR_MATRIX.has(name) || name === 'url') return unsupported(`${name}() is a CSS filter the canvas does not draw`);
   return invalid(`${JSON.stringify(name)} is not a filter function`);
 }
 
-/** `{ shown, steps }` for a filter value, or a refusal `{ kind, message }` as colours give. */
+/** `{ shown, steps }` for a filter value, or a refusal `{ kind, message }` as colors give. */
 export function parseFilter(value) {
   if (typeof value !== 'string') return invalid(`a filter is a string, not ${value === null ? 'null' : typeof value}`);
   const text = value.trim();

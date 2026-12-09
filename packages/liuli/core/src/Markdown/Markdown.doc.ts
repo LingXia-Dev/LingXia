@@ -22,7 +22,7 @@ export const doc: ComponentDoc = {
     { part: 'marker', required: false, description: 'An item\'s bullet or number, hidden from assistive tech, which counts the items itself.' },
     { part: 'task', required: false, description: 'A task item\'s mark, empty or ticked. It shows the state; it cannot be pressed.' },
     { part: 'quote', required: false, description: 'A quotation, set off by a rule at its start edge.' },
-    { part: 'code', required: false, description: 'A fenced code block drawn as a CodeBlock: coloured and titled by the fence\'s language, long lines scrolling sideways, with a copy button unless `hasCodeCopyButton` is false.' },
+    { part: 'code', required: false, description: 'A fenced code block drawn as a CodeBlock: colored and titled by the fence\'s language, long lines scrolling sideways, with a copy button unless `hasCodeCopyButton` is false.' },
     { part: 'rule', required: false, description: 'A hairline between sections.' },
   ],
   accessibility: {
@@ -45,7 +45,7 @@ export const doc: ComponentDoc = {
       'Headings are read as headings at their level, lists as lists whose items report their position, links as links named by their text.',
       'A task\'s mark is read before its text, "Done" or "Not done" in the page\'s language.',
       'A table is a Table: each cell is read with its column\'s heading.',
-      'Links are underlined as well as coloured, so they do not depend on colour.',
+      'Links are underlined as well as colored, so they do not depend on color.',
       'Without `onLinkClick` a link is plain text and not a control: nothing looks pressable that is not.',
     ],
   },

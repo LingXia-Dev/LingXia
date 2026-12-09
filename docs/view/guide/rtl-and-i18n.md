@@ -98,8 +98,8 @@ when it changes.
 It is also the shaping locale and sets `env.direction`, so Han characters use the regional face the
 text's language expects.
 
-Put your text in `i18n/<tag>.json` catalogues, one per language in `languages`, and render it with
-`t('settings.title')` from `@lingxia/view`: `t` picks the catalogue for `env.language` and
+Put your text in `i18n/<tag>.json` catalogs, one per language in `languages`, and render it with
+`t('settings.title')` from `@lingxia/view`: `t` picks the catalog for `env.language` and
 re-renders on a switch. Logic shows text natively with `lx.app.t`. The navigation bar title names a
 key the same way:
 
@@ -137,7 +137,7 @@ Each tag's runs keep their own direction, as an argument does.
 
 ### Words of a component library
 
-A component library ships its own words: `messages/<language>.json` catalogues in the lxapp's format,
+A component library ships its own words: `messages/<language>.json` catalogs in the lxapp's format,
 `en` the source, every key under the library's `@namespace.`, with the source named in its
 `package.json` as `"lingxia": { "messages": "./messages/en.json" }`. `lingxia gen i18n --package <dir>`
 compiles them to `src/i18n/words.ts`, and the library reads a word with `packageText`:
@@ -149,7 +149,7 @@ import words from './words';
 export const acmeText = (key: `@acme.${string}`, args?: Readonly<Record<string, unknown>>) => packageText(words, key, args);
 ```
 
-`packageText(words, '@acme.close')` gives the word in the page's language: the lxapp's own catalogue
+`packageText(words, '@acme.close')` gives the word in the page's language: the lxapp's own catalog
 entry for the key when it has one, else the library's, else the library's source language. In render
 or a handler, as `t`.
 

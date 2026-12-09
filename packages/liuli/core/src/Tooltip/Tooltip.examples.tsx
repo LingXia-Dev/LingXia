@@ -11,7 +11,7 @@ import { Link } from '../Link/Link';
 const tools = [{ name: 'Undo', icon: 'undo' }, { name: 'Redo', icon: 'redo' }, { name: 'Share', icon: 'share' }] as const;
 
 /** Buttons that draw their labels only sometimes: with the labels drawn the hints would say them again, so they are off. */
-export function Labelled() {
+export function Labeled() {
   const labels = useLocal(false);
   return (
     <view className="gap-3">

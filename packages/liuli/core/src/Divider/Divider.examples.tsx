@@ -20,7 +20,7 @@ export function Between() {
 }
 
 /** A word on the line, between two ways to do the same thing. */
-export function Labelled() {
+export function Labeled() {
   return (
     <Said>
       {say => (

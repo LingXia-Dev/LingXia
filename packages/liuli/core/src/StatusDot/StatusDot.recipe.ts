@@ -8,7 +8,7 @@ export const statusDotParts = {
   label: 'text',
 } as const;
 
-/** A dot in a status mark colour with the status in words beside it; neutral is a hollow ring, so it differs by shape too. */
+/** A dot in a status mark color with the status in words beside it; neutral is a hollow ring, so it differs by shape too. */
 export const statusDotRecipe = {
   root: {
     base: 'flex-row items-center shrink-0',

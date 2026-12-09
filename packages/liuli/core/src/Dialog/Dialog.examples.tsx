@@ -254,7 +254,7 @@ const comments = [
   ['Mira', 'Linked the research notes as well.'],
 ] as const;
 
-const places = ['Harbour café', 'Pier bakery', 'Old town market', 'Lighthouse museum', 'Ferry terminal', 'Botanic garden', 'Hill viewpoint', 'River walk'];
+const places = ['Harbor café', 'Pier bakery', 'Old town market', 'Lighthouse museum', 'Ferry terminal', 'Botanic garden', 'Hill viewpoint', 'River walk'];
 
 /** Choosing where a note goes: a sheet as tall as its list, dragged down or tapped outside to cancel. */
 export function MoveTo() {
@@ -265,7 +265,7 @@ export function MoveTo() {
       <Button label="Move note" width="content" onClick={() => open.set(true)} data-testid="move-open" />
       <text className="text-footnote text-muted" data-testid="folder">{`In ${folder.value}`}</text>
       <Dialog placement="bottom" open={open.value} onOpenChange={next => open.set(next)} label="Move to"
-        headerAction={<IconButton icon="add" label="New folder" size="sm" onClick={unused} data-testid="move-new-folder" />}
+        headerEnd={<IconButton icon="add" label="New folder" size="sm" onClick={unused} data-testid="move-new-folder" />}
         data-testid="move"
       >
         <ItemList label="Folders">

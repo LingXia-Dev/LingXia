@@ -1630,7 +1630,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
         const parsed = parseAgentMarkup(buffer, { registry });
         const errs = parsed.problems.filter(p => p.severity === 'error');
         if (errs.length > 0 || parsed.blocks.length === 0) {
-          broadcast({ t: 'stream', streamId, origin: opts.origin, at: resolveAnchor(), blocks: [], status: 'aborted' });
+          broadcast({ t: 'stream', streamId, origin: opts.origin, at: resolveAnchor(), blocks: [], status: 'canceled' });
           return { revision, problems: errs };
         }
         const batchId = newBlockId('sb');
@@ -1649,7 +1649,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
         closed = true;
         activeStream = null;
         setActivity(null, opts.origin.id);
-        broadcast({ t: 'stream', streamId, origin: opts.origin, at: resolveAnchor(), blocks: completedBlocks, status: 'aborted' });
+        broadcast({ t: 'stream', streamId, origin: opts.origin, at: resolveAnchor(), blocks: completedBlocks, status: 'canceled' });
         if (completedBlocks.length === 0) return {};
         const sug: BlockSuggestion = {
           kind: 'block',

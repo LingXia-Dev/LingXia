@@ -8,7 +8,7 @@ Amounts flowing between stages, each flow a band as wide as its amount. Status: 
 import { SankeyChart } from '@liulidesign/charts/SankeyChart';
 ```
 
-SankeyChart draws where an amount goes: visits from their sources to sign-up, a budget from income to spending. Each row is one flow, its source, its target and its amount; stages fall into columns by their flows, the first sources at the start and the final ends together at the end. Each stage is a bar as tall as what passes through it, in its own colour, and each flow a band in its source's colour; a flow that would loop back is left out. With `onChange` a tap chooses a stage: its flows stay full while the rest step back, and they are read out.
+SankeyChart draws where an amount goes: visits from their sources to sign-up, a budget from income to spending. Each row is one flow, its source, its target and its amount; stages fall into columns by their flows, the first sources at the start and the final ends together at the end. Each stage is a bar as tall as what passes through it, in its own color, and each flow a band in its source's color; a flow that would loop back is left out. With `onChange` a tap chooses a stage: its flows stay full while the rest step back, and they are read out.
 
 ## Examples
 
@@ -76,7 +76,7 @@ export function Budget() {
 | `description` | `string` |  |  |
 | `formatValue` | `((value: number) => string)` |  | Turns an amount into words: a currency, say. By default the number as the page's language writes it. |
 | `summarize` | `ChartSummarize` |  |  |
-| `colorOf` | `((name: string) => ChartColor \| undefined)` |  | A stage's colour by its name; by default stages take the eight series colours in the order they first appear. |
+| `colorOf` | `((name: string) => ChartColor \| undefined)` |  | A stage's color by its name; by default stages take the eight series colors in the order they first appear. |
 | `value` | `string \| null` |  | The chosen stage's name: its flows stay full while the rest step back, and they are read out. |
 | `onChange` | `((name: string \| null) => void)` |  | Makes a tap choose the stage under it; runs with its name, or `null` when the chosen one is tapped again. |
 | `defaultValue` | `string \| null` |  |  |
@@ -106,7 +106,7 @@ export function Budget() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `sankeyChartRecipe` from `@liulidesign/charts/SankeyChart/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`.
-- Colour roles it paints with, set by the theme pack: `text`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `text`, `text-muted`.
 
 ## Accessibility
 

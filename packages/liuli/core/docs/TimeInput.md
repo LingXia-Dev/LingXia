@@ -2,7 +2,7 @@
 
 # TimeInput
 
-A labelled time field that opens an hour and minute picker. Status: preview.
+A labeled time field that opens an hour and minute picker. Status: preview.
 
 ```ts
 import { TimeInput } from '@liulidesign/core/TimeInput';
@@ -110,7 +110,7 @@ export function Sizes() {
 
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
-| box | `<view>` | yes | TextInput's bordered box; it takes the focus colour while the field is focused and the status colour otherwise. |
+| box | `<view>` | yes | TextInput's bordered box; it takes the focus color while the field is focused and the status color otherwise. |
 | input | `<input>` | yes | The time editor; the time shows in the user's clock, and a tap opens the picker. |
 | icon | `<vector>` | yes | A clock mark at the start, before the value in either direction, that grows with the text; hidden from assistive tech. |
 
@@ -120,7 +120,7 @@ export function Sizes() {
 - `controlClassName`: Classes for the bordered box.
 - The recipe, `timeInputRecipe` from `@liulidesign/core/TimeInput/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--text-callout`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `accent`, `danger`, `focus`, `line-strong`, `surface`, `text`, `text-faint`, `text-muted`, `warning`.
+- Color roles it paints with, set by the theme pack: `accent`, `danger`, `focus`, `line-strong`, `surface`, `text`, `text-faint`, `text-muted`, `warning`.
 
 ## Accessibility
 

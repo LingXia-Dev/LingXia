@@ -7,9 +7,9 @@ export const topBarParts = {
 } as const;
 
 /**
- * Three regions: the start and the end share the room left over equally, so the centre stays at the
- * bar's middle while everything fits; past that the bar wraps rather than squeeze the centre, and at
- * large text the centre takes a row of its own.
+ * Three regions: the start and the end share the room left over equally, so the center stays at the
+ * bar's middle while everything fits; past that the bar wraps rather than squeeze the center, and at
+ * large text the center takes a row of its own.
  */
 export const topBarRecipe = {
   root: {

@@ -108,7 +108,7 @@ test('without onLinkClick an address is text', async () => {
   assert.equal(screen.getByTestId('reply').children.flatMap(function walk(node) { return [...(node.tag === 'link' && textOf(node).includes('@example') ? [node] : []), ...(node.children ?? []).flatMap(walk)]; }).length, 0);
 });
 
-test('Conversation: a centred day, an unread line read by its words, an answer rated by toggles, and typing read as a status', async () => {
+test('Conversation: a centered day, an unread line read by its words, an answer rated by toggles, and typing read as a status', async () => {
   const screen = await renderExample('MessageBubble/MessageBubble', 'Conversation');
   assert.equal(textOf(screen.getByTestId('day')), 'Today');
   assert.ok(screen.getByText('New messages'));

@@ -15,7 +15,7 @@ export function located(error, frame) {
   return base;
 }
 
-// The names Logic gives the same codes, which other code checks to recognise a cancel or a timeout.
+// The names Logic gives the same codes, which other code checks to recognize a cancel or a timeout.
 const errorName = (code) => code === 'E_ABORT' ? 'AbortError' : code === 'E_TIMEOUT' ? 'TimeoutError' : 'LxError';
 
 export function bridgeError(code, message, data, reason) {

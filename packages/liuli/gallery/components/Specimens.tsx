@@ -10,7 +10,7 @@ import { TextInput } from '@liulidesign/core/TextInput';
 // Tile specimens for the Foundations and Patterns pages, one per page, named after it. Patterns
 // show their own components at small scale; foundations draw the tokens themselves.
 
-export function ColourSpecimen() {
+export function ColorSpecimen() {
   return (
     <view className="flex-row gap-3">
       <view className="size-5.5 rounded-full bg-accent" />

@@ -21,7 +21,7 @@ export const calendarParts = {
 
 /**
  * A month as seven equal columns of 40 px days. The chosen day is a filled circle; a span is a
- * soft band between two of them; today is a ring. Nothing else is coloured.
+ * soft band between two of them; today is a ring. Nothing else is colored.
  */
 export const calendarRecipe = {
   root: {
@@ -61,7 +61,7 @@ export const calendarRecipe = {
     base: 'grow basis-0 min-w-0 min-h-10 items-center justify-center',
     between: 'bg-accent-soft',
   },
-  // The band's half from a span's first or last day onward, so it meets the filled day at its centre however wide the slot.
+  // The band's half from a span's first or last day onward, so it meets the filled day at its center however wide the slot.
   band: {
     base: 'absolute inset-y-0 w-1/2 bg-accent-soft',
     start: 'end-0',

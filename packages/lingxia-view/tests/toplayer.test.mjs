@@ -655,7 +655,7 @@ test('a panel docked to an edge runs to it and pads its content by the inset; el
   let got = at(sheet, phone);
   assert.equal(got.layer, '47 null null null', 'a phone-wide sheet touches the sides too, which have no inset');
   assert.deepEqual(got.raw.paddingBottom, [space[0], space[1], 34]);
-  // A centred dialog keeps clear of every bar, its own padding untouched.
+  // A centered dialog keeps clear of every bar, its own padding untouched.
   assert.equal(at(undefined, phone).layer, '47 0 34 0');
   assert.equal(at(undefined, phone).panel, 'null null null null');
   // Over an open keyboard the sheet sits on the keyboard: nothing to clear there.

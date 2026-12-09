@@ -8,7 +8,7 @@ export const sectionParts = {
   actionControls: 'view',
 } as const;
 
-/** A heading over its content: the title a step above body, the action centred on its first line at the end. */
+/** A heading over its content: the title a step above body, the action centered on its first line at the end. */
 export const sectionRecipe = {
   root: {
     base: 'self-stretch gap-3',

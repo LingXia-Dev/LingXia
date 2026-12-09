@@ -27,10 +27,10 @@ tile drawing to `../gallery/components/Specimens.tsx`; the generator adds it to 
   `Date`), no OS or form-factor branching (`Intl` is standard across every View engine).
 - Classes come from the recipe and `cx`; no class literals in components, no template or `+`
   assembly. Recipes use logical sides (`ps`, `me`, `start-*`), theme roles and no `dark:`.
-- Colours are theme roles only: no hex, colour function, named colour or `light-dark()` in a style,
+- Colors are theme roles only: no hex, color function, named color or `light-dark()` in a style,
   paint, canvas or arbitrary class value (masks excepted). Fonts are type steps and weights: no px/rem
   `text-[…]`, `font-[…]`, inline `fontSize`/`fontFamily`; canvas `font` is in `em` with a generic family.
-  A colour that must not follow the theme (a QR code's black on white) has `// fixed colour: <why>` on
+  A color that must not follow the theme (a QR code's black on white) has `// fixed color: <why>` on
   the line above.
 - Layout uses `view` with flex classes, not the `column`/`row`/`grid`/`stack`/`spacer` tags.
 - Props: booleans are `is*`/`has*`; no `disabled`, `checked`, `open`, `onPress`, `onClose`,
@@ -61,5 +61,5 @@ Before a commit, also build the gallery as a device attach does: `npm run build:
 `../gallery` (it needs the `lingxia` CLI). The release build minifies every page, which the Node
 tests do not, and a page that does not survive it cannot be attached.
 
-Node tests do not prove device behaviour. Run the gallery (`../gallery`) with `lingxia dev` before
+Node tests do not prove device behavior. Run the gallery (`../gallery`) with `lingxia dev` before
 calling a change verified, and say which platforms it ran on.

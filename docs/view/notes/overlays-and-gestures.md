@@ -36,7 +36,7 @@ utilities; a manual popover takes `closedBy="closerequest"` to hear Escape and b
 
 **Top layer.** An open dialog or popover lays out against the page's whole box, as an `absolute` child of `<page>` does (under the bars; `<page>`'s safe-area padding is not applied, so a sheet's background reaches the screen edge and the scrim covers everything), and paints above all page content in open order, ignoring ancestor clips and transforms. Its bottom edge rises with the keyboard, so a sheet holding an editor stays in view. On phones an open dialog also covers the host's navigation and tab bars (the page view spans the screen, the bars are chrome insets, and it rises above them while a dialog is open). On desktop the window's sidebar and title bar are not page chrome: a dialog covers the page's own box, as native macOS sheets leave the toolbar alone. This is native, not a JS hoist: `layout_parents` already sends `fixed` to the root; a top-layer flag does the same and `RetainedScene` appends those nodes to paint order. The tree stays intact, so identity, inherited typography and `<List>` rows work. A popover whose row is evicted, or whose anchor is gone, closes (`onOpenChange(false)`). Closed content does not exist: `useLocal` inside it resets unless declared above it.
 
-**Anchoring.** The invoker that opened a popover anchors it through the existing `anchorTo`; `scene/anchor.rs` gains `positionArea` and RTL and follows scrolling without a render. A popover opened with no invoker is placed by its classes, centred by default.
+**Anchoring.** The invoker that opened a popover anchors it through the existing `anchorTo`; `scene/anchor.rs` gains `positionArea` and RTL and follows scrolling without a render. A popover opened with no invoker is placed by its classes, centered by default.
 
 **Dismissal.** One close-request stack, topmost first: Escape, Android back, VoiceOver's escape gesture, TalkBack's back. Opening a `popover="auto"` closes other autos unless it is nested in one. `manual` has no light dismiss.
 
@@ -90,7 +90,7 @@ A `snapBind` value from JS during a gesture waits for release: the finger wins, 
 1. A `<slider>` or text selection keeps what it has today, as does a scroll or `drag` on the other axis, which is not in the chain.
 2. Dragging toward *expansion* inside a `drag` holding a scroll: the `drag` moves until it is at its most expanded point, then the scroll takes over. Dragging toward *collapse*: the scroll moves until its edge, then the `drag`. Handoff is continuous within one gesture, so a sheet's inner scroll at top hands the drag to the sheet with no re-touch. `overscroll-contain` on the scroll stops the chain.
 3. Otherwise innermost first; leftover distance passes outward, as now.
-4. A press inside a `drag` is cancelled at slop, as in a scroll. `VIEW_BUTTON`'s ban on scrolls in buttons stands, which is why swipe rows are `drag` and not nested scrolls: a row is a button, and a scroll per row would also cost a clip region and a semantic scroll node per row.
+4. A press inside a `drag` is canceled at slop, as in a scroll. `VIEW_BUTTON`'s ban on scrolls in buttons stands, which is why swipe rows are `drag` and not nested scrolls: a row is a button, and a scroll per row would also cost a clip region and a semantic scroll node per row.
 
 Considered and rejected: sheets as a scroll with a transparent top region. It needs hit-through on part of a scroll, drags the sheet from the scrim, and has the wrong order for rule 2.
 
@@ -109,7 +109,7 @@ Increment and decrement are the `scroll-forward`/`scroll-backward` pair sliders 
 `x(t) = to + (x₀ − to)·A(t) + v₀·B(t)`
 
 - **Interruption.** A retarget samples value and velocity (`A′`, `B′`) and starts a new spring from them. Bezier transitions keep their value-only continuation; `transition.rs` gains a per-channel velocity for translate, rotate, scale and layout offset.
-- **Overshoot** applies to transform and layout offset. Opacity and colours clamp to their endpoints.
+- **Overshoot** applies to transform and layout offset. Opacity and colors clamp to their endpoints.
 - **Drag.** Release velocity is `v₀`. A touch on a moving element samples its value and takes over.
 - **Settling.** Finished when the envelope is under half a device pixel, capped at `transitionMs`.
 - **Reduced motion.** Land at once; a finger still tracks, and release lands. `animatorDurationScale` scales duration; 0 reads as reduced.
@@ -124,7 +124,7 @@ Increment and decrement are the `scroll-forward`/`scroll-backward` pair sliders 
 
 **iOS (`Platform/iOS/View`):**
 - `Effect::Claim` is a no-op in `crates/lingxia-view-apple/src/adapter.rs`. It must hold off the guest edge-back recognizer and any enclosing `UIScrollView` for the gesture.
-- `GpuAccessibility`: `accessibilityViewIsModal` for the dialog subtree, `accessibilityPerformEscape` → `Dismiss`, `accessibilityDecrement` beside the existing increment, the custom-action allowlist takes labelled actions, `.screenChanged` on open and close, traits for `menu`/`menuitem`. **Roles assert when unmapped.**
+- `GpuAccessibility`: `accessibilityViewIsModal` for the dialog subtree, `accessibilityPerformEscape` → `Dismiss`, `accessibilityDecrement` beside the existing increment, the custom-action allowlist takes labeled actions, `.screenChanged` on open and close, traits for `menu`/`menuitem`. **Roles assert when unmapped.**
 - `GpuTextInput` and `GpuSelectionHandles`: check caret and handles follow a composed move on `Redraw`.
 - Regenerated `GpuFrame` decoders.
 

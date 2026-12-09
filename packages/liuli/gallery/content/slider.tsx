@@ -20,7 +20,7 @@ export function Content() {
         <Stage caption={doc("Slider.examples.InList", "As a row in a list, beside Item rows")}>
           <InList />
         </Stage>
-        <Stage caption={doc("Slider.examples.Marks", "Marks: ticks under the track, labelled where it helps")}>
+        <Stage caption={doc("Slider.examples.Marks", "Marks: ticks under the track, labeled where it helps")}>
           <Marks />
         </Stage>
         <Stage caption={doc("Slider.examples.Vertical", "Vertical: faders that run up from their minimum")}>

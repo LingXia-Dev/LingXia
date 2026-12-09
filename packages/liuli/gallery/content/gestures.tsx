@@ -6,7 +6,7 @@ import { useGesture, usePanZoom, zone } from '@liulidesign/core/gestures';
 import { PageSection, Stage } from '../components/Layout';
 
 const cards: MessageKey[] = [
-  'content.gestures.harbour', 'content.gestures.orchard', 'content.gestures.ridge', 'content.gestures.market',
+  'content.gestures.harbor', 'content.gestures.orchard', 'content.gestures.ridge', 'content.gestures.market',
   'content.gestures.lighthouse', 'content.gestures.vineyard', 'content.gestures.oldTown', 'content.gestures.dunes',
 ];
 

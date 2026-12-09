@@ -298,7 +298,7 @@ export function Term() {
 - `panelClassName`: Classes for the panel.
 - The recipe, `popoverRecipe` from `@liulidesign/core/Popover/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-body`, `--shadow-raised`, `--radius-container`, `--radius-checkbox`.
-- Colour roles it paints with, set by the theme pack: `focus`, `line`, `surface-overlay`, `text`.
+- Color roles it paints with, set by the theme pack: `focus`, `line`, `surface-overlay`, `text`.
 
 ## Accessibility
 
@@ -341,6 +341,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 | Missing | Needs | Meanwhile |
 | --- | --- | --- |
-| A panel beside its trigger, at the start or end side. | side values for a popover's `positionArea` (`inline-end`, `inline-start`), flipping to the other side where there is no room | Above or below the trigger, lined up with its start, centre or end. |
+| A panel beside its trigger, at the start or end side. | side values for a popover's `positionArea` (`inline-end`, `inline-start`), flipping to the other side where there is no room | Above or below the trigger, lined up with its start, center or end. |
 
 Related: Menu, InfoTip, Tooltip, Dialog.

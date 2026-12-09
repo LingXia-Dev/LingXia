@@ -7,14 +7,14 @@ export const doc: ComponentDoc = {
   since: '2026-11-15',
   summary: 'How something stands, as a dot and a word',
   description:
-    'StatusDot is a small dot in a status mark colour with the status in words beside it: a service that is running, a record that needs review. ' +
+    'StatusDot is a small dot in a status mark color with the status in words beside it: a service that is running, a record that needs review. ' +
     'The word carries the meaning; the dot lets the eye find it down a column. Neutral is a hollow ring. For a status that should stand out in a line of text, use a Badge.',
   keywords: ['status', 'dot', 'indicator', 'presence', 'state', 'health'],
   propsType: 'StatusDotProps',
   recipe: { map: 'statusDotRecipe', parts: 'statusDotParts' },
   anatomy: [
     { part: 'root', required: true, description: 'The dot and its word in a row.' },
-    { part: 'dot', required: true, description: 'A filled dot in the tone\'s mark colour; a hollow ring for neutral.' },
+    { part: 'dot', required: true, description: 'A filled dot in the tone\'s mark color; a hollow ring for neutral.' },
     { part: 'label', required: false, description: 'The status in words.' },
   ],
   accessibility: {
@@ -43,7 +43,7 @@ export const doc: ComponentDoc = {
     ],
     notes: [
       'The word is read; the dot is not. With `labelHidden` the dot is an image named by the word.',
-      'Colour is never the only sign: the word says the status, and neutral differs by shape.',
+      'Color is never the only sign: the word says the status, and neutral differs by shape.',
       'It does not announce a change; say that with a Toast or a status of your own.',
     ],
   },

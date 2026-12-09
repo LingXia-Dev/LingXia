@@ -21,7 +21,7 @@ import { RadarChart } from '@liulidesign/charts/RadarChart';
 
 const skills = [
   { skill: 'Speed', ana: 8, ben: 6 }, { skill: 'Accuracy', ana: 6, ben: 9 }, { skill: 'Stamina', ana: 7, ben: 5 },
-  { skill: 'Teamwork', ana: 9, ben: 7 }, { skill: 'Strategy', ana: 5, ben: 8 }, { skill: 'Defence', ana: 6, ben: 6 },
+  { skill: 'Teamwork', ana: 9, ben: 7 }, { skill: 'Strategy', ana: 5, ben: 8 }, { skill: 'Defense', ana: 6, ben: 6 },
 ];
 const players: readonly ChartSeries<(typeof skills)[number]>[] = [{ field: 'ana', label: 'Ana' }, { field: 'ben', label: 'Ben' }];
 
@@ -97,10 +97,10 @@ export function Single() {
 
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
-| plot | `<view>` | yes | The box that centres the web. |
+| plot | `<view>` | yes | The box that centers the web. |
 | web | `<view>` | yes | A square holding the drawing and the spoke names. |
 | drawing | `<vector>` | yes | The rings, the spokes and one shape per series; with `onChange` a tap chooses the nearest spoke. Hidden from assistive tech, which reads the spokes in a list. |
-| axisLabel | `<text>` | no | Each spoke's name outside the rim, leaning away from it; the chosen one in the text colour. Not at `xs`. |
+| axisLabel | `<text>` | no | Each spoke's name outside the rim, leaning away from it; the chosen one in the text color. Not at `xs`. |
 | reading | `<view>` | yes | Every spoke as "name: values", for assistive tech only; with `onChange` each is a button. |
 
 ## What an app may override
@@ -108,7 +108,7 @@ export function Single() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `radarChartRecipe` from `@liulidesign/charts/RadarChart/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`.
-- Colour roles it paints with, set by the theme pack: `text`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `text`, `text-muted`.
 
 ## Accessibility
 
@@ -119,12 +119,12 @@ export function Single() {
 - Tab: Moves through the spokes in the reading list, and the legend entries when they can be pressed.
 - Enter or Space: Chooses the spoke, or lets it go; shows or hides a series.
 - The spokes are read in order as a list, each with every series' value; a spoke without a number reads as a dash.
-- Series are told apart by their outlines and the legend as well as by colour; their fills are light enough to see the others through.
+- Series are told apart by their outlines and the legend as well as by color; their fills are light enough to see the others through.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
-| first mark colour | `chart-1` on `surface` | 3:1 | 5.62:1 | 6.19:1 |
-| second mark colour | `chart-2` on `surface` | 3:1 | 4.30:1 | 7.21:1 |
+| first mark color | `chart-1` on `surface` | 3:1 | 5.62:1 | 6.19:1 |
+| second mark color | `chart-2` on `surface` | 3:1 | 4.30:1 | 7.21:1 |
 | spoke names | `text-muted` on `surface` | 4.5:1 | 5.89:1 | 6.64:1 |
 
 Ratios are computed from @lingxia/view/theme and rounded down.
@@ -140,7 +140,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Limits
 
-- A spoke without a number is drawn at the centre.
-- Values below zero are drawn at the centre; the web starts at zero.
+- A spoke without a number is drawn at the center.
+- Values below zero are drawn at the center; the web starts at zero.
 
 Related: Chart, BarChart, LineChart.

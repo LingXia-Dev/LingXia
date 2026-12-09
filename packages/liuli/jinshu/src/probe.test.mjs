@@ -10,8 +10,8 @@ test('every length drawn is a theme step, so a pack reaches it', () => {
   assert.deepEqual(found.lengths, []);
 });
 
-test('every colour drawn is a theme role', () => {
-  assert.deepEqual(found.colours, []);
+test('every color drawn is a theme role', () => {
+  assert.deepEqual(found.colors, []);
 });
 
 test('in high contrast every edge stands 3:1 off what it lies on', () => {

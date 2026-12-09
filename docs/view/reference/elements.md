@@ -13,7 +13,7 @@ Styles each element accepts are in [styles.md](styles.md).
 | `key` | `string \| number` | Tells siblings apart across renders, so a moved child keeps its state. |
 | `"data-testid"` | `string` | The id a test finds the element by; the page never reads it. |
 | `dir` | `"ltr" \| "rtl" \| "auto"` | The inline direction of a subtree; otherwise it follows `env.direction`. `"auto"` takes the first strong character. |
-| `translate` | `"no"` | The text in this subtree, its own labels included, reads the same in every language (a name, code, a specimen), so `lingxia check` asks for no catalogue key. Build-time only: the page never receives it. |
+| `translate` | `"no"` | The text in this subtree, its own labels included, reads the same in every language (a name, code, a specimen), so `lingxia check` asks for no catalog key. Build-time only: the page never receives it. |
 | `id` | `string` | Unique on the page (`VIEW_ID`); what `popoverTarget` and `aria-actions` name. Build one with `useId()`. |
 | `role` | `"heading" \| "list" \| "listitem" \| "dialog" \| "alert" \| "status" \| "grid" \| "gridcell" \| "columnheader" \| "rowheader" \| "listbox" \| "option" \| "menu" \| "menuitem" \| "progressbar" \| "alertdialog" \| "group" \| "tooltip" \| "tablist" \| "tab" \| "tabpanel" \| "radiogroup" \| "radio" \| "toolbar" \| "tree" \| "treeitem" \| "row" \| "menuitemcheckbox" \| "menuitemradio" \| "img" \| "combobox" \| "spinbutton"` | Semantic role; controls keep their own. Headings take `aria-level` 1..6; `alertdialog` goes on a `<dialog>` that interrupts. Composites move focus among their items with the arrow keys and take one Tab stop: `tablist` › `tab`, `radiogroup` › `radio`, `toolbar` › any control, `listbox` › `option`, `menu` › `menuitem`/`menuitemcheckbox`/`menuitemradio`, `tree` › `treeitem`. Item roles go on a `<button>`. `img` on a `<view>` or `<text>` with an `aria-label` speaks that label in place of its content. `dialog` goes on a popover `<view>` (with `aria-modal` for a modal one); a `<dialog>` has it already. |
 | `"aria-hidden"` | `boolean` | Removes the node and its subtree from accessibility. |
@@ -261,12 +261,12 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 | `maxLength` | `number` |  | The most characters it holds; typing stops there. |
 | `autoComplete` | `AutoComplete` |  | What the value is, so the system can offer saved or received values, such as a one-time code. |
 | `enterKeyHint` | `"enter" \| "done" \| "go" \| "next" \| "previous" \| "search" \| "send"` |  | The label of the keyboard's action key. |
-| `autoCapitalize` | `"none" \| "sentences" \| "words" \| "characters" \| "off" \| "on"` |  | Which letters the keyboard capitalises on its own. |
+| `autoCapitalize` | `"none" \| "sentences" \| "words" \| "characters" \| "off" \| "on"` |  | Which letters the keyboard capitalizes on its own. |
 | `spellCheck` | `boolean` |  | Whether misspellings are marked and corrected. |
 | `min` | `number \| string` |  | The lowest value: a number for `type="number"`, a date or time string for a picker. |
 | `max` | `number \| string` |  | The highest value: a number for `type="number"`, a date or time string for a picker. |
 | `step` | `number` |  | The interval a number snaps to. |
-| `disabledDays` | `DisabledDays` |  | On `type="date"`: days the picker greys and will not choose, by `Weekday` (1 = Monday … 7 = Sunday) or by date, besides those outside `min` and `max`. Text typed or set by the page is not checked. |
+| `disabledDays` | `DisabledDays` |  | On `type="date"`: days the picker grays and will not choose, by `Weekday` (1 = Monday … 7 = Sunday) or by date, besides those outside `min` and `max`. Text typed or set by the page is not checked. |
 
 ## `<textarea>`
 
@@ -297,7 +297,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 | `maxLength` | `number` |  | The most characters it holds; typing stops there. |
 | `autoComplete` | `AutoComplete` |  | What the value is, so the system can offer saved or received values, such as a one-time code. |
 | `enterKeyHint` | `"enter" \| "done" \| "go" \| "next" \| "previous" \| "search" \| "send"` |  | The label of the keyboard's action key. |
-| `autoCapitalize` | `"none" \| "sentences" \| "words" \| "characters" \| "off" \| "on"` |  | Which letters the keyboard capitalises on its own. |
+| `autoCapitalize` | `"none" \| "sentences" \| "words" \| "characters" \| "off" \| "on"` |  | Which letters the keyboard capitalizes on its own. |
 | `spellCheck` | `boolean` |  | Whether misspellings are marked and corrected. |
 
 ## `<checkbox>`
@@ -490,7 +490,7 @@ Children: none. Not allowed inside a pressable control (`VIEW_BUTTON`). Moves li
 | `onFullscreenChange` | `(event: FullscreenChangeEvent) => void` |  | Called when it enters or leaves full screen. |
 | `onLoad` | `(event: WebViewLoadEvent) => void` |  | Called when a page has loaded, with its address and title. |
 | `onMessage` | `(event: WebViewMessageEvent) => void` |  | Called with what the web page posts through `window.lingxia.postMessage`. |
-| `onBlocked` | `(event: WebViewBlockedEvent) => void` |  | Called with a navigation the host cancelled: outside trustedDomains, or not https. |
+| `onBlocked` | `(event: WebViewBlockedEvent) => void` |  | Called with a navigation the host canceled: outside trustedDomains, or not https. |
 | `onError` | `(event: WebViewErrorEvent) => void` |  | Called when a page fails to load. |
 
 `handlesDrags`: the web page handles its own drags (a map, a canvas); a drag starting on it never passes to the page. Off by default. When the screen takes a drag the page had started, the page gets `pointercancel` and `touchcancel`; on HarmonyOS they are synthetic (`isTrusted` false), and the page's own overflow scrolling, fixed when the finger lands, keeps scrolling.

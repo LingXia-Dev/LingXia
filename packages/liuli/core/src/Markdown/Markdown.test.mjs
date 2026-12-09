@@ -129,14 +129,14 @@ test('Note: headings at their levels, a link the app opens, tasks read by their 
   assert.ok(lists[1].children.every(item => item.children[0].props.ariaHidden === 1), 'the list counts its items itself');
 });
 
-test('Reference: code keeps its lines in a sideways scroll, coloured by its fence\'s language; the table is a Table read with its headings; without onLinkClick nothing is a link', async () => {
+test('Reference: code keeps its lines in a sideways scroll, colored by its fence\'s language; the table is a Table read with its headings; without onLinkClick nothing is a link', async () => {
   const screen = await renderExample('Markdown/Markdown', 'Reference');
   const code = screen.queryAll(node => node.tag === 'scroll')[0].children[0];
   assert.deepEqual([code.props.whiteSpace, code.props.fontFamily], ['pre', 'mono']);
   const parts = code.children.map(child => [child.text, child.tag === 'span' ? child.props.color : null]);
   assert.match(parts.map(([text]) => text).join(''), /^const reply = [^\n]+\nif \(reply\.status === 401\) await signIn\(\);$/);
-  assert.deepEqual(parts.slice(0, 1), [['const', 'accent']], 'a keyword takes CodeBlock\'s keyword colour');
-  assert.ok(parts.some(([text, colour]) => text === "'/api/notes'" && colour === 'chart-5'), 'a string takes the string colour');
+  assert.deepEqual(parts.slice(0, 1), [['const', 'accent']], 'a keyword takes CodeBlock\'s keyword color');
+  assert.ok(parts.some(([text, color]) => text === "'/api/notes'" && color === 'chart-5'), 'a string takes the string color');
   const copy = screen.queryAll(node => node.props.ariaLabel === 'Copy');
   assert.equal(copy.length, 1, 'the code block has a copy button');
   screen.press(copy[0]);
@@ -154,7 +154,7 @@ test('Reference: code keeps its lines in a sideways scroll, coloured by its fenc
   plain.getByText('See the docs.');
 });
 
-test('a task mark is centred on its item\'s first line, in a line box of the item\'s type', async () => {
+test('a task mark is centered on its item\'s first line, in a line box of the item\'s type', async () => {
   const screen = await renderExample('Markdown/Markdown', 'Note');
   const slots = screen.queryAll(node => node.props.role === 'img' || (node.children?.[0]?.tag === 'text' && node.children?.[1]?.props.borderTopWidth === 2));
   assert.ok(slots.length > 0, 'task marks');
@@ -169,10 +169,10 @@ test('a task mark is centred on its item\'s first line, in a line box of the ite
 test('each block reads in its own direction: English stays left-to-right on a Hebrew page', async () => {
   const screen = await renderPage(`
     import { Markdown } from '@liulidesign/core/Markdown';
-    export function render() { return <page dir="rtl"><Markdown source={'# 1. License\\n\\nYou are granted a licence.\\n\\nשלום עולם.'} /></page>; }
+    export function render() { return <page dir="rtl"><Markdown source={'# 1. License\\n\\nYou are granted a license.\\n\\nשלום עולם.'} /></page>; }
   `);
   assert.equal(screen.getByText('1. License').props.direction, 'ltr');
-  assert.equal(screen.getByText('You are granted a licence.').props.direction, 'ltr');
+  assert.equal(screen.getByText('You are granted a license.').props.direction, 'ltr');
   assert.equal(screen.getByText('שלום עולם.').props.direction, 'rtl');
 });
 

@@ -13,7 +13,7 @@ test('Standard: the way back, then the title as a heading, then the actions at t
   assert.deepEqual(end.children.map(node => node.props.ariaLabel), ['Filter', 'New order']);
 });
 
-test('The start and the end share the room left over, so the centre sits at the middle', async () => {
+test('The start and the end share the room left over, so the center sits at the middle', async () => {
   const screen = await renderExample('TopBar/TopBar', 'WithSearch');
   const [start, center, end] = screen.getByTestId('mail-topbar').children;
   assert.deepEqual([start.props.grow, start.props.flexBasis, end.props.grow, end.props.flexBasis], [1, 0, 1, 0]);
@@ -26,7 +26,7 @@ test('WithSearch at large text: the search field takes its own row under the tit
     const [, second, third] = screen.getByTestId('mail-topbar').children;
     const center = isStacked ? third : second;
     const holds = (node, target) => node === target || (node.children ?? []).some(child => holds(child, target));
-    assert.ok(holds(center, screen.getByTestId('mail-search')), `the search field in the centre at ${textScale}`);
+    assert.ok(holds(center, screen.getByTestId('mail-search')), `the search field in the center at ${textScale}`);
     assert.equal(center.props.flexBasis, isStacked ? '100%' : undefined, `a full row at ${textScale}`);
   }
 });

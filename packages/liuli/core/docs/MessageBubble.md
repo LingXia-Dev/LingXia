@@ -302,7 +302,7 @@ export function Reactions() {
 | `feedback` | `MessageFeedback` | `null` | What the person said of it; with `onFeedbackChange`, thumbs up and down, pressed again to take back. |
 | `onFeedbackChange` | `((feedback: MessageFeedback) => void)` |  |  |
 | `reactions` | `readonly MessageReaction[]` | `[]` | The emoji people answered with, each with how many and whether the person is among them. |
-| `onReact` | `((reaction: { emoji: string; mine: boolean; }) => void)` |  | Makes each reaction a toggle of the person's own, and adds a button that offers `reactionChoices`. Runs with the emoji and whether the person now has it. |
+| `onReact` | `((reaction: MessageReactionToggle) => void)` |  | Makes each reaction a toggle of the person's own, and adds a button that offers `reactionChoices`. Runs with the emoji and whether the person now has it. |
 | `reactionChoices` | `readonly string[]` | `['👍', '❤️', '😂', '😮', '😢', '🙏']` | The emoji the add button offers. |
 | `hasAvatarSpace` | `boolean` | `false` | Keeps an avatar's width empty before it, so it lines up with the bubbles of a run. |
 | `className` | `string` |  |  |
@@ -323,7 +323,7 @@ export function Reactions() {
 | toolLine | `<button>` | no | MessageToolCall's line: the mark for where it stands, the label, "Failed" or "Denied" in words, the meta; a button when it has details. |
 | toolDetails | `<view>` | no | Its details, behind the same rule as the reasoning; open while the step waits. |
 | toolAnswers | `<view>` | no | Deny, then Allow, while it waits. |
-| note | `<text>` | no | MessageNote: a quiet caption centred between the messages. |
+| note | `<text>` | no | MessageNote: a quiet caption centered between the messages. |
 | typing | `<view>` | no | MessageTyping: their bubble with three dots that rise in turn, still where motion is reduced; read as a status. |
 | divider | `<view>` | no | MessageDivider: "New messages" between two accent hairlines. |
 | actions | `<view>` | no | MessageActions: reactions, copy, try again, and thumbs up and down that toggle. |
@@ -341,7 +341,7 @@ export function Reactions() {
 - `className` on MessageActions: classes merged after the recipe's, so they win.
 - The recipe, `messageBubbleRecipe` from `@liulidesign/core/MessageBubble/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`, `--text-title`, `--radius-control`, `--radius-container`, `--radius-checkbox`, `--animate-typing-1`, `--animate-typing-2`, `--animate-typing-3`.
-- Colour roles it paints with, set by the theme pack: `accent`, `accent-soft`, `danger`, `focus`, `line`, `on-accent-soft`, `surface-sunken`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `accent`, `accent-soft`, `danger`, `focus`, `line`, `on-accent-soft`, `surface-sunken`, `text`, `text-muted`.
 
 ## Accessibility
 
@@ -352,7 +352,7 @@ export function Reactions() {
 - Enter or Space: Opens and closes a MessageReasoning, or a MessageToolCall that has details.
 - Press target: .
 - It is read in order: the name, the message, then the line under it. Put the list in the View's list so a screen reader steps message by message.
-- A failed message says so in words and with an error mark under the bubble, not with colour alone.
+- A failed message says so in words and with an error mark under the bubble, not with color alone.
 - The side tells whose it is to the eye; say it in `author` for the ear, or name the list by who is speaking.
 - A tool step is named by its label and where it stands ("npm test, failed"), so the mark is never the only sign.
 
@@ -374,7 +374,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Join the bubbles of one person's run and name the run once.
 - Do: Label a tool step by what it does, in the user's words: "Searched the web for tide times", not the tool's name.
 - Do: Name what allowing does when it cannot be undone: `allowLabel` "Delete 3 files" with `destructive`.
-- Don't: Colour bubbles per person; side and name tell them apart.
+- Don't: Color bubbles per person; side and name tell them apart.
 - Don't: Put a whole form in a bubble; a bubble holds a message, a picture or a file.
 
 ## Limits

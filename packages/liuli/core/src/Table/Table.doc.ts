@@ -85,7 +85,7 @@ export const doc: ComponentDoc = {
       'At large text, leave `layout` on `auto`: the table stacks before a word breaks or a number is cut; `columns` holds and breaks words instead.',
       'Keep a row\'s details short, a few lines that belong to it; open a page or a Dialog for a whole record.',
       'Mark as `hideable` only the columns a reader may not need; leave the one that names the record always shown.',
-      'Keep the widths people drag to with `onColumnWidthChange` and pass them back as each column\'s `width` on the next visit.',
+      'Keep the widths people drag to with `onColumnResize` and pass them back as each column\'s `width` on the next visit.',
     ],
     dont: [
       'Use a table for layout, or for a list whose rows have one field; that is an ItemList.',

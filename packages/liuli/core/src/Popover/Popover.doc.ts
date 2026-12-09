@@ -78,7 +78,7 @@ export const doc: ComponentDoc = {
     {
       missing: 'A panel beside its trigger, at the start or end side.',
       needs: 'side values for a popover\'s `positionArea` (`inline-end`, `inline-start`), flipping to the other side where there is no room',
-      today: 'Above or below the trigger, lined up with its start, centre or end.',
+      today: 'Above or below the trigger, lined up with its start, center or end.',
     },
   ],
   playground: { props: { open: false, title: 'Show in the list' }, fixture: true },

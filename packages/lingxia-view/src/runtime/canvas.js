@@ -1,5 +1,5 @@
 // `useCanvas()`: a recorded 2D drawing that a `<canvas>` shows. `draw` records the calls into a
-// compact op stream (a Float64Array plus a colour table) that travels beside the frame: the element
+// compact op stream (a Float64Array plus a color table) that travels beside the frame: the element
 // names only its canvas, so drawing again repaints that canvas without rendering the page.
 import { local, cellOf, hookKey, siteName } from './hooks.js';
 import { elementMembers, registerHandle, canvasSource } from './element.js';
@@ -81,7 +81,7 @@ const show = value => { try { return (JSON.stringify(value) ?? typeof value).sli
 
 const canvasError = message => thrown('Error', message);
 
-// An ignored colour or font is reported once per distinct value; the web ignores it silently.
+// An ignored color or font is reported once per distinct value; the web ignores it silently.
 let reported = new Set();
 const REPORTED = 256;
 function ignored(what, value, refusal) {
@@ -92,14 +92,14 @@ function ignored(what, value, refusal) {
   fail(`VIEW_CANVAS: ${what} = ${show(value)} was ignored (${why}); the previous value stays. ${refusal.message}`);
 }
 
-/** A colour's wire form, or the refusal; `#rrggbb[aa]` travels inline, the rest in the table. */
+/** A color's wire form, or the refusal; `#rrggbb[aa]` travels inline, the rest in the table. */
 function wirePaint(value) {
-  if (typeof value !== 'string') return { kind: 'invalid', message: `VIEW_COLOR: a colour is a string, not ${value === null ? 'null' : typeof value}` };
+  if (typeof value !== 'string') return { kind: 'invalid', message: `VIEW_COLOR: a color is a string, not ${value === null ? 'null' : typeof value}` };
   const parsed = parseColor(value);
   return wireColor(parsed) ?? parsed;
 }
 const packed = hex => parseInt(hex.slice(1, 7), 16) * 256 + (hex.length === 9 ? parseInt(hex.slice(7), 16) : 255);
-// A fixed colour reads back as the web serialises it: alpha in the fewest digits that keep its byte.
+// A fixed color reads back as the web serializes it: alpha in the fewest digits that keep its byte.
 function shownPaint(value) {
   if (typeof value !== 'string' || !value.startsWith('#') || value.length === 7) return value;
   const [r, g, b, a] = value.slice(1).match(/../g).map(pair => parseInt(pair, 16));
@@ -123,8 +123,8 @@ function gradient(kind, geometry) {
       if (typeof offset !== 'number' || !Number.isFinite(offset)) throw thrown('TypeError', 'addColorStop takes a finite offset');
       if (offset < 0 || offset > 1) throw thrown('IndexSizeError', 'addColorStop takes an offset from 0 to 1');
       const wire = wirePaint(color);
-      if (typeof wire !== 'string') throw thrown('SyntaxError', `addColorStop: ${show(color)} is not a colour the canvas takes. ${wire.message}`);
-      if (data.stops.length >= GRADIENT_STOPS) throw canvasError(`VIEW_CANVAS: a gradient takes at most ${GRADIENT_STOPS} colour stops`);
+      if (typeof wire !== 'string') throw thrown('SyntaxError', `addColorStop: ${show(color)} is not a color the canvas takes. ${wire.message}`);
+      if (data.stops.length >= GRADIENT_STOPS) throw canvasError(`VIEW_CANVAS: a gradient takes at most ${GRADIENT_STOPS} color stops`);
       data.stops.push([offset, wire]);
       data.version++;
     },
@@ -288,7 +288,7 @@ export function record(paintFn, ...args) {
     let index = styleIndex.get(value);
     if (index === undefined) {
       styleBytes += value.length;
-      if (styleBytes > limits.canvasStyleBytes) throw over(`VIEW_CANVAS: a drawing names at most ${limits.canvasStyleBytes} bytes of colours`);
+      if (styleBytes > limits.canvasStyleBytes) throw over(`VIEW_CANVAS: a drawing names at most ${limits.canvasStyleBytes} bytes of colors`);
       styleIndex.set(value, index = styles.length);
       styles.push(value);
     }
@@ -312,7 +312,7 @@ export function record(paintFn, ...args) {
     if (known?.version === data.version) return known.index;
     const stops = data.stops.map(([offset, color], at) => [offset, at, color]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     const values = [OP.GRADIENT, data.kind, ...data.geometry, stops.length];
-    // Each stop: offset, then 1 and packed RGBA inline, or 0 and a colour-table index.
+    // Each stop: offset, then 1 and packed RGBA inline, or 0 and a color-table index.
     for (const [offset, , color] of stops) values.push(offset, ...(color.startsWith('#') ? [1, packed(color)] : [0, style(color)]));
     command(); pushAll(values);
     const index = definitions++;
@@ -337,7 +337,7 @@ export function record(paintFn, ...args) {
     }
     if (state.filter !== sent.filter) {
       const values = [OP.FILTER, state.filter.steps.length];
-      // Each step: its kind and numbers; a drop-shadow's colour inline as packed RGBA or by table index.
+      // Each step: its kind and numbers; a drop-shadow's color inline as packed RGBA or by table index.
       for (const [kind, ...args] of state.filter.steps) {
         values.push(kind);
         for (const arg of args) {
@@ -461,7 +461,7 @@ export function record(paintFn, ...args) {
     createPattern(src, repetition) { return pattern(src, repetition); },
     get shadowColor() { return shownPaint(state.shadowColor); },
     set shadowColor(value) {
-      const wire = gradients.has(value) || patterns.has(value) ? { kind: 'invalid', message: 'VIEW_CANVAS: a shadow takes a colour' } : wirePaint(value);
+      const wire = gradients.has(value) || patterns.has(value) ? { kind: 'invalid', message: 'VIEW_CANVAS: a shadow takes a color' } : wirePaint(value);
       if (typeof wire === 'string') state.shadowColor = wire; else ignored('shadowColor', value, wire);
     },
     get shadowBlur() { return state.shadowBlur; },
@@ -663,7 +663,7 @@ export function record(paintFn, ...args) {
     },
     fillRect(x, y, w, h) { if (all([x, y, w, h])) { sync(false); op(OP.FILL_RECT, x, y, w, h); } },
     strokeRect(x, y, w, h) { if (all([x, y, w, h])) { sync(true); op(OP.STROKE_RECT, x, y, w, h); } },
-    // Neither alpha nor colour applies: it erases to transparent, within the transform and clips.
+    // Neither alpha nor color applies: it erases to transparent, within the transform and clips.
     clearRect(x, y, w, h) { op(OP.CLEAR_RECT, x, y, w, h); },
     points(xy, radius) {
       if (typeof radius !== 'number' || !Number.isFinite(radius) || radius <= 0 || radius > RADIUS)

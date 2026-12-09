@@ -73,7 +73,7 @@ export const treeListRecipe = {
     base: 'shrink-0 flex-row items-center gap-1',
   },
   /**
-   * A hairline centred under a parent's chevron, through the gap to the next row; the last child's stops at
+   * A hairline centered under a parent's chevron, through the gap to the next row; the last child's stops at
    * its own bottom edge. One per level, to five.
    */
   guide: {

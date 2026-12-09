@@ -166,7 +166,7 @@ export function Team() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `multiSelectRecipe` from `@liulidesign/core/MultiSelect/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `danger`, `line-strong`, `surface`, `text`, `text-faint`, `text-muted`, `warning`.
+- Color roles it paints with, set by the theme pack: `danger`, `line-strong`, `surface`, `text`, `text-faint`, `text-muted`, `warning`.
 
 ## Accessibility
 
@@ -199,6 +199,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Limits
 
-- The error state colours the boundary but is not reported as invalid on the group.
+- The error state colors the boundary but is not reported as invalid on the group.
 
 Related: Token, CheckboxList, Combobox, Select.

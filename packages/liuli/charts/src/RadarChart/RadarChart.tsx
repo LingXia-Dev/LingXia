@@ -112,7 +112,7 @@ export function RadarChart<Row extends ChartRecord<Row>>({
   ]));
   const shapes = remember(data, 'shapes', JSON.stringify([axis, y, top, hiddenSeries]), () => (count < 3 ? [] : shown.map((series): VectorPath => {
     const role = roleOf(series.color);
-    // A spoke without a number is drawn at the centre; its reading says it has none.
+    // A spoke without a number is drawn at the center; its reading says it has none.
     const points = data.map((row, at) => pointAt(at, count, Math.max(0, Math.min(1, (numberOf(row, series.field) || 0) / top)) * rim));
     return { key: series.field, d: shape(points), fill: `${role}/16`, stroke: role, strokeWidth: 2, strokeLinejoin: 'round', vectorEffect: 'non-scaling-stroke' };
   })));
@@ -194,7 +194,7 @@ export function RadarChart<Row extends ChartRecord<Row>>({
           {size !== 'xs' && data.map((row, at) => {
             const [x, down] = pointAt(at, count, named);
             const turn = (at / count) * 2 * Math.PI;
-            // Each name leans away from the web: centred over a spoke at the top or bottom, beside one at the sides.
+            // Each name leans away from the web: centered over a spoke at the top or bottom, beside one at the sides.
             const lean: [`${number}%`, `${number}%`] = [`${round(-50 + Math.sin(turn) * 50)}%`, `${round(-50 - Math.cos(turn) * 50)}%`];
             return (
               <text key={keys[at]} aria-hidden className={cx(r.axisLabel.base, at === chosen && r.axisLabel.selected)} style={{ left: `${round(x)}%`, top: `${round(down)}%`, translate: lean }}>

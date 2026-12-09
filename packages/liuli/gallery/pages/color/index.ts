@@ -9,7 +9,7 @@ export default definePage({
     let unwatch: (() => void) | undefined;
     return {
       onLoad() {
-        unwatch = returnToWorkspaceWhenWide("colour", thisPage.env);
+        unwatch = returnToWorkspaceWhenWide("color", thisPage.env);
       },
       onUnload() {
         unwatch?.();

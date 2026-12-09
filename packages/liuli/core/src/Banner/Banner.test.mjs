@@ -30,7 +30,7 @@ test('Collapsible: folded to its title, the toggle says whether it is open and b
   assert.equal(toggle().props.ariaExpanded, 1);
 });
 
-test('the tone icon centres on the title\'s first line at any text size, with no offset of its own', async () => {
+test('the tone icon centers on the title\'s first line at any text size, with no offset of its own', async () => {
   const screen = await renderExample('Banner/Banner', 'Tones');
   const banner = screen.queryAll(node => node.props.role === 'status')[0];
   const [slot] = banner.children;

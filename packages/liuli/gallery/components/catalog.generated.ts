@@ -8,10 +8,10 @@ export interface GalleryCategory { id: string; title: string; icon: IconName; de
 
 export const entries: GalleryEntry[] = [
   {
-    "name": "Colour",
-    "page": "colour",
+    "name": "Color",
+    "page": "color",
     "category": "foundations",
-    "summary": "The theme's colour roles and what each is for",
+    "summary": "The theme's color roles and what each is for",
     "keywords": []
   },
   {
@@ -170,7 +170,7 @@ export const entries: GalleryEntry[] = [
     "name": "DateInput",
     "page": "date-input",
     "category": "inputs",
-    "summary": "A labelled date field that opens a month picker, with an optional time of day",
+    "summary": "A labeled date field that opens a month picker, with an optional time of day",
     "keywords": [
       "date input",
       "date time",
@@ -190,7 +190,7 @@ export const entries: GalleryEntry[] = [
     "name": "TimeInput",
     "page": "time-input",
     "category": "inputs",
-    "summary": "A labelled time field that opens an hour and minute picker",
+    "summary": "A labeled time field that opens an hour and minute picker",
     "keywords": [
       "time input",
       "time picker",
@@ -718,7 +718,7 @@ export const entries: GalleryEntry[] = [
       "tone",
       "hue",
       "category",
-      "colour"
+      "color"
     ]
   },
   {
@@ -824,11 +824,11 @@ export const entries: GalleryEntry[] = [
     "name": "Dialog",
     "page": "dialog",
     "category": "overlays",
-    "summary": "A modal panel: centred, on a side edge, or a sheet on the bottom edge",
+    "summary": "A modal panel: centered, on a side edge, or a sheet on the bottom edge",
     "keywords": [
       "dialog",
       "infinite scroll",
-      "virtualised list",
+      "virtualized list",
       "modal",
       "confirm",
       "alert",
@@ -1450,7 +1450,7 @@ export const entries: GalleryEntry[] = [
       "readout",
       "plot",
       "graph",
-      "data visualisation",
+      "data visualization",
       "empty",
       "loading"
     ]
@@ -1840,7 +1840,7 @@ export const galleryCategories: GalleryCategory[] = [
     "id": "foundations",
     "title": "Foundations",
     "icon": "palette",
-    "description": "Colour, type, shape and motion",
+    "description": "Color, type, shape and motion",
     "page": "category-foundations",
     "count": 7
   },

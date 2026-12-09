@@ -36,7 +36,7 @@ export function FeedPage({ onToggle, onSeek, onFast }: { onToggle: () => void; o
 | `axis` | What the element keeps from the scroll around it: `x`, `y`, `both` (default) or `none` (taps and holds only) |
 | `onTap` | A tap. With `onDoubleTap` it runs 300 ms later, if no second tap came |
 | `onDoubleTap` | A second tap at the same place within 300 ms |
-| `onHold`, `onHoldMove`, `onHoldEnd` | A press resting for the system's long-press time, with a haptic; then moves (`totalX`, `totalY` from the hold) and the end, `cancelled` when the system took it. A button under it does not click |
+| `onHold`, `onHoldMove`, `onHoldEnd` | A press resting for the system's long-press time, with a haptic; then moves (`totalX`, `totalY` from the hold) and the end, `canceled` when the system took it. A button under it does not click |
 | `onPan` | `start`, `move` (`panX`, `panY` since the last; `totalX`, `totalY`), `end` with velocity, or `cancel`, once past 8 pt on a kept axis |
 | `onSwipe` | A release 24 pt long at 400 pt/s, or 96 pt long at any speed not against it, within about 27° of a kept axis. `direction` is on screen, `inline` along the reading direction |
 | `onAdjust` | `increment` or `decrement` from the arrow keys on the axis and a screen reader's adjust; needs `aria-valuenow` on the element |

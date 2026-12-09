@@ -17,7 +17,7 @@ Status: preview. Contracts still change, directly, with every call site in the s
 | [`gallery`](gallery) | The lxapp with a page per component; its `zz-tests` are the device specs |
 | [`themes`](themes) | Theme packs beyond the default, such as `warm` |
 
-Each package is source: no build step, no stylesheet import, no provider. Colours come from the app's
+Each package is source: no build step, no stylesheet import, no provider. Colors come from the app's
 theme roles, and every visible or spoken string is a prop or a catalogue word the app can override.
 
 ## Working on it
@@ -50,7 +50,7 @@ its range of components, the `is*` / `has*` prop vocabulary, and the idea that e
 
 Where Liuli differs, on purpose:
 
-- One renderer on five platforms, not the DOM: native popovers, dialogs, sheets and virtualised lists
+- One renderer on five platforms, not the DOM: native popovers, dialogs, sheets and virtualized lists
   come from the View, and touch and pointer get their own presentation of the same part.
 - State in the View: `bind` to a local cell, `clickAction` / `changeAction` for a Logic call that
   shows busy and failure without app code.

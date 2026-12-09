@@ -5,17 +5,17 @@ export const doc: ComponentDoc = {
   category: 'inputs',
   status: 'preview',
   since: '2026-11-13',
-  summary: 'A labelled date field that opens a month picker, with an optional time of day',
+  summary: 'A labeled date field that opens a month picker, with an optional time of day',
   description:
     'DateInput takes one day: a due date, a birthday, the day a trip starts. A tap opens the View\'s month picker, which ' +
-    'marks today, greys days outside `min` and `max`, and starts weeks on the user\'s first weekday. It has Field\'s label, ' +
+    'marks today, grays days outside `min` and `max`, and starts weeks on the user\'s first weekday. It has Field\'s label, ' +
     'help text and status. The value is `YYYY-MM-DD`, or `null` while empty. With `hasTime` a TimeInput sits beside the day under the ' +
     'same label, and the value is `YYYY-MM-DDTHH:mm` once both parts are set, in the user\'s own time; the app converts it.',
   keywords: ['date input', 'date time', 'datetime', 'reminder', 'appointment', 'date picker', 'calendar', 'day', 'due date', 'birthday', 'form', 'field'],
   propsType: 'DateInputProps',
   recipe: { map: 'dateInputRecipe', parts: 'dateInputParts' },
   anatomy: [
-    { part: 'box', required: true, description: 'TextInput\'s bordered box; it takes the focus colour while the field is focused and the status colour otherwise.' },
+    { part: 'box', required: true, description: 'TextInput\'s bordered box; it takes the focus color while the field is focused and the status color otherwise.' },
     { part: 'input', required: true, description: 'The date editor; the day shows in the user\'s language, and a tap opens the picker.' },
     { part: 'icon', required: true, description: 'A calendar mark at the start, before the value in either direction, that grows with the text; hidden from assistive tech.' },
     { part: 'group', required: false, description: 'With `hasTime`, the day and the time in a row that wraps: a group named by the label.' },

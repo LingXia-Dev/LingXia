@@ -19,7 +19,7 @@ export const doc: ComponentDoc = {
   anatomy: [
     { part: 'root', required: true, description: 'The editor: any open top search or review bar, the document, then the bottom bar.' },
     { part: 'header', required: false, description: 'Stays in view at the top when open: find and replace, activity, the change bar, and the review queue. Absent at rest so switching from reading shifts nothing.' },
-    { part: 'footer', required: false, description: 'Docked at the bottom of the scroll, which the document scrolls under (above the keyboard on a phone): one centred row of the formatting and insert pill, then quiet utilities, word count and save state; the status wraps under the pill only when both cannot fit. Absent when read-only.' },
+    { part: 'footer', required: false, description: 'Docked at the bottom of the scroll, which the document scrolls under (above the keyboard on a phone): one centered row of the formatting and insert pill, then quiet utilities, word count and save state; the status wraps under the pill only when both cannot fit. Absent when read-only.' },
     { part: 'toolbar', required: false, description: 'The floating capsule at the start of the bottom bar: undo and redo (on a live `channel`), quick image and table inserts, block type (`Paragraph ▾`), inline marks, link, equation and `+` insert.' },
     { part: 'saved', required: false, description: 'The quiet save state at the bottom bar\'s end, from `saveStatus`; Save or Retry takes its place while there is something to save.' },
     { part: 'wordCount', required: false, description: 'How long the document is, beside the save state at the bottom bar\'s end: Chinese, Japanese and Korean by character, other text by word. Not shown on a phone.' },
@@ -114,7 +114,7 @@ export const doc: ComponentDoc = {
     'History, saving, the change bar, the review queue and the activity mark need a live `channel`; a page-held `doc` has none of them.',
     '`openAt` brings the block to the nearest edge of the scroll, not to its top.',
     'A table\'s header row scrolls with the page; it does not stay pinned.',
-    '`typewriterMode` centres the caret\'s line in paragraph and heading fields; in lists, quotes, tables and the other block editors the scroll follows the caret only as far as it must.',
+    '`typewriterMode` centers the caret\'s line in paragraph and heading fields; in lists, quotes, tables and the other block editors the scroll follows the caret only as far as it must.',
     'Find counts and steps through at most 999 matches; Replace all replaces every one.',
   ],
   related: ['JinshuView', 'JinshuDiff', 'Outline'],

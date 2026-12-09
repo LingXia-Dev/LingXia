@@ -131,7 +131,7 @@ export function ReadOnly() {
 | --- | --- | --- | --- |
 | root | `<view>` | yes | The editor: any open top search or review bar, the document, then the bottom bar. |
 | header | `<view>` | no | Stays in view at the top when open: find and replace, activity, the change bar, and the review queue. Absent at rest so switching from reading shifts nothing. |
-| footer | `<view>` | no | Docked at the bottom of the scroll, which the document scrolls under (above the keyboard on a phone): one centred row of the formatting and insert pill, then quiet utilities, word count and save state; the status wraps under the pill only when both cannot fit. Absent when read-only. |
+| footer | `<view>` | no | Docked at the bottom of the scroll, which the document scrolls under (above the keyboard on a phone): one centered row of the formatting and insert pill, then quiet utilities, word count and save state; the status wraps under the pill only when both cannot fit. Absent when read-only. |
 | toolbar | `<view>` | no | The floating capsule at the start of the bottom bar: undo and redo (on a live `channel`), quick image and table inserts, block type (`Paragraph ▾`), inline marks, link, equation and `+` insert. |
 | saved | `<view>` | no | The quiet save state at the bottom bar's end, from `saveStatus`; Save or Retry takes its place while there is something to save. |
 | wordCount | `<text>` | no | How long the document is, beside the save state at the bottom bar's end: Chinese, Japanese and Korean by character, other text by word. Not shown on a phone. |
@@ -161,7 +161,7 @@ export function ReadOnly() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `jinshuEditorRecipe` from `@liulidesign/jinshu/JinshuEditor/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--text-caption`, `--text-footnote`, `--shadow-raised`, `--radius-control`, `--radius-container`, `--radius-checkbox`.
-- Colour roles it paints with, set by the theme pack: `accent`, `accent-soft`, `canvas`, `danger`, `danger-soft`, `info`, `info-soft`, `line`, `line-strong`, `success`, `success-soft`, `surface`, `surface-overlay`, `surface-raised`, `surface-sunken`, `text`, `text-faint`, `text-muted`, `warning-soft`.
+- Color roles it paints with, set by the theme pack: `accent`, `accent-soft`, `canvas`, `danger`, `danger-soft`, `info`, `info-soft`, `line`, `line-strong`, `success`, `success-soft`, `surface`, `surface-overlay`, `surface-raised`, `surface-sunken`, `text`, `text-faint`, `text-muted`, `warning-soft`.
 
 ## Accessibility
 
@@ -224,7 +224,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - History, saving, the change bar, the review queue and the activity mark need a live `channel`; a page-held `doc` has none of them.
 - `openAt` brings the block to the nearest edge of the scroll, not to its top.
 - A table's header row scrolls with the page; it does not stay pinned.
-- `typewriterMode` centres the caret's line in paragraph and heading fields; in lists, quotes, tables and the other block editors the scroll follows the caret only as far as it must.
+- `typewriterMode` centers the caret's line in paragraph and heading fields; in lists, quotes, tables and the other block editors the scroll follows the caret only as far as it must.
 - Find counts and steps through at most 999 matches; Replace all replaces every one.
 
 Related: JinshuView, JinshuDiff, Outline.

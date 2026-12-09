@@ -70,7 +70,7 @@ export const jinshuEditorRecipe = {
     sticky: 'sticky bottom-0 z-10',
     keyboard: 'fixed start-0 end-0 z-20 flex-row items-center gap-1.5 border-t border-line bg-surface-raised ps-1.5 pe-2 py-1',
   },
-  /** One row, centred under the document: the pill, then the status; the status wraps under it only when both can't fit. */
+  /** One row, centered under the document: the pill, then the status; the status wraps under it only when both can't fit. */
   footerInner: {
     base: 'w-full flex-row flex-wrap items-center justify-center gap-2 px-2',
     keyboard: 'grow min-w-0 flex-row items-center gap-1.5',
@@ -245,7 +245,7 @@ export const jinshuEditorRecipe = {
   textEditor: {
     base: 'relative w-full',
     field: 'w-full p-0 bg-canvas/0 text-text',
-    /** Typewriter scrolling's invisible target, centred on the caret's line. */
+    /** Typewriter scrolling's invisible target, centered on the caret's line. */
     caretLine: 'absolute start-0 w-px pointer-events-none',
   },
   textBlock: {

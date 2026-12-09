@@ -15,7 +15,7 @@ export function Results() {
   );
 }
 
-/** The page numbers, whatever the pointer: first, last, the current page and its neighbours. */
+/** The page numbers, whatever the pointer: first, last, the current page and its neighbors. */
 export function Pages() {
   const page = useLocal(6);
   return <Pagination label="Pages" variant="pages" bind={page} pageCount={12} {...words} data-testid="pages" />;
@@ -33,7 +33,7 @@ export function Jump() {
   return <Pagination label="Pages" variant="input" bind={page} pageCount={120} {...words} data-testid="jump" />;
 }
 
-/** Page numbers in a row too narrow for them: the neighbours go first, then the numbers give way to the position. */
+/** Page numbers in a row too narrow for them: the neighbors go first, then the numbers give way to the position. */
 export function Narrow() {
   const page = useLocal(6);
   return (

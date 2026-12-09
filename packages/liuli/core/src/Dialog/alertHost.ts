@@ -8,7 +8,7 @@ export interface ConfirmOptions {
   description?: string;
   /** Names the action by its outcome ("Delete"). */
   confirmLabel: string;
-  /** Draws the action in the danger colour. @default false */
+  /** Draws the action in the danger color. @default false */
   destructive?: boolean;
   /** Names the cancel button. Defaults to "Cancel" in the page's language. */
   cancelLabel?: string;

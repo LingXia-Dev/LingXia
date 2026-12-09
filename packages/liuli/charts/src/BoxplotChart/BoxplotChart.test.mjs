@@ -7,7 +7,7 @@ const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.string
 const paths = screen => screen.queryAll(node => node.tag === 'vector' && node.props.vectorSource !== undefined).flatMap(node => wire(node.props.vectorSource).paths);
 const items = screen => screen.queryAll(node => node.props.role === 'listitem').map(node => textOf(node));
 
-test('Delivery: quartiles between neighbouring values, whiskers within one and a half boxes, the rest outliers', async () => {
+test('Delivery: quartiles between neighboring values, whiskers within one and a half boxes, the rest outliers', async () => {
   const screen = await renderExample('BoxplotChart/BoxplotChart', 'Delivery');
   assert.deepEqual(items(screen), [
     // 2 3 3 3 4 4 4 5 5 6 9: quartiles 3, 4, 5; 9 lies past 5 + 1.5 × 2.

@@ -36,7 +36,7 @@ export const paginationRecipe = {
     current: 'font-semibold text-on-accent-soft',
   },
   gap: {
-    // Three dots drawn as a mark, centred on the digits' height; a typed ellipsis sits on the baseline.
+    // Three dots drawn as a mark, centered on the digits' height; a typed ellipsis sits on the baseline.
     base: 'w-6 h-control-md items-center justify-center text-muted',
     icon: 'size-4',
   },

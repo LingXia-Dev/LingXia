@@ -424,7 +424,7 @@ describe('Markdown ids', () => {
     assert.notEqual(twice.blocks[0].id, twice.blocks[1].id);
   });
 
-  it('keeps previous ids for unchanged blocks, an edited block in place and moved neighbours', () => {
+  it('keeps previous ids for unchanged blocks, an edited block in place and moved neighbors', () => {
     const edited = text.replace('second', 'second, edited elsewhere').replace('first', 'new paragraph\n\nfirst');
     const { doc } = read(edited, normalizeDocument(base));
     assert.deepEqual(doc.blocks.map(b => b.id).slice(1), ['p-a', 'p-b', 'l-1', 'p-c']);

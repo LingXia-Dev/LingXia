@@ -29,10 +29,10 @@ test('Attached: no gap, shared edges, and only the group\'s two ends are round',
   assert.notEqual(round(undo), '[0,0,0,0]');
   assert.notEqual(round(reset), '[0,0,0,0]');
   assert.notEqual(round(undo), round(reset), 'the first rounds its start edge, the last its end edge');
-  assert.equal(redo.props.marginInlineStart, -1, 'neighbours overlap by their edge, so it is drawn once');
+  assert.equal(redo.props.marginInlineStart, -1, 'neighbors overlap by their edge, so it is drawn once');
   assert.equal(undo.props.marginInlineStart ?? 0, 0);
   assert.ok(undo.children.some(child => child.tag === 'vector'), 'a start icon by name');
-  assert.match(text(redo.props.stateStyles?.focusVisible.ring), /"inner":\{"width":2,"color":"focus"\}/, 'the focus ring is inside the button, where a neighbour cannot cover it');
+  assert.match(text(redo.props.stateStyles?.focusVisible.ring), /"inner":\{"width":2,"color":"focus"\}/, 'the focus ring is inside the button, where a neighbor cannot cover it');
   assert.doesNotMatch(text(redo.props.stateStyles?.focusVisible.ring), /outer/);
 });
 
@@ -48,7 +48,7 @@ test('the group gives its buttons a variant, a size and a disabled state; a butt
   assert.equal(actions.getByTestId('discard').props.background, '#00000000', 'its own ghost variant');
 });
 
-test('Toolbar: quiet icon buttons, a hairline between clusters, and the labelled action in the end lane, all in one toolbar', async () => {
+test('Toolbar: quiet icon buttons, a hairline between clusters, and the labeled action in the end lane, all in one toolbar', async () => {
   const screen = await renderExample('ButtonGroup/ButtonGroup', 'Toolbar');
   const group = screen.getByTestId('message');
   const buttons = group.children.filter(child => child.props.ariaHidden !== 1);

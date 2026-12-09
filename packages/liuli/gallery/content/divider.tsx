@@ -1,5 +1,5 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
-import { Between, Labelled, Vertical } from '../../core/src/Divider/Divider.examples';
+import { Between, Labeled, Vertical } from '../../core/src/Divider/Divider.examples';
 import { t } from '@lingxia/view';
 import { Lead, PageSection, Stage } from '../components/Layout';
 import { doc } from '../components/docText';
@@ -11,8 +11,8 @@ export function Content() {
         <Between />
       </Lead>
       <PageSection title={t('section.variants')}>
-        <Stage caption={doc("Divider.examples.Labelled", "A word on the line")}>
-          <Labelled />
+        <Stage caption={doc("Divider.examples.Labeled", "A word on the line")}>
+          <Labeled />
         </Stage>
         <Stage caption={doc("Divider.examples.Vertical", "Upright, between items in a row")}>
           <Vertical />

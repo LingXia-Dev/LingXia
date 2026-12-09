@@ -28,7 +28,7 @@ export function render() {
 }
 `;
 
-test('onPaste hears the flavours, and preventDefault keeps the default insert out', () => withPage(page, async file => {
+test('onPaste hears the flavors, and preventDefault keeps the default insert out', () => withPage(page, async file => {
   const screen = await render(file, { now: 1_000 });
   const doc = () => screen.getByTestId('doc');
   const seen = () => JSON.parse(screen.getByTestId('seen').children[0]?.text ?? screen.getByTestId('seen').text);

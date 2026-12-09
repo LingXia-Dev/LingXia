@@ -19,7 +19,7 @@ export const itemParts = {
   description: 'text',
   status: 'view',
   end: 'view',
-  endAction: 'button',
+  endButton: 'button',
   chevron: 'vector',
   swipe: 'view',
   slide: 'view',
@@ -108,7 +108,7 @@ export const itemRecipe = {
     base: 'shrink-0 flex-row items-center gap-2 text-muted',
     under: 'flex-row flex-wrap items-center gap-2 text-muted',
   },
-  endAction: {
+  endButton: {
     base: 'shrink-0',
     variant: { default: 'text-muted', destructive: 'text-danger' } satisfies Record<ItemVariant, string>,
   },

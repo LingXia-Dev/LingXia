@@ -8,7 +8,7 @@ export const doc: ComponentDoc = {
   summary: 'A live log that follows new lines, filters by level and searches',
   description:
     'LogStream shows log lines in the fixed-width face, one row each with its time to the millisecond, its level and its source; warnings and errors tint their rows. ' +
-    'ANSI colour codes in a line are drawn in the theme\'s colours. At the end it follows new lines; read further up and it holds still, with a button back to the latest. ' +
+    'ANSI color codes in a line are drawn in the theme\'s colors. At the end it follows new lines; read further up and it holds still, with a button back to the latest. ' +
     'Above it, toggles filter by level, a search keeps the lines that match and marks the match, and pause holds new lines back until it is released. ' +
     'Append to `items` to grow it; it draws only the rows in view.',
   keywords: ['log', 'logs', 'console', 'terminal output', 'build output', 'tail', 'follow', 'ansi', 'stream'],
@@ -23,9 +23,9 @@ export const doc: ComponentDoc = {
     { part: 'list', required: true, description: 'The lines, drawn only while in view.' },
     { part: 'row', required: true, description: 'One line; a warning or an error tints it.' },
     { part: 'time', required: false, description: 'With `hasTimestamps`: the time of day to the millisecond, on the 24-hour clock.' },
-    { part: 'level', required: true, description: 'DEBUG, INFO, WARN or ERROR, in the level\'s colour.' },
+    { part: 'level', required: true, description: 'DEBUG, INFO, WARN or ERROR, in the level\'s color.' },
     { part: 'source', required: false, description: 'What wrote the line, in brackets.' },
-    { part: 'text', required: true, description: 'The line, in the colours its ANSI codes ask for.' },
+    { part: 'text', required: true, description: 'The line, in the colors its ANSI codes ask for.' },
     { part: 'match', required: false, description: 'Where the search matches, on the accent tint.' },
     { part: 'empty', required: false, description: '"Nothing logged yet", or "No lines match" when the filters hide every line.' },
   ],
@@ -42,7 +42,7 @@ export const doc: ComponentDoc = {
       { what: 'warning level', pair: ['warning', 'warning-soft'], minimum: '4.5:1' },
     ],
     notes: [
-      'Each line is named by its level in words, its time, its source and its text, so the colours are not the only sign of a level.',
+      'Each line is named by its level in words, its time, its source and its text, so the colors are not the only sign of a level.',
       'The pause button\'s name says how many lines are waiting.',
     ],
   },
@@ -63,7 +63,7 @@ export const doc: ComponentDoc = {
   gaps: [],
   limits: [
     'Search matches plain text, case ignored; it takes no patterns.',
-    'ANSI background colours, underline and 256-colour codes draw in the default look.',
+    'ANSI background colors, underline and 256-color codes draw in the default look.',
     'A line wraps at the box\'s width; it never scrolls sideways.',
   ],
   related: ['Code', 'JumpToLatest', 'SearchField'],

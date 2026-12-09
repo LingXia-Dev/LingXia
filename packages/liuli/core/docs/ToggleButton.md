@@ -156,7 +156,7 @@ export function Sizes() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `toggleButtonRecipe` from `@liulidesign/core/ToggleButton/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--text-callout`, `--shadow-control`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `accent`, `accent-soft`, `focus`, `line-strong`, `surface`, `surface-overlay`, `text`, `text-faint`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `accent`, `accent-soft`, `focus`, `line-strong`, `surface`, `surface-overlay`, `text`, `text-faint`, `text-muted`.
 
 ## Accessibility
 
@@ -166,10 +166,10 @@ export function Sizes() {
 - States: pressed (from value or bind); disabled (from disabled).
 - Enter, Space: Turns it on or off..
 - Press target: sm 32 px, md 40 px, lg 48 px.
-- The state is read as pressed and drawn as the fill and the edge, never as the label's colour alone.
+- The state is read as pressed and drawn as the fill and the edge, never as the label's color alone.
 - Disabled keeps the soft fill when on, so a locked option still shows its state.
 - An icon-only toggle keeps its label as its name; `pressedIcon` changes the picture, never the name.
-- Sizes sm and md are shorter than the 44 pt touch minimum; a finger still reaches them in a 44 pt band around the box, which the host adds without changing what is drawn. Leave room between neighbours, since two bands that meet share the gap.
+- Sizes sm and md are shorter than the 44 pt touch minimum; a finger still reaches them in a 44 pt band around the box, which the host adds without changing what is drawn. Leave room between neighbors, since two bands that meet share the gap.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |

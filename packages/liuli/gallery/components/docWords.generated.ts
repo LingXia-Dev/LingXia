@@ -341,7 +341,7 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
     ],
     "ButtonGroup.examples.Toolbar": [
       "工具栏：各簇以细线隔开，带标签的操作位于末端",
-      "671205fb"
+      "7e1214fd"
     ],
     "ButtonGroup.examples.Vertical": [
       "纵向相连：浑然一体，每个按钮与最宽的一样宽",
@@ -461,7 +461,7 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
     ],
     "Chart.examples.Spending": [
       "八个部分，各用一种图表颜色",
-      "c5186bbc"
+      "67f72f5f"
     ],
     "Chart.examples.StateEmpty": [
       "无数据",
@@ -933,13 +933,13 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
     ],
     "Dialog.lead": [
       "必须先做出决定或完成一项简短任务才能继续时，使用对话框：居中、在页面旁，或在底部单手可及处。",
-      "f9b1f180"
+      "2a96332b"
     ],
     "Dialog.tagline": [
       "浮在上层的决定",
       "20ee9954"
     ],
-    "Divider.examples.Labelled": [
+    "Divider.examples.Labeled": [
       "线上带文字",
       "3136979c"
     ],
@@ -1049,7 +1049,7 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
     ],
     "FunnelChart.examples.Hiring": [
       "一轮招聘，较小尺寸，使用第二种颜色",
-      "09fd207f"
+      "5e4863de"
     ],
     "FunnelChart.lead": [
       "用漏斗图展示人们依次经过的流程，以及在哪一步流失。",
@@ -1087,9 +1087,9 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
       "深浅不一的格子",
       "1ca498df"
     ],
-    "Icon.examples.Colours": [
+    "Icon.examples.Colors": [
       "图标跟随周围文字的颜色",
-      "e130f527"
+      "0c00c2a0"
     ],
     "Icon.examples.Custom": [
       "自定义图标、默认的关闭图标，以及一套只重绘关闭、其余照旧的图标",
@@ -1107,7 +1107,7 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
       "行内：与周围文字同大，分别在标题和脚注中",
       "28bdb786"
     ],
-    "Icon.examples.Labelled": [
+    "Icon.examples.Labeled": [
       "单独使用时需要标签；旁边文字已说明同样意思时，图标不再朗读",
       "dbc1f49d"
     ],
@@ -1441,7 +1441,7 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
     ],
     "LineChart.examples.Series": [
       "三个系列，以线型和颜色区分",
-      "c8b2151b"
+      "49e1fb0a"
     ],
     "LineChart.examples.Sizes": [
       "小号不带标签，以及大号",
@@ -1837,11 +1837,11 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
     ],
     "Pagination.examples.Narrow": [
       "280 点和 232 点宽的页码：相邻页更少，再到只显示位置",
-      "260ea1b8"
+      "5c526a5b"
     ],
     "Pagination.examples.Pages": [
       "页码：首页、末页、当前页及其相邻页",
-      "349a280e"
+      "218441a5"
     ],
     "Pagination.examples.PageSize": [
       "每页行数，切换时第一行保持可见",
@@ -2143,7 +2143,7 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
       "带筛选，尚未添加",
       "3ae95ffe"
     ],
-    "SearchField.examples.Labelled": [
+    "SearchField.examples.Labeled": [
       "显示标签，与其他字段并列",
       "884e5247"
     ],
@@ -2297,7 +2297,7 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
     ],
     "Slider.examples.Marks": [
       "刻度：轨道下方的刻度线，必要处加标签",
-      "8f3e40ee"
+      "c355ef88"
     ],
     "Slider.examples.Position": [
       "录音中的位置，并显示已加载的部分",
@@ -2991,7 +2991,7 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
       "在句中的链接上",
       "8776102c"
     ],
-    "Tooltip.examples.Labelled": [
+    "Tooltip.examples.Labeled": [
       "标签已显示时关闭：disabled",
       "e9e1821b"
     ],
@@ -3069,7 +3069,7 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
     ],
     "TreemapChart.examples.Sales": [
       "各产品的销量，单一颜色",
-      "fd084bc4"
+      "2a95f497"
     ],
     "TreemapChart.lead": [
       "组成部分很多时，用矩形树图显示整体由什么构成。",

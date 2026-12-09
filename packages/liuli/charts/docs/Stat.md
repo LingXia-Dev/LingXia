@@ -156,7 +156,7 @@ export function Dashboard() {
 | figure | `<view>` | no | With a `unit`, the row that sets the figure and its unit on one baseline. |
 | unit | `<text>` | no | The unit after the figure, smaller and muted, read straight after it. |
 | change | `<view>` | no | The line under the figure: the change, then the note. |
-| delta | `<view>` | no | The arrow and `delta`, in the tone's colour. |
+| delta | `<view>` | no | The arrow and `delta`, in the tone's color. |
 | deltaSpoken | `<text>` | no | `deltaLabel`, read in place of the arrow and `delta`; not drawn. |
 | description | `<text>` | no | A short note after the change. |
 | chart | `<view>` | no | The slot under the figure, as wide as the Stat. |
@@ -167,7 +167,7 @@ export function Dashboard() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `statRecipe` from `@liulidesign/charts/Stat/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-callout`, `--text-title`, `--text-display`.
-- Colour roles it paints with, set by the theme pack: `danger`, `success`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `danger`, `success`, `text`, `text-muted`.
 
 ## Accessibility
 
@@ -177,7 +177,7 @@ export function Dashboard() {
 - States: busy (from loading).
 - A group named by `label`, read in order: the figure, the change, the note, then the chart by its own label.
 - The arrow is hidden. With `deltaLabel` the drawn change is hidden too and the words are read: "Up 12.4% from last month". Without it only `delta` is read, which loses the direction.
-- Direction is drawn as an arrow and tone as colour, so the change never depends on colour alone.
+- Direction is drawn as an arrow and tone as color, so the change never depends on color alone.
 - While loading the group is reported busy and keeps its name; the skeleton is hidden.
 - It takes no focus. To make it open a page, put it in a ClickableCard.
 

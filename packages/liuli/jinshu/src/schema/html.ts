@@ -312,7 +312,7 @@ function trimRuns(runs: Run[]): Run[] {
     }
     out.pop();
   }
-  // A break's neighbours lose the space it collapsed with.
+  // A break's neighbors lose the space it collapsed with.
   for (let i = 0; i < out.length; i++) {
     const r = out[i];
     if ('br' in r) continue;

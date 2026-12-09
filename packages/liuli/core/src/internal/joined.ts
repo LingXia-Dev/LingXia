@@ -18,7 +18,7 @@ export const JoinedContext = createContext<Joined | null>(null);
 /** Where this control sits in its InputGroup and the group's size, or null outside one. */
 export const useJoined = (): Joined | null => useContext(JoinedContext);
 
-/** A joined control's corners: square where it meets a neighbour. */
+/** A joined control's corners: square where it meets a neighbor. */
 export const joinedCorners: Record<JoinedEdge, string> = {
   start: 'rounded-none rounded-s-control',
   middle: 'rounded-none',

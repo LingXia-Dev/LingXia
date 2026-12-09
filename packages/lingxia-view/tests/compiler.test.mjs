@@ -668,8 +668,8 @@ test('a theme that redefines --font-sans re-fonts the whole page from its root',
   });
 });
 
-// The exact colour diagnostics the docs reference quotes.
-test('a palette class and a hex style are colours; dark: on a role and a malformed colour fail', async () => {
+// The exact color diagnostics the docs reference quotes.
+test('a palette class and a hex style are colors; dark: on a role and a malformed color fail', async () => {
   await project({ 'page.tsx': '' }, async (root, build) => {
     const fails = async (page, message) => {
       await writeFile(join(root, 'page.tsx'), page);
@@ -690,7 +690,7 @@ test('a palette class and a hex style are colours; dark: on a role and a malform
   });
 });
 
-test("an app's own colours from theme.json are classes and style values; other names fail listing them", async () => {
+test("an app's own colors from theme.json are classes and style values; other names fail listing them", async () => {
   const theme = JSON.stringify({ name: 'h', version: 1, colors: {
     'trend-up': { light: '#0f7b3f', dark: '#5bd28a', use: 'text' },
     'brand-band': { light: '#1d4ed8', dark: '#1e40af', use: 'fill' },
@@ -708,13 +708,13 @@ test("an app's own colours from theme.json are classes and style values; other n
       await assert.rejects(build(), error => { assert.ok(error.message.includes(message), error.message); return true; });
     };
     await fails(`export function render() { return <text style={{ color: 'app.trend-down' }}>Hi</text>; }`,
-      `VIEW_COLOR: color: app.trend-down is not in this app's theme; this app's colours: app.trend-up, app.brand-band, app.on-brand-band`);
+      `VIEW_COLOR: color: app.trend-down is not in this app's theme; this app's colors: app.trend-up, app.brand-band, app.on-brand-band`);
     await writeFile(join(root, 'theme.json'), JSON.stringify({ name: 'h', version: 1, colors: { center: { light: '#0f7b3f', dark: '#5bd28a', use: 'graphic' } } }));
-    await fails(page, 'theme.json: VIEW_COLOR: colour center would make bg-center, which Tailwind already defines; rename it');
+    await fails(page, 'theme.json: VIEW_COLOR: color center would make bg-center, which Tailwind already defines; rename it');
   });
 });
 
-test('text on a gradient over an app colour names its pair and reads against every stop in each look', async () => {
+test('text on a gradient over an app color names its pair and reads against every stop in each look', async () => {
   const theme = JSON.stringify({ name: 'h', version: 1, colors: { 'brand-band': { light: '#1d4ed8', dark: '#1e40af', use: 'fill' } } });
   const page = className => `export function render() { return <view className="${className}"><text>A</text></view>; }`;
   const looks = {
@@ -731,13 +731,13 @@ test('text on a gradient over an app colour names its pair and reads against eve
     await fails('bg-linear-to-r from-brand-band to-accent-soft text-on-brand-band',
       'VIEW_COLOR: text-on-brand-band is 1.11:1 on to-accent-soft in light; text on a gradient needs 4.5:1 against every stop');
     await fails('bg-linear-to-r from-brand-band to-accent text-text',
-      "VIEW_COLOR: text-text on a gradient over an app colour cannot be checked; name the stop's pair, such as text-on-brand-band");
+      "VIEW_COLOR: text-text on a gradient over an app color cannot be checked; name the stop's pair, such as text-on-brand-band");
     await writeFile(join(root, 'page.tsx'), 'export function render() { return <text className="bg-clip-text text-transparent bg-linear-to-r from-brand-band to-accent">A</text>; }');
     await build();
   });
 });
 
-test('a fixed colour builds in every slot, and dark: may change it', async () => {
+test('a fixed color builds in every slot, and dark: may change it', async () => {
   await project({ 'page.tsx': `export function render() { return <view className="bg-[#ff0000] dark:bg-white" style={{ borderColor: 'oklch(0.6 0.2 250)' }} />; }` }, async root => {
     await build(root, ['page.tsx'], join(root, 'dist'));
     await load(root);
@@ -746,12 +746,12 @@ test('a fixed colour builds in every slot, and dark: may change it', async () =>
   });
 });
 
-test('a colour or font literal the build sees fails at the literal, naming the fix', () => {
+test('a color or font literal the build sees fails at the literal, naming the fix', () => {
   for (const [source, pattern] of [
-    [`<view style={{ color: 'reed' }}/>`, /VIEW_COLOR: color: 'reed' is not a colour; did you mean 'red'\?/],
-    [`<view style={{ backgroundColor: on ? 'surface' : '#ggg' }}/>`, /VIEW_COLOR: backgroundColor: #ggg is not a hex colour/],
-    [`<view style={{ color: 'rgb(from red r g b)' }}/>`, /VIEW_COLOR: color: relative colour syntax .* is valid CSS but not supported/],
-    [`<vector paths={[{ d: 'M0 0', fill: '#12' }]}/>`, /VIEW_COLOR: a vector fill: #12 is not a hex colour/],
+    [`<view style={{ color: 'reed' }}/>`, /VIEW_COLOR: color: 'reed' is not a color; did you mean 'red'\?/],
+    [`<view style={{ backgroundColor: on ? 'surface' : '#ggg' }}/>`, /VIEW_COLOR: backgroundColor: #ggg is not a hex color/],
+    [`<view style={{ color: 'rgb(from red r g b)' }}/>`, /VIEW_COLOR: color: relative color syntax .* is valid CSS but not supported/],
+    [`<vector paths={[{ d: 'M0 0', fill: '#12' }]}/>`, /VIEW_COLOR: a vector fill: #12 is not a hex color/],
     [`<text style={{ font: 'bold serif' }}>x</text>`, /VIEW_FONT: font: /],
     [`<text style={{ fontWeight: 'heavy' }}>x</text>`, /VIEW_FONT: fontWeight: /],
   ]) flags(`export function render(){ return ${source}; }`, pattern);
@@ -1203,7 +1203,7 @@ export function render({ data }) {
   const wrapped = [...out.matchAll(/__lxFn\("[^"]+", \((.*?)\), \[([^\]]*)\]\)/g)].map(m => [m[1].slice(0, 12), m[2]]);
   assert.deepEqual(wrapped, [['() => local', 'local'], ['i => <text>{', ''], ['i => <text>{', 'local'], ['i => <text>{', 'mutable']]);
   assert.match(out, /renderItem=\{function \(i\)/, 'this: identity cannot stand for it');
-  assert.match(out, /const self = \(\) => self\(\)/, 'a capture not yet initialised');
+  assert.match(out, /const self = \(\) => self\(\)/, 'a capture not yet initialized');
   assert.match(out, /data\.ok \? \(\) => count : run/, 'a reassigned capture');
 });
 

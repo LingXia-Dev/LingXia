@@ -8,7 +8,7 @@ export type AvatarSize = 'xs' | 'sm' | 'md' | 'lg';
 /** `circle` for a person; `rounded` for a team, a workspace or an app. */
 export type AvatarShape = 'circle' | 'rounded';
 export type AvatarGroupSurface = 'surface' | 'raised' | 'sunken';
-/** `offline` is a hollow dot, so the four are told apart without colour as far as a dot can. */
+/** `offline` is a hollow dot, so the four are told apart without color as far as a dot can. */
 export type AvatarStatus = 'online' | 'away' | 'busy' | 'offline';
 
 const InGroup = createContext<{ size: AvatarSize; surface: AvatarGroupSurface; shape: AvatarShape } | null>(null);
@@ -20,7 +20,7 @@ export interface AvatarProps {
   src?: string;
   /** Overrides the initials taken from the first letters of the first two words of `name`. */
   initials?: string;
-  /** The colour behind the initials, one of the theme's eight hues; `hueFor(name)` from `@liulidesign/core/hue` gives each name its own. Without it, the accent's soft step. */
+  /** The color behind the initials, one of the theme's eight hues; `hueFor(name)` from `@liulidesign/core/hue` gives each name its own. Without it, the accent's soft step. */
   hue?: Hue;
   /** @default 'md', or the group's size */
   size?: AvatarSize;
@@ -32,7 +32,7 @@ export interface AvatarProps {
   statusLabel?: string;
   /** Drawn on the top end edge: a Badge with a count. It is read by its own label. */
   badge?: Child;
-  /** The surface the avatar sits on; the status dot's edge takes its colour. @default 'surface', or the group's */
+  /** The surface the avatar sits on; the status dot's edge takes its color. @default 'surface', or the group's */
   surface?: AvatarGroupSurface;
   /** Hides it from assistive tech when the name is already beside it. @default false */
   decorative?: boolean;
@@ -113,7 +113,7 @@ export interface AvatarGroupProps {
   size?: AvatarSize;
   /** The shape of every avatar in the group, and of the count. @default 'circle' */
   shape?: AvatarShape;
-  /** The surface the group sits on; each avatar's edge takes its colour. @default 'surface' */
+  /** The surface the group sits on; each avatar's edge takes its color. @default 'surface' */
   surface?: AvatarGroupSurface;
   className?: string;
   'data-testid'?: string;

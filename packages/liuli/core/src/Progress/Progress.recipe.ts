@@ -55,7 +55,7 @@ export const progressRecipe = {
   notches: {
     base: 'absolute inset-0 flex-row',
   },
-  /** A zero-width seat: the notch and its label centre on the value; at an end they keep inside. */
+  /** A zero-width seat: the notch and its label center on the value; at an end they keep inside. */
   seat: {
     base: 'w-0 h-full',
     edge: { start: 'items-start', middle: 'items-center', end: 'items-end' },
@@ -95,7 +95,7 @@ export const progressRecipe = {
     tone: { accent: 'text-accent', neutral: 'text-muted', 'on-media': 'text-on-media' } satisfies Record<SpinnerTone, string>,
     size: { sm: 'size-4', md: 'size-6', lg: 'size-8', xl: 'size-12' } satisfies Record<SpinnerSize, string>,
   },
-  /** A Spinner that shows its label: the ring over the words, centred. */
+  /** A Spinner that shows its label: the ring over the words, centered. */
   loading: {
     base: 'items-center gap-2',
     label: 'text-footnote text-center',

@@ -107,7 +107,7 @@ export function Empty() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `fileInputRecipe` from `@liulidesign/core/FileInput/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `accent`, `accent-soft`, `danger`, `focus`, `line`, `line-strong`, `surface`, `surface-sunken`, `text`, `text-muted`, `warning`.
+- Color roles it paints with, set by the theme pack: `accent`, `accent-soft`, `danger`, `focus`, `line`, `line-strong`, `surface`, `surface-sunken`, `text`, `text-muted`, `warning`.
 
 ## Accessibility
 
@@ -119,7 +119,7 @@ export function Empty() {
 - Enter or Space: Opens the picker, or removes the file.
 - Press target: md 32 px.
 - The button is named "label: pickLabel" and described by the help text and status.
-- The files are a list; a failed file has an error icon and says why in words, not only in colour.
+- The files are a list; a failed file has an error icon and says why in words, not only in color.
 - Each ring is a progressbar named by `progressLabel`; each remove button says what it removes.
 
 | Contrast | Pair | Minimum | Light | Dark |

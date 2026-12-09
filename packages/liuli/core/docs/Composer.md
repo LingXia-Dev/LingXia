@@ -208,7 +208,7 @@ export function Triggers() {
 | `triggers` | `readonly ComposerTrigger[]` |  | Lists that open at the caret when a word starts with their character, `/` or `@`: the arrow keys move through one, Return or a press puts the suggestion in the draft, as one undo step with the caret after it. |
 | `label` (required) | `string` |  | The field\'s accessible name: "Message", "Reply to Kai". Not drawn. |
 | `placeholder` | `string` |  | A hint shown while the draft is empty. |
-| `onSubmit` (required) | `(message: { text: string; pasted: readonly string[]; }) => void` |  | Runs with the draft, trimmed, and the long pastes held beside it, from the send button or the keyboard\'s send key. The app sends them and empties the draft; the pastes clear themselves. |
+| `onSubmit` (required) | `(message: ComposerMessage) => void` |  | Runs with the draft, trimmed, and the long pastes held beside it, from the send button or the keyboard\'s send key. The app sends them and empties the draft; the pastes clear themselves. |
 | `longPasteLength` | `number` | `1000` | A paste at least this many characters long is held beside the draft as a block, which a press previews and a button removes. |
 | `sendLabel` | `string` |  | The send button\'s name: "Send". Defaults to "Send" in the page's language. |
 | `sending` | `boolean` | `false` | The send button shows a spinner and takes no press, or becomes the stop button with `onStop`; the draft stays editable. |
@@ -262,7 +262,7 @@ export function Triggers() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `composerRecipe` from `@liulidesign/core/Composer/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-body`, `--shadow-raised`, `--radius-control`, `--radius-container`.
-- Colour roles it paints with, set by the theme pack: `accent`, `accent-soft`, `line`, `line-strong`, `surface`, `surface-overlay`, `text`, `text-faint`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `accent`, `accent-soft`, `line`, `line-strong`, `surface`, `surface-overlay`, `text`, `text-faint`, `text-muted`.
 
 ## Accessibility
 

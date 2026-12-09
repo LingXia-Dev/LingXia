@@ -22,7 +22,7 @@ export interface TopBarProps {
  * content clear of it.
  */
 export function TopBar({ heading, startContent, centerContent, endContent, className, 'data-testid': testId, ...attributes }: TopBarProps) {
-  // At large text the centre takes its own row under the title and the actions.
+  // At large text the center takes its own row under the title and the actions.
   const isStacked = useLargeText() && centerContent !== undefined;
   const capsuleClear = useCapsuleClearance();
   const center = centerContent !== undefined && <view className={isStacked ? r.center.stacked : r.center.base}>{centerContent}</view>;

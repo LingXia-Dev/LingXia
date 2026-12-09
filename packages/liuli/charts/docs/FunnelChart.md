@@ -8,7 +8,7 @@ Stages that narrow in order, with the share kept from one to the next. Status: p
 import { FunnelChart } from '@liulidesign/charts/FunnelChart';
 ```
 
-FunnelChart shows how many reach each stage of a process: views to purchases, applicants to hires. Each stage is a centred bar as wide as its count against the widest, its name and count above it; between two stages a faint neck narrows from one width to the next, with the share kept written on it. With `onChange` each stage is a button, and the others step back while one is chosen.
+FunnelChart shows how many reach each stage of a process: views to purchases, applicants to hires. Each stage is a centered bar as wide as its count against the widest, its name and count above it; between two stages a faint neck narrows from one width to the next, with the share kept written on it. With `onChange` each stage is a button, and the others step back while one is chosen.
 
 ## Examples
 
@@ -32,7 +32,7 @@ export function Checkout() {
 }
 ```
 
-### A hiring round, smaller, in the second colour
+### A hiring round, smaller, in the second color
 
 ```tsx
 import { FunnelChart } from '@liulidesign/charts/FunnelChart';
@@ -41,7 +41,7 @@ const hiring = [
   { stage: 'Applied', people: 320 }, { stage: 'Screened', people: 96 }, { stage: 'Interviewed', people: 31 }, { stage: 'Offered', people: 8 }, { stage: 'Hired', people: 6 },
 ];
 
-/** A hiring round in the second colour, smaller. */
+/** A hiring round in the second color, smaller. */
 export function Hiring() {
   return <FunnelChart rows={hiring} x="stage" y="people" label="Candidates at each hiring stage" title="Hiring" color={2} size="sm" data-testid="hiring" />;
 }
@@ -82,7 +82,7 @@ export function Hiring() {
 | stages | `<view>` | yes | The stages from first to last; a list for assistive tech when they cannot be pressed. |
 | stage | `<view>` | yes | One stage: its head and its bar, and the neck to the next. With `onChange` it is a button. |
 | head | `<view>` | no | The stage's name and count over its bar; the smallest size has none. |
-| bar | `<view>` | yes | A centred bar as wide as the stage's count against the widest. |
+| bar | `<view>` | yes | A centered bar as wide as the stage's count against the widest. |
 | step | `<view>` | no | Between two stages: the neck from one width to the next, and the share kept. |
 
 ## What an app may override
@@ -90,7 +90,7 @@ export function Hiring() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `funnelChartRecipe` from `@liulidesign/charts/FunnelChart/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--radius-control`, `--radius-segment`.
-- Colour roles it paints with, set by the theme pack: `focus`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `focus`, `text`, `text-muted`.
 
 ## Accessibility
 

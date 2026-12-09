@@ -74,7 +74,7 @@ test('Disabled: takes no press and is described by the reason instead of its sec
   assert.equal(screen.queryAll(node => textOf(node) === 'Download every change as a file').length, 0);
 });
 
-test('Destructive: the variant colours the label only', async () => {
+test('Destructive: the variant colors the label only', async () => {
   const screen = await renderExample('Item/Item', 'Destructive');
   const row = screen.getByTestId('delete-row');
   assert.equal(row.props.ariaLabel, 'Delete account');
@@ -197,12 +197,12 @@ test('Links: a row with to is one link button, named by its label and read with 
   assert.deepEqual([screen.getByTestId('link-date-input').tag, screen.getByTestId('link-date-input').props.link], ['button', 1]);
 });
 
-test('endAction with to: the action is a link of its own; the row keeps its own press', async () => {
+test('endButton with to: the action is a link of its own; the row keeps its own press', async () => {
   const screen = await renderPage(`
     import { Item } from '@liulidesign/core/Item';
     export function render() {
       return <page><Item label="Lena's tablet" onClick={() => {}} data-testid="row"
-        endAction={{ label: "Lena's tablet details", icon: 'info', to: { page: 'device' }, 'data-testid': 'details' }} /></page>;
+        endButton={{ label: "Lena's tablet details", icon: 'info', to: { page: 'device' }, 'data-testid': 'details' }} /></page>;
     }
   `);
   const action = screen.getByTestId('details');
@@ -250,7 +250,7 @@ test('on a row that is not pressable the badge is read where it stands, after th
     import { Item, ItemList } from '@liulidesign/core/Item';
     import { Badge } from '@liulidesign/core/Badge';
     export function render() {
-      return <page><ItemList label="Plan"><Item label="Fibre 500" labelEnd={<Badge label="Current" />} description="Renews 3 May" data-testid="plan" /></ItemList></page>;
+      return <page><ItemList label="Plan"><Item label="Fiber 500" labelEnd={<Badge label="Current" />} description="Renews 3 May" data-testid="plan" /></ItemList></page>;
     }
   `);
   const row = screen.getByTestId('plan');
@@ -324,7 +324,7 @@ test('descriptionLines cuts a string description; a node is drawn as given', asy
   assert.equal(text.props.textLines, 2);
 });
 
-test('WithFacts: the avatar centres on a row of two lines and moves to the first line of a taller one; the chevron stays centred', async () => {
+test('WithFacts: the avatar centers on a row of two lines and moves to the first line of a taller one; the chevron stays centered', async () => {
   const screen = await renderExample('Item/Item', 'WithFacts');
   const parts = id => {
     const row = screen.getByTestId(id);
@@ -338,7 +338,7 @@ test('WithFacts: the avatar centres on a row of two lines and moves to the first
     screen.layout(parts(id).text, { width: 280, height });
     const { row, slot } = parts(id);
     assert.equal(slot.props.alignSelf, along, `${id}: ${height} pt of text`);
-    assert.equal(row.children.at(-1).props.alignSelf, undefined, 'the chevron follows the row, centred');
+    assert.equal(row.children.at(-1).props.alignSelf, undefined, 'the chevron follows the row, centered');
   }
 });
 

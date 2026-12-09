@@ -3,8 +3,8 @@ import type { SkeletonShape, SkeletonTextSize } from './Skeleton';
 export const skeletonParts = { group: 'view', lines: 'view', line: 'view', ghost: 'text', size: 'view', bone: 'view', glint: 'view' } as const;
 
 /**
- * A faint fill in the text colour, so it reads on any surface in either theme. A soft band of the
- * surface colour glides across it; under reduced motion the band stays out of view and the fill is still.
+ * A faint fill in the text color, so it reads on any surface in either theme. A soft band of the
+ * surface color glides across it; under reduced motion the band stays out of view and the fill is still.
  */
 export const skeletonRecipe = {
   group: {

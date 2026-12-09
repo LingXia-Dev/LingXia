@@ -6,7 +6,7 @@ export const iconParts = {
 } as const;
 
 /**
- * An icon is a square that never shrinks and draws in the text colour around it. A labelled icon
+ * An icon is a square that never shrinks and draws in the text color around it. A labeled icon
  * sits in a box that carries the label; an unlabelled one is the drawing alone.
  */
 export const iconRecipe = {

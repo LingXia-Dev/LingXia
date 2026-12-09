@@ -48,7 +48,7 @@ export interface Props extends DataAttributes {
   dir?: "ltr" | "rtl" | "auto";
   children?: Child;
   /** The text in this subtree, its own labels included, reads the same in every language (a name, code, a specimen), so
-   * `lingxia check` asks for no catalogue key. Build-time only: the page never receives it. */
+   * `lingxia check` asks for no catalog key. Build-time only: the page never receives it. */
   translate?: "no";
   /** Unique on the page (`VIEW_ID`); what `popoverTarget` and `aria-actions` name. Build one with `useId()`. */
   id?: string;
@@ -99,7 +99,7 @@ type ReadonlyObject<T> = T extends string | number | boolean | bigint | symbol ?
  * page, narrow a caught value with `isLxError`, never `instanceof`.
  */
 export interface LxError<C extends string = string, D = unknown> extends LxFailure<C, D> {
-  /** `'AbortError'` for `E_ABORT` and `'TimeoutError'` for `E_TIMEOUT`, as other code recognises them; else `'LxError'`. */
+  /** `'AbortError'` for `E_ABORT` and `'TimeoutError'` for `E_TIMEOUT`, as other code recognizes them; else `'LxError'`. */
   readonly name: "LxError" | "AbortError" | "TimeoutError";
 }
 /** A failure as it crosses the bridge, the same shape Logic's has: what a channel's `close(error)` takes. */
@@ -328,7 +328,7 @@ export interface PackageWords {
 }
 /**
  * A component library's word `key` (`@liuli.dialog.close`) in the page's language: the lxapp's own
- * catalogue entry for the key when it has one, else the package's, else the package's source
+ * catalog entry for the key when it has one, else the package's, else the package's source
  * language. In render or an event handler.
  */
 export declare function packageText(words: PackageWords, key: string, args?: Readonly<Record<string, unknown>>): string;
@@ -337,7 +337,7 @@ export declare function packageText(words: PackageWords, key: string, args?: Rea
  * `ImageError`, `VideoError` or `WebViewError` code): a network, timeout, permission, unsupported, not-found or
  * limit failure says what to do; any other reads `fallback`, else "That didn't work. Try again.".
  * `null` for no error (null or undefined) and for `E_ABORT`, a cancel, so `{errorText(error)}` shows
- * nothing for either. `message` stays English for logs. Override a word by naming its `@view.error.*` key in the lxapp's catalogue. In render or an
+ * nothing for either. `message` stays English for logs. Override a word by naming its `@view.error.*` key in the lxapp's catalog. In render or an
  * event handler.
  */
 export declare function errorText(error: { readonly code?: string } | null | undefined, fallback?: string): string | null;
@@ -345,14 +345,14 @@ export declare function errorText(error: { readonly code?: string } | null | und
 declare global {
   /**
    * The lxapp's messages, each with the arguments it takes. Empty here: the build generates the
-   * source catalogue's keys into it, and until then any key compiles.
+   * source catalog's keys into it, and until then any key compiles.
    */
   interface LxAppMessages {}
   /** The messages with tags, each with the names of its tags; generated beside `LxAppMessages`. */
   interface LxAppMessageTags {}
 }
 
-/** A key of a message without tags from the lxapp's `i18n/` catalogues, as `t` takes (or `string` until the build generates `LxAppMessages`). */
+/** A key of a message without tags from the lxapp's `i18n/` catalogs, as `t` takes (or `string` until the build generates `LxAppMessages`). */
 export type MessageKey = keyof LxAppMessages extends never ? string : Exclude<keyof LxAppMessages & string, keyof LxAppMessageTags>;
 /** A key of a message with tags, as `t.rich` takes. */
 export type RichMessageKey = keyof LxAppMessages extends never ? string : keyof LxAppMessageTags & keyof LxAppMessages & string;
@@ -530,7 +530,7 @@ export interface WebViewErrorEvent extends TimeStamped { readonly error: WebView
 export interface WebViewLoadEvent extends TimeStamped { readonly url: string; readonly title: string }
 /** `data` is what the page passed to `window.lingxia.postMessage`; the host fills `origin` ("lxapp" for a packaged or `lx://` file). */
 export interface WebViewMessageEvent extends TimeStamped { readonly data: unknown; readonly origin: string }
-/** A navigation the host cancelled: an address outside trustedDomains, or a scheme other than https. */
+/** A navigation the host canceled: an address outside trustedDomains, or a scheme other than https. */
 export interface WebViewBlockedEvent extends TimeStamped { readonly url: string }
 /** A page's embedded web document: pass it as `webView` to each `<webview>` that shows it (for example an inline card and an open `<dialog>` or sheet), so moving between them keeps one live document without reloading. */
 export interface WebView {
@@ -632,7 +632,7 @@ declare global {
 
 /** A request for an element's menu: a long press, a secondary click, or the Menu key. */
 export interface ContextMenuEvent extends TimeStamped {
-  /** The point in px from the top-left of the element's content box; the element's centre from the keyboard. */
+  /** The point in px from the top-left of the element's content box; the element's center from the keyboard. */
   readonly x: number; readonly y: number;
   /** The same point on the page, which never scrolls (only a `<scroll>` does), so it is also the web's `clientX`/`clientY`. */
   readonly pageX: number; readonly pageY: number;
@@ -694,9 +694,9 @@ export interface PointerSample extends TimeStamped {
  */
 export interface PinchEvent extends TimeStamped {
   readonly phase: "start" | "move" | "end" | "cancel";
-  /** The centre: the middle of the fingers, the cursor, or the element's centre from a key. */
+  /** The center: the middle of the fingers, the cursor, or the element's center from a key. */
   readonly x: number; readonly y: number; readonly width: number; readonly height: number;
-  /** The centre on the page, as `PointerInputEvent`'s. */
+  /** The center on the page, as `PointerInputEvent`'s. */
   readonly pageX: number; readonly pageY: number;
   /**
    * The factor since the previous event of this gesture: multiply a zoom by it. Nothing is lost,
@@ -706,13 +706,13 @@ export interface PinchEvent extends TimeStamped {
    */
   readonly scale: number;
   /**
-   * How far the centre moved since the previous event, in px, positive toward the bottom
+   * How far the center moved since the previous event, in px, positive toward the bottom
    * and the right: add it to a pan. 0 on `start`, `end` and `cancel`.
    */
   readonly panX: number; readonly panY: number;
   /** What zooms: fingers (`touch`), a trackpad pinch, Ctrl + wheel (`mouse`), or keys and a screen reader (`keyboard`). */
   readonly source: "touch" | "trackpad" | "mouse" | "keyboard";
-  /** On `end` after fingers: the centre's release speed in px per second, when it was moving. */
+  /** On `end` after fingers: the center's release speed in px per second, when it was moving. */
   readonly velocityX?: number;
   readonly velocityY?: number;
 }
@@ -832,7 +832,7 @@ export interface CloseRequestEvent extends CancelableEvent {
 }
 /**
  * A paste into an editor, before anything is inserted. `files` are a pasted picture or copied files,
- * as copies in the lxapp's temp storage; `omitted` names a flavour the platform left out (too large,
+ * as copies in the lxapp's temp storage; `omitted` names a flavor the platform left out (too large,
  * or files it could not copy). A picture that comes with text is pasted as the text.
  */
 export interface PasteEvent extends CancelableEvent {
@@ -869,7 +869,7 @@ export interface Timer {
   after(ms: number, fn?: () => void): void;
   /** From a handler: drop what is pending; nothing happens if nothing is. */
   cancel(): void;
-  /** True from `after` until it fires or is cancelled; read in render, the component re-renders on change. */
+  /** True from `after` until it fires or is canceled; read in render, the component re-renders on change. */
   readonly running: boolean;
 }
 /** A one-shot timer this component owns. */
@@ -879,7 +879,7 @@ export declare function useTimer(): Timer;
  * `enabled` is not false; the latest render's `fn`, first one interval after it starts. A new `ms`
  * or `enabled` turning true restarts the wait. Repetition faster than 100 ms is motion.
  */
-export declare function useEvery(ms: number, fn: () => void, options?: { enabled?: boolean }): void;
+export declare function useEvery(ms: number, callback: () => void, options?: { enabled?: boolean }): void;
 /**
  * An `AbortSignal` that aborts when the component unmounts; the same signal on every render, a fresh
  * one when it mounts again. Its `reason` is an `LxError` with `code` `E_ABORT` and `name` `AbortError`,
@@ -1043,14 +1043,14 @@ export interface Ring {
   outer?: { width: number; offset?: number; color?: Color; offsetColor?: Color };
   inner?: { width: number; color?: Color };
 }
-/** A stop colour: any colour but `currentColor`. */
+/** A stop color: any color but `currentColor`. */
 export interface GradientStop { offset: number; color: Color }
 /** Positions are fractions of the box; conic angles are degrees clockwise from the top. */
 export type BackgroundGradient =
   | { kind?: "linear"; direction?: "top" | "right" | "bottom" | "left" | "top-right" | "bottom-right" | "bottom-left" | "top-left"; angle?: number; colorSpace?: "srgb" | "oklab"; stops: ReadonlyArray<GradientStop> }
   | { kind: "radial"; shape?: "circle" | "ellipse"; size?: "closest-side" | "closest-corner" | "farthest-side" | "farthest-corner"; at?: readonly [number, number]; colorSpace?: "srgb" | "oklab"; stops: ReadonlyArray<GradientStop> }
   | { kind: "conic"; from?: number; at?: readonly [number, number]; colorSpace?: "srgb" | "oklab"; stops: ReadonlyArray<GradientStop> };
-/** A vector paint: a colour, `none`, or `url(#id)` naming one of the vector's `gradients`. */
+/** A vector paint: a color, `none`, or `url(#id)` naming one of the vector's `gradients`. */
 export type VectorPaint = Color | "none" | `url(#${string})`;
 /** One path of a `<vector>`, as an SVG `<path>` takes it. */
 export interface VectorPath {
@@ -1152,10 +1152,10 @@ export type CanvasCompositeOperation = "source-over" | "source-in" | "source-out
 /**
  * The recording 2D context a canvas's `paint`, `paintFrame`, `draw` and `append` hand their
  * callback: a subset of the web's `CanvasRenderingContext2D`. A member that exists has the
- * standard's signature and behaviour; a missing member does not exist here. The extensions: theme
- * roles and app colours as colours, `drawImage(src)` taking a source string, `points`, `rects` and
+ * standard's signature and behavior; a missing member does not exist here. The extensions: theme
+ * roles and app colors as colors, `drawImage(src)` taking a source string, `points`, `rects` and
  * `lines`, the size as the callback's second argument, and `currentColor` as the default fill and stroke.
- * A call throws where the standard throws, with its error name and `code: 'VIEW_CANVAS'`; a colour
+ * A call throws where the standard throws, with its error name and `code: 'VIEW_CANVAS'`; a color
  * or font the canvas cannot take is ignored, as the web ignores it, and reported once. Coordinates
  * are px from the content box's top-left. Each callback starts from the default state; no
  * pixels are read back (`getImageData` does not exist; `toImage` writes the picture to a file).
@@ -1168,8 +1168,8 @@ export interface CanvasContext extends CanvasPathMethods {
   /** `src` is a source string, as `drawImage` takes; a pattern exists at once and draws once its image has loaded. */
   createPattern(src: string, repetition: "repeat" | "repeat-x" | "repeat-y" | "no-repeat" | "" | null): CanvasPattern;
   /**
-   * Drawn under fills, strokes, text and images: a colour, offset in canvas px whatever the
-   * transform, blurred by `shadowBlur` (a deviation of half of it). A transparent colour, or no
+   * Drawn under fills, strokes, text and images: a color, offset in canvas px whatever the
+   * transform, blurred by `shadowBlur` (a deviation of half of it). A transparent color, or no
    * offset and no blur, draws none.
    */
   shadowColor: Color; shadowBlur: number; shadowOffsetX: number; shadowOffsetY: number;
@@ -1222,7 +1222,7 @@ export interface CanvasContext extends CanvasPathMethods {
   /** Erases to transparent, so what lies under the canvas shows; within the transform and clips. */
   clearRect(x: number, y: number, width: number, height: number): void;
   /**
-   * The CSS `font` shorthand; it reads back serialised. `px`/`pt` sizes are fixed; `em`, `%`, `rem`
+   * The CSS `font` shorthand; it reads back serialized. `px`/`pt` sizes are fixed; `em`, `%`, `rem`
    * and size keywords follow the `<canvas>` element's font size and so the system text size. Up
    * to 4 families the page declared, each drawn once loaded, then the generic; line height is
    * ignored.
@@ -1246,7 +1246,7 @@ export interface CanvasContext extends CanvasPathMethods {
    * `em`, `%` or `rem` follows the element, so measure in `paint`: it runs again when that changes or a font loads.
    */
   measureText(text: string): TextMetrics;
-  /** Text is shaped when the drawing reaches the canvas, with the fonts loaded then; glyphs draw as outlines, so colour emoji draw in the fill. */
+  /** Text is shaped when the drawing reaches the canvas, with the fonts loaded then; glyphs draw as outlines, so color emoji draw in the fill. */
   fillText(text: string, x: number, y: number, maxWidth?: number): void;
   strokeText(text: string, x: number, y: number, maxWidth?: number): void;
   /**
@@ -1286,7 +1286,7 @@ export interface Canvas extends ElementMembers {
   /**
    * Records `paint` on top of the picture, sending only the new calls; from handlers only. Limits
    * bound one append: past them, or after many appends, what the canvas shows is flattened into
-   * pixels at the device scale, keeping its colours through a theme change and its size through
+   * pixels at the device scale, keeping its colors through a theme change and its size through
    * a resize. A `paint` prop or the next `paintFrame` replaces what was appended.
    */
   append(paint: (ctx: CanvasContext, size: CanvasSize) => void): void;
@@ -1365,20 +1365,20 @@ export interface Env {
   readonly textScale: number;
 }
 
-/** A theme colour role; it resolves per appearance, so `dark:` is never needed on one. */
+/** A theme color role; it resolves per appearance, so `dark:` is never needed on one. */
 export type ColorRole = "canvas" | "surface" | "surface-raised" | "surface-sunken" | "line" | "text" | "text-muted" | "text-faint" | "accent" | "on-accent" | "accent-soft" | "on-accent-soft" | "danger" | "on-danger" | "danger-soft" | "success" | "on-success" | "success-soft" | "warning" | "on-warning" | "warning-soft" | "focus" | "scrim" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "line-strong" | "selection" | "shadow" | "media" | "on-media" | "surface-overlay" | "knob" | "success-mark" | "warning-mark" | "danger-mark" | "media-canvas" | "info" | "on-info" | "info-soft" | "info-mark" | "hue-1" | "hue-2" | "hue-3" | "hue-4" | "hue-5" | "hue-6" | "hue-7" | "hue-8" | "hue-1-soft" | "hue-2-soft" | "hue-3-soft" | "hue-4-soft" | "hue-5-soft" | "hue-6-soft" | "hue-7-soft" | "hue-8-soft" | "chart-6" | "chart-7" | "chart-8" | "accent-solid" | "on-accent-solid" | "danger-solid" | "on-danger-solid" | "accent-solid-hover" | "accent-solid-pressed" | "danger-solid-hover" | "danger-solid-pressed" | "neutral-soft";
-/** A colour the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`). */
+/** A color the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`). */
 export type AppColor = `app.${string}`;
-/** A CSS named colour; any case is taken. */
+/** A CSS named color; any case is taken. */
 export type NamedColor = "aliceblue" | "antiquewhite" | "aqua" | "aquamarine" | "azure" | "beige" | "bisque" | "black" | "blanchedalmond" | "blue" | "blueviolet" | "brown" | "burlywood" | "cadetblue" | "chartreuse" | "chocolate" | "coral" | "cornflowerblue" | "cornsilk" | "crimson" | "cyan" | "darkblue" | "darkcyan" | "darkgoldenrod" | "darkgray" | "darkgreen" | "darkgrey" | "darkkhaki" | "darkmagenta" | "darkolivegreen" | "darkorange" | "darkorchid" | "darkred" | "darksalmon" | "darkseagreen" | "darkslateblue" | "darkslategray" | "darkslategrey" | "darkturquoise" | "darkviolet" | "deeppink" | "deepskyblue" | "dimgray" | "dimgrey" | "dodgerblue" | "firebrick" | "floralwhite" | "forestgreen" | "fuchsia" | "gainsboro" | "ghostwhite" | "gold" | "goldenrod" | "gray" | "green" | "greenyellow" | "grey" | "honeydew" | "hotpink" | "indianred" | "indigo" | "ivory" | "khaki" | "lavender" | "lavenderblush" | "lawngreen" | "lemonchiffon" | "lightblue" | "lightcoral" | "lightcyan" | "lightgoldenrodyellow" | "lightgray" | "lightgreen" | "lightgrey" | "lightpink" | "lightsalmon" | "lightseagreen" | "lightskyblue" | "lightslategray" | "lightslategrey" | "lightsteelblue" | "lightyellow" | "lime" | "limegreen" | "linen" | "magenta" | "maroon" | "mediumaquamarine" | "mediumblue" | "mediumorchid" | "mediumpurple" | "mediumseagreen" | "mediumslateblue" | "mediumspringgreen" | "mediumturquoise" | "mediumvioletred" | "midnightblue" | "mintcream" | "mistyrose" | "moccasin" | "navajowhite" | "navy" | "oldlace" | "olive" | "olivedrab" | "orange" | "orangered" | "orchid" | "palegoldenrod" | "palegreen" | "paleturquoise" | "palevioletred" | "papayawhip" | "peachpuff" | "peru" | "pink" | "plum" | "powderblue" | "purple" | "rebeccapurple" | "red" | "rosybrown" | "royalblue" | "saddlebrown" | "salmon" | "sandybrown" | "seagreen" | "seashell" | "sienna" | "silver" | "skyblue" | "slateblue" | "slategray" | "slategrey" | "snow" | "springgreen" | "steelblue" | "tan" | "teal" | "thistle" | "tomato" | "turquoise" | "violet" | "wheat" | "white" | "whitesmoke" | "yellow" | "yellowgreen";
-/** A CSS system colour; each is a theme role (`Canvas` is `canvas`), so it follows light and dark. */
+/** A CSS system color; each is a theme role (`Canvas` is `canvas`), so it follows light and dark. */
 export type SystemColor = "Canvas" | "CanvasText" | "AccentColor" | "AccentColorText" | "Field" | "FieldText" | "GrayText" | "Highlight" | "HighlightText" | "LinkText" | "VisitedText" | "ActiveText" | "Mark" | "MarkText" | "ButtonFace" | "ButtonText" | "ButtonBorder" | "SelectedItem" | "SelectedItemText";
 /**
- * Any CSS colour: hex (3, 4, 6 or 8 digits), a named or system colour, `transparent`,
- * `currentColor`, a colour function, `light-dark()` or `color-mix()`; or a theme role, a role at an
- * alpha percent (`'accent/12'`) or an app colour. A role, an app colour or a `light-dark()` or
- * `color-mix()` of them follows light and dark; a fixed colour paints as written in every look.
- * Wide gamut maps to sRGB. Relative colour syntax is not supported.
+ * Any CSS color: hex (3, 4, 6 or 8 digits), a named or system color, `transparent`,
+ * `currentColor`, a color function, `light-dark()` or `color-mix()`; or a theme role, a role at an
+ * alpha percent (`'accent/12'`) or an app color. A role, an app color or a `light-dark()` or
+ * `color-mix()` of them follows light and dark; a fixed color paints as written in every look.
+ * Wide gamut maps to sRGB. Relative color syntax is not supported.
  */
 export type Color = ColorRole | `${ColorRole}/${number}` | AppColor | NamedColor | SystemColor | "transparent" | "currentColor" | `#${string}`
   | `${"rgb" | "rgba" | "hsl" | "hsla" | "hwb" | "lab" | "lch" | "oklab" | "oklch" | "color" | "color-mix" | "light-dark"}(${string})`;
@@ -1427,13 +1427,13 @@ export interface Style {
   position?: "relative" | "absolute" | "fixed" | "sticky";
   /** Offset of every edge from the containing box, for a positioned element. */
   inset?: number | `${number}%`;
-  /** Offset of the top edge; `anchor(center)` centres an anchored popover on its anchor. */
+  /** Offset of the top edge; `anchor(center)` centers an anchored popover on its anchor. */
   top?: number | `${number}%` | "anchor(center)";
-  /** Offset of the right edge; `anchor(center)` centres an anchored popover on its anchor. */
+  /** Offset of the right edge; `anchor(center)` centers an anchored popover on its anchor. */
   right?: number | `${number}%` | "anchor(center)";
-  /** Offset of the bottom edge; `anchor(center)` centres an anchored popover on its anchor. */
+  /** Offset of the bottom edge; `anchor(center)` centers an anchored popover on its anchor. */
   bottom?: number | `${number}%` | "anchor(center)";
-  /** Offset of the left edge; `anchor(center)` centres an anchored popover on its anchor. */
+  /** Offset of the left edge; `anchor(center)` centers an anchored popover on its anchor. */
   left?: number | `${number}%` | "anchor(center)";
   /** Offset of the start edge, following the text direction. */
   insetInlineStart?: number | `${number}%` | "anchor(center)";
@@ -1517,7 +1517,7 @@ export interface Style {
   borderInlineEndWidth?: number;
   /** Line style of every border. */
   borderStyle?: "solid" | "dashed" | "dotted";
-  /** Colour of every border. */
+  /** Color of every border. */
   borderColor?: Color;
   /** Shadows painted outside the border box, up to the first listed on top. */
   boxShadow?: ReadonlyArray<BoxShadow> | "none";
@@ -1585,7 +1585,7 @@ export interface Style {
   gridAutoFlow?: "row" | "column" | "row dense" | "column dense";
   /** Inline alignment of every grid item in its cell. */
   justifyItems?: "start" | "center" | "end" | "stretch" | "baseline" | "safe center" | "safe end";
-  /** Text and icon colour; inherited. */
+  /** Text and icon color; inherited. */
   color?: Color;
   /** The CSS `font` shorthand, as in `'600 15px/1.4 Inter, sans-serif'`; it resets the longhands it covers. */
   font?: string;
@@ -1617,7 +1617,7 @@ export interface Style {
   textDecorationLine?: "none" | "line-through" | "underline";
   /** Line style of the decoration. */
   textDecorationStyle?: "solid" | "dashed" | "dotted";
-  /** Colour of the decoration. */
+  /** Color of the decoration. */
   textDecorationColor?: Color;
   /** Case change applied when shown; the text itself is unchanged. */
   textTransform?: "none" | "uppercase" | "lowercase" | "capitalize";
@@ -1645,7 +1645,7 @@ export interface Style {
   scrollSnapType?: "none" | "x" | "y";
   /** Edge of this child a snapping scroll rests on. */
   scrollSnapAlign?: "none" | "start" | "center" | "end";
-  /** Colour of an editor's placeholder. */
+  /** Color of an editor's placeholder. */
   placeholderColor?: Color;
   /** How the picture fills its box: `cover` crops, `contain` letterboxes, `fill` stretches. */
   objectFit?: "cover" | "contain" | "fill";
@@ -1693,13 +1693,13 @@ export namespace StyleGroup {
     position?: "relative" | "absolute" | "fixed" | "sticky";
     /** Offset of every edge from the containing box, for a positioned element. */
     inset?: number | `${number}%`;
-    /** Offset of the top edge; `anchor(center)` centres an anchored popover on its anchor. */
+    /** Offset of the top edge; `anchor(center)` centers an anchored popover on its anchor. */
     top?: number | `${number}%` | "anchor(center)";
-    /** Offset of the right edge; `anchor(center)` centres an anchored popover on its anchor. */
+    /** Offset of the right edge; `anchor(center)` centers an anchored popover on its anchor. */
     right?: number | `${number}%` | "anchor(center)";
-    /** Offset of the bottom edge; `anchor(center)` centres an anchored popover on its anchor. */
+    /** Offset of the bottom edge; `anchor(center)` centers an anchored popover on its anchor. */
     bottom?: number | `${number}%` | "anchor(center)";
-    /** Offset of the left edge; `anchor(center)` centres an anchored popover on its anchor. */
+    /** Offset of the left edge; `anchor(center)` centers an anchored popover on its anchor. */
     left?: number | `${number}%` | "anchor(center)";
     /** Offset of the start edge, following the text direction. */
     insetInlineStart?: number | `${number}%` | "anchor(center)";
@@ -1783,7 +1783,7 @@ export namespace StyleGroup {
     borderInlineEndWidth?: number;
     /** Line style of every border. */
     borderStyle?: "solid" | "dashed" | "dotted";
-    /** Colour of every border. */
+    /** Color of every border. */
     borderColor?: Color;
     /** Shadows painted outside the border box, up to the first listed on top. */
     boxShadow?: ReadonlyArray<BoxShadow> | "none";
@@ -1857,9 +1857,9 @@ export namespace StyleGroup {
     /** Space between columns. */
     columnGap?: number;
   }
-  /** Text colour, font, line height, spacing, alignment, decoration, wrapping and selection; inherited. */
+  /** Text color, font, line height, spacing, alignment, decoration, wrapping and selection; inherited. */
   export interface Text {
-    /** Text and icon colour; inherited. */
+    /** Text and icon color; inherited. */
     color?: Color;
     /** The CSS `font` shorthand, as in `'600 15px/1.4 Inter, sans-serif'`; it resets the longhands it covers. */
     font?: string;
@@ -1891,7 +1891,7 @@ export namespace StyleGroup {
     textDecorationLine?: "none" | "line-through" | "underline";
     /** Line style of the decoration. */
     textDecorationStyle?: "solid" | "dashed" | "dotted";
-    /** Colour of the decoration. */
+    /** Color of the decoration. */
     textDecorationColor?: Color;
     /** Case change applied when shown; the text itself is unchanged. */
     textTransform?: "none" | "uppercase" | "lowercase" | "capitalize";
@@ -1952,9 +1952,9 @@ export namespace StyleGroup {
     /** Where the picture sits in its box when it does not fill it, such as `top` or `25% 75%`. */
     objectPosition?: string;
   }
-  /** The placeholder colour of an editor. */
+  /** The placeholder color of an editor. */
   export interface Editor {
-    /** Colour of an editor's placeholder. */
+    /** Color of an editor's placeholder. */
     placeholderColor?: Color;
   }
   /** How cut text ends. */
@@ -1962,14 +1962,14 @@ export namespace StyleGroup {
     /** `ellipsis` ends a cut line with an ellipsis. */
     textOverflow?: "clip" | "ellipsis";
   }
-  /** The accent colour of a control. */
+  /** The accent color of a control. */
   export interface Accent {
-    /** Text and icon colour; inherited. */
+    /** Text and icon color; inherited. */
     color?: Color;
   }
-  /** Colour, font and decoration of a run inside text. */
+  /** Color, font and decoration of a run inside text. */
   export interface Run {
-    /** Text and icon colour; inherited. */
+    /** Text and icon color; inherited. */
     color?: Color;
     /** The CSS `font` shorthand, as in `'600 15px/1.4 Inter, sans-serif'`; it resets the longhands it covers. */
     font?: string;
@@ -1993,7 +1993,7 @@ export namespace StyleGroup {
     textDecorationLine?: "none" | "line-through" | "underline";
     /** Line style of the decoration. */
     textDecorationStyle?: "solid" | "dashed" | "dotted";
-    /** Colour of the decoration. */
+    /** Color of the decoration. */
     textDecorationColor?: Color;
     /** Numeric glyph variants such as `tabular-nums`; inherited. */
     fontVariantNumeric?: string;
@@ -2285,12 +2285,12 @@ export type InputProps = Omit<Props, "style" | "children" | "role" | "ref"> & { 
   /** The most characters it holds; typing stops there. */ maxLength?: number;
   /** What the value is, so the system can offer saved or received values, such as a one-time code. */ autoComplete?: AutoComplete;
   /** The label of the keyboard's action key. */ enterKeyHint?: "enter" | "done" | "go" | "next" | "previous" | "search" | "send";
-  /** Which letters the keyboard capitalises on its own. */ autoCapitalize?: "none" | "sentences" | "words" | "characters" | "off" | "on";
+  /** Which letters the keyboard capitalizes on its own. */ autoCapitalize?: "none" | "sentences" | "words" | "characters" | "off" | "on";
   /** Whether misspellings are marked and corrected. */ spellCheck?: boolean;
   /** The lowest value: a number for `type="number"`, a date or time string for a picker. */ min?: number | string;
   /** The highest value: a number for `type="number"`, a date or time string for a picker. */ max?: number | string;
   /** The interval a number snaps to. */ step?: number;
-  /** On `type="date"`: days the picker greys and will not choose, by `Weekday` (1 = Monday … 7 = Sunday) or by date, besides those outside `min` and `max`. Text typed or set by the page is not checked. */ disabledDays?: DisabledDays;
+  /** On `type="date"`: days the picker grays and will not choose, by `Weekday` (1 = Monday … 7 = Sunday) or by date, besides those outside `min` and `max`. Text typed or set by the page is not checked. */ disabledDays?: DisabledDays;
 } & BindingProps<string>;
 export type TextareaStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Text & StyleGroup.Editor;
 /** The roles a `<textarea>` takes; `lingxia api role` says where the others go. */
@@ -2319,7 +2319,7 @@ export type TextareaProps = Omit<Props, "style" | "children" | "role" | "ref"> &
   /** The most characters it holds; typing stops there. */ maxLength?: number;
   /** What the value is, so the system can offer saved or received values, such as a one-time code. */ autoComplete?: AutoComplete;
   /** The label of the keyboard's action key. */ enterKeyHint?: "enter" | "done" | "go" | "next" | "previous" | "search" | "send";
-  /** Which letters the keyboard capitalises on its own. */ autoCapitalize?: "none" | "sentences" | "words" | "characters" | "off" | "on";
+  /** Which letters the keyboard capitalizes on its own. */ autoCapitalize?: "none" | "sentences" | "words" | "characters" | "off" | "on";
   /** Whether misspellings are marked and corrected. */ spellCheck?: boolean;
 } & BindingProps<string>;
 export type CheckboxStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Gap & StyleGroup.Text;
@@ -2485,7 +2485,7 @@ export type WebviewProps = Omit<Props, "style" | "children" | "role"> & { role?:
   /** Called when it enters or leaves full screen. */ onFullscreenChange?: (event: FullscreenChangeEvent) => void;
   /** Called when a page has loaded, with its address and title. */ onLoad?: (event: WebViewLoadEvent) => void;
   /** Called with what the web page posts through `window.lingxia.postMessage`. */ onMessage?: (event: WebViewMessageEvent) => void;
-  /** Called with a navigation the host cancelled: outside trustedDomains, or not https. */ onBlocked?: (event: WebViewBlockedEvent) => void;
+  /** Called with a navigation the host canceled: outside trustedDomains, or not https. */ onBlocked?: (event: WebViewBlockedEvent) => void;
   /** Called when a page fails to load. */ onError?: (event: WebViewErrorEvent) => void;
 };
 export type CanvasStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Accent;
@@ -2513,7 +2513,7 @@ export namespace JSX {
   interface Element { readonly __ui: unique symbol }
   interface IntrinsicAttributes {
     key?: string | number;
-    /** This subtree reads the same in every language, so it needs no catalogue key; build-time only. */
+    /** This subtree reads the same in every language, so it needs no catalog key; build-time only. */
     translate?: "no";
   }
   interface ElementChildrenAttribute { children: {} }

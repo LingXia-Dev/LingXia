@@ -70,7 +70,7 @@ const PSEUDO_MAP = {
   N: 'Ñ', O: 'Ó', P: 'Þ', Q: 'Ǫ', R: 'Ŕ', S: 'Š', T: 'Ţ', U: 'Ú', V: 'Ṽ', W: 'Ŵ', X: 'Ẋ', Y: 'Ý', Z: 'Ž',
 };
 
-/** Pseudo-localise English text under `en-XA` as the CLI does an lxapp's catalogue, so package words
+/** Pseudo-localize English text under `en-XA` as the CLI does an lxapp's catalogue, so package words
  *  (@view.*, @liuli.*) are as long as app strings: accented, two in five longer, bracketed. */
 export function pseudoText(text) {
   const s = String(text);

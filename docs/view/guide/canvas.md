@@ -61,7 +61,7 @@ export function render() {
 computed from data, motion that springs and transitions cannot express. For a chart, use
 `@liulidesign/charts`; for an icon or a fixed shape, `<vector>`.
 
-A drawing is recorded in the View and painted natively. Theme colours resolve at paint, so a
+A drawing is recorded in the View and painted natively. Theme colors resolve at paint, so a
 light or dark switch recolours it without running your code again.
 
 ## The picture: `paint`
@@ -91,7 +91,7 @@ too.
 
 Appending has no end: after many appends, or one that would pass a limit, what the canvas shows is
 flattened into pixels at the device scale and the append draws on top. Flattened pixels keep their
-colours through a light or dark switch and their size through a resize; a picture that must follow
+colors through a light or dark switch and their size through a resize; a picture that must follow
 the theme is drawn again with `draw`.
 
 `await pad.toImage({ scale, type, quality })` writes the picture to a temporary PNG or JPEG and
@@ -187,21 +187,21 @@ the types.
 
 Extensions, all of them:
 
-- theme roles as colours (`'accent'`, `'chart-1/40'`), which follow light and dark without a redraw;
+- theme roles as colors (`'accent'`, `'chart-1/40'`), which follow light and dark without a redraw;
 - `drawImage(src, …)` and `createPattern(src, repetition)` take an image path or URL, as
   `<image src>` does, and draw once it has loaded;
 - `points(xy, radius)`, `rects(xywh)` and `lines(xy)` draw many marks or a long polyline in one call;
 - the size as the callback's second argument;
 - `toImage` on the handle, in place of `toDataURL`;
-- `currentColor`, the canvas element's text colour, as the default fill and stroke, so a drawing
-  that sets no colour stays readable in dark mode.
+- `currentColor`, the canvas element's text color, as the default fill and stroke, so a drawing
+  that sets no color stays readable in dark mode.
 
 There is no `ctx.canvas`: on the web its `width` is backing-store pixels, here it could only be
 px, and the same expression meaning two numbers is worse than a missing member. `getImageData`
 cannot exist: a recorded canvas reads no pixels back, and `toImage` writes the picture to a file
 instead.
 
-`filter` draws `blur()`, `opacity()` and `drop-shadow()` in absolute lengths; the colour functions
+`filter` draws `blur()`, `opacity()` and `drop-shadow()` in absolute lengths; the color functions
 (`grayscale()`, `brightness()` and the rest) are valid CSS the canvas ignores and reports.
 `putImageData` writes one pixel per px, ignoring the transform, alpha, compositing and clips, as
 the standard says.
@@ -211,11 +211,11 @@ each, as the standard draws them one at a time. A few shadowed shapes cost littl
 overlapping shadowed marks in `paintFrame` do not hold 60 frames a second on a phone. For those, draw
 the shadow once as a shape of its own.
 
-## Colours and fonts
+## Colors and fonts
 
-`fillStyle`, `strokeStyle` and gradient stops take any CSS colour (`'#f80'`, `'tomato'`,
-`'rgb(0 0 0 / 50%)'`, `'oklch(70% 0.1 200)'`) or a theme colour, `light-dark()` and `color-mix()`;
-a mix of theme colours follows the appearance too. Gradients interpolate in sRGB, as on the web.
+`fillStyle`, `strokeStyle` and gradient stops take any CSS color (`'#f80'`, `'tomato'`,
+`'rgb(0 0 0 / 50%)'`, `'oklch(70% 0.1 200)'`) or a theme color, `light-dark()` and `color-mix()`;
+a mix of theme colors follows the appearance too. Gradients interpolate in sRGB, as on the web.
 
 `font` takes the CSS shorthand: `'italic 600 15px Inter, sans-serif'`. `px` and `pt` are fixed;
 `em`, `rem`, `%` and size keywords follow the canvas element's font size and so the system text
@@ -223,7 +223,7 @@ size. The default is `10px sans-serif`, as on the web: write labels in `em` so t
 reader's setting. `measureText` measures with the font as it will draw. When a web font loads, `paint` runs again,
 and text drawn through a handle is reshaped natively.
 
-A colour or font the canvas cannot take is ignored and the previous one stays, as the web ignores
+A color or font the canvas cannot take is ignored and the previous one stays, as the web ignores
 it. In a development build it is reported once, as invalid or as valid CSS that is not supported;
 a test fails on it.
 
@@ -241,7 +241,7 @@ one.
 
 ## Accessibility
 
-`aria-label` is required: a screen reader and a test see the canvas as one labelled image. For a
+`aria-label` is required: a screen reader and a test see the canvas as one labeled image. For a
 chart whose parts can be selected, lay real elements over the canvas for those parts.
 
 ## Testing

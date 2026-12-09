@@ -11,7 +11,7 @@ export const pieChartParts = {
 } as const;
 
 /**
- * The ring is as tall as the plot and centred; the figure for the whole, or for the chosen part,
+ * The ring is as tall as the plot and centered; the figure for the whole, or for the chosen part,
  * sits in its hole. Parts are named in the legend under it, never on the ring.
  */
 export const pieChartRecipe = {

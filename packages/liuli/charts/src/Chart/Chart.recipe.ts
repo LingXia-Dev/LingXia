@@ -41,7 +41,7 @@ export const chartParts = {
 
 /**
  * The frame every chart shares: a quiet heading, the plot at a fixed height, the legend in
- * footnote type. Colour appears only on marks and on the swatches that name them.
+ * footnote type. Color appears only on marks and on the swatches that name them.
  */
 export const chartRecipe = {
   root: {
@@ -113,10 +113,10 @@ export const chartRecipe = {
   plot: {
     base: 'self-stretch',
     size: { content: '', xs: 'h-16', sm: 'h-28', md: 'h-44', lg: 'h-60' } satisfies Record<ChartPlotSize, string>,
-    // A message taller than a small plot starts at its top; centred, it would be cut at both ends.
+    // A message taller than a small plot starts at its top; centered, it would be cut at both ends.
     state: 'items-center justify-center-safe',
   },
-  /** Empty and error: a mark over the words, centred in the plot's own height. */
+  /** Empty and error: a mark over the words, centered in the plot's own height. */
   state: {
     base: 'items-center gap-2 px-4',
     small: 'flex-row gap-1.5',
@@ -128,7 +128,7 @@ export const chartRecipe = {
   stateWords: {
     base: 'items-center gap-0.5',
   },
-  /** The retry button, centred under the message whatever its own alignment. */
+  /** The retry button, centered under the message whatever its own alignment. */
   stateAction: {
     base: 'self-stretch flex-row justify-center pt-1',
   },

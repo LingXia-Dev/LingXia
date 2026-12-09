@@ -8,7 +8,7 @@ A number for each pair of two categories, or for each day, as shaded cells. Stat
 import { Heatmap } from '@liulidesign/charts/Heatmap';
 ```
 
-Heatmap draws a grid of square cells, one per row of data, each shaded by its number in one colour sorted into a few steps. Give `x` and `y` to lay out a matrix (hours by weekday), or `dateField` for a calendar of days: one column a week from the user's first weekday. A key under it reads "Less … More". With `onChange` a tap on a cell chooses it and its number is read out.
+Heatmap draws a grid of square cells, one per row of data, each shaded by its number in one color sorted into a few steps. Give `x` and `y` to lay out a matrix (hours by weekday), or `dateField` for a calendar of days: one column a week from the user's first weekday. A key under it reads "Less … More". With `onChange` a tap on a cell chooses it and its number is read out.
 
 ## Examples
 
@@ -64,8 +64,8 @@ export function Calendar() {
 | `description` | `string` |  |  |
 | `formatValue` | `((value: number) => string)` |  | Turns a number into the text shown and read. By default the number as the page's language writes it, grouped (`Intl.NumberFormat`). |
 | `summarize` | `ChartSummarize` |  | Writes the summary a screen reader hears from the chart's facts. By default, sentences in the page's language (`@liulidesign/charts/summary`). |
-| `steps` | `number` | `5` | How many shades the values are sorted into, from the lightest to the full colour. |
-| `color` | `ChartColor` | `1` | The colour whose shades the cells take. |
+| `steps` | `number` | `5` | How many shades the values are sorted into, from the lightest to the full color. |
+| `color` | `ChartColor` | `1` | The color whose shades the cells take. |
 | `legendPlacement` | `ChartLegendPlacement` | `'bottom'` | Where the key "Less … More", naming each shade's range, goes. |
 | `value` | `string \| null` |  | The chosen cell's key: `x\|y` for a matrix, the day for a calendar. It is outlined and read out. |
 | `onChange` | `((key: string \| null) => void)` |  | Makes a tap on a cell choose it; runs with its key, or `null` when the chosen one is tapped again. |
@@ -100,7 +100,7 @@ export function Calendar() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `heatmapRecipe` from `@liulidesign/charts/Heatmap/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`.
-- Colour roles it paints with, set by the theme pack: `text-muted`.
+- Color roles it paints with, set by the theme pack: `text-muted`.
 
 ## Accessibility
 
@@ -126,7 +126,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Keep `steps` at four to six; more shades are hard to tell apart.
 - Do: Give the rows in the order the names should run; the matrix keeps the order each name first appears in.
 - Don't: Use it to compare exact values; use a BarChart.
-- Don't: Use it for values below and above zero meaning opposite things; one colour cannot show two directions.
+- Don't: Use it for values below and above zero meaning opposite things; one color cannot show two directions.
 
 ## Limits
 

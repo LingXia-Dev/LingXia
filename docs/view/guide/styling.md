@@ -65,18 +65,18 @@ tailwind-merge, so a caller's `className` overrides a component's: `cx('rounded-
 is round. Classes under different variants keep Tailwind's order (`md:p-8` beats a later `p-2` at `md`). Every utility
 the default theme defines is listed in [utilities](../reference/utilities.md) as supported or refused.
 
-## Colours
+## Colors
 
-Every slot that takes a colour (a class, a `style` value, a shadow, a gradient stop, a vector
-paint, a canvas `fillStyle`, a theme colour) takes one grammar: any CSS Color 4/5
-colour (`#f00`, `rgb()`, `hsl()`, `oklch()`, `color()`, a named colour, `transparent`),
+Every slot that takes a color (a class, a `style` value, a shadow, a gradient stop, a vector
+paint, a canvas `fillStyle`, a theme color) takes one grammar: any CSS Color 4/5
+color (`#f00`, `rgb()`, `hsl()`, `oklch()`, `color()`, a named color, `transparent`),
 `light-dark(a, b)`, `color-mix()`, `currentColor` outside gradient stops, plus a theme role
-(`surface`, `accent/12`, `role(accent)`), an app colour (`app.brand-band/40`) and the CSS system
-colours, which are roles (`Canvas` is `surface`). A fixed colour is the same in both appearances; a
+(`surface`, `accent/12`, `role(accent)`), an app color (`app.brand-band/40`) and the CSS system
+colors, which are roles (`Canvas` is `surface`). A fixed color is the same in both appearances; a
 role follows the theme, and `color-mix()` over roles is mixed again whenever the palette changes.
-Relative colour syntax (`rgb(from …)`) is valid CSS that the View does not take.
+Relative color syntax (`rgb(from …)`) is valid CSS that the View does not take.
 
-A colour the build can see that the grammar refuses fails it with `VIEW_COLOR`. A colour computed at
+A color the build can see that the grammar refuses fails it with `VIEW_COLOR`. A color computed at
 run time that it refuses is dropped, as the web drops it: the rest of the style stays, the node is
 ringed in development, and the error is logged once, which fails an `lxdev test` that does not
 expect it. A release build only logs.
@@ -86,10 +86,10 @@ Prefer roles: `bg-surface`, `text-muted`, `border-line`,
 pressed or switched (a primary or destructive button, a checked mark, a switch track, a selected day, a
 stepper, a floating button) takes `accent-solid` or `danger-solid`: in dark they are a deeper fill than
 `accent` and `danger`, which stay for text, icons, rings and filled labels such as a badge (`bg-accent text-on-accent`). The theme pack resolves roles per
-appearance, so `dark:` on a role fails with `VIEW_COLOR`; on a fixed colour (`bg-white dark:bg-gray-900`)
-it picks one per appearance. The roles are listed in [styles](../reference/styles.md#colour-roles).
+appearance, so `dark:` on a role fails with `VIEW_COLOR`; on a fixed color (`bg-white dark:bg-gray-900`)
+it picks one per appearance. The roles are listed in [styles](../reference/styles.md#color-roles).
 
-On `<text>`, `bg-clip-text` draws its background (colour or gradient) through the glyphs instead of
+On `<text>`, `bg-clip-text` draws its background (color or gradient) through the glyphs instead of
 behind the box: `bg-clip-text text-transparent bg-linear-to-r from-accent to-danger`. Each such text costs
 two layers.
 
@@ -106,12 +106,12 @@ elements (`blurLayers`); past that they draw sharp.
 The system's increased-contrast setting (`env.highContrast`) resolves the pack's high-contrast palette.
 `shadow-*` elevation layers take the `shadow` role at their alpha, so a pack can tint shadows.
 A black layer in a shadow token does the same; write `--alpha(var(--color-shadow) / 10%)` to say so explicitly.
-Any other literal colour in a layer stays as written.
+Any other literal color in a layer stays as written.
 
 An lxapp sets its own look with `theme.json` at its root. A theme may name only an accent seed. Surfaces, text,
-lines and the three status colours it leaves out come from the default theme; every other role (text on
+lines and the three status colors it leaves out come from the default theme; every other role (text on
 fills, soft fills, marks, hues, chart series, info, the overlay surface) is computed from the theme's own
-colours, so it follows the theme's surfaces and accent. A derived role the theme does set is used as
+colors, so it follows the theme's surfaces and accent. A derived role the theme does set is used as
 written. `lingxia build` proves the theme's contrast pairs and ships it; the host resolves it when a page
 opens:
 
@@ -119,7 +119,7 @@ opens:
 { "name": "brand", "version": 1, "accent": { "seed": "#0f9d58", "derive": true } }
 ```
 
-Colours the app owns, such as a connection type, a data series or a brand band, go in the theme's `colors`
+Colors the app owns, such as a connection type, a data series or a brand band, go in the theme's `colors`
 (at most 32). Each has a light and a dark value, a `use` and the surface roles it sits `on`:
 
 ```json
@@ -130,12 +130,12 @@ Colours the app owns, such as a connection type, a data series or a brand band, 
 }
 ```
 
-`graphic` holds 3:1 against each surface, `text` 4.5:1, and a `fill` gets a label colour `on-<name>` at 4.5:1
+`graphic` holds 3:1 against each surface, `text` 4.5:1, and a `fill` gets a label color `on-<name>` at 4.5:1
 (the palette's own dark or light ink unless `on-color` pins it). High contrast boosts each one unless it writes
 `high-contrast-light` or `high-contrast-dark`. They become role-shaped classes (`bg-brand-band`,
 `text-on-brand-band`, `border-net-ethernet/40`, `from-brand-band`) and `app.<name>` in `style` values. A name may not be a role, start with `on-`, or complete a Tailwind utility (`center` would make
-`bg-center`). Text on a gradient that has an app colour among its stops names a stop's pair and is measured
-against every stop in each look. `lingxia theme check` lists every app colour's pairs and ratios.
+`bg-center`). Text on a gradient that has an app color among its stops names a stop's pair and is measured
+against every stop in each look. `lingxia theme check` lists every app color's pairs and ratios.
 
 ```tsx error VIEW_COLOR
 export function render() {
@@ -145,7 +145,7 @@ export function render() {
 
 ## Scale steps
 
-These classes name a step of the theme pack and are resolved on the device, like colour roles, so
+These classes name a step of the theme pack and are resolved on the device, like color roles, so
 a pack change restyles the page without a rebuild:
 
 | Steps | Classes | Follow the pack in |
@@ -186,11 +186,11 @@ it; an import of it fails with `VIEW_CSS` at that line. It may `@import` relativ
 also import one stylesheet of its own, which applies after the entry. A stylesheet holds only tokens:
 
 - `@theme { … }` and `@theme inline { … }` define Tailwind tokens (`--radius-*`, `--text-*`, `--shadow-*`, …);
-  colour tokens never override a role, and scale tokens never override a step (below).
+  color tokens never override a role, and scale tokens never override a step (below).
 - `:root { … }` and `[data-theme='light' | 'dark'] { … }` define custom properties, such as shadow tints.
 - `@utility name { … }` defines a theme-owned class from plain declarations, where CSS would write
-  `.brand-gradient { … }`. `background: <gradient> [<position> / <size>], <colour>` and
-  `border: 1px solid <colour>` work there; the position and size of the gradient layer are percentages.
+  `.brand-gradient { … }`. `background: <gradient> [<position> / <size>], <color>` and
+  `border: 1px solid <color>` work there; the position and size of the gradient layer are percentages.
   An empty `@utility name {}` declares a class that sets nothing here (such as a web density scope).
 - `@font-face` declares a bundled face ([text](text.md#fonts)).
 
@@ -202,13 +202,13 @@ stack lowers to its declared face, or to the generic of a system stack (`system-
 A component package can ship its own scale tokens: `"lingxia": { "tokens": "./tokens.css" }` in its
 `package.json` names a stylesheet of `@theme` and `@utility` blocks. Every page that bundles one of the
 package's files compiles with those tokens below its own stylesheet, so the app overrides any of them.
-Colours and faces stay the app's; two packages giving one token different values fail the build.
+Colors and faces stay the app's; two packages giving one token different values fail the build.
 
 ## Variants
 
 | Variant | Matches |
 | --- | --- |
-| `dark:` | `env.appearance === 'dark'`; not on colours, which follow appearance |
+| `dark:` | `env.appearance === 'dark'`; not on colors, which follow appearance |
 | `sm:` … `xl:`, `min-[…]:`, `max-*:` | the View viewport width (`sm` = 640 px, `md` = 768, `lg` = 1024, `xl` = 1280) |
 | `rtl:`, `ltr:` | the node's inline direction ([RTL and i18n](rtl-and-i18n.md)) |
 | `first:` `last:` `only:` `odd:` `even:` `empty:` | the node's position among its rendered siblings; `empty:` a node with no children |
@@ -303,7 +303,7 @@ resets earlier longhands, as in CSS.
 
 Structured values have object forms: `backgroundImage` takes `{ kind, stops, … }` (linear, radial,
 conic), `boxShadow` an array of `{ offsetX, offsetY, blur, spread, color }`, `translate`/`scale` a
-number or a pair, `rotate` degrees, `transformOrigin` a pair of box fractions. Colours in `style` take the
+number or a pair, `rotate` degrees, `transformOrigin` a pair of box fractions. Colors in `style` take the
 grammar above; `font` takes the CSS shorthand ([text](text.md#fonts)).
 
 ```tsx error VIEW_STYLE

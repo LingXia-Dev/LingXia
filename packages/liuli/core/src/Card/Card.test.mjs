@@ -57,7 +57,7 @@ test('ClickableCard: a control inside is refused by the View', async () => {
   `), /VIEW_BUTTON/);
 });
 
-test('a pressed card keeps its surface under a wash of the text colour', async () => {
+test('a pressed card keeps its surface under a wash of the text color', async () => {
   const screen = await renderExample('Card/Card', 'Choice');
   const card = screen.queryAll(node => node.tag === 'button' && node.props.stateStyles?.pressed)[0];
   assert.equal(card.props.stateStyles?.pressed.background, undefined, 'the fill is not swapped for another surface');

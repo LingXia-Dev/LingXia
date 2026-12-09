@@ -86,7 +86,7 @@ test("the View's words follow the language; an lxapp's @view key overrides one",
   assert.equal(word('@view.done', 'zh-CN'), '好了');
   assert.equal(word('@view.done', 'de-AT'), 'Fertig');
   assert.equal(word('@view.done', 'sw'), 'Done', 'a language LingXia does not translate reads English');
-  assert.equal(word('@view.done', 'en-XA'), '[Ðóñé~~]', 'en-XA pseudo-localises @view.* words, two in five longer as an lxapp catalogue is');
+  assert.equal(word('@view.done', 'en-XA'), '[Ðóñé~~]', 'en-XA pseudo-localizes @view.* words, two in five longer as an lxapp catalogue is');
 });
 
 test('errorText says a failure by its code, in the page language; a cancel says nothing', () => {

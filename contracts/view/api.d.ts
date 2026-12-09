@@ -49,7 +49,7 @@ export interface Props extends DataAttributes {
   dir?: "ltr" | "rtl" | "auto";
   children?: Child;
   /** The text in this subtree, its own labels included, reads the same in every language (a name, code, a specimen), so
-   * `lingxia check` asks for no catalogue key. Build-time only: the page never receives it. */
+   * `lingxia check` asks for no catalog key. Build-time only: the page never receives it. */
   translate?: "no";
   /** Unique on the page (`VIEW_ID`); what `popoverTarget` and `aria-actions` name. Build one with `useId()`. */
   id?: string;
@@ -102,7 +102,7 @@ type ReadonlyObject<T> = T extends string | number | boolean | bigint | symbol ?
  * page, narrow a caught value with `isLxError`, never `instanceof`.
  */
 export interface LxError<C extends string = string, D = unknown> extends LxFailure<C, D> {
-  /** `'AbortError'` for `E_ABORT` and `'TimeoutError'` for `E_TIMEOUT`, as other code recognises them; else `'LxError'`. */
+  /** `'AbortError'` for `E_ABORT` and `'TimeoutError'` for `E_TIMEOUT`, as other code recognizes them; else `'LxError'`. */
   readonly name: "LxError" | "AbortError" | "TimeoutError";
 }
 /** A failure as it crosses the bridge, the same shape Logic's has: what a channel's `close(error)` takes. */
@@ -331,7 +331,7 @@ export interface PackageWords {
 }
 /**
  * A component library's word `key` (`@liuli.dialog.close`) in the page's language: the lxapp's own
- * catalogue entry for the key when it has one, else the package's, else the package's source
+ * catalog entry for the key when it has one, else the package's, else the package's source
  * language. In render or an event handler.
  */
 export declare function packageText(words: PackageWords, key: string, args?: Readonly<Record<string, unknown>>): string;
@@ -340,7 +340,7 @@ export declare function packageText(words: PackageWords, key: string, args?: Rea
  * `ImageError`, `VideoError` or `WebViewError` code): a network, timeout, permission, unsupported, not-found or
  * limit failure says what to do; any other reads `fallback`, else "That didn't work. Try again.".
  * `null` for no error (null or undefined) and for `E_ABORT`, a cancel, so `{errorText(error)}` shows
- * nothing for either. `message` stays English for logs. Override a word by naming its `@view.error.*` key in the lxapp's catalogue. In render or an
+ * nothing for either. `message` stays English for logs. Override a word by naming its `@view.error.*` key in the lxapp's catalog. In render or an
  * event handler.
  */
 export declare function errorText(error: { readonly code?: string } | null | undefined, fallback?: string): string | null;
@@ -348,14 +348,14 @@ export declare function errorText(error: { readonly code?: string } | null | und
 declare global {
   /**
    * The lxapp's messages, each with the arguments it takes. Empty here: the build generates the
-   * source catalogue's keys into it, and until then any key compiles.
+   * source catalog's keys into it, and until then any key compiles.
    */
   interface LxAppMessages {}
   /** The messages with tags, each with the names of its tags; generated beside `LxAppMessages`. */
   interface LxAppMessageTags {}
 }
 
-/** A key of a message without tags from the lxapp's `i18n/` catalogues, as `t` takes (or `string` until the build generates `LxAppMessages`). */
+/** A key of a message without tags from the lxapp's `i18n/` catalogs, as `t` takes (or `string` until the build generates `LxAppMessages`). */
 export type MessageKey = keyof LxAppMessages extends never ? string : Exclude<keyof LxAppMessages & string, keyof LxAppMessageTags>;
 /** A key of a message with tags, as `t.rich` takes. */
 export type RichMessageKey = keyof LxAppMessages extends never ? string : keyof LxAppMessageTags & keyof LxAppMessages & string;
@@ -533,7 +533,7 @@ export interface WebViewErrorEvent extends TimeStamped { readonly error: WebView
 export interface WebViewLoadEvent extends TimeStamped { readonly url: string; readonly title: string }
 /** `data` is what the page passed to `window.lingxia.postMessage`; the host fills `origin` ("lxapp" for a packaged or `lx://` file). */
 export interface WebViewMessageEvent extends TimeStamped { readonly data: unknown; readonly origin: string }
-/** A navigation the host cancelled: an address outside trustedDomains, or a scheme other than https. */
+/** A navigation the host canceled: an address outside trustedDomains, or a scheme other than https. */
 export interface WebViewBlockedEvent extends TimeStamped { readonly url: string }
 /** A page's embedded web document: pass it as `webView` to each `<webview>` that shows it (for example an inline card and an open `<dialog>` or sheet), so moving between them keeps one live document without reloading. */
 export interface WebView {
@@ -635,7 +635,7 @@ declare global {
 
 /** A request for an element's menu: a long press, a secondary click, or the Menu key. */
 export interface ContextMenuEvent extends TimeStamped {
-  /** The point in px from the top-left of the element's content box; the element's centre from the keyboard. */
+  /** The point in px from the top-left of the element's content box; the element's center from the keyboard. */
   readonly x: number; readonly y: number;
   /** The same point on the page, which never scrolls (only a `<scroll>` does), so it is also the web's `clientX`/`clientY`. */
   readonly pageX: number; readonly pageY: number;
@@ -697,9 +697,9 @@ export interface PointerSample extends TimeStamped {
  */
 export interface PinchEvent extends TimeStamped {
   readonly phase: "start" | "move" | "end" | "cancel";
-  /** The centre: the middle of the fingers, the cursor, or the element's centre from a key. */
+  /** The center: the middle of the fingers, the cursor, or the element's center from a key. */
   readonly x: number; readonly y: number; readonly width: number; readonly height: number;
-  /** The centre on the page, as `PointerInputEvent`'s. */
+  /** The center on the page, as `PointerInputEvent`'s. */
   readonly pageX: number; readonly pageY: number;
   /**
    * The factor since the previous event of this gesture: multiply a zoom by it. Nothing is lost,
@@ -709,13 +709,13 @@ export interface PinchEvent extends TimeStamped {
    */
   readonly scale: number;
   /**
-   * How far the centre moved since the previous event, in px, positive toward the bottom
+   * How far the center moved since the previous event, in px, positive toward the bottom
    * and the right: add it to a pan. 0 on `start`, `end` and `cancel`.
    */
   readonly panX: number; readonly panY: number;
   /** What zooms: fingers (`touch`), a trackpad pinch, Ctrl + wheel (`mouse`), or keys and a screen reader (`keyboard`). */
   readonly source: "touch" | "trackpad" | "mouse" | "keyboard";
-  /** On `end` after fingers: the centre's release speed in px per second, when it was moving. */
+  /** On `end` after fingers: the center's release speed in px per second, when it was moving. */
   readonly velocityX?: number;
   readonly velocityY?: number;
 }
@@ -835,7 +835,7 @@ export interface CloseRequestEvent extends CancelableEvent {
 }
 /**
  * A paste into an editor, before anything is inserted. `files` are a pasted picture or copied files,
- * as copies in the lxapp's temp storage; `omitted` names a flavour the platform left out (too large,
+ * as copies in the lxapp's temp storage; `omitted` names a flavor the platform left out (too large,
  * or files it could not copy). A picture that comes with text is pasted as the text.
  */
 export interface PasteEvent extends CancelableEvent {
@@ -872,7 +872,7 @@ export interface Timer {
   after(ms: number, fn?: () => void): void;
   /** From a handler: drop what is pending; nothing happens if nothing is. */
   cancel(): void;
-  /** True from `after` until it fires or is cancelled; read in render, the component re-renders on change. */
+  /** True from `after` until it fires or is canceled; read in render, the component re-renders on change. */
   readonly running: boolean;
 }
 /** A one-shot timer this component owns. */
@@ -882,7 +882,7 @@ export declare function useTimer(): Timer;
  * `enabled` is not false; the latest render's `fn`, first one interval after it starts. A new `ms`
  * or `enabled` turning true restarts the wait. Repetition faster than 100 ms is motion.
  */
-export declare function useEvery(ms: number, fn: () => void, options?: { enabled?: boolean }): void;
+export declare function useEvery(ms: number, callback: () => void, options?: { enabled?: boolean }): void;
 /**
  * An `AbortSignal` that aborts when the component unmounts; the same signal on every render, a fresh
  * one when it mounts again. Its `reason` is an `LxError` with `code` `E_ABORT` and `name` `AbortError`,
@@ -1046,14 +1046,14 @@ export interface Ring {
   outer?: { width: number; offset?: number; color?: Color; offsetColor?: Color };
   inner?: { width: number; color?: Color };
 }
-/** A stop colour: any colour but `currentColor`. */
+/** A stop color: any color but `currentColor`. */
 export interface GradientStop { offset: number; color: Color }
 /** Positions are fractions of the box; conic angles are degrees clockwise from the top. */
 export type BackgroundGradient =
   | { kind?: "linear"; direction?: "top" | "right" | "bottom" | "left" | "top-right" | "bottom-right" | "bottom-left" | "top-left"; angle?: number; colorSpace?: "srgb" | "oklab"; stops: ReadonlyArray<GradientStop> }
   | { kind: "radial"; shape?: "circle" | "ellipse"; size?: "closest-side" | "closest-corner" | "farthest-side" | "farthest-corner"; at?: readonly [number, number]; colorSpace?: "srgb" | "oklab"; stops: ReadonlyArray<GradientStop> }
   | { kind: "conic"; from?: number; at?: readonly [number, number]; colorSpace?: "srgb" | "oklab"; stops: ReadonlyArray<GradientStop> };
-/** A vector paint: a colour, `none`, or `url(#id)` naming one of the vector's `gradients`. */
+/** A vector paint: a color, `none`, or `url(#id)` naming one of the vector's `gradients`. */
 export type VectorPaint = Color | "none" | `url(#${string})`;
 /** One path of a `<vector>`, as an SVG `<path>` takes it. */
 export interface VectorPath {
@@ -1155,10 +1155,10 @@ export type CanvasCompositeOperation = "source-over" | "source-in" | "source-out
 /**
  * The recording 2D context a canvas's `paint`, `paintFrame`, `draw` and `append` hand their
  * callback: a subset of the web's `CanvasRenderingContext2D`. A member that exists has the
- * standard's signature and behaviour; a missing member does not exist here. The extensions: theme
- * roles and app colours as colours, `drawImage(src)` taking a source string, `points`, `rects` and
+ * standard's signature and behavior; a missing member does not exist here. The extensions: theme
+ * roles and app colors as colors, `drawImage(src)` taking a source string, `points`, `rects` and
  * `lines`, the size as the callback's second argument, and `currentColor` as the default fill and stroke.
- * A call throws where the standard throws, with its error name and `code: 'VIEW_CANVAS'`; a colour
+ * A call throws where the standard throws, with its error name and `code: 'VIEW_CANVAS'`; a color
  * or font the canvas cannot take is ignored, as the web ignores it, and reported once. Coordinates
  * are px from the content box's top-left. Each callback starts from the default state; no
  * pixels are read back (`getImageData` does not exist; `toImage` writes the picture to a file).
@@ -1171,8 +1171,8 @@ export interface CanvasContext extends CanvasPathMethods {
   /** `src` is a source string, as `drawImage` takes; a pattern exists at once and draws once its image has loaded. */
   createPattern(src: string, repetition: "repeat" | "repeat-x" | "repeat-y" | "no-repeat" | "" | null): CanvasPattern;
   /**
-   * Drawn under fills, strokes, text and images: a colour, offset in canvas px whatever the
-   * transform, blurred by `shadowBlur` (a deviation of half of it). A transparent colour, or no
+   * Drawn under fills, strokes, text and images: a color, offset in canvas px whatever the
+   * transform, blurred by `shadowBlur` (a deviation of half of it). A transparent color, or no
    * offset and no blur, draws none.
    */
   shadowColor: Color; shadowBlur: number; shadowOffsetX: number; shadowOffsetY: number;
@@ -1225,7 +1225,7 @@ export interface CanvasContext extends CanvasPathMethods {
   /** Erases to transparent, so what lies under the canvas shows; within the transform and clips. */
   clearRect(x: number, y: number, width: number, height: number): void;
   /**
-   * The CSS `font` shorthand; it reads back serialised. `px`/`pt` sizes are fixed; `em`, `%`, `rem`
+   * The CSS `font` shorthand; it reads back serialized. `px`/`pt` sizes are fixed; `em`, `%`, `rem`
    * and size keywords follow the `<canvas>` element's font size and so the system text size. Up
    * to 4 families the page declared, each drawn once loaded, then the generic; line height is
    * ignored.
@@ -1249,7 +1249,7 @@ export interface CanvasContext extends CanvasPathMethods {
    * `em`, `%` or `rem` follows the element, so measure in `paint`: it runs again when that changes or a font loads.
    */
   measureText(text: string): TextMetrics;
-  /** Text is shaped when the drawing reaches the canvas, with the fonts loaded then; glyphs draw as outlines, so colour emoji draw in the fill. */
+  /** Text is shaped when the drawing reaches the canvas, with the fonts loaded then; glyphs draw as outlines, so color emoji draw in the fill. */
   fillText(text: string, x: number, y: number, maxWidth?: number): void;
   strokeText(text: string, x: number, y: number, maxWidth?: number): void;
   /**
@@ -1289,7 +1289,7 @@ export interface Canvas extends ElementMembers {
   /**
    * Records `paint` on top of the picture, sending only the new calls; from handlers only. Limits
    * bound one append: past them, or after many appends, what the canvas shows is flattened into
-   * pixels at the device scale, keeping its colours through a theme change and its size through
+   * pixels at the device scale, keeping its colors through a theme change and its size through
    * a resize. A `paint` prop or the next `paintFrame` replaces what was appended.
    */
   append(paint: (ctx: CanvasContext, size: CanvasSize) => void): void;

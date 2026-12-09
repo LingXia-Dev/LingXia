@@ -7,7 +7,7 @@ import { Item, ItemList } from '../Item/Item';
 import { Link } from '../Link/Link';
 import { Kbd } from '../Kbd/Kbd';
 
-/** A labelled trigger; the menu lines up with its start edge. */
+/** A labeled trigger; the menu lines up with its start edge. */
 export function Basic() {
   const order = useLocal('Name');
   return (
@@ -447,7 +447,7 @@ export function ContextSubmenu() {
           data-testid="photo-dunes"
           onOpenChange={open.set}
           items={[
-            { label: 'Add to album', 'data-testid': 'add-album', items: [{ label: 'Holidays', onClick: () => last.set('Added to Holidays'), 'data-testid': 'album-holidays' }, { label: 'Favourites', onClick: () => last.set('Added to Favourites') }] },
+            { label: 'Add to album', 'data-testid': 'add-album', items: [{ label: 'Holidays', onClick: () => last.set('Added to Holidays'), 'data-testid': 'album-holidays' }, { label: 'Favorites', onClick: () => last.set('Added to Favorites') }] },
             { label: 'Share', onClick: () => last.set('Shared Dunes at noon') },
             { label: 'Album settings', to: { page: 'settings' }, 'data-testid': 'album-settings' },
             { type: 'divider' },

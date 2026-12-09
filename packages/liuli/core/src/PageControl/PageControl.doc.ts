@@ -33,7 +33,7 @@ export const doc: ComponentDoc = {
     ],
     notes: [
       'Each dot is a tab named by `itemLabel` and reports whether it is the selected one.',
-      'The current dot is told apart by its width, not only its colour; the other dots are faint on purpose.',
+      'The current dot is told apart by its width, not only its color; the other dots are faint on purpose.',
       'A dot is 14 by 26 px to the finger; a press that misses goes to the nearest dot within reach.',
     ],
   },

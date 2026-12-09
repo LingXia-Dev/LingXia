@@ -2,7 +2,7 @@
 name = "lingxia-theme"
 version.workspace = true
 edition.workspace = true
-description = "LingXia theme packs: colour roles, resolution and contrast proof"
+description = "LingXia theme packs: color roles, resolution and contrast proof"
 license = "MIT"
 repository.workspace = true
 

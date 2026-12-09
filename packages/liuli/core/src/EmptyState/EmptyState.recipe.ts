@@ -2,7 +2,7 @@ import type { EmptyStateSize } from './EmptyState';
 
 export const emptyStateParts = { root: 'view', media: 'view', text: 'view', title: 'text', description: 'text', actions: 'view' } as const;
 
-/** Centred and quiet: no fill or border of its own, so it sits in whatever holds it. */
+/** Centered and quiet: no fill or border of its own, so it sits in whatever holds it. */
 export const emptyStateRecipe = {
   root: {
     base: 'self-stretch items-center-safe text-center',

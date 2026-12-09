@@ -8,7 +8,7 @@ How far a measure has come against its scale: a dial, rings or bullet bars. Stat
 import { GaugeChart } from '@liulidesign/charts/GaugeChart';
 ```
 
-GaugeChart shows progress against a scale: a score out of 100, goals for the day, sales against a target. The `gauge` variant is a half dial for one measure with its figure in the middle; `rings` draws up to four measures round one centre with a key beside them; `bullet` gives each measure a bar on shaded ranges. Each measure is read against its own top of scale (`maxField`) or `max`; a `targetField` draws a tick, and `ranges` split the scale into bands from faint to firm.
+GaugeChart shows progress against a scale: a score out of 100, goals for the day, sales against a target. The `gauge` variant is a half dial for one measure with its figure in the middle; `rings` draws up to four measures round one center with a key beside them; `bullet` gives each measure a bar on shaded ranges. Each measure is read against its own top of scale (`maxField`) or `max`; a `targetField` draws a tick, and `ranges` split the scale into bands from faint to firm.
 
 ## Examples
 
@@ -37,7 +37,7 @@ const activity = [
   { name: 'Stand', value: 9, max: 12 },
 ];
 
-/** Three goals as rings round one centre, each against its own scale. */
+/** Three goals as rings round one center, each against its own scale. */
 export function Rings() {
   return <GaugeChart variant="rings" rows={activity} x="name" y="value" maxField="max" label="Today's activity against its goals" title="Today" data-testid="rings" />;
 }
@@ -83,7 +83,7 @@ export function Bullets() {
 | `description` | `string` |  |  |
 | `formatValue` | `((value: number) => string)` |  | Turns a value into words: a percent, a currency. By default the number as the page's language writes it. |
 | `summarize` | `ChartSummarize` |  |  |
-| `color` | `ChartColor` | `1` | The colour of the first measure; the rest take the following ones. |
+| `color` | `ChartColor` | `1` | The color of the first measure; the rest take the following ones. |
 | `size` | `ChartSize` | `'md'` |  |
 | `loading` | `boolean` | `false` |  |
 | `error` | `string` |  |  |
@@ -109,7 +109,7 @@ export function Bullets() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `gaugeChartRecipe` from `@liulidesign/charts/GaugeChart/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-callout`, `--text-title`, `--text-display`, `--radius-segment`.
-- Colour roles it paints with, set by the theme pack: `surface-sunken`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `surface-sunken`, `text`, `text-muted`.
 
 ## Accessibility
 
@@ -117,8 +117,8 @@ export function Bullets() {
 - Name: label.
 - Description: none.
 - States: busy (from loading).
-- Each measure is read with its value against its top and its target, so no part rests on colour.
-- Ranges step from faint to firm, so they read in grey as well as in colour.
+- Each measure is read with its value against its top and its target, so no part rests on color.
+- Ranges step from faint to firm, so they read in gray as well as in color.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |

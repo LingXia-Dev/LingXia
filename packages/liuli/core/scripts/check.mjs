@@ -53,10 +53,10 @@ const iconProps = new Set(['startIcon', 'endIcon']);
 const refTypes = new Set(['ElementHandle', 'Editor', 'ElementHandle | Editor']);
 const replacedProps = new Set(['checked', 'onPress', 'onClose', 'onValueChange', 'style']);
 
-// Colours are theme roles and fonts the theme's steps, so every part follows every pack; an app may use any CSS colour, Liuli may not.
+// Colors are theme roles and fonts the theme's steps, so every part follows every pack; an app may use any CSS color, Liuli may not.
 const namedColors = new Set(Object.keys((await import('../../../lingxia-view/src/style/css-color.js')).namedColors));
-const colourToken = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|light-dark)\(/i;
-const hasColour = text => colourToken.test(text) || text.split(/[\s_,()/]+/).some(word => namedColors.has(word.toLowerCase()));
+const colorToken = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|light-dark)\(/i;
+const hasColor = text => colorToken.test(text) || text.split(/[\s_,()/]+/).some(word => namedColors.has(word.toLowerCase()));
 const paintKeys = /^(?:fill|stroke|colou?rs?|stopColor|[a-z]+Colou?r)$/;
 // Props that pick between two named hues by convention, not paints: a rise is green or red by market.
 const hueChoices = new Set(['risingColor']);
@@ -101,7 +101,7 @@ if (basename(core) === 'core' && existsSync(galleryDir)) {
     const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
     const report = (node, rule, message) => {
       const { line } = file.getLineAndCharacterOfPosition(node.getStart(file));
-      if (!(rule === 'colour' && fixedColour(text, line))) problems.push(`${rel(path)}:${line + 1}: ${rule}: ${message}`);
+      if (!(rule === 'color' && fixedColor(text, line))) problems.push(`${rel(path)}:${line + 1}: ${rule}: ${message}`);
     };
     answers(file, report);
     const visit = node => {
@@ -123,7 +123,7 @@ for (const path of files) {
   const role = kind(path);
   const report = (node, rule, message) => {
     const { line } = file.getLineAndCharacterOfPosition(node.getStart(file));
-    if (!(rule === 'colour' && fixedColour(text, line))) problems.push(`${rel(path)}:${line + 1}: ${rule}: ${message}`);
+    if (!(rule === 'color' && fixedColor(text, line))) problems.push(`${rel(path)}:${line + 1}: ${rule}: ${message}`);
   };
 
   if (role === 'examples') answers(file, report);
@@ -176,20 +176,20 @@ for (const path of files) {
       checkProps(node, report);
     for (const token of classTokens(node, role)) {
       checkClassWord(token.text, token.node, report);
-      if (/(^|:)dark:/.test(token.text) || token.text.startsWith('dark:')) report(token.node, 'class', `${token.text}: colours follow the theme; no dark: in Liuli`);
+      if (/(^|:)dark:/.test(token.text) || token.text.startsWith('dark:')) report(token.node, 'class', `${token.text}: colors follow the theme; no dark: in Liuli`);
       if (role === 'recipe' && physical.test(token.text)) report(token.node, 'rtl', `${token.text} is a physical side; use the logical form (ps-, me-, start-, text-start)`);
       if (role === 'recipe' && rawStep.test(token.text)) report(token.node, 'token', `${token.text} is a raw step; use Liuli's name (text-body, rounded-control, duration-fast, ease-standard)`);
       // An ink with alpha lays each path of an icon on its own, so its crossings draw darker; a disabled ink is an opaque role.
       if (role === 'recipe' && translucentInk.test(token.text) && (/(^|:)disabled:/.test(token.text) || token.node.parent.name?.getText() === 'disabled'))
-        report(token.node, 'disabled-ink', `${token.text}: a disabled text colour has no alpha; use text-faint or text-muted`);
+        report(token.node, 'disabled-ink', `${token.text}: a disabled text color has no alpha; use text-faint or text-muted`);
     }
     ts.forEachChild(node, visit);
   };
   visit(file);
 }
 
-// A colour that must not follow the theme (a QR code a camera reads) says why on the line above.
-function fixedColour(text, line) { return /\/\/ fixed colour: \S/.test(text.split('\n')[line - 1] ?? ''); }
+// A color that must not follow the theme (a QR code a camera reads) says why on the line above.
+function fixedColor(text, line) { return /\/\/ fixed color: \S/.test(text.split('\n')[line - 1] ?? ''); }
 
 /** Where a string ends up once conditions, unions and arrays are stepped over: a paint, a style value or a canvas font. */
 function placeOf(node) {
@@ -216,7 +216,7 @@ function inStyle(node) {
   return false;
 }
 
-/** Colour literals in paints and style values, `light-dark()` anywhere, and fonts outside the theme's steps. */
+/** Color literals in paints and style values, `light-dark()` anywhere, and fonts outside the theme's steps. */
 function checkPaint(node, report) {
   if (ts.isNumericLiteral(node)) {
     if (placeOf(node) === 'style:fontSize') report(node, 'font', `fontSize ${node.text} is a raw size; use a type step class (text-footnote, text-body, text-title)`);
@@ -225,10 +225,10 @@ function checkPaint(node, report) {
   if (!ts.isStringLiteral(node) && !ts.isNoSubstitutionTemplateLiteral(node) && !ts.isTemplateExpression(node)) return;
   // A template's literal parts, with each substitution standing in as `0`.
   const text = ts.isTemplateExpression(node) ? node.head.text + node.templateSpans.map(span => `0${span.literal.text}`).join('') : node.text;
-  if (/\blight-dark\(/i.test(text)) return report(node, 'colour', 'light-dark() picks colours per appearance; a theme role already follows it');
+  if (/\blight-dark\(/i.test(text)) return report(node, 'color', 'light-dark() picks colors per appearance; a theme role already follows it');
   const place = placeOf(node);
   if (place === 'paint' || place?.startsWith('style:')) {
-    if (hasColour(text)) report(node, 'colour', `'${text}' is a colour literal; use a theme role (text, surface, accent, line, chart-1, accent/12)`);
+    if (hasColor(text)) report(node, 'color', `'${text}' is a color literal; use a theme role (text, surface, accent, line, chart-1, accent/12)`);
     if (place === 'style:fontSize') report(node, 'font', `fontSize '${text}' is a raw size; use a type step class (text-footnote, text-body, text-title)`);
   }
   if (place === 'canvas-font') {
@@ -241,16 +241,16 @@ function checkPaint(node, report) {
   }
 }
 
-/** Arbitrary colours, raw font sizes and arbitrary font families in one class word. */
+/** Arbitrary colors, raw font sizes and arbitrary font families in one class word. */
 function checkClassWord(word, node, report) {
   const bare = word.replace(/^(?:[a-z0-9@-]+:|\[[^\]]*\]:)*!?-?/, '');
-  // A mask reads only each stop's alpha, so its colours never paint.
+  // A mask reads only each stop's alpha, so its colors never paint.
   if (/\blight-dark\(/i.test(bare) || bare.startsWith('mask-')) return;
   const arbitrary = /^([a-z][a-z0-9-]*?)-(\[(.+)\]|\((.+)\))(?:\/\S+)?$/.exec(bare);
   const property = /^\[([a-z-]+):(.+)\]$/.exec(bare);
   const value = (arbitrary?.[3] ?? arbitrary?.[4] ?? property?.[2] ?? '').replaceAll('_', ' ');
-  if (value && (hasColour(value) || /^colou?r:/.test(value)))
-    report(node, 'colour', `${word} is an arbitrary colour; use a role utility (bg-surface, text-muted, border-line, shadow-shadow/10)`);
+  if (value && (hasColor(value) || /^colou?r:/.test(value)))
+    report(node, 'color', `${word} is an arbitrary color; use a role utility (bg-surface, text-muted, border-line, shadow-shadow/10)`);
   if (arbitrary && arbitrary[1] === 'text' && /^(?:length:)?[\d.]+(?:px|rem|em|pt)$/.test(value))
     report(node, 'font', `${word} is a raw font size; use a type step (text-footnote, text-body, text-title)`);
   if (arbitrary && arbitrary[1] === 'font')

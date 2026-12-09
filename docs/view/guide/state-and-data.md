@@ -261,7 +261,7 @@ Timers for what only this UI shows; polling and anything Logic keeps stay in Log
 
 - `useTimer()` is a one-shot. From a handler, `after(ms, fn?)` calls `fn` once `ms` later, replacing
   any wait pending; `cancel()` drops it. `running` is true while it waits and re-renders what reads it.
-- `useEvery(ms, fn, { enabled? })` calls the latest render's `fn` every `ms` (at least 100) while the
+- `useEvery(ms, callback, { enabled? })` calls the latest render's `callback` every `ms` (at least 100) while the
   component is on the page and `enabled` is not false. A new `ms`, or `enabled` turning true, starts a
   full interval again; other renders leave the wait alone.
 - They count the page's shown time: hidden, in the background or under a test's `still`, they wait.
@@ -365,8 +365,8 @@ is a cancel. Unmounting cancels the call in flight. Several actions that share o
 `const busy = [add, remove].some(write => write.pending);`. An action is also a handler by itself
 (`onClick={actions.pick}`); then a failure goes to the page log.
 
-On a streaming (`async *`) action, `run(...)` starts the stream, cancelling one already running, and
-resolves with its return value (`E_ABORT` when cancelled); `cancel()` stops it. `status` adds
+On a streaming (`async *`) action, `run(...)` starts the stream, canceling one already running, and
+resolves with its return value (`E_ABORT` when canceled); `cancel()` stops it. `status` adds
 `streaming` and `canceled`; `value` is the latest item and `result` the return value once `done`.
 Unmounting cancels the stream, and late items from a replaced stream are ignored.
 

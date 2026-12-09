@@ -99,7 +99,7 @@ export function render() {
 - `duration-*` is how long the spring feels, not a hard stop: it settles when it settles.
 - A spring retargeted mid-flight keeps its speed as well as its position, so a second tap turns it
   around smoothly instead of stopping it dead.
-- Transforms may overshoot their target; opacity and colours stop at their ends.
+- Transforms may overshoot their target; opacity and colors stop at their ends.
 - Keyframe animations take no spring.
 - A drag element springs to its snap point with the same timing
   ([Dragging an element](interaction.md#dragging-an-element)).
@@ -167,7 +167,7 @@ and ease. Taps and assistive tech see the final size from the first frame.
 
 `transition-[d]` on a `<vector>` moves its paths when `paths` changes: a chart line moving to new
 data, an icon changing shape, a line drawing in. Each path's `strokeWidth`, `strokeDasharray`,
-`strokeDashoffset` and solid `fill` and `stroke` colours move with it. Each new path pairs with an old one by `key` when every path on both
+`strokeDashoffset` and solid `fill` and `stroke` colors move with it. Each new path pairs with an old one by `key` when every path on both
 sides has one, otherwise by position. A pair morphs only when both paths have the same commands in
 the same order (`M`, `L`, `C`, …, after arcs become curves); otherwise the new source shows at once.
 A dash list of another length, a gradient, caps, joins and the viewBox are the new source's throughout.

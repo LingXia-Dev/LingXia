@@ -80,8 +80,8 @@ export function CardLoading() {
 | --- | --- | --- | --- |
 | group | `<view>` | no | SkeletonGroup: a status region named by `label`, marked busy. |
 | lines | `<view>` | no | With `shape` text, the column of lines; the last of several is shorter. |
-| bone | `<view>` | yes | One shape: a faint fill in the text colour. |
-| glint | `<view>` | yes | A soft band of the surface colour that crosses the shape, then rests. |
+| bone | `<view>` | yes | One shape: a faint fill in the text color. |
+| glint | `<view>` | yes | A soft band of the surface color that crosses the shape, then rests. |
 
 ## What an app may override
 
@@ -89,7 +89,7 @@ export function CardLoading() {
 - `className` on SkeletonGroup: classes merged after the recipe's, so they win.
 - The recipe, `skeletonRecipe` from `@liulidesign/core/Skeleton/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`, `--text-callout`, `--text-title`, `--text-display`, `--radius-control`, `--animate-skeleton-glint`.
-- Colour roles it paints with, set by the theme pack: `text`.
+- Color roles it paints with, set by the theme pack: `text`.
 
 ## Accessibility
 

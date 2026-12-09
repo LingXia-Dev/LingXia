@@ -39,7 +39,7 @@ Every Tailwind variant, tested against the native lowering. Supported variants m
 | `min:` | any element |
 | `ltr:` | any element |
 | `rtl:` | any element |
-| `dark:` | any element; not on colours, which follow appearance |
+| `dark:` | any element; not on colors, which follow appearance |
 | `starting:` | any element; paint only, the values it enters from |
 | `exit:` | any element; paint only, the values a removed element leaves toward |
 | `side-top:` | any element in an anchored popover, the popover included; while that popover sits above its anchor, after any flip; paint only |

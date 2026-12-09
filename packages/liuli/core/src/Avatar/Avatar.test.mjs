@@ -78,7 +78,7 @@ test('Presence: the status is a dot that is not read; its words follow the name;
   const dot = id => screen.getByTestId(id).children.find(node => node.props.position === 'absolute' && node.tag !== 'image' && node.props.ariaHidden === 1);
   assert.deepEqual(['online', 'away', 'busy'].map(id => dot(id).props.background), ['success-mark', 'warning-mark', 'danger-mark']);
   assert.deepEqual([dot('offline').props.background, Boolean(dot('offline').props.ring)], ['surface', true]);
-  assert.deepEqual([dot('online').props.width, dot('online').props.borderColor], [12, 'surface'], 'cut out of the avatar by the surface colour');
+  assert.deepEqual([dot('online').props.width, dot('online').props.borderColor], [12, 'surface'], 'cut out of the avatar by the surface color');
   const named = id => screen.getByTestId(id).children.map(node => node.props.ariaLabel ?? node.props.alt).filter(Boolean);
   assert.deepEqual(named('away'), ['Kai Chen, Away']);
   assert.ok(screen.getByTestId('online').children.some(node => Object.values(node.props).includes('Ana Lima, Online')), 'a photo is named the same way');

@@ -13,7 +13,7 @@ export const doc: ComponentDoc = {
   propsType: 'TokenProps',
   recipe: { map: 'tokenRecipe', parts: 'tokenParts' },
   anatomy: [
-    { part: 'root', required: true, description: 'The pill, on a tint of the text colour.' },
+    { part: 'root', required: true, description: 'The pill, on a tint of the text color.' },
     { part: 'icon', required: false, description: 'An icon before the label; not read.' },
     { part: 'dot', required: false, description: 'With `hue` and no icon: a dot in the hue; not read.' },
     { part: 'label', required: true, description: 'The name, cut short with an ellipsis when the row is narrow.' },

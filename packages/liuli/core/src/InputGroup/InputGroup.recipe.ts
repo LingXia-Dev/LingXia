@@ -3,7 +3,7 @@ import type { FieldSize } from '../Field/Field';
 export const inputGroupParts = { root: 'view', text: 'view', textLabel: 'text' } as const;
 
 /**
- * Fields, selects, buttons and fixed text joined edge to edge into one control: neighbours share an
+ * Fields, selects, buttons and fixed text joined edge to edge into one control: neighbors share an
  * edge and only the group's two ends are round (those parts are in each control's recipe).
  */
 export const inputGroupRecipe = {

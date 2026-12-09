@@ -51,7 +51,7 @@ export const actionSheetRecipe = {
       destructive: 'text-danger',
     } satisfies Record<MenuItemVariant, string>,
   },
-  /** The icon and label, centred in the row as one, so the icon keeps to the label's first line. */
+  /** The icon and label, centered in the row as one, so the icon keeps to the label's first line. */
   itemContent: {
     base: 'grow shrink min-w-0 flex-row items-start gap-3',
   },

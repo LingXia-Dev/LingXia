@@ -75,7 +75,7 @@ test('At large text: the box keeps its size and shape, never squeezed by its lab
   }
 });
 
-test('At large text: the box is centred on the label\'s first line, in a line box of the label\'s type', async () => {
+test('At large text: the box is centered on the label\'s first line, in a line box of the label\'s type', async () => {
   const screen = await renderExample('Checkbox/Checkbox', 'Sizes');
   const lines = screen.queryAll(node => node.props.ariaHidden === 1 && node.children?.[1]?.props.borderTopWidth === 2);
   for (const line of lines) {
@@ -86,7 +86,7 @@ test('At large text: the box is centred on the label\'s first line, in a line bo
     assert.equal(ghost.props.opacity, undefined);
     const label = screen.queryAll(node => node.tag === 'text' && node !== ghost && node.props.fontSize === ghost.props.fontSize && node.props.lineHeight === ghost.props.lineHeight);
     assert.ok(label.length > 0, 'the ghost has the label\'s font size and line height');
-    assert.equal(box.props.marginTop, undefined, 'no fixed nudge: the line centres it');
+    assert.equal(box.props.marginTop, undefined, 'no fixed nudge: the line centers it');
   }
 });
 

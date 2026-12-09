@@ -197,7 +197,7 @@ export function Inline() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `radioGroupRecipe` from `@liulidesign/core/RadioGroup/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-body`, `--text-callout`, `--shadow-control`, `--radius-control`, `--radius-container`.
-- Colour roles it paints with, set by the theme pack: `accent`, `accent-solid`, `danger`, `focus`, `line`, `line-strong`, `on-accent-solid`, `surface`, `text`, `text-faint`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `accent`, `accent-solid`, `danger`, `focus`, `line`, `line-strong`, `on-accent-solid`, `surface`, `text`, `text-faint`, `text-muted`.
 
 ## Accessibility
 
@@ -208,7 +208,7 @@ export function Inline() {
 - Tab: Into the group, on the chosen option or else the first..
 - Up / Left, Down / Right: The previous or next option, chosen on arrival; wraps at the ends..
 - Press target: sm 32 px, md 40 px, lg 48 px.
-- A card shows the choice twice, in its edge and in the circle, so it never rests on colour alone.
+- A card shows the choice twice, in its edge and in the circle, so it never rests on color alone.
 - With nothing chosen, Tab lands on the first option without choosing it.
 
 | Contrast | Pair | Minimum | Light | Dark |
@@ -221,7 +221,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Guidance
 
-- Do: At large text, expect the circle to keep its size, centred on the label's first line as that line grows; the label wraps, the mark is never squeezed.
+- Do: At large text, expect the circle to keep its size, centered on the label's first line as that line grows; the label wraps, the mark is never squeezed.
 - Do: Choose a sensible default when one exists; leave the group empty only when the person must decide.
 - Do: Use cards when each option needs a second line: plans, delivery, shipping speed.
 - Do: Put a value that compares the options, such as a price, in `endContent`, at the end of the label's line; keep the label to the option's name.

@@ -23,7 +23,7 @@ export type TokenProps = TokenRemove & {
   label: string;
   /** An icon before the label, by name or as a definition. */
   startIcon?: IconRef;
-  /** A category's colour, one of the theme's eight hues: the pill takes the hue's soft fill, with a dot (or the icon) in the hue. */
+  /** A category's color, one of the theme's eight hues: the pill takes the hue's soft fill, with a dot (or the icon) in the hue. */
   hue?: Hue;
   /** Makes the label a button: opens the thing, or toggles a filter. */
   onClick?: () => void;

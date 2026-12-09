@@ -9,7 +9,7 @@ export const radarChartParts = {
 } as const;
 
 /**
- * A square web centred in the plot, its spoke names round it on the square's own edge; each series is a
+ * A square web centered in the plot, its spoke names round it on the square's own edge; each series is a
  * tinted shape with its own outline, so overlapping ones stay told apart.
  */
 export const radarChartRecipe = {

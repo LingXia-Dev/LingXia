@@ -8,7 +8,7 @@ export const doc: ComponentDoc = {
   summary: 'How far a measure has come against its scale: a dial, rings or bullet bars',
   description:
     'GaugeChart shows progress against a scale: a score out of 100, goals for the day, sales against a target. ' +
-    'The `gauge` variant is a half dial for one measure with its figure in the middle; `rings` draws up to four measures round one centre with a key beside them; `bullet` gives each measure a bar on shaded ranges. ' +
+    'The `gauge` variant is a half dial for one measure with its figure in the middle; `rings` draws up to four measures round one center with a key beside them; `bullet` gives each measure a bar on shaded ranges. ' +
     'Each measure is read against its own top of scale (`maxField`) or `max`; a `targetField` draws a tick, and `ranges` split the scale into bands from faint to firm.',
   keywords: ['gauge chart', 'gauge', 'dial', 'meter', 'progress ring', 'activity rings', 'bullet chart', 'target', 'kpi', 'chart'],
   propsType: 'GaugeChartProps',
@@ -31,8 +31,8 @@ export const doc: ComponentDoc = {
       { what: 'figures and ends', pair: ['text-muted', 'surface'], minimum: '4.5:1' },
     ],
     notes: [
-      'Each measure is read with its value against its top and its target, so no part rests on colour.',
-      'Ranges step from faint to firm, so they read in grey as well as in colour.',
+      'Each measure is read with its value against its top and its target, so no part rests on color.',
+      'Ranges step from faint to firm, so they read in gray as well as in color.',
     ],
   },
   guidance: {

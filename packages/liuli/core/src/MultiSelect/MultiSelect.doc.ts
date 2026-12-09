@@ -58,7 +58,7 @@ export const doc: ComponentDoc = {
   ],
   gaps: [],
   limits: [
-    'The error state colours the boundary but is not reported as invalid on the group.',
+    'The error state colors the boundary but is not reported as invalid on the group.',
   ],
   playground: { props: { label: 'Labels', addLabel: 'Add a label' }, fixture: true },
   related: ['Token', 'CheckboxList', 'Combobox', 'Select'],

@@ -255,7 +255,7 @@ describe('Streaming', () => {
     const st = source.stream({ at: { end: 'doc' }, origin: agent });
     st.push('<p>partial answer</p><p>still typ');
     ch.deliver({ t: 'stream-abort', streamId: st.streamId });
-    assert.ok(ch.sent.some(m => m.t === 'stream' && m.status === 'aborted'), 'View is told the stream stopped');
+    assert.ok(ch.sent.some(m => m.t === 'stream' && m.status === 'canceled'), 'View is told the stream stopped');
     assert.equal(source.getState().suggestions.length, 1, 'partial output kept for review');
     assert.equal(source.getState().doc.blocks.length, 1, 'nothing was applied directly');
     // A new stream may start after the abort.
@@ -291,7 +291,7 @@ describe('Crash-recovery draft', () => {
 });
 
 describe('Code highlighting tokenizer', () => {
-  it('colours keywords, strings, comments, numbers and types', () => {
+  it('colors keywords, strings, comments, numbers and types', () => {
     const kinds = tokenizeCodeLine('const n: Number = 42; // "x"', 'ts').map(t => t.kind);
     assert.ok(kinds.includes('keyword'));
     assert.ok(kinds.includes('type'));

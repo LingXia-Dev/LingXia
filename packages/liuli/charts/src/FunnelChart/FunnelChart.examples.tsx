@@ -18,7 +18,7 @@ const hiring = [
   { stage: 'Applied', people: 320 }, { stage: 'Screened', people: 96 }, { stage: 'Interviewed', people: 31 }, { stage: 'Offered', people: 8 }, { stage: 'Hired', people: 6 },
 ];
 
-/** A hiring round in the second colour, smaller. */
+/** A hiring round in the second color, smaller. */
 export function Hiring() {
   return <FunnelChart rows={hiring} x="stage" y="people" label="Candidates at each hiring stage" title="Hiring" color={2} size="sm" data-testid="hiring" />;
 }

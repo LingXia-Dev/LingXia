@@ -1781,6 +1781,10 @@ jobs:
       - name: Check View contract style
         run: node contracts/view/check-style.mjs
 
+      # The style checker against planted violations, one per naming rule.
+      - name: Test the View contract style checker
+        run: node --test contracts/view/check-style.test.mjs
+
       - name: Check the built window feedback page
         run: node crates/lingxia/feedback/build.mjs --check
 
@@ -1849,6 +1853,11 @@ jobs:
       - name: Check recipes and generated files
         working-directory: packages
         run: npm run check --workspace @liulidesign/core
+
+      # The shared naming rules and Liuli's name checker, each against planted violations.
+      - name: Test the naming checkers
+        working-directory: packages
+        run: node --test ../contracts/naming/rules.test.mjs liuli/scripts/check-prop-names.test.mjs
 
       # The gallery's typecheck is `lingxia check`, which needs the CLI on PATH.
       - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772

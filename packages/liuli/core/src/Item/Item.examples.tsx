@@ -300,7 +300,7 @@ export function WithStop() {
     <Said>
       {say => (
         <ItemList label="Downloads" data-testid="downloads">
-          <Item label="Coast, November.mov" description="1.2 of 3.4 GB" startIcon="download" endAction={{ label: 'Stop downloading Coast, November.mov', icon: 'close', variant: 'destructive', onClick: () => say('Stopped Coast, November.mov'), 'data-testid': 'download-coast-stop' }} />
+          <Item label="Coast, November.mov" description="1.2 of 3.4 GB" startIcon="download" endButton={{ label: 'Stop downloading Coast, November.mov', icon: 'close', variant: 'destructive', onClick: () => say('Stopped Coast, November.mov'), 'data-testid': 'download-coast-stop' }} />
         </ItemList>
       )}
     </Said>
@@ -320,7 +320,7 @@ export function WithRemove() {
               description={device.note}
               startIcon="phone"
               onClick={() => say(`Opened ${device.name}`)}
-              endAction={{ label: `Remove ${device.name}`, icon: 'close', onClick: () => say(`Removed ${device.name}`), 'data-testid': `device-${device.id}-remove` }}
+              endButton={{ label: `Remove ${device.name}`, icon: 'close', onClick: () => say(`Removed ${device.name}`), 'data-testid': `device-${device.id}-remove` }}
               data-testid={`device-${device.id}`}
             />
           ))}
@@ -336,7 +336,7 @@ export function RightToLeft() {
     <view dir="rtl" data-testid="rtl-family">
       <ItemList label="חברי הצוות">
         <Item label="לנה" labelEnd={<Badge tone="success" size="sm" label="במשמרת" />} description="עד 18:00 היום" startContent={<Avatar name="Lena" hue={7} decorative />} hasChevron onClick={unused} />
-        <Item label="הטאבלט של לנה" description="מחובר" startIcon="phone" onClick={unused} endAction={{ label: 'הסרת הטאבלט של לנה', icon: 'close', onClick: unused }} />
+        <Item label="הטאבלט של לנה" description="מחובר" startIcon="phone" onClick={unused} endButton={{ label: 'הסרת הטאבלט של לנה', icon: 'close', onClick: unused }} />
         <Item label="אלכסנדרה-שרלוט מונטגומרי" labelEnd={<Badge size="sm" label="לא זמינה" />} description="חוזרת ביום שני · 3 משימות פתוחות" startContent={<Avatar name="Alexandra" hue={5} decorative />} hasChevron onClick={unused} />
       </ItemList>
     </view>

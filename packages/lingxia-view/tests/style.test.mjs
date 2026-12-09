@@ -106,10 +106,10 @@ test('positioning, layering and clipping are native box properties', () => {
 test('outer shadows, gradients and backdrop filters are bounded composite values', () => {
   assert.deepEqual(style({ boxShadow: [{ offsetY: 2, blur: 4 }] }).boxShadow, [{ offsetX: 0, offsetY: 2, blur: 4, spread: 0, color: 'currentColor' }]);
   for (const value of [null, {}, 'red', [{ inset: true }], [{ blur: -1 }], [{ blur: 257 }], [{ spread: 1025 }], [{ offsetX: null }], Array(9).fill({})])
-    rejects({ boxShadow: value }, /VIEW_SHADOW: boxShadow takes 'none' or 0\.\.8 layers of \{ offsetX\?: -1024\.\.1024.*a colour \}; got /);
+    rejects({ boxShadow: value }, /VIEW_SHADOW: boxShadow takes 'none' or 0\.\.8 layers of \{ offsetX\?: -1024\.\.1024.*a color \}; got /);
   assert.equal(style({ boxShadow: [{ color: 'red' }] }).boxShadow[0].color, '#ff0000');
-  rejects({ boxShadow: [{ color: 'redd' }] }, /VIEW_COLOR: a shadow: 'redd' is not a colour; did you mean 'red'/);
-  rejects({ ring: { outer: { width: -1 } } }, /VIEW_SHADOW: ring takes 'none' or \{ outer\?: .*a colour.*?\}; got \{"outer":\{"width":-1\}\}/);
+  rejects({ boxShadow: [{ color: 'redd' }] }, /VIEW_COLOR: a shadow: 'redd' is not a color; did you mean 'red'/);
+  rejects({ ring: { outer: { width: -1 } } }, /VIEW_SHADOW: ring takes 'none' or \{ outer\?: .*a color.*?\}; got \{"outer":\{"width":-1\}\}/);
   assert.equal(style({ boxShadow: 'none' }).boxShadow, 'none');
   const gradient = { direction: 'right', stops: [{ offset: 0, color: '#ff0000' }, { offset: 1, color: '#0000ff80' }] };
   assert.deepEqual(style({ backgroundImage: gradient }).backgroundGradient, { ...gradient, colorSpace: 'srgb' });
@@ -194,7 +194,7 @@ test('opacity, placeholder and scroll axes accept only their element and range',
   for (const opacity of [0, 0.25, 1]) assert.equal(style({ opacity }).opacity, opacity);
   for (const opacity of [-0.01, 1.01, NaN, Infinity, '0.5', null, true]) rejects({ opacity }, /VIEW_STYLE_VALUE/);
   assert.equal(style({ placeholderColor: 'text-muted/50' }, 'input').placeholderColor, 'text-muted/50');
-  for (const value of [null, 1, true, {}]) rejects({ placeholderColor: value }, /VIEW_COLOR: placeholderColor: a colour is a string/, 'input');
+  for (const value of [null, 1, true, {}]) rejects({ placeholderColor: value }, /VIEW_COLOR: placeholderColor: a color is a string/, 'input');
   rejects({ placeholderColor: 'text-muted' }, /not supported on <view>/);
   assert.equal(style({ overflowX: 'auto' }, 'scroll').scrollAxis, 'horizontal');
   rejects({ overflowX: 'auto' }, /VIEW_STYLE: overflowX is not supported on <view>/);
@@ -290,15 +290,15 @@ test('out-of-range percentage string literals fail audit, runtime values clamp, 
   } finally { globalThis.__lingxiaWarn = prev; }
 });
 
-test('one colour grammar in every slot: CSS colours lower to hex, roles and color-mix stay live', () => {
+test('one color grammar in every slot: CSS colors lower to hex, roles and color-mix stay live', () => {
   const props = style({ backgroundColor: '#f00', color: 'oklch(0.6 0.2 250)', borderColor: 'color-mix(in oklab, accent 30%, surface)', borderWidth: 1 }, 'view');
   assert.deepEqual([props.background, props.borderColor], ['#ff0000', 'color-mix(in oklab, accent 30%, surface 70%)']);
   assert.equal(style({ color: 'rgb(255 0 0 / 50%)' }, 'text').color, '#ff000080');
   assert.equal(style({ color: 'light-dark(#fff, text)' }, 'text').color, 'light-dark(#ffffff,text)');
-  rejects({ color: 'rgb(from red r g b)' }, /VIEW_COLOR: color: relative colour syntax .* is valid CSS but not supported/, 'text');
+  rejects({ color: 'rgb(from red r g b)' }, /VIEW_COLOR: color: relative color syntax .* is valid CSS but not supported/, 'text');
 });
 
-test('a colour computed at run time that the grammar refuses is dropped on a device, logged once, and rings its node in dev', t => {
+test('a color computed at run time that the grammar refuses is dropped on a device, logged once, and rings its node in dev', t => {
   const host = globalThis.__lingxiaViewHost;
   const errors = [];
   const error = console.error;
@@ -308,7 +308,7 @@ test('a colour computed at run time that the grammar refuses is dropped on a dev
   reset();
   const bad = `#${'12'}`;
   const props = style({ backgroundColor: bad, opacity: 0.5 });
-  assert.equal(props.background, undefined, 'the colour is left off');
+  assert.equal(props.background, undefined, 'the color is left off');
   assert.equal(props.opacity, 0.5, 'the rest of the style stays');
   assert.ok(props.ring, 'dev rings the node that lost a value');
   style({ backgroundColor: bad });

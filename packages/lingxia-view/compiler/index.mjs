@@ -103,14 +103,14 @@ const position = (file, node) => {
 
 /** Every authoring problem in one module, as `file:line:col: CODE: message`. */
 // Controls a screen reader announces need a name; the fix is named in the message.
-const labelled = new Set(['input', 'textarea', 'slider', 'select', 'dialog', 'webview', 'canvas']);
+const labeled = new Set(['input', 'textarea', 'slider', 'select', 'dialog', 'webview', 'canvas']);
 const contentNamed = new Set(['button', 'link', 'checkbox', 'switch']);
 function unnamed(tag, node, file) {
   const attributes = node.attributes.properties;
   if (attributes.some(ts.isJsxSpreadAttribute)) return undefined;
   const has = name => attributes.some(prop => prop.name?.getText(file) === name);
   if (tag === 'image' && !has('alt')) return 'VIEW_A11Y: <image> needs alt (describe it, or alt="" when decorative)';
-  if (labelled.has(tag) && !has('aria-label'))
+  if (labeled.has(tag) && !has('aria-label'))
     return `VIEW_A11Y: <${tag}> needs an accessible name; add aria-label="…"${editors.has(tag) ? ' (a placeholder is a hint, not a name)' : ''}`;
   if (contentNamed.has(tag) && !has('aria-label') && ts.isJsxOpeningElement(node) && !spoken(node.parent))
     return `VIEW_A11Y: <${tag}> has no text to name it; add text or aria-label="…"`;
@@ -193,7 +193,7 @@ export function audit(source, filename, { appColors } = {}) {
     const problem = colorProblem(literal.text, `a vector ${key === 'color' ? 'gradient stop' : key}`, appColors, { current: key !== 'color' });
     if (problem) report(literal, problem);
   });
-  // `ctx.fillStyle = …`, `ctx.font = …` and `gradient.addColorStop(…, colour)` on the View's canvas types.
+  // `ctx.fillStyle = …`, `ctx.font = …` and `gradient.addColorStop(…, color)` on the View's canvas types.
   const canvasTarget = (node, names) => {
     const type = checker.getTypeAtLocation(node);
     const symbol = type.getSymbol() ?? type.aliasSymbol;
@@ -667,7 +667,7 @@ const analyses = new Map();
 let analysisHits = 0, analysisMisses = 0;
 // `label` names the file in source positions, `id` in component and closure ids.
 // `dev` builds map the transformed text back to the author's for esbuild's source map.
-function analyse(path, contents, label, id, loader, dev, appColors) {
+function analyze(path, contents, label, id, loader, dev, appColors) {
   const key = `${dev}\0${[...appColors ?? []]}\0${label}\0${id}\0${path}`;
   const cached = analyses.get(key);
   if (cached?.contents === contents) { analysisHits++; return cached; }
@@ -690,14 +690,14 @@ function analyse(path, contents, label, id, loader, dev, appColors) {
   const sited = dev ? annotate(stamped, path, id, stages) : stamped;
   const transformed = stabilizeClosures(sited, path, id, stages, !loader.endsWith('x'));
   const annotated = identify(transformed, path, id) + (dev ? signHooks(file) : '');
-  const analysed = {
+  const analyzed = {
     contents, file, names, problems: audit(contents, path, { appColors }),
     annotated: dev ? annotated + insertionMapComment(contents, annotated, stages, basename(path)) : annotated,
   };
   analyses.delete(key);
   if (analyses.size >= 512) analyses.delete(analyses.keys().next().value);
-  analyses.set(key, analysed);
-  return analysed;
+  analyses.set(key, analyzed);
+  return analyzed;
 }
 
 // Problems name a file as runtime errors do: the lxapp's by path, another package's by its name.
@@ -707,21 +707,21 @@ function packageRelative(root, line) {
 }
 
 /**
- * The colours the lxapp's `theme.json` names, with `on-<name>` for each fill's label: their class
- * names, their `@theme`, and each name that a colour utility already completes.
+ * The colors the lxapp's `theme.json` names, with `on-<name>` for each fill's label: their class
+ * names, their `@theme`, and each name that a color utility already completes.
  */
 async function appColorNames(root) {
   const path = join(root, 'theme.json');
   const colors = existsSync(path) ? JSON.parse(await readFile(path, 'utf8')).colors ?? {} : {};
   const list = Object.entries(colors).flatMap(([name, color]) => color?.use === 'fill' ? [name, `on-${name}`] : [name]);
   const problems = (await appColorClashes(list))
-    .map(({ name, utility }) => `theme.json: VIEW_COLOR: colour ${name} would make ${utility}, which Tailwind already defines; rename it`);
+    .map(({ name, utility }) => `theme.json: VIEW_COLOR: color ${name} would make ${utility}, which Tailwind already defines; rename it`);
   return { list, names: new Set(list), theme: appColorTheme(list), problems };
 }
 
 /**
  * The `@theme` tokens of each package a page bundles that declares them (`"lingxia": { "tokens": … }`),
- * in package-name order. A package adds scale and motion tokens and `@utility` classes; colours are
+ * in package-name order. A package adds scale and motion tokens and `@utility` classes; colors are
  * the app's theme pack, and two packages may not give one token different values.
  */
 async function packageTokens(root, packages, problems) {
@@ -745,7 +745,7 @@ async function packageTokens(root, packages, problems) {
     let clean = true;
     for (const node of sheet.nodes) {
       if (node.type === 'comment' || (node.type === 'atrule' && ['theme', 'utility'].includes(node.name))) continue;
-      problems.push(`${label}:${node.source?.start?.line ?? 1}: VIEW_CSS: a package's tokens are @theme and @utility only; colours and faces belong to the app`);
+      problems.push(`${label}:${node.source?.start?.line ?? 1}: VIEW_CSS: a package's tokens are @theme and @utility only; colors and faces belong to the app`);
       clean = false;
     }
     sheet.walkAtRules('theme', rule => rule.each(decl => {
@@ -784,14 +784,14 @@ export function literalAliasHints(packageSheets, appSheets, labelOf = path => pa
  * Views export `render`. Output is `<base>.js` beside a copy of the page config,
  * when the page has one; a page config naming a renderer is refused.
  * Returns the `VIEW_PERF`, `VIEW_STYLE_STATIC`, `VIEW_INERT` and entering/leaving `VIEW_TRANSFORM` warnings (also printed; they never stop the build), whether Tailwind ran
- * warm, how many files were analysed afresh, `inputs` (each page's files outside node_modules, relative
+ * warm, how many files were analyzed afresh, `inputs` (each page's files outside node_modules, relative
  * to `root`), and `untracedClasses`: each place a className cannot be followed to literals
  * (`{ location, expression, reason }`).
  */
 /**
  * Required: `messages`, the compiled i18n `index.js` to bundle
  * (`null` without catalogues), and `inputsRecord`, the file a dev build records its inputs in.
- * `looks`, the theme's four resolved looks as wire colour names to hex, lets text on a gradient
+ * `looks`, the theme's four resolved looks as wire color names to hex, lets text on a gradient
  * be measured against its stops. `minify` defaults to release builds with a shared chunk.
  */
 // A page renamed only in case still "exists" on a case-insensitive disk under its old name.
@@ -860,7 +860,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     });
     chunk = await buildSharedChunk(root, output, {
       version, dev, appColors: appColors.names, tsconfig, runtime, publicEntry, host, jsx, runtimeRoot,
-      compiledMessages, sharedPackages, analyse, writeAtomic, shimDir: dirname(recordPath),
+      compiledMessages, sharedPackages, analyze, writeAtomic, shimDir: dirname(recordPath),
     });
     if (dev && chunk.chunkInputs.length) inputs['lx:view'] = chunk.chunkInputs;
     // Pages built against the chunk this one replaced would fail to load; build them too.
@@ -979,11 +979,11 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
             const contents = await readFile(path, 'utf8');
             const loader = scriptLoader(path);
             const label = relative(root, path).split('\\').join('/');
-            const analysed = analyse(path, contents, label, sourceLabel(root, path), loader, dev, appColors.names);
-            problems.push(...analysed.problems);
-            sourceFiles.push(analysed.file);
-            for (const name of analysed.names) candidates.add(name);
-            return { contents: analysed.annotated, loader, resolveDir: dirname(path) };
+            const analyzed = analyze(path, contents, label, sourceLabel(root, path), loader, dev, appColors.names);
+            problems.push(...analyzed.problems);
+            sourceFiles.push(analyzed.file);
+            for (const name of analyzed.names) candidates.add(name);
+            return { contents: analyzed.annotated, loader, resolveDir: dirname(path) };
           });
         } }],
       });
@@ -1141,5 +1141,5 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     await mkdir(dirname(path), { recursive: true });
     await writeAtomic(path, JSON.stringify({ ...previous, ...inputs }, null, 1) + '\n');
   }
-  return { warnings, warm, analysed: analysisMisses, pages, inputs, untracedClasses: [...untracedClasses.values()] };
+  return { warnings, warm, analyzed: analysisMisses, pages, inputs, untracedClasses: [...untracedClasses.values()] };
 }

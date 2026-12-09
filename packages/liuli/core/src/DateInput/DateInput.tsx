@@ -47,9 +47,9 @@ export type DateInputShape =
 export type DateInputProps = FieldOwnProps & PickerBinding & DateInputShape & {
   /** A `useElement()` handle on the date field (with `hasTime`, its date part): to focus it from code, as a Popover's `initialFocus`. */
   ref?: ElementHandle;
-  /** The earliest day offered, `YYYY-MM-DD`, greyed before it in the picker; with `hasTime`, `YYYY-MM-DDTHH:mm`, whose time holds on that day. */
+  /** The earliest day offered, `YYYY-MM-DD`, grayed before it in the picker; with `hasTime`, `YYYY-MM-DDTHH:mm`, whose time holds on that day. */
   min?: string;
-  /** Days the picker greys and will not choose: `weekdays` 1 = Monday … 7 = Sunday, and `dates` as `YYYY-MM-DD`; with `hasTime`, on the day part. */
+  /** Days the picker grays and will not choose: `weekdays` 1 = Monday … 7 = Sunday, and `dates` as `YYYY-MM-DD`; with `hasTime`, on the day part. */
   disabledDays?: DisabledDays;
   /** The latest day offered, `YYYY-MM-DD`; with `hasTime`, `YYYY-MM-DDTHH:mm`. */
   max?: string;
@@ -64,7 +64,7 @@ export type DateInputProps = FieldOwnProps & PickerBinding & DateInputShape & {
 };
 
 /**
- * A labelled date field. A tap opens the View's month picker: a popover with a pointer, a sheet
+ * A labeled date field. A tap opens the View's month picker: a popover with a pointer, a sheet
  * on touch. The value is `YYYY-MM-DD`, or `null` while empty; with `hasTime`, `YYYY-MM-DDTHH:mm`.
  */
 export function DateInput(props: DateInputProps) {
@@ -121,7 +121,7 @@ function DateAndTime(props: DateInputProps & { hasTime: true }) {
     if (props.bind) props.bind.set(next);
     else props.onChange(next);
   };
-  // The parts take the status colour; the message is said once, under the pair.
+  // The parts take the status color; the message is said once, under the pair.
   const partStatus = status === undefined ? undefined : { type: status.type };
   // The time part is TimeInput's field, holding the clear button that empties both parts.
   const timePart = (className: string) => (

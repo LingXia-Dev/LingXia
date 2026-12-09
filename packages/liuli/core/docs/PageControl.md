@@ -48,7 +48,7 @@ import { PageControl } from '@liulidesign/core/PageControl';
 
 const photo = (n: number) => `public/photos/photo-${n}.png`;
 
-/** Over a picture, in the colour that reads on media. */
+/** Over a picture, in the color that reads on media. */
 export function OnMedia() {
   const page = useLocal(1);
   return (
@@ -89,7 +89,7 @@ export function OnMedia() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `pageControlRecipe` from `@liulidesign/core/PageControl/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - It reads no Liuli scale token.
-- Colour roles it paints with, set by the theme pack: `accent`, `focus`, `line-strong`, `on-media`, `text`.
+- Color roles it paints with, set by the theme pack: `accent`, `focus`, `line-strong`, `on-media`, `text`.
 
 ## Accessibility
 
@@ -101,7 +101,7 @@ export function OnMedia() {
 - Enter or Space: Goes to its page.
 - Press target: .
 - Each dot is a tab named by `itemLabel` and reports whether it is the selected one.
-- The current dot is told apart by its width, not only its colour; the other dots are faint on purpose.
+- The current dot is told apart by its width, not only its color; the other dots are faint on purpose.
 - A dot is 14 by 26 px to the finger; a press that misses goes to the nearest dot within reach.
 
 | Contrast | Pair | Minimum | Light | Dark |

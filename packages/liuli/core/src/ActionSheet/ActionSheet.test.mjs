@@ -41,7 +41,7 @@ test('Basic: Cancel, Escape and a drag off all close it without running anything
   assert.equal(textOf(screen.getByTestId('photo-done')), 'Nothing yet');
 });
 
-test('Basic: the destructive row is in the danger colour, the others in the text colour', async () => {
+test('Basic: the destructive row is in the danger color, the others in the text color', async () => {
   const screen = await renderExample('ActionSheet/ActionSheet', 'Basic', phone);
   screen.press(screen.getByTestId('photo-open'));
   assert.equal(screen.getByTestId('photo-delete').props.color, 'danger');

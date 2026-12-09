@@ -2,7 +2,7 @@
 
 Liuli's figures and small charts for GPU pages, as `@lingxia/view` TSX source, inspired by Astryx.
 It follows `@liulidesign/core` in every convention: one import path per component, a recipe beside
-each, every visible or spoken string a prop, colours from the app's theme roles.
+each, every visible or spoken string a prop, colors from the app's theme roles.
 
 Status: preview. Each component is unit-tested in Node and has a page in the gallery (`../gallery`).
 
@@ -86,7 +86,7 @@ default the category), which is what `value` holds. `formatValue` turns numbers 
 - Liuli formats no numbers: figures and changes arrive as strings; chart values are numbers.
 - Every chart takes a `label` that says its finding in words; it is all a screen reader gets.
 - Numbers are set in tabular figures.
-- A missing reading is `NaN` and is never drawn as zero: a line or a bar leaves a gap, and a radar pulls that spoke to its centre, its reading a dash.
+- A missing reading is `NaN` and is never drawn as zero: a line or a bar leaves a gap, and a radar pulls that spoke to its center, its reading a dash.
 - Nothing is drawn that carries no data: no frames, grid lines or shadows.
 
 ## Layout of the package

@@ -16,7 +16,7 @@ export const doc: ComponentDoc = {
     { part: 'root', required: true, description: 'The circle, on a translucent neutral fill, or a hue\'s soft fill.' },
     { part: 'initials', required: true, description: 'Taken from `name`, or `initials`; under the picture, so a slow load never shows an empty circle.' },
     { part: 'image', required: false, description: 'The picture from `src`, named by `name`; dropped if it fails.' },
-    { part: 'group', required: false, description: 'AvatarGroup: a named group, each one cut out of the next by a ring in the surface colour.' },
+    { part: 'group', required: false, description: 'AvatarGroup: a named group, each one cut out of the next by a ring in the surface color.' },
     { part: 'overflow', required: false, description: 'The "+n" for avatars past `max`, named by `overflowLabel`.' },
   ],
   accessibility: {
@@ -46,7 +46,7 @@ export const doc: ComponentDoc = {
     notes: [
       'Read as a picture of the person, by name, whether it shows the photo or the initials. Set `decorative` when the name is already written beside it.',
       'The group is read by its label, then each name; the count by the app\'s own words.',
-      'A status dot is drawn only: `statusLabel` is read after the name, "Ana Lima, Online". The four statuses differ by colour, and offline also by being hollow, so always pass the label.',
+      'A status dot is drawn only: `statusLabel` is read after the name, "Ana Lima, Online". The four statuses differ by color, and offline also by being hollow, so always pass the label.',
       'A `badge` is read by its own label; say what the number counts in a label beside the avatar or in the row it sits in.',
     ],
   },

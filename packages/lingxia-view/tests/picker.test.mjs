@@ -35,7 +35,7 @@ test('a date picker opens on its editor, moves by keys and commits an ISO date',
   assert.equal(hasPicker(), false);
 });
 
-test('a date picker greys disabled days, refuses them, and takes a typed date in the language order', () => {
+test('a date picker grays disabled days, refuses them, and takes a typed date in the language order', () => {
   reset();
   const view = () => h('view', {});
   open({ kind: 'date', value: '2026-12-21', disabledDays: { weekdays: [6, 7], dates: ['2026-12-24'] } });
@@ -98,7 +98,7 @@ test("the sheet speaks the page's language", () => {
   pickerKey('Escape'); takePickerResults();
 });
 
-test('a time picker honours the step and the hour cycle, and takes typed digits', () => {
+test('a time picker honors the step and the hour cycle, and takes typed digits', () => {
   reset();
   const view = () => h('view', {});
   const env = { pointer: 'fine', hourCycle: 'h12', language: 'en-US' };

@@ -315,7 +315,7 @@ const cash = [
   { month: 'May', net: 3 }, { month: 'Jun', net: 15 },
 ];
 
-/** Each bar takes the tone of what its value means: a gain, a loss. The figures keep their signs, so colour is not the only cue. */
+/** Each bar takes the tone of what its value means: a gain, a loss. The figures keep their signs, so color is not the only cue. */
 export function Tones() {
   return (
     <BarChart
@@ -342,7 +342,7 @@ const week = [
   { day: 'Fri', orders: 187 }, { day: 'Sat', orders: 96 }, { day: 'Sun', orders: 74 },
 ];
 
-/** One bar picked out in another colour, the rest stepped back: the latest week. */
+/** One bar picked out in another color, the rest stepped back: the latest week. */
 export function Highlight() {
   return (
     <BarChart
@@ -367,7 +367,7 @@ import { BarChart } from '@liulidesign/charts/BarChart';
 
 const days = Array.from({ length: 30 }, (_, index) => ({ day: `${index + 1} Jun`, steps: 4200 + ((index * 37) % 11) * 610 + (index % 7 === 5 ? 3800 : 0) }));
 
-/** Thirty bars at phone width: the bars narrow, and only the first and last are labelled. */
+/** Thirty bars at phone width: the bars narrow, and only the first and last are labeled. */
 export function Month() {
   const day = useLocal<string | null>('14 Jun');
   return <BarChart rows={days} x="day" y="steps" label="Steps by day in June" title="Steps" description="June" bind={day} data-testid="steps" />;
@@ -471,7 +471,7 @@ export function WithLinesShared() {
 | `x` (required) | `ChartCategoryField<Row>` |  | The field that names each category: "month". |
 | `y` (required) | `readonly ChartSeries<Row>[] \| ChartNumberField<Row>` |  | The field that holds the number, or several series to draw side by side in each category. |
 | `keyField` | `ChartCategoryField<Row>` |  | The field that identifies a row across updates and in `value`. By default `x`. |
-| `color` | `ChartColor` | `1` | The colour of a single `y` field; a series list gives each series its own. |
+| `color` | `ChartColor` | `1` | The color of a single `y` field; a series list gives each series its own. |
 | `description` | `string` |  |  |
 | `formatValue` | `((value: number) => string)` |  | Turns a number into the text shown and read: units, separators, the locale. By default the number as the page's language writes it, grouped (`Intl.NumberFormat`). |
 | `formatScale` | `((value: number) => string)` |  | Turns a number on the scale into words. By default `formatValue` when given, else the number, compact once the values reach ten thousand ("40K"); build one with `numberFormat` from `@liulidesign/charts/format`. |
@@ -480,11 +480,11 @@ export function WithLinesShared() {
 | `valueLabels` | `BarChartValueLabels` | `'auto'` | How the chart shows its scale. `auto` writes each value over its bar up to eight bars of one series, and otherwise the top of the scale, a round number, above the plot; `always` writes every value of one series; `none` shows neither. |
 | `legendPlacement` | `ChartLegendPlacement` | `'bottom'` | Shown when there is more than one series. |
 | `legendLabel` | `string` |  | The legend's accessible name; by default the chart's `label`. |
-| `value` | `string \| null` |  | The chosen row's key; its bars keep their colour and the rest step back. |
+| `value` | `string \| null` |  | The chosen row's key; its bars keep their color and the rest step back. |
 | `onChange` | `((key: string \| null) => void)` |  | Makes each category a button, up to 36 of them; runs with its key, or `null` when the chosen one is pressed again. A drag across the bars chooses each it passes. |
 | `defaultValue` | `string \| null` |  | Where the choice starts when the chart keeps it itself: give this instead of `value`; `onChange` still hears each choice. |
 | `bind` | `Local<string \| null>` |  | A View-local cell holding the chosen key, read and written instead of `value` with `onChange`; `onChange` still hears each choice. |
-| `toneOf` | `((row: Row, index: number) => BarChartTone \| undefined)` |  | Colours each bar by its row: `positive` and `negative` for a gain and a loss, `neutral` to step one back, or a series colour to pick one out. Undefined keeps the series colour. One series only; say the meaning in the label or the values too, as a colour alone is not read. |
+| `toneOf` | `((row: Row, index: number) => BarChartTone \| undefined)` |  | Colors each bar by its row: `positive` and `negative` for a gain and a loss, `neutral` to step one back, or a series color to pick one out. Undefined keeps the series color. One series only; say the meaning in the label or the values too, as a color alone is not read. |
 | `layout` | `BarChartLayout` | `'grouped'` | `stacked` piles a category's series into one bar, each on the one before, so the bar is their total; the scale reaches the largest. |
 | `orientation` | `BarChartOrientation` | `'vertical'` | `horizontal` lays each category on its own line, its name and value over a bar that runs from the start: for long names and ranked lists. It draws no scale, axis labels or references. |
 | `hiddenSeries` | `readonly string[]` | `[]` | Series fields not drawn at present. |
@@ -528,7 +528,7 @@ export function WithLinesShared() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `barChartRecipe` from `@liulidesign/charts/BarChart/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`.
-- Colour roles it paints with, set by the theme pack: `line`, `line-strong`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `line`, `line-strong`, `text`, `text-muted`.
 
 ## Accessibility
 
@@ -545,12 +545,12 @@ export function WithLinesShared() {
 - A reference (`references`) is a dashed line across the plot, named at the end edge with its value, and read after the values as "Target, 160". Its label sits above the line at the end edge, below it when that is taken, slid along the line toward the start when both are, and shows the value alone only when it cannot slide; it never covers another label, a figure or the plot's edge. The line lies under the bars and breaks around each figure it would cross. It takes no press or focus.
 - A place (`{ x }`) is a dashed line down the plot, a span (`{ x, to }`) shades between two, each named at its top and read after the values as "Release, 12 Sep". A trend (`{ auto: 'trend' }`) is a dashed line from the first point to the last, named where it ends and read as "Trend, 2,100 to 3,050".
 - Figures over the bars and the scale label are hidden from assistive tech: each category already reads its values.
-- The chosen category keeps its colour and the others step back to 30%, which is not a contrast claim: the pressed state and the readout say which is chosen.
+- The chosen category keeps its color and the others step back to 30%, which is not a contrast claim: the pressed state and the readout say which is chosen.
 - A category's press target is its full-height slot, as wide as the plot divided by the number of categories: 41 px for seven bars at 360 pt, under 10 px for thirty. Past 36 categories the bars are not buttons.
 - With `onChange`, a finger dragged across the bars chooses each it passes, and a vertical drag that starts on the chart still scrolls the page. Past 36 categories the plot is one keyboard stop instead: a tap chooses the bar it lifts on, and Left and Right or a screen reader's adjust step through the categories.
 - The zero line is a quiet rule with no contrast minimum: the bars' own feet show where zero is.
 - A chart is one element per category and about a dozen more, whatever the number of bars; the bars themselves are one or two drawings.
-- Series in a group differ by colour and by position, and the legend lists them in the order drawn.
+- Series in a group differ by color and by position, and the legend lists them in the order drawn.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
@@ -582,7 +582,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: At large text, figures that would touch give way to the top of the scale, unless `valueLabels="always"`; their line grows with them.
 - Don't: Use bars for a trend over many points in time; use LineChart.
 - Don't: Draw more than three series side by side on a phone.
-- Don't: Colour single-series bars differently from each other; colour says which series.
+- Don't: Color single-series bars differently from each other; color says which series.
 - Don't: Start a bar anywhere but zero; the chart does not let you.
 - Don't: Put two unrelated measures on two scales to suggest they move together.
 
@@ -593,7 +593,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 | Ticks between zero and the top of the scale. | nothing from the View | Each value over its bar up to eight bars, the top of the scale beyond; category labels are fitted. |
 | A tooltip by the bar. | nothing from the View | The value is over the bar, or in the readout above the plot, where a finger does not cover it. |
 | Fitted labels and scrubbing on a host built before `useElement().box` and `onPointer`. | a newer host | All category labels up to seven bars, the first and last beyond; a press on a bar. |
-| Series told apart without colour. | pattern fills | Position within the group, the legend's order, and each bar's spoken name. |
+| Series told apart without color. | pattern fills | Position within the group, the legend's order, and each bar's spoken name. |
 
 ## Limits
 

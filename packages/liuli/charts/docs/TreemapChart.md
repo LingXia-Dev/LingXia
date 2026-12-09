@@ -8,7 +8,7 @@ Parts of a whole as tiles, each as large as its amount, in groups. Status: previ
 import { TreemapChart } from '@liulidesign/charts/TreemapChart';
 ```
 
-TreemapChart shows what makes up a whole when there are too many parts for a pie: what fills a disk, where a budget goes. Each part is a tile as large as its amount, laid out as near square as it can be, largest first. With `groupField` the parts gather in regions of their own colour, each named in its corner. With `onChange` each tile is a button; the chosen one is firmer and the rest step back.
+TreemapChart shows what makes up a whole when there are too many parts for a pie: what fills a disk, where a budget goes. Each part is a tile as large as its amount, laid out as near square as it can be, largest first. With `groupField` the parts gather in regions of their own color, each named in its corner. With `onChange` each tile is a button; the chosen one is firmer and the rest step back.
 
 ## Examples
 
@@ -42,7 +42,7 @@ export function Storage() {
 }
 ```
 
-### Units sold by product, one colour
+### Units sold by product, one color
 
 ```tsx
 import { TreemapChart } from '@liulidesign/charts/TreemapChart';
@@ -52,7 +52,7 @@ const sales = [
   { product: 'Monitors', units: 120 }, { product: 'Headphones', units: 90 }, { product: 'Cables', units: 40 },
 ];
 
-/** Units sold by product, one colour. */
+/** Units sold by product, one color. */
 export function Sales() {
   return <TreemapChart rows={sales} x="product" y="units" color={4} label="Units sold by product" title="Units sold" data-testid="sales" />;
 }
@@ -67,12 +67,12 @@ export function Sales() {
 | `rows` (required) | `readonly Row[]` |  | One row per part: a folder's size, a product's sales. |
 | `x` (required) | `ChartCategoryField<Row>` |  | The field that names each part. |
 | `y` (required) | `ChartNumberField<Row>` |  | The field of each part's amount. |
-| `groupField` | `ChartCategoryField<Row>` |  | The field that puts parts in groups: each group a region of its own colour, named in its corner. |
+| `groupField` | `ChartCategoryField<Row>` |  | The field that puts parts in groups: each group a region of its own color, named in its corner. |
 | `keyField` | `ChartCategoryField<Row>` |  | The key field for `value`. By default `x`. |
 | `description` | `string` |  |  |
 | `formatValue` | `((value: number) => string)` |  | Turns an amount into words: "2.4 GB". By default the number as the page's language writes it. |
 | `summarize` | `ChartSummarize` |  |  |
-| `color` | `ChartColor` | `1` | Without groups, the tiles' colour. |
+| `color` | `ChartColor` | `1` | Without groups, the tiles' color. |
 | `value` | `string \| null` |  | The chosen part's key: the rest step back. |
 | `onChange` | `((key: string \| null) => void)` |  | Makes each tile a button; runs with its key, or `null` when the chosen one is pressed again. |
 | `defaultValue` | `string \| null` |  |  |
@@ -102,7 +102,7 @@ export function Sales() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `treemapChartRecipe` from `@liulidesign/charts/TreemapChart/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--radius-segment`.
-- Colour roles it paints with, set by the theme pack: `focus`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `focus`, `text`, `text-muted`.
 
 ## Accessibility
 

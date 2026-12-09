@@ -50,7 +50,7 @@ const boosted = pair => (needed(pair) >= 4.5 ? 7 : 4.5);
 
 /**
  * Pairs the high-contrast looks miss by design, named so none is added. The Slider thumb's rim is
- * accent on `line`, a mid grey nothing but black reads 4.5:1 on; the thumb's own fill, white in
+ * accent on `line`, a mid gray nothing but black reads 4.5:1 on; the thumb's own fill, white in
  * light and dark in dark, is what tells it from the track.
  */
 const highContrastGaps = new Set([

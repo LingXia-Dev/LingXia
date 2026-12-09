@@ -113,7 +113,7 @@ export function Article() {
 ```tsx
 import { Markdown } from '@liulidesign/core/Markdown';
 
-const trip = 'The harbour at seven, before the boats went out.\n\n![The harbour at dawn, boats at their moorings](public/photos/photo-3.png)\n\nThe route map did not upload; its description stands in.\n\n![Route map: the coast path from the harbour to the lighthouse](public/photos/route-map.png)';
+const trip = 'The harbor at seven, before the boats went out.\n\n![The harbor at dawn, boats at their moorings](public/photos/photo-3.png)\n\nThe route map did not upload; its description stands in.\n\n![Route map: the coast path from the harbor to the lighthouse](public/photos/route-map.png)';
 
 /** Pictures alone in their paragraphs, at most the text's width; one that cannot load reads as its description. */
 export function Picture() {
@@ -149,7 +149,7 @@ export function Picture() {
 | marker | `<text>` | no | An item's bullet or number, hidden from assistive tech, which counts the items itself. |
 | task | `<view>` | no | A task item's mark, empty or ticked. It shows the state; it cannot be pressed. |
 | quote | `<view>` | no | A quotation, set off by a rule at its start edge. |
-| code | `<?>` | no | A fenced code block drawn as a CodeBlock: coloured and titled by the fence's language, long lines scrolling sideways, with a copy button unless `hasCodeCopyButton` is false. |
+| code | `<?>` | no | A fenced code block drawn as a CodeBlock: colored and titled by the fence's language, long lines scrolling sideways, with a copy button unless `hasCodeCopyButton` is false. |
 | rule | `<view>` | no | A hairline between sections. |
 
 ## What an app may override
@@ -157,7 +157,7 @@ export function Picture() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `markdownRecipe` from `@liulidesign/core/Markdown/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-body`, `--text-callout`, `--text-title`, `--radius-control`, `--radius-checkbox`.
-- Colour roles it paints with, set by the theme pack: `accent`, `accent-solid`, `line`, `line-strong`, `on-accent-solid`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `accent`, `accent-solid`, `line`, `line-strong`, `on-accent-solid`, `text`, `text-muted`.
 
 ## Accessibility
 
@@ -169,7 +169,7 @@ export function Picture() {
 - Headings are read as headings at their level, lists as lists whose items report their position, links as links named by their text.
 - A task's mark is read before its text, "Done" or "Not done" in the page's language.
 - A table is a Table: each cell is read with its column's heading.
-- Links are underlined as well as coloured, so they do not depend on colour.
+- Links are underlined as well as colored, so they do not depend on color.
 - Without `onLinkClick` a link is plain text and not a control: nothing looks pressable that is not.
 
 | Contrast | Pair | Minimum | Light | Dark |

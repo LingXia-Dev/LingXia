@@ -15,7 +15,7 @@ export const doc: ComponentDoc = {
   recipe: { map: 'bannerRecipe', parts: 'bannerParts' },
   anatomy: [
     { part: 'root', required: true, description: 'The tinted box, in the tone\'s soft fill with a hairline of the tone.' },
-    { part: 'icon', required: true, description: 'The tone\'s glyph, hidden from assistive tech; the tone is never carried by colour alone.' },
+    { part: 'icon', required: true, description: 'The tone\'s glyph, hidden from assistive tech; the tone is never carried by color alone.' },
     { part: 'text', required: true, description: 'The column holding title, description and action.' },
     { part: 'title', required: true, description: 'The point, in a few words; with `error`, the failure in words chosen by its code.' },
     { part: 'description', required: false, description: 'What it means or what to do, in a sentence.' },

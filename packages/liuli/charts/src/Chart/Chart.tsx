@@ -173,9 +173,9 @@ export interface ChartLegendItem {
   /** The series field or the row key this entry stands for. */
   key: string;
   label: string;
-  /** Its mark's colour; leave it out for a merged remainder, drawn in a neutral tone. */
+  /** Its mark's color; leave it out for a merged remainder, drawn in a neutral tone. */
   color?: ChartColor;
-  /** The mark's dash pattern, so the entry matches a line that is told apart without colour. */
+  /** The mark's dash pattern, so the entry matches a line that is told apart without color. */
   dash?: readonly number[];
   /** A figure after the label, as the app formats it. Lists only. */
   value?: string;

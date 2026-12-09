@@ -162,7 +162,7 @@ export interface CartesianScale {
 export interface CartesianLabel {
   share: number;
   text: string;
-  /** A category's name, centred under its slot; a tick's label leans in at the plot's ends. */
+  /** A category's name, centered under its slot; a tick's label leans in at the plot's ends. */
   isCentered?: boolean;
 }
 
@@ -246,7 +246,7 @@ export function CartesianXAxis({ y, end, labels, title }: { y: CartesianScale; e
         <view className={r.yScale}><Ghost scale={y} side="start" /></view>
         <view className={r.xTrack}>
           {labels.map((label, index) => {
-            // Centred under its place; one near an end of the plot starts or ends there instead.
+            // Centered under its place; one near an end of the plot starts or ends there instead.
             const lean = label.isCentered ? '-50%' : label.share < 0.08 ? '0%' : label.share > 0.92 ? '-100%' : '-50%';
             return <text key={`x${index}`} className={cx(r.tick, r.xTick)} style={{ left: percent(label.share), translate: [lean, 0] }}>{label.text}</text>;
           })}

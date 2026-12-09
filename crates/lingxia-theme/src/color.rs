@@ -1,4 +1,4 @@
-//! sRGB colours, WCAG contrast and OKLCH lightness moves.
+//! sRGB colors, WCAG contrast and OKLCH lightness moves.
 //!
 //! Transcendental maths goes through `libm`, so a pack resolves to the same bytes on every target.
 
@@ -9,7 +9,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::Role;
 use crate::colorspace::{ColorSpace, Float, HueMethod, mix_float};
 
-/// Straight-alpha sRGB colour.
+/// Straight-alpha sRGB color.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Rgba(pub [u8; 4]);
 
@@ -61,7 +61,7 @@ impl Rgba {
     }
 }
 
-/// How far apart two colours look, alpha ignored: Euclidean in OKLab × 100, where about 2 is
+/// How far apart two colors look, alpha ignored: Euclidean in OKLab × 100, where about 2 is
 /// a just-visible step.
 pub fn distance(a: Rgba, b: Rgba) -> f64 {
     let (x, y) = (a.oklab(), b.oklab());
@@ -80,7 +80,7 @@ pub fn over(top: Rgba, under: Rgba) -> Rgba {
     Rgba([mix(0), mix(1), mix(2), 255])
 }
 
-/// WCAG contrast ratio of two opaque colours, 1–21.
+/// WCAG contrast ratio of two opaque colors, 1–21.
 pub fn contrast(a: Rgba, b: Rgba) -> f64 {
     let (x, y) = (a.luminance(), b.luminance());
     (x.max(y) + 0.05) / (x.min(y) + 0.05)
@@ -94,7 +94,7 @@ pub struct Oklch {
 }
 
 impl Oklch {
-    /// The nearest in-gamut sRGB colour, reducing chroma at fixed lightness and hue.
+    /// The nearest in-gamut sRGB color, reducing chroma at fixed lightness and hue.
     pub fn rgba(self, alpha: u8) -> Rgba {
         let l = self.l.clamp(0.0, 1.0);
         let mut low = 0.0;
@@ -174,14 +174,14 @@ impl Serialize for Rgba {
     }
 }
 
-/// A pack colour is any fixed CSS colour; a role or `light-dark()` would make the pack refer to itself.
+/// A pack color is any fixed CSS color; a role or `light-dark()` would make the pack refer to itself.
 impl<'de> Deserialize<'de> for Rgba {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let text = String::deserialize(deserializer)?;
         match parse_color(&text) {
             Ok(Color::Rgba(rgba)) => Ok(rgba),
             Ok(_) => Err(serde::de::Error::custom(format!(
-                "a theme colour is a fixed CSS colour such as #365cdd or oklch(0.55 0.2 265), not {text}"
+                "a theme color is a fixed CSS color such as #365cdd or oklch(0.55 0.2 265), not {text}"
             ))),
             Err(error) => Err(serde::de::Error::custom(error)),
         }
@@ -191,11 +191,11 @@ impl<'de> Deserialize<'de> for Rgba {
 /// A parsed `<color>`: CSS Color 4/5 plus theme roles, `role/NN` and `app.<name>[/NN]`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Color {
-    /// A fixed colour, gamut-mapped to sRGB.
+    /// A fixed color, gamut-mapped to sRGB.
     Rgba(Rgba),
     /// A role at an alpha percent, 0–100.
     Role(Role, u8),
-    /// An app colour by name at an alpha percent.
+    /// An app color by name at an alpha percent.
     App(String, u8),
     LightDark(Box<Color>, Box<Color>),
     CurrentColor,
@@ -214,7 +214,7 @@ pub struct ColorMix {
     pub b_percent: f64,
 }
 
-/// Why a colour is refused: not CSS, or valid CSS this grammar leaves out.
+/// Why a color is refused: not CSS, or valid CSS this grammar leaves out.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ColorError {
     Invalid(String),
@@ -382,7 +382,7 @@ const NAMED: [(&str, u32); 148] = [
     ("yellowgreen", 0x9acd32),
 ];
 
-/// CSS system colours mean "the platform's colour for this job", which in LingXia is the theme.
+/// CSS system colors mean "the platform's color for this job", which in LingXia is the theme.
 pub const SYSTEM_COLORS: [(&str, Role); 19] = [
     ("canvas", Role::Canvas),
     ("canvastext", Role::Text),
@@ -677,7 +677,7 @@ fn hex_value(digits: &str) -> Parsed<Value> {
     match hex_digits(digits) {
         Some(rgba) => Ok(Value::Fixed(Float::from_rgba(Rgba(rgba)))),
         None => invalid(format!(
-            "#{digits} is not a hex colour; write #rgb, #rgba, #rrggbb or #rrggbbaa"
+            "#{digits} is not a hex color; write #rgb, #rgba, #rrggbb or #rrggbbaa"
         )),
     }
 }
@@ -764,7 +764,7 @@ fn ident_value(cursor: &mut Cursor, token: &Token, word: &str, raw: &str) -> Par
     if let Some(name) = word.strip_prefix("app.") {
         if !kebab(name) {
             return invalid(format!(
-                "{raw} is not an app colour name; app colours are kebab-case, as in app.trend-up"
+                "{raw} is not an app color name; app colors are kebab-case, as in app.trend-up"
             ));
         }
         return Ok(Value::App(
@@ -786,10 +786,10 @@ fn ident_value(cursor: &mut Cursor, token: &Token, word: &str, raw: &str) -> Par
     }
     if DEPRECATED_SYSTEM.contains(&word) {
         return unsupported(format!(
-            "{raw} is a deprecated CSS system colour; use a role such as 'surface' or 'text'"
+            "{raw} is a deprecated CSS system color; use a role such as 'surface' or 'text'"
         ));
     }
-    invalid(format!("'{raw}' is not a colour{}", nearest(word)))
+    invalid(format!("'{raw}' is not a color{}", nearest(word)))
 }
 
 #[derive(Clone, Debug)]
@@ -839,7 +839,7 @@ fn function_args(cursor: &mut Cursor, name: &str) -> Parsed<Args> {
             }
             Tok::Ident(word, _) if word == "from" && args.items.is_empty() => {
                 return unsupported(
-                    "relative colour syntax (from …) is valid CSS but not supported; use a role with /NN for alpha, or color-mix()",
+                    "relative color syntax (from …) is valid CSS but not supported; use a role with /NN for alpha, or color-mix()",
                 );
             }
             Tok::Num { .. } | Tok::Ident(..) => args.items.push(Arg::Value(token)),
@@ -1080,9 +1080,7 @@ fn color_function(cursor: &mut Cursor, name: &str) -> Parsed<Value> {
                 ..
             })) = args.items.first()
             else {
-                return invalid(
-                    "color() names a colour space first, as in color(display-p3 1 0 0)",
-                );
+                return invalid("color() names a color space first, as in color(display-p3 1 0 0)");
             };
             let Some(space) = ColorSpace::from_name(word).filter(|space| space.predefined()) else {
                 return if word.starts_with("--") {
@@ -1159,11 +1157,11 @@ fn look(light: Value, dark: Value) -> Parsed<Value> {
 fn light_dark(cursor: &mut Cursor) -> Parsed<Value> {
     let light = operand(cursor, "light-dark()")?;
     if cursor.delim() != Some(',') {
-        return invalid("light-dark() takes two colours, comma-separated");
+        return invalid("light-dark() takes two colors, comma-separated");
     }
     let dark = operand(cursor, "light-dark()")?;
     if cursor.delim() != Some(')') {
-        return invalid("light-dark() takes exactly two colours");
+        return invalid("light-dark() takes exactly two colors");
     }
     look(side(light, false), side(dark, true))
 }
@@ -1220,7 +1218,7 @@ fn color_mix(cursor: &mut Cursor) -> Parsed<Value> {
             }
         }
         if cursor.delim() != Some(',') {
-            return invalid("expected ',' after the colour space");
+            return invalid("expected ',' after the color space");
         }
     }
     let mut sides: Vec<(Value, Option<f64>)> = Vec::new();
@@ -1235,7 +1233,7 @@ fn color_mix(cursor: &mut Cursor) -> Parsed<Value> {
             {
                 let value = *value;
                 if percent.is_some() {
-                    return invalid("a color-mix() colour takes one percentage");
+                    return invalid("a color-mix() color takes one percentage");
                 }
                 cursor.next();
                 if !(0.0..=100.0).contains(&value) {
@@ -1252,14 +1250,14 @@ fn color_mix(cursor: &mut Cursor) -> Parsed<Value> {
         match cursor.delim() {
             Some(')') => break,
             Some(',') if sides.len() == 2 => {
-                return unsupported("color-mix() of more than two colours is not supported");
+                return unsupported("color-mix() of more than two colors is not supported");
             }
             Some(',') => {}
-            _ => return invalid("color-mix() separates its colours with commas"),
+            _ => return invalid("color-mix() separates its colors with commas"),
         }
     }
     if sides.len() != 2 {
-        return unsupported("color-mix() of one colour is not supported; write the colour");
+        return unsupported("color-mix() of one color is not supported; write the color");
     }
     let (b, q) = sides.pop().unwrap_or((Value::Current, None));
     let (a, p) = sides.pop().unwrap_or((Value::Current, None));
@@ -1292,7 +1290,7 @@ fn mix_value(
     q: f64,
 ) -> Parsed<Value> {
     if matches!(a, Value::Mix(_)) || matches!(b, Value::Mix(_)) {
-        return unsupported("a color-mix() of a theme colour cannot be mixed again");
+        return unsupported("a color-mix() of a theme color cannot be mixed again");
     }
     if let (Value::Fixed(x), Value::Fixed(y)) = (&a, &b) {
         return Ok(Value::Fixed(mix_float(space, hue, *x, p, *y, q)));
@@ -1339,7 +1337,7 @@ fn mix_value(
 
 fn color_at(cursor: &mut Cursor) -> Parsed<Value> {
     let Some(token) = cursor.next() else {
-        return invalid("expected a colour");
+        return invalid("expected a color");
     };
     match &token.tok {
         Tok::Hash(digits) => hex_value(digits),
@@ -1350,15 +1348,15 @@ fn color_at(cursor: &mut Cursor) -> Parsed<Value> {
             "light-dark" => light_dark(cursor),
             "color-mix" => color_mix(cursor),
             "var" | "env" | "attr" => unsupported(format!(
-                "{name}() is not a colour here; the stylesheet resolves var()"
+                "{name}() is not a color here; the stylesheet resolves var()"
             )),
             "device-cmyk" | "contrast-color" | "color-contrast" => {
                 unsupported(format!("{name}() is valid CSS but not supported"))
             }
-            _ => invalid(format!("{raw}() is not a colour function")),
+            _ => invalid(format!("{raw}() is not a color function")),
         },
-        Tok::Num { value, unit, .. } => invalid(format!("{value}{unit} is not a colour")),
-        _ => invalid("expected a colour"),
+        Tok::Num { value, unit, .. } => invalid(format!("{value}{unit} is not a color")),
+        _ => invalid("expected a color"),
     }
 }
 
@@ -1392,7 +1390,7 @@ fn finish(value: Value) -> Color {
     }
 }
 
-/// One authored colour, normalised: fixed colours to gamut-mapped sRGB, the rest kept for paint.
+/// One authored color, normalized: fixed colors to gamut-mapped sRGB, the rest kept for paint.
 pub fn parse_color(text: &str) -> Result<Color, ColorError> {
     let mut cursor = Cursor {
         tokens: tokenize(text)?,
@@ -1401,7 +1399,7 @@ pub fn parse_color(text: &str) -> Result<Color, ColorError> {
     let value = color_at(&mut cursor)?;
     if cursor.peek().is_some() {
         return invalid(format!(
-            "unexpected text after the colour in {:?}",
+            "unexpected text after the color in {:?}",
             text.trim()
         ));
     }

@@ -57,7 +57,7 @@ export type TextInputProps = FieldOwnProps & TextInputBinding & {
   readOnly?: boolean;
   /** A spinner while the app checks or fetches the value, in `startIcon`'s place or else at the end of the box; the field reports busy and stays editable. @default false */
   loading?: boolean;
-  /** An icon by name from the set, or a definition, inside the box, before the text, 16 px in the muted colour. */
+  /** An icon by name from the set, or a definition, inside the box, before the text, 16 px in the muted color. */
   startIcon?: IconRef;
   /** Fixed text inside the box before the value, as the app writes it: "$", "https://". Read with the description. */
   prefix?: string;
@@ -81,7 +81,7 @@ export type TextInputProps = FieldOwnProps & TextInputBinding & {
   'data-testid'?: string;
 };
 
-/** A labelled one-line text editor. */
+/** A labeled one-line text editor. */
 export function TextInput(props: TextInputProps) {
   const {
     label, labelHidden, description, status, required, hasRequiredMark, optionalLabel, info, disabled: ownDisabled = false, disabledMessage, size: ownSize,

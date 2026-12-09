@@ -592,42 +592,42 @@
         "hue-1": {
           "type": "string",
           "minLength": 1,
-          "description": "First categorical hue, for tags, avatars and series past the chart colours: a dot or shape, never text."
+          "description": "First categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text."
         },
         "hue-2": {
           "type": "string",
           "minLength": 1,
-          "description": "Second categorical hue, for tags, avatars and series past the chart colours: a dot or shape, never text."
+          "description": "Second categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text."
         },
         "hue-3": {
           "type": "string",
           "minLength": 1,
-          "description": "Third categorical hue, for tags, avatars and series past the chart colours: a dot or shape, never text."
+          "description": "Third categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text."
         },
         "hue-4": {
           "type": "string",
           "minLength": 1,
-          "description": "Fourth categorical hue, for tags, avatars and series past the chart colours: a dot or shape, never text."
+          "description": "Fourth categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text."
         },
         "hue-5": {
           "type": "string",
           "minLength": 1,
-          "description": "Fifth categorical hue, for tags, avatars and series past the chart colours: a dot or shape, never text."
+          "description": "Fifth categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text."
         },
         "hue-6": {
           "type": "string",
           "minLength": 1,
-          "description": "Sixth categorical hue, for tags, avatars and series past the chart colours: a dot or shape, never text."
+          "description": "Sixth categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text."
         },
         "hue-7": {
           "type": "string",
           "minLength": 1,
-          "description": "Seventh categorical hue, for tags, avatars and series past the chart colours: a dot or shape, never text."
+          "description": "Seventh categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text."
         },
         "hue-8": {
           "type": "string",
           "minLength": 1,
-          "description": "Eighth categorical hue, for tags, avatars and series past the chart colours: a dot or shape, never text."
+          "description": "Eighth categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text."
         },
         "hue-1-soft": {
           "type": "string",

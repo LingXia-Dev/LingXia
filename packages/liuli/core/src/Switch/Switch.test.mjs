@@ -238,7 +238,7 @@ test('WithInfo: the words and the info button sit beside the track, which keeps 
   const help = screen.queryAll(node => node.tag === 'text' && node.text === 'Large videos still wait for Wi-Fi.');
   assert.equal(help.length, 1);
   assert.equal(help[0].props.ariaHidden, 1, 'read once, as the description, not again as text beside the switch');
-  assert.equal(control.props.alignSelf, undefined, 'centred on the words, not pinned to their top');
+  assert.equal(control.props.alignSelf, undefined, 'centered on the words, not pinned to their top');
   assert.equal(control.children.length, 0, 'the track alone: no words inside the pressable switch');
   const info = screen.queryAll(node => node.tag === 'button' && node.props.ariaLabel === 'About mobile backups');
   assert.equal(info.length, 1, 'the info button is its own control, outside the switch');

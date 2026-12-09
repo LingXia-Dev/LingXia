@@ -56,7 +56,7 @@ export const sliderRecipe = {
       md: 'w-control-md h-40 track:h-1 range:h-1 secondary:h-1 thumb:size-5',
     } satisfies Record<SliderSize, string>,
   },
-  /** Ticks under the track, each at its value's share of the width; the thumb's centre travels the same span. */
+  /** Ticks under the track, each at its value's share of the width; the thumb's center travels the same span. */
   marks: {
     base: 'flex-row items-start',
     /** Drawn up under the track, into the control's own height. */
@@ -79,7 +79,7 @@ export const sliderRecipe = {
   held: {
     base: 'relative',
   },
-  /** Over the thumb while it is held, above the label row, in the tooltip's colours. */
+  /** Over the thumb while it is held, above the label row, in the tooltip's colors. */
   bubbleRow: {
     base: 'absolute inset-x-0 bottom-full flex-row pointer-events-none',
     // Just over the thumb, which sits in the middle of the control's height.

@@ -28,7 +28,7 @@ test('Labels: the list checks options, stays open, and keeps the options\' order
   assert.deepEqual(tokens(screen), ['Travel', 'Work', 'Recipes']);
 });
 
-test('Empty: a placeholder holds the place, and the error colours the boundary', async () => {
+test('Empty: a placeholder holds the place, and the error colors the boundary', async () => {
   const box = (await renderExample('MultiSelect/MultiSelect', 'Empty')).getByTestId('teams');
   assert.deepEqual([textOf(box.children[0]), box.props.borderColor], ['No teams yet', 'danger']);
 });

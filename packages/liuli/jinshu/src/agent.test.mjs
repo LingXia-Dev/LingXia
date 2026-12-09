@@ -46,7 +46,7 @@ describe('Agent tools: effects per call', () => {
     assert.equal((await t.assess('jinshu_read', { doc: 'w3' })).effect, 'read');
   });
 
-  it('a suggest edit is a read; a direct edit and an undo are writes, summarised in the caller language', async () => {
+  it('a suggest edit is a read; a direct edit and an undo are writes, summarized in the caller language', async () => {
     const ops = [{ op: 'delete', id: 'p3' }];
     assert.equal((await t.assess('jinshu_edit', { doc: 'w3', base: 1, mode: 'suggest', ops })).effect, 'read');
     const direct = await t.assess('jinshu_edit', { doc: 'w3', base: 1, ops });

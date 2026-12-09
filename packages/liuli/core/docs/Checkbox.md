@@ -188,7 +188,7 @@ export function Saved() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `checkboxRecipe` from `@liulidesign/core/Checkbox/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-body`, `--text-callout`, `--shadow-control`, `--radius-control`, `--radius-checkbox`.
-- Colour roles it paints with, set by the theme pack: `accent-solid`, `danger`, `focus`, `line-strong`, `on-accent-solid`, `surface`, `text`, `text-faint`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `accent-solid`, `danger`, `focus`, `line-strong`, `on-accent-solid`, `surface`, `text`, `text-faint`, `text-muted`.
 
 ## Accessibility
 
@@ -211,7 +211,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Guidance
 
-- Do: At large text, expect the box to keep its size, centred on the label's first line as that line grows; the label wraps, the mark is never squeezed.
+- Do: At large text, expect the box to keep its size, centered on the label's first line as that line grows; the label wraps, the mark is never squeezed.
 - Do: Phrase the label so that checked means yes.
 - Do: Use the help text for the consequence, not for a second question.
 - Don't: Act on the change at once when the screen has a Save button; apply on save.

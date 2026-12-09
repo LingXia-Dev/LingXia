@@ -4,7 +4,7 @@ import { resolve, relative, isAbsolute } from 'node:path';
 import { classPieces, stringLiterals } from './class-usage.mjs';
 import { limits } from '../src/generated/contract.js';
 
-/** Literal rows a page may build outside `<list>` before the build suggests virtualising. */
+/** Literal rows a page may build outside `<list>` before the build suggests virtualizing. */
 export const literalRows = 50;
 /** Longest side, in pixels, of a bundled image that a phone screen can use. */
 export const imageSide = 2048;
@@ -269,11 +269,11 @@ export async function perfWarnings(root, files, checker, rulesByName) {
     if (name === 'className') for (const piece of classPieces(checker, expression, condition => evaluate(checker, condition, props)))
       for (const cls of piece.text.split(/\s+/).filter(Boolean))
         if ((rulesByName.get(cls) ?? []).some(composites))
-          perRow.add(`${at(piece.node)}: VIEW_PERF: ${cls} composites a layer for every row; apply it once to the container, or use a translucent colour`);
+          perRow.add(`${at(piece.node)}: VIEW_PERF: ${cls} composites a layer for every row; apply it once to the container, or use a translucent color`);
     if (name === 'style' && expression && ts.isObjectLiteralExpression(expression))
       for (const prop of expression.properties)
         if (ts.isPropertyAssignment(prop) && prop.name.getText().replace(/['"]/g, '') === 'opacity' && ts.isNumericLiteral(prop.initializer) && Number(prop.initializer.text) > 0 && Number(prop.initializer.text) < 1)
-          perRow.add(`${at(prop)}: VIEW_PERF: opacity composites a layer for every row; apply it once to the container, or use a translucent colour`);
+          perRow.add(`${at(prop)}: VIEW_PERF: opacity composites a layer for every row; apply it once to the container, or use a translucent color`);
   });
   const images = [];
   for (const file of files) {

@@ -68,7 +68,7 @@ export function StateOn() {
 }
 
 export function StateReadOnlyOn() {
-  return <Switch value onChange={unused} label="Automatic updates" description="Set by your organisation" readOnly data-testid="read-only-on" />;
+  return <Switch value onChange={unused} label="Automatic updates" description="Set by your organization" readOnly data-testid="read-only-on" />;
 }
 
 export function StateDisabledOff() {

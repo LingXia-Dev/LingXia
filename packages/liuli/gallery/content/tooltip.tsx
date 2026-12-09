@@ -1,5 +1,5 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
-import { Below, Parts, Labelled, OnWords, InSentence } from '../../core/src/Tooltip/Tooltip.examples';
+import { Below, Parts, Labeled, OnWords, InSentence } from '../../core/src/Tooltip/Tooltip.examples';
 import { t } from '@lingxia/view';
 import { Lead, PageSection, Stage } from '../components/Layout';
 import { doc } from '../components/docText';
@@ -16,8 +16,8 @@ export function Content() {
         </Stage>
       </PageSection>
       <PageSection title={t('section.variants')}>
-        <Stage caption={doc("Tooltip.examples.Labelled", "Off while the labels are drawn: disabled")}>
-          <Labelled />
+        <Stage caption={doc("Tooltip.examples.Labeled", "Off while the labels are drawn: disabled")}>
+          <Labeled />
         </Stage>
       </PageSection>
       <PageSection title={t('section.inContext')}>

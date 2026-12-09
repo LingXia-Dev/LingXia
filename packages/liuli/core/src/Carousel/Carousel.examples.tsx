@@ -76,7 +76,7 @@ const albums = [
   [4, 'The valley', '112 photos'],
   [2, 'Fields', '23 photos'],
   [3, 'The ridge at dusk', '61 photos'],
-  [1, 'Harbour walk', '17 photos'],
+  [1, 'Harbor walk', '17 photos'],
 ] as const;
 
 /** A rail of cards, several in view, that stops on each; the buttons move one card. */

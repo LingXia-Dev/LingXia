@@ -93,7 +93,7 @@ export function StateDisabled() {
   );
 }
 
-/** A toolbar over a message: clusters split by a hairline, the labelled action in the end lane, all one stop for the keyboard. */
+/** A toolbar over a message: clusters split by a hairline, the labeled action in the end lane, all one stop for the keyboard. */
 export function Toolbar() {
   return (
     <Said>

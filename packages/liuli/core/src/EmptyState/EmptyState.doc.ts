@@ -14,8 +14,8 @@ export const doc: ComponentDoc = {
   propsType: 'EmptyStateProps',
   recipe: { map: 'emptyStateRecipe', parts: 'emptyStateParts' },
   anatomy: [
-    { part: 'root', required: true, description: 'A centred column with no fill or border, so it sits in whatever holds it.' },
-    { part: 'media', required: false, description: '`media`: the app\'s icon or illustration, in the faint text colour; hidden from assistive tech.' },
+    { part: 'root', required: true, description: 'A centered column with no fill or border, so it sits in whatever holds it.' },
+    { part: 'media', required: false, description: '`media`: the app\'s icon or illustration, in the faint text color; hidden from assistive tech.' },
     { part: 'title', required: true, description: 'A heading at `headingLevel`.' },
     { part: 'description', required: false, description: 'What to do about it.' },
     { part: 'actions', required: false, description: '`actions`: one or two Buttons, wrapping onto a second line on a narrow screen.' },

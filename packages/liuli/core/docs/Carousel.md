@@ -119,7 +119,7 @@ const albums = [
   [4, 'The valley', '112 photos'],
   [2, 'Fields', '23 photos'],
   [3, 'The ridge at dusk', '61 photos'],
-  [1, 'Harbour walk', '17 photos'],
+  [1, 'Harbor walk', '17 photos'],
 ] as const;
 
 /** A rail of cards, several in view, that stops on each; the buttons move one card. */
@@ -218,7 +218,7 @@ export function PhotosAndVideo() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `carouselRecipe` from `@liulidesign/core/Carousel/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--shadow-raised`, `--radius-container`.
-- Colour roles it paints with, set by the theme pack: `surface-overlay`.
+- Color roles it paints with, set by the theme pack: `surface-overlay`.
 
 ## Accessibility
 

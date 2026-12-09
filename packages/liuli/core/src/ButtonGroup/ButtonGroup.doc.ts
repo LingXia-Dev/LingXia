@@ -76,7 +76,7 @@ export const doc: ComponentDoc = {
       ],
       sizes: [{ name: 'Sizes', title: 'The group sets the size of its buttons' }],
       states: [{ name: 'StateDisabled', title: 'Disabled, all at once' }],
-      inContext: [{ name: 'Toolbar', title: 'A toolbar: clusters split by a hairline, the labelled action in the end lane' }],
+      inContext: [{ name: 'Toolbar', title: 'A toolbar: clusters split by a hairline, the labeled action in the end lane' }],
     },
   },
 };

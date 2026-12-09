@@ -111,7 +111,7 @@ export function Specimen() {
 }
 
 /** A rounded square for what is not a person: a team, a workspace. */
-/** Each name gets its own hue, the same one every time, so a list of initials is not a column of one colour. */
+/** Each name gets its own hue, the same one every time, so a list of initials is not a column of one color. */
 export function Hues() {
   const people = ['Ana Lima', 'Kai Chen', 'Mira Patel', 'Tomas Reyes', 'Yuki Sato', 'Noor Haddad'];
   return (

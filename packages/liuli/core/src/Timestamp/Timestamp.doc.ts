@@ -13,7 +13,7 @@ export const doc: ComponentDoc = {
   keywords: ['timestamp', 'time', 'date', 'relative time', 'ago', 'when'],
   propsType: 'TimestampProps',
   recipe: { map: 'timestampRecipe', parts: 'timestampParts' },
-  anatomy: [{ part: 'root', required: true, description: 'The text; its size and colour come from `className`.' }],
+  anatomy: [{ part: 'root', required: true, description: 'The text; its size and color come from `className`.' }],
   accessibility: {
     pattern: null,
     name: null,
@@ -21,7 +21,7 @@ export const doc: ComponentDoc = {
     states: [],
     keyboard: [],
     target: {},
-    contrast: [{ what: 'in the muted colour', pair: ['text-muted', 'surface'], minimum: '4.5:1' }],
+    contrast: [{ what: 'in the muted color', pair: ['text-muted', 'surface'], minimum: '4.5:1' }],
     notes: [
       'It is read in full, as the date and the time, whatever short form is shown.',
       'It does not update itself and is not a live region; the app passes a new `now` when it wants the words to move on.',

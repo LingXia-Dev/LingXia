@@ -7,7 +7,7 @@ the same component is the same pixels and the same accessibility tree on all fiv
 
 The package is source: the View compiler compiles it with your pages, checks every class it uses,
 and reports errors in its files by package name. There is nothing to import but components: no
-stylesheet, no provider. Colours come from your app's theme, and every string on screen is a prop.
+stylesheet, no provider. Colors come from your app's theme, and every string on screen is a prop.
 
 Status: preview. Components may still change; each is unit-tested in Node and driven on a device by
 the gallery's specs.
@@ -40,7 +40,7 @@ export function render() {
 ```
 
 To see every component, run the gallery, an lxapp in `../gallery` with a page per component, the
-guides (colour, type, shape, motion), whole-screen patterns and a playground: `lingxia dev` from
+guides (color, type, shape, motion), whole-screen patterns and a playground: `lingxia dev` from
 that directory.
 
 ## Components
@@ -57,8 +57,8 @@ that directory.
 | `@liulidesign/core/CopyButton` | CopyButton | A button that puts text on the clipboard, for pasting in another app |
 | `@liulidesign/core/TextInput` | TextInput | Single-line text field with label, help text, status and an optional clear button |
 | `@liulidesign/core/TextArea` | TextArea | Multi-line text field that grows with its text, with label, help text and status |
-| `@liulidesign/core/DateInput` | DateInput | A labelled date field that opens a month picker, with an optional time of day |
-| `@liulidesign/core/TimeInput` | TimeInput | A labelled time field that opens an hour and minute picker |
+| `@liulidesign/core/DateInput` | DateInput | A labeled date field that opens a month picker, with an optional time of day |
+| `@liulidesign/core/TimeInput` | TimeInput | A labeled time field that opens an hour and minute picker |
 | `@liulidesign/core/Slider` | Slider | A value picked along a track, with its label and the value in words |
 | `@liulidesign/core/Field` | Field | Label, help text and validation status around one form control |
 | `@liulidesign/core/SearchField` | SearchField | A field for searching what is on the page, with a clear button and a line that says what was found |
@@ -98,7 +98,7 @@ that directory.
 | `@liulidesign/core/Skeleton` | Skeleton, SkeletonGroup | Quiet shapes that stand in for content while it loads |
 | `@liulidesign/core/Toast` | useToast, ToastRegion | A short message about something that just happened, over the bottom of the screen |
 | `@liulidesign/core/StatusDot` | StatusDot | How something stands, as a dot and a word |
-| `@liulidesign/core/Dialog` | Dialog, AlertDialog, useAlertDialog | A modal panel: centred, on a side edge, or a sheet on the bottom edge |
+| `@liulidesign/core/Dialog` | Dialog, AlertDialog, useAlertDialog | A modal panel: centered, on a side edge, or a sheet on the bottom edge |
 | `@liulidesign/core/Menu` | Menu | A short menu of actions, opened from a trigger or asked for on a thing |
 | `@liulidesign/core/Tooltip` | Tooltip | A short hint naming its trigger, shown on hover, focus or a long press |
 | `@liulidesign/core/InfoTip` | InfoTip | An info button that opens a short note about what is beside it |
@@ -147,7 +147,7 @@ Beside the components:
 | Import | What it is |
 | --- | --- |
 | `@liulidesign/core/density` | `DensityProvider`: compact form controls and rows for a part of the screen |
-| `@liulidesign/core/hue` | `Hue` and `hueFor(text)`: one of the theme's eight category colours, the same for the same text |
+| `@liulidesign/core/hue` | `Hue` and `hueFor(text)`: one of the theme's eight category colors, the same for the same text |
 | `@liulidesign/core/gestures` | `useGesture` (tap, double tap, hold, pan, swipe, step), `usePanZoom` (pinch, pan and wheel zoom with limits), `zone`, `zoomAbout`: see `docs/gestures.md` |
 | `@liulidesign/core/Icon/set` | The icon set provider, to swap the built-in icons for your own |
 
@@ -163,19 +163,19 @@ changes a word, or adds a language, by naming its `@liuli.*` key in its own `i18
 
 ## Theming
 
-Liuli has no colours of its own: every class names a role of your app's theme
+Liuli has no colors of its own: every class names a role of your app's theme
 (`bg-surface`, `text-muted`), and the host resolves the theme for light, dark and high contrast.
 
 ```json
 { "name": "brand", "version": 1, "accent": { "seed": "#0f9d58", "derive": true } }
 ```
 
-Save that as `theme.json` at your lxapp's root and the accent, its soft step, their text colours and
+Save that as `theme.json` at your lxapp's root and the accent, its soft step, their text colors and
 the focus ring follow the seed in both appearances; everything you leave out comes from the built-in
 theme. `lingxia build` refuses a theme that misses a contrast pair, and the theme is fixed for the app:
 there is no switch at run time.
 
-- A theme may go further and set surfaces, text, lines and status colours, as
+- A theme may go further and set surfaces, text, lines and status colors, as
   `../themes/warm.json` does, or any role in `contracts/view/schema.json`; each role it sets is
   held to that role's contrast pairs.
 - The theme's `type`, `shape.radius` and `space.unit` reach Liuli too: its type sizes and corner radii

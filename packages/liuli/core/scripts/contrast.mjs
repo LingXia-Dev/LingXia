@@ -16,7 +16,7 @@ export const roleUnder = (role, surface) => theme?.roleUnder ? theme.roleUnder(r
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const pack = resolve(repo, 'crates/lingxia-theme/packs/default.json');
 
-/** Every colour role the View contract defines. */
+/** Every color role the View contract defines. */
 export const roleNames = JSON.parse(readFileSync(resolve(repo, 'contracts/view/schema.json'), 'utf8')).roles.map(role => role.name);
 
 /**

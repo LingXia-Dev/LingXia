@@ -2,13 +2,13 @@ import { useEnv, useLocal, useRef, useTimer, type AdjustEvent, type PointerInput
 import { DOUBLE_TAP_WAIT, PAN_START, SWIPE_AXIS_RATIO, SWIPE_DISTANCE, SWIPE_FAR, SWIPE_VELOCITY } from './constants';
 
 /** Where and what: px in the element's content box, as on `PointerInputEvent`. */
-export interface GesturePoint {
+export interface GestureEvent {
   readonly x: number; readonly y: number; readonly width: number; readonly height: number;
   readonly pointerType: 'touch' | 'mouse' | 'pen';
   readonly timeStamp: number;
 }
 
-export interface PanEvent extends GesturePoint {
+export interface PanEvent extends GestureEvent {
   readonly phase: 'start' | 'move' | 'end' | 'cancel';
   /** Since the previous event, as on `PinchEvent`: add it to an offset. */
   readonly panX: number; readonly panY: number;
@@ -18,7 +18,7 @@ export interface PanEvent extends GesturePoint {
   readonly velocityX?: number; readonly velocityY?: number;
 }
 
-export interface SwipeEvent extends GesturePoint {
+export interface SwipeEvent extends GestureEvent {
   /** Where the content was pushed, on screen. */
   readonly direction: 'up' | 'down' | 'left' | 'right';
   /** The same along the reading direction: `left` is `end` in a right-to-left page. Null for up and down. */
@@ -29,7 +29,7 @@ export interface SwipeEvent extends GesturePoint {
   readonly velocity: number;
 }
 
-export interface HoldEndEvent extends GesturePoint {
+export interface HoldEvent extends GestureEvent {
   /** How far the pointer is from where the hold began, as on `PanEvent`. */
   readonly totalX: number; readonly totalY: number;
   /** The system or the page took the gesture: discard, do not send. */
@@ -42,12 +42,12 @@ export interface GestureOptions {
   /** The axis the element keeps from the scroll around it; `none` keeps neither and hears taps and holds only. @default 'both' */
   axis?: GestureAxis;
   /** A tap. With `onDoubleTap` it waits out the double-tap window first. */
-  onTap?: (event: GesturePoint) => void;
-  onDoubleTap?: (event: GesturePoint) => void;
+  onTap?: (event: GestureEvent) => void;
+  onDoubleTap?: (event: GestureEvent) => void;
   /** The pointer rested for the system's long-press time. The gesture is the element's from here, and a button under it does not click. */
-  onHold?: (event: GesturePoint) => void;
-  onHoldMove?: (event: HoldEndEvent) => void;
-  onHoldEnd?: (event: HoldEndEvent) => void;
+  onHold?: (event: GestureEvent) => void;
+  onHoldMove?: (event: HoldEvent) => void;
+  onHoldEnd?: (event: HoldEvent) => void;
   /** A one-pointer drag on a kept axis. Not with `axis: 'none'`. */
   onPan?: (event: PanEvent) => void;
   /** A release with enough speed or distance, or a trackpad swipe as far: once per swipe. Not with `axis: 'none'`. */
@@ -78,13 +78,13 @@ export interface Gesture {
 type Phase = 'idle' | 'pressed' | 'holding' | 'panning';
 interface Track { phase: Phase; fromX: number; fromY: number; lastX: number; lastY: number }
 
-const pointOf = (event: PointerInputEvent): GesturePoint => ({
+const pointOf = (event: PointerInputEvent): GestureEvent => ({
   x: event.x, y: event.y, width: event.width, height: event.height,
   pointerType: event.pointerType, timeStamp: event.timeStamp,
 });
 
 /** The swipe a release makes, or null: far enough and fast enough, or far, along one axis. */
-function swipeOf(axis: GestureAxis, dx: number, dy: number, velocityX = 0, velocityY = 0): Omit<SwipeEvent, keyof GesturePoint | 'inline' | 'fromX' | 'fromY'> | null {
+function swipeOf(axis: GestureAxis, dx: number, dy: number, velocityX = 0, velocityY = 0): Omit<SwipeEvent, keyof GestureEvent | 'inline' | 'fromX' | 'fromY'> | null {
   if (axis === 'none') return null;
   const horizontal = axis === 'x' || (axis === 'both' && Math.abs(dx) >= Math.abs(dy));
   const [d, other, v] = horizontal ? [dx, dy, velocityX] : [dy, dx, velocityY];
@@ -112,7 +112,7 @@ export function useGesture(options: GestureOptions): Gesture {
   const { axis = 'both', enabled = true, onHold, onHoldMove, onHoldEnd, onAdjust } = options;
   if (!enabled) return { props: {}, holding: holding.value };
 
-  const holdEvent = (event: PointerInputEvent, canceled: boolean): HoldEndEvent =>
+  const holdEvent = (event: PointerInputEvent, canceled: boolean): HoldEvent =>
     ({ ...pointOf(event), totalX: event.x - track.current.fromX, totalY: event.y - track.current.fromY, canceled });
   const pan = (event: PointerInputEvent, phase: PanEvent['phase'], dx: number, dy: number) => latest.current.onPan?.({
     ...pointOf(event), phase, panX: dx, panY: dy, totalX: event.x - track.current.fromX, totalY: event.y - track.current.fromY,

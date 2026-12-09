@@ -5,7 +5,7 @@ use crate::{Appearance, Pack, Prefs, ROLE_COUNT, Rgba, Role};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
-/// One look: the roles and the pack's app colours.
+/// One look: the roles and the pack's app colors.
 #[derive(Debug)]
 struct Look {
     palette: [Rgba; ROLE_COUNT],
@@ -55,7 +55,7 @@ impl ThemeLooks {
         &self.look(dark, high_contrast).palette
     }
 
-    /// The pack's app colours by name, `on-<name>` included, in one look.
+    /// The pack's app colors by name, `on-<name>` included, in one look.
     pub fn app_colors(&self, dark: bool, high_contrast: bool) -> &BTreeMap<String, Rgba> {
         &self.look(dark, high_contrast).app
     }

@@ -8,7 +8,7 @@ Code as it was written, in a sentence or as a block. Status: preview.
 import { Code, CodeBlock } from '@liulidesign/core/Code';
 ```
 
-Code is a run inside a sentence, in the fixed-width face on a tint: a file name, a key, a value to type exactly. CodeBlock keeps lines of code as they were written: it scrolls sideways, or wraps them at its width with `wrapped`, and it can carry a title, a copy button and one action of the app's. It can number its lines, mark some of them, show a change as a unified diff or the old file beside the new, cap its height with `maxHeight`, and colour the code by its `language`: keywords, strings, numbers, types and comments, the rest in the text colour.
+Code is a run inside a sentence, in the fixed-width face on a tint: a file name, a key, a value to type exactly. CodeBlock keeps lines of code as they were written: it scrolls sideways, or wraps them at its width with `wrapped`, and it can carry a title, a copy button and one action of the app's. It can number its lines, mark some of them, show a change as a unified diff or the old file beside the new, cap its height with `maxHeight`, and color the code by its `language`: keywords, strings, numbers, types and comments, the rest in the text color.
 
 ## Examples
 
@@ -83,7 +83,7 @@ export function Folded() {
 ```tsx
 import { CodeBlock } from '@liulidesign/core/Code';
 
-const prompt = 'Summarise the note in three short bullet points, keep every date and amount exactly as written, and end with one line listing anything that still needs an answer.';
+const prompt = 'Summarize the note in three short bullet points, keep every date and amount exactly as written, and end with one line listing anything that still needs an answer.';
 
 /** Prose-like text, such as a prompt, wrapped at the block's width rather than scrolled. */
 export function Wrapped() {
@@ -247,7 +247,7 @@ export function InSentence() {
 | `code` (required) | `string` |  | The code, with its own line breaks and indentation. |
 | `label` (required) | `string` |  | Names the block for assistive tech: "Shell command", "Example response". |
 | `title` | `string` |  | Shown over the code: a file name, a language. |
-| `language` | `string` |  | Colours the code by its language's grammar: `ts`, `tsx`, `js`, `json`, `css`, `html`, `xml`, `python`, `bash`, `yaml`, `toml`, `rust`, `kotlin`, `swift`, `java`, `go`, `c`, `cpp` or `sql`, by name or file extension. Any other stays plain. |
+| `language` | `string` |  | Colors the code by its language's grammar: `ts`, `tsx`, `js`, `json`, `css`, `html`, `xml`, `python`, `bash`, `yaml`, `toml`, `rust`, `kotlin`, `swift`, `java`, `go`, `c`, `cpp` or `sql`, by name or file extension. Any other stays plain. |
 | `hasCopyButton` | `boolean` | `true` | A copy button at the end of the title's line that puts the code on the clipboard, signs and all in a diff. |
 | `onCopy` | `((code: string) => void)` |  | Runs after a copy, with the code: to count copies, not to copy. |
 | `action` | `Child` |  | At the end of the title's line, before the copy button: a Button or IconButton the app draws. |
@@ -274,14 +274,14 @@ export function InSentence() {
 | gutter | `<text>` | no | The line numbers, before a hairline. |
 | signs | `<text>` | no | In a diff, each line's `+`, `-` or space, in its own column. |
 | text | `<text>` | no | The code, fixed-width, with its own line breaks. |
-| syntax | `<span>` | no | A token in its kind's colour: a keyword, a string, a number or literal, a type, a comment. |
+| syntax | `<span>` | no | A token in its kind's color: a keyword, a string, a number or literal, a type, a comment. |
 
 ## What an app may override
 
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `codeRecipe` from `@liulidesign/core/Code/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `accent`, `accent-soft`, `chart-4`, `chart-5`, `chart-7`, `danger`, `danger-soft`, `focus`, `line`, `success`, `success-soft`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `accent`, `accent-soft`, `chart-4`, `chart-5`, `chart-7`, `danger`, `danger-soft`, `focus`, `line`, `success`, `success-soft`, `text`, `text-muted`.
 
 ## Accessibility
 
@@ -292,7 +292,7 @@ export function InSentence() {
 - A block is a group named by `label`; its code is read as text, line by line.
 - The copy button is named "Copy" and, for a moment after a copy, "Copied"; the bubble saying so is a status, read once.
 - The action is the app's own Button or IconButton, with its own name.
-- Line numbers are not read; a diff's signs are, so a change reads without its colour.
+- Line numbers are not read; a diff's signs are, so a change reads without its color.
 - A marked line is marked by its tint alone; say in the text around the block why it is marked.
 - Inline code is read with its sentence; nothing announces the change of face.
 
@@ -326,8 +326,8 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Limits
 
-- Colouring reads tokens, not meaning: a name is coloured as a type by its capital, and a regular expression in JavaScript is not told from division.
+- Coloring reads tokens, not meaning: a name is colored as a type by its capital, and a regular expression in JavaScript is not told from division.
 - With numbers, a diff or marked lines, a line is never wrapped, even at large text; it scrolls. `wrapped` does not go with them.
-- Code past 64 KiB or about 800 coloured runs is several texts, one under another; a selection stays inside one of them.
+- Code past 64 KiB or about 800 colored runs is several texts, one under another; a selection stays inside one of them.
 
 Related: Markdown, Kbd.

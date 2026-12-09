@@ -96,7 +96,7 @@ export function Ordered() {
   const stops = useLocal<readonly { id: string; place: string }[]>([
     { id: 's1', place: 'Depot' },
     { id: 's2', place: 'Market Street' },
-    { id: 's3', place: 'Harbour' },
+    { id: 's3', place: 'Harbor' },
   ]);
   const next = useLocal(4);
   return (

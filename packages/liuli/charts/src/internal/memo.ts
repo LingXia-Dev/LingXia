@@ -1,5 +1,5 @@
 // Geometry kept between renders. A page re-renders whole when the theme changes, and a chart's
-// paths depend on its data and encoding, never on the theme: colours are role names.
+// paths depend on its data and encoding, never on the theme: colors are role names.
 
 const kept = new WeakMap<object, Map<string, Map<string, unknown>>>();
 // Charts that share one rows array each keep their own geometry; the oldest goes past this many.

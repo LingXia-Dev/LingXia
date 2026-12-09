@@ -8,7 +8,7 @@ A short list of actions about one thing, with Cancel apart from them. Status: pr
 import { ActionSheet } from '@liulidesign/core/ActionSheet';
 ```
 
-ActionSheet asks what to do with one thing: a photo, a draft, a message. Its rows are the answers, each a verb, a destructive one in the danger colour; Cancel stands apart under a hairline. On a phone it is a sheet on the bottom edge, in reach of a thumb, that drags off to cancel; on a wide window it is a small panel in the middle. Choosing a row closes the sheet and runs its action. The window feedback layer draws `lx.ui.actionSheet` with it.
+ActionSheet asks what to do with one thing: a photo, a draft, a message. Its rows are the answers, each a verb, a destructive one in the danger color; Cancel stands apart under a hairline. On a phone it is a sheet on the bottom edge, in reach of a thumb, that drags off to cancel; on a wide window it is a small panel in the middle. Choosing a row closes the sheet and runs its action. The window feedback layer draws `lx.ui.actionSheet` with it.
 
 ## Examples
 
@@ -121,7 +121,7 @@ export function Untitled() {
 - No class props: it takes its look from its props, the tokens and the roles below.
 - The recipe, `actionSheetRecipe` from `@liulidesign/core/ActionSheet/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-md`, `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--shadow-modal`, `--radius-control`, `--radius-dialog`.
-- Colour roles it paints with, set by the theme pack: `danger`, `line`, `surface-overlay`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `danger`, `line`, `surface-overlay`, `text`, `text-muted`.
 
 ## Accessibility
 

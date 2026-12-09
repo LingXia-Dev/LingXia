@@ -64,7 +64,7 @@ export const doc: ComponentDoc = {
       'Use a `Link` as the trigger for words in a sentence: put the Menu in the `<text>`, around the Link, and the panel opens from the linked words.',
       'Keep it to a handful of actions; put destructive ones last, after a divider.',
       'Use the end alignment for a trigger at the end of a row.',
-      'Give a labelled trigger the `chevron-down` end icon, so it reads as opening a menu.',
+      'Give a labeled trigger the `chevron-down` end icon, so it reads as opening a menu.',
       'With `openOn="context"`, offer the same actions in view too: a More button on the row, or on the page the row opens.',
     ],
     dont: [
@@ -75,7 +75,7 @@ export const doc: ComponentDoc = {
     ],
   },
   examples: [
-    { name: 'Basic', title: 'Labelled trigger' },
+    { name: 'Basic', title: 'Labeled trigger' },
     { name: 'Shortcuts', title: 'Shortcuts at the trailing edge' },
     { name: 'ShortcutsRtl', title: 'Shortcuts, right to left' },
     { name: 'More', title: 'Icon-only "more" menu on a row' },

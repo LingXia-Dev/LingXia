@@ -122,7 +122,7 @@ import { useLocal } from '@lingxia/view';
 import { ClickableCard, ClickableCardGroup } from '@liulidesign/core/Card';
 
 const topics = [
-  { id: 'design', name: 'Design', detail: 'Type, colour, layout' },
+  { id: 'design', name: 'Design', detail: 'Type, color, layout' },
   { id: 'code', name: 'Code', detail: 'Reviews and releases' },
   { id: 'research', name: 'Research', detail: 'Papers and notes' },
 ] as const;
@@ -225,7 +225,7 @@ export function ToPage() {
 - `className` on ClickableCardGroup: Lays the cards out: a row or a column, and the gap.
 - The recipe, `cardRecipe` from `@liulidesign/core/Card/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--shadow-contact`, `--shadow-raised`, `--radius-container`.
-- Colour roles it paints with, set by the theme pack: `accent`, `accent-solid`, `focus`, `line`, `line-strong`, `on-accent-solid`, `surface`, `surface-raised`, `surface-sunken`, `text`.
+- Color roles it paints with, set by the theme pack: `accent`, `accent-solid`, `focus`, `line`, `line-strong`, `on-accent-solid`, `surface`, `surface-raised`, `surface-sunken`, `text`.
 
 ## Accessibility
 
@@ -235,8 +235,8 @@ export function ToPage() {
 - States: pressed (from selected (ClickableCard alone), or the group's value or bind with selection multiple); checked (from the group's value or bind (ClickableCard in a single-choice ClickableCardGroup)); disabled (from disabled (ClickableCard)).
 - Up / Left, Down / Right: In a ClickableCardGroup: the previous or next card, chosen on arrival..
 - Card is not a control; its content is read in order. The button pattern applies to ClickableCard.
-- ClickableCard is read as its `label` only, so the label summarises what the card shows.
-- Selection is a thicker accent border as well as a colour, so it does not rest on colour alone.
+- ClickableCard is read as its `label` only, so the label summarizes what the card shows.
+- Selection is a thicker accent border as well as a color, so it does not rest on color alone.
 - In a ClickableCardGroup each card is a radio: checked, and the group takes one Tab stop. With `selection="multiple"` the group is a group, each card is read as pressed and is its own Tab stop, and a check in its corner shows it.
 
 | Contrast | Pair | Minimum | Light | Dark |

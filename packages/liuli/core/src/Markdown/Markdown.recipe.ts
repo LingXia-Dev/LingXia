@@ -25,7 +25,7 @@ export const markdownParts = {
 /**
  * Reading text: paragraphs in the body role with open line height, headings a step apart in
  * weight more than in size, lists hung from quiet markers. Code sits on a tint of the text
- * colour. Nothing is coloured but links.
+ * color. Nothing is colored but links.
  */
 export const markdownRecipe = {
   root: {
@@ -66,7 +66,7 @@ export const markdownRecipe = {
   itemBody: {
     base: 'grow shrink basis-0 min-w-0 gap-1',
   },
-  // The mark is centred on the first line of its item: an empty run in the item's type gives the slot that line's height at any text size.
+  // The mark is centered on the first line of its item: an empty run in the item's type gives the slot that line's height at any text size.
   taskSlot: {
     base: 'shrink-0 flex-row items-center justify-end',
     // In the item's type, so the column grows with its mark.

@@ -7,13 +7,13 @@ export const doc: ComponentDoc = {
   since: '2026-11-15',
   summary: 'A link among the words of a sentence',
   description:
-    'Link is a run of text that goes somewhere: it sits inside a `<text>`, takes the size and weight of the words around it, and is told apart by the accent colour and an underline. ' +
+    'Link is a run of text that goes somewhere: it sits inside a `<text>`, takes the size and weight of the words around it, and is told apart by the accent color and an underline. ' +
     'It goes where `to` says, a page of the app or a web address (`{ url }`), or calls `onClick`. A web address is marked with an arrow after the words and read as opening a website. A link that stands alone, outside a sentence, is a Button with `variant="link"`. ' +
     'Link takes no `ref`: it is a run of its `<text>`; a link the app focuses is a Button with `variant="link"`.',
   keywords: ['link', 'anchor', 'hyperlink', 'inline', 'text'],
   propsType: 'LinkProps',
   recipe: { map: 'linkRecipe', parts: 'linkParts' },
-  anatomy: [{ part: 'root', required: true, description: 'The linked words, underlined in the accent colour.' }],
+  anatomy: [{ part: 'root', required: true, description: 'The linked words, underlined in the accent color.' }],
   accessibility: {
     pattern: null,
     name: 'label',
@@ -30,7 +30,7 @@ export const doc: ComponentDoc = {
     ],
     notes: [
       'It is read as a link, by its label. Write the label so it makes sense out of its sentence: "the March invoice", not "here".',
-      'The underline tells it from the text around it without colour.',
+      'The underline tells it from the text around it without color.',
       'A link in a line of text is as tall as the line; a finger press that misses goes to the nearest link within reach.',
       'A disabled link is read as unavailable and takes no press.',
       'A link to a web address is read as "terms of service, opens a website"; its arrow is not read.',

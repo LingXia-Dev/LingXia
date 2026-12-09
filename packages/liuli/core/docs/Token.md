@@ -115,7 +115,7 @@ export function Sizes() {
 | `removeLabel` | `string` |  | The remove button's name, with what it removes: "Remove Ana Lima". Defaults to "Remove <label>" in the page's language. |
 | `label` (required) | `string` |  | What the token stands for: a person, a tag, a filter. |
 | `startIcon` | `IconRef` |  | An icon before the label, by name or as a definition. |
-| `hue` | `Hue` |  | A category's colour, one of the theme's eight hues: the pill takes the hue's soft fill, with a dot (or the icon) in the hue. |
+| `hue` | `Hue` |  | A category's color, one of the theme's eight hues: the pill takes the hue's soft fill, with a dot (or the icon) in the hue. |
 | `onClick` | `(() => void)` |  | Makes the label a button: opens the thing, or toggles a filter. |
 | `selected` | `boolean` | `false` | Marks a pressable token as on, for a filter that is applied. |
 | `size` | `TokenSize` | `'md'` |  |
@@ -127,7 +127,7 @@ export function Sizes() {
 
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
-| root | `<view>` | yes | The pill, on a tint of the text colour. |
+| root | `<view>` | yes | The pill, on a tint of the text color. |
 | icon | `<vector>` | no | An icon before the label; not read. |
 | dot | `<view>` | no | With `hue` and no icon: a dot in the hue; not read. |
 | label | `<text>` | yes | The name, cut short with an ellipsis when the row is narrow. |
@@ -139,7 +139,7 @@ export function Sizes() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `tokenRecipe` from `@liulidesign/core/Token/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`.
-- Colour roles it paints with, set by the theme pack: `accent-soft`, `focus`, `hue-1`, `hue-1-soft`, `hue-2`, `hue-2-soft`, `hue-3`, `hue-3-soft`, `hue-4`, `hue-4-soft`, `hue-5`, `hue-5-soft`, `hue-6`, `hue-6-soft`, `hue-7`, `hue-7-soft`, `hue-8`, `hue-8-soft`, `line`, `on-accent-soft`, `text`, `text-faint`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `accent-soft`, `focus`, `hue-1`, `hue-1-soft`, `hue-2`, `hue-2-soft`, `hue-3`, `hue-3-soft`, `hue-4`, `hue-4-soft`, `hue-5`, `hue-5-soft`, `hue-6`, `hue-6-soft`, `hue-7`, `hue-7-soft`, `hue-8`, `hue-8-soft`, `line`, `on-accent-soft`, `text`, `text-faint`, `text-muted`.
 
 ## Accessibility
 

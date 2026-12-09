@@ -10,7 +10,7 @@ export const doc: ComponentDoc = {
     'Badge marks the state or kind of the thing next to it: Draft, Paid, Overdue, New. It is text, not a control, and is ' +
     'read as it is shown. Six tones come soft; the five status tones also come solid for the one label that must stand out. ' +
     'A category (a project, a label, a team) takes one of eight hues in place of a tone.',
-  keywords: ['badge', 'tag', 'label', 'pill', 'chip', 'status', 'lozenge', 'tone', 'hue', 'category', 'colour'],
+  keywords: ['badge', 'tag', 'label', 'pill', 'chip', 'status', 'lozenge', 'tone', 'hue', 'category', 'color'],
   propsType: 'BadgeProps',
   recipe: { map: 'badgeRecipe', parts: 'badgeParts' },
   anatomy: [
@@ -57,14 +57,14 @@ export const doc: ComponentDoc = {
     ],
     notes: [
       'Not a control and not announced on change. A badge whose change matters sits next to a status region the app keeps.',
-      'The tone is colour only; the label carries the meaning in words.',
-      'A hue is colour only too: the label names the category, and the dot is not read.',
+      'The tone is color only; the label carries the meaning in words.',
+      'A hue is color only too: the label names the category, and the dot is not read.',
       'A solid badge is a label, so it takes its tone\'s own pair, not the solid fills of pressed controls: a row of solid badges reads as one family in both appearances.',
     ],
   },
   guidance: {
     do: [
-      'Say the status in the label; the colour only repeats it.',
+      'Say the status in the label; the color only repeats it.',
       'Keep one solid badge per view at most.',
       'In a pressable Item the badge is read after the row\'s second line, so the second line need not repeat it.',
       'At large text, the pill grows taller with its label; keep the label to a word or two.',

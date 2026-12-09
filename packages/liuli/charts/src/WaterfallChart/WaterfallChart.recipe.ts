@@ -5,7 +5,7 @@ export const waterfallChartParts = {
 } as const;
 
 /**
- * Rises and falls in the two mark colours and totals in the series colour, each change floating from the
+ * Rises and falls in the two mark colors and totals in the series color, each change floating from the
  * total before it; a dashed step joins one bar to the next at the total between them.
  */
 export const waterfallChartRecipe = {

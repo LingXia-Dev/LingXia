@@ -16,7 +16,7 @@ export type SankeyChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNam
   /** Turns an amount into words: a currency, say. By default the number as the page's language writes it. */
   formatValue?: (value: number) => string;
   summarize?: ChartSummarize;
-  /** A stage's colour by its name; by default stages take the eight series colours in the order they first appear. */
+  /** A stage's color by its name; by default stages take the eight series colors in the order they first appear. */
   colorOf?: (name: string) => ChartColor | undefined;
   /** The chosen stage's name: its flows stay full while the rest step back, and they are read out. */
   value?: string | null;
@@ -68,7 +68,7 @@ const stackedFrom = 32;
 const labelGap = 6;
 const round = (value: number) => Math.round(value * 100) / 100;
 
-/** Whether some stage lies on a loop that nothing flows into from a source: what enters then cannot be totalled. */
+/** Whether some stage lies on a loop that nothing flows into from a source: what enters then cannot be totaled. */
 function hasClosedLoop(stages: readonly Stage[]): boolean {
   const reached = new Set(stages.filter(stage => stage.into.length === 0));
   for (const stage of reached) for (const flow of stage.out) reached.add(flow.to);
@@ -109,7 +109,7 @@ function layout(rows: readonly ChartRow[], source: string, target: string, amoun
   return all;
 }
 
-/** Each column stacked down the plot at one scale, centred, a column after the first ordered by where its flows come from. */
+/** Each column stacked down the plot at one scale, centered, a column after the first ordered by where its flows come from. */
 function place(stages: readonly Stage[], tall: number, gap: number): void {
   const columns: Stage[][] = [];
   for (const stage of stages) (columns[stage.column] ??= []).push(stage);
@@ -181,7 +181,7 @@ export function SankeyChart<Row extends ChartRecord<Row>>({
       + `V${round(b + thick)}C${round(xm)} ${round(b + thick)} ${round(xm)} ${round(a + thick)} ${round(x0)} ${round(a + thick)}Z`;
   };
   const paths: VectorPath[] = tall > 0 && wide > 0 ? [
-    // Bands one path per colour and weight, under the bars.
+    // Bands one path per color and weight, under the bars.
     ...stages.flatMap(stage => {
       const [near, far] = [stage.out.filter(touches), stage.out.filter(flow => !touches(flow))];
       return [

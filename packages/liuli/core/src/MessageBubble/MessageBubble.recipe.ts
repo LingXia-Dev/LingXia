@@ -139,7 +139,7 @@ export const messageBubbleRecipe = {
     base: 'flex-row items-center gap-1.5 self-start max-w-full min-h-8 -mx-2 px-2 text-muted',
     toggle: 'rounded-control transition-colors duration-fast ease-standard hover:bg-text/4 active:bg-text/7 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
   },
-  /** Done and denied stay quiet; a failure is in the danger colour; a wait is in the accent. */
+  /** Done and denied stay quiet; a failure is in the danger color; a wait is in the accent. */
   toolMark: {
     base: 'size-3.5 shrink-0',
     status: { done: 'text-muted', failed: 'text-danger', denied: 'text-muted', waiting: 'text-accent' } satisfies Record<Exclude<MessageToolCallStatus, 'running'>, string>,
@@ -162,7 +162,7 @@ export const messageBubbleRecipe = {
   toolAnswers: {
     base: 'flex-row flex-wrap gap-2 mt-1 mb-2 ps-3.5',
   },
-  /** MessageNote: a quiet caption centred between the messages. */
+  /** MessageNote: a quiet caption centered between the messages. */
   note: {
     base: 'self-center max-w-130 px-4 py-2 text-caption text-muted text-center',
   },

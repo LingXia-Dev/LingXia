@@ -41,7 +41,7 @@ export const doc: ComponentDoc = {
   },
   examples: [
     { name: 'Between', title: 'Between two blocks' },
-    { name: 'Labelled', title: 'With a word on the line' },
+    { name: 'Labeled', title: 'With a word on the line' },
     { name: 'Vertical', title: 'Upright, in a row' },
   ],
   gaps: [],
@@ -55,7 +55,7 @@ export const doc: ComponentDoc = {
       lead: 'Use a divider where two blocks would otherwise read as one.',
       hero: 'Between',
       variants: [
-        { name: 'Labelled', title: 'A word on the line' },
+        { name: 'Labeled', title: 'A word on the line' },
         { name: 'Vertical', title: 'Upright, between items in a row' },
       ],
     },

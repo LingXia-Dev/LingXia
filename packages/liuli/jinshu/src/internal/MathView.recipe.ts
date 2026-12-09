@@ -12,7 +12,7 @@ export const mathRecipe = {
   row: {
     baseline: 'flex-row items-baseline',
   },
-  // A plus laid out unseen holds the width; the face's U+2212 is drawn centred over it.
+  // A plus laid out unseen holds the width; the face's U+2212 is drawn centered over it.
   minus: {
     base: 'justify-center',
     ghost: 'opacity-0',

@@ -46,7 +46,7 @@ const deliveries = [
   ...[3, 4, 5, 5, 6, 6, 7, 8, 8, 10].map(days => ({ courier: 'Courier C', days })),
 ];
 
-/** Days to deliver by courier, smaller, in the third colour. */
+/** Days to deliver by courier, smaller, in the third color. */
 export function Delivery() {
   return <BoxplotChart rows={deliveries} x="courier" y="days" color={3} label="Days to deliver by courier" title="Delivery" size="sm" data-testid="delivery" />;
 }
@@ -92,7 +92,7 @@ export function Delivery() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `boxplotChartRecipe` from `@liulidesign/charts/BoxplotChart/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - It reads no Liuli scale token.
-- It paints with no colour role of its own.
+- It paints with no color role of its own.
 
 ## Accessibility
 
@@ -121,6 +121,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Limits
 
-- Quartiles are worked out between neighbouring values, as spreadsheets do.
+- Quartiles are worked out between neighboring values, as spreadsheets do.
 
 Related: Chart, ScatterChart, BarChart.

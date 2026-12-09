@@ -69,7 +69,7 @@ export function Choice() {
 }
 
 const topics = [
-  { id: 'design', name: 'Design', detail: 'Type, colour, layout' },
+  { id: 'design', name: 'Design', detail: 'Type, color, layout' },
   { id: 'code', name: 'Code', detail: 'Reviews and releases' },
   { id: 'research', name: 'Research', detail: 'Papers and notes' },
 ] as const;

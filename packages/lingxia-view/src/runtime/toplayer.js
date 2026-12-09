@@ -98,7 +98,7 @@ function admitted(identity) {
   return true;
 }
 
-// HTML's default dialog and popover box: centred by auto margins the author's classes override.
+// HTML's default dialog and popover box: centered by auto margins the author's classes override.
 function placement(props, env) {
   const set = { ...resolveClasses(props.className, env)?.base, ...props.style };
   const margins = {};

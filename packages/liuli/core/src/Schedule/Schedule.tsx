@@ -19,7 +19,7 @@ export interface ScheduleEntry {
   start: string;
   /** In the same form: the minute it is over, or a whole-day event's last day. */
   end: string;
-  /** Its colour, one of the eight hues; events of one kind share one. @default 1 */
+  /** Its color, one of the eight hues; events of one kind share one. @default 1 */
   hue?: Hue;
   /** A second line: a place, a room. */
   detail?: string;

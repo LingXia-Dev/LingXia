@@ -8,7 +8,7 @@ Moves through a long set a page at a time. Status: preview.
 import { pagesShown, Pagination } from '@liulidesign/core/Pagination';
 ```
 
-Pagination sits under a table or a list that is shown a page at a time. With a mouse it is a row of page numbers between two arrows: the first, the last, the current page and its neighbours. With a finger it is the two arrows around the position, "3 / 12", since a row of small numbers is hard to press. Without a count, as with a cursor, it is the arrows around the page number, and `hasMore` says whether Next goes anywhere. With `pageSizes` the reader chooses how many rows a page holds; a new size keeps the first row of the page in view rather than going back to page 1, so the reader keeps their place. The app holds the page and loads its rows.
+Pagination sits under a table or a list that is shown a page at a time. With a mouse it is a row of page numbers between two arrows: the first, the last, the current page and its neighbors. With a finger it is the two arrows around the position, "3 / 12", since a row of small numbers is hard to press. Without a count, as with a cursor, it is the arrows around the page number, and `hasMore` says whether Next goes anywhere. With `pageSizes` the reader chooses how many rows a page holds; a new size keeps the first row of the page in view rather than going back to page 1, so the reader keeps their place. The app holds the page and loads its rows.
 
 ## Examples
 
@@ -40,7 +40,7 @@ import { Pagination } from '@liulidesign/core/Pagination';
 
 const words = { pageLabel: (page: number) => `Page ${page}`, previousLabel: 'Previous page', nextLabel: 'Next page' };
 
-/** The page numbers, whatever the pointer: first, last, the current page and its neighbours. */
+/** The page numbers, whatever the pointer: first, last, the current page and its neighbors. */
 export function Pages() {
   const page = useLocal(6);
   return <Pagination label="Pages" variant="pages" bind={page} pageCount={12} {...words} data-testid="pages" />;
@@ -70,7 +70,7 @@ import { Pagination } from '@liulidesign/core/Pagination';
 
 const words = { pageLabel: (page: number) => `Page ${page}`, previousLabel: 'Previous page', nextLabel: 'Next page' };
 
-/** Page numbers in a row too narrow for them: the neighbours go first, then the numbers give way to the position. */
+/** Page numbers in a row too narrow for them: the neighbors go first, then the numbers give way to the position. */
 export function Narrow() {
   const page = useLocal(6);
   return (
@@ -181,7 +181,7 @@ export function PageSize() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `paginationRecipe` from `@liulidesign/core/Pagination/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-md`, `--text-body`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `accent-soft`, `focus`, `on-accent-soft`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `accent-soft`, `focus`, `on-accent-soft`, `text`, `text-muted`.
 
 ## Accessibility
 
@@ -209,7 +209,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 ## Guidance
 
 - Do: Say beside it which rows are shown: "Showing 41–60 of 240".
-- Do: Leave `variant` on `auto`. With `pages`, numbers that do not fit their row drop their neighbours, then give way to the position.
+- Do: Leave `variant` on `auto`. With `pages`, numbers that do not fit their row drop their neighbors, then give way to the position.
 - Do: Keep the page in the app's state, so coming back to the list keeps the place.
 - Don't: Page a set that fits on one screen.
 - Don't: Use it for steps in a task; that is a stepper.

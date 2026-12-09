@@ -73,7 +73,7 @@ export function Article() {
 }
 
 /** The home tile. */
-const trip = 'The harbour at seven, before the boats went out.\n\n![The harbour at dawn, boats at their moorings](public/photos/photo-3.png)\n\nThe route map did not upload; its description stands in.\n\n![Route map: the coast path from the harbour to the lighthouse](public/photos/route-map.png)';
+const trip = 'The harbor at seven, before the boats went out.\n\n![The harbor at dawn, boats at their moorings](public/photos/photo-3.png)\n\nThe route map did not upload; its description stands in.\n\n![Route map: the coast path from the harbor to the lighthouse](public/photos/route-map.png)';
 
 /** Pictures alone in their paragraphs, at most the text's width; one that cannot load reads as its description. */
 export function Picture() {

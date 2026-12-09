@@ -114,7 +114,7 @@ export function Capped() {
   return <CodeBlock code={config} language="ts" label="lxapp.config.ts" title="lxapp.config.ts" maxHeight={160} data-testid="capped" />;
 }
 
-const prompt = 'Summarise the note in three short bullet points, keep every date and amount exactly as written, and end with one line listing anything that still needs an answer.';
+const prompt = 'Summarize the note in three short bullet points, keep every date and amount exactly as written, and end with one line listing anything that still needs an answer.';
 
 /** Prose-like text, such as a prompt, wrapped at the block's width rather than scrolled. */
 export function Wrapped() {

@@ -202,7 +202,7 @@ interface EditorLiveState {
     readonly streamId: string;
     readonly origin: Origin;
     readonly blocks: readonly JinshuBlock[];
-    readonly status: 'streaming' | 'done' | 'aborted';
+    readonly status: 'streaming' | 'done' | 'canceled';
   } | null;
 }
 
@@ -888,7 +888,7 @@ function DocumentEditor(props: JinshuEditorProps) {
   // The selected block shows its inspector only after "properties".
   const inspecting = useLocal<boolean>(false);
   const previewId = useLocal<string | null>(null);
-  // Typewriter scrolling: a box as tall as the visible scroll, centred on the caret's line, revealed at the scroll's start.
+  // Typewriter scrolling: a box as tall as the visible scroll, centered on the caret's line, revealed at the scroll's start.
   const caretLineBox = useLocal<{ top: number; height: number }>({ top: 0, height: 0 });
   const caretLineAt = useRef('');
   const fieldHeight = useRef(0);
@@ -1511,7 +1511,7 @@ function DocumentEditor(props: JinshuEditorProps) {
     if (target && activeId.value === targetBlockId && isInlineTextBlock(target)) commitActiveDraft(target, draftText.value);
     const media = SLASH_ITEMS.find(item => item.id === kind)?.media;
     if (media) {
-      // The typed `/query` paragraph becomes the picked media; a cancelled pick leaves it empty.
+      // The typed `/query` paragraph becomes the picked media; a canceled pick leaves it empty.
       if (replaceEmpty) draftText.set('');
       pickMedia(media, targetBlockId, replaceEmpty ? targetBlockId : undefined);
       slashAfterId.set(null);

@@ -8,7 +8,7 @@ Single-line text field with label, help text, status and an optional clear butto
 import { TextInput } from '@liulidesign/core/TextInput';
 ```
 
-TextInput is a labelled one-line editor for names, emails, codes, amounts and searches. Bind it to a `useLocal` cell for View-local drafts, or pass `value` and `onChange` when the app owns the text.
+TextInput is a labeled one-line editor for names, emails, codes, amounts and searches. Bind it to a `useLocal` cell for View-local drafts, or pass `value` and `onChange` when the app owns the text.
 
 ## Examples
 
@@ -267,7 +267,7 @@ export function Rename() {
 | `maxLength` | `number` |  |  |
 | `readOnly` | `boolean` | `false` | Shows the value without letting it be changed; it can still be selected, copied and focused. For a value that does not apply, use `disabled`. |
 | `loading` | `boolean` | `false` | A spinner while the app checks or fetches the value, in `startIcon`'s place or else at the end of the box; the field reports busy and stays editable. |
-| `startIcon` | `IconRef` |  | An icon by name from the set, or a definition, inside the box, before the text, 16 px in the muted colour. |
+| `startIcon` | `IconRef` |  | An icon by name from the set, or a definition, inside the box, before the text, 16 px in the muted color. |
 | `prefix` | `string` |  | Fixed text inside the box before the value, as the app writes it: "$", "https://". Read with the description. |
 | `suffix` | `string` |  | Fixed text inside the box after the value: a unit such as "kg" or "%". Read with the description. |
 | `endContent` | `Child` |  | A node inside the box after the value and any suffix, such as a small IconButton. The clear and show-password buttons come after it. |
@@ -285,7 +285,7 @@ export function Rename() {
 
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
-| box | `<view>` | yes | The bordered box; it takes the focus colour while the editor has focus and the status colour otherwise. |
+| box | `<view>` | yes | The bordered box; it takes the focus color while the editor has focus and the status color otherwise. |
 | icon | `<view>` | no | `startIcon` by name, or the spinner in its place while `loading`; 16 px, muted, hidden from assistive tech. |
 | input | `<input>` | yes | The editor; it fills the box height so taps above and below the text land in it. |
 | clear | `<button>` | no | Empties the text; shown while there is text and `hasClear` is on. |
@@ -296,7 +296,7 @@ export function Rename() {
 - `controlClassName`: Classes for the bordered box.
 - The recipe, `textInputRecipe` from `@liulidesign/core/TextInput/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--text-callout`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `accent`, `danger`, `focus`, `line`, `line-strong`, `surface`, `surface-sunken`, `text`, `text-faint`, `text-muted`, `warning`.
+- Color roles it paints with, set by the theme pack: `accent`, `danger`, `focus`, `line`, `line-strong`, `surface`, `surface-sunken`, `text`, `text-faint`, `text-muted`, `warning`.
 
 ## Accessibility
 

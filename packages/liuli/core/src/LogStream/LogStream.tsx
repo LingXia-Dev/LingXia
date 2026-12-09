@@ -16,7 +16,7 @@ export interface LogEntry {
   /** When it was logged, in epoch ms. */
   time: number;
   level: LogLevel;
-  /** One line; ANSI colour codes in it are drawn in the theme's colours. */
+  /** One line; ANSI color codes in it are drawn in the theme's colors. */
   text: string;
   /** What wrote it: a service, a step, a file. */
   source?: string;

@@ -11,7 +11,7 @@ export interface TreeNode {
   label: string;
   /** An icon before the label, by name or as a definition. */
   icon?: IconRef;
-  /** Before the label, in place of `icon`: an Avatar, a StatusDot, a colour swatch. Not read, and not pressable on its own; the label names the row. */
+  /** Before the label, in place of `icon`: an Avatar, a StatusDot, a color swatch. Not read, and not pressable on its own; the label names the row. */
   startContent?: Child;
   /** A second line under the label: a path, a summary. Read as the row's description. */
   description?: string;

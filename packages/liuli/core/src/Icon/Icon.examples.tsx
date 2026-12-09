@@ -55,8 +55,8 @@ export function Inline() {
   );
 }
 
-/** An icon takes the colour of the text around it. */
-export function Colours() {
+/** An icon takes the color of the text around it. */
+export function Colors() {
   return (
     <view className="gap-3">
       <view className="flex-row items-center gap-2 text-text">
@@ -73,14 +73,14 @@ export function Colours() {
       </view>
       <view className="flex-row items-center gap-2 text-text/40">
         <Icon name="close" size="sm" data-testid="faded" />
-        <text className="text-footnote">Cancelled</text>
+        <text className="text-footnote">Canceled</text>
       </view>
     </view>
   );
 }
 
 /** Alone, an icon needs a label to be read; beside text that says the same, it stays silent. */
-export function Labelled() {
+export function Labeled() {
   return (
     <view className="flex-row items-center gap-5">
       <Icon name="lock" label="Private" className="text-muted" data-testid="private" />

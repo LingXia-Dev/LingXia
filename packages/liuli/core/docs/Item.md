@@ -219,7 +219,7 @@ export function WithRemove() {
               description={device.note}
               startIcon="phone"
               onClick={() => say(`Opened ${device.name}`)}
-              endAction={{ label: `Remove ${device.name}`, icon: 'close', onClick: () => say(`Removed ${device.name}`), 'data-testid': `device-${device.id}-remove` }}
+              endButton={{ label: `Remove ${device.name}`, icon: 'close', onClick: () => say(`Removed ${device.name}`), 'data-testid': `device-${device.id}-remove` }}
               data-testid={`device-${device.id}`}
             />
           ))}
@@ -242,7 +242,7 @@ export function WithStop() {
     <Said>
       {say => (
         <ItemList label="Downloads" data-testid="downloads">
-          <Item label="Coast, November.mov" description="1.2 of 3.4 GB" startIcon="download" endAction={{ label: 'Stop downloading Coast, November.mov', icon: 'close', variant: 'destructive', onClick: () => say('Stopped Coast, November.mov'), 'data-testid': 'download-coast-stop' }} />
+          <Item label="Coast, November.mov" description="1.2 of 3.4 GB" startIcon="download" endButton={{ label: 'Stop downloading Coast, November.mov', icon: 'close', variant: 'destructive', onClick: () => say('Stopped Coast, November.mov'), 'data-testid': 'download-coast-stop' }} />
         </ItemList>
       )}
     </Said>
@@ -264,7 +264,7 @@ export function RightToLeft() {
     <view dir="rtl" data-testid="rtl-family">
       <ItemList label="חברי הצוות">
         <Item label="לנה" labelEnd={<Badge tone="success" size="sm" label="במשמרת" />} description="עד 18:00 היום" startContent={<Avatar name="Lena" hue={7} decorative />} hasChevron onClick={unused} />
-        <Item label="הטאבלט של לנה" description="מחובר" startIcon="phone" onClick={unused} endAction={{ label: 'הסרת הטאבלט של לנה', icon: 'close', onClick: unused }} />
+        <Item label="הטאבלט של לנה" description="מחובר" startIcon="phone" onClick={unused} endButton={{ label: 'הסרת הטאבלט של לנה', icon: 'close', onClick: unused }} />
         <Item label="אלכסנדרה-שרלוט מונטגומרי" labelEnd={<Badge size="sm" label="לא זמינה" />} description="חוזרת ביום שני · 3 משימות פתוחות" startContent={<Avatar name="Alexandra" hue={5} decorative />} hasChevron onClick={unused} />
       </ItemList>
     </view>
@@ -501,7 +501,7 @@ export function Reorder() {
 | `startContent` | `Child` |  | Before the text: an icon or an avatar. Hidden from assistive tech on a pressable row. |
 | `startIcon` | `IconRef` |  | An icon before the text, by name or as a definition, in a quiet tinted square: for rows that name a place or a kind. Not read. |
 | `labelEnd` | `Child` |  | On the label's line, after it: a status Badge beside a name. The name truncates first; this is never squeezed. On a pressable row its text is read after the name, before the second line. |
-| `endAction` | `ItemEndAction` |  | One icon button after `endContent`, a control of its own: pressing it never presses the row, and it is reached on its own by keyboard and screen reader. |
+| `endButton` | `ItemEndButton` |  | One icon button after `endContent`, a control of its own: pressing it never presses the row, and it is reached on its own by keyboard and screen reader. |
 | `endContent` | `Child` |  | After the text: a value, a badge, or, on a row without `onClick`, a control such as a Button. On a pressable row its text is read after the second line, as the row's description. |
 | `density` | `Density` |  | The row's height and padding. By default the ItemList's, else `comfortable`. |
 | `swipeActions` | `readonly ItemSwipeAction[]` |  | Up to three actions behind the row's end, shown by dragging the row toward its start. A screen reader offers them as the row's actions; with a keyboard the arrow keys open the row. |
@@ -564,7 +564,7 @@ export function Reorder() {
 - `className` on ItemList: classes merged after the recipe's, so they win.
 - The recipe, `itemRecipe` from `@liulidesign/core/Item/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-md`, `--spacing-control-lg`, `--text-caption`, `--text-footnote`, `--text-body`, `--radius-control`, `--radius-container`.
-- Colour roles it paints with, set by the theme pack: `accent`, `accent-soft`, `accent-solid`, `accent-solid-hover`, `accent-solid-pressed`, `danger`, `danger-solid`, `danger-solid-hover`, `danger-solid-pressed`, `focus`, `line`, `on-accent-soft`, `on-accent-solid`, `on-danger-solid`, `surface`, `surface-overlay`, `text`, `text-faint`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `accent`, `accent-soft`, `accent-solid`, `accent-solid-hover`, `accent-solid-pressed`, `danger`, `danger-solid`, `danger-solid-hover`, `danger-solid-pressed`, `focus`, `line`, `on-accent-soft`, `on-accent-solid`, `on-danger-solid`, `surface`, `surface-overlay`, `text`, `text-faint`, `text-muted`.
 
 ## Accessibility
 
@@ -604,7 +604,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 - Do: For a dense screen set `density` on the ItemList, or wrap the screen in a DensityProvider with `compact` so every list and table in it follows.
 - Do: Use `onClick` with `hasChevron` for a row that opens another page.
-- Do: Give a row one control of its own with `endAction`, named for the row ("Remove Lena's tablet"); such a row rarely wants a chevron. It takes `onClick`, or `to` for a page of its own. Its `variant` stays `default` for a remove that asks first; `destructive` is for an action that destroys or ends something at once, with no confirmation.
+- Do: Give a row one control of its own with `endButton`, named for the row ("Remove Lena's tablet"); such a row rarely wants a chevron. It takes `onClick`, or `to` for a page of its own. Its `variant` stays `default` for a remove that asks first; `destructive` is for an action that destroys or ends something at once, with no confirmation.
 - Do: Set `dir` on a value whose direction differs from the page's, such as a Latin "2 h" in a Hebrew row; a row does not isolate it.
 - Do: Keep the label short and put detail in `description`. For several facts pass one `<text>` per fact in a fragment, so a fact wraps within itself, 4 pt from the next; a screen reader still runs the facts together, with a space between.
 - Do: At large text, keep `endContent` to a short value or badge: it keeps its whole width and the label and description wrap beside it.

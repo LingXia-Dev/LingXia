@@ -11,7 +11,7 @@ export function Content() {
         <Storage />
       </Lead>
       <PageSection title={t('section.variants')}>
-        <Stage caption={doc("TreemapChart.examples.Sales", "Units sold by product, one colour")}>
+        <Stage caption={doc("TreemapChart.examples.Sales", "Units sold by product, one color")}>
           <Sales />
         </Stage>
       </PageSection>

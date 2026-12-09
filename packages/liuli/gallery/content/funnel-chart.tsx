@@ -11,7 +11,7 @@ export function Content() {
         <Checkout />
       </Lead>
       <PageSection title={t('section.variants')}>
-        <Stage caption={doc("FunnelChart.examples.Hiring", "A hiring round, smaller, in the second colour")}>
+        <Stage caption={doc("FunnelChart.examples.Hiring", "A hiring round, smaller, in the second color")}>
           <Hiring />
         </Stage>
       </PageSection>

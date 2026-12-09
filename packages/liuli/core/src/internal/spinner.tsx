@@ -11,7 +11,7 @@ const rings = new Map<Color, VectorPath[]>();
 const arc: VectorPath[] = [{ d: 'M21 12a9 9 0 0 0-9-9', ...stroke }];
 
 /**
- * A quarter arc in the colour around it over its faint ring, spun by `animate-spin` in `className`; the ring
+ * A quarter arc in the color around it over its faint ring, spun by `animate-spin` in `className`; the ring
  * looks the same at any angle, so the whole mark turns. A motion mark, not an icon: no icon set redraws it. Hidden from
  * assistive tech; the control around it reports busy.
  */
@@ -20,7 +20,7 @@ export function SpinnerMark({ className, style, side, ring = 'text/15' }: {
   style?: { width?: number; height?: number; marginTop?: number };
   /** Its side in px at the default text size, beside text: it grows with the text as a glyph does. */
   side?: number;
-  /** The ring's colour role: on a solid fill, that fill's on-colour, faint (`on-accent-solid/30`). @default 'text/15' */
+  /** The ring's color role: on a solid fill, that fill's on-color, faint (`on-accent-solid/30`). @default 'text/15' */
   ring?: Color;
 }) {
   let track = rings.get(ring);

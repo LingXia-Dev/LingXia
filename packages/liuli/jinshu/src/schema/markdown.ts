@@ -1506,7 +1506,7 @@ function writeWithSource(d: JinshuDocument, source: MarkdownSource): string | nu
     const lastPiece = pieces[pieces.length - 1];
     out += lastPiece.seg === segs.length - 1 ? raw.slice(segs[lastPiece.seg].end) : eol;
 
-    // Check the file reads as intended; where a rewritten part disturbs its neighbours, rewrite those too.
+    // Check the file reads as intended; where a rewritten part disturbs its neighbors, rewrite those too.
     const expected: JinshuBlock[] = [];
     for (const p of pieces) {
       if (p.seg === undefined) expected.push(...p.expect.blocks);

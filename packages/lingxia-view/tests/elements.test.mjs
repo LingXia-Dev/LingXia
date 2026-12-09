@@ -111,7 +111,7 @@ test('video start props: paused unless autoPlay, and the mute and loop flags', (
     throwsOn(() => h('video', { src: 'a.mp4', ...props }), /VIEW_VIDEO/);
 });
 
-test('video sources carry labelled files, one of src or sources', () => {
+test('video sources carry labeled files, one of src or sources', () => {
   const sources = [{ src: 'a-360.mp4', label: '360p' }, { src: 'a-720.mp4', label: '720p' }];
   const props = rendered(() => h('video', { sources, autoPlay: true })).props;
   assert.deepEqual(props.videoSources, sources);
@@ -209,7 +209,7 @@ test('vectors encode bounded path data, fit and dash patterns, and decorate comp
     throwsOn(() => h('vector', { paths: [{ ...stroke, strokeDasharray }] }), /VIEW_VECTOR: strokeDasharray takes up to 16 numbers from 1\/64 to 1024; got /);
   throwsOn(() => h('vector', { paths, viewBox: [0, 0, 0, 24] }), /VIEW_VECTOR: viewBox takes \[x, y, width, height\] with finite numbers within ±16384 and width\/height >= 1\/64; got \[0,0,0,24\]/);
   throwsOn(() => h('vector', { paths: [] }), /VIEW_VECTOR: paths takes 1\.\.32 path objects; got \[\]/);
-  throwsOn(() => h('vector', { paths: [{ d: 'M0 0', fill: 'url(remote)' }] }), /VIEW_VECTOR: fill takes 'none', a colour or url\(#id\) of one of its gradients; got "url\(remote\)"/);
+  throwsOn(() => h('vector', { paths: [{ d: 'M0 0', fill: 'url(remote)' }] }), /VIEW_VECTOR: fill takes 'none', a color or url\(#id\) of one of its gradients; got "url\(remote\)"/);
   throwsOn(() => h('vector', { paths: [{ d: 'M0 0', transform: 'perspective(1)' }] }), /VIEW_VECTOR: transform takes SVG transform functions .*?; got "perspective\(1\)"/);
   throwsOn(() => h('vector', { paths: [{ d: 'M0 0', strokeWidth: Infinity }] }), /VIEW_VECTOR: strokeWidth takes a number from 0 to 1024; got Infinity/);
 });
@@ -521,7 +521,7 @@ test('on the native engine a refused style value is left off its node, ringed in
   globalThis.__lingxiaViewHost = { ...current, version: '0.0.0' };
   console.error = line => logged.push(line);
   try {
-    const card = () => h('view', { style: { width: 'wide', opacity: 0.5, backgroundColor: 'not-a-colour' } }, h('text', { style: { lineClamp: 0 } }, 'x'));
+    const card = () => h('view', { style: { width: 'wide', opacity: 0.5, backgroundColor: 'not-a-color' } }, h('text', { style: { lineClamp: 0 } }, 'x'));
     for (let i = 0; i < 2; i++) {
       const root = rendered(card);
       assert.equal(root.props.width, undefined);
@@ -632,7 +632,7 @@ test('a read-only checkbox or switch shows its state, focuses and never calls on
   throwsOn(() => h('switch', { 'aria-label': 'Synced', value: true, readOnly: 'yes' }), /VIEW_CHECK: readOnly is a boolean/);
 });
 
-test('interestFor on a text or view is a labelled, hover-only trigger', () => {
+test('interestFor on a text or view is a labeled, hover-only trigger', () => {
   const page = rendered(() => h('page', {},
     h('text', { interestFor: 'full', 'aria-label': '5 December 2026, 09:30', 'data-testid': 'when' }, '2h ago'),
     h('view', { interestFor: 'names', 'aria-label': 'Ada, Grace and 3 others', 'data-testid': 'faces' }, h('text', {}, '+3')),
@@ -784,7 +784,7 @@ test('a list takes an accessible name', () => {
   throwsOn(() => h('page', {}, h(listTag, { count: 0, row: () => null, 'aria-label': 3 })), /VIEW_PROP/);
 });
 
-test('vector paints take the colour grammar: short hex widens before native sees it, a gradient stop too', () => {
+test('vector paints take the color grammar: short hex widens before native sees it, a gradient stop too', () => {
   const source = rendered(() => h('vector', {
     paths: [{ d: 'M0 0h4v4z', fill: '#f00', stroke: 'rgb(0 0 255 / 50%)' }, { d: 'M0 0h4v4z', fill: 'url(#g)' }],
     gradients: { g: { type: 'linear', stops: [{ offset: 0, color: '#0f08' }, { offset: 1, color: 'accent/40' }] } },

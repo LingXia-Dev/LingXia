@@ -12,7 +12,7 @@ export const doc: ComponentDoc = {
     'A line fits the range of its data, so small changes show; an area is measured from zero, because its fill is an amount. ' +
     'A goal or an average can be drawn across the plot as a named reference line. ' +
     'A series that names `lowField` and `highField` draws an error bar at each of its points, up to 40 rows; a stack draws none. ' +
-    'Rows without a number are gaps, long series are reduced to the points that hold their shape, and several lines differ by dash as well as colour. ' +
+    'Rows without a number are gaps, long series are reduced to the points that hold their shape, and several lines differ by dash as well as color. ' +
     'A solid line draws in once the plot is laid out and moves to new data, and its end figure and the scale move with it; a dashed line appears whole. With reduced motion all of it is drawn at once.',
   keywords: ['line chart', 'area chart', 'trend', 'time series', 'series', 'history', 'chart', 'graph'],
   propsType: 'LineChartProps',
@@ -37,20 +37,20 @@ export const doc: ComponentDoc = {
     contrast: [
       { what: 'a reference\'s label', pair: ['text-muted', 'surface'], minimum: '4.5:1' },
       { what: 'a reference\'s dashed line', pair: ['text-muted', 'surface'], minimum: '3:1' },
-      { what: 'first mark colour', pair: ['chart-1', 'surface'], minimum: '3:1' },
-      { what: 'second mark colour', pair: ['chart-2', 'surface'], minimum: '3:1' },
-      { what: 'third mark colour', pair: ['chart-3', 'surface'], minimum: '3:1' },
-      { what: 'fourth mark colour', pair: ['chart-4', 'surface'], minimum: '3:1' },
-      { what: 'fifth mark colour', pair: ['chart-5', 'surface'], minimum: '3:1' },
-      { what: 'second mark colour, straight on the page', pair: ['chart-2', 'canvas'], minimum: '3:1' },
-      { what: 'third mark colour, straight on the page', pair: ['chart-3', 'canvas'], minimum: '3:1' },
+      { what: 'first mark color', pair: ['chart-1', 'surface'], minimum: '3:1' },
+      { what: 'second mark color', pair: ['chart-2', 'surface'], minimum: '3:1' },
+      { what: 'third mark color', pair: ['chart-3', 'surface'], minimum: '3:1' },
+      { what: 'fourth mark color', pair: ['chart-4', 'surface'], minimum: '3:1' },
+      { what: 'fifth mark color', pair: ['chart-5', 'surface'], minimum: '3:1' },
+      { what: 'second mark color, straight on the page', pair: ['chart-2', 'canvas'], minimum: '3:1' },
+      { what: 'third mark color, straight on the page', pair: ['chart-3', 'canvas'], minimum: '3:1' },
       { what: 'title and figures', pair: ['text', 'surface'], minimum: '4.5:1' },
       { what: 'description, labels and legend', pair: ['text-muted', 'surface'], minimum: '4.5:1' },
     ],
     notes: [
       'With `summarize`, a sentence per series with its range, lowest and highest values and trend is read first.',
       'Then every row is read as a list item: "3 Nov: 71.2 kg", or "Apr: Free 492, Team 171, Pro 88". Past 60 rows only the summary is read.',
-      'The second to fifth lines are dashed, each differently, and the legend draws the same dash, so series survive without colour.',
+      'The second to fifth lines are dashed, each differently, and the legend draws the same dash, so series survive without color.',
       'A reference (`references`) is a dashed line across the plot, named at the end edge with its value, and read after the values as "Target, 150". Its label sits above the line at the end edge, below it when that is taken, slid along the line toward the start when both are, and shows the value alone only when it cannot slide; it never covers another label, a line\'s latest point or the plot\'s edge. It takes no press or focus.',
       'A place (`{ x }`) is a dashed line down the plot, a span (`{ x, to }`) shades between two, each named at its top and read after the values as "Release, 12 Sep". A trend (`{ auto: \'trend\' }`) is a dashed line from the first point to the last, named where it ends and read as "Trend, 2,100 to 3,050".',
       'The scale and the end figure are hidden from assistive tech: the same numbers are in the summary and the list.',
@@ -110,7 +110,7 @@ export const doc: ComponentDoc = {
       variants: [
         { name: 'Area', title: 'An area: an amount, measured from zero' },
         { name: 'Smooth', title: 'Smoothed: through every reading, never beyond one' },
-        { name: 'Series', title: 'Three series, told apart by dash and colour' },
+        { name: 'Series', title: 'Three series, told apart by dash and color' },
         { name: 'Marks', title: 'The highest and lowest, worked out from the data' },
         { name: 'Gaps', title: 'Missing readings stay gaps' },
         { name: 'Goal', title: 'A goal across the plot, named with its value' },

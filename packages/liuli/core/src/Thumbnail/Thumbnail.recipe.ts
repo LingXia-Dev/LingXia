@@ -30,7 +30,7 @@ export const thumbnailRecipe = {
     base: 'absolute inset-0 items-center justify-center bg-media/50',
     ring: '',
   },
-  /** A 32 px target over the top corner, around a small disc in the media colours, legible on any picture. */
+  /** A 32 px target over the top corner, around a small disc in the media colors, legible on any picture. */
   remove: {
     base: 'absolute -top-2 -end-2 size-8 items-center justify-center rounded-full active:opacity-80 focus-visible:ring-2 focus-visible:ring-focus',
     disc: 'size-5 items-center justify-center rounded-full border border-on-media/20 bg-media text-on-media',

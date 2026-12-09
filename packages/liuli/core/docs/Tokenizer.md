@@ -22,7 +22,7 @@ const isAddress = (text: string) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) ? u
 
 /** Who an invitation goes to: type or paste addresses, separated by commas; one that is not an address stays to be fixed. */
 export function Recipients() {
-  const to = useLocal<readonly string[]>(['mira@harbour.co']);
+  const to = useLocal<readonly string[]>(['mira@harbor.co']);
   return (
     <Tokenizer
       bind={to}
@@ -55,7 +55,7 @@ export function Tags() {
 import { useLocal } from '@lingxia/view';
 import { Tokenizer } from '@liulidesign/core/Tokenizer';
 
-const topics = ['design', 'design systems', 'research', 'accessibility', 'animation', 'typography', 'colour', 'layout'];
+const topics = ['design', 'design systems', 'research', 'accessibility', 'animation', 'typography', 'color', 'layout'];
 
 /** Topics for a profile: suggestions while typing, a new one added from the list, five at most, all cleared at once. */
 export function Topics() {
@@ -142,7 +142,7 @@ export function Empty() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `tokenizerRecipe` from `@liulidesign/core/Tokenizer/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--text-callout`, `--shadow-raised`, `--radius-control`, `--radius-container`.
-- Colour roles it paints with, set by the theme pack: `accent`, `danger`, `focus`, `line`, `line-strong`, `surface`, `surface-overlay`, `text`, `text-faint`, `text-muted`, `warning`.
+- Color roles it paints with, set by the theme pack: `accent`, `danger`, `focus`, `line`, `line-strong`, `surface`, `surface-overlay`, `text`, `text-faint`, `text-muted`, `warning`.
 
 ## Accessibility
 

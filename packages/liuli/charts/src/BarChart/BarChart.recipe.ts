@@ -21,8 +21,8 @@ export const barChartParts = {
  */
 export const barChartRecipe = {
   /**
-   * With `lines`: bars in the series colours, square-topped so the line over them stays the one curve; the
-   * line rides on a halo of the surface colour where it crosses a bar. A chosen category's bars stay full.
+   * With `lines`: bars in the series colors, square-topped so the line over them stays the one curve; the
+   * line rides on a halo of the surface color where it crosses a bar. A chosen category's bars stay full.
    */
   withLines: {
     drawing: { base: 'absolute inset-0 w-full h-full object-fill motion-safe:transition-[d] duration-slow ease-standard' },

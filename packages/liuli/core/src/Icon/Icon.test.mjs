@@ -9,7 +9,7 @@ const drawing = node => wire(node.props.vectorSource);
 const source = JSON.parse(readFileSync(new URL('../../icons/icons.json', import.meta.url), 'utf8'));
 const names = Object.keys(source.icons);
 
-test('Common: an icon is a 20 pt drawing on a 24 grid, stroked in the current colour at 1.5 pt whatever its size, hidden from assistive tech', async () => {
+test('Common: an icon is a 20 pt drawing on a 24 grid, stroked in the current color at 1.5 pt whatever its size, hidden from assistive tech', async () => {
   const screen = await renderExample('Icon/Icon', 'Common');
   const icon = screen.getByTestId('search');
   assert.equal(icon.tag, 'vector');
@@ -36,12 +36,12 @@ test('Inline: an inline icon is a square in em of the text around it, 20 pt besi
   }
 });
 
-test('Labelled: with a label the icon is an image named by it; without one it is not read', async () => {
-  const screen = await renderExample('Icon/Icon', 'Labelled');
+test('Labeled: with a label the icon is an image named by it; without one it is not read', async () => {
+  const screen = await renderExample('Icon/Icon', 'Labeled');
   const named = screen.getByTestId('private');
   assert.deepEqual([named.tag === 'vector', named.props.role, named.props.ariaLabel, named.props.width], [false, 'img', 'Private', 20]);
   assert.equal(named.children[0].props.ariaHidden, 1);
-  assert.equal(named.props.color, 'text-muted', 'a colour class lands on the box and the drawing inherits it');
+  assert.equal(named.props.color, 'text-muted', 'a color class lands on the box and the drawing inherits it');
   const silent = screen.getByTestId('silent');
   assert.deepEqual([silent.tag, silent.props.ariaHidden, silent.props.role], ['vector', 1, undefined]);
 });
@@ -88,7 +88,7 @@ test('a filled dot keeps its fill, and a rounded rectangle becomes arcs', async 
   assert.ok(drawing(screen.getByTestId('calendar')).paths.some(path => path.d.includes('M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z')));
 });
 
-test('the vendored set: one file per name in use, with its licence beside it', () => {
+test('the vendored set: one file per name in use, with its license beside it', () => {
   const files = readdirSync(new URL('../../icons/lucide/', import.meta.url));
   assert.ok(files.includes('LICENSE'));
   assert.match(readFileSync(new URL('../../icons/lucide/LICENSE', import.meta.url), 'utf8'), /ISC License[\s\S]*Lucide Icons and Contributors/);

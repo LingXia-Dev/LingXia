@@ -47,7 +47,7 @@ export function Budget() {
 }
 ```
 
-### Eight series colours
+### Eight series colors
 
 ```tsx
 import { cx } from '@lingxia/view';
@@ -69,7 +69,7 @@ const eight = {
   1: 'bg-chart-1', 2: 'bg-chart-2', 3: 'bg-chart-3', 4: 'bg-chart-4', 5: 'bg-chart-5', 6: 'bg-chart-6', 7: 'bg-chart-7', 8: 'bg-chart-8',
 } as const;
 
-/** Eight series colours, the theme's `chart-1` to `chart-8`. Past eight, merge the rest. */
+/** Eight series colors, the theme's `chart-1` to `chart-8`. Past eight, merge the rest. */
 export function Spending() {
   return (
     <Chart
@@ -196,7 +196,7 @@ export function Readout() {
 - `className` on ChartLegend: classes merged after the recipe's, so they win.
 - The recipe, `chartRecipe` from `@liulidesign/charts/Chart/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `chart-1`, `chart-2`, `chart-3`, `chart-4`, `chart-5`, `chart-6`, `chart-7`, `chart-8`, `danger`, `line`, `line-strong`, `text`, `text-faint`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `chart-1`, `chart-2`, `chart-3`, `chart-4`, `chart-5`, `chart-6`, `chart-7`, `chart-8`, `danger`, `line`, `line-strong`, `text`, `text-faint`, `text-muted`.
 
 ## Accessibility
 
@@ -210,22 +210,22 @@ export function Readout() {
 - The readout is a status region: choosing a datum announces its category and figures.
 - The legend is a list. An entry that hides a series reports pressed while the series is shown; an entry that selects reports pressed while chosen.
 - An error is an alert and is announced when it appears. While loading the group is busy and the skeleton is hidden.
-- Legend swatches repeat the mark: a square for bars and slices, a stroke with the line's dash for lines, so a series is never named by colour alone.
+- Legend swatches repeat the mark: a square for bars and slices, a stroke with the line's dash for lines, so a series is never named by color alone.
 - An inline legend entry is 18 px tall; on touch, prefer the list variant (36 px rows) when entries can be pressed.
 - Right to left, the plot and its axis keep their left-to-right order, as the data does; the title, legend and readout follow the page.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
-| first mark colour | `chart-1` on `surface` | 3:1 | 5.62:1 | 6.19:1 |
-| second mark colour | `chart-2` on `surface` | 3:1 | 4.30:1 | 7.21:1 |
-| third mark colour | `chart-3` on `surface` | 3:1 | 4.36:1 | 7.60:1 |
-| fourth mark colour | `chart-4` on `surface` | 3:1 | 5.81:1 | 7.11:1 |
-| fifth mark colour | `chart-5` on `surface` | 3:1 | 5.65:1 | 8.32:1 |
-| sixth mark colour | `chart-6` on `surface` | 3:1 | 7.68:1 | 5.30:1 |
-| seventh mark colour | `chart-7` on `surface` | 3:1 | 8.29:1 | 8.18:1 |
-| eighth mark colour | `chart-8` on `surface` | 3:1 | 4.88:1 | 10.50:1 |
-| second mark colour, straight on the page | `chart-2` on `canvas` | 3:1 | 4.01:1 | 7.96:1 |
-| third mark colour, straight on the page | `chart-3` on `canvas` | 3:1 | 4.07:1 | 8.39:1 |
+| first mark color | `chart-1` on `surface` | 3:1 | 5.62:1 | 6.19:1 |
+| second mark color | `chart-2` on `surface` | 3:1 | 4.30:1 | 7.21:1 |
+| third mark color | `chart-3` on `surface` | 3:1 | 4.36:1 | 7.60:1 |
+| fourth mark color | `chart-4` on `surface` | 3:1 | 5.81:1 | 7.11:1 |
+| fifth mark color | `chart-5` on `surface` | 3:1 | 5.65:1 | 8.32:1 |
+| sixth mark color | `chart-6` on `surface` | 3:1 | 7.68:1 | 5.30:1 |
+| seventh mark color | `chart-7` on `surface` | 3:1 | 8.29:1 | 8.18:1 |
+| eighth mark color | `chart-8` on `surface` | 3:1 | 4.88:1 | 10.50:1 |
+| second mark color, straight on the page | `chart-2` on `canvas` | 3:1 | 4.01:1 | 7.96:1 |
+| third mark color, straight on the page | `chart-3` on `canvas` | 3:1 | 4.07:1 | 8.39:1 |
 | title and figures | `text` on `surface` | 4.5:1 | 16.26:1 | 13.87:1 |
 | description, labels and legend | `text-muted` on `surface` | 4.5:1 | 5.89:1 | 6.64:1 |
 | a legend row under the pointer | `text` on `text/4` over `surface` | 4.5:1 | 15.06:1 | 12.59:1 |
@@ -240,7 +240,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Give every state its words: `emptyLabel` and `error` come from the app.
 - Don't: Draw a border, a background or grid lines around the plot; the card it sits in is the frame.
 - Don't: Put a legend on a chart with one series.
-- Don't: Use colours outside the eight series colours for marks.
+- Don't: Use colors outside the eight series colors for marks.
 
 ## Not yet
 

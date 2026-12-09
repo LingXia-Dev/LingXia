@@ -37,8 +37,8 @@ export const doc: ComponentDoc = {
     ],
     notes: [
       'Card is not a control; its content is read in order. The button pattern applies to ClickableCard.',
-      'ClickableCard is read as its `label` only, so the label summarises what the card shows.',
-      'Selection is a thicker accent border as well as a colour, so it does not rest on colour alone.',
+      'ClickableCard is read as its `label` only, so the label summarizes what the card shows.',
+      'Selection is a thicker accent border as well as a color, so it does not rest on color alone.',
       'In a ClickableCardGroup each card is a radio: checked, and the group takes one Tab stop. With `selection="multiple"` the group is a group, each card is read as pressed and is its own Tab stop, and a check in its corner shows it.',
     ],
   },

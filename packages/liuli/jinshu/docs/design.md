@@ -12,7 +12,7 @@ field-by-field format is in `format.md`; each component's props are in `docs/<Na
 | Reading and watching | Reports facts: time a block was on screen, the ranges of media actually played, the reading position. `reduceObservations` adds them up | Whether that counts as read or watched, where progress is kept |
 | Saving | Draft, revision, conflict detection, crash recovery | The server and its versions |
 
-The document holds no executable content and no styling: no colours, fonts, sizes, alignment or
+The document holds no executable content and no styling: no colors, fonts, sizes, alignment or
 spacing. The theme and Jinshu's typographic rhythm decide how it looks, which is why a document an agent
 wrote still looks right. Emphasis uses `highlight` with a semantic tone.
 

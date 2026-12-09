@@ -12,14 +12,14 @@ Menu groups a few related actions behind one trigger: sort options, a "more" men
 
 ## Examples
 
-### Labelled trigger
+### Labeled trigger
 
 ```tsx
 import { useLocal } from '@lingxia/view';
 import { Menu } from '@liulidesign/core/Menu';
 import { Button } from '@liulidesign/core/Button';
 
-/** A labelled trigger; the menu lines up with its start edge. */
+/** A labeled trigger; the menu lines up with its start edge. */
 export function Basic() {
   const order = useLocal('Name');
   return (
@@ -537,7 +537,7 @@ export function ContextSubmenu() {
           data-testid="photo-dunes"
           onOpenChange={open.set}
           items={[
-            { label: 'Add to album', 'data-testid': 'add-album', items: [{ label: 'Holidays', onClick: () => last.set('Added to Holidays'), 'data-testid': 'album-holidays' }, { label: 'Favourites', onClick: () => last.set('Added to Favourites') }] },
+            { label: 'Add to album', 'data-testid': 'add-album', items: [{ label: 'Holidays', onClick: () => last.set('Added to Holidays'), 'data-testid': 'album-holidays' }, { label: 'Favorites', onClick: () => last.set('Added to Favorites') }] },
             { label: 'Share', onClick: () => last.set('Shared Dunes at noon') },
             { label: 'Album settings', to: { page: 'settings' }, 'data-testid': 'album-settings' },
             { type: 'divider' },
@@ -657,7 +657,7 @@ export function ContextSubmenu() {
 - `className`: Classes for the wrapper around the target. Only with `openOn="context"`.
 - The recipe, `menuRecipe` from `@liulidesign/core/Menu/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-caption`, `--text-footnote`, `--text-body`, `--shadow-raised`, `--shadow-modal`, `--radius-control`, `--radius-container`, `--radius-dialog`.
-- Colour roles it paints with, set by the theme pack: `accent`, `danger`, `line`, `scrim`, `surface-overlay`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `accent`, `danger`, `line`, `scrim`, `surface-overlay`, `text`, `text-muted`.
 
 ## Accessibility
 
@@ -695,7 +695,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Use a `Link` as the trigger for words in a sentence: put the Menu in the `<text>`, around the Link, and the panel opens from the linked words.
 - Do: Keep it to a handful of actions; put destructive ones last, after a divider.
 - Do: Use the end alignment for a trigger at the end of a row.
-- Do: Give a labelled trigger the `chevron-down` end icon, so it reads as opening a menu.
+- Do: Give a labeled trigger the `chevron-down` end icon, so it reads as opening a menu.
 - Do: With `openOn="context"`, offer the same actions in view too: a More button on the row, or on the page the row opens.
 - Don't: Use it to choose a value that should stay visible.
 - Don't: Put it inside a Button; a popover cannot sit in a pressable control.

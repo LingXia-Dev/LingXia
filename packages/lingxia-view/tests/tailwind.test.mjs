@@ -423,7 +423,7 @@ test('blur utilities and filter: blur() lower to a subtree blur; other filters a
   assert.throws(() => describe(() => h('view', { className: 'blur-[100px]' }), {}), /VIEW_STYLE_VALUE: filter/);
 });
 
-test('an underline takes a dotted or dashed style and its own colour; wavy and thickness fail by name', async () => {
+test('an underline takes a dotted or dashed style and its own color; wavy and thickness fail by name', async () => {
   await use(['underline', 'decoration-dotted', 'decoration-dashed', 'decoration-solid', 'decoration-accent/50', 'decoration-danger', 'decoration-current']);
   assert.deepEqual(classStyle('decoration-dotted'), { textDecorationStyle: 'dotted' });
   assert.deepEqual(classStyle('decoration-dashed'), { textDecorationStyle: 'dashed' });
@@ -476,7 +476,7 @@ test('outer shadows preserve layers, color overrides, variants and CSS order', a
   assert.equal(classStyle(classes, env('light', 800)).boxShadow[0].color, '#00000000');
   assert.deepEqual(classStyle('shadow-danger/40'), {});
   const [palette, dark] = await compileUtilities(new Set(['shadow-red-500', 'dark:shadow-accent']));
-  assert.deepEqual([palette.error, dark.error.message], [undefined, 'roles follow appearance; drop dark:'], 'a palette colour is a colour; dark: is refused only on a role');
+  assert.deepEqual([palette.error, dark.error.message], [undefined, 'roles follow appearance; drop dark:'], 'a palette color is a color; dark: is refused only on a role');
   assert.equal(node('view', { className: classes, style: { boxShadow: 'none' } }, { env: env() }).boxShadow, 'none');
 });
 
@@ -500,7 +500,7 @@ test('shadow tokens and arbitrary variables expand to every layer they hold in e
   assert.deepEqual(classStyle('[box-shadow:var(--elev)]').boxShadow.length, 2);
   // A layer Tailwind did not wrap in --tw-shadow-color keeps its own color, as in CSS.
   assert.equal(classStyle('shadow-[var(--elev)] shadow-danger').boxShadow[0].color, 'shadow/13');
-  assert.equal(classStyle('shadow-card', env()).boxShadow[1].color.startsWith('#'), true, 'a tinted layer keeps its colour');
+  assert.equal(classStyle('shadow-card', env()).boxShadow[1].color.startsWith('#'), true, 'a tinted layer keeps its color');
   assert.throws(() => classStyle('shadow-[var(--nine)]'), /too many box shadows/);
 });
 
@@ -651,7 +651,7 @@ test('stylesheets cannot silently discard browser selectors or imports', async (
     await assert.rejects(compileUtilities(new Set(['p-4']), css), /VIEW_CSS/);
 });
 
-test('role classes keep their role in every appearance and refuse dark:; fixed colours lower to hex', async () => {
+test('role classes keep their role in every appearance and refuse dark:; fixed colors lower to hex', async () => {
   await use(['bg-surface/80', 'text-muted', 'text-accent', 'dark:text-on-accent', 'text-white', 'bg-[#123456]'], '@theme inline { --color-surface: #ffffff; }');
   for (const theme of ['light', 'dark']) assert.deepEqual(classStyle('bg-surface/80 text-muted', { theme }), { backgroundColor: 'surface/80', color: 'text-muted' });
   assert.equal(classStyle('text-accent', { appearance: 'dark' }).color, 'accent');
@@ -659,7 +659,7 @@ test('role classes keep their role in every appearance and refuse dark:; fixed c
   assert.deepEqual([classStyle('text-white'), classStyle('bg-[#123456]')], [{ color: '#ffffff' }, { backgroundColor: '#123456' }]);
 });
 
-test('a class whose colours differ by appearance lowers once, painted by look; other differences stay twins', async () => {
+test('a class whose colors differ by appearance lowers once, painted by look; other differences stay twins', async () => {
   const css = `@theme inline { --shadow-sm: 0 1px 2px 0 var(--tint); --radius-card: var(--round); }
     :root { --tint: rgb(0 0 0 / 0.05); --round: 4px; } [data-theme='dark'] { --tint: rgb(0 0 0 / 0.35); --round: 2px; }`;
   const rules = await compileUtilities(new Set(['shadow-sm', 'rounded-card']), css);

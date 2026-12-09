@@ -11,7 +11,7 @@ Status: implemented. Builds on `transition-*` ([Motion](../guide/motion.md)) and
 | `exit:<paint>` (LingXia variant) | the values a removed element leaves toward, e.g. `exit:opacity-0 exit:scale-95` |
 | `transition-layout` (LingXia utility) | animate this element's position when layout moves it (FLIP) |
 
-`starting:`/`exit:` take paint properties only (opacity, transform, colours, shadow), like
+`starting:`/`exit:` take paint properties only (opacity, transform, colors, shadow), like
 `active:`. They animate with the element's own `transition-*` timing; without a transition they
 do nothing. `transition-all` does not include `layout`; it is opted into by name.
 

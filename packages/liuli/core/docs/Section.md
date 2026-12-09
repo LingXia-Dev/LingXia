@@ -76,14 +76,14 @@ export function Nested() {
 | root | `<view>` | yes | The heading and the content, a fixed distance apart. |
 | title | `<text>` | yes | The heading, at `headingLevel`. |
 | description | `<text>` | no | A line under the heading. |
-| action | `<view>` | no | At the end of the title's first line, centred on it, however the title or its line wrap. |
+| action | `<view>` | no | At the end of the title's first line, centered on it, however the title or its line wrap. |
 
 ## What an app may override
 
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `sectionRecipe` from `@liulidesign/core/Section/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-body`, `--text-callout`.
-- Colour roles it paints with, set by the theme pack: `text`, `text-muted`.
+- Color roles it paints with, set by the theme pack: `text`, `text-muted`.
 
 ## Accessibility
 

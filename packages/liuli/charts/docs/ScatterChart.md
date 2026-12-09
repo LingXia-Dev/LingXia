@@ -8,11 +8,11 @@ Points placed by two numbers, to show how one goes with the other. Status: previ
 import { ScatterChart } from '@liulidesign/charts/ScatterChart';
 ```
 
-ScatterChart places one point per row by two numeric fields, on round-numbered scales across and up with a hairline at each. Give `groupField` to colour points by group (the legend shows and hides each), or `sizeField` to draw bubbles whose area follows a third number. With `onChange` a tap chooses the nearest point; it is ringed and its numbers read out.
+ScatterChart places one point per row by two numeric fields, on round-numbered scales across and up with a hairline at each. Give `groupField` to color points by group (the legend shows and hides each), or `sizeField` to draw bubbles whose area follows a third number. With `onChange` a tap chooses the nearest point; it is ringed and its numbers read out.
 
 ## Examples
 
-### Three groups by colour, a point chosen by a tap
+### Three groups by color, a point chosen by a tap
 
 ```tsx
 import { useLocal } from '@lingxia/view';
@@ -25,7 +25,7 @@ const people = Array.from({ length: 36 }, (_, index) => {
   return { id: `p${index + 1}`, height, weight, group };
 });
 
-/** Three groups by colour: tap a point to read it; the legend shows and hides a group. */
+/** Three groups by color: tap a point to read it; the legend shows and hides a group. */
 export function Groups() {
   const point = useLocal<string | null>(null);
   return (
@@ -136,7 +136,7 @@ export function TimeScale() {
 | `y` (required) | `ChartNumberField<Row>` |  | The field read up: "weight". |
 | `xLabel` | `string` |  | What the x axis measures, under it: "Height (cm)". |
 | `yLabel` | `string` |  | What the y axis measures, over it: "Weight (kg)". |
-| `groupField` | `ChartCategoryField<Row>` |  | The field that puts each point in a group, drawn in its own colour, up to eight; the legend names each and shows or hides it. |
+| `groupField` | `ChartCategoryField<Row>` |  | The field that puts each point in a group, drawn in its own color, up to eight; the legend names each and shows or hides it. |
 | `sizeField` | `ChartNumberField<Row>` |  | The field that sizes each point by area, as a bubble. |
 | `keyField` | `ChartCategoryField<Row>` |  | The field that names a point in its reading and readout, and identifies it in `value`. By default its place in `rows`. |
 | `description` | `string` |  |  |
@@ -180,7 +180,7 @@ export function TimeScale() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `scatterChartRecipe` from `@liulidesign/charts/ScatterChart/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - It reads no Liuli scale token.
-- It paints with no colour role of its own.
+- It paints with no color role of its own.
 
 ## Accessibility
 
@@ -191,12 +191,12 @@ export function TimeScale() {
 - Tab: Moves through the points in the reading list, and the legend entries when they can be pressed.
 - Enter or Space: Chooses the point, or lets it go; shows or hides a group.
 - The summary gives the number of points, each axis's range and whether y tends to rise or fall with x.
-- Groups are told apart by colour and named in the legend and in each point's reading.
+- Groups are told apart by color and named in the legend and in each point's reading.
 - Points are drawn in one path per group (and per bubble size), so a thousand points cost a handful of paths.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
-| first mark colour | `chart-1` on `surface` | 3:1 | 5.62:1 | 6.19:1 |
+| first mark color | `chart-1` on `surface` | 3:1 | 5.62:1 | 6.19:1 |
 | scale labels | `text-muted` on `surface` | 4.5:1 | 5.89:1 | 6.64:1 |
 
 Ratios are computed from @lingxia/view/theme and rounded down.
@@ -207,7 +207,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Name both axes with `xLabel` and `yLabel`, with their units.
 - Do: Give `keyField` a name for each point, so a reading says which it is.
 - Don't: Use it for a measure over time; use a LineChart.
-- Don't: Colour more than four or five groups; split them into charts side by side.
+- Don't: Color more than four or five groups; split them into charts side by side.
 
 ## Limits
 
