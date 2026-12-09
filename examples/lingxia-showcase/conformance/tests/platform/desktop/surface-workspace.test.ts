@@ -76,9 +76,13 @@ const WINDOWS_SIDEBAR_DIP = 148;
 /** Pins per row in that sidebar: as many 36 + 5 tiles as fit from the icon axis. */
 const WINDOWS_PIN_COLUMNS = Math.min(4, Math.max(1, Math.floor((WINDOWS_SIDEBAR_DIP - (24 - 18) - 8 + 5) / 41)));
 
+// The running case's automation and platform, for helpers that read the Chat page.
+let current: { automation: Fixture['automation']; platform: string } | undefined;
+
 async function desktopApp(t: Fixture): Promise<TestApp> {
   const app = t.automation.lxapp(SHOWCASE_APP_ID);
   const actual = await runtimePlatform(app);
+  current = { automation: t.automation, platform: actual };
   if (!['macos', 'windows'].includes(actual)) {
     throw new Error(
       `surface-switcher tests require macOS or Windows; got ${actual || 'unknown'}. `
@@ -225,15 +229,79 @@ async function apiLandmarkOnTop(
 // device-frame host. Capture already allows 2px; AX rounding is noisier.
 const CHAT_INPUT_AX_SLOP_PX = 8;
 
+interface ChatPageInput {
+  visible: boolean;
+  viewport: { width: number; height: number };
+  input: { x: number; y: number; width: number; height: number; disabled: boolean; focused: boolean } | null;
+}
+
+// On macOS a web view's content is served by WebKit's own process, which native
+// accessibility reaches only with the Accessibility grant. The page reports its
+// input and whether WebKit shows it; the web view's own frame, which this app
+// serves, places it on screen.
+async function macChatInputNode(
+  desktop: DesktopDriver,
+  host: DesktopWindowInfo,
+  automation: Fixture['automation'],
+): Promise<DesktopAxNode | undefined> {
+  const chat = await automation.lxapp('lingxia-showcase-web').page({ name: 'chat' }, { timeout: 1_000 })
+    .catch(() => undefined);
+  if (!chat) return undefined;
+  const page = JSON.parse(await chat.view.eval(({ document, window }) => {
+    const doc = document as unknown as ProbeDocument & {
+      visibilityState: string;
+      hasFocus(): boolean;
+      activeElement: unknown;
+    };
+    const input = document.querySelector('textarea[placeholder="Message..."]');
+    const rect = input?.getBoundingClientRect();
+    return JSON.stringify({
+      visible: doc.visibilityState === 'visible',
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      input: input && rect ? {
+        x: rect.left, y: rect.top, width: rect.width, height: rect.height,
+        disabled: input.disabled,
+        focused: doc.hasFocus() && doc.activeElement === input,
+      } : null,
+    });
+  })) as ChatPageInput;
+  if (!page.visible || !page.input) return undefined;
+  const views: DesktopAxNode[] = [];
+  const walk = (node: DesktopAxNode) => {
+    if (node.role === 'group'
+      && Math.abs(node.rect.w - page.viewport.width) <= 1
+      && Math.abs(node.rect.h - page.viewport.height) <= 1) views.push(node);
+    node.children?.forEach(walk);
+  };
+  walk(await desktop.ax.tree({ window: host.id }));
+  if (views.length === 0) return undefined;
+  // AppKit nests the web view in a container of its size: one origin, one view.
+  const [view] = views;
+  if (views.some((other) => Math.abs(other.rect.x - view.rect.x) > 1 || Math.abs(other.rect.y - view.rect.y) > 1)) {
+    throw new Error(`more than one web view the Chat page's size: ${JSON.stringify(views.map((v) => v.rect))}`);
+  }
+  return {
+    id: view.id,
+    role: 'textarea',
+    name: 'Message',
+    enabled: !page.input.disabled,
+    focused: page.input.focused,
+    rect: {
+      x: view.rect.x + Math.round(page.input.x),
+      y: view.rect.y + Math.round(page.input.y),
+      w: Math.round(page.input.width),
+      h: Math.round(page.input.height),
+    },
+  };
+}
+
 async function visibleChatInputAxNode(
   desktop: DesktopDriver,
   host: DesktopWindowInfo,
 ): Promise<DesktopAxNode | undefined> {
-  const nodes = await desktop.ax.query({
-    window: host.id,
-    match: 'Message',
-    all: true,
-  });
+  const nodes = current?.platform === 'macos'
+    ? [await macChatInputNode(desktop, host, current.automation)].filter((node) => node !== undefined)
+    : await desktop.ax.query({ window: host.id, match: 'Message', all: true });
   const minX = host.bounds.x - CHAT_INPUT_AX_SLOP_PX;
   const minY = host.bounds.y - CHAT_INPUT_AX_SLOP_PX;
   const maxX = host.bounds.x + host.bounds.w + CHAT_INPUT_AX_SLOP_PX;
@@ -1204,14 +1272,13 @@ test('gates rail sidebar reveal and compact aside chrome on every desktop', {
   expect(doctor.capabilities.key).toBeTruthy();
   expect(doctor.capabilities.windowManagement).toBeTruthy();
   expect(doctor.capabilities.axTree).toBeTruthy();
-  expect(doctor.permissions.accessibility).toBeTruthy();
-  // macOS can capture a specific app window without global screen-recording
-  // permission; the screenshot and pixel assertions below still verify it.
+  // The spec drives only the app's own windows, which need no OS grant, and macOS
+  // captures an app's own window without screen recording; the screenshot and pixel
+  // assertions below verify it.
   expect(
     doctor.permissions.screenRecording
       || doctor.capabilities.windowScreenshotOcclusionIndependent,
   ).toBeTruthy();
-  expect(doctor.permissions.input).toBeTruthy();
   await t.step('desktop doctor and host window', async () => undefined);
 
   let host = desktopShowcaseHost(platform, await desktop.windows());
@@ -2091,8 +2158,8 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
     await attachDesktopFailure(t, 'dynamic-main-before-cleanup', desktop, host);
     const [surfaces, inputNodes, chatDocument] = await Promise.all([
       surfaceFailureDiagnostics(t, app, desktop, host),
-      desktop.ax.query({ window: host.id, match: 'Message', all: true })
-        .catch((failure) => ({ error: String(failure) })),
+      visibleChatInputAxNode(desktop, host)
+        .catch((failure: unknown) => ({ error: String(failure) })),
       t.automation.lxapp('lingxia-showcase-web').page({ name: 'chat' }).then((chat) => chat.view.eval(({ document }) => JSON.stringify({
         readyState: (document as unknown as ProbeDocument).readyState,
         input: (() => {
