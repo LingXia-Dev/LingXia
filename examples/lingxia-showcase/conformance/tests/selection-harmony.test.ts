@@ -32,7 +32,7 @@ async function waitForText(t: Fixture, labels: string[], timeout = 3000): Promis
 
 // The host draws the selection chrome a GPU surface cannot: handles and the floating menu, whose
 // actions the core runs. Driven by a real finger, read from the ArkUI layout.
-test('a long press selects a word, and the host menu selects all and copies it', {
+test('a long press selects a word, and the host menu selects the whole page and copies it', {
   id: 'SELECT-HARMONY-001', covers: ['view:text'],
   reason: 'long-presses through the Harmony device fixture and reads the host menu from the layout',
   start: openDemo('selecting'),
@@ -63,11 +63,14 @@ test('a long press selects a word, and the host menu selects all and copies it',
   expect(word.length, 'both ends of the word carry a handle').toBe(2);
   expect(centre(word[1])[1], 'one word stays on one line').toBe(centre(word[0])[1]);
   await device.click(...centre(all));
-  // The whole two-line sentence: the end handle drops to the second line.
+  // Select All takes the page, not this text: its root is the page outside every panel. The
+  // word's handles leave the sentence, and the end lands on a selectable text below it.
+  const wordLine = centre(word[0])[1];
+  const below = page.top + (box.y + box.height) * page.scale;
   await expect.poll(async () => {
-    const ends = await knobs();
-    return ends.length === 2 ? centre(ends[1])[1] - centre(ends[0])[1] : 0;
-  }, { timeout: 8000 }).toBeGreaterThan(box.height / 2 * page.scale);
+    const ends = (await device.nodes()).filter(node => node.type === 'Circle').map(node => centre(node)[1]);
+    return { onWord: ends.includes(wordLine), pastSentence: ends.some(y => y > below) };
+  }, { timeout: 8000 }).toEqual({ onWord: false, pastSentence: true });
   // Reading the pasteboard back needs an ACL permission apps do not get; the menu closing is
   // the host's evidence that the core ran the copy. Pages left below this one keep their own
   // menus in the layout, so count rather than look for none.
