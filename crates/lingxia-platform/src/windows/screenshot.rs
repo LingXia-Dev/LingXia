@@ -21,7 +21,7 @@ impl NativeScreenshot for Platform {
 
     async fn resolve_app_window(&self, window_id: Option<&str>) -> Result<WindowInfo, Error> {
         let hwnd = resolve_screenshot_window(window_id)?;
-        let id = (hwnd.0 as usize).to_string();
+        let id = window_id_of(hwnd.0 as usize);
         list_app_windows()?
             .into_iter()
             .find(|window| window.id == id)
@@ -70,7 +70,7 @@ fn list_app_windows() -> Result<Vec<WindowInfo>, Error> {
         }
 
         state.windows.push(WindowInfo {
-            id: (hwnd.0 as usize).to_string(),
+            id: window_id_of(hwnd.0 as usize),
             title,
             focused: hwnd == state.foreground,
             main: hwnd == state.foreground,
@@ -132,11 +132,7 @@ pub(super) fn resolve_screenshot_window(
             window.visible
                 && window.width > 0
                 && window.height > 0
-                && window
-                    .id
-                    .parse::<usize>()
-                    .map(|id| hosts.contains(&id))
-                    .unwrap_or(false)
+                && window_handle(&window.id).is_ok_and(|id| hosts.contains(&id))
         })
         .or_else(|| {
             windows.iter().find(|window| {
@@ -173,11 +169,7 @@ fn hwnd_from_window_id(raw: &str) -> Result<windows::Win32::Foundation::HWND, Er
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{GetWindowThreadProcessId, IsWindow};
 
-    let id = raw.trim().parse::<usize>().map_err(|err| {
-        Error::invalid_arg(format!(
-            "window id must be a numeric HWND, got {raw}: {err}"
-        ))
-    })?;
+    let id = window_handle(raw.trim())?;
     let hwnd = HWND(id as *mut c_void);
     if hwnd.0.is_null() || !unsafe { IsWindow(Some(hwnd)).as_bool() } {
         return Err(Error::invalid_arg(format!(
@@ -941,9 +933,16 @@ impl NativeWindowRaise for Platform {
     }
 }
 
+/// A window's id as the desktop backend writes it (`0x` and the HWND in hex), so an app's own
+/// window and the same window on the desktop compare equal.
+fn window_id_of(hwnd: usize) -> String {
+    format!("0x{hwnd:X}")
+}
+
 fn window_handle(id: &str) -> Result<usize, Error> {
-    id.parse::<usize>()
-        .map_err(|_| Error::invalid_arg(format!("not a window id: {id}")))
+    id.strip_prefix("0x")
+        .and_then(|hex| usize::from_str_radix(hex, 16).ok())
+        .ok_or_else(|| Error::invalid_arg(format!("not a window id: {id}")))
 }
 
 /// Restore and order the window above others; `focus` also activates it.
@@ -975,7 +974,14 @@ fn raise_window(id: &str, focus: bool) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::is_automation_window;
+    use super::{is_automation_window, window_handle, window_id_of};
+
+    #[test]
+    fn an_app_window_id_is_the_desktop_backends() {
+        assert_eq!(window_id_of(0x1F106CE), "0x1F106CE");
+        assert_eq!(window_handle("0x1F106CE").unwrap(), 0x1F106CE);
+        assert!(window_handle("32573134").is_err());
+    }
 
     #[test]
     fn filters_non_content_helper_windows() {
