@@ -1003,6 +1003,12 @@ fn open_app(ctx: &JSContext, target: JSValue, options: Option<JSValue>) -> JSRes
             Ok((target, app_id, options))
         })?;
     reject_unknown_options(&options, &["placement", "edge"], APP_API)?;
+    // A target key it does not know would otherwise be dropped and the app opened anyway.
+    reject_unknown_options(
+        &target,
+        &["app", "page", "params", "channel", "version"],
+        APP_API,
+    )?;
     let app_id = app_id.trim().to_string();
     if app_id.is_empty() {
         return Err(surface_error(

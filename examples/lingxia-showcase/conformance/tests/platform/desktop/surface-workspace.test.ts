@@ -1918,7 +1918,12 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
       };
       // Each call passes what the typings refuse on purpose: the host must
       // reject it, not ignore the extra field.
-      const open = lx.nav.go as (target: unknown, options?: unknown) => unknown;
+      const workspaceOpen = lx.control.workspace.open as (
+        target: unknown, options?: unknown,
+      ) => { opened: Promise<unknown> };
+      const open = async (target: unknown, options?: unknown) => {
+        await workspaceOpen(target, options).opened;
+      };
       const go = lx.nav.go as (target: unknown) => Promise<unknown>;
       const rejected: Partial<Record<'path' | 'navigatePath' | 'float' | 'mainEdge' | 'pageEdge', Rejection>> = {};
       try {
