@@ -85,10 +85,10 @@ function Install-AutomationTools {
   # that pipe open and PowerShell waits forever for EOF.
   Start-Process -FilePath $builtLingXia -ArgumentList 'dev-broker' -WindowStyle Hidden
   Start-Sleep -Milliseconds 500
-  $liveSessionsJson = (& $builtLxdev sessions --json | Out-String).Trim()
+  $liveSessionsJson = (& $builtLxdev status --json | Out-String).Trim()
   if ($LASTEXITCODE -ne 0) { throw 'Could not inspect live dev sessions before installing CLIs.' }
-  $liveSessions = $liveSessionsJson | ConvertFrom-Json
-  if (@($liveSessions).Count -gt 0) {
+  $liveSessions = @(($liveSessionsJson | ConvertFrom-Json).sessions)
+  if ($liveSessions.Count -gt 0) {
     throw 'Live LingXia dev sessions exist. Stop them before replacing the locally installed CLIs.'
   }
 
