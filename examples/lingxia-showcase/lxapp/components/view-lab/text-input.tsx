@@ -260,7 +260,7 @@ export function LinkOffDemo() {
 }
 
 /** The Text & input group: every demo the text table names, drawn by its body. */
-// Decoration lines in their own style and colour: on a term, on a link and through a struck word.
+// Decoration lines in their own style and color: on a term, on a link and through a struck word.
 export function UnderlinesDemo() {
   const t = useSay();
   return (

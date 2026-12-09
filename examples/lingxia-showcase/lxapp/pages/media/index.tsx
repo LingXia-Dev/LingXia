@@ -68,7 +68,7 @@ function Path({ value, testId }: { value: string; testId?: string }) {
 /** A value as text, `--` while there is none. */
 const shown = (value: unknown) => (value === undefined || value === null || value === '' ? '--' : String(value));
 
-/** Labelled values under a title; each value carries the test id `<testId>-<key>`. */
+/** Labeled values under a title; each value carries the test id `<testId>-<key>`. */
 function Facts({ title, testId, items, children }: { title: string; testId?: string; items: MetadataItem[]; children?: Child }) {
   return (
     <Section title={title}>

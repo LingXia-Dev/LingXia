@@ -24,11 +24,11 @@ export default definePage({
       onUnload: stopListening,
       actions: {
         // Wi-Fi starts on the first call.
-        async getWifiList() {
+        async listWifi() {
           const wifiList = await lx.network.wifi.list();
           page.set({ wifiList, status: 'found' });
         },
-        async getConnectedWifi() {
+        async currentWifi() {
           const connectedWifi = await lx.network.wifi.current();
           page.set({ connectedWifi, status: 'connected' });
         },
@@ -37,7 +37,7 @@ export default definePage({
           if (joined.status === 'canceled') return;
           page.set({ status: 'requested' });
         },
-        onWifiConnected() {
+        watchWifi() {
           if (listener) return;
           const controller = new AbortController();
           lx.network.wifi.onChange(payload => {
@@ -47,8 +47,8 @@ export default definePage({
           listener = controller;
           page.set({ wifiListenerEnabled: true });
         },
-        offWifiConnected: stopListening,
-        clearWifiConnectedEvents() {
+        unwatchWifi: stopListening,
+        clearWifiEvents() {
           page.set({ wifiConnectedEvents: [] });
         },
       },

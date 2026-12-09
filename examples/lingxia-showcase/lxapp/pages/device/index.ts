@@ -1,7 +1,5 @@
 import { definePage, lx, type, type DeviceInfo, type DeviceOrientation, type NetworkInfo, type ScreenInfo } from '@lingxia/logic';
 
-const SECTION_ALIASES: Record<string, string> = { phone: 'dial', network: 'networkType' };
-
 export default definePage({
   params: type<{ type?: string }>(),
   data: {
@@ -37,39 +35,38 @@ export default definePage({
 
     return {
       onLoad({ type }) {
-        const requested = typeof type === 'string' && type ? type : 'device';
-        page.set({ currentType: SECTION_ALIASES[requested] ?? requested });
+        page.set({ currentType: typeof type === 'string' && type ? type : 'device' });
       },
       onHide: stopAll,
       onUnload: stopAll,
       actions: {
-        getDeviceInfo() {
+        readDeviceInfo() {
           page.set({ deviceInfo: lx.device.info });
         },
-        getScreenInfo() {
+        readScreen() {
           page.set({ screenInfo: lx.device.screen.get() });
         },
         vibrate(style: 'short' | 'long') {
           return lx.device.haptics(style);
         },
-        makePhoneCall(phoneNumber: string) {
+        dial(phoneNumber: string) {
           return lx.openExternal(`tel:${phoneNumber.replace(/^tel:/i, '').trim()}`);
         },
-        getNetworkInfo() {
+        readNetworkStatus() {
           page.set({ networkInfo: lx.network.status.get() });
         },
-        startNetworkChangeListen() {
+        watchNetworkStatus() {
           if (network) return;
           network = new AbortController();
           lx.network.status.watch(info => page.set({ networkChange: info }), { signal: network.signal });
           page.set({ networkListening: true });
         },
-        stopNetworkChangeListen: stopNetwork,
+        unwatchNetworkStatus: stopNetwork,
         lockOrientation(value: DeviceOrientation) {
           page.orientation.lock(value);
           page.set({ orientationLock: lx.device.orientation.get() });
         },
-        startDeviceOrientationListen() {
+        watchOrientation() {
           if (orientation) return;
           const controller = new AbortController();
           lx.device.orientation.watch(value => {
@@ -81,7 +78,7 @@ export default definePage({
           orientation = controller;
           page.set({ orientationListening: true });
         },
-        stopDeviceOrientationListen: stopOrientation,
+        unwatchOrientation: stopOrientation,
         clearOrientationEvents() {
           page.set({ orientationEvents: [] });
         },

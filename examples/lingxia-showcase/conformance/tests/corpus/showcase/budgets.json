@@ -539,7 +539,7 @@
   "viewPasses": 1,
   "wireValues": 1406
  },
- "leaveGuard@phone-dark": {
+ "leave-guard@phone-dark": {
   "backdrops": 0,
   "glyphs": 136,
   "imagePixels": 0,
@@ -554,7 +554,7 @@
   "viewPasses": 1,
   "wireValues": 400
  },
- "leaveGuard@phone-light": {
+ "leave-guard@phone-light": {
   "backdrops": 0,
   "glyphs": 136,
   "imagePixels": 0,
@@ -569,7 +569,7 @@
   "viewPasses": 1,
   "wireValues": 400
  },
- "leaveGuard@tablet-dark": {
+ "leave-guard@tablet-dark": {
   "backdrops": 0,
   "glyphs": 136,
   "imagePixels": 0,
@@ -584,7 +584,7 @@
   "viewPasses": 1,
   "wireValues": 400
  },
- "leaveGuard@tablet-light": {
+ "leave-guard@tablet-light": {
   "backdrops": 0,
   "glyphs": 136,
   "imagePixels": 0,

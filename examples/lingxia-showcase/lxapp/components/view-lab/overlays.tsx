@@ -27,7 +27,7 @@ export function BesideDemo() {
 }
 
 // A callout clear of its anchor by its own margin, on either side; a translate moves it after placement.
-// Its caret faces the target after any flip and stays on the target's centre line when the
+// Its caret faces the target after any flip and stays on the target's center line when the
 // callout is pushed in from the screen edge, as it is for the target at the edge.
 export function GapDemo() {
   const side = useLocal<'none' | 'below' | 'above'>('none');
@@ -55,7 +55,7 @@ export function GapDemo() {
         onOpenChange={next => { if (!next) side.set('none'); }} style={{ positionArea: below ? 'bottom' : 'top' }}
         className={`w-48 rounded-lg bg-text p-3 ${below ? 'mt-3' : 'mb-3'} ${nudged.value ? (below ? 'translate-y-2' : '-translate-y-2') : ''}`}>
         <text className="text-xs text-surface">{t(labels.gapNote)}</text>
-        {/* One caret per edge, on the target's centre line; each shows only on the side the callout ended on. */}
+        {/* One caret per edge, on the target's center line; each shows only on the side the callout ended on. */}
         <view data-testid="lab-gap-caret-up" className={`${caret} -top-1.5 side-bottom:opacity-100`}/>
         <view data-testid="lab-gap-caret-down" className={`${caret} -bottom-1.5 side-top:opacity-100`}/>
       </popover>

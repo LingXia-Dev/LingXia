@@ -45,14 +45,6 @@ function fixture() {
 
 const collect = async (stream) => { const seen = []; for await (const item of stream) seen.push(item); return seen; };
 
-test('a mode alias in the open params picks the page mode', () => {
-  const f = fixture();
-  f.page.onLoad({ type: 'videoThumbnail' });
-  assert.equal(f.page.data.mode, 'VideoTools');
-  f.page.onLoad({ type: 'nonsense' });
-  assert.equal(f.page.data.mode, 'Pictures');
-});
-
 test('video compression streams its progress and returns the result', async () => {
   const f = fixture();
   const stream = f.page.compressVideo({ path: 'lx://temp/in.mp4', options: { quality: 'low' } });

@@ -18,8 +18,8 @@ const percent = (value?: number) => (typeof value === 'number' ? `${value}%` : '
 export function render({ data, actions }: View) {
   const ssid = useLocal('');
   const password = useLocal('');
-  const scan = useAction(actions.getWifiList);
-  const current = useAction(actions.getConnectedWifi);
+  const scan = useAction(actions.listWifi);
+  const current = useAction(actions.currentWifi);
   const connect = useAction(actions.connectWifi);
   const calls = { scan, current, connect };
   const failed = { scan: t('wifi.scanFailed'), current: t('wifi.readFailed'), connect: t('wifi.connectFailed') };
@@ -65,15 +65,15 @@ export function render({ data, actions }: View) {
             description={t('wifi.listenToWifiConnection')}
             action={
               <view className="flex-row gap-2">
-                <Button variant="primary" size="sm" data-testid="wifi-listener-on" disabled={listening} clickAction={actions.onWifiConnected} label={t('wifi.on')} />
-                <Button size="sm" data-testid="wifi-listener-off" disabled={!listening} clickAction={actions.offWifiConnected} label={t('wifi.off')} />
+                <Button variant="primary" size="sm" data-testid="wifi-listener-on" disabled={listening} clickAction={actions.watchWifi} label={t('wifi.on')} />
+                <Button size="sm" data-testid="wifi-listener-off" disabled={!listening} clickAction={actions.unwatchWifi} label={t('wifi.off')} />
               </view>
             }
           >
             <view className="flex-row items-center justify-between">
               <text data-testid="wifi-listener-status" className="text-xs text-muted">{`Listening: ${listening ? 'On' : 'Off'}`}</text>
               {events.length > 0 && (
-                <Button variant="ghost" size="sm" data-testid="wifi-clear-events" clickAction={actions.clearWifiConnectedEvents} label={t('wifi.clear')} />
+                <Button variant="ghost" size="sm" data-testid="wifi-clear-events" clickAction={actions.clearWifiEvents} label={t('wifi.clear')} />
               )}
             </view>
             {!events.length ? (

@@ -13,7 +13,6 @@
   "notificationPermission": "",
   "notificationLastId": "",
   "bannerSupported": false,
-  "bannerControlOnly": false,
   "bannerLast": "",
   "bannerBusy": false,
   "bannerActiveId": ""

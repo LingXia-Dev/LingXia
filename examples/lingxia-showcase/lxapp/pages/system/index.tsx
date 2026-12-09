@@ -7,12 +7,12 @@ import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
 import type { View } from './$types';
 
 const titles: Record<string, string> = {
-  appBaseInfo: 'app.getBaseInfo',
-  systemSetting: 'getSystemSetting',
-  autostart: 'control.autostart',
-  notification: 'host.notification',
-  banner: 'host.banner',
-  cache: 'app.cache',
+  appBaseInfo: 'lx.host.info',
+  systemSetting: 'lx.device.systemSettings()',
+  autostart: 'lx.control.autostart',
+  notification: 'lx.host.notification',
+  banner: 'lx.host.banner',
+  cache: 'lx.control.cache',
 };
 const shown = (value: unknown) => (value === undefined || value === null || value === '' ? '--' : String(value));
 const yesNo = (value: unknown) => (value == null ? '--' : value ? t('common.yes') : t('common.no'));
@@ -49,7 +49,7 @@ export function render({ data, actions }: View) {
   const cacheFailure = data.cacheControlOnly ? t('system.cacheControlOnly')
     : cleared?.failures.length ? cleared.failures.join('\n')
       : errorText(cacheRead.error ?? cacheClear.error);
-  const bannerFailure = data.bannerControlOnly ? t('system.bannerControlOnly') : errorText(bannerShow.error ?? bannerDismiss.error);
+  const bannerFailure = errorText(bannerShow.error ?? bannerDismiss.error);
   return (
     <page title={t('title.system')} data-testid="system-page" data-mode={type} className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
@@ -63,7 +63,7 @@ export function render({ data, actions }: View) {
               title={t('system.fetchAppBaseInfo')}
               description={t('system.appIdentityOsProduct')}
               action={
-                <Button variant="primary" data-testid="system-base-info" clickAction={actions.getBaseInfo} label={t('system.getInfo')} />
+                <Button variant="primary" data-testid="system-base-info" clickAction={actions.readHostInfo} label={t('system.getInfo')} />
               }
             >
               {base && (
@@ -83,7 +83,7 @@ export function render({ data, actions }: View) {
               title={t('system.fetchSystemSetting')}
               description={t('system.wifiLocationAndBluetooth')}
               action={
-                <Button variant="primary" data-testid="system-setting-info" clickAction={actions.getSystemSetting} label={t('system.getInfo')} />
+                <Button variant="primary" data-testid="system-setting-info" clickAction={actions.readSystemSettings} label={t('system.getInfo')} />
               }
             >
               {setting && (
@@ -147,11 +147,11 @@ export function render({ data, actions }: View) {
               }
             >
               <text className="text-xs text-muted">
-                {t('system.pageIsNavigatetoRoute')}
+                {t('system.targetKinds')}
               </text>
               <SegmentedControl
                 data-testid="system-notification-target"
-                label={t('system.pageIsNavigatetoRoute')}
+                label={t('system.targetKinds')}
                 value={target.value}
                 items={targets()}
                 onChange={target.set}

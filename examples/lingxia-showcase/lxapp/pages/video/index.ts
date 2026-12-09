@@ -2,7 +2,6 @@ import { definePage } from '@lingxia/logic';
 
 export default definePage({
   data: {
-    heroPaused: false as boolean,
     pushedLiveHd: '' as string,
     pushedLiveSd: '' as string,
     pushedRec: '' as string,
@@ -42,13 +41,6 @@ export default definePage({
         }
       },
       actions: {
-        // Logic drives the page's video state declaratively through page.data.
-        pauseHero() {
-          page.update(d => { d.heroPaused = true; });
-        },
-        playHero() {
-          page.update(d => { d.heroPaused = false; });
-        },
         rotatePushedToken(params: { token: string }) {
           const prevHd = page.data.pushedLiveHd;
           const rotatedHd = page.videoStream({

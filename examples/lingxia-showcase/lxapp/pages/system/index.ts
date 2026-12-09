@@ -38,17 +38,16 @@ export default definePage({
     notificationPermission: '',
     notificationLastId: '',
     bannerSupported: false,
-    bannerControlOnly: false,
     bannerLast: '',
     bannerBusy: false,
     bannerActiveId: '',
   },
   setup(page) {
     const actions = {
-      getBaseInfo() {
+      readHostInfo() {
         page.set({ appBaseInfo: lx.host.info, displayLanguage: lx.app.language.get() });
       },
-      getSystemSetting() {
+      readSystemSettings() {
         page.set({ systemSetting: lx.device.systemSettings() });
       },
       // lx.control.autostart is always present; off macOS/Windows or without the capability its calls fail.
@@ -95,7 +94,7 @@ export default definePage({
         page.set({ notificationLastId: '' });
       },
       refreshBanner() {
-        page.set({ bannerSupported: lx.supports('host.banner'), bannerControlOnly: !lx.host.banner });
+        page.set({ bannerSupported: lx.supports('host.banner') });
       },
       async showBanner({ kind, background }: { kind: 'toast' | 'prompt'; background: string }) {
         const id = kind === 'toast' ? BANNERS[0] : BANNERS[1];

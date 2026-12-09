@@ -39,7 +39,7 @@ export function BordersDemo() {
 }
 
 // A gap between a fill and its ring, a filled gap, an inset ring; the button and the switch ring
-// only from a key. The second avatar's ring is the surface's colour, so it cuts into the first.
+// only from a key. The second avatar's ring is the surface's color, so it cuts into the first.
 export function RingsDemo() {
   const on = useLocal(false);
   const t = useSay();
@@ -184,7 +184,7 @@ export function WebViewDemo() {
   );
 }
 
-type Pin = { x: number; y: number; moves: number; end?: 'done' | 'cancelled' };
+type Pin = { x: number; y: number; moves: number; end?: 'done' | 'canceled' };
 const pinText = (pin: Pin | null) => (pin ? `${pin.x},${pin.y} moves=${pin.moves}${pin.end ? ` ${pin.end}` : ''}` : 'none');
 
 // The same page twice, which cannot scroll: a drag on the first passes to the screen, the second
@@ -200,7 +200,7 @@ export function WebDragsDemo() {
   const take = (into: Local<Pin | null>) => (ev: { data: unknown }) => {
     const msg = ev.data as Partial<Pin> & { kind?: string } | null;
     if (msg?.kind === 'pin' && typeof msg.x === 'number' && typeof msg.y === 'number')
-      into.set({ x: msg.x, y: msg.y, moves: msg.moves ?? 0, end: msg.end === 'done' || msg.end === 'cancelled' ? msg.end : undefined });
+      into.set({ x: msg.x, y: msg.y, moves: msg.moves ?? 0, end: msg.end === 'done' || msg.end === 'canceled' ? msg.end : undefined });
   };
   return (
     <>

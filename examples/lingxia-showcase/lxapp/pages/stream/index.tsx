@@ -6,7 +6,7 @@ import { EmptyState } from '@liulidesign/core/EmptyState';
 import { Icon } from '@liulidesign/core/Icon';
 import type { View } from './$types';
 
-const hints = ['stream.hint.streaming', 'stream.hint.data', 'stream.hint.bridge'] as const;
+const hints = ['stream.hint.streaming', 'stream.hint.data', 'stream.hint.action'] as const;
 
 function Bubble({ id, content, user, chart }: { id: string; content: string; user: boolean; chart?: ReadonlyData<ChartData> | null }) {
   return (

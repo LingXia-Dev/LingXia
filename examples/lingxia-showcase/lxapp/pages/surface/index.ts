@@ -12,7 +12,7 @@ export default definePage({
     // Messages the opener sent down its handle.
     inboundCount: 0,
     lastInbound: '',
-    /** How this page is shown: as a window or float opened with `lx.nav.go`. */
+    /** How this page is shown: as a window or float opened with `lx.nav.open`. */
     placement: 'page' as 'page' | 'window' | 'float',
     hasOpener: false,
   },

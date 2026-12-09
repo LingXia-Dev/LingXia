@@ -43,7 +43,7 @@
       else scheme.addListener(theme);
 
       // The page cannot scroll; a drag anywhere moves the pin, kept whole inside the page, and
-      // reports where it is. It starts centred by CSS: the page may have no size yet.
+      // reports where it is. It starts centered by CSS: the page may have no size yet.
       var pin = document.getElementById('pin');
       var where = document.getElementById('where');
       var EDGE = 15;
@@ -57,7 +57,7 @@
         pin.style.top = lastY + 'px';
         where.textContent = Math.round(lastX) + ', ' + Math.round(lastY);
       }
-      // `end`: 'done' when the finger lifted on the page, 'cancelled' when the screen took the drag.
+      // `end`: 'done' when the finger lifted on the page, 'canceled' when the screen took the drag.
       function send(end) {
         if (window.lingxia && typeof window.lingxia.postMessage === 'function')
           window.lingxia.postMessage({ kind: 'pin', x: Math.round(lastX), y: Math.round(lastY), moves: moves, end: end }, end ? { queue: true } : undefined);
@@ -74,7 +74,7 @@
       // A cancel (the screen took the gesture) leaves the pin where it last was.
       function end(how) { return function () { if (!down) return; down = false; send(how); }; }
       document.body.addEventListener('pointerup', end('done'));
-      document.body.addEventListener('pointercancel', end('cancelled'));
+      document.body.addEventListener('pointercancel', end('canceled'));
     })();
   </script>
 </body>

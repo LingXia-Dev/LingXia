@@ -166,7 +166,7 @@ export const missing: Record<GroupId, readonly Words[]> = {
   ],
   input: [
     'lab.missing.input.passwordField',
-    'lab.missing.input.placeholderColour',
+    'lab.missing.input.placeholderColor',
   ],
   gestures: [
     'lab.missing.gestures.backFromTheScreen',

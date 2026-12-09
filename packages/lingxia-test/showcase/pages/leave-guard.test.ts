@@ -12,8 +12,8 @@ import { bindFixture, eventually } from '../helpers/poll.js';
 
 async function openLeaveGuard(app: TestApp): Promise<TestView> {
   await app.nav.reset({ page: 'api' });
-  await app.nav.go({ page: 'leaveGuard' });
-  const view = (await app.page({ name: 'leaveGuard' }, { timeout: 30_000 })).view;
+  await app.nav.go({ page: 'leave-guard' });
+  const view = (await app.page({ name: 'leave-guard' }, { timeout: 30_000 })).view;
   await view.testId('leave-status').waitFor({ state: 'visible', timeout: 30_000 });
   return view;
 }
@@ -44,7 +44,7 @@ test('a guarded page asks on user back, and leaves only once the user discards',
 
   await t.step('user back stays and asks', async () => {
     const landed = await app.nav.press('back');
-    expect(landed.name).toBe('leaveGuard');
+    expect(landed.name).toBe('leave-guard');
     await view.testId('leave-confirm').waitFor({ state: 'visible', timeout: 10_000 });
     await waitForElementText(t, view, '[data-testid="leave-requests"]', (text) => text.endsWith(': 1'));
   });
@@ -52,7 +52,7 @@ test('a guarded page asks on user back, and leaves only once the user discards',
   await t.step('keep editing keeps the page and the draft', async () => {
     await view.testId('leave-keep').click();
     await view.testId('leave-confirm').waitFor({ state: 'detached', timeout: 10_000 });
-    expect((await app.nav.current()).name).toBe('leaveGuard');
+    expect((await app.nav.current()).name).toBe('leave-guard');
     await waitForElementText(t, view, '[data-testid="leave-status"]', (text) => text === 'Unsaved changes');
   });
 
@@ -76,7 +76,7 @@ test('home asks too, and a confirmed home goes home', {
   await makeDirty(t, view);
 
   const held = await app.nav.press('home');
-  expect(held.name).toBe('leaveGuard');
+  expect(held.name).toBe('leave-guard');
   await view.testId('leave-confirm').waitFor({ state: 'visible', timeout: 10_000 });
 
   await t.step('a second press while asking does not ask twice', async () => {
@@ -149,7 +149,7 @@ test('tab labels and titles named by catalogue key follow the display language',
         timeoutMs: 10_000,
       });
       await eventually(title, (text) => text === heading, {
-        describe: `the leaveGuard title in ${language}`,
+        describe: `the leave-guard title in ${language}`,
         timeoutMs: 10_000,
       });
     }

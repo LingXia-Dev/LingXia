@@ -104,7 +104,7 @@ export const paints: readonly Call[] = [
     ctx.strokeStyle = black; ctx.lineWidth = 6;
     ctx.beginPath(); ctx.moveTo(10, 66); ctx.lineTo(38, 10); ctx.lineTo(66, 66); ctx.closePath(); ctx.stroke();
   },
-  // Any CSS colour: short hex, rgb(), hsl() and a named colour, one a quadrant.
+  // Any CSS color: short hex, rgb(), hsl() and a named color, one a quadrant.
   ctx => {
     ctx.fillStyle = '#f00'; ctx.fillRect(0, 0, 38, 38);
     ctx.fillStyle = 'rgb(0 0 255)'; ctx.fillRect(38, 0, 38, 38);
@@ -145,7 +145,7 @@ export const more: readonly Call[] = [
   },
   ctx => { ctx.strokeStyle = black; ctx.lineWidth = 6; ctx.lines([6, 66, 26, 10, 46, 66, 70, 10]); },
   ctx => { text(ctx, 'bold 24px sans-serif'); ctx.letterSpacing = '20px'; ctx.textBaseline = 'middle'; ctx.fillText('HH', 4, 38); },
-  // The ink of `Hg` centred on the square by its measured box.
+  // The ink of `Hg` centered on the square by its measured box.
   ctx => {
     text(ctx, 'bold 40px sans-serif');
     const m = ctx.measureText('Hg');
@@ -181,13 +181,13 @@ const caught = (run: () => void) => {
   }
 };
 
-/** Colours as the context reads them back, `|` apart. */
-const IGNORED_COLOURS = ['not-a-colour', 'rgb(from red r g b)'];
+/** Colors as the context reads them back, `|` apart. */
+const IGNORED_COLORS = ['not-a-color', 'rgb(from red r g b)'];
 const IGNORED_FONTS = ['caption', 'nope'];
-const COLOURS = ['#f00', 'RGB(0 0 255 / 50%)', 'hsl(120 100% 25%)', 'RebeccaPurple', 'Canvas',
+const COLORS = ['#f00', 'RGB(0 0 255 / 50%)', 'hsl(120 100% 25%)', 'RebeccaPurple', 'Canvas',
   'color-mix(in srgb, accent 40%, danger)', 'light-dark(white, black)'];
 
-/** What the context reads back (its state, then its colours and fonts) and which calls it refuses, as `name=value` pairs a spec compares. */
+/** What the context reads back (its state, then its colors and fonts) and which calls it refuses, as `name=value` pairs a spec compares. */
 function standard(ctx: CanvasContext): { reads: string; styles: string; refusals: string } {
   const reads: string[] = [], styles: string[] = [], refusals: string[] = [];
   const pair = (name: string, value: unknown) => `${name}=${Array.isArray(value) ? value.join(',') : String(value)}`;
@@ -205,19 +205,19 @@ function standard(ctx: CanvasContext): { reads: string; styles: string; refusals
   ctx.resetTransform(); read('reset', ctx.getTransform().isIdentity);
   ctx.setLineDash([1, 2, 3]); read('dash', ctx.getLineDash());
   ctx.setLineDash([]); read('solid', ctx.getLineDash().length);
-  style('colours', COLOURS.map(colour => { ctx.fillStyle = colour as never; return ctx.fillStyle; }).join('|'));
-  // A colour or font the canvas cannot take is ignored and the previous one stays, as on the web.
+  style('colors', COLORS.map(color => { ctx.fillStyle = color as never; return ctx.fillStyle; }).join('|'));
+  // A color or font the canvas cannot take is ignored and the previous one stays, as on the web.
   // They pass through a parameter: the build refuses one it can see.
   const assign = (set: (value: string) => void, values: readonly string[]) => values.forEach(set);
   ctx.fillStyle = 'accent';
-  assign(value => { ctx.fillStyle = value as never; }, IGNORED_COLOURS);
+  assign(value => { ctx.fillStyle = value as never; }, IGNORED_COLORS);
   style('ignored', ctx.fillStyle);
   ctx.font = '12pt serif'; style('pt', ctx.font);
   ctx.font = 'italic bolder 1.5em/2 Inter, serif';
   assign(value => { ctx.font = value; }, IGNORED_FONTS);
   style('em', ctx.font);
   const gradient = ctx.createLinearGradient(0, 0, 1, 0);
-  refuse('stop', () => gradient.addColorStop(0, 'not-a-colour' as never));
+  refuse('stop', () => gradient.addColorStop(0, 'not-a-color' as never));
   refuse('offset', () => gradient.addColorStop(2, 'accent'));
   refuse('image', () => (ctx.drawImage as (...args: unknown[]) => void)(QUADRANTS, 1, 2, 3));
   refuse('radius', () => ctx.arc(0, 0, -1, 0, 1));

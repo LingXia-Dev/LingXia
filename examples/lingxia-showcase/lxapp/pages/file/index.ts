@@ -19,13 +19,13 @@ function savePath(url: string, type: string) {
 
 export default definePage({
   params: type<{ section?: string }>(),
-  data: { activeDemo: 'openFile' as 'openFile' | 'chooseFile', defaultFolder: '' },
+  data: { activeDemo: 'openFile' as 'openFile' | 'pickFile', defaultFolder: '' },
   setup(page) {
     // The running download, for pause and resume; the stream below owns its outcome.
     let pdfTask: DownloadTask | null = null;
     return {
       onLoad({ section }) {
-        page.set({ activeDemo: section === 'chooseFile' ? 'chooseFile' : 'openFile', defaultFolder: lx.fs.userData });
+        page.set({ activeDemo: section === 'pickFile' ? 'pickFile' : 'openFile', defaultFolder: lx.fs.userData });
       },
       actions: {
         /** Download the PDF as one stream of progress, then open it; the stream returns the path. */
@@ -47,7 +47,7 @@ export default definePage({
           await pdfTask?.resume();
         },
         /** The file the person chose from user data, with its extension, or `null` when they canceled. */
-        async chooseFile() {
+        async pickFile() {
           const result = await lx.pick.file({ defaultPath: page.data.defaultFolder });
           return result.status === 'canceled' ? null : { path: result.file.path, type: extension(result.file.name) };
         },

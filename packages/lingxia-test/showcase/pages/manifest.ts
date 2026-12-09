@@ -20,7 +20,7 @@ export const SHOWCASE_PAGE_EXPECTATIONS = [
   { page: 'stream', text: 'Stream Demo' },
   { page: 'channel', text: 'Recent Ticks' },
   { page: 'spec-embedded', text: 'Host page of the embedded-document specs.' },
-  { page: 'leaveGuard', text: 'Edit the draft, then go back or home' },
+  { page: 'leave-guard', text: 'Edit the draft, then go back or home' },
 ] as const;
 
 export const SHOWCASE_PAGES = SHOWCASE_PAGE_EXPECTATIONS.map(({ page }) => page);
@@ -50,5 +50,5 @@ export const SHOWCASE_PAGE_TITLES: Record<ShowcasePage, string> = {
   channel: 'Channel',
   'spec-embedded': 'Embedded Document',
   // Declared per language; the document <title> bakes the first entry.
-  leaveGuard: 'Leave guard',
+  'leave-guard': 'Leave guard',
 };

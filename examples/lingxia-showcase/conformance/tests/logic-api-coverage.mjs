@@ -71,7 +71,6 @@ export default {
     { "api": "lx.host.notification.show", "mode": "automated", "owner": "HOSTAPP-NOTIFICATION-001" },
     { "api": "lx.host.notification.cancel", "mode": "automated", "owner": "HOSTAPP-NOTIFICATION-001" },
     { "api": "lx.host.notification.cancelAll", "mode": "automated", "owner": "HOSTAPP-NOTIFICATION-001" },
-    { "api": "lx.host.banner", "mode": "automated", "owner": "HOSTAPP-BANNER-001", "targets": ["windows", "macos"] },
     { "api": "lx.host.banner.show", "mode": "automated", "owner": "HOSTAPP-BANNER-001", "targets": ["windows", "macos"] },
     { "api": "lx.host.banner.dismiss", "mode": "automated", "owner": "HOSTAPP-BANNER-001", "targets": ["windows", "macos"] },
     { "api": "lx.control.cache.size", "mode": "automated", "owner": "HOSTAPP-CACHE-001" },

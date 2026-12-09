@@ -57,7 +57,7 @@ export function render({ data, actions }: View) {
   const progress = useLocal<Progress | null>(null);
   const paused = useLocal(false);
   const download = useAction(actions.downloadPdf, { onData: value => progress.set(value) });
-  const choose = useAction(actions.chooseFile);
+  const choose = useAction(actions.pickFile);
   const openChosen = useAction(actions.openFile);
   const office = useAction(actions.openOffice);
   const streaming = download.pending;
@@ -91,7 +91,7 @@ export function render({ data, actions }: View) {
     <page title={t('title.file')} className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
         <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
-          {data.activeDemo === 'chooseFile' ? (
+          {data.activeDemo === 'pickFile' ? (
             <Section title={t('file.chooseFile')} description={t('file.openTheHostChooser')}>
               <MetadataList label={t('file.defaultFolder')} data-testid="file-default" items={[
                 { id: 'path', label: t('file.defaultFolder'), value: shown(data.defaultFolder) },

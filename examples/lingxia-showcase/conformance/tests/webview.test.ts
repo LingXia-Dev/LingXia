@@ -195,10 +195,10 @@ test('a drag on a web page that does not keep its drags scrolls the screen', { c
   const before = await onScreen(t, frame);
   const from: [number, number] = [before.x + before.width / 2, before.y + before.height - 12];
   skipWhenInjected(t, await view.swipe({ from, to: [from[0], from[1] - 140], durationMs: 400 }),
-    'on the View catalogue\'s web-drags demo, press Reset, then drag up from the bottom of the first page: the screen scrolls, and lab-web-drags-state reads plain=none or a plain pin ending "cancelled", never "done".');
+    'on the View catalogue\'s web-drags demo, press Reset, then drag up from the bottom of the first page: the screen scrolls, and lab-web-drags-state reads plain=none or a plain pin ending "canceled", never "done".');
   await t.waitFor(() => frame.boundingBox(), { until: now => now.y < before.y - 40 });
   // The screen took the drag: the page saw nothing, or a cancel, never a completed drag.
-  await expect(state).toHaveAttribute('data-state', /plain=(none|\d+,\d+ moves=\d+ cancelled) /, { timeout: 3_000 });
+  await expect(state).toHaveAttribute('data-state', /plain=(none|\d+,\d+ moves=\d+ canceled) /, { timeout: 3_000 });
 });
 
 test('a web page with handlesDrags keeps a drag that starts on it: its pin follows and the screen stays', { covers: ['view:webview'], start: openDemo('webDrags'), requires: { input: ['touch'] } }, async (t) => {

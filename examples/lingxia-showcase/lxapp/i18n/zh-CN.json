@@ -389,8 +389,8 @@
   "clipboard.lxClipboardReadsAnd": {
     "defaultMessage": "lx.clipboard 读写系统剪贴板，写入时不会弹出提示。"
   },
-  "clipboard.peekTypesWithoutThe": {
-    "defaultMessage": "不读内容只查看类型、读取全部表示形式，或清除。"
+  "clipboard.peekKindsWithoutThe": {
+    "defaultMessage": "不读内容只查看种类、读取全部表示形式，或清除。"
   },
   "clipboard.read": {
     "defaultMessage": "读取"
@@ -419,8 +419,8 @@
   "clipboard.state.notPeeked": {
     "defaultMessage": "尚未查看"
   },
-  "clipboard.state.peekedTypes": {
-    "defaultMessage": "已查看类型"
+  "clipboard.state.peekedKinds": {
+    "defaultMessage": "已查看种类"
   },
   "clipboard.state.readCanceled": {
     "defaultMessage": "已取消读取"
@@ -428,8 +428,8 @@
   "clipboard.state.readText": {
     "defaultMessage": "已读取文本"
   },
-  "clipboard.state.readTypes": {
-    "defaultMessage": "已读取 {types}"
+  "clipboard.state.readKinds": {
+    "defaultMessage": "已读取 {kinds}"
   },
   "clipboard.state.ready": {
     "defaultMessage": "就绪"
@@ -458,11 +458,11 @@
   "clipboard.textToCopy": {
     "defaultMessage": "要复制的文本"
   },
-  "clipboard.types": {
-    "defaultMessage": "类型"
+  "clipboard.kinds": {
+    "defaultMessage": "种类"
   },
-  "clipboard.typesLine": {
-    "defaultMessage": "类型：{types}"
+  "clipboard.kindsLine": {
+    "defaultMessage": "种类：{kinds}"
   },
   "clipboard.working": {
     "defaultMessage": "处理中…"
@@ -2549,7 +2549,7 @@
   "lab.missing.input.passwordField": {
     "defaultMessage": "密码输入框"
   },
-  "lab.missing.input.placeholderColour": {
+  "lab.missing.input.placeholderColor": {
     "defaultMessage": "占位文字颜色"
   },
   "lab.missing.motion.springs": {
@@ -2876,7 +2876,7 @@
   "media.compressingPercent": {
     "defaultMessage": "正在压缩… {progress}%"
   },
-  "media.compressionCancelled": {
+  "media.compressionCanceled": {
     "defaultMessage": "已取消压缩"
   },
   "media.container": {
@@ -3465,13 +3465,13 @@
     "defaultMessage": "LingXia 示例"
   },
   "stream.asyncGeneratorStreamingText": {
-    "defaultMessage": "异步生成器流式输出——经由 LingXia 桥接传输文本与图表产物。"
+    "defaultMessage": "异步生成器流式输出——由 Logic action 逐段送出文本与图表产物。"
   },
   "stream.clear": {
     "defaultMessage": "清除"
   },
-  "stream.hint.bridge": {
-    "defaultMessage": "桥接协议是怎么工作的？"
+  "stream.hint.action": {
+    "defaultMessage": "流式 action 是怎么工作的？"
   },
   "stream.hint.data": {
     "defaultMessage": "给我看一些数据"
@@ -3590,9 +3590,6 @@
   "system.autostartDetail": {
     "defaultMessage": "将此应用注册为登录/开机启动项"
   },
-  "system.bannerControlOnly": {
-    "defaultMessage": "桌面横幅仅限控制应用和桌面端"
-  },
   "system.bannerDetail": {
     "defaultMessage": "提示与询问会在窗口右上角显示原生卡片"
   },
@@ -3693,10 +3690,10 @@
     "defaultMessage": "点按会打开原生路由——无需 lxapp 或 URL"
   },
   "system.notifyPage": {
-    "defaultMessage": "点按会像 navigateTo 一样打开本页"
+    "defaultMessage": "点按会像 lx.nav.go 一样打开本页"
   },
-  "system.pageIsNavigatetoRoute": {
-    "defaultMessage": "page 即 navigateTo；route 是宿主注册的原生位置。两者都不需要产品 URL。"
+  "system.targetKinds": {
+    "defaultMessage": "page 像 lx.nav.go 一样打开页面；route 是宿主注册的原生位置。两者都不需要产品 URL。"
   },
   "system.permission": {
     "defaultMessage": "权限"
@@ -4205,8 +4202,8 @@
   "ui.removeBadge": {
     "defaultMessage": "移除角标"
   },
-  "ui.replaceThisPageRedirectto": {
-    "defaultMessage": "替换本页（redirectTo）"
+  "ui.replaceThisPage": {
+    "defaultMessage": "替换本页（replace: true）"
   },
   "ui.reset": {
     "defaultMessage": "重置"
@@ -4313,8 +4310,8 @@
   "ui.thisInstance": {
     "defaultMessage": "本实例"
   },
-  "ui.thisSetdata": {
-    "defaultMessage": "this.setData"
+  "ui.pageUpdate": {
+    "defaultMessage": "page.update"
   },
   "ui.title": {
     "defaultMessage": "标题"
@@ -4382,26 +4379,17 @@
   "video.hlsTest": {
     "defaultMessage": "HLS 测试"
   },
-  "video.npFromLogic": {
-    "defaultMessage": "从 Logic 切到 360p"
-  },
   "video.overlayRow": {
     "defaultMessage": "第 {id} 行 · 覆盖在视频上方"
   },
   "video.pause": {
     "defaultMessage": "暂停"
   },
-  "video.pauseFromLogic": {
-    "defaultMessage": "从 Logic 暂停"
-  },
   "video.paused": {
     "defaultMessage": "已暂停"
   },
   "video.play": {
     "defaultMessage": "播放"
-  },
-  "video.playFromLogic": {
-    "defaultMessage": "从 Logic 播放"
   },
   "video.playing": {
     "defaultMessage": "播放中"
