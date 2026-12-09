@@ -160,7 +160,7 @@ pub struct NodeSnapshot {
     /// The hint popover a pointer resting on this element or a key focusing it shows.
     #[serde(skip)]
     pub interest_for: Option<String>,
-    /// The `openDelay` and `closeDelay` of the hint it shows; `None` keeps the host's default.
+    /// The `openDelayMs` and `closeDelayMs` of the hint it shows; `None` keeps the host's default.
     #[serde(skip)]
     pub interest_delay: [Option<u32>; 2],
     /// `aria-disabled`: reads disabled and takes no press, but keeps its Tab stop.
@@ -750,7 +750,7 @@ pub struct ScrollSnapshot {
     pub(crate) on_snap: Option<u64>,
     #[serde(skip)]
     pub(crate) on_visible: Option<u64>,
-    /// A list anchor with a `duration`: where its row sits now, for the host to scroll to.
+    /// A list anchor with a `durationMs`: where its row sits now, for the host to scroll to.
     #[serde(skip)]
     pub(crate) glide: Option<Glide>,
     /// A list's gap between rows, resolved (an `em` step in px).

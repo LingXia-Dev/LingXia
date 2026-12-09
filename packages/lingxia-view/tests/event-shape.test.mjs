@@ -28,9 +28,9 @@ test('a value reaches its handler inside the event, beside its time', () => {
     h('input', { 'data-testid': 'name', 'aria-label': 'Name', value: '', onSubmit: event => seen.push(event) }),
     h('view', { 'data-testid': 'days', role: 'grid', 'aria-label': 'Days', onPageTurn: event => seen.push(event) },
       h('view', { role: 'row' }, h('button', { role: 'gridcell', onClick() {} }, '1'))),
-    h('scroll', { 'data-testid': 'feed', onScrollEdge: event => seen.push(event) }, h('text', {}, 'x'))));
+    h('scroll', { 'data-testid': 'feed', scrollEdgeAction: event => seen.push(event) }, h('text', {}, 'x'))));
   dispatch(byId(nodes, 'name').props.onSubmit, 'Ada', 21);
   dispatch(byId(nodes, 'days').props.onPage, 'next', 22);
-  dispatch(byId(nodes, 'feed').props.onScrollEdge, JSON.stringify({ edge: 'end', at: true }), 23);
+  dispatch(byId(nodes, 'feed').props.scrollEdgeAction, JSON.stringify({ edge: 'end', at: true }), 23);
   assert.deepEqual(seen, [{ value: 'Ada', timeStamp: 21 }, { direction: 'next', timeStamp: 22 }, { edge: 'end', at: true, reason: 'scroll', timeStamp: 23 }]);
 });

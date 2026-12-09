@@ -19,7 +19,7 @@ export function Follow() {
           items={list}
           getKey={message => message.id}
           anchor={scroll.anchor}
-          onScrollEdge={scroll.onScrollEdge}
+          scrollEdgeAction={scroll.scrollEdgeAction}
           renderItem={message => <MessageBubble side={message.mine ? 'end' : 'start'} text={message.text} className="pb-1" data-testid={`message-${message.id}`} />}
           className="grow basis-0 min-h-0 px-3 pt-3"
           data-testid="messages"

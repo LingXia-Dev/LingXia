@@ -1473,7 +1473,7 @@ export interface PageDriver {
    */
   advanceFrames(options: PageAdvanceFramesOptions): Promise<void>;
   /**
-   * On a still GPU page, move its timers, clock and `closeAfter` countdowns by `ms`; resolves once the last timer's frame presented.
+   * On a still GPU page, move its timers, clock and `closeAfterMs` countdowns by `ms`; resolves once the last timer's frame presented.
    * @throws {E_NOT_SUPPORTED} A WebView page.
    * @throws {E_INVALID_STATE} Outside a host automation run: `reason` `'hostRunRequired'`.
    */

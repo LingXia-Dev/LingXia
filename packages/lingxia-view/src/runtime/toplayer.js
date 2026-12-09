@@ -257,14 +257,14 @@ function dialog(props, children, identity, parent) {
 
 function popover(props, children, identity, parent) {
   const binding = common(props, parent, '<popover>');
-  const { mode = 'auto', id, open, bind, onOpenChange, onCloseRequest, closedBy, closeAfter, openDelay, closeDelay, autoFocus, anchor: anchorProp, spotlight, ...rest } = props;
+  const { mode = 'auto', id, open, bind, onOpenChange, onCloseRequest, closedBy, closeAfterMs, openDelayMs, closeDelayMs, autoFocus, anchor: anchorProp, spotlight, ...rest } = props;
   const kind = mode === 'auto' || mode === 'manual' || mode === 'hint' ? mode : null;
   if (!kind) throw Error('VIEW_PROP: popover mode is "auto", "manual" or "hint"');
   // A manual popover takes close requests only when it opts in; a toast never does.
   if (closedBy !== undefined && (kind !== 'manual' || (closedBy !== 'closerequest' && closedBy !== 'none')))
     throw Error('VIEW_PROP: closedBy on a popover is "closerequest" or "none", on mode="manual"; an auto popover always takes close requests');
-  if (closedBy === 'closerequest' && closeAfter !== undefined)
-    throw Error('VIEW_PROP: a toast (closeAfter) never takes Escape or back; drop closedBy="closerequest"');
+  if (closedBy === 'closerequest' && closeAfterMs !== undefined)
+    throw Error('VIEW_PROP: a toast (closeAfterMs) never takes Escape or back; drop closedBy="closerequest"');
   const requests = kind !== 'manual' || closedBy === 'closerequest';
   if (!requests && onCloseRequest !== undefined)
     throw Error('VIEW_PROP: onCloseRequest belongs on a popover that takes close requests; a manual one opts in with closedBy="closerequest"');
@@ -273,9 +273,9 @@ function popover(props, children, identity, parent) {
     throw Error('VIEW_ID: anchor names an element id');
   // `editor:caret` or `editor:selection`: the core places it against that part of the editor, each frame.
   const [, anchorId, anchorPart] = anchorProp === undefined ? [] : /^(.+?)(?::(caret|selection))?$/.exec(anchorProp);
-  if (closeAfter !== undefined && (kind !== 'manual' || !Number.isInteger(closeAfter) || closeAfter < 1 || closeAfter > 60000))
-    throw Error('VIEW_PROP: closeAfter takes 1..60000 ms on a <popover mode="manual">');
-  for (const [name, value] of [['openDelay', openDelay], ['closeDelay', closeDelay]])
+  if (closeAfterMs !== undefined && (kind !== 'manual' || !Number.isInteger(closeAfterMs) || closeAfterMs < 1 || closeAfterMs > 60000))
+    throw Error('VIEW_PROP: closeAfterMs takes 1..60000 ms on a <popover mode="manual">');
+  for (const [name, value] of [['openDelayMs', openDelayMs], ['closeDelayMs', closeDelayMs]])
     if (value !== undefined && (kind !== 'hint' || !Number.isInteger(value) || value < 0 || value > 10000))
       throw Error(`VIEW_PROP: ${name} takes 0..10000 ms on a <popover mode="hint">`);
   if (autoFocus !== undefined && typeof autoFocus !== 'boolean') throw Error('VIEW_PROP: a popover\'s autoFocus is a boolean');
@@ -292,8 +292,8 @@ function popover(props, children, identity, parent) {
   const shown = binding ? binding.value : controlled ? open : uncontrolled.has(id);
   const scope = parent.popovers ?? [];
   // A closed hint has no node, so its triggers carry its delays to the core.
-  const delay = openDelay !== undefined || closeDelay !== undefined
-    ? { ...(openDelay !== undefined ? { open: openDelay } : {}), ...(closeDelay !== undefined ? { close: closeDelay } : {}) } : undefined;
+  const delay = openDelayMs !== undefined || closeDelayMs !== undefined
+    ? { ...(openDelayMs !== undefined ? { open: openDelayMs } : {}), ...(closeDelayMs !== undefined ? { close: closeDelayMs } : {}) } : undefined;
   const entry = { kind, controlled, binding, onOpenChange, open: false, ancestors: scope, anchorId, ...(delay ? { delay } : {}), ...(rest.role === 'menu' ? { menu: true } : {}) };
   top.popovers.set(id, entry);
   if (!shown || !admitted(identity)) { anchors.delete(id); submenus.delete(id); return null; }
@@ -333,7 +333,7 @@ function popover(props, children, identity, parent) {
       // The core closes a hint on a press elsewhere; it has no backdrop to take that press.
       if (kind === 'hint') result.wire.push(['hint', 1]);
       // The host counts it down.
-      if (closeAfter !== undefined) result.wire.push(['closeAfter', closeAfter]);
+      if (closeAfterMs !== undefined) result.wire.push(['closeAfterMs', closeAfterMs]);
       const panel = result.children.find(child => child.props?.key === 'panel');
       if (anchor && panel) panel.wire.push(['anchorTo', anchorName(id) + (anchorPart ? `:${anchorPart}` : '')]);
       if (autoFocus === false && panel) panel.wire.push(['noAutoFocus', 1]);
@@ -393,7 +393,7 @@ function menuChain(id) {
   return chain;
 }
 
-/** The host's `closeAfter` count for popover `id` ran out: it closes as a light dismiss does. */
+/** The host's `closeAfterMs` count for popover `id` ran out: it closes as a light dismiss does. */
 export function closeAfterExpired(id) {
   const entry = page.committed?.topLayer?.popovers.get(id);
   return entry?.kind === 'manual' && entry.open ? toggle(id, false) : false;

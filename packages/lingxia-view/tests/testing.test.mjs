@@ -206,7 +206,7 @@ export function render() {
       options={[{ value: 's', label: 'Small' }, { value: 'l', label: 'Large' }]} />
     <slider data-testid="seats" bind={seats} min={1} max={10} aria-label="Seats" />
     <input data-testid="name" aria-label="Name" onChange={(text: string) => note('input ' + text)} onSubmit={({ value }) => note('submit ' + value)} />
-    <scroll data-testid="feed" className="snap-x" snapBind={page} onScrollEdge={event => { if (event.at) note(event.edge); }}>
+    <scroll data-testid="feed" className="snap-x" snapBind={page} scrollEdgeAction={event => { if (event.at) note(event.edge); }}>
       <view className="snap-start w-10 h-10" /><view className="snap-start w-10 h-10" />
     </scroll>
     <image data-testid="photo" src="images/a.png" alt="A" onLoad={() => note('loaded')} />

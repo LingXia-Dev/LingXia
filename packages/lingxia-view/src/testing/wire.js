@@ -328,7 +328,7 @@ function screen(host, view, resolved) {
     slide: (node, value) => fire(node, 'onChange', value),
     select: (node, value) => fire(node, 'onSelect', value),
     visible: (node, items) => json(node, 'onVisibleChange', { items, timeStamp: clock }),
-    scrollEdge: (node, edge, at = true, reason = 'scroll') => json(node, 'onScrollEdge', { edge, at, reason }),
+    scrollEdge: (node, edge, at = true, reason = 'scroll') => json(node, 'scrollEdgeAction', { edge, at, reason }),
     image: (node, outcome, code = 'IMAGE_NETWORK') =>
       outcome === 'error' ? json(node, 'onError', { code, message: `${code} in a test` }) : fire(node, 'onLoad'),
     snap: (node, index) => fire(node, 'onSnapChange', String(index)),
@@ -372,7 +372,7 @@ function screen(host, view, resolved) {
     // The host sends a step on the pointer handler, as a keyboard pointer with no position.
     adjust: (node, direction) => json(node, 'onPointer', { phase: direction, x: 0, y: 0, pageX: 0, pageY: 0, width: 0, height: 0, pointer: 'keyboard' }),
     drag: (node, event) => json(node, 'onDragEvent', event),
-    reorder: (node, from, to) => json(node, 'onReorder', { from, to }),
+    reorder: (node, fromIndex, toIndex) => json(node, 'onReorder', { fromIndex, toIndex }),
     /** Files dragged from the desktop onto an `onDrop` view: `onDropOver` hears the drag come and go, then `onDrop` takes them. */
     drop(node, files, { omitted = false } = {}) {
       if (!node.props.onDrop) throw Error(`${label(node)} has no onDrop`);

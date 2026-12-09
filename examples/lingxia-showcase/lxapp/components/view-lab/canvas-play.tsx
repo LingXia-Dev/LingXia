@@ -164,7 +164,7 @@ export function KaleidoscopeDemo() {
   const still = (ctx: CanvasContext, size: CanvasSize) => kaleido.current.seconds
     ? pattern(ctx, size, sectors.value, kaleido.current.seconds) : backdrop(ctx, size, sectors.value);
   const paintFrame = (ctx: CanvasContext, frame: CanvasFrame) => {
-    kaleido.current.seconds += frame.delta / 1000;
+    kaleido.current.seconds += frame.deltaMs / 1000;
     pattern(ctx, frame, sectors.value, kaleido.current.seconds);
   };
   const drawn = (ctx: CanvasContext, size: CanvasSize) => strokesOf(ctx, size, sectors.value, kaleido.current.strokes);

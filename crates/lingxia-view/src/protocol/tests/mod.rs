@@ -460,9 +460,20 @@ fn placeholder_color_validates_wire_colors() {
     for value in [json!("#12345680"), json!("text-muted/60")] {
         assert!(
             decode_strict(
-                json!([8, -1, "", "", "", 2, field::PLACEHOLDER_COLOR, value, 21, ""])
-                    .as_array()
-                    .unwrap()
+                json!([
+                    8,
+                    -1,
+                    "",
+                    "",
+                    "",
+                    2,
+                    field::PLACEHOLDER_COLOR,
+                    value,
+                    21,
+                    ""
+                ])
+                .as_array()
+                .unwrap()
             )
             .is_ok()
         );
@@ -470,9 +481,20 @@ fn placeholder_color_validates_wire_colors() {
     for value in [json!(4), json!("invalid-color"), json!(true), Value::Null] {
         assert!(
             decode_strict(
-                json!([8, -1, "", "", "", 2, field::PLACEHOLDER_COLOR, value, 21, ""])
-                    .as_array()
-                    .unwrap()
+                json!([
+                    8,
+                    -1,
+                    "",
+                    "",
+                    "",
+                    2,
+                    field::PLACEHOLDER_COLOR,
+                    value,
+                    21,
+                    ""
+                ])
+                .as_array()
+                .unwrap()
             )
             .is_err()
         );
@@ -542,13 +564,23 @@ fn every_colour_field_takes_the_css_colour_grammar() {
         "red",
     ] {
         assert!(
-            decode_strict(json!([9, -1, "", "", "", 1, field::PLACEHOLDER_COLOR, value]).as_array().unwrap()).is_ok(),
+            decode_strict(
+                json!([9, -1, "", "", "", 1, field::PLACEHOLDER_COLOR, value])
+                    .as_array()
+                    .unwrap()
+            )
+            .is_ok(),
             "{value}"
         );
     }
     for value in ["#12345", "redd", "rgb(from red r g b)"] {
         assert!(
-            decode_strict(json!([9, -1, "", "", "", 1, field::PLACEHOLDER_COLOR, value]).as_array().unwrap()).is_err(),
+            decode_strict(
+                json!([9, -1, "", "", "", 1, field::PLACEHOLDER_COLOR, value])
+                    .as_array()
+                    .unwrap()
+            )
+            .is_err(),
             "{value}"
         );
     }

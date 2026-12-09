@@ -246,7 +246,7 @@ impl ViewSession {
         })
     }
 
-    /// A `closeAfter` popover's time ran out; true when it closed one still open.
+    /// A `closeAfterMs` popover's time ran out; true when it closed one still open.
     pub fn close_after(&self, id: &str) -> Result<bool, String> {
         let id = serde_json::to_string(id).map_err(|e| e.to_string())?;
         self.execute(|| {

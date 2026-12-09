@@ -367,7 +367,7 @@ test('MoveTo: the header action sits between the title and the close button', as
 test('Comments: a hairline at the top while content is under the header, at the bottom while more is under the edge; the content does not move', async () => {
   const screen = await renderExample('Dialog/Dialog', 'Comments');
   screen.press(screen.getByTestId('comments-open'));
-  const body = () => screen.queryAll(node => node.tag === 'scroll' && node.props.onScrollEdge !== undefined)[0];
+  const body = () => screen.queryAll(node => node.tag === 'scroll' && node.props.scrollEdgeAction !== undefined)[0];
   const lines = () => {
     const { borderTopWidth: top, borderBottomWidth: bottom, marginTop, marginBottom, borderColor } = body().props;
     if (top) assert.equal(marginTop, -top, 'the line takes back its point at the top');
@@ -376,11 +376,11 @@ test('Comments: a hairline at the top while content is under the header, at the 
     return [top ? 'top' : '', bottom ? 'bottom' : ''].filter(Boolean);
   };
   assert.deepEqual(lines(), [], 'nothing before the body reports its edges, so a body that fits never flashes a line');
-  screen.fire(body(), 'onScrollEdge', JSON.stringify({ edge: 'start', at: true }));
+  screen.fire(body(), 'scrollEdgeAction', JSON.stringify({ edge: 'start', at: true }));
   assert.deepEqual(lines(), ['bottom'], 'a long body reports only its start: the end is unreached');
   const at = (start, end) => {
-    screen.fire(body(), 'onScrollEdge', JSON.stringify({ edge: 'start', at: start }));
-    screen.fire(body(), 'onScrollEdge', JSON.stringify({ edge: 'end', at: end }));
+    screen.fire(body(), 'scrollEdgeAction', JSON.stringify({ edge: 'start', at: start }));
+    screen.fire(body(), 'scrollEdgeAction', JSON.stringify({ edge: 'end', at: end }));
     return lines();
   };
   assert.deepEqual([at(true, true), at(true, false), at(false, true), at(false, false)], [[], ['bottom'], ['top'], ['top', 'bottom']]);
@@ -388,8 +388,8 @@ test('Comments: a hairline at the top while content is under the header, at the 
 
 test('Comments: a sheet opened again starts its lines afresh, not where the last opening left them', async () => {
   const screen = await renderExample('Dialog/Dialog', 'Comments');
-  const body = () => screen.queryAll(node => node.tag === 'scroll' && node.props.onScrollEdge !== undefined)[0];
-  const edge = (name, at) => screen.fire(body(), 'onScrollEdge', JSON.stringify({ edge: name, at }));
+  const body = () => screen.queryAll(node => node.tag === 'scroll' && node.props.scrollEdgeAction !== undefined)[0];
+  const edge = (name, at) => screen.fire(body(), 'scrollEdgeAction', JSON.stringify({ edge: name, at }));
   const bottom = () => Boolean(body().props.borderBottomWidth);
   screen.press(screen.getByTestId('comments-open'));
   edge('start', true); edge('start', false); edge('end', true);
@@ -651,8 +651,8 @@ test('a sheet the page closes itself reopens with fresh scroll edges', async () 
       return <page><button data-testid="again" onClick={() => open.set(true)}><text>Open</text></button><Dialog placement="bottom" open={open.value} onOpenChange={open.set} label="Reply" detents="expandable" data-testid="reply"><button data-testid="done" onClick={() => open.set(false)}><text>Done</text></button></Dialog></page>;
     }
   `);
-  const body = () => screen.queryAll(node => node.tag === 'scroll' && node.props.onScrollEdge !== undefined)[0];
-  const edge = (name, at) => screen.fire(body(), 'onScrollEdge', JSON.stringify({ edge: name, at }));
+  const body = () => screen.queryAll(node => node.tag === 'scroll' && node.props.scrollEdgeAction !== undefined)[0];
+  const edge = (name, at) => screen.fire(body(), 'scrollEdgeAction', JSON.stringify({ edge: name, at }));
   edge('start', true); edge('start', false); edge('end', true);
   assert.equal(Boolean(body().props.borderBottomWidth), false, 'scrolled to the end');
   screen.press(screen.getByTestId('done'));

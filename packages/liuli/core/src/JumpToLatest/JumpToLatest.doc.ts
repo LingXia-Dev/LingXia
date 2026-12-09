@@ -9,7 +9,7 @@ export const doc: ComponentDoc = {
   description:
     '`useFollowLatest(items, getKey)` keeps a growing List, such as a conversation or a log, on its newest row as rows arrive while the reader is there, and holds it still while they read further up. ' +
     'JumpToLatest shows only while they are up: a round button at the end corner over the bottom of the conversation that goes back to the newest message, ' +
-    'with the count of messages that arrived meanwhile on its corner. Pass the hook\'s `anchor` and `onScrollEdge` to the List, and put the button after the List in the box that holds both.',
+    'with the count of messages that arrived meanwhile on its corner. Pass the hook\'s `anchor` and `scrollEdgeAction` to the List, and put the button after the List in the box that holds both.',
   keywords: ['scroll to bottom', 'jump to latest', 'follow latest', 'new messages', 'conversation', 'chat', 'log', 'follow', 'streaming', 'unread'],
   propsType: 'JumpToLatestProps',
   otherPropsTypes: ['FollowLatest'],

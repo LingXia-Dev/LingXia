@@ -97,12 +97,12 @@ test('Progress: busy until done: a spinner, no glyph, reported busy, never closi
   assert.equal(card().props.ariaBusy, 1);
   assert.equal(marks().length, 1);
   assert.ok(marks()[0].props.ariaHidden);
-  assert.equal(layer(screen).props.closeAfter, undefined);
+  assert.equal(layer(screen).props.closeAfterMs, undefined);
   assert.deepEqual(live(screen, 'status'), ['Uploading photos: 1 of 3 done']);
   screen.press(screen.getByTestId('upload'));
   screen.press(screen.getByTestId('upload'));
   assert.equal(card().props.ariaBusy, undefined);
-  assert.equal(layer(screen).props.closeAfter, 5000);
+  assert.equal(layer(screen).props.closeAfterMs, 5000);
   assert.deepEqual(live(screen, 'status'), ['All 3 photos uploaded']);
 });
 
@@ -185,7 +185,7 @@ test('a toast without an action closes after the region\'s durationMs; the next 
   const screen = await renderExample('Toast/Toast', 'Tones');
   screen.press(screen.getByTestId('show-success'));
   screen.press(screen.getByTestId('show-info'));
-  assert.equal(layer(screen).props.closeAfter, 5000);
+  assert.equal(layer(screen).props.closeAfterMs, 5000);
   screen.host.__lingxiaCloseAfter(region(screen).props.elementId);
   screen.rerender();
   assert.equal(message(screen), 'Link copied');
@@ -197,13 +197,13 @@ test('a toast without an action closes after the region\'s durationMs; the next 
 test('a toast with an action never closes by itself', async () => {
   const screen = await renderExample('Toast/Toast', 'Archive');
   screen.press(screen.getByTestId('archive-q3-plan'));
-  assert.equal(layer(screen).props.closeAfter, undefined);
+  assert.equal(layer(screen).props.closeAfterMs, undefined);
 });
 
 test('a toast\'s own durationMs overrides the region\'s', async () => {
   const screen = await renderExample('Toast/Toast', 'Tones');
   screen.press(screen.getByTestId('show-warning'));
-  assert.equal(layer(screen).props.closeAfter, 8000);
+  assert.equal(layer(screen).props.closeAfterMs, 8000);
 });
 
 test('a showing toast leaves the rest of the page pressable: its top-layer box never covers the page', async () => {

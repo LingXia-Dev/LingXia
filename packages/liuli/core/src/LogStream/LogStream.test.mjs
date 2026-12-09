@@ -61,7 +61,7 @@ test('Live: at the end it follows new lines; read up, it holds and counts them, 
   assert.equal(anchor(screen).index, 23);
   screen.press(screen.getByTestId('write'));
   assert.equal(anchor(screen).index, 27);
-  screen.fire(list(screen), 'onScrollEdge', JSON.stringify({ edge: 'end', at: false }));
+  screen.fire(list(screen), 'scrollEdgeAction', JSON.stringify({ edge: 'end', at: false }));
   screen.press(screen.getByTestId('write'));
   assert.equal(anchor(screen).index, 27);
   assert.equal(screen.getByTestId('build-latest').props.ariaLabel, 'Jump to the latest line, 4 new');

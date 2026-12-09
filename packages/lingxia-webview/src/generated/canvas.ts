@@ -215,7 +215,7 @@ export interface CanvasContext extends CanvasPathMethods {
 /** A canvas's content box in px. */
 export interface CanvasSize { readonly width: number; readonly height: number }
 /**
- * One `paintFrame` call: the content box, the canvas's own `time` in ms (0 on its first frame,
- * advancing only by delivered frames) and `delta` since its previous frame (0 first, at most 100).
+ * One `paintFrame` call: the content box, the canvas's own `timeMs` (0 on its first frame,
+ * advancing only by delivered frames) and `deltaMs` since its previous frame (0 first, at most 100).
  */
-export interface CanvasFrame extends CanvasSize { readonly time: number; readonly delta: number }
+export interface CanvasFrame extends CanvasSize { readonly timeMs: number; readonly deltaMs: number }

@@ -71,9 +71,9 @@ test('Large text: an equal tab is never narrower than its label; the indicator f
   assert.deepEqual([bar().props.width, wire(bar().props.transform).translate], [130, [0, 0]]);
   assert.equal(wire(scroll().props.maskImage)[0].to, 'left', '360 in 300: the end edge fades');
   const fades = () => wire(scroll().props.maskImage).map(layer => layer.to);
-  screen.fire(scroll(), 'onScrollEdge', JSON.stringify({ edge: 'start', at: false }));
+  screen.fire(scroll(), 'scrollEdgeAction', JSON.stringify({ edge: 'start', at: false }));
   assert.deepEqual(fades(), ['right', 'left'], 'mid-scroll: both edges fade');
-  screen.fire(scroll(), 'onScrollEdge', JSON.stringify({ edge: 'end', at: true }));
+  screen.fire(scroll(), 'scrollEdgeAction', JSON.stringify({ edge: 'end', at: true }));
   assert.deepEqual(fades(), ['right'], 'at the end: only the start edge fades');
 });
 

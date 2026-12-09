@@ -1083,7 +1083,7 @@ impl JSPageDriver {
         Ok(())
     }
 
-    /// On a still GPU page, move its timers, clock and `closeAfter` countdowns by `ms`.
+    /// On a still GPU page, move its timers, clock and `closeAfterMs` countdowns by `ms`.
     #[js_method(rename = "advanceTime")]
     async fn advance_time(&self, ctx: JSContext, options: JSAdvanceTimeOptions) -> JSResult<()> {
         let app = upgrade_authorized(&ctx, &self.lxapp)?;

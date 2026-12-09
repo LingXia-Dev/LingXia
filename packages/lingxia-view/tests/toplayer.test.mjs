@@ -510,7 +510,7 @@ test('a manual popover takes close requests only with closedBy="closerequest", a
   assert.equal(layer('c'), 1);
   assert.equal(escapeOverlay(), true);
   assert.deepEqual(heard, ['escape', false]);
-  assert.throws(() => render(() => h('page', {}, h('popover', { id: 't', mode: 'manual', closedBy: 'closerequest', closeAfter: 3000 }))), /a toast \(closeAfter\) never takes Escape or back/);
+  assert.throws(() => render(() => h('page', {}, h('popover', { id: 't', mode: 'manual', closedBy: 'closerequest', closeAfterMs: 3000 }))), /a toast \(closeAfterMs\) never takes Escape or back/);
   assert.throws(() => render(() => h('page', {}, h('popover', { id: 'a', mode: 'auto', closedBy: 'none' }))), /closedBy on a popover is "closerequest" or "none", on mode="manual"/);
 });
 
@@ -571,33 +571,33 @@ test('a text or view trigger opens its hint by interest alone: no description, a
   assert.equal(byId(nodes, 'full').props.ariaHidden, undefined);
 });
 
-test('openDelay and closeDelay time a hint, and only a hint; its triggers carry them while it is closed', () => {
+test('openDelayMs and closeDelayMs time a hint, and only a hint; its triggers carry them while it is closed', () => {
   reset();
   const layerOf = props => {
     const nodes = render(() => h('page', {}, h('button', { interestFor: 'tip', 'aria-label': 'Info', 'data-testid': 'info' }),
       h('popover', { id: 'tip', 'data-testid': 'tip', ...props }, h('text', {}, 'tip'))));
     return byId(nodes, 'info').props;
   };
-  assert.deepEqual(layerOf({ mode: 'hint', openDelay: 0, closeDelay: 10000 }).interestDelay, { open: 0, close: 10000 });
-  assert.deepEqual(layerOf({ mode: 'hint', closeDelay: 600 }).interestDelay, { close: 600 });
+  assert.deepEqual(layerOf({ mode: 'hint', openDelayMs: 0, closeDelayMs: 10000 }).interestDelay, { open: 0, close: 10000 });
+  assert.deepEqual(layerOf({ mode: 'hint', closeDelayMs: 600 }).interestDelay, { close: 600 });
   assert.equal(layerOf({ mode: 'hint' }).interestDelay, undefined, 'the core keeps its defaults');
-  for (const props of [{ mode: 'auto', openDelay: 100 }, { mode: 'manual', closeDelay: 100 }, { openDelay: 100 },
-    { mode: 'hint', openDelay: -1 }, { mode: 'hint', closeDelay: 10001 }, { mode: 'hint', openDelay: 1.5 }])
-    assert.throws(() => layerOf(props), /VIEW_PROP: (openDelay|closeDelay) takes 0..10000 ms on a <popover mode="hint">/);
+  for (const props of [{ mode: 'auto', openDelayMs: 100 }, { mode: 'manual', closeDelayMs: 100 }, { openDelayMs: 100 },
+    { mode: 'hint', openDelayMs: -1 }, { mode: 'hint', closeDelayMs: 10001 }, { mode: 'hint', openDelayMs: 1.5 }])
+    assert.throws(() => layerOf(props), /VIEW_PROP: (openDelayMs|closeDelayMs) takes 0..10000 ms on a <popover mode="hint">/);
 });
 
-test('closeAfter rides a manual popover\'s layer and its expiry closes it as a light dismiss does', async () => {
+test('closeAfterMs rides a manual popover\'s layer and its expiry closes it as a light dismiss does', async () => {
   reset();
   const { closeAfterExpired } = await import('../src/runtime/toplayer.js');
   const calls = [];
   const view = () => {
     const shown = useLocal(true);
-    return h('page', {}, h('popover', { id: 'toast', mode: 'manual', open: shown.value, closeAfter: 4000,
+    return h('page', {}, h('popover', { id: 'toast', mode: 'manual', open: shown.value, closeAfterMs: 4000,
       onOpenChange: next => { calls.push(next); shown.set(next); }, 'data-testid': 'toast' }, h('text', {}, 'Saved')));
   };
   let nodes = render(view);
   const layer = nodes.find(node => node.children.includes(byId(nodes, 'toast')));
-  assert.equal(layer.props.closeAfter, 4000);
+  assert.equal(layer.props.closeAfterMs, 4000);
   assert.equal(closeAfterExpired('other'), false);
   assert.equal(closeAfterExpired('toast'), true);
   assert.deepEqual(calls, [false]);
@@ -605,11 +605,11 @@ test('closeAfter rides a manual popover\'s layer and its expiry closes it as a l
   assert.equal(byId(nodes, 'toast'), undefined);
   assert.equal(closeAfterExpired('toast'), false, 'a closed popover expires no more');
   for (const bad of [
-    () => h('popover', { id: 't', mode: 'auto', closeAfter: 1000 }),
-    () => h('popover', { id: 't', mode: 'manual', closeAfter: 0 }),
-    () => h('popover', { id: 't', mode: 'manual', closeAfter: 60001 }),
-    () => h('popover', { id: 't', mode: 'manual', closeAfter: 1.5 }),
-    () => h('view', { closeAfter: 1000 }),
+    () => h('popover', { id: 't', mode: 'auto', closeAfterMs: 1000 }),
+    () => h('popover', { id: 't', mode: 'manual', closeAfterMs: 0 }),
+    () => h('popover', { id: 't', mode: 'manual', closeAfterMs: 60001 }),
+    () => h('popover', { id: 't', mode: 'manual', closeAfterMs: 1.5 }),
+    () => h('view', { closeAfterMs: 1000 }),
   ]) assert.throws(() => render(() => h('page', {}, bad())), /VIEW_PROP/);
 });
 

@@ -165,20 +165,20 @@ fn a_hint_waits_its_own_open_and_close_delays() {
     let host = shown(
         &platform,
         &worker,
-        "function render(){return h('page',{},h('button',{interestFor:'tip','aria-label':'About',style:{width:100,height:40}}),h('popover',{id:'tip',mode:'hint',openDelay:400,closeDelay:300,style:{width:60,height:30,backgroundColor:'#ff0000'}}))}",
+        "function render(){return h('page',{},h('button',{interestFor:'tip','aria-label':'About',style:{width:100,height:40}}),h('popover',{id:'tip',mode:'hint',openDelayMs:400,closeDelayMs:300,style:{width:60,height:30,backgroundColor:'#ff0000'}}))}",
         true,
     );
     // Each wait also runs four frames, about 67 ms.
     host.hover(Some([20.0, 20.0]));
     wait(&platform, &host, 300);
-    assert!(!red(&host), "not before its openDelay");
+    assert!(!red(&host), "not before its openDelayMs");
     wait(&platform, &host, 40);
-    assert!(red(&host), "shown at its openDelay");
+    assert!(red(&host), "shown at its openDelayMs");
     host.hover(Some([20.0, 600.0]));
     wait(&platform, &host, 200);
-    assert!(red(&host), "held for its closeDelay");
+    assert!(red(&host), "held for its closeDelayMs");
     wait(&platform, &host, 40);
-    assert!(!red(&host), "hidden at its closeDelay");
+    assert!(!red(&host), "hidden at its closeDelayMs");
 }
 
 #[test]

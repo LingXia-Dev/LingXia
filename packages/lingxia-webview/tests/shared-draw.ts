@@ -24,9 +24,9 @@ export function drawWeek(ctx: CanvasContext, { width, height }: CanvasSize, valu
   ctx.fillRect(0, 0, 4, 4);
 }
 
-export function spin(ctx: CanvasContext, { width, height, time }: CanvasFrame): void {
+export function spin(ctx: CanvasContext, { width, height, timeMs }: CanvasFrame): void {
   ctx.translate(width / 2, height / 2);
-  ctx.rotate(time / 1000);
+  ctx.rotate(timeMs / 1000);
   ctx.fillStyle = 'light-dark(#111, #eee)';
   ctx.fillRect(-10, -10, 20, 20);
 }

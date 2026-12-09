@@ -117,7 +117,7 @@ fn a_manual_popover_takes_escape_and_back_only_when_it_opts_in_and_a_toast_never
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const panel=useLocal(true),toast=useLocal(true);return h('page',{},h('popover',{id:'toast',mode:'manual',bind:toast,closeAfter:60000,'data-testid':'toast'},h('text',{},'Saved')),h('popover',{id:'panel',mode:'manual',closedBy:'closerequest',bind:panel,'aria-label':'Panel','data-testid':'panel'},h('text',{},'Panel')))}",
+            "function render(){const panel=useLocal(true),toast=useLocal(true);return h('page',{},h('popover',{id:'toast',mode:'manual',bind:toast,closeAfterMs:60000,'data-testid':'toast'},h('text',{},'Saved')),h('popover',{id:'panel',mode:'manual',closedBy:'closerequest',bind:panel,'aria-label':'Panel','data-testid':'panel'},h('text',{},'Panel')))}",
         ),
         false,
     );

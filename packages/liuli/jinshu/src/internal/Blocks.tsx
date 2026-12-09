@@ -286,7 +286,7 @@ export function TableFrame({ table, id, testId, children }: { table: TableBlock;
       <scroll
         data-testid={testId && `${testId}-scroll`}
         className={cx(r.table.scroll, overflows && under && r.table.more[under])}
-        onScrollEdge={({ edge, at }) => edges.set({ ...edges.value, [edge]: at })}
+        scrollEdgeAction={({ edge, at }) => edges.set({ ...edges.value, [edge]: at })}
       >
         <view ref={grid} className={r.table.grid} style={{ minWidth: tableMinWidth(table) }}>
           {children}

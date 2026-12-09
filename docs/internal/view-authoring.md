@@ -34,7 +34,10 @@ where `<prop>` is a prop of the same element, take the bare value. Every other
 `ImageLoadEvent`) extending `TimeStamped`. Shared types are the exceptions:
 `FocusChangeEvent`, `VideoEvent`, `VideoTimeEvent`, and `PointerInputEvent` and
 `WheelInputEvent`, which keep their names because the web's `PointerEvent` and
-`WheelEvent` have other shapes. Event fields take the web's names where the web
+`WheelEvent` have other shapes. A callback the element waits on is
+`<x>Action` (`scrollEdgeAction`): it takes the same one `<X>Event` and may
+return a Promise the element holds off for; an `on<X>` never does. The suffix
+is reserved for such callbacks. Event fields take the web's names where the web
 has the field (`shiftKey`, `detail`, `pointerType`, `deltaX`).
 
 The `@lingxia/view` package:

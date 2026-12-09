@@ -45,7 +45,7 @@ export function Tooltip({ children, content, placement = 'top', open, onOpenChan
     <>
       {wired({ wiring: { interestFor: id, describedBy: shown ? textId : undefined }, passed, 'data-testid': testId, ...dataOf(attributes), children })}
       <popover
-        id={id} mode="hint" openDelay={openDelayMs} closeDelay={closeDelayMs}
+        id={id} mode="hint" openDelayMs={openDelayMs} closeDelayMs={closeDelayMs}
         role="tooltip"
         open={open}
         onOpenChange={next => { held.set(next); onOpenChange?.(next); }}

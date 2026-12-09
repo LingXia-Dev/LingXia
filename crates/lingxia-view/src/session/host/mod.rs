@@ -2147,7 +2147,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
         if let Some(pin) = repin {
             self.inner.pin_clock(pin);
         }
-        // `still` holds timers and `closeAfter` countdowns; letting go resumes them.
+        // `still` holds timers and `closeAfterMs` countdowns; letting go resumes them.
         self.inner.sync_timers();
         self.inner.sync_autoclose();
         if let Some(timer) = restart {

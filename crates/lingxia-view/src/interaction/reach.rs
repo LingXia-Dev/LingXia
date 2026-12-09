@@ -1,4 +1,4 @@
-//! Scroll edge events. Only presented frames deliver them: `onScrollEdge` once per change of
+//! Scroll edge events. Only presented frames deliver them: `scrollEdgeAction` once per change of
 //! being at an edge, and again for an edge it is still at when the content's extent changes.
 use super::frame::{PresentedFrame, visible};
 use std::collections::HashMap;
@@ -15,7 +15,7 @@ pub struct ReachTracker {
 
 #[derive(Default)]
 struct Told {
-    /// What `onScrollEdge` last told the page, per edge; `None` until told, so a new scroll
+    /// What `scrollEdgeAction` last told the page, per edge; `None` until told, so a new scroll
     /// reports both edges it starts at.
     at: [Option<bool>; 2],
     /// The content's extent on the scroll axis in the last frame.
@@ -24,7 +24,7 @@ struct Told {
     owed: [bool; 2],
 }
 
-/// An `onScrollEdge` call, with the scroll it came from so a newer View can rebind it.
+/// An `scrollEdgeAction` call, with the scroll it came from so a newer View can rebind it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Edge {
     pub handle: u64,

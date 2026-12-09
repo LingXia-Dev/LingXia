@@ -1,4 +1,4 @@
-//! `onScrollEdge` reports an edge again after a layout that changes the content's extent while
+//! `scrollEdgeAction` reports an edge again after a layout that changes the content's extent while
 //! the scroll is still at it, on a plain scroll and a virtual list.
 use crate::ViewSession;
 use crate::interaction::{frame::PresentedFrame, reach::ReachTracker};
@@ -11,11 +11,11 @@ fn feed(list: bool) -> ViewSession {
         "(i)=>h('view',{key:String(i),style:{height:i===globalThis.n-1?globalThis.last:40}})";
     let region = if list {
         format!(
-            "h(listTag,{{'data-testid':'feed',count:globalThis.n,style:{{height:200}},onScrollEdge(){{}},row:{rows}}})"
+            "h(listTag,{{'data-testid':'feed',count:globalThis.n,style:{{height:200}},scrollEdgeAction(){{}},row:{rows}}})"
         )
     } else {
         format!(
-            "h('scroll',{{'data-testid':'feed',style:{{height:200}},onScrollEdge(){{}}}},...Array.from({{length:globalThis.n}},(_,i)=>({rows})(i)))"
+            "h('scroll',{{'data-testid':'feed',style:{{height:200}},scrollEdgeAction(){{}}}},...Array.from({{length:globalThis.n}},(_,i)=>({rows})(i)))"
         )
     };
     let module = super::source(&format!(

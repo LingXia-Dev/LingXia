@@ -320,7 +320,7 @@ impl RetainedLayout {
                             && (matches!(
                                 a.0,
                                 field::ON_CLICK
-                                    | field::ON_SCROLL_EDGE
+                                    | field::SCROLL_EDGE_ACTION
                                     | field::ON_INPUT
                                     | field::ON_SUBMIT
                                     | field::ON_CHECKED_CHANGE
@@ -353,7 +353,7 @@ impl RetainedLayout {
                 input.on_submit = handle(27);
             }
             if let Some(scroll) = &mut node.scroll {
-                scroll.on_scroll_edge = handle(field::ON_SCROLL_EDGE);
+                scroll.on_scroll_edge = handle(field::SCROLL_EDGE_ACTION);
             }
             if let Some(range) = &mut node.range
                 && range.on_change.is_some()

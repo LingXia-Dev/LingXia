@@ -342,7 +342,7 @@ impl ViewInteraction {
             handle,
             identity: container.to_owned(),
             order,
-            payload: serde_json::json!({ "from": from, "to": to }).to_string(),
+            payload: serde_json::json!({ "fromIndex": from, "toIndex": to }).to_string(),
         });
     }
 

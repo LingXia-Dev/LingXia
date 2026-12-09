@@ -99,7 +99,7 @@ impl ViewSession {
         }
     }
 
-    /// An `onScrollEdge` from a presented frame. A newer View that superseded the frame
+    /// An `scrollEdgeAction` from a presented frame. A newer View that superseded the frame
     /// takes it through the same scroll's current callback: the tracker reports each change
     /// once, so a dropped edge would leave the page's state wrong until the next change.
     pub(crate) fn scroll_edge(
@@ -672,7 +672,7 @@ impl ViewSession {
                 .reorder
                 .as_ref()?;
             let same = if reorder.rows.is_some() {
-                let from = serde_json::from_str::<serde_json::Value>(payload).ok()?["from"]
+                let from = serde_json::from_str::<serde_json::Value>(payload).ok()?["fromIndex"]
                     .as_u64()? as u32;
                 let [moved] = order else {
                     return None;

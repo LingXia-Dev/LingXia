@@ -23,7 +23,7 @@ export function drawWeek(ctx: CanvasContext, { width, height }: CanvasSize, valu
 }
 
 /** Three dots circling the centre, one turn every four seconds. */
-export function drawOrbit(ctx: CanvasContext, { width, height, time }: CanvasFrame): void {
+export function drawOrbit(ctx: CanvasContext, { width, height, timeMs }: CanvasFrame): void {
   const radius = Math.min(width, height) / 2 - 16;
   ctx.translate(width / 2, height / 2);
   ctx.strokeStyle = 'line';
@@ -31,7 +31,7 @@ export function drawOrbit(ctx: CanvasContext, { width, height, time }: CanvasFra
   ctx.arc(0, 0, radius, 0, Math.PI * 2);
   ctx.stroke();
   (['accent', 'chart-2', 'chart-3'] as const).forEach((color, i) => {
-    const angle = (time / 4000) * Math.PI * 2 + (i * Math.PI * 2) / 3;
+    const angle = (timeMs / 4000) * Math.PI * 2 + (i * Math.PI * 2) / 3;
     ctx.fillStyle = color;
     ctx.points([Math.cos(angle) * radius, Math.sin(angle) * radius], 8);
   });

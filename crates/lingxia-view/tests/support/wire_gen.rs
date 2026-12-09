@@ -167,11 +167,7 @@ pub fn valid(b: &mut Bytes, id: usize) -> Option<Value> {
         // Names, data maps and images the generator has no valid shapes for.
         _ if matches!(
             name,
-            "fontFamily"
-                | "fontStyle"
-                | "dataAttributes"
-                | "maskImage"
-                | "maxTextScale"
+            "fontFamily" | "fontStyle" | "dataAttributes" | "maskImage" | "maxTextScale"
         ) =>
         {
             return None;

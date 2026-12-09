@@ -85,7 +85,7 @@ takes the same steps.
 - A popover closes, with `onOpenChange(false)`, when the button that opened it unmounts; one opened from
   state stays. A date, time or select picker closes with its field the same way.
 - Escape and back close only the topmost dialog or popover.
-- `closeAfter={ms}` on a `mode="manual"` popover makes a toast that closes itself, with `onOpenChange(false)`. It counts only while the page shows and is not `still`, pauses while a press, a resting pointer, or keyboard or screen-reader focus is on or inside it, and never closes sooner than the system's reading-time setting (Android, Windows). A test steps it with `advanceTime`.
+- `closeAfterMs={ms}` on a `mode="manual"` popover makes a toast that closes itself, with `onOpenChange(false)`. It counts only while the page shows and is not `still`, pauses while a press, a resting pointer, or keyboard or screen-reader focus is on or inside it, and never closes sooner than the system's reading-time setting (Android, Windows). A test steps it with `advanceTime`.
 - `onCloseRequest(event)` on a dialog or popover is called when a close request comes, before it
   closes: `event.reason` is `escape`, `back`, `dismiss` (a screen reader), `backdrop`, `outside` (a tap
   outside an auto popover) or `drag` (a sheet dragged off screen). Call `event.preventDefault()` in the

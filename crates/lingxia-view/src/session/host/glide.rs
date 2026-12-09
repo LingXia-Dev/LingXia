@@ -1,4 +1,4 @@
-//! A list `anchor` with a `duration` scrolls there natively: the host steps the region each
+//! A list `anchor` with a `durationMs` scrolls there natively: the host steps the region each
 //! refresh, and the View runs only when the window shifts. Input on the region ends it.
 use super::Inner;
 use crate::platform::PlatformAdapter;

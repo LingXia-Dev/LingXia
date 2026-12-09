@@ -682,12 +682,12 @@ function validateAuthor(schema) {
       elementStyle(schema, form);
     }
     // `on<Prop>Change` for a prop the element writes back (open, snapIndex) takes the bare value; every
-    // other handler takes one named event.
+    // other handler, and every awaited `<x>Action` callback, takes one named event.
     const props = { ...element.props, ...element.component?.props };
     for (const [prop, { type }] of Object.entries(props)) {
       const written = prop.match(/^on([A-Z]\w*)Change$/)?.[1];
       const value = written && Object.hasOwn(props, written[0].toLowerCase() + written.slice(1));
-      if (/^on[A-Z]/.test(prop) && !value && !/^\(event: \w+Event\) =>/.test(type))
+      if ((/^on[A-Z]/.test(prop) || /[a-z]Action$/.test(prop)) && !value && !/^\(event: \w+Event\) =>/.test(type))
         throw Error(`schema.json: ${name} ${prop} must take one named event: (event: XEvent) => ...`);
     }
   }

@@ -13,7 +13,7 @@ export function render({ data, actions }: View) {
         getKey={message => message.id}
         renderItem={message => <Bubble text={message.text} />}
         anchor={{ index: Math.max(0, messages.length - 1), align: 'end', seq: messages.length }}
-        onScrollEdge={({ edge, at }) => { if (edge === 'start' && at && data.hasMore) actions.loadOlder(); }}
+        scrollEdgeAction={({ edge, at }) => { if (edge === 'start' && at && data.hasMore) actions.loadOlder(); }}
         className="grow px-4 gap-2 overscroll-contain"
       />
     </page>
@@ -75,7 +75,7 @@ export function render() {
 
 - A `<scroll>` directly in `<page>` fills the remaining height. Elsewhere give it a height, `max-h-*` or `grow`.
 - The scroll position belongs to the scroll's identity and survives re-renders.
-- `onScrollEdge({ edge, at })` reports edges as state: both edges once on mount, then an edge each
+- `scrollEdgeAction({ edge, at })` is an action, not an `on…` handler: the scroll waits on the Promise it may return. It reports edges as state: both edges once on mount, then an edge each
   time the content reaches (`at: true`) or leaves it, on the frame that shows it.
   Load more on `at: true` at the end; drive a header shadow or a "back to top" button from it.
   A layout that changes the content's extent (rows added, removed or resized) reports `at: true`
@@ -119,7 +119,7 @@ created by index as they approach the viewport and dropped when they leave it.
 | `renderItem(item, index)` | the row element |
 | `getItemHeight(item, index)` | optional fixed row height; rows are measured otherwise |
 | `anchor` | where to move the position (below) |
-| `onScrollEdge` | edge arrivals and departures, as on `<scroll>` |
+| `scrollEdgeAction` | edge arrivals and departures, as on `<scroll>` |
 | `onVisibleChange` | the rows on screen, by key, as on `<scroll>` |
 
 Give a list a bounded height, as a `<scroll>`: it fills `<page>`, or takes `flex-1` in a column of

@@ -97,7 +97,7 @@ Considered and rejected: sheets as a scroll with a transparent top region. It ne
 A scroll inside a sheet at a partial detent extends its `max_offset` by the part off screen, or its end could never be reached.
 
 **Accessibility: every gesture has an equivalent, enforced at build (`VIEW_A11Y`).** A `drag` needs one of:
-- `aria-label`: adjustable. Increment and decrement move between points in index order; the value is a range from 1 to the number of points, read as a number. Keyboard arrows on the element's axis, Home and End do the same when focused. A `<dialog>` is named already.
+- `aria-label`: adjustable. Increment and decrement move between snap points in index order; the value is a range from 1 to the number of snap points, read as a number. Keyboard arrows on the element's axis, Home and End do the same when focused. A `<dialog>` is named already.
 - `aria-actions` (ARIA 1.3 draft, attribute shipping in Chromium; IDs of the elements behind): the row speaks those as custom actions, and they leave linear navigation while hidden.
 
 Increment and decrement are the `scroll-forward`/`scroll-backward` pair sliders already use on both platforms, not a new pair; `Dismiss` is new, and the custom-action projection takes a label. Automation sees the same states: `drag: { axis, index, count }` in the semantic tree, the actions via `locator`, and `t.app.view.drag` for the pointer path.

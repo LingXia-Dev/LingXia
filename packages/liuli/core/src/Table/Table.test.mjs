@@ -365,7 +365,7 @@ const lastAt = new WeakMap();
 const atEnd = async (screen, at = true) => {
   const reason = at && lastAt.get(screen) === true ? 'layout' : 'scroll';
   lastAt.set(screen, at);
-  screen.fire(listOf(screen), 'onScrollEdge', JSON.stringify({ edge: 'end', at, reason }));
+  screen.fire(listOf(screen), 'scrollEdgeAction', JSON.stringify({ edge: 'end', at, reason }));
   await settle(screen);
 };
 // A loader the test holds: `loads` collects how to settle each call; the page counts the loads it aborted.
@@ -654,7 +654,7 @@ test('Reorder under maxHeight: the rows\' list takes the drop by row index', asy
       return <page><Table label="Rows" columns={[{ field: 'id', header: 'Id' }]} rows={rows.value} keyField="id" maxHeight={200} data-testid="t"
         hasMore loadMoreAction={() => new Promise(() => {})}
         onReorder={event => { actions.track(event); rows.set(reorder(rows.value, event)); }} /></page>;
-    }`, { actions: { track: event => { moves.push([event.from, event.to]); } } });
+    }`, { actions: { track: event => { moves.push([event.fromIndex, event.toIndex]); } } });
   const list = screen.queryAll(node => node.tag === 'list')[0];
   assert.ok(list.props.onReorder, 'the list the rows scroll in reorders');
   const grip = screen.getByTestId('t-r0-grip');

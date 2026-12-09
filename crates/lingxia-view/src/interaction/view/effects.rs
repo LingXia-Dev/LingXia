@@ -271,7 +271,7 @@ pub enum Dispatch {
         over: Option<bool>,
         payload: String,
     },
-    /// An `onReorder` container's drop: `{from, to}`.
+    /// An `onReorder` container's drop: `{fromIndex, toIndex}`.
     Reorder {
         commit: CommitTicket,
         handle: u64,
@@ -310,7 +310,7 @@ pub enum Dispatch {
     /// Edges reached by a presented frame.
     Reach {
         commit: CommitTicket,
-        /// `onScrollEdge` callbacks with their JSON payloads.
+        /// `scrollEdgeAction` callbacks with their JSON payloads.
         edges: Vec<crate::interaction::reach::Edge>,
         more: bool,
     },

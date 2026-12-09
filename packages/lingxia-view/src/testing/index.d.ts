@@ -118,7 +118,7 @@ export interface Screen {
   dragOver(element: TestElement, over?: boolean): void;
   /** An `<image>` loading, or failing with an `ImageError` of `code` (`IMAGE_NETWORK` unless given). */
   image(element: TestElement, outcome: "load" | "error", code?: "IMAGE_SOURCE" | "IMAGE_NOT_FOUND" | "IMAGE_NETWORK" | "IMAGE_TOO_LARGE" | "IMAGE_FORMAT" | "IMAGE_DECODE"): void;
-  /** A `<scroll>`/`<List>`'s `onScrollEdge`: the content arrived at `edge` (`at`, the default) or left it; `layout` reports an edge still at after the content changed. */
+  /** A `<scroll>`/`<List>`'s `scrollEdgeAction`: the content arrived at `edge` (`at`, the default) or left it; `layout` reports an edge still at after the content changed. */
   scrollEdge(element: TestElement, edge: "start" | "end", at?: boolean, reason?: "scroll" | "layout"): void;
   /** A `<scroll>`/`<List>`'s `onVisibleChange` with these children on screen, in order: an element by `id`, a `List` row by `index`. */
   visible(element: TestElement, items: ReadonlyArray<{ id?: string; index?: number; ratio: number; top: number }>): void;
@@ -136,8 +136,8 @@ export interface Screen {
   layout(element: TestElement, box: { width: number; height: number; minContentWidth?: number; maxContentWidth?: number; truncated?: boolean }): void;
   /** A `drag` element's gesture: `start`, `end` (`index`, `velocity`) or `settle` (`index`, `hidden`). */
   drag(element: TestElement, event: { phase: "start" | "end" | "settle"; index?: number; velocity?: number; hidden?: boolean }): void;
-  /** An `onReorder` element's drop: the child at `from` dropped at place `to`. */
-  reorder(element: TestElement, from: number, to: number): void;
+  /** An `onReorder` element's drop: the child at `fromIndex` dropped at place `toIndex`. */
+  reorder(element: TestElement, fromIndex: number, toIndex: number): void;
 
   /** The Back or Escape a device sends: closes the topmost overlay; false when none was open. */
   escape(reason?: "escape" | "back" | "dismiss"): boolean;

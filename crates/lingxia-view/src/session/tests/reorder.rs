@@ -23,7 +23,7 @@ fn page(scroll: bool) -> ViewSession {
     let module = source(&format!(
         "function render(){{const order=useLocal({keys});\
          return h('page',{{}},\
-           h('{tag}',{{'data-testid':'list',onReorder(e){{const next=order.value.slice();const [m]=next.splice(e.from,1);next.splice(e.to,0,m);order.set(next)}},style:{{width:100{height}}}}},\
+           h('{tag}',{{'data-testid':'list',onReorder(e){{const next=order.value.slice();const [m]=next.splice(e.fromIndex,1);next.splice(e.toIndex,0,m);order.set(next)}},style:{{width:100{height}}}}},\
              order.value.map(k=>h('view',{{key:k,'data-testid':'row-'+k,style:{{height:40,width:100,flexDirection:'row'}}}},\
                h('text',{{style:{{width:60}}}},k),\
                h('view',{{reorderHandle:true,'aria-label':'Reorder '+k,'data-testid':'grip-'+k,style:{{width:20,height:20}}}})))),\
@@ -45,7 +45,7 @@ fn list_page(fixed: &str) -> ViewSession {
         "function render(){{const order=useLocal(Array.from({{length:40}},(_,i)=>'r'+i));const fixed=[{fixed}];\
          return h('page',{{}},\
            h(List,{{'data-testid':'list',items:order.value,getKey:k=>k,style:{{width:100,height:200}},\
-             onReorder(e){{const next=order.value.slice();const [m]=next.splice(e.from,1);next.splice(e.to,0,m);order.set(next)}},\
+             onReorder(e){{const next=order.value.slice();const [m]=next.splice(e.fromIndex,1);next.splice(e.toIndex,0,m);order.set(next)}},\
              renderItem:k=>fixed.includes(k)?h('view',{{reorderFixed:true,'data-testid':'row-'+k,style:{{height:40,width:100}}}},h('text',{{}},k)):\
                h('view',{{'data-testid':'row-'+k,style:{{height:40,width:100,flexDirection:'row'}}}},\
                h('text',{{style:{{width:60}}}},k),\
@@ -311,7 +311,7 @@ fn a_new_layout_during_the_hold_still_lifts_the_row() {
     };
     let drop: serde_json::Value = serde_json::from_str(payload).unwrap();
     assert_eq!(
-        (drop["from"].as_u64(), drop["to"].as_u64()),
+        (drop["fromIndex"].as_u64(), drop["toIndex"].as_u64()),
         (Some(1), Some(2))
     );
 }
@@ -335,8 +335,8 @@ fn near_the_scrolls_edge_the_lifted_row_scrolls_it_and_its_place_follows() {
         panic!("no drop: {dispatches:?}");
     };
     let drop: serde_json::Value = serde_json::from_str(payload).unwrap();
-    assert_eq!(drop["from"], 0);
-    assert!(drop["to"].as_u64().unwrap() >= 2, "{drop}");
+    assert_eq!(drop["fromIndex"], 0);
+    assert!(drop["toIndex"].as_u64().unwrap() >= 2, "{drop}");
 }
 
 #[test]
@@ -456,7 +456,7 @@ fn a_drop_for_a_superseded_frame_runs_only_while_the_children_stand_as_it_counte
             .text
             .clone()
     };
-    let drop = r#"{"from":0,"to":2}"#;
+    let drop = r#"{"fromIndex":0,"toIndex":2}"#;
     // A first drop lands; a second for the same, now superseded, frame counts places in an
     // order that is gone: it would move other rows.
     assert!(
@@ -554,7 +554,7 @@ fn a_list_row_dragged_past_the_rows_built_scrolls_the_list_and_drops_by_item_ind
     };
     let drop: serde_json::Value = serde_json::from_str(payload).unwrap();
     assert_eq!(
-        (drop["from"].as_u64(), drop["to"].as_u64()),
+        (drop["fromIndex"].as_u64(), drop["toIndex"].as_u64()),
         (Some(0), Some(place as u64))
     );
     rig.deliver(dispatches.pop().unwrap());
@@ -613,7 +613,7 @@ fn a_list_rows_grip_moves_it_by_item_index_to_the_end_of_the_items() {
     let Dispatch::Reorder { payload, .. } = &dispatch else {
         panic!("not a reorder: {dispatch:?}");
     };
-    assert_eq!(payload, r#"{"from":1,"to":39}"#);
+    assert_eq!(payload, r#"{"fromIndex":1,"toIndex":39}"#);
     rig.deliver(dispatch);
     assert!(rig.order().ends_with(",r39,r0"), "{}", rig.order());
     // The moved row is scrolled into view and its grip keeps focus.
@@ -730,7 +730,7 @@ fn a_fixed_row_never_lifts_and_no_row_crosses_it() {
     let module = source(
         "function render(){const order=useLocal(['a','b','c','d']);\
          return h('page',{},\
-           h('view',{'data-testid':'list',onReorder(e){const next=order.value.slice();const [m]=next.splice(e.from,1);next.splice(e.to,0,m);order.set(next)},style:{width:100}},\
+           h('view',{'data-testid':'list',onReorder(e){const next=order.value.slice();const [m]=next.splice(e.fromIndex,1);next.splice(e.toIndex,0,m);order.set(next)},style:{width:100}},\
              order.value.map(k=>h('view',{key:k,reorderFixed:k==='c','data-testid':'row-'+k,style:{height:40,width:100,flexDirection:'row'}},\
                h('text',{style:{width:60}},k),\
                k==='c'?null:h('view',{reorderHandle:true,'aria-label':'Reorder '+k,'data-testid':'grip-'+k,style:{width:20,height:20}})))),\
@@ -774,7 +774,7 @@ fn a_fixed_row_in_a_scroll_bounds_the_moves_after_it() {
     let module = source(
         "function render(){const order=useLocal(['a','b','c','d','e','f']);\
          return h('page',{},\
-           h('scroll',{'data-testid':'list',onReorder(e){const next=order.value.slice();const [m]=next.splice(e.from,1);next.splice(e.to,0,m);order.set(next)},style:{width:100,height:100}},\
+           h('scroll',{'data-testid':'list',onReorder(e){const next=order.value.slice();const [m]=next.splice(e.fromIndex,1);next.splice(e.toIndex,0,m);order.set(next)},style:{width:100,height:100}},\
              order.value.map(k=>h('view',{key:k,reorderFixed:k==='a','data-testid':'row-'+k,style:{height:40,width:100,flexDirection:'row'}},\
                h('text',{style:{width:60}},k),\
                k==='a'?null:h('view',{reorderHandle:true,'aria-label':'Reorder '+k,'data-testid':'grip-'+k,style:{width:20,height:20}})))),\
@@ -809,7 +809,7 @@ fn a_lists_end_stops_before_a_fixed_last_row_it_had_to_build_to_see() {
     let Dispatch::Reorder { payload, .. } = &dispatch else {
         panic!("not a reorder: {dispatch:?}");
     };
-    assert_eq!(payload, r#"{"from":0,"to":38}"#);
+    assert_eq!(payload, r#"{"fromIndex":0,"toIndex":38}"#);
     rig.deliver(dispatch);
     assert!(rig.order().ends_with(",r0,r39"), "{}", rig.order());
 }

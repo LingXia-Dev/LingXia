@@ -25,7 +25,7 @@ pub struct ScrollModel {
     reported: HashMap<String, usize>,
     /// Where a wheel or trackpad swipe found each `snap-always` region, for paging.
     wheeled_from: HashMap<String, f32>,
-    /// List anchors with a `duration` the host is scrolling toward.
+    /// List anchors with a `durationMs` the host is scrolling toward.
     glides: HashMap<String, GlideRun>,
     started_glides: Vec<String>,
     /// Root edges under all bars and the keyboard; a reveal stops clear of them.

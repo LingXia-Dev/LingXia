@@ -1,4 +1,4 @@
-// `onScrollEdge` with a handler that returns a Promise: while it is pending its edge is not reported
+// `scrollEdgeAction` with a handler that returns a Promise: while it is pending its edge is not reported
 // again, and on settle the latest news is told once, so a load that is still filling the page is not
 // asked for twice and one that has filled it is asked again if the edge is still in view.
 import { page } from './state.js';
@@ -9,7 +9,7 @@ const waits = new Map();
 
 export function resetScrollEdges() { waits.clear(); }
 
-/** The native callback of a scroll's `onScrollEdge`, `identity` naming the scroll across renders. */
+/** The native callback of a scroll's `scrollEdgeAction`, `identity` naming the scroll across renders. */
 export function scrollEdgeCallback(identity, handler, site) {
   const callback = (payload, timeStamp) => {
     const { edge, at, reason } = JSON.parse(payload);
@@ -54,5 +54,5 @@ function tell(key, handler, event, site) {
 function fail(site, thrown, how) {
   const error = sited(thrown);
   reportHandlerFailure(site, error);
-  failHandler(`VIEW_HANDLER: onScrollEdge of <${site[1]}> ${how}: ${error instanceof Error ? error.message : String(error)}`);
+  failHandler(`VIEW_HANDLER: scrollEdgeAction of <${site[1]}> ${how}: ${error instanceof Error ? error.message : String(error)}`);
 }

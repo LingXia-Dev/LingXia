@@ -507,8 +507,8 @@ export interface PressChangeEvent extends TimeStamped { readonly pressed: boolea
 export interface DragStartEvent extends TimeStamped {}
 /** A drag let go: the snap point it heads for and its speed in px per second. */
 export interface DragEndEvent extends TimeStamped { readonly index: number; readonly velocity: number }
-/** A child of an `onReorder` element dropped at another place: its place before (`from`) and the place it asks for (`to`), both among the children as they were (on a `<List>`, among its items). */
-export interface ReorderEvent extends TimeStamped { readonly from: number; readonly to: number }
+/** A child of an `onReorder` element dropped at another place: its place before (`fromIndex`) and the place it asks for (`toIndex`), both among the children as they were (on a `<List>`, among its items). */
+export interface ReorderEvent extends TimeStamped { readonly fromIndex: number; readonly toIndex: number }
 /** Why a player stopped: a framework `code` with its `reason`; `recoverable` errors resume with `retry()`. */
 export type VideoError = LxError<VideoErrorCode, never> & { readonly reason?: VideoErrorReason; readonly recoverable: boolean };
 /** The framework error codes a player's `VideoError` carries. */
@@ -862,7 +862,7 @@ export interface VisibleChangeEvent extends TimeStamped { readonly items: readon
 export declare function useNow(granularity: "second" | "minute"): number;
 /**
  * A one-shot timer the component owns. Time counts only while the page shows; the timer goes
- * with its component. Content a person must read or act on goes with `closeAfter`, not a timer.
+ * with its component. Content a person must read or act on goes with `closeAfterMs`, not a timer.
  */
 export interface Timer {
   /**
@@ -1273,10 +1273,10 @@ export interface CanvasContext extends CanvasPathMethods {
 /** A canvas's content box in px. */
 export interface CanvasSize { readonly width: number; readonly height: number }
 /**
- * One `paintFrame` call: the content box, the canvas's own `time` in ms (0 on its first frame,
- * advancing only by delivered frames) and `delta` since its previous frame (0 first, at most 100).
+ * One `paintFrame` call: the content box, the canvas's own `timeMs` (0 on its first frame,
+ * advancing only by delivered frames) and `deltaMs` since its previous frame (0 first, at most 100).
  */
-export interface CanvasFrame extends CanvasSize { readonly time: number; readonly delta: number }
+export interface CanvasFrame extends CanvasSize { readonly timeMs: number; readonly deltaMs: number }
 /** A `<canvas>` handle for handlers: attach it with `ref`; it is never null. */
 export interface Canvas extends ElementMembers {
   readonly [handleKind]: "canvas";

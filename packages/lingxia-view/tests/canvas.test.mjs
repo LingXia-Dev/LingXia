@@ -505,13 +505,13 @@ function heard(t) {
 }
 const ops = () => takeCanvas().map(([, , stream]) => [...stream]);
 
-test('paintFrame runs on the canvas clock: 0 first, time only by delivered frames, delta clamped to 100 ms', t => {
+test('paintFrame runs on the canvas clock: 0 first, timeMs only by delivered frames, deltaMs clamped to 100 ms', t => {
   const native = heard(t);
   reset();
   const frames = [];
   let on = true;
   const view = () => h('page', {}, h('canvas', { 'aria-label': 'Spin', 'data-testid': 'spin',
-    paintFrame: on ? (ctx, frame) => { frames.push(frame); ctx.fillRect(0, 0, frame.time, 1); } : undefined }));
+    paintFrame: on ? (ctx, frame) => { frames.push(frame); ctx.fillRect(0, 0, frame.timeMs, 1); } : undefined }));
   const nodes = render(view);
   const id = byId(nodes, 'spin').props.canvasDrawing;
   assert.equal(native.ids.at(-1), String(id), 'native hears the animated canvas');
@@ -523,9 +523,9 @@ test('paintFrame runs on the canvas clock: 0 first, time only by delivered frame
   canvasFrame(5033, [id + 1]);
   canvasFrame(9000, [id]);
   assert.deepEqual(frames, [
-    { width: 40, height: 20, time: 0, delta: 0 },
-    { width: 40, height: 20, time: 16, delta: 16 },
-    { width: 40, height: 20, time: 116, delta: 100 },
+    { width: 40, height: 20, timeMs: 0, deltaMs: 0 },
+    { width: 40, height: 20, timeMs: 16, deltaMs: 16 },
+    { width: 40, height: 20, timeMs: 116, deltaMs: 100 },
   ], 'a canvas native does not show gets no frame; a long gap counts 100 ms');
   assert.deepEqual(ops().at(-1), [OP.FILL_RECT, 0, 0, 116, 1]);
   on = false; render(view);
@@ -534,14 +534,14 @@ test('paintFrame runs on the canvas clock: 0 first, time only by delivered frame
   assert.deepEqual(takeCanvas(), [], 'the last frame stays');
   on = true; render(view);
   canvasFrame(9500, [id]);
-  assert.equal(frames.at(-1).time, 0, 'a new paintFrame starts its clock again');
+  assert.equal(frames.at(-1).timeMs, 0, 'a new paintFrame starts its clock again');
 });
 
 test('frameRate caps the frames and says when the next is due; a still page gets only the first frame', t => {
   heard(t);
   reset();
   const times = [];
-  const nodes = render(() => h('page', {}, h('canvas', { 'aria-label': 'Slow', 'data-testid': 'slow', frameRate: 30, paintFrame: (ctx, frame) => times.push(frame.time) })));
+  const nodes = render(() => h('page', {}, h('canvas', { 'aria-label': 'Slow', 'data-testid': 'slow', frameRate: 30, paintFrame: (ctx, frame) => times.push(frame.timeMs) })));
   const id = byId(nodes, 'slow').props.canvasDrawing;
   dispatch(byId(nodes, 'slow').props.onLayout, layout(10, 10));
   assert.equal(canvasFrame(0, [id], true), -1, 'the first frame runs even when still, and nothing more is due');
@@ -560,7 +560,7 @@ test('with paint and paintFrame, paint shows until a frame runs and again once p
   reset();
   let on = true, n = 0;
   const view = () => h('page', {}, h('text', {}, `n ${n}`), h('canvas', { 'aria-label': 'Both', 'data-testid': 'both',
-    paint: ctx => ctx.fillRect(0, 0, 1, 1), paintFrame: on ? (ctx, frame) => ctx.fillRect(0, 0, 2, frame.time + 1) : undefined }));
+    paint: ctx => ctx.fillRect(0, 0, 1, 1), paintFrame: on ? (ctx, frame) => ctx.fillRect(0, 0, 2, frame.timeMs + 1) : undefined }));
   const nodes = render(view);
   const id = byId(nodes, 'both').props.canvasDrawing;
   dispatch(byId(nodes, 'both').props.onLayout, layout(10, 10));
@@ -612,7 +612,7 @@ test('a frame past a recording limit is skipped, keeps the picture and the clock
   const every = new Array(limits.canvasMarks * 2 + 2).fill(1);
   const times = [];
   const nodes = render(() => h('page', {}, h('canvas', { 'aria-label': 'Big', 'data-testid': 'big',
-    paintFrame: (ctx, frame) => { times.push(frame.time); ctx.points(big ? every : [1, 1], 1); } })));
+    paintFrame: (ctx, frame) => { times.push(frame.timeMs); ctx.points(big ? every : [1, 1], 1); } })));
   const id = byId(nodes, 'big').props.canvasDrawing;
   dispatch(byId(nodes, 'big').props.onLayout, layout(10, 10));
   canvasFrame(0, [id]);

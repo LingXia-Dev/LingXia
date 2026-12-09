@@ -19,13 +19,15 @@ const rules = {
   'length-unit': '`px` is the only length-unit word; not "points", "logical pixels", "dp" or "pt"',
   'hint-contract': 'every tag and prop a diagnostic hint suggests exists in the contract',
   'ms-suffix': 'a duration in milliseconds is named `…Ms`; `timeStamp` and the `<video>` seconds are the registered web twins',
-  'handler-shape': 'an `on<Event>` prop takes exactly one parameter and returns `void`',
+  'handler-shape': 'an `on<Event>` prop takes exactly one parameter and returns `void`; a callback the element waits on is `<x>Action`, one parameter, returning `void | Promise<unknown>` (the suffix is reserved for such callbacks)',
   'handler-event': '`onChange`, `onChangeEnd` and `on<Prop>Change` for a prop of the element take the value; every other `on<X>` takes an exported `<X>Event` (or `<Element><X>Event`, or the shared type its table names) that is `TimeStamped`',
   'env-required': 'every `Env` member is always present',
   'hook-shape': 'a hook returns an object: never a tuple, never a Promise',
   'boolean-position': 'no boolean parameter past the first: a flag goes in an options object',
   'status-values': 'a resource `status` is one of idle, pending, streaming, done, failed, canceled, connecting, connected, closed',
-  'literal-case': 'a string literal is camelCase, unless it copies a standard (HTML, ARIA, CSS, Canvas, key names)',
+  'literal-case': 'a string literal is kebab-case, unless it copies a standard (HTML, ARIA, CSS, SVG, Canvas, key names); an error reason is the camelCase id of the lx error registry it shares with Logic, and a `code` is UPPER_SNAKE',
+  'kind-name': '`kind` names only a data discriminant, never a parameter',
+  'boolean-name': 'a boolean is a bare adjective or participle: `is`/`should` only on members copied from a web standard, `can<X>` only for a listed fact',
 };
 
 const findings = [];
@@ -156,10 +158,11 @@ const parameters = type => {
   return { count, returns: match[2].trim(), list: match[1] };
 };
 for (const prop of api.props) {
-  if (!/^on[A-Z]/.test(prop.name)) continue;
+  const awaited = /[a-z]Action$/.test(prop.name);
+  if (!awaited && !/^on[A-Z]/.test(prop.name)) continue;
   for (const variant of prop.variants) {
     const shape = parameters(variant.type);
-    if (shape && (shape.count !== 1 || shape.returns !== 'void')) { find('handler-shape', `prop ${prop.name}`); break; }
+    if (shape && (shape.count !== 1 || shape.returns !== (awaited ? 'void | Promise<unknown>' : 'void'))) { find('handler-shape', `prop ${prop.name}`); break; }
   }
 }
 
@@ -180,11 +183,12 @@ const valueCallback = (name, elements) => {
   return Boolean(prop) && elements.every(tag => elementProps.get(tag)?.has(prop));
 };
 for (const prop of api.props) {
-  if (!/^on[A-Z]/.test(prop.name)) continue;
+  const awaited = /[a-z]Action$/.test(prop.name);
+  if (!awaited && !/^on[A-Z]/.test(prop.name)) continue;
   for (const variant of prop.variants) {
-    if (valueCallback(prop.name, variant.elements)) continue;
+    if (!awaited && valueCallback(prop.name, variant.elements)) continue;
     const named = variant.type.match(/^\(event: (\w+)\) =>/)?.[1];
-    const base = prop.name.slice(2);
+    const base = awaited ? prop.name[0].toUpperCase() + prop.name.slice(1, -'Action'.length) : prop.name.slice(2);
     const expected = new Set([sharedEvents[prop.name] ?? `${base}Event`,
       ...variant.elements.map(tag => `${elementNames[tag] ?? tag[0].toUpperCase() + tag.slice(1)}${base}Event`)]);
     const type = named && typeNamed.get(named);
@@ -242,17 +246,50 @@ for (const [name, text] of typeTexts) {
 
 // literal-case: props and type fields; standards copied verbatim are exempt.
 const standardProps = /^(?:aria-|role$|autoComplete$|inputMode$|enterKeyHint$|autoCapitalize$|closedBy$|type$|dir$|keys$|chord$)/;
-const camel = /^[a-z][a-zA-Z0-9]*$|^[A-Z0-9_]+$/;
-const literals = type => [...type.matchAll(/"([^"]*)"/g)].map(match => match[1]).filter(value => value && !camel.test(value) && !/[`$]/.test(value));
+const kebab = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$|^[A-Z0-9_]+$/;
+const literals = type => [...type.matchAll(/"([^"]*)"/g)].map(match => match[1]).filter(value => value && !kebab.test(value) && !/[`$]/.test(value));
 for (const prop of api.props) {
   if (standardProps.test(prop.name)) continue;
   for (const value of new Set(prop.variants.flatMap(variant => literals(variant.type)))) find('literal-case', `prop ${prop.name}: "${value}"`);
 }
+// Literals copied verbatim from elsewhere, each with why.
+const copiedLiterals = new Set([
+  // SVG's gradientUnits values.
+  'VectorGradient.units',
+  // The camelCase ids of the lx error registry, shared with Logic.
+  'VideoErrorReason',
+  // CSS's system colour keywords.
+  'SystemColor',
+]);
 for (const field of fields) {
   // An error's `name` is the ECMAScript / DOMException one (`AbortError`, `TimeoutError`).
-  if (standardTypes.test(field.owner) || standardProps.test(field.name) || (field.name === 'name' && /Error$/.test(field.owner))) continue;
+  if (standardTypes.test(field.owner) || standardProps.test(field.name) || (field.name === 'name' && /Error$/.test(field.owner)) || copiedLiterals.has(`${field.owner}.${field.name}`)) continue;
   for (const value of new Set(literals(field.type))) find('literal-case', `${field.owner}.${field.name}: "${value}"`);
 }
+// An alias that is a union of string literals only; mixed aliases are CSS values and prop-key lists.
+for (const [, name, body] of declarations.matchAll(/^export type (\w+)(?:<[^>]*>)? = ([^;]*);/gm)) {
+  if (standardTypes.test(name) || copiedLiterals.has(name) || !/^\s*"[^"]*"(?:\s*\|\s*"[^"]*")*\s*$/.test(body)) continue;
+  for (const value of new Set(literals(body))) find('literal-case', `${name}: "${value}"`);
+}
+
+// kind-name: parameters named `kind`, each listed exception with why.
+const kindParameters = new Set([
+  // Logic's `lx.device.haptics(kind)` and its `HapticKind`, which View re-exports; the name never appears at a call site.
+  'haptics',
+]);
+for (const member of api.members) {
+  if (kindParameters.has(member.path)) continue;
+  if ((member.signatures ?? []).some(signature => signature.parameters.some(parameter => parameter.name === 'kind'))) find('kind-name', member.path);
+}
+
+// boolean-name: the facts a `can<X>` may state, each a capability the device has or lacks.
+const facts = new Set(['Env.canDock']);
+const booleanNamed = (path, name, type) => {
+  if (!/^boolean\b/.test(type)) return;
+  if (/^(?:is|should)[A-Z0-9]/.test(name) || (/^can[A-Z]/.test(name) && !facts.has(path))) find('boolean-name', path);
+};
+for (const field of fields) if (!standardTypes.test(field.owner)) booleanNamed(`${field.owner}.${field.name}`, field.name, field.type);
+for (const prop of api.props) for (const variant of prop.variants) booleanNamed(`prop ${prop.name}`, prop.name, variant.type);
 
 const current = [...new Set(findings)].sort();
 if (process.argv.includes('--write')) {

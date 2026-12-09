@@ -870,7 +870,7 @@ export function canvasFrame(time, ids, firstOnly = false) {
     const period = entry.rate ? 1000 / entry.rate : 0;
     if (clock && period && time < clock.at + period - SLACK_MS) { due = earliest(due, clock.at + period - SLACK_MS); continue; }
     const delta = clock ? Math.min(Math.max(time - clock.at, 0), DELTA_MS) : 0;
-    const frame = Object.freeze({ width: canvas.size.width, height: canvas.size.height, time: (clock?.time ?? 0) + delta, delta });
+    const frame = Object.freeze({ width: canvas.size.width, height: canvas.size.height, timeMs: (clock?.time ?? 0) + delta, deltaMs: delta });
     try {
       replace(canvas, recordFor(canvas, entry.paintFrame, frame));
     } catch (error) {
@@ -887,7 +887,7 @@ export function canvasFrame(time, ids, firstOnly = false) {
       }
       continue;
     }
-    canvas.clock = { time: frame.time, at: time };
+    canvas.clock = { time: frame.timeMs, at: time };
     if (!firstOnly) due = earliest(due, period ? time + period - SLACK_MS : 0);
   }
   if (stopped) publishAnimating();

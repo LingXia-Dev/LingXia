@@ -72,7 +72,7 @@ export interface Screen {
   slide(node: WireNode, value: number): void;
   /** `<select>` `onChange` with an option's value. */
   select(node: WireNode, value: string): void;
-  /** A `<scroll>`/`<List>`'s `onScrollEdge`: the content arrived at `edge` (`at`, the default) or left it; `layout` is a report again for an edge still at, after the content changed. */
+  /** A `<scroll>`/`<List>`'s `scrollEdgeAction`: the content arrived at `edge` (`at`, the default) or left it; `layout` is a report again for an edge still at, after the content changed. */
   scrollEdge(node: WireNode, edge: "start" | "end", at?: boolean, reason?: "scroll" | "layout"): void;
   /** A `<scroll>`/`<List>`'s `onVisibleChange` with these children on screen, in order: an element by `id`, a `List` row by `index`. */
   visible(node: WireNode, items: ReadonlyArray<{ id?: string; index?: number; ratio: number; top: number }>): void;
@@ -102,8 +102,8 @@ export interface Screen {
   layout(node: WireNode, box: { width: number; height: number; minContentWidth?: number; maxContentWidth?: number; truncated?: boolean }): void;
   /** A `drag` element's gesture: `start`, `end` (`index`, `velocity`) or `settle` (`index`, `hidden`). */
   drag(node: WireNode, event: { phase: "start" | "end" | "settle"; index?: number; velocity?: number; hidden?: boolean }): void;
-  /** An `onReorder` element's drop: the child at `from` dropped at place `to`. */
-  reorder(node: WireNode, from: number, to: number): void;
+  /** An `onReorder` element's drop: the child at `fromIndex` dropped at place `toIndex`. */
+  reorder(node: WireNode, fromIndex: number, toIndex: number): void;
   /** Files dragged from the desktop and dropped on an `onDrop` view: its `onDropOver` hears `over: true` then `false`, then `onDrop` the files; `omitted` adds `"files"`. */
   drop(node: WireNode, files: readonly TestFile[], options?: { omitted?: boolean }): void;
   /** A file drag entering an `onDrop` view (`over`, the default) or leaving it without a drop: its `onDropOver`. */

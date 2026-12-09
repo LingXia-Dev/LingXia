@@ -36,12 +36,12 @@ function Pad() {
 
 function Spinner() {
   const env = useEnv();
-  const tick = (ctx: CanvasContext, { width, height, time }: CanvasFrame) => {
-    ctx.translate(width / 2, height / 2); ctx.rotate(time / 600);
+  const tick = (ctx: CanvasContext, { width, height, timeMs }: CanvasFrame) => {
+    ctx.translate(width / 2, height / 2); ctx.rotate(timeMs / 600);
     ctx.strokeStyle = 'accent'; ctx.lineWidth = 4; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.arc(0, 0, 16, 0, 1.5 * Math.PI); ctx.stroke();
   };
-  const still = (ctx: CanvasContext, size: CanvasSize) => tick(ctx, { ...size, time: 0, delta: 0 });
+  const still = (ctx: CanvasContext, size: CanvasSize) => tick(ctx, { ...size, timeMs: 0, deltaMs: 0 });
   return <canvas paint={still} paintFrame={env.reducedMotion ? undefined : tick} frameRate={30} aria-label="Loading" className="size-12" />;
 }
 
@@ -105,13 +105,13 @@ the web.
 `paintFrame={(ctx, frame) => …}` records a whole picture once per presented frame while the page is
 shown and the canvas is on screen. `frame` has the size plus:
 
-- `time`: this canvas's own time in milliseconds, 0 on its first frame, advancing only by frames
+- `timeMs`: this canvas's own time in milliseconds, 0 on its first frame, advancing only by frames
   delivered, so it pauses with the canvas and resumes where it stopped;
-- `delta`: the time since its previous frame, 0 on the first, at most 100; integrate a simulation
+- `deltaMs`: the time since its previous frame, 0 on the first, at most 100; integrate a simulation
   with it.
 
 Per frame, pending input is delivered first, then every animated canvas in tree order, then the
-frame is presented. Frames never queue: a slow `paintFrame` skips a frame and `delta` says so.
+frame is presented. Frames never queue: a slow `paintFrame` skips a frame and `deltaMs` says so.
 `frameRate` caps the rate, for a live chart that does not need 120 frames a second.
 
 Removing `paintFrame` stops it. With a `paint` prop, `paint` shows whenever no frame runs; without
@@ -246,7 +246,7 @@ chart whose parts can be selected, lay real elements over the canvas for those p
 
 ## Testing
 
-Under `view.environment({ still: true })`, `paintFrame` runs once at `time` 0 and then only when the
+Under `view.environment({ still: true })`, `paintFrame` runs once at `timeMs` 0 and then only when the
 test steps it: `await view.advanceFrames(count, deltaMs)` delivers `count` frames `deltaMs` apart
 and resolves once the last is presented, so a test can check frame N exactly.
 
@@ -267,7 +267,7 @@ import { Canvas } from '@lingxia/webview/react';
 ```
 
 The WebView canvas scales for the pixel ratio, repaints on a resize and an appearance change,
-runs `paintFrame` with the same `time` and `delta` (at most 100 ms) and pauses it off screen. Its
+runs `paintFrame` with the same `timeMs` and `deltaMs` (at most 100 ms) and pauses it off screen. Its
 context is the browser's 2D context behind a thin layer for the extensions: roles and `app.*` read
 the page's `--lx-*` variables, `currentColor` is the default, `drawImage` and `createPattern` take a
 source string, and `points`, `rects` and `lines` draw one path each. Members the View lacks, such as

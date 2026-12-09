@@ -372,10 +372,10 @@ pub(crate) fn reconcile(
         let next_anchor = record.get(field::LIST_ANCHOR).cloned();
         let changed_anchor = next_anchor != state.anchor;
         if let Some(value) = &next_anchor
-            && (changed_anchor || value.get("duration").is_some())
+            && (changed_anchor || value.get("durationMs").is_some())
         {
             let to = anchor_target(state, node, value)?;
-            match value["duration"].as_f64().filter(|d| *d > 0.0) {
+            match value["durationMs"].as_f64().filter(|d| *d > 0.0) {
                 // The host scrolls there; each frame re-aims it as rows are measured.
                 Some(duration) => glide = Some((value.to_string(), to, duration as f32)),
                 None => target = to,

@@ -2,7 +2,7 @@ import { expect, test } from '@lingxia/test';
 import { CONFORMANCE_APP_ID } from './conformance.js';
 
 // View timers on a device: real time drives them while the page shows; under `still` they hold
-// and `advanceTime` steps them, with a `closeAfter` toast and the page clock.
+// and `advanceTime` steps them, with a `closeAfterMs` toast and the page clock.
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const start = { page: 'spec-timers' };
 test.configure({ app: CONFORMANCE_APP_ID });
@@ -52,7 +52,7 @@ test('useEvery ticks once per interval under advanceTime and stops while disable
   await expect(ticks).toHaveText(String(before + 4));
 });
 
-test('a closeAfter toast holds under still and closes when advanceTime passes its time', {
+test('a closeAfterMs toast holds under still and closes when advanceTime passes its time', {
   id: 'VIEW-TIMER-004', covers: ['view:popover'], start,
 }, async (t) => {
   const view = t.app.view;

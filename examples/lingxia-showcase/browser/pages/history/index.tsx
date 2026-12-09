@@ -160,7 +160,7 @@ function History({ data, actions }: View) {
             getKey={(row) => row.key}
             getItemHeight={(row) => (row.kind === 'day' ? DAY_HEIGHT : VISIT_HEIGHT)}
             renderItem={renderRow}
-            onScrollEdge={edge => { if (edge.edge === 'end' && edge.at && data.hasMore) void loadMore.run(); }}
+            scrollEdgeAction={edge => { if (edge.edge === 'end' && edge.at && data.hasMore) void loadMore.run(); }}
             className="grow pb-6"
             data-testid="history-list"
           />

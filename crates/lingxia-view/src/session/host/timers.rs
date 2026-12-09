@@ -306,7 +306,7 @@ impl<A: PlatformAdapter> Inner<A> {
 
 impl<A: PlatformAdapter> ViewHost<A> {
     /// `{op: "advanceTime", ms}`: on a still page, move its shown time by `ms`, running each timer
-    /// that comes due at its own time with a frame between, and the page's clock and `closeAfter`
+    /// that comes due at its own time with a frame between, and the page's clock and `closeAfterMs`
     /// countdowns with it; poll `result` until the frame showing the last step presented.
     pub(super) fn advance_time(
         &self,

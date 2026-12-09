@@ -69,7 +69,7 @@ test('a deferred render reports moved anchors and encodes once into their window
  visited=[];
  assert.notDeepEqual(prepare(page,{},window(500,503),true),[],'an unchanged anchor encodes at once');
  discard();
- anchor={index:600,align:'start',duration:300};
+ anchor={index:600,align:'start',durationMs:300};
  assert.notDeepEqual(prepare(page,{},window(500,503),true),[],'a gliding anchor is not deferred');
  discard();
 });
@@ -177,7 +177,7 @@ test('a gliding anchor keeps rendering the window it is in',()=>{
  reset();let anchor,visited=[];
  const page=()=>h(listTag,{count:1000,anchor,row:i=>{visited.push(i);return row(i);}});
  prepare(page,{},window(0,3));commit();
- anchor={index:999,align:'end',duration:500};visited=[];
+ anchor={index:999,align:'end',durationMs:500};visited=[];
  const output=records(prepare(page,{},window(0,3)));commit();
  assert.deepEqual(visited,[0,1,2],'native scrolls there; the window follows');
  assert.deepEqual(output.find(r=>r.tag==='list').fields.get('listAnchor'),anchor);
@@ -245,8 +245,8 @@ test('invalid descriptions and windows cannot replace a committed list',()=>{
   {count:-1,row:()=>h('text')}, {count:100001,row:()=>h('text')},
   {count:1,row:42}, {count:1,row:()=>h('text'),height:()=>NaN},
   {count:1,row:()=>h('text'),anchor:{index:0,align:'center'}},
-  {count:1,row:()=>h('text'),anchor:{index:0,align:'start',duration:-1}},
-  {count:1,row:()=>h('text'),anchor:{index:0,align:'start',duration:60001}},
+  {count:1,row:()=>h('text'),anchor:{index:0,align:'start',durationMs:-1}},
+  {count:1,row:()=>h('text'),anchor:{index:0,align:'start',durationMs:60001}},
  ]) {
   assert.throws(()=>prepare(()=>h(listTag,props),{}),/VIEW_LIST/);
   assert.equal(dispatch(handle),true);
@@ -269,28 +269,28 @@ test('a render that throws leaves its own error for native once, and the next re
  assert.equal(takeThrown(),'');
 });
 
-test('onScrollEdge hands a scroll or list the edge it reached or left',()=>{
+test('scrollEdgeAction hands a scroll or list the edge it reached or left',()=>{
  reset();const seen=[];
  for(const tag of ['scroll',listTag]){
-  const props=tag==='scroll'?{onScrollEdge:e=>seen.push(e)}:{count:3,onScrollEdge:e=>seen.push(e),row:i=>h('text',{},String(i))};
+  const props=tag==='scroll'?{scrollEdgeAction:e=>seen.push(e)}:{count:3,scrollEdgeAction:e=>seen.push(e),row:i=>h('text',{},String(i))};
   const output=records(prepare(()=>h(tag,props),{},tag==='scroll'?undefined:window(0,3)));commit();
-  const edge=output[0].fields.get('onScrollEdge');
+  const edge=output[0].fields.get('scrollEdgeAction');
   assert.equal(dispatch(edge,'{"edge":"end","at":false,"reason":"layout"}',9),true);
   dispatch(edge,'{"edge":"middle","at":true}');
  }
  assert.deepEqual(seen,[{edge:'end',at:false,reason:'layout',timeStamp:9},{edge:'end',at:false,reason:'layout',timeStamp:9}],'an unknown edge is dropped');
  assert.ok(Object.isFrozen(seen[0]));
- assert.throws(()=>prepare(()=>h('scroll',{onScrollEdge:1}),{}),/VIEW_PROP: onScrollEdge takes a function/);
+ assert.throws(()=>prepare(()=>h('scroll',{scrollEdgeAction:1}),{}),/VIEW_PROP: scrollEdgeAction takes a function/);
 });
 
 test('scroll edge callbacks are retained handles and never run during candidate preparation',()=>{
  reset();const edges=[];
- const page=()=>h(listTag,{count:1000,onScrollEdge:event=>edges.push(`${event.edge}:${event.at}`),row:i=>h('text',{},String(i))});
+ const page=()=>h(listTag,{count:1000,scrollEdgeAction:event=>edges.push(`${event.edge}:${event.at}`),row:i=>h('text',{},String(i))});
  let output=records(prepare(page,{},window(0,2)));commit();
- const edge=output[0].fields.get('onScrollEdge');
+ const edge=output[0].fields.get('scrollEdgeAction');
  assert.deepEqual(edges,[]);
  output=records(prepareWindows(window(5,7)));commit();
- assert.equal(output[0].fields.get('onScrollEdge'),edge);
+ assert.equal(output[0].fields.get('scrollEdgeAction'),edge);
  assert.equal(dispatch(edge,JSON.stringify({edge:'start',at:true})),true);assert.equal(dispatch(edge,JSON.stringify({edge:'end',at:false})),true);
  assert.deepEqual(edges,['start:true','end:false']);
  prepare(page,{},window(5,7));discard();assert.equal(dispatch(edge,JSON.stringify({edge:'end',at:true})),true);

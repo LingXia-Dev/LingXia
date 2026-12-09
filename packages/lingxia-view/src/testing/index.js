@@ -301,7 +301,7 @@ export async function render(page, view, options) {
     adjust: act('adjust'),
     layout: (element, box) => wire.layout(nodeOf(element), box),
     drag: (element, event) => wire.drag(nodeOf(element), event),
-    reorder: (element, from, to) => wire.reorder(nodeOf(element), from, to),
+    reorder: (element, fromIndex, toIndex) => wire.reorder(nodeOf(element), fromIndex, toIndex),
 
     escape: reason => wire.escape(reason),
     command: keys => wire.command(keys),

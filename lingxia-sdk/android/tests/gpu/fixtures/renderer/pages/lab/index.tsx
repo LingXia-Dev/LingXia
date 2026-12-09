@@ -151,7 +151,7 @@ export function render() {
           <text data-testid="discover-status" style={{ fontSize: 13, color: muted }}>{appliedQuery.value ? `${resultCount} ${resultCount === 1 ? 'moment' : 'moments'} found for "${appliedQuery.value}"` : latest.value ? 'You are up to date.' : 'More small moments below.'}</text>
           {resultCount === 0 && <text data-testid="search-empty" style={{ padding: 20, color: muted, fontSize: 16 }}>No moments found. Try another number.</text>}
           <List key="discover" data-testid="discover-list" items={Array.from({ length: resultCount }, (_, index) => results.value?.[index] ?? index)}
-            getKey={moment => `discovery-${moment}`} anchor={anchor.value ?? undefined} onScrollEdge={edge => { if (edge.at) latest.set(edge.edge === 'end'); }}
+            getKey={moment => `discovery-${moment}`} anchor={anchor.value ?? undefined} scrollEdgeAction={edge => { if (edge.at) latest.set(edge.edge === 'end'); }}
             style={{ flexGrow: 1, flexBasis: 0, gap: 14, padding: 12, backgroundColor: surface, borderRadius: 22 }}
             renderItem={moment => <MomentCard index={moment} ink={ink} muted={muted} background={background} onHello={() => greet(1)} />} />
         </view>

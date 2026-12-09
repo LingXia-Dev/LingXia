@@ -139,7 +139,7 @@ export function EdgesDemo() {
     <>
       <view className="relative h-32 rounded-lg border border-line overflow-hidden">
         <scroll data-testid="lab-edges-scroll" className="h-full"
-          onScrollEdge={({ edge, at }) => (edge === 'start' ? start : end).set(at)}>
+          scrollEdgeAction={({ edge, at }) => (edge === 'start' ? start : end).set(at)}>
           <view className="p-3 gap-2">
             {Array.from({ length: rows }, (_, i) => <text key={String(i)} className="text-sm">{`${t(labels.edgeRow)} ${i + 1}`}</text>)}
           </view>

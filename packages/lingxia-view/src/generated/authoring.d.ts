@@ -504,8 +504,8 @@ export interface PressChangeEvent extends TimeStamped { readonly pressed: boolea
 export interface DragStartEvent extends TimeStamped {}
 /** A drag let go: the snap point it heads for and its speed in px per second. */
 export interface DragEndEvent extends TimeStamped { readonly index: number; readonly velocity: number }
-/** A child of an `onReorder` element dropped at another place: its place before (`from`) and the place it asks for (`to`), both among the children as they were (on a `<List>`, among its items). */
-export interface ReorderEvent extends TimeStamped { readonly from: number; readonly to: number }
+/** A child of an `onReorder` element dropped at another place: its place before (`fromIndex`) and the place it asks for (`toIndex`), both among the children as they were (on a `<List>`, among its items). */
+export interface ReorderEvent extends TimeStamped { readonly fromIndex: number; readonly toIndex: number }
 /** Why a player stopped: a framework `code` with its `reason`; `recoverable` errors resume with `retry()`. */
 export type VideoError = LxError<VideoErrorCode, never> & { readonly reason?: VideoErrorReason; readonly recoverable: boolean };
 /** The framework error codes a player's `VideoError` carries. */
@@ -859,7 +859,7 @@ export interface VisibleChangeEvent extends TimeStamped { readonly items: readon
 export declare function useNow(granularity: "second" | "minute"): number;
 /**
  * A one-shot timer the component owns. Time counts only while the page shows; the timer goes
- * with its component. Content a person must read or act on goes with `closeAfter`, not a timer.
+ * with its component. Content a person must read or act on goes with `closeAfterMs`, not a timer.
  */
 export interface Timer {
   /**
@@ -1270,10 +1270,10 @@ export interface CanvasContext extends CanvasPathMethods {
 /** A canvas's content box in px. */
 export interface CanvasSize { readonly width: number; readonly height: number }
 /**
- * One `paintFrame` call: the content box, the canvas's own `time` in ms (0 on its first frame,
- * advancing only by delivered frames) and `delta` since its previous frame (0 first, at most 100).
+ * One `paintFrame` call: the content box, the canvas's own `timeMs` (0 on its first frame,
+ * advancing only by delivered frames) and `deltaMs` since its previous frame (0 first, at most 100).
  */
-export interface CanvasFrame extends CanvasSize { readonly time: number; readonly delta: number }
+export interface CanvasFrame extends CanvasSize { readonly timeMs: number; readonly deltaMs: number }
 /** A `<canvas>` handle for handlers: attach it with `ref`; it is never null. */
 export interface Canvas extends ElementMembers {
   readonly [handleKind]: "canvas";
@@ -2029,9 +2029,9 @@ export type ViewProps = Omit<Props, "style" | "children" | "role"> & { role?: Vi
   /** Takes one step, up or down, from an arrow key on the element's axis or a screen reader's adjust; with `aria-valuenow`, the element is a keyboard stop. */ onAdjust?: (event: AdjustEvent) => void;
   /** The current item of a set: `"page"` in navigation, `"step"` in a progress of steps, `"location"` where you are in a path (a breadcrumb's last level), `"date"` today in a calendar, `true` otherwise; `false` or absent for the rest. */ "aria-current"?: "page" | "step" | "location" | "date" | boolean;
   /** The id of a `<popover mode="hint">` shown while the pointer rests on it, or on a long press unless it is selectable text or has `onContextMenu`. A longer form of what is already shown; a keyboard cannot reach it, so anything a person needs goes on a `<button>`. */ interestFor?: string;
-  /** Makes its children (each keyed by its data) reorderable along its main axis: a long press lifts one on touch, a `reorderHandle` lifts it with any pointer, and it follows the pointer while the others move aside and an edge of the scroll around them scrolls. Called on drop with the child's place `from` and the place `to` it was dropped at; reorder the data to match. On a `<List>` they are item indices: a dragged row scrolls the list past rows not yet built. */ onReorder?: (event: ReorderEvent) => void;
+  /** Makes its children (each keyed by its data) reorderable along its main axis: a long press lifts one on touch, a `reorderHandle` lifts it with any pointer, and it follows the pointer while the others move aside and an edge of the scroll around them scrolls. Called on drop with the child's place `fromIndex` and the place `toIndex` it was dropped at; reorder the data to match. On a `<List>` they are item indices: a dragged row scrolls the list past rows not yet built. */ onReorder?: (event: ReorderEvent) => void;
   /** On a view inside a child of an `onReorder` element: its grip. Pressing and moving it lifts the child with any pointer; it is a Tab stop whose arrow keys (Home and End too) move the child, and a screen reader offers Move earlier and Move later on it. */ reorderHandle?: boolean;
-  /** On a child of an `onReorder` element: it never lifts, and no child is dropped across it. `from` and `to` still count it. */ reorderFixed?: boolean;
+  /** On a child of an `onReorder` element: it never lifts, and no child is dropped across it. `fromIndex` and `toIndex` still count it. */ reorderFixed?: boolean;
   /** Makes it a drop target for files dragged in from the desktop: `files` are copies in the lxapp's temp storage (`lx://temp/…`, read them with `lx.fs` or upload them by path; copy one into userdata to keep it), at most 64 a drop; `omitted` names `files` when some could not be copied. The innermost target under the pointer takes the drop. */ onDrop?: (event: DropEvent) => void;
   /** With `onDrop`: called with `over: true` when a file drag enters it and `over: false` when it leaves or drops, so the page can style the target. A drop target nested in another takes the drag from it. */ onDropOver?: (event: DropOverEvent) => void;
 } & ({ 
@@ -2064,15 +2064,15 @@ export type PopoverRole = "dialog" | "alert" | "status" | "grid" | "listbox" | "
 export type PopoverProps = Omit<Props, "style" | "children" | "role"> & { role?: PopoverRole; style?: PopoverStyle; children?: Child;
   /** Popover dismissal mode: `auto` (default) light-dismisses, `manual` closes only when told, `hint` for a hover hint. */ mode?: "auto" | "manual" | "hint";
   /** Whether it is shown, with `onOpenChange` to follow it; or `bind` a boolean local. With neither, its invokers (`popoverTarget`, `interestFor`) open and close it. */ open?: boolean;
-  /** Called with the new state when it opens or closes on its own: an invoker, a close request, a light dismiss, `closeAfter`, or its anchor leaving. Not called when you set `open` or the bound local yourself. */ onOpenChange?: (open: boolean) => void;
-  /** On a `<popover mode="manual">`: close it this many milliseconds (1..60000) after it opens, as a toast. It counts only while the page shows and is not `still`, and stops while a press, a resting pointer, or keyboard or screen-reader focus is on or inside it; it is never shorter than the system's reading-time setting where the platform has one (Android, Windows). */ closeAfter?: number;
-  /** On a `<popover mode="hint">`: milliseconds (0..10000) interest must rest before the hint opens; 500 unless set. */ openDelay?: number;
-  /** On a `<popover mode="hint">`: milliseconds (0..10000) after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelay`. */ closeDelay?: number;
+  /** Called with the new state when it opens or closes on its own: an invoker, a close request, a light dismiss, `closeAfterMs`, or its anchor leaving. Not called when you set `open` or the bound local yourself. */ onOpenChange?: (open: boolean) => void;
+  /** On a `<popover mode="manual">`: close it this many milliseconds (1..60000) after it opens, as a toast. It counts only while the page shows and is not `still`, and stops while a press, a resting pointer, or keyboard or screen-reader focus is on or inside it; it is never shorter than the system's reading-time setting where the platform has one (Android, Windows). */ closeAfterMs?: number;
+  /** On a `<popover mode="hint">`: milliseconds (0..10000) interest must rest before the hint opens; 500 unless set. */ openDelayMs?: number;
+  /** On a `<popover mode="hint">`: milliseconds (0..10000) after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelayMs`. */ closeDelayMs?: number;
   /** `false` on a `role="dialog"` popover: opening it leaves keyboard focus where it is, for a panel that follows typing or a pointer. Tab reaches the panel after the page's own controls, and closing it returns focus to its invoker only when focus was inside it. Otherwise a popover with role `dialog` or `menu` moves focus to its first control as it opens, and any other takes none. Refused on a modal popover, a menu and a hint. */ autoFocus?: boolean;
   /** The id of the element a popover is placed against; `<id>:caret` or `<id>:selection` follows an editor's caret or selection each frame. While that element is not on the page the popover closes, and `onOpenChange(false)` hears it. */ anchor?: string;
   /** Dims the page behind the popover except a hole this many px (0..64) around its anchor, with corners that follow the anchor's own. The hole follows the anchor as layout moves and scrolls it (not through a transform), and presses inside it reach the page; presses on the dimmed rest do not. `backdrop:` classes style the dimming. */ spotlight?: number;
   /** Called when Escape, back, a screen reader, a tap outside or a backdrop, or a sheet dragged off asks it to close, before it does; `event.reason` says which, and `event.preventDefault()` keeps it open. */ onCloseRequest?: (event: CloseRequestEvent) => void;
-  /** On a `mode="manual"` popover: `closerequest` lets Escape, back and a screen reader's dismiss close it, through `onCloseRequest`; `none` (default) leaves it to your code. A toast (`closeAfter`) never takes them. */ closedBy?: "closerequest" | "none";
+  /** On a `mode="manual"` popover: `closerequest` lets Escape, back and a screen reader's dismiss close it, through `onCloseRequest`; `none` (default) leaves it to your code. A toast (`closeAfterMs`) never takes them. */ closedBy?: "closerequest" | "none";
   /** On a popover with `role="dialog"`: modal like a `<dialog>`. Tab stays inside, the rest of the page leaves accessibility, and the page shows over the host's bars; without it the popover dialog is non-modal. */ "aria-modal"?: boolean;
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: LayoutEvent) => void;
@@ -2206,9 +2206,9 @@ export type ScrollRole = "list" | "grid" | "listbox" | "menu" | "group" | "tree"
 export type ScrollProps = Omit<Props, "style" | "children" | "role"> & { role?: ScrollRole; style?: ScrollStyle; children?: Child;
   /** On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. */ bleed?: BleedEdge;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: LayoutEvent) => void;
-  /** Edges as state: called once on mount with both edges, then when the scroll reaches or leaves either. When the content's extent changes (rows added, removed or resized) and the scroll is still at an edge, that edge is reported again, at most once a frame, with `reason: "layout"`; an unchanged extent reports nothing, so a load that brings no rows cannot loop. A handler may return a Promise: while it is pending, its edge is not reported again, and when it settles the edge is reported once if the extent changed meanwhile and the scroll is still there. */ onScrollEdge?: (event: ScrollEdgeEvent) => void | Promise<unknown>;
+  /** Edges as state: called once on mount with both edges, then when the scroll reaches or leaves either. When the content's extent changes (rows added, removed or resized) and the scroll is still at an edge, that edge is reported again, at most once a frame, with `reason: "layout"`; an unchanged extent reports nothing, so a load that brings no rows cannot loop. A handler may return a Promise: while it is pending, its edge is not reported again, and when it settles the edge is reported once if the extent changed meanwhile and the scroll is still there. */ scrollEdgeAction?: (event: ScrollEdgeEvent) => void | Promise<unknown>;
   /** Called with the children on screen (an element with an `id`, or a `List` row by its key) when that set, a child's ratio by a quarter step, or the current child changes, and once with exact values when the scroll comes to rest. */ onVisibleChange?: (event: VisibleChangeEvent) => void;
-  /** Makes its children (each keyed by its data) reorderable along its main axis: a long press lifts one on touch, a `reorderHandle` lifts it with any pointer, and it follows the pointer while the others move aside and an edge of the scroll around them scrolls. Called on drop with the child's place `from` and the place `to` it was dropped at; reorder the data to match. On a `<List>` they are item indices: a dragged row scrolls the list past rows not yet built. */ onReorder?: (event: ReorderEvent) => void;
+  /** Makes its children (each keyed by its data) reorderable along its main axis: a long press lifts one on touch, a `reorderHandle` lifts it with any pointer, and it follows the pointer while the others move aside and an edge of the scroll around them scrolls. Called on drop with the child's place `fromIndex` and the place `toIndex` it was dropped at; reorder the data to match. On a `<List>` they are item indices: a dragged row scrolls the list past rows not yet built. */ onReorder?: (event: ReorderEvent) => void;
 } & ({ 
   /** The index of the snap point a `scrollSnapType` scroll rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex: number; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange: (index: number) => void; 
@@ -2227,12 +2227,12 @@ export type ListProps = Omit<Props, "style" | "children" | "role"> & { role?: Li
   /** How many rows the list has. */ count: number;
   /** Renders the row at an index; only rows near the screen are rendered. */ row: (index: number) => JSX.Element;
   /** The height of the row at an index, when rows differ; rows are measured otherwise. */ height?: (index: number) => number;
-  /** `"end"` starts at the last row; `{ index, align, seq }` scrolls there, again whenever `seq` changes. */ anchor?: "end" | { index: number; align: "start" | "end"; seq?: number; duration?: number };
+  /** `"end"` starts at the last row; `{ index, align, seq }` scrolls there, again whenever `seq` changes. */ anchor?: "end" | { index: number; align: "start" | "end"; seq?: number; durationMs?: number };
   /** A stable key per row, so state and position follow an item when rows move. */ itemKeys?: readonly string[];
-  /** Edges as state: called once on mount with both edges, then when the scroll reaches or leaves either. When the content's extent changes (rows added, removed or resized) and the scroll is still at an edge, that edge is reported again, at most once a frame, with `reason: "layout"`; an unchanged extent reports nothing, so a load that brings no rows cannot loop. A handler may return a Promise: while it is pending, its edge is not reported again, and when it settles the edge is reported once if the extent changed meanwhile and the scroll is still there. */ onScrollEdge?: (event: ScrollEdgeEvent) => void | Promise<unknown>;
+  /** Edges as state: called once on mount with both edges, then when the scroll reaches or leaves either. When the content's extent changes (rows added, removed or resized) and the scroll is still at an edge, that edge is reported again, at most once a frame, with `reason: "layout"`; an unchanged extent reports nothing, so a load that brings no rows cannot loop. A handler may return a Promise: while it is pending, its edge is not reported again, and when it settles the edge is reported once if the extent changed meanwhile and the scroll is still there. */ scrollEdgeAction?: (event: ScrollEdgeEvent) => void | Promise<unknown>;
   /** Called with the children on screen (an element with an `id`, or a `List` row by its key) when that set, a child's ratio by a quarter step, or the current child changes, and once with exact values when the scroll comes to rest. */ onVisibleChange?: (event: VisibleChangeEvent) => void;
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
-  /** Makes its children (each keyed by its data) reorderable along its main axis: a long press lifts one on touch, a `reorderHandle` lifts it with any pointer, and it follows the pointer while the others move aside and an edge of the scroll around them scrolls. Called on drop with the child's place `from` and the place `to` it was dropped at; reorder the data to match. On a `<List>` they are item indices: a dragged row scrolls the list past rows not yet built. */ onReorder?: (event: ReorderEvent) => void;
+  /** Makes its children (each keyed by its data) reorderable along its main axis: a long press lifts one on touch, a `reorderHandle` lifts it with any pointer, and it follows the pointer while the others move aside and an edge of the scroll around them scrolls. Called on drop with the child's place `fromIndex` and the place `toIndex` it was dropped at; reorder the data to match. On a `<List>` they are item indices: a dragged row scrolls the list past rows not yet built. */ onReorder?: (event: ReorderEvent) => void;
 };
 export interface DataListProps<T> extends Omit<ListProps, "count" | "row" | "height" | "itemKeys"> {
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: LayoutEvent) => void;
@@ -2364,7 +2364,7 @@ export type DialogProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: LayoutEvent) => void;
   /** Always true for a `<dialog>`; `false` is refused. */ "aria-modal"?: boolean;
   /** Whether the dialog is shown, with `onOpenChange` to follow a close request; or `bind` a boolean local. It needs one of the two. */ open?: boolean;
-  /** Called with the new state when it opens or closes on its own: an invoker, a close request, a light dismiss, `closeAfter`, or its anchor leaving. Not called when you set `open` or the bound local yourself. */ onOpenChange?: (open: boolean) => void;
+  /** Called with the new state when it opens or closes on its own: an invoker, a close request, a light dismiss, `closeAfterMs`, or its anchor leaving. Not called when you set `open` or the bound local yourself. */ onOpenChange?: (open: boolean) => void;
   /** Called when Escape, back, a screen reader, a tap outside or a backdrop, or a sheet dragged off asks it to close, before it does; `event.reason` says which, and `event.preventDefault()` keeps it open. */ onCloseRequest?: (event: CloseRequestEvent) => void;
   /** The close requests it takes: `closerequest` (default) Escape and back, `any` also a backdrop tap, `none` none. */ closedBy?: "any" | "closerequest" | "none";
   /** The accessible name, spoken in place of its text. */ "aria-label": string;

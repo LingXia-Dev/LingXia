@@ -54,7 +54,7 @@ export function cloneElement(element, props, options) {
   const merged = { ...own };
   for (const name of Object.keys(props)) {
     // The original's handler is not readable, so it cannot be composed: replacing it must be explicit.
-    if (/^on[A-Z]/.test(name) && own[name] !== undefined && !override.includes(name)) {
+    if ((/^on[A-Z]/.test(name) || /[a-z]Action$/.test(name)) && own[name] !== undefined && !override.includes(name)) {
       throw Error(`VIEW_PROP: cloneElement would replace ${name} on ${tagName(tag)}; pass { override: ["${name}"] } to replace it`);
     }
     merged[name] = name === 'className' ? cx(own.className, props.className) : props[name];

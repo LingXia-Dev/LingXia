@@ -371,7 +371,7 @@ impl Renderer {
                     on_scroll_edge: record
                         .fields
                         .iter()
-                        .find(|(id, _)| *id == field::ON_SCROLL_EDGE)
+                        .find(|(id, _)| *id == field::SCROLL_EDGE_ACTION)
                         .and_then(|(_, v)| v.as_u64()),
                     snap_stop: record.string(field::SNAP_STOP) == Some("always"),
                     snap_index: record.number(field::SNAP_INDEX).map(|index| index as usize),
@@ -1804,7 +1804,7 @@ impl Renderer {
                         Some((id.to_owned(), invoker))
                     })
                     .flatten(),
-                close_after: record.number(field::CLOSE_AFTER).and_then(|ms| {
+                close_after: record.number(field::CLOSE_AFTER_MS).and_then(|ms| {
                     let id = records
                         .iter()
                         .filter(|child| child.parent == Some(index))

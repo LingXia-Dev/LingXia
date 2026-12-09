@@ -570,7 +570,7 @@ cover comes off. The reveal metrics carry `covers`, `snapshotShown` and
 presentation log: on a return, the cover never comes off before a frame at the
 current size is shown.
 
-## Timers and `closeAfter`
+## Timers and `closeAfterMs`
 
 The View keeps its timers; `ViewHost` keeps one stopwatch of the page's shown time
 and at most one armed wake, for the earliest due the View reported. The stopwatch
@@ -584,7 +584,7 @@ toast deadlines carry their isolate, so tokens a new isolate reuses are never hi
 `advanceTime` (still pages only) steps each due time in order, waiting for the
 frame a changed step renders, and answers after the last; over `timerRuns` it fails.
 
-A `closeAfter` countdown counts under the same conditions and stops while a press,
+A `closeAfterMs` countdown counts under the same conditions and stops while a press,
 a resting pointer, or keyboard or assistive focus is on or inside the popover. It is
 never shorter than the platform's reading-time setting, read when the page shows:
 Android's recommended accessibility timeout (API 29+), Windows's

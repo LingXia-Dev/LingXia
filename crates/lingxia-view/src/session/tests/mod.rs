@@ -600,7 +600,7 @@ fn image_completion_uses_retained_view_and_rejects_evicted_sources() {
 #[test]
 fn a_scroll_edge_payload_reaches_the_callback_as_edge_and_at() {
     let source = source(
-        "function render(){const seen=useLocal('');return h('scroll',{onScrollEdge:({edge,at})=>seen.set(seen.value+edge+':'+at+';')},h('text',{},seen.value))}",
+        "function render(){const seen=useLocal('');return h('scroll',{scrollEdgeAction:({edge,at})=>seen.set(seen.value+edge+':'+at+';')},h('text',{},seen.value))}",
     );
     let mut page = ViewSession::new(&source).unwrap();
     let first = page.layout(100, 100, 1.0).unwrap();
@@ -2827,7 +2827,7 @@ fn a_list_at_its_end_that_shrinks_to_fit_is_at_both_edges() {
 #[test]
 fn a_scroll_edge_from_a_superseded_frame_reaches_the_current_callback() {
     let source = source(
-        "function render(){const n=useLocal(2),end=useLocal('');return h('view',{},h('button',{onClick:()=>n.set(12)},end.value||'none'),h('scroll',{style:{height:100},onScrollEdge:(e)=>end.set(e.edge+'='+e.at)},...Array.from({length:n.value},(_,i)=>h('view',{key:String(i),style:{height:40}}))))}",
+        "function render(){const n=useLocal(2),end=useLocal('');return h('view',{},h('button',{onClick:()=>n.set(12)},end.value||'none'),h('scroll',{style:{height:100},scrollEdgeAction:(e)=>end.set(e.edge+'='+e.at)},...Array.from({length:n.value},(_,i)=>h('view',{key:String(i),style:{height:40}}))))}",
     );
     let mut page = ViewSession::new(&source).unwrap();
     let first = page.layout(100, 300, 1.0).unwrap();

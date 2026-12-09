@@ -20,7 +20,7 @@ export function useReorder(count: number, onReorder: ((event: ReorderEvent) => v
   // The place, not the words: words are formatted in render, where the page's language is known.
   const moves = useLocal({ place: 0, count: 0 });
   const handle = onReorder && ((event: ReorderEvent) => {
-    moves.set({ place: event.to + 1, count: moves.value.count + 1 });
+    moves.set({ place: event.toIndex + 1, count: moves.value.count + 1 });
     onReorder(event);
   });
   const { place } = moves.value;

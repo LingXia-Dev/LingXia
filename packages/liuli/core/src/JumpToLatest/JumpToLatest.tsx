@@ -4,11 +4,11 @@ import { Glyph } from '../internal/Glyph';
 import { jumpToLatestRecipe as r } from './JumpToLatest.recipe';
 import { dataOf } from '../internal/data';
 
-/** A growing List's place: pass `anchor` and `onScrollEdge` to the List, the whole to a JumpToLatest. */
+/** A growing List's place: pass `anchor` and `scrollEdgeAction` to the List, the whole to a JumpToLatest. */
 export interface FollowLatest {
   /** None while the List is empty. */
   anchor: { index: number; align: 'end'; seq: number } | undefined;
-  onScrollEdge: (event: ScrollEdgeEvent) => void;
+  scrollEdgeAction: (event: ScrollEdgeEvent) => void | Promise<unknown>;
   /** The newest message is in view. */
   atEnd: boolean;
   /** Messages that arrived while the reader was further up. */
@@ -38,7 +38,7 @@ export function useFollowLatest<T>(items: readonly T[], getKey: (item: T) => str
   return {
     // At the end every new message moves the anchor, so the List follows; further up it stays put, index and all.
     anchor: count === 0 ? undefined : { index: Math.max(0, held), align: 'end', seq: jumps.value },
-    onScrollEdge: event => {
+    scrollEdgeAction: event => {
       if (event.edge !== 'end') return;
       following.set(event.at);
       seen.set(newestKey);

@@ -162,7 +162,7 @@ export function LogStream({ items, label, hasTimestamps = true, hasToolbar = tru
             items={shown}
             getKey={entry => entry.id}
             anchor={scroll.anchor}
-            onScrollEdge={scroll.onScrollEdge}
+            scrollEdgeAction={scroll.scrollEdgeAction}
             renderItem={row}
             className={r.list.base}
             data-testid={sub('list')}

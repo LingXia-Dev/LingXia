@@ -633,7 +633,7 @@ export interface TestView {
    */
   advanceFrames(count: number, deltaMs: number): Promise<void>;
   /**
-   * Under `still`, `useTimer`, `useEvery` and `closeAfter` hold: move the page's time by `ms`
+   * Under `still`, `useTimer`, `useEvery` and `closeAfterMs` hold: move the page's time by `ms`
    * (0 to 600000), running each timer at its own time with a frame between, and its clock with
    * it. Resolves once the last change has presented.
    */

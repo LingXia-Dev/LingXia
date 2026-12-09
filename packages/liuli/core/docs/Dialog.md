@@ -8,7 +8,7 @@ A modal panel: centred, on a side edge, or a sheet on the bottom edge. Status: p
 import { Dialog, AlertDialog, useAlertDialog } from '@liulidesign/core/Dialog';
 ```
 
-Dialog interrupts the page to ask for a decision or a short piece of input, and keeps focus and assistive tech inside until it closes. It is controlled: `open` shows it, `onOpenChange(false)` reports every close request. `placement` says where it sits: `center` for a decision or a short task; `end` or `start`, the screen's height on a side edge, for filters, a record or an app's places beside the page (on a compact window these come up from the bottom); `bottom`, in reach of a thumb, as tall as its content, or opening halfway and dragging up (`detents="expandable"`), or resting at the heights `detents` lists. A drag off screen closes a bottom sheet, and its scrim fades as it is dragged down. `modal={false}` makes a bottom sheet part of the page: no scrim, the page around it stays in use. The body scrolls when it outgrows the panel; `contentScrolls` hands that to the content instead: one child, such as a `<List>` that pages in with its own `onScrollEdge`, fills the room between the header and the footer and scrolls itself. AlertDialog, from the same import, is the two-answer confirmation: it runs its action, loads until it settles and keeps a failure in the dialog.
+Dialog interrupts the page to ask for a decision or a short piece of input, and keeps focus and assistive tech inside until it closes. It is controlled: `open` shows it, `onOpenChange(false)` reports every close request. `placement` says where it sits: `center` for a decision or a short task; `end` or `start`, the screen's height on a side edge, for filters, a record or an app's places beside the page (on a compact window these come up from the bottom); `bottom`, in reach of a thumb, as tall as its content, or opening halfway and dragging up (`detents="expandable"`), or resting at the heights `detents` lists. A drag off screen closes a bottom sheet, and its scrim fades as it is dragged down. `modal={false}` makes a bottom sheet part of the page: no scrim, the page around it stays in use. The body scrolls when it outgrows the panel; `contentScrolls` hands that to the content instead: one child, such as a `<List>` that pages in with its own `scrollEdgeAction`, fills the room between the header and the footer and scrolls itself. AlertDialog, from the same import, is the two-answer confirmation: it runs its action, loads until it settles and keeps a failure in the dialog.
 
 ## Examples
 
@@ -320,7 +320,7 @@ export function History() {
           aria-label="Changes"
           items={rows.value}
           getKey={row => row.id}
-          onScrollEdge={loadMore}
+          scrollEdgeAction={loadMore}
           renderItem={row => (
             <view className="gap-0.5 py-2" data-testid={`history-${row.id}`}>
               <text className="text-body text-text">{row.text}</text>
@@ -561,7 +561,7 @@ export function Required() {
 | `labelHidden` | `boolean` | `false` | Keeps `label` as the name without drawing it as a title. |
 | `description` | `string` |  | One or two sentences under the title, read as the dialog's description. |
 | `children` | `Child` |  | The body; it scrolls when the panel reaches its height, unless `contentScrolls`. |
-| `contentScrolls` | `boolean` | `false` | The body is not a scroll: `children`, one element, fills the room between the header and the footer and scrolls itself, such as a `<List>` that pages in with its own `onScrollEdge`. The panel stands at its tallest, since the content gives it no height: a centred one at 85% of the screen, a `fit` sheet at 90%. |
+| `contentScrolls` | `boolean` | `false` | The body is not a scroll: `children`, one element, fills the room between the header and the footer and scrolls itself, such as a `<List>` that pages in with its own `scrollEdgeAction`. The panel stands at its tallest, since the content gives it no height: a centred one at 85% of the screen, a `fit` sheet at 90%. |
 | `actions` | `Child` |  | The footer, typically Buttons, the main action last. |
 | `headerAction` | `Child` |  | Beside the title, before the close button: one small control that acts on the whole panel, such as Refresh. |
 | `hasCloseButton` | `boolean` | `true, except at the bottom, where Escape, a tap outside, Back or a drag already close it` | Shows a close button in the header. |
@@ -653,7 +653,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Name the actions by their outcome; put the main one last.
 - Do: Keep a draft in state declared outside the dialog.
 - Do: Put filters and a record beside a list at `end`; an app's places at `start`. Give a side panel its close button.
-- Do: Give a long or paged list in a side panel or a sheet `contentScrolls` and a `<List>` with its own `onScrollEdge`, rather than every row and a "Load more" button.
+- Do: Give a long or paged list in a side panel or a sheet `contentScrolls` and a `<List>` with its own `scrollEdgeAction`, rather than every row and a "Load more" button.
 - Do: At the bottom, use `expandable` for a list that can grow long and `fit` for a few rows; open with `defaultDetent="full"` when the working field sits at the sheet's bottom, a composer or a form.
 - Don't: Open a dialog from a dialog; finish or close the first.
 - Don't: Put a long scrolling list in a centred dialog; use a bottom sheet or a page.

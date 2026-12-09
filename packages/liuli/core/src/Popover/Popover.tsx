@@ -140,8 +140,8 @@ export function Popover({
         <popover
           id={id}
           mode={onInterest ? 'hint' : undefined}
-          openDelay={openDelayMs}
-          closeDelay={closeDelayMs}
+          openDelayMs={openDelayMs}
+          closeDelayMs={closeDelayMs}
           role="dialog"
           aria-label={label ?? title}
           aria-modal={modal || undefined}

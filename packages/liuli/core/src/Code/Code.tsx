@@ -206,7 +206,7 @@ export function CodeBlock(props: CodeBlockProps) {
   // Lines that run on under an edge fade there, so a cut line reads as more to scroll to.
   const edges = useLocal<{ start: boolean; end: boolean }>({ start: true, end: true });
   const under = !edges.value.start && !edges.value.end ? 'both' : !edges.value.start ? 'start' : !edges.value.end ? 'end' : undefined;
-  const sideways = { onScrollEdge: ({ edge, at }: { edge: 'start' | 'end'; at: boolean }) => edges.set({ ...edges.value, [edge]: at }) };
+  const sideways = { scrollEdgeAction: ({ edge, at }: { edge: 'start' | 'end'; at: boolean }) => edges.set({ ...edges.value, [edge]: at }) };
   const marks = (each: (kind: LineKind, line: number) => string) =>
     rows.map((row, index) => [{ text: `${row.line === undefined ? '' : each(kinds[index], row.line)}${index < rows.length - 1 ? '\n' : ''}`, mark: kinds[index] }]);
   const unfold = (from: number, to: number) => (

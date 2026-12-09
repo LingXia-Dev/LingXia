@@ -4,7 +4,7 @@
 pub const VIEW_ABI: u32 = 6;
 
 /// The exact View contract: a bundle loads only on a host built from the same schema.
-pub const VIEW_CONTRACT: &str = "0bb000007aa5919d";
+pub const VIEW_CONTRACT: &str = "9f72187cfee300fe";
 
 /// `haptics(kind)`'s kinds, from Logic's `HapticKind`.
 pub const HAPTIC_KINDS: &[&str] = &["selection", "short", "long"];
@@ -260,7 +260,7 @@ pub mod field {
     pub const RING: usize = 223;
     pub const HINT: usize = 224;
     pub const ON_SLIDER_PRESS: usize = 225;
-    pub const CLOSE_AFTER: usize = 226;
+    pub const CLOSE_AFTER_MS: usize = 226;
     pub const TOUCH_TARGET: usize = 227;
     pub const MIN_WIDTH_CH: usize = 228;
     pub const WIDTH_CH: usize = 229;
@@ -287,7 +287,7 @@ pub mod field {
     pub const WEB_SESSION: usize = 250;
     pub const ON_WEB_EVENT: usize = 251;
     pub const WEB_HANDLES_DRAGS: usize = 252;
-    pub const ON_SCROLL_EDGE: usize = 253;
+    pub const SCROLL_EDGE_ACTION: usize = 253;
     pub const ARIA_CONTROLS: usize = 254;
     pub const ARIA_AUTOCOMPLETE: usize = 255;
     pub const SCALE_REFS: usize = 256;
@@ -596,7 +596,7 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("ring", "ring"),
     ("hint", "flag"),
     ("onPressChange", "handle"),
-    ("closeAfter", "close-after"),
+    ("closeAfterMs", "close-after"),
     ("touchTarget", "touch-target"),
     ("minWidthCh", "dimension-ch"),
     ("widthCh", "dimension-ch"),
@@ -623,7 +623,7 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("session", "web-session"),
     ("onWebEvent", "handle"),
     ("handlesDrags", "flag"),
-    ("onScrollEdge", "handle"),
+    ("scrollEdgeAction", "handle"),
     ("ariaControls", "element-ids"),
     ("ariaAutocomplete", "auto-complete-mode"),
     ("scaleRefs", "flag"),

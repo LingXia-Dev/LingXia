@@ -505,9 +505,9 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             value.as_u64().is_some_and(|v| (1..=63).contains(&v)),
             "VIEW_STYLE: invalid safe alignment",
         ),
-        field::CLOSE_AFTER => ensure(
+        field::CLOSE_AFTER_MS => ensure(
             value.as_u64().is_some_and(|v| (1..=60_000).contains(&v)),
-            "VIEW_PROP: closeAfter must be 1..60000 ms",
+            "VIEW_PROP: closeAfterMs must be 1..60000 ms",
         ),
         // `{open?, close?}`: a half left out keeps the host's default.
         field::INTEREST_DELAY => ensure(
@@ -518,7 +518,7 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                             && ms.as_u64().is_some_and(|ms| ms <= 10_000)
                     })
             }),
-            "VIEW_PROP: openDelay and closeDelay must be 0..10000 ms",
+            "VIEW_PROP: openDelayMs and closeDelayMs must be 0..10000 ms",
         ),
         field::MAX_LENGTH => ensure(
             value.as_u64().is_some_and(|v| (1..=65536).contains(&v)),
@@ -864,7 +864,7 @@ fn list_anchor(value: &Value) -> Result<(), String> {
         let object = value.as_object().ok_or("VIEW_LIST: invalid anchor")?;
         if object
             .keys()
-            .any(|k| !matches!(k.as_str(), "index" | "align" | "seq" | "duration"))
+            .any(|k| !matches!(k.as_str(), "index" | "align" | "seq" | "durationMs"))
             || object.get("index").and_then(Value::as_u64).is_none()
             || !matches!(
                 object.get("align").and_then(Value::as_str),
@@ -872,7 +872,7 @@ fn list_anchor(value: &Value) -> Result<(), String> {
             )
             || object.get("seq").is_some_and(|v| v.as_u64().is_none())
             || object
-                .get("duration")
+                .get("durationMs")
                 .is_some_and(|v| v.as_f64().is_none_or(|d| !(0.0..=60000.0).contains(&d)))
         {
             return Err("VIEW_LIST: invalid anchor".into());

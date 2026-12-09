@@ -2124,20 +2124,20 @@
     },
     {
       "name": "CanvasFrame",
-      "summary": "One `paintFrame` call: the content box, the canvas's own `time` in ms (0 on its first frame, advancing only by delivered frames) and `delta` since its previous frame (0 first, at most 100).",
-      "description": "One `paintFrame` call: the content box, the canvas's own `time` in ms (0 on its first frame,\nadvancing only by delivered frames) and `delta` since its previous frame (0 first, at most 100).",
+      "summary": "One `paintFrame` call: the content box, the canvas's own `timeMs` (0 on its first frame, advancing only by delivered frames) and `deltaMs` since its previous frame (0 first, at most 100).",
+      "description": "One `paintFrame` call: the content box, the canvas's own `timeMs` (0 on its first frame,\nadvancing only by delivered frames) and `deltaMs` since its previous frame (0 first, at most 100).",
       "source": "src/generated/authoring.d.ts:1276",
       "kind": "interface",
       "fields": [
         {
-          "name": "time",
+          "name": "timeMs",
           "type": "number",
           "required": true,
           "summary": "",
           "description": ""
         },
         {
-          "name": "delta",
+          "name": "deltaMs",
           "type": "number",
           "required": true,
           "summary": "",
@@ -5121,20 +5121,20 @@
     },
     {
       "name": "ReorderEvent",
-      "summary": "A child of an `onReorder` element dropped at another place: its place before (`from`) and the place it asks for (`to`), both among the children as they were (on a `<List>`, among its items).",
-      "description": "A child of an `onReorder` element dropped at another place: its place before (`from`) and the place it asks for (`to`), both among the children as they were (on a `<List>`, among its items).",
+      "summary": "A child of an `onReorder` element dropped at another place: its place before (`fromIndex`) and the place it asks for (`toIndex`), both among the children as they were (on a `<List>`, among its items).",
+      "description": "A child of an `onReorder` element dropped at another place: its place before (`fromIndex`) and the place it asks for (`toIndex`), both among the children as they were (on a `<List>`, among its items).",
       "source": "src/generated/authoring.d.ts:508",
       "kind": "interface",
       "fields": [
         {
-          "name": "from",
+          "name": "fromIndex",
           "type": "number",
           "required": true,
           "summary": "",
           "description": ""
         },
         {
-          "name": "to",
+          "name": "toIndex",
           "type": "number",
           "required": true,
           "summary": "",
@@ -5504,7 +5504,7 @@
     {
       "name": "Timer",
       "summary": "A one-shot timer the component owns.",
-      "description": "A one-shot timer the component owns. Time counts only while the page shows; the timer goes\nwith its component. Content a person must read or act on goes with `closeAfter`, not a timer.",
+      "description": "A one-shot timer the component owns. Time counts only while the page shows; the timer goes\nwith its component. Content a person must read or act on goes with `closeAfterMs`, not a timer.",
       "source": "src/generated/authoring.d.ts:864",
       "kind": "interface",
       "fields": [
@@ -6801,7 +6801,7 @@
           "name": "onReorder",
           "type": "(event: ReorderEvent) => void",
           "required": false,
-          "doc": "Makes its children (each keyed by its data) reorderable along its main axis: a long press lifts one on touch, a `reorderHandle` lifts it with any pointer, and it follows the pointer while the others move aside and an edge of the scroll around them scrolls. Called on drop with the child's place `from` and the place `to` it was dropped at; reorder the data to match. On a `<List>` they are item indices: a dragged row scrolls the list past rows not yet built."
+          "doc": "Makes its children (each keyed by its data) reorderable along its main axis: a long press lifts one on touch, a `reorderHandle` lifts it with any pointer, and it follows the pointer while the others move aside and an edge of the scroll around them scrolls. Called on drop with the child's place `fromIndex` and the place `toIndex` it was dropped at; reorder the data to match. On a `<List>` they are item indices: a dragged row scrolls the list past rows not yet built."
         },
         {
           "name": "reorderHandle",
@@ -6813,7 +6813,7 @@
           "name": "reorderFixed",
           "type": "boolean",
           "required": false,
-          "doc": "On a child of an `onReorder` element: it never lifts, and no child is dropped across it. `from` and `to` still count it."
+          "doc": "On a child of an `onReorder` element: it never lifts, and no child is dropped across it. `fromIndex` and `toIndex` still count it."
         },
         {
           "name": "onDrop",
@@ -6862,25 +6862,25 @@
           "name": "onOpenChange",
           "type": "(open: boolean) => void",
           "required": false,
-          "doc": "Called with the new state when it opens or closes on its own: an invoker, a close request, a light dismiss, `closeAfter`, or its anchor leaving. Not called when you set `open` or the bound local yourself."
+          "doc": "Called with the new state when it opens or closes on its own: an invoker, a close request, a light dismiss, `closeAfterMs`, or its anchor leaving. Not called when you set `open` or the bound local yourself."
         },
         {
-          "name": "closeAfter",
+          "name": "closeAfterMs",
           "type": "number",
           "required": false,
           "doc": "On a `<popover mode=\"manual\">`: close it this many milliseconds (1..60000) after it opens, as a toast. It counts only while the page shows and is not `still`, and stops while a press, a resting pointer, or keyboard or screen-reader focus is on or inside it; it is never shorter than the system's reading-time setting where the platform has one (Android, Windows)."
         },
         {
-          "name": "openDelay",
+          "name": "openDelayMs",
           "type": "number",
           "required": false,
           "doc": "On a `<popover mode=\"hint\">`: milliseconds (0..10000) interest must rest before the hint opens; 500 unless set."
         },
         {
-          "name": "closeDelay",
+          "name": "closeDelayMs",
           "type": "number",
           "required": false,
-          "doc": "On a `<popover mode=\"hint\">`: milliseconds (0..10000) after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelay`."
+          "doc": "On a `<popover mode=\"hint\">`: milliseconds (0..10000) after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelayMs`."
         },
         {
           "name": "autoFocus",
@@ -6910,7 +6910,7 @@
           "name": "closedBy",
           "type": "\"closerequest\" | \"none\"",
           "required": false,
-          "doc": "On a `mode=\"manual\"` popover: `closerequest` lets Escape, back and a screen reader's dismiss close it, through `onCloseRequest`; `none` (default) leaves it to your code. A toast (`closeAfter`) never takes them."
+          "doc": "On a `mode=\"manual\"` popover: `closerequest` lets Escape, back and a screen reader's dismiss close it, through `onCloseRequest`; `none` (default) leaves it to your code. A toast (`closeAfterMs`) never takes them."
         },
         {
           "name": "aria-modal",
@@ -7375,7 +7375,7 @@
           "doc": "Called with its laid-out size after each change, one render behind."
         },
         {
-          "name": "onScrollEdge",
+          "name": "scrollEdgeAction",
           "type": "(event: ScrollEdgeEvent) => void | Promise<unknown>",
           "required": false,
           "doc": "Edges as state: called once on mount with both edges, then when the scroll reaches or leaves either. When the content's extent changes (rows added, removed or resized) and the scroll is still at an edge, that edge is reported again, at most once a frame, with `reason: \"layout\"`; an unchanged extent reports nothing, so a load that brings no rows cannot loop. A handler may return a Promise: while it is pending, its edge is not reported again, and when it settles the edge is reported once if the extent changed meanwhile and the scroll is still there."
@@ -7408,7 +7408,7 @@
           "name": "onReorder",
           "type": "(event: ReorderEvent) => void",
           "required": false,
-          "doc": "Makes its children (each keyed by its data) reorderable along its main axis: a long press lifts one on touch, a `reorderHandle` lifts it with any pointer, and it follows the pointer while the others move aside and an edge of the scroll around them scrolls. Called on drop with the child's place `from` and the place `to` it was dropped at; reorder the data to match. On a `<List>` they are item indices: a dragged row scrolls the list past rows not yet built."
+          "doc": "Makes its children (each keyed by its data) reorderable along its main axis: a long press lifts one on touch, a `reorderHandle` lifts it with any pointer, and it follows the pointer while the others move aside and an edge of the scroll around them scrolls. Called on drop with the child's place `fromIndex` and the place `toIndex` it was dropped at; reorder the data to match. On a `<List>` they are item indices: a dragged row scrolls the list past rows not yet built."
         }
       ],
       "styles": [
@@ -7467,12 +7467,12 @@
         },
         {
           "name": "anchor",
-          "type": "\"end\" | { index: number; align: \"start\" | \"end\"; seq?: number; duration?: number }",
+          "type": "\"end\" | { index: number; align: \"start\" | \"end\"; seq?: number; durationMs?: number }",
           "required": false,
           "doc": "`\"end\"` starts at the last row; `{ index, align, seq }` scrolls there, again whenever `seq` changes."
         },
         {
-          "name": "onScrollEdge",
+          "name": "scrollEdgeAction",
           "type": "(event: ScrollEdgeEvent) => void | Promise<unknown>",
           "required": false,
           "doc": "Edges as state: called once on mount with both edges, then when the scroll reaches or leaves either. When the content's extent changes (rows added, removed or resized) and the scroll is still at an edge, that edge is reported again, at most once a frame, with `reason: \"layout\"`; an unchanged extent reports nothing, so a load that brings no rows cannot loop. A handler may return a Promise: while it is pending, its edge is not reported again, and when it settles the edge is reported once if the extent changed meanwhile and the scroll is still there."
@@ -7493,7 +7493,7 @@
           "name": "onReorder",
           "type": "(event: ReorderEvent) => void",
           "required": false,
-          "doc": "Makes its children (each keyed by its data) reorderable along its main axis: a long press lifts one on touch, a `reorderHandle` lifts it with any pointer, and it follows the pointer while the others move aside and an edge of the scroll around them scrolls. Called on drop with the child's place `from` and the place `to` it was dropped at; reorder the data to match. On a `<List>` they are item indices: a dragged row scrolls the list past rows not yet built."
+          "doc": "Makes its children (each keyed by its data) reorderable along its main axis: a long press lifts one on touch, a `reorderHandle` lifts it with any pointer, and it follows the pointer while the others move aside and an edge of the scroll around them scrolls. Called on drop with the child's place `fromIndex` and the place `toIndex` it was dropped at; reorder the data to match. On a `<List>` they are item indices: a dragged row scrolls the list past rows not yet built."
         }
       ],
       "styles": [
@@ -8255,7 +8255,7 @@
           "name": "onOpenChange",
           "type": "(open: boolean) => void",
           "required": false,
-          "doc": "Called with the new state when it opens or closes on its own: an invoker, a close request, a light dismiss, `closeAfter`, or its anchor leaving. Not called when you set `open` or the bound local yourself."
+          "doc": "Called with the new state when it opens or closes on its own: an invoker, a close request, a light dismiss, `closeAfterMs`, or its anchor leaving. Not called when you set `open` or the bound local yourself."
         },
         {
           "name": "onCloseRequest",
@@ -9766,7 +9766,7 @@
         {
           "type": "(event: ReorderEvent) => void",
           "required": false,
-          "doc": "Makes its children (each keyed by its data) reorderable along its main axis: a long press lifts one on touch, a `reorderHandle` lifts it with any pointer, and it follows the pointer while the others move aside and an edge of the scroll around them scrolls. Called on drop with the child's place `from` and the place `to` it was dropped at; reorder the data to match. On a `<List>` they are item indices: a dragged row scrolls the list past rows not yet built.",
+          "doc": "Makes its children (each keyed by its data) reorderable along its main axis: a long press lifts one on touch, a `reorderHandle` lifts it with any pointer, and it follows the pointer while the others move aside and an edge of the scroll around them scrolls. Called on drop with the child's place `fromIndex` and the place `toIndex` it was dropped at; reorder the data to match. On a `<List>` they are item indices: a dragged row scrolls the list past rows not yet built.",
           "elements": [
             "view",
             "scroll",
@@ -9796,7 +9796,7 @@
         {
           "type": "boolean",
           "required": false,
-          "doc": "On a child of an `onReorder` element: it never lifts, and no child is dropped across it. `from` and `to` still count it.",
+          "doc": "On a child of an `onReorder` element: it never lifts, and no child is dropped across it. `fromIndex` and `toIndex` still count it.",
           "elements": [
             "view"
           ]
@@ -9874,7 +9874,7 @@
         {
           "type": "(open: boolean) => void",
           "required": false,
-          "doc": "Called with the new state when it opens or closes on its own: an invoker, a close request, a light dismiss, `closeAfter`, or its anchor leaving. Not called when you set `open` or the bound local yourself.",
+          "doc": "Called with the new state when it opens or closes on its own: an invoker, a close request, a light dismiss, `closeAfterMs`, or its anchor leaving. Not called when you set `open` or the bound local yourself.",
           "elements": [
             "popover",
             "dialog"
@@ -9883,7 +9883,7 @@
       ]
     },
     {
-      "name": "closeAfter",
+      "name": "closeAfterMs",
       "kind": "prop",
       "variants": [
         {
@@ -9897,7 +9897,7 @@
       ]
     },
     {
-      "name": "openDelay",
+      "name": "openDelayMs",
       "kind": "prop",
       "variants": [
         {
@@ -9911,13 +9911,13 @@
       ]
     },
     {
-      "name": "closeDelay",
+      "name": "closeDelayMs",
       "kind": "prop",
       "variants": [
         {
           "type": "number",
           "required": false,
-          "doc": "On a `<popover mode=\"hint\">`: milliseconds (0..10000) after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelay`.",
+          "doc": "On a `<popover mode=\"hint\">`: milliseconds (0..10000) after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelayMs`.",
           "elements": [
             "popover"
           ]
@@ -9960,7 +9960,7 @@
           ]
         },
         {
-          "type": "\"end\" | { index: number; align: \"start\" | \"end\"; seq?: number; duration?: number }",
+          "type": "\"end\" | { index: number; align: \"start\" | \"end\"; seq?: number; durationMs?: number }",
           "required": false,
           "doc": "`\"end\"` starts at the last row; `{ index, align, seq }` scrolls there, again whenever `seq` changes.",
           "elements": [
@@ -10005,7 +10005,7 @@
         {
           "type": "\"closerequest\" | \"none\"",
           "required": false,
-          "doc": "On a `mode=\"manual\"` popover: `closerequest` lets Escape, back and a screen reader's dismiss close it, through `onCloseRequest`; `none` (default) leaves it to your code. A toast (`closeAfter`) never takes them.",
+          "doc": "On a `mode=\"manual\"` popover: `closerequest` lets Escape, back and a screen reader's dismiss close it, through `onCloseRequest`; `none` (default) leaves it to your code. A toast (`closeAfterMs`) never takes them.",
           "elements": [
             "popover"
           ]
@@ -10307,7 +10307,7 @@
       ]
     },
     {
-      "name": "onScrollEdge",
+      "name": "scrollEdgeAction",
       "kind": "prop",
       "variants": [
         {

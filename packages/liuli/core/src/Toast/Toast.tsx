@@ -195,12 +195,12 @@ function Shown({ entry, regionId, placement, inset, dismissLabel, durationMs, to
   // The host counts only while nothing holds the toast (a press, a resting pointer, focus inside)
   // and closes it through onOpenChange; a toast with an action, or busy, waits to be closed or replaced.
   const isTouch = useEnv().pointer !== 'fine';
-  const closeAfter = entry.action !== null || entry.loading ? undefined : Math.min(60000, Math.max(1, Math.round(entry.durationMs ?? durationMs)));
+  const closeAfterMs = entry.action !== null || entry.loading ? undefined : Math.min(60000, Math.max(1, Math.round(entry.durationMs ?? durationMs)));
   return (
     <popover
       id={`${regionId}-${entry.seq}`} mode="manual"
       open
-      closeAfter={closeAfter}
+      closeAfterMs={closeAfterMs}
       onOpenChange={open => { if (!open) close(); }}
       style={inset && edges(inset)}
       className={cx(r.region.base, r.region.placement[placement], r.region.width[isTouch ? 'touch' : 'pointer'])}

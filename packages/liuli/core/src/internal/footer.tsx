@@ -45,7 +45,7 @@ export function useBodyEdges(opening: number) {
   const { reported, start, end } = current;
   const under = !reported ? undefined : !start && !end ? 'both' : !start ? 'start' : !end ? 'end' : undefined;
   return {
-    onScrollEdge: ({ edge, at }: ScrollEdgeEvent) => edges.set(latest => ({ ...(latest.opening === opening ? latest : fresh), reported: true, [edge]: at })),
+    scrollEdgeAction: ({ edge, at }: ScrollEdgeEvent) => edges.set(latest => ({ ...(latest.opening === opening ? latest : fresh), reported: true, [edge]: at })),
     className: under && lines[under],
   };
 }

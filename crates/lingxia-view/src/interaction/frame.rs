@@ -26,7 +26,7 @@ struct Index {
     by_identity: std::collections::HashMap<crate::scene::node::Identity, Vec<usize>>,
     /// Nodes that offer controls as `aria-actions` from a `drag` row.
     action_rows: Vec<usize>,
-    /// Nodes with a `closeAfter` countdown.
+    /// Nodes with a `closeAfterMs` countdown.
     close_after: Vec<usize>,
 }
 
@@ -80,7 +80,7 @@ impl PresentedFrame {
         &self.index().action_rows
     }
 
-    /// Nodes with a `closeAfter` countdown, in order.
+    /// Nodes with a `closeAfterMs` countdown, in order.
     pub(crate) fn close_after(&self) -> &[usize] {
         &self.index().close_after
     }

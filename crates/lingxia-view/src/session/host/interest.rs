@@ -7,7 +7,7 @@ use crate::platform::PlatformAdapter;
 use std::sync::Arc;
 use std::time::Duration;
 
-// What a hint waits unless its `openDelay` and `closeDelay` say otherwise.
+// What a hint waits unless its `openDelayMs` and `closeDelayMs` say otherwise.
 const SHOW: Duration = Duration::from_millis(500);
 const HIDE: Duration = Duration::from_millis(250);
 

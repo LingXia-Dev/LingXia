@@ -131,7 +131,7 @@ export function attachCanvas(host: HTMLElement, options: CanvasOptions = {}): Ca
       return;
     }
     if (base) record(base, size);
-    else if (lastFrame) record(lastFrame.fn, { ...size, time: lastFrame.time, delta: 0 });
+    else if (lastFrame) record(lastFrame.fn, { ...size, timeMs: lastFrame.time, deltaMs: 0 });
     for (const fn of appended) record(fn, size);
   }
 
@@ -152,7 +152,7 @@ export function attachCanvas(host: HTMLElement, options: CanvasOptions = {}): Ca
     appended = [];
     base = undefined;
     lastFrame = { fn: paintFrame, time };
-    if (!record(paintFrame, { width: size.width, height: size.height, time, delta })) {
+    if (!record(paintFrame, { width: size.width, height: size.height, timeMs: time, deltaMs: delta })) {
       failed = paintFrame;
       lastFrame = undefined;
       repaint();

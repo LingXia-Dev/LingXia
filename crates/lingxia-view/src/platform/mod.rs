@@ -96,7 +96,7 @@ pub trait EnvironmentSource {
     fn environment(&self) -> Option<FrameEnvironment>;
     /// The user's setting for how long content that goes away by itself stays (Android's
     /// accessibility timeout, Windows's notification duration); `None` where there is none.
-    /// A `closeAfter` countdown is never shorter.
+    /// A `closeAfterMs` countdown is never shorter.
     fn reading_time(&self) -> Option<Duration> {
         None
     }

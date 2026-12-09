@@ -37,7 +37,7 @@ interface DialogOwnProps {
   children?: Child;
   /**
    * The body is not a scroll: `children`, one element, fills the room between the header and the footer and scrolls
-   * itself, such as a `<List>` that pages in with its own `onScrollEdge`. The panel stands at its tallest, since
+   * itself, such as a `<List>` that pages in with its own `scrollEdgeAction`. The panel stands at its tallest, since
    * the content gives it no height: a centred one at 85% of the screen, a `fit` sheet at 90%. @default false
    */
   contentScrolls?: boolean;
@@ -211,7 +211,7 @@ function panel(props: DialogProps, isAlert: boolean) {
       {description !== undefined && <text id={descriptionId} className={cx(r.description.base, isSheet && r.description.sheet)}>{description}</text>}
       {children !== undefined && (
         <LayerContext.Provider value="overlay">
-          {contentScrolls ? <view className={r.content.base}>{children}</view> : <scroll className={cx(r.body.base, (isFull || placement !== 'center') && r.body.fill, isSheet && r.body.sheet, bodyEdges.className)} onScrollEdge={bodyEdges.onScrollEdge}>{children}</scroll>}
+          {contentScrolls ? <view className={r.content.base}>{children}</view> : <scroll className={cx(r.body.base, (isFull || placement !== 'center') && r.body.fill, isSheet && r.body.sheet, bodyEdges.className)} scrollEdgeAction={bodyEdges.scrollEdgeAction}>{children}</scroll>}
         </LayerContext.Provider>
       )}
       {actions !== undefined && <Footer className={r.footer.base}>{actions}</Footer>}

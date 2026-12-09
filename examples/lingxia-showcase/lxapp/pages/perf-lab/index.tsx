@@ -161,8 +161,8 @@ function LongList({ count, step, glide }: { count: number; step: number; glide: 
   const grow = () => { if (shown.value < count) shown.set(Math.min(count, shown.value + LIST_PAGE)); };
   return (
     <List data-testid="perf-list" data-shown={String(shown.value)} className="h-96 rounded-lg border border-line" items={rows} getKey={i => String(i)}
-      onScrollEdge={edge => { if (edge.edge === 'end' && edge.at) grow(); }}
-      anchor={glide ? { index: Math.min(GLIDE_ROWS, shown.value - 1), align: 'start', duration: RUN_MS }
+      scrollEdgeAction={edge => { if (edge.edge === 'end' && edge.at) grow(); }}
+      anchor={glide ? { index: Math.min(GLIDE_ROWS, shown.value - 1), align: 'start', durationMs: RUN_MS }
         : step >= 0 ? { index: Math.min(step % count, shown.value - 1), align: 'start', seq: step } : undefined}
       renderItem={i => (
         <view data-testid={`perf-row-${i}`} className="flex-row items-center gap-3 px-3 py-2 border-b border-line">

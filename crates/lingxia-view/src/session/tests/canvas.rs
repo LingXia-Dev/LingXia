@@ -422,7 +422,7 @@ mod frames {
         let mut page = ViewSession::new(&source(
             "globalThis.calls=[];globalThis.failures=[];globalThis.padRuns=0;globalThis.__lingxiaCanvasFailed=m=>failures.push(m);\
              function Pad(){padRuns++;const on=useLocal(true);const n=useLocal(0);globalThis.on=on;globalThis.n=n;n.value;\
-             const tick=(ctx,f)=>{calls.push(f.time);if(globalThis.boom!=null&&f.time>=boom)throw Error('boom');ctx.fillStyle=f.time<50?'#ff0000':'#0000ff';ctx.fillRect(0,0,f.width,f.height)};\
+             const tick=(ctx,f)=>{calls.push(f.timeMs);if(globalThis.boom!=null&&f.timeMs>=boom)throw Error('boom');ctx.fillStyle=f.timeMs<50?'#ff0000':'#0000ff';ctx.fillRect(0,0,f.width,f.height)};\
              return h('canvas',{paint:ctx=>{ctx.fillStyle='#00ff00';ctx.fillRect(0,0,40,40)},paintFrame:on.value?tick:undefined,frameRate:globalThis.rate,'aria-label':'Pad',style:{width:40,height:40,flexShrink:0}})}\
              function render(){const label=useLocal(0);const shown=useLocal(true);globalThis.label=label;globalThis.shown=shown;\
              return h('scroll',{style:{height:100,backgroundColor:'#ffffff'}},h('text',{style:{height:10,flexShrink:0}},'label '+label.value),h('view',{style:{height:globalThis.gap??0,flexShrink:0}}),shown.value?h(Pad,{}):null)}",

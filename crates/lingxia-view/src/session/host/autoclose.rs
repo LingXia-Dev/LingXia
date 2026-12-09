@@ -1,4 +1,4 @@
-//! `closeAfter` popovers: each open one counts down only while the page shows it, the page is
+//! `closeAfterMs` popovers: each open one counts down only while the page shows it, the page is
 //! not still and nothing holds it (a press, a resting pointer, keyboard or assistive focus
 //! inside), then closes as a light dismiss would. A paused countdown keeps its remainder, so
 //! toasts shown together never close together late. None is shorter than the system's

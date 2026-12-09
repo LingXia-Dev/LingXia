@@ -60,7 +60,7 @@ export function CopyButton({ ref, text, label, size = 'sm', variant, onCopy, cla
       <popover
         id={id} mode="manual"
         open={shown.value}
-        closeAfter={shownFor}
+        closeAfterMs={shownFor}
         onOpenChange={open => { if (!open) shown.set(false); }}
         anchor={`${id}-anchor`}
         role="status"

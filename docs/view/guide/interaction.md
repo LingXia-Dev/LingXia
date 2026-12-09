@@ -349,7 +349,7 @@ export function render() {
   a scroll inside that can still move that way, or an `onWheel` element inside, takes the swipe first.
   A mouse wheel never drags it.
 - It needs `aria-label` (a `<button>` is named by its content). Screen readers announce it as an
-  adjustable whose value is its point, 1 to the number of points; increment and decrement step it.
+  adjustable whose value is its point, 1 to the number of snap points; increment and decrement step it.
   Focused, the arrow keys on its axis, Home and End do the same. Automation reads the point as the
   locator's value (`toHaveValue('2')`) and `drag: { axis, index, count }` in the accessibility tree.
 
@@ -366,9 +366,9 @@ export function render() {
   const items = useLocal([{ id: 'm', label: 'Milk' }, { id: 'b', label: 'Bread' }, { id: 'e', label: 'Eggs' }]);
   return (
     <page className="p-4">
-      <view onReorder={({ from, to }) => {
+      <view onReorder={({ fromIndex, toIndex }) => {
         const next = items.value.slice();
-        next.splice(to, 0, ...next.splice(from, 1));
+        next.splice(toIndex, 0, ...next.splice(fromIndex, 1));
         items.set(next);
       }}>
         {items.value.map(item => (
@@ -390,8 +390,8 @@ export function render() {
 - A `reorderHandle` inside a child is its grip: any pointer that moves on it lifts the child at once,
   and a mouse or pen lifts only by a grip. It needs `aria-label`; it cannot carry `onPointer` or `drag`.
 - `reorderFixed` on a child keeps it in place: it never lifts, and no child is dropped across it, by
-  pointer, key or reader. `from` and `to` still count it.
-- On release the child slides into its place, and only then does `onReorder` hear `{ from, to }`,
+  pointer, key or reader. `fromIndex` and `toIndex` still count it.
+- On release the child slides into its place, and only then does `onReorder` hear `{ fromIndex, toIndex }`,
   places among the container's children. A drop where it started reports nothing.
 - Apply the move and render the new order with the children keyed by data: the engine keeps its
   offsets until the children it sees change order, then lets the layout place them. A page that does
@@ -405,7 +405,7 @@ export function render() {
 - On a `<List>` the places are item indices: a row dragged to the list's edge scrolls it past rows
   not yet built and stays under the finger, and a grip's End moves its row after the last item.
   Rows loaded meanwhile don't end the drag. A drop counts only while the moved row's key is still at
-  `from`; otherwise it is dropped.
+  `fromIndex`; otherwise it is dropped.
 
 ## Asking for an element's menu
 

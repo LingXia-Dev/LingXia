@@ -79,7 +79,7 @@ style key or class family, ask `lingxia api` instead of guessing or reading `.d.
 - `onClick`'s `ClickEvent` has `shiftKey`/`altKey`/`metaKey`/`ctrlKey`, `detail` (clicks in a row, as the web's: `detail === 2` is a double click) and `source` (`touch`, `mouse`, `pen`, `keyboard`, `assistive`).
 - A control takes `bind={cell}` or `value` + `onChange(value)`, never both. Unbound, it keeps its own state and still calls `onChange`. Components forward the forms whole as `BindingProps<T>` (`RangeBindingProps` for a two-thumb slider).
 - An `<input>`/`<textarea>`'s commands are on `useEditor()` given as `ref`: `setSelection`, `showPicker`, and `replaceRange` for a format command (one undo step, also with `value` + `onChange`); a cell's `set()` while focused starts a new undo history.
-- Keyed lists keep the row the reader sees in place when items are inserted above. `onScrollEdge` returns the load's Promise; the edge is asked again once it settles.
+- Keyed lists keep the row the reader sees in place when items are inserted above. `scrollEdgeAction` returns the load's Promise; the edge is asked again once it settles.
 
 ## Pointer and gestures
 
@@ -89,7 +89,7 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 - `onPointer` observes (buttons inside still click) and keeps one finger per element (`multiPointer` for all). `pointerAxis="x"` leaves vertical movement to the page's scroll. There are no swipe handlers; drag between elements is only `onReorder`.
 - Give every gesture a non-gesture path: a hold also gets a click toggle, an `onPointer` surface `aria-actions` buttons, a custom slider `onAdjust` with `aria-value*`.
 - On phones a finger reaches a control smaller than 44 px (48 px on Android) within that size around it; layout and automation keep the real box. `touch-target-none` opts out.
-- `onReorder`: apply `from`/`to` to your data and render the new order, children keyed by data, or the rows snap back; don't give the children `transition-layout`.
+- `onReorder`: apply `fromIndex`/`toIndex` to your data and render the new order, children keyed by data, or the rows snap back; don't give the children `transition-layout`.
 
 ## Text, links and accessibility
 
@@ -102,9 +102,9 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 ## Dialogs, popovers and overlays
 
 - `<dialog bind={local} aria-label>` (or `open` + `onOpenChange`; forward them as `OpenProps`) is modal over the page and keeps focus inside; `mt-auto mb-0 w-full` makes a sheet, and a panel docked to an edge runs to the screen edge, padding itself by that inset.
-- A `mode="manual"` popover ignores Escape and back unless it has `closedBy="closerequest"`; a toast (`closeAfter`) never takes them.
+- A `mode="manual"` popover ignores Escape and back unless it has `closedBy="closerequest"`; a toast (`closeAfterMs`) never takes them.
 - `onCloseRequest(event)` on a dialog or popover: call `event.preventDefault()` before any `await` to keep it open; `event.reason` says what asked. It returns nothing; `onPaste` takes the paste the same way, and an editor's `keys` handler keeps its key from the editor (a chat input's Enter that sends must, or it also breaks the line).
-- `<popover id>` + `<button popoverTarget>` is a light-dismiss popover anchored to its invoker; `anchor="<id>"` anchors one opened from state, `anchor="<editor-id>:caret"` follows an editor's caret. `role="menu"` + `<button role="menuitem">` closes on click. It flips sides when it does not fit; `side-top:` etc. style by the side it took. `<popover mode="manual" closeAfter={ms}>` is a toast. `useId()` makes ids unique per row.
+- `<popover id>` + `<button popoverTarget>` is a light-dismiss popover anchored to its invoker; `anchor="<id>"` anchors one opened from state, `anchor="<editor-id>:caret"` follows an editor's caret. `role="menu"` + `<button role="menuitem">` closes on click. It flips sides when it does not fit; `side-top:` etc. style by the side it took. `<popover mode="manual" closeAfterMs={ms}>` is a toast. `useId()` makes ids unique per row.
 - Leaving the page inside the app closes light-dismiss popovers, menus and pickers; dialogs and `manual` popovers stay.
 - `inert` takes a subtree out of input and accessibility (a panel behind a sheet); `pointer-events-none` only passes taps through.
 - In-page overlays are `<dialog>`/popovers; `lx.nav.open({ page }, { placement: 'float' })` is for a surface that stays across pages and sits above the page and its dialogs.

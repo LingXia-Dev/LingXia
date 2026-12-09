@@ -171,10 +171,10 @@ test('a sideways scroll fades each edge its lines run on under, and none while t
   const scroll = () => screen.getByTestId('install').children[1];
   const masked = () => Object.keys(scroll().props).filter(key => /mask/i.test(key)).map(key => JSON.stringify(scroll().props[key]));
   assert.deepEqual(masked(), [], 'at rest with both edges reached');
-  screen.fire(scroll(), 'onScrollEdge', JSON.stringify({ edge: 'end', at: false }));
+  screen.fire(scroll(), 'scrollEdgeAction', JSON.stringify({ edge: 'end', at: false }));
   const end = masked();
   assert.equal(end.length, 1);
-  screen.fire(scroll(), 'onScrollEdge', JSON.stringify({ edge: 'start', at: false }));
+  screen.fire(scroll(), 'scrollEdgeAction', JSON.stringify({ edge: 'start', at: false }));
   assert.notDeepEqual(masked(), end, 'mid-scroll: both edges');
 });
 

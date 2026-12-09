@@ -121,7 +121,7 @@ export function render(view: View<{ save(value: string): Promise<void> }, { titl
   const wrongBind = <popover id="w" bind={draft}/>;
   // @ts-expect-error a close reason is one the engine sends.
   const badReason = <popover id="r" onCloseRequest={event => event.reason === 'tap'}/>;
-  const note = <popover id="n" mode="manual" open closeAfter={3000}/>;
+  const note = <popover id="n" mode="manual" open closeAfterMs={3000}/>;
   // @ts-expect-error open and onOpenChange belong on overlays, not <view>.
   const unpopped = <view open onOpenChange={(open: boolean) => {}}/>;
   const sheet2 = <view drag="y" dragSnapPoints={[0, '50%']} aria-label="Sheet" aria-actions="close" onDragEnd={({ index }) => {}}/>;

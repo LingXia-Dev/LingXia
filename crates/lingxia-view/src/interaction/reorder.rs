@@ -116,7 +116,7 @@ impl Lift {
 #[derive(Debug, Default, PartialEq)]
 pub struct Step {
     pub changed: bool,
-    /// A drop landed: the View hears `from` and `to` on `container`'s `onReorder`.
+    /// A drop landed: the View hears `fromIndex` and `toIndex` on `container`'s `onReorder`.
     pub dropped: Option<Dropped>,
 }
 

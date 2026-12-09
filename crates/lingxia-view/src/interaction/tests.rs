@@ -1036,7 +1036,7 @@ fn rebound_controls_match_fresh_geometry_paint_and_event_handles() {
             "scroll",
             &[
                 (1, json!(80)),
-                (crate::protocol::field::ON_SCROLL_EDGE, json!(14)),
+                (crate::protocol::field::SCROLL_EDGE_ACTION, json!(14)),
             ],
         ),
         node(3, Some(4), "button", &[(8, json!(16))]),
@@ -1050,7 +1050,7 @@ fn rebound_controls_match_fresh_geometry_paint_and_event_handles() {
             .iter()
             .filter(|(id, _)| {
                 matches!(*id, 8 | 26 | 27 | 40 | 46)
-                    || *id == crate::protocol::field::ON_SCROLL_EDGE
+                    || *id == crate::protocol::field::SCROLL_EDGE_ACTION
             })
             .map(|(id, value)| (*id, json!(value.as_u64().unwrap() + 100)))
             .collect();

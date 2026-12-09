@@ -806,8 +806,8 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     const { onReorder } = props;
     if (typeof onReorder !== 'function') throw Error('VIEW_PROP: onReorder takes a function');
     on('onReorder', (payload, timeStamp) => {
-      const { from, to } = JSON.parse(payload);
-      onReorder(Object.freeze({ from, to, timeStamp }));
+      const { fromIndex, toIndex } = JSON.parse(payload);
+      onReorder(Object.freeze({ fromIndex, toIndex, timeStamp }));
     }, 'text');
   }
   // Files dragged in from the desktop; the platform copies them into the app's temp storage first.
@@ -1168,10 +1168,10 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       break;
     }
   }
-  if ((tag === 'scroll' || tag === 'list') && props.onScrollEdge !== undefined) {
-    const { onScrollEdge } = props;
-    if (typeof onScrollEdge !== 'function') throw Error('VIEW_PROP: onScrollEdge takes a function');
-    on('onScrollEdge', scrollEdgeCallback(identity, onScrollEdge, ['onScrollEdge', tag, props.testId]), 'text');
+  if ((tag === 'scroll' || tag === 'list') && props.scrollEdgeAction !== undefined) {
+    const { scrollEdgeAction } = props;
+    if (typeof scrollEdgeAction !== 'function') throw Error('VIEW_PROP: scrollEdgeAction takes a function');
+    on('scrollEdgeAction', scrollEdgeCallback(identity, scrollEdgeAction, ['scrollEdgeAction', tag, props.testId]), 'text');
   }
   if ((tag === 'scroll' || tag === 'list') && props.onVisibleChange !== undefined) {
     const { onVisibleChange, itemKeys } = props;
@@ -1551,7 +1551,7 @@ function listState(props, identity, direction, contexts) {
     ? new Map([...(old?.states ?? [])].flatMap(([, state]) => positions.has(state.key) ? [[positions.get(state.key), state]] : []))
     : new Map([...(old?.states ?? [])].filter(([i]) => i < props.count));
   const anchorChanged = Boolean(old && old.count === props.count && anchor !== null && anchor !== old.anchor);
-  if (anchorChanged && !props.anchor.duration) render.candidate?.movedAnchors?.set(identity, anchor);
+  if (anchorChanged && !props.anchor.durationMs) render.candidate?.movedAnchors?.set(identity, anchor);
   return { count: props.count, previousCount: old?.count ?? props.count, anchor, anchorChanged,
     anchorCache: old?.cache ?? null,
     states, cache: new Map(), pure: new Set(), reusable: reusableRows(old, props, rowEnv, direction), rowSource, rowEnv, direction, contexts,

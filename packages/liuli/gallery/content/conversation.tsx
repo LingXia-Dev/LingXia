@@ -60,7 +60,7 @@ export function Content() {
           getKey={entry => entry.id}
           // The newest message is kept in view as each one arrives, unless the reader is further up.
           anchor={scroll.anchor}
-          onScrollEdge={scroll.onScrollEdge}
+          scrollEdgeAction={scroll.scrollEdgeAction}
           renderItem={(entry, index) => {
             if (entry.kind === 'day') return <Divider label={t(entry.label)} className="py-2" />;
             const [before, after] = [list[index - 1], list[index + 1]];

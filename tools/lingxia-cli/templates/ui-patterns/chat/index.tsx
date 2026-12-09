@@ -39,7 +39,7 @@ export function render({ data, actions }: View) {
             items={list}
             getKey={message => message.id}
             anchor={scroll.anchor}
-            onScrollEdge={scroll.onScrollEdge}
+            scrollEdgeAction={scroll.scrollEdgeAction}
             renderItem={(message, index) => {
               // A bubble joins the one beside it when the same person wrote both.
               const startsRun = !sameWriter(list[index - 1], message);

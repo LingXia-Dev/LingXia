@@ -2538,7 +2538,7 @@ fn a_canvas_on_frame_presents_once_per_vsync_only_while_shown_on_screen() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const on=useLocal(true);return h('view',{},h('button',{onClick:()=>on.set(false),style:{height:60}},'stop'),h('canvas',{paintFrame:on.value?(ctx,f)=>{ctx.fillStyle='#ff0000';ctx.fillRect(0,0,f.time%40,20)}:undefined,'aria-label':'Spin',style:{width:40,height:20}}))}",
+            "function render(){const on=useLocal(true);return h('view',{},h('button',{onClick:()=>on.set(false),style:{height:60}},'stop'),h('canvas',{paintFrame:on.value?(ctx,f)=>{ctx.fillStyle='#ff0000';ctx.fillRect(0,0,f.timeMs%40,20)}:undefined,'aria-label':'Spin',style:{width:40,height:20}}))}",
         ),
         false,
     );
@@ -2587,7 +2587,7 @@ fn advance_frames_steps_a_still_page_s_canvas_and_answers_once_the_last_step_pre
     let host = platform.host(
         &worker,
         &source(
-            "function render(){return h('view',{},h('canvas',{paintFrame:(ctx,f)=>ctx.fillRect(0,0,f.time/10,20),'aria-label':'Spin',style:{width:40,height:20}}))}",
+            "function render(){return h('view',{},h('canvas',{paintFrame:(ctx,f)=>ctx.fillRect(0,0,f.timeMs/10,20),'aria-label':'Spin',style:{width:40,height:20}}))}",
         ),
         false,
     );
@@ -7183,7 +7183,7 @@ fn a_list_anchor_with_a_duration_glides_there_and_input_stops_it() {
         let host = platform.host(
             &worker,
             &source(
-                "function render(){return h(listTag,{count:200,anchor:{index:50,align:'start',duration:400},style:{height:100},row:i=>h('text',{'data-testid':'r'+i,style:{height:40}},String(i))})}",
+                "function render(){return h(listTag,{count:200,anchor:{index:50,align:'start',durationMs:400},style:{height:100},row:i=>h('text',{'data-testid':'r'+i,style:{height:40}},String(i))})}",
             ),
             false,
         );
@@ -7256,7 +7256,7 @@ fn a_glide_jumps_when_automation_stills_motion() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){return h(listTag,{count:200,anchor:{index:50,align:'start',duration:400},style:{height:100},row:i=>h('text',{'data-testid':'r'+i,style:{height:40}},String(i))})}",
+            "function render(){return h(listTag,{count:200,anchor:{index:50,align:'start',durationMs:400},style:{height:100},row:i=>h('text',{'data-testid':'r'+i,style:{height:40}},String(i))})}",
         ),
         false,
     );
@@ -7509,7 +7509,7 @@ fn a_hints_open_and_close_delays_reach_the_core_while_it_is_closed() {
     let worker = ViewWorker::spawn("test-interest-delay").unwrap();
     let platform = Platform::new(&[&worker]);
     let page = source(
-        "function render(){return h('page',{},h('button',{interestFor:'tip','aria-label':'About',style:{width:100,height:40}}),h('popover',{id:'tip',mode:'hint',openDelay:0,closeDelay:1000,style:{width:60,height:30,backgroundColor:'#ff0000'}}))}",
+        "function render(){return h('page',{},h('button',{interestFor:'tip','aria-label':'About',style:{width:100,height:40}}),h('popover',{id:'tip',mode:'hint',openDelayMs:0,closeDelayMs:1000,style:{width:60,height:30,backgroundColor:'#ff0000'}}))}",
     );
     let host = platform.host(&worker, &page, false);
     host.set_visible(true);
@@ -7522,16 +7522,16 @@ fn a_hints_open_and_close_delays_reach_the_core_while_it_is_closed() {
     platform.advance(Duration::ZERO);
     platform.settle(&[&host]);
     run_frames(&platform, &host, 4);
-    assert!(shown(&host), "openDelay={{0}} opens at once");
+    assert!(shown(&host), "openDelayMs={{0}} opens at once");
     host.hover(None);
     platform.advance(Duration::from_millis(900));
     platform.settle(&[&host]);
     run_frames(&platform, &host, 4);
-    assert!(shown(&host), "closeDelay keeps it past the default grace");
+    assert!(shown(&host), "closeDelayMs keeps it past the default grace");
     platform.advance(Duration::from_millis(100));
     platform.settle(&[&host]);
     run_frames(&platform, &host, 4);
-    assert!(!shown(&host), "it closes once closeDelay has passed");
+    assert!(!shown(&host), "it closes once closeDelayMs has passed");
 }
 
 #[test]

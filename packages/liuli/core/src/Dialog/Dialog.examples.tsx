@@ -228,7 +228,7 @@ export function History() {
           aria-label="Changes"
           items={rows.value}
           getKey={row => row.id}
-          onScrollEdge={loadMore}
+          scrollEdgeAction={loadMore}
           renderItem={row => (
             <view className="gap-0.5 py-2" data-testid={`history-${row.id}`}>
               <text className="text-body text-text">{row.text}</text>

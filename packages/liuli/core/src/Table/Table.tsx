@@ -789,7 +789,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
               ? <view reorderFixed data-testid={testId && `${testId}-more`} className={r.body.row}>{endRow}</view>
               : <view className={cx(r.body.row, (index < lines.length - 1 || hasEnd) && r.body.divided)}>{lineAt(each, index)}</view>)}
             // At the end, and again after rows arrive while still there, asks for the next rows; a failure waits for its retry.
-            onScrollEdge={loadMoreAction && (event => event.edge === 'end' && event.at && hasMore && more.value === 'idle' ? loadMore(event.timeStamp) : undefined)}
+            scrollEdgeAction={loadMoreAction && (event => event.edge === 'end' && event.at && hasMore && more.value === 'idle' ? loadMore(event.timeStamp) : undefined)}
             style={{ maxHeight }}
             className={r.body.list}
           />)}

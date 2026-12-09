@@ -1910,7 +1910,7 @@ function DocumentEditor(props: JinshuEditorProps) {
     </view>
   );
   /** A block dropped among the others: the menu's move, so one undo step and an ordinary edit to the agent. */
-  const reorderBlocks = readOnly || !doc ? undefined : ({ from, to }: { from: number; to: number }) => {
+  const reorderBlocks = readOnly || !doc ? undefined : ({ fromIndex: from, toIndex: to }: { fromIndex: number; toIndex: number }) => {
     const blocks = doc.blocks;
     const block = blocks[from];
     const target = blocks[to];
@@ -2475,7 +2475,7 @@ function DocumentEditor(props: JinshuEditorProps) {
     >
       <scroll
         className={e.toolbarScroll.base}
-        onScrollEdge={({ edge, at }) => barEdges.set({ ...barEdges.value, [edge]: at })}
+        scrollEdgeAction={({ edge, at }) => barEdges.set({ ...barEdges.value, [edge]: at })}
         onLayout={({ width }) => { if (width !== barWidths.value.frame) barWidths.set({ ...barWidths.value, frame: width }); }}
       >
         <view className={e.toolbarRow.base} onLayout={({ width }) => { if (width !== barWidths.value.row) barWidths.set({ ...barWidths.value, row: width }); }}>

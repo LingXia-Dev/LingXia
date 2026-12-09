@@ -10,7 +10,7 @@ export const doc: ComponentDoc = {
     'Dialog interrupts the page to ask for a decision or a short piece of input, and keeps focus and assistive tech inside until it closes. ' +
     'It is controlled: `open` shows it, `onOpenChange(false)` reports every close request. ' +
     '`placement` says where it sits: `center` for a decision or a short task; `end` or `start`, the screen\'s height on a side edge, for filters, a record or an app\'s places beside the page (on a compact window these come up from the bottom); `bottom`, in reach of a thumb, as tall as its content, or opening halfway and dragging up (`detents="expandable"`), or resting at the heights `detents` lists. A drag off screen closes a bottom sheet, and its scrim fades as it is dragged down. `modal={false}` makes a bottom sheet part of the page: no scrim, the page around it stays in use. ' +
-    'The body scrolls when it outgrows the panel; `contentScrolls` hands that to the content instead: one child, such as a `<List>` that pages in with its own `onScrollEdge`, fills the room between the header and the footer and scrolls itself. ' +
+    'The body scrolls when it outgrows the panel; `contentScrolls` hands that to the content instead: one child, such as a `<List>` that pages in with its own `scrollEdgeAction`, fills the room between the header and the footer and scrolls itself. ' +
     'AlertDialog, from the same import, is the two-answer confirmation: it runs its action, loads until it settles and keeps a failure in the dialog.',
   keywords: ['dialog', 'infinite scroll', 'virtualised list', 'modal', 'confirm', 'alert', 'popup', 'overlay', 'prompt', 'drawer', 'side sheet', 'side panel', 'slide over', 'off-canvas', 'bottom sheet', 'sheet', 'detents'],
   propsType: 'DialogProps',
@@ -66,7 +66,7 @@ export const doc: ComponentDoc = {
       'Name the actions by their outcome; put the main one last.',
       'Keep a draft in state declared outside the dialog.',
       'Put filters and a record beside a list at `end`; an app\'s places at `start`. Give a side panel its close button.',
-      'Give a long or paged list in a side panel or a sheet `contentScrolls` and a `<List>` with its own `onScrollEdge`, rather than every row and a "Load more" button.',
+      'Give a long or paged list in a side panel or a sheet `contentScrolls` and a `<List>` with its own `scrollEdgeAction`, rather than every row and a "Load more" button.',
       'At the bottom, use `expandable` for a list that can grow long and `fit` for a few rows; open with `defaultDetent="full"` when the working field sits at the sheet\'s bottom, a composer or a form.',
     ],
     dont: [

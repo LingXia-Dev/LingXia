@@ -92,7 +92,7 @@ export function Tabs({ label, items, bind, value: own, onChange: ownChange, widt
   return (
     <view className={cx(r.root.base, className)}>
       <view ref={frame} className={r.frame.base}>
-        <scroll className={cx(r.scroller.base, overflows && under && r.scroller.more[under])} onScrollEdge={({ edge, at }) => edges.set({ ...edges.value, [edge]: at })}>
+        <scroll className={cx(r.scroller.base, overflows && under && r.scroller.more[under])} scrollEdgeAction={({ edge, at }) => edges.set({ ...edges.value, [edge]: at })}>
           <view role="tablist" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.list.base, r.list.underline)}>
             {/* One box a tab wide, moved along the row. It moves in a left-to-right box that
                 right-to-left mirrors, so the same translate slides it toward the end either way. */}

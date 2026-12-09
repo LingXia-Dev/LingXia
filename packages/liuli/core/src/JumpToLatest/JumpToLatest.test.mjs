@@ -5,7 +5,7 @@ import { renderExample, renderPage } from '../testing/harness.mjs';
 // Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
 const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
-const edge = (screen, at) => screen.fire(screen.getByTestId('messages'), 'onScrollEdge', JSON.stringify({ edge: 'end', at }));
+const edge = (screen, at) => screen.fire(screen.getByTestId('messages'), 'scrollEdgeAction', JSON.stringify({ edge: 'end', at }));
 const anchor = screen => wire(screen.getByTestId('messages').props.listAnchor);
 // The List moves whenever the anchor it is given changes.
 const place = screen => JSON.stringify(anchor(screen));
@@ -44,7 +44,7 @@ test('an empty conversation gives the List no anchor, and rows that shrink under
       const scroll = useFollowLatest(rows.value, row => row);
       return <view>
         <button data-testid="fill" onClick={() => rows.set(['a', 'b', 'c', 'd', 'e'])}>Fill</button>
-        <button data-testid="up" onClick={() => scroll.onScrollEdge({ edge: 'end', at: false })}>Up</button>
+        <button data-testid="up" onClick={() => scroll.scrollEdgeAction({ edge: 'end', at: false })}>Up</button>
         <button data-testid="swap" onClick={() => rows.set(['x', 'y'])}>Swap</button>
         <text data-testid="anchor">{JSON.stringify(scroll.anchor ?? null)}</text>
       </view>;
