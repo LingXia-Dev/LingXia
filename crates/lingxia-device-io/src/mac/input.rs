@@ -267,8 +267,9 @@ pub fn pointer_drag(
 ) -> Result<Ack> {
     const STEPS: i32 = 12;
     const STEP_DELAY: std::time::Duration = std::time::Duration::from_millis(16);
-    // The window under the press keeps the drag, as AppKit's mouse capture does.
-    let route = pointer_route(fx, fy, target)?;
+    // Always the system's: a drag can start AppKit drag-and-drop, which follows the
+    // hardware button, so events queued in this app would let it end without a drop.
+    let route = system(target)?;
     if target.is_none() {
         let _ = CGWarpMouseCursorPosition(point(fx, fy));
     }

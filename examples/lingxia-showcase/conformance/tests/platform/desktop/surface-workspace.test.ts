@@ -4313,6 +4313,14 @@ async function windowsWebViewShowing(
  * the 38 DIP header above the aside WebView, past the 8 DIP padding, and past
  * a browser slot's back/forward/reload cluster.
  */
+// Dragging an aside tab is OS drag-and-drop, which follows the hardware pointer: macOS
+// takes it only as input posted to the system, and that needs the input grant.
+async function skipWithoutSystemDrag(t: Fixture, desktop: DesktopDriver, platform: string): Promise<void> {
+  if (platform === 'macos' && !(await desktop.doctor()).permissions.input) {
+    t.skip('drag-and-drop needs input posted to the system, which macOS has not granted');
+  }
+}
+
 async function dragAsideTabToSidebar(
   desktop: DesktopDriver,
   platform: string,
@@ -4371,6 +4379,7 @@ test('promotes a dragged lxapp aside to a main without reloading it', {
   const app = await desktopApp(t);
   const desktop = t.automation.desktop;
   const platform = await runtimePlatform(app);
+  await skipWithoutSystemDrag(t, desktop, platform);
   let host = desktopShowcaseHost(platform, await desktop.windows());
   if (!host) throw new Error('visible LingXia host window was not found');
   const originalBounds = { ...host.bounds };
@@ -4646,6 +4655,7 @@ test('moves a dragged URL aside tab into the main browser without reloading it',
   const desktop = t.automation.desktop;
   const browser = t.automation.browser;
   const platform = await runtimePlatform(app);
+  await skipWithoutSystemDrag(t, desktop, platform);
   let host = desktopShowcaseHost(platform, await desktop.windows());
   if (!host) throw new Error('visible LingXia host window was not found');
   const originalBounds = { ...host.bounds };

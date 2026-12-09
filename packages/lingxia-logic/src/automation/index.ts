@@ -4742,7 +4742,7 @@ export interface DesktopPointer {
    * @throws {E_INVALID_ARG} `from` or `to` is not `[x, y]`, or an unknown `button`, or a malformed `window` id.
    * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events, which input outside this app's own windows needs.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events, which a drag always needs: drag-and-drop follows the hardware pointer.
    * @throws {E_IO} The OS refused the input event.
    */
   drag(options: DesktopPointerDragOptions): Promise<DesktopAck>;
