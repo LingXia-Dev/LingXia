@@ -634,8 +634,6 @@ mod tests {
             assert!(!app.join(generated).exists(), "{generated}");
         }
         assert!(!app.join("lxapp.config.ts").exists());
-        let package: serde_json::Value =
-            serde_json::from_str(&fs::read_to_string(app.join("package.json")).unwrap()).unwrap();
         assert!(!app.join("app.css").exists());
         let ignore = fs::read_to_string(app.join(".gitignore")).unwrap();
         assert!(ignore.contains(".lingxia/*"), "{ignore}");
