@@ -6707,7 +6707,7 @@
       "entry": "global",
       "audience": "any",
       "summary": "Asks the system to join a network.",
-      "description": "Asks the system to join a network. Resolves `{ status: 'ok' }` once the system takes\nthe request, which can be before the device has joined: `onChange` reports the join.\nResolves `{ status: 'canceled' }` when the person declines or leaves the system prompt\nunanswered.",
+      "description": "Asks the system to join a network. Resolves `{ status: 'ok' }` once the system takes\nthe request, which can be before the device has joined: `onChange` reports the join.\nResolves `{ status: 'canceled' }` when the person declines, leaves the system prompt\nunanswered, or accepts a network that turns out to be out of range.",
       "signatures": [
         {
           "text": "connect(options: ConnectWifiOptions): Promise<ConnectWifiResult>",
@@ -20678,7 +20678,7 @@
           "type": "(options: ConnectWifiOptions) => Promise<ConnectWifiResult>",
           "required": true,
           "summary": "Asks the system to join a network.",
-          "description": "Asks the system to join a network. Resolves `{ status: 'ok' }` once the system takes\nthe request, which can be before the device has joined: `onChange` reports the join.\nResolves `{ status: 'canceled' }` when the person declines or leaves the system prompt\nunanswered.",
+          "description": "Asks the system to join a network. Resolves `{ status: 'ok' }` once the system takes\nthe request, which can be before the device has joined: `onChange` reports the join.\nResolves `{ status: 'canceled' }` when the person declines, leaves the system prompt\nunanswered, or accepts a network that turns out to be out of range.",
           "tags": {
             "throws": [
               {

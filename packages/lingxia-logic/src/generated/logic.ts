@@ -4925,8 +4925,8 @@ export interface WifiApi {
   /**
    * Asks the system to join a network. Resolves `{ status: 'ok' }` once the system takes
    * the request, which can be before the device has joined: `onChange` reports the join.
-   * Resolves `{ status: 'canceled' }` when the person declines or leaves the system prompt
-   * unanswered.
+   * Resolves `{ status: 'canceled' }` when the person declines, leaves the system prompt
+   * unanswered, or accepts a network that turns out to be out of range.
    * @throws {E_ABORT} `signal` was aborted.
    * @throws {E_INVALID_STATE} Wi-Fi is off.
    * @throws {E_NOT_FOUND} No network in range has that `ssid`.
