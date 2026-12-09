@@ -1,5 +1,7 @@
 import { expect, test } from '@lingxia/test';
 import { rawAutomation } from '@lingxia/test/runner';
+import { runtimePlatform } from '@lingxia/test/showcase/helpers/platform.js';
+import { hostDesktopWindow } from './platform/desktop/only.js';
 
 /** The first feedback of a session is visible within this of the Logic call. */
 const FIRST_BUDGET_MS = 200;
@@ -26,6 +28,13 @@ test('a toast after the layer closed shows on the surface it kept, in one frame 
   start: { page: 'home' },
 }, async (t) => {
   const app = t.app;
+  // Presents are what this measures, and a covered desktop window holds them: a run leaves
+  // the window where the person put it, so put it on screen.
+  if (['macos', 'windows'].includes(await runtimePlatform(app))) {
+    const host = await hostDesktopWindow(t.automation);
+    if (!host) throw new Error('the host window is not on the desktop');
+    await t.automation.desktop.window.raise({ window: host.id });
+  }
   const latency: number[] = [];
   const work: number[] = [];
   const surfaces = new Set<number>();
