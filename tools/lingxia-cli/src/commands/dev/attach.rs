@@ -581,6 +581,7 @@ mod tests {
             output: None,
             name: name.map(str::to_string),
             build: None,
+            attached: Vec::new(),
             extra: Default::default(),
         }
     }

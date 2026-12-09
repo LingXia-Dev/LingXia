@@ -45,6 +45,36 @@ impl SessionContent {
     }
 }
 
+/// A standalone lxapp `lingxia dev listen` attached to a host session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AttachedLxApp {
+    pub app_id: String,
+    /// The lxapp's directory.
+    pub path: String,
+}
+
+/// The file in a session's `output` where its host lists the lxapps attached to it.
+const ATTACHED_FILE: &str = "attached.json";
+
+/// Lists `attached` in the session output `output`, replacing the last list.
+pub fn write_attached(output: &std::path::Path, attached: &[AttachedLxApp]) -> std::io::Result<()> {
+    let file = output.join(ATTACHED_FILE);
+    let partial = output.join(format!("{ATTACHED_FILE}.partial"));
+    std::fs::write(&partial, serde_json::to_vec(attached)?)?;
+    std::fs::rename(partial, file)
+}
+
+/// The lxapps attached to `session` now, from its output; none when it lists none.
+fn read_attached(session: &SessionInfo) -> Vec<AttachedLxApp> {
+    let Some(output) = &session.output else {
+        return Vec::new();
+    };
+    std::fs::read(std::path::Path::new(output).join(ATTACHED_FILE))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
 /// One live dev session, as registered with the broker.
 ///
 /// `target` is `"lxapp"` for a standalone lxapp Runner session, otherwise the
@@ -75,6 +105,10 @@ pub struct SessionInfo {
     /// Build of the `lingxia` that owns the session (`0.19.0 (abc1234 …)`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub build: Option<String>,
+    /// Lxapps attached to this session now. Not in the record: [`list_sessions`] reads them
+    /// from the session's output, so a broker of any build serves them.
+    #[serde(skip)]
+    pub attached: Vec<AttachedLxApp>,
     /// Fields of a newer record this build does not know, kept so a broker
     /// passes them through to newer clients instead of dropping them.
     #[serde(flatten, default)]
@@ -644,7 +678,12 @@ pub fn list_sessions() -> std::io::Result<Vec<SessionInfo>> {
         },
     )?;
     match read_json(&mut reader)? {
-        Some(Response::Sessions { sessions, .. }) => Ok(sessions),
+        Some(Response::Sessions { mut sessions, .. }) => {
+            for session in &mut sessions {
+                session.attached = read_attached(session);
+            }
+            Ok(sessions)
+        }
         Some(Response::Error { message, .. }) => Err(std::io::Error::other(message)),
         _ => Err(std::io::Error::other("unexpected broker reply")),
     }
@@ -883,8 +922,30 @@ mod tests {
             output: None,
             name: None,
             build: None,
+            attached: Vec::new(),
             extra: Default::default(),
         }
+    }
+
+    #[test]
+    fn a_listed_session_carries_the_lxapps_its_host_lists_in_its_output() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut host = session("host");
+        assert!(read_attached(&host).is_empty(), "no output");
+        host.output = Some(dir.path().display().to_string());
+        assert!(read_attached(&host).is_empty(), "nothing attached yet");
+        let lumen = AttachedLxApp {
+            app_id: "lumen".into(),
+            path: "/work/lumen".into(),
+        };
+        write_attached(dir.path(), std::slice::from_ref(&lumen)).unwrap();
+        assert_eq!(read_attached(&host), [lumen.clone()]);
+        // The list stays out of the record, so a broker of any build serves it.
+        host.attached = vec![lumen];
+        let wire = serde_json::to_value(&host).unwrap();
+        assert!(wire.get("attached").is_none(), "{wire}");
+        write_attached(dir.path(), &[]).unwrap();
+        assert!(read_attached(&host).is_empty(), "detached");
     }
 
     #[test]

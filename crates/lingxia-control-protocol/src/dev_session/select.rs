@@ -8,7 +8,8 @@
 //!   `target@<project-dir>`, an ordinal from `lxdev status`, or a
 //!   session id prefix;
 //! - without one: the single live session of the working directory's
-//!   project; inside a project (a directory with `lingxia.yaml` or
+//!   project, counting an lxapp `lingxia dev listen` attached to a session
+//!   as that session's; inside a project (a directory with `lingxia.yaml` or
 //!   `lxapp.json`, or one of its subdirectories) that is all, since a
 //!   session of another project is never picked for it; outside any
 //!   project, the single live session;
@@ -384,7 +385,30 @@ fn project_paths(session: &SessionInfo) -> Vec<PathBuf> {
     {
         paths.push(PathBuf::from(path));
     }
+    paths.extend(
+        session
+            .attached
+            .iter()
+            .map(|lxapp| PathBuf::from(&lxapp.path)),
+    );
     paths
+}
+
+/// The directory of the lxapp `session` runs that holds `cwd`: one attached to it, or the
+/// lxapp it serves. A command run there is about that lxapp, whatever is in front.
+pub fn lxapp_dir(session: &SessionInfo, cwd: &Path) -> Option<PathBuf> {
+    let cwd = canonical(cwd);
+    let served = match &session.content {
+        Some(super::broker::SessionContent::LxApp { path }) => Some(path.as_str()),
+        _ => None,
+    };
+    session
+        .attached
+        .iter()
+        .map(|lxapp| lxapp.path.as_str())
+        .chain(served)
+        .map(PathBuf::from)
+        .find(|dir| !dir.as_os_str().is_empty() && cwd.starts_with(canonical(dir)))
 }
 
 fn contains_cwd(session: &SessionInfo, cwd: &Path) -> bool {
@@ -441,6 +465,7 @@ mod tests {
             output: None,
             name: name.map(str::to_string),
             build: None,
+            attached: Vec::new(),
             extra: Default::default(),
         }
     }
@@ -495,6 +520,35 @@ mod tests {
         };
         assert!(!table.contains("0a0b0c"), "{table}");
         assert!(table.contains("  1 ") && table.contains("  2 "), "{table}");
+    }
+
+    #[test]
+    fn an_attached_lxapps_directory_finds_the_session_it_is_attached_to() {
+        let mut host = session("a1b2c3", "android", "/work/host", None);
+        host.attached
+            .push(crate::dev_session::broker::AttachedLxApp {
+                app_id: "hop".into(),
+                path: "/work/hop".into(),
+            });
+        let live = [host, session("d4e5f6", "macos", "/work/other", None)];
+        let at = Path::new("/work/hop/tests/pages");
+        assert_eq!(ids(select(&live, None, at)), Ok("a1b2c3"));
+        assert_eq!(lxapp_dir(&live[0], at), Some(PathBuf::from("/work/hop")));
+        // The host project's own directory is not an attached lxapp's.
+        assert_eq!(lxapp_dir(&live[0], Path::new("/work/host")), None);
+        assert_eq!(
+            ids(select(&live, Some("android@hop"), Path::new(NOWHERE))),
+            Ok("a1b2c3")
+        );
+
+        let mut listened = session("123456", "android", "/work/lumen", None);
+        listened.content = Some(SessionContent::LxApp {
+            path: "/work/lumen".into(),
+        });
+        assert_eq!(
+            lxapp_dir(&listened, Path::new("/work/lumen")),
+            Some(PathBuf::from("/work/lumen"))
+        );
     }
 
     #[test]

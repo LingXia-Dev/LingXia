@@ -67,7 +67,9 @@ Four architectural principles follow from this split:
   filters (`--grep`, `--id`, `--tag` CNF clauses, `--shard`, `<file>:<line>` ranges,
   `--repeat-each`, seeded `--shuffle`). `lxdev test list` runs selection without bodies; `--offline`
   lists statically from the bundle AST.
-- **App pinning & recovery**: the runner resolves the subject lxapp once at run start and pins
+- **App pinning & recovery**: the runner resolves the subject lxapp once at run start (the app
+  in front, or `control.app`, which `lxdev` sends when the specs live in an lxapp the session
+  runs attached or as its content) and pins
   every test by appid (never querying "current" again); every test brings its app (its `app`, else
   the subject) in front when another lxapp covers it. An lxapp a test names that was not running at
   run start is closed before each test that does not name it, so no test finds it in front or, on a

@@ -258,6 +258,7 @@ pub fn register_session_with_content(
             .map(|output| output.display().to_string()),
         name: SESSION_NAME.get().cloned().flatten(),
         build: Some(env!("LINGXIA_BUILD_VERSION").to_string()),
+        attached: Vec::new(),
         extra: launch_extra(),
     };
     ensure_current_broker();

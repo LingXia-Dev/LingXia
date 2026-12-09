@@ -67,5 +67,7 @@ session.
   output appears in the host session's terminal. Only the same user can join.
 - A relaunched app opens the lxapp again; one you closed stays closed; a save
   the app missed while away reloads when it reconnects.
+- `lxdev` run in this lxapp's directory reaches that host session, and `lxdev test` there tests
+  this lxapp whatever is in front.
 - Ctrl+C drops this lxapp's watch only; the open lxapp and a host session this
   command did not start stay. Do not pass `--background`.

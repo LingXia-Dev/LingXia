@@ -714,6 +714,7 @@ fn execute_inner(info: &SessionInfo, options: TestOptions, selection: Selection)
     let secrets = RunSecrets::with_sources(&options.args, &options.secret_args, sources);
     let args = secrets.spec_args();
     let mut control = run_control(&options, &info.target, &secrets)?;
+    subject_control(&mut control, info, &selection.root);
     selection_controls(&mut control, &selection, last_failed.as_deref())?;
     let inputs = crate::test_contract::RunInputs::load(
         options.covers_manifest.as_deref(),
@@ -1096,6 +1097,7 @@ fn list(info: &SessionInfo, options: &TestOptions, selection: &Selection) -> Res
         ArgSources::gather(std::env::vars(), options.secrets_file.as_deref())?,
     );
     let mut control = run_control(options, &info.target, &secrets)?;
+    subject_control(&mut control, info, &selection.root);
     selection_controls(&mut control, selection, last_failed.as_deref())?;
     let start_args = TestStartArgs {
         source: bundle.code.clone(),
@@ -1616,6 +1618,18 @@ fn read_latest(root: &Path) -> Option<PathBuf> {
 
 /// Specs find controls by their English names unless they pick a language.
 const DEFAULT_LOCALE: &str = "en-US";
+
+/// `control.app`: the lxapp whose tests these are, when the session runs it attached (`lingxia
+/// dev listen`) or as its content. The run tests it, not whichever lxapp is in front.
+fn subject_control(control: &mut HashMap<String, String>, info: &SessionInfo, root: &Path) {
+    let app_id = lingxia_control_protocol::dev_session::select::lxapp_dir(info, root)
+        .and_then(|dir| std::fs::read_to_string(dir.join("lxapp.json")).ok())
+        .and_then(|manifest| serde_json::from_str::<serde_json::Value>(&manifest).ok())
+        .and_then(|manifest| manifest["appId"].as_str().map(str::to_string));
+    if let Some(app_id) = app_id {
+        control.insert("app".to_string(), app_id);
+    }
+}
 
 /// lxdev's run controls, sent apart from the test's args so a user `--arg`
 /// can never steer the run.
@@ -5242,6 +5256,38 @@ mod lifecycle_tests {
     fn cancel_active_needs_no_entry() {
         let parsed = options(&["--cancel-active"]);
         assert!(parsed.cancel_active && parsed.paths.is_empty());
+    }
+
+    #[test]
+    fn a_run_from_an_attached_lxapp_tests_that_lxapp() {
+        let dir = tempfile::tempdir().unwrap();
+        let hop = dir.path().join("hop");
+        std::fs::create_dir_all(hop.join("tests/pages")).unwrap();
+        std::fs::write(hop.join("lxapp.json"), r#"{"appId":"hop-game"}"#).unwrap();
+        let mut info: SessionInfo = serde_json::from_value(json!({
+            "session_id": "a1b2c3",
+            "project_root": dir.path().join("host"),
+            "content": { "kind": "host", "path": dir.path().join("host") },
+            "target": "android",
+            "pid": 1,
+            "ws_url": "ws://127.0.0.1:1",
+            "log_file": "",
+        }))
+        .unwrap();
+        info.attached = vec![
+            lingxia_control_protocol::dev_session::broker::AttachedLxApp {
+                app_id: "hop-game".into(),
+                path: hop.display().to_string(),
+            },
+        ];
+        let mut control = HashMap::new();
+        subject_control(&mut control, &info, &hop.join("tests/pages"));
+        assert_eq!(control.get("app").map(String::as_str), Some("hop-game"));
+
+        // The host project's own tests keep testing what is in front.
+        let mut control = HashMap::new();
+        subject_control(&mut control, &info, &dir.path().join("host"));
+        assert!(!control.contains_key("app"));
     }
 
     #[test]

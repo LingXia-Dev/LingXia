@@ -437,19 +437,47 @@ impl DevServerState {
     }
 
     fn insert_attached(&self, spec: AttachedLxapp) -> Result<()> {
-        let mut attached = self.lock_attached();
-        if attached.iter().any(|item| item.app_id == spec.app_id) {
-            return Err(anyhow!(
-                "{} is already attached. Stop the other `lingxia dev listen` first.",
-                spec.app_id
-            ));
+        {
+            let mut attached = self.lock_attached();
+            if attached.iter().any(|item| item.app_id == spec.app_id) {
+                return Err(anyhow!(
+                    "{} is already attached. Stop the other `lingxia dev listen` first.",
+                    spec.app_id
+                ));
+            }
+            attached.push(spec);
         }
-        attached.push(spec);
+        self.publish_attached();
         Ok(())
+    }
+
+    /// The session output lists the attached lxapps, so `lxdev` in one's directory finds this
+    /// session and runs its tests against that lxapp.
+    fn publish_attached(&self) {
+        let attached: Vec<_> = self
+            .lock_attached()
+            .iter()
+            .map(
+                |item| lingxia_control_protocol::dev_session::broker::AttachedLxApp {
+                    app_id: item.app_id.clone(),
+                    path: item.source.to_string_lossy().into_owned(),
+                },
+            )
+            .collect();
+        let root = self.output.root();
+        if let Err(err) =
+            lingxia_control_protocol::dev_session::broker::write_attached(root, &attached)
+        {
+            eprintln!(
+                "⚠ Could not list the attached lxapps in {} ({err}); `lxdev` in their directories will not find this session.",
+                root.display()
+            );
+        }
     }
 
     fn detach_attached(&self, app_id: &str) {
         self.lock_attached().retain(|item| item.app_id != app_id);
+        self.publish_attached();
         self.lock_presented().retain(|item| item.app_id != app_id);
         let _ = super::lxapp_manifest::remove_manifest(&self.store(), app_id);
         self.output.remove_app(app_id);

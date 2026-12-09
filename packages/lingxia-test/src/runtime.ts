@@ -981,7 +981,8 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
       }
     }
   }
-  const subject = await describeSubject();
+  // `control.app`: lxdev ran from an lxapp attached to the session; otherwise the app in front.
+  const subject = await describeSubject(control.app);
   const visiting = await visitingApps(selected, subject?.appid);
   const cases: CaseRecord[] = [];
   forceRelaunchNext = false;
@@ -1851,12 +1852,12 @@ const SUBJECT_WAIT_MS = 15_000;
  * opens an app the host names but has not opened. Best-effort: a run
  * against an unreachable app still reports its cases.
  */
-async function describeSubject(): Promise<RunSubject | undefined> {
+async function describeSubject(appId?: string): Promise<RunSubject | undefined> {
   const deadline = Date.now() + SUBJECT_WAIT_MS;
   let opened: string | undefined;
   for (;;) {
     try {
-      const info = (await pinApp().info()) as unknown as Record<string, unknown>;
+      const info = (await pinApp(appId).info()) as unknown as Record<string, unknown>;
       return {
         appid: asText(info.appId),
         app_name: asText(info.appName),

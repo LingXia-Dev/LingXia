@@ -58,6 +58,13 @@ after and must answer `info` as this build. If replacing fails, `--name`
 makes it an error; after registering, the session lists the broker and fails
 if its record lacks the name.
 
+A host session lists the lxapps `lingxia dev listen` attached to it (app id
+and directory) in `attached.json` in its output, rewritten on each attach and
+detach. `list_sessions` fills each record's `attached` from that file; it is
+never part of the broker record, so a broker of any build serves it and the
+broker protocol needs no request for it. The resolver counts an attached
+lxapp's directory as the session's, so `lxdev` run there reaches it.
+
 A session record's name and build are optional, and the record keeps fields a
 build does not know, so a broker passes newer fields through. An older broker
 that drops them is why a named session verifies its registration.

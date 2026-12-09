@@ -265,6 +265,20 @@ test("rawAutomation hands the host tiers out as the native objects", () => {
   assert.equal(typeof root.lxapp().eval, "function");
 });
 
+test("control.app makes that lxapp the run's subject, not the one in front", async () => {
+  // lxdev ran from the directory of an lxapp `lingxia dev listen` attached: its tests are its own.
+  const front = createWorld();
+  const attached = createWorld({ appId: "lumen" });
+  installFakeHost(front, { control: { app: "lumen" }, apps: { lumen: attached.app } });
+  lxTest("starts on its own page", { start: { page: "home" } }, async () => {});
+
+  const report = await run();
+  assert.deepEqual(report.cases.map((c) => c.status), ["passed"]);
+  assert.equal(report.meta.subject.appid, "lumen");
+  assert.equal(attached.navCalls.filter(([kind]) => kind === "reset").length, 1, "the start reached the attached lxapp");
+  assert.deepEqual(front.navCalls, [], "the app in front was never driven");
+});
+
 test("a spec that names an lxapp covered by another brings it forward and says so", async () => {
   const world = createWorld();
   let front = "gallery";

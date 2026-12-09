@@ -1687,6 +1687,7 @@ mod tests {
             output: None,
             name: None,
             build: None,
+            attached: Vec::new(),
             extra: Default::default(),
         };
         assert_eq!(
