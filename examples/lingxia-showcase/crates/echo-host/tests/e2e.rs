@@ -32,7 +32,7 @@ impl LxAppRegistryProvider for Registry {
     }
 }
 
-/// The sample app as `appid` at `version`, needing the extension at `line`.
+/// The sample app as `appid` at `version`, needing the extension at `line`; `""` leaves it out.
 fn package(appid: &str, version: &str, line: &str) -> tempfile::TempDir {
     let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/echo-app");
     let dir = tempfile::tempdir().unwrap();
@@ -41,7 +41,11 @@ fn package(appid: &str, version: &str, line: &str) -> tempfile::TempDir {
         serde_json::from_str(&std::fs::read_to_string(sample.join("lxapp.json")).unwrap()).unwrap();
     manifest["appId"] = json!(appid);
     manifest["version"] = json!(version);
-    manifest["nativeExtensions"] = json!({ "com.example.echo": line });
+    if line.is_empty() {
+        manifest.as_object_mut().unwrap().remove("nativeExtensions");
+    } else {
+        manifest["nativeExtensions"] = json!({ "com.example.echo": line });
+    }
     std::fs::write(dir.path().join("lxapp.json"), manifest.to_string()).unwrap();
     dir
 }
@@ -92,6 +96,13 @@ async fn an_lxapp_installs_against_the_linked_extension_and_calls_it_from_logic(
         .unwrap();
     let denied = say(&restricted, "no").await.unwrap_err();
     assert_eq!(denied.code(), "E_NOT_FOUND", "{denied:?}");
+    // Only an lxapp that declares the extension may call it.
+    let undeclared = store
+        .install(package("com.example.undeclared", "1.0.0", ""))
+        .unwrap();
+    let denied = say(&undeclared, "no").await.unwrap_err();
+    assert_eq!(denied.code(), "E_NOT_FOUND", "{denied:?}");
+    store.close(undeclared).unwrap();
     let home = store.install(package(HOME, "1.0.0", "1.3")).unwrap();
     say(&home, "home").await.unwrap();
     assert_eq!(said(&second).await, 3);

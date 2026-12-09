@@ -172,6 +172,12 @@ impl LxAppConfig {
             .map_err(|error| crate::error::requires_runtime_upgrade(error.to_string()))
     }
 
+    /// Whether the package names extension `id` in `nativeExtensions`: the only extensions whose
+    /// routes it may call.
+    pub(crate) fn declares_extension(&self, id: &str) -> bool {
+        self.nativeExtensions.contains_key(id)
+    }
+
     /// Business code 6002, naming the extension, when this host does not link a native extension
     /// the package needs at the line it needs.
     pub(crate) fn ensure_extensions_linked(&self, appid: &str) -> Result<(), lingxia_error::Error> {

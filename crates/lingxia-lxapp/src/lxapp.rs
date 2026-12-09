@@ -298,6 +298,29 @@ pub fn register_synthetic_lxapp(appid: impl Into<String>) {
     register_lxapp_bundle_source(appid, LxAppBundleSource::Synthetic);
 }
 
+#[cfg(any(test, feature = "testing"))]
+static DECLARES_EVERY_EXTENSION: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+/// For a test session, which has no manifest to declare the extensions it calls. Never
+/// derived from a bundle source: production registers synthetic lxapps too.
+#[cfg(any(test, feature = "testing"))]
+pub(crate) fn declare_every_extension_for_test(appid: &str) {
+    DECLARES_EVERY_EXTENSION
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .get_or_insert_default()
+        .insert(appid.to_string());
+}
+
+#[cfg(any(test, feature = "testing"))]
+fn declares_every_extension_for_test(appid: &str) -> bool {
+    DECLARES_EVERY_EXTENSION
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .as_ref()
+        .is_some_and(|apps| apps.contains(appid))
+}
+
 /// SDK-internal, content-less owner for a desktop host surface graph when the
 /// product does not configure a home lxapp.
 pub const HOST_SURFACE_OWNER_APP_ID: &str = "app.lingxia.host-surface-owner";
@@ -4179,6 +4202,15 @@ impl LxApp {
     pub fn is_domain_allowed(&self, domain: &str) -> bool {
         self.host_permissions
             .is_domain_allowed(domain, crate::is_dev_session())
+    }
+
+    /// Whether this app may call extension `id`'s routes: its manifest declares it.
+    pub(crate) fn declares_extension(&self, id: &str) -> bool {
+        #[cfg(any(test, feature = "testing"))]
+        if declares_every_extension_for_test(&self.appid) {
+            return true;
+        }
+        self.config().declares_extension(id)
     }
 
     /// Whether this instance may use a high-risk capability class.

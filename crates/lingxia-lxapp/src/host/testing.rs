@@ -34,6 +34,8 @@ impl TestSession {
             .map_err(|err| lingxia_error::Error::internal(format!("test platform: {err}")))?;
         let app_id = format!("app.lingxia.test-host.{id}");
         crate::lxapp::register_synthetic_lxapp(app_id.clone());
+        // A test session has no manifest to declare the extensions it calls.
+        crate::lxapp::declare_every_extension_for_test(&app_id);
         let workers = Arc::clone(WORKERS.get_or_init(|| LxAppWorkers::init(1)));
         let mut lxapp =
             LxApp::new_with_session_class_for_test(app_id, Arc::new(runtime), workers, class)?;

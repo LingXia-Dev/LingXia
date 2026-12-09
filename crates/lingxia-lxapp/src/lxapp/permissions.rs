@@ -21,6 +21,10 @@ struct HostGrant {
     privileges: PrivilegePolicy,
     /// The host's own home app, which holds every class it is never granted.
     home: bool,
+    /// The registry gave this app no grant: no provider, no record, or no answer and none
+    /// standing. Nothing could grant a class then, so granted classes are held as default ones
+    /// are; a grant the registry does return is what makes them need naming.
+    no_grant: bool,
 }
 
 impl Default for PrivilegePolicy {
@@ -38,6 +42,14 @@ impl HostGrant {
             network,
             privileges: PrivilegePolicy::Unrestricted,
             home: false,
+            no_grant: false,
+        }
+    }
+
+    fn without_grant() -> Self {
+        Self {
+            no_grant: true,
+            ..Self::unrestricted()
         }
     }
 
@@ -57,10 +69,11 @@ impl HostGrant {
         }
     }
 
-    /// Only home, or a registry grant naming `privilege` (or `*`): an app nothing restricts
-    /// is not thereby granted it.
+    /// Home, an app the registry gave no grant, or a grant naming `privilege` (or `*`): a grant
+    /// that leaves privileges unconstrained does not thereby hold it.
     fn grants_privilege(&self, privilege: &str) -> bool {
         self.home
+            || self.no_grant
             || matches!(&self.privileges, PrivilegePolicy::Allowlist(granted)
                 if granted.contains("*") || granted.contains(privilege))
     }
@@ -97,7 +110,7 @@ impl HostPermissions {
             return Self::resolved(HostGrant::home());
         }
         if lxapp_registry_provider().is_none() {
-            return Self::resolved(HostGrant::unrestricted());
+            return Self::resolved(HostGrant::without_grant());
         }
         if let Some(cached) = registry::cached_grant(appid, channel) {
             return Self::resolved(grant_from(cached));
@@ -203,7 +216,7 @@ async fn resolve(appid: &str, channel: LxAppChannel, timeout: Duration) -> HostG
 /// past what it asked for.
 fn grant_from(permissions: Option<LxAppPermissions>) -> HostGrant {
     let Some(permissions) = permissions else {
-        return HostGrant::unrestricted();
+        return HostGrant::without_grant();
     };
     match approve(permissions) {
         Ok(grant) => grant,
@@ -252,6 +265,7 @@ fn approve(permissions: LxAppPermissions) -> Result<HostGrant, &'static str> {
         network,
         privileges,
         home: false,
+        no_grant: false,
     })
 }
 
@@ -373,11 +387,18 @@ mod tests {
     }
 
     #[test]
-    fn only_home_or_a_naming_grant_is_granted_a_class() {
+    fn a_class_is_granted_to_home_an_app_with_no_grant_or_a_grant_naming_it() {
         let home = HostPermissions::start("host-selected-home", LxAppChannel::Release, true);
         assert!(home.grants_privilege("com.foo.pay"));
-        let unrestricted = HostPermissions::start("guest", LxAppChannel::Release, false);
-        assert!(!unrestricted.grants_privilege("com.foo.pay"));
+        // No registry, or one that returns no grant for the app: nothing could grant the class.
+        let no_registry = HostPermissions::start("guest", LxAppChannel::Release, false);
+        assert!(no_registry.grants_privilege("com.foo.pay"));
+        let no_grant = HostPermissions::resolved(grant_from(None));
+        assert!(no_grant.grants_privilege("com.foo.pay"));
+        // A grant leaving privileges unconstrained allows the class but does not grant it.
+        let unconstrained = HostPermissions::granted(LxAppPermissions::all());
+        assert!(unconstrained.allows_privilege("com.foo.pay"));
+        assert!(!unconstrained.grants_privilege("com.foo.pay"));
         let granted = |privileges: &[&str]| {
             HostPermissions::granted(LxAppPermissions::privileges(privileges.iter().copied()))
                 .grants_privilege("com.foo.pay")

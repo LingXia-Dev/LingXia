@@ -87,11 +87,14 @@ deadline.
 
 ## Who may call it
 
-An extension's routes need the caller's privilege class `com.foo.scanner`: allowed by
-default, always for the home app, and only with that class (or `*`) when the registry
-grants the app privileges. With `access = "granted"` (payments, identity) there is no
-default: only home and an app whose registry grant names the id, so a host without a
-registry serves home alone. A denied route is absent: `E_NOT_FOUND`.
+Only an lxapp whose `nativeExtensions` declares the extension may call its routes, home
+included; declaring is not a grant. The registry then decides by privilege class
+`com.foo.scanner`: allowed by default, always for home, and only with that class (or `*`)
+when the registry grants the app privileges. With `access = "granted"` (payments, identity)
+a grant the registry returns for the app must name the id; an app the registry gives no grant
+(no registry, no record yet) is admitted, so a registry not yet serving grants locks nothing
+out. A denied route is absent: `E_NOT_FOUND`; an undeclared call also logs which
+declaration is missing.
 
 ## Requiring it from an lxapp
 
@@ -121,7 +124,9 @@ elsewhere the lxapp installs and the extension's calls fail `E_NOT_FOUND`, so ch
 
 `lingxia::test_host!(foo_scanner)` calls the routes; `.with_permissions(..)` applies a
 registry grant. `lingxia::extension_platform::handle` stands in for the platform module.
-`Ext::acquire` works in the same test once a `test_host!` exists.
+`Ext::acquire` works in the same test once a `test_host!` or `test_store!` exists. A
+`test_host!` session declares every extension; a `test_store!` package declares what its
+`lxapp.json` does.
 
 ## Build errors
 
