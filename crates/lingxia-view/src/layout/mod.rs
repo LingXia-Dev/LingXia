@@ -547,6 +547,15 @@ impl Renderer {
                     );
                     self.text_time += started.elapsed();
                     let (width, mut height) = text_extent(layout, limit);
+                    // A single-line control's text clips inside it, as on the web: it never
+                    // holds a shrinking box open, only asks for room when there is some.
+                    let width = if matches!(tag, tag::INPUT | tag::SELECT)
+                        && available.width == AvailableSpace::MinContent
+                    {
+                        0.0
+                    } else {
+                        width
+                    };
                     // An autosizing textarea grows with its lines between `rows` and `maxRows`.
                     if let Some((rows, max_rows)) = rows {
                         let line = layout

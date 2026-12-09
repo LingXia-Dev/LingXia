@@ -117,3 +117,41 @@ fn a_zero_minimum_track_holds_an_item_whose_content_is_wider() {
         bounds(&display, "wide")
     );
 }
+
+#[test]
+fn a_single_line_control_never_holds_an_auto_track_open_with_its_text() {
+    const LONG: &str = "Search by brand name, product code or the name of a shop";
+    let field = |tag: &str, id: &str, text: &str| {
+        format!(
+            "h('{tag}',{{'data-testid':'{id}',{text},style:{{height:40,paddingLeft:16,paddingRight:16}}}})"
+        )
+    };
+    for control in [
+        field("input", "c", &format!("placeholder:'{LONG}'")),
+        field("input", "c", &format!("value:'{LONG}'")),
+        field(
+            "select",
+            "c",
+            &format!("value:'a',options:[{{value:'a',label:'{LONG}'}}]"),
+        ),
+    ] {
+        let display = layout(
+            &format!(
+                "h('view',{{'data-testid':'card',style:{{display:'grid',width:200}}}},{control})"
+            ),
+            400,
+        );
+        let [card, control] = ["card", "c"].map(|id| bounds(&display, id));
+        assert!(control[2] <= card[2], "{control:?} overflows {card:?}");
+    }
+    // With room, a field still sizes to what it shows.
+    let display = layout(
+        &format!(
+            "h('view',{{style:{{flexDirection:'row',alignItems:'flex-start'}}}},{})",
+            field("input", "c", "placeholder:'Search'")
+        ),
+        400,
+    );
+    let width = bounds(&display, "c")[2];
+    assert!(width > 32.0 && width < 200.0, "{width}");
+}
