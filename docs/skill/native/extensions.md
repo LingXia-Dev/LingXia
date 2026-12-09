@@ -50,6 +50,21 @@ no call still holds it; keep anything that must outlive that in `ctx.data_dir()`
 runs on a LingXia thread, and the next `activate` waits for it. `Ext<T>` is a build error on a `sync` route and
 in a crate without `[package.metadata.lingxia.extension]`.
 
+### From host code
+
+Host Rust code, such as an agent, gets the same `T` the routes get. Give it a function in the
+extension's own API rather than the id:
+
+```rust
+pub async fn open() -> lingxia::Result<lingxia::Ext<Scanner>> {
+    lingxia::Ext::acquire(lingxia::extension_id!()).await
+}
+```
+
+It holds the state until its last clone drops, as a session does. Host code is trusted: no
+registry grant applies. An id the host does not link fails `E_NOT_FOUND`. Keep what host code
+and lxapps may each reach apart inside `T` (a key per caller), since both share it.
+
 ## Platform side
 
 `ctx.platform().call::<Out>("method", &input).await` sends JSON to the host app's module
@@ -94,6 +109,7 @@ crate does not link what it needs.
 
 `lingxia::test_host!(foo_scanner)` calls the routes; `.with_permissions(..)` applies a
 registry grant. `lingxia::extension_platform::handle` stands in for the platform module.
+`Ext::acquire` works in the same test once a `test_host!` exists.
 
 ## Build errors
 

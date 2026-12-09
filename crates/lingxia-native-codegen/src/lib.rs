@@ -465,6 +465,8 @@ pub fn build() {
         for line in extension::metadata_lines(manifest, &version, &names) {
             println!("{line}");
         }
+        // For `lingxia::extension_id!()`: the crate names its own id without restating it.
+        println!("cargo:rustc-env=LINGXIA_EXTENSION_ID={}", manifest.id);
     }
     let out = Path::new(&out_dir).join("lingxia_native_handlers.rs");
     let workspace = workspace_manifest(crate_dir);

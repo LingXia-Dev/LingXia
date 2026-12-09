@@ -6,7 +6,8 @@ use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::Duration;
 
 use tokio::sync::{OnceCell, watch};
@@ -114,10 +115,19 @@ type Slot = Arc<OnceCell<Arc<dyn Any + Send + Sync>>>;
 /// A state is per extension and type: two extensions sharing a `T` get one `T` each.
 type StateKey = (&'static str, TypeId);
 
-/// One extension state and the sessions that used it.
+/// Who keeps an extension state alive.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum User {
+    /// A session of an lxapp that called one of the extension's routes; released when it closes.
+    Session(String, LxAppSessionId),
+    /// Host code that acquired it with [`Ext::acquire`]; released when its last clone drops.
+    Native(u64),
+}
+
+/// One extension state and who uses it.
 struct ExtensionState {
     slot: Slot,
-    users: HashSet<(String, LxAppSessionId)>,
+    users: HashSet<User>,
 }
 
 #[derive(Default)]
@@ -143,6 +153,11 @@ fn states() -> MutexGuard<'static, Option<States>> {
 /// session uses any more is dropped. Called where the lxapp's Logic is terminated, often on
 /// the UI thread, so `T`'s `Drop` runs on a thread of its own.
 pub(crate) fn release_extension_states(appid: &str, session: LxAppSessionId) {
+    release(|user| matches!(user, User::Session(app, id) if app == appid && *id == session));
+}
+
+/// Removes the users `gone` matches; a state left with none is dropped off this thread.
+fn release(gone: impl Fn(&User) -> bool) {
     let (held, last): (
         Vec<ExtensionState>,
         Vec<(ExtensionState, watch::Sender<()>)>,
@@ -152,9 +167,7 @@ pub(crate) fn release_extension_states(appid: &str, session: LxAppSessionId) {
             return;
         };
         for state in states.live.values_mut() {
-            state
-                .users
-                .retain(|(app, id)| !(app == appid && *id == session));
+            state.users.retain(|user| !gone(user));
         }
         let idle: Vec<StateKey> = states
             .live
@@ -200,12 +213,59 @@ pub(crate) fn release_extension_states(appid: &str, session: LxAppSessionId) {
 /// A native extension route's shared `&T`, activated on first use and dropped once no open
 /// lxapp that used it remains. No lock: `T` brings its own interior mutability.
 pub struct Ext<T: Extension> {
+    // Declared first so it drops before the holder releases: the state's last reference is then
+    // the slot's, and the release drops it off this thread.
     state: Arc<T>,
     // Keeps the slot re-adoptable while this handle lives past its last session.
     _slot: Slot,
+    // Host code's hold, from `acquire`; released with this handle's last clone.
+    _holder: Option<Arc<NativeHolder>>,
 }
 
+struct NativeHolder(u64);
+
+impl Drop for NativeHolder {
+    fn drop(&mut self) {
+        let holder = self.0;
+        release(|user| *user == User::Native(holder));
+    }
+}
+
+/// The host's data directory, for host code's states: recorded when the runtime starts, and by
+/// a test session, which installs no platform the rest of its test binary would then reach.
+static HOST_DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+pub(crate) fn set_host_data_dir(dir: PathBuf) {
+    let _ = HOST_DATA_DIR.set(dir);
+}
+
+static NEXT_HOLDER: AtomicU64 = AtomicU64::new(1);
+
 impl<T: Extension> Ext<T> {
+    /// Extension `id`'s state for host code outside a route, such as an agent: the same `T` the
+    /// extension's routes get, activated on first use, kept until this handle's last clone
+    /// drops. Inside the extension, `lingxia::extension_id!()` names its own id. Host code is
+    /// trusted: no registry grant applies. Fails `E_NOT_FOUND` when the host does not link `id`.
+    pub async fn acquire(id: &'static str) -> lingxia_error::Result<Self> {
+        if linked_extension_version(id).is_none() {
+            return Err(lingxia_error::Error::not_found(format!(
+                "native extension {id} is not linked into this host"
+            )));
+        }
+        let data_dir = HOST_DATA_DIR.get().cloned().ok_or_else(|| {
+            lingxia_error::Error::invalid_state(format!(
+                "native extension {id}: the LingXia runtime is not initialized"
+            ))
+        })?;
+        let holder = Arc::new(NativeHolder(NEXT_HOLDER.fetch_add(1, Ordering::Relaxed)));
+        let (state, slot) = Self::hold(id, User::Native(holder.0), data_dir, || Ok(())).await?;
+        Ok(Self {
+            state,
+            _slot: slot,
+            _holder: Some(holder),
+        })
+    }
+
     #[doc(hidden)]
     pub async fn __acquire(invocation: &HostInvocationContext) -> lingxia_error::Result<Self> {
         let Some(id) = invocation.extension() else {
@@ -215,15 +275,37 @@ impl<T: Extension> Ext<T> {
             )));
         };
         let app = invocation.lxapp();
-        let (slot, dropping) = {
-            let mut states = states();
-            // Checked under the lock: close cancels the session before it releases its states.
+        let user = User::Session(app.appid.clone(), app.session_id());
+        // Checked under the lock: close cancels the session before it releases its states.
+        let open = || {
             if app.session.is_cancelled() {
-                return Err(lingxia_error::Error::invalid_state(format!(
+                Err(lingxia_error::Error::invalid_state(format!(
                     "lxapp {} has closed",
                     app.appid
-                )));
+                )))
+            } else {
+                Ok(())
             }
+        };
+        let (state, slot) = Self::hold(id, user, app.runtime.app_data_dir(), open).await?;
+        Ok(Self {
+            state,
+            _slot: slot,
+            _holder: None,
+        })
+    }
+
+    /// Records `user` on extension `id`'s state, activating it if no `T` is live; `admit` runs
+    /// under the states lock first.
+    async fn hold(
+        id: &'static str,
+        user: User,
+        app_data_dir: PathBuf,
+        admit: impl FnOnce() -> lingxia_error::Result<()>,
+    ) -> lingxia_error::Result<(Arc<T>, Slot)> {
+        let (slot, dropping) = {
+            let mut states = states();
+            admit()?;
             let states = states.get_or_insert_with(States::default);
             let key = (id, TypeId::of::<T>());
             let adopted = states.released.remove(&key).and_then(|slot| slot.upgrade());
@@ -231,7 +313,7 @@ impl<T: Extension> Ext<T> {
                 slot: adopted.unwrap_or_default(),
                 users: HashSet::new(),
             });
-            state.users.insert((app.appid.clone(), app.session_id()));
+            state.users.insert(user);
             (Arc::clone(&state.slot), states.dropping.get(&key).cloned())
         };
         let state = slot
@@ -240,9 +322,7 @@ impl<T: Extension> Ext<T> {
                 if let Some(mut done) = dropping {
                     let _ = done.changed().await;
                 }
-                let data_dir = app
-                    .runtime
-                    .app_data_dir()
+                let data_dir = app_data_dir
                     .join(crate::lxapp::LINGXIA_DIR)
                     .join("extensions")
                     .join(id);
@@ -256,7 +336,7 @@ impl<T: Extension> Ext<T> {
         let state = Arc::clone(state)
             .downcast::<T>()
             .unwrap_or_else(|_| unreachable!("extension states are keyed by TypeId"));
-        Ok(Self { state, _slot: slot })
+        Ok((state, slot))
     }
 }
 
@@ -265,6 +345,7 @@ impl<T: Extension> Clone for Ext<T> {
         Self {
             state: Arc::clone(&self.state),
             _slot: Arc::clone(&self._slot),
+            _holder: self._holder.clone(),
         }
     }
 }
@@ -406,6 +487,72 @@ mod tests {
                 .to_string();
             SLOW_DROPS.lock().unwrap().push(thread);
         }
+    }
+
+    /// The process runtime `Ext::acquire` reads its data directory from; set once per process.
+    fn runtime() {
+        set_host_data_dir(
+            std::env::temp_dir().join(format!("lingxia-ext-native-{}", uuid::Uuid::new_v4())),
+        );
+    }
+
+    fn link(id: &'static str) {
+        let table: &'static [(&'static str, &'static str)] = Box::leak(Box::new([(id, "1.0.0")]));
+        register_linked_extensions(table);
+    }
+
+    #[tokio::test]
+    async fn host_code_shares_the_routes_state_and_its_last_clone_lets_go() {
+        runtime();
+        link("com.test.native-share");
+        let native = Ext::<Counter>::acquire("com.test.native-share")
+            .await
+            .unwrap();
+        assert!(
+            native
+                .data_dir
+                .ends_with("extensions/com.test.native-share")
+        );
+
+        let (_root, app) = session();
+        let routed = acquire(&app, "com.test.native-share").await;
+        assert!(
+            Arc::ptr_eq(&native.state, &routed.state),
+            "one T for routes and host code"
+        );
+        drop(routed);
+        close(&app);
+
+        // Host code still holds it: the session closing does not drop it.
+        let again = native.clone();
+        drop(native);
+        let (_root2, second) = session();
+        assert!(Arc::ptr_eq(
+            &again.state,
+            &acquire(&second, "com.test.native-share").await.state
+        ));
+        close(&second);
+        assert_eq!(activations("com.test.native-share"), 1);
+
+        // The last clone gone and no session left, the next user activates anew.
+        drop(again);
+        let fresh = Ext::<Counter>::acquire("com.test.native-share")
+            .await
+            .unwrap();
+        assert_eq!(activations("com.test.native-share"), 2);
+        drop(fresh);
+    }
+
+    #[tokio::test]
+    async fn host_code_cannot_acquire_an_extension_the_host_does_not_link() {
+        runtime();
+        let err = match Ext::<Counter>::acquire("com.test.not-linked").await {
+            Err(err) => err,
+            Ok(_) => panic!("an unlinked extension"),
+        };
+        assert_eq!(err.code(), lingxia_error::Error::not_found("").code());
+        assert!(err.to_string().contains("com.test.not-linked"), "{err}");
+        assert_eq!(activations("com.test.not-linked"), 0);
     }
 
     #[tokio::test]

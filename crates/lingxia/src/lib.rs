@@ -37,6 +37,25 @@ pub use lxapp::host::{
     ChannelContext, ChannelMessage, Ext, Extension, ExtensionContext, FromLxApp, LxAppState,
     PageState, PlatformChannel, Progress,
 };
+/// This native extension's id, as its `[package.metadata.lingxia.extension]` declares it; only
+/// inside an extension crate, whose build script sets it. For [`Ext::acquire`] from the
+/// extension's own Rust API:
+///
+/// ```ignore
+/// pub async fn open() -> lingxia::Result<lingxia::Ext<Indexer>> {
+///     lingxia::Ext::acquire(lingxia::extension_id!()).await
+/// }
+/// ```
+#[macro_export]
+macro_rules! extension_id {
+    () => {
+        env!(
+            "LINGXIA_EXTENSION_ID",
+            "lingxia::extension_id!() is only for a native extension crate: one with [package.metadata.lingxia.extension] whose build.rs calls lingxia_native_codegen::build()"
+        )
+    };
+}
+
 /// Mark a development Runner host before SDK initialization.
 pub use lxapp::register_runner_host;
 // Required by expansions of `#[lingxia::native]`; host applications should

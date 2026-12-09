@@ -65,6 +65,14 @@ disagree.
 - Invocations carry the extension id from the route wrapper; `Ext<T>` outside an extension
   route is `E_INVALID_STATE` (the build already refuses it), and on a `sync` route a compile
   error (activation awaits).
+- Host code holds a state through `Ext::acquire(id)`: a user like a session, released when the
+  `Arc` holder shared by that handle's clones drops (field order makes the state's last
+  reference the slot's by then, so the release drops it off-thread). Its data directory is
+  the host's, which `set_runtime` records apart from the platform; a test session records one
+  without installing a platform, since a process-wide platform makes every later test in that
+  binary call into the host (an Apple stub aborts). It refuses an id the host does not link,
+  so a typo is an error rather than a second state. `lingxia::extension_id!()` is the
+  `LINGXIA_EXTENSION_ID` the extension's build script sets.
 
 ## 5. Install Compatibility
 

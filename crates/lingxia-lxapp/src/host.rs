@@ -27,11 +27,11 @@ pub(crate) use lxapp_state::LxAppStates;
 #[cfg(feature = "testing")]
 #[doc(hidden)]
 pub mod testing;
-pub(crate) use extension::release_extension_states;
 pub use extension::{
     Ext, Extension, ExtensionContext, PlatformChannel, linked_extension_version,
     register_linked_extensions,
 };
+pub(crate) use extension::{release_extension_states, set_host_data_dir};
 pub use lxapp_state::{FromLxApp, LxAppState};
 pub mod page_state;
 pub use page_state::{PageCallGuard, PageState, clear_page_state, track_page_call};

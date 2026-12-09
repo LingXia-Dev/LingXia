@@ -22,6 +22,11 @@ impl TestSession {
         permissions: Option<crate::provider::LxAppPermissions>,
     ) -> lingxia_error::Result<Self> {
         static WORKERS: OnceLock<Arc<LxAppWorkers>> = OnceLock::new();
+        // Host code's `Ext::acquire` needs the host's data directory, which an app records at
+        // start; the test process gets one of its own.
+        crate::host::set_host_data_dir(
+            std::env::temp_dir().join(format!("lingxia-test-host-data-{}", uuid::Uuid::new_v4())),
+        );
         let id = uuid::Uuid::new_v4();
         let root = std::env::temp_dir().join(format!("lingxia-test-host-{id}"));
         let dir = |name: &str| root.join(name).display().to_string();
@@ -90,6 +95,8 @@ impl TestStore {
             dir
         });
         let root = records.join(uuid::Uuid::new_v4().to_string());
+        // Host code's `Ext::acquire` needs the host's data directory, as in `TestSession`.
+        crate::host::set_host_data_dir(root.join("host-data"));
         let dir = |name: &str| root.join(name).display().to_string();
         let runtime = Platform::new(dir("data"), dir("cache"), "en-US".to_string())
             .map_err(|err| lingxia_error::Error::internal(format!("test platform: {err}")))?;
