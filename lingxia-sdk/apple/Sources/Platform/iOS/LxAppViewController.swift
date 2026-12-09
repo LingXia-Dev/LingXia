@@ -563,8 +563,9 @@ final class LxAppViewController: UIViewController, ObservableObject {
         }
         os_log("Closing LxApp: %@", log: Self.log, type: .info, appId)
 
+        // Not on screen (in the background, or closed before its show ran): nothing to hide.
         guard LxAppCore.currentAppId == appId else {
-            LXLog.error("LxApp \(appId) not current app for closing", category: "LxAppViewController")
+            if LxAppCore.sessionId(for: appId) == sessionId { LxAppCore.removeSessionId(for: appId) }
             return
         }
         guard sessionId > 0 else {
