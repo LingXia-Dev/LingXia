@@ -11,9 +11,9 @@ export const config = { pullToRefresh: true } satisfies PageConfig;
 const ROWS = Array.from({ length: 24 }, (_, i) => i + 1);
 
 export function render({ data, actions }: View) {
-  const refreshing = Boolean(data.isRefreshing);
+  const refreshing = data.isRefreshing;
   const status = refreshing ? t('refresh.refreshing') : t('refresh.idle');
-  const count = String(data.refreshCount ?? 0);
+  const count = String(data.refreshCount);
   const time = data.lastRefreshTime || t('pulltorefresh.never');
   return (
     <page title={t('title.pullToRefresh')} data-testid="pull-refresh-page" className="bg-canvas text-text">

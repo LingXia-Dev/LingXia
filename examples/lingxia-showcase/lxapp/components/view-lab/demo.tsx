@@ -23,7 +23,7 @@ function useInsets() {
 }
 
 /** The lab's scrolling page. */
-export function LabPage({ title, testId, children }: { title: string; testId: string; children?: Child }) {
+export function LabPage({ title, 'data-testid': testId, children }: { title: string; 'data-testid': string; children?: Child }) {
   return (
     <page title={title} data-testid={testId} {...useInsets()} className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
@@ -34,13 +34,13 @@ export function LabPage({ title, testId, children }: { title: string; testId: st
 }
 
 /** A demo's state in words; `state` is the same state as stable text for specs. */
-export function Readout({ testId, state, children }: { testId: string; state: string; children?: Child }) {
+export function Readout({ 'data-testid': testId, state, children }: { 'data-testid': string; state: string; children?: Child }) {
   return <text data-testid={testId} data-state={state} className="text-xs text-muted tabular-nums">{children}</text>;
 }
 
 
 /** A plain title, one sentence on what to try, then the live demo on a card. */
-export function Demo({ title, sentence, testId, children }: { title: string; sentence: string; testId: string; children?: Child }) {
+export function Demo({ title, sentence, 'data-testid': testId, children }: { title: string; sentence: string; 'data-testid': string; children?: Child }) {
   return (
     <view className="gap-2">
       <view className="gap-1 px-1">
@@ -68,10 +68,10 @@ export function GroupPage<G extends GroupId, V extends PageView<any, any>>({ id,
   const drawn = bodies as Record<string, Component<{ view: V }>>;
   const keys = only && only in words ? [only] : Object.keys(words);
   return (
-    <LabPage title={t(groups.find(group => group.id === id)!.title)} testId={`view-group-${id}`}>
+    <LabPage title={t(groups.find(group => group.id === id)!.title)} data-testid={`view-group-${id}`}>
       {keys.map(key => {
         const Body = drawn[key];
-        return <Demo key={key} title={t(words[key].title)} sentence={t(words[key].try)} testId={words[key].testId}><Body view={view} /></Demo>;
+        return <Demo key={key} title={t(words[key].title)} sentence={t(words[key].try)} data-testid={words[key].testId}><Body view={view} /></Demo>;
       })}
       {missing[id].length > 0 ? (
         <view data-testid="view-group-missing" className="gap-1 px-1 pt-2">
@@ -89,7 +89,7 @@ export function GroupPage<G extends GroupId, V extends PageView<any, any>>({ id,
 export function Index() {
   const t = useSay();
   return (
-    <LabPage title={t('title.view')} testId="view-index">
+    <LabPage title={t('title.view')} data-testid="view-index">
       <text className="px-4 text-sm text-muted">{t(chrome.index)}</text>
       <view role="list" className="rounded-2xl border border-line bg-surface divide-y divide-line">
         {groups.map(group => (

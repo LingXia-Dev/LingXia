@@ -21,7 +21,7 @@ export function BesideDemo() {
         role="tooltip" data-testid="lab-beside-note" className="w-32 rounded-lg border border-line-strong bg-surface p-2">
         <text className="text-xs">{t(labels.sideNote)}</text>
       </popover>
-      <Readout testId="lab-beside-state" state={`open=${which.value}`}>{t(readouts.beside(which.value))}</Readout>
+      <Readout data-testid="lab-beside-state" state={`open=${which.value}`}>{t(readouts.beside(which.value))}</Readout>
     </>
   );
 }
@@ -59,7 +59,7 @@ export function GapDemo() {
         <view data-testid="lab-gap-caret-up" className={`${caret} -top-1.5 side-bottom:opacity-100`}/>
         <view data-testid="lab-gap-caret-down" className={`${caret} -bottom-1.5 side-top:opacity-100`}/>
       </popover>
-      <Readout testId="lab-gap-state" state={`side=${side.value} nudged=${nudged.value} edge=${edge.value}`}>{t(readouts.gap(side.value, nudged.value))}</Readout>
+      <Readout data-testid="lab-gap-state" state={`side=${side.value} nudged=${nudged.value} edge=${edge.value}`}>{t(readouts.gap(side.value, nudged.value))}</Readout>
     </>
   );
 }
@@ -83,7 +83,7 @@ export function MenuDemo() {
         <button role="menuitem" data-testid="lab-menu-rename" onClick={pick('rename')} className="px-3 py-2 rounded-md text-sm text-start active:bg-surface-sunken">{t(labels.menuRename)}</button>
         <button role="menuitem" data-testid="lab-menu-delete" onClick={pick('delete')} className="px-3 py-2 rounded-md text-sm text-start text-danger active:bg-surface-sunken">{t(labels.menuDelete)}</button>
       </popover>
-      <Readout testId="lab-menu-state" state={`open=${open.value} asked=${asked.value} last=${last.value}`}>{t(readouts.menu(asked.value, last.value))}</Readout>
+      <Readout data-testid="lab-menu-state" state={`open=${open.value} asked=${asked.value} last=${last.value}`}>{t(readouts.menu(asked.value, last.value))}</Readout>
     </>
   );
 }
@@ -104,7 +104,7 @@ export function StayDemo() {
         <button role="menuitem" keepOpen data-testid="lab-stay-out" onClick={() => zoom.set(Math.max(50, zoom.value - 10))} className={item}>{t(labels.stayOut)}</button>
         <button role="menuitem" data-testid="lab-stay-reset" onClick={() => zoom.set(100)} className={item}>{t(labels.stayReset)}</button>
       </popover>
-      <Readout testId="lab-stay-state" state={`open=${open.value} zoom=${zoom.value}`}>{t(readouts.stay(open.value, zoom.value))}</Readout>
+      <Readout data-testid="lab-stay-state" state={`open=${open.value} zoom=${zoom.value}`}>{t(readouts.stay(open.value, zoom.value))}</Readout>
     </>
   );
 }
@@ -125,7 +125,7 @@ export function RefuseDemo() {
         <text className="text-sm font-semibold">{t(labels.refuseTitle)}</text>
         <switch data-testid="lab-refuse-keep" bind={keep} className="text-sm">{t(labels.refuseKeep)}</switch>
       </popover>
-      <Readout testId="lab-refuse-state" state={`open=${open.value} asked=${asked.value}`}>{t(readouts.refuse(open.value, asked.value))}</Readout>
+      <Readout data-testid="lab-refuse-state" state={`open=${open.value} asked=${asked.value}`}>{t(readouts.refuse(open.value, asked.value))}</Readout>
     </>
   );
 }
@@ -151,7 +151,7 @@ export function SubmenuDemo() {
         <button role="menuitem" data-testid="lab-submenu-inbox" onClick={() => last.set('inbox')} className={item}>{t(labels.subInbox)}</button>
         <button role="menuitem" data-testid="lab-submenu-archive" onClick={() => last.set('archive')} className={item}>{t(labels.subArchive)}</button>
       </popover>
-      <Readout testId="lab-submenu-state" state={`last=${last.value}`}>{t(readouts.submenu(last.value))}</Readout>
+      <Readout data-testid="lab-submenu-state" state={`last=${last.value}`}>{t(readouts.submenu(last.value))}</Readout>
     </>
   );
 }
@@ -167,7 +167,7 @@ export function DialogDemo() {
   return (
     <>
       <view className="flex-row"><Button variant="primary" data-testid="lab-overlay-confirm" size="sm" onClick={() => open.set(true)} label={t(labels.dialog)} /></view>
-      <Readout testId="lab-dialog-last" state={`last=${last.value}`}>{t(readouts.last(last.value))}</Readout>
+      <Readout data-testid="lab-dialog-last" state={`last=${last.value}`}>{t(readouts.last(last.value))}</Readout>
       <dialog bind={open} aria-label={t(labels.deleteNote)} data-testid="lab-dialog"
         className="w-72 p-4 gap-3 rounded-2xl bg-surface-raised transition duration-200 starting:opacity-0 starting:scale-95 exit:opacity-0 exit:scale-95">
         <text role="heading" aria-level={3} className="text-base font-semibold">{t(labels.deleteNote)}</text>
@@ -190,7 +190,7 @@ export function SheetDemo() {
   return (
     <>
       <view className="flex-row"><Button data-testid="lab-overlay-sheet" size="sm" variant="secondary" onClick={() => open.set(true)} label={t(labels.sheet)} /></view>
-      <Readout testId="lab-sheet-last" state={`last=${last.value}`}>{t(readouts.last(last.value))}</Readout>
+      <Readout data-testid="lab-sheet-last" state={`last=${last.value}`}>{t(readouts.last(last.value))}</Readout>
       <dialog bind={open} closedBy="any" aria-label={t(labels.filters)} data-testid="lab-sheet"
         style={{ paddingBottom: 16 + safeBottom }}
         className="mt-auto mb-0 w-full p-4 gap-3 rounded-t-3xl bg-surface-raised transition-transform duration-300 ease-out starting:translate-y-full exit:translate-y-full">
@@ -211,7 +211,7 @@ export function MoreDemo() {
   return (
     <>
       <view className="flex-row items-center gap-3">
-        <view className="grow"><Readout testId="lab-more-last" state={`last=${last.value}`}>{t(readouts.last(last.value))}</Readout></view>
+        <view className="grow"><Readout data-testid="lab-more-last" state={`last=${last.value}`}>{t(readouts.last(last.value))}</Readout></view>
         <button popoverTarget="lab-more-menu" data-testid="lab-overlay-more" aria-label={t(labels.moreActions)} className="rounded-full px-3 py-1.5 bg-surface-sunken text-text">⋯</button>
       </view>
       <popover id="lab-more-menu" role="menu" aria-label={t(labels.noteActions)} data-testid="lab-more-menu"
@@ -236,7 +236,7 @@ export function PickersDemo() {
         <input data-testid="lab-picker-date" bind={day} aria-label={t(labels.date)} type="date" placeholder={t(labels.pickDate)} className={field} />
         <input data-testid="lab-picker-time" bind={time} aria-label={t(labels.time)} type="time" placeholder={t(labels.pickTime)} className={field} />
       </view>
-      <Readout testId="lab-picker-values" state={`date=${day.value} time=${time.value}`}>{t(readouts.pickers(day.value, time.value))}</Readout>
+      <Readout data-testid="lab-picker-values" state={`date=${day.value} time=${time.value}`}>{t(readouts.pickers(day.value, time.value))}</Readout>
     </>
   );
 }

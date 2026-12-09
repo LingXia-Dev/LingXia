@@ -3,7 +3,7 @@ import { childrenToArray, cx, type Child, type Local } from '@lingxia/view';
 
 // Pages side by side that stop on each one; a screen reader reads them as a named list ("2 of 3")
 // and the dots, out of its tree, follow the page and jump on tap.
-export function Pager({ bind, label, testId, className, children }: { bind: Local<number>; label: string; testId: string; className?: string; children?: Child }) {
+export function Pager({ bind, label, 'data-testid': testId, className, children }: { bind: Local<number>; label: string; 'data-testid': string; className?: string; children?: Child }) {
   const pages = childrenToArray(children);
   const at = Math.min(Math.max(0, Math.round(bind.value)), Math.max(0, pages.length - 1));
   return (
@@ -33,7 +33,7 @@ export function Pager({ bind, label, testId, className, children }: { bind: Loca
 const share = (value: number) => Math.min(1, Math.max(0, value / 100));
 
 /** A bar of `value` out of 100; without one it pulses, indeterminate. */
-export function ProgressBar({ value, label, testId }: { value?: number; label: string; testId: string }) {
+export function ProgressBar({ value, label, 'data-testid': testId }: { value?: number; label: string; 'data-testid': string }) {
   return (
     <view role="progressbar" aria-label={label} data-testid={testId} className="h-1 rounded-full bg-surface-sunken overflow-hidden"
       {...(value === undefined ? {} : { 'aria-valuenow': Math.min(100, Math.max(0, value)) })}>
@@ -48,7 +48,7 @@ const circle = 'M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20';
 const around = 2 * Math.PI * 10;
 
 /** A ring of `value` out of 100; without one a quarter arc spins, indeterminate. */
-export function ProgressRing({ value, label, valueText, testId, small }: { value?: number; label: string; valueText?: string; testId: string; small?: boolean }) {
+export function ProgressRing({ value, label, valueText, 'data-testid': testId, small }: { value?: number; label: string; valueText?: string; 'data-testid': string; small?: boolean }) {
   const arc = value === undefined ? around / 4 : around * share(value);
   return (
     <view role="progressbar" aria-label={label} data-testid={testId} className={small ? 'size-6' : 'size-10'}

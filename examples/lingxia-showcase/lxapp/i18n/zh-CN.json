@@ -4160,6 +4160,9 @@
   "ui.option.center": {
     "defaultMessage": "居中"
   },
+  "ui.option.end": {
+    "defaultMessage": "尾端"
+  },
   "ui.option.full": {
     "defaultMessage": "全屏"
   },
@@ -4168,6 +4171,9 @@
   },
   "ui.option.right": {
     "defaultMessage": "右"
+  },
+  "ui.option.start": {
+    "defaultMessage": "起始端"
   },
   "ui.option.system": {
     "defaultMessage": "系统"
@@ -4573,5 +4579,35 @@
   },
   "adaptive.openLiveNotes": {
     "defaultMessage": "打开实时笔记"
+  },
+  "wifi.listening": {
+    "defaultMessage": "监听：{state}"
+  },
+  "wifi.eventSecure": {
+    "defaultMessage": "加密：{value}"
+  },
+  "location.north": {
+    "defaultMessage": "北纬"
+  },
+  "location.south": {
+    "defaultMessage": "南纬"
+  },
+  "location.east": {
+    "defaultMessage": "东经"
+  },
+  "location.west": {
+    "defaultMessage": "西经"
+  },
+  "media.videoNumber": {
+    "defaultMessage": "视频 {n}"
+  },
+  "media.imageNumber": {
+    "defaultMessage": "图片 {n}"
+  },
+  "file.none": {
+    "defaultMessage": "无"
+  },
+  "file.unknownType": {
+    "defaultMessage": "未知"
   }
 }

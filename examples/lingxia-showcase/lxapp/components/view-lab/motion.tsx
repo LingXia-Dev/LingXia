@@ -21,7 +21,7 @@ export function PanelDemo() {
       <view data-testid="lab-panel-after" className="h-10 px-3 rounded-lg border border-line justify-center transition-layout duration-300 ease-out">
         <text className="text-sm">{t(labels.panelAfter)}</text>
       </view>
-      <Readout testId="lab-panel-state" state={`open=${open.value}`}>{t(readouts.panel(open.value))}</Readout>
+      <Readout data-testid="lab-panel-state" state={`open=${open.value}`}>{t(readouts.panel(open.value))}</Readout>
     </>
   );
 }
@@ -118,7 +118,7 @@ export function MorphDemo() {
         paths={[{ key: 'line', d: chartLine(weeks[week.value]), fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', vectorEffect: 'non-scaling-stroke' }]} />
       <view className="flex-row items-center gap-3">
         <Button variant="primary" data-testid="motion-morph-next" size="sm" onClick={() => week.set(1 - week.value)} label={t(week.value ? labels.thisWeek : labels.lastWeek)} />
-        <Readout testId="motion-morph-state" state={`week=${week.value}`}>{t(readouts.week(week.value))}</Readout>
+        <Readout data-testid="motion-morph-state" state={`week=${week.value}`}>{t(readouts.week(week.value))}</Readout>
       </view>
     </>
   );

@@ -1,20 +1,14 @@
-import { t, type View } from '@lingxia/view';
+import { t } from '@lingxia/view';
 import { ListDetail } from '@liulidesign/core/ListDetail';
 import { EmptyState } from '@liulidesign/core/EmptyState';
 import { Item, ItemList } from '@liulidesign/core/Item';
 import { AdaptiveStatus } from '../../components/adaptive-status';
-
-interface OrderItem {
-  readonly id: string;
-  readonly title: string;
-  readonly status: string;
-  readonly detail: string;
-}
+import type { View } from './$types';
 
 /** ListDetail alone: side by side on a wide screen, the detail over the list with Back on a phone. */
 export function render({ data, actions }: View) {
-  const items = (data.items as readonly OrderItem[] | undefined) ?? [];
-  const selectedId = (data.selectedId as string | null | undefined) ?? null;
+  const items = data.items;
+  const selectedId = data.selectedId;
   const current = items.find(item => item.id === selectedId) ?? null;
 
   return (

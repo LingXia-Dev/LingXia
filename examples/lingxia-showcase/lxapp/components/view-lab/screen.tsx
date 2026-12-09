@@ -25,56 +25,56 @@ export function ScreenFacts() {
         <view key={key} className={row}>
           <text className={name}>{t(label)}</text>
           {edges(box).map(([edge, value]) => (
-            <Readout key={edge} testId={`lab-env-${key}-${edge}`} state={round(value)}>{`${edge[0]} ${round(value)}`}</Readout>
+            <Readout key={edge} data-testid={`lab-env-${key}-${edge}`} state={round(value)}>{`${edge[0]} ${round(value)}`}</Readout>
           ))}
         </view>
       ))}
       <view className={row}>
         <text className={name}>{t(labels.envCapsule)}</text>
-        <Readout testId="lab-env-capsule" state={capsule}>{capsule === 'none' ? t(labels.envNone) : capsule}</Readout>
+        <Readout data-testid="lab-env-capsule" state={capsule}>{capsule === 'none' ? t(labels.envNone) : capsule}</Readout>
       </view>
       <view className={row}>
         <text className={name}>{t(labels.envSize)}</text>
-        <Readout translate="no" testId="lab-env-size-class" state={env.sizeClass ?? 'compact'}>{env.sizeClass ?? 'compact'}</Readout>
+        <Readout translate="no" data-testid="lab-env-size-class" state={env.sizeClass ?? 'compact'}>{env.sizeClass ?? 'compact'}</Readout>
       </view>
       <view className={row}>
         <text className={name}>{t(labels.envTextScale)}</text>
-        <Readout testId="lab-env-text-scale" state={String(env.textScale)}>{`×${env.textScale}`}</Readout>
+        <Readout data-testid="lab-env-text-scale" state={String(env.textScale)}>{`×${env.textScale}`}</Readout>
       </view>
       <view className={row}>
         <text className={name}>{t(labels.envContrast)}</text>
-        <Readout translate="no" testId="lab-env-contrast" state={env.highContrast ? 'high' : 'standard'}>{env.highContrast ? 'high' : 'standard'}</Readout>
+        <Readout translate="no" data-testid="lab-env-contrast" state={env.highContrast ? 'high' : 'standard'}>{env.highContrast ? 'high' : 'standard'}</Readout>
       </view>
       <view className={row}>
         <text className={name}>{t(labels.envTheme)}</text>
-        <Readout testId="lab-env-appearance" state={env.appearance}>{env.appearance}</Readout>
+        <Readout data-testid="lab-env-appearance" state={env.appearance}>{env.appearance}</Readout>
       </view>
       <view className={row}>
         <text className={name}>{t(labels.envMotion)}</text>
-        <Readout translate="no" testId="lab-env-reduced-motion" state={env.reducedMotion ? 'reduce' : 'full'}>{env.reducedMotion ? 'reduce' : 'full'}</Readout>
-        <Readout testId="lab-env-duration-scale" state={round(env.animatorDurationScale)}>{`×${round(env.animatorDurationScale)}`}</Readout>
+        <Readout translate="no" data-testid="lab-env-reduced-motion" state={env.reducedMotion ? 'reduce' : 'full'}>{env.reducedMotion ? 'reduce' : 'full'}</Readout>
+        <Readout data-testid="lab-env-duration-scale" state={round(env.animatorDurationScale)}>{`×${round(env.animatorDurationScale)}`}</Readout>
       </view>
       <view className={row}>
         <text className={name}>{t(labels.envViewport)}</text>
-        <Readout testId="lab-env-viewport" state={`${round(env.viewport.width)},${round(env.viewport.height)}`}>{`${round(env.viewport.width)} × ${round(env.viewport.height)}`}</Readout>
+        <Readout data-testid="lab-env-viewport" state={`${round(env.viewport.width)},${round(env.viewport.height)}`}>{`${round(env.viewport.width)} × ${round(env.viewport.height)}`}</Readout>
       </view>
       <view className={row}>
         <text className={name}>{t(labels.envKeyboard)}</text>
-        <Readout testId="lab-env-keyboard" state={round(env.keyboard.height)}>{round(env.keyboard.height)}</Readout>
+        <Readout data-testid="lab-env-keyboard" state={round(env.keyboard.height)}>{round(env.keyboard.height)}</Readout>
       </view>
       <view className={row}>
         <text className={name}>{t(labels.envDevice)}</text>
-        <Readout testId="lab-env-pointer" state={env.pointer}>{env.pointer}</Readout>
+        <Readout data-testid="lab-env-pointer" state={env.pointer}>{env.pointer}</Readout>
       </view>
       <view className={row}>
         <text className={name}>{t(labels.envLanguage)}</text>
-        <Readout testId="lab-env-language" state={env.language}>{env.language}</Readout>
-        <Readout testId="lab-env-direction" state={env.direction}>{env.direction}</Readout>
-        <Readout testId="lab-env-hour-cycle" state={env.hourCycle}>{env.hourCycle}</Readout>
+        <Readout data-testid="lab-env-language" state={env.language}>{env.language}</Readout>
+        <Readout data-testid="lab-env-direction" state={env.direction}>{env.direction}</Readout>
+        <Readout data-testid="lab-env-hour-cycle" state={env.hourCycle}>{env.hourCycle}</Readout>
       </view>
       <view className={row}>
         <text className={name}>{t(labels.envRenderer)}</text>
-        <Readout translate="no" testId="lab-env-renderer" state={env.renderer?.fallback ?? 'gpu'}>{env.renderer?.fallback ? `cpu (${env.renderer.fallback})` : 'gpu'}</Readout>
+        <Readout translate="no" data-testid="lab-env-renderer" state={env.renderer?.fallback ?? 'gpu'}>{env.renderer?.fallback ? `cpu (${env.renderer.fallback})` : 'gpu'}</Readout>
       </view>
     </view>
   );

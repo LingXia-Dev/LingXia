@@ -22,13 +22,12 @@ export function render({ data, actions }: View) {
   const call = useAction(actions.dial);
   const lock = useAction(actions.lockOrientation);
   const listenOrientation = useAction(actions.watchOrientation);
-  const requested = String(data.currentType ?? 'device');
-  const type: DeviceTitle = (titles as readonly string[]).includes(requested) ? (requested as DeviceTitle) : 'device';
-  const info = (data.deviceInfo ?? {}) as Record<string, unknown>;
-  const screen = (data.screenInfo ?? {}) as Record<string, unknown>;
-  const network = (data.networkInfo ?? {}) as Record<string, unknown>;
-  const changed = (data.networkChange ?? {}) as Record<string, unknown>;
-  const events = (data.orientationEvents ?? []) as string[];
+  const type: DeviceTitle = titles.find(title => title === data.currentType) ?? 'device';
+  const info = data.deviceInfo;
+  const screen = data.screenInfo;
+  const network = data.networkInfo;
+  const changed = data.networkChange;
+  const events = data.orientationEvents;
   return (
     <page title={t('title.device')} data-testid="device-page" data-mode={type} className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
@@ -44,7 +43,7 @@ export function render({ data, actions }: View) {
                 <Button variant="primary" data-testid="device-get-info" clickAction={actions.readDeviceInfo} label={t('device.getInfo')} />
               }
             >
-              {!!data.deviceInfo && (
+              {info && (
                 <MetadataList label={t('device.getDeviceInformation')} data-testid="device-info" items={[
                   { id: 'brand', label: t('device.brand'), value: shown(info.brand) },
                   { id: 'marketName', label: t('device.marketName'), value: shown(info.marketName || info.model) },
@@ -63,7 +62,7 @@ export function render({ data, actions }: View) {
                 <Button variant="primary" data-testid="device-screen-get-info" clickAction={actions.readScreen} label={t('device.getInfo')} />
               }
             >
-              {!!data.screenInfo && (
+              {screen && (
                 <MetadataList label={t('device.getScreenInformation')} data-testid="device-screen" items={[
                   { id: 'width', label: t('device.width'), value: number(screen.width, 'px') },
                   { id: 'height', label: t('device.height'), value: number(screen.height, 'px') },
@@ -81,8 +80,8 @@ export function render({ data, actions }: View) {
               }
             >
               <MetadataList label={t('device.getNetworkType')} data-testid="device-network" items={[
-                { id: 'connected', label: t('device.connected'), value: yesNo(network.connected) },
-                { id: 'type', label: t('device.networkType'), value: shown(network.networkType) },
+                { id: 'connected', label: t('device.connected'), value: yesNo(network?.connected) },
+                { id: 'type', label: t('device.networkType'), value: shown(network?.networkType) },
               ]} />
             </Section>
           )}
@@ -95,8 +94,8 @@ export function render({ data, actions }: View) {
               }
             >
               <MetadataList label={t('device.getLocalIpAddresses')} data-testid="device-network" items={[
-                { id: 'ipv4', label: "IPv4", value: shown(network.ipv4) },
-                { id: 'ipv6', label: "IPv6", value: shown(network.ipv6) },
+                { id: 'ipv4', label: "IPv4", value: shown(network?.ipv4) },
+                { id: 'ipv6', label: "IPv6", value: shown(network?.ipv6) },
               ]} />
             </Section>
           )}
@@ -107,11 +106,11 @@ export function render({ data, actions }: View) {
                 <Button data-testid="device-network-listen-stop" clickAction={actions.unwatchNetworkStatus} label={t('device.stopListening')} />
               </view>
               <MetadataList label={t('device.networkStatusListener')} data-testid="device-network" items={[
-                { id: 'listening', label: t('device.listening'), value: yesNo(Boolean(data.networkListening)) },
-                { id: 'connected', label: t('device.connected'), value: yesNo(changed.connected) },
-                { id: 'networkType', label: t('device.networkType'), value: shown(changed.networkType) },
-                { id: 'IPv4', label: "IPv4", value: shown(changed.ipv4) },
-                { id: 'IPv6', label: "IPv6", value: shown(changed.ipv6) },
+                { id: 'listening', label: t('device.listening'), value: yesNo(data.networkListening) },
+                { id: 'connected', label: t('device.connected'), value: yesNo(changed?.connected) },
+                { id: 'networkType', label: t('device.networkType'), value: shown(changed?.networkType) },
+                { id: 'IPv4', label: "IPv4", value: shown(changed?.ipv4) },
+                { id: 'IPv6', label: "IPv6", value: shown(changed?.ipv6) },
               ]} />
             </Section>
           )}
@@ -146,7 +145,7 @@ export function render({ data, actions }: View) {
               </view>
               <Banner error={lock.error ?? listenOrientation.error} fallback={t('common.requestFailed')} />
               <MetadataList label={t('device.lockAndFollowOrientation')} data-testid="device-orientation" items={[
-                { id: 'listening', label: t('device.listening'), value: yesNo(Boolean(data.orientationListening)) },
+                { id: 'listening', label: t('device.listening'), value: yesNo(data.orientationListening) },
                 { id: 'lock', label: t('device.lockTarget'), value: shown(data.orientationLock) },
                 { id: 'value', label: t('device.currentValue'), value: shown(data.deviceOrientationValue) },
               ]} />

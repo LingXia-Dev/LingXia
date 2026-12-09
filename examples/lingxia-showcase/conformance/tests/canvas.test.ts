@@ -59,7 +59,7 @@ async function redCounter(t: Fixture, canvas: string) {
 
 // What one press of Check reports: each value the context ignored, once.
 const CHECK_REPORTS = [
-  /fillStyle = "not-a-colour" was ignored \(invalid\)/,
+  /fillStyle = "not-a-color" was ignored \(invalid\)/,
   /fillStyle = "rgb\(from red r g b\)" was ignored \(valid CSS, not supported\)/,
   /font = "caption" was ignored \(valid CSS, not supported\)/,
   /font = "nope" was ignored \(invalid\)/,

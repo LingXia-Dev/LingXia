@@ -1,8 +1,9 @@
-import { definePage } from '@lingxia/logic';
+import { definePage, type } from '@lingxia/logic';
 export default definePage({
+  params: type<{ only?: string }>(),
   data: { only: '' },
   setup(page) {
-    if (typeof page.params.only === 'string' && page.params.only) {
+    if (page.params.only) {
       const only = page.params.only;
       page.update(d => {
         d.only = only;

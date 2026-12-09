@@ -1,8 +1,10 @@
-import { definePage, type, type PageParams } from '@lingxia/logic';
+import { definePage, type, type JsonValue, type PageParams } from '@lingxia/logic';
 
 export default definePage({
   // Shows whatever query it was opened with.
   params: type<PageParams>(),
+  // The opener may send anything; this page answers with what was typed before it closes.
+  messages: type<{ in: JsonValue; out: { message: string; timestamp: number } }>(),
   data: {
     queryString: '',
     // `surface.show()` / `hide()` fire onShow / onHide as navigation does.

@@ -58,7 +58,7 @@ export function render({ data, actions }: View) {
             />
             {!!data.readTextValue && (
               <text data-testid="clipboard-read-value" className="px-3 py-2 rounded-lg bg-surface-sunken text-xs text-muted break-all">
-                {String(data.readTextValue)}
+                {data.readTextValue}
               </text>
             )}
           </Section>
@@ -71,11 +71,11 @@ export function render({ data, actions }: View) {
               <view className="items-center gap-2">
                 <image
                   data-testid="clipboard-image"
-                  src={String(data.imagePath)}
+                  src={data.imagePath}
                   alt={t('clipboard.imageAlt')}
                   className="w-40 h-40 rounded border border-line object-contain"
                 />
-                <text className="text-xs text-muted break-all">{String(data.imagePath)}</text>
+                <text className="text-xs text-muted break-all">{data.imagePath}</text>
               </view>
             )}
           </Section>

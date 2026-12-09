@@ -5547,6 +5547,10 @@
     "defaultMessage": "Center",
     "description": "A surface edge, position or chrome."
   },
+  "ui.option.end": {
+    "defaultMessage": "End",
+    "description": "A surface edge, position or chrome."
+  },
   "ui.option.full": {
     "defaultMessage": "Full",
     "description": "A surface edge, position or chrome."
@@ -5557,6 +5561,10 @@
   },
   "ui.option.right": {
     "defaultMessage": "Right",
+    "description": "A surface edge, position or chrome."
+  },
+  "ui.option.start": {
+    "defaultMessage": "Start",
     "description": "A surface edge, position or chrome."
   },
   "ui.option.system": {
@@ -6098,5 +6106,45 @@
   "adaptive.openLiveNotes": {
     "defaultMessage": "Open live notes",
     "description": "Opens the companion pane on a phone."
+  },
+  "wifi.listening": {
+    "defaultMessage": "Listening: {state}",
+    "description": "Whether the WiFi change listener runs; state = On or Off."
+  },
+  "wifi.eventSecure": {
+    "defaultMessage": "Secure: {value}",
+    "description": "A WiFi event line; value = Yes, No or --."
+  },
+  "location.north": {
+    "defaultMessage": "N",
+    "description": "Hemisphere before a latitude."
+  },
+  "location.south": {
+    "defaultMessage": "S",
+    "description": "Hemisphere before a latitude."
+  },
+  "location.east": {
+    "defaultMessage": "E",
+    "description": "Hemisphere before a longitude."
+  },
+  "location.west": {
+    "defaultMessage": "W",
+    "description": "Hemisphere before a longitude."
+  },
+  "media.videoNumber": {
+    "defaultMessage": "Video {n}",
+    "description": "Title of a picked video."
+  },
+  "media.imageNumber": {
+    "defaultMessage": "Image {n}",
+    "description": "Caption of a picked image."
+  },
+  "file.none": {
+    "defaultMessage": "None",
+    "description": "No file picked yet."
+  },
+  "file.unknownType": {
+    "defaultMessage": "Unknown",
+    "description": "The picked file's type could not be told."
   }
 }

@@ -20,14 +20,14 @@ function progressText(progress: Progress | null) {
 }
 
 function UrlField({
-  testId,
+  'data-testid': testId,
   label,
   value,
   placeholder,
   disabled,
   onChange,
 }: {
-  testId: string;
+  'data-testid': string;
   label: string;
   value: string;
   placeholder: string;
@@ -99,8 +99,8 @@ export function render({ data, actions }: View) {
               <Button variant="primary" data-testid="file-choose" disabled={choose.pending} onClick={choose.run} label={t('file.openFileChooser')} />
               <MetadataList label={t('file.chooseFile')} data-testid="file-selected" items={[
                 { id: 'status', label: t('file.status'), value: shown(chooseStatus) },
-                { id: 'path', label: t('file.selectedPath'), value: shown(chosen?.path || 'None') },
-                { id: 'type', label: t('file.detectedType'), value: shown(chosen?.type || 'Unknown') },
+                { id: 'path', label: t('file.selectedPath'), value: chosen?.path || t('file.none') },
+                { id: 'type', label: t('file.detectedType'), value: chosen?.type || t('file.unknownType') },
               ]} />
               <Button data-testid="file-open-selected" disabled={!chosen} onClick={() => chosen && openChosen.run(chosen.path)} label={t('file.openSelectedFile')} />
               <Banner error={openChosen.error} fallback={t('common.requestFailed')} />
@@ -112,7 +112,7 @@ export function render({ data, actions }: View) {
                 description={t('file.downloadToATemporary')}
               >
                 <UrlField
-                  testId="file-pdf-url"
+                  data-testid="file-pdf-url"
                   label={t('file.pdfUrl')}
                   value={pdfUrl.value}
                   placeholder={t('file.enterPdfUrl')}
@@ -157,7 +157,7 @@ export function render({ data, actions }: View) {
                 description={t('file.useWebStandardFetch')}
               >
                 <UrlField
-                  testId="file-office-url"
+                  data-testid="file-office-url"
                   label={t('file.fileUrl')}
                   value={officeUrl.value}
                   placeholder={t('file.enterFileUrl')}
@@ -165,7 +165,7 @@ export function render({ data, actions }: View) {
                   onChange={setOfficeUrl}
                 />
                 <UrlField
-                  testId="file-office-type"
+                  data-testid="file-office-type"
                   label={t('file.fileType')}
                   value={officeType.value}
                   placeholder={t('file.eGDocxXlsx')}

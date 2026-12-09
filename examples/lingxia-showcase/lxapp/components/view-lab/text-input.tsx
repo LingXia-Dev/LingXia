@@ -50,7 +50,7 @@ export function RichTextDemo() {
           {' '}before you <span className="italic line-through text-muted">sign</span> agree.
         </text>
       )}
-      <Readout testId="lab-rich-presses" state={`Link pressed ${presses.value} times`}>{t(readouts.presses(presses.value))}</Readout>
+      <Readout data-testid="lab-rich-presses" state={`Link pressed ${presses.value} times`}>{t(readouts.presses(presses.value))}</Readout>
     </>
   );
 }
@@ -137,7 +137,7 @@ export function TypeaheadDemo() {
             className={`px-3 py-2 rounded-md text-sm ${index === active.value ? 'bg-surface-sunken' : ''}`}>{name}</button>
         ))}
       </popover>
-      <Readout testId="lab-type-state" state={`open=${shown} active=${active.value} last=${last.value}`}>{t(readouts.suggestions(shown, active.value, last.value))}</Readout>
+      <Readout data-testid="lab-type-state" state={`open=${shown} active=${active.value} last=${last.value}`}>{t(readouts.suggestions(shown, active.value, last.value))}</Readout>
       <input data-testid="lab-type-readonly" value="Read only" readOnly aria-label={t(labels.reference)}
         className="px-3 py-2 rounded-lg border border-line-strong bg-surface-sunken text-sm" />
     </>
@@ -199,7 +199,7 @@ export function PartlyDemo() {
           </view>
         ))}
       </view>
-      <Readout testId="lab-partly-state" state={`checked=${count} of=${names.length}`}>{t(readouts.partly(count, names.length))}</Readout>
+      <Readout data-testid="lab-partly-state" state={`checked=${count} of=${names.length}`}>{t(readouts.partly(count, names.length))}</Readout>
     </>
   );
 }
@@ -254,7 +254,7 @@ export function LinkOffDemo() {
         {t(labels.linkOffMid)}
         <link data-testid="lab-link-enabled" onClick={() => taps.set(taps.value + 1)}>{t(labels.linkOffNew)}</link>.
       </text>
-      <Readout testId="lab-link-state" state={`taps=${taps.value}`}>{t(readouts.taps(taps.value))}</Readout>
+      <Readout data-testid="lab-link-state" state={`taps=${taps.value}`}>{t(readouts.taps(taps.value))}</Readout>
     </>
   );
 }
@@ -281,7 +281,7 @@ export function RangeDemo() {
     <>
       <slider data-testid="lab-range-price" aria-label={t(labels.rangeName)} thumbLabels={[t(labels.rangeLow), t(labels.rangeHigh)]} min={0} max={100} step={10}
         values={range.value} onChange={next => range.set(next)} onChangeEnd={next => done.set(`${next[0]}-${next[1]}`)} />
-      <Readout testId="lab-range-state" state={`low=${range.value[0]} high=${range.value[1]} done=${done.value}`}>{t(readouts.range(range.value[0], range.value[1], done.value))}</Readout>
+      <Readout data-testid="lab-range-state" state={`low=${range.value[0]} high=${range.value[1]} done=${done.value}`}>{t(readouts.range(range.value[0], range.value[1], done.value))}</Readout>
     </>
   );
 }
@@ -309,7 +309,7 @@ export function FieldsDemo() {
         <input data-testid="lab-input-truncate-empty" aria-label={t(labels.invoiceEmail)} type="email" placeholder={t(labels.invoiceEmailHint)} className={`w-40 truncate ${field}`} />
         <input data-testid="lab-input-truncate" bind={email} aria-label={t(labels.billingEmail)} type="email" placeholder={t(labels.billingEmail)} className={`grow basis-0 min-w-0 truncate ${field}`} />
       </view>
-      <Readout testId="lab-input-values" state={`code=${code.value} amount=${amount.value} date=${day.value} time=${time.value}`}>
+      <Readout data-testid="lab-input-values" state={`code=${code.value} amount=${amount.value} date=${day.value} time=${time.value}`}>
         {t(readouts.fields(code.value, amount.value, day.value, time.value))}
       </Readout>
     </>
@@ -341,7 +341,7 @@ export function KeyboardsDemo() {
           <text className="text-xs text-muted">{t(labels.keyDecimal)}</text>
         </view>
       </view>
-      <Readout testId="lab-key-values" state={`number=${number.value} numeric=${numeric.value} decimal=${decimal.value}`}>
+      <Readout data-testid="lab-key-values" state={`number=${number.value} numeric=${numeric.value} decimal=${decimal.value}`}>
         {t(readouts.keyboards(number.value, numeric.value, decimal.value))}
       </Readout>
     </>
@@ -376,7 +376,7 @@ export function SignInDemo() {
       <input data-testid="lab-signin-password" ref={secret} bind={password} aria-label={t(labels.password)} type="password" autoComplete="current-password"
         enterKeyHint="go" onSubmit={submit} placeholder={t(labels.password)} className={field} />
       <Button data-testid="lab-signin-submit" variant="primary" onClick={submit} label={t(labels.signIn)} />
-      <Readout testId="lab-signin-state" state={`user=${sent.value}`}>{t(readouts.signedIn(sent.value))}</Readout>
+      <Readout data-testid="lab-signin-state" state={`user=${sent.value}`}>{t(readouts.signedIn(sent.value))}</Readout>
     </>
   );
 }

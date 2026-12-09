@@ -28,7 +28,7 @@ export function TreeDemo() {
         {folder('documents', documents, [['invoices', invoices], ['letters', letters]])}
         {folder('pictures', pictures, [['holidays', holidays]])}
       </view>
-      <Readout testId="lab-tree-state" state={`open=${open.value.join(',') || 'none'}`}>{t(readouts.tree(open.value.join(', ') || 'none'))}</Readout>
+      <Readout data-testid="lab-tree-state" state={`open=${open.value.join(',') || 'none'}`}>{t(readouts.tree(open.value.join(', ') || 'none'))}</Readout>
     </>
   );
 }
@@ -75,7 +75,7 @@ export function DaysDemo() {
           </view>
         ))}
       </view>
-      <Readout testId="lab-days-state" state={`month=${month.value} day=${day.value}`}>{t(readouts.days(names[month.value], day.value))}</Readout>
+      <Readout data-testid="lab-days-state" state={`month=${month.value} day=${day.value}`}>{t(readouts.days(names[month.value], day.value))}</Readout>
     </>
   );
 }
@@ -153,7 +153,7 @@ export function FocusDemo() {
         <button data-testid="lab-focus-visible" onClick={() => {}} className="rounded-xl px-4 py-2 text-sm bg-surface-sunken focus-visible:bg-accent-solid focus-visible:text-on-accent-solid">{t(labels.ringByKey)}</button>
         <button data-testid="lab-interest" interestFor="lab-interest-hint" aria-label={t(labels.aboutFocus)} className="rounded-full w-8 h-8 items-center justify-center bg-surface-sunken focus-visible:bg-accent-solid focus-visible:text-on-accent-solid"><text className="text-sm">?</text></button>
       </view>
-      <Readout testId="lab-focus-choice" state={`chosen=${choice.value}`}>{t(readouts.chosen(choice.value))}</Readout>
+      <Readout data-testid="lab-focus-choice" state={`chosen=${choice.value}`}>{t(readouts.chosen(choice.value))}</Readout>
       <popover id="lab-interest-hint" mode="hint" role="tooltip" data-testid="lab-interest-hint" className="max-w-56 px-3 py-2 rounded-lg border border-line bg-surface-raised">
         <text className="text-xs text-text">{t(labels.focusHint)}</text>
       </popover>

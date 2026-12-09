@@ -13,12 +13,12 @@ function fixture({ choice = null, confirm = false, fail } = {}) {
   };
   const lx = {
     app: { t: key => key },
-    host: { info: { formFactor: 'phone' } },
+    host: { info: { formFactor: 'mobile' } },
     control: { exit: record('exit') },
     nav: { go: record('go'), open: (...args) => ({ opened: record('open')(...args) }) },
     openExternal: record('external'),
     ui: {
-      actionSheet: async () => (choice ? { status: 'selected', id: choice } : { status: 'canceled' }),
+      actionSheet: async () => (choice ? { status: 'ok', id: choice } : { status: 'canceled' }),
       confirm: async () => confirm,
     },
   };

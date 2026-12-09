@@ -109,8 +109,7 @@ both previews and restored dark status icons after returning to the light page.
 It also cancels a compression and restarts it before checking successful output.
 It does not prove playback motion, compression ratio or mid-task navigation.
 
-A probe's presence does not establish current product coverage. See
-[the parity checklist](../../../../examples/lingxia-showcase/tests/PARITY.md).
+A probe's presence does not establish current product coverage.
 
 For `GpuScanProbe`, push `fixtures/scanner-qr.png` to
 `/sdcard/Download/lingxia-gpu-scanner-fixture.png` and broadcast

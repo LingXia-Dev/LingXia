@@ -34,7 +34,7 @@ export function ScrubDemo() {
         <view style={{ width: width ? (at.value + 0.5) * width / count : 0 }} />
         <view data-testid="lab-scrub-marker" className="w-0.5 self-stretch bg-accent" />
       </view>
-      <Readout testId="lab-scrub-state" state={`box=${size ?? 'none'} at=${at.value} last=${last.value}`}>
+      <Readout data-testid="lab-scrub-state" state={`box=${size ?? 'none'} at=${at.value} last=${last.value}`}>
         {t(readouts.scrub(size, at.value, last.value))}
       </Readout>
       <Button id="lab-scrub-start" data-testid="lab-scrub-start" size="sm" variant="secondary" onClick={() => at.set(0)} label={t(labels.backToStart)} />
@@ -55,7 +55,7 @@ export function DragDemo() {
           <text className="text-sm text-on-accent">{t(labels.drag)}</text>
         </view>
       </view>
-      <Readout testId="lab-drag-state" state={`at=${at.value} last=${last.value}`}>{t(readouts.drag(at.value, last.value))}</Readout>
+      <Readout data-testid="lab-drag-state" state={`at=${at.value} last=${last.value}`}>{t(readouts.drag(at.value, last.value))}</Readout>
       <Button data-testid="lab-drag-reset" size="sm" variant="secondary" onClick={() => at.set(0)} label={t(labels.backToStart)} />
     </>
   );
@@ -79,7 +79,7 @@ export function DragChainDemo() {
           </scroll>
         </view>
       </view>
-      <Readout testId="lab-chain-state" state={`at=${at.value}`}>{t(readouts.chain(at.value))}</Readout>
+      <Readout data-testid="lab-chain-state" state={`at=${at.value}`}>{t(readouts.chain(at.value))}</Readout>
     </>
   );
 }
@@ -96,7 +96,7 @@ export function DetentsDemo() {
     <>
       <view className="flex-row gap-2 items-center">
         <Button variant="primary" data-testid="lab-detents-open" onClick={() => open.set(true)} label={t(labels.openSheet)} />
-        <Readout testId="lab-detents-state" state={`open=${open.value} at=${detent.value} closed=${closed.value}`}>{t(readouts.sheet(open.value, detent.value, closed.value))}</Readout>
+        <Readout data-testid="lab-detents-state" state={`open=${open.value} at=${detent.value} closed=${closed.value}`}>{t(readouts.sheet(open.value, detent.value, closed.value))}</Readout>
       </view>
       <dialog open={open.value} onOpenChange={() => { closed.set(closed.value + 1); open.set(false); }} closedBy="any" aria-label={t(labels.places)}
         drag="y" dragSnapPoints={[0, '45%', '100%']} snapBind={detent} data-testid="lab-detents-sheet"
@@ -127,7 +127,7 @@ export function SwipeRowsDemo() {
           </Fragment>
         ))}
       </view>
-      <Readout testId="lab-swipe-state" state={`rows=${items.value.length} last=${last.value}`}>{t(readouts.rows(items.value.length, last.value))}</Readout>
+      <Readout data-testid="lab-swipe-state" state={`rows=${items.value.length} last=${last.value}`}>{t(readouts.rows(items.value.length, last.value))}</Readout>
     </>
   );
 }
@@ -149,7 +149,7 @@ export function PagerDemo() {
         </view>
       </scroll>
       <view className="flex-row gap-2 items-center">
-        <view className="grow"><Readout testId="lab-pager-state" state={`page=${page.value}`}>{t(readouts.pages(page.value))}</Readout></view>
+        <view className="grow"><Readout data-testid="lab-pager-state" state={`page=${page.value}`}>{t(readouts.pages(page.value))}</Readout></view>
         <Button data-testid="lab-pager-next" size="sm" variant="secondary" onClick={() => page.set((page.value + 1) % pages.length)} label={t(labels.next)} />
       </view>
     </>
@@ -171,7 +171,7 @@ export function NestedControlsDemo() {
           <button data-testid="lab-nested-remove" onClick={() => removed.set(removed.value + 1)} className="rounded-lg px-2 py-1 text-sm text-danger">{t(labels.remove)}</button>
         </view>
       </button>
-      <Readout testId="lab-nested-state" state={`opened=${opened.value} wifi=${wifi.value} removed=${removed.value}`}>{t(readouts.nested(opened.value, wifi.value, removed.value))}</Readout>
+      <Readout data-testid="lab-nested-state" state={`opened=${opened.value} wifi=${wifi.value} removed=${removed.value}`}>{t(readouts.nested(opened.value, wifi.value, removed.value))}</Readout>
     </>
   );
 }
@@ -206,7 +206,7 @@ export function SmallTargetDemo() {
         <button data-testid="lab-small-button" aria-label={t(labels.close)} onClick={() => taps.set(taps.value + 1)}
           className="w-6 h-6 rounded-md bg-accent-solid active:bg-accent-solid-pressed" />
       </view>
-      <Readout testId="lab-small-state" state={`taps=${taps.value}`}>{t(readouts.taps(taps.value))}</Readout>
+      <Readout data-testid="lab-small-state" state={`taps=${taps.value}`}>{t(readouts.taps(taps.value))}</Readout>
     </>
   );
 }
@@ -220,7 +220,7 @@ export function HoverDemo() {
     <view data-testid="lab-crossing" onPointerEnter={cross('O+')} onPointerLeave={cross('O-')} className="flex-row items-center gap-3 p-3 rounded-xl border border-line">
       <button data-testid="lab-crossing-inner" aria-label={t(labels.clear)} onPointerEnter={cross('I+')} onPointerLeave={cross('I-')} onClick={() => crossings.set('')}
         className="rounded-lg px-3 py-1.5 bg-surface-sunken hover:bg-accent-soft text-sm">{t(labels.clear)}</button>
-      <Readout testId="lab-crossing-log" state={crossings.value || 'none'}>{t(readouts.crossings(crossings.value))}</Readout>
+      <Readout data-testid="lab-crossing-log" state={crossings.value || 'none'}>{t(readouts.crossings(crossings.value))}</Readout>
     </view>
   );
 }
@@ -272,7 +272,7 @@ export function PinchDemo() {
         <view data-testid="lab-pinch-picture" className="w-24 h-24 rounded-lg bg-accent"
           style={{ translate: [pan.value.x, pan.value.y], scale: zoom.value }} />
       </view>
-      <Readout testId="lab-pinch-state" state={`zoom=${zoom.value.toFixed(2)} last=${last.value}`}>
+      <Readout data-testid="lab-pinch-state" state={`zoom=${zoom.value.toFixed(2)} last=${last.value}`}>
         {t(readouts.pinch(zoom.value.toFixed(2), last.value))}
       </Readout>
       <Button data-testid="lab-pinch-reset" size="sm" variant="secondary" onClick={() => { zoom.set(1); pan.set({ x: 0, y: 0 }); }} label={t(labels.backToStart)} />
@@ -294,7 +294,7 @@ export function PadsDemo() {
         <view className="flex-1 rounded-xl bg-accent-soft" />
         <view className="flex-1 rounded-xl bg-accent-soft" />
       </view>
-      <Readout testId="lab-pads-state" state={`held=${held.value.join(',') || 'none'}`}>
+      <Readout data-testid="lab-pads-state" state={`held=${held.value.join(',') || 'none'}`}>
         {t(readouts.pads(held.value.join(', ') || 'none'))}
       </Readout>
     </>
@@ -315,7 +315,7 @@ export function WheelDemo() {
         }}>
         <text className="text-sm text-muted tabular-nums">{Math.round(moved.value)}</text>
       </view>
-      <Readout testId="lab-wheel-state" state={`moved=${Math.round(moved.value)} last=${last.value}`}>
+      <Readout data-testid="lab-wheel-state" state={`moved=${Math.round(moved.value)} last=${last.value}`}>
         {t(readouts.wheel(Math.round(moved.value), last.value))}
       </Readout>
     </>
@@ -351,7 +351,7 @@ export function HoldDemo() {
           ))}
         </view>
       </scroll>
-      <Readout testId="lab-hold-state" state={`held=${held.value} clicks=${clicks.value} page=${page.value} last=${last.value}`}>
+      <Readout data-testid="lab-hold-state" state={`held=${held.value} clicks=${clicks.value} page=${page.value} last=${last.value}`}>
         {t(readouts.hold(held.value, clicks.value, page.value, last.value))}
       </Readout>
     </>

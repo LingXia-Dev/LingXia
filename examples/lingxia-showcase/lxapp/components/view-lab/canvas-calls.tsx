@@ -340,7 +340,7 @@ export function CallsDemo() {
       <view className="flex-row items-center gap-3">
         <Button variant="primary" data-testid="lab-calls-repaint" size="sm" onClick={repaint} label={t(labels.repaint)} />
         <Button variant="primary" data-testid="lab-calls-append" size="sm" onClick={append} label={t(labels.append)} />
-        <Readout testId="lab-calls-runs" state={`renders=${live.renders} draws=${live.draws}`}>{t(readouts.callsRuns(live.renders, live.draws))}</Readout>
+        <Readout data-testid="lab-calls-runs" state={`renders=${live.renders} draws=${live.draws}`}>{t(readouts.callsRuns(live.renders, live.draws))}</Readout>
       </view>
       <canvas data-testid="lab-calls-shapes" paint={ctx => squares(ctx, shapes)} aria-label={t(labels.canvasShapes)} className="w-80 h-80 bg-surface-sunken" />
       <canvas data-testid="lab-calls-paints" ref={painted} paint={ctx => { live.draws++; squares(ctx, paints); }} aria-label={t(labels.canvasPaints)} className="w-80 h-120 bg-surface-sunken text-danger" />
@@ -348,8 +348,8 @@ export function CallsDemo() {
       <canvas data-testid="lab-calls-effects" ref={effected} paint={ctx => squares(ctx, effects)} aria-label={t(labels.canvasEffects)} className="w-80 h-40 bg-surface-sunken" />
       <view className="flex-row items-center gap-3">
         <Button variant="primary" data-testid="lab-calls-picture" size="sm" onClick={picture} label={t(labels.savePicture)} />
-        <Readout testId="lab-calls-effect-reads" state={effectChecked.value.reads} />
-        <Readout testId="lab-calls-picture-path" state={effectChecked.value.picture} />
+        <Readout data-testid="lab-calls-effect-reads" state={effectChecked.value.reads} />
+        <Readout data-testid="lab-calls-picture-path" state={effectChecked.value.picture} />
       </view>
       {effectChecked.value.picture.startsWith('lx://') && (
         <image data-testid="lab-calls-picture-image" src={effectChecked.value.picture} alt="" className="w-80 h-40" />
@@ -358,14 +358,14 @@ export function CallsDemo() {
         <view data-testid="lab-calls-accent" className="w-8 h-8 rounded bg-accent" />
         <view data-testid="lab-calls-danger" className="w-8 h-8 rounded bg-danger" />
         <Button variant="primary" data-testid="lab-calls-check" size="sm" onClick={check} label={t(labels.check)} />
-        <Readout testId="lab-calls-reads" state={checked.value.reads}>
+        <Readout data-testid="lab-calls-reads" state={checked.value.reads}>
           {t(readouts.callsChecked(checked.value.reads ? checked.value.reads.split(';').length : 0))}
         </Readout>
-        <Readout testId="lab-calls-styles" state={checked.value.styles} />
-        <Readout testId="lab-calls-refusals" state={checked.value.reads ? `${checked.value.refusals};append=${appendInRender}` : ''} />
-        <Readout testId="lab-calls-hits" state={extraChecked.value.hits} />
-        <Readout testId="lab-calls-metrics" state={extraChecked.value.metrics} />
-        <Readout testId="lab-calls-settings" state={extraChecked.value.settings} />
+        <Readout data-testid="lab-calls-styles" state={checked.value.styles} />
+        <Readout data-testid="lab-calls-refusals" state={checked.value.reads ? `${checked.value.refusals};append=${appendInRender}` : ''} />
+        <Readout data-testid="lab-calls-hits" state={extraChecked.value.hits} />
+        <Readout data-testid="lab-calls-metrics" state={extraChecked.value.metrics} />
+        <Readout data-testid="lab-calls-settings" state={extraChecked.value.settings} />
       </view>
     </>
   );
