@@ -21,10 +21,10 @@
             { "type": "array", "items": { "type": "string", "minLength": 1 } }
           ]
         },
-        "outputDir": {
+        "outputRoot": {
           "type": "string",
           "minLength": 1,
-          "description": "The results root, relative to lxdev.json (default: test-results beside it): each run writes <outputDir>/<run-id>/ and <outputDir>/latest points at the last run. Same as --output-root, which the preset or the command line may give instead."
+          "description": "The results root, relative to lxdev.json (default: test-results beside it): each run writes <outputRoot>/<run-id>/ and <outputRoot>/latest points at the last run. Same as --output-root, which the preset or the command line may give instead."
         },
         "openapi": {
           "description": "Default --openapi document(s), relative to lxdev.json, unless the preset or the command line gives --openapi.",

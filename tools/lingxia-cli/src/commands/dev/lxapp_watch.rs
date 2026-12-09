@@ -165,7 +165,7 @@ pub(super) fn discover_watch_roots(project_root: &Path) -> Result<Vec<WatchRoot>
     Ok(roots)
 }
 
-/// Where `lxdev test` writes runs for a project holding `root`: `test.outputDir` of the nearest
+/// Where `lxdev test` writes runs for a project holding `root`: `test.outputRoot` of the nearest
 /// `lxdev.json` above it. Its reports are output, never a source edit.
 fn test_output_dir(root: &Path) -> Option<PathBuf> {
     let base = root
@@ -173,7 +173,7 @@ fn test_output_dir(root: &Path) -> Option<PathBuf> {
         .find(|dir| dir.join("lxdev.json").is_file())?;
     let text = fs::read_to_string(base.join("lxdev.json")).ok()?;
     let value: serde_json::Value = serde_json::from_str(&text).ok()?;
-    let dir = value["test"]["outputDir"].as_str()?;
+    let dir = value["test"]["outputRoot"].as_str()?;
     Some(base.join(dir))
 }
 
@@ -1763,7 +1763,7 @@ mod tests {
         fs::create_dir_all(&root).unwrap();
         fs::write(
             project.path().join("lxdev.json"),
-            r#"{"test":{"outputDir":"build/runs"}}"#,
+            r#"{"test":{"outputRoot":"build/runs"}}"#,
         )
         .unwrap();
         let outputs = vec![test_output_dir(&root).unwrap()];

@@ -82,7 +82,7 @@ test("the lxdev.json schema describes test presets", () => {
     $schema: "./node_modules/@lingxia/test/schemas/lxdev.schema.json",
     test: {
       entry: "tests/",
-      outputDir: "test-results",
+      outputRoot: "test-results",
       openapi: ["api.yaml"],
       tags: "unit",
       presets: { ci: ["--tag", "unit,routed", "--profile", "empty"], nightly: [] },
@@ -96,7 +96,7 @@ test("the lxdev.json schema describes test presets", () => {
     { test: { presets: { ci: [1] } } },
     { test: { entry: ["tests/"] } },
     { test: { tags: [1] } },
-    { test: { outputDir: "" } },
+    { test: { outputRoot: "" } },
   ]) {
     assert.notDeepEqual(issues(bad, lxdevSchema), [], JSON.stringify(bad));
   }

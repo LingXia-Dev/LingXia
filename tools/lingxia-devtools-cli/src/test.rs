@@ -240,7 +240,7 @@ pub struct TestOptions {
     covers_manifest: Option<PathBuf>,
 
     /// Results root: each run is DIR/<run-id>/, and DIR/latest points at the
-    /// last one. Default: lxdev.json's `test.outputDir`, else test-results
+    /// last one. Default: lxdev.json's `test.outputRoot`, else test-results
     /// beside lxdev.json, else ./test-results
     #[arg(long, value_name = "DIR", help_heading = "Output")]
     pub output_root: Option<PathBuf>,
