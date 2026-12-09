@@ -841,16 +841,17 @@ pub(crate) fn restart(token: Token, generation: u64) -> bool {
     }
 }
 
-/// Whether the recovery panel of page `token` offers Back.
+/// Whether the recovery panel of page `token` offers Back. A View that fails while it loads
+/// shows the panel before its token is live.
 pub(crate) fn can_go_back(token: Token) -> bool {
-    page_of(token)
+    page_of_any(token)
         .and_then(|page| lxapp::try_get(&page.appid()))
         .is_some_and(|app| app.can_go_back())
 }
 
 /// The recovery panel's Back; false when the page is not on top or has nowhere to go.
 pub(crate) fn go_back(token: Token) -> bool {
-    let Some(page) = page_of(token) else {
+    let Some(page) = page_of_any(token) else {
         return false;
     };
     lxapp::try_get(&page.appid()).is_some_and(|app| app.leave_failed_page(&page))

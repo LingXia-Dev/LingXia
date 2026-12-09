@@ -1204,9 +1204,12 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         if (message < 0) { recovery.clear(); return; }
         finishPresentation(false);
         Log.e("LingXia.UI", "Render failed: " + error);
+        // Asked first: a page that fails while it loads finishes its creation in onError, and is
+        // found again only once that completes.
+        boolean back = listener != null && listener.canGoBack();
         if (listener != null) listener.onError(new IllegalStateException(error));
         recovery.show(retained, message, action, detail, action < 0 ? null : () -> { if (!destroyed) nativeRetry(host); },
-            listener != null && listener.canGoBack() ? () -> !destroyed && listener.onBack() : null);
+            back ? () -> !destroyed && listener.onBack() : null);
     }
 
     /** The host's platform. Native calls arrive on the main thread, or from a View worker when a
