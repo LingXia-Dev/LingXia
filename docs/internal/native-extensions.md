@@ -93,7 +93,9 @@ non-empty list of host classes (`mobile`, `desktop`: `HostClass`, the runner's o
 included). An entry whose `on` excludes the running host's class binds nothing there. The CLI
 validates the same shape on every lxapp build through
 `lingxia_native_codegen::extension::requirement_entry` and checks each platform against the
-class its builds report. It also refuses an lxapp whose own sources call `native.<last label>`
+class its builds report. The runtime and the CLI implement the id, line and met rule apart (no
+small crate both may depend on owns lxapp manifest rules); each crate's tests check its own
+against every row of `contracts/native-extensions/requirements.json`, so add a case there. It also refuses an lxapp whose own sources call `native.<last label>`
 of a linked extension the lxapp does not require: a text match outside `mocks/`, which a
 destructured access escapes. Met means the same major at that
 minor or later; under major 0 that minor exactly, as Cargo reads 0.x. The downloaded-update

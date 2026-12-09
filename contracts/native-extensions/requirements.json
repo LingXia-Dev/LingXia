@@ -1,0 +1,55 @@
+{
+  "about": "One nativeExtensions rule, two implementations: the runtime's lxapp.json validation and the build tools'. Each crate's tests check its own against every row.",
+  "ids": {
+    "valid": ["com.foo.scanner", "io.lab-7.scan2", "a.b", "com.foo.bar-pay"],
+    "invalid": [
+      "scanner",
+      "com.Foo.scanner",
+      "com.foo_bar.scanner",
+      "com..scanner",
+      "com.1foo",
+      "com.foo.",
+      ".com.foo",
+      "com.-foo",
+      "com.foo scanner",
+      ""
+    ]
+  },
+  "lines": {
+    "valid": [
+      ["1.2", 1, 2],
+      ["1.2.7", 1, 2],
+      ["0.3", 0, 3],
+      [" 1.2 ", 1, 2],
+      ["10.0.0", 10, 0]
+    ],
+    "invalid": [
+      "1",
+      "1.x",
+      "^1.2",
+      "~1.2",
+      "1.2.beta",
+      "1.2.",
+      "1.2.3.4",
+      "1.99999999999",
+      "-1.2",
+      "",
+      " "
+    ]
+  },
+  "meets": [
+    ["1.2.0", "1.2", true],
+    ["1.2.0", "1.2.9", true],
+    ["1.7.3", "1.2", true],
+    ["1.2.0-beta.1", "1.2", false],
+    ["1.2", "1.2", false],
+    ["1.1.9", "1.2", false],
+    ["2.4.0", "1.2", false],
+    ["0.9.0", "1.2", false],
+    ["0.3.5", "0.3", true],
+    ["0.9.0", "0.3", false],
+    ["0.2.0", "0.3", false],
+    ["1.3.0", "0.3", false],
+    ["10.0.0", "1.0", false]
+  ]
+}

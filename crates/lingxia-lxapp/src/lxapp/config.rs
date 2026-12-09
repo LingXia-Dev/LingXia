@@ -887,25 +887,15 @@ mod tests {
     }
 
     #[test]
-    fn native_extensions_need_an_id_and_a_line() {
-        let config = with_extensions(serde_json::json!({ "com.foo.scanner": "1.2" })).unwrap();
-        assert_eq!(config.nativeExtensions["com.foo.scanner"].line(), "1.2");
-        assert!(with_extensions(serde_json::json!({ "com.foo.scanner": "1.2.7" })).is_ok());
+    fn a_refused_native_extension_names_what_is_wrong() {
         for (extensions, named) in [
-            (serde_json::json!({ "scanner": "1.2" }), "scanner"),
             (
                 serde_json::json!({ "com.Foo.scanner": "1.2" }),
                 "com.Foo.scanner",
             ),
-            (serde_json::json!({ "com.foo.scanner": "^1.2" }), "^1.2"),
-            (serde_json::json!({ "com.foo.scanner": "1" }), "\"1\""),
             (
                 serde_json::json!({ "com.foo.scanner": "1.2.beta" }),
                 "1.2.beta",
-            ),
-            (
-                serde_json::json!({ "com.foo.scanner": "1.99999999999" }),
-                "1.99999999999",
             ),
         ] {
             let err = with_extensions(extensions).unwrap_err().to_string();
@@ -916,27 +906,55 @@ mod tests {
         }
     }
 
+    /// The rule the build tools share, row by row.
     #[test]
-    fn a_requirement_needs_the_same_major_at_that_minor_or_later() {
+    fn the_shared_requirement_table_holds() {
+        let table: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../contracts/native-extensions/requirements.json"
+        ))
+        .unwrap();
+        let rows = |path: &str| table.pointer(path).unwrap().as_array().unwrap().clone();
+        let accepts =
+            |id: &str, line: &str| with_extensions(serde_json::json!({ id: line })).is_ok();
+        for id in rows("/ids/valid") {
+            assert!(accepts(id.as_str().unwrap(), "1.0"), "{id}");
+        }
+        for id in rows("/ids/invalid") {
+            assert!(!accepts(id.as_str().unwrap(), "1.0"), "{id}");
+        }
+        for row in rows("/lines/valid") {
+            let line = row[0].as_str().unwrap();
+            let expected = (
+                row[1].as_u64().unwrap() as u32,
+                row[2].as_u64().unwrap() as u32,
+            );
+            assert!(accepts("com.foo.x", line), "{line:?}");
+            assert_eq!(super::extension_line(line), Some(expected), "{line:?}");
+        }
+        for line in rows("/lines/invalid") {
+            assert!(!accepts("com.foo.x", line.as_str().unwrap()), "{line}");
+        }
+        for row in rows("/meets") {
+            let linked: &'static str = row[0].as_str().unwrap().to_string().leak();
+            let config = with_extensions(serde_json::json!({ "com.foo.x": row[1] })).unwrap();
+            let met = config
+                .unmet_extension(HostClass::Desktop, |_| Some(linked))
+                .is_none();
+            assert_eq!(met, row[2].as_bool().unwrap(), "{linked} for {}", row[1]);
+        }
+    }
+
+    #[test]
+    fn an_unmet_requirement_says_what_this_host_links() {
         let config = with_extensions(serde_json::json!({ "com.foo.scanner": "1.2.9" })).unwrap();
         let against =
             |linked: Option<&'static str>| config.unmet_extension(HostClass::Desktop, |_| linked);
-        assert_eq!(against(Some("1.2.0")), None, "the patch never gates");
-        assert_eq!(against(Some("1.7.3")), None);
         let older = against(Some("1.1.9")).expect("an older minor");
         assert!(
             older.contains("com.foo.scanner 1.2") && older.contains("links 1.1.9"),
             "{older}"
         );
-        assert!(
-            against(Some("2.4.0")).is_some(),
-            "a newer major is another API"
-        );
         let zero = with_extensions(serde_json::json!({ "com.foo.scanner": "0.3" })).unwrap();
-        assert_eq!(
-            zero.unmet_extension(HostClass::Desktop, |_| Some("0.3.4")),
-            None
-        );
         let broke = zero
             .unmet_extension(HostClass::Desktop, |_| Some("0.9.0"))
             .expect("a 0.x minor may break");

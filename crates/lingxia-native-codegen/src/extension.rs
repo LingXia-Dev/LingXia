@@ -213,11 +213,12 @@ pub fn host_class(platform: &str) -> Option<&'static str> {
 }
 
 /// Whether linked `version` meets `major.minor`: the same major at that minor or later; under
-/// 0, where every minor may break, that minor exactly.
+/// 0, where every minor may break, that minor exactly. As the runtime reads it, only a plain
+/// `major.minor.patch` meets anything, so a pre-release never does.
 pub fn meets(version: &str, (major, minor): (u32, u32)) -> bool {
-    let mut parts = version.trim().split('.').map(str::parse::<u32>);
-    match (parts.next(), parts.next()) {
-        (Some(Ok(have_major)), Some(Ok(have_minor))) if have_major == major => {
+    let parts: Vec<_> = version.split('.').map(str::parse::<u32>).collect();
+    match parts[..] {
+        [Ok(have_major), Ok(have_minor), Ok(_)] if have_major == major => {
             if major == 0 {
                 have_minor == minor
             } else {
@@ -455,24 +456,11 @@ mod tests {
     }
 
     #[test]
-    fn ids_are_lowercase_reverse_dns() {
-        for bad in [
-            "scanner",
-            "com.Foo.scanner",
-            "com.foo_bar.scanner",
-            "com..scanner",
-            "com.1foo",
-            "com.foo.",
-        ] {
-            let text = format!(
-                "links = \"{bad}\"\n[package.metadata.lingxia.extension]\nid = \"{bad}\"\n"
-            );
-            let err = manifest(&text).unwrap_err().to_string();
-            assert!(err.contains("reverse-DNS"), "{bad}: {err}");
-        }
-        let ok = "links = \"io.lab-7.scan2\"\n\
-                  [package.metadata.lingxia.extension]\nid = \"io.lab-7.scan2\"\n";
-        assert!(manifest(ok).unwrap().is_some());
+    fn a_manifest_id_that_is_not_reverse_dns_is_refused() {
+        let text = "links = \"com.Foo.scanner\"\n\
+                    [package.metadata.lingxia.extension]\nid = \"com.Foo.scanner\"\n";
+        let err = manifest(text).unwrap_err().to_string();
+        assert!(err.contains("reverse-DNS"), "{err}");
     }
 
     #[test]
@@ -578,20 +566,53 @@ mod tests {
     }
 
     #[test]
-    fn a_requirement_is_an_extension_id_and_a_version_line() {
-        assert_eq!(requirement("com.foo.scanner", "1.2").unwrap(), (1, 2));
-        assert_eq!(requirement("com.foo.scanner", "1.2.7").unwrap(), (1, 2));
-        for (id, line, named) in [
-            ("scanner", "1.2", "scanner"),
-            ("com.Foo.scanner", "1.2", "com.Foo.scanner"),
-            ("com.foo.scanner", "1.2.beta", "1.2.beta"),
-            ("com.foo.scanner", "^1.2", "^1.2"),
-            ("com.foo.scanner", "1", "\"1\""),
-            // Wider than the runtime's u32 reads it.
-            ("com.foo.scanner", "1.99999999999", "1.99999999999"),
-        ] {
-            let err = requirement(id, line).unwrap_err().to_string();
-            assert!(err.contains(named), "{err}");
+    fn a_refused_requirement_names_what_is_wrong() {
+        let err = requirement("com.Foo.scanner", "1.2")
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("com.Foo.scanner"), "{err}");
+        let err = requirement("com.foo.scanner", "1.2.beta")
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("1.2.beta"), "{err}");
+    }
+
+    /// The rule the runtime's `lxapp.json` validation shares, row by row.
+    #[test]
+    fn the_shared_requirement_table_holds() {
+        let table: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../contracts/native-extensions/requirements.json"
+        ))
+        .unwrap();
+        let rows = |path: &str| table.pointer(path).unwrap().as_array().unwrap().clone();
+        for id in rows("/ids/valid") {
+            let id = id.as_str().unwrap();
+            assert!(requirement(id, "1.0").is_ok(), "{id:?}");
+        }
+        for id in rows("/ids/invalid") {
+            let id = id.as_str().unwrap();
+            assert!(requirement(id, "1.0").is_err(), "{id:?}");
+        }
+        for row in rows("/lines/valid") {
+            let line = row[0].as_str().unwrap();
+            let expected = (
+                row[1].as_u64().unwrap() as u32,
+                row[2].as_u64().unwrap() as u32,
+            );
+            assert_eq!(
+                requirement("com.foo.x", line).unwrap(),
+                expected,
+                "{line:?}"
+            );
+        }
+        for line in rows("/lines/invalid") {
+            let line = line.as_str().unwrap();
+            assert!(requirement("com.foo.x", line).is_err(), "{line:?}");
+        }
+        for row in rows("/meets") {
+            let (linked, line) = (row[0].as_str().unwrap(), row[1].as_str().unwrap());
+            let line_met = meets(linked, requirement("com.foo.x", line).unwrap());
+            assert_eq!(line_met, row[2].as_bool().unwrap(), "{linked} for {line}");
         }
     }
 
@@ -631,14 +652,6 @@ mod tests {
             let err = entry(value).unwrap_err().to_string();
             assert!(err.contains(named), "{err}");
         }
-    }
-
-    #[test]
-    fn a_line_is_met_by_its_major_at_that_minor_or_later_and_a_zero_major_by_that_minor() {
-        assert!(meets("1.2.0", (1, 2)) && meets("1.7.3", (1, 2)));
-        assert!(!meets("1.1.9", (1, 2)) && !meets("2.4.0", (1, 2)));
-        assert!(meets("0.3.5", (0, 3)));
-        assert!(!meets("0.9.0", (0, 3)), "a 0.x minor may break");
     }
 
     #[test]
