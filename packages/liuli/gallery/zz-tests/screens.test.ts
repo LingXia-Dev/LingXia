@@ -1,10 +1,10 @@
 import { expect, test } from '@lingxia/test';
 import { entries, galleryCategories } from '../components/catalog.generated';
 
-// The visual baseline's capture: every gallery page, at rest at its top, light and dark, as
-// `<page>-<theme>.png`. Run by scripts/visual-baseline.mjs on the macOS Runner, once per size preset;
+// The capture for a person to look at: every gallery page, at rest at its top, light and dark, as
+// `<page>-<theme>.png`. Run by scripts/visual-diff.mjs on the macOS Runner, once per size preset;
 // not part of an ordinary test run.
-test.configure({ tags: ['baseline'] });
+test.configure({ tags: ['screens'] });
 
 const pause = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 // Pages that move by themselves are left out: a video's poster and first frame come from the network
@@ -53,7 +53,7 @@ for (const page of pages) {
   // Home opens on the entry the workspace last showed, which a page left open by the case before
   // hands it when the window widens; the home picture is the Overview, so it asks for that.
   const start = page === 'home' ? { page, params: { page: 'home' } } : { page };
-  test(`baseline: ${page}`, { start, timeout: 90_000 }, async (t) => {
+  test(`screen: ${page}`, { start, timeout: 90_000 }, async (t) => {
     const view = t.app.view;
     // A page has a phone form and a desk form. A session that reports the wrong one for its window
     // would be recorded as a layout change, so the capture stops here instead.

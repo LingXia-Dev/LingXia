@@ -63,3 +63,8 @@ tests do not, and a page that does not survive it cannot be attached.
 
 Node tests do not prove device behavior. Run the gallery (`../gallery`) with `lingxia dev` before
 calling a change verified, and say which platforms it ran on.
+
+Look at what a visual change does: `node ../scripts/visual-diff.mjs capture --into before` before it,
+`capture` after it, then `diff --against before` draws the pages that moved, before next to after.
+Capture the whole gallery this way for a renderer, theme or token change and before a release, and
+look at `sheet`'s contact sheets, light and dark. Clipping, overlap and overflow belong in device specs.

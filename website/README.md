@@ -23,7 +23,7 @@ npm run dev      # http://localhost:4321/LingXia/
 - `scripts/gen-view-docs.mjs` copies `docs/view` → `src/content/docs/view/` and `reference/view/`
 
 Both outputs are gitignored; edit the sources, never the copies. Landing-page screenshots in
-`src/assets/screens/` are frames from Liuli's visual baseline (`packages/liuli/scripts/visual-baseline.mjs`).
+`src/assets/screens/` are frames from Liuli's gallery captures (`packages/liuli/scripts/visual-diff.mjs`).
 
 ## Structure
 
