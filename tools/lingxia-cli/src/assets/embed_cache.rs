@@ -20,6 +20,24 @@ const INPUTS: &str = "gpu-inputs.json";
 const LOCK: &str = "lock";
 const RETIRED_PREFIX: &str = ".old-";
 
+/// Renames a directory. On Windows a file just written or read in it can still be open for a
+/// moment (the indexer, a virus scanner), which refuses the rename; it is retried briefly.
+fn rename_settled(from: &Path, to: &Path) -> std::io::Result<()> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    loop {
+        match fs::rename(from, to) {
+            Err(error)
+                if cfg!(windows)
+                    && error.kind() == std::io::ErrorKind::PermissionDenied
+                    && std::time::Instant::now() < deadline =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            result => return result,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 struct Record {
     inputs: String,
@@ -103,12 +121,12 @@ impl EmbedCache {
                 .with_context(|| format!("Failed to lock {}", self.dir.display()))?;
             let entry = self.dir.join(ENTRY);
             if entry.exists() {
-                fs::rename(
+                rename_settled(
                     &entry,
-                    self.dir.join(format!("{RETIRED_PREFIX}{}", unique())),
+                    &self.dir.join(format!("{RETIRED_PREFIX}{}", unique())),
                 )?;
             }
-            fs::rename(&staging, &entry)?;
+            rename_settled(&staging, &entry)?;
             // No reader can reach a retired entry once the lock is ours.
             for retired in fs::read_dir(&self.dir)?.flatten() {
                 if retired
