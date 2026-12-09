@@ -5698,7 +5698,7 @@ ${compose(hook, seen)}`;}
   function authorView(view2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!view2 || typeof view2 !== "object") return view2;
     let author = authorViews.get(view2);
-    if (!author) authorViews.set(view2, author = Object.freeze({ data: view2.data, actions: view2.actions, channels: view2.channels }));
+    if (!author) authorViews.set(view2, author = Object.freeze({ data: view2.data, actions: view2.actions }));
     return author;
   }
   var trackedViews = /* @__PURE__ */ new WeakMap();

@@ -1,7 +1,5 @@
 {
-  "summary": [
-    "Channels"
-  ],
+  "summary": [],
   "one-doc-block": [],
   "doc-refs": [],
   "length-unit": [],
@@ -9,9 +7,7 @@
   "ms-suffix": [],
   "handler-shape": [],
   "handler-event": [],
-  "env-required": [
-    "Env.renderer"
-  ],
+  "env-required": [],
   "hook-shape": [],
   "boolean-position": [],
   "status-values": [],

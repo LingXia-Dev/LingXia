@@ -49,7 +49,7 @@ The `@lingxia/view` package:
 | Style | class cascade and author-style lowering |
 | `@lingxia/view` | the public entry |
 | `@lingxia/view/jsx-runtime`, `jsx-dev-runtime` | the automatic JSX runtime and the `JSX` types |
-| `@lingxia/view/internal` | the host protocol for the native session and tests; pages never import it |
+| `src/internal.js` | the host protocol the native session bundles and the package tests import; not an export |
 
 The compiler injects only the JSX factory into a page and emits classic `h` calls, whatever
 tsconfig a file sits under. Authors type-check with `jsxImportSource: "@lingxia/view"`, whose

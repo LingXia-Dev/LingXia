@@ -576,7 +576,7 @@ impl<A: crate::platform::PlatformAdapter> super::Inner<A> {
             return false;
         };
         self.main().host_environment.apply(&mut env.value);
-        env.value.reduced_motion == Some(true) || env.value.animator_duration_scale == Some(0.0)
+        env.value.reduced_motion == Some(true) || env.value.motion_scale == Some(0.0)
     }
 }
 

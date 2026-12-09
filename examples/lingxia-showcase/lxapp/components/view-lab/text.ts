@@ -332,7 +332,6 @@ export const labels = {
   envKeyboard: 'lab.label.envKeyboard',
   envDevice: 'lab.label.envDevice',
   envLanguage: 'lab.label.envLanguage',
-  envRenderer: 'lab.label.envRenderer',
   envOpen: 'lab.label.envOpen',
   envBack: 'lab.label.envBack',
   envOutline: 'lab.label.envOutline',

@@ -159,7 +159,7 @@ would re-run layout every frame.
 (relative), ease per keyframe and take a fill mode; one animation per element.
 `motion-reduce:`/`motion-safe:` follow `env.reducedMotion`; animations carry
 `whenReduced: keep` when authored under either, otherwise reduced motion shows
-their base style. Native multiplies durations by `env.animatorDurationScale`
+their base style. Native multiplies durations by `env.motionScale`
 (0 = reduced). Transforms are paint, so `active:scale-95` is legal.
 [view-animation.md](view-animation.md) has the payloads and timing.
 

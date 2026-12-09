@@ -1,4 +1,4 @@
-// Public authoring entry. Runtime internals live behind `@lingxia/view/internal`.
+// Public authoring entry. Runtime internals live in `internal.js`, which the native session bundles.
 export { childrenToArray, elementType, elementKey, cloneElement, Fragment } from './runtime/nodes.js';
 export { List } from './runtime/tree.js';
 export { useLocal, useRef, useAction, useRead, useChannel, useConfirmLeave, useBackHandler, SizeClassScope, useView, useEnv, useId } from './runtime/hooks.js';

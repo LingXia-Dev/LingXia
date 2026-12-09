@@ -422,11 +422,11 @@ fn hidden_pages_park_running_transitions_and_jump_new_ones_to_their_end() {
 }
 
 fn environment(reduced: bool, scale: f64) -> serde_json::Value {
-    json!({"appearance":"light","insets":{"top":0,"right":0,"bottom":0,"left":0},"keyboard":{"height":0},"os":"android","language":"en","canDock":false,"reducedMotion":reduced,"animatorDurationScale":scale})
+    json!({"appearance":"light","insets":{"top":0,"right":0,"bottom":0,"left":0},"keyboard":{"height":0},"os":"android","language":"en","canDock":false,"reducedMotion":reduced,"motionScale":scale})
 }
 
 #[test]
-fn the_animator_duration_scale_stretches_transitions() {
+fn the_motion_scale_stretches_transitions() {
     let mut page = page(
         transition(&["opacity"], 200),
         "backgroundColor:'#000000'",

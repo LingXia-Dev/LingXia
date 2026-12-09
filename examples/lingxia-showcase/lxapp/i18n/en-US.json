@@ -2431,10 +2431,6 @@
     "defaultMessage": "The outline marks the capsule; this header keeps clear of it.",
     "description": "A label inside a View lab demo."
   },
-  "lab.label.envRenderer": {
-    "defaultMessage": "Renderer",
-    "description": "A label inside a View lab demo."
-  },
   "lab.label.envSafe": {
     "defaultMessage": "Safe area",
     "description": "A label inside a View lab demo."

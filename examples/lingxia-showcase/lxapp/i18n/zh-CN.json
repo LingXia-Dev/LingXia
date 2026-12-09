@@ -1823,9 +1823,6 @@
   "lab.label.envOutline": {
     "defaultMessage": "轮廓标出胶囊的位置；本页标题区避开了它。"
   },
-  "lab.label.envRenderer": {
-    "defaultMessage": "渲染"
-  },
   "lab.label.envSafe": {
     "defaultMessage": "安全区"
   },

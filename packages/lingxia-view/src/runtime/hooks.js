@@ -174,7 +174,7 @@ const authorViews = new WeakMap();
 export function authorView(view) {
   if (!view || typeof view !== 'object') return view;
   let author = authorViews.get(view);
-  if (!author) authorViews.set(view, author = Object.freeze({ data: view.data, actions: view.actions, channels: view.channels }));
+  if (!author) authorViews.set(view, author = Object.freeze({ data: view.data, actions: view.actions }));
   return author;
 }
 

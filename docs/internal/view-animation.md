@@ -148,7 +148,7 @@ invalidate it.
 
 ## Motion preference
 
-`env.reducedMotion` (default false) and `env.animatorDurationScale` (0 to 10, default 1; 0 reads
+`env.reducedMotion` (default false) and `env.motionScale` (0 to 10, default 1; 0 reads
 as reduced motion) are read at each prepared frame. Reduced motion completes transitions at once
 and shows the base style of keyframe animations whose payload says `"whenReduced":"base"`;
 `"keep"` (authored under `motion-reduce:`/`motion-safe:`) keeps playing. The scale multiplies

@@ -87,11 +87,11 @@ impl ViewSession {
         if value.get("highContrast").is_none() {
             value["highContrast"] = serde_json::json!(false);
         }
-        if value.get("animatorDurationScale").is_none() {
-            value["animatorDurationScale"] = serde_json::json!(1);
+        if value.get("motionScale").is_none() {
+            value["motionScale"] = serde_json::json!(1);
         }
         // A zero animator scale is the platform's "remove animations".
-        if value["animatorDurationScale"] == 0.0 {
+        if value["motionScale"] == 0.0 {
             value["reducedMotion"] = serde_json::json!(true);
         }
         // Direction follows the lxapp's text and is exposed as `env.direction`.

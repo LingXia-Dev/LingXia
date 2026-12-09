@@ -55,7 +55,7 @@ them. Hit testing follows the presented transform, as for transitions today. A r
 ## Motion preference and scale
 
 `env.reducedMotion` completes enters, exits and FLIP at once (exits drop the ghost on the next
-frame); `animatorDurationScale` multiplies their durations, and 0 reads as reduced motion. Hidden
+frame); `motionScale` multiplies their durations, and 0 reads as reduced motion. Hidden
 pages park them like other motion.
 
 ## Budgets and metrics

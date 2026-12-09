@@ -421,7 +421,7 @@ impl ViewSession {
         self.canvas_frame(time)?;
         let mut timeline = self.animations.fork();
         // A zero scale already reads as reduced motion in the environment.
-        let duration_scale = self.environment["animatorDurationScale"]
+        let duration_scale = self.environment["motionScale"]
             .as_f64()
             .filter(|scale| *scale > 0.0)
             .unwrap_or(1.0);

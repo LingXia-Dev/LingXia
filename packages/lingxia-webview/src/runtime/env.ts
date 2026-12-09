@@ -48,7 +48,7 @@ export interface Env {
   readonly language: string;
   readonly reducedMotion: boolean;
   readonly highContrast: boolean;
-  readonly animatorDurationScale: number;
+  readonly motionScale: number;
   readonly hourCycle: "h12" | "h23";
   /** IANA time zone, such as `Europe/Berlin`. */
   readonly timeZone: string;
@@ -151,7 +151,7 @@ function read(): Env {
     language: host.language || "en",
     reducedMotion,
     highContrast: media("(prefers-contrast: more)"),
-    animatorDurationScale: reducedMotion ? 0 : 1,
+    motionScale: reducedMotion ? 0 : 1,
     hourCycle: hourCycle(host.language || "en"),
     timeZone: timeZone(),
     firstWeekday: firstWeekday(host.language || "en"),

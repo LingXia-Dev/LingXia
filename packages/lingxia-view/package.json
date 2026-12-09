@@ -24,7 +24,6 @@
       "types": "./src/jsx-dev-runtime.d.ts",
       "default": "./src/jsx-dev-runtime.js"
     },
-    "./internal": "./src/internal.js",
     "./testing": {
       "types": "./src/testing/index.d.ts",
       "default": "./src/testing/index.js"

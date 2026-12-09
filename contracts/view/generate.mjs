@@ -831,6 +831,8 @@ function authoring(source, api) {
     const unions = [...traits.map(entry => traitUnion(element, entry)), ...groups.map(entry => exclusiveUnion(element, entry)), ...keyed].join(' & ');
     const base = `Omit<Props, ${omitted.map(prop => JSON.stringify(prop)).join(' | ')}> & { ${role}style?: ${type}Style; ${element.childrenDoc ? `\n  /** ${element.childrenDoc} */\n  ` : ''}children?: ${children};${flat.join('')}\n}${unions ? ` & ${unions}` : ''}`;
     const binding = element.binding;
+    // An element behind a component keeps its wire props off the public surface.
+    const props = element.component ? `type ${type}ElementProps` : `export type ${type}Props`;
     // The open forms: a dialog takes `open` or `bind`; a popover may take neither.
     const open = element.open === 'required' ? ' & OpenProps' : element.open === 'optional' ? ' & (OpenProps | { bind?: never; open?: boolean })' : '';
     if (binding) {
@@ -838,12 +840,12 @@ function authoring(source, api) {
       if (binding.event !== 'onChange' || (binding.end && binding.end !== 'onChangeEnd') || (binding.pair && (binding.pair.values !== 'values' || binding.pair.labels !== 'thumbLabels')))
         throw Error(`schema.json: ${name}'s binding must be onChange (onChangeEnd, values, thumbLabels) as BindingProps names them`);
       const single = `BindingProps<${binding.type}>`;
-      lines.push(`export type ${type}Props = ${base}${open} & ${binding.pair
+      lines.push(`${props} = ${base}${open} & ${binding.pair
         ? `((${single} & { values?: never; thumbLabels?: never${binding.end ? `; onChangeEnd?: (value: ${binding.type}) => void` : ''} }) | RangeBindingProps)`
         : binding.end ? `${single} & { onChangeEnd?: (value: ${binding.type}) => void }` : single};`);
-    } else lines.push(`export type ${type}Props = ${base}${open};`);
+    } else lines.push(`${props} = ${base}${open};`);
     // A component's props over the element's, generic in its item type.
-    if (element.component) lines.push(`export interface Data${element.component.name}Props<T> extends Omit<${type}Props, ${element.component.replaces.map(prop => JSON.stringify(prop)).join(' | ')}> {`,
+    if (element.component) lines.push(`export interface ${element.component.name}Props<T> extends Omit<${type}ElementProps, ${element.component.replaces.map(prop => JSON.stringify(prop)).join(' | ')}> {`,
       ...Object.entries(element.component.props).map(([prop, entry]) => member(prop, entry).slice(1)), '}');
   }
   // An element behind a component (`<List>`) is not written as JSX.

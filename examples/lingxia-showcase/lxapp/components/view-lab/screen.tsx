@@ -52,7 +52,7 @@ export function ScreenFacts() {
       <view className={row}>
         <text className={name}>{t(labels.envMotion)}</text>
         <Readout translate="no" data-testid="lab-env-reduced-motion" state={env.reducedMotion ? 'reduce' : 'full'}>{env.reducedMotion ? 'reduce' : 'full'}</Readout>
-        <Readout data-testid="lab-env-duration-scale" state={round(env.animatorDurationScale)}>{`×${round(env.animatorDurationScale)}`}</Readout>
+        <Readout data-testid="lab-env-motion-scale" state={round(env.motionScale)}>{`×${round(env.motionScale)}`}</Readout>
       </view>
       <view className={row}>
         <text className={name}>{t(labels.envViewport)}</text>
@@ -71,10 +71,6 @@ export function ScreenFacts() {
         <Readout data-testid="lab-env-language" state={env.language}>{env.language}</Readout>
         <Readout data-testid="lab-env-direction" state={env.direction}>{env.direction}</Readout>
         <Readout data-testid="lab-env-hour-cycle" state={env.hourCycle}>{env.hourCycle}</Readout>
-      </view>
-      <view className={row}>
-        <text className={name}>{t(labels.envRenderer)}</text>
-        <Readout translate="no" data-testid="lab-env-renderer" state={env.renderer?.fallback ?? 'gpu'}>{env.renderer?.fallback ? `cpu (${env.renderer.fallback})` : 'gpu'}</Readout>
       </view>
     </view>
   );

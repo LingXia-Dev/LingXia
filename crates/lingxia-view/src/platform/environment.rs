@@ -106,7 +106,7 @@ impl DeviceFacts {
             language: self.locale.clone(),
             reduced_motion: Some(self.reduce_motion || animation_scale == 0.0),
             high_contrast: Some(self.high_contrast),
-            animator_duration_scale: Some(f64::from(animation_scale)),
+            motion_scale: Some(f64::from(animation_scale)),
             hour_cycle: self
                 .hour_cycle
                 .as_deref()
@@ -371,7 +371,7 @@ mod tests {
         facts.animation_scale = f32::NAN;
         let env = facts.environment().unwrap();
         assert_eq!(env.value.reduced_motion, Some(false));
-        assert_eq!(env.value.animator_duration_scale, Some(1.0));
+        assert_eq!(env.value.motion_scale, Some(1.0));
         facts.fine_pointer = true;
         assert_eq!(
             facts.environment().unwrap().value.pointer,

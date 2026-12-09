@@ -150,7 +150,6 @@ export interface Channel<T = unknown, S = unknown> extends AsyncIterable<Readonl
   /** Settles once, when either side ends the channel; `error` is set when it ended in failure. Never rejects. */
   readonly closed: Promise<{ readonly error?: LxError }>;
 }
-export interface Channels { open<T = unknown, S = unknown>(topic: string, params?: unknown): Promise<Channel<T, S>>; }
 
 /** The Logic side of a channel, as `@lingxia/logic` names it: sends `T` to the View and receives `S`. */
 export interface PageChannel<T = unknown, S = unknown> {
@@ -193,7 +192,7 @@ export type ViewActions<A, E = LxError> = { readonly [K in keyof A]:
   : A[K] };
 /** What a page's `render` and `useView()` get: its Logic `data` and `actions`. The environment is `useEnv()`'s. */
 export interface PageView<A = Readonly<Record<string, (payload?: unknown) => Promise<unknown>>>, D = Record<string, unknown>, E = LxError> {
-  readonly data: ReadonlyData<D>; readonly actions: ViewActions<A, E>; readonly channels: Channels;
+  readonly data: ReadonlyData<D>; readonly actions: ViewActions<A, E>;
 }
 /**
  * The View of a page. A page takes it typed from its Logic, `import type { View } from './$types'`;
@@ -1029,7 +1028,7 @@ export type ClassValue = string | number | false | null | undefined | readonly C
 export declare function cx(...values: ClassValue[]): string;
 
 /** A long list that builds only the rows on screen: `items`, `getKey` and `renderItem`. */
-export declare function List<T>(props: DataListProps<T>): JSX.Element;
+export declare function List<T>(props: ListProps<T>): JSX.Element;
 /** One shadow of `boxShadow`, as CSS `box-shadow` takes it. */
 export interface BoxShadow { offsetX?: number; offsetY?: number; blur?: number; spread?: number; color?: Color }
 /** Strokes around the box (`outer`, after an `offset` gap) and inside its border (`inner`); they never take layout space. */

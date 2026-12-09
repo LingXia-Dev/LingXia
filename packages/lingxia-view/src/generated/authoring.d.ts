@@ -145,7 +145,6 @@ export interface Channel<T = unknown, S = unknown> extends AsyncIterable<Readonl
   /** Settles once, when either side ends the channel; `error` is set when it ended in failure. Never rejects. */
   readonly closed: Promise<{ readonly error?: LxError }>;
 }
-export interface Channels { open<T = unknown, S = unknown>(topic: string, params?: unknown): Promise<Channel<T, S>>; }
 
 /** The Logic side of a channel, as `@lingxia/logic` names it: sends `T` to the View and receives `S`. */
 export interface PageChannel<T = unknown, S = unknown> {
@@ -188,7 +187,7 @@ export type ViewActions<A, E = LxError> = { readonly [K in keyof A]:
   : A[K] };
 /** What a page's `render` and `useView()` get: its Logic `data` and `actions`. The environment is `useEnv()`'s. */
 export interface PageView<A = Readonly<Record<string, (payload?: unknown) => Promise<unknown>>>, D = Record<string, unknown>, E = LxError> {
-  readonly data: ReadonlyData<D>; readonly actions: ViewActions<A, E>; readonly channels: Channels;
+  readonly data: ReadonlyData<D>; readonly actions: ViewActions<A, E>;
 }
 /**
  * The View of a page. A page takes it typed from its Logic, `import type { View } from './$types'`;
@@ -1024,7 +1023,7 @@ export type ClassValue = string | number | false | null | undefined | readonly C
 export declare function cx(...values: ClassValue[]): string;
 
 /** A long list that builds only the rows on screen: `items`, `getKey` and `renderItem`. */
-export declare function List<T>(props: DataListProps<T>): JSX.Element;
+export declare function List<T>(props: ListProps<T>): JSX.Element;
 /** One shadow of `boxShadow`, as CSS `box-shadow` takes it. */
 export interface BoxShadow { offsetX?: number; offsetY?: number; blur?: number; spread?: number; color?: Color }
 /** Strokes around the box (`outer`, after an `offset` gap) and inside its border (`inner`); they never take layout space. */
@@ -1337,7 +1336,7 @@ export interface Env {
   /** The system asks for increased contrast; the palette resolves its high-contrast variant. */
   readonly highContrast: boolean;
   /** The platform's animation duration multiplier (0..10, default 1); 0 also sets `reducedMotion`. */
-  readonly animatorDurationScale: number;
+  readonly motionScale: number;
   /** 12- or 24-hour clock: the user's system setting, else the custom of the system language. */
   readonly hourCycle: "h12" | "h23";
   /** The device's time zone, an IANA name such as `Europe/Berlin` (`UTC` until the host reports one); pass it as `timeZone` to `dateParts` and `fromDateParts`. */
@@ -1348,8 +1347,6 @@ export interface Env {
   readonly direction: "ltr" | "rtl";
   /** Whether the window can dock a `placement: 'aside'` beside the main; false until the host reports it. */
   readonly canDock: boolean;
-  /** `fallback: "driver"` when this device's GPU driver failed and pages render on the CPU. */
-  readonly renderer?: Readonly<{ fallback: "driver" | null }>;
   /** How much the system's text size grows body text: 1 at the default size, 2 when it is twice as large, after the lxapp's `maxTextScale`. Sizes already follow it; read it only for a layout that must change shape, such as fewer columns. */
   readonly textScale: number;
 }
@@ -2211,7 +2208,7 @@ export type ScrollProps = Omit<Props, "style" | "children" | "role"> & { role?: 
 export type ListStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Overscroll;
 /** The roles a `<list>` takes; `lingxia api role` says where the others go. */
 export type ListRole = "list" | "grid" | "listbox" | "menu" | "group" | "tree";
-export type ListProps = Omit<Props, "style" | "children" | "role"> & { role?: ListRole; style?: ListStyle; children?: never;
+type ListElementProps = Omit<Props, "style" | "children" | "role"> & { role?: ListRole; style?: ListStyle; children?: never;
   /** On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. */ bleed?: BleedEdge;
   /** How many rows the list has. */ count: number;
   /** Renders the row at an index; only rows near the screen are rendered. */ row: (index: number) => JSX.Element;
@@ -2223,7 +2220,7 @@ export type ListProps = Omit<Props, "style" | "children" | "role"> & { role?: Li
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
   /** Makes its children (each keyed by its data) reorderable along its main axis: a long press lifts one on touch, a `reorderHandle` lifts it with any pointer, and it follows the pointer while the others move aside and an edge of the scroll around them scrolls. Called on drop with the child's place `fromIndex` and the place `toIndex` it was dropped at; reorder the data to match. On a `<List>` they are item indices: a dragged row scrolls the list past rows not yet built. */ onReorder?: (event: ReorderEvent) => void;
 };
-export interface DataListProps<T> extends Omit<ListProps, "count" | "row" | "height" | "itemKeys"> {
+export interface ListProps<T> extends Omit<ListElementProps, "count" | "row" | "height" | "itemKeys"> {
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: LayoutEvent) => void;
   /** The items, one row each; only rows near the screen are rendered. */ items: readonly T[];
   /** A stable, short key for an item, so state and position follow it when items move. */ getKey: (item: T, index: number) => string;

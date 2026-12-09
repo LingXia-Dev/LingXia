@@ -112,7 +112,7 @@ Increment and decrement are the `scroll-forward`/`scroll-backward` pair sliders 
 - **Overshoot** applies to transform and layout offset. Opacity and colors clamp to their endpoints.
 - **Drag.** Release velocity is `v₀`. A touch on a moving element samples its value and takes over.
 - **Settling.** Finished when the envelope is under half a device pixel, capped at `transitionMs`.
-- **Reduced motion.** Land at once; a finger still tracks, and release lands. `animatorDurationScale` scales duration; 0 reads as reduced.
+- **Reduced motion.** Land at once; a finger still tracks, and release lands. `motionScale` scales duration; 0 reads as reduced.
 - **Scroll snap** moves from `session/host/snap.rs`'s timed ease to this solver, keeping the fling's velocity. `snap-always` releases into the spring, skipping `Effect::Fling`.
 - `@keyframes` refuses spring (`VIEW_ANIMATION`): a keyframe has no velocity to preserve.
 
