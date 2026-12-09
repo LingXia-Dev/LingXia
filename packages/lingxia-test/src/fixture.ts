@@ -334,9 +334,11 @@ export class LiveFixture implements Fixture {
     return ref.app ??= this.wrapApp(ref);
   }
 
+  // Another app is named by id: each call reaches its live instance, so a
+  // handle read before the app opens, or kept across a reopen, still works.
   private refFor(appid: string): AppRef {
     return this.appRefs.find((ref) => ref.appid === appid) ??
-      this.trackRef({ appid, driver: this.hostAutomation.lxapp(appid) });
+      this.trackRef({ appid, driver: this.liveDriver(appid) });
   }
 
   private trackRef(ref: AppRef): AppRef {
@@ -396,9 +398,9 @@ export class LiveFixture implements Fixture {
     });
   }
 
-  private followReplacement(appid: string): void {
+  private liveDriver(appid: string): LxAppDriver {
     const automation = this.hostAutomation;
-    const current = new Proxy({}, {
+    return new Proxy({}, {
       get: (_, prop) => {
         const driver = automation.lxapp(appid) as object;
         const member = Reflect.get(driver, prop, driver);
@@ -406,6 +408,10 @@ export class LiveFixture implements Fixture {
         return typeof member === "function" && !isAccessor(driver, prop) ? member.bind(driver) : member;
       },
     }) as LxAppDriver;
+  }
+
+  private followReplacement(appid: string): void {
+    const current = this.liveDriver(appid);
     for (const ref of this.appRefs) {
       if (ref.appid === appid) ref.driver = current;
     }
