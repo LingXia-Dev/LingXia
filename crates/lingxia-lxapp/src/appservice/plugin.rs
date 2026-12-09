@@ -101,6 +101,9 @@ fn get_or_create_plugin_lx(
     if let Some(err) = init_err {
         return Err(err);
     }
+    // A no-op unless a dev playground set grants for this plugin.
+    let apply_grants: JSFunc = ctx.global().get("__LX_APPLY_PLUGIN_GRANTS__")?;
+    apply_grants.call::<_, ()>(None, (plugin_id.to_string(), plugin_lx.clone()))?;
 
     if let Ok(scopes) = ctx.global().get::<_, JSObject>("__LX_PLUGIN_SCOPES__") {
         let _ = scopes.set(plugin_id, plugin_lx.clone());
@@ -229,4 +232,146 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     ctx.eval::<()>(plugin_js)?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use rong::{Rong, RongJS, Source};
+
+    /// Runs `script` after Plugin.js in a bare context; the script returns a JSON string.
+    fn eval_after_plugin_js(script: &'static str) -> serde_json::Value {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let json = rt.block_on(async {
+            let pool = Rong::<RongJS>::builder()
+                .shared()
+                .workers(1)
+                .build()
+                .unwrap();
+            let worker = pool.worker(0).unwrap();
+            let handle = worker
+                .spawn(
+                    async move |js_runtime, _receiver| -> rong::JSResult<String> {
+                        let ctx = js_runtime.context();
+                        super::init(&ctx)?;
+                        ctx.eval::<String>(Source::from_bytes(script))
+                    },
+                )
+                .await
+                .unwrap();
+            let json = handle.join().await.unwrap();
+            pool.shutdown().unwrap();
+            json
+        });
+        serde_json::from_str(&json).unwrap()
+    }
+
+    #[test]
+    fn grants_layer_over_the_host_lx_without_hiding_its_other_members() {
+        let seen = eval_after_plugin_js(
+            r#"(() => {
+                const hostLx = { auth: { signIn() { return "host"; }, account: { kind: "host", info() { return "info"; } } }, theme: "dark" };
+                const pluginLx = Object.create(hostLx);
+                __LX_SET_PLUGIN_GRANTS__("com.example.pay", {
+                    auth: { account: { token() { return "granted"; } } },
+                    wallet: { balance: 7 },
+                });
+                __LX_APPLY_PLUGIN_GRANTS__("com.example.pay", pluginLx);
+                const untouched = Object.create(hostLx);
+                __LX_APPLY_PLUGIN_GRANTS__("com.example.other", untouched);
+                return JSON.stringify({
+                    token: pluginLx.auth.account.token(),
+                    info: pluginLx.auth.account.info(),
+                    kind: pluginLx.auth.account.kind,
+                    signIn: pluginLx.auth.signIn(),
+                    theme: pluginLx.theme,
+                    wallet: pluginLx.wallet.balance,
+                    hostUnchanged: hostLx.auth.account.token === undefined,
+                    otherUnchanged: untouched.auth === hostLx.auth && untouched.wallet === undefined,
+                });
+            })()"#,
+        );
+        assert_eq!(
+            seen,
+            serde_json::json!({
+                "token": "granted",
+                "info": "info",
+                "kind": "host",
+                "signIn": "host",
+                "theme": "dark",
+                "wallet": 7,
+                "hostUnchanged": true,
+                "otherUnchanged": true,
+            })
+        );
+    }
+
+    /// A granted layer over a class-backed member still calls its methods and getters on the
+    /// instance, whose private state the layer does not have.
+    #[test]
+    fn grants_over_a_class_backed_member_keep_its_this() {
+        let seen = eval_after_plugin_js(
+            r#"(() => {
+                class Account {
+                    #token = "host-token";
+                    token() { return this.#token; }
+                    get length() { return this.#token.length; }
+                }
+                const account = new Account();
+                const pluginLx = Object.create({ auth: { account } });
+                __LX_SET_PLUGIN_GRANTS__("com.example.pay", {
+                    auth: { account: { session() { return "granted"; } } },
+                });
+                __LX_APPLY_PLUGIN_GRANTS__("com.example.pay", pluginLx);
+                const layered = pluginLx.auth.account;
+                const detached = layered.token;
+                return JSON.stringify({
+                    session: layered.session(),
+                    token: layered.token(),
+                    detached: detached(),
+                    length: layered.length,
+                    layered: layered !== account,
+                });
+            })()"#,
+        );
+        assert_eq!(
+            seen,
+            serde_json::json!({
+                "session": "granted",
+                "token": "host-token",
+                "detached": "host-token",
+                "length": 10,
+                "layered": true,
+            })
+        );
+    }
+
+    #[test]
+    fn grants_set_later_reach_a_loaded_plugin_and_replace_the_previous_ones() {
+        let seen = eval_after_plugin_js(
+            r#"(() => {
+                const hostLx = { auth: { signIn() { return "host"; } } };
+                const pluginLx = Object.create(hostLx);
+                __LX_APPLY_PLUGIN_GRANTS__("com.example.pay", pluginLx);
+                __LX_PLUGIN_SCOPES__["com.example.pay"] = pluginLx;
+                __LX_SET_PLUGIN_GRANTS__("com.example.pay", { auth: { account: { id: "a" } }, extra: 1 });
+                const first = { id: pluginLx.auth.account.id, extra: pluginLx.extra };
+                __LX_SET_PLUGIN_GRANTS__("com.example.pay", { auth: { account: { id: "b" } } });
+                const second = { id: pluginLx.auth.account.id, extra: pluginLx.extra, own: Object.keys(pluginLx) };
+                __LX_SET_PLUGIN_GRANTS__("com.example.pay", null);
+                const cleared = { auth: pluginLx.auth === hostLx.auth, own: Object.keys(pluginLx) };
+                return JSON.stringify({ first, second, cleared });
+            })()"#,
+        );
+        assert_eq!(
+            seen,
+            serde_json::json!({
+                "first": { "id": "a", "extra": 1 },
+                "second": { "id": "b", "own": ["auth"] },
+                "cleared": { "auth": true, "own": [] },
+            })
+        );
+    }
 }

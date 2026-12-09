@@ -145,6 +145,9 @@ pub(crate) struct MockSet {
     pub appid: String,
     /// A script whose value is the default export of `mocks/index.ts`.
     pub source: Arc<str>,
+    /// A plugin playground's `mocks/grants.ts`, the same way: a mock too, so it starts over
+    /// with the handlers at each `generation`.
+    pub grants: Option<Arc<str>>,
     pub keys: Vec<MockKey>,
     /// `mocks/config.json`; `None` when the file is absent.
     pub config: Option<MockConfig>,
@@ -262,6 +265,7 @@ impl Mocks {
         let set = MockSet {
             appid: appid.to_string(),
             source: Arc::from(source),
+            grants: None,
             keys: compiled,
             config,
             config_selection,
@@ -274,6 +278,13 @@ impl Mocks {
         self.sets.retain(|set| set.appid != appid);
         self.sets.push(set);
         Ok(generation)
+    }
+
+    /// Give the app's loaded set its grants source (`None`: it has none).
+    pub(crate) fn set_grants(&mut self, appid: &str, grants: Option<&str>) {
+        if let Some(set) = self.set_mut(appid) {
+            set.grants = grants.map(Arc::from);
+        }
     }
 
     /// Drop an app's handlers and config (its `mocks/` is gone): the app

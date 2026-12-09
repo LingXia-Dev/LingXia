@@ -28,7 +28,8 @@ run only on the identical contract.
 `lxdev app` is lxapp lifecycle, Logic eval and navigation by page name;
 `lxdev page` inspects and drives a page, GPU View or WebView. Both default to
 the current lxapp (`--app`), and `lxdev page` to the current page (`--page`
-takes a name or an `instance_id` from `page list`).
+takes a name or an `instance_id` from `page list`). A native-opened plugin page
+(cover, sheet, drawer) is in front of every page, so without `--page` it is the target.
 
 - Destructive actions (`app uninstall`) need `--allow-destructive` or
   `LXDEV_ALLOW_DESTRUCTIVE=1`.

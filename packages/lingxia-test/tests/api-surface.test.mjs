@@ -129,6 +129,28 @@ test("t.app.view has locators, not raw element methods; t.app.page binds a contr
   assert.equal(seen.shot, "png");
 });
 
+test("view.screenshot({ save }) keeps the PNG among the spec's attachments and names its path", async () => {
+  const world = createWorld();
+  const host = installFakeHost(world);
+  const seen = {};
+
+  lxTest("saved shot", { forensics: false }, async (t) => {
+    const shot = await t.app.view.screenshot({ save: "signed-in" });
+    seen.path = shot.path;
+    seen.width = shot.width;
+    seen.unsaved = "path" in (await t.app.view.screenshot());
+    await t.reject(() => t.app.view.screenshot({ save: "../up" }), { message: /save\?: name of/ });
+  });
+
+  const report = await run();
+  assert.equal(report.failed, 0, JSON.stringify(report.cases));
+  assert.match(seen.path, /^attachments\/.+\/screenshots\/signed-in\.png$/);
+  assert.equal(seen.width, 1);
+  assert.equal(seen.unsaved, false);
+  assert.equal(host.attachments.get(seen.path)?.mimeType, "image/png");
+  assert.ok(report.cases[0].attachments.some((attachment) => attachment.path === seen.path));
+});
+
 test("host tiers read lazily: the read never throws, the call rejects", async () => {
   const world = createWorld();
   const unavailable = () => { throw new Error("desktop automation is not built into this host"); };
@@ -365,4 +387,166 @@ test("t.app.plugin.mock installs inline plugin mocks and removes them on .remove
   const steps = report.cases[0].steps.map((step) => step.name);
   assert.ok(steps.includes("plugin.mock"));
   assert.ok(steps.includes("plugin.unmock"));
+});
+
+/**
+ * The host's plugin driver: each open page settles when the test says, or canceled on close. As on
+ * the host, a plugin has one page at a time, and `close()` resolves only once its page is gone.
+ */
+function fakePluginDriver() {
+  const pages = [];
+  /** pluginId -> its open page */
+  const open = new Map();
+  return {
+    pages,
+    closeAllNative() {
+      const count = open.size;
+      // As on the host, the flows end at once; each page goes away after.
+      for (const page of open.values()) page.settle({ status: "canceled" });
+      open.clear();
+      return count;
+    },
+    async openNative(pluginId, options) {
+      if (pluginId === "com.example.missing") {
+        throw Object.assign(new Error(`home lxapp 'home' declares no plugin '${pluginId}' (declared: none)`), { code: "E_NOT_FOUND" });
+      }
+      if (open.has(pluginId)) {
+        throw Object.assign(new Error(`a native page of plugin '${pluginId}' is already open`), { code: "E_INVALID_STATE" });
+      }
+      let settle;
+      const settled = new Promise((resolve) => { settle = resolve; });
+      const page = { pluginId, options, closed: 0, settle };
+      open.set(pluginId, page);
+      // The page goes away a turn after it settles, as the host drops it.
+      const gone = settled.then(() => new Promise((resolve) => setTimeout(resolve, 5))).then(() => {
+        if (open.get(pluginId) === page) open.delete(pluginId);
+      });
+      pages.push(page);
+      return {
+        appId: "home",
+        instanceId: `page-${pages.length}`,
+        result: settled,
+        async close() {
+          page.closed += 1;
+          settle({ status: "canceled" });
+          await gone;
+        },
+      };
+    },
+  };
+}
+
+test("t.app.plugin.openNative resolves the flow's result and closes what the spec left open", async () => {
+  const world = createWorld();
+  const plugin = fakePluginDriver();
+  installFakeHost(world, { plugin });
+  const seen = {};
+
+  lxTest("native plugin pages", { forensics: false }, async (t) => {
+    const signIn = t.app.plugin.openNative(" com.example.account ", {
+      page: "signin",
+      params: { mode: "add" },
+      placement: "cover",
+    });
+    await signIn.opened;
+    plugin.pages[0].settle({ status: "ok", value: { token: "tok_1" } });
+    seen.signIn = await signIn.result;
+
+    const pay = t.app.plugin.openNative("com.example.pay");
+    await pay.opened;
+    await pay.close();
+    seen.pay = await pay.result;
+
+    const missing = t.app.plugin.openNative("com.example.missing");
+    seen.missing = await missing.result.catch((error) => error.code);
+    await missing.close();
+
+    // Closed before it finished opening: closed once it opens.
+    const early = t.app.plugin.openNative("com.example.early");
+    await early.close();
+    seen.early = await early.result;
+
+    await t.app.plugin.openNative("com.example.drawer", { placement: { drawer: { width: 360 } } }).opened;
+    seen.leftOpenDuringSpec = plugin.pages[3].closed;
+  });
+
+  const report = await run();
+  assert.equal(report.failed, 0, JSON.stringify(report.cases));
+  assert.deepEqual(plugin.pages[0].options, { page: "signin", params: { mode: "add" }, placement: "cover" });
+  assert.equal(plugin.pages[0].pluginId, "com.example.account");
+  assert.deepEqual(seen.signIn, { status: "ok", value: { token: "tok_1" } });
+  assert.equal(plugin.pages[0].closed, 0, "a page that ended itself is not closed again");
+  assert.deepEqual(seen.pay, { status: "canceled" });
+  assert.equal(plugin.pages[1].closed, 1);
+  assert.equal(seen.missing, "E_NOT_FOUND");
+  assert.deepEqual(seen.early, { status: "canceled" });
+  assert.equal(plugin.pages[2].closed, 1);
+  assert.equal(seen.leftOpenDuringSpec, 0);
+  assert.equal(plugin.pages[3].closed, 1, "spec teardown closes a page the spec left open");
+  const steps = report.cases[0].steps.map((step) => step.name);
+  assert.ok(steps.includes("plugin.openNative"));
+  assert.ok(steps.includes("plugin.closeNative"));
+});
+
+test("t.app.plugin.openNative reopens a plugin as soon as close() resolves", async () => {
+  const world = createWorld();
+  const plugin = fakePluginDriver();
+  installFakeHost(world, { plugin });
+  const seen = {};
+
+  lxTest("reopen", { forensics: false }, async (t) => {
+    const first = t.app.plugin.openNative("com.example.pay");
+    assert.throws(() => first.view, /await page\.opened before reading page\.view/);
+    await first.opened;
+    await first.close();
+    const second = t.app.plugin.openNative("com.example.pay", { page: "receipt" });
+    await second.opened;
+    seen.first = await first.result;
+    seen.reopened = plugin.pages[1].options;
+  });
+
+  const report = await run();
+  assert.equal(report.failed, 0, JSON.stringify(report.cases));
+  assert.deepEqual(seen.first, { status: "canceled" });
+  assert.deepEqual(seen.reopened, { page: "receipt" });
+  assert.equal(plugin.pages[1].closed, 1, "teardown closes the reopened page");
+});
+
+test("a native plugin page left open before a spec is closed before it starts", async () => {
+  const world = createWorld();
+  const plugin = fakePluginDriver();
+  installFakeHost(world, { plugin });
+  // Opened outside the run, as a playground or the app itself would.
+  const stray = await plugin.openNative("com.example.pay");
+  const seen = {};
+
+  lxTest("opens the same plugin", { forensics: false }, async (t) => {
+    const page = t.app.plugin.openNative("com.example.pay");
+    await page.opened;
+    seen.opened = true;
+  });
+
+  const report = await run();
+  assert.equal(report.failed, 0, JSON.stringify(report.cases));
+  assert.equal(seen.opened, true);
+  assert.deepEqual(await stray.result, { status: "canceled" });
+});
+
+test("t.app.plugin.openNative refuses an empty plugin id at the call", async () => {
+  const world = createWorld();
+  installFakeHost(world, { plugin: fakePluginDriver() });
+  let thrown;
+
+  lxTest("empty id", { forensics: false }, async (t) => {
+    try {
+      t.app.plugin.openNative("  ");
+    } catch (error) {
+      thrown = error;
+    }
+  });
+
+  const report = await run();
+  assert.equal(report.failed, 0, JSON.stringify(report.cases));
+  assert.ok(thrown instanceof TypeError);
+  assert.match(thrown.message, /non-empty plugin id/);
 });

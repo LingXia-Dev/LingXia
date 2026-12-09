@@ -201,7 +201,7 @@ pub enum HudState {
 
 #[derive(Subcommand, Clone)]
 pub enum PageCommand {
-    /// Print the current page
+    /// Print the page in front: a native-opened plugin page over the window, else the current page
     Current {
         /// LxApp context; defaults to current
         #[arg(long, default_value = "current")]

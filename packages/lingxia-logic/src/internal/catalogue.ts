@@ -30,6 +30,7 @@ import type {
   PageKey,
   PageGesture,
   PagePointer,
+  PluginDriver,
   ShellDriver,
   TerminalDriver,
 } from '../automation/index.js';
@@ -235,9 +236,11 @@ const AUTOMATION_API = [
   'device',
   'lxapp',
   'lxapps',
+  'plugin',
   'shell',
   'terminal',
 ] as const;
+const PLUGIN_DRIVER_API = ['closeAllNative', 'closeNative', 'openNative', 'openUrlCallback'] as const;
 const SHELL_DRIVER_API = ['pins', 'setPin', 'reorderPins'] as const;
 const TERMINAL_DRIVER_API = ['input', 'newTab', 'setMaximized', 'snapshot', 'split'] as const;
 const LXAPP_DRIVER_API = ['clock', 'dialogs', 'eval', 'feedback', 'info', 'mock', 'nav', 'network', 'page', 'pages', 'profile', 'setAsideCollapsed', 'surfaceLayout', 'system'] as const;
@@ -674,8 +677,9 @@ export const LX_RUNTIME_SURFACES = [
     // portable shape contract honest while the desktop entry covers it on
     // Windows and macOS.
     optionalMembers: ['desktop'],
-    properties: ['browser', 'desktop', 'device', 'lxapps', 'shell', 'terminal'],
+    properties: ['browser', 'desktop', 'device', 'lxapps', 'plugin', 'shell', 'terminal'],
   },
+  { name: 'PluginDriver', layer: 'automation', expression: 'lx.automation().plugin', members: PLUGIN_DRIVER_API },
   { name: 'ShellDriver', layer: 'automation', expression: 'lx.automation().shell', members: SHELL_DRIVER_API },
   {
     name: 'TerminalDriver',
@@ -1011,6 +1015,7 @@ export type LxApiManifestGate = [
   AssertTrue<Exact<Sound, typeof SOUND_API>>,
   AssertTrue<Exact<SoundVoice, typeof SOUND_VOICE_API>>,
   AssertTrue<Exact<Automation, typeof AUTOMATION_API>>,
+  AssertTrue<Exact<PluginDriver, typeof PLUGIN_DRIVER_API>>,
   AssertTrue<Exact<ShellDriver, typeof SHELL_DRIVER_API>>,
   AssertTrue<Exact<TerminalDriver, typeof TERMINAL_DRIVER_API>>,
   AssertTrue<Exact<LxAppDriver, typeof LXAPP_DRIVER_API>>,

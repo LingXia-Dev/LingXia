@@ -18,8 +18,10 @@ pub(crate) fn skipped() -> bool {
 }
 
 /// A project type-checks when it has a root `tsconfig.json`; the templates' is a solution file.
+/// A plugin playground is generated, and its plugin's own build checks the plugin.
 pub(crate) fn applies(root: &Path) -> bool {
     root.join("tsconfig.json").is_file()
+        && crate::commands::dev::playground::plugin_root_of(root).is_none()
 }
 
 /// Every type error as `file:line:col: TSnnnn: message`; empty when the project checks clean.

@@ -317,6 +317,13 @@ mod interceptor {
                         });
                     })?;
                     ctx.global().set("__mockReset", mock_reset)?;
+                    // `__mockGrants(source)` gives the loaded set a `mocks/grants.ts`.
+                    let mock_grants = JSFunc::new(&ctx, move |source: String| {
+                        registry::with_registry(|routes| {
+                            routes.mocks.set_grants(appid, Some(&source));
+                        });
+                    })?;
+                    ctx.global().set("__mockGrants", mock_grants)?;
                     super::super::observer::install();
                     rong_http::set_network_owner(
                         &ctx,
@@ -754,6 +761,46 @@ ${{error && error.stack}}` }});
             assert!(routes.mocks.set(APP).unwrap().errors.is_empty());
         });
         clear_run(OWNER);
+        registry::with_registry(|routes| {
+            routes.mocks.sets.retain(|set| set.appid != APP);
+        });
+    }
+
+    #[test]
+    fn grants_start_over_with_the_handlers() {
+        let _serial = serial();
+        const APP: &str = "network-interceptor-grants";
+        const OWNER: &str = "network-interceptor-grants-run";
+        let script = r#"(async () => {
+          const out = {};
+          out.none = __lxDevGrants(0);
+          __mockLoad('({})', [], JSON.stringify({ mock: 'all' }));
+          out.withoutGrants = __lxDevGrants(0);
+          // A session a grant caches, as a host's sign-in client does.
+          __mockGrants(`(function () {
+            let session = null;
+            return { auth: { signIn: { session() { return session ??= 'session-' + Math.random(); } } } };
+          })()`);
+          const first = __lxDevGrants(0);
+          const cached = first.value.auth.signIn.session();
+          out.cachedTwice = first.value.auth.signIn.session() === cached;
+          out.unchanged = __lxDevGrants(first.generation);
+          // The next run's reset: its grants start over with the handlers.
+          __mockReset();
+          const second = __lxDevGrants(first.generation);
+          out.moved = second.generation > first.generation;
+          out.freshSession = second.value.auth.signIn.session() !== cached;
+          return JSON.stringify(out);
+        })()"#;
+        let out = eval_with_interceptor(APP, OWNER, script);
+        let out: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(
+            out,
+            serde_json::json!({
+                "none": null, "withoutGrants": null, "cachedTwice": true,
+                "moved": true, "freshSession": true,
+            })
+        );
         registry::with_registry(|routes| {
             routes.mocks.sets.retain(|set| set.appid != APP);
         });

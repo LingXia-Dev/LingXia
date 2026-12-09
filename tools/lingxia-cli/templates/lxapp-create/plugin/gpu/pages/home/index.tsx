@@ -1,4 +1,4 @@
-import { useAction, useLocal } from '@lingxia/view';
+import { t, useAction, useLocal } from '@lingxia/view';
 import type { View } from './$types';
 import type { PageConfig } from '@lingxia/logic';
 
@@ -12,12 +12,12 @@ export function render({ data, actions }: View) {
 
   return (
     <page className="p-6 gap-4">
-      <text data-testid="plugin-title" className="text-2xl font-semibold">{{APP_DISPLAY_NAME}}</text>
-      <text data-testid="plugin-prompt" className="text-sm text-muted">{data.prompt}</text>
+      <text data-testid="plugin-title" translate="no" className="text-2xl font-semibold">{{APP_DISPLAY_NAME}}</text>
+      <text data-testid="plugin-prompt" className="text-sm text-muted">{data.prompt || t('flow.prompt')}</text>
       <input
         data-testid="plugin-note"
-        aria-label="Note"
-        placeholder="Optional note to return"
+        aria-label={t('flow.note')}
+        placeholder={t('flow.notePlaceholder')}
         bind={note}
         className="min-h-11 px-4 rounded-lg bg-surface-sunken"
       />
@@ -27,7 +27,7 @@ export function render({ data, actions }: View) {
         disabled={busy}
         className="min-h-11 rounded-lg bg-accent items-center justify-center"
       >
-        <text className="text-on-accent font-medium">Confirm</text>
+        <text className="text-on-accent font-medium">{t('flow.confirm')}</text>
       </button>
       <button
         data-testid="plugin-cancel"
@@ -35,7 +35,7 @@ export function render({ data, actions }: View) {
         disabled={busy}
         className="min-h-11 rounded-lg bg-surface-sunken items-center justify-center"
       >
-        <text className="text-muted">Cancel</text>
+        <text className="text-muted">{t('flow.cancel')}</text>
       </button>
     </page>
   );

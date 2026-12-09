@@ -752,6 +752,7 @@ export function installFakeHost(world, options = {}) {
         },
         ...(options.lxapps ? { lxapps: options.lxapps } : {}),
         ...(options.pageEvents ? { pageEvents: options.pageEvents } : {}),
+        ...(options.plugin ? { plugin: options.plugin } : {}),
       };
       // `hostTiers`: the host's own shape — tiers are getters on the root's
       // prototype returning callable objects whose methods live on their

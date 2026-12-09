@@ -472,8 +472,9 @@ impl DevServerState {
         let mut loaded = Vec::new();
         let mut lines = Vec::new();
         for root in &roots {
-            match super::mocks::load_app(&root.app_id, &root.path)
-                .with_context(|| format!("lxapp {} ({})", root.app_id, root.path.display()))?
+            let mocks_root = super::mocks::root_for(&root.path);
+            match super::mocks::load_app(&root.app_id, &mocks_root)
+                .with_context(|| format!("lxapp {} ({})", root.app_id, mocks_root.display()))?
             {
                 Some(app) => {
                     lines.push((root.app_id.clone(), app.summary(baseline)));

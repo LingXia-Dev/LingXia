@@ -24,6 +24,7 @@ pub(crate) mod log_store;
 mod lxapp_manifest;
 mod lxapp_watch;
 mod mocks;
+pub(crate) mod playground;
 mod server;
 mod session_output;
 mod source_stamps;

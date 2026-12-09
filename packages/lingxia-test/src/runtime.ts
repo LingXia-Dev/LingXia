@@ -1095,6 +1095,10 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
           `. Reopened it on its home page${reopened.error ? `, which failed: ${reopened.error}` : ""}.` });
     }
 
+    // A native plugin page left open (by the app, a playground or an earlier spec) would cover
+    // this spec's app and refuse its own `openNative` of that plugin.
+    try { automationRoot().plugin.closeAllNative(); } catch { /* a host without plugin pages */ }
+
     const ranBefore = [...cases].reverse().find((entry) => entry.status !== "skipped");
     if (ranBefore) await notePageEventsOutside(ranBefore.full_name, `before "${record.full_name}" started`);
 

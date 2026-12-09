@@ -136,6 +136,20 @@ pub fn resolve_lxapp(raw: &str) -> Result<Arc<LxApp>, String> {
     crate::lxapp::try_get(&appid).ok_or_else(|| format!("lxapp is not active: {appid}"))
 }
 
+/// The host's home lxapp id, where native-opened plugin pages live.
+pub fn home_appid() -> Option<&'static str> {
+    lingxia_host_config::home_app_id()
+}
+
+/// A native-opened plugin page over the window, the app hosting it (home) and its instance id.
+pub fn front_plugin_page() -> Option<(Arc<LxApp>, String)> {
+    #[cfg(feature = "js-appservice")]
+    let front = crate::lxapp::front_home_plugin_page();
+    #[cfg(not(feature = "js-appservice"))]
+    let front = None;
+    front
+}
+
 /// The app "current" names: the front of the navigation stack, or — while
 /// the stack is empty (the host has not shown an app yet after starting or
 /// reconnecting, or the front app closed) — the host's home app, so a caller

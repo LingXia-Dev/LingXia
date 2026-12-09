@@ -712,7 +712,7 @@ test("pin holds a pointer state through the host", async () => {
 
 });
 
-test("t.app.view takes no options on testId or css, only allowNotReady on screenshot, and no page on eval or scroll", async () => {
+test("t.app.view takes no options on testId or css, only allowNotReady and save on screenshot, and no page on eval or scroll", async () => {
   installFakeHost(createWorld());
   const messages = [];
   lxTest("options", { forensics: false }, async (t) => {
@@ -732,8 +732,8 @@ test("t.app.view takes no options on testId or css, only allowNotReady on screen
   assert.deepEqual(messages.map((message) => message.split(":")[0]), ["TypeError", "TypeError", "TypeError", "TypeError", "TypeError", "TypeError"]);
   assert.match(messages[0], /view\.testId\(\) takes no options: bind another page with t\.app\.page\(\{ name \}\) and use its view/);
   assert.match(messages[1], /view\.css\(\) takes no options/);
-  assert.match(messages[2], /view\.screenshot\(\) takes \{ allowNotReady\?: boolean \}/);
-  assert.match(messages[3], /view\.screenshot\(\) takes \{ allowNotReady\?: boolean \}/);
+  assert.match(messages[2], /view\.screenshot\(\) takes \{ allowNotReady\?: boolean, save\?: name of/);
+  assert.match(messages[3], /view\.screenshot\(\) takes \{ allowNotReady\?: boolean, save\?: name of/);
   assert.match(messages[4], /page is not an eval option/);
   assert.match(messages[5], /view\.scroll\(\) takes no page option: bind another page/);
 });

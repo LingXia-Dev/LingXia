@@ -44,6 +44,7 @@ use lingxia_network_dev as network;
 mod network;
 mod page;
 mod page_events;
+mod plugin;
 // Profile rollback needs a host run that owns an isolated profile; without
 // the runtime the driver exists but every call rejects.
 #[cfg(feature = "runtime")]
@@ -310,6 +311,13 @@ impl JSAutomation {
         Ok(Class::lookup::<host::JSDeviceDriver>(&ctx)?.instance(host::JSDeviceDriver::new()))
     }
 
+    /// Pages of the home lxapp's plugins, opened as host native code opens them. Home's own
+    /// Logic needs `automation`, any other lxapp `host`.
+    #[js_method(getter, enumerable)]
+    fn plugin(&self, ctx: JSContext) -> JSResult<JSObject> {
+        Ok(Class::lookup::<plugin::JSPluginDriver>(&ctx)?.instance(plugin::JSPluginDriver::new()))
+    }
+
     /// Page failures recorded during a host test run; every call rejects outside one.
     #[js_method(getter, enumerable, rename = "pageEvents")]
     fn page_events(&self, ctx: JSContext) -> JSResult<JSObject> {
@@ -379,6 +387,8 @@ pub fn init_automation_context(ctx: &JSContext) -> JSResult<()> {
     }
     ctx.register_hidden_class::<shell::JSShellDriver>()?;
     ctx.register_hidden_class::<page_events::JSPageEventDriver>()?;
+    ctx.register_hidden_class::<plugin::JSPluginDriver>()?;
+    ctx.register_hidden_class::<plugin::JSNativePluginPageHandle>()?;
     ctx.register_hidden_class::<terminal::JSTerminalDriver>()?;
     #[cfg(feature = "desktop")]
     {

@@ -1,5 +1,5 @@
 import type { Mocks as RootMocks } from '../src/index.js';
-import type { MockAnswer, MockHandler, MockRequest, Mocks } from '../src/mocks.js';
+import type { MockAnswer, MockHandler, MockRequest, Mocks, PluginGrants } from '../src/mocks.js';
 
 let signedIn = true;
 const mocks = {
@@ -32,3 +32,12 @@ const both: MockAnswer = { json: 1, body: 'x' };
 void [sequence, both];
 const handler: MockHandler = (req) => ({ json: { method: req.method, path: req.url.pathname } });
 void handler;
+
+// A grant names any part of the plugin's `lx`; its own flow and navigation are not the host's.
+const grants = { app: {} } satisfies PluginGrants;
+void grants;
+// @ts-expect-error lx.plugin is the plugin's own flow control
+const flow: PluginGrants = { plugin: {} };
+// @ts-expect-error lx.nav is the plugin's own page stack
+const nav: PluginGrants = { nav: {} };
+void [flow, nav];

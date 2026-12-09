@@ -68,7 +68,8 @@ under `lingxia dev`, for apps without a `theme.json`. Builds ignore it.
 
 In a host project it builds, installs, launches, and opens the dev websocket
 `lxdev` connects to; in an lxapp it launches the LingXia Runner
-(macOS/Windows). `lingxia dev <http(s)://url> --headless --background` runs a
+(macOS/Windows). In an lxplugin it opens the plugin
+[playground](../lxapp/plugins.md#developing-the-playground) in the Runner. `lingxia dev <http(s)://url> --headless --background` runs a
 web page in a hidden Runner.
 
 - **Takeover.** Re-running for the same platform stops that project's session

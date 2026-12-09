@@ -1,0 +1,9 @@
+{
+  "scenarios": [
+    {
+      "name": "Open as a sheet",
+      "page": "home",
+      "placement": { "sheet": { "heightRatio": 0.6 } }
+    }
+  ]
+}

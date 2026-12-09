@@ -61,7 +61,7 @@ pub(super) fn resolve_dev_target(
             return Ok(Some(RunnerDevTarget::LxApp(working_dir.to_path_buf())));
         }
         if is_standalone_lxplugin_project(working_dir) {
-            return Ok(Some(RunnerDevTarget::LxApp(prepare_plugin_dev_host(
+            return Ok(Some(RunnerDevTarget::LxApp(super::playground::prepare(
                 working_dir,
             )?)));
         }
@@ -80,7 +80,7 @@ pub(super) fn resolve_dev_target(
             ));
         }
         if is_standalone_lxplugin_project(&target_path) {
-            return Ok(Some(RunnerDevTarget::LxApp(prepare_plugin_dev_host(
+            return Ok(Some(RunnerDevTarget::LxApp(super::playground::prepare(
                 &target_path,
             )?)));
         }
@@ -111,7 +111,7 @@ pub(super) fn resolve_dev_target(
         return Err(anyhow!("Dev target does not exist: {}", path.display()));
     }
     if is_standalone_lxplugin_project(&path) {
-        return Ok(Some(RunnerDevTarget::LxApp(prepare_plugin_dev_host(
+        return Ok(Some(RunnerDevTarget::LxApp(super::playground::prepare(
             &path,
         )?)));
     }
@@ -317,70 +317,6 @@ pub(super) fn is_standalone_lxplugin_project(project_root: &Path) -> bool {
     project_root.join("lxplugin.json").exists()
         && !project_root.join("lxapp.json").exists()
         && !has_host_config(project_root)
-}
-
-/// Generates a minimal synthetic host lxapp under `<plugin_root>/.lingxia/dev-host` so running
-/// `lingxia dev` inside an `lxplugin` directory launches the Runner with the local plugin wired in.
-fn prepare_plugin_dev_host(plugin_root: &Path) -> Result<PathBuf> {
-    let manifest_path = plugin_root.join("lxplugin.json");
-    let manifest: serde_json::Value = serde_json::from_str(
-        &fs::read_to_string(&manifest_path)
-            .with_context(|| format!("Failed to read {}", manifest_path.display()))?,
-    )
-    .with_context(|| format!("Failed to parse {}", manifest_path.display()))?;
-    let plugin_id = manifest
-        .get("lxPluginId")
-        .and_then(serde_json::Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| anyhow!("Missing lxPluginId in {}", manifest_path.display()))?;
-    let plugin_version = manifest
-        .get("version")
-        .and_then(serde_json::Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| anyhow!("Missing version in {}", manifest_path.display()))?;
-    let min_runtime = crate::versions::lxplugin_min_runtime(&manifest)?
-        .unwrap_or_else(crate::versions::min_runtime_floor);
-
-    let dev_host = plugin_root.join(".lingxia").join("dev-host");
-    fs::create_dir_all(dev_host.join("pages/home"))?;
-
-    let host_app_id = format!("dev.host.{plugin_id}");
-    let host_manifest = serde_json::json!({
-        "appId": host_app_id,
-        "appName": format!("{plugin_id} (Plugin Dev)"),
-        "version": "0.0.1",
-        "minRuntime": min_runtime,
-        "pages": [
-            { "name": "home", "path": "pages/home/index.html" }
-        ],
-        "plugins": {
-            "plugin": {
-                "lxPluginId": plugin_id,
-                "version": plugin_version
-            }
-        }
-    });
-    fs::write(
-        dev_host.join("lxapp.json"),
-        serde_json::to_string_pretty(&host_manifest)? + "\n",
-    )?;
-    fs::write(
-        dev_host.join("lxapp.config.ts"),
-        "export default {\n  plugins: {\n    plugin: \"../..\",\n  },\n};\n",
-    )?;
-    fs::write(
-        dev_host.join("pages/home/index.ts"),
-        "import { definePage, requirePlugin } from '@lingxia/logic';\n\nexport default definePage({\n  data: {},\n  setup() {\n    (globalThis as Record<string, unknown>).__devPlugin = () => requirePlugin('plugin');\n    return {};\n  },\n});\n",
-    )?;
-    fs::write(
-        dev_host.join("pages/home/index.html"),
-        format!(
-            "<!doctype html><html><head><meta charset=\"utf-8\"><title>{plugin_id}</title></head><body style=\"font-family:system-ui,sans-serif;padding:24px\"><h2>Plugin Dev Host</h2><p><code>{plugin_id}@{plugin_version}</code></p><p>Call <code>requirePlugin('plugin')</code> or <code>__devPlugin()</code> via <code>lxdev app eval</code>.</p></body></html>\n"
-        ),
-    )?;
-    Ok(dev_host)
 }
 
 /// Local desktop host that runs the standalone-lxapp dev Runner.

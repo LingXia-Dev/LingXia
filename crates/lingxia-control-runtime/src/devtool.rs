@@ -109,13 +109,6 @@ pub(crate) struct LxAppDevPageWaitResult {
     pub element: Option<serde_json::Value>,
 }
 
-/// Returns information about the current page for the selected app.
-pub(crate) fn lxapp_dev_page_current(appid: Option<&str>) -> Result<LxAppDevPageInfo, String> {
-    let app = auto::resolve_lxapp(appid.unwrap_or("current"))?;
-    let (page, name) = auto::resolve_page(&app, None)?;
-    Ok(dev_page_info(&app, &page, name.as_deref()))
-}
-
 /// Lists known pages for the selected app and marks current/stack state.
 pub(crate) fn lxapp_dev_page_list(appid: Option<&str>) -> Result<Vec<LxAppDevPageInfo>, String> {
     let app = resolve_dev_lxapp(appid.unwrap_or("current"))?;

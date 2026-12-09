@@ -1,0 +1,10 @@
+{
+  "scenarios": [
+    {
+      "name": "Confirm a transfer",
+      "page": "home",
+      "params": { "prompt": "Approve the transfer of 12.00?" },
+      "placement": { "sheet": { "heightRatio": 0.6 } }
+    }
+  ]
+}

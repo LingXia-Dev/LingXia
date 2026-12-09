@@ -25,7 +25,9 @@ use std::path::Path;
 pub(crate) use bundle::is_built_bundle_dir;
 pub(crate) use framework::ProjectFramework;
 pub(crate) use framework::VIEW_MODULE_HEADER;
-pub(crate) use logic::{MocksBundle, build_mocks};
+pub(crate) use logic::{
+    MocksBundle, build_grants, build_mocks, grants_entry, grants_keys, plugin_exports,
+};
 #[cfg(test)]
 pub(crate) use page_types::ROOT_TSCONFIG;
 pub(crate) use project::{Project, declared_languages, read_manifest};

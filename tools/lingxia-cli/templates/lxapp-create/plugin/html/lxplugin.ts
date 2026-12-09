@@ -6,6 +6,6 @@ export default definePlugin({
   },
 
   async openFlow() {
-    return lx.plugin.open('home');
+    return lx.plugin.open({ page: 'home' });
   },
 });

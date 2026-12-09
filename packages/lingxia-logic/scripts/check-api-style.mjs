@@ -170,8 +170,9 @@ const argumentShapeExceptions = new Set([
 ]);
 // Reading the joined network asks the OS and may need a permission, which a `Live` cannot hold.
 const liveShapeExceptions = new Set(["WifiApi"]);
-// The one call that resolves a handle, because the host says which kind it is.
-const handleReturnExceptions = new Set(["lx.control.workspace.openDeclared"]);
+// Calls that resolve a handle: the host says which kind it is, or the page's instance id
+// exists only once it is open; the flow's outcome is a field, so nothing races the open.
+const handleReturnExceptions = new Set(["lx.control.workspace.openDeclared", "automation().plugin.openNative"]);
 const settlesAsync = returns => /^Promise<|^\w*Task\b/.test(returns);
 // A request's or response's `body` keeps its Web name on a type that projects one; beside
 // `json` it is a mocked response's payload.

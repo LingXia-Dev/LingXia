@@ -1,10 +1,11 @@
-//! `mocks/` in a dev session: bundle each watched lxapp's `mocks/index.ts`,
-//! validate its `mocks/config.json`, and push both to the runtime
+//! `mocks/` in a dev session: bundle each watched lxapp's `mocks/index.ts` (and a plugin's
+//! `mocks/grants.ts`), validate its `mocks/config.json`, and push them to the runtime
 //! (`session.network.mock.load`) at session start, on every runtime
 //! (re)connect, and on every save under `mocks/` — without rebuilding or
-//! restarting the app. An invalid save keeps the last valid mocks.
+//! restarting the app. An invalid save keeps the last valid mocks. A plugin playground is served
+//! by the plugin's own `mocks/`.
 
-use crate::lxapp::{MocksBundle, build_mocks};
+use crate::lxapp::{MocksBundle, build_grants, build_mocks};
 use anyhow::{Result, anyhow};
 use lingxia_control_protocol::mock::{self, CONFIG_FILE, MockConfig, MockMode};
 use serde_json::{Value, json};
@@ -29,6 +30,8 @@ pub(super) struct AppMocks {
     pub app_id: String,
     pub root: PathBuf,
     pub bundle: MocksBundle,
+    /// The bundled `mocks/grants.ts` of a plugin; it starts over with the handlers.
+    pub grants: Option<String>,
     /// `mocks/config.json` as written; `None` when absent.
     pub config: Option<Value>,
     /// The same, validated.
@@ -41,6 +44,7 @@ impl AppMocks {
         json!({
             "appid": self.app_id,
             "source": self.bundle.source,
+            "grants": self.grants,
             "keys": self.bundle.keys,
             "config": self.config,
             "baseline": baseline,
@@ -91,9 +95,16 @@ pub(super) fn load_app(app_id: &str, root: &Path) -> Result<Option<AppMocks>> {
         app_id: app_id.to_string(),
         root: root.to_path_buf(),
         bundle,
+        grants: build_grants(root)?,
         config,
         parsed,
     }))
+}
+
+/// Whose `mocks/` serve the lxapp at `app_root`: a plugin playground takes the plugin's own,
+/// any other lxapp its own.
+pub(super) fn root_for(app_root: &Path) -> PathBuf {
+    super::playground::plugin_root_of(app_root).unwrap_or_else(|| app_root.to_path_buf())
 }
 
 /// Whether `path` (a saved file) lies under `root/mocks/`.
@@ -102,6 +113,16 @@ pub(super) fn is_mocks_path(root: &Path, path: &Path) -> bool {
         .ok()
         .and_then(|relative| relative.components().next())
         .is_some_and(|first| first.as_os_str() == mock::MOCKS_DIR)
+}
+
+/// Whether a save under `root/mocks/` can change a plugin playground's grants: anything but the
+/// handlers and their selection.
+pub(super) fn feeds_grants(root: &Path, path: &Path) -> bool {
+    let dir = root.join(mock::MOCKS_DIR);
+    let handlers = mock::HANDLERS_FILES
+        .iter()
+        .any(|name| path == dir.join(name));
+    !handlers && path != root.join(CONFIG_FILE)
 }
 
 /// The banner line when an lxapp has no `mocks/` at all.
@@ -188,6 +209,55 @@ mod tests {
             err.starts_with("mocks/config.json is not valid JSON"),
             "{err}"
         );
+    }
+
+    #[test]
+    fn a_plugin_playground_takes_the_plugins_mocks() {
+        let temp = tempfile::tempdir().unwrap();
+        let plugin = temp.path();
+        write(
+            plugin,
+            "lxplugin.json",
+            r#"{ "lxPluginId": "com.example.pay", "version": "1.0.0" }"#,
+        );
+        write(
+            plugin,
+            "mocks/index.ts",
+            "export default { 'GET **/rates': { json: [] } };\n",
+        );
+        let dev_host = plugin.join(super::super::playground::DEV_HOST_DIR);
+        write(
+            &dev_host,
+            "lxapp.json",
+            r#"{ "appId": "dev.host.com.example.pay", "version": "0.0.1" }"#,
+        );
+        assert_eq!(root_for(&dev_host), plugin);
+        let loaded = load_app("dev.host.com.example.pay", &root_for(&dev_host))
+            .unwrap()
+            .unwrap();
+        assert_eq!(loaded.bundle.keys, ["GET **/rates"]);
+
+        // An lxapp elsewhere keeps its own, even one in a host project's plugin directory.
+        let app = temp.path().join("app");
+        write(
+            &app,
+            "lxapp.json",
+            r#"{ "appId": "demo.app", "version": "1.0.0" }"#,
+        );
+        assert_eq!(root_for(&app), app);
+        assert_eq!(
+            root_for(&plugin.join(".lingxia/other")),
+            plugin.join(".lingxia/other")
+        );
+
+        // Every save under mocks/ reloads them (grants travel with the handlers); the
+        // playground's Logic rebuilds for all but the handlers and their selection.
+        let grants = plugin.join("mocks/grants.ts");
+        let handlers = plugin.join("mocks/index.ts");
+        let config = plugin.join("mocks/config.json");
+        let fixture = plugin.join("mocks/fixtures/user.ts");
+        assert!(feeds_grants(plugin, &grants) && feeds_grants(plugin, &fixture));
+        assert!(!feeds_grants(plugin, &handlers) && !feeds_grants(plugin, &config));
     }
 
     #[test]

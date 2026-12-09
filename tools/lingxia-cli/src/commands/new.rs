@@ -205,6 +205,7 @@ pub fn execute(
         let product_name = name.clone();
         let default_plugin_id = self::types::default_lxplugin_id(&name);
         let plugin_id = gather_lxapp_id(&default_plugin_id, yes)?;
+        crate::host_identity::validate_languages(&languages)?;
         let framework = gather_lxapp_framework(framework, yes)?;
         let target_dir = target.dir.clone();
         let staging_root = tempfile::Builder::new()
@@ -217,6 +218,7 @@ pub fn execute(
             &plugin_id,
             &product_name,
             &framework,
+            &languages,
             &versions,
             &scaffold_versions.bridge,
         )?;
@@ -234,6 +236,7 @@ pub fn execute(
         if !target.in_place {
             println!("  cd {}", name);
         }
+        println!("  lingxia dev      # the plugin playground");
         println!("  lingxia build");
         println!();
         return Ok(());

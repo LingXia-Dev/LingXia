@@ -1,4 +1,3 @@
-use crate::dismissal::{canceled, completed};
 use crate::i18n::{js_error, js_internal_error, js_invalid_parameter_error};
 use crate::surface;
 use crate::ui::router;
@@ -8,7 +7,7 @@ use lxapp::{
     PluginFlowResolution, SurfaceKind, SurfacePosition, WindowChrome,
 };
 use rong::function::Optional;
-use rong::{JSContext, JSFunc, JSObject, JSResult, JSValue, JsonToJSValue, Promise};
+use rong::{JSContext, JSFunc, JSObject, JSResult, JSValue, Promise};
 
 enum PluginOpenPlacement {
     Push,
@@ -392,16 +391,9 @@ pub(crate) fn plugin_namespace(ctx: &JSContext, scope: &LxPluginScope) -> JSResu
                 };
                 open_outcome?;
 
-                match rx.await {
-                    Ok(PluginFlowResolution::Closed(json)) => {
-                        let result = completed(&open_ctx)?;
-                        result.set("value", json.as_str().json_to_js_value(&open_ctx)?)?;
-                        Ok(result.into_js_value())
-                    }
-                    Ok(PluginFlowResolution::Canceled) | Err(_) => {
-                        Ok(canceled(&open_ctx)?.into_js_value())
-                    }
-                }
+                rx.await
+                    .unwrap_or(PluginFlowResolution::Canceled)
+                    .to_js(&open_ctx)
             })?
             .into_object())
         },

@@ -115,7 +115,8 @@ pub use lingxia_update::Channel;
 use lingxia_webview::runtime::destroy_webview_if_matches;
 #[cfg(feature = "js-appservice")]
 pub use native_plugin::{
-    NativePagePresentation, NativePluginPage, NativePluginPageRequest, open_home_plugin_page,
+    NativePagePresentation, NativePluginPage, NativePluginPageRequest, close_home_plugin_page,
+    close_home_plugin_pages, front_home_plugin_page, open_home_plugin_page,
 };
 pub use runtime_bootstrap::dev_session_active as is_dev_session;
 pub use runtime_bootstrap::init;
@@ -1368,6 +1369,26 @@ pub enum PluginFlowResolution {
     Closed(String),
     /// Ended via user Back on the entry page, `lx.plugin.close()`, host navigation, or app close.
     Canceled,
+}
+
+#[cfg(feature = "js-appservice")]
+impl PluginFlowResolution {
+    /// What a flow settles with in JS (`lx.plugin.open`): `{ status: 'ok', value }` or
+    /// `{ status: 'canceled' }`.
+    pub fn to_js(&self, ctx: &JSContext) -> JSResult<rong::JSValue> {
+        use rong::JsonToJSValue;
+        let result = rong::JSObject::new(ctx);
+        match self {
+            Self::Closed(json) => {
+                result.set("status", "ok")?;
+                result.set("value", json.as_str().json_to_js_value(ctx)?)?;
+            }
+            Self::Canceled => {
+                result.set("status", "canceled")?;
+            }
+        }
+        Ok(result.into_js_value())
+    }
 }
 
 pub(crate) enum PluginFlowCarrier {

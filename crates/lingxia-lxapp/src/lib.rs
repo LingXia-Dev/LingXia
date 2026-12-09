@@ -171,7 +171,8 @@ pub use lxapp::{
 };
 #[cfg(feature = "js-appservice")]
 pub use lxapp::{
-    NativePagePresentation, NativePluginPage, NativePluginPageRequest, open_home_plugin_page,
+    NativePagePresentation, NativePluginPage, NativePluginPageRequest, close_home_plugin_page,
+    close_home_plugin_pages, front_home_plugin_page, open_home_plugin_page,
 };
 #[cfg(feature = "webview")]
 pub use lxapp::{UrlCallbackSurface, UrlCallbackWaitError};

@@ -103,6 +103,7 @@ pub(super) fn render(root: &Path, kind: ProjectKind) -> Result<Projects> {
             "../pages/**/*.ts",
             "../shared/**/*.ts",
             "../mocks/**/*.ts",
+            "../types/**/*.d.ts",
             "./types/**/*.d.ts",
             "./logic-types/**/*.d.ts",
             "./native.logic.ts"
@@ -135,6 +136,7 @@ pub(super) fn render(root: &Path, kind: ProjectKind) -> Result<Projects> {
             "../components/**/*.ts",
             "../components/**/*.tsx",
             "../shared/**/*.ts",
+            "../types/**/*.d.ts",
             "./types/**/*.d.ts",
             "./types/**/$types.ts"
         ]),
@@ -154,7 +156,7 @@ pub(super) fn render(root: &Path, kind: ProjectKind) -> Result<Projects> {
     let tests_include = if root.join("tests/tsconfig.json").is_file() {
         json!([])
     } else {
-        json!(["../tests/**/*.ts"])
+        json!(["../tests/**/*.ts", "../types/**/*.d.ts"])
     };
     let tests = project(
         &user,
@@ -338,6 +340,10 @@ mod tests {
                 .iter()
                 .any(|i| i == file)
         };
+        // The lxapp's own global declarations reach every project.
+        for project in [&logic, &view, &tests] {
+            assert!(includes(project, "../types/**/*.d.ts"), "{project}");
+        }
         assert!(includes(&logic, "../logic/**/*.ts"));
         assert!(includes(&logic, "../shared/**/*.ts"));
         assert!(!includes(&logic, "../components/**/*.ts"));

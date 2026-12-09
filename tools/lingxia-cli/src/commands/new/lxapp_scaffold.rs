@@ -117,6 +117,7 @@ pub(super) fn create_lxplugin_from_template(
     plugin_id: &str,
     product_name: &str,
     framework: &str,
+    languages: &[String],
     versions: &LingXiaVersions,
     lingxia_bridge_version: &str,
 ) -> Result<()> {
@@ -133,9 +134,54 @@ pub(super) fn create_lxplugin_from_template(
     )?;
 
     let convert = (|| -> Result<()> {
+        let framework = framework.to_lowercase();
         let lxapp_json_path = target_dir.join("lxapp.json");
         let lxapp_val: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&lxapp_json_path)?)?;
+        remove_if_exists(&lxapp_json_path)?;
+        remove_if_exists(&target_dir.join("lxapp.ts"))?;
+
+        let vars = build_framework_vars(
+            &framework,
+            project_name,
+            plugin_id,
+            product_name,
+            versions,
+            lingxia_bridge_version,
+        )?;
+        let plugin_template_dir = locate_templates_dir()?.join("lxapp-create").join("plugin");
+        if !plugin_template_dir.exists() {
+            return Err(anyhow!(
+                "lxplugin template not found at: {}",
+                plugin_template_dir.display()
+            ));
+        }
+        process_template_dir(&plugin_template_dir, target_dir, &vars)?;
+        for overlay in ["flow", "gpu", "react", "html"] {
+            remove_dir_if_exists(&target_dir.join(overlay))?;
+        }
+        // A GPU or React plugin page is the confirm flow its `openFlow` opens, worded from
+        // i18n/, with its tests; an HTML plugin keeps the greeting page and opens it without params.
+        let overlays: &[&str] = match framework.as_str() {
+            "gpu" | "react" => &["flow", framework.as_str()],
+            _ => &["html"],
+        };
+        for overlay in overlays {
+            let dir = plugin_template_dir.join(overlay);
+            if dir.exists() {
+                process_template_dir(&dir, target_dir, &vars)?;
+            }
+        }
+
+        // Worded pages need a language; an HTML page words itself until languages are asked for.
+        let languages: Vec<String> = if !languages.is_empty() {
+            languages.to_vec()
+        } else if framework == "html" {
+            Vec::new()
+        } else {
+            vec!["en".to_string()]
+        };
+        write_plugin_catalogues(target_dir, &languages)?;
         let mut plugin_manifest = serde_json::Map::new();
         plugin_manifest.insert(
             "lxPluginId".to_string(),
@@ -152,50 +198,14 @@ pub(super) fn create_lxplugin_from_template(
             "minRuntime".to_string(),
             serde_json::Value::String(crate::versions::min_runtime_floor()),
         );
-        if let Some(languages) = lxapp_val.get("languages") {
-            plugin_manifest.insert("languages".to_string(), languages.clone());
+        if !languages.is_empty() {
+            plugin_manifest.insert("languages".to_string(), serde_json::json!(languages));
         }
         fs::write(
             target_dir.join("lxplugin.json"),
             serde_json::to_string_pretty(&serde_json::Value::Object(plugin_manifest))? + "\n",
         )?;
-        remove_if_exists(&lxapp_json_path)?;
-        remove_if_exists(&target_dir.join("lxapp.ts"))?;
-
-        let vars = build_framework_vars(
-            framework,
-            project_name,
-            plugin_id,
-            product_name,
-            versions,
-            lingxia_bridge_version,
-        )?;
-        let plugin_template_dir = locate_templates_dir()?.join("lxapp-create").join("plugin");
-        if plugin_template_dir.exists() {
-            process_template_dir(&plugin_template_dir, target_dir, &vars)?;
-            for overlay in ["flow", "gpu", "react", "html"] {
-                remove_dir_if_exists(&target_dir.join(overlay))?;
-            }
-            // A GPU or React plugin page is the confirm flow its `openFlow` opens, with its tests;
-            // an HTML plugin keeps the greeting page and opens it without params.
-            let framework = framework.to_lowercase();
-            let overlays: &[&str] = match framework.as_str() {
-                "gpu" | "react" => &["flow", framework.as_str()],
-                _ => &["html"],
-            };
-            for overlay in overlays {
-                let dir = plugin_template_dir.join(overlay);
-                if dir.exists() {
-                    process_template_dir(&dir, target_dir, &vars)?;
-                }
-            }
-        } else {
-            let first_page_name = "home";
-            let lxplugin_ts = format!(
-                "import {{ definePlugin, lx }} from '@lingxia/logic';\n\nexport default definePlugin({{\n  async openFlow() {{\n    return lx.plugin.open({{ page: {first_page_name:?} }});\n  }},\n}});\n"
-            );
-            fs::write(target_dir.join("lxplugin.ts"), lxplugin_ts)?;
-        }
+        describe_plugin_package(target_dir, &vars)?;
 
         let gitignore_path = target_dir.join(".gitignore");
         if let Ok(gitignore) = fs::read_to_string(&gitignore_path)
@@ -212,6 +222,65 @@ pub(super) fn create_lxplugin_from_template(
         let _ = fs::remove_dir_all(target_dir);
     }
     convert
+}
+
+/// `i18n/<tag>.json` per declared language: the first (the source) holds the plugin template's
+/// messages, each other one starts as a copy of them to translate.
+fn write_plugin_catalogues(target_dir: &Path, languages: &[String]) -> Result<()> {
+    let i18n = target_dir.join("i18n");
+    let template = i18n.join("en.json");
+    let source: serde_json::Map<String, serde_json::Value> = if template.is_file() {
+        serde_json::from_str(&fs::read_to_string(&template)?)?
+    } else {
+        serde_json::Map::new()
+    };
+    remove_dir_if_exists(&i18n)?;
+    if languages.is_empty() {
+        return Ok(());
+    }
+    fs::create_dir_all(&i18n)?;
+    for (index, tag) in languages.iter().enumerate() {
+        let catalogue: serde_json::Map<String, serde_json::Value> = if index == 0 {
+            source.clone()
+        } else {
+            source
+                .iter()
+                .map(|(key, message)| {
+                    (
+                        key.clone(),
+                        serde_json::json!({ "defaultMessage": message["defaultMessage"] }),
+                    )
+                })
+                .collect()
+        };
+        fs::write(
+            i18n.join(format!("{tag}.json")),
+            serde_json::to_string_pretty(&serde_json::Value::Object(catalogue))? + "\n",
+        )?;
+    }
+    Ok(())
+}
+
+/// A plugin's package.json says it is one and installs `@lingxia/view`: the playground
+/// `lingxia dev` opens is a GPU page, whatever the plugin's own pages are.
+fn describe_plugin_package(target_dir: &Path, vars: &HashMap<String, String>) -> Result<()> {
+    let path = target_dir.join("package.json");
+    let mut package: serde_json::Value = serde_json::from_str(&fs::read_to_string(&path)?)?;
+    package["description"] = format!(
+        "A LingXia plugin with {} pages; `lingxia dev` opens its playground",
+        vars["FRAMEWORK_DISPLAY"]
+    )
+    .into();
+    package["keywords"] = serde_json::json!(["lingxia", "lxplugin", vars["FRAMEWORK"]]);
+    if package["dependencies"].get("@lingxia/view").is_none() {
+        package["devDependencies"]["@lingxia/view"] =
+            vars["LINGXIA_FRAMEWORK_RANGE"].clone().into();
+    }
+    fs::write(
+        &path,
+        format!("{}\n", serde_json::to_string_pretty(&package)?),
+    )?;
+    Ok(())
 }
 
 pub(super) fn ensure_custom_template_target_parent(
@@ -712,6 +781,136 @@ mod tests {
         assert!(!view.contains("react"), "{view}");
         assert!(!app.join("pages/home/index.ts").exists());
         assert!(!app.join("gpu").exists() && !app.join("html").exists());
+    }
+
+    fn scaffold_plugin(
+        framework: &str,
+        languages: &[&str],
+    ) -> (tempfile::TempDir, std::path::PathBuf) {
+        let output = tempdir().unwrap();
+        let plugin = output.path().join("pay");
+        let languages: Vec<String> = languages.iter().map(|tag| tag.to_string()).collect();
+        create_lxplugin_from_template(
+            &plugin,
+            "pay",
+            "com.example.pay",
+            "Pay",
+            framework,
+            &languages,
+            &dummy_versions(),
+            "0.16.0",
+        )
+        .unwrap();
+        (output, plugin)
+    }
+
+    fn read_json(path: &Path) -> serde_json::Value {
+        serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    /// A plugin scaffold is a plugin throughout, ready for the playground `lingxia dev` opens.
+    #[test]
+    fn a_plugin_scaffold_is_worded_and_ready_for_its_playground() {
+        for framework in ["gpu", "react", "html"] {
+            let (_output, plugin) = scaffold_plugin(framework, &[]);
+            let manifest = read_json(&plugin.join("lxplugin.json"));
+            assert_eq!(manifest["lxPluginId"], "com.example.pay");
+            assert!(!plugin.join("lxapp.json").exists() && !plugin.join("lxapp.ts").exists());
+
+            let package = read_json(&plugin.join("package.json"));
+            let description = package["description"].as_str().unwrap();
+            assert!(
+                description.contains("plugin") && description.contains("playground"),
+                "{description}"
+            );
+            assert_eq!(package["keywords"][1], "lxplugin");
+            // The playground's View resolves @lingxia/view from the plugin, whatever its pages are.
+            let view = package["dependencies"]["@lingxia/view"]
+                .as_str()
+                .or(package["devDependencies"]["@lingxia/view"].as_str());
+            assert!(view.is_some(), "{framework}: {package}");
+
+            let readme = fs::read_to_string(plugin.join("README.md")).unwrap();
+            for topic in [
+                "lingxia dev",
+                "playground.json",
+                "mocks/grants.ts",
+                "__playground.open",
+            ] {
+                assert!(readme.contains(topic), "{framework}: README lacks {topic}");
+            }
+            assert!(readme.contains("com.example.pay"), "{readme}");
+            let scenarios = read_json(&plugin.join("playground.json"));
+            assert_eq!(scenarios["scenarios"].as_array().unwrap().len(), 1);
+            assert_eq!(scenarios["scenarios"][0]["page"], "home");
+            assert!(plugin.join("pages/home").is_dir());
+
+            let ignore = fs::read_to_string(plugin.join(".gitignore")).unwrap();
+            assert!(
+                ignore.contains(".lingxia/*") && ignore.contains("dist-plugin/"),
+                "{ignore}"
+            );
+
+            if framework == "html" {
+                assert!(manifest.get("languages").is_none(), "{manifest}");
+                assert!(!plugin.join("i18n").exists());
+                continue;
+            }
+            assert_eq!(
+                manifest["languages"],
+                serde_json::json!(["en"]),
+                "{manifest}"
+            );
+            let messages = read_json(&plugin.join("i18n/en.json"));
+            let keys: Vec<&String> = messages.as_object().unwrap().keys().collect();
+            // The plugin's own words; none of the lxapp starter's.
+            assert!(
+                !keys.is_empty() && keys.iter().all(|key| key.starts_with("flow.")),
+                "{keys:?}"
+            );
+            let page = fs::read_to_string(plugin.join("pages/home/index.tsx")).unwrap();
+            for key in page.split("t('").skip(1) {
+                let key = key.split('\'').next().unwrap();
+                assert!(
+                    messages.get(key).is_some(),
+                    "{framework}: i18n/en.json lacks {key}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_plugin_scaffold_declares_the_languages_asked_for() {
+        let (_output, plugin) = scaffold_plugin("gpu", &["en-US", "zh-CN"]);
+        let manifest = read_json(&plugin.join("lxplugin.json"));
+        assert_eq!(manifest["languages"], serde_json::json!(["en-US", "zh-CN"]));
+        assert!(!plugin.join("i18n/en.json").exists());
+        let source = read_json(&plugin.join("i18n/en-US.json"));
+        let translation = read_json(&plugin.join("i18n/zh-CN.json"));
+        let source = source.as_object().unwrap();
+        let translation = translation.as_object().unwrap();
+        assert_eq!(
+            source.keys().collect::<Vec<_>>(),
+            translation.keys().collect::<Vec<_>>()
+        );
+        for (key, message) in source {
+            assert!(message["description"].is_string(), "{key}");
+            // A translation starts as the source's words, with nothing but the message.
+            assert_eq!(
+                translation[key],
+                serde_json::json!({ "defaultMessage": message["defaultMessage"] })
+            );
+        }
+
+        let (_output, plugin) = scaffold_plugin("html", &["en-US", "zh-CN"]);
+        let manifest = read_json(&plugin.join("lxplugin.json"));
+        assert_eq!(manifest["languages"], serde_json::json!(["en-US", "zh-CN"]));
+        for tag in ["en-US", "zh-CN"] {
+            assert_eq!(
+                read_json(&plugin.join(format!("i18n/{tag}.json"))),
+                serde_json::json!({})
+            );
+        }
     }
 
     #[test]

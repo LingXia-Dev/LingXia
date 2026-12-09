@@ -1,7 +1,7 @@
 /// <reference types="@lingxia/logic/internal/catalogue" preserve="true" />
 /// <reference types="@lingxia/logic/globals" preserve="true" />
 import type { Lx } from "@lingxia/logic";
-import type { JsonData, PageApi, PageDefinition } from "@lingxia/logic/page";
+import type { JsonData, PageApi, PageDefinition, PluginFlowResult } from "@lingxia/logic/page";
 export type { PageDefinition } from "@lingxia/logic/page";
 import type {
   ActionSheetAnswer,
@@ -29,6 +29,7 @@ import type {
   ModalRecord,
   NetworkRouteHandler,
   NetworkRoutePattern,
+  NativePluginOpenOptions,
   PageFramePacing,
   PageInfo,
   PageKey,
@@ -534,6 +535,17 @@ export type LocatorRole =
   | "tablist" | "tab" | "tabpanel" | "toolbar" | "tree" | "treeitem" | "listbox" | "option"
   | "menuitemcheckbox" | "menuitemradio";
 
+/** `view.screenshot()` options. */
+export interface ScreenshotOptions {
+  /** Take a `<webview>`'s placeholder instead of failing `E_WEBVIEW_NOT_READY`. */
+  allowNotReady?: boolean;
+  /**
+   * Keep the PNG as `screenshots/<save>.png` among the spec's attachments (1-100 of
+   * [A-Za-z0-9._-]); the result's `path` is relative to the run's results directory.
+   */
+  save?: string;
+}
+
 /** `view.settled()` options. */
 export interface ViewSettledOptions {
   /** How long the page must present no frame, in ms (default 500). */
@@ -606,9 +618,11 @@ export interface TestView {
   /**
    * The page's pixels. A `<webview>` that has not drawn its content yet fails it with
    * `E_INVALID_STATE` (`reason` `'webviewNotReady'`) once a short wait runs out; `allowNotReady`
-   * takes its placeholder.
+   * takes its placeholder. With `save`, the PNG is also kept among the spec's attachments and
+   * `path` names it.
    */
-  screenshot(options?: { allowNotReady?: boolean }): Promise<Screenshot>;
+  screenshot(options: ScreenshotOptions & { save: string }): Promise<Screenshot & { path: string }>;
+  screenshot(options?: ScreenshotOptions): Promise<Screenshot>;
   /**
    * Wait until the GPU page presents no frame for `quietMs` (default 500):
    * transitions, image loads and scrolls have finished. An endless animation
@@ -1237,7 +1251,7 @@ export interface TestApp {
   readonly nav: TestNav;
   /** Test-scoped test routing of Logic `fetch`. */
   readonly network: TestNetwork;
-  /** Test-scoped mocking of `requirePlugin(alias)` in the app's Logic runtime. */
+  /** Test-scoped plugin mocks and native-opened plugin pages. */
   readonly plugin: TestPlugin;
   /** Test-scoped test clock for the app's Logic. */
   readonly clock: TestClock;
@@ -1268,8 +1282,38 @@ export interface TestPluginMock {
   remove(): Promise<void>;
 }
 
-/** `t.app.plugin`: test-scoped mocking of `requirePlugin(alias)` in Logic. */
+/**
+ * A plugin page `t.app.plugin.openNative` opened. It deliberately has no `send`/`onMessage`:
+ * host native code gets only the page's result, and so does the test.
+ */
+export interface TestNativePluginPage<Result = unknown> {
+  /** Resolves once the page is open; rejects when it could not open. */
+  readonly opened: Promise<void>;
+  /**
+   * The open page itself: it is a cover, sheet or drawer, never the app's current page, so
+   * `t.app.view` does not reach it. Read it once `opened` has resolved.
+   */
+  readonly view: TestView;
+  /**
+   * Settles as `lx.plugin.open` does: `{ status: 'ok', value }` with what `lx.plugin.close(value)`
+   * passed, or `{ status: 'canceled' }`. Rejects when the page never opened.
+   */
+  readonly result: Promise<PluginFlowResult<Result>>;
+  /**
+   * Close the page (an unsettled flow resolves canceled); resolves once it is gone, so the
+   * plugin can be opened again at once. A page that never opened is a no-op.
+   */
+  close(): Promise<void>;
+}
+
+/** `t.app.plugin`: test-scoped plugin mocks and native-opened plugin pages. */
 export interface TestPlugin {
+  /**
+   * Open a page of plugin `pluginId`, which the host's home lxapp declares, as host native code
+   * does: a cover, sheet (the default) or drawer over whatever is in front. pluginId is the
+   * lxPluginId, not the lxapp.json alias. A page still open when the test ends is closed.
+   */
+  openNative<Result = unknown>(pluginId: string, options?: NativePluginOpenOptions): TestNativePluginPage<Result>;
   /**
    * Intercepts `requirePlugin(alias)` in the app's Logic runtime for the remainder of the test
    * (or until `remove()`), returning `handlers` without downloading or loading the real plugin.

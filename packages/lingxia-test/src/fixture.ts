@@ -12,7 +12,7 @@ import { encodeAttachPayload, remapStack, type ResolvedHost } from "./host.js";
 import type { Redactor } from "./redact.js";
 import { rememberInline } from "./report.js";
 import { NetworkScope, wrapNetwork } from "./network.js";
-import { PluginMockScope, wrapPlugin } from "./plugin.js";
+import { PluginScope, wrapPlugin } from "./plugin.js";
 import { ScenarioScope, installScenario } from "./mock.js";
 import { ClockScope, wrapClock } from "./clock.js";
 import { Gestures, type GestureScope } from "./gesture.js";
@@ -70,6 +70,7 @@ import type {
   TestView,
   ViewEnvironment,
   ViewSettledOptions,
+  ScreenshotOptions,
   DeviceSetOptions,
   TestDevice,
   TestVisual,
@@ -210,7 +211,7 @@ export class LiveFixture implements Fixture {
     return { sequence: ++this.eventSequence, at_ms: Math.max(0, now - this.startedAt) };
   }
   private readonly networkScope = new NetworkScope();
-  private readonly pluginMockScope = new PluginMockScope();
+  private readonly pluginScope = new PluginScope();
   /** The scenario this spec installed; removed when it ends. */
   readonly scenarioScope = new ScenarioScope();
   /** Test clocks this spec installed; uninstalled when it ends. */
@@ -1183,7 +1184,7 @@ export class LiveFixture implements Fixture {
     const failures: string[] = [];
     const tasks: Array<() => Promise<void>> = [
       () => this.networkScope.reclaim(),
-      () => this.pluginMockScope.reclaim(),
+      () => this.pluginScope.reclaim(),
       () => this.scenarioScope.reclaim(),
       () => this.clockScope.reclaim((phase, message, level) => this.diagnostic(phase, message, level)),
     ];
@@ -1289,7 +1290,14 @@ export class LiveFixture implements Fixture {
         return wrapNetwork(() => driver().network, fixture, fixture.networkScope);
       },
       get plugin() {
-        return wrapPlugin(driver, fixture, fixture.pluginMockScope);
+        // Native pages open with the run's host authority; the page itself lives in home, which
+        // need not be this app, and is never its current page: its view binds the instance.
+        return wrapPlugin(driver, () => fixture.hostAutomation.plugin, fixture, fixture.pluginScope,
+          (appId, instanceId) => {
+            const home = fixture.hostAutomation.lxapp(appId);
+            fixture.boundPages.add(instanceId);
+            return fixture.wrapView(() => home.page, instanceId);
+          });
       },
       get profile() {
         return fixture.profileFixture(ref);
@@ -1643,17 +1651,23 @@ export class LiveFixture implements Fixture {
         return this.locator(lazyPage, selector, location(), target);
       },
       eval: ((...args: unknown[]) => this.viewEval(page, args, bound ? "page.view.eval" : "t.app.view.eval", bound)) as TestView["eval"],
-      screenshot: (options?: { allowNotReady?: boolean }) => {
+      screenshot: ((options?: ScreenshotOptions) => {
         if (options !== undefined && (options === null || typeof options !== "object"
-          || Object.keys(options).some((key) => key !== "allowNotReady")
-          || (options.allowNotReady !== undefined && typeof options.allowNotReady !== "boolean"))) {
-          throw new TypeError("view.screenshot() takes { allowNotReady?: boolean }");
+          || Object.keys(options).some((key) => key !== "allowNotReady" && key !== "save")
+          || (options.allowNotReady !== undefined && typeof options.allowNotReady !== "boolean")
+          || (options.save !== undefined && !(typeof options.save === "string" && SHOT_NAME.test(options.save))))) {
+          throw new TypeError("view.screenshot() takes { allowNotReady?: boolean, save?: name of [A-Za-z0-9._-] }");
         }
         const allow = options?.allowNotReady ? { allowNotReady: true } : {};
-        return this.act("page.screenshot", bound ? `#${bound}` : "", () =>
+        const save = options?.save;
+        return this.act("page.screenshot", `${bound ? `#${bound}` : ""}${save ? ` ${save}` : ""}`.trim(), async () => {
           // The driver's options are optional but not nullable: pass none rather than undefined.
-          this.readRetrying(() => page().screenshot({ ...target, ...allow })));
-      },
+          const shot = await this.readRetrying(() => page().screenshot({ ...target, ...allow }));
+          if (save === undefined) return shot;
+          const ref = await this.guard(() => this.attachRaw(`screenshots/${save}.png`, { mimeType: "image/png", base64: shot.base64 }));
+          return { ...shot, path: ref.path };
+        });
+      }) as TestView["screenshot"],
       settled: (options?: ViewSettledOptions) => this.viewSettled(page, target, options),
       environment: (pin: ViewEnvironment | null) => this.act("page.environment", summarise(pin), async () => {
         if (pin !== null && typeof pin === "object" && "theme" in pin) {
@@ -2356,6 +2370,8 @@ const NAV_READY_TIMEOUT_MS = 15_000;
 
 /** Actions that reach a page of the app. */
 const PAGE_ACTION = /^(?:page|view|nav)\./;
+/** A saved screenshot's name: one file name, no path. */
+const SHOT_NAME = /^[A-Za-z0-9._-]{1,100}$/;
 
 /** A nav wait as the driver takes it. */
 interface DriverNavWait {

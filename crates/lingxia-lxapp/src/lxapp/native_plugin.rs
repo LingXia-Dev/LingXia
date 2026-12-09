@@ -57,6 +57,7 @@ pub struct NativePluginPage {
     plugin_id: String,
     flow_id: u64,
     surface_id: String,
+    page_instance_id: String,
     settled: oneshot::Receiver<PluginFlowResolution>,
 }
 
@@ -72,6 +73,11 @@ impl NativePluginPage {
 
     pub fn surface_id(&self) -> &str {
         &self.surface_id
+    }
+
+    /// The page's instance id in the host lxapp, which automation addresses it by.
+    pub fn page_instance_id(&self) -> &str {
+        &self.page_instance_id
     }
 
     /// Resolves when the page ends: `Closed(json)` from `lx.plugin.close(result)`, `Canceled`
@@ -109,6 +115,47 @@ pub async fn open_home_plugin_page(
     app.open_native_plugin_page(request).await
 }
 
+/// End the open native page of `plugin_id` on home, as its opener dropping it would: the flow
+/// resolves canceled. `false` when none is open.
+pub fn close_home_plugin_page(plugin_id: &str) -> bool {
+    lingxia_host_config::home_app_id()
+        .and_then(super::try_get)
+        .is_some_and(|app| app.close_native_plugin_flow(plugin_id, PluginFlowResolution::Canceled))
+}
+
+/// End every open native plugin page on home, as [`close_home_plugin_page`] does each; answers
+/// how many were open.
+pub fn close_home_plugin_pages() -> usize {
+    let Some(app) = lingxia_host_config::home_app_id().and_then(super::try_get) else {
+        return 0;
+    };
+    let ids: Vec<String> = app
+        .native_plugin_flows
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .keys()
+        .cloned()
+        .collect();
+    ids.iter()
+        .filter(|id| app.close_native_plugin_flow(id, PluginFlowResolution::Canceled))
+        .count()
+}
+
+/// The native plugin page in front: the most recently opened one whose page is mounted. It is
+/// modal over the whole window, so it is what the user sees, whichever lxapp is current.
+pub fn front_home_plugin_page() -> Option<(Arc<LxApp>, String)> {
+    let app = lingxia_host_config::home_app_id().and_then(super::try_get)?;
+    let page = app
+        .native_plugin_flows
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .values()
+        .filter(|flow| flow.surface_id.is_some())
+        .max_by_key(|flow| flow.flow_id)
+        .and_then(|flow| flow.page_instance_id.clone())?;
+    Some((app, page))
+}
+
 async fn wait_for_home(home_id: &str) -> Result<Arc<LxApp>, lingxia_error::Error> {
     let deadline = Instant::now() + HOME_READY_TIMEOUT;
     loop {
@@ -134,8 +181,16 @@ impl LxApp {
     ) -> Result<NativePluginPage, lingxia_error::Error> {
         let plugin_id = request.plugin_id.trim().to_string();
         if !self.is_plugin_id_declared(&plugin_id) {
+            let declared: Vec<String> = self
+                .config()
+                .plugins
+                .values()
+                .map(|decl| decl.lx_plugin_id.clone())
+                .collect();
             return Err(lingxia_error::Error::not_found(format!(
-                "Plugin not configured: {plugin_id}"
+                "home lxapp '{}' declares no plugin '{plugin_id}' (declared: {})",
+                self.appid,
+                list_or_none(&declared)
             )));
         }
         let rel_path = self.native_plugin_page_path(&plugin_id, request.page.as_deref())?;
@@ -178,16 +233,20 @@ impl LxApp {
             }),
             Err(error) => Err(error),
         };
-        if let Err(error) = mounted {
-            self.end_native_plugin_flow(&plugin_id, flow_id, PluginFlowResolution::Canceled);
-            return Err(error);
-        }
+        let page_instance_id = match mounted {
+            Ok(page_instance_id) => page_instance_id,
+            Err(error) => {
+                self.end_native_plugin_flow(&plugin_id, flow_id, PluginFlowResolution::Canceled);
+                return Err(error);
+            }
+        };
 
         Ok(NativePluginPage {
             app: self,
             plugin_id,
             flow_id,
             surface_id,
+            page_instance_id,
             settled,
         })
     }
@@ -198,10 +257,24 @@ impl LxApp {
         page: Option<&str>,
     ) -> Result<String, lingxia_error::Error> {
         let not_found = || {
-            lingxia_error::Error::not_found(format!(
-                "plugin '{plugin_id}' page '{}'",
-                page.unwrap_or("<first>")
-            ))
+            let pages: Vec<String> = self
+                .locked_plugin(plugin_id)
+                .map(|locked| {
+                    locked
+                        .manifest
+                        .pages
+                        .iter()
+                        .map(|entry| entry.name.clone())
+                        .collect()
+                })
+                .unwrap_or_default();
+            lingxia_error::Error::not_found(match page {
+                Some(page) => format!(
+                    "plugin '{plugin_id}' has no page '{page}' (pages: {})",
+                    list_or_none(&pages)
+                ),
+                None => format!("plugin '{plugin_id}' has no pages"),
+            })
         };
         match page.map(str::trim).filter(|page| !page.is_empty()) {
             Some(page) => self
@@ -222,13 +295,13 @@ impl LxApp {
     }
 
     /// Runs on home's Logic thread: present the surface, then create and mount the isolated
-    /// page's service the way a `lx.plugin.open` float does.
+    /// page's service the way a `lx.plugin.open` float does. Answers the page's instance id.
     async fn mount_native_plugin_surface(
         self: &Arc<Self>,
         ctx: &rong::JSContext,
         flow_id: u64,
         request: PageSurfaceRequest,
-    ) -> Result<(), lingxia_error::Error> {
+    ) -> Result<String, lingxia_error::Error> {
         let opened = self.open_lxapp_owned_page_surface(request)?;
         let surface_id = opened.id.clone();
         let failed = |message: String| {
@@ -282,7 +355,7 @@ impl LxApp {
             // Dismissed while its page was mounting.
             self.settle_native_plugin_flow_by_surface(&surface_id);
         }
-        Ok(())
+        Ok(page_instance_id)
     }
 
     pub(super) fn begin_native_plugin_flow(
@@ -411,6 +484,14 @@ impl LxApp {
         if close_surface && let Some(surface_id) = flow.surface_id.as_deref() {
             let _ = self.close_surface(surface_id, "programmatic");
         }
+    }
+}
+
+fn list_or_none(names: &[String]) -> String {
+    if names.is_empty() {
+        "none".to_string()
+    } else {
+        names.join(", ")
     }
 }
 

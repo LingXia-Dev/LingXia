@@ -18,7 +18,76 @@ pub(crate) fn handle_lxapp_page_command(
         return None;
     }
 
+    let args = if targets_a_page(handler) {
+        front_page_target(args)
+    } else {
+        args
+    };
     Some(handle_lxapp_page_command_impl(handler, args))
+}
+
+fn targets_a_page(handler: &str) -> bool {
+    use methods::lxapp_page as page;
+    [
+        page::CURRENT,
+        page::INFO,
+        page::WAIT,
+        page::EVAL,
+        page::SNAPSHOT,
+        page::FRAME,
+        page::HUD,
+        page::QUERY,
+        page::CLICK,
+        page::HOVER,
+        page::DRAG,
+        page::CHECK,
+        page::TYPE,
+        page::FILL,
+        page::SELECT_OPTION,
+        page::PRESS,
+        page::SCROLL,
+        page::SCROLL_TO,
+        page::SCREENSHOT,
+    ]
+    .contains(&handler)
+}
+
+/// Without a page, a command reaches what the user sees on top: a native-opened plugin page is
+/// modal over the whole window, so it wins over the current page, unless the command names
+/// another lxapp than the one hosting it.
+fn front_page_target(args: Option<Value>) -> Option<Value> {
+    let front = auto::front_plugin_page();
+    retarget(
+        args,
+        front
+            .as_ref()
+            .map(|(app, page)| (app.appid.as_str(), page.as_str())),
+    )
+}
+
+fn retarget(args: Option<Value>, front: Option<(&str, &str)>) -> Option<Value> {
+    let Some((front_app, front_page)) = front else {
+        return args;
+    };
+    let mut args = args.unwrap_or_else(|| json!({}));
+    let Some(map) = args.as_object_mut() else {
+        return Some(args);
+    };
+    let unset = |key: &str| {
+        map.get(key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .is_none_or(|value| value.is_empty() || value.eq_ignore_ascii_case("current"))
+    };
+    let feedback = map.get("feedback").and_then(Value::as_bool) == Some(true);
+    let other_app = !unset("appid")
+        && map.get("appid").and_then(Value::as_str).map(str::trim) != Some(front_app);
+    if feedback || !unset("page") || other_app {
+        return Some(args);
+    }
+    map.insert("appid".into(), json!(front_app));
+    map.insert("page".into(), json!(front_page));
+    Some(args)
 }
 
 fn handle_lxapp_page_command_impl(
@@ -28,7 +97,8 @@ fn handle_lxapp_page_command_impl(
     match handler {
         methods::lxapp_page::CURRENT => {
             let args: PageTargetArgs = parse_args(handler, args)?;
-            let info = crate::devtool::lxapp_dev_page_current(args.appid.as_deref())?;
+            let info =
+                crate::devtool::lxapp_dev_page_info(args.appid.as_deref(), args.page.as_deref())?;
             serde_json::to_value(info)
                 .map(Some)
                 .map_err(|err| err.to_string())
@@ -817,6 +887,34 @@ mod tests {
         ] {
             assert!(target(bad.clone()).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_page_command_without_a_page_reaches_the_native_plugin_page_on_top() {
+        use super::retarget;
+        use serde_json::json;
+        let front = Some(("home", "p9"));
+        let target = |args| retarget(Some(args), front).unwrap();
+        assert_eq!(
+            target(json!({ "appid": "current", "selector": "#a" })),
+            json!({ "appid": "home", "page": "p9", "selector": "#a" })
+        );
+        assert_eq!(
+            target(json!({ "appid": "home" })),
+            json!({ "appid": "home", "page": "p9" })
+        );
+        assert_eq!(
+            retarget(None, front),
+            Some(json!({ "appid": "home", "page": "p9" }))
+        );
+        for kept in [
+            json!({ "appid": "other" }),
+            json!({ "appid": "current", "page": "list" }),
+            json!({ "appid": "current", "feedback": true }),
+        ] {
+            assert_eq!(target(kept.clone()), kept);
+        }
+        assert_eq!(retarget(None, None), None);
     }
 
     #[test]

@@ -292,8 +292,95 @@ fn is_reserved_lxplugin_dir(relative_dir: &str) -> bool {
     )
 }
 
-/// Local plugin directory overrides configured under `plugins: { alias: "../path" }` in `lxapp.config.ts`.
+/// The plugins an lxapp's dev build takes from local source, by alias: those its host project
+/// bundles by `path` (`resources.bundles`, `type: lxplugin`), then `lxapp.config.ts`
+/// `plugins: { alias: "../path" }`, which wins.
 pub(crate) fn load_local_plugin_overrides(
+    project_root: &Path,
+) -> Result<std::collections::BTreeMap<String, PathBuf>> {
+    let mut overrides = host_bundled_plugins(project_root);
+    overrides.extend(config_plugin_overrides(project_root)?);
+    Ok(overrides)
+}
+
+/// The plugins the enclosing host project bundles from source, for an lxapp it bundles too,
+/// keyed by the alias the lxapp's `lxapp.json` declares them under. An unreadable host config or
+/// manifest only warns: the lxapp still builds, with no plugin taken from the host.
+fn host_bundled_plugins(project_root: &Path) -> std::collections::BTreeMap<String, PathBuf> {
+    use colored::Colorize;
+    let mut found = std::collections::BTreeMap::new();
+    let Ok(lxapp_root) = dunce::canonicalize(project_root) else {
+        return found;
+    };
+    let Some(host_root) = lxapp_root
+        .ancestors()
+        .skip(1)
+        .find(|dir| dir.join(crate::config::HOST_CONFIG_FILE).is_file())
+    else {
+        return found;
+    };
+    let warn = |problem: String| {
+        eprintln!(
+            "{} {problem}; no plugin is taken from the host project's bundles",
+            "warning:".yellow()
+        );
+    };
+    let config = match crate::config::LingXiaConfig::load(host_root) {
+        Ok(config) => config,
+        Err(err) => {
+            warn(format!(
+                "the enclosing host project's config is unusable: {err:#}"
+            ));
+            return found;
+        }
+    };
+    let Some(resources) = config.resources.as_ref() else {
+        return found;
+    };
+    let local = |path: &Option<String>| {
+        path.as_deref()
+            .and_then(|path| dunce::canonicalize(host_root.join(path)).ok())
+    };
+    let bundled_here = resources.bundles.iter().any(|bundle| {
+        bundle.bundle_type == crate::config::ResourceBundleType::Lxapp
+            && local(&bundle.path).as_deref() == Some(lxapp_root.as_path())
+    });
+    if !bundled_here {
+        return found;
+    }
+    let manifest_path = lxapp_root.join("lxapp.json");
+    let manifest: Value = match fs::read_to_string(&manifest_path)
+        .map_err(anyhow::Error::from)
+        .and_then(|text| serde_json::from_str(&text).map_err(anyhow::Error::from))
+    {
+        Ok(manifest) => manifest,
+        Err(err) => {
+            warn(format!("{}: {err}", manifest_path.display()));
+            return found;
+        }
+    };
+    let Some(declared) = manifest.get("plugins").and_then(Value::as_object) else {
+        return found;
+    };
+    for bundle in &resources.bundles {
+        if bundle.bundle_type != crate::config::ResourceBundleType::Lxplugin {
+            continue;
+        }
+        let (Some(plugin_id), Some(dir)) = (bundle.lx_plugin_id.as_deref(), local(&bundle.path))
+        else {
+            continue;
+        };
+        for (alias, decl) in declared {
+            if decl.get("lxPluginId").and_then(Value::as_str) == Some(plugin_id) {
+                found.insert(alias.clone(), dir.clone());
+            }
+        }
+    }
+    found
+}
+
+/// `lxapp.config.ts` `plugins: { alias: "../path" }`.
+fn config_plugin_overrides(
     project_root: &Path,
 ) -> Result<std::collections::BTreeMap<String, PathBuf>> {
     let mut overrides = std::collections::BTreeMap::new();
@@ -763,6 +850,87 @@ mod tests {
         assert!(
             err.to_string().contains("newer than lxapp.json minRuntime"),
             "{err}"
+        );
+    }
+
+    #[test]
+    fn a_host_bundled_plugin_is_local_to_the_lxapp_that_declares_it() {
+        let temp = tempdir().unwrap();
+        write_file(
+            temp.path(),
+            "lingxia.yaml",
+            r#"
+app:
+  projectName: demo
+  packageId: app.demo
+  productName: Demo
+  productVersion: 0.1.0
+  platforms: [macos]
+  homeAppId: home
+macos: {}
+resources:
+  bundles:
+    - type: lxapp
+      appId: home
+      path: home
+    - type: lxplugin
+      lxPluginId: com.example.account
+      path: account
+"#,
+        );
+        write_file(
+            temp.path(),
+            "home/lxapp.json",
+            r#"{ "appId": "home", "version": "1.0.0", "pages": [], "plugins": { "account": { "lxPluginId": "com.example.account", "version": "^1.0.0" } } }"#,
+        );
+        write_file(
+            temp.path(),
+            "account/lxplugin.json",
+            r#"{ "lxPluginId": "com.example.account", "version": "1.0.0" }"#,
+        );
+        write_file(
+            temp.path(),
+            "other/lxapp.json",
+            r#"{ "appId": "other", "version": "1.0.0", "pages": [], "plugins": { "account": { "lxPluginId": "com.example.account", "version": "^1.0.0" } } }"#,
+        );
+
+        let home = load_local_plugin_overrides(&temp.path().join("home")).unwrap();
+        assert_eq!(
+            home.get("account"),
+            Some(&dunce::canonicalize(temp.path().join("account")).unwrap())
+        );
+        // Not a bundle of this host: nothing is taken from source for it.
+        assert!(
+            load_local_plugin_overrides(&temp.path().join("other"))
+                .unwrap()
+                .is_empty()
+        );
+
+        // lxapp.config.ts names another checkout, which wins.
+        write_file(
+            temp.path(),
+            "home/lxapp.config.ts",
+            r#"export default { plugins: { account: "../fork" } };"#,
+        );
+        let home = load_local_plugin_overrides(&temp.path().join("home")).unwrap();
+        assert_eq!(
+            home.get("account"),
+            Some(&temp.path().join("home").join("../fork"))
+        );
+
+        // A broken host config or manifest only warns: the nested lxapp still builds.
+        fs::remove_file(temp.path().join("home/lxapp.config.ts")).unwrap();
+        write_file(temp.path(), "home/lxapp.json", "{ not json");
+        assert!(
+            load_local_plugin_overrides(&temp.path().join("home"))
+                .unwrap()
+                .is_empty()
+        );
+        write_file(temp.path(), "lingxia.yaml", "app: [unclosed\n");
+        assert!(
+            load_local_plugin_overrides(&temp.path().join("other"))
+                .unwrap()
+                .is_empty()
         );
     }
 

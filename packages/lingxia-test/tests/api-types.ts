@@ -342,6 +342,30 @@ type FixtureHasNoProfile = Fixture['profile'];
 // @ts-expect-error Another lxapp is `t.automation.lxapp(id)`.
 type FixtureHasNoApps = Fixture['apps'];
 
+// A native-opened plugin page gives only its result: no messaging.
+test('native plugin page', async (t) => {
+  const page = t.app.plugin.openNative('com.example.account', { page: 'signin', params: { step: 1, fresh: true }, placement: { sheet: { heightRatio: 0.6 } } });
+  const opened: void = await page.opened;
+  await page.view.testId('confirm').click();
+  const result: unknown = await page.result;
+  const closed: void = await page.close();
+  void opened; void result; void closed;
+  const signIn = t.app.plugin.openNative<{ token: string }>('com.example.account');
+  const settled = await signIn.result;
+  const token: string | undefined = settled.status === 'ok' ? settled.value.token : undefined;
+  void token;
+  // @ts-expect-error A typed result may still be canceled.
+  const unchecked: string = settled.value.token;
+  void unchecked;
+  t.app.plugin.openNative('com.example.account', { placement: 'drawer' });
+  // @ts-expect-error The test handle has no messaging.
+  page.send({});
+  // @ts-expect-error Params are strings, numbers or booleans.
+  t.app.plugin.openNative('com.example.account', { params: { nested: {} } });
+  // @ts-expect-error Placements are cover, sheet or drawer.
+  t.app.plugin.openNative('com.example.account', { placement: 'float' });
+});
+
 // One call record across routes, network and scenarios; removers resolve void.
 test('network calls', async (t) => {
   const route = await t.app.network.route('**/devices', { json: [] });

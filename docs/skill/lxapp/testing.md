@@ -245,8 +245,8 @@ redacted) as a starting point for scenarios.
   missing; pass `{ default }`.
 - **An abandoned test stops the run**: the rest are skipped. Await all work.
 - **A locked screen stops the run** on macOS and Windows; unlock and rerun.
-- **Live `lxdev mock` changes stand aside** during a run; tests see
-  `mocks/config.json` and `lingxia dev --mock`.
+- **Mocks follow the session**: a run sees the selection `lxdev mock status`
+  shows (the header prints it); `lxdev test --mock all|none` overrides it.
 
 ## Layout
 

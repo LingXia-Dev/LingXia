@@ -50,6 +50,8 @@ for (const framework of ['gpu', 'react', 'html']) {
     host: true,
   });
 }
+// Two languages: every word of the plugin's page comes from its catalogues.
+variants.push({ name: 'plugin-gpu-languages', args: ['-t', 'lxplugin', '--framework', 'gpu', '--languages', 'en-US,zh-CN'], lxapp: '.' });
 // No lxapp to check: the host's control is Rust.
 variants.push({ name: 'host-terminal', args: ['-t', 'native-app', '--main', 'terminal', '--control', 'native'], host: true });
 

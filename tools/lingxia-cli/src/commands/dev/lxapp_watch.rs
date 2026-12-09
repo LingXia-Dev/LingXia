@@ -130,7 +130,7 @@ pub(super) fn discover_watch_roots(project_root: &Path) -> Result<Vec<WatchRoot>
             path: project_root.to_path_buf(),
         }]);
     }
-    let dev_host = project_root.join(".lingxia/dev-host");
+    let dev_host = project_root.join(super::playground::DEV_HOST_DIR);
     if project_root.join("lxplugin.json").is_file() && dev_host.join("lxapp.json").is_file() {
         return Ok(vec![WatchRoot {
             app_id: read_app_id(&dev_host)?,
@@ -392,15 +392,22 @@ fn run_watch(
     let mut plugin_roots: Vec<(PathBuf, String)> = Vec::new();
     for root in &roots {
         watch_root(&mut watcher, &mut subtrees, &root.path)?;
-        if let Ok(overrides) = crate::lxapp::load_local_plugin_overrides(&root.path) {
-            for plugin_dir in overrides.into_values() {
-                let resolved_plugin = dunce::canonicalize(&plugin_dir).unwrap_or(plugin_dir);
-                if resolved_plugin.is_dir()
-                    && watch_root(&mut watcher, &mut subtrees, &resolved_plugin).is_ok()
-                {
-                    plugin_roots.push((resolved_plugin, root.app_id.clone()));
+        match crate::lxapp::load_local_plugin_overrides(&root.path) {
+            Ok(overrides) => {
+                for (alias, plugin_dir) in overrides {
+                    let resolved_plugin = dunce::canonicalize(&plugin_dir).unwrap_or(plugin_dir);
+                    if resolved_plugin.is_dir()
+                        && watch_root(&mut watcher, &mut subtrees, &resolved_plugin).is_ok()
+                    {
+                        println!(
+                            "  plugin {alias} ← {} (watching)",
+                            resolved_plugin.display()
+                        );
+                        plugin_roots.push((resolved_plugin, root.app_id.clone()));
+                    }
                 }
             }
+            Err(err) => eprintln!("⚠ lxapp watch: {}: {err:#}", root.app_id),
         }
     }
     // The host's `themes/` beside `lingxia.yaml`: a save there pushes the product's theme.
@@ -595,11 +602,22 @@ fn run_watch(
                         .filter_map(|app_id| roots.iter().find(|root| &root.app_id == app_id))
                     {
                         let path = strip_verbatim_prefix(&path);
-                        if super::mocks::is_mocks_path(strip_verbatim_prefix(&root.path), path) {
+                        let root_path = strip_verbatim_prefix(&root.path);
+                        let mocks_root = super::mocks::root_for(root_path);
+                        let in_mocks = super::mocks::is_mocks_path(&mocks_root, path);
+                        if in_mocks {
                             mocks_dirty.insert(root.app_id.clone());
-                        } else if is_lxapp_theme(strip_verbatim_prefix(&root.path), path) {
+                        }
+                        // A plugin playground's Logic bundles mocks/grants.ts: it rebuilds.
+                        let rebuild = if in_mocks {
+                            mocks_root != root_path && super::mocks::feeds_grants(&mocks_root, path)
+                        } else if is_lxapp_theme(root_path, path) {
                             themes_dirty.insert(root.app_id.clone());
+                            false
                         } else {
+                            true
+                        };
+                        if rebuild {
                             dirty.insert(root.app_id.clone());
                             first_seen
                                 .entry(root.app_id.clone())
@@ -652,7 +670,7 @@ fn run_watch(
                 deferred = false;
                 for app_id in std::mem::take(&mut mocks_dirty) {
                     if let Some(root) = roots.iter().find(|root| root.app_id == app_id) {
-                        state.reload_mocks(&app_id, &root.path);
+                        state.reload_mocks(&app_id, &super::mocks::root_for(&root.path));
                     }
                 }
                 // A theme that also needs a rebuild ships with it; otherwise it is pushed alone.
@@ -679,6 +697,16 @@ fn run_watch(
                         .map(|seen| seen.elapsed())
                         .unwrap_or_default();
                     let root = roots.iter().find(|root| root.app_id == app_id);
+                    // A plugin playground rereads the plugin's pages, exports, scenarios and
+                    // grants; on an error it builds from what it last generated.
+                    if let Some(root) = root
+                        && let Err(err) = super::playground::refresh(&root.path)
+                    {
+                        eprintln!(
+                            "  {} {app_id}: playground not regenerated: {err:#}",
+                            "✗".red()
+                        );
+                    }
                     if let Some(root) = root
                         && let Some(keys) = relaunch_keys(root)
                     {

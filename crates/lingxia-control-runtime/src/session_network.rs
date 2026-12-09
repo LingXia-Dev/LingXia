@@ -111,9 +111,10 @@ pub(crate) fn handle(handler: &str, args: Option<Value>) -> Result<Option<Value>
                 .ok_or("(usage): source is required")?;
             let keys: Vec<String> = serde_json::from_value(args["keys"].clone())
                 .map_err(|_| "(usage): keys must be an array of handler keys".to_string())?;
+            let grants = args.get("grants").and_then(Value::as_str);
             let baseline = mode_arg(&args, "baseline")?;
             let config = args.get("config").filter(|config| !config.is_null());
-            network::mock_load(&appid, source, &keys, config, baseline)
+            network::mock_load(&appid, source, grants, &keys, config, baseline)
                 .map(Some)
                 .map_err(|err| format!("(usage): {err}"))
         }

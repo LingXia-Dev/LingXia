@@ -17,6 +17,8 @@ const PAGE_DOCS = /^docs\/skill\/(?!.*testing\.md$)/;
 const SKILL_DOCS = /^docs\/skill\//;
 // Members the app fills in (its generated native client): any path below them is the app's own.
 const APP_DEFINED = ["page.native"];
+// The `lx` a plugin's code sees, published as a type: `lx.plugin.open` is one of its fields.
+const PLUGIN_LX = "PluginLx";
 // Stand-ins a doc writes for "some member": `lx.X(...)`, `lx.foo()`.
 const PLACEHOLDERS = new Set(["X", "foo", "bar", "baz"]);
 const CODE_LANGUAGES = new Set(["", "ts", "tsx", "js", "jsx", "mjs", "javascript", "typescript"]);
@@ -75,8 +77,19 @@ export function nearest(path, count = 3) {
   return [...aliased, ...ranked].slice(0, count);
 }
 
+// The fields `segments` name, one per step, starting from the types `from`.
+function reachesFields(from, segments) {
+  let reachable = from.map(name => types.get(name)).filter(Boolean);
+  for (const segment of segments) {
+    const fields = reachable.flatMap(type => type.fields.filter(field => field.name === segment));
+    if (fields.length === 0) return false;
+    reachable = [...types.values()].filter(type => fields.some(field => new RegExp(`\\b${type.name}\\b`).test(field.type)));
+  }
+  return true;
+}
+
 // A path resolves when it is a member, or a member followed by fields of the types it reaches
-// (`lx.app.info.role`).
+// (`lx.app.info.role`), or a path through a plugin's `lx`.
 export function resolves(path) {
   if (APP_DEFINED.some(prefix => path.startsWith(`${prefix}.`) && members.has(prefix))) return true;
   const segments = path.split(".");
@@ -84,16 +97,10 @@ export function resolves(path) {
     const member = members.get(segments.slice(0, end).join("."));
     if (!member) continue;
     if (end === segments.length) return true;
-    if (member.kind === "namespace") return false;
-    let reachable = member.types.map(name => types.get(name)).filter(Boolean);
-    for (const segment of segments.slice(end)) {
-      const fields = reachable.flatMap(type => type.fields.filter(field => field.name === segment));
-      if (fields.length === 0) return false;
-      reachable = [...types.values()].filter(type => fields.some(field => new RegExp(`\\b${type.name}\\b`).test(field.type)));
-    }
-    return true;
+    if (member.kind === "namespace") break;
+    return reachesFields(member.types, segments.slice(end));
   }
-  return false;
+  return segments[0] === "lx" && reachesFields([PLUGIN_LX], segments.slice(1));
 }
 
 function docs(dir) {

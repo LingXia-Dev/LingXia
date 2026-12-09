@@ -1,0 +1,7 @@
+{
+  "flow.prompt": { "defaultMessage": "Confirm to continue", "description": "Shown on the confirm page when the opener passed no prompt." },
+  "flow.note": { "defaultMessage": "Note", "description": "Label of the optional note field." },
+  "flow.notePlaceholder": { "defaultMessage": "Optional note to return", "description": "Hint in the empty note field; the note goes back to the opener." },
+  "flow.confirm": { "defaultMessage": "Confirm", "description": "Button that closes the page and returns the note to the opener." },
+  "flow.cancel": { "defaultMessage": "Cancel", "description": "Button that closes the page without a result." }
+}

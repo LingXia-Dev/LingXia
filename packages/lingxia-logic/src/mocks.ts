@@ -17,6 +17,7 @@
  * ```
  */
 import type { NetworkRouteAnswer } from './automation/index.js';
+import type { PluginLx } from './plugin.js';
 
 /**
  * What a handler answers: exactly a route answer — `{ status?, headers?,
@@ -127,3 +128,8 @@ export type HttpMockKey = `${HttpMethod | Lowercase<HttpMethod> | '*'} ${string}
 export type Mocks = { [key: HttpMockKey]: MockAnswer | MockHandler } & {
   [key: `native ${string}`]: AnyNativeMock;
 } & { [K in keyof NativeRoutes as `native ${K & string}`]?: NativeMock<NativeRoutes[K] & NativeRouteTypes> };
+
+type GrantOf<T> = T extends (...args: any[]) => any ? T
+  : T extends object ? { [K in keyof T]?: GrantOf<T[K]> } : T;
+/** `mocks/grants.ts`: the `lx` members a host grants this plugin, for the playground. */
+export type PluginGrants = GrantOf<Omit<PluginLx, 'plugin' | 'nav'>>;

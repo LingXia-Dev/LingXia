@@ -24,6 +24,7 @@ function automationSurface(name: string): unknown {
     switch (name) {
       case 'Automation': return automation;
       case 'ShellDriver': return automation.shell;
+      case 'PluginDriver': return automation.plugin;
       case 'TerminalDriver': return automation.terminal;
       case 'LxAppDriver': return automation.lxapp(SHOWCASE_APP_ID);
       case 'PageDriver': return automation.lxapp(SHOWCASE_APP_ID).page;

@@ -2244,6 +2244,30 @@ fn mock_instance(ctx: &JSContext, appid: &str, known: u64) -> JSResult<JSValue> 
     Ok(object.into_js_value())
 }
 
+/// A fresh evaluation of the app's `mocks/grants.ts` when the mocks' generation moved past
+/// `known`: grants are a mock, so they start over whenever the handlers do.
+fn mock_grants(ctx: &JSContext, appid: &str, known: u64) -> JSResult<JSValue> {
+    let loaded = registry::with_registry(|routes| {
+        routes
+            .mocks
+            .set(appid)
+            .and_then(|set| set.grants.clone().map(|source| (set.generation, source)))
+    });
+    let Some((generation, source)) = loaded else {
+        return Ok(JSValue::null(ctx));
+    };
+    if generation == known {
+        return Ok(JSValue::undefined(ctx));
+    }
+    let value = ctx
+        .eval::<JSValue>(Source::from_bytes(source.to_string()))
+        .map_err(|err| auto_err(format!("mocks/grants.ts failed to load: {err}")))?;
+    let object = JSObject::new(ctx);
+    object.set("generation", generation as f64)?;
+    object.set("value", value)?;
+    Ok(object.into_js_value())
+}
+
 /// Parse what a handler returned as one route answer and turn it into the
 /// hit the wrapper serves.
 fn mock_answer(
@@ -2325,7 +2349,23 @@ pub(crate) fn install_fetch_interceptor(
     if original.is_undefined() {
         return Ok(());
     }
-    let host = interceptor_host(ctx, Rc::new(resolve))?;
+    let resolve: Resolve = Rc::new(resolve);
+    let grants_target = resolve.clone();
+    // A plugin playground's grants: `{ generation, value }` when they started over since
+    // `known`, `undefined` when not, `null` when this lxapp has none loaded.
+    ctx.global().set(
+        "__lxDevGrants",
+        JSFunc::new(
+            ctx,
+            move |ctx: JSContext, known: f64| -> JSResult<JSValue> {
+                let Some(target) = grants_target(&ctx) else {
+                    return Ok(JSValue::null(&ctx));
+                };
+                mock_grants(&ctx, &target.appid, known as u64)
+            },
+        )?,
+    )?;
+    let host = interceptor_host(ctx, resolve)?;
     let installer = ctx.eval::<JSFunc>(Source::from_bytes(FETCH_INTERCEPTOR))?;
     installer.call::<_, ()>(None, (original, host))
 }

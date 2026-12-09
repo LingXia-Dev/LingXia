@@ -1,6 +1,9 @@
-import type { LxAppDriver } from "@lingxia/logic/automation";
+import type { LxAppDriver, NativePluginOpenOptions, NativePluginPageHandle, PluginDriver } from "@lingxia/logic/automation";
 import { errorText, type NetworkHost } from "./network.js";
-import type { TestPlugin, TestPluginMock } from "./types.js";
+import type { TestNativePluginPage, TestPlugin, TestPluginMock, TestView } from "./types.js";
+
+/** The view of page `instanceId` in lxapp `appId`. */
+export type PageViewOf = (appId: string, instanceId: string) => TestView;
 
 const ARROW_OR_FN = /^\s*(?:async\s*)?(?:function\b|\(|[A-Za-z_$][\w$]*\s*=>)/;
 
@@ -21,7 +24,8 @@ function handlerExpression(key: string, fn: unknown): string {
   return `({ ${source} })[${JSON.stringify(key)}]`;
 }
 
-export class PluginMockScope {
+/** What a spec installed through `t.app.plugin` (mocks, open native pages); reclaimed when it ends. */
+export class PluginScope {
   private readonly installed = new Map<number, { label: string; clear: () => Promise<void> }>();
   private nextId = 0;
 
@@ -52,17 +56,79 @@ export class PluginMockScope {
       }
     }
     if (failed.length > 0) {
-      throw new Error(`plugin mocks were not removed (${failed.join("; ")})`);
+      throw new Error(`plugin mocks or pages were not removed (${failed.join("; ")})`);
     }
   }
 }
 
+function openNative<Result>(
+  plugins: () => PluginDriver,
+  host: NetworkHost,
+  scope: PluginScope,
+  viewOf: PageViewOf,
+  pluginId: string,
+  options: NativePluginOpenOptions | undefined,
+): TestNativePluginPage<Result> {
+  if (typeof pluginId !== "string" || pluginId.trim() === "") {
+    throw new TypeError("t.app.plugin.openNative(pluginId, options) requires a non-empty plugin id");
+  }
+  const id = pluginId.trim();
+  const detail = options?.page ? `${id} ${options.page}` : id;
+  let page: NativePluginPageHandle<Result> | undefined;
+  let view: TestView | undefined;
+  let closing = false;
+  let tracked: number | undefined;
+  const untrack = () => {
+    if (tracked !== undefined) scope.untrack(tracked);
+    tracked = undefined;
+  };
+  // Resolves once the page is gone, so teardown and a following open never see it.
+  const closeRaw = async () => {
+    closing = true;
+    untrack();
+    await page?.close();
+  };
+  const opened = host.act("plugin.openNative", detail, async () => {
+    page = await plugins().openNative<Result>(id, options);
+    // A `close()` made while it was opening closes it once this settles.
+    if (!closing) tracked = scope.track(`native page ${detail}`, closeRaw);
+  });
+  const result = opened.then(() => page!.result);
+  // A page that ended itself needs no closing at teardown. A spec may await only one of
+  // `opened` and `result`; neither may then report an unhandled rejection.
+  result.then(untrack, () => {});
+  opened.catch(() => {});
+  return {
+    opened,
+    get view() {
+      if (!page) {
+        throw new Error(`t.app.plugin.openNative(${JSON.stringify(id)}): await page.opened before reading page.view`);
+      }
+      return (view ??= viewOf(page.appId, page.instanceId));
+    },
+    result,
+    close: () =>
+      host.act("plugin.closeNative", detail, async () => {
+        closing = true;
+        try {
+          await opened;
+        } catch {
+          return;
+        }
+        await closeRaw();
+      }),
+  };
+}
+
 export function wrapPlugin(
   driver: () => LxAppDriver,
+  plugins: () => PluginDriver,
   host: NetworkHost,
-  scope: PluginMockScope,
+  scope: PluginScope,
+  viewOf: PageViewOf,
 ): TestPlugin {
   return {
+    openNative: (pluginId, options) => openNative(plugins, host, scope, viewOf, pluginId, options),
     mock: (alias, handlers) => {
       if (typeof alias !== "string" || alias.trim() === "") {
         throw new TypeError("t.app.plugin.mock(alias, handlers) requires a non-empty alias string");

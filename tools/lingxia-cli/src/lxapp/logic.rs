@@ -190,6 +190,27 @@ pub fn build_mocks(root: &Path) -> Result<Option<MocksBundle>> {
     let Some(entry) = mocks_entry(root)? else {
         return Ok(None);
     };
+    let label = relative_to(&entry, root);
+    let source = fs::read_to_string(&entry)
+        .with_context(|| format!("Failed to read {}", entry.display()))?;
+    let keys = mock_keys(&entry, &source).map_err(|err| anyhow!("{label}: {err}"))?;
+    Ok(Some(MocksBundle {
+        source: bundle_default_export(root, entry)?,
+        keys,
+        entry: label,
+    }))
+}
+
+/// Bundle a plugin's `mocks/grants.ts` as `build_mocks` bundles the handlers: a script whose
+/// value is its default export. `None` when it has none.
+pub fn build_grants(root: &Path) -> Result<Option<String>> {
+    grants_entry(root)?
+        .map(|entry| bundle_default_export(root, entry))
+        .transpose()
+}
+
+/// A script whose value is the default export of the module at `entry`, with what it imports.
+fn bundle_default_export(root: &Path, entry: PathBuf) -> Result<String> {
     // Mocks are plain modules: no app or page registration, so the
     // bundler needs only the root.
     let project = &Project {
@@ -204,10 +225,6 @@ pub fn build_mocks(root: &Path) -> Result<Option<MocksBundle>> {
         package_name: None,
         version: String::new(),
     };
-    let label = relative_to(&entry, project.root.as_path());
-    let source = fs::read_to_string(&entry)
-        .with_context(|| format!("Failed to read {}", entry.display()))?;
-    let keys = mock_keys(&entry, &source).map_err(|err| anyhow!("{label}: {err}"))?;
     let mut bundler = LogicBundler::new(project);
     let module_var = bundler.add_entry(entry, ModuleRole::Mocks)?;
     let mut output = String::from("(function() {\n\n");
@@ -219,11 +236,169 @@ pub fn build_mocks(root: &Path) -> Result<Option<MocksBundle>> {
         "return {};\n}})();\n",
         module_export_access_expr(&module_var, "default")
     ));
-    Ok(Some(MocksBundle {
-        source: output,
-        keys,
-        entry: label,
+    Ok(output)
+}
+
+/// A module's default export as written, through `satisfies`/`as` and a same-file
+/// `export default name` of a `const name = …`.
+fn default_export_value<'a>(program: &'a oxc_ast::ast::Program<'a>) -> Option<&'a Expression<'a>> {
+    let expression = program
+        .body
+        .iter()
+        .find_map(|statement| match statement {
+            Statement::ExportDefaultDeclaration(export) => Some(&export.declaration),
+            _ => None,
+        })?
+        .as_expression()
+        .map(unwrap_expression)?;
+    Some(resolve_const(program, expression))
+}
+
+/// `expression`, or for an identifier the initializer of its top-level `const`; an identifier
+/// with none stays as it is.
+fn resolve_const<'a>(
+    program: &'a oxc_ast::ast::Program<'a>,
+    expression: &'a Expression<'a>,
+) -> &'a Expression<'a> {
+    let Expression::Identifier(identifier) = expression else {
+        return expression;
+    };
+    program
+        .body
+        .iter()
+        .find_map(|statement| {
+            let declaration = match statement {
+                Statement::VariableDeclaration(declaration) => declaration,
+                Statement::ExportDeclaration(export) => match &export.declaration {
+                    Declaration::VariableDeclaration(declaration) => declaration,
+                    _ => return None,
+                },
+                _ => return None,
+            };
+            declaration.declarations.iter().find_map(|declarator| {
+                match (&declarator.id, &declarator.init) {
+                    (oxc_ast::ast::BindingPattern::BindingIdentifier(id), Some(init))
+                        if id.name == identifier.name =>
+                    {
+                        Some(unwrap_expression(init))
+                    }
+                    _ => None,
+                }
+            })
+        })
+        .unwrap_or(expression)
+}
+
+/// Parse a module for a shape check; a parse error names the file.
+fn with_program<T>(
+    path: &Path,
+    check: impl for<'a> FnOnce(&'a oxc_ast::ast::Program<'a>) -> Result<T>,
+) -> Result<T> {
+    let source =
+        fs::read_to_string(path).with_context(|| format!("Failed to read {}", path.display()))?;
+    let allocator = Allocator::default();
+    let source_type = SourceType::from_path(path).map_err(|_| anyhow!("unsupported file type"))?;
+    let parsed = Parser::new(&allocator, &source, source_type).parse();
+    if !parsed.diagnostics.is_empty() {
+        bail!(
+            "failed to parse: {}",
+            format_diagnostics(&parsed.diagnostics)
+        );
+    }
+    check(&parsed.program)
+}
+
+/// The static keys of an object literal, in order; spreads and computed keys are skipped.
+fn object_keys(object: &oxc_ast::ast::ObjectExpression<'_>) -> Vec<String> {
+    let mut keys: Vec<String> = Vec::new();
+    for property in &object.properties {
+        if let ObjectPropertyKind::ObjectProperty(property) = property
+            && !property.computed
+            && let Some(name) = property.key.static_name()
+            && !keys.iter().any(|key| key.as_str() == name.as_ref())
+        {
+            keys.push(name.to_string());
+        }
+    }
+    keys
+}
+
+/// The member names a plugin's `lxplugin.ts` exports: the keys of
+/// `export default definePlugin({ … })`, or of the `const` object it names. Spread members are
+/// not listed. A shape it cannot read lists none and warns: the playground still runs.
+pub fn plugin_exports(root: &Path) -> Result<Vec<String>> {
+    let Some(entry) = discover_plugin_logic(root)? else {
+        return Ok(Vec::new());
+    };
+    let read = with_program(&entry, |program| {
+        let object = default_export_value(program).and_then(|value| {
+            let value = match value {
+                Expression::CallExpression(call) => call
+                    .arguments
+                    .first()
+                    .and_then(|argument| argument.as_expression())
+                    .map(|argument| resolve_const(program, unwrap_expression(argument)))?,
+                other => other,
+            };
+            match value {
+                Expression::ObjectExpression(object) => Some(object_keys(object)),
+                _ => None,
+            }
+        });
+        object.ok_or_else(|| {
+            anyhow!(
+                "exports are listed from definePlugin({{ name() {{ … }} }}) or a const object; \
+                 the playground lists none"
+            )
+        })
+    });
+    Ok(read.unwrap_or_else(|err| {
+        use colored::Colorize;
+        eprintln!(
+            "{} {}: {err}",
+            "warning:".yellow(),
+            relative_to(&entry, root)
+        );
+        Vec::new()
     }))
+}
+
+/// A plugin's `mocks/grants.ts` (or `.js`): what a host grants it, for the dev playground only.
+pub fn grants_entry(root: &Path) -> Result<Option<PathBuf>> {
+    let dir = root.join(lingxia_control_protocol::mock::MOCKS_DIR);
+    let found: Vec<PathBuf> = ["grants.ts", "grants.js"]
+        .iter()
+        .map(|name| dir.join(name))
+        .filter(|path| path.is_file())
+        .collect();
+    match found.as_slice() {
+        [] => Ok(None),
+        [one] => Ok(Some(one.clone())),
+        _ => bail!("mocks/: found both grants.ts and grants.js; keep one"),
+    }
+}
+
+/// The `lx` members `mocks/grants.ts` grants (`auth`, `device`, …), in order; `{}` grants none.
+/// Its default export must be an object literal, so what the playground stands in for is visible
+/// in one place.
+pub fn grants_keys(root: &Path, entry: &Path) -> Result<Vec<String>> {
+    let label = relative_to(entry, root);
+    with_program(entry, |program| {
+        let shape = "the default export must be the lx members the host grants: \
+                     export default { auth: { account: { async session() { … } } } }";
+        let Some(Expression::ObjectExpression(object)) = default_export_value(program) else {
+            bail!("{shape}");
+        };
+        if object
+            .properties
+            .iter()
+            .any(|property| !matches!(property, ObjectPropertyKind::ObjectProperty(property) if !property.computed))
+        {
+            bail!("list each lx member under its own key; a spread or computed key hides what is granted");
+        }
+        Ok(object_keys(object))
+    })
+    .map_err(|err| anyhow!("{label}: {err}"))
 }
 
 /// The handler keys of a `mocks/index.ts` default export, in order.
@@ -241,46 +416,7 @@ fn mock_keys(path: &Path, source: &str) -> Result<Vec<String>> {
     let program = parsed.program;
     let shape = "the default export must be an object of handlers: \
                  export default { 'GET **/path': (req) => ({ json: … }) } satisfies Mocks";
-    let default = program
-        .body
-        .iter()
-        .find_map(|statement| match statement {
-            Statement::ExportDefaultDeclaration(export) => Some(&export.declaration),
-            _ => None,
-        })
-        .ok_or_else(|| anyhow!("{shape}"))?;
-    let expression = default
-        .as_expression()
-        .map(unwrap_expression)
-        .ok_or_else(|| anyhow!("{shape}"))?;
-    // `export default mocks` of a `const mocks = { … }` in the same file.
-    let expression = match expression {
-        Expression::Identifier(identifier) => program
-            .body
-            .iter()
-            .find_map(|statement| {
-                let declaration = match statement {
-                    Statement::VariableDeclaration(declaration) => declaration,
-                    Statement::ExportDeclaration(export) => match &export.declaration {
-                        Declaration::VariableDeclaration(declaration) => declaration,
-                        _ => return None,
-                    },
-                    _ => return None,
-                };
-                declaration.declarations.iter().find_map(|declarator| {
-                    match (&declarator.id, &declarator.init) {
-                        (oxc_ast::ast::BindingPattern::BindingIdentifier(id), Some(init))
-                            if id.name == identifier.name =>
-                        {
-                            Some(unwrap_expression(init))
-                        }
-                        _ => None,
-                    }
-                })
-            })
-            .ok_or_else(|| anyhow!("{shape}"))?,
-        other => other,
-    };
+    let expression = default_export_value(&program).ok_or_else(|| anyhow!("{shape}"))?;
     let Expression::ObjectExpression(object) = expression else {
         bail!("{shape}");
     };
@@ -2310,6 +2446,63 @@ mod tests {
             )
             .unwrap(),
             ["native notes.list", "native notes.*"]
+        );
+    }
+
+    /// A plugin playground's Logic bundles the plugin's `mocks/grants.ts` and what it imports;
+    /// the plugin's own build refuses it like any mock.
+    #[test]
+    fn a_plugin_playground_bundles_the_plugins_grants_and_the_plugin_never_does() {
+        let temp = TempDir::new().unwrap();
+        let plugin = temp.path();
+        write(
+            plugin,
+            "mocks/fixtures.ts",
+            "export const ADA = { id: 'u1', name: 'Ada' };\n",
+        );
+        write(
+            plugin,
+            "mocks/grants.ts",
+            "import { ADA } from './fixtures';\n\
+             export default { auth: { account: { async session() { return { user: ADA }; } } } };\n",
+        );
+        assert_eq!(
+            grants_keys(plugin, &grants_entry(plugin).unwrap().unwrap()).unwrap(),
+            ["auth"]
+        );
+        let host = plugin.join(".lingxia/dev-host");
+        write(
+            &host,
+            "playground/grants.ts",
+            "import grants from '../../../mocks/grants';\nexport default grants;\n",
+        );
+        write(
+            &host,
+            "lxapp.ts",
+            "import grants from './playground/grants';\n\
+             globalThis.__LX_SET_PLUGIN_GRANTS__('com.example.pay', grants);\n",
+        );
+        let bundle = build_test_bundle(&host, "lxapp.ts");
+        assert!(
+            bundle.contains("name: 'Ada'") || bundle.contains("name: \"Ada\""),
+            "{bundle}"
+        );
+        assert!(bundle.contains("async session()"), "{bundle}");
+        assert!(bundle.contains("__LX_SET_PLUGIN_GRANTS__"), "{bundle}");
+
+        write(
+            plugin,
+            "lxplugin.ts",
+            "import grants from './mocks/grants';\nexport default { grants };\n",
+        );
+        let project = test_project(plugin);
+        let err = LogicBundler::new(&project)
+            .add_entry(plugin.join("lxplugin.ts"), ModuleRole::Plain)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("lxplugin.ts imports from mocks/ (mocks/grants.ts)"),
+            "{err}"
         );
     }
 

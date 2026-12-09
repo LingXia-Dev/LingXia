@@ -21,6 +21,7 @@
  */
 
 import type { TerminalSettingsValue } from '../internal/terminal-settings.js';
+import type { PluginFlowResult } from '../plugin.js';
 
 // ============================ factory ============================
 
@@ -190,6 +191,11 @@ export interface Automation {
   readonly desktop: DesktopDriver;
   /** Native terminal workspace state and pane actions. Requires `host`. */
   readonly terminal: TerminalDriver;
+  /**
+   * Pages of the home lxapp's plugins, opened as host native code opens them.
+   * Requires `automation` from home's own Logic, `host` from any other lxapp.
+   */
+  readonly plugin: PluginDriver;
 }
 
 /**
@@ -454,6 +460,104 @@ export interface TerminalInputOptions extends TerminalSurfaceRef {
 export interface TerminalMaximizeOptions extends TerminalSurfaceRef {
   /** `true` to fill the content area, `false` for the docked size. */
   maximized: boolean;
+}
+
+// ============================ plugin tier ============================
+
+/**
+ * How a native-opened plugin page is presented: `'cover'` fills the window and
+ * only the page or its opener ends it; `'sheet'` (height ratio 0.9 unless
+ * given) and `'drawer'` (420 points wide on the left edge unless given) cancel
+ * the flow when the user dismisses them.
+ */
+export type NativePluginPlacement =
+  | 'cover'
+  | 'sheet'
+  | 'drawer'
+  | {
+      /** A sheet from the bottom edge. */
+      sheet: {
+        /** The sheet's share of the window height, 0 to 1. */
+        heightRatio?: number;
+      };
+    }
+  | { drawer: { width?: number } };
+
+/** Which plugin page {@link PluginDriver.openNative} opens, and how. */
+export interface NativePluginOpenOptions {
+  /** Page name or path inside the plugin; the plugin's first page when absent. */
+  page?: string;
+  /** Page params, encoded as `lx.plugin.open` encodes them. */
+  params?: Record<string, string | number | boolean>;
+  /**
+   * How the page is presented.
+   * @default 'sheet'
+   */
+  placement?: NativePluginPlacement;
+}
+
+/**
+ * A plugin page opened by {@link PluginDriver.openNative}. Collecting the
+ * handle never closes the page: it stays until `close()`, the user, the page
+ * itself, or the end of the JS context that opened it.
+ */
+export interface NativePluginPageHandle<Result = unknown> {
+  /** The home lxapp hosting the page. */
+  readonly appId: string;
+  /** The page's instance id in the home lxapp: the `page` target of its page driver. */
+  readonly instanceId: string;
+  /**
+   * Settles once as `lx.plugin.open` does: `{ status: 'ok', value }` with what the
+   * page passed to `lx.plugin.close(value)`, or `{ status: 'canceled' }`. Every read
+   * is the same promise.
+   */
+  readonly result: Promise<PluginFlowResult<Result>>;
+  /**
+   * Close the page; an unsettled flow resolves `{ status: 'canceled' }`.
+   * Resolves once the page is gone, so the plugin can be opened again at once.
+   * Never rejects.
+   */
+  close(): Promise<void>;
+}
+
+/** Opens home-declared plugin pages the way host native code does (cover, sheet, drawer). */
+export interface PluginDriver {
+  /**
+   * Open a page of plugin `pluginId` (declared by the home lxapp) over
+   * whatever is in front; resolves once the page is open. `pluginId` is the
+   * lxPluginId, not the lxapp.json alias. One page per plugin at a time.
+   * @throws {E_INVALID_ARG} `options` are malformed.
+   * @throws {E_NOT_FOUND} The plugin is not declared, or has no such page.
+   * @throws {E_INVALID_STATE} A page of the plugin is already open.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `automation` (home) or `host` privilege.
+   */
+  openNative<Result = unknown>(
+    pluginId: string,
+    options?: NativePluginOpenOptions,
+  ): Promise<NativePluginPageHandle<Result>>;
+  /**
+   * End plugin `pluginId`'s open native page, whoever opened it, as its
+   * native opener does once done with it (a host closing its sign-in page
+   * after committing the identity); its flow resolves `{ status: 'canceled' }`.
+   * `false` when none is open.
+   */
+  closeNative(pluginId: string): boolean;
+  /** End every open native plugin page, whoever opened it; answers how many were open. */
+  closeAllNative(): number;
+  /**
+   * Show `url` in a sheet over home, as a host shows a web sign-in; resolves with the first
+   * navigation to `options.callbackUrl`, query included.
+   * @throws {E_ABORT} The sheet was dismissed before the callback.
+   * @throws {E_NOT_SUPPORTED} The host has no WebView.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `automation` (home) or `host` privilege.
+   */
+  openUrlCallback(url: string | URL, options: PluginUrlCallbackOptions): Promise<string>;
+}
+
+/** Where {@link PluginDriver.openUrlCallback} waits for the sign-in to come back. */
+export interface PluginUrlCallbackOptions {
+  /** The redirect the sign-in ends on; the first navigation to it settles the call. */
+  callbackUrl: string | URL;
 }
 
 // ============================ shell tier ============================

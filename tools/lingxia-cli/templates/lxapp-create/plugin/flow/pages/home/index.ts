@@ -6,14 +6,16 @@ export interface FlowParams {
 
 export interface FlowResult {
   status: 'confirmed';
+  /** What the user typed, or the prompt they confirmed. */
   message: string;
 }
 
 export default definePage({
   params: type<FlowParams>(),
   result: type<FlowResult>(),
+  // The opener's words; the View words the page itself from i18n/.
   data: {
-    prompt: 'Confirm from {{APP_DISPLAY_NAME}}',
+    prompt: '',
   },
   setup(page) {
     const actions = {
