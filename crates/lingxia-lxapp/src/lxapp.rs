@@ -5878,6 +5878,12 @@ pub fn shell_presence(appid: &str) -> Option<ShellPresence> {
         LxAppOpenRegion::Main if plan.active_main_id.as_deref() == Some(appid) => {
             ShellPresentation::Main
         }
+        // A handheld keeps no active main in the graph: the top of the stack shows.
+        LxAppOpenRegion::Main
+            if app.platform.capabilities().desktop.is_none() && get_current_lxapp().0 == appid =>
+        {
+            ShellPresentation::Main
+        }
         LxAppOpenRegion::Main => ShellPresentation::Background,
         LxAppOpenRegion::Aside => plan
             .aside_slots
