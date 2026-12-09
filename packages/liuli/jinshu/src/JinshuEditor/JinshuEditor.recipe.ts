@@ -65,9 +65,9 @@ export const jinshuEditorRecipe = {
   },
   /** Bottom dock: sticky at the foot of the scroll, or riding above the soft keyboard on phones. */
   footer: {
-    // Transparent: the document scrolls under the floating pill and status, which carry their own surfaces.
     base: 'w-full pt-2 pb-3',
-    sticky: 'sticky bottom-0 z-10',
+    // On the page's canvas, so text scrolling past ends at the dock instead of showing between and through its capsules.
+    sticky: 'sticky bottom-0 z-10 bg-canvas',
     keyboard: 'fixed start-0 end-0 z-20 flex-row items-center gap-1.5 border-t border-line bg-surface-raised ps-1.5 pe-2 py-1',
   },
   /** One row, centered under the document: the pill, then the status; the status wraps under it only when both can't fit. */
