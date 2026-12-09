@@ -183,7 +183,8 @@ mod tests {
     /// are one list.
     #[test]
     fn the_reason_table_matches_the_union_and_the_error_codes() {
-        let types = include_str!("public_types.rs");
+        // A checkout with `core.autocrlf` gives the source CRLF line endings.
+        let types = include_str!("public_types.rs").replace("\r\n", "\n");
         let union = lingxia_error::REASONS
             .iter()
             .map(|(reason, _)| format!("'{reason}'"))
