@@ -522,11 +522,12 @@ struct Held {
 /// Whether a frame may draw only what changed over the frame its slot holds: not for a
 /// capture, while something animates on the direct path (the kept base redraws that), or
 /// for a frame whose pixels the page's opaque background does not start from, which a box
-/// cannot clear.
+/// cannot clear. A `<webview>` hole is such a frame: it opens when the view gets ready, with
+/// no change to the list for damage to see.
 fn redraws_in_place(display: &crate::DisplayList, capture: bool, composed: bool) -> bool {
     !capture
         && (composed || display.animated.is_empty())
-        && !display.see_through
+        && !display.composites_with_alpha()
         && display
             .composition_span(0..display.commands.len() + 1)
             .is_ok_and(|(background, _)| background)
@@ -1883,6 +1884,22 @@ mod tests {
             .unwrap()
             .layout(160, 120, 2.0)
             .unwrap()
+    }
+
+    #[test]
+    fn a_frame_with_a_webview_hole_is_drawn_whole() {
+        // The hole opens when the view gets ready, a change the list's damage does not see.
+        let mut page = labelled("Count 1");
+        assert!(redraws_in_place(&page, false, false));
+        page.commands.push(crate::scene::paint::Paint::WebHole {
+            key: "1/wv".into(),
+            picture: crate::scene::webview::picture_src("1/wv"),
+            bounds: [10.0, 10.0, 40.0, 40.0],
+            radius: 0.0,
+            corners: None,
+            degraded: false,
+        });
+        assert!(!redraws_in_place(&page, false, false));
     }
 
     #[test]
