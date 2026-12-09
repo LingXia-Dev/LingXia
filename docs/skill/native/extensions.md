@@ -105,6 +105,17 @@ minor exactly. A downloaded package the host does not meet is refused with
 package's `minRuntime` to 0.32 when it declares any, and fails a bundled lxapp whose host
 crate does not link what it needs.
 
+An extension only some hosts link, such as a desktop-only one, names them:
+
+```json
+"nativeExtensions": { "com.foo.indexer": { "version": "1.2", "on": ["desktop"] } }
+```
+
+`on` takes `mobile` and `desktop`, as a tab's `showOn` does. Only those hosts must link it;
+elsewhere the lxapp installs and the extension's calls fail `E_NOT_FOUND`, so check
+`lx.host.info.formFactor` before calling. Link it per platform with a
+`[target.'cfg(...)'.dependencies]` entry in the host crate.
+
 ## Testing
 
 `lingxia::test_host!(foo_scanner)` calls the routes; `.with_permissions(..)` applies a

@@ -99,17 +99,19 @@ fn check_native_extensions(lxapp_root: &Path, sources: &RouteSources) -> Result<
     let Some(required) = manifest["nativeExtensions"].as_object() else {
         return Ok(());
     };
-    use lingxia_native_codegen::extension::requirement;
     let mut wanted = Vec::new();
-    for (id, line) in required {
-        let line = line.as_str().unwrap_or_default();
-        let need = requirement(id, line)
+    for (id, entry) in required {
+        let need = lingxia_native_codegen::extension::requirement_entry(id, entry)
             .map_err(|err| anyhow::anyhow!("lxapp.json nativeExtensions: {err}"))?;
         wanted.push((id, need));
     }
     for (platform, linked) in &sources.linked {
-        for &(id, need) in &wanted {
-            if let Some(unmet) = unmet_extension(id, need, linked.get(id).map(String::as_str)) {
+        for (id, need) in &wanted {
+            if !need.binds(platform) {
+                continue;
+            }
+            if let Some(unmet) = unmet_extension(id, need.line, linked.get(*id).map(String::as_str))
+            {
                 bail!("lxapp.json {unmet} on {platform}");
             }
         }
@@ -860,6 +862,16 @@ mod tests {
             missing.contains("com.foo.deep 1.0, and the host crate does not depend on it"),
             "{missing}"
         );
+
+        // Android is a mobile host: an extension only desktops must link does not bind it.
+        needs(r#"{"com.foo.deep":{"version":"1.0","on":["desktop"]}}"#).unwrap();
+        let bound = needs(r#"{"com.foo.deep":{"version":"1.0","on":["mobile"]}}"#).unwrap_err();
+        assert!(
+            bound.contains("com.foo.deep 1.0") && bound.contains("on android"),
+            "{bound}"
+        );
+        let unknown = needs(r#"{"com.foo.deep":{"version":"1.0","on":["tv"]}}"#).unwrap_err();
+        assert!(unknown.contains("\"mobile\" or \"desktop\""), "{unknown}");
     }
 
     #[test]

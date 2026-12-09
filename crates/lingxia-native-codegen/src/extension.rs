@@ -143,6 +143,75 @@ pub fn requirement(id: &str, line: &str) -> Result<(u32, u32)> {
     }
 }
 
+/// One `nativeExtensions` entry, parsed as the runtime parses it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Requirement {
+    pub line: (u32, u32),
+    /// The host classes (`mobile`, `desktop`) that must link it; `None` for every host.
+    pub on: Option<Vec<String>>,
+}
+
+impl Requirement {
+    /// Whether a host on `platform` (`android`, `ios`, `harmony`, `macos`, `windows`) must
+    /// link it; a platform of no known class is bound.
+    pub fn binds(&self, platform: &str) -> bool {
+        match (&self.on, host_class(platform)) {
+            (Some(on), Some(class)) => on.iter().any(|listed| listed == class),
+            _ => true,
+        }
+    }
+}
+
+/// `"major.minor"`, or `{ "version": "major.minor", "on": ["mobile" | "desktop", ...] }`.
+pub fn requirement_entry(id: &str, entry: &serde_json::Value) -> Result<Requirement> {
+    let (line, on) = match entry {
+        serde_json::Value::String(line) => (line.as_str(), None),
+        serde_json::Value::Object(fields) => {
+            if let Some(unknown) = fields
+                .keys()
+                .find(|key| !matches!(key.as_str(), "version" | "on"))
+            {
+                bail!("`{id}` has `{unknown}`; an entry takes only `version` and `on`");
+            }
+            let line = fields
+                .get("version")
+                .and_then(|line| line.as_str())
+                .ok_or_else(|| anyhow::anyhow!("`{id}` needs `version` as \"major.minor\""))?;
+            let on = fields
+                .get("on")
+                .and_then(|on| on.as_array())
+                .map(|on| {
+                    on.iter()
+                        .map(|class| match class.as_str() {
+                            Some(class @ ("mobile" | "desktop")) => Ok(class.to_string()),
+                            _ => bail!("`{id}` `on` lists {class}; a host class is \"mobile\" or \"desktop\""),
+                        })
+                        .collect::<Result<Vec<_>>>()
+                })
+                .transpose()?
+                .filter(|on| !on.is_empty())
+                .ok_or_else(|| {
+                    anyhow::anyhow!("`{id}` needs `on` naming at least one of \"mobile\" and \"desktop\"")
+                })?;
+            (line, Some(on))
+        }
+        _ => bail!("`{id}` needs \"major.minor\" or {{ \"version\", \"on\" }}"),
+    };
+    Ok(Requirement {
+        line: requirement(id, line)?,
+        on,
+    })
+}
+
+/// The host class a platform's builds report: phones and tablets are `mobile`.
+pub fn host_class(platform: &str) -> Option<&'static str> {
+    match platform {
+        "android" | "ios" | "harmony" => Some("mobile"),
+        "macos" | "windows" => Some("desktop"),
+        _ => None,
+    }
+}
+
 /// Whether linked `version` meets `major.minor`: the same major at that minor or later; under
 /// 0, where every minor may break, that minor exactly.
 pub fn meets(version: &str, (major, minor): (u32, u32)) -> bool {
@@ -529,6 +598,44 @@ mod tests {
             ("com.foo.scanner", "1.99999999999", "1.99999999999"),
         ] {
             let err = requirement(id, line).unwrap_err().to_string();
+            assert!(err.contains(named), "{err}");
+        }
+    }
+
+    #[test]
+    fn an_entry_on_some_host_classes_binds_only_their_platforms() {
+        let entry = |value: serde_json::Value| requirement_entry("com.foo.indexer", &value);
+        let plain = entry(serde_json::json!("1.2")).unwrap();
+        assert_eq!((plain.line, plain.on.clone()), ((1, 2), None));
+        assert!(
+            ["android", "ios", "harmony", "macos", "windows"]
+                .iter()
+                .all(|p| plain.binds(p))
+        );
+
+        let desktop = entry(serde_json::json!({ "version": "1.2", "on": ["desktop"] })).unwrap();
+        assert!(desktop.binds("macos") && desktop.binds("windows"));
+        assert!(!desktop.binds("android") && !desktop.binds("ios") && !desktop.binds("harmony"));
+
+        for (value, named) in [
+            (serde_json::json!({ "version": "1.2", "on": [] }), "`on`"),
+            (serde_json::json!({ "version": "1.2" }), "`on`"),
+            (
+                serde_json::json!({ "version": "1.2", "on": ["tv"] }),
+                "\"tv\"",
+            ),
+            (serde_json::json!({ "on": ["mobile"] }), "`version`"),
+            (
+                serde_json::json!({ "version": "1.2", "on": ["mobile"], "platforms": [] }),
+                "`platforms`",
+            ),
+            (
+                serde_json::json!({ "version": "1.x", "on": ["mobile"] }),
+                "1.x",
+            ),
+            (serde_json::json!(12), "major.minor"),
+        ] {
+            let err = entry(value).unwrap_err().to_string();
             assert!(err.contains(named), "{err}");
         }
     }

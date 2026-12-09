@@ -101,15 +101,14 @@ pub fn check_native_extensions(manifest: &mut serde_json::Value) -> anyhow::Resu
     let declares = match manifest.get("nativeExtensions") {
         None => false,
         Some(serde_json::Value::Object(entries)) => {
-            for (id, line) in entries {
-                let line = line.as_str().unwrap_or_default();
-                lingxia_native_codegen::extension::requirement(id, line)
+            for (id, entry) in entries {
+                lingxia_native_codegen::extension::requirement_entry(id, entry)
                     .map_err(|err| anyhow::anyhow!("lxapp.json nativeExtensions: {err}"))?;
             }
             !entries.is_empty()
         }
         Some(_) => anyhow::bail!(
-            "lxapp.json nativeExtensions must map each extension id to its \"major.minor\""
+            "lxapp.json nativeExtensions must map each extension id to \"major.minor\" or {{ \"version\": \"major.minor\", \"on\": [..] }}"
         ),
     };
     let Some(min_runtime) = manifest.get_mut("minRuntime") else {

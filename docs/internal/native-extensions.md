@@ -77,8 +77,12 @@ disagree.
 ## 5. Install Compatibility
 
 `nativeExtensions` is validated with the manifest: an id of two or more `[a-z][a-z0-9-]*`
-labels, a `major.minor[.patch]` line; the CLI validates the same shape on every lxapp build
-through `lingxia_native_codegen::extension::requirement`. Met means the same major at that
+labels, a `major.minor[.patch]` line, either alone or as `{ version, on }` with `on` a
+non-empty list of host classes (`mobile`, `desktop`: `HostClass`, the runner's override
+included). An entry whose `on` excludes the running host's class binds nothing there. The CLI
+validates the same shape on every lxapp build through
+`lingxia_native_codegen::extension::requirement_entry` and checks each platform against the
+class its builds report. Met means the same major at that
 minor or later; under major 0 that minor exactly, as Cargo reads 0.x. The downloaded-update
 path checks it against the linked table and refuses with 6002 (`hostUpgradeRequired`); the
 previous install stays, and a first install returns the refusal rather than a missing bundle.
