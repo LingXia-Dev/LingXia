@@ -103,7 +103,8 @@ registry serves home alone. A denied route is absent: `E_NOT_FOUND`.
 minor exactly. A downloaded package the host does not meet is refused with
 `hostUpgradeRequired` and the installed version keeps running. `lingxia build` raises the
 package's `minRuntime` to 0.32 when it declares any, and fails a bundled lxapp whose host
-crate does not link what it needs.
+crate does not link what it needs. It also fails an lxapp that calls a linked extension
+(`native.scanner.…`) without requiring it, printing the entry to add.
 
 An extension only some hosts link, such as a desktop-only one, names them:
 

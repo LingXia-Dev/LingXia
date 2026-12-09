@@ -82,7 +82,9 @@ non-empty list of host classes (`mobile`, `desktop`: `HostClass`, the runner's o
 included). An entry whose `on` excludes the running host's class binds nothing there. The CLI
 validates the same shape on every lxapp build through
 `lingxia_native_codegen::extension::requirement_entry` and checks each platform against the
-class its builds report. Met means the same major at that
+class its builds report. It also refuses an lxapp whose own sources call `native.<last label>`
+of a linked extension the lxapp does not require: a text match outside `mocks/`, which a
+destructured access escapes. Met means the same major at that
 minor or later; under major 0 that minor exactly, as Cargo reads 0.x. The downloaded-update
 path checks it against the linked table and refuses with 6002 (`hostUpgradeRequired`); the
 previous install stays, and a first install returns the refusal rather than a missing bundle.
