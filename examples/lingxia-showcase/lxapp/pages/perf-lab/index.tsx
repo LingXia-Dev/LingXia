@@ -1,4 +1,4 @@
-import { t, List, measureFrames, useEnv, useLocal, type FrameStats, type MessageKey } from '@lingxia/view';
+import { t, List, measureFrames, useEnv, useList, useLocal, type FrameStats, type ListHandle, type MessageKey } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Section } from '@liulidesign/core/Section';
 import { judgeFrames, judgeInput, judgeReveal, type Verdict } from '../../components/perf-judge';
@@ -70,6 +70,7 @@ export function render({ data, actions }: View) {
   const result = useLocal('');
   const verdict = useLocal('');
   const running = useLocal(false);
+  const list = useList();
   const spec = scenes[scene.value];
   const count = counts.value[scene.value] ?? spec.counts[1] ?? spec.counts[0];
   const run = async () => {
@@ -78,6 +79,8 @@ export function render({ data, actions }: View) {
     result.set('');
     verdict.set('');
     const measured = measureFrames(RUN_MS);
+    // A List run is one native glide that lasts the whole run.
+    if (scene.value === 'list') list.scrollToIndex(GLIDE_ROWS, { durationMs: RUN_MS });
     actions.drive({ scene: scene.value, ms: RUN_MS, count }).catch(() => {});
     const stats = await measured;
     const { line, pass } = judge(spec, stats);
@@ -113,7 +116,7 @@ export function render({ data, actions }: View) {
               {result.value ? `${verdict.value.toUpperCase()} · ${result.value}` : running.value ? t('perfLab.measuring') : t('perfLab.notRun')}
             </text>
             <text data-testid="perf-tick" className="text-xs text-muted tabular-nums">{t('perfLab.ticks', { n: data.tick })}</text>
-            <Workload scene={scene.value} count={count} data={data} />
+            <Workload scene={scene.value} count={count} data={data} list={list} />
           </Section>
           <Section title={t('perfLab.stall')} description={t('perfLab.runsViewCodePast')} data-testid="perf-stall-section">
             <Button data-testid="perf-stall" variant="secondary" size="sm" onClick={stall} label={t('perfLab.stallTheView')} />
@@ -130,11 +133,11 @@ function stall() {
   for (;;) { /* spin */ }
 }
 
-function Workload({ scene, count, data }: { scene: PerfScene; count: number; data: View['data'] }) {
+function Workload({ scene, count, data, list }: { scene: PerfScene; count: number; data: View['data']; list: ListHandle }) {
   const active = data.running === scene;
   switch (scene) {
-    case 'list': return <LongList key={String(count)} count={count} step={-1} glide={active} />;
-    case 'data': return <LongList key={String(count)} count={count} step={active ? data.tick * 2 : -1} glide={false} />;
+    case 'list': return <LongList key={String(count)} count={count} step={-1} list={list} />;
+    case 'data': return <LongList key={String(count)} count={count} step={active ? data.tick * 2 : -1} list={list} />;
     case 'state': return <Records rows={active ? data.rows : []} count={count} />;
     case 'animation': return <Springs count={count} phase={active && data.phase} />;
     case 'fill': return <Layers count={count} spinning={active} />;
@@ -151,19 +154,18 @@ const LIST_PAGE = 2000;
 /** How far a List run scrolls; its glide lasts the whole run. */
 const GLIDE_ROWS = 90;
 
-/** Text, an image and a badge per row. A List run glides natively (the View runs only when the
- *  window shifts); a Data run moves Logic's anchor two rows per tick, a full render each. The
- *  list grows by pages at its end, so a large knob never asks one render for all its rows. */
-function LongList({ count, step, glide }: { count: number; step: number; glide: boolean }) {
+/** Text, an image and a badge per row. A List run glides natively from its run handler (the View
+ *  runs only when the window shifts); a Data run moves the anchor two rows per tick, a full render
+ *  each. The list grows by pages at its end, so a large knob never asks one render for all its rows. */
+function LongList({ count, step, list }: { count: number; step: number; list: ListHandle }) {
   // Keyed by the knob value where it is drawn, so a new size starts again from one page.
   const shown = useLocal(Math.min(count, LIST_PAGE));
   const rows = rowsOf(shown.value);
   const grow = () => { if (shown.value < count) shown.set(Math.min(count, shown.value + LIST_PAGE)); };
   return (
-    <List data-testid="perf-list" data-shown={String(shown.value)} className="h-96 rounded-lg border border-line" items={rows} getKey={i => String(i)}
+    <List ref={list} data-testid="perf-list" data-shown={String(shown.value)} className="h-96 rounded-lg border border-line" items={rows} getKey={i => String(i)}
       scrollEdgeAction={edge => { if (edge.edge === 'end' && edge.at) grow(); }}
-      anchor={glide ? { index: Math.min(GLIDE_ROWS, shown.value - 1), align: 'start', durationMs: RUN_MS }
-        : step >= 0 ? { index: Math.min(step % count, shown.value - 1), align: 'start', seq: step } : undefined}
+      anchor={step >= 0 ? { index: Math.min(step % count, shown.value - 1), align: 'start' } : undefined}
       renderItem={i => (
         <view data-testid={`perf-row-${i}`} className="flex-row items-center gap-3 px-3 py-2 border-b border-line">
           <image src={image(i)} alt="" className="w-10 h-10 rounded-full" />
@@ -252,7 +254,7 @@ function ImageStream({ size, step }: { size: number; step: number }) {
   const rows = rowsOf(600);
   return (
     <List data-testid="perf-images" className="h-96 rounded-lg border border-line" items={rows} getKey={i => String(i)}
-      anchor={step >= 0 ? { index: step % rows.length, align: 'start', seq: step } : undefined}
+      anchor={step >= 0 ? { index: step % rows.length, align: 'start' } : undefined}
       renderItem={i => (
         <view className="flex-row items-end gap-2 px-3 py-2 border-b border-line">
           {[1, 0.75, 0.5].map((factor, k) => (

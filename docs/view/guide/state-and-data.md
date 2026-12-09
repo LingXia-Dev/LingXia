@@ -234,7 +234,7 @@ only that; the wrong one is a type error, and refused at run time with `VIEW_REF
 | Show a size in the layout (a chart's width, whether text fits) | the handle's `box`, read in render |
 | Act on each size change (tell Logic, start a measure-driven step) | `onLayout={({ width, height }) => …}` |
 | Scroll to an element you have no handle for (a row by its data id, a heading by anchor) | `reveal(id)` with the element's `id` |
-| Scroll a `<List>` to a row | the list's `anchor`; a row that is not rendered has no element |
+| Scroll a `<List>` to a row | its `useList()` handle's `scrollToIndex`; a row that is not rendered has no element |
 
 A handle is one element you hold; `reveal(id)` finds one by `id` when the handler that scrolls is far
 from the code that renders it.

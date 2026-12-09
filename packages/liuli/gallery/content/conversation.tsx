@@ -59,6 +59,7 @@ export function Content() {
           items={list}
           getKey={entry => entry.id}
           // The newest message is kept in view as each one arrives, unless the reader is further up.
+          ref={scroll.ref}
           anchor={scroll.anchor}
           scrollEdgeAction={scroll.scrollEdgeAction}
           renderItem={(entry, index) => {

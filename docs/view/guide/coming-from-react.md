@@ -170,5 +170,5 @@ The View has no `window`, `document`, `localStorage`, `fetch`, `XMLHttpRequest`,
 | `navigator.language`, `Intl` formatters | `env.language`; `format` from `@lingxia/view`, which formats in the page's language, time zone and hour cycle ([RTL and i18n](rtl-and-i18n.md#numbers-dates-and-lists)) |
 | `getBoundingClientRect()` in a handler | `useElement()`'s `box` |
 | an element's size in render (`ResizeObserver`) | `useElement()` with `ref`, read `.box`; or `onLayout` |
-| `element.scrollIntoView()` | `handle.reveal()` or `reveal(id)` for a child of a `<scroll>`; a `<List>` `anchor` for a row |
+| `element.scrollIntoView()` | `handle.reveal()` or `reveal(id)` for a child of a `<scroll>`; `useList().scrollToIndex` for a `<List>` row |
 | `user-select: text` by default | text is not selectable until `select-text` |

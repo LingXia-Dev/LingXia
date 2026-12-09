@@ -12047,7 +12047,7 @@
       "status": "preview",
       "since": "2026-11-27",
       "summary": "Back to the newest message",
-      "description": "`useFollowLatest(items, getKey)` keeps a growing List, such as a conversation or a log, on its newest row as rows arrive while the reader is there, and holds it still while they read further up. JumpToLatest shows only while they are up: a round button at the end corner over the bottom of the conversation that goes back to the newest message, with the count of messages that arrived meanwhile on its corner. Pass the hook's `anchor` and `scrollEdgeAction` to the List, and put the button after the List in the box that holds both.",
+      "description": "`useFollowLatest(items, getKey)` keeps a growing List, such as a conversation or a log, on its newest row as rows arrive while the reader is there, and holds it still while they read further up. JumpToLatest shows only while they are up: a round button at the end corner over the bottom of the conversation that goes back to the newest message, with the count of messages that arrived meanwhile on its corner. Pass the hook's `ref`, `anchor` and `scrollEdgeAction` to the List, and put the button after the List in the box that holds both.",
       "keywords": [
         "scroll to bottom",
         "jump to latest",
@@ -12089,8 +12089,14 @@
       "otherProps": {
         "FollowLatest": [
           {
+            "name": "ref",
+            "type": "ListHandle",
+            "required": true,
+            "description": "The List's handle, for `jumpToLatest`."
+          },
+          {
             "name": "anchor",
-            "type": "{ index: number; align: \"end\"; seq: number; }",
+            "type": "{ index: number; align: \"end\"; }",
             "required": true,
             "description": "None while the List is empty."
           },
@@ -12167,7 +12173,7 @@
         {
           "name": "Follow",
           "title": "A conversation that follows new messages, with the button while reading up",
-          "source": "import { List, useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { MessageBubble } from '@liulidesign/core/MessageBubble';\nimport { JumpToLatest, useFollowLatest } from '@liulidesign/core/JumpToLatest';\n\nconst opening = Array.from({ length: 24 }, (_, index) => ({ id: `m${index + 1}`, mine: index % 3 === 2, text: index % 3 === 2 ? `Noted, item ${index + 1}.` : `Packing list item ${index + 1}: ${['tent', 'stove', 'rain jackets', 'torch'][index % 4]}` }));\n\n/** A conversation longer than its box: scroll up and the button appears; messages that arrive meanwhile are counted on it. */\nexport function Follow() {\n  const messages = useLocal(opening);\n  const list = messages.value;\n  const scroll = useFollowLatest(list, message => message.id);\n  const arrive = () => messages.set([...list, { id: `m${list.length + 1}`, mine: false, text: `New message ${list.length + 1}` }]);\n  return (\n    <view className=\"gap-3\">\n      <view className=\"h-80 overflow-hidden rounded-container border border-line bg-canvas\">\n        <List\n          aria-label=\"Messages\"\n          items={list}\n          getKey={message => message.id}\n          anchor={scroll.anchor}\n          scrollEdgeAction={scroll.scrollEdgeAction}\n          renderItem={message => <MessageBubble side={message.mine ? 'end' : 'start'} text={message.text} className=\"pb-1\" data-testid={`message-${message.id}`} />}\n          className=\"grow basis-0 min-h-0 px-3 pt-3\"\n          data-testid=\"messages\"\n        />\n        <JumpToLatest scroll={scroll} data-testid=\"latest\" />\n      </view>\n      <Button label=\"A message arrives\" size=\"sm\" onClick={arrive} className=\"self-start\" data-testid=\"arrive\" />\n    </view>\n  );\n}"
+          "source": "import { List, useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { MessageBubble } from '@liulidesign/core/MessageBubble';\nimport { JumpToLatest, useFollowLatest } from '@liulidesign/core/JumpToLatest';\n\nconst opening = Array.from({ length: 24 }, (_, index) => ({ id: `m${index + 1}`, mine: index % 3 === 2, text: index % 3 === 2 ? `Noted, item ${index + 1}.` : `Packing list item ${index + 1}: ${['tent', 'stove', 'rain jackets', 'torch'][index % 4]}` }));\n\n/** A conversation longer than its box: scroll up and the button appears; messages that arrive meanwhile are counted on it. */\nexport function Follow() {\n  const messages = useLocal(opening);\n  const list = messages.value;\n  const scroll = useFollowLatest(list, message => message.id);\n  const arrive = () => messages.set([...list, { id: `m${list.length + 1}`, mine: false, text: `New message ${list.length + 1}` }]);\n  return (\n    <view className=\"gap-3\">\n      <view className=\"h-80 overflow-hidden rounded-container border border-line bg-canvas\">\n        <List\n          aria-label=\"Messages\"\n          items={list}\n          getKey={message => message.id}\n          ref={scroll.ref}\n          anchor={scroll.anchor}\n          scrollEdgeAction={scroll.scrollEdgeAction}\n          renderItem={message => <MessageBubble side={message.mine ? 'end' : 'start'} text={message.text} className=\"pb-1\" data-testid={`message-${message.id}`} />}\n          className=\"grow basis-0 min-h-0 px-3 pt-3\"\n          data-testid=\"messages\"\n        />\n        <JumpToLatest scroll={scroll} data-testid=\"latest\" />\n      </view>\n      <Button label=\"A message arrives\" size=\"sm\" onClick={arrive} className=\"self-start\" data-testid=\"arrive\" />\n    </view>\n  );\n}"
         }
       ],
       "gaps": [],

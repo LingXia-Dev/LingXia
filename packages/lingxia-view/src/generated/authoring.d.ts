@@ -83,8 +83,8 @@ export interface Props extends DataAttributes {
   tabIndex?: -1;
   /**
    * A `useElement()` handle to attach: its `focus()`, `reveal()` and `box` then reach this element; an
-   * `<input>` or `<textarea>` also takes `useEditor()`. One handle per element; a component forwards its
-   * caller's with `ref={props.ref ?? own}`.
+   * `<input>` or `<textarea>` also takes `useEditor()`, a `<List>` `useList()`. One handle per element;
+   * a component forwards its caller's with `ref={props.ref ?? own}`.
    */
   ref?: ElementHandle;
 }
@@ -258,6 +258,20 @@ export interface Editor extends ElementMembers {
 }
 /** A handle to the `<input>` or `<textarea>` `ref` attaches it to; each handle attaches to one editor. */
 export declare function useEditor(): Editor;
+/** `<List>`'s own handle, attached with `ref`. */
+export interface ListHandle extends ElementMembers {
+  /**
+   * Scrolls row `index` to the list's top (`align` `start`, the default) or bottom (`end`) with the
+   * frame of the render the handler causes, counting that render's rows: past the last row it goes to
+   * the last; an empty list stays. Over `durationMs` it glides; without, it jumps. It moves the list as
+   * a new `anchor` value does, and holds until the next one; `{ align: 'end' }` on the last row keeps
+   * the list at its end when its height changes.
+   */
+  scrollToIndex(index: number, options?: { align?: 'start' | 'end'; durationMs?: number }): void;
+  readonly [handleKind]: "list";
+}
+/** A handle to the `<List>` `ref` attaches it to; each handle attaches to one list. */
+export declare function useList(): ListHandle;
 
 /** A cell of component-local state: `useLocal`'s result, and what an element's `bind` takes. */
 export interface Local<T> {
@@ -2220,12 +2234,13 @@ export type ScrollProps = Omit<Props, "style" | "children" | "role"> & { role?: 
 export type ListStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Overscroll;
 /** The roles a `<list>` takes; `lingxia api role` says where the others go. */
 export type ListRole = "list" | "grid" | "listbox" | "menu" | "group" | "tree";
-type ListElementProps = Omit<Props, "style" | "children" | "role"> & { role?: ListRole; style?: ListStyle; children?: never;
+type ListElementProps = Omit<Props, "style" | "children" | "role" | "ref"> & { role?: ListRole; style?: ListStyle; children?: never;
   /** On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. */ bleed?: BleedEdge;
   /** How many rows the list has. */ count: number;
   /** Renders the row at an index; only rows near the screen are rendered. */ row: (index: number) => JSX.Element;
   /** The height of the row at an index, when rows differ; rows are measured otherwise. */ height?: (index: number) => number;
-  /** `"end"` starts at the last row; `{ index, align, seq }` scrolls there, again whenever `seq` changes. */ anchor?: "end" | { index: number; align: "start" | "end"; seq?: number; durationMs?: number };
+  /** Where the list opens and rests: `"end"` at its last row, following rows added there; `{ index, align }` with that row at the top or bottom. A new value moves it again; `useList().scrollToIndex` moves it from a handler. */ anchor?: "end" | { index: number; align: "start" | "end" };
+  /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: ElementHandle | ListHandle;
   /** A stable key per row, so state and position follow an item when rows move. */ itemKeys?: readonly string[];
   /** Edges as state: called once on mount with both edges, then when the scroll reaches or leaves either. When the content's extent changes (rows added, removed or resized) and the scroll is still at an edge, that edge is reported again, at most once a frame, with `reason: "layout"`; an unchanged extent reports nothing, so a load that brings no rows cannot loop. A handler may return a Promise: while it is pending, its edge is not reported again, and when it settles the edge is reported once if the extent changed meanwhile and the scroll is still there. */ scrollEdgeAction?: (event: ScrollEdgeEvent) => void | Promise<unknown>;
   /** Called with the children on screen (an element with an `id`, or a `List` row by its key) when that set, a child's ratio by a quarter step, or the current child changes, and once with exact values when the scroll comes to rest. */ onVisibleChange?: (event: VisibleChangeEvent) => void;
@@ -2258,7 +2273,7 @@ export type InputRole = "combobox" | "spinbutton";
 export type InputProps = Omit<Props, "style" | "children" | "role" | "ref"> & { role?: InputRole; style?: InputStyle; 
   /** As `<textarea>`'s; only on `type` text, search, email and tel (a mask or a display form replaces the text runs would describe). A line break draws as one space; its offsets still count it. */
   children?: RunChild;
-  /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, and an `<input>` or `<textarea>` also `useEditor()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: ElementHandle | Editor;
+  /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: ElementHandle | Editor;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: LayoutEvent) => void;
   /** The value of a `progressbar`, a `spinbutton` or an `onAdjust` element, between `aria-valuemin` and `aria-valuemax`; leave it out while a progressbar's amount is unknown. On an `onAdjust` element it is the value arrows and a screen reader step. */ "aria-valuenow"?: number;
   /** The lowest value; 0 unless set. */ "aria-valuemin"?: number;
@@ -2296,7 +2311,7 @@ export type TextareaRole = never;
 export type TextareaProps = Omit<Props, "style" | "children" | "role" | "ref"> & { role?: TextareaRole; style?: TextareaStyle; 
   /** Styled runs over the value: strings and `<span>`s whose text, in order, is exactly `value`. They change how the value is drawn, never what it is: events, offsets and undo stay in `value`. Needs `value` or `bind`; derive them in render from the same value, since runs from an older value throw `VIEW_PROP`. No `<link>`: a tap in an editor places the caret. A `<span shorthand>` run hides away from the caret. */
   children?: RunChild;
-  /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, and an `<input>` or `<textarea>` also `useEditor()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: ElementHandle | Editor;
+  /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: ElementHandle | Editor;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: LayoutEvent) => void;
   /** The id of the option the editor's keys point at while focus stays in the text; a screen reader hears that option as it changes. */ "aria-activedescendant"?: string;
   /** On a `role="combobox"` or an editor whose keys move through a list: the ids (1..8, space-separated) of the list it opens. Assistive tech and automation read them; an id that names no element is left out. */ "aria-controls"?: string;
@@ -2501,7 +2516,7 @@ export type CanvasProps = Omit<Props, "style" | "children" | "role" | "ref"> & {
   /** Records the picture: on each render, a resize and a text-size change, once laid out; an identical recording changes nothing. */ paint?: (ctx: CanvasContext, size: CanvasSize) => void;
   /** Records a whole picture each presented frame while the page is shown and the canvas is on screen; removing it keeps the last frame. */ paintFrame?: (ctx: CanvasContext, frame: CanvasFrame) => void;
   /** The most frames a second `paintFrame` runs at; default the display's rate. */ frameRate?: number;
-  /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, and an `<input>` or `<textarea>` also `useEditor()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: Canvas;
+  /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: Canvas;
   /** The accessible name, spoken in place of its text. */ "aria-label": string;
 };
 

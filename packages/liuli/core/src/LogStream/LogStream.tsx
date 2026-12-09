@@ -162,6 +162,7 @@ export function LogStream({ items, label, hasTimestamps = true, hasToolbar = tru
             aria-label={label}
             items={shown}
             getKey={entry => entry.id}
+            ref={scroll.ref}
             anchor={scroll.anchor}
             scrollEdgeAction={event => {
               if (event.edge === 'start') atTop.set(event.at);

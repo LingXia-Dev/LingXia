@@ -437,7 +437,7 @@ export function render() {
 `,
   );
   const anchor = () => wired(screen.getByTestId('r-list').props.listAnchor);
-  assert.deepEqual([anchor().index, anchor().seq], [251, 0], 'opens at b250');
+  assert.deepEqual({ ...anchor() }, { index: 251, align: 'start' }, 'opens at b250');
   screen.press(screen.getByTestId('r-resume'));
-  assert.deepEqual([anchor().index, anchor().seq], [121, 1], 'Continue goes to b120');
+  assert.equal(anchor().index, 121, 'Continue goes to b120');
 });

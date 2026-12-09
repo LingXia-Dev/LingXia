@@ -13,7 +13,7 @@ export function render({ data, actions }: View) {
   const draft = useLocal('');
   const list = data.messages;
   // Keeps the newest message in view as each arrives, unless the reader has scrolled up.
-  const scroll = useFollowLatest(list.length + (data.typing ? 1 : 0));
+  const scroll = useFollowLatest(list, message => message.id);
   const sameWriter = (a: Message | undefined, b: Message) => a !== undefined && a.mine === b.mine;
   const send = (text: string) => {
     if (!text.trim()) return;
@@ -38,6 +38,7 @@ export function render({ data, actions }: View) {
             aria-label={t('__KEY__.messages', { name: data.contact })}
             items={list}
             getKey={message => message.id}
+            ref={scroll.ref}
             anchor={scroll.anchor}
             scrollEdgeAction={scroll.scrollEdgeAction}
             renderItem={(message, index) => {

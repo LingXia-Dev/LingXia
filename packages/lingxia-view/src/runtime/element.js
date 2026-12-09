@@ -1,4 +1,4 @@
-// Element handles (`useElement`, `useEditor`, and the element half of `useCanvas`): never null,
+// Element handles (`useElement`, `useEditor`, `useList`, and the element half of `useCanvas`): never null,
 // attached to one element by `ref`. A call on a handle whose element left the page does nothing.
 import { render, page, outsideRender } from './state.js';
 import { local, cellOf, hookKey, siteName, editorText, editorWrite } from './hooks.js';
@@ -8,9 +8,11 @@ import { marksDropped } from './dropped.js';
 
 const sources = new WeakMap(), kinds = new WeakMap();
 let attached = new Set();
-const pendingFocus = new Set(), pendingSelection = new Set();
+const pendingFocus = new Set(), pendingSelection = new Set(), pendingScroll = new Set();
 // Page-wide, so an editor mounting with a handle's request can tell a new one from one it predates.
 let selectionSeq = 0;
+// Never reset: the wire anchor's `seq`, so native sees each request as a change.
+let scrollSeq = 0;
 
 /** The element half every handle has: `box`, `focus()` and `reveal()`. */
 export function elementMembers(cell, describe) {
@@ -117,6 +119,32 @@ function editorMembers(cell, describe) {
   };
 }
 
+/** `<List>`'s command. The request rides the render it causes; the list applies it in `listState`. */
+function listMembers(cell) {
+  return {
+    scrollToIndex: { enumerable: true, value(index, options) {
+      outsideRender('scrollToIndex');
+      if (!Number.isSafeInteger(index) || index < 0) throw Error(`VIEW_PROP: scrollToIndex takes a row index, an integer from 0; got ${index}`);
+      const { align = 'start', durationMs, ...rest } = options ?? {};
+      if ((options !== undefined && (options === null || typeof options !== 'object')) || Object.keys(rest).length || !['start', 'end'].includes(align) ||
+          (durationMs !== undefined && (!Number.isFinite(durationMs) || durationMs < 0 || durationMs > 60000)))
+        throw Error('VIEW_PROP: scrollToIndex options are { align?: "start" | "end", durationMs?: 0 to 60000 }');
+      // A list the render this handler causes brings on takes it then.
+      if (!attached.has(cell)) pendingScroll.add(cell);
+      cell.scroll = { seq: ++scrollSeq, index, align, ...(durationMs ? { durationMs } : {}) };
+      touch(cell);
+    } },
+  };
+}
+
+/**
+ * The anchor request of the `useList` handle `cell` for a list resolving now, or undefined. A list
+ * mounting takes only one asked for before it came, never one another list of the handle took.
+ */
+export function scrollRequest(cell, mounting) {
+  return cell?.scroll && (!mounting || pendingScroll.has(cell)) ? cell.scroll : undefined;
+}
+
 // The handle's last replaceRange is still the editor's own: no set() of its cell since.
 const liveEdit = cell => !cell.editor.binding || editorText(cell.editor.binding).writes === cell.writesAt;
 
@@ -158,6 +186,19 @@ export function useEditor() {
   return handle;
 }
 
+/** `<List>`'s handle: the element's members and `scrollToIndex`. */
+export function useList() {
+  if (arguments.length) throw Error('VIEW_REF: useList takes no arguments');
+  const key = hookKey('useList');
+  const { cell } = cellOf(local(key, null, 'list'));
+  if (cell.handle) return cell.handle;
+  cell.elementName = siteName(key);
+  const describe = () => `the useList handle ${JSON.stringify(key)}`;
+  const handle = cell.handle = Object.freeze(Object.defineProperties({}, { ...elementMembers(cell, describe), ...listMembers(cell) }));
+  registerHandle(handle, cell, 'list');
+  return handle;
+}
+
 export function useElement() {
   if (arguments.length) throw Error('VIEW_REF: useElement takes no arguments');
   const key = hookKey('useElement');
@@ -175,14 +216,16 @@ export function useElement() {
  */
 export function attachRef(tag, props, wire, binding) {
   const kind = kinds.get(props.ref), cell = sources.get(props.ref);
-  const editor = tag === 'input' || tag === 'textarea';
-  if (tag === 'canvas' ? kind !== 'canvas' : kind !== 'element' && !(kind === 'editor' && editor))
+  const editor = tag === 'input' || tag === 'textarea', list = tag === 'list';
+  const name = list ? '<List>' : `<${tag}>`;
+  if (tag === 'canvas' ? kind !== 'canvas' : kind !== 'element' && !(kind === 'editor' && editor) && !(kind === 'list' && list))
     throw Error(tag === 'canvas' ? 'VIEW_CANVAS: ref takes the handle useCanvas() returns'
-      : kind === 'canvas' ? `VIEW_REF: a useCanvas handle attaches to a <canvas>; a <${tag}> takes useElement()`
-      : kind === 'editor' ? `VIEW_REF: a useEditor handle attaches to an <input> or <textarea>; a <${tag}> takes useElement()`
-      : `VIEW_REF: ref on <${tag}> takes the handle ${editor ? 'useElement() or useEditor()' : 'useElement()'} returns`);
+      : kind === 'canvas' ? `VIEW_REF: a useCanvas handle attaches to a <canvas>; a ${name} takes useElement()`
+      : kind === 'editor' ? `VIEW_REF: a useEditor handle attaches to an <input> or <textarea>; a ${name} takes useElement()`
+      : kind === 'list' ? `VIEW_REF: a useList handle attaches to a <List>; a ${name} takes useElement()`
+      : `VIEW_REF: ref on ${name} takes the handle ${editor ? 'useElement() or useEditor()' : list ? 'useElement() or useList()' : 'useElement()'} returns`);
   const { candidate } = render;
-  if (candidate.refs.has(cell)) throw Error(kind === 'canvas' ? 'VIEW_CANVAS: a useCanvas handle attaches to one <canvas>' : `VIEW_REF: a ${kind === 'editor' ? 'useEditor' : 'useElement'} handle attaches to one element`);
+  if (candidate.refs.has(cell)) throw Error(kind === 'canvas' ? 'VIEW_CANVAS: a useCanvas handle attaches to one <canvas>' : `VIEW_REF: a ${kind === 'editor' ? 'useEditor' : kind === 'list' ? 'useList' : 'useElement'} handle attaches to one element`);
   // The editor's text as this render gives it: its cell, or the controlled value and onChange.
   if (kind === 'editor') cell.editor = binding ? { binding } : { value: props.value, onChange: props.onChange };
   for (const refs of [candidate.refs, ...render.frames.map(frame => frame.refs)]) refs.set(cell, true);
@@ -206,7 +249,7 @@ export function commitRefs(refs) {
   }
   pendingFocus.clear();
   // A handle leaves its focus requests behind with its element: a later mount starts clean.
-  for (const cell of before) if (!attached.has(cell)) cell.focusLeft = cell.focusCount;
+  for (const cell of before) if (!attached.has(cell)) { cell.focusLeft = cell.focusCount; cell.scroll = undefined; }
   for (const cell of pendingSelection) if (!attached.has(cell)) {
     cell.selection = undefined;
     if (!cell.warned && marksDropped()) {
@@ -215,5 +258,13 @@ export function commitRefs(refs) {
     }
   }
   pendingSelection.clear();
+  for (const cell of pendingScroll) if (!attached.has(cell)) {
+    cell.scroll = undefined;
+    if (!cell.warned && marksDropped()) {
+      cell.warned = true;
+      globalThis.__lingxiaWarn?.(`VIEW_REF: scrollToIndex() on ${cell.describe()} did nothing: its <List> is not on the page`);
+    }
+  }
+  pendingScroll.clear();
 }
-export function resetRefs() { attached = new Set(); pendingFocus.clear(); pendingSelection.clear(); }
+export function resetRefs() { attached = new Set(); pendingFocus.clear(); pendingSelection.clear(); pendingScroll.clear(); }

@@ -8,7 +8,7 @@ Back to the newest message. Status: preview.
 import { useFollowLatest, JumpToLatest } from '@liulidesign/core/JumpToLatest';
 ```
 
-`useFollowLatest(items, getKey)` keeps a growing List, such as a conversation or a log, on its newest row as rows arrive while the reader is there, and holds it still while they read further up. JumpToLatest shows only while they are up: a round button at the end corner over the bottom of the conversation that goes back to the newest message, with the count of messages that arrived meanwhile on its corner. Pass the hook's `anchor` and `scrollEdgeAction` to the List, and put the button after the List in the box that holds both.
+`useFollowLatest(items, getKey)` keeps a growing List, such as a conversation or a log, on its newest row as rows arrive while the reader is there, and holds it still while they read further up. JumpToLatest shows only while they are up: a round button at the end corner over the bottom of the conversation that goes back to the newest message, with the count of messages that arrived meanwhile on its corner. Pass the hook's `ref`, `anchor` and `scrollEdgeAction` to the List, and put the button after the List in the box that holds both.
 
 ## Examples
 
@@ -35,6 +35,7 @@ export function Follow() {
           aria-label="Messages"
           items={list}
           getKey={message => message.id}
+          ref={scroll.ref}
           anchor={scroll.anchor}
           scrollEdgeAction={scroll.scrollEdgeAction}
           renderItem={message => <MessageBubble side={message.mine ? 'end' : 'start'} text={message.text} className="pb-1" data-testid={`message-${message.id}`} />}
@@ -62,7 +63,8 @@ export function Follow() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `anchor` (required) | `{ index: number; align: "end"; seq: number; }` |  | None while the List is empty. |
+| `ref` (required) | `ListHandle` |  | The List's handle, for `jumpToLatest`. |
+| `anchor` (required) | `{ index: number; align: "end"; }` |  | None while the List is empty. |
 | `scrollEdgeAction` (required) | `(event: ScrollEdgeEvent) => void \| Promise<unknown>` |  |  |
 | `atEnd` (required) | `boolean` |  | The newest message is in view. |
 | `unseen` (required) | `number` |  | Messages that arrived while the reader was further up. |

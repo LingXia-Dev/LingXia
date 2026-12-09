@@ -241,9 +241,10 @@ export function encodeTree(tree, windows) {
       }
       node.list.reusable = null;
       node.list.typography = typography;
-      const target = props.anchor === 'end' ? props.count - 1 : Math.min(props.anchor?.index ?? 0, props.count - 1);
+      const anchor = node.list.wire;
+      const target = anchor === 'end' ? props.count - 1 : Math.min(anchor?.index ?? 0, props.count - 1);
       // A gliding anchor scrolls natively: the window follows the scroll, not the target.
-      if (node.list.anchorChanged && !props.anchor?.durationMs && props.count > 0 && (target < window.start || target >= window.end)) {
+      if (node.list.anchorChanged && !anchor?.durationMs && props.count > 0 && (target < window.start || target >= window.end)) {
         // Keep old geometry only until native chooses the destination window.
         // These rows cannot be committed for an anchor outside this window.
         node.list.cache = new Map([...node.list.anchorCache].filter(([i, row]) =>
@@ -262,7 +263,7 @@ export function encodeTree(tree, windows) {
         if (itemKeyBytes > limits.itemKeyBytes) throw Error('VIEW_LIST: itemKeys page budget exceeded');
         put('listItemKeys', keyChange(node.list, props.itemKeys, serial));
       }
-      if (props.anchor !== undefined) put('listAnchor', props.anchor);
+      if (anchor !== undefined) put('listAnchor', anchor);
       candidate.lists.set(identity, node.list);
     }
     output[start - 1] = (output.length - start) / 2;

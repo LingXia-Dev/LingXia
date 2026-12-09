@@ -12,7 +12,7 @@ export function render({ data, actions }: View) {
         items={messages}
         getKey={message => message.id}
         renderItem={message => <Bubble text={message.text} />}
-        anchor={{ index: Math.max(0, messages.length - 1), align: 'end', seq: messages.length }}
+        anchor={{ index: Math.max(0, messages.length - 1), align: 'end' }}
         scrollEdgeAction={({ edge, at }) => { if (edge === 'start' && at && data.hasMore) actions.loadOlder(); }}
         className="grow px-4 gap-2 overscroll-contain"
       />
@@ -98,7 +98,7 @@ export function render() {
 `reveal(id)`, called in a handler, scrolls the element with that `id` into view inside its
 `<scroll>`s once the handler's render is on screen. It moves no further than needed and does
 nothing for an id no element has. A `useElement()` handle's `reveal()` does the same for the element
-it is attached to. A list moves with its `anchor`.
+it is attached to. A list moves with its `anchor`, or a `useList()` handle's `scrollToIndex`.
 
 ### Snapping
 
@@ -118,7 +118,8 @@ created by index as they approach the viewport and dropped when they leave it.
 | `getKey(item, index)` | a unique string per item, at most 256 bytes |
 | `renderItem(item, index)` | the row element |
 | `getItemHeight(item, index)` | optional fixed row height; rows are measured otherwise |
-| `anchor` | where to move the position (below) |
+| `anchor` | where the list opens and rests (below) |
+| `ref` | a `useList()` handle, to move it from a handler (below) |
 | `scrollEdgeAction` | edge arrivals and departures, as on `<scroll>` |
 | `onVisibleChange` | the rows on screen, by key, as on `<scroll>` |
 
@@ -144,19 +145,43 @@ arrays. A mutable array is keyed again on every render.
 
 ### Anchors
 
-`anchor` moves the list when its value changes, then leaves scrolling to the user:
+`anchor` is where the list opens and rests. A new value moves it again; between them scrolling is the
+user's:
 
-- `anchor="end"` moves to the end once.
-- `anchor={{ index, align: 'start' | 'end', seq }}` brings row `index` to the top or bottom of the viewport.
-  Change `seq` to move again to the same index.
-- Add `duration` (ms) to scroll there smoothly instead of jumping. The scroll runs natively, so rows render
-  only as they come into view; a finger or wheel on the list stops it, and reduced motion jumps.
+- `anchor="end"` opens at the last row and follows rows added there.
+- `anchor={{ index, align: 'start' | 'end' }}` brings row `index` to the top or bottom of the viewport.
 
-To keep a chat at its newest message, anchor the last index with `seq` set to the item count, as in the
-first example: each new message changes `seq` and moves the list once. Jumping far away does not render
-the rows in between.
+To keep a chat at its newest message, anchor the last index with `align: 'end'`, as in the first example:
+each new message changes the index and moves the list once. Jumping far away does not render the rows in
+between.
 
-A list anchored to its end (`anchor="end"`, or its last row with `align: 'end'`) that is showing its end
+To move the list from a handler, attach a `useList()` handle with `ref` and call
+`scrollToIndex(index, { align, durationMs })`. It moves with the frame of the render the handler causes,
+counting that render's rows: past the last row it goes to the last, an empty list stays, and the same
+row again moves it again. With `durationMs` it glides there instead of jumping; the scroll runs natively,
+so rows render only as they come into view, a finger or wheel on the list stops it, and reduced motion
+jumps. Whichever changed last, the `anchor` or a call, is where the list rests.
+
+```tsx
+import { List, useList } from '@lingxia/view';
+
+const rows = Object.freeze(Array.from({ length: 500 }, (_, i) => `Row ${i + 1}`));
+
+export function render() {
+  const list = useList();
+  return (
+    <page>
+      <button onClick={() => list.scrollToIndex(0, { durationMs: 300 })} className="px-4 py-2">
+        <text>Back to top</text>
+      </button>
+      <List ref={list} items={rows} getKey={row => row} renderItem={row => <text className="px-4 py-2">{row}</text>} className="grow" />
+    </page>
+  );
+}
+```
+
+A list anchored to its end (`anchor="end"`, or its last row with `align: 'end'`, by the prop or
+`scrollToIndex`) that is showing its end
 keeps showing it when its height changes: the keyboard opening, a rotation, a composer growing under it.
 One the reader has scrolled away from keeps its place.
 

@@ -1,13 +1,15 @@
-import { cx, useLocal, type ScrollEdgeEvent } from '@lingxia/view';
+import { cx, useList, useLocal, type ListHandle, type ScrollEdgeEvent } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { Glyph } from '../internal/Glyph';
 import { jumpToLatestRecipe as r } from './JumpToLatest.recipe';
 import { dataOf } from '../internal/data';
 
-/** A growing List's place: pass `anchor` and `scrollEdgeAction` to the List, the whole to a JumpToLatest. */
+/** A growing List's place: pass `ref`, `anchor` and `scrollEdgeAction` to the List, the whole to a JumpToLatest. */
 export interface FollowLatest {
+  /** The List's handle, for `jumpToLatest`. */
+  ref: ListHandle;
   /** None while the List is empty. */
-  anchor: { index: number; align: 'end'; seq: number } | undefined;
+  anchor: { index: number; align: 'end' } | undefined;
   scrollEdgeAction: (event: ScrollEdgeEvent) => void | Promise<unknown>;
   /** The newest message is in view. */
   atEnd: boolean;
@@ -29,15 +31,15 @@ export function useFollowLatest<T>(items: readonly T[], getKey: (item: T) => str
   const newestKey = count === 0 ? null : getKey(items[count - 1]);
   // The newest row the reader has seen, by key.
   const seen = useLocal<string | null>(newestKey);
-  // Each jump is a new seq, so the List moves even when the anchor's index is unchanged.
-  const jumps = useLocal(0);
+  const ref = useList();
   const atEnd = following.value;
   const seenAt = atEnd || seen.value === null ? -1 : items.findIndex(item => getKey(item) === seen.value);
   // A seen row that is gone (the rows were swapped or cleared) leaves nothing to hold: follow the end.
   const held = seenAt < 0 ? count - 1 : seenAt;
   return {
+    ref,
     // At the end every new message moves the anchor, so the List follows; further up it stays put, index and all.
-    anchor: count === 0 ? undefined : { index: Math.max(0, held), align: 'end', seq: jumps.value },
+    anchor: count === 0 ? undefined : { index: Math.max(0, held), align: 'end' },
     scrollEdgeAction: event => {
       if (event.edge !== 'end') return;
       following.set(event.at);
@@ -45,7 +47,7 @@ export function useFollowLatest<T>(items: readonly T[], getKey: (item: T) => str
     },
     atEnd,
     unseen: atEnd ? 0 : count - 1 - held,
-    jumpToLatest: () => { seen.set(newestKey); jumps.set(jumps.value + 1); },
+    jumpToLatest: () => { seen.set(newestKey); ref.scrollToIndex(Math.max(0, count - 1), { align: 'end' }); },
   };
 }
 

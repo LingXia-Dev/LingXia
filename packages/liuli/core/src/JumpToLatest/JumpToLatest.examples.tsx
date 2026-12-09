@@ -18,6 +18,7 @@ export function Follow() {
           aria-label="Messages"
           items={list}
           getKey={message => message.id}
+          ref={scroll.ref}
           anchor={scroll.anchor}
           scrollEdgeAction={scroll.scrollEdgeAction}
           renderItem={message => <MessageBubble side={message.mine ? 'end' : 'start'} text={message.text} className="pb-1" data-testid={`message-${message.id}`} />}

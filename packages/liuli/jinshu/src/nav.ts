@@ -74,12 +74,19 @@ const handles = new WeakMap<object, JinshuNavHandle>();
 type NavReader = (event: VisibleChangeEvent) => void;
 // What a nav drives, by kind (a reader, an editor), keyed by the nav's stable `scrollTo`; set while each renders.
 const readers = new WeakMap<object, Map<string, NavReader>>();
+// A scrollable reader's list, moved from the handler that called `scrollTo`.
+const jumpers = new WeakMap<object, (blockId: string) => void>();
 
 /** Routes the nav's scroll visibility to what it drives; `kind` keeps a reader and an editor on one nav apart. */
 export function setNavReader(nav: JinshuNavHandle, kind: string, reader: NavReader): void {
   let byKind = readers.get(nav.scrollTo);
   if (!byKind) readers.set(nav.scrollTo, (byKind = new Map()));
   byKind.set(kind, reader);
+}
+
+/** Lets `nav.scrollTo` move a scrollable reader's list to a block, from the same handler. */
+export function setNavJump(nav: JinshuNavHandle, jump: (blockId: string) => void): void {
+  jumpers.set(nav.scrollTo, jump);
 }
 
 /**
@@ -103,6 +110,7 @@ export function useJinshuNav(): JinshuNavHandle {
       },
       scrollTo(blockId: string) {
         local.set({ targetBlockId: blockId, seq: local.value.seq + 1, activeHeadingId: blockId });
+        jumpers.get(own.scrollTo)?.(blockId);
         try {
           reveal(blockElementId(scope, blockId));
         } catch {

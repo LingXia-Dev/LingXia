@@ -86,8 +86,8 @@ export interface Props extends DataAttributes {
   tabIndex?: -1;
   /**
    * A `useElement()` handle to attach: its `focus()`, `reveal()` and `box` then reach this element; an
-   * `<input>` or `<textarea>` also takes `useEditor()`. One handle per element; a component forwards its
-   * caller's with `ref={props.ref ?? own}`.
+   * `<input>` or `<textarea>` also takes `useEditor()`, a `<List>` `useList()`. One handle per element;
+   * a component forwards its caller's with `ref={props.ref ?? own}`.
    */
   ref?: ElementHandle;
 }
@@ -263,6 +263,20 @@ export interface Editor extends ElementMembers {
 }
 /** A handle to the `<input>` or `<textarea>` `ref` attaches it to; each handle attaches to one editor. */
 export declare function useEditor(): Editor;
+/** `<List>`'s own handle, attached with `ref`. */
+export interface ListHandle extends ElementMembers {
+  /**
+   * Scrolls row `index` to the list's top (`align` `start`, the default) or bottom (`end`) with the
+   * frame of the render the handler causes, counting that render's rows: past the last row it goes to
+   * the last; an empty list stays. Over `durationMs` it glides; without, it jumps. It moves the list as
+   * a new `anchor` value does, and holds until the next one; `{ align: 'end' }` on the last row keeps
+   * the list at its end when its height changes.
+   */
+  scrollToIndex(index: number, options?: { align?: 'start' | 'end'; durationMs?: number }): void;
+  readonly [handleKind]: "list";
+}
+/** A handle to the `<List>` `ref` attaches it to; each handle attaches to one list. */
+export declare function useList(): ListHandle;
 
 /** A cell of component-local state: `useLocal`'s result, and what an element's `bind` takes. */
 export interface Local<T> {
