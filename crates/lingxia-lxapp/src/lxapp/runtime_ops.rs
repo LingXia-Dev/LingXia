@@ -123,6 +123,12 @@ pub async fn show_lxapp_in_region(
     let app = super::runtime_registry::try_get(appid)
         .ok_or_else(|| lingxia_error::Error::not_found(format!("lxapp is not active: {appid}")))?;
     match region {
+        // A handheld host has no switcher to activate: the main comes back by
+        // re-entering, as a link does, or it stays covered and never presents.
+        LxAppOpenRegion::Main if app.platform.capabilities().desktop.is_none() => {
+            app.open(LxAppStartupOptions::new(""))?;
+            Ok(app)
+        }
         LxAppOpenRegion::Main => {
             app.activate_main();
             Ok(app)
