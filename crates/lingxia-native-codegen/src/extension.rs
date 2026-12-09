@@ -285,18 +285,11 @@ pub(crate) fn linked_extensions(
             Some((key, _)) => key.replace('-', "_"),
             None => field(LIB_KEY)?,
         };
-        // An extension built by an older codegen publishes no routes; the runtime still
-        // refuses a duplicate when it registers them.
-        let routes = vars
-            .get(&format!("DEP_{prefix}_{ROUTES_KEY}"))
-            .map(|routes| {
-                routes
-                    .split(',')
-                    .filter(|route| !route.is_empty())
-                    .map(str::to_string)
-                    .collect()
-            })
-            .unwrap_or_default();
+        let routes = field(ROUTES_KEY)?
+            .split(',')
+            .filter(|route| !route.is_empty())
+            .map(str::to_string)
+            .collect();
         linked.push(LinkedExtension {
             id: id.clone(),
             version: field(VERSION_KEY)?,
@@ -649,11 +642,28 @@ mod tests {
     }
 
     #[test]
+    fn an_extension_without_routes_still_publishes_them_empty() {
+        // Cargo forwards an empty `cargo::metadata` value as an empty `DEP_*` variable.
+        let vars = published(&extension("com.foo.quiet", "foo-quiet"), "1.0.0");
+        assert!(vars.contains(&(
+            "DEP_COM.FOO.QUIET_LINGXIA_EXTENSION_ROUTES".into(),
+            String::new()
+        )));
+        let linked = linked_extensions(vars, "[package]\nname = \"h\"\n", None).unwrap();
+        assert_eq!(linked[0].routes, Vec::<String>::new());
+    }
+
+    #[test]
     fn a_partial_publication_names_the_extension() {
-        let mut vars = published(&extension("com.foo.scanner", "foo-scanner"), "1.2.0");
-        vars.retain(|(key, _)| !key.ends_with("_VERSION"));
-        let err = linked_extensions(vars, "[package]\nname = \"h\"\n", None).unwrap_err();
-        assert!(err.to_string().contains("com.foo.scanner"), "{err}");
+        for key in ["_VERSION", "_ROUTES"] {
+            let mut vars = published(&extension("com.foo.scanner", "foo-scanner"), "1.2.0");
+            vars.retain(|(name, _)| !name.ends_with(key));
+            let err = linked_extensions(vars, "[package]\nname = \"h\"\n", None).unwrap_err();
+            assert!(
+                err.to_string().contains("com.foo.scanner") && err.to_string().contains(&key[1..]),
+                "{key}: {err}"
+            );
+        }
     }
 
     #[test]

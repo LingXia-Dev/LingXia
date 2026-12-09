@@ -836,28 +836,67 @@ pub fn authorize(caller: &AuthenticatedCaller, policy: EffectiveRoutePolicy) -> 
         })
 }
 
-/// [`authorize`] for a call: a refusal for want of a declaration is logged once per app and
-/// extension, since the caller only sees the route as missing.
+/// [`authorize`] for a call: an extension refusal is logged once per app, extension and
+/// reason, since the caller only sees the route as missing.
 fn authorize_call(name: &str, caller: &AuthenticatedCaller, policy: EffectiveRoutePolicy) -> bool {
     if authorize(caller, policy) {
         return true;
     }
-    if let Some(id) = policy.extension()
-        && !caller.declares_extension(id)
-    {
-        static REPORTED: Mutex<Option<HashSet<(String, &'static str)>>> = Mutex::new(None);
+    if let Some((id, refusal)) = extension_refusal(caller, policy) {
+        type Reported = HashSet<(String, &'static str, ExtensionRefusal)>;
+        static REPORTED: Mutex<Option<Reported>> = Mutex::new(None);
         let app_id = caller.app_scope().identity().app_id().to_string();
         let mut reported = REPORTED.lock().unwrap_or_else(|poison| poison.into_inner());
         if reported
             .get_or_insert_default()
-            .insert((app_id.clone(), id))
+            .insert((app_id.clone(), id, refusal))
         {
-            crate::warn!(
-                "{app_id} called {name} of native extension {id} without declaring it; add \"{id}\" to lxapp.json nativeExtensions"
-            );
+            let why = match refusal {
+                ExtensionRefusal::Undeclared => {
+                    format!("without declaring it; add \"{id}\" to lxapp.json nativeExtensions")
+                }
+                ExtensionRefusal::Unprivileged(ExtensionAccess::Default) => {
+                    format!("but its registry grant leaves out privilege class \"{id}\"")
+                }
+                ExtensionRefusal::Unprivileged(ExtensionAccess::Granted) => {
+                    format!("which is granted only: its registry grant must name \"{id}\"")
+                }
+            };
+            crate::warn!("{app_id} called {name} of native extension {id} {why}");
         }
     }
     false
+}
+
+/// Why a caller whose class the audience admits, in an open session with its registry grant
+/// decided, was refused an extension route.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum ExtensionRefusal {
+    Undeclared,
+    Unprivileged(ExtensionAccess),
+}
+
+/// The refusal worth telling the developer about; `None` when [`authorize`] would admit the
+/// call or refused it for the audience, a closed session or a pending grant.
+fn extension_refusal(
+    caller: &AuthenticatedCaller,
+    policy: EffectiveRoutePolicy,
+) -> Option<(&'static str, ExtensionRefusal)> {
+    let id = policy.extension()?;
+    if !admits_audience(caller, policy.audience()) {
+        return None;
+    }
+    let app = caller.app_scope().resource_grants().live_owner().ok()?;
+    if !app.permissions_ready() {
+        return None;
+    }
+    if !caller.declares_extension(id) {
+        Some((id, ExtensionRefusal::Undeclared))
+    } else if !caller.has_security_privilege(id, policy.extension_access) {
+        Some((id, ExtensionRefusal::Unprivileged(policy.extension_access)))
+    } else {
+        None
+    }
 }
 
 fn admits_audience(caller: &AuthenticatedCaller, audience: RouteAudience) -> bool {
@@ -2915,6 +2954,17 @@ mod tests {
         permissions: Option<crate::provider::LxAppPermissions>,
         declares_all: bool,
     ) -> (tempfile::TempDir, Arc<LxApp>) {
+        session_with(declares_all, |app| match permissions {
+            Some(permissions) => app.grant_permissions_for_test(permissions),
+            None => app.approve_unrestricted_permissions_for_test(),
+        })
+    }
+
+    /// A live standard session; `grant` sets its registry grant.
+    fn session_with(
+        declares_all: bool,
+        grant: impl FnOnce(&mut LxApp),
+    ) -> (tempfile::TempDir, Arc<LxApp>) {
         let root = tempfile::tempdir().expect("test app root");
         let runtime = Platform::new(
             root.path().join("data").display().to_string(),
@@ -2934,10 +2984,7 @@ mod tests {
             AppSessionClass::StandardApp,
         )
         .expect("standard app");
-        match permissions {
-            Some(permissions) => app.grant_permissions_for_test(permissions),
-            None => app.approve_unrestricted_permissions_for_test(),
-        }
+        grant(&mut app);
         let app = Arc::new(app);
         app.bind_arc();
         app.set_status(LxAppSessionStatus::Opened);
@@ -3041,6 +3088,75 @@ mod tests {
         // Production registers synthetic lxapps (the built-in browser): its bundle source is no
         // declaration, and home holds every privilege class, so only the declaration refuses it.
         assert!(!reaches(false));
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn an_extension_refusal_is_told_only_to_an_admitted_open_decided_caller() {
+        use crate::provider::LxAppPermissions;
+        let route = |access| {
+            EffectiveRoutePolicy::new(RouteAudience::AppSessionOnly)
+                .in_extension("com.test.why", access)
+        };
+        let refusal = |permissions: Option<LxAppPermissions>,
+                       declares_all: bool,
+                       policy: EffectiveRoutePolicy| {
+            let (_root, app) = session_declaring(permissions, declares_all);
+            let caller = AuthenticatedCaller::for_lxapp(&app);
+            let refusal = extension_refusal(&caller, policy);
+            assert!(refusal.is_none() || !authorize(&caller, policy));
+            refusal.map(|(id, why)| {
+                assert_eq!(id, "com.test.why");
+                why
+            })
+        };
+        let default = route(ExtensionAccess::Default);
+        let granted = route(ExtensionAccess::Granted);
+        let downloads = || Some(LxAppPermissions::privileges(["downloads"]));
+
+        assert_eq!(refusal(None, true, default), None, "admitted");
+        assert_eq!(
+            refusal(None, false, default),
+            Some(ExtensionRefusal::Undeclared)
+        );
+        assert_eq!(
+            refusal(downloads(), true, default),
+            Some(ExtensionRefusal::Unprivileged(ExtensionAccess::Default))
+        );
+        assert_eq!(
+            refusal(
+                Some(LxAppPermissions::network(["api.example.com"])),
+                true,
+                granted
+            ),
+            Some(ExtensionRefusal::Unprivileged(ExtensionAccess::Granted))
+        );
+        let control_only = EffectiveRoutePolicy::new(RouteAudience::ControlAppOnly)
+            .in_extension("com.test.why", ExtensionAccess::Default);
+        assert_eq!(refusal(downloads(), true, control_only), None, "audience");
+
+        let (_root, closed) = session_declaring(downloads(), true);
+        closed.set_status(LxAppSessionStatus::Closed);
+        let caller = AuthenticatedCaller::for_lxapp(&closed);
+        assert_eq!(extension_refusal(&caller, default), None, "closed");
+
+        let mut deferred = None;
+        let (_root, pending) = session_with(true, |app| {
+            deferred = Some(app.defer_permissions_for_test());
+        });
+        let caller = AuthenticatedCaller::for_lxapp(&pending);
+        assert!(!authorize(&caller, default));
+        assert_eq!(extension_refusal(&caller, default), None, "pending");
+        deferred
+            .unwrap()
+            .resolve(Some(LxAppPermissions::privileges(["downloads"])));
+        assert_eq!(
+            extension_refusal(&caller, default),
+            Some((
+                "com.test.why",
+                ExtensionRefusal::Unprivileged(ExtensionAccess::Default)
+            ))
+        );
     }
 
     #[test]

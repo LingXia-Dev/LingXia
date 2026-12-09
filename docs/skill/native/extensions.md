@@ -93,8 +93,8 @@ included; declaring is not a grant. The registry then decides by privilege class
 when the registry grants the app privileges. With `access = "granted"` (payments, identity)
 a grant the registry returns for the app must name the id; an app the registry gives no grant
 (no registry, no record yet) is admitted, so a registry not yet serving grants locks nothing
-out. A denied route is absent: `E_NOT_FOUND`; an undeclared call also logs which
-declaration is missing.
+out. A denied route is absent: `E_NOT_FOUND`; the host log says whether the declaration or
+the registry grant is missing.
 
 ## Requiring it from an lxapp
 

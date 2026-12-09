@@ -53,8 +53,11 @@ restricts. Under `access = "granted"`, home, a grant naming the id (or `*`), or 
 registry gave no grant (`HostGrant::no_grant`: no provider, no record, or no answer with none
 standing), so a registry that does not serve grants yet locks nothing out; once it returns a
 grant for an app, that grant must name the id even when it leaves privileges open. A pending or closed session holds
-nothing either way. A call refused for want of the declaration logs it once per app and id. Dispatch and the Ready schema both go through `authorize`, so they cannot
-disagree.
+nothing either way. A call refused for want of the declaration or of the privilege class
+logs which, once per app, id and reason, naming whether the grant must name the id; a refusal
+for the audience, a closed session or a pending grant logs nothing. Logging sits in the call
+path beside `authorize`, which stays side-effect free. Dispatch and the Ready schema both go
+through `authorize`, so they cannot disagree.
 
 ## 4. `Ext<T>`
 
