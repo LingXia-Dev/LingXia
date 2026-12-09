@@ -113,7 +113,7 @@ impl gles::Image for NativeImageTarget<'_> {
         }
         // The surface buffer carries the decoder's output pts (µs) of the frame just latched.
         let pts_us = unsafe { OH_NativeImage_GetTimestamp(self.image) };
-        let pts_ms = (pts_us > 0).then(|| pts_us as u64 / 1000);
+        let pts_ms = (pts_us > 0).then_some(pts_us as u64 / 1000);
         self.state.notify(pts_ms);
         let mut matrix = [0.0f32; 16];
         match unsafe { OH_NativeImage_GetTransformMatrixV2(self.image, matrix.as_mut_ptr()) } {

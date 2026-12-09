@@ -649,10 +649,9 @@ pub fn get_page_instance_id(appid: String, path: String, session_id: i64) -> Str
     let resolved_path = lxapp_instance
         .find_page_path(normalized_path)
         .unwrap_or_else(|| normalized_path.to_string());
-    let page_instance_id = lxapp_instance
+    lxapp_instance
         .page_instance_id_for_path(&resolved_path)
-        .unwrap_or_default();
-    page_instance_id
+        .unwrap_or_default()
 }
 
 /// Full webtag of the live page instance a path currently resolves to.

@@ -490,7 +490,7 @@ pub enum Frame {
         drawn: Arc<crate::render::Drawn>,
     },
     /// Rasterized off the View worker when presented.
-    Cpu(DisplayList, CommitTicket),
+    Cpu(Box<DisplayList>, CommitTicket),
 }
 
 impl Presenter for HarmonyAdapter {
@@ -517,7 +517,7 @@ impl Presenter for HarmonyAdapter {
                     display,
                 ),
             })),
-            Route::Cpu => Ok(Some(Frame::Cpu(display, generation))),
+            Route::Cpu => Ok(Some(Frame::Cpu(Box::new(display), generation))),
         }
     }
 
@@ -581,7 +581,7 @@ impl Presenter for HarmonyAdapter {
                             rasterize(&host, display, generation)
                         })
                     })
-                    .submit((display, generation));
+                    .submit((*display, generation));
                 Ok(true)
             }
         }
