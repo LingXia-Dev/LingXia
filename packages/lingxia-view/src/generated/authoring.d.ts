@@ -1011,10 +1011,17 @@ export interface Percentiles { readonly p50: number; readonly p95: number; reado
 export interface FrameStats {
   readonly windowMs: number; readonly frames: number; readonly samples: number;
   readonly refreshMs: number | null; readonly frameTimeMs: Percentiles | null; readonly fps: number | null;
-  readonly dropped: number; readonly jank: number; readonly late: number;
+  readonly dropped: number; readonly jank: number;
+  /** Frames shown after the display refresh they were meant for. */
+  readonly late: number;
   readonly cpuMs: Percentiles | null; readonly queueMs: Percentiles | null; readonly gpuMs: Percentiles | null;
   readonly inputToPresent: { readonly count: number; readonly lastMs: number | null; readonly ms: Percentiles | null };
-  readonly firstPresentMs: number | null; readonly firstPresentReason: string | null; readonly reveals: number;
+  /** The latest reveal's wait for a frame, whenever it was; `null` before the first. */
+  readonly firstPresentMs: number | null;
+  /** How the latest reveal showed: `frame` drew a new one, `current` showed the frame already on its surface. */
+  readonly firstPresentReason: 'frame' | 'current' | null;
+  /** Times this page was revealed since it loaded, not only in the window. */
+  readonly reveals: number;
   /** Each reveal's wait for a frame, over the window. */
   readonly revealMs: Percentiles | null;
   /** Renders and `paintFrame` runs that overran the JavaScript budget. */

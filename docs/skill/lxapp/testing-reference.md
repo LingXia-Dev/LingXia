@@ -87,7 +87,9 @@ test('pulling the list refreshes it once', { start: { page: 'feed' } }, async (t
 
 `t.app.metrics({ windowMs? })` reports GPU frame pacing (p50/p95/p99,
 `dropped`, `jank`, `inputToPresent`, `firstPresentMs`, …); `t.app.hud(true)`
-draws it over the page. Mark a budget missed in a debug build as expected:
+draws it over the page. In View code, `measureFrames(ms)` from `@lingxia/view`
+resolves with the same numbers for a window it opens now: for an in-app meter,
+not a test. Mark a budget missed in a debug build as expected:
 `t.fail(reason)` when `(await t.app.metrics()).profile === 'debug'`.
 
 - Runs leave the window where it is: a GPU lxapp keeps rendering when covered.
