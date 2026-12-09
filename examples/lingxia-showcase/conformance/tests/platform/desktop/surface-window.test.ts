@@ -1,5 +1,5 @@
 import { expect, test, type Fixture, type TestApp, type TestView } from '@lingxia/test';
-import { notDesktop } from './only.js';
+import { hostDesktopWindow, notDesktop } from './only.js';
 import type { Automation, DesktopAxNode, DesktopWindowInfo } from '@lingxia/logic/automation';
 import { runtimePlatform } from '@lingxia/test/showcase/helpers/platform.js';
 import { bindFixture, eventually } from '@lingxia/test/showcase/helpers/poll.js';
@@ -142,7 +142,15 @@ async function waitForSurfacePage(
   return { view, snapshot };
 }
 
+async function hostPidOf(automation: Pick<Automation, 'lxapps' | 'desktop'>): Promise<number> {
+  const host = await hostDesktopWindow(automation);
+  if (!host) throw new Error('the host window is not on the desktop');
+  return host.pid;
+}
+
+/** A window the host opened since `before`; another app's window can join the list any time. */
 function newSurfaceWindow(
+  hostPid: number,
   before: readonly DesktopWindowInfo[],
   after: readonly DesktopWindowInfo[],
 ): DesktopWindowInfo | undefined {
@@ -154,6 +162,7 @@ function newSurfaceWindow(
     .filter((window) => (
       window.visible
       && !window.minimized
+      && window.pid === hostPid
       && !known.has(window.id)
       && window.process.toLocaleLowerCase() !== 'msedgewebview2'
       && window.bounds.w >= 400
@@ -176,6 +185,7 @@ test('native close disposes a secondary window in the dock and tray host', {
   const { app, namespace, defer } = bindFixture(t, 'DESKTOP-SURFACE-NATIVE-CLOSE-001');
   await desktopPlatform(t);
   const desktop = t.automation.desktop;
+  const hostPid = await hostPidOf(t.automation);
   const key = `${namespace}-native-close`;
   const stateKey = `__surfaceNativeClose_${namespace.replace(/-/g, '_')}`;
   defer(() => closeKeyedSurface(app, key));
@@ -186,7 +196,7 @@ test('native close disposes a secondary window in the dock and tray host', {
   await openWindow(app, 'system', key);
   await waitForSurfacePage(app, key, 0);
   const window = await eventually(
-    async () => newSurfaceWindow(before, await desktop.windows()),
+    async () => newSurfaceWindow(hostPid, before, await desktop.windows()),
     (window) => !!window,
     { describe: 'secondary native window to appear', timeoutMs: 10_000 },
   );
@@ -231,6 +241,7 @@ test('open a page window with system chrome and with full chrome', {
   const { app, namespace, defer } = bindFixture(t, 'DESKTOP-SURFACE-WINDOW-001');
   const platform = await desktopPlatform(t);
   const desktop = t.automation.desktop;
+  const hostPid = await hostPidOf(t.automation);
   const fullOffered = await app.logic.eval(({ lx }) => !!lx.supports('nav.window.fullChrome'));
   expect(fullOffered).toBeTruthy();
 
@@ -251,12 +262,12 @@ test('open a page window with system chrome and with full chrome', {
 
     const window = await eventually(
       () => desktop.windows(),
-      (windows) => newSurfaceWindow(before, windows) !== undefined,
+      (windows) => newSurfaceWindow(hostPid, before, windows) !== undefined,
       {
         timeoutMs: 10_000,
         describe: `${chrome} chrome surface window on ${platform}`,
       },
-    ).then((windows) => newSurfaceWindow(before, windows));
+    ).then((windows) => newSurfaceWindow(hostPid, before, windows));
     if (!window) {
       throw new Error(`${chrome} chrome did not create a visible top-level window`);
     }
@@ -392,6 +403,7 @@ test('caption buttons stay on top and can close both chrome modes', {
   const { app, namespace, defer } = bindFixture(t, 'DESKTOP-SURFACE-WINDOW-CHROME-001');
   const platform = await desktopPlatform(t);
   const desktop = t.automation.desktop;
+  const hostPid = await hostPidOf(t.automation);
   const chromes: Array<'system' | 'full'> = ['system', 'full'];
 
   for (const chrome of chromes) {
@@ -405,9 +417,9 @@ test('caption buttons stay on top and can close both chrome modes', {
     await openWindow(app, chrome, key);
     const opened = await eventually(
       () => desktop.windows(),
-      (windows) => newSurfaceWindow(before, windows) !== undefined,
+      (windows) => newSurfaceWindow(hostPid, before, windows) !== undefined,
       { timeoutMs: 10_000, describe: `${chrome} chrome window for caption checks` },
-    ).then((windows) => newSurfaceWindow(before, windows));
+    ).then((windows) => newSurfaceWindow(hostPid, before, windows));
     if (!opened) throw new Error(`${chrome} chrome window was not found`);
     await waitForSurfacePage(app, key, chrome === 'full' ? await fullChromeTopInset(desktop, platform, opened) : 0);
 

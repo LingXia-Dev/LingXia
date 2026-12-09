@@ -1,5 +1,5 @@
 import { waitForCurrentPage } from '@lingxia/test/showcase/helpers/page.js';
-import { notDesktop } from './only.js';
+import { hostDesktopWindow, notDesktop } from './only.js';
 import { expect, test, type Fixture } from '@lingxia/test';
 import { bindFixture, eventually, specNamespace } from '@lingxia/test/showcase/helpers/poll.js';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
@@ -17,21 +17,6 @@ interface SidebarActionCounts {
   /** Runtime header actions; the typed Settings leads them. */
   header: number;
   footer: number;
-}
-
-function desktopShowcaseHost(windows: readonly DesktopWindowInfo[]): DesktopWindowInfo | undefined {
-  return windows
-    .filter((window) => {
-      const title = window.title.toLocaleLowerCase();
-      const process = window.process.toLocaleLowerCase();
-      return window.visible
-        && window.bounds.w >= 320
-        && window.bounds.h >= 320
-        && (title.includes('lingxia') || process.includes('lingxiademo'));
-    })
-    .sort((left, right) => (
-      right.bounds.w * right.bounds.h - left.bounds.w * left.bounds.h
-    ))[0];
 }
 
 function windowContains(outer: DesktopWindowInfo, inner: DesktopWindowInfo): boolean {
@@ -102,11 +87,12 @@ type SpoofGlobals = { __staticSettingsSpoofCalls?: number };
 async function clickStaticSettings(
   app: TestApp,
   platform: string,
-  desktop: DesktopDriver,
+  automation: Fixture['automation'],
   actions = SHOWCASE_SIDEBAR_ACTIONS,
 ): Promise<void> {
+  const desktop = automation.desktop;
   const windows = await desktop.windows();
-  const host = desktopShowcaseHost(windows);
+  const host = await hostDesktopWindow(automation);
   if (!host) throw new Error(`visible ${platform} showcase host window was not found`);
   await desktop.window.focus({ window: host.id });
   if (platform === 'windows') {
@@ -149,7 +135,7 @@ async function openHostSettings(
   platform: string,
   actions = SHOWCASE_SIDEBAR_ACTIONS,
 ): Promise<void> {
-  await clickStaticSettings(app, platform, t.automation.desktop, actions);
+  await clickStaticSettings(app, platform, t.automation, actions);
 }
 
 async function restoreShowcaseSidebarActions(app: TestApp): Promise<void> {

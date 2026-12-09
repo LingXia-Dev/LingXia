@@ -1,5 +1,5 @@
 import type { TestApp, TestView } from '@lingxia/test';
-import { notDesktop } from './only.js';
+import { hostDesktopWindow, notDesktop } from './only.js';
 import { expect, test, type Fixture } from '@lingxia/test';
 import type {
   AutomationShellPin,
@@ -77,12 +77,12 @@ const WINDOWS_SIDEBAR_DIP = 148;
 const WINDOWS_PIN_COLUMNS = Math.min(4, Math.max(1, Math.floor((WINDOWS_SIDEBAR_DIP - (24 - 18) - 8 + 5) / 41)));
 
 // The running case's automation and platform, for helpers that read the Chat page.
-let current: { automation: Fixture['automation']; platform: string } | undefined;
+let current: { automation: Fixture['automation']; platform: string; hostPid?: number } | undefined;
 
 async function desktopApp(t: Fixture): Promise<TestApp> {
   const app = t.automation.lxapp(SHOWCASE_APP_ID);
   const actual = await runtimePlatform(app);
-  current = { automation: t.automation, platform: actual };
+  current = { automation: t.automation, platform: actual, hostPid: (await hostDesktopWindow(t.automation))?.pid };
   if (!['macos', 'windows'].includes(actual)) {
     throw new Error(
       `surface-switcher tests require macOS or Windows; got ${actual || 'unknown'}. `
@@ -156,16 +156,14 @@ function desktopShowcaseHost(
   windows: readonly DesktopWindowInfo[],
 ): DesktopWindowInfo | undefined {
   if (platform === 'windows') return windowsHost(windows);
+  if (current?.hostPid === undefined) throw new Error('the host process is not known; call desktopApp first');
   return windows
-    .filter((window) => {
-      const title = window.title.toLocaleLowerCase();
-      const process = window.process.toLocaleLowerCase();
-      return window.visible
-        && window.bounds.w >= 320
-        && window.bounds.h >= 320
-        // Without Screen Recording macOS redacts the title; the process still names the app.
-        && (title.includes('lingxia') || process.includes('lingxia'));
-    })
+    .filter((window) => (
+      window.visible
+      && window.pid === current!.hostPid
+      && window.bounds.w >= 320
+      && window.bounds.h >= 320
+    ))
     .sort((left, right) => (
       right.bounds.w * right.bounds.h - left.bounds.w * left.bounds.h
     ))[0];
