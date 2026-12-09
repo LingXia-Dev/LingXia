@@ -3409,10 +3409,11 @@ test('maximizes an aside over a main that keeps its frame and restores it on eve
     await closeChatSurface(t, app);
     // Wide enough that the sidebar stays expanded beside the docked aside: it folds to
     // the rail below 820 pt of free width, and the sidebar tabs are what this drives.
+    // The aside keeps the width a person last dragged it to, so take the whole work area.
     host = await resizeHostOnScreen(
       desktop,
       host,
-      nativeWindowExtent('macos', host, 1_280),
+      nativeWindowExtent('macos', host, 1_600),
       nativeWindowExtent('macos', host, 640),
     );
     await app.nav.go({ tab: 'home' });
