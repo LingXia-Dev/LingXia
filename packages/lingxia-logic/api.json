@@ -1635,7 +1635,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4890"
+      "source": "src/generated/logic.ts:4891"
     },
     {
       "path": "lx.app.update",
@@ -3055,7 +3055,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4838"
+      "source": "src/generated/logic.ts:4839"
     },
     {
       "path": "lx.control.serviceEnv.set",
@@ -3084,7 +3084,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4845"
+      "source": "src/generated/logic.ts:4846"
     },
     {
       "path": "lx.control.sidebarActions",
@@ -3129,7 +3129,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4877"
+      "source": "src/generated/logic.ts:4878"
     },
     {
       "path": "lx.control.sidebarActions.replace",
@@ -3167,7 +3167,7 @@
       "examples": [
         "await lx.control.sidebarActions.replace([\n{ id: 'new', placement: 'header', icon: 'public/plus.svg', label: 'New', onSelect: () => createDraft() },\n]);"
       ],
-      "source": "src/generated/logic.ts:4864"
+      "source": "src/generated/logic.ts:4865"
     },
     {
       "path": "lx.control.sidebarActions.update",
@@ -3210,7 +3210,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4872"
+      "source": "src/generated/logic.ts:4873"
     },
     {
       "path": "lx.control.terminal",
@@ -3344,7 +3344,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4927"
+      "source": "src/generated/logic.ts:4928"
     },
     {
       "path": "lx.control.tray.onClick",
@@ -3386,7 +3386,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4914"
+      "source": "src/generated/logic.ts:4915"
     },
     {
       "path": "lx.control.tray.update",
@@ -3431,7 +3431,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4907"
+      "source": "src/generated/logic.ts:4908"
     },
     {
       "path": "lx.control.update",
@@ -4280,7 +4280,7 @@
       "entry": "global",
       "audience": "any",
       "summary": "Ask for a permission.",
-      "description": "Ask for a permission. Prompts where the OS has a prompt and the person has\nnot answered; otherwise resolves the current setting. A prompt left\nunanswered resolves `'prompt'`.",
+      "description": "Ask for a permission. Prompts where the OS has a prompt and the person has\nnot answered; otherwise resolves the current setting. Resolves `'prompt'`\nwhen the system lets the person leave the prompt unanswered; where the\nsystem prompt cannot be dismissed, the call waits for an answer.",
       "signatures": [
         {
           "text": "request(name: PermissionName): Promise<PermissionState>",
@@ -4324,7 +4324,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4750"
+      "source": "src/generated/logic.ts:4751"
     },
     {
       "path": "lx.device.screen",
@@ -6753,7 +6753,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5007"
+      "source": "src/generated/logic.ts:5008"
     },
     {
       "path": "lx.network.wifi.current",
@@ -6785,7 +6785,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5021"
+      "source": "src/generated/logic.ts:5022"
     },
     {
       "path": "lx.network.wifi.list",
@@ -6832,7 +6832,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5015"
+      "source": "src/generated/logic.ts:5016"
     },
     {
       "path": "lx.network.wifi.onChange",
@@ -6865,7 +6865,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:5026"
+      "source": "src/generated/logic.ts:5027"
     },
     {
       "path": "lx.openExternal",
@@ -7026,7 +7026,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4820"
+      "source": "src/generated/logic.ts:4821"
     },
     {
       "path": "lx.pick.code",
@@ -7076,7 +7076,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4831"
+      "source": "src/generated/logic.ts:4832"
     },
     {
       "path": "lx.pick.directory",
@@ -7128,7 +7128,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4790"
+      "source": "src/generated/logic.ts:4791"
     },
     {
       "path": "lx.pick.file",
@@ -7181,7 +7181,7 @@
       "examples": [
         "const picked = await lx.pick.file({ filters: [{ extensions: ['pdf'] }] });\nif (picked.status === 'ok') await attach(picked.file.path);"
       ],
-      "source": "src/generated/logic.ts:4769"
+      "source": "src/generated/logic.ts:4770"
     },
     {
       "path": "lx.pick.files",
@@ -7232,7 +7232,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4778"
+      "source": "src/generated/logic.ts:4779"
     },
     {
       "path": "lx.pick.media",
@@ -7296,7 +7296,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4807"
+      "source": "src/generated/logic.ts:4808"
     },
     {
       "path": "lx.share",
@@ -7738,7 +7738,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4943"
+      "source": "src/generated/logic.ts:4944"
     },
     {
       "path": "lx.ui.alert",
@@ -7876,7 +7876,7 @@
       "examples": [
         "if (await lx.ui.confirm('Delete the note?', { tone: 'danger', confirmText: 'Delete' })) {\nawait remove(note);\n}"
       ],
-      "source": "src/generated/logic.ts:4978"
+      "source": "src/generated/logic.ts:4979"
     },
     {
       "path": "lx.ui.toast",
@@ -13810,7 +13810,7 @@
       "description": "A key `lx.supports` answers.",
       "text": "keyof LxFeatureMap",
       "fields": [],
-      "source": "src/generated/logic.ts:5095"
+      "source": "src/generated/logic.ts:5096"
     },
     {
       "name": "LxFeatureMap",
@@ -14021,7 +14021,7 @@
           "description": "`lx.pick.directory` has a system folder picker: desktop and iOS."
         }
       ],
-      "source": "src/generated/logic.ts:5033"
+      "source": "src/generated/logic.ts:5034"
     },
     {
       "name": "LxFile",

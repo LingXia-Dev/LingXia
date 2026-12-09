@@ -121,8 +121,9 @@ async fn permission(ctx: JSContext, name: String) -> JSResult<String> {
 }
 
 /// Ask for a permission. Prompts where the OS has a prompt and the person has
-/// not answered; otherwise resolves the current setting. A prompt left
-/// unanswered resolves `'prompt'`.
+/// not answered; otherwise resolves the current setting. Resolves `'prompt'`
+/// when the system lets the person leave the prompt unanswered; where the
+/// system prompt cannot be dismissed, the call waits for an answer.
 ///
 /// @permission notifications
 /// @supports device.permission.location
