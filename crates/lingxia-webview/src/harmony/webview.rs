@@ -582,9 +582,12 @@ pub fn webview_controller_created(
     native_view_token: &str,
 ) -> Result<(), WebViewError> {
     let webtag = WebTag::from(webtag_str);
-    let webview = webview_for_native_generation(&webtag, native_view_token).ok_or_else(|| {
-        WebViewError::WebView(format!("WebView token is stale or missing: {webtag_str}"))
-    })?;
+    // ArkWeb reports a controller after its WebView was destroyed or replaced, as when the
+    // lxapp closes while the page loads: nothing is left to wire.
+    let Some(webview) = webview_for_native_generation(&webtag, native_view_token) else {
+        log::debug!("WebView controller created for a gone WebView: {webtag_str}");
+        return Ok(());
+    };
 
     // Sync the ArkWeb-facing tag to the latest controller tag and drop any cached ports that
     // belonged to the previous controller instance.
