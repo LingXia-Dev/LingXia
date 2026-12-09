@@ -296,6 +296,10 @@ public class RunnerApp {
         }
         // Freshly created or revealed hosts must inherit the pinned appearance.
         applyAppearanceToHosts()
+        // A float stays over its lxapp, which may now be in another window; once more
+        // after this turn, when the new host has laid out.
+        LingxiaRunnerSPI.SurfaceViewport.relayoutFloats()
+        DispatchQueue.main.async { LingxiaRunnerSPI.SurfaceViewport.relayoutFloats() }
     }
 
     public func bind(controller: LxAppController) {

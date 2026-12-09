@@ -437,6 +437,12 @@ import WebKit
         public static func devicePoints(_ size: CGSize, displayScale: CGFloat) -> CGSize {
             SurfaceViewportPresenter.devicePoints(size, displayScale: displayScale)
         }
+
+        /// Lay open floats (covers, sheets, drawers) out again over the window that now
+        /// presents their lxapp; call after the device, posture or orientation changes.
+        public static func relayoutFloats() {
+            LxAppSurface.relayoutFloats()
+        }
     }
 
     /// GPU pages in the Runner's simulated phone, mounted as the macOS lxapp host mounts them.

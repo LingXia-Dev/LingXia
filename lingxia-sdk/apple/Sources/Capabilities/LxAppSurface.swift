@@ -114,6 +114,12 @@ enum LxAppSurface {
         let inAside: Bool
         let ephemeralWebData: Bool
         let urlCallback: Bool
+        /// A float's sizing request, kept so it can be laid out again over a new host frame.
+        let floatLayout: FloatLayout?
+        /// The host view a float is laid out against, and the observers that follow it.
+        weak var floatAnchor: NSView?
+        weak var floatAnchorWindow: NSWindow?
+        var floatAnchorObservers: [NSObjectProtocol] = []
 
         init(
             id: String,
@@ -133,7 +139,8 @@ enum LxAppSurface {
             browserTabId: String? = nil,
             inAside: Bool = false,
             ephemeralWebData: Bool = false,
-            urlCallback: Bool = false
+            urlCallback: Bool = false,
+            floatLayout: FloatLayout? = nil
         ) {
             self.id = id
             self.appId = appId
@@ -153,7 +160,18 @@ enum LxAppSurface {
             self.inAside = inAside
             self.ephemeralWebData = ephemeralWebData
             self.urlCallback = urlCallback
+            self.floatLayout = floatLayout
         }
+    }
+
+    private struct FloatLayout {
+        let role: Int32
+        let width: Double
+        let height: Double
+        let widthRatio: Double
+        let heightRatio: Double
+        let position: Int32
+        weak var card: NSView?
     }
 
     private struct SurfaceContext {
@@ -450,32 +468,34 @@ enum LxAppSurface {
             )
         }
 
-        let contentContext = surfaceContext(kind: kind, appId: appId)
-        // A bottom sheet only gains reach, not size: it is still measured
-        // against the page's own frame, then its lower edge drops onto the
-        // device screen so the card and its backdrop cover the tab bar.
-        let bottomBleed = bottomFloatContext(kind: kind, role: role, position: position)
-        let context = bottomBleed ?? contentContext
         if kind != kindWindow && kind != kindPopup {
             LXLog.error("unsupported surface kind=\(kind) id=\(id) app=\(appId)", category: "Surface", appId: appId)
             return false
         }
-
-        var surfaceFrame = windowFrame(
-            kind: kind,
-            width: width,
-            height: height,
-            widthRatio: widthRatio,
-            heightRatio: heightRatio,
-            position: position,
-            containerFrame: contentContext.frame
-        )
-        if let bottomBleed, bottomBleed.frame.minY < surfaceFrame.minY {
-            surfaceFrame = NSRect(
-                x: surfaceFrame.minX,
-                y: bottomBleed.frame.minY,
-                width: surfaceFrame.width,
-                height: surfaceFrame.maxY - bottomBleed.frame.minY
+        var floatLayout: FloatLayout? = kind == kindPopup
+            ? FloatLayout(
+                role: role,
+                width: width,
+                height: height,
+                widthRatio: widthRatio,
+                heightRatio: heightRatio,
+                position: position
+            )
+            : nil
+        let context: SurfaceContext
+        let surfaceFrame: NSRect
+        if let floatLayout {
+            (context, surfaceFrame) = floatFrames(floatLayout, appId: appId)
+        } else {
+            context = surfaceContext(kind: kind, appId: appId)
+            surfaceFrame = windowFrame(
+                kind: kind,
+                width: width,
+                height: height,
+                widthRatio: widthRatio,
+                heightRatio: heightRatio,
+                position: position,
+                containerFrame: context.frame
             )
         }
         let windowFrame = kind == kindPopup ? context.frame : surfaceFrame
@@ -505,6 +525,7 @@ enum LxAppSurface {
             configureContentChrome(card, kind: kind)
             windowContent.addSubview(card)
             contentHost = card
+            floatLayout?.card = card
             // Match the controller host's rounded screen (the Runner's phone
             // simulator) so the popup's bottom lands inside the device shape.
             let hostRadius = hostScreenCornerRadius()
@@ -637,8 +658,12 @@ enum LxAppSurface {
             parentWindow: context.parentWindow,
             delegate: delegate,
             isFloat: isFloat,
-            browserTabId: browserTabId
+            browserTabId: browserTabId,
+            floatLayout: floatLayout
         )
+        if floatLayout != nil, let entry = entries[id] {
+            follow(entry, anchor: context.anchorView)
+        }
 
         if let tabId = browserTabId {
             attachManagedBrowserTab(id: id, tabId: tabId, to: contentHost, attempt: 0)
@@ -1313,6 +1338,7 @@ enum LxAppSurface {
         }
 
         entry.hostView?.unmount(reason: closeReason(reason))
+        entry.floatAnchorObservers.forEach(NotificationCenter.default.removeObserver)
         if entry.inAside {
             LxAppPhoneAsideRegion.shared.release(id: id)
         }
@@ -1513,8 +1539,94 @@ enum LxAppSurface {
             return false
         }
         if window.isVisible { return true }
+        // The host it was laid out over may have closed since (a device switch moves the
+        // lxapp to another window); adding it to that window would reopen it.
+        if entry.parentWindow?.isVisible != true {
+            relayout(entry)
+        }
         orderSurface(window, parent: entry.parentWindow)
         return true
+    }
+
+    /// Lay every float out again over its lxapp's current host frame, in the host window
+    /// that now shows that lxapp. The host calls this after a device, posture or
+    /// orientation change, which resizes the host window or moves the lxapp to another.
+    static func relayoutFloats() {
+        for entry in entries.values where entry.floatLayout != nil {
+            relayout(entry)
+        }
+    }
+
+    /// A float follows the host view it is laid out against: its own resizes, and its window's
+    /// moves and resizes, which a device switch animates without touching the view's frame.
+    private static func follow(_ entry: Entry, anchor: NSView?) {
+        guard anchor !== entry.floatAnchor || anchor?.window !== entry.floatAnchorWindow else { return }
+        entry.floatAnchorObservers.forEach(NotificationCenter.default.removeObserver)
+        entry.floatAnchorObservers = []
+        entry.floatAnchor = anchor
+        entry.floatAnchorWindow = anchor?.window
+        guard let anchor else { return }
+        anchor.postsFrameChangedNotifications = true
+        let id = entry.id
+        let center = NotificationCenter.default
+        let observe = { (name: Notification.Name, object: AnyObject?) in
+            center.addObserver(forName: name, object: object, queue: .main) { _ in
+                MainActor.assumeIsolated {
+                    if let entry = entries[id] { relayout(entry) }
+                }
+            }
+        }
+        entry.floatAnchorObservers = [observe(NSView.frameDidChangeNotification, anchor)]
+        if let window = anchor.window {
+            entry.floatAnchorObservers += [
+                observe(NSWindow.didResizeNotification, window),
+                observe(NSWindow.didMoveNotification, window),
+            ]
+        }
+    }
+
+    private static func relayout(_ entry: Entry) {
+        guard let layout = entry.floatLayout, let window = entry.window else { return }
+        let (context, surfaceFrame) = floatFrames(layout, appId: entry.appId)
+        window.setFrame(context.frame, display: window.isVisible)
+        layout.card?.frame = surfaceFrame.offsetBy(dx: -context.frame.minX, dy: -context.frame.minY)
+        let radius = hostScreenCornerRadius()
+        window.contentView?.layer?.cornerRadius = radius
+        window.contentView?.layer?.masksToBounds = radius > 0
+        follow(entry, anchor: context.anchorView)
+        guard let parent = context.parentWindow, parent !== entry.parentWindow else { return }
+        let visible = window.isVisible
+        window.parent?.removeChildWindow(window)
+        entry.parentWindow = parent
+        if visible {
+            orderSurface(window, parent: parent)
+        }
+    }
+
+    /// The region a float is laid out against, and its card within it. A bottom sheet only
+    /// gains reach, not size: it is measured against the page's own frame, then its lower
+    /// edge drops onto the device screen so the card and its backdrop cover the tab bar.
+    private static func floatFrames(_ layout: FloatLayout, appId: String) -> (SurfaceContext, NSRect) {
+        let contentContext = surfaceContext(kind: kindPopup, appId: appId)
+        let bottomBleed = bottomFloatContext(kind: kindPopup, role: layout.role, position: layout.position)
+        var surfaceFrame = windowFrame(
+            kind: kindPopup,
+            width: layout.width,
+            height: layout.height,
+            widthRatio: layout.widthRatio,
+            heightRatio: layout.heightRatio,
+            position: layout.position,
+            containerFrame: contentContext.frame
+        )
+        if let bottomBleed, bottomBleed.frame.minY < surfaceFrame.minY {
+            surfaceFrame = NSRect(
+                x: surfaceFrame.minX,
+                y: bottomBleed.frame.minY,
+                width: surfaceFrame.width,
+                height: surfaceFrame.maxY - bottomBleed.frame.minY
+            )
+        }
+        return (bottomBleed ?? contentContext, surfaceFrame)
     }
 
     /// Dismiss a float popup the core no longer lists in `plan.floats`. This is
@@ -1711,7 +1823,8 @@ enum LxAppSurface {
 
     private static func contextFrame(for view: NSView?) -> SurfaceContext? {
         guard let view, let window = view.window else { return nil }
-        view.layoutSubtreeIfNeeded()
+        // From the root: the view's own frame may be pending after the window resized.
+        (window.contentView ?? view).layoutSubtreeIfNeeded()
         let rectInWindow = view.convert(view.bounds, to: nil)
         var frame = window.convertToScreen(rectInWindow)
         if let screenFrame = window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame {
