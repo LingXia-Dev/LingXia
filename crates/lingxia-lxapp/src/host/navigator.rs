@@ -10,9 +10,6 @@ use std::sync::Arc;
 struct NavigateToAppOptions {
     #[serde(rename = "appId")]
     appid: String,
-    // Kept only so callers get a forward-only rejection for the removed
-    // route-based input instead of having it ignored by serde.
-    path: Option<String>,
     page: Option<String>,
     query: Option<Value>,
     channel: Option<String>,
@@ -56,11 +53,6 @@ fn resolve_page_target(
 }
 
 fn validate_page_selector(options: &NavigateToAppOptions) -> Result<(), lingxia_error::Error> {
-    if options.path.is_some() {
-        return Err(lingxia_error::Error::invalid_arg(
-            "path is not supported; pass the configured page name in page",
-        ));
-    }
     if options
         .page
         .as_deref()
@@ -174,24 +166,4 @@ pub(crate) fn register_all() {
         "navigateToApp" => Arc::new(NavigateToApp),
         "navigateBackApp" => Arc::new(NavigateBackApp)
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn component_app_navigation_rejects_route_paths() {
-        let options = NavigateToAppOptions {
-            appid: "target".to_string(),
-            path: Some("/pages/home/index".to_string()),
-            page: None,
-            query: None,
-            channel: None,
-            target_version: None,
-        };
-
-        let error = validate_page_selector(&options).unwrap_err().to_string();
-        assert!(error.contains("path is not supported"));
-    }
 }

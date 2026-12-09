@@ -1333,9 +1333,6 @@ fn reject_unknown_options(options: &JSObject, allowed: &[&str], api: &str) -> JS
         // A key that belongs to a different content source gets the same
         // guidance it would have got there, rather than a bare "unknown".
         let detail = match (api, key.as_str()) {
-            (_, "path") => {
-                "path is not supported; pass the configured page name in page".to_string()
-            }
             (PAGE_API, "edge") => {
                 "edge is not supported for page surfaces; use position with placement: 'float'"
                     .to_string()
@@ -1686,7 +1683,6 @@ async fn open_app_spec(
     };
     let target = crate::navigator::NavigateToAppOptions {
         appid: app_id.clone(),
-        path: read_optional_string(spec, "path")?,
         page: read_optional_string(spec, "page")?,
         query,
         channel: read_optional_string(spec, "channel")?,

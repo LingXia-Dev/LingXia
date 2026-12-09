@@ -12,9 +12,6 @@ use std::sync::Arc;
 
 pub(crate) struct NavigateToAppOptions {
     pub(crate) appid: String,
-    // Kept only so the forward-only API rejects legacy route input instead of
-    // silently ignoring an unknown object field.
-    pub(crate) path: Option<String>,
     pub(crate) page: Option<String>,
     pub(crate) query: Option<JSObject>,
     pub(crate) channel: Option<String>,
@@ -64,11 +61,6 @@ fn resolve_page_target<'a>(
 }
 
 fn validate_page_selector(options: &NavigateToAppOptions) -> Result<(), lingxia_error::Error> {
-    if options.path.is_some() {
-        return Err(lingxia_error::Error::invalid_arg(
-            "path is not supported; pass the configured page name in page".to_string(),
-        ));
-    }
     if options
         .page
         .as_deref()
@@ -342,10 +334,9 @@ pub(crate) async fn navigate_back_app(ctx: JSContext) -> JSResult<()> {
 mod tests {
     use super::*;
 
-    fn options(page: Option<&str>, path: Option<&str>) -> NavigateToAppOptions {
+    fn options(page: Option<&str>) -> NavigateToAppOptions {
         NavigateToAppOptions {
             appid: "target".to_string(),
-            path: path.map(str::to_string),
             page: page.map(str::to_string),
             query: None,
             channel: None,
@@ -355,16 +346,8 @@ mod tests {
     }
 
     #[test]
-    fn app_navigation_rejects_route_paths() {
-        let error = validate_page_selector(&options(None, Some("/pages/home/index")))
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains("path is not supported"));
-    }
-
-    #[test]
     fn app_navigation_rejects_an_empty_page_name() {
-        let error = validate_page_selector(&options(Some("  "), None))
+        let error = validate_page_selector(&options(Some("  ")))
             .unwrap_err()
             .to_string();
         assert!(error.contains("page must be a non-empty configured page name"));

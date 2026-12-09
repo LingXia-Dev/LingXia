@@ -2014,7 +2014,7 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
 
   type DynamicSetup = {
     realized: string;
-    rejected: Record<'path' | 'navigatePath' | 'float' | 'mainEdge' | 'pageEdge', {
+    rejected: Record<'float' | 'mainEdge' | 'pageEdge', {
       code: string;
       detail: string;
     }>;
@@ -2053,20 +2053,7 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
       const open = async (target: unknown, options?: unknown) => {
         await workspaceOpen(target, options).opened;
       };
-      const go = lx.nav.go as (target: unknown) => Promise<unknown>;
-      const rejected: Partial<Record<'path' | 'navigatePath' | 'float' | 'mainEdge' | 'pageEdge', Rejection>> = {};
-      try {
-        await open({ app: 'lingxia-showcase-web', path: 'pages/chat/index.tsx' }, { placement: 'main' });
-      } catch (error) {
-        rejected.path = rejection(error);
-      }
-      try {
-        await go({
-          app: 'lingxia-showcase-web', path: 'pages/chat/index.tsx',
-        });
-      } catch (error) {
-        rejected.navigatePath = rejection(error);
-      }
+      const rejected: Partial<Record<'float' | 'mainEdge' | 'pageEdge', Rejection>> = {};
       try {
         await open({ app: 'lingxia-showcase-web' }, { placement: 'float' });
       } catch (error) {
@@ -2338,8 +2325,6 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
   expect(Object.values(setup.rejected).every((error) => (
     error.code === 'E_INVALID_ARG'
   ))).toBeTruthy();
-  expect(setup.rejected.path.detail).toContain('path is not supported');
-  expect(setup.rejected.navigatePath.detail).toContain('path is not supported');
   expect(setup.rejected.float.detail).toContain("supports placement: 'main' | 'aside'");
   expect(setup.rejected.mainEdge.detail).toContain('edge is only valid when the app opens as an aside');
   expect(setup.rejected.pageEdge.detail).toContain("use position with placement: 'float'");
