@@ -239,7 +239,7 @@ const SESSION_ROOM_TIMEOUT: std::time::Duration = std::time::Duration::from_secs
 enum WorkerCmd {
     Start {
         epoch: u64,
-        resolved: ResolvedStream,
+        resolved: Box<ResolvedStream>,
         start_position_ms: Option<u64>,
     },
     Stop,
@@ -374,7 +374,7 @@ impl StreamSessionController {
             .tx
             .send(WorkerCmd::Start {
                 epoch,
-                resolved,
+                resolved: Box::new(resolved),
                 start_position_ms,
             })
             .is_err()
