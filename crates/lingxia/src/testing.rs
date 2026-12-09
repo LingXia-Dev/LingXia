@@ -25,6 +25,8 @@ use tokio::sync::{mpsc, oneshot};
 /// A [`TestHost`] with the calling crate's routes installed: `lingxia::test_host!()` in a
 /// crate's own tests, `lingxia::test_host!(my_lib)` from an integration test or for a
 /// library crate's routes.
+// `crate::` is the caller's crate on purpose: its `host!` defines the routes.
+#[allow(clippy::crate_in_macro_def)]
 #[macro_export]
 macro_rules! test_host {
     () => {
@@ -39,6 +41,7 @@ macro_rules! test_host {
 /// routes include those of the native extensions it links.
 #[cfg(feature = "standard")]
 #[doc(hidden)]
+#[allow(clippy::crate_in_macro_def)]
 #[macro_export]
 macro_rules! test_store {
     () => {

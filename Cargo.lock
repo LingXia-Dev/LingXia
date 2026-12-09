@@ -4530,6 +4530,7 @@ name = "lingxia-example-extension-host"
 version = "0.0.0"
 dependencies = [
  "lingxia",
+ "lingxia-control-runtime",
  "lingxia-example-echo",
  "lingxia-native-codegen",
  "serde_json",

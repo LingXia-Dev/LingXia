@@ -17,8 +17,9 @@ default = ["standard", "webview"]
 # Without it a WebView page or `<webview>` reports not-supported, and no WebView backend is
 # linked except on Windows, where it also hosts GPU page windows.
 webview = ["dep:lingxia-webview", "lxapp/webview", "lingxia-automation?/webview"]
-# Route tests (`lingxia::test_host!`): a dev-dependency feature; `lingxia build` refuses it.
-testing = ["lxapp/testing", "lingxia-platform/testing"]
+# Route and store tests (`lingxia::test_host!`, `test_store!`): a dev-dependency feature;
+# `lingxia build` refuses it. They run on the recording fake platform.
+testing = ["lxapp/testing", "lingxia-platform/testing", "lingxia-platform/fake"]
 standard = ["lxapp/standard", "lxapp/rejection-tracking", "dep:lingxia-logic"]
 # Android: the GPU renderer (wgpu + vello). Without it every page draws on the CPU and the
 # library carries no GPU code. Host native crates forward it as `android-gpu`, which the CLI

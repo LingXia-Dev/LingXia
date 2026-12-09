@@ -9,7 +9,7 @@ mod app;
 mod audio;
 mod clipboard;
 mod device;
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "fake")))]
 mod extension;
 mod file;
 mod gesture;
@@ -27,7 +27,7 @@ pub use device::{
     get_android_id, get_api_level, get_system_property, has_telephony_feature,
     read_external_storage_text, write_external_storage_text,
 };
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "fake")))]
 pub(crate) use extension::{cancel_extension_call, deliver_extension_call};
 
 static JAVA_VM: OnceLock<JavaVM> = OnceLock::new();

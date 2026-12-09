@@ -80,14 +80,24 @@ function shortName(name) {
 /** Problems with `metadata`'s `crates/` packages, as messages. */
 export function checkLayers(metadata) {
   const problems = [];
+  // The repository's own crates/, not an example's.
+  const cratesDir = `${metadata.workspace_root.replaceAll("\\", "/")}/crates/`;
   const crates = metadata.packages.filter((pkg) =>
-    pkg.manifest_path.replaceAll("\\", "/").includes("/crates/"),
+    pkg.manifest_path.replaceAll("\\", "/").startsWith(cratesDir),
   );
   for (const pkg of metadata.packages) {
     for (const dep of pkg.dependencies) {
       if (dep.kind === "dev" || dep.name !== "lingxia-platform") continue;
       if ((dep.features ?? []).includes("fake")) {
         problems.push(`${pkg.name} enables lingxia-platform/fake outside [dev-dependencies]`);
+      }
+    }
+    // `lingxia/testing` is the facade's test feature, which `lingxia build` refuses; it is how
+    // a crate's [dev-dependencies] on `lingxia` reach the fake.
+    for (const [feature, enables] of Object.entries(pkg.features ?? {})) {
+      if (pkg.name === "lingxia" && feature === "testing") continue;
+      if (enables.some((entry) => /^lingxia-platform\??\/fake$/.test(entry))) {
+        problems.push(`${pkg.name}'s feature ${feature} enables lingxia-platform/fake; only lingxia/testing may`);
       }
     }
   }

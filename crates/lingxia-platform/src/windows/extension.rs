@@ -121,7 +121,7 @@ pub fn register_native_extension(module: impl NativeExtensionModule) -> Result<(
     Ok(())
 }
 
-#[cfg_attr(test, allow(dead_code))]
+#[cfg_attr(any(test, feature = "fake"), allow(dead_code))]
 pub(crate) fn deliver_extension_call(call: PlatformCall) -> Result<(), PlatformFailure> {
     if UI_WINDOW.get().is_none() {
         let why = BIND_ERROR
@@ -144,7 +144,7 @@ pub(crate) fn deliver_extension_call(call: PlatformCall) -> Result<(), PlatformF
 }
 
 /// The call's Rust side is gone; its module's cancel handler runs on the UI thread.
-#[cfg_attr(test, allow(dead_code))]
+#[cfg_attr(any(test, feature = "fake"), allow(dead_code))]
 pub(crate) fn cancel_extension_call(call_id: u64) {
     // Unwoken, it still runs with the next wake-up.
     extension_modules::post(Task::Cancel(call_id));

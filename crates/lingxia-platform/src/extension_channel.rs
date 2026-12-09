@@ -115,17 +115,21 @@ pub async fn call(
 }
 
 /// Hands `call` to this platform's module registry, which answers through [`resolve`] or
-/// [`reject`].
+/// [`reject`]. The fake platform has no modules.
 fn deliver(call: PlatformCall) -> Result<(), PlatformFailure> {
     #[cfg(test)]
     return tests::deliver(call);
-    #[cfg(all(not(test), target_os = "android"))]
+    #[cfg(all(not(test), not(feature = "fake"), target_os = "android"))]
     return crate::android::deliver_extension_call(call);
-    #[cfg(all(not(test), any(target_os = "ios", target_os = "macos")))]
+    #[cfg(all(
+        not(test),
+        not(feature = "fake"),
+        any(target_os = "ios", target_os = "macos")
+    ))]
     return crate::apple::deliver_extension_call(call);
-    #[cfg(all(not(test), target_env = "ohos"))]
+    #[cfg(all(not(test), not(feature = "fake"), target_env = "ohos"))]
     return crate::harmony::deliver_extension_call(call);
-    #[cfg(all(not(test), target_os = "windows"))]
+    #[cfg(all(not(test), not(feature = "fake"), target_os = "windows"))]
     return crate::windows::deliver_extension_call(call);
     #[allow(unreachable_code)]
     Err(PlatformFailure::new(
@@ -141,15 +145,19 @@ fn deliver(call: PlatformCall) -> Result<(), PlatformFailure> {
 fn cancel(call_id: u64) {
     #[cfg(test)]
     return tests::cancel(call_id);
-    #[cfg(all(not(test), target_os = "android"))]
+    #[cfg(all(not(test), not(feature = "fake"), target_os = "android"))]
     return crate::android::cancel_extension_call(call_id);
-    #[cfg(all(not(test), any(target_os = "ios", target_os = "macos")))]
+    #[cfg(all(
+        not(test),
+        not(feature = "fake"),
+        any(target_os = "ios", target_os = "macos")
+    ))]
     return crate::apple::cancel_extension_call(call_id);
-    #[cfg(all(not(test), target_env = "ohos"))]
+    #[cfg(all(not(test), not(feature = "fake"), target_env = "ohos"))]
     return crate::harmony::cancel_extension_call(call_id);
-    #[cfg(all(not(test), target_os = "windows"))]
+    #[cfg(all(not(test), not(feature = "fake"), target_os = "windows"))]
     return crate::windows::cancel_extension_call(call_id);
-    // Elsewhere no call is ever delivered.
+    // Elsewhere, and on the fake platform, no call is ever delivered.
     #[allow(unreachable_code)]
     let _ = call_id;
 }

@@ -2981,7 +2981,7 @@ mod tests {
         let mut app = LxApp::new_with_session_class_for_test(
             app_id,
             Arc::new(runtime),
-            LxAppWorkers::init(1),
+            LxAppWorkers::init(1).unwrap(),
             AppSessionClass::StandardApp,
         )
         .expect("standard app");

@@ -937,7 +937,7 @@ mod tests {
             root,
             HOST_CONFIG_FILE,
             concat!(
-                "app:\n  projectName: demo\n  homeAppId: demo\n  rustLibDir: native\n  packageId: com.example.demo\n",
+                "app:\n  projectName: demo\n  controlAppId: demo\n  rustLibDir: native\n  packageId: com.example.demo\n",
                 "  productName: Demo\n  productVersion: 0.0.1\n  platforms: [android]\n",
                 "resources:\n  bundles:\n    - type: lxapp\n      appId: demo\n      path: app\n",
             ),
@@ -959,6 +959,11 @@ mod tests {
             write(root, &format!("{dir}/build.rs"), "fn main() {}\n");
         };
         package(root, "lingxia", "lingxia", &[], "");
+        // The CLI passes the host's capabilities as `lingxia/<feature>`.
+        let manifest = root.join("lingxia/Cargo.toml");
+        let mut text = fs::read_to_string(&manifest).unwrap();
+        text.push_str("\n[features]\nstandard = []\nwebview = []\nwebview-input = []\n");
+        fs::write(manifest, text).unwrap();
         extension("scanner", "com.foo.scanner", "1.4.2");
         extension("deep", "com.foo.deep", "1.0.0");
         package(root, "middle", "middle", &["deep"], "");

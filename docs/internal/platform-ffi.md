@@ -63,10 +63,11 @@ siblings turn the absence into `NOT_SUPPORTED`.
   `NOT_SUPPORTED` itself; JS-facing chrome is gated by `lx.supports` first.
 - **The fake platform**: `fake::FakePlatform` is a sixth implementation that records every call
   (`calls()`, `take_calls()`) and can be scripted to fail (`fail(method, err)`). The `fake` feature
-  makes `lingxia_platform::Platform` the fake; it is enabled only from `[dev-dependencies]`
-  (`check-crate-layers` enforces it) and a release build refuses it. Host entry points construct
-  `lingxia_platform::os::Platform` and convert with `Platform::from`, so they also compile when
-  feature unification turns the fake on.
+  makes `lingxia_platform::Platform` the fake; it is enabled only from `[dev-dependencies]` or by
+  `lingxia/testing`, the facade's test feature that `lingxia build` refuses (`check-crate-layers`
+  enforces both), and a release build refuses it. Under the fake a native extension call reaches
+  no platform module. Host entry points construct `lingxia_platform::os::Platform` and convert
+  with `Platform::from`, so they also compile when feature unification turns the fake on.
 - **`Capabilities`**: each platform answers `HostCapabilities::capabilities()` next to its
   implementation (desktop and handheld groups, badge, permissions, pickers); probed facts such as
   macOS autostart or the Windows host tray are read there. `lx.supports`, `lx.control.badge`,

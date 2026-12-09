@@ -45,7 +45,7 @@ pub use extension::{
     NativeExtensionModule, NativeExtensionReply, bind_native_extension_thread,
     register_native_extension,
 };
-#[cfg_attr(test, allow(unused_imports))]
+#[cfg_attr(any(test, feature = "fake"), allow(unused_imports))]
 pub(crate) use extension::{cancel_extension_call, deliver_extension_call};
 pub use notification::{ensure_toast_activator, remove_toast_registration};
 pub use pull_to_refresh::{PagePull, report_windows_page_pull, windows_pull_refresh_indicator};

@@ -10,7 +10,7 @@ mod clipboard;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod dev_service_mark;
 mod device;
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "fake")))]
 mod extension;
 mod ffi;
 
@@ -43,5 +43,5 @@ mod wifi;
 // Re-export Platform
 pub use app::Platform;
 pub use app::apply_staged_macos_update;
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "fake")))]
 pub(crate) use extension::{cancel_extension_call, deliver_extension_call};

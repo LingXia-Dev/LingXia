@@ -191,7 +191,8 @@ impl<A> __HostAddonIs<A> for dyn Any {}
 /// dependencies (found by that build script, no listing), then those of each library crate in
 /// `routes = [notes_core, ..]` (each declares `lingxia::routes!()`), registers the addon, and
 /// exports the entrypoint each platform SDK calls. Harmony's needs `napi-derive-ohos` in the
-/// crate. With the crate's `devtools` feature it also starts the `lingxia dev` session bridge.
+/// crate. It also installs what the crate's `lingxia-control-runtime` features turn on: the
+/// `lingxia dev` session bridge or the product's local control.
 /// The leading name is the addon's type: a route's `Host<A>` must name it.
 #[macro_export]
 macro_rules! host {

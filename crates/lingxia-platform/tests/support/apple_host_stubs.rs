@@ -62,57 +62,17 @@ host_stub!(present_surface(
     ephemeral_web_data: bool, url_callback: bool, chrome: i32,
 ) -> bool);
 
-// A headless host has no audio devices.
-#[unsafe(export_name = "__swift_bridge__$audio_capabilities")]
-extern "C" fn audio_capabilities() -> u32 {
-    0
-}
+host_stub!(audio_capabilities() -> u32);
+host_stub!(audio_attach(callback_id: u64));
+host_stub!(add_network_change_listener(callback_id: u64));
+host_stub!(remove_network_change_listener(callback_id: u64));
+host_stub!(add_wifi_state_listener(callback_id: u64));
+host_stub!(remove_wifi_state_listener(callback_id: u64));
+host_stub!(get_network_info(callback_id: u64));
+host_stub!(native_extension_call(extension: RustStr, method: RustStr, payload: RustStr, call_id: u64));
+host_stub!(native_extension_cancel(call_id: u64));
 
-// Listeners a Logic context attaches at boot; a headless host never fires them.
-macro_rules! listener_stub {
-    ($name:ident) => {
-        #[unsafe(export_name = concat!("__swift_bridge__$", stringify!($name)))]
-        extern "C" fn $name(_callback_id: u64) {}
-    };
-}
-listener_stub!(audio_attach);
-listener_stub!(add_network_change_listener);
-listener_stub!(remove_network_change_listener);
-listener_stub!(add_wifi_state_listener);
-listener_stub!(remove_wifi_state_listener);
-
-// A headless host has no network status to report.
-#[unsafe(export_name = "__swift_bridge__$get_network_info")]
-extern "C" fn get_network_info(callback_id: u64) {
-    lingxia_messaging::invoke_callback(callback_id, Err(1000));
-}
-
-// A headless host registers no extension modules.
-#[unsafe(export_name = "__swift_bridge__$native_extension_call")]
-extern "C" fn native_extension_call(
-    extension: RustStr,
-    _method: RustStr,
-    _payload: RustStr,
-    call_id: u64,
-) {
-    crate::extension_channel::reject(
-        call_id,
-        crate::extension_channel::PlatformFailure::new(
-            "E_NOT_SUPPORTED",
-            format!(
-                "no platform module for native extension {}",
-                extension.to_str()
-            ),
-        ),
-    );
-}
-
-// Never reached: the stub above answers every call at once, so none is cancelled.
-#[unsafe(export_name = "__swift_bridge__$native_extension_cancel")]
-extern "C" fn native_extension_cancel(_call_id: u64) {}
-
-// Reached only through the Logic runtime's `lx` surface, which a test of an installed lxapp
-// links. Link-only: a call aborts like the stubs above.
+// Linked by a test of an installed lxapp, which links the Logic runtime's `lx` surface.
 host_stub!(activate_browser_tab());
 host_stub!(audio_send());
 host_stub!(autostart_is_enabled());

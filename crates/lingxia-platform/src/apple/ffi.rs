@@ -500,7 +500,7 @@ pub use bridge::{
 };
 #[cfg(all(target_os = "macos", not(test)))]
 pub(crate) use bridge::{desktop_banner_hide, desktop_banner_show};
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "fake")))]
 pub(crate) use bridge::{native_extension_call, native_extension_cancel};
 #[cfg(target_os = "ios")]
 pub(crate) use bridge::{request_location_access, request_photo_add_access};

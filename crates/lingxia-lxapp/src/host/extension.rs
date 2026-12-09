@@ -14,7 +14,6 @@ use tokio::sync::{OnceCell, watch};
 
 use super::HostInvocationContext;
 use crate::lxapp::LxAppSessionId;
-use lingxia_platform::traits::app_runtime::AppRuntime;
 
 static LINKED: Mutex<Option<HashMap<&'static str, &'static str>>> = Mutex::new(None);
 
@@ -311,7 +310,7 @@ impl<T: Extension> Ext<T> {
                 Ok(())
             }
         };
-        let (state, slot) = Self::hold(id, user, app.runtime.app_data_dir(), open).await?;
+        let (state, slot) = Self::hold(id, user, app.app_data_dir(), open).await?;
         Ok(Self {
             state,
             _slot: slot,
@@ -422,14 +421,13 @@ mod tests {
     fn session() -> (tempfile::TempDir, Arc<LxApp>) {
         let root = tempfile::tempdir().unwrap();
         let dir = |name: &str| root.path().join(name).display().to_string();
-        let runtime =
-            lingxia_platform::Platform::new(dir("data"), dir("cache"), "en-US".into()).unwrap();
+        let runtime = lingxia_platform::Platform::new(dir("data"), dir("cache"), "en-US").unwrap();
         let appid = format!("app.lingxia.ext-state.{}", uuid::Uuid::new_v4());
         crate::lxapp::register_synthetic_lxapp(appid.clone());
         let mut app = LxApp::new_with_session_class_for_test(
             appid,
             Arc::new(runtime),
-            crate::appservice::LxAppWorkers::init(1),
+            crate::appservice::LxAppWorkers::init(1).unwrap(),
             AppSessionClass::StandardApp,
         )
         .unwrap();

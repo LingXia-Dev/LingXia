@@ -11,11 +11,11 @@ publish = false
 # with `testing` for every `--all-targets` build of this repository's workspace. A crate outside
 # this workspace writes `lingxia = { …, features = ["testing"] }` under [dev-dependencies] instead.
 testing = ["lingxia/testing"]
-# `lingxia::host!` reads this feature; in a real host it starts the `lingxia dev` session.
-devtools = []
 
 [dependencies]
 lingxia = { workspace = true, features = ["standard"] }
+# `lingxia::host!` installs the services its features turn on; here none.
+lingxia-control-runtime = { workspace = true }
 # Renamed on purpose: the generated install chain names the dependency by its key.
 echo = { package = "lingxia-example-echo", path = "../echo" }
 

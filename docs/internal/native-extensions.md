@@ -101,8 +101,7 @@ destructured access escapes. Met means the same major at that
 minor or later; under major 0 that minor exactly, as Cargo reads 0.x. The downloaded-update
 path checks it against the linked table and refuses with 6002 (`hostUpgradeRequired`); the
 previous install stays, and a first install returns the refusal rather than a missing bundle.
-The load path only logs, so an installed package never stops opening. Runtimes before 0.32
-ignore the field, so the CLI raises such a package's `minRuntime` to 0.32 and says so.
+The load path only logs, so an installed package never stops opening.
 
 ## 6. Platform Channel
 

@@ -9,8 +9,6 @@
 //! the latest published patch on this line (`~M.m.0`) at `lingxia new` / first fetch. Scaffolded crate deps use
 //! the same idea with the base patch as the floor (`~M.m.P`).
 
-use colored::Colorize;
-
 /// LingXia component versions used in project templates
 #[derive(Debug, Clone)]
 pub struct LingXiaVersions {
@@ -91,44 +89,22 @@ pub fn lxapp_min_runtime(manifest: &serde_json::Value) -> anyhow::Result<String>
     Ok(raw.to_string())
 }
 
-/// The first line whose runtime checks `nativeExtensions`.
-const NATIVE_EXTENSIONS_LINE: (u32, u32) = (0, 32);
-
-/// Checks a built `lxapp.json`'s `nativeExtensions` as the runtime will, and raises its
-/// `minRuntime` to the first line that checks them when it declares any: an older runtime
-/// ignores the field and would install the package on a host without them.
-pub fn check_native_extensions(manifest: &mut serde_json::Value) -> anyhow::Result<()> {
-    let declares = match manifest.get("nativeExtensions") {
-        None => false,
+/// Checks a built `lxapp.json`'s `nativeExtensions` as the runtime will. Every runtime the CLI
+/// builds for checks the field.
+pub fn check_native_extensions(manifest: &serde_json::Value) -> anyhow::Result<()> {
+    match manifest.get("nativeExtensions") {
+        None => Ok(()),
         Some(serde_json::Value::Object(entries)) => {
             for (id, entry) in entries {
                 lingxia_native_codegen::extension::requirement_entry(id, entry)
                     .map_err(|err| anyhow::anyhow!("lxapp.json nativeExtensions: {err}"))?;
             }
-            !entries.is_empty()
+            Ok(())
         }
         Some(_) => anyhow::bail!(
             "lxapp.json nativeExtensions must map each extension id to \"major.minor\" or {{ \"version\": \"major.minor\", \"on\": [..] }}"
         ),
-    };
-    let Some(min_runtime) = manifest.get_mut("minRuntime") else {
-        return Ok(());
-    };
-    let line = min_runtime.as_str().and_then(|raw| {
-        let mut parts = raw.trim().split('.').map(str::parse::<u32>);
-        Some((parts.next()?.ok()?, parts.next()?.ok()?))
-    });
-    if declares && line.is_some_and(|line| line < NATIVE_EXTENSIONS_LINE) {
-        let (major, minor) = NATIVE_EXTENSIONS_LINE;
-        let raised = format!("{major}.{minor}.0");
-        eprintln!(
-            "{} built lxapp.json minRuntime {} raised to {raised}: an older runtime ignores nativeExtensions",
-            "note:".yellow(),
-            min_runtime.as_str().unwrap_or_default()
-        );
-        *min_runtime = serde_json::Value::String(raised);
     }
-    Ok(())
 }
 
 /// Optional `minRuntime` floor an `lxplugin.json` may declare.

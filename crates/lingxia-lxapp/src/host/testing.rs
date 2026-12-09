@@ -102,7 +102,7 @@ impl TestStore {
         let dir = |name: &str| root.join(name).display().to_string();
         let runtime = Platform::new(dir("data"), dir("cache"), "en-US".to_string())
             .map_err(|err| lingxia_error::Error::internal(format!("test platform: {err}")))?;
-        let manager = crate::lxapp::LxApps::for_test(runtime, LxAppWorkers::init(4), 4);
+        let manager = crate::lxapp::LxApps::for_test(runtime, LxAppWorkers::init(4)?, 4);
         Ok(Self { manager, root })
     }
 
@@ -134,8 +134,6 @@ impl TestStore {
 
     /// Closes `appid`'s session as the host does when the user leaves it.
     pub fn close(&self, appid: &str) -> lingxia_error::Result<()> {
-        #[cfg(target_vendor = "apple")]
-        let _headless = lingxia_platform::apple_host_stubs::headless_lifecycle();
         self.manager.retire_lxapp(appid).map(|_| ())
     }
 }

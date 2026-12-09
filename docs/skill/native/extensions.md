@@ -106,9 +106,8 @@ the registry grant is missing.
 
 `major.minor`: the host must link the same major at that minor or later; under major 0, that
 minor exactly. A downloaded package the host does not meet is refused with
-`hostUpgradeRequired` and the installed version keeps running. `lingxia build` raises the
-package's `minRuntime` to 0.32 when it declares any, and fails a bundled lxapp whose host
-crate does not link what it needs. It also fails an lxapp that calls a linked extension
+`hostUpgradeRequired` and the installed version keeps running. `lingxia build` fails a bundled
+lxapp whose host crate does not link what it needs, and an lxapp that calls a linked extension
 (`native.scanner.…`) without requiring it, printing the entry to add.
 
 An extension only some hosts link, such as a desktop-only one, names them:
@@ -125,7 +124,8 @@ elsewhere the lxapp installs and the extension's calls fail `E_NOT_FOUND`, so ch
 ## Testing
 
 `lingxia::test_host!(foo_scanner)` calls the routes; `.with_permissions(..)` applies a
-registry grant. `lingxia::extension_platform::handle` stands in for the platform module.
+registry grant. Tests run on a fake platform: `lingxia::extension_platform::handle` stands in
+for the platform module, and without it a platform call fails `E_NOT_SUPPORTED`.
 `Ext::acquire` works in the same test once a `test_host!` or `test_store!` exists. A
 `test_host!` session declares every extension; a `test_store!` package declares what its
 `lxapp.json` does.
