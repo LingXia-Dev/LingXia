@@ -670,7 +670,7 @@ mod tests {
     }
 
     /// An lxapp whose `pages/game` pins dark and whose `pages/home` follows, with its own pack.
-    fn pinned_app(root: &std::path::Path) -> std::sync::Arc<LxApp> {
+    fn pinned_app(root: &std::path::Path) -> crate::lxapp::TestApp {
         let mut pack = lingxia_theme::default_pack();
         for (colors, surface) in [
             (&mut pack.appearance.light, [0xee, 0xf3, 0xf8, 0xff]),
@@ -723,7 +723,7 @@ mod tests {
         .unwrap();
         let app = std::sync::Arc::new(app);
         app.bind_arc();
-        app
+        crate::lxapp::TestApp(app)
     }
 
     fn set_lxapp_appearance(app: &LxApp, resolved: ResolvedAppearance) {

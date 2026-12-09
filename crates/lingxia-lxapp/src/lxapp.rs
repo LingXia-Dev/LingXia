@@ -5553,6 +5553,26 @@ fn fingermark_of(
     format!("{:x}", hasher.finish())
 }
 
+/// An lxapp a test opened, shut down when the test drops it. Its pages hold it,
+/// so one left open keeps its own Logic worker pool alive for the rest of the run.
+#[cfg(test)]
+pub(crate) struct TestApp(pub(crate) Arc<LxApp>);
+
+#[cfg(test)]
+impl std::ops::Deref for TestApp {
+    type Target = Arc<LxApp>;
+    fn deref(&self) -> &Arc<LxApp> {
+        &self.0
+    }
+}
+
+#[cfg(test)]
+impl Drop for TestApp {
+    fn drop(&mut self) {
+        let _ = self.0.shutdown_with_options(true);
+    }
+}
+
 #[cfg(test)]
 mod fingermark_tests {
     use super::*;
@@ -6496,7 +6516,7 @@ mod manifest_reload_tests {
         )
     }
 
-    fn dev_app(root: &std::path::Path, appid: &str) -> Arc<LxApp> {
+    fn dev_app(root: &std::path::Path, appid: &str) -> TestApp {
         register_dev_bundle_source(appid, root);
         let runtime = test_runtime();
         let workers = LxAppWorkers::init(1).unwrap();
@@ -6504,7 +6524,7 @@ mod manifest_reload_tests {
             LxApp::new(appid.to_string(), runtime, workers, Channel::Draft).expect("dev lxapp");
         let app = Arc::new(app);
         app.bind_arc();
-        app
+        TestApp(app)
     }
 
     #[derive(Default)]
@@ -6590,12 +6610,10 @@ mod manifest_reload_tests {
             })
         }
     }
-    fn gpu_factory_fixture() -> (tempfile::TempDir, Arc<LxApp>, PageInstance) {
+    fn gpu_factory_fixture() -> (tempfile::TempDir, TestApp, PageInstance) {
         gpu_factory_fixture_with_logic(false)
     }
-    fn gpu_factory_fixture_with_logic(
-        logic: bool,
-    ) -> (tempfile::TempDir, Arc<LxApp>, PageInstance) {
+    fn gpu_factory_fixture_with_logic(logic: bool) -> (tempfile::TempDir, TestApp, PageInstance) {
         let temp = tempfile::tempdir().unwrap();
         let appid = format!("app.lingxia.gpu-factory.{}", Uuid::new_v4());
         write_manifest(
@@ -7252,7 +7270,7 @@ mod manifest_reload_tests {
     }
 
     /// A GPU app with a home and an api tab and a pushed `detail` page, home on the stack.
-    fn popped_fixture(renderer: &str) -> (tempfile::TempDir, Arc<LxApp>, PageInstance) {
+    fn popped_fixture(renderer: &str) -> (tempfile::TempDir, TestApp, PageInstance) {
         let temp = tempfile::tempdir().unwrap();
         let appid = format!("app.lingxia.popped.{}", Uuid::new_v4());
         write_manifest(

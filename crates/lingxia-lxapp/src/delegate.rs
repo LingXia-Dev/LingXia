@@ -770,7 +770,7 @@ mod more_action_tests {
 #[cfg(test)]
 mod back_press_tests {
     use crate::appservice::LxAppWorkers;
-    use crate::lxapp::{AppSessionClass, LxApp, register_synthetic_lxapp};
+    use crate::lxapp::{AppSessionClass, LxApp, TestApp, register_synthetic_lxapp};
     use crate::page::LeaveGuard;
     use std::sync::Arc;
 
@@ -795,7 +795,7 @@ mod back_press_tests {
         )
         .unwrap();
         app.is_home_lxapp = true;
-        let app = Arc::new(app);
+        let app = TestApp(Arc::new(app));
         app.bind_arc();
         assert!(app.get_page_stack_size() <= 1);
         assert!(!app.handle_back_press());
@@ -823,7 +823,7 @@ mod back_press_tests {
         )
         .unwrap();
         app.is_home_lxapp = true;
-        let app = Arc::new(app);
+        let app = TestApp(Arc::new(app));
         app.bind_arc();
         let home = app.get_or_create_page("pages/home");
         app.push_to_page_stack(&home).unwrap();
@@ -863,7 +863,7 @@ mod back_press_tests {
         )
         .unwrap();
         app.is_home_lxapp = true;
-        let app = Arc::new(app);
+        let app = TestApp(Arc::new(app));
         app.bind_arc();
         let under = app.get_or_create_page("pages/under");
         let failed = app.get_or_create_page("pages/failed");

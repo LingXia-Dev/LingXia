@@ -1903,7 +1903,7 @@ mod worker_assignment_tests {
                 );
                 let appid = format!("app.lingxia.logic-action.{}", uuid::Uuid::new_v4());
                 crate::lxapp::register_synthetic_lxapp(appid.clone());
-                let app = Arc::new(
+                let app = crate::lxapp::TestApp(Arc::new(
                     crate::LxApp::new_with_session_class_for_test(
                         appid.clone(),
                         platform,
@@ -1911,7 +1911,7 @@ mod worker_assignment_tests {
                         crate::lxapp::AppSessionClass::StandardApp,
                     )
                     .unwrap(),
-                );
+                ));
                 app.bind_arc();
                 let runtime = RongJS::runtime();
                 let ctx = runtime.context();
@@ -2062,7 +2062,7 @@ mod worker_assignment_tests {
                 );
                 let appid = format!("app.lingxia.logic-release.{}", uuid::Uuid::new_v4());
                 crate::lxapp::register_synthetic_lxapp(appid.clone());
-                let app = Arc::new(
+                let app = crate::lxapp::TestApp(Arc::new(
                     crate::LxApp::new_with_session_class_for_test(
                         appid.clone(),
                         platform,
@@ -2070,7 +2070,7 @@ mod worker_assignment_tests {
                         crate::lxapp::AppSessionClass::StandardApp,
                     )
                     .unwrap(),
-                );
+                ));
                 app.bind_arc();
                 let runtime = RongJS::runtime();
                 let released = Arc::new(std::sync::atomic::AtomicUsize::new(0));
