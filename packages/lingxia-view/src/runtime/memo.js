@@ -123,8 +123,11 @@ function recallTimed(scope, tag, props, children, parent) {
     frame.nested.push(fresh);
     for (const cell of record.reads) frame.reads.add(cell);
     for (const key of record.env.keys()) frame.env.add(key);
+    addFields(frame.fields, record.fields);
     passContexts(record.contextReads, parent.contexts, frame);
   }
+  // The hook that owns a field it read may have run again and cleared its reads.
+  for (const [target, fields] of record.fields) for (const field of fields) target.add(field);
   for (const cell of record.reads) noteClock(cell);
   for (const [key, cell] of record.cells) {
     render.candidate.locals.set(key, cell);
@@ -168,7 +171,7 @@ function keep(record) {
 
 /** Starts tracking what the component at `scope` builds from. */
 export function enter(scope, contexts) {
-  const frame = { scope, contexts, contextReads: new Map(), cells: new Map(), reads: new Set(), env: new Set(), view: false, nested: [], closures: [], canvases: new Map(), refs: new Map(), handles: handlesIssued(), top: layerMark(), lists: render.lists };
+  const frame = { scope, contexts, contextReads: new Map(), cells: new Map(), reads: new Set(), env: new Set(), fields: new Map(), view: false, nested: [], closures: [], canvases: new Map(), refs: new Map(), handles: handlesIssued(), top: layerMark(), lists: render.lists };
   render.frames.push(frame);
   render.collectors.push(frame.cells);
   return frame;
@@ -179,6 +182,24 @@ export function noteRead(cell) {
   render.cellReads++;
   const frame = render.frames[render.frames.length - 1];
   if (frame) frame.reads.add(cell);
+}
+
+/** A field of a hook's state read during render, recorded in `target`: recalling the reading subtree reads it again. */
+export function noteField(target, field) {
+  target.add(field);
+  const frame = render.frames[render.frames.length - 1];
+  if (!frame) return;
+  let fields = frame.fields.get(target);
+  if (!fields) frame.fields.set(target, fields = new Set());
+  fields.add(field);
+}
+
+function addFields(into, from) {
+  for (const [target, fields] of from) {
+    let set = into.get(target);
+    if (!set) into.set(target, set = new Set());
+    for (const field of fields) set.add(field);
+  }
 }
 
 /** A context read during render: the reading subtrees re-run when its value changes. */
@@ -207,7 +228,7 @@ export function leave(frame) {
   render.frames.splice(render.frames.lastIndexOf(frame), 1);
   render.collectors.splice(render.collectors.lastIndexOf(frame.cells), 1);
   const outer = render.frames[render.frames.length - 1];
-  if (outer) { for (const cell of frame.reads) outer.reads.add(cell); for (const key of frame.env) outer.env.add(key); outer.view ||= frame.view; passContexts(frame.contextReads, frame.contexts, outer); }
+  if (outer) { for (const cell of frame.reads) outer.reads.add(cell); for (const key of frame.env) outer.env.add(key); addFields(outer.fields, frame.fields); outer.view ||= frame.view; passContexts(frame.contextReads, frame.contexts, outer); }
 }
 
 /** Remembers the subtree `frame` resolved, when it can stand in for a later render. */
@@ -215,7 +236,7 @@ export function remember(frame, tag, props, children, parent, result) {
   const layer = layerSince(frame.top);
   if (frame.view || result?.unresolved || layer === null || !render.candidate.memo) return;
   const record = { scope: frame.scope, tag, props, children, parent, arena: currentArena(), result,
-    cells: frame.cells, reads: frame.reads, contextReads: frame.contextReads, nested: frame.nested, closures: frame.closures, canvases: frame.canvases, refs: frame.refs, view: viewStamp(render.view),
+    cells: frame.cells, reads: frame.reads, fields: frame.fields, contextReads: frame.contextReads, nested: frame.nested, closures: frame.closures, canvases: frame.canvases, refs: frame.refs, view: viewStamp(render.view),
     env: new Map([...(frame.env.has('*') ? ['*'] : frame.env)].map(key => [key, envValue(render.view, key)])),
     handles: handlesIssued() !== frame.handles, lists: render.lists !== frame.lists, layer };
   render.candidate.memo.set(frame.scope, record);

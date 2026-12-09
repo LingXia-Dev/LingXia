@@ -1564,8 +1564,10 @@
       frame.nested.push(fresh2);
       for (const cell of record2.reads) {if(__lx_load(__lx_abort,0))throw __lx_abort;frame.reads.add(cell);}
       for (const key of record2.env.keys()) {if(__lx_load(__lx_abort,0))throw __lx_abort;frame.env.add(key);}
+      addFields(frame.fields, record2.fields);
       passContexts(record2.contextReads, parent.contexts, frame);
     }
+    for (const [target, fields3] of record2.fields) {if(__lx_load(__lx_abort,0))throw __lx_abort;for (const field2 of fields3) {if(__lx_load(__lx_abort,0))throw __lx_abort;target.add(field2);}}
     for (const cell of record2.reads) {if(__lx_load(__lx_abort,0))throw __lx_abort;noteClock(cell);}
     for (const [key, cell] of record2.cells) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       render.candidate.locals.set(key, cell);
@@ -1606,7 +1608,7 @@
     for (const nested of record2.nested) {if(__lx_load(__lx_abort,0))throw __lx_abort;keep(nested);}
   }
   function enter(scope, contexts) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const frame = { scope, contexts, contextReads: /* @__PURE__ */ new Map(), cells: /* @__PURE__ */ new Map(), reads: /* @__PURE__ */ new Set(), env: /* @__PURE__ */ new Set(), view: false, nested: [], closures: [], canvases: /* @__PURE__ */ new Map(), refs: /* @__PURE__ */ new Map(), handles: handlesIssued(), top: layerMark(), lists: render.lists };
+    const frame = { scope, contexts, contextReads: /* @__PURE__ */ new Map(), cells: /* @__PURE__ */ new Map(), reads: /* @__PURE__ */ new Set(), env: /* @__PURE__ */ new Set(), fields: /* @__PURE__ */ new Map(), view: false, nested: [], closures: [], canvases: /* @__PURE__ */ new Map(), refs: /* @__PURE__ */ new Map(), handles: handlesIssued(), top: layerMark(), lists: render.lists };
     render.frames.push(frame);
     render.collectors.push(frame.cells);
     return frame;
@@ -1615,6 +1617,21 @@
     render.cellReads++;
     const frame = render.frames[render.frames.length - 1];
     if (frame) frame.reads.add(cell);
+  }
+  function noteField(target, field2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    target.add(field2);
+    const frame = render.frames[render.frames.length - 1];
+    if (!frame) return;
+    let fields3 = frame.fields.get(target);
+    if (!fields3) frame.fields.set(target, fields3 = /* @__PURE__ */ new Set());
+    fields3.add(field2);
+  }
+  function addFields(into, from) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const [target, fields3] of from) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      let set = into.get(target);
+      if (!set) into.set(target, set = /* @__PURE__ */ new Set());
+      for (const field2 of fields3) {if(__lx_load(__lx_abort,0))throw __lx_abort;set.add(field2);}
+    }
   }
   function noteContext(id, context, value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     render.contextReads++;
@@ -1638,6 +1655,7 @@
     if (outer) {
       for (const cell of frame.reads) {if(__lx_load(__lx_abort,0))throw __lx_abort;outer.reads.add(cell);}
       for (const key of frame.env) {if(__lx_load(__lx_abort,0))throw __lx_abort;outer.env.add(key);}
+      addFields(outer.fields, frame.fields);
       outer.view || (outer.view = frame.view);
       passContexts(frame.contextReads, frame.contexts, outer);
     }
@@ -1655,6 +1673,7 @@
       result,
       cells: frame.cells,
       reads: frame.reads,
+      fields: frame.fields,
       contextReads: frame.contextReads,
       nested: frame.nested,
       closures: frame.closures,
@@ -6922,7 +6941,7 @@ ${compose(hook, seen)}`;}
     if (cell.videoHandle && players.get(cell.videoHandle) === name2) return cell.videoHandle;
     const handle2 = cell.videoHandle = {};
     for (const field2 of fields) {if(__lx_load(__lx_abort,0))throw __lx_abort;Object.defineProperty(handle2, field2, { enumerable: true, get() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (render.active) reader.read.add(field2);
+      if (render.active) noteField(reader.read, field2);
       return field2 === "fullscreen" ? fullscreenName === name2 : binding.value[field2];
     } });}
     const { key: id } = cellOf(binding);

@@ -4,6 +4,7 @@ import { render, page, outsideRender } from './state.js';
 import { report } from './actions.js';
 import { abortReason } from './abort.js';
 import { marksDropped } from './dropped.js';
+import { noteField } from './memo.js';
 
 const fields = ['paused', 'ended', 'buffering', 'seeking', 'loadState', 'currentTime', 'duration', 'bufferedAhead',
   'videoWidth', 'videoHeight', 'playbackRate', 'volume', 'muted', 'quality', 'qualities', 'error', 'fullscreen'];
@@ -106,7 +107,7 @@ function player(key, name) {
   if (cell.videoHandle && players.get(cell.videoHandle) === name) return cell.videoHandle;
   const handle = cell.videoHandle = {};
   for (const field of fields) Object.defineProperty(handle, field, { enumerable: true, get() {
-    if (render.active) reader.read.add(field);
+    if (render.active) noteField(reader.read, field);
     return field === 'fullscreen' ? fullscreenName === name : binding.value[field];
   } });
   const { key: id } = cellOf(binding);
