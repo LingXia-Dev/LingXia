@@ -62,18 +62,20 @@ disagree.
   under a `OnceCell`; a failed activation leaves the cell empty for the next call. Keying by
   id keeps another extension's `Ext<T>` of the same type from configuring this one's.
 - Each `(appid, session)` that acquires the state is recorded. Session close releases it. On
-  the last release, a cell an in-flight call or a held `Ext` still references moves to a
-  `Weak` the next acquire re-adopts; otherwise (a strong count of one under the lock, which
-  nothing can raise) it goes to a `lingxia-extension-drop` thread, since close often runs on
-  the UI thread. The next activation waits for that drop, so one extension never has two
-  live `T`. A cancelled session cannot acquire.
-- A `T` held past its last session drops where its last `Ext` drops, usually a route's task.
+  the last release the cell moves to a `Weak` the next acquire re-adopts while an in-flight
+  call or a held `Ext` still references it. A cancelled session cannot acquire.
+- One extension never has two live `T`. Each activation registers a signal under the states
+  lock and waits for every earlier one still open. `T` lives in an owner that holds its
+  signal; whichever reference drops last (a closing session, a route's task, an `acquire`
+  holder), the owner hands `T` and the signal to a `lingxia-extension-drop` thread, which
+  closes the signal after `T::drop`. A failed or cancelled activation closes its signal at
+  once. If the thread cannot be spawned, `T` drops in place and the signal still closes after.
+  The last reference is never dropped under the states lock.
 - Invocations carry the extension id from the route wrapper; `Ext<T>` outside an extension
   route is `E_INVALID_STATE` (the build already refuses it), and on a `sync` route a compile
   error (activation awaits).
 - Host code holds a state through `Ext::acquire(id)`: a user like a session, released when the
-  `Arc` holder shared by that handle's clones drops (field order makes the state's last
-  reference the slot's by then, so the release drops it off-thread). Its data directory is
+  `Arc` holder shared by that handle's clones drops. Its data directory is
   the host's, which `set_runtime` records apart from the platform; a test session records one
   without installing a platform, since a process-wide platform makes every later test in that
   binary call into the host (an Apple stub aborts). It refuses an id the host does not link,

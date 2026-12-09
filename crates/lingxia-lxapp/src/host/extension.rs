@@ -39,8 +39,8 @@ pub fn linked_extension_version(id: &str) -> Option<&'static str> {
 
 /// A native extension's host-wide state, such as an SDK session: opened by the first call that
 /// needs it, shared by every lxapp that calls the extension. Its `Drop` runs on a LingXia
-/// thread once the last session using it closes (or where the last `Ext` held past that
-/// drops), and the next activation waits for it, so it may block to release what it holds.
+/// thread once no session or `Ext` uses it, and the next activation waits for it, so it may
+/// block to release what it holds.
 pub trait Extension: Sized + Send + Sync + 'static {
     /// Runs on first use; concurrent first calls wait for the same `activate`, and a failure
     /// fails that call and lets the next one try again.
@@ -136,9 +136,59 @@ struct States {
     /// Released slots an in-flight call or a held `Ext` still keeps alive; the next user
     /// re-adopts one rather than activating a second `T`.
     released: HashMap<StateKey, Weak<OnceCell<Arc<dyn Any + Send + Sync>>>>,
-    /// States being dropped on the drop thread; the sender closes once `T`'s `Drop` returns,
-    /// and the next activation waits for it.
-    dropping: HashMap<StateKey, watch::Receiver<()>>,
+    /// Per key, one signal per activation begun: it closes when that activation fails or is
+    /// cancelled, or once its `T`'s `Drop` has returned. An activation waits for all earlier.
+    incarnations: HashMap<StateKey, Vec<watch::Receiver<()>>>,
+}
+
+/// An activated `T` with its incarnation's signal. Whichever reference drops last, its `Drop`
+/// hands both to a `lingxia-extension-drop` thread, which closes the signal after `T::drop`.
+struct Owned<T: Send + 'static> {
+    value: Option<T>,
+    done: Option<watch::Sender<()>>,
+}
+
+impl<T: Send + 'static> Drop for Owned<T> {
+    fn drop(&mut self) {
+        let dropping = Dropping {
+            _value: self.value.take(),
+            _done: self.done.take(),
+        };
+        let (send, receive) = std::sync::mpsc::channel::<Dropping<T>>();
+        let spawned = std::thread::Builder::new()
+            .name("lingxia-extension-drop".into())
+            .spawn(move || drop(receive.recv()));
+        match spawned {
+            Ok(_) => {
+                let _ = send.send(dropping);
+            }
+            Err(err) => {
+                crate::warn!("extension state dropped on its releasing thread: {}", err);
+                drop(dropping);
+            }
+        }
+    }
+}
+
+/// Fields drop in declaration order: the signal closes only after `T::drop` returns.
+struct Dropping<T> {
+    _value: Option<T>,
+    _done: Option<watch::Sender<()>>,
+}
+
+/// Begins an activation of `key`: its signal, and those of every earlier one still open.
+fn incarnate(key: StateKey) -> (watch::Sender<()>, Vec<watch::Receiver<()>>) {
+    let mut states = states();
+    let incarnations = states
+        .get_or_insert_with(States::default)
+        .incarnations
+        .entry(key)
+        .or_default();
+    incarnations.retain(|done| done.has_changed().is_ok());
+    let earlier = incarnations.clone();
+    let (done, receiver) = watch::channel(());
+    incarnations.push(receiver);
+    (done, earlier)
 }
 
 static STATES: Mutex<Option<States>> = Mutex::new(None);
@@ -156,12 +206,10 @@ pub(crate) fn release_extension_states(appid: &str, session: LxAppSessionId) {
     release(|user| matches!(user, User::Session(app, id) if app == appid && *id == session));
 }
 
-/// Removes the users `gone` matches; a state left with none is dropped off this thread.
+/// Removes the users `gone` matches; a state left with none stays re-adoptable only while
+/// something else still references it.
 fn release(gone: impl Fn(&User) -> bool) {
-    let (held, last): (
-        Vec<ExtensionState>,
-        Vec<(ExtensionState, watch::Sender<()>)>,
-    ) = {
+    let idle: Vec<ExtensionState> = {
         let mut states = states();
         let Some(states) = states.as_mut() else {
             return;
@@ -169,53 +217,29 @@ fn release(gone: impl Fn(&User) -> bool) {
         for state in states.live.values_mut() {
             state.users.retain(|user| !gone(user));
         }
-        let idle: Vec<StateKey> = states
+        let keys: Vec<StateKey> = states
             .live
             .iter()
             .filter(|(_, state)| state.users.is_empty())
             .map(|(key, _)| *key)
             .collect();
         states.released.retain(|_, slot| slot.strong_count() > 0);
-        states.dropping.retain(|_, done| done.has_changed().is_ok());
-        let (mut held, mut last) = (Vec::new(), Vec::new());
-        for key in idle {
-            let Some(state) = states.live.remove(&key) else {
-                continue;
-            };
-            // Under the lock only an `Ext` or an acquire in flight holds another reference, so
-            // a count of one means nothing can re-adopt it: it is dropped, and the next user
-            // activates anew.
-            if Arc::strong_count(&state.slot) > 1 {
+        keys.into_iter()
+            .filter_map(|key| {
+                let state = states.live.remove(&key)?;
                 states.released.insert(key, Arc::downgrade(&state.slot));
-                held.push(state);
-            } else {
-                let (done, waiting) = watch::channel(());
-                states.dropping.insert(key, waiting);
-                last.push((state, done));
-            }
-        }
-        (held, last)
+                Some(state)
+            })
+            .collect()
     };
-    // Outside the lock: a held state's `T` lives on in its `Ext`.
-    drop(held);
-    if last.is_empty() {
-        return;
-    }
-    let spawned = std::thread::Builder::new()
-        .name("lingxia-extension-drop".into())
-        .spawn(move || drop(last));
-    if let Err(err) = spawned {
-        // The closure, and every state in it, was dropped with the failed spawn.
-        crate::warn!("extension states dropped on the closing thread: {}", err);
-    }
+    // Outside the lock, as this may be a `T`'s last reference.
+    drop(idle);
 }
 
 /// A native extension route's shared `&T`, activated on first use and dropped once no open
 /// lxapp that used it remains. No lock: `T` brings its own interior mutability.
 pub struct Ext<T: Extension> {
-    // Declared first so it drops before the holder releases: the state's last reference is then
-    // the slot's, and the release drops it off this thread.
-    state: Arc<T>,
+    state: Arc<Owned<T>>,
     // Keeps the slot re-adoptable while this handle lives past its last session.
     _slot: Slot,
     // Host code's hold, from `acquire`; released with this handle's last clone.
@@ -302,25 +326,26 @@ impl<T: Extension> Ext<T> {
         user: User,
         app_data_dir: PathBuf,
         admit: impl FnOnce() -> lingxia_error::Result<()>,
-    ) -> lingxia_error::Result<(Arc<T>, Slot)> {
-        let (slot, dropping) = {
+    ) -> lingxia_error::Result<(Arc<Owned<T>>, Slot)> {
+        let key = (id, TypeId::of::<T>());
+        let slot = {
             let mut states = states();
             admit()?;
             let states = states.get_or_insert_with(States::default);
-            let key = (id, TypeId::of::<T>());
             let adopted = states.released.remove(&key).and_then(|slot| slot.upgrade());
             let state = states.live.entry(key).or_insert_with(|| ExtensionState {
                 slot: adopted.unwrap_or_default(),
                 users: HashSet::new(),
             });
             state.users.insert(user);
-            (Arc::clone(&state.slot), states.dropping.get(&key).cloned())
+            Arc::clone(&state.slot)
         };
         let state = slot
             .get_or_try_init(|| async {
-                // One `T` at a time: the previous one's `Drop` finishes first.
-                if let Some(mut done) = dropping {
-                    let _ = done.changed().await;
+                // One `T` at a time: every earlier one's `Drop` finishes first.
+                let (done, earlier) = incarnate(key);
+                for mut previous in earlier {
+                    let _ = previous.changed().await;
                 }
                 let data_dir = app_data_dir
                     .join(crate::lxapp::LINGXIA_DIR)
@@ -328,13 +353,15 @@ impl<T: Extension> Ext<T> {
                     .join(id);
                 tokio::fs::create_dir_all(&data_dir).await?;
                 let ctx = ExtensionContext { id, data_dir };
-                T::activate(&ctx)
-                    .await
-                    .map(|state| Arc::new(state) as Arc<dyn Any + Send + Sync>)
+                let value = T::activate(&ctx).await?;
+                Ok::<_, lingxia_error::Error>(Arc::new(Owned {
+                    value: Some(value),
+                    done: Some(done),
+                }) as Arc<dyn Any + Send + Sync>)
             })
             .await?;
         let state = Arc::clone(state)
-            .downcast::<T>()
+            .downcast::<Owned<T>>()
             .unwrap_or_else(|_| unreachable!("extension states are keyed by TypeId"));
         Ok((state, slot))
     }
@@ -354,7 +381,10 @@ impl<T: Extension> Deref for Ext<T> {
     type Target = T;
 
     fn deref(&self) -> &T {
-        &self.state
+        self.state
+            .value
+            .as_ref()
+            .unwrap_or_else(|| unreachable!("taken only by Drop"))
     }
 }
 
@@ -463,30 +493,53 @@ mod tests {
         close(&third);
     }
 
-    /// Drops slowly, as a state closing an SDK session does.
-    struct Slow;
+    /// Drops slowly, as a state closing an SDK session does; each test uses its own `N`.
+    struct Slow<const N: usize>;
 
-    static SLOW_DROPS: Mutex<Vec<String>> = Mutex::new(Vec::new());
-    /// How many drops had finished when each activation ran.
-    static SLOW_ACTIVATIONS: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+    struct Probe {
+        started: std::sync::atomic::AtomicUsize,
+        /// The thread each finished drop ran on.
+        dropped: Mutex<Vec<String>>,
+        /// How many drops had finished when each activation ran.
+        activated: Mutex<Vec<usize>>,
+    }
 
-    impl Extension for Slow {
+    static PROBES: [Probe; 3] = [const {
+        Probe {
+            started: std::sync::atomic::AtomicUsize::new(0),
+            dropped: Mutex::new(Vec::new()),
+            activated: Mutex::new(Vec::new()),
+        }
+    }; 3];
+
+    impl<const N: usize> Extension for Slow<N> {
         async fn activate(_: &ExtensionContext) -> lingxia_error::Result<Self> {
-            let dropped = SLOW_DROPS.lock().unwrap().len();
-            SLOW_ACTIVATIONS.lock().unwrap().push(dropped);
+            let dropped = PROBES[N].dropped.lock().unwrap().len();
+            PROBES[N].activated.lock().unwrap().push(dropped);
             Ok(Slow)
         }
     }
 
-    impl Drop for Slow {
+    impl<const N: usize> Drop for Slow<N> {
         fn drop(&mut self) {
-            std::thread::sleep(Duration::from_millis(100));
+            PROBES[N].started.fetch_add(1, Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(300));
             let thread = std::thread::current()
                 .name()
                 .unwrap_or_default()
                 .to_string();
-            SLOW_DROPS.lock().unwrap().push(thread);
+            PROBES[N].dropped.lock().unwrap().push(thread);
         }
+    }
+
+    async fn drop_started<const N: usize>() {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while PROBES[N].started.load(Ordering::SeqCst) == 0 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("the drop starts");
     }
 
     /// The process runtime `Ext::acquire` reads its data directory from; set once per process.
@@ -558,18 +611,67 @@ mod tests {
     #[tokio::test]
     async fn the_last_close_drops_off_its_thread_and_the_next_activation_waits_for_it() {
         let (_root1, first) = session();
-        drop(acquire_as::<Slow>(&first, "com.test.slow-drop").await);
+        drop(acquire_as::<Slow<0>>(&first, "com.test.slow-drop").await);
         let closing = std::time::Instant::now();
         close(&first);
         assert!(
-            closing.elapsed() < Duration::from_millis(100),
+            closing.elapsed() < Duration::from_millis(300),
             "closing does not wait for Drop"
         );
 
         let (_root2, second) = session();
-        drop(acquire_as::<Slow>(&second, "com.test.slow-drop").await);
-        assert_eq!(*SLOW_ACTIVATIONS.lock().unwrap(), [0, 1]);
-        assert_eq!(*SLOW_DROPS.lock().unwrap(), ["lingxia-extension-drop"]);
+        drop(acquire_as::<Slow<0>>(&second, "com.test.slow-drop").await);
+        assert_eq!(*PROBES[0].activated.lock().unwrap(), [0, 1]);
+        assert_eq!(
+            *PROBES[0].dropped.lock().unwrap(),
+            ["lingxia-extension-drop"]
+        );
         close(&second);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_ext_held_past_its_session_drops_off_its_thread_before_the_next_activation() {
+        let (_root1, first) = session();
+        let held = acquire_as::<Slow<1>>(&first, "com.test.held-drop").await;
+        close(&first);
+
+        let route_task = std::thread::Builder::new()
+            .name("route-task".into())
+            .spawn(move || drop(held))
+            .unwrap();
+        drop_started::<1>().await;
+        let (_root2, second) = session();
+        drop(acquire_as::<Slow<1>>(&second, "com.test.held-drop").await);
+        route_task.join().unwrap();
+
+        assert_eq!(*PROBES[1].activated.lock().unwrap(), [0, 1]);
+        assert_eq!(
+            *PROBES[1].dropped.lock().unwrap(),
+            ["lingxia-extension-drop"]
+        );
+        close(&second);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_cancelled_activation_does_not_stop_the_next_from_waiting_for_the_last_drop() {
+        let (_root1, first) = session();
+        drop(acquire_as::<Slow<2>>(&first, "com.test.cancelled").await);
+        close(&first);
+        drop_started::<2>().await;
+
+        // Waits for the first `T`'s drop, then is cancelled: its slot is left empty.
+        let (_root2, second) = session();
+        let cancelled = tokio::time::timeout(
+            Duration::from_millis(20),
+            acquire_as::<Slow<2>>(&second, "com.test.cancelled"),
+        )
+        .await;
+        assert!(cancelled.is_err());
+        close(&second);
+
+        let (_root3, third) = session();
+        drop(acquire_as::<Slow<2>>(&third, "com.test.cancelled").await);
+        assert_eq!(*PROBES[2].activated.lock().unwrap(), [0, 1]);
+        close(&third);
     }
 }
