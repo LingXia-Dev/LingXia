@@ -8450,7 +8450,7 @@
           "name": "onOpenChange",
           "type": "(open: boolean) => void",
           "required": true,
-          "description": "Called with `false` on a close request: Escape, back, the backdrop or a drag off screen per `dismissOn`, the close button."
+          "description": "Called with `false` on a close request: Escape, back, the backdrop or a drag off screen per `closedBy`, the close button."
         },
         {
           "name": "label",
@@ -8510,14 +8510,14 @@
           "description": "Names the close button. Defaults to \"Close\" in the page's language."
         },
         {
-          "name": "dismissOn",
-          "type": "DialogDismissOn",
+          "name": "closedBy",
+          "type": "DialogClosedBy",
           "required": false,
-          "description": "Which requests close it: `any` adds a backdrop tap (and at the bottom a drag off screen) to `close-request` (Escape, back); `none` leaves closing to your code, for a step that must finish.",
+          "description": "Which requests close it, as HTML's `closedby`: `any` adds a backdrop tap (and at the bottom a drag off screen) to `closerequest` (Escape, back); `none` leaves closing to your code, for a step that must finish.",
           "values": [
             "none",
             "any",
-            "close-request"
+            "closerequest"
           ],
           "default": "'any'"
         },
@@ -8697,7 +8697,7 @@
         "keyboard": [
           {
             "keys": "Escape",
-            "effect": "onOpenChange(false), unless dismissOn is none; an AlertDialog takes it as cancel, and ignores it while its action runs"
+            "effect": "onOpenChange(false), unless closedBy is none; an AlertDialog takes it as cancel, and ignores it while its action runs"
           },
           {
             "keys": "Up, Down",
@@ -8784,12 +8784,12 @@
         {
           "name": "Form",
           "title": "A short form",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { TextInput } from '@liulidesign/core/TextInput';\nimport { Dialog } from '@liulidesign/core/Dialog';\n\n/**\n * A short form. The draft lives outside the dialog, since closing discards the dialog's own state.\n * Only Escape and back cancel, so a stray backdrop tap does not lose the typing.\n */\nexport function Form() {\n  const open = useLocal(false);\n  const name = useLocal('');\n  return (\n    <view className=\"gap-2\">\n      <Button label=\"Rename\" width=\"content\" onClick={() => open.set(true)} data-testid=\"rename-open\" />\n      <Dialog\n        open={open.value}\n        onOpenChange={next => open.set(next)}\n        label=\"Rename notebook\"\n        dismissOn=\"close-request\"\n        data-testid=\"rename-dialog\"\n        actions={<Button label=\"Save\" variant=\"primary\" disabled={name.value.trim() === ''} onClick={() => open.set(false)} data-testid=\"save\" />}\n      >\n        <TextInput bind={name} label=\"Name\" autoFocus enterKeyHint=\"done\" onSubmit={() => open.set(false)} data-testid=\"name\" />\n      </Dialog>\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { TextInput } from '@liulidesign/core/TextInput';\nimport { Dialog } from '@liulidesign/core/Dialog';\n\n/**\n * A short form. The draft lives outside the dialog, since closing discards the dialog's own state.\n * Only Escape and back cancel, so a stray backdrop tap does not lose the typing.\n */\nexport function Form() {\n  const open = useLocal(false);\n  const name = useLocal('');\n  return (\n    <view className=\"gap-2\">\n      <Button label=\"Rename\" width=\"content\" onClick={() => open.set(true)} data-testid=\"rename-open\" />\n      <Dialog\n        open={open.value}\n        onOpenChange={next => open.set(next)}\n        label=\"Rename notebook\"\n        closedBy=\"closerequest\"\n        data-testid=\"rename-dialog\"\n        actions={<Button label=\"Save\" variant=\"primary\" disabled={name.value.trim() === ''} onClick={() => open.set(false)} data-testid=\"save\" />}\n      >\n        <TextInput bind={name} label=\"Name\" autoFocus enterKeyHint=\"done\" onSubmit={() => open.set(false)} data-testid=\"name\" />\n      </Dialog>\n    </view>\n  );\n}"
         },
         {
           "name": "Full",
           "title": "Full screen",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { TextArea } from '@liulidesign/core/TextArea';\nimport { TextInput } from '@liulidesign/core/TextInput';\nimport { Dialog } from '@liulidesign/core/Dialog';\n\n/** Full screen: a task with its own content to scroll, closed from its header. */\nexport function Full() {\n  const open = useLocal(false);\n  const title = useLocal('Trip to the coast');\n  const body = useLocal('');\n  return (\n    <view className=\"gap-2\">\n      <Button label=\"New note\" variant=\"primary\" width=\"content\" onClick={() => open.set(true)} data-testid=\"full-open\" />\n      <Dialog\n        open={open.value}\n        onOpenChange={next => open.set(next)}\n        label=\"New note\"\n        size=\"full\"\n        dismissOn=\"close-request\"\n        data-testid=\"full-dialog\"\n        actions={\n          <>\n            <Button label=\"Discard\" onClick={() => open.set(false)} data-testid=\"full-discard\" />\n            <Button label=\"Save note\" variant=\"primary\" onClick={() => open.set(false)} data-testid=\"full-save\" />\n          </>\n        }\n      >\n        <TextInput bind={title} label=\"Title\" />\n        <TextArea bind={body} label=\"Note\" rows={8} maxRows={16} />\n      </Dialog>\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { TextArea } from '@liulidesign/core/TextArea';\nimport { TextInput } from '@liulidesign/core/TextInput';\nimport { Dialog } from '@liulidesign/core/Dialog';\n\n/** Full screen: a task with its own content to scroll, closed from its header. */\nexport function Full() {\n  const open = useLocal(false);\n  const title = useLocal('Trip to the coast');\n  const body = useLocal('');\n  return (\n    <view className=\"gap-2\">\n      <Button label=\"New note\" variant=\"primary\" width=\"content\" onClick={() => open.set(true)} data-testid=\"full-open\" />\n      <Dialog\n        open={open.value}\n        onOpenChange={next => open.set(next)}\n        label=\"New note\"\n        size=\"full\"\n        closedBy=\"closerequest\"\n        data-testid=\"full-dialog\"\n        actions={\n          <>\n            <Button label=\"Discard\" onClick={() => open.set(false)} data-testid=\"full-discard\" />\n            <Button label=\"Save note\" variant=\"primary\" onClick={() => open.set(false)} data-testid=\"full-save\" />\n          </>\n        }\n      >\n        <TextInput bind={title} label=\"Title\" />\n        <TextArea bind={body} label=\"Note\" rows={8} maxRows={16} />\n      </Dialog>\n    </view>\n  );\n}"
         },
         {
           "name": "Hero",
@@ -8839,7 +8839,7 @@
         {
           "name": "Required",
           "title": "A question that must be answered",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { Dialog } from '@liulidesign/core/Dialog';\n\n/** A step that must be answered: no drag off, no tap outside. */\nexport function Required() {\n  const open = useLocal(false);\n  const answer = useLocal('');\n  return (\n    <view className=\"gap-3\">\n      <Button label=\"Leave notebook\" variant=\"destructive\" width=\"content\" onClick={() => open.set(true)} data-testid=\"leave-open\" />\n      {answer.value !== '' && <text className=\"text-footnote text-muted\" data-testid=\"answer\">{answer.value}</text>}\n      <Dialog\n        placement=\"bottom\"\n        open={open.value}\n        onOpenChange={next => open.set(next)}\n        label=\"Leave this notebook?\"\n        description=\"You lose access to its notes until someone invites you again.\"\n        dismissOn=\"none\"\n        data-testid=\"leave\"\n        actions={\n          <>\n            <Button label=\"Stay\" onClick={() => { answer.set('Stayed'); open.set(false); }} data-testid=\"stay\" />\n            <Button label=\"Leave\" variant=\"destructive\" onClick={() => { answer.set('Left'); open.set(false); }} data-testid=\"leave-confirm\" />\n          </>\n        }\n      />\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { Dialog } from '@liulidesign/core/Dialog';\n\n/** A step that must be answered: no drag off, no tap outside. */\nexport function Required() {\n  const open = useLocal(false);\n  const answer = useLocal('');\n  return (\n    <view className=\"gap-3\">\n      <Button label=\"Leave notebook\" variant=\"destructive\" width=\"content\" onClick={() => open.set(true)} data-testid=\"leave-open\" />\n      {answer.value !== '' && <text className=\"text-footnote text-muted\" data-testid=\"answer\">{answer.value}</text>}\n      <Dialog\n        placement=\"bottom\"\n        open={open.value}\n        onOpenChange={next => open.set(next)}\n        label=\"Leave this notebook?\"\n        description=\"You lose access to its notes until someone invites you again.\"\n        closedBy=\"none\"\n        data-testid=\"leave\"\n        actions={\n          <>\n            <Button label=\"Stay\" onClick={() => { answer.set('Stayed'); open.set(false); }} data-testid=\"stay\" />\n            <Button label=\"Leave\" variant=\"destructive\" onClick={() => { answer.set('Left'); open.set(false); }} data-testid=\"leave-confirm\" />\n          </>\n        }\n      />\n    </view>\n  );\n}"
         }
       ],
       "gaps": [
@@ -28999,14 +28999,14 @@
           "description": ""
         },
         {
-          "name": "dismissOn",
-          "type": "DialogDismissOn",
+          "name": "closedBy",
+          "type": "DialogClosedBy",
           "required": false,
           "description": "Which requests close the expanded sheet or dialog (`'any'` includes a backdrop tap).",
           "values": [
             "none",
             "any",
-            "close-request"
+            "closerequest"
           ],
           "default": "'any'"
         },
@@ -29094,7 +29094,7 @@
         "keyboard": [
           {
             "keys": "Escape",
-            "effect": "Closes the expanded sheet or full-screen dialog when `dismissOn` is `any` or `close-request`"
+            "effect": "Closes the expanded sheet or full-screen dialog when `closedBy` is `any` or `closerequest`"
           }
         ],
         "contrast": [

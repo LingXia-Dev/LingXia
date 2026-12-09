@@ -38,7 +38,7 @@ export const doc: ComponentDoc = {
     description: ['description'],
     states: [{ state: 'modal', from: 'open; AlertDialog is announced as an alert dialog' }],
     keyboard: [
-      { keys: 'Escape', effect: 'onOpenChange(false), unless dismissOn is none; an AlertDialog takes it as cancel, and ignores it while its action runs' },
+      { keys: 'Escape', effect: 'onOpenChange(false), unless closedBy is none; an AlertDialog takes it as cancel, and ignores it while its action runs' },
       { keys: 'Up, Down', effect: 'A bottom sheet, focused: the next detent up or down.' },
     ],
     contrast: [
@@ -72,7 +72,7 @@ export const doc: ComponentDoc = {
     dont: [
       'Open a dialog from a dialog; finish or close the first.',
       'Put a long scrolling list in a centered dialog; use a bottom sheet or a page.',
-      'Use `dismissOn="none"` unless the step must be answered.',
+      'Use `closedBy="none"` unless the step must be answered.',
       'Give `contentScrolls` content that does not scroll itself, or several children; it fills one cell and nothing scrolls it.',
       'Place it inside a Button; overlays cannot sit in a pressable control.',
     ],

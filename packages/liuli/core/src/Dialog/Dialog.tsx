@@ -15,7 +15,7 @@ export type { AlertDialogHost, ConfirmOptions } from './alertHost';
 
 export type DialogPlacement = 'center' | 'start' | 'end' | 'bottom';
 export type DialogSize = 'sm' | 'md' | 'lg' | 'full';
-export type DialogDismissOn = 'any' | 'close-request' | 'none';
+export type DialogClosedBy = 'any' | 'closerequest' | 'none';
 /**
  * `fit` is as tall as its content; `expandable` opens halfway and drags up to nearly full height;
  * a list of shares of the screen's height, such as `[0.3, 0.6, 0.9]`, gives the heights it rests at.
@@ -25,7 +25,7 @@ export type DialogDetents = 'fit' | 'expandable' | readonly number[];
 interface DialogOwnProps {
   /** Whether it is shown. A closed dialog renders nothing, so local state inside starts over. */
   open: boolean;
-  /** Called with `false` on a close request: Escape, back, the backdrop or a drag off screen per `dismissOn`, the close button. */
+  /** Called with `false` on a close request: Escape, back, the backdrop or a drag off screen per `closedBy`, the close button. */
   onOpenChange: (open: boolean) => void;
   /** The title, and the dialog's accessible name. */
   label: string;
@@ -52,8 +52,8 @@ interface DialogOwnProps {
   hasCloseButton?: boolean;
   /** Names the close button. Defaults to "Close" in the page's language. */
   closeLabel?: string;
-  /** Which requests close it: `any` adds a backdrop tap (and at the bottom a drag off screen) to `close-request` (Escape, back); `none` leaves closing to your code, for a step that must finish. @default 'any' */
-  dismissOn?: DialogDismissOn;
+  /** Which requests close it, as HTML's `closedby`: `any` adds a backdrop tap (and at the bottom a drag off screen) to `closerequest` (Escape, back); `none` leaves closing to your code, for a step that must finish. @default 'any' */
+  closedBy?: DialogClosedBy;
   /** Classes for the panel. */
   className?: string;
   'data-testid'?: string;
@@ -100,15 +100,13 @@ export type DialogProps = DialogOwnProps & (
       /**
        * `false` leaves the page in use around the sheet: no scrim, taps outside reach the page, and Escape and back
        * do not close it. For results over a map, or a player under the page. It still drags between its detents, and
-       * off screen per `dismissOn`. Unlike Popover's, on unless turned off: a sheet holds the page. @default true
+       * off screen per `closedBy`. Unlike Popover's, on unless turned off: a sheet holds the page. @default true
        */
       modal?: boolean;
       size?: never;
       media?: never;
     }
 );
-
-const closedBy = { any: 'any', 'close-request': 'closerequest', none: 'none' } as const satisfies Record<DialogDismissOn, string>;
 
 type Offset = number | `${number}%`;
 interface Shape { stay: readonly Offset[]; leave: readonly Offset[]; open: number; key: string; height?: `${number}vh` }
@@ -147,7 +145,7 @@ export function Dialog(props: DialogProps) {
 function panel(props: DialogProps, isAlert: boolean) {
   const {
     open, onOpenChange, label, labelHidden = false, description, children, contentScrolls = false, actions, headerEnd,
-    closeLabel = liuliText('@liuli.close'), dismissOn = isAlert ? 'close-request' : 'any', className, 'data-testid': testId,
+    closeLabel = liuliText('@liuli.close'), closedBy = isAlert ? 'closerequest' : 'any', className, 'data-testid': testId,
     placement: asked = 'center', size, media, detents = 'fit', defaultDetent = 'half', modal = true, hasCloseButton: ownClose, ...attributes
   } = props as DialogOwnProps & { placement?: DialogPlacement; size?: DialogSize; media?: Child; detents?: DialogDetents; defaultDetent?: 'full' | 'half' | number; modal?: boolean };
   const { sizeClass } = useEnv();
@@ -159,8 +157,8 @@ function panel(props: DialogProps, isAlert: boolean) {
   const panelId = useId();
   // A sheet beside the page closes on no tap outside, Escape or back: its button is the keyboard's way out.
   const hasCloseButton = ownClose ?? (isAlert ? false : asked !== 'bottom' || isPanel);
-  if (!hasCloseButton && dismissOn !== 'any' && actions === undefined) {
-    warnOnce(`Dialog "${label}" has no way out: no close button, no tap outside, no actions. Set hasCloseButton, or dismissOn="any", or give it an action that closes it.`);
+  if (!hasCloseButton && closedBy !== 'any' && actions === undefined) {
+    warnOnce(`Dialog "${label}" has no way out: no close button, no tap outside, no actions. Set hasCloseButton, or closedBy="any", or give it an action that closes it.`);
   }
   // Each opening starts at the opening detent and fresh scroll edges, however the last one ended.
   const opening = useOpenings(open);
@@ -171,14 +169,14 @@ function panel(props: DialogProps, isAlert: boolean) {
   const detent = useLocal(shape.open);
   const panelDetent = useLocal({ opening, index: shape.open });
   const close = () => onOpenChange(false);
-  const dragPoints = dismissOn === 'none' ? shape.stay : shape.leave;
+  const dragPoints = closedBy === 'none' ? shape.stay : shape.leave;
   const dragProps: { drag: 'y'; dragSnapPoints: readonly Offset[]; snapBind: typeof detent } | { drag?: undefined } = isSheet
     ? { drag: 'y', dragSnapPoints: dragPoints, snapBind: detent }
     : {};
   // Nothing closes a page's own panel for it, so coming to rest off screen is heard here.
   const panelDrag = {
     drag: 'y', dragSnapPoints: dragPoints, snapIndex: panelDetent.value.opening === opening ? panelDetent.value.index : shape.open,
-    onSnapIndexChange: (index: number) => (dismissOn !== 'none' && index === dragPoints.length - 1 ? close() : panelDetent.set({ opening, index })),
+    onSnapIndexChange: (index: number) => (closedBy !== 'none' && index === dragPoints.length - 1 ? close() : panelDetent.set({ opening, index })),
   } as const;
   const isFull = placement === 'center' && size === 'full';
   const hasMedia = placement === 'center' && media !== undefined;
@@ -239,7 +237,7 @@ function panel(props: DialogProps, isAlert: boolean) {
     <dialog
       open={open}
       onOpenChange={close}
-      closedBy={closedBy[dismissOn]}
+      closedBy={closedBy}
       role={isAlert ? 'alertdialog' : undefined}
       aria-label={label}
       aria-describedby={description !== undefined ? descriptionId : undefined}
@@ -342,7 +340,7 @@ export function AlertDialog({
     onOpenChange: change,
     label,
     description,
-    dismissOn: pending.value ? 'none' : 'close-request',
+    closedBy: pending.value ? 'none' : 'closerequest',
     size: 'sm',
     'data-testid': testId,
     ...attributes,

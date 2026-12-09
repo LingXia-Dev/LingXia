@@ -2165,12 +2165,12 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "dismissOn",
+        "name": "closedBy",
         "required": false,
         "kind": "choice",
         "options": [
           "any",
-          "close-request",
+          "closerequest",
           "none"
         ]
       },

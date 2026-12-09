@@ -10,7 +10,7 @@ import {
   type WebViewLoadEvent,
   type WebViewMessageEvent,
 } from '@lingxia/view';
-import type { DialogDismissOn } from '../Dialog/Dialog';
+import type { DialogClosedBy } from '../Dialog/Dialog';
 import { Glyph } from '../internal/Glyph';
 import { webViewRecipe as r } from './WebView.recipe';
 import { dataOf } from '../internal/data';
@@ -25,7 +25,7 @@ export type WebViewExpansion =
       closeLabel?: never;
       open?: never;
       onOpenChange?: never;
-      dismissOn?: never;
+      closedBy?: never;
       actions?: never;
     }
   | {
@@ -39,7 +39,7 @@ export type WebViewExpansion =
       open?: boolean;
       onOpenChange?: (open: boolean) => void;
       /** Which requests close the expanded sheet or dialog (`'any'` includes a backdrop tap). @default 'any' */
-      dismissOn?: DialogDismissOn;
+      closedBy?: DialogClosedBy;
       /** Footer inside the expanded sheet or dialog, such as a confirmation bar under a map. */
       actions?: Child;
     };
@@ -65,8 +65,6 @@ export type WebViewProps = WebViewExpansion & {
   'data-testid'?: string;
 };
 
-const closedBy = { any: 'any', 'close-request': 'closerequest', none: 'none' } as const satisfies Record<DialogDismissOn, string>;
-
 /**
  * An embedded web document inside a framed container, with optional expansion into a 70% bottom
  * sheet or full-screen dialog that reuses the same live document without reloading.
@@ -80,7 +78,7 @@ export function WebView({
   closeLabel,
   open,
   onOpenChange,
-  dismissOn = 'any',
+  closedBy = 'any',
   actions,
   onLoad,
   onMessage,
@@ -127,7 +125,7 @@ export function WebView({
       {shown && (
         <dialog
           open
-          closedBy={closedBy[dismissOn]}
+          closedBy={closedBy}
           onOpenChange={() => setOpen(false)}
           aria-label={label}
           data-testid={testId && `${testId}-sheet`}
