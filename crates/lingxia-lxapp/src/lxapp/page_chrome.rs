@@ -736,6 +736,7 @@ mod tests {
         use lingxia_theme::Role;
 
         let root = tempfile::tempdir().unwrap();
+        let _host = crate::headless_webviews();
         let app = pinned_app(root.path());
         let game = app.get_or_create_page("pages/game");
         let home = app.get_or_create_page("pages/home");

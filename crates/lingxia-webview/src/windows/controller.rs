@@ -344,6 +344,10 @@ impl WebViewInner {
         sender: WebViewCreateSender,
     ) {
         let webtag = WebTag::new(appid, path, session_id);
+        #[cfg(feature = "test-support")]
+        if crate::webview::creation_is_headless() {
+            return;
+        }
         let native_view_id = sender.native_view_id();
         let webtag_for_thread = webtag.clone();
         let effective_options_for_thread = effective_options.clone();

@@ -47,7 +47,6 @@ pub(crate) fn headless_webviews() -> impl Sized {
         target_os = "android",
         target_os = "ios",
         target_os = "macos",
-        target_os = "windows",
         target_env = "ohos"
     )))]
     return lingxia_webview::headless_creation();
@@ -55,7 +54,6 @@ pub(crate) fn headless_webviews() -> impl Sized {
         target_os = "android",
         target_os = "ios",
         target_os = "macos",
-        target_os = "windows",
         target_env = "ohos"
     ))]
     {}

@@ -392,19 +392,18 @@ fn unsupported_webview_error(action: &str) -> WebViewError {
     target_os = "android",
     target_os = "ios",
     target_os = "macos",
-    target_os = "windows",
     all(target_os = "linux", target_env = "ohos")
 )))]
 #[cfg(feature = "test-support")]
 thread_local! { static HEADLESS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 
 /// For a Rust test: a WebView created on this thread stays requested, as one does on Apple
-/// where the main queue never runs in a test, instead of failing. Until the guard drops.
+/// where the main queue never runs in a test, instead of failing (elsewhere) or starting a
+/// real WebView2 (Windows). Until the guard drops.
 #[cfg(not(any(
     target_os = "android",
     target_os = "ios",
     target_os = "macos",
-    target_os = "windows",
     all(target_os = "linux", target_env = "ohos")
 )))]
 #[cfg(feature = "test-support")]
@@ -418,6 +417,12 @@ pub fn headless_creation() -> impl Drop {
     }
     HEADLESS.set(true);
     Reset
+}
+
+/// Whether [`headless_creation`] holds this thread's creates.
+#[cfg(all(feature = "test-support", target_os = "windows"))]
+pub(crate) fn creation_is_headless() -> bool {
+    HEADLESS.get()
 }
 
 #[cfg(not(any(

@@ -159,7 +159,6 @@ pub use traits::{
         target_os = "android",
         target_os = "ios",
         target_os = "macos",
-        target_os = "windows",
         all(target_os = "linux", target_env = "ohos")
     ))
 ))]

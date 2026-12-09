@@ -7279,8 +7279,9 @@ mod manifest_reload_tests {
               "pages": [{"name": "home", "path": "pages/home/index"}]
             }"#,
         );
-        let app = dev_app(temp.path(), &appid);
         // No host answers the create, so the page's view setup stays pending.
+        let _host = crate::headless_webviews();
+        let app = dev_app(temp.path(), &appid);
         let page = app.get_or_create_page("pages/home/index");
         assert!(page.view_create_in_flight());
         drop(page);
