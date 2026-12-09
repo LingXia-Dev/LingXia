@@ -242,3 +242,21 @@ test("tokens of a bundled package's peer dependencies load transitively, below t
     assert.equal(rule(source, 'peer-pad').paddingTop, 20);
   } finally { await rm(base, { recursive: true, force: true }); }
 });
+
+test('a plain JavaScript library bundles as it is: its hooks, loops and DOM guards are not the page\'s', async () => {
+  // three.js has `useX` helpers called in loops and reads `window` behind `typeof` guards.
+  const library = {
+    '../kit/package.json': JSON.stringify({ name: 'view-kit', type: 'module', exports: { './engine': './engine.js' } }),
+    '../kit/engine.js': [
+      'function useCache(key) { return key; }',
+      'export function spin(items) { const out = []; for (const item of items) out.push(useCache(item)); return out; }',
+      "export const hasWindow = typeof window !== 'undefined' && !!document;",
+    ].join('\n') + '\n',
+    'page.tsx': "import { spin } from 'view-kit/engine';\nexport function render() { return <view><text>{spin(['ok']).join()}</text></view>; }\n",
+  };
+  await project(library, async (root, build) => {
+    await build();
+    await load(root);
+    assert.ok(records().some(record => record.text === 'ok'));
+  }, { install: 'copy' });
+});

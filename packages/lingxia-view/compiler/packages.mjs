@@ -29,6 +29,24 @@ export function packageOf(file) {
 
 const posix = path => path.split('\\').join('/');
 
+const builtOnView = new Map();
+
+/**
+ * Whether the package in `dir` is written against `@lingxia/view` (it names it among its
+ * dependencies): its modules get the View's authoring checks. Any other package (three.js, a
+ * physics engine) is plain JavaScript and bundles as it is.
+ */
+export function viewPackage(dir) {
+  if (builtOnView.has(dir)) return builtOnView.get(dir);
+  let json;
+  try { json = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')); } catch {}
+  const names = ['dependencies', 'peerDependencies', 'devDependencies', 'optionalDependencies']
+    .flatMap(field => Object.keys(json?.[field] ?? {}));
+  const result = json?.name === '@lingxia/view' || names.includes('@lingxia/view');
+  builtOnView.set(dir, result);
+  return result;
+}
+
 /** Whether `file` is the lxapp's own source: under `root` and not in a node_modules. */
 export function authored(root, file) {
   const rel = relative(root, file);

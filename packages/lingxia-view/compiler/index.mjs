@@ -21,7 +21,7 @@ import { nearestSupported } from './suggest.mjs';
 import postcss from 'postcss';
 import { loadStylesheet, validateTokens, fontFaces } from './stylesheets.mjs';
 import { checkerOptions, viewTsconfig } from './tsconfig.mjs';
-import { appSettings, authored, packageOf, sourceLabel, peerTokenPackages } from './packages.mjs';
+import { appSettings, authored, packageOf, sourceLabel, peerTokenPackages, viewPackage } from './packages.mjs';
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { colorProblem } from '../src/style/color.js';
 import { parseFont, parseFontLonghand } from '../src/style/font.js';
@@ -972,11 +972,13 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
           });
           builder.onLoad({ filter: scriptModule }, async ({ path }) => {
             if (path.toLowerCase().startsWith(runtimeRoot) || (compiledMessages && dirname(path) === dirname(compiledMessages))) return;
+            const contents = await readFile(path, 'utf8');
             if (!authored(root, path)) {
               const owner = packageOf(path);
+              // Plain JavaScript from a package not written for the View (three.js) bundles as it is.
+              if (owner && !viewPackage(owner.dir) && /\.[cm]?js$/.test(path) && !contents.includes('@lingxia/view')) return;
               if (owner) bundledPackages.set(owner.name, owner);
             }
-            const contents = await readFile(path, 'utf8');
             const loader = scriptLoader(path);
             const label = relative(root, path).split('\\').join('/');
             const analyzed = analyze(path, contents, label, sourceLabel(root, path), loader, dev, appColors.names);
