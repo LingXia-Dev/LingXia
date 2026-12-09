@@ -169,15 +169,20 @@ pub(super) fn focus(w: &Window) -> Result<Window> {
             let _: () = msg_send![window, makeMainWindow];
         }
         let _: () = msg_send![window, makeKeyAndOrderFront: std::ptr::null_mut::<AnyObject>()];
+        // Activation is cooperative: while another app stays active, only this lifts the
+        // window above its windows.
+        let _: () = msg_send![window, orderFrontRegardless];
         Ok(())
     })?;
     out.focused = true;
     Ok(out)
 }
 
+/// In front of every app's windows at its level, as AXRaise puts another app's window,
+/// without activating this app.
 pub(super) fn raise(w: &Window) -> Result<Window> {
     with_window(w, |window| unsafe {
-        let _: () = msg_send![window, orderFront: std::ptr::null_mut::<AnyObject>()];
+        let _: () = msg_send![window, orderFrontRegardless];
         Ok(())
     })
 }
