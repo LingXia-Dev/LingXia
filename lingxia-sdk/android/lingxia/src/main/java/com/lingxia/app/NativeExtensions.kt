@@ -23,19 +23,61 @@ interface NativeExtensionModule {
 
 /**
  * The answer to one call from an extension's Rust side; only the first answer counts. A call
- * not answered within its deadline fails `E_TIMEOUT`.
+ * not answered within its deadline fails `E_TIMEOUT`. Once the Rust side abandons the call,
+ * answering is a no-op.
  */
 class NativeExtensionReply internal constructor(private val callId: Long) {
     private val answered = AtomicBoolean(false)
+    private var cancelled = false
+    private var cancelHandler: (() -> Unit)? = null
 
     /** Answers with a JSON value. */
     fun resolve(json: String) {
-        if (answered.compareAndSet(false, true)) NativeExtensions.resolveCall(callId, json)
+        if (claim()) NativeExtensions.resolveCall(callId, json)
     }
 
     /** Refuses with a [code] the Rust side matches on. */
     fun reject(code: String, message: String) {
-        if (answered.compareAndSet(false, true)) NativeExtensions.rejectCall(callId, code, message)
+        if (claim()) NativeExtensions.rejectCall(callId, code, message)
+    }
+
+    /**
+     * Runs [handler] on the main thread, at most once, if the Rust side abandons this call
+     * unanswered (its caller gone or past its deadline): dismiss what the call put up. A later
+     * handler replaces an earlier one.
+     */
+    fun onCancel(handler: () -> Unit) {
+        val late = synchronized(this) {
+            if (!cancelled && !answered.get()) cancelHandler = handler
+            cancelled
+        }
+        if (late) NativeExtensions.onMain { runHandler(handler) }
+    }
+
+    private fun claim(): Boolean {
+        val first = answered.compareAndSet(false, true)
+        if (first) NativeExtensions.forget(callId)
+        return first
+    }
+
+    /** On the main thread. */
+    internal fun cancel() {
+        // Under the lock onCancel takes, so a handler registered meanwhile is either run here
+        // or sees the cancel.
+        val handler = synchronized(this) {
+            if (!answered.compareAndSet(false, true)) return
+            cancelled = true
+            cancelHandler.also { cancelHandler = null }
+        }
+        handler?.let { runHandler(it) }
+    }
+
+    private fun runHandler(handler: () -> Unit) {
+        try {
+            handler()
+        } catch (error: Throwable) {
+            Log.e("LingXia.NativeExtensions", "cancel handler of call $callId threw", error)
+        }
     }
 }
 
@@ -44,6 +86,8 @@ object NativeExtensions {
     private const val TAG = "LingXia.NativeExtensions"
     private val main = Handler(Looper.getMainLooper())
     private val modules = ConcurrentHashMap<String, NativeExtensionModule>()
+    /** The reply of every delivered call neither answered nor cancelled. */
+    private val open = ConcurrentHashMap<Long, NativeExtensionReply>()
 
     // Answers reach the Rust side through JNI; unit tests receive them instead.
     internal var resolveCall: (Long, String) -> Unit = { callId, json -> nativeResolve(callId, json) }
@@ -62,6 +106,7 @@ object NativeExtensions {
     fun call(extension: String, method: String, payload: String, callId: Long) {
         val posted = main.post {
             val reply = NativeExtensionReply(callId)
+            open[callId] = reply
             try {
                 val module = modules[extension]
                 if (module == null) {
@@ -75,6 +120,22 @@ object NativeExtensions {
         }
         if (!posted) rejectCall(callId, "E_INTERNAL", "$extension.$method could not reach the main thread")
     }
+
+    /** The call's Rust side is gone. Posted, so it runs after the call it cancels. */
+    @JvmStatic
+    fun cancel(callId: Long) {
+        main.post { open.remove(callId)?.cancel() }
+    }
+
+    internal fun forget(callId: Long) {
+        open.remove(callId)
+    }
+
+    internal fun onMain(task: () -> Unit) {
+        main.post(task)
+    }
+
+    internal fun isOpen(callId: Long): Boolean = open.containsKey(callId)
 
     @JvmStatic
     external fun nativeResolve(callId: Long, json: String): Boolean

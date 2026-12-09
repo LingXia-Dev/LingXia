@@ -30,7 +30,7 @@ pub use device::{
     read_external_storage_text, write_external_storage_text,
 };
 #[cfg(not(test))]
-pub(crate) use extension::deliver_extension_call;
+pub(crate) use extension::{cancel_extension_call, deliver_extension_call};
 
 static JAVA_VM: OnceLock<JavaVM> = OnceLock::new();
 static APPLICATION_CONTEXT: OnceLock<Global<JObject<'static>>> = OnceLock::new();

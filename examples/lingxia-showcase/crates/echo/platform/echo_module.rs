@@ -3,11 +3,14 @@
 //! `start_default_host`.
 
 use lingxia_windows_sdk::{NativeExtensionModule, NativeExtensionReply};
-use std::cell::RefCell;
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
 pub struct EchoModule {
-    kept: RefCell<Vec<NativeExtensionReply>>,
+    kept: Arc<Mutex<HashMap<u64, NativeExtensionReply>>>,
+    next: Cell<u64>,
 }
 
 impl NativeExtensionModule for EchoModule {
@@ -26,7 +29,13 @@ impl NativeExtensionModule for EchoModule {
             "throw" => panic!("module failed"),
             "bad" => reply.resolve("not json"),
             "drop" => drop(reply),
-            "never" => self.kept.borrow_mut().push(reply),
+            "never" => {
+                let key = self.next.replace(self.next.get() + 1);
+                // The Rust side gave up: forget the reply, as a screen would dismiss itself.
+                let kept = Arc::clone(&self.kept);
+                reply.on_cancel(move || drop(kept.lock().unwrap().remove(&key)));
+                self.kept.lock().unwrap().insert(key, reply);
+            }
             "later" => {
                 std::thread::spawn(move || reply.resolve(message("LATER".into())));
             }

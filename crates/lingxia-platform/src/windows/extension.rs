@@ -3,10 +3,9 @@
 pub use crate::extension_modules::{NativeExtensionModule, NativeExtensionReply};
 
 use crate::extension_channel::{PlatformCall, PlatformFailure};
-use crate::extension_modules;
+use crate::extension_modules::{self, Task};
 use lingxia_error::Error;
-use std::collections::VecDeque;
-use std::sync::{Mutex, OnceLock};
+use std::sync::OnceLock;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::GetCurrentThreadId;
@@ -20,8 +19,6 @@ const WM_EXTENSION_CALLS: u32 = WM_APP + 0x45;
 
 /// Message-only window on the UI thread; a modal loop there still dispatches its messages.
 static UI_WINDOW: OnceLock<isize> = OnceLock::new();
-/// Calls waiting for the UI thread. The message only wakes it, so no pointer crosses it.
-static QUEUE: Mutex<VecDeque<PlatformCall>> = Mutex::new(VecDeque::new());
 /// The thread modules are registered on and run on: the first to register or bind.
 static MODULE_THREAD: OnceLock<u32> = OnceLock::new();
 /// Why the bind failed; registration and calls report it.
@@ -81,7 +78,25 @@ fn create_window() -> Result<(), Error> {
         // SAFETY: made above on this thread and never published.
         let _ = unsafe { DestroyWindow(hwnd) };
     }
+    extension_modules::set_wake(wake);
     Ok(())
+}
+
+/// Posts a bare wake-up: the work waits in the registry's queue, so no pointer crosses.
+fn wake() -> bool {
+    let Some(&window) = UI_WINDOW.get() else {
+        return false;
+    };
+    // SAFETY: posts a message without data to a window of this process.
+    unsafe {
+        PostMessageW(
+            Some(HWND(window as *mut _)),
+            WM_EXTENSION_CALLS,
+            WPARAM(0),
+            LPARAM(0),
+        )
+    }
+    .is_ok()
 }
 
 /// Registers `module` as its extension's platform side. Call it on the UI thread, the one that
@@ -108,7 +123,7 @@ pub fn register_native_extension(module: impl NativeExtensionModule) -> Result<(
 
 #[cfg_attr(test, allow(dead_code))]
 pub(crate) fn deliver_extension_call(call: PlatformCall) -> Result<(), PlatformFailure> {
-    let Some(&window) = UI_WINDOW.get() else {
+    if UI_WINDOW.get().is_none() {
         let why = BIND_ERROR
             .get()
             .map_or("the runtime has not started", String::as_str);
@@ -118,18 +133,8 @@ pub(crate) fn deliver_extension_call(call: PlatformCall) -> Result<(), PlatformF
         ));
     };
     let (call_id, name) = (call.call_id, format!("{}.{}", call.extension, call.method));
-    queue().push_back(call);
-    // SAFETY: posts a bare wake-up to a window of this process.
-    let posted = unsafe {
-        PostMessageW(
-            Some(HWND(window as *mut _)),
-            WM_EXTENSION_CALLS,
-            WPARAM(0),
-            LPARAM(0),
-        )
-    };
     // An earlier wake-up may already have run the call; then its answer still arrives.
-    if posted.is_err() && withdraw(call_id) {
+    if !extension_modules::post(Task::Call(call)) && extension_modules::withdraw(call_id) {
         return Err(PlatformFailure::new(
             "E_INTERNAL",
             format!("{name} could not reach the UI thread"),
@@ -138,26 +143,16 @@ pub(crate) fn deliver_extension_call(call: PlatformCall) -> Result<(), PlatformF
     Ok(())
 }
 
-/// Takes `call_id` back out of the queue; false when the UI thread already took it.
-fn withdraw(call_id: u64) -> bool {
-    let mut queue = queue();
-    let before = queue.len();
-    queue.retain(|queued| queued.call_id != call_id);
-    queue.len() < before
-}
-
-fn queue() -> std::sync::MutexGuard<'static, VecDeque<PlatformCall>> {
-    QUEUE.lock().unwrap_or_else(|p| p.into_inner())
+/// The call's Rust side is gone; its module's cancel handler runs on the UI thread.
+#[cfg_attr(test, allow(dead_code))]
+pub(crate) fn cancel_extension_call(call_id: u64) {
+    // Unwoken, it still runs with the next wake-up.
+    extension_modules::post(Task::Cancel(call_id));
 }
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if msg == WM_EXTENSION_CALLS {
-        // A module may pump a modal loop and re-enter here, so the lock is not held while it runs.
-        loop {
-            let next = queue().pop_front();
-            let Some(call) = next else { break };
-            extension_modules::run(call);
-        }
+        extension_modules::drain();
         return LRESULT(0);
     }
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }

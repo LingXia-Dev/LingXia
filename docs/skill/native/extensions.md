@@ -83,7 +83,9 @@ off it); answer `reply.resolve(json)` or `reply.reject(code, message)` once, fro
 
 Without a module the call fails `E_NOT_SUPPORTED`. A reply released unanswered fails
 `E_INTERNAL` at once on Apple and Windows; any other unanswered call fails `E_TIMEOUT` at its
-deadline.
+deadline. When the Rust side gives up (its caller gone, or the deadline), the reply ignores later
+answers and runs `reply.onCancel { … }` (Windows: `reply.on_cancel(…)`) once on the main thread:
+dismiss the screen the call opened there.
 
 ## Who may call it
 

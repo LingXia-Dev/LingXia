@@ -27,6 +27,10 @@ export class EchoModule implements NativeExtensionModule {
       return;
     } else if (text === 'never') {
       this.kept.push(reply);
+      // The Rust side gave up: forget the reply, as a screen would dismiss itself.
+      reply.onCancel(() => {
+        this.kept = this.kept.filter((kept: NativeExtensionReply) => kept !== reply);
+      });
     } else if (text === 'later') {
       setTimeout(() => reply.resolve(JSON.stringify({ text: `LATER ui=${ui}` } as EchoMessage)), 10);
     } else {

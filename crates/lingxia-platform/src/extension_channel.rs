@@ -62,8 +62,9 @@ where
 }
 
 /// Calls `method` on `extension`'s platform side with a JSON `payload`; resolves to its JSON
-/// answer, or `E_TIMEOUT` when none arrives within `deadline`. Dropping the future forgets the
-/// call, and a late answer is ignored.
+/// answer, or `E_TIMEOUT` when none arrives within `deadline`. A delivered call that ends
+/// unanswered, its future dropped or past its deadline, is cancelled on the platform side once;
+/// a late answer is ignored.
 pub async fn call(
     extension: &str,
     method: &str,
@@ -91,13 +92,17 @@ pub async fn call(
     pending()
         .get_or_insert_with(HashMap::new)
         .insert(call_id, tx);
-    let _forget = Forget(call_id);
+    let mut forget = Forget {
+        call_id,
+        delivered: false,
+    };
     deliver(PlatformCall {
         extension: extension.to_string(),
         method: method.to_string(),
         payload,
         call_id,
     })?;
+    forget.delivered = true;
     match tokio::time::timeout(deadline, rx).await {
         Ok(answer) => answer.unwrap_or_else(|_| {
             Err(PlatformFailure::new(
@@ -132,6 +137,23 @@ fn deliver(call: PlatformCall) -> Result<(), PlatformFailure> {
     ))
 }
 
+/// Tells this platform's module registry that delivered call `call_id` will not be answered.
+fn cancel(call_id: u64) {
+    #[cfg(test)]
+    return tests::cancel(call_id);
+    #[cfg(all(not(test), target_os = "android"))]
+    return crate::android::cancel_extension_call(call_id);
+    #[cfg(all(not(test), any(target_os = "ios", target_os = "macos")))]
+    return crate::apple::cancel_extension_call(call_id);
+    #[cfg(all(not(test), target_env = "ohos"))]
+    return crate::harmony::cancel_extension_call(call_id);
+    #[cfg(all(not(test), target_os = "windows"))]
+    return crate::windows::cancel_extension_call(call_id);
+    // Elsewhere no call is ever delivered.
+    #[allow(unreachable_code)]
+    let _ = call_id;
+}
+
 /// Answers `call_id`; false when nothing waits for it.
 pub fn resolve(call_id: u64, json: String) -> bool {
     answer(call_id, Ok(json))
@@ -151,12 +173,21 @@ fn pending() -> std::sync::MutexGuard<'static, Option<HashMap<u64, Answer>>> {
     PENDING.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-struct Forget(u64);
+/// Forgets its call when the call ends; one delivered and still unanswered is cancelled.
+struct Forget {
+    call_id: u64,
+    delivered: bool,
+}
 
 impl Drop for Forget {
     fn drop(&mut self) {
-        if let Some(calls) = pending().as_mut() {
-            calls.remove(&self.0);
+        // Answering removes the entry too, under the same lock: exactly one of the two wins.
+        let unanswered = pending()
+            .as_mut()
+            .and_then(|calls| calls.remove(&self.call_id))
+            .is_some();
+        if unanswered && self.delivered {
+            cancel(self.call_id);
         }
     }
 }
@@ -167,20 +198,31 @@ mod tests {
 
     const WAIT: Duration = Duration::from_secs(5);
 
-    /// `never` calls the platform side left unanswered, by extension.
-    static NEVER: Mutex<Vec<(String, u64)>> = Mutex::new(Vec::new());
+    /// Every call handed to the platform side, delivered or not, by extension.
+    static OFFERED: Mutex<Vec<(String, u64)>> = Mutex::new(Vec::new());
+    /// Every cancel the platform side was sent.
+    static CANCELLED: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 
-    fn unanswered(extension: &str) -> u64 {
-        let never = NEVER.lock().unwrap();
-        let (_, id) = never
+    fn offered(extension: &str) -> Vec<u64> {
+        let offered = OFFERED.lock().unwrap();
+        offered
             .iter()
-            .find(|(of, _)| of == extension)
-            .expect("the call was delivered");
-        *id
+            .filter(|(of, _)| of == extension)
+            .map(|(_, id)| *id)
+            .collect()
+    }
+
+    fn cancels(call_id: u64) -> usize {
+        let cancelled = CANCELLED.lock().unwrap();
+        cancelled.iter().filter(|id| **id == call_id).count()
     }
 
     /// Stands in for a platform's module registry.
     pub(super) fn deliver(call: PlatformCall) -> Result<(), PlatformFailure> {
+        OFFERED
+            .lock()
+            .unwrap()
+            .push((call.extension.clone(), call.call_id));
         if call
             .extension
             .starts_with(crate::extension_modules::tests::EXTENSION)
@@ -196,12 +238,14 @@ mod tests {
                 reject(call.call_id, PlatformFailure::new("SCAN_CANCELLED", "user"));
                 Ok(())
             }
-            "never" => {
-                NEVER.lock().unwrap().push((call.extension, call.call_id));
-                Ok(())
-            }
+            "never" => Ok(()),
             _ => Err(PlatformFailure::new("E_NOT_SUPPORTED", call.method)),
         }
+    }
+
+    pub(super) fn cancel(call_id: u64) {
+        CANCELLED.lock().unwrap().push(call_id);
+        crate::extension_modules::tests::cancel(call_id);
     }
 
     #[tokio::test]
@@ -221,6 +265,12 @@ mod tests {
             .unwrap_err();
         assert_eq!(undelivered.code, "E_NOT_SUPPORTED");
         assert!(!resolve(u64::MAX, "late".into()));
+        let ids = offered("com.test.a");
+        assert_eq!(ids.len(), 3);
+        assert!(
+            ids.iter().all(|id| cancels(*id) == 0),
+            "neither an answered call nor an undelivered one is cancelled"
+        );
     }
 
     #[tokio::test]
@@ -244,12 +294,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_dropped_call_is_forgotten_and_its_late_answer_ignored() {
+    async fn a_dropped_call_is_cancelled_once_and_its_late_answer_ignored() {
         let mut call = Box::pin(call("com.test.dropped", "never", "null".into(), WAIT));
         assert!(futures_poll_once(call.as_mut()).await.is_none());
-        let id = unanswered("com.test.dropped");
+        let [id] = offered("com.test.dropped")[..] else {
+            panic!("one call delivered")
+        };
+        assert_eq!(cancels(id), 0);
         drop(call);
+        assert_eq!(cancels(id), 1);
         assert!(!resolve(id, "\"late\"".into()));
+        assert_eq!(cancels(id), 1);
     }
 
     #[tokio::test]
@@ -267,8 +322,12 @@ mod tests {
             failure.message,
             "com.test.timeout.never was not answered within 20ms"
         );
-        let id = unanswered("com.test.timeout");
+        let [id] = offered("com.test.timeout")[..] else {
+            panic!("one call delivered")
+        };
+        assert_eq!(cancels(id), 1);
         assert!(!resolve(id, "\"late\"".into()));
+        assert_eq!(cancels(id), 1);
     }
 
     #[tokio::test]
@@ -283,6 +342,33 @@ mod tests {
         .await
         .unwrap_err();
         assert_eq!(failure.code, "E_TIMEOUT");
+    }
+
+    #[tokio::test]
+    async fn a_dropped_rust_handler_call_only_drops_its_future() {
+        struct Flag(Arc<std::sync::atomic::AtomicBool>);
+        impl Drop for Flag {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::SeqCst);
+            }
+        }
+        let dropped = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = dropped.clone();
+        handle("com.test.rust-dropped", move |_, _| {
+            let flag = Flag(flag.clone());
+            async move {
+                let _flag = flag;
+                std::future::pending().await
+            }
+        });
+        let mut call = Box::pin(call("com.test.rust-dropped", "wait", "null".into(), WAIT));
+        assert!(futures_poll_once(call.as_mut()).await.is_none());
+        drop(call);
+        assert!(dropped.load(Ordering::SeqCst));
+        assert!(
+            offered("com.test.rust-dropped").is_empty(),
+            "nothing to cancel"
+        );
     }
 
     /// Polls `future` once, so the call is delivered and parked before it is dropped.

@@ -132,6 +132,10 @@ extern "C" fn native_extension_call(
     );
 }
 
+// Never reached: the stub above answers every call at once, so none is cancelled.
+#[unsafe(export_name = "__swift_bridge__$native_extension_cancel")]
+extern "C" fn native_extension_cancel(_call_id: u64) {}
+
 // Reached only through the Logic runtime's `lx` surface, which a test of an installed lxapp
 // links. Link-only: a call aborts like the stubs above.
 host_stub!(activate_browser_tab());

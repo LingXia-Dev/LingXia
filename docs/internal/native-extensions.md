@@ -110,7 +110,7 @@ ignore the field, so the CLI raises such a package's `minRuntime` to 0.32 and sa
   (`extension_platform::handle`, one per id); otherwise it parks a oneshot under a call id and
   delivers the call to the platform's module registry: Android JNI to `NativeExtensions.call`,
   Apple swift-bridge to `NativeExtensions.call`, HarmonyOS the
-  TSFN to `nativeExtensionCall`, Windows a queue drained by a message-only window that
+  TSFN to `nativeExtensionCall`, Windows the registry's task queue drained by a message-only window that
   `lingxia-windows-sdk`'s `init_runtime` makes on the thread that pumps the message loop (only
   a wake-up message crosses, never a pointer). Each registry runs the module on the main (UI)
   thread. The Windows registry is a thread-local of the first thread to register or bind, so
@@ -118,11 +118,24 @@ ignore the field, so the CLI raises such a package's `minRuntime` to 0.32 and sa
   there once modules exist, so a host registers before `init_runtime`. Hosts on no other OS
   have no registry.
 - Answers come back through `resolve`/`reject` (JNI, swift-bridge, N-API) from any thread; a
-  reply object answers once. A dropped future forgets its call, so a late answer is ignored.
+  reply object answers once.
 - Every call has a deadline (`PlatformChannel` defaults to 5 minutes, as platform sides are
   mostly screens the user works through; `.within` changes it). Past it the call fails
   `E_TIMEOUT` and is forgotten, so an unanswered call never outlives its deadline with its task,
   lxapp and `Ext<T>`.
+- A delivered call that ends unanswered, its future dropped or past its deadline, is cancelled
+  once: the call guard removes the pending entry under the lock an answer also takes, so exactly
+  one of answer and cancel wins. Neither a call whose delivery failed nor a Rust handler's is
+  cancelled (the handler's future is just dropped). The cancel goes Android JNI to
+  `NativeExtensions.cancel(J)V`, Apple swift-bridge to `NativeExtensions.cancel(call_id:)`,
+  HarmonyOS the TSFN to `nativeExtensionCancel`, Windows a `Cancel` task on the queue. Each
+  reaches the main (UI) thread behind the call it cancels.
+- Each registry tracks the reply of every open call by call id and forgets it on answer or
+  cancel, so the table stays bounded. A cancel marks the reply answered (later answers are
+  no-ops and never cross the FFI) and runs its `onCancel` handler on the main thread at most
+  once; a handler registered after the cancel is posted there. Swift's table holds replies
+  weakly, so `deinit` still refuses; a cancelled reply is answered, so neither `deinit` nor
+  Windows `Drop` refuses it.
 - Delivery never leaves a Java exception pending: a throw is cleared and becomes `E_INTERNAL`.
   On Windows a module panic is caught on the UI thread and becomes `E_INTERNAL`.
 - A reply released unanswered refuses at once with `E_INTERNAL` on Windows (`Drop`) and Apple

@@ -477,6 +477,10 @@ mod bridge {
         #[swift_bridge(swift_name = "NativeExtensions.call")]
         fn native_extension_call(extension_id: &str, method: &str, payload: &str, call_id: u64);
 
+        // The call's Rust side is gone: its reply ignores later answers and runs its cancel handler.
+        #[swift_bridge(swift_name = "NativeExtensions.cancel")]
+        fn native_extension_cancel(call_id: u64);
+
         // Network APIs
         #[swift_bridge(swift_name = "LxAppNetwork.getNetworkInfo")]
         fn get_network_info(callback_id: u64);
@@ -506,8 +510,6 @@ mod bridge {
 pub use bridge::autostart_is_supported;
 pub use bridge::get_capsule_rect;
 pub use bridge::get_immersive_tabbar_inset;
-#[cfg(not(test))]
-pub(crate) use bridge::native_extension_call;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub use bridge::notify_app_update_ready;
 pub use bridge::{
@@ -527,6 +529,8 @@ pub use bridge::{
 };
 #[cfg(all(target_os = "macos", not(test)))]
 pub(crate) use bridge::{desktop_banner_hide, desktop_banner_show};
+#[cfg(not(test))]
+pub(crate) use bridge::{native_extension_call, native_extension_cancel};
 #[cfg(target_os = "ios")]
 pub(crate) use bridge::{request_location_access, request_photo_add_access};
 #[cfg(target_os = "macos")]

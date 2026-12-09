@@ -20,7 +20,11 @@ class EchoModule : NativeExtensionModule {
             "throw" -> throw IllegalStateException("module failed")
             "bad" -> reply.resolve("not json")
             "drop" -> return
-            "never" -> kept += reply
+            "never" -> {
+                kept += reply
+                // The Rust side gave up: forget the reply, as a screen would dismiss itself.
+                reply.onCancel { kept -= reply }
+            }
             "later" -> Thread {
                 reply.resolve(message("LATER main=${Looper.myLooper() == Looper.getMainLooper()}"))
             }.start()

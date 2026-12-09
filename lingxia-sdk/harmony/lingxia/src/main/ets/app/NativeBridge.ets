@@ -584,6 +584,10 @@ class NativeBridge {
       NativeExtensions.call(extension, method, payload, callId);
     });
 
+    this.register('nativeExtensionCancel', (callId: string): void => {
+      NativeExtensions.cancel(callId);
+    });
+
     this.register('getNetworkInfo', (callbackId: string): void => {
       LxAppNetwork.getNetworkInfo(callbackId);
     });

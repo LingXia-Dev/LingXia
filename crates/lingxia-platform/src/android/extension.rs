@@ -1,4 +1,4 @@
-//! Delivers native extension calls to `com.lingxia.app.NativeExtensions`.
+//! Delivers native extension calls, and their cancels, to `com.lingxia.app.NativeExtensions`.
 
 use super::{CachedClass, get_cached_class, with_env};
 use crate::extension_channel::{PlatformCall, PlatformFailure};
@@ -52,4 +52,29 @@ fn send(env: &mut Env, class: &JClass, call: &PlatformCall) -> Result<(), JniErr
         ],
     )?;
     Ok(())
+}
+
+/// Tells the registry the call's Rust side is gone; nothing to answer if it fails.
+pub(crate) fn cancel_extension_call(call_id: u64) {
+    let Ok(class) = get_cached_class(CachedClass::NativeExtensions) else {
+        return;
+    };
+    let sent = with_env(|env| {
+        let class: &JClass = class.as_ref();
+        let sent = env
+            .call_static_method(
+                class,
+                jni_str!("cancel"),
+                jni_sig!("(J)V"),
+                &[JValue::Long(call_id as jlong)],
+            )
+            .map(drop);
+        if env.exception_check() {
+            env.exception_clear();
+        }
+        sent
+    });
+    if let Err(err) = sent {
+        log::warn!("cancel native extension call {call_id}: {err}");
+    }
 }

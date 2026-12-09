@@ -47,12 +47,12 @@ pub use app::{
     set_windows_sidebar_actions_handler, set_windows_tray_click_intercept_handler,
     set_windows_tray_menu_handler,
 };
-#[cfg_attr(test, allow(unused_imports))]
-pub(crate) use extension::deliver_extension_call;
 pub use extension::{
     NativeExtensionModule, NativeExtensionReply, bind_native_extension_thread,
     register_native_extension,
 };
+#[cfg_attr(test, allow(unused_imports))]
+pub(crate) use extension::{cancel_extension_call, deliver_extension_call};
 pub use gesture::{WindowsChromeProvider, set_windows_chrome_provider};
 pub use media_preview::{
     WindowsMediaPreviewCancel, WindowsMediaPreviewOpen, register_windows_media_preview_host,

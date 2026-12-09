@@ -40,4 +40,4 @@ mod wifi;
 pub use app::Platform;
 pub use app::apply_staged_macos_update;
 #[cfg(not(test))]
-pub(crate) use extension::deliver_extension_call;
+pub(crate) use extension::{cancel_extension_call, deliver_extension_call};

@@ -20,6 +20,11 @@ final class EchoModule: NativeExtensionModule {
             return
         case "never":
             kept.append(reply)
+            // The Rust side gave up: forget the reply, as a screen would dismiss itself.
+            let key = ObjectIdentifier(reply)
+            reply.onCancel { [weak self] in
+                self?.kept.removeAll { ObjectIdentifier($0) == key }
+            }
         case "later":
             DispatchQueue.global().async {
                 reply.resolve(Self.message("LATER main=\(Thread.isMainThread)"))
