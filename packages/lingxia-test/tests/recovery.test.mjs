@@ -309,3 +309,26 @@ test("an lxapp a spec opened is closed before a spec that does not name it; one 
   const notes = events.filter((e) => e.type === "diagnostic" && e.phase === "app").map((e) => e.message);
   assert.deepEqual(notes, ["closed fixtures, left open by a spec before", "brought demo-app forward over aside"]);
 });
+
+test("an lxapp the run opened is closed when the run ends, so the next run does not take it for the person's", async () => {
+  const world = createWorld();
+  let front = "demo-app";
+  const running = new Map([["demo-app", "opened"]]);
+  const closed = [];
+  const lxapps = {
+    async list() { return [...running].map(([appId, status]) => ({ appId, status })); },
+    async current() { return { appId: front, currentPage: null }; },
+    async open({ appId }) { running.set(appId, "opened"); front = appId; return { appId, path: "home" }; },
+    async close({ app }) { closed.push(app); running.set(app, "closed"); if (front === app) front = "demo-app"; },
+  };
+  const { events } = installFakeHost(world, { lxapps });
+  lxTest("on the subject", async () => {});
+  lxTest("on the fixture app, last", { app: "fixtures", start: { page: "home" } }, async () => {});
+
+  const report = await run();
+  assert.deepEqual(report.cases.map((c) => c.status), ["passed", "passed"]);
+  assert.deepEqual(closed, ["fixtures"]);
+  assert.equal(front, "demo-app");
+  const notes = events.filter((e) => e.type === "diagnostic" && e.phase === "app").map((e) => e.message);
+  assert.ok(notes.includes("closed fixtures, opened by this run"), JSON.stringify(notes));
+});

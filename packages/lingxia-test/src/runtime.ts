@@ -1724,6 +1724,12 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
   // what comes next (a rerun, `lxdev app`, a developer) does not meet a
   // closed app. Not after pending async work, which reopening could race.
   if (!contaminated && cases.length > 0) {
+    // A visitor the run opened goes with it: left open, the next run counts it as the
+    // person's own, never closes it, and its specs find it in front.
+    const closed = await closeVisitors(visiting, undefined);
+    if (closed.length) {
+      await host.emit({ type: "diagnostic", phase: "app", message: `closed ${closed.join(", ")}, opened by this run` });
+    }
     const reopened = await reopenAppUnderTest(subject?.appid);
     if (reopened) {
       await host.emit({ type: "diagnostic", phase: reopened.error ? "recovery_failed" : "recovery",
