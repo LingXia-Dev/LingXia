@@ -1,80 +1,186 @@
-//! Dev hot swap: a new module keeps local state; a broken one never replaces a working one.
+//! Dev hot swap: a module on the same runtime chunk runs in the page's isolate and keeps hook
+//! state by reference; a broken one never replaces a working one.
+use super::{hot_chunks, hot_page};
 use crate::ViewSession;
+use crate::session::Swapped;
 
-fn module(label: &str) -> String {
-    super::source(
-        &(format!(
-            "function render(){{const n=useLocal(0);return h('view',{{}},h('button',{{'data-testid':'b',onClick(){{n.set(n.value+1)}}}},'{label} '+n.value),h('scroll',{{'data-testid':'s',style:{{height:50}}}},h('view',{{style:{{height:300}}}})))}}"
-        ) + "\nenableHotSwap();"),
-    )
+fn session(module: &str) -> ViewSession {
+    ViewSession::new_with_chunks(module, false, hot_chunks()).unwrap()
 }
 
-fn text(page: &mut ViewSession) -> String {
+fn module(label: &str) -> String {
+    hot_page(&format!(
+        "function render(){{const n=useLocal(0);return h('view',{{}},h('button',{{'data-testid':'b',onClick(){{n.set(n.value+1)}}}},'{label} '+n.value),h('scroll',{{'data-testid':'s',style:{{height:50}}}},h('view',{{style:{{height:300}}}})))}}"
+    ))
+}
+
+fn text_of(page: &mut ViewSession, id: &str) -> String {
     let display = page.layout(200, 200, 1.0).unwrap();
     display
         .nodes
         .iter()
-        .find(|n| n.test_id == "b")
+        .find(|n| n.test_id == id)
         .unwrap()
         .text
         .clone()
 }
 
-#[test]
-fn a_swapped_module_keeps_local_state_and_a_broken_one_rolls_back() {
-    let mut page = ViewSession::new(&module("Count")).unwrap();
-    let first = page.layout(200, 200, 1.0).unwrap();
-    let handle = first
-        .nodes
-        .iter()
-        .find(|n| n.test_id == "b")
+fn text(page: &mut ViewSession) -> String {
+    text_of(page, "b")
+}
+
+fn press(page: &mut ViewSession, id: &str) {
+    let display = page.layout(200, 200, 1.0).unwrap();
+    let handle = (display.nodes.iter())
+        .find(|n| n.test_id == id)
         .unwrap()
         .on_click
         .unwrap();
     assert!(page.click(page.generation(), handle).unwrap());
-    assert_eq!(text(&mut page), "Count 1");
-    page.swap_module(&module("Total")).unwrap();
-    assert_eq!(text(&mut page), "Total 1");
-    // A module that throws while rendering leaves the running one in place.
-    let broken = module("Total").replace("return h('view'", "throw Error('typo');return h('view'");
-    let error = page.swap_module(&broken).unwrap_err();
-    assert!(error.contains("typo"), "{error}");
-    assert_eq!(text(&mut page), "Total 1");
-    assert!(page.swap_module("not javascript (").is_err());
-    assert_eq!(text(&mut page), "Total 1");
 }
 
 #[test]
-fn a_ref_holding_a_map_swaps_in_place_and_starts_again() {
-    // A Map cache read during render: through JSON it arrived as `{}` and the render threw.
-    let module = |label: &str| {
-        module(label).replace(
-            "const n=useLocal(0);",
-            "const n=useLocal(0);const seen=useRef(new Map());seen.current.set('k',(seen.current.get('k')??0)+1);",
-        )
-    };
-    let mut page = ViewSession::new(&module("Count")).unwrap();
-    let first = page.layout(200, 200, 1.0).unwrap();
-    let handle = (first.nodes.iter())
-        .find(|n| n.test_id == "b")
-        .unwrap()
-        .on_click
-        .unwrap();
-    assert!(page.click(page.generation(), handle).unwrap());
+fn a_swapped_module_keeps_local_state_and_a_broken_one_rolls_back() {
+    let mut page = session(&module("Count"));
+    press(&mut page, "b");
     assert_eq!(text(&mut page), "Count 1");
-    page.swap_module(&module("Total")).unwrap();
-    assert_eq!(text(&mut page), "Total 1", "swapped in place, locals kept");
+    assert_eq!(
+        page.swap_module(&module("Total")).unwrap(),
+        Swapped::InPlace
+    );
+    assert_eq!(text(&mut page), "Total 1");
+    // A module that throws while rendering, or at load, leaves the running one in place.
+    let broken = module("Broken").replace("return h('view'", "throw Error('typo');return h('view'");
+    let error = page.swap_module(&broken).unwrap_err();
+    assert!(error.contains("typo"), "{error}");
+    assert_eq!(text(&mut page), "Total 1");
+    let throws = hot_page("globalThis.leaked=1;throw Error('at load');function render(){}");
+    let error = page.swap_module(&throws).unwrap_err();
+    assert!(error.contains("at load"), "{error}");
+    assert!(page.swap_module("not javascript (").is_err());
+    page.eval("if('leaked' in globalThis)throw Error('the failed module left a global')")
+        .unwrap();
+    // The old module still runs its handlers.
+    press(&mut page, "b");
+    assert_eq!(text(&mut page), "Total 2");
+}
+
+#[test]
+fn refs_keep_a_map_an_instance_and_a_function_by_reference() {
+    let module = |label: &str| {
+        hot_page(&format!(
+            "class Cache{{constructor(){{this.hits=0}}}}
+             function render(){{const map=useRef(new Map()),cache=useRef(new Cache()),fn=useRef(null);
+               (globalThis.seen??=[]).push([map.current,cache.current,fn]);
+               return h('button',{{'data-testid':'b',onClick(){{map.current.set('k',1);cache.current.hits++;fn.current=()=>'{label}'}}}},'{label} '+map.current.size+' '+cache.current.hits+' '+(fn.current?fn.current():'-'))}}"
+        ))
+    };
+    let mut page = session(&module("one"));
+    press(&mut page, "b");
+    assert_eq!(text(&mut page), "one 1 1 one");
+    page.swap_module(&module("two")).unwrap();
+    assert_eq!(
+        text(&mut page),
+        "two 1 1 one",
+        "the Map, the instance and the function are the ones the old module made"
+    );
+    page.eval(
+        "const [a,b]=[seen[0],seen.at(-1)];if(a[0]!==b[0]||a[1]!==b[1]||a[2]!==b[2])throw Error('not the same objects')",
+    )
+    .unwrap();
+    // Their class is the old module's: an instance survives a swap, as React's refs do.
+    page.eval("if(seen.at(-1)[1].constructor.name!=='Cache')throw Error('not a Cache')")
+        .unwrap();
+}
+
+#[test]
+fn a_component_whose_hooks_changed_remounts_and_its_siblings_keep_state() {
+    let module = |card: &str| {
+        hot_page(&format!(
+            "function Card(){{const n=useLocal(0);return h('button',{{'data-testid':'card',onClick(){{n.set(n.value+1)}}}},'card '+n.value)}}
+             Card.__lxid='a#Card';Card.__lxsig={card:?};
+             function Other(){{const n=useLocal(0);return h('button',{{'data-testid':'other',onClick(){{n.set(n.value+1)}}}},'other '+n.value)}}
+             Other.__lxid='a#Other';Other.__lxsig='useLocal{{n}}(0)';
+             function render(){{return h('view',{{}},h(Card,{{}}),h(Other,{{}}))}}
+             render.__lxsig='';"
+        ))
+    };
+    let mut page = session(&module("useLocal{n}(0)"));
+    press(&mut page, "card");
+    press(&mut page, "other");
+    page.swap_module(&module("useLocal{n}(0)")).unwrap();
+    assert_eq!(text_of(&mut page, "card"), "card 1");
+    page.swap_module(&module("useLocal{n}(0) useRef{seen}"))
+        .unwrap();
+    assert_eq!(
+        text_of(&mut page, "card"),
+        "card 0",
+        "a changed signature starts afresh"
+    );
+    assert_eq!(
+        text_of(&mut page, "other"),
+        "other 1",
+        "its sibling keeps its state"
+    );
+}
+
+#[test]
+fn timers_of_a_remounted_component_stop_once_and_a_kept_one_runs_the_new_code() {
+    let module = |label: &str, sig: &str| {
+        hot_page(&format!(
+            "function Ticker(){{useEvery(100,()=>(globalThis.log??=[]).push('{label}'));return h('text',{{}},'{label}')}}
+             Ticker.__lxid='a#Ticker';Ticker.__lxsig={sig:?};
+             function render(){{return h('view',{{}},h(Ticker,{{}}))}}"
+        ))
+    };
+    let log = |page: &mut ViewSession| -> String {
+        page.context
+            .eval::<String>(rong::Source::from_bytes("(globalThis.log??[]).join(',')"))
+            .unwrap()
+    };
+    let mut page = session(&module("v1", "useEvery"));
+    page.layout(200, 200, 1.0).unwrap();
+    page.eval("__lingxiaRunTimers(100)").unwrap();
+    page.swap_module(&module("v2", "useEvery")).unwrap();
+    page.layout(200, 200, 1.0).unwrap();
+    page.eval("__lingxiaRunTimers(200)").unwrap();
+    assert_eq!(
+        log(&mut page),
+        "v1,v2",
+        "one repetition, calling the saved code"
+    );
+    page.swap_module(&module("v3", "useEvery useLocal{n}(0)"))
+        .unwrap();
+    page.layout(200, 200, 1.0).unwrap();
+    page.eval("__lingxiaRunTimers(299);__lingxiaRunTimers(300);__lingxiaRunTimers(400)")
+        .unwrap();
+    assert_eq!(
+        log(&mut page),
+        "v1,v2,v3,v3",
+        "the old repetition is stopped exactly once and the new one starts its own wait"
+    );
+}
+
+#[test]
+fn a_module_that_brings_its_own_runtime_starts_afresh_in_a_new_isolate() {
+    let mut page = session(&module("Count"));
+    press(&mut page, "b");
+    let bundled = super::source(
+        "function render(){const n=useLocal(0);return h('view',{},h('button',{'data-testid':'b'},'Bundled '+n.value))}\nenableHotSwap();",
+    );
+    assert_eq!(page.swap_module(&bundled).unwrap(), Swapped::Fresh);
+    assert_eq!(text(&mut page), "Bundled 0");
 }
 
 #[test]
 fn a_swapped_module_drives_the_pages_own_players() {
-    let mut page = ViewSession::new(&module("Count")).unwrap();
+    let mut page = session(&module("Count"));
     page.swap_module(&module("Total")).unwrap();
     page.eval("__lingxiaVideoOrientation('landscape')").unwrap();
     assert_eq!(
         page.renderer.videos.orientation(),
         Some(crate::scene::video::Orientation::Landscape),
-        "the new isolate's video globals reach this page's renderer"
+        "the isolate's video globals reach this page's renderer"
     );
 }
 
@@ -82,50 +188,43 @@ fn a_swapped_module_drives_the_pages_own_players() {
 fn component_locals_survive_a_swap_whatever_order_components_first_rendered_in() {
     // Two tab components; the page shows Paint first, then Inputs, whose local is set.
     let module = |label: &str| {
-        super::source(&(format!(
+        hot_page(&format!(
             "function Paint(){{const p=useLocal('paint');return h('text',{{}},p.value)}}
              function Inputs(){{const plan=useLocal('initial');return h('button',{{'data-testid':'plan',onClick(){{plan.set('yearly')}}}},'{label} '+plan.value)}}
              function render(){{const tab=useLocal('paint');return h('view',{{}},h('button',{{'data-testid':'tab',onClick(){{tab.set('inputs')}}}},'tab'),tab.value==='paint'?h(Paint,{{}}):h(Inputs,{{}}))}}"
-        ) + "\nenableHotSwap();"))
+        ))
     };
-    let mut page = ViewSession::new(&module("Plan")).unwrap();
-    let press = |page: &mut ViewSession, id: &str| {
-        let display = page.layout(200, 200, 1.0).unwrap();
-        let handle = display
-            .nodes
-            .iter()
-            .find(|n| n.test_id == id)
-            .unwrap()
-            .on_click
-            .unwrap();
-        assert!(page.click(page.generation(), handle).unwrap());
-    };
+    let mut page = session(&module("Plan"));
     press(&mut page, "tab");
     press(&mut page, "plan");
-    let shown = |page: &mut ViewSession| {
-        let display = page.layout(200, 200, 1.0).unwrap();
-        display
-            .nodes
-            .iter()
-            .find(|n| n.test_id == "plan")
-            .unwrap()
-            .text
-            .clone()
-    };
-    assert_eq!(shown(&mut page), "Plan yearly");
-    // The new isolate meets Inputs before Paint; the local must still be found.
+    assert_eq!(text_of(&mut page, "plan"), "Plan yearly");
     page.swap_module(&module("Billing")).unwrap();
-    assert_eq!(shown(&mut page), "Billing yearly");
+    assert_eq!(text_of(&mut page, "plan"), "Billing yearly");
 }
 
 /// Showcase page `page` (as `view-input`) built as `lingxia dev` builds it, as one module: these
 /// sessions have no chunk loader.
 pub(crate) fn showcase_page_module(page: &str) -> String {
-    showcase_page_module_edited(page, None)
+    build_showcase(page, None, false).0
 }
 
-/// Showcase page `page` with one replacement in source `file` (relative to the lxapp) applied
-/// to a copy, as a save in an editor would.
+/// Showcase page `page` built as `lingxia dev` builds it, on the shared chunk the loader serves,
+/// with `edit` (a replacement in a source file, relative to the lxapp) applied to a copy, as a
+/// save in an editor would.
+pub(crate) fn showcase_hot_page(
+    page: &str,
+    edit: Option<(&str, &str, &str)>,
+) -> (String, crate::ChunkLoader) {
+    let (module, files) = build_showcase(page, edit, true);
+    let loader: crate::ChunkLoader = std::sync::Arc::new(move |path: &str| {
+        files
+            .get(path)
+            .cloned()
+            .ok_or(crate::ChunkLoadError::NotFound)
+    });
+    (module, loader)
+}
+
 /// A save that adds a line to `ControlsDemo`, the component above the plan select on `view-controls`.
 pub(crate) const SIBLING_EDIT: (&str, &str, &str) = (
     "components/view-lab/elements.tsx",
@@ -133,12 +232,22 @@ pub(crate) const SIBLING_EDIT: (&str, &str, &str) = (
     "<text className=\"text-xs\">Edited</text>\n      <Readout testId=\"lab-controls-values\"",
 );
 
-pub(crate) fn showcase_page_module_edited(page: &str, edit: Option<(&str, &str, &str)>) -> String {
+/// The page module, and with `chunks` the dist's `_view` files by path.
+fn build_showcase(
+    page: &str,
+    edit: Option<(&str, &str, &str)>,
+    chunks: bool,
+) -> (String, std::collections::HashMap<String, String>) {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     let lab = std::path::Path::new(root).join("examples/lingxia-showcase/lxapp");
     assert!(
         lab.join("node_modules/@liulidesign/core").exists(),
         "the showcase imports Liuli from its node_modules: run npm install in {}",
+        lab.display()
+    );
+    assert!(
+        lab.join(".lingxia/theme/tokens.css").exists(),
+        "the showcase theme imports its generated tokens: run lingxia gen types in {}",
         lab.display()
     );
     // Tests build in parallel; each build gets its own directory.
@@ -147,7 +256,9 @@ pub(crate) fn showcase_page_module_edited(page: &str, edit: Option<(&str, &str, 
     let out = std::env::temp_dir().join(format!("lingxia-showcase-{}-{tag}", std::process::id()));
     let entry = format!("pages/{page}/index.tsx");
     let mut source_root = lab.clone();
-    if let Some((file, from, to)) = edit {
+    // A chunked build hashes the paths it bundles: an edited page and the one it replaces build
+    // from the same layout, as `lingxia dev` builds them, so the chunk they share keeps its id.
+    if chunks || edit.is_some() {
         let copy = out.join("src");
         for dir in [
             format!("pages/{page}"),
@@ -155,6 +266,7 @@ pub(crate) fn showcase_page_module_edited(page: &str, edit: Option<(&str, &str, 
             "logic".into(),
             "shared".into(),
             "theme".into(),
+            ".lingxia/theme".into(),
         ] {
             copy_tree(&lab.join(&dir), &copy.join(&dir));
         }
@@ -165,17 +277,19 @@ pub(crate) fn showcase_page_module_edited(page: &str, edit: Option<(&str, &str, 
         std::os::unix::fs::symlink(&modules, copy.join("node_modules")).unwrap();
         #[cfg(windows)]
         std::os::windows::fs::symlink_dir(&modules, copy.join("node_modules")).unwrap();
-        let source = copy.join(file);
-        let text = std::fs::read_to_string(&source).unwrap();
-        assert!(text.contains(from), "the edit applies to {file}");
-        std::fs::write(&source, text.replacen(from, to, 1)).unwrap();
+        if let Some((file, from, to)) = edit {
+            let source = copy.join(file);
+            let text = std::fs::read_to_string(&source).unwrap();
+            assert!(text.contains(from), "the edit applies to {file}");
+            std::fs::write(&source, text.replacen(from, to, 1)).unwrap();
+        }
         source_root = copy;
     }
     let dist = out.join("dist");
     let messages = compiled_messages(&lab, &out.join("i18n"));
     let script = format!(
         "const {{ buildPages }} = await import('{root}/packages/lingxia-view/compiler/index.mjs'); \
-         await buildPages({:?}, [{entry:?}], {:?}, {{}}, {{ dev: true, chunks: false, messages: {:?}, inputsRecord: {:?} }});",
+         await buildPages({:?}, [{entry:?}], {:?}, {{}}, {{ dev: true, chunks: {chunks}, messages: {:?}, inputsRecord: {:?} }});",
         source_root,
         dist,
         messages,
@@ -187,8 +301,25 @@ pub(crate) fn showcase_page_module_edited(page: &str, edit: Option<(&str, &str, 
         .expect("node builds the page");
     assert!(status.success(), "{entry} compiles");
     let module = std::fs::read_to_string(dist.join(format!("pages/{page}/index.js"))).unwrap();
+    let mut files = std::collections::HashMap::new();
+    let mut dirs = vec![dist.join("_view")];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else {
+                let name = path
+                    .strip_prefix(&dist)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                files.insert(name, std::fs::read_to_string(&path).unwrap());
+            }
+        }
+    }
     let _ = std::fs::remove_dir_all(&out);
-    module
+    (module, files)
 }
 
 /// The showcase's catalogues compiled into `out` as the CLI compiles them; its `index.js`.
@@ -219,82 +350,20 @@ fn compiled_messages(lab: &std::path::Path, out: &std::path::Path) -> std::path:
     out.join("index.js")
 }
 
-/// `module` minified as a release package ships it: top-level identifiers mangled, with or
-/// without function names kept.
-fn minified(module: &str, keep_names: bool) -> String {
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-    let (header, script) = module.split_once('\n').unwrap();
-    // Assigned, so the minifier keeps the module function the script completes to.
-    let input = std::env::temp_dir().join(format!(
-        "lingxia-minify-{}-{keep_names}.js",
-        std::process::id()
-    ));
-    std::fs::write(&input, format!("globalThis.__m={script}")).unwrap();
-    let script = format!(
-        "const {{ build }} = await import('{root}/packages/node_modules/esbuild/lib/main.js'); \
-         const out = await build({{ entryPoints: [{:?}], write: false, minify: true, keepNames: {keep_names}, bundle: false }}); \
-         process.stdout.write(out.outputFiles[0].text);",
-        input
-    );
-    let out = std::process::Command::new("node")
-        .args(["--input-type=module", "--eval", &script])
-        .output()
-        .unwrap();
-    let _ = std::fs::remove_file(&input);
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let text = String::from_utf8(out.stdout).unwrap();
-    // `keepNames` adds helpers ahead of the assignment; they move into the module function.
-    let (helpers, function) = text.trim_end().split_once("globalThis.__m=").unwrap();
-    let function = function.trim_end_matches(';');
-    if helpers.is_empty() {
-        format!("{header}\n({function})")
-    } else {
-        format!("{header}\n(function(r,m,e,a){{{helpers}return({function})(r,m,e,a)}})")
-    }
-}
-
 /// The whole Controls page; its progress spinner animates, so the frame is scheduled on a shown
 /// surface.
+/// A session of a showcase page, in English: its catalogues load with the environment.
+fn showcase_session(module: &str, chunks: crate::ChunkLoader) -> ViewSession {
+    let mut page = ViewSession::new_with_chunks(module, false, chunks).unwrap();
+    page.set_environment(serde_json::json!({"appearance":"light","insets":{"top":0,"right":0,"bottom":0,"left":0},"safeArea":{"top":0,"right":0,"bottom":0,"left":0},"keyboard":{"height":0},"os":"android","language":"en","canDock":false,"reducedMotion":true}))
+        .unwrap();
+    page
+}
+
 fn controls_layout(page: &mut ViewSession) -> Result<crate::DisplayList, String> {
     let now = std::time::Duration::ZERO;
     page.set_animation_surface(Some(crate::session::lifecycle::SurfaceTicket::new(1)), now)?;
     page.prepare_view_animated(400, 3000, 1.0, true, None, now, Ok)
-}
-
-#[test]
-fn a_packaged_view_keeps_its_state_through_the_first_dev_swap() {
-    let dev = showcase_page_module("view-controls");
-    {
-        let (keep_names, survives) = (false, true);
-        let mut page = ViewSession::new(&minified(&dev, keep_names)).unwrap();
-        let find = |display: &crate::DisplayList, id: &str| {
-            display
-                .nodes
-                .iter()
-                .find(|n| n.test_id == id)
-                .cloned()
-                .unwrap()
-        };
-        let display = controls_layout(&mut page).unwrap();
-        let plan = find(&display, "lab-input-plan");
-        assert!(
-            page.select_option(page.generation(), &plan.identity, 2)
-                .unwrap()
-        );
-        // The swap lands before a frame commits the choice: pending state carries over too.
-        page.swap_module(&dev).unwrap();
-        let display = controls_layout(&mut page).unwrap();
-        let values = find(&display, "lab-select-values").text;
-        assert_eq!(
-            values.contains("Plan: yearly"),
-            survives,
-            "keep_names={keep_names}: {values}"
-        );
-    }
 }
 
 fn copy_tree(from: &std::path::Path, to: &std::path::Path) {
@@ -312,8 +381,8 @@ fn copy_tree(from: &std::path::Path, to: &std::path::Path) {
 
 #[test]
 fn a_showcase_select_keeps_a_chosen_plan_across_a_swap() {
-    let module = showcase_page_module("view-controls");
-    let mut page = ViewSession::new(&module).unwrap();
+    let (module, chunks) = showcase_hot_page("view-controls", None);
+    let mut page = showcase_session(&module, chunks);
     let find = |display: &crate::DisplayList, id: &str| {
         display
             .nodes
@@ -333,14 +402,14 @@ fn a_showcase_select_keeps_a_chosen_plan_across_a_swap() {
         find(&display, "lab-select-values").text
     };
     assert!(values(&mut page).contains("Plan: yearly"));
-    page.swap_module(&module).unwrap();
+    assert_eq!(page.swap_module(&module).unwrap(), Swapped::InPlace);
     assert!(
         values(&mut page).contains("Plan: yearly"),
         "the Inputs tab and its plan survive"
     );
     // A save that edits a sibling component above Inputs.
-    let edited = showcase_page_module_edited("view-controls", Some(SIBLING_EDIT));
-    page.swap_module(&edited).unwrap();
+    let (edited, _) = showcase_hot_page("view-controls", Some(SIBLING_EDIT));
+    assert_eq!(page.swap_module(&edited).unwrap(), Swapped::InPlace);
     assert!(
         values(&mut page).contains("Plan: yearly"),
         "the plan survives an edit of a sibling component"
@@ -365,30 +434,40 @@ fn a_showcase_select_keeps_a_chosen_plan_across_a_swap() {
     );
 }
 
+#[test]
+fn the_showcase_home_page_swaps_in_place_keeping_its_state() {
+    // Its segmented controls measure their segments through Liuli's `useBoxes`, a Map in a ref.
+    const TAGLINE: (&str, &str, &str) = ("pages/home/index.tsx", "line-clamp-2", "line-clamp-3");
+    let (module, chunks) = showcase_hot_page("home", None);
+    let mut page = showcase_session(&module, chunks);
+    let name = |page: &mut ViewSession| {
+        let display = page.layout(393, 852, 1.0).unwrap();
+        (display.nodes.iter())
+            .find(|n| n.test_id == "home-name")
+            .cloned()
+            .unwrap()
+    };
+    let field = name(&mut page).identity;
+    assert!(page.fill_editor(&field, "Ada".into()).unwrap());
+    assert_eq!(name(&mut page).text, "Ada");
+    let (edited, _) = showcase_hot_page("home", Some(TAGLINE));
+    assert_eq!(page.swap_module(&edited).unwrap(), Swapped::InPlace);
+    assert_eq!(name(&mut page).text, "Ada", "the typed name stays");
+}
+
 /// A page whose `Card` component, declared as `name`, carries the compile-time id `id`.
 fn identified(name: &str, id: &str) -> String {
-    super::source(
-        &(format!(
-            "function {name}(){{const n=useLocal(0);return h('button',{{'data-testid':'b',onClick(){{n.set(n.value+1)}}}},'Card '+n.value)}}\n\
+    hot_page(&format!(
+        "function {name}(){{const n=useLocal(0);return h('button',{{'data-testid':'b',onClick(){{n.set(n.value+1)}}}},'Card '+n.value)}}\n\
          {name}.__lxid={id:?};\n\
          function render(){{return h('view',{{}},h({name},{{}}))}}"
-        ) + "\nenableHotSwap();"),
-    )
+    ))
 }
 
 #[test]
 fn component_state_follows_the_compile_time_id_not_the_function_name() {
-    let mut page = ViewSession::new(&identified("Card", "pages/a/index#Card")).unwrap();
-    let handle = page
-        .layout(200, 200, 1.0)
-        .unwrap()
-        .nodes
-        .iter()
-        .find(|n| n.test_id == "b")
-        .unwrap()
-        .on_click
-        .unwrap();
-    assert!(page.click(page.generation(), handle).unwrap());
+    let mut page = session(&identified("Card", "pages/a/index#Card"));
+    press(&mut page, "b");
     assert_eq!(text(&mut page), "Card 1");
     // A minifier renamed the function; the id it was compiled with is unchanged.
     page.swap_module(&identified("q", "pages/a/index#Card"))
@@ -418,13 +497,11 @@ fn a_page_with_keyframe_animations_swaps_in_place() {
     .unwrap();
     let payload = fixture["chart-in"].to_string();
     let module = |label: &str| {
-        super::source(
-            &(format!(
-                "function render(){{return h('view',{{}},h('view',{{style:{{width:40,height:40,animation:{payload}}}}}),h('text',{{'data-testid':'t'}},'{label}'))}}"
-            ) + "\nenableHotSwap();"),
-        )
+        hot_page(&format!(
+            "function render(){{return h('view',{{}},h('view',{{style:{{width:40,height:40,animation:{payload}}}}}),h('text',{{'data-testid':'t'}},'{label}'))}}"
+        ))
     };
-    let mut page = ViewSession::new(&module("before")).unwrap();
+    let mut page = session(&module("before"));
     page.set_animation_surface(Some(SurfaceTicket::new(1)), Duration::ZERO)
         .unwrap();
     let label = |page: &mut ViewSession, at: Duration| {
@@ -452,12 +529,13 @@ fn each_page_of_an_app_keeps_its_own_actions_when_another_is_bridged_or_swapped(
     use serde_json::json;
     // Render reads its action, as a page that binds a handler does.
     let page = |action: &str| {
-        super::source(&format!(
-            "function render({{actions}}){{const go=actions.{action};return h('button',{{onClick(){{go()}}}},'{action}')}}\nenableHotSwap();\nglobalThis.__lingxiaActionCatalog={{__names:['{action}'],__modes:{{{action}:'call'}}}};"
+        hot_page(&format!(
+            "globalThis.__lingxiaActionCatalog={{__names:['{action}'],__modes:{{{action}:'call'}}}};function render({{actions}}){{const go=actions.{action};return h('button',{{onClick(){{go()}}}},'{action}')}}"
         ))
     };
     let snapshot = json!({"v":2,"kind":"state.snapshot","rev":0,"state":{}});
     let mut app = crate::ViewApp::new(4).unwrap();
+    app.set_chunks(Some(hot_chunks()));
     let home = app.create(&page("greet"), true).unwrap();
     let other = app.create(&page("toggle"), true).unwrap();
     for id in [home, other] {

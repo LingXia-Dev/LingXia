@@ -12383,16 +12383,6 @@
       "fix": "No authoring change required; the host recreates the surface and redraws."
     },
     {
-      "name": "VIEW_SWAP",
-      "kind": "error",
-      "stages": [
-        "runtime"
-      ],
-      "severity": "warning",
-      "when": "A dev hot swap found a useRef holding something other than JSON data (a Map, a class instance, a function); the new module runs in a new isolate, so that ref starts again from its initial value.",
-      "fix": "Nothing to fix when the ref is a cache rebuilt from state; keep what must survive an edit in useLocal or in the ref as plain data."
-    },
-    {
       "name": "VIEW_TAG",
       "kind": "error",
       "stages": [

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { decode } from './support/wire.mjs';
-import { h, prepare, commit, reset, dispatch, useLocal, useRef } from '../src/internal.js';
+import { h, prepare, commit, reset, dispatch, useLocal, useRef, useEvery, runTimers, timerDue } from '../src/internal.js';
 import { hasLocalUpdates } from '../src/runtime/hooks.js';
 import { enableHotSwap } from '../src/runtime/hot-swap.js';
 
@@ -32,38 +32,85 @@ test('useRef keeps one box per component instance across renders, and setting it
   assert.throws(() => useRef(0), /VIEW_SCOPE: useRef outside render/);
 });
 
-test('a ref holding data carries over a hot swap; one holding anything else starts again and says why', () => {
+// A save as a dev session applies it: the new module's functions render against the same runtime.
+const swap = next => { globalThis.__lingxiaHotSwap.begin(); try { const out = render(next); globalThis.__lingxiaHotSwap.settle(); return out; } catch (error) { globalThis.__lingxiaHotSwap.rollback(); throw error; } };
+const stamped = (fn, id, sig) => Object.assign(fn, { __lxid: id, __lxsig: sig });
+
+test('a hot swap keeps what refs and locals hold by reference', () => {
   reset();
   enableHotSwap();
   class Cache { constructor() { this.hits = 0; } }
-  const refs = {};
-  const view = () => {
-    refs.data = useRef({ count: 0 }); refs.fn = useRef(null); refs.map = useRef(new Map());
-    refs.instance = useRef(new Cache()); refs.nested = useRef({ list: [1] });
-    return h('page', {});
-  };
-  render(view);
-  refs.data.current = { count: 3, tags: ['a'], none: null };
-  refs.fn.current = () => 1;
-  refs.map.current.set('a', 1);
-  refs.instance.current.hits = 5;
-  refs.nested.current = { list: [1, undefined] };
-  const warned = [], warn = console.warn;
-  console.warn = message => warned.push(message);
-  let state;
-  try { state = globalThis.__lingxiaExportState(); } finally { console.warn = warn; }
+  const seen = [];
+  const version = label => stamped(() => {
+    const count = useLocal(0), map = useRef(new Map()), instance = useRef(new Cache()), fn = useRef(null);
+    seen.push({ count, map: map.current, instance: instance.current, fn });
+    return h('page', {}, h('button', { 'data-testid': 't', onClick: () => count.set(3) }, `${label} ${count.value}`));
+  }, 'pages/a#render', 'useLocal{count}(0) useRef{map} useRef{instance} useRef{fn}');
+  const before = render(version('before'));
+  const first = seen.at(-1);
+  first.map.set('k', 1);
+  first.instance.hits = 5;
+  first.fn.current = () => 'kept';
+  dispatch(byId(before, 't').props.onClick);
+  const nodes = swap(version('after'));
+  const after = seen.at(-1);
+  assert.equal(byId(nodes, 't').text, 'after 3', 'useLocal keeps its value');
+  assert.equal(after.map, first.map, 'the same Map');
+  assert.equal(after.instance, first.instance, 'the same instance');
+  assert.equal(after.instance.hits, 5);
+  assert.equal(after.fn.current(), 'kept', 'the same function');
+});
+
+test('a hot swap remounts a component whose hook signature changed, with what it renders', () => {
   reset();
-  globalThis.__lingxiaImportState(state);
-  render(view);
-  assert.deepEqual(refs.data.current, { count: 3, tags: ['a'], none: null });
-  refs.data.current.count++;
-  assert.equal(refs.data.current.count, 4, 'the carried value is the ref\'s own, not frozen');
-  // Through JSON a Map would arrive as {} and a class instance as a plain object.
-  assert.equal(refs.fn.current, null);
-  assert.ok(refs.map.current instanceof Map && refs.map.current.size === 0);
-  assert.ok(refs.instance.current instanceof Cache && refs.instance.current.hits === 0);
-  assert.deepEqual(refs.nested.current, { list: [1] });
-  assert.equal(warned.length, 4, warned.join('\n'));
-  for (const [i, what] of ['a function at current', 'a Map at current', 'a Cache at current', 'undefined at current.list[1]'].entries())
-    assert.match(warned[i], new RegExp(`^VIEW_SWAP: useRef in .+ holds ${what.replace(/[[\]]/g, '\\$&')}; it starts again from its initial value$`));
+  enableHotSwap();
+  const Child = stamped(() => { const n = useLocal(0); return h('button', { 'data-testid': 'child', onClick: () => n.set(n.value + 1) }, `child ${n.value}`); }, 'a#Child', 'useLocal{n}(0)');
+  const card = sig => stamped(() => { const n = useLocal(0); useRef(null); return h('view', {}, h('button', { 'data-testid': 'card', onClick: () => n.set(n.value + 1) }, `card ${n.value}`), h(Child, {})); }, 'a#Card', sig);
+  const other = stamped(() => { const n = useLocal(0); return h('button', { 'data-testid': 'other', onClick: () => n.set(n.value + 1) }, `other ${n.value}`); }, 'a#Other', 'useLocal{n}(0)');
+  const page = Card => () => h('page', {}, h(Card, {}), h(other, {}));
+  let nodes = render(page(card('useLocal{n}(0) useRef')));
+  for (const id of ['card', 'child', 'other']) dispatch(byId(nodes, id).props.onClick);
+  nodes = render(page(card('useLocal{n}(0) useRef')));
+  assert.deepEqual(['card', 'child', 'other'].map(id => byId(nodes, id).text), ['card 1', 'child 1', 'other 1']);
+  nodes = swap(page(card('useLocal{n}(0) useRef')));
+  assert.deepEqual(['card', 'child', 'other'].map(id => byId(nodes, id).text), ['card 1', 'child 1', 'other 1'], 'same signatures keep state');
+  nodes = swap(page(card('useRef useLocal{n}(0)')));
+  assert.deepEqual(['card', 'child', 'other'].map(id => byId(nodes, id).text), ['card 0', 'child 0', 'other 1'], 'a changed one remounts its subtree only');
+  nodes = render(page(card('useRef useLocal{n}(0)')));
+  dispatch(byId(nodes, 'card').props.onClick);
+  nodes = swap(page(card('useRef useLocal{n}(0)')));
+  assert.equal(byId(nodes, 'card').text, 'card 1', 'and its new state carries the next swap');
+});
+
+test('a hot swap whose render throws puts the old module back', () => {
+  reset();
+  enableHotSwap();
+  const view = label => stamped(() => { const n = useLocal(0); return h('page', {}, h('button', { 'data-testid': 'b', onClick: () => n.set(n.value + 1) }, `${label} ${n.value}`)); }, 'a#render', 'useLocal{n}(0)');
+  const nodes = render(view('ok'));
+  dispatch(byId(nodes, 'b').props.onClick);
+  const before = Object.getOwnPropertyNames(globalThis).length;
+  globalThis.__lingxiaHotSwap.begin();
+  globalThis.__fromNewModule = 1;
+  assert.throws(() => render(() => { useLocal(0); throw Error('typo'); }), /typo/);
+  globalThis.__lingxiaHotSwap.rollback();
+  assert.equal('__fromNewModule' in globalThis, false, 'what the new module set is gone');
+  assert.equal(Object.getOwnPropertyNames(globalThis).length, before);
+  assert.equal(byId(render(view('ok')), 'b').text, 'ok 1', 'the pending update survives the rollback');
+});
+test('a hot swap keeps a repetition running on the new code, and a remount stops the old one once', () => {
+  reset();
+  enableHotSwap();
+  const log = [];
+  const ticker = (label, sig) => stamped(() => { useEvery(1000, () => log.push(label)); return h('view', {}); }, 'a#Ticker', sig);
+  const page = Ticker => () => h('page', {}, h(Ticker, {}));
+  render(page(ticker('v1', 'useEvery')));
+  runTimers(1000);
+  swap(page(ticker('v2', 'useEvery')));
+  runTimers(2000);
+  assert.deepEqual(log, ['v1', 'v2'], 'one repetition, now calling the saved code');
+  swap(page(ticker('v3', 'useEvery useLocal{n}(0)')));
+  assert.equal(timerDue(), 3000, 'the remounted one starts its own wait');
+  runTimers(2999);
+  runTimers(3000);
+  assert.deepEqual(log, ['v1', 'v2', 'v3'], 'the old repetition never fires again');
 });

@@ -82,7 +82,12 @@ export function classNodeReads(className) {
   return reads;
 }
 
+// The table as configured, so a rolled-back hot swap can put it back.
+let configured = [];
+export const configuredClasses = () => configured;
+
 export function configureClasses(compiled) {
+  configured = compiled;
   classGeneration++;
   byName = new Map();
   cache.clear();

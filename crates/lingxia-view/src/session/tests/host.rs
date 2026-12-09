@@ -2837,12 +2837,11 @@ fn a_first_visit_reveals_with_its_first_frame_and_a_current_page_at_once() {
     );
 }
 
-/// A Logic page whose edit cannot swap in reloads through its host, which binds a new
-/// connection; reloading itself would leave it waiting for a bridge that never comes.
+/// A Logic page whose edit cannot swap in keeps running the module it had, connected as it was.
 #[cfg(feature = "hot-swap")]
 #[test]
-fn a_logic_page_whose_swap_rolls_back_restarts_its_connection() {
-    let worker = ViewWorker::spawn("test-swap-restart").unwrap();
+fn a_logic_page_whose_swap_rolls_back_keeps_running_connected() {
+    let worker = ViewWorker::spawn("test-swap-keep").unwrap();
     let platform = Platform::new(&[&worker]);
     let page = source("function render(){return h('text',{},'before')}");
     let host = platform.host(&worker, &page, true);
@@ -2858,7 +2857,41 @@ fn a_logic_page_whose_swap_rolls_back_restarts_its_connection() {
     assert_eq!(last(&host), ["before"]);
     host.swap_module(source("function render(){throw Error('cannot swap')}"));
     platform.settle(&[&host]);
-    assert_eq!(host.adapter().log.lock().unwrap().restarts, [1]);
+    assert!(host.adapter().log.lock().unwrap().restarts.is_empty());
+    assert_eq!(last(&host), ["before"]);
+}
+
+/// An in-place swap that runs out of time takes the isolate with it: a Logic page reloads
+/// through its host, which binds a new connection.
+#[cfg(feature = "hot-swap")]
+#[test]
+fn a_logic_page_whose_swap_is_interrupted_restarts_its_connection() {
+    crate::session::tests::hard_deadline(|| {
+        use crate::session::tests::{CHECK, hot_chunks, hot_page};
+        let worker = ViewWorker::spawn("test-swap-restart").unwrap();
+        worker.run(|app| {
+            super::short_limit();
+            app.set_chunks(Some(hot_chunks()));
+        });
+        let platform = Platform::new(&[&worker]);
+        let page = hot_page("function render(){return h('text',{},'before')}");
+        let host = platform.host(&worker, &page, true);
+        host.set_visible(true);
+        let connection = ConnectionTicket::new(1);
+        host.connect(connection);
+        deliver(
+            &host,
+            connection,
+            serde_json::json!({"v":2,"kind":"state.snapshot","rev":0,"state":{}}),
+        );
+        platform.settle(&[&host]);
+        assert_eq!(last(&host), ["before"]);
+        host.swap_module(hot_page(&format!(
+            "function render(){{{CHECK}for(;;){{{CHECK}}}}}"
+        )));
+        platform.settle(&[&host]);
+        assert_eq!(host.adapter().log.lock().unwrap().restarts, [1]);
+    });
 }
 
 /// A page whose root is `aria-busy` until its data says `ready`.
@@ -5908,12 +5941,11 @@ fn every_tap_changes_state_exactly_once_while_the_presenter_declines_frames() {
 #[cfg(feature = "hot-swap")]
 #[test]
 fn a_hosted_showcase_page_keeps_a_nested_local_across_a_sibling_edit() {
-    use crate::session::tests::hot_swap::{
-        SIBLING_EDIT, showcase_page_module, showcase_page_module_edited,
-    };
+    use crate::session::tests::hot_swap::{SIBLING_EDIT, showcase_hot_page};
     let worker = ViewWorker::spawn("test-lab-swap").unwrap();
     let platform = Platform::new(&[&worker]);
-    let module = showcase_page_module("view-controls");
+    let (module, chunks) = showcase_hot_page("view-controls", None);
+    worker.run(move |app| app.set_chunks(Some(chunks)));
     let host = platform.host(&worker, &module, false);
     // A phone-sized page, so the plan picker is on screen.
     if let Some(environment) = host.adapter().environment.lock().unwrap().as_mut() {
@@ -5938,7 +5970,7 @@ fn a_hosted_showcase_page_keeps_a_nested_local_across_a_sibling_edit() {
         serde_json::json!({"kind": "select", "value": "yearly", "force": true}),
     );
     assert!(values().contains("Plan: yearly"), "{}", values());
-    let edited = showcase_page_module_edited("view-controls", Some(SIBLING_EDIT));
+    let (edited, _) = showcase_hot_page("view-controls", Some(SIBLING_EDIT));
     host.swap_module(edited);
     platform.settle(&[&host]);
     assert!(

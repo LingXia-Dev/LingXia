@@ -185,25 +185,32 @@ fn a_box_reports_a_cut_that_flips_alone_and_not_an_empty_last_line() {
 
 #[cfg(feature = "hot-swap")]
 #[test]
-fn a_hot_swap_measures_every_box_again() {
+fn a_hot_swap_keeps_every_measured_box_and_a_new_isolate_measures_again() {
     let worker = ViewWorker::spawn("test-box-swap").unwrap();
     let platform = Platform::new(&[&worker]);
     let render = "function render(){const box=useElement(),log=useLocal('');const b=box.box;return h('page',{},h('view',{ref:box,onLayout(s){log.set(log.value+s.width+';')},style:{width:40,height:20}}),h('text',{'data-testid':'box-'+(b?b.width:'none')},'b'),h('text',{'data-testid':'log-'+log.value},'l'))}";
-    let module = source(&(String::from(render) + "\nenableHotSwap();"));
+    worker.run(|app| app.set_chunks(Some(crate::session::tests::hot_chunks())));
+    let module = crate::session::tests::hot_page(render);
     let host = platform.host(&worker, &module, false);
     host.set_visible(true);
     platform.settle(&[&host]);
     run_frames(&platform, &host, 4);
     assert_eq!(count(&host, "box-40"), 1);
     assert_eq!(count(&host, "log-40;"), 1);
-    // The new isolate's box starts empty and its `onLayout` has not heard the size.
+    // In place, the box and what `onLayout` heard stay.
     host.swap_module(module);
     platform.settle(&[&host]);
-    run_frames(&platform, &host, 4);
     assert_eq!(
         count(&host, "box-40"),
         1,
         "the swapped module reads its box"
     );
-    assert_eq!(count(&host, "log-40;40;"), 1, "and is told the size again");
+    run_frames(&platform, &host, 4);
+    assert_eq!(count(&host, "log-40;"), 1, "and hears no size again");
+    // A module with its own runtime takes a new isolate, whose box starts empty and is measured anew.
+    host.swap_module(source(&(String::from(render) + "\nenableHotSwap();")));
+    platform.settle(&[&host]);
+    run_frames(&platform, &host, 4);
+    assert_eq!(count(&host, "box-40"), 1, "the new isolate reads its box");
+    assert_eq!(count(&host, "log-40;"), 1, "and is told the size afresh");
 }

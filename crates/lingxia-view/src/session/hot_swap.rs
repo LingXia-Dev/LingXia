@@ -1,17 +1,96 @@
-//! Dev sessions: replace the page module in place. The new isolate takes the
-//! committed local state; scroll, focus and selection stay on the native side.
+//! Dev sessions: replace the page module in place. A module built against the runtime this
+//! isolate holds runs in it, and hook state stays by reference; one that brings another runtime
+//! takes a new isolate and starts afresh. Scroll, focus and selection stay on the native side.
 use super::*;
 
+/// Where a swapped-in module runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Swapped {
+    /// In this isolate, keeping its state, timers and resources.
+    InPlace,
+    /// In a new isolate, which starts with no state and no timers.
+    Fresh,
+}
+
 impl ViewSession {
-    /// Evaluate `source` as this page's module and render it with the old state.
-    /// On any failure the previous module keeps running and the error is returned.
-    pub fn swap_module(&mut self, source: &str) -> Result<(), String> {
-        let state: String = self
-            .context
-            .eval(Source::from_bytes(
-                "typeof __lingxiaExportState === 'function' ? __lingxiaExportState() : '[]'",
-            ))
-            .map_err(|e| crate::engine::js_error(&self.context, e))?;
+    /// Evaluate `source` as this page's module and render it once. On any failure the previous
+    /// module keeps running as it was and the error is returned.
+    pub fn swap_module(&mut self, source: &str) -> Result<Swapped, String> {
+        let manifest = crate::engine::compatibility::validate(source)?;
+        let hot = self
+            .modules
+            .shares_runtime(manifest.chunk_build_id.as_deref())
+            && self.execute(|| {
+                self.context
+                    .eval::<bool>(Source::from_bytes(
+                        "typeof globalThis.__lingxiaHotSwap === 'object'",
+                    ))
+                    .map_err(|e| crate::engine::js_error(&self.context, e))
+            })?;
+        if hot {
+            self.swap_in_place(source)?;
+            Ok(Swapped::InPlace)
+        } else {
+            self.swap_isolate(source)?;
+            Ok(Swapped::Fresh)
+        }
+    }
+
+    /// Whether this isolate ran out of time and can run nothing more.
+    pub(crate) fn interrupted(&self) -> bool {
+        self.poisoned.get() || self.abort.is_set()
+    }
+
+    fn swap_in_place(&mut self, source: &str) -> Result<(), String> {
+        self.eval("__lingxiaHotSwap.begin()")?;
+        let module = self.module;
+        let reads = (
+            self.reads_host_context,
+            self.reads_appearance,
+            self.reads_viewport,
+            self.reads_capsule,
+        );
+        let swapped = (|| {
+            self.module = self.execute(|| {
+                let module = self.modules.run_page(&self.context, source)?;
+                let missing: String = self
+                    .context
+                    .eval(Source::from_bytes(format!(
+                        "{RUNTIME_HOOKS:?}.find(name=>typeof globalThis['__lingxia'+name]!=='function')??''"
+                    )))
+                    .map_err(|e| e.to_string())?;
+                if !missing.is_empty() {
+                    return Err(format!(
+                        "VIEW_MODULE: the page publishes no __lingxia{missing}; rebuild the lxapp"
+                    ));
+                }
+                Ok(module)
+            })?;
+            seed_lowered(&self.context, &self.module);
+            self.started(true)
+        })();
+        match swapped {
+            Ok(()) => self.eval("__lingxiaHotSwap.settle()"),
+            Err(error) => {
+                self.module = module;
+                (
+                    self.reads_host_context,
+                    self.reads_appearance,
+                    self.reads_viewport,
+                    self.reads_capsule,
+                ) = reads;
+                // An interrupted isolate runs nothing more; the host replaces the page.
+                if !self.poisoned.get()
+                    && let Err(rollback) = self.eval("__lingxiaHotSwap.rollback()")
+                {
+                    log::warn!(target: "lingxia_view", "hot swap rollback failed: {rollback}");
+                }
+                Err(error)
+            }
+        }
+    }
+
+    fn swap_isolate(&mut self, source: &str) -> Result<(), String> {
         let runtime = RongJS::runtime();
         let budget = crate::engine::budget::Budget::new(&runtime);
         let mut fresh = Self::with_runtime(
@@ -30,26 +109,7 @@ impl ViewSession {
             std::mem::take(&mut self.visibility),
             std::mem::take(&mut self.video_reported),
         );
-        let imported = (|| {
-            let state = serde_json::to_string(&state).map_err(|e| e.to_string())?;
-            self.eval(&format!(
-                "typeof __lingxiaImportState === 'function' && __lingxiaImportState({state})"
-            ))?;
-            let language = self.environment["language"]
-                .as_str()
-                .unwrap_or("")
-                .to_owned();
-            self.ensure_language_catalogue(&language)?;
-            if self.connected {
-                self.eval("__lingxiaConfigureActions(globalThis.__lingxiaActionCatalog)")?;
-            }
-            // Render once now so a module that cannot render never replaces one that can.
-            if let Some((width, height, scale)) = self.viewport {
-                self.prepare_trial(width, height, scale)?;
-            }
-            Ok(())
-        })();
-        if let Err(error) = imported {
+        if let Err(error) = self.started(false) {
             self.exchange_isolate(&mut fresh);
             (
                 self.boxes,
@@ -58,6 +118,32 @@ impl ViewSession {
                 self.video_reported,
             ) = reported;
             return Err(error);
+        }
+        Ok(())
+    }
+
+    /// The swapped-in module takes the page's language and actions, and renders once now, so a
+    /// module that cannot render never replaces one that can.
+    fn started(&mut self, in_place: bool) -> Result<(), String> {
+        // Until the new module has run, it is taken to read everything.
+        self.reads_host_context = true;
+        self.reads_appearance = true;
+        self.reads_viewport = true;
+        self.reads_capsule = true;
+        if in_place {
+            // Its first frame warms the engine, as a loaded one's does.
+            self.warm.set(true);
+        }
+        let language = self.environment["language"]
+            .as_str()
+            .unwrap_or("")
+            .to_owned();
+        self.ensure_language_catalogue(&language)?;
+        if self.connected {
+            self.eval("__lingxiaConfigureActions(globalThis.__lingxiaActionCatalog)")?;
+        }
+        if let Some((width, height, scale)) = self.viewport {
+            self.prepare_trial(width, height, scale)?;
         }
         Ok(())
     }
@@ -108,11 +194,6 @@ impl ViewSession {
         let _ = other.wire.borrow_mut().set_scales(other.scales.clone());
         // A swapped-in module's first frame warms the engine, as a loaded one's does.
         self.warm.swap(&other.warm);
-        // Until the new module has run, it is taken to read everything.
-        self.reads_host_context = true;
-        self.reads_appearance = true;
-        self.reads_viewport = true;
-        self.reads_capsule = true;
         self.overrun.swap(&other.overrun);
         let poisoned = self.poisoned.get();
         self.poisoned.set(other.poisoned.get());

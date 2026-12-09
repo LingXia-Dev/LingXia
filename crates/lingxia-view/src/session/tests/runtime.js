@@ -91,6 +91,8 @@
     thrown: "",
     // The compiled key path of the hook call now running, from the scope's own root.
     hookPath: [],
+    // Dev builds: the hook signature of the component now rendering, which new cells record.
+    sig: void 0,
     // Memo: committed subtrees to recall, open component frames, and counters subtrees compare.
     recall: null,
     frames: [],
@@ -100,7 +102,7 @@
     // The providers visible to the component or row factory now running.
     contexts: void 0
   };
-  var page = { committed: null, locals: /* @__PURE__ */ new Map(), pending: /* @__PURE__ */ new Map(), callbacks: /* @__PURE__ */ new Map(), updates: /* @__PURE__ */ new Map(), resources: /* @__PURE__ */ new Map() };
+  var page = { committed: null, locals: /* @__PURE__ */ new Map(), pending: /* @__PURE__ */ new Map(), callbacks: /* @__PURE__ */ new Map(), updates: /* @__PURE__ */ new Map(), resources: /* @__PURE__ */ new Map(), swap: null };
   function outsideRender(what) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (render.active) throw Error(`VIEW_RENDER: ${what} during render`);
   }
@@ -279,25 +281,25 @@
     if (previous === void 0 || value === null || typeof value !== "object") return immutable(value, depth);
     if (Array.isArray(value)) {
       const old2 = Array.isArray(previous) ? previous : [];
-      let same5 = Array.isArray(previous) && old2.length === value.length;
+      let same6 = Array.isArray(previous) && old2.length === value.length;
       const next = value.map((v, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const item = shared(v, old2[i], depth + 1);
-        same5 && (same5 = item === old2[i]);
+        same6 && (same6 = item === old2[i]);
         return item;
       });
-      return same5 ? previous : freeze(next);
+      return same6 ? previous : freeze(next);
     }
     if (Object.getPrototypeOf(value) !== Object.prototype) return immutable(value, depth);
     const old = previous && typeof previous === "object" && Object.getPrototypeOf(previous) === Object.prototype ? previous : null;
     const entries2 = [];
-    let same4 = old !== null;
+    let same5 = old !== null;
     for (const key of Object.keys(value)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const had = old !== null && Object.prototype.hasOwnProperty.call(old, key);
       const item = shared(value[key], had ? old[key] : void 0, depth + 1);
       entries2.push([key, item]);
-      same4 && (same4 = had && item === old[key]);
+      same5 && (same5 = had && item === old[key]);
     }
-    return same4 && entries2.length === Object.keys(old).length ? old : freeze(Object.fromEntries(entries2));
+    return same5 && entries2.length === Object.keys(old).length ? old : freeze(Object.fromEntries(entries2));
   }
   function applyPatch(root, ops) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const fresh2 = /* @__PURE__ */ new Map();
@@ -502,6 +504,7 @@
     sourceMap = map;
     decoded = null;
   }
+  var configuredSourceMap = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return sourceMap};
   var base64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
   function decode() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const lines = [];
@@ -655,10 +658,10 @@
 
   // src/runtime/channel.js
   function createChannel(id, send, close, report2, error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    let closed = false, failure2, iterator = false, bytes = 0, settle4;
+    let closed = false, failure2, iterator = false, bytes = 0, settle5;
     const queue2 = [], reads = [], listeners = /* @__PURE__ */ new Set(), offs = /* @__PURE__ */ new Set();
     const ended = new Promise((resolve) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      settle4 = resolve;
+      settle5 = resolve;
     });
     const invoke = (fn, ...values) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       try {
@@ -680,7 +683,7 @@
         else read2.resolve({ done: true, value: void 0 });
       }
       for (const off of [...offs]) {if(__lx_load(__lx_abort,0))throw __lx_abort;off();}
-      settle4(Object.freeze(event === void 0 ? {} : { error: event }));
+      settle5(Object.freeze(event === void 0 ? {} : { error: event }));
     };
     const subscribe = (fn, options3) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (typeof fn !== "function") throw Error("VIEW_CHANNEL: invalid listener");
@@ -845,7 +848,7 @@
         tail = Promise.resolve();
       },
       resource(state2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        let snapshot = state2.value, answer, enabled = false, mounted = false, warned2 = false, registeredEpoch = epoch2;
+        let snapshot = state2.value, answer, enabled2 = false, mounted = false, warned2 = false, registeredEpoch = epoch2;
         const update = (patch) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           snapshot = { ...snapshot, ...patch };
           state2.set(snapshot);
@@ -863,7 +866,7 @@
             decide(false);
           },
           ask(reason) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            if (!enabled) return Promise.resolve(false);
+            if (!enabled2) return Promise.resolve(false);
             update({ leaving: reason, requests: snapshot.requests + 1 });
             return new Promise((resolve) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
               answer = resolve;
@@ -890,10 +893,10 @@
           },
           commit(next) {if(__lx_load(__lx_abort,0))throw __lx_abort;
             mounted = true;
-            if (enabled === next.enabled && registeredEpoch === epoch2) return;
+            if (enabled2 === next.enabled && registeredEpoch === epoch2) return;
             registeredEpoch = epoch2;
-            enabled = next.enabled;
-            if (enabled) {
+            enabled2 = next.enabled;
+            if (enabled2) {
               update({ error: null });
               holders2.add(holder2);
             } else {
@@ -904,19 +907,19 @@
           },
           dispose() {if(__lx_load(__lx_abort,0))throw __lx_abort;
             mounted = false;
-            enabled = false;
+            enabled2 = false;
             decide(false);
             if (holders2.delete(holder2)) sync();
           }
         };
       },
       backHandler() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        let enabled = false, callback = null, registeredEpoch = epoch2;
+        let enabled2 = false, callback = null, registeredEpoch = epoch2;
         const holder2 = {
           cancel() {if(__lx_load(__lx_abort,0))throw __lx_abort;
           },
           ask(reason) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            if (!enabled || reason !== "back") return Promise.resolve(true);
+            if (!enabled2 || reason !== "back") return Promise.resolve(true);
             const failed = (verb, error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return fail3(`VIEW_HANDLER: onBack ${verb}: ${error instanceof Error ? error.message : String(error)}`)};
             try {
               const result = callback?.();
@@ -933,10 +936,10 @@
         return {
           commit(next) {if(__lx_load(__lx_abort,0))throw __lx_abort;
             callback = next.onBack;
-            if (enabled === next.enabled && registeredEpoch === epoch2) return;
+            if (enabled2 === next.enabled && registeredEpoch === epoch2) return;
             registeredEpoch = epoch2;
-            enabled = next.enabled;
-            if (enabled) {
+            enabled2 = next.enabled;
+            if (enabled2) {
               holders2.add(holder2);
               backHolders.add(holder2);
             } else {
@@ -946,7 +949,7 @@
             sync();
           },
           dispose() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            enabled = false;
+            enabled2 = false;
             callback = null;
             backHolders.delete(holder2);
             if (holders2.delete(holder2)) sync();
@@ -1319,9 +1322,10 @@
   function renderRowTimed(node, i, cells2, depth) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { props, identity: identity2 } = node;
     const suppliedKey = props.itemKeys?.[i];
-    const previous = render.scope, outerContexts = render.contexts, outerPath = render.hookPath;
+    const previous = render.scope, outerContexts = render.contexts, outerPath = render.hookPath, outerSig = render.sig;
     render.contexts = node.list.contexts;
     render.hookPath = [];
+    render.sig = void 0;
     render.scope = suppliedKey === void 0 ? `${identity2}/row:${i}` : `${identity2}/row/key:${JSON.stringify(suppliedKey)}`;
     try {
       const value = props.row(i);
@@ -1366,6 +1370,7 @@
       render.scope = previous;
       render.contexts = outerContexts;
       render.hookPath = outerPath;
+      render.sig = outerSig;
     }
   }
 
@@ -1677,6 +1682,7 @@
     declared = faces.map(({ family: family3, src, weight, style: style2 }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ family: String(family3), src: String(src), ...weight ? { weight: String(weight) } : {}, ...style2 ? { style: String(style2) } : {} })});
     pageFamily = family2;
   }
+  var configuredFonts = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [declared, pageFamily]};
   var declaredFamily = (name2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return declared.some((face) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return face.family === name2})};
   var takeFonts = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return JSON.stringify(declared)};
 
@@ -3513,7 +3519,10 @@
     nodeReadsByClass.set(className, reads);
     return reads;
   }
+  var configured = [];
+  var configuredClasses = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return configured};
   function configureClasses(compiled) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    configured = compiled;
     classGeneration++;
     byName = /* @__PURE__ */ new Map();
     cache3.clear();
@@ -4590,19 +4599,19 @@
         }
         return stream.handle;
       }
-      let settle4;
+      let settle5;
       const promise = new ActionPromise((resolve, reject) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        settle4 = { resolve, reject };
+        settle5 = { resolve, reject };
       });
       pendingActions.set(id, {
         resolve(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           release2();
-          settle4.resolve(value);
+          settle5.resolve(value);
         },
         reject(cause) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           release2();
           if (cause instanceof Error && cause.action === void 0) cause.action = name2;
-          settle4.reject(cause);
+          settle5.reject(cause);
           Promise.resolve().then(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (!promise.handled && !canceled && cause?.code !== "E_ABORT") {
               reportLive(`Unhandled rejection of action '${name2}': ${cause?.message ?? String(cause)}`);
@@ -4614,7 +4623,7 @@
       });
       if (signal?.aborted) {
         pendingActions.delete(id);
-        settle4.reject(signal.reason);
+        settle5.reject(signal.reason);
         return promise;
       }
       requests.push(encoded);
@@ -5276,6 +5285,97 @@
     };
   }
 
+  // src/runtime/hot-swap.js
+  var enabled = false;
+  var saved = null;
+  var composed = /* @__PURE__ */ new WeakMap();
+  function compose(fn, seen) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (seen.has(fn)) return "";
+    seen.add(fn);
+    let signature = fn.__lxsig;
+    let hooks = [];
+    try {
+      hooks = typeof fn.__lxhooks === "function" ? fn.__lxhooks() : [];
+    } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    }
+    for (const hook of hooks) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (typeof hook === "function" && typeof hook.__lxsig === "string") signature += `
+${compose(hook, seen)}`;}
+    return signature;
+  }
+  function signatureOf(fn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (!enabled || typeof fn !== "function" || typeof fn.__lxsig !== "string") return void 0;
+    let signature = composed.get(fn);
+    if (signature === void 0) composed.set(fn, signature = compose(fn, /* @__PURE__ */ new Set()));
+    return signature;
+  }
+  function enterScope(scope, fn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    var _a;
+    const signature = signatureOf(fn);
+    const before = signature === void 0 ? void 0 : page.swap?.signatures.get(scope);
+    if (before !== void 0 && before !== signature) ((_a = render.candidate).fresh ?? (_a.fresh = [])).push(scope);
+    return signature;
+  }
+  function freshScope(scope) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const fresh2 = render.candidate?.fresh;
+    if (!fresh2) return false;
+    for (const prefix of fresh2) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (scope === prefix || scope.startsWith(prefix) && scope[prefix.length] === "/") return true;}
+    return false;
+  }
+  function begin() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const signatures = /* @__PURE__ */ new Map();
+    for (const [key, cell] of page.locals) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (typeof cell.sig === "string") signatures.set(JSON.parse(key)[0], cell.sig);}
+    saved = {
+      globals: Reflect.ownKeys(globalThis).map((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [key, Object.getOwnPropertyDescriptor(globalThis, key)]}),
+      classes: configuredClasses(),
+      fonts: configuredFonts(),
+      sourceMap: configuredSourceMap(),
+      swap: page.swap,
+      candidate: render.candidate,
+      pending: page.pending,
+      updates: new Map(page.updates),
+      names: takeComponentNames()
+    };
+    page.swap = { signatures };
+  }
+  var same2 = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return a.value === b.value && a.get === b.get && a.set === b.set && a.writable === b.writable && a.enumerable === b.enumerable && a.configurable === b.configurable};
+  function rollback() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (!saved) return;
+    const { globals, classes, fonts, sourceMap: sourceMap2, swap, candidate, pending: pending3, updates, names } = saved;
+    saved = null;
+    const before = new Map(globals);
+    for (const key of Reflect.ownKeys(globalThis)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (before.has(key)) continue;
+      try {
+        delete globalThis[key];
+      } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      }
+    }
+    for (const [key, descriptor] of globals) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const now3 = Object.getOwnPropertyDescriptor(globalThis, key);
+      if (now3 && same2(now3, descriptor)) continue;
+      try {
+        Object.defineProperty(globalThis, key, descriptor);
+      } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      }
+    }
+    configureClasses(classes);
+    configureFonts(...fonts);
+    configureSourceMap(sourceMap2);
+    restoreComponentNames(names);
+    page.swap = swap;
+    render.candidate = candidate;
+    page.pending = pending3;
+    page.updates.clear();
+    for (const [cell, value] of updates) {if(__lx_load(__lx_abort,0))throw __lx_abort;page.updates.set(cell, value);}
+  }
+  function settle3() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    saved = null;
+  }
+  function enableHotSwap() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    enabled = true;
+    globalThis.__lingxiaHotSwap ?? (globalThis.__lingxiaHotSwap = Object.freeze({ begin, rollback, settle: settle3 }));
+  }
+
   // src/runtime/hooks.js
   var SIZE_CLASS_CONTEXT_ID = "@lingxia/view:SizeClassScope";
   var SizeClassContext = createContext(null);
@@ -5324,7 +5424,8 @@
       throw Error("VIEW_SCOPE: invalid local state");
     const { candidate, scope } = render;
     const id = JSON.stringify(kind ? [scope, kind, key] : [scope, key]);
-    const cell = candidate.locals.get(id) ?? render.lookupLocals?.get(id) ?? page.locals.get(id) ?? page.pending.get(id) ?? { value: immutable(initial2, 0, true) };
+    const kept2 = page.swap !== null && freshScope(scope) ? void 0 : render.lookupLocals?.get(id) ?? page.locals.get(id) ?? page.pending.get(id);
+    const cell = candidate.locals.get(id) ?? kept2 ?? newCell(initial2);
     candidate.locals.set(id, cell);
     for (const collector of render.collectors) {if(__lx_load(__lx_abort,0))throw __lx_abort;collector.set(id, cell);}
     if (cell.binding) return cell.binding;
@@ -5345,6 +5446,11 @@
     bindings.set(binding, { key: id, cell });
     return binding;
   }
+  function newCell(initial2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const cell = { value: immutable(initial2, 0, true) };
+    if (render.sig !== void 0) cell.sig = render.sig;
+    return cell;
+  }
   function editorEcho(binding, value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     binding.set(value);
     const entry = bindings.get(binding);
@@ -5362,7 +5468,7 @@
   function useRef(initial2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (arguments.length !== 1) throw Error("VIEW_LOCAL: useRef takes (initial)");
     const { cell } = bindings.get(local(hookKey("useRef"), null));
-    return cell.ref ?? (cell.ref = Object.seal({ current: cell.imported ? JSON.parse(JSON.stringify(cell.value)) : initial2 }));
+    return cell.ref ?? (cell.ref = Object.seal({ current: initial2 }));
   }
   function useLocal(initial2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (arguments.length !== 1) throw Error("VIEW_LOCAL: useLocal takes (initial)");
@@ -5539,7 +5645,7 @@
   function useRead(action, settings) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const key = hookKey("useRead");
     if (arguments.length > 2) throw Error("VIEW_READ: useRead takes (action, { params, enabled })");
-    const { params, enabled = true } = options2(settings, ["params", "enabled"], "VIEW_READ", "{ params?, enabled? }");
+    const { params, enabled: enabled2 = true } = options2(settings, ["params", "enabled"], "VIEW_READ", "{ params?, enabled? }");
     const target = pageAction(action, "VIEW_READ", ["call", "stream"]);
     const payload2 = params === void 0 ? void 0 : immutable(params);
     const resource = own(
@@ -5547,7 +5653,7 @@
       { status: "idle", stale: false, value: null, result: null, error: null },
       "read",
       (state2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return readResource(state2, report)},
-      { action: target?.action, stream: target?.stream, paused: !enabled, params: payload2, key: JSON.stringify(payload2) }
+      { action: target?.action, stream: target?.stream, paused: !enabled2, params: payload2, key: JSON.stringify(payload2) }
     );
     return view(
       resource,
@@ -5586,8 +5692,8 @@
   }
   function useConfirmLeave(settings) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const key = hookKey("useConfirmLeave");
-    const { enabled = true } = options2(settings, ["enabled"], "VIEW_LEAVE", "{ enabled? }");
-    const resource = own(key, { leaving: null, requests: 0, error: null }, "leave", leaveGuards.resource, { enabled });
+    const { enabled: enabled2 = true } = options2(settings, ["enabled"], "VIEW_LEAVE", "{ enabled? }");
+    const resource = own(key, { leaving: null, requests: 0, error: null }, "leave", leaveGuards.resource, { enabled: enabled2 });
     if (views.has(resource)) return views.get(resource);
     const out = Object.freeze({
       get leaving() {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -5608,8 +5714,8 @@
   function useBackHandler(onBack, settings) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const key = hookKey("useBackHandler");
     if (typeof onBack !== "function") throw Error("VIEW_BACK: useBackHandler takes (onBack, { enabled })");
-    const { enabled = true } = options2(settings, ["enabled"], "VIEW_BACK", "{ enabled? }");
-    own(key, null, "back", leaveGuards.backHandler, { enabled, onBack });
+    const { enabled: enabled2 = true } = options2(settings, ["enabled"], "VIEW_BACK", "{ enabled? }");
+    own(key, null, "back", leaveGuards.backHandler, { enabled: enabled2, onBack });
   }
   var hostContextKeys = /* @__PURE__ */ new Set(["sizeClass", "canDock"]);
   var hostContextRead = false;
@@ -5896,17 +6002,17 @@
     if (arguments.length < 2 || arguments.length > 3 || typeof fn !== "function") throw Error("VIEW_TIMER: useEvery takes (ms, fn, { enabled? })");
     if (settings !== void 0 && (!settings || typeof settings !== "object" || Array.isArray(settings) || Object.keys(settings).some((name2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return name2 !== "enabled"})))
       throw Error("VIEW_TIMER: useEvery takes options { enabled? }");
-    const enabled = settings?.enabled ?? true;
-    if (typeof enabled !== "boolean") throw Error("VIEW_TIMER: enabled is a boolean");
+    const enabled2 = settings?.enabled ?? true;
+    if (typeof enabled2 !== "boolean") throw Error("VIEW_TIMER: enabled is a boolean");
     const wait = duration(ms, "useEvery", everyMs);
     const { cell } = cellOf(local(key, null, "every"));
     cell.every ?? (cell.every = repeat(`the useEvery ${JSON.stringify(key)} in ${render.scope}`));
-    if (enabled && !cell.every.entry) {
+    if (enabled2 && !cell.every.entry) {
       const { candidate } = render;
       candidate.timerStarts = (candidate.timerStarts ?? 0) + 1;
       if (list.length + candidate.timerStarts > maxTimers) throw Error(`VIEW_TIMER: useEvery: the page already has ${maxTimers} timers pending`);
     }
-    render.candidate.resources.set(cell, { resource: cell.every, definition: { ms: wait, fn, enabled } });
+    render.candidate.resources.set(cell, { resource: cell.every, definition: { ms: wait, fn, enabled: enabled2 } });
   }
   function pageEvery(ms, what, fn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     room(what);
@@ -6555,11 +6661,11 @@
     check(chord);
     if (settings !== void 0 && (!settings || typeof settings !== "object" || Array.isArray(settings) || Object.keys(settings).some((name2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return name2 !== "enabled"})))
       throw Error("VIEW_KEY_COMMAND: useKeyCommand takes options { enabled? }");
-    const enabled = settings?.enabled === void 0 ? true : settings.enabled;
-    if (typeof enabled !== "boolean") throw Error("VIEW_KEY_COMMAND: enabled is a boolean");
+    const enabled2 = settings?.enabled === void 0 ? true : settings.enabled;
+    if (typeof enabled2 !== "boolean") throw Error("VIEW_KEY_COMMAND: enabled is a boolean");
     const { cell } = cellOf(local(key, null, "keyCommand"));
     cell.keyCommand ?? (cell.keyCommand = holder());
-    render.candidate.resources.set(cell, { resource: cell.keyCommand, definition: { keys: chord, run, enabled } });
+    render.candidate.resources.set(cell, { resource: cell.keyCommand, definition: { keys: chord, run, enabled: enabled2 } });
   }
   function takeKeyCommands() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const bound = JSON.stringify([...new Set(holders.filter((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.definition.enabled}).map((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.definition.keys}))].sort());
@@ -6871,7 +6977,7 @@
     players.set(handle2, name2);
     return handle2;
   }
-  var same2 = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.is(a, b) || typeof a === "object" && typeof b === "object" && a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b)};
+  var same3 = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.is(a, b) || typeof a === "object" && typeof b === "object" && a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b)};
   function videoStatus(name2, status) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const next = Object.freeze({ ...status, fullscreen: fullscreenName === name2, qualities: Object.freeze([...status.qualities ?? []]), error: videoError(status.error) });
     latest2.set(name2, next);
@@ -6884,7 +6990,7 @@
         continue;
       }
       const current3 = reader.binding.value;
-      if ([...reader.read].some((field2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !same2(current3[field2], next[field2])})) reader.binding.set(next);
+      if ([...reader.read].some((field2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !same3(current3[field2], next[field2])})) reader.binding.set(next);
       else cell.value = next;
     }
   }
@@ -7270,16 +7376,16 @@
   };
   function flatten2(ops, from = 0, to = ops.length, matrix = IDENTITY, stack = []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const subpaths = [];
-    let m = matrix, saved = [...stack], sub = null, start = null;
+    let m = matrix, saved2 = [...stack], sub = null, start = null;
     const scale = (m2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.max(Math.hypot(m2[0], m2[1]), Math.hypot(m2[2], m2[3]), 1e-9)};
-    const begin = (x, y) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const begin2 = (x, y) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       sub = { points: [x, y], closed: false };
       subpaths.push(sub);
       start = [x, y];
     };
     const current3 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return sub && [sub.points[sub.points.length - 2], sub.points[sub.points.length - 1]]};
     const to2 = (x, y) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (!sub) begin(x, y);
+      if (!sub) begin2(x, y);
       else sub.points.push(x, y);
     };
     const curve = (steps2, at) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -7301,10 +7407,10 @@
       const code = ops[i], a = (k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ops[i + 1 + k]};
       switch (code) {
         case P.SAVE:
-          saved.push(m);
+          saved2.push(m);
           break;
         case P.RESTORE:
-          if (saved.length) m = saved.pop();
+          if (saved2.length) m = saved2.pop();
           break;
         case P.TRANSFORM:
           m = times2(m, [a(0), a(1), a(2), a(3), a(4), a(5)]);
@@ -7319,18 +7425,18 @@
           start = null;
           if (code === P.RESET) {
             m = IDENTITY;
-            saved = [];
+            saved2 = [];
           }
           break;
         case P.MOVE:
-          begin(...apply(m, a(0), a(1)));
+          begin2(...apply(m, a(0), a(1)));
           break;
         case P.LINE:
           to2(...apply(m, a(0), a(1)));
           break;
         case P.QUAD: {
           const c = apply(m, a(0), a(1)), p = apply(m, a(2), a(3));
-          if (!sub) begin(...c);
+          if (!sub) begin2(...c);
           const p0 = current3();
           curve(stepsFor(Math.hypot(c[0] - p0[0], c[1] - p0[1]) + Math.hypot(p[0] - c[0], p[1] - c[1])), (t2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
             const u = 1 - t2;
@@ -7340,7 +7446,7 @@
         }
         case P.CUBIC: {
           const c1 = apply(m, a(0), a(1)), c2 = apply(m, a(2), a(3)), p = apply(m, a(4), a(5));
-          if (!sub) begin(...c1);
+          if (!sub) begin2(...c1);
           const p0 = current3();
           const length4 = Math.hypot(c1[0] - p0[0], c1[1] - p0[1]) + Math.hypot(c2[0] - c1[0], c2[1] - c1[1]) + Math.hypot(p[0] - c2[0], p[1] - c2[1]);
           curve(stepsFor(length4), (t2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -7361,7 +7467,7 @@
         case P.ARC_TO: {
           const [x1, y1, x2, y2, r] = [a(0), a(1), a(2), a(3), a(4)];
           if (!sub) {
-            begin(...apply(m, x1, y1));
+            begin2(...apply(m, x1, y1));
             break;
           }
           const inverse = invert(m);
@@ -7387,12 +7493,12 @@
         }
         case P.RECT: {
           const [x, y, w, h2] = [a(0), a(1), a(2), a(3)];
-          begin(...apply(m, x, y));
+          begin2(...apply(m, x, y));
           to2(...apply(m, x + w, y));
           to2(...apply(m, x + w, y + h2));
           to2(...apply(m, x, y + h2));
           sub.closed = true;
-          begin(...apply(m, x, y));
+          begin2(...apply(m, x, y));
           break;
         }
         case P.ROUND_RECT: {
@@ -7418,13 +7524,13 @@
             }
           });
           if (sub) sub.closed = true;
-          begin(...apply(m, x, y));
+          begin2(...apply(m, x, y));
           break;
         }
         case P.CLOSE:
           if (sub) {
             sub.closed = true;
-            begin(...start);
+            begin2(...start);
           }
           break;
         default:
@@ -8619,7 +8725,7 @@
       beginPath() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         command();
         push2(OP.BEGIN_PATH);
-        pathFrom = { at: length4, matrix: state2.matrix, stack: stack.map(([saved]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return saved.matrix}) };
+        pathFrom = { at: length4, matrix: state2.matrix, stack: stack.map(([saved2]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return saved2.matrix}) };
       },
       ...path,
       fill(...args2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -9679,7 +9785,7 @@
     latestLabel.clear();
   }
   var webSessionName = (handle2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return sessions.get(handle2)};
-  var same3 = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.is(a, b) || typeof a === "object" && typeof b === "object" && a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b)};
+  var same4 = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.is(a, b) || typeof a === "object" && typeof b === "object" && a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b)};
   function updateStatus(name2, patch) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const prev = latest3.get(name2) ?? empty2;
     const session = `name:${name2}`;
@@ -9698,7 +9804,7 @@
         continue;
       }
       const current3 = reader.binding.value;
-      if (page.updates.has(cell) || [...reader.read].some((field2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !same3(current3[field2], next[field2])})) reader.binding.set(next);
+      if (page.updates.has(cell) || [...reader.read].some((field2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !same4(current3[field2], next[field2])})) reader.binding.set(next);
       else cell.value = next;
     }
   }
@@ -9906,7 +10012,7 @@
     if (!result || typeof result.then !== "function") return result;
     const wait = { at: event.at, told: event.at, owed: false };
     waits.set(key, wait);
-    const settle4 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const settle5 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (waits.get(key) !== wait) return;
       waits.delete(key);
       const changed2 = wait.at !== wait.told;
@@ -9925,7 +10031,7 @@
       }
       if (again && typeof again.then === "function") Promise.resolve(again).catch((thrown2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return fail2(site, thrown2, "rejected")});
     };
-    Promise.resolve(result).then(settle4, settle4);
+    Promise.resolve(result).then(settle5, settle5);
     return result;
   }
   function fail2(site, thrown2, how) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -9974,6 +10080,15 @@
     id = count === 1 ? name2 : `${name2}#${count}`;
     componentIds.set(tag, id);
     return id;
+  }
+  function takeComponentNames() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const taken = new Map(componentNames);
+    componentNames.clear();
+    return taken;
+  }
+  function restoreComponentNames(names) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    componentNames.clear();
+    for (const [name2, count] of names) {if(__lx_load(__lx_abort,0))throw __lx_abort;componentNames.set(name2, count);}
   }
   var handle = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return nextHandle++};
   var handlesIssued = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return nextHandle};
@@ -10401,9 +10516,10 @@
     if (location) render.site = `${typeof tag === "function" ? tag.name || "<anonymous>" : `<${tag}>`} (${location})`;
     if (typeof tag === "function") {
       const own2 = original.key === void 0 || identity2.endsWith(`/key:${JSON.stringify(original.key)}`) ? "" : `/key:${JSON.stringify(original.key)}`;
-      const previous = render.scope, scope = `${identity2}${own2}/component:${componentId(tag)}`, outerPath = render.hookPath;
+      const previous = render.scope, scope = `${identity2}${own2}/component:${componentId(tag)}`, outerPath = render.hookPath, outerSig = render.sig;
       render.scope = scope;
       render.hookPath = [];
+      if (!isProvider(tag)) render.sig = enterScope(scope, tag);
       const supplied = children.length === 0 ? void 0 : children.length === 1 ? children[0] : children;
       try {
         if (isProvider(tag)) {
@@ -10438,6 +10554,7 @@
       } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
         render.scope = previous;
         render.hookPath = outerPath;
+        render.sig = outerSig;
       }
     }
     try {
@@ -10545,9 +10662,9 @@
       if (props.shorthand && !parent.inEditor) throw Error("VIEW_PROP: shorthand goes on a <span> inside an editor's runs");
       if (props.shorthand && parent.inShorthand) throw Error("VIEW_PROP: a shorthand <span> cannot sit inside another; the outer one already hides its text");
     }
-    const composed = element.children === "content" && flat.some((child) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !inline(child)});
+    const composed2 = element.children === "content" && flat.some((child) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !inline(child)});
     const runs = element.children === "runs" && (editor2 ? flat.length > 0 : flat.some((child) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !inline(child)}));
-    const leaf = element.children === "text" || element.children === "content" && !composed || element.children === "runs" && !runs;
+    const leaf = element.children === "text" || element.children === "content" && !composed2 || element.children === "runs" && !runs;
     if (leaf && flat.some((child) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof child !== "string" && typeof child !== "number"})) throw Error(`VIEW_CHILD: <${tag}> accepts only text`);
     if (element.children === "none" && flat.length) throw Error(`VIEW_CHILD: <${tag}> takes no children`);
     const disabled = props.disabled === true;
@@ -11371,13 +11488,13 @@
   function reusableRows(old, props, rowEnv, direction) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const source3 = props.row?.__lxRows, before = old?.rowSource;
     if (!source3 || !before || before.site !== source3.site || before.height !== source3.height || old.rowEnv !== rowEnv || old.direction !== direction || !old.pure?.size) return null;
-    const same4 = before.items === source3.items;
+    const same5 = before.items === source3.items;
     const rows = /* @__PURE__ */ new Map();
     const recount = old.count !== props.count;
     for (const i of old.pure) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!old.cache.has(i) || i >= props.count || recount && (i === old.count - 1 || i === props.count - 1)) continue;
       const item = source3.items[i];
-      if (same4 || item === before.items[i] && isFrozen(item)) rows.set(i, old.cache.get(i));
+      if (same5 || item === before.items[i] && isFrozen(item)) rows.set(i, old.cache.get(i));
     }
     return rows.size ? { rows, typography: old.typography } : null;
   }
@@ -11398,11 +11515,12 @@
       previousCount: old?.count ?? props.count,
       anchor,
       anchorChanged,
-      anchorCache: old?.cache ?? null,
+      // After a hot swap no row built by the old module stands in for one.
+      anchorCache: page.swap === null ? old?.cache ?? null : null,
       states: states2,
       cache: /* @__PURE__ */ new Map(),
       pure: /* @__PURE__ */ new Set(),
-      reusable: reusableRows(old, props, rowEnv, direction),
+      reusable: page.swap === null ? reusableRows(old, props, rowEnv, direction) : null,
       rowSource,
       rowEnv,
       direction,
@@ -11636,7 +11754,7 @@
   var hourAllowed = (hour) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return hourTimes(hour).some(timeAllowed)};
   var hasPicker = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return picker !== null};
   var pickerIdentity = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return picker?.identity ?? null};
-  function settle3(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function settle4(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!picker) return;
     results.push({ identity: picker.identity, value });
     picker = null;
@@ -11688,13 +11806,13 @@
   function pickerKey(key, rtl = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!picker) return false;
     if (key === "Escape") {
-      settle3(null);
+      settle4(null);
       return true;
     }
     if (picker.kind === "select") return selectKey(key);
     if (picker.kind === "date") {
       if (key === "Enter") {
-        if (dayAllowed(picker.focus)) settle3(iso2(picker.focus));
+        if (dayAllowed(picker.focus)) settle4(iso2(picker.focus));
         return true;
       }
       if (/^[0-9]$/.test(key)) {
@@ -11718,7 +11836,7 @@
       return true;
     }
     if (key === "Enter") {
-      if (timeAllowed(picker.value)) settle3(timeIso(picker.value));
+      if (timeAllowed(picker.value)) settle4(timeIso(picker.value));
       return true;
     }
     if (/^[0-9]$/.test(key)) {
@@ -11775,7 +11893,7 @@
     const cells2 = monthGrid(focus, first);
     const rows = Array.from({ length: 6 }, (_, week) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return cells2.slice(week * 7, week * 7 + 7)});
     const cell = ({ date, inMonth }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      const id = iso2(date), enabled = dayAllowed(date);
+      const id = iso2(date), enabled2 = dayAllowed(date);
       const selected = titled ? value && compare(date, value) === 0 : picker.pick !== null && compare(date, picker.pick) === 0;
       const focused = (titled || picker.keyed) && compare(date, focus) === 0, isToday = compare(date, now3) === 0;
       const name2 = words2.full(date.day, words2.months[date.month - 1], date.year, words2.longDays[weekday(date.year, date.month, date.day)]);
@@ -11787,10 +11905,10 @@
           role: "gridcell",
           "aria-label": name2,
           "aria-selected": Boolean(selected),
-          disabled: !enabled,
+          disabled: !enabled2,
           onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            if (!enabled) return;
-            if (titled) settle3(id);
+            if (!enabled2) return;
+            if (titled) settle4(id);
             else picker.pick = picker.focus = date;
           },
           style: {
@@ -11802,7 +11920,7 @@
             backgroundColor: selected ? "accent-solid" : focused ? "surface-sunken" : "transparent",
             borderWidth: isToday && !selected ? 1 : 0,
             borderColor: "accent",
-            color: selected ? "on-accent-solid" : !inMonth || !enabled ? "text-faint" : "text",
+            color: selected ? "on-accent-solid" : !inMonth || !enabled2 ? "text-faint" : "text",
             fontSize: 14,
             fontWeight: selected || isToday ? 600 : 400
           }
@@ -11833,7 +11951,7 @@
   }
   var ROW = 40;
   var VISIBLE = 5;
-  function timeColumn(testId, label2, values, selected, format, choose, cyclic = false, enabled = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return true}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function timeColumn(testId, label2, values, selected, format, choose, cyclic = false, enabled2 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return true}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const copies = cyclic ? 3 : 1, middle = cyclic ? 1 : 0;
     const index = middle * values.length + Math.max(0, values.indexOf(selected));
     const pad2 = cyclic ? 0 : ROW * Math.floor(VISIBLE / 2);
@@ -11848,7 +11966,7 @@
         anchor: { index: Math.max(0, index - offset), align: "start", seq: index },
         style: { height: ROW * VISIBLE, paddingTop: pad2, paddingBottom: pad2, scrollSnapType: "y" },
         row: (i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          const value = values[i % values.length], copy2 = Math.floor(i / values.length), on = value === selected, live = enabled(value);
+          const value = values[i % values.length], copy2 = Math.floor(i / values.length), on = value === selected, live = enabled2(value);
           const id = copy2 === middle ? `${testId}-${value}` : `${testId}-${value}-${copy2}`;
           return h("button", {
             key: `${copy2}:${value}`,
@@ -12015,8 +12133,8 @@
     const touch2 = (env?.pointer ?? "coarse") === "coarse";
     const body = picker.kind === "date" ? dateBody(words2, env, !touch2) : picker.kind === "time" ? timeBody(words2, env) : selectBody(touch2, words2);
     const unpicked = picker.kind === "date" ? picker.pick === null || !dayAllowed(picker.pick) : picker.kind === "time" && !timeAllowed(picker.value);
-    const commit2 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return unpicked ? void 0 : picker.kind === "date" ? settle3(iso2(picker.pick)) : picker.kind === "time" ? settle3(timeIso(picker.value)) : picker.pick >= 0 ? settleSelect(picker.pick) : settle3(null)};
-    const cancel = (style2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h("button", { "data-testid": "lx-picker-cancel", onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return settle3(null)}, style: style2 }, words2.cancel)};
+    const commit2 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return unpicked ? void 0 : picker.kind === "date" ? settle4(iso2(picker.pick)) : picker.kind === "time" ? settle4(timeIso(picker.value)) : picker.pick >= 0 ? settleSelect(picker.pick) : settle4(null)};
+    const cancel = (style2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h("button", { "data-testid": "lx-picker-cancel", onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return settle4(null)}, style: style2 }, words2.cancel)};
     const done = (style2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h("button", {
       "data-testid": "lx-picker-done",
       onClick: commit2,
@@ -12041,7 +12159,7 @@
       done({ ...text, color: "accent", fontWeight: 600 })
     );
     const button = { paddingTop: 8, paddingBottom: 8, paddingLeft: 14, paddingRight: 14, borderRadius: 8, fontSize: 15 };
-    const clearButton = (style2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h("button", { "data-testid": "lx-picker-clear", onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return settle3("")}, style: style2 }, words2.clear)};
+    const clearButton = (style2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h("button", { "data-testid": "lx-picker-clear", onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return settle4("")}, style: style2 }, words2.clear)};
     const currentDay = picker.kind === "date" ? today() : null;
     const todayAllowed = currentDay !== null && dayAllowed(currentDay);
     const todayButton = (style2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h("button", {
@@ -12050,7 +12168,7 @@
       onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!todayAllowed) return;
         if (touch2) picker.pick = picker.focus = currentDay;
-        else settle3(iso2(currentDay));
+        else settle4(iso2(currentDay));
       },
       style: todayAllowed ? style2 : { ...style2, color: "text-faint" }
     }, words2.today)};
@@ -12104,7 +12222,7 @@
       ...panel,
       open: true,
       closedBy: "any",
-      onOpenChange: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return settle3(null)},
+      onOpenChange: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return settle4(null)},
       // Edge to edge and flush with the bottom; the content clears the home indicator.
       style: {
         ...sheetStyle(panel.style),
@@ -12125,7 +12243,7 @@
       mode: "auto",
       open: true,
       onOpenChange: (open2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (!open2) settle3(null);
+        if (!open2) settle4(null);
       },
       style: { ...panel.style, position: "absolute", top: 0, left: 0 }
     }, body, footer);
@@ -12189,7 +12307,7 @@
       throw error;
     } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
       clearArena();
-      Object.assign(render, { active: false, scope: null, view: null, lookupLocals: null, collectors: [], recall: null, recallClosures: null, frames: [], site: null });
+      Object.assign(render, { active: false, scope: null, view: null, lookupLocals: null, collectors: [], recall: null, recallClosures: null, frames: [], site: null, sig: void 0 });
     }
   }
   var movedAnchors = "";
@@ -12208,6 +12326,7 @@
       if (deferAnchors) candidate.movedAnchors = /* @__PURE__ */ new Map();
       render.clockStep = 0;
       let since = now();
+      render.sig = enterScope("root", renderPage);
       const root = renderPage(authorView(view2));
       spent("render", since);
       since = now();
@@ -12264,7 +12383,7 @@
       } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
         spent("encode", encoding);
       }
-    }, page.committed ?? { memo: /* @__PURE__ */ new Map(), closures: /* @__PURE__ */ new Map() });
+    }, page.swap === null && page.committed || { memo: /* @__PURE__ */ new Map(), closures: /* @__PURE__ */ new Map() });
   }
   function prepareWindows(windows) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const base = render.candidate ?? page.committed;
@@ -12311,6 +12430,7 @@
     render.candidate = null;
     page.updates.clear();
     page.invalidated = candidate.invalidateAfterCommit === true;
+    page.swap = null;
     for (const { key, cell, index } of candidate.dragResets ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (page.locals.get(key) !== cell || cell.value === index) continue;
       page.updates.set(cell, index);
@@ -12350,11 +12470,11 @@
     walk(base.tree, 0);
     const items = lists.map(([node]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return node.props.row.__lxRows?.items ?? node.props.row});
     let cursor = probes2.get(testId);
-    const same4 = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return a === b || Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return item === b[i]})};
-    if (!cursor || cursor.items.length !== items.length || cursor.items.some((it, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !same4(it, items[i])})) cursor = { items, list: 0, row: 0 };
+    const same5 = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return a === b || Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return item === b[i]})};
+    if (!cursor || cursor.items.length !== items.length || cursor.items.some((it, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !same5(it, items[i])})) cursor = { items, list: 0, row: 0 };
     probes2.delete(testId);
     const holds = (node) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return node?.props?.testId === testId || (node?.children ?? []).some(holds)};
-    const saved = render.candidate;
+    const saved2 = render.candidate;
     const until = Date.now() + probeSliceMs;
     try {
       return JSON.stringify(runCandidate(base.view, base.locals, () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -12384,7 +12504,7 @@
     } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
       return "null";
     } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      render.candidate = saved;
+      render.candidate = saved2;
     }
   }
   function discard(keepUpdates = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -12406,6 +12526,7 @@
     page.locals.clear();
     page.callbacks.clear();
     resetPresses();
+    page.swap = null;
     for (const resource of page.resources.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;resource.dispose();}
     page.resources.clear();
     resetActions();
@@ -12500,47 +12621,6 @@
     const output = prepare(renderPage, view2);
     commit();
     return output;
-  }
-
-  // src/runtime/hot-swap.js
-  function exportState() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const locals = [];
-    for (const [key, cell] of page.locals) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (JSON.parse(key).length !== 2) continue;
-      if (!cell.ref) {
-        locals.push([key, page.updates.has(cell) ? page.updates.get(cell) : cell.value]);
-        continue;
-      }
-      const held3 = notData(cell.ref.current, "current", /* @__PURE__ */ new Set());
-      if (held3 === null) locals.push([key, cell.ref.current]);
-      else console.warn(`VIEW_SWAP: useRef in ${JSON.parse(key)[0] || "the page"} holds ${held3}; it starts again from its initial value`);
-    }
-    return JSON.stringify(locals);
-  }
-  function notData(value, path, seen) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (value === null || typeof value === "string" || typeof value === "boolean") return null;
-    if (typeof value === "number") return Number.isFinite(value) ? null : `${value} at ${path}`;
-    if (typeof value !== "object") return `${typeof value === "function" ? "a function" : typeof value} at ${path}`;
-    if (seen.has(value)) return `a cycle at ${path}`;
-    const proto = Object.getPrototypeOf(value), array = Array.isArray(value);
-    if (array ? proto !== Array.prototype : proto !== Object.prototype && proto !== null) return `a ${proto?.constructor?.name || "non-plain object"} at ${path}`;
-    if (Object.getOwnPropertySymbols(value).length) return `a symbol key at ${path}`;
-    seen.add(value);
-    const keys2 = array ? Array.from(value.keys()) : Object.keys(value);
-    for (const key of keys2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      const inner = array ? `${path}[${key}]` : `${path}.${key}`;
-      if (!array && Object.getOwnPropertyDescriptor(value, key).get) return `a getter at ${inner}`;
-      const found = notData(value[key], inner, seen);
-      if (found !== null) return found;
-    }
-    seen.delete(value);
-    return null;
-  }
-  function importState(text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    for (const [key, value] of JSON.parse(text)) {if(__lx_load(__lx_abort,0))throw __lx_abort;page.locals.set(key, { value: immutable(value, 0, true), imported: true });}
-  }
-  function enableHotSwap() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    Object.assign(globalThis, { __lingxiaExportState: exportState, __lingxiaImportState: importState });
   }
 
   // src/host.js

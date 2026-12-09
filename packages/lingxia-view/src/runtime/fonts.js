@@ -9,6 +9,7 @@ export function configureFonts(faces, family) {
   declared = faces.map(({ family, src, weight, style }) => ({ family: String(family), src: String(src), ...(weight ? { weight: String(weight) } : {}), ...(style ? { style: String(style) } : {}) }));
   pageFamily = family;
 }
+export const configuredFonts = () => [declared, pageFamily];
 
 export const declaredFamily = name => declared.some(face => face.family === name);
 export const takeFonts = () => JSON.stringify(declared);

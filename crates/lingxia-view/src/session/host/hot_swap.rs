@@ -3,8 +3,7 @@ use super::{Guard, Inner};
 use crate::platform::PlatformAdapter;
 use std::sync::{Arc, OnceLock};
 
-/// How a swap ended: `Err` when the module could not be swapped in and the page loaded it
-/// afresh instead.
+/// How a swap ended: `Err` when the module could not be swapped in.
 pub type SwapReporter = fn(source: &str, outcome: Result<(), String>);
 
 static REPORTER: OnceLock<SwapReporter> = OnceLock::new();
@@ -21,6 +20,13 @@ fn report(source: &str, outcome: Result<(), String>) {
     }
 }
 
+/// How a swap job ended on the worker.
+enum Outcome {
+    Swapped(super::bridge::Drained),
+    /// The module could not swap in; the running one is untouched.
+    Kept(String),
+}
+
 impl<A: PlatformAdapter> Inner<A> {
     pub(super) fn swap_module(self: &Arc<Self>, source: String) {
         let page = self.lifecycle.page();
@@ -28,14 +34,19 @@ impl<A: PlatformAdapter> Inner<A> {
         let started = std::time::Instant::now();
         self.work(
             Guard::Page(page),
-            move |inner, session| {
-                // The new isolate starts with no timers; a wake armed for the old one goes.
-                inner.drop_timers();
-                session.swap_module(&next)?;
-                inner.drained(session)
+            move |inner, session| match session.swap_module(&next) {
+                Ok(swapped) => {
+                    // A new isolate starts with no timers; a wake armed for the old one goes.
+                    if swapped == crate::Swapped::Fresh {
+                        inner.drop_timers();
+                    }
+                    inner.drained(session).map(Outcome::Swapped)
+                }
+                Err(error) if !session.interrupted() => Ok(Outcome::Kept(error)),
+                Err(error) => Err(error),
             },
             move |inner, result| match result {
-                Some(Ok(update)) => {
+                Some(Ok(Outcome::Swapped(update))) => {
                     log::info!(
                         target: "lingxia_view",
                         "VIEW_SWAP applied ms={}",
@@ -47,16 +58,29 @@ impl<A: PlatformAdapter> Inner<A> {
                     let mut main = inner.main();
                     // A later reload evaluates what is now running.
                     main.source = source.clone();
+                    main.swap_failure = None;
                     main.dirty = true;
                     drop(main);
                     inner.schedule();
                     report(&source, Ok(()));
                 }
-                // A save always ends with its module on screen: what cannot swap in place
-                // loads afresh, losing local state, and shows its error page if it cannot render.
+                // The page keeps running the module it had and shows why the save did not land.
+                Some(Ok(Outcome::Kept(error))) => {
+                    inner
+                        .adapter
+                        .warn(&format!("hot swap kept the running page: {error}"));
+                    let mut main = inner.main();
+                    main.swap_failure = Some(format!("This save did not apply: {error}"));
+                    main.dirty = true;
+                    drop(main);
+                    inner.schedule();
+                    report(&source, Err(error));
+                }
+                // The new module ran out of time and took the isolate with it: load it afresh,
+                // which shows its error page.
                 Some(Err(error)) => {
                     inner.adapter.warn(&format!(
-                        "hot swap rolled back: {error}; reloading the page"
+                        "hot swap interrupted: {error}; reloading the page"
                     ));
                     // A Logic page's reload needs a new connection, which only its host binds.
                     if !(inner.logic && inner.adapter.restart(inner.lifecycle.connection())) {

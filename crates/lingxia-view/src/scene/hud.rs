@@ -218,7 +218,7 @@ fn banner_lines(report: &str, width: f32) -> Vec<String> {
         shown.push(cut("… more in the terminal"));
     }
     shown.push(cut(
-        "The last good build keeps running; save a fix to reload.",
+        "The last good build keeps running; save a fix to apply it.",
     ));
     shown
 }

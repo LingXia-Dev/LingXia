@@ -30,6 +30,8 @@ pub use scene::display::{ChromeEdge, DisplayList};
 pub use scene::node::Frame;
 pub use scene::slider::SliderSnapshot;
 pub use scene::webview::{WebViewInbound, WebViewMount, WebViewNode};
+#[cfg(feature = "hot-swap")]
+pub use session::Swapped;
 pub use session::ViewSession;
 pub use session::app::{ViewApp, ViewPageId};
 pub use session::host::{ViewHost, ViewWorker};

@@ -412,6 +412,61 @@ export function stampHooks(source, filename, log) {
   return spliceInserts(source, inserts.sort((a, b) => b[0] - a[0] || (a[1] === '))' ? -1 : 1)), log);
 }
 
+const signed = name => capitalized(name) || name === 'render' || /^use[A-Z0-9]/.test(name);
+/**
+ * Dev builds: stamps each component, custom hook and the page's `render` with `__lxsig`, the hook
+ * calls in its body in order (each hook, what its result is assigned to, and `useLocal`'s initial
+ * value), and `__lxhooks`, the module-level hooks it calls, whose signatures join its own. A hot
+ * swap remounts a component whose signature changed.
+ */
+export function signHooks(file) {
+  const moduleNames = ownDeclarations(file);
+  const functions = [];
+  const member = (path, value) => { if (isFunctionValue(value) || (value && ts.isMethodDeclaration(value))) functions.push([path, value]); };
+  for (const statement of file.statements) {
+    if (ts.isFunctionDeclaration(statement) && statement.name && signed(statement.name.text) && statement.body) functions.push([statement.name.text, statement]);
+    if (ts.isVariableStatement(statement) && (statement.declarationList.flags & ts.NodeFlags.Const))
+      for (const declaration of statement.declarationList.declarations) {
+        if (!ts.isIdentifier(declaration.name) || !declaration.initializer) continue;
+        const name = declaration.name.text, value = declaration.initializer;
+        if (signed(name) && isFunctionValue(value)) functions.push([name, value]);
+        else if (capitalized(name) && ts.isObjectLiteralExpression(value))
+          for (const property of value.properties)
+            if (property.name && ts.isIdentifier(property.name) && capitalized(property.name.text))
+              member(`${name}.${property.name.text}`, ts.isPropertyAssignment(property) ? property.initializer : property);
+      }
+    if (ts.isExpressionStatement(statement) && ts.isBinaryExpression(statement.expression) &&
+        statement.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+      const { left, right } = statement.expression;
+      if (ts.isPropertyAccessExpression(left) && ts.isIdentifier(left.expression) && capitalized(left.name.text))
+        member(`${left.expression.text}.${left.name.text}`, right);
+    }
+  }
+  const text = node => node.getText(file).replace(/\s+/g, ' ');
+  const lines = [];
+  for (const [path, fn] of functions) {
+    const calls = [], hooks = new Set();
+    const visit = node => {
+      const name = keyedHook(node);
+      if (name) {
+        const assigned = assignedName(node);
+        calls.push(`${name}${assigned === undefined ? '' : `{${assigned}}`}${name === 'useLocal' ? `(${node.arguments.map(text).join(', ')})` : ''}`);
+        let root = node.expression;
+        while (ts.isPropertyAccessExpression(root)) root = root.expression;
+        const declared = ts.isIdentifier(root) ? moduleNames.get(root.text) : undefined;
+        // The View's own hooks carry no signature.
+        if (declared && !(ts.isImportDeclaration(declared.declaration) && viewImport.test(declared.declaration.moduleSpecifier.text))) hooks.add(text(node.expression));
+      }
+      ts.forEachChild(node, visit);
+    };
+    ts.forEachChild(fn, visit);
+    if (!calls.length) continue;
+    lines.push(`${path}.__lxsig = ${JSON.stringify(calls.join(' '))};`);
+    if (hooks.size) lines.push(`${path}.__lxhooks = () => [${[...hooks].join(', ')}];`);
+  }
+  return lines.length ? `\n${lines.join('\n')}\n` : '';
+}
+
 const iterating = new Set(['map', 'forEach', 'flatMap', 'filter', 'reduce', 'reduceRight', 'some', 'every', 'find', 'findIndex', 'findLast', 'findLastIndex', 'sort', 'from']);
 /** Whether a hook call runs once per pass of a loop: in a loop body, or in an iteration callback. */
 function inLoop(call) {
@@ -634,7 +689,7 @@ function analyse(path, contents, label, id, loader, dev, appColors) {
   // Source positions serve only error text, so release pages go without them.
   const sited = dev ? annotate(stamped, path, id, stages) : stamped;
   const transformed = stabilizeClosures(sited, path, id, stages, !loader.endsWith('x'));
-  const annotated = identify(transformed, path, id);
+  const annotated = identify(transformed, path, id) + (dev ? signHooks(file) : '');
   const analysed = {
     contents, file, names, problems: audit(contents, path, { appColors }),
     annotated: dev ? annotated + insertionMapComment(contents, annotated, stages, basename(path)) : annotated,

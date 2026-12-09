@@ -755,6 +755,31 @@ pub(crate) fn source(render: &str) -> String {
     ))
 }
 
+/// A dev page as `lingxia dev` builds one, on the runtime chunk [`hot_chunks`] serves: a hot
+/// swap runs the next such page in the same isolate.
+#[cfg(feature = "hot-swap")]
+pub(crate) fn hot_page(render: &str) -> String {
+    let mut manifest = manifest();
+    manifest["chunkBuildId"] = "test".into();
+    script_module(
+        &format!("require('lx:view/dev');\n{render}\n__lingxiaPublish(render);\nenableHotSwap();"),
+        manifest,
+    )
+}
+
+/// The runtime chunk of [`hot_page`]s.
+#[cfg(feature = "hot-swap")]
+pub(crate) fn hot_chunks() -> crate::ChunkLoader {
+    let mut manifest = manifest();
+    manifest["chunkBuildId"] = "test".into();
+    let chunk = script_module(include_str!("runtime.js"), manifest);
+    std::sync::Arc::new(move |path: &str| {
+        (path == "_view/dev.js")
+            .then(|| chunk.clone())
+            .ok_or(crate::ChunkLoadError::NotFound)
+    })
+}
+
 /// The checkpoint the compiler inserts at loop and function entries; specs that rely on
 /// interruption without native preemption write it where the compiler would.
 pub(crate) const CHECK: &str = "if(__lx_load(__lx_abort,0))throw __lx_abort;";

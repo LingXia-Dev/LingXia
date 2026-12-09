@@ -8,6 +8,7 @@ import { classesReadTheme, classesReadSizeClass, classesReadViewport } from '../
 import { createContext, lookup } from './context.js';
 import { clockStep } from './clock.js';
 import { h } from './nodes.js';
+import { freshScope } from './hot-swap.js';
 
 const SIZE_CLASS_CONTEXT_ID = '@lingxia/view:SizeClassScope';
 const SizeClassContext = createContext(null);
@@ -65,7 +66,9 @@ export function local(key, initial, kind = '') {
     throw Error('VIEW_SCOPE: invalid local state');
   const { candidate, scope } = render;
   const id = JSON.stringify(kind ? [scope, kind, key] : [scope, key]);
-  const cell = candidate.locals.get(id) ?? render.lookupLocals?.get(id) ?? page.locals.get(id) ?? page.pending.get(id) ?? { value: immutable(initial, 0, true) };
+  // A scope a hot swap remounts takes none of the cells it had.
+  const kept = page.swap !== null && freshScope(scope) ? undefined : render.lookupLocals?.get(id) ?? page.locals.get(id) ?? page.pending.get(id);
+  const cell = candidate.locals.get(id) ?? kept ?? newCell(initial);
   candidate.locals.set(id, cell);
   for (const collector of render.collectors) collector.set(id, cell);
   // One binding per cell, so a closure that captured it stays equal across renders.
@@ -89,6 +92,12 @@ export function local(key, initial, kind = '') {
   });
   bindings.set(binding, { key: id, cell });
   return binding;
+}
+
+function newCell(initial) {
+  const cell = { value: immutable(initial, 0, true) };
+  if (render.sig !== undefined) cell.sig = render.sig;
+  return cell;
 }
 
 /** A bound editor's change: the editor already shows it, so a replaceRange after it stays a page edit. */
@@ -118,8 +127,7 @@ export function editorWrite(binding, value) {
 export function useRef(initial) {
   if (arguments.length !== 1) throw Error('VIEW_LOCAL: useRef takes (initial)');
   const { cell } = bindings.get(local(hookKey('useRef'), null));
-  // A hot swap brings the value over as data.
-  return cell.ref ??= Object.seal({ current: cell.imported ? JSON.parse(JSON.stringify(cell.value)) : initial });
+  return cell.ref ??= Object.seal({ current: initial });
 }
 
 /** A cell of JSON state keyed by its call site. */

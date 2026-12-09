@@ -312,7 +312,10 @@ impl<A: PlatformAdapter> Inner<A> {
                     ..Pacing::default()
                 },
                 hud: main.hud.then(|| main.telemetry.stats.hud(asked)),
-                problems: main.problems.clone(),
+                problems: match (&main.swap_failure, &main.problems) {
+                    (Some(failure), Some(problems)) => Some(format!("{failure}\n\n{problems}")),
+                    (failure, problems) => failure.clone().or_else(|| problems.clone()),
+                },
             };
             main.dirty = false;
             main.pending = false;

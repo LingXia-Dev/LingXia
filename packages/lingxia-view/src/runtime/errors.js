@@ -58,6 +58,7 @@ export function resourceError(error, onInternal) {
 // the View runtime's sources left out (`null`), decoded on the first error.
 let sourceMap = null, decoded = null;
 export function configureSourceMap(map) { sourceMap = map; decoded = null; }
+export const configuredSourceMap = () => sourceMap;
 
 const base64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 function decode() {

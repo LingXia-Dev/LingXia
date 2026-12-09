@@ -603,7 +603,7 @@ fn swap_pages(select: impl Fn(&str) -> Option<String>) -> Result<usize, lingxia_
 }
 
 /// Dev sessions: the pages of `appid` at `path` take the module now in the bundle. A page
-/// that could not swap in place reloads with it, and that is returned as the error.
+/// that could not swap it in keeps running what it had, and why is returned as the error.
 #[cfg_attr(not(feature = "devtool"), allow(dead_code))]
 pub(crate) fn hot_swap(appid: &str, path: &str) -> Result<usize, lingxia_error::Error> {
     #[cfg(all(
@@ -661,7 +661,7 @@ mod swap_reports {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// The View swapped `source` into one page, or loaded it afresh.
+    /// The View swapped `source` into one page, or could not.
     pub(crate) fn report(source: &str, outcome: Outcome) {
         let key = key(source);
         let mut waiting = waiting();
@@ -713,7 +713,7 @@ mod swap_reports {
             }
             errors.dedup();
             Err(lingxia_error::Error::internal(format!(
-                "could not update in place, reloaded (local state lost): {}",
+                "not applied, the page keeps running the previous code: {}",
                 errors.join("; ")
             )))
         }

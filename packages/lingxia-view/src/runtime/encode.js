@@ -252,8 +252,9 @@ export function renderRow(node, i, cells, depth) {
 function renderRowTimed(node, i, cells, depth) {
   const { props, identity } = node;
   const suppliedKey = props.itemKeys?.[i];
-  const previous = render.scope, outerContexts = render.contexts, outerPath = render.hookPath;
-  render.contexts = node.list.contexts; render.hookPath = [];
+  const previous = render.scope, outerContexts = render.contexts, outerPath = render.hookPath, outerSig = render.sig;
+  // A row's cells go with the component around its list, which a hot swap remounts by scope.
+  render.contexts = node.list.contexts; render.hookPath = []; render.sig = undefined;
   render.scope = suppliedKey === undefined ? `${identity}/row:${i}` : `${identity}/row/key:${JSON.stringify(suppliedKey)}`;
   try {
     const value = props.row(i);
@@ -279,5 +280,5 @@ function renderRowTimed(node, i, cells, depth) {
     const row = { tag: 'view', element: 'view', props: { key }, fields, states: {}, wire: [], handlers: [], identity: render.scope,
       rowIndex: i, text: '', children: content === null ? [] : [content, ...liftedFrom(content, 'row')] };
     return { row, key };
-  } finally { render.scope = previous; render.contexts = outerContexts; render.hookPath = outerPath; }
+  } finally { render.scope = previous; render.contexts = outerContexts; render.hookPath = outerPath; render.sig = outerSig; }
 }

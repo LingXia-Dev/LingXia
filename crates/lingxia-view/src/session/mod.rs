@@ -25,6 +25,8 @@ mod fonts;
 mod frame_animation;
 #[cfg(feature = "hot-swap")]
 mod hot_swap;
+#[cfg(feature = "hot-swap")]
+pub use hot_swap::Swapped;
 mod images;
 mod prepare;
 mod selection;
@@ -49,6 +51,8 @@ struct KeyboardReveal {
 
 /// Thread-confined View context. Candidates commit only after native validation and layout.
 pub struct ViewSession {
+    /// Ahead of `context`, so its function is released while the context lives.
+    modules: crate::engine::script::Modules,
     context: crate::engine::JSContext,
     _runtime: crate::engine::JSRuntime,
     renderer: Renderer,
@@ -57,7 +61,6 @@ pub struct ViewSession {
     budget: Arc<crate::engine::budget::Budget>,
     /// This page's abort flag, which the budget sets when the page runs past its limit.
     abort: crate::engine::budget::Abort,
-    modules: crate::engine::script::Modules,
     /// Kept so a hot-swapped module logs to the same place.
     #[cfg_attr(not(feature = "hot-swap"), allow(dead_code))]
     console: Option<crate::engine::console::ConsoleSink>,

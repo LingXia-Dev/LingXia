@@ -53,6 +53,11 @@ pub(crate) fn harden(context: &JSContext) -> Result<(), String> {
 /// A context's module host: the first chunk failure, reported in place of what script made of it.
 pub(crate) struct Modules {
     failure: Rc<RefCell<Option<String>>>,
+    /// Runs a module function with this context's `require`, as the page was run.
+    run: JSFunc,
+    /// The dev chunk build the page was built against, which `require` caches.
+    #[cfg(feature = "hot-swap")]
+    chunk: Option<String>,
 }
 
 impl Modules {
@@ -66,6 +71,8 @@ impl Modules {
     ) -> Result<(Self, super::bytecode::Key), String> {
         let failure = Rc::new(RefCell::new(None::<String>));
         let recorded = failure.clone();
+        #[cfg(feature = "hot-swap")]
+        let chunk = expected_dev_build_id.clone();
         let load = JSFunc::new(
             context,
             move |ctx: JSContext, specifier: String| -> rong::JSResult<JSValue> {
@@ -91,11 +98,35 @@ impl Modules {
         let run: JSFunc = boot
             .call(None, (load, abort))
             .map_err(|e| super::js_error(context, e))?;
-        let modules = Self { failure };
-        let (page, key) = function(context, "page.js", source)?;
-        run.call::<_, ()>(None, (page,))
-            .map_err(|e| modules.error(super::js_error(context, e)))?;
+        let modules = Self {
+            failure,
+            run,
+            #[cfg(feature = "hot-swap")]
+            chunk,
+        };
+        let key = modules.run_page(context, source)?;
         Ok((modules, key))
+    }
+
+    /// Whether a page built against dev chunk `chunk` runs on the runtime this context already
+    /// holds: only a page of the same chunk build finds it in `require`'s cache.
+    #[cfg(feature = "hot-swap")]
+    pub(crate) fn shares_runtime(&self, chunk: Option<&str>) -> bool {
+        self.chunk.is_some() && self.chunk.as_deref() == chunk
+    }
+
+    /// Runs page module `source` in `context`; its cache key.
+    pub(crate) fn run_page(
+        &self,
+        context: &JSContext,
+        source: &str,
+    ) -> Result<super::bytecode::Key, String> {
+        self.failure.borrow_mut().take();
+        let (page, key) = function(context, "page.js", source)?;
+        self.run
+            .call::<_, ()>(None, (page,))
+            .map_err(|e| self.error(super::js_error(context, e)))?;
+        Ok(key)
     }
 
     /// Requires `specifier` (a catalogue) into `context`, whose page this host loaded.

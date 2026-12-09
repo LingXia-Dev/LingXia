@@ -26,6 +26,7 @@ import { commitRefs, resetRefs } from './element.js';
 import { resetTimers } from './timers.js';
 import { resetKeyCommands } from './key-commands.js';
 import { resetScrollEdges } from './scroll-edge.js';
+import { enterScope } from './hot-swap.js';
 
 // Candidate transactions: prepare renders and encodes without touching the
 // committed page; commit adopts the candidate, discard drops it.
@@ -69,7 +70,7 @@ function runCandidate(view, lookup, build, recall = null) {
   // Recorded first: an interrupt cannot be caught, so this is the render's own error even if
   // native finds the time limit passed while it unwound.
   catch (error) { render.thrown = error instanceof Error ? error.message : 'JavaScript threw a value'; discard(); throw error; }
-  finally { clearArena(); Object.assign(render, { active: false, scope: null, view: null, lookupLocals: null, collectors: [], recall: null, recallClosures: null, frames: [], site: null }); }
+  finally { clearArena(); Object.assign(render, { active: false, scope: null, view: null, lookupLocals: null, collectors: [], recall: null, recallClosures: null, frames: [], site: null, sig: undefined }); }
 }
 
 // With `deferAnchors`, a render whose list anchors moved returns no buffer: native picks their
@@ -85,6 +86,7 @@ export function prepare(renderPage, view, windows = {}, deferAnchors = false) {
     if (deferAnchors) candidate.movedAnchors = new Map();
     render.clockStep = 0;
     let since = now();
+    render.sig = enterScope('root', renderPage);
     const root = renderPage(authorView(view));
     spent('render', since);
     since = now();
@@ -133,7 +135,8 @@ export function prepare(renderPage, view, windows = {}, deferAnchors = false) {
         (!retireVideo || child !== bare) && (!retireWeb || child !== bareWeb));
       return encodeTree(candidate.tree, windows);
     } finally { spent('encode', encoding); }
-  }, page.committed ?? { memo: new Map(), closures: new Map() });
+  // The first render after a hot swap runs all of the new module's code: nothing is recalled.
+  }, (page.swap === null && page.committed) || { memo: new Map(), closures: new Map() });
 }
 
 // Native may refine an uncommitted first window after measuring it. The page render
@@ -172,6 +175,7 @@ function commitCandidate() {
   commitClock();
   page.locals = candidate.locals; page.callbacks = candidate.callbacks; page.pending = new Map();
   page.committed = candidate; render.candidate = null; page.updates.clear(); page.invalidated = candidate.invalidateAfterCommit === true;
+  page.swap = null;
   // A closed dialog's bound drag cell goes back to its opening detent, unless its component went away.
   for (const { key, cell, index } of candidate.dragResets ?? []) {
     if (page.locals.get(key) !== cell || cell.value === index) continue;
@@ -263,6 +267,7 @@ export function discard(keepUpdates = false) {
 export function reset() {
   outsideRender('reset');
   discard(); page.updates.clear(); page.committed = null; page.locals.clear(); page.callbacks.clear(); resetPresses();
+  page.swap = null;
   for (const resource of page.resources.values()) resource.dispose();
   page.resources.clear();
   resetActions();

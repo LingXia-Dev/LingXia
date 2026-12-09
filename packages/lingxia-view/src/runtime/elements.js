@@ -24,6 +24,7 @@ import { isProvider, provide } from './context.js';
 import { playerName, videoStatus, videoError, fullscreenHandler } from './video.js';
 import { canvasCell, resolveCanvas, canvasLayout } from './canvas.js';
 import { shownInDialog } from './fullscreen.js';
+import { enterScope } from './hot-swap.js';
 import { fieldText } from './calendar.js';
 import { resolveWebView } from './webview.js';
 import { controlledSnap, snapSettled } from './snap.js';
@@ -63,6 +64,17 @@ function componentId(tag) {
   id = count === 1 ? name : `${name}#${count}`;
   componentIds.set(tag, id);
   return id;
+}
+
+/** Dev hot swap: the names numbered so far, cleared so the new module's functions number as the old ones did. */
+export function takeComponentNames() {
+  const taken = new Map(componentNames);
+  componentNames.clear();
+  return taken;
+}
+export function restoreComponentNames(names) {
+  componentNames.clear();
+  for (const [name, count] of names) componentNames.set(name, count);
 }
 
 const handle = () => nextHandle++;
@@ -549,8 +561,9 @@ export function resolveNode(node, identity, depth = 0, parent = {}, site = undef
     // A keyed component another component returns has no sibling slot to carry its key; the scope
     // does, so a new key starts fresh state there too.
     const own = original.key === undefined || identity.endsWith(`/key:${JSON.stringify(original.key)}`) ? '' : `/key:${JSON.stringify(original.key)}`;
-    const previous = render.scope, scope = `${identity}${own}/component:${componentId(tag)}`, outerPath = render.hookPath;
+    const previous = render.scope, scope = `${identity}${own}/component:${componentId(tag)}`, outerPath = render.hookPath, outerSig = render.sig;
     render.scope = scope; render.hookPath = [];
+    if (!isProvider(tag)) render.sig = enterScope(scope, tag);
     const supplied = children.length === 0 ? undefined : children.length === 1 ? children[0] : children;
     try {
       // Each one called and not recalled is what a test reads as `lastRender().components`.
@@ -576,7 +589,7 @@ export function resolveNode(node, identity, depth = 0, parent = {}, site = undef
       return result;
     }
     catch (error) { throw located(error, `${tag.name || '<anonymous>'}${location ? ` (${location})` : ''}`); }
-    finally { render.scope = previous; render.hookPath = outerPath; }
+    finally { render.scope = previous; render.hookPath = outerPath; render.sig = outerSig; }
   }
   try {
     // Checked as authored, so a closed popover or dialog fails too; its expanded panel is not re-checked.
@@ -1553,7 +1566,8 @@ function listState(props, identity, direction, contexts) {
   const anchorChanged = Boolean(old && old.count === props.count && anchor !== null && anchor !== old.anchor);
   if (anchorChanged && !props.anchor.durationMs) render.candidate?.movedAnchors?.set(identity, anchor);
   return { count: props.count, previousCount: old?.count ?? props.count, anchor, anchorChanged,
-    anchorCache: old?.cache ?? null,
-    states, cache: new Map(), pure: new Set(), reusable: reusableRows(old, props, rowEnv, direction), rowSource, rowEnv, direction, contexts,
+    // After a hot swap no row built by the old module stands in for one.
+    anchorCache: page.swap === null ? old?.cache ?? null : null,
+    states, cache: new Map(), pure: new Set(), reusable: page.swap === null ? reusableRows(old, props, rowEnv, direction) : null, rowSource, rowEnv, direction, contexts,
     window: old?.window ? { ...old.window, start: Math.min(old.window.start, props.count), end: Math.min(old.window.end, props.count) } : null };
 }

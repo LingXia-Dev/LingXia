@@ -355,7 +355,7 @@ fn a_hot_swap_reaches_only_the_selected_live_pages() {
 }
 
 #[test]
-fn a_swap_that_reloaded_is_reported_and_a_silent_one_counts_as_landed() {
+fn a_swap_that_failed_is_reported_and_a_silent_one_counts_as_landed() {
     use super::swap_reports::{Swaps, report};
     let swaps = Swaps::new();
     swaps.expect("module-a");

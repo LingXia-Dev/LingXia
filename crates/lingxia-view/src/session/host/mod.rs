@@ -490,6 +490,9 @@ struct Main<F> {
     hud: bool,
     /// Dev sessions: the project's type errors, drawn as a banner over the page until fixed.
     problems: Option<String>,
+    /// Dev sessions: why the last save could not swap in, drawn with `problems` until a module
+    /// swaps or loads.
+    swap_failure: Option<String>,
     /// The last generation [`ViewHost::set_chrome_snapshot`] handed out.
     chrome_generation: u64,
     /// `measureFrames` windows a View step asked for: `(token, milliseconds)`.
@@ -781,6 +784,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     shown_at: Duration::ZERO,
                     hud: false,
                     problems: None,
+                    swap_failure: None,
                     chrome_generation: 0,
                     frame_measures: Vec::new(),
                     reveals: Vec::new(),
@@ -884,7 +888,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
     }
 
     /// Dev sessions: replace the page module in place, keeping its state; a module that cannot
-    /// swap in loads afresh. [`set_swap_reporter`] hears which.
+    /// swap in leaves the running one and shows why. [`set_swap_reporter`] hears which.
     #[cfg(feature = "hot-swap")]
     pub fn swap_module(&self, source: String) {
         self.inner.swap_module(source);
@@ -2609,6 +2613,7 @@ impl<A: PlatformAdapter> Inner<A> {
             main.animation_timer += 1;
             main.bootstrap_timer += 1;
             main.failure = None;
+            main.swap_failure = None;
             main.failure_repeats = 0;
             main.panics = 0;
             main.stalled_at = None;
