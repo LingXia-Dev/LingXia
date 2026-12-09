@@ -138,6 +138,8 @@ class LxAppActivity : AppCompatActivity() {
         private const val NAV_TAG = "LingXia.Nav"
         /** The longest a gesture after a back waits for the page it returns to. */
         private const val BACK_HOLD_MS = 1000L
+        /** Keys the IME consumed never come off the pre-IME queue on their own. */
+        private const val PRE_IME_REPORTED_MAX = 32
         const val META_FORCE_IMMERSIVE = "com.lingxia.FORCE_IMMERSIVE"
         const val EXTRA_APP_ID = "appId"
         /** Route of the first page: only the orientation to take before its WebView exists. */
@@ -449,7 +451,16 @@ class LxAppActivity : AppCompatActivity() {
             overridePendingTransition(0, 0)
         }
 
-        rootContainer = FrameLayout(this).apply {
+        rootContainer = object : FrameLayout(this) {
+            // Ahead of the IME, which keeps keys such as Escape from ever reaching dispatchKeyEvent.
+            override fun dispatchKeyEventPreIme(event: KeyEvent): Boolean {
+                if (reportKeyEvent(event)) {
+                    preImeReported.addLast(keySignature(event))
+                    if (preImeReported.size > PRE_IME_REPORTED_MAX) preImeReported.removeFirst()
+                }
+                return super.dispatchKeyEventPreIme(event)
+            }
+        }.apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -895,24 +906,38 @@ class LxAppActivity : AppCompatActivity() {
         }
     }
 
+    /** Keys reported before the IME saw them, in arrival order; each is skipped once here. */
+    private val preImeReported = ArrayDeque<String>()
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (hasAppId && appId.isNotBlank()) {
-            val action = event.action
-            if (action == KeyEvent.ACTION_DOWN || action == KeyEvent.ACTION_UP) {
-                val payload = buildKeyEventPayload(event)
-                val eventType = if (action == KeyEvent.ACTION_DOWN) {
-                    NativeApi.KEY_EVENT_DOWN
-                } else {
-                    NativeApi.KEY_EVENT_UP
-                }
-                runCatching {
-                    NativeApi.onKeyEvent(appId, eventType, payload)
-                }.onFailure { error ->
-                    Log.w(TAG, "onKeyEvent failed: ${error.message}")
-                }
-            }
+        val signature = keySignature(event)
+        // The IME may consume keys reported before it, so older entries can never come back.
+        val reported = preImeReported.indexOf(signature)
+        if (reported >= 0) {
+            repeat(reported + 1) { preImeReported.removeFirst() }
+        } else {
+            reportKeyEvent(event)
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun keySignature(event: KeyEvent): String =
+        "${event.deviceId}:${event.keyCode}:${event.action}:${event.downTime}:${event.eventTime}:${event.repeatCount}"
+
+    /** Sends a key down or up to Logic; false for other actions or when no lxapp is shown. */
+    private fun reportKeyEvent(event: KeyEvent): Boolean {
+        if (!hasAppId || appId.isBlank()) return false
+        val eventType = when (event.action) {
+            KeyEvent.ACTION_DOWN -> NativeApi.KEY_EVENT_DOWN
+            KeyEvent.ACTION_UP -> NativeApi.KEY_EVENT_UP
+            else -> return false
+        }
+        runCatching {
+            NativeApi.onKeyEvent(appId, eventType, buildKeyEventPayload(event))
+        }.onFailure { error ->
+            Log.w(TAG, "onKeyEvent failed: ${error.message}")
+        }
+        return true
     }
 
     private fun buildKeyEventPayload(event: KeyEvent): String =
