@@ -1666,6 +1666,21 @@ test('a tap on a paragraph opens its field with the caret where it landed, past 
   assert.deepEqual([...field.props.selectionRequest].slice(1), [8, 8]);
 });
 
+test('an open field with several marks keys every run once', async () => {
+  const source = createJinshuSource({
+    key: 'w3',
+    defaultDoc: createDocument({ title: 'T', blocks: [paragraph([run('a '), run('bold', { bold: true }), run(' b '), run('link', { link: '#x' }), run(' c')], 'p1')] }),
+  });
+  const { screen, settle } = await mountLive(source, { pointer: 'coarse', sizeClass: 'compact' });
+  screen.press(byLabel(screen, 'Edit block p1'));
+  await settle();
+  const field = byLabel(screen, 'Edit paragraph');
+  assert.equal(field.props.inputValue, 'a **bold** b [link](#x) c');
+  const keys = field.children.map(child => child.key).filter(Boolean);
+  assert.equal(keys.length, 6, 'each mark\'s two shorthand runs and its text');
+  assert.equal(new Set(keys).size, keys.length, `sibling keys repeat: ${keys}`);
+});
+
 test('a pasted picture or a file dropped on the editor becomes a block after the one in hand', async () => {
   const source = createJinshuSource({ key: 'w3', defaultDoc: lessonDoc(), media: { pick: async () => null, upload: async file => ({ src: `https://cdn.example/${file.name}` }) } });
   const { screen, settle } = await mountLive(source);

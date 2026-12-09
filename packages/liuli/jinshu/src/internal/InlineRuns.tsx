@@ -90,9 +90,10 @@ export function renderEditorRuns(source: SourceMarks, options?: { readonly inHea
     }
     open[open.length - 1].children.push(leaf);
   }
-  const draw = (node: Leaf | Group, key: number): RunChild =>
+  // A path key: a mark's wrapper is flattened into the field's runs, so an index alone repeats.
+  const draw = (node: Leaf | Group, key: string): RunChild =>
     'end' in node ? (
-      <span key={key}>{node.children.map((child, i) => draw(child, i))}</span>
+      <span key={key}>{node.children.map((child, i) => draw(child, `${key}.${i}`))}</span>
     ) : node.shorthand ? (
       <span key={key} shorthand className={cx(node.cls, r.run.syntax)}>{node.text}</span>
     ) : node.cls ? (
@@ -100,7 +101,7 @@ export function renderEditorRuns(source: SourceMarks, options?: { readonly inHea
     ) : (
       node.text
     );
-  return root.children.map((child, i) => draw(child, i));
+  return root.children.map((child, i) => draw(child, String(i)));
 }
 
 /**
