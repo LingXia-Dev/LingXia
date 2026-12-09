@@ -15,6 +15,7 @@ import {
   type ClickEvent,
   type PasteEvent,
   type PastedFile,
+  type PointerInputEvent,
 } from '@lingxia/view';
 import { splitInlinesAt } from '../schema/ops';
 import { Badge } from '@liulidesign/core/Badge';
@@ -249,6 +250,14 @@ const MARKS = SHORTHAND_MARKS;
 const openEditors = new WeakMap<object, Map<string, { readonly close: () => void; readonly save: () => void }>>();
 // A page-held document comes back only on the page's next render; edits made before then build on this copy.
 const unmountListened = new WeakSet<object>();
+// The editors on the page, first mounted first. Only the one last worked in (the first, until anyone
+// works in one) floats its full dock; the rest keep their status at their own foot.
+const docked: { holder: object | null; editors: { readonly key: object; readonly wake: () => void }[] } = { holder: null, editors: [] };
+function claimDock(key: object) {
+  if (docked.holder === key || !docked.editors.some(editor => editor.key === key)) return;
+  docked.holder = key;
+  for (const editor of docked.editors) editor.wake();
+}
 // The top-level blocks the nav's scroll last showed, so scrolling re-renders only when a change's visibility flips.
 const shownBlocks = new WeakMap<object, ReadonlySet<string>>();
 const heldDocs = new WeakMap<object, { readonly from: JinshuDocument; readonly doc: JinshuDocument }>();
@@ -913,10 +922,23 @@ function DocumentEditor(props: JinshuEditorProps) {
   // goes into the document while the channel can still take it, and the source saves it as the editor leaves.
   const unmounted = useAbortSignal();
   const onUnmount = useRef<(() => void) | null>(null);
+  const dockTick = useLocal(0);
+  const dockKey = useRef(null);
   if (!unmountListened.has(unmounted)) {
     unmountListened.add(unmounted);
     unmounted.addEventListener('abort', () => onUnmount.current?.(), { once: true });
+    if (props.readOnly !== true) {
+      docked.editors.push({ key: dockKey, wake: () => dockTick.set(tick => tick + 1) });
+      docked.holder ??= dockKey;
+      unmounted.addEventListener('abort', () => {
+        docked.editors = docked.editors.filter(editor => editor.key !== dockKey);
+        if (docked.holder !== dockKey) return;
+        docked.holder = docked.editors[0]?.key ?? null;
+        for (const editor of docked.editors) editor.wake();
+      }, { once: true });
+    }
   }
+  const floatsDock = docked.holder === dockKey;
 
   const chan = activeChannel
     ? useChannel(activeChannel, {
@@ -1701,6 +1723,7 @@ function DocumentEditor(props: JinshuEditorProps) {
         if ((live.value as EditorLiveState).autoSave) sendMsg({ t: 'typing' });
       },
       onFocusBlock(blockId: string) {
+        claimDock(dockKey);
         if (opening.value?.id !== blockId) opening.set(null);
         activeId.set(blockId);
         sendMsg({ t: 'focus', blockIds: [blockId] });
@@ -2513,6 +2536,7 @@ function DocumentEditor(props: JinshuEditorProps) {
     <view
       data-testid={props['data-testid']}
       className={cx(e.root.base, props.className, isKeyboardBar && e.root.keyboardPad, takesFiles && dropOver.value && e.root.dropOver)}
+      onPointer={(event: PointerInputEvent) => { if (event.phase === 'down') claimDock(dockKey); }}
       {...(takesFiles ? {
         onDropOver: (event: { over: boolean }) => dropOver.set(event.over),
         onDrop: (event: { files: readonly PastedFile[] }) => { dropOver.set(false); addFiles(event.files, activeId.value ?? selectedNonTextId.value); },
@@ -3277,11 +3301,11 @@ function DocumentEditor(props: JinshuEditorProps) {
       {/* One tree in both modes, so the pill's buttons (and a hint or panel anchored on one) outlive the switch. */}
       {!readOnly && (
         <view
-          className={isKeyboardBar ? e.footer.keyboard : cx(e.footer.base, stickyToolbar && e.footer.sticky)}
+          className={isKeyboardBar ? e.footer.keyboard : cx(e.footer.base, stickyToolbar && floatsDock && e.footer.sticky)}
           style={!isKeyboardBar ? undefined : keyboardInset > 0 ? { bottom: keyboardInset } : { bottom: -env.safeArea.bottom, paddingBottom: env.safeArea.bottom + 4 }}
         >
           <view className={isKeyboardBar ? e.footerInner.keyboard : e.footerInner.base}>
-            {toolbarPill}
+            {(floatsDock || isKeyboardBar) && toolbarPill}
             {isKeyboardBar ? (
               <Button label={jinshuText('@jinshu.editor.done')} size="sm" variant="tonal" onClick={endEditing} data-testid={props['data-testid'] && `${props['data-testid']}-done`} />
             ) : (
