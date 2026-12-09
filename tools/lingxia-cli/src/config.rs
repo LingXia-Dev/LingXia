@@ -200,7 +200,7 @@ pub struct SplashConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FeaturesConfig {
     #[serde(default = "default_true")]
     pub app_service: bool,
@@ -352,7 +352,7 @@ fn default_true() -> bool {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppLinksConfig {
     /// DNS hosts accepted as App Links. A list applies to every env; a
     /// `{dev?, prod?}` map selects per env, matching `app.lingxiaServer`.
@@ -418,14 +418,14 @@ impl AppLinkHosts {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ResourcesConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bundles: Vec<ResourceBundleConfig>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ResourceBundleConfig {
     #[serde(rename = "type", default)]
     pub bundle_type: ResourceBundleType,
@@ -1627,7 +1627,7 @@ impl ResolvedEnv {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AndroidConfig {
     /// Override for `app.packageId`. Omit to inherit the host default.
     #[serde(default)]
@@ -1732,7 +1732,7 @@ impl AndroidConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IosConfig {
     /// Override for `app.packageId`. Omit to inherit the host default.
     #[serde(default)]
@@ -1767,7 +1767,7 @@ pub struct AppStoreConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MacosConfig {
     /// Bundle identifier (e.g., "app.lingxia.example")
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1824,7 +1824,7 @@ pub struct MacosDmgConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct HarmonyConfig {
     /// Override for `app.packageId`. Omit to inherit the host default.
     #[serde(default)]
@@ -1857,7 +1857,7 @@ pub struct AppGalleryConfig {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WindowsConfig {
     /// Keep portable user data beside the launcher under data/<appId>.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
