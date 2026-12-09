@@ -194,15 +194,17 @@ test('ToPage: with to the button is one link button, named by its label, that a 
   assert.equal(typeof link.props.onClick, 'number');
 });
 
-test('clickAction: a rejection is logged with the component and label, and the button is no longer busy', async () => {
+test('clickAction: a rejection is logged with the component and label, an abort is not, and the button is no longer busy', async () => {
   const screen = await renderPage(`
     import { Button } from '@liulidesign/core/Button';
     import { IconButton } from '@liulidesign/core/IconButton';
     const fail = () => Promise.reject(new Error('offline'));
+    const aborted = () => Promise.reject(Object.assign(new Error('Page reset'), { name: 'AbortError', code: 'E_ABORT' }));
     export function render() {
       return <page>
         <Button label="Publish" clickAction={fail} data-testid="publish" />
         <IconButton label="Refresh" icon="refresh" clickAction={fail} data-testid="refresh" />
+        <Button label="Send then close" clickAction={aborted} data-testid="aborted" />
       </page>;
     }
   `);
@@ -212,6 +214,7 @@ test('clickAction: a rejection is logged with the component and label, and the b
   try {
     screen.press(screen.getByTestId('publish'));
     screen.press(screen.getByTestId('refresh'));
+    screen.press(screen.getByTestId('aborted'));
     for (let turn = 0; turn < 3; turn++) await new Promise(resolve => setImmediate(resolve));
   } finally {
     console.error = original;
@@ -221,7 +224,7 @@ test('clickAction: a rejection is logged with the component and label, and the b
     ['Liuli Button "Publish": the action failed', 'offline'],
     ['Liuli IconButton "Refresh": the action failed', 'offline'],
   ]);
-  assert.deepEqual(['publish', 'refresh'].map(id => screen.getByTestId(id).props.ariaBusy), [undefined, undefined]);
+  assert.deepEqual(['publish', 'refresh', 'aborted'].map(id => screen.getByTestId(id).props.ariaBusy), [undefined, undefined, undefined]);
 });
 
 test('keepFocus: a format bar button, an icon button or a toggle, leaves the editor editing', async () => {
