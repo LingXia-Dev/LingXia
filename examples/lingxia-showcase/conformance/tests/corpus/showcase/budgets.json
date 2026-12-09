@@ -1565,14 +1565,14 @@
   "imagePixels": 926052,
   "images": 4,
   "layers": 1,
-  "nodes": 81,
+  "nodes": 82,
   "outlineGlyphs": 0,
   "paints": 55,
   "shadows": 2,
   "vectorElements": 378,
-  "layoutPasses": 5,
-  "viewPasses": 5,
-  "wireValues": 1814
+  "layoutPasses": 6,
+  "viewPasses": 6,
+  "wireValues": 1928
  },
  "video@phone-light": {
   "backdrops": 0,
@@ -1580,14 +1580,14 @@
   "imagePixels": 926052,
   "images": 4,
   "layers": 1,
-  "nodes": 81,
+  "nodes": 82,
   "outlineGlyphs": 0,
   "paints": 55,
   "shadows": 2,
   "vectorElements": 378,
-  "layoutPasses": 5,
-  "viewPasses": 5,
-  "wireValues": 1814
+  "layoutPasses": 6,
+  "viewPasses": 6,
+  "wireValues": 1928
  },
  "video@tablet-dark": {
   "backdrops": 0,
@@ -1595,14 +1595,14 @@
   "imagePixels": 2842480,
   "images": 3,
   "layers": 1,
-  "nodes": 75,
+  "nodes": 72,
   "outlineGlyphs": 0,
   "paints": 48,
   "shadows": 2,
   "vectorElements": 378,
   "layoutPasses": 5,
   "viewPasses": 5,
-  "wireValues": 1700
+  "wireValues": 1626
  },
  "video@tablet-light": {
   "backdrops": 0,
@@ -1610,14 +1610,14 @@
   "imagePixels": 2842480,
   "images": 3,
   "layers": 1,
-  "nodes": 75,
+  "nodes": 72,
   "outlineGlyphs": 0,
   "paints": 48,
   "shadows": 2,
   "vectorElements": 378,
   "layoutPasses": 5,
   "viewPasses": 5,
-  "wireValues": 1700
+  "wireValues": 1626
  },
  "view-accessibility@phone-dark": {
   "backdrops": 0,
