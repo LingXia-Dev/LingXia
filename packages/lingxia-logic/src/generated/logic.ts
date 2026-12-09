@@ -3357,12 +3357,17 @@ export type SurfaceClosedEvent = {
 /**
  * Preferred docking side for an aside when the Host has room for a docked
  * layout. `aside` selects the companion region; `edge` selects a side within
- * it. Compact Hosts may reproject the same aside as a full-screen overlay.
+ * it. `start` and `end` follow the display language: `end` is the right in a
+ * left-to-right language and the left in a right-to-left one (the default is
+ * `end`). Compact Hosts may reproject the same aside as a full-screen overlay.
  */
-export type SurfaceEdge = 'left' | 'right' | 'top' | 'bottom';
+export type SurfaceEdge = 'start' | 'end' | 'top' | 'bottom';
 
-/** Where a float popup anchors (default `center`). */
-export type SurfaceFloatPosition = 'center' | 'top' | 'bottom' | 'left' | 'right';
+/**
+ * Where a float popup anchors (default `center`). `start` and `end` follow the display
+ * language, as `SurfaceEdge` does.
+ */
+export type SurfaceFloatPosition = 'center' | 'top' | 'bottom' | 'start' | 'end';
 
 /** Native interaction supplied by the host around page content. */
 export type SurfaceInteraction = {

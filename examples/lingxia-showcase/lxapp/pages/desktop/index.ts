@@ -38,8 +38,8 @@ export default definePage({
       actions: {
         openWindow: () => openPage(WINDOW_KEY, 'window'),
         openFloat: () => openPage(FLOAT_KEY, 'float'),
-        openAside: () => lx.nav.open({ url: WEB_URL }, { placement: 'aside', edge: 'right' }).opened,
-        openShowcaseWeb: () => lx.control.workspace.open({ app: 'lingxia-showcase-web' }, { placement: 'aside', edge: 'right' }).opened,
+        openAside: () => lx.nav.open({ url: WEB_URL }, { placement: 'aside', edge: 'end' }).opened,
+        openShowcaseWeb: () => lx.control.workspace.open({ app: 'lingxia-showcase-web' }, { placement: 'aside', edge: 'end' }).opened,
         openTab: () => lx.nav.go({ url: WEB_URL }),
         // The host declares the terminal for macOS and Windows, where this tab shows.
         openTerminal: () => lx.control.terminal.open(),

@@ -1,3 +1,4 @@
+import type { SurfaceEdge, SurfaceFloatPosition } from '@lingxia/logic';
 import { cx, errorText, t, useAction, useLocal, type Child, type LinkTarget } from '@lingxia/view';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
@@ -389,7 +390,8 @@ const TOAST_WORD = {
   top: 'ui.toast.top', center: 'ui.toast.center', bottom: 'ui.toast.bottom',
 } as const;
 const OPTION_WORD = {
-  left: 'ui.option.left', right: 'ui.option.right', top: 'ui.option.top', bottom: 'ui.option.bottom',
+  start: 'ui.option.start', end: 'ui.option.end',
+  top: 'ui.option.top', bottom: 'ui.option.bottom',
   center: 'ui.option.center', system: 'ui.option.system', full: 'ui.option.full',
 } as const;
 const titled = <T extends keyof typeof OPTION_WORD>(values: readonly T[]) => values.map(value => ({ value, label: t(OPTION_WORD[value]) }));
@@ -448,8 +450,8 @@ function Placement({ data, actions }: Pane) {
   const places = placementOptions(content.value);
   // A content that cannot go where the last one went takes its first placement.
   const kind = places.find(place => place.value === chosen.value)?.value ?? places[0].value;
-  const edge = useLocal<'left' | 'right' | 'top' | 'bottom'>('right');
-  const position = useLocal<'center' | 'top' | 'bottom' | 'left' | 'right'>('center');
+  const edge = useLocal<SurfaceEdge>('end');
+  const position = useLocal<SurfaceFloatPosition>('center');
   const chrome = useLocal<'system' | 'full'>('full');
   const width = useLocal('');
   const height = useLocal('');
@@ -481,9 +483,9 @@ function Placement({ data, actions }: Pane) {
         description={`${contentOptions().find(item => item.value === content.value)?.hint} ${places.find(item => item.value === kind)?.hint}`}>
         <Options label={t('ui.content')} data-testid="surface-content" value={content.value} onSelect={content.set} options={contentOptions()} disabled={active} />
         <Options label={t('ui.placement')} data-testid="surface-placement" value={kind} onSelect={chosen.set} options={places} disabled={active} />
-        {kind === 'aside' && <Options label={t('ui.edge')} data-testid="surface-edge" value={edge.value} onSelect={edge.set} options={titled(['left', 'right', 'top', 'bottom'])} />}
+        {kind === 'aside' && <Options label={t('ui.edge')} data-testid="surface-edge" value={edge.value} onSelect={edge.set} options={titled(['start', 'end', 'top', 'bottom'])} />}
         {kind === 'float' && (
-          <Options label={t('ui.position')} data-testid="surface-position" value={position.value} onSelect={position.set} options={titled(['center', 'top', 'bottom', 'left', 'right'])} />
+          <Options label={t('ui.position')} data-testid="surface-position" value={position.value} onSelect={position.set} options={titled(['center', 'top', 'bottom', 'start', 'end'])} />
         )}
         {kind === 'window' && <Options label={t('ui.chrome')} data-testid="surface-chrome" value={chrome.value} onSelect={chrome.set} options={titled(['system', 'full'])} />}
         <view className="grid gap-2 grid-cols-2">

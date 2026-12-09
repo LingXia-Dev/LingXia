@@ -528,9 +528,9 @@ pub struct SurfaceDecl {
     /// At most one `role: main` may set `launch: true` (the initial surface).
     #[serde(default)]
     pub launch: bool,
-    /// Aside docking edge, one of left|right|top|bottom. Optional: asides
-    /// default to `right`; a native capability may carry its own default
-    /// (terminal: `bottom`).
+    /// Aside docking edge, one of start|end|top|bottom; `start` and `end` follow the
+    /// display language's direction. Optional: asides default to `end`; a native
+    /// capability may carry its own default (terminal: `bottom`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edge: Option<String>,
     /// Preferred aside size hint (points). The shell clamps it at admission.
@@ -695,7 +695,7 @@ pub enum SurfaceTrayAction {
 /// - `lxapp` + `role: main` -> surface `role: main`, content
 ///   `{ kind: lxapp, appId }`. `launch: true` -> `launch.initialSurface`.
 /// - `lxapp`/`url` + `role: aside` -> surface `role: aside`,
-///   `attachTo: <launch surface>`, edge defaulting to `right`.
+///   `attachTo: <launch surface>`, edge defaulting to `end`.
 /// - `native: terminal` + `role: aside` -> the built-in terminal surface,
 ///   edge defaulting to `bottom`. `capabilities.terminal` does not invent a
 ///   terminal surface.
@@ -1075,7 +1075,7 @@ fn surfaces_to_ui_for_target(
             SurfaceRole::Aside => {
                 let default_edge = match content {
                     SurfaceContent::Native(_) => "bottom",
-                    _ => "right",
+                    _ => "end",
                 };
                 let edge = surface
                     .edge
@@ -1257,13 +1257,13 @@ fn size_to_json(size: &SurfaceSize) -> Option<Value> {
 
 fn map_edge(edge: &str, id: &str) -> Result<&'static str> {
     Ok(match edge {
-        "left" => "left",
-        "right" => "right",
+        "start" => "start",
+        "end" => "end",
         "top" => "top",
         "bottom" => "bottom",
         other => {
             return Err(anyhow!(
-                "aside surface '{id}' has invalid edge '{other}'; expected left|right|top|bottom"
+                "aside surface '{id}' has invalid edge '{other}'; expected start|end|top|bottom"
             ));
         }
     })
@@ -3125,7 +3125,7 @@ fn validate_macos_ui_config(
                     .as_deref()
                     .ok_or_else(|| anyhow!("aside ui surface '{id}' requires edge"))?;
                 match edge {
-                    "left" | "right" | "bottom" | "top" => {}
+                    "start" | "end" | "bottom" | "top" => {}
                     other => {
                         return Err(anyhow!(
                             "aside ui surface '{id}' has unknown edge '{other}'"
@@ -4706,7 +4706,7 @@ surfaces:
                 "id": "side",
                 "role": "aside",
                 "attachTo": "main",
-                "edge": "right",
+                "edge": "end",
                 "content": {
                     "kind": "lxapp",
                     "appId": "my-side-app"
@@ -4755,7 +4755,7 @@ surfaces:
                 "id": "windowsSide",
                 "role": "aside",
                 "attachTo": "windowsMain",
-                "edge": "right",
+                "edge": "end",
                 "platforms": ["windows"],
                 "content": {
                     "kind": "lxapp",
@@ -4912,7 +4912,7 @@ surfaces:
                 "id": "terminal",
                 "role": "aside",
                 "attachTo": "main",
-                "edge": "right",
+                "edge": "end",
                 "content": {
                     "kind": "native",
                     "name": "terminal"
@@ -5101,7 +5101,7 @@ surfaces:
                 "id": "panel",
                 "role": "aside",
                 "attachTo": "main",
-                "edge": "right",
+                "edge": "end",
                 "content": {
                     "kind": "lxapp",
                     "appId": "shared"
@@ -5147,7 +5147,7 @@ surfaces:
                 ..lxapp_decl("lingxia-showcase", SurfaceRole::Main)
             },
             SurfaceDecl {
-                edge: Some("right".into()),
+                edge: Some("end".into()),
                 ..lxapp_decl("lingxia-chat", SurfaceRole::Aside)
             },
             SurfaceDecl {
@@ -5173,7 +5173,7 @@ surfaces:
                     "id": "lingxia-chat",
                     "role": "aside",
                     "attachTo": "lingxia-showcase",
-                    "edge": "right",
+                    "edge": "end",
                     "content": { "kind": "lxapp", "appId": "lingxia-chat" }
                 },
                 {
@@ -5212,7 +5212,7 @@ surfaces:
                 ..surface_decl(SurfaceRole::Aside)
             },
             SurfaceDecl {
-                edge: Some("right".into()),
+                edge: Some("end".into()),
                 ..lxapp_decl("chat", SurfaceRole::Aside)
             },
         ];
@@ -6042,7 +6042,7 @@ surfaces:
                 ..lxapp_decl("home", SurfaceRole::Main)
             },
             SurfaceDecl {
-                edge: Some("right".into()),
+                edge: Some("end".into()),
                 tray: Some(empty_tray),
                 ..lxapp_decl("chat", SurfaceRole::Aside)
             },
@@ -6117,7 +6117,7 @@ surfaces:
                 ..lxapp_decl("dup", SurfaceRole::Main)
             },
             SurfaceDecl {
-                edge: Some("right".into()),
+                edge: Some("end".into()),
                 ..lxapp_decl("dup", SurfaceRole::Aside)
             },
         ];
@@ -6180,7 +6180,7 @@ surfaces:
             },
             SurfaceDecl {
                 launch: true,
-                edge: Some("right".into()),
+                edge: Some("end".into()),
                 ..lxapp_decl("b", SurfaceRole::Aside)
             },
         ];
@@ -6197,7 +6197,7 @@ surfaces:
     fn surfaces_rejects_edge_on_main() {
         let surfaces = vec![SurfaceDecl {
             launch: true,
-            edge: Some("right".into()),
+            edge: Some("end".into()),
             ..lxapp_decl("a", SurfaceRole::Main)
         }];
         let err = surfaces_to_ui(&surfaces, false, false)

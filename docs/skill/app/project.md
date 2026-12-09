@@ -313,7 +313,7 @@ Each entry starts with exactly one content key, which is also its identity:
 | `launch` | bool | Open on start; at most one `main`. Omit for a tray-launched app. |
 | `page` | string | Page name from `lxapp.json`, never a path. Omitted → initial page. |
 | `query` | object | Page parameters: string, number, boolean, or null. |
-| `edge` | `left`\|`right`\|`top`\|`bottom` | Aside side; default `right`, terminal `bottom` (`top`/`bottom` only). |
+| `edge` | `start`\|`end`\|`top`\|`bottom` | Aside side; `start`/`end` follow the display language (`end` is the right in a left-to-right one). Default `end`, terminal `bottom` (`top`/`bottom` only). |
 | `size` | object | Aside size hint, e.g. `{ width: 320 }`. |
 | `tray` | object | `{ icon?, label?, action?, exclusive?, size? }`; `action` is `toggle` or `activate`. |
 | `platforms` | string[] | Availability filter, a subset of `app.platforms`. Omitted = all; never empty. |
@@ -347,9 +347,9 @@ surfaces:
       icon: icons/tray.svg
       label: My App
       action: activate
-  - lxapp: assistant     # right-docked companion lxapp
+  - lxapp: assistant     # companion lxapp docked at the inline end
     role: aside
-    edge: right
+    edge: end
     size: { width: 320 }
   - native: terminal     # built-in terminal (needs capabilities.terminal)
     role: aside

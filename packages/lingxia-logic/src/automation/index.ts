@@ -1819,8 +1819,8 @@ export type SurfaceLayoutSizeClass = 'compact' | 'regular';
 export type SurfaceLayoutSwitcherForm = 'none' | 'sidebar' | 'rail';
 /** How the host lays a main and its asides side by side. */
 export type SurfaceLayoutSplitForm = 'none' | 'split' | 'collapsible' | 'fullScreen';
-/** A window edge. */
-export type SurfaceLayoutEdge = 'left' | 'right' | 'top' | 'bottom';
+/** A window edge; `start` and `end` follow the display language, as `SurfaceEdge` does. */
+export type SurfaceLayoutEdge = 'start' | 'end' | 'top' | 'bottom';
 
 /** A switcher item's icon: built in, a resource, or a provider's asset. */
 export type SurfaceLayoutIcon =

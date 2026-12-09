@@ -120,6 +120,8 @@ final class MainAsideDropZoneView: NSView {
             needsDisplay = true
         }
     }
+    private var sideConstraint: NSLayoutConstraint?
+    nonisolated(unsafe) private var languageObserver: NSObjectProtocol?
 
     init(edge: String) {
         self.edge = edge
@@ -129,6 +131,30 @@ final class MainAsideDropZoneView: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    deinit {
+        languageObserver.map(NotificationCenter.default.removeObserver)
+    }
+
+    /// Pins the zone to the side an `end` aside docks at, which follows the
+    /// display language rather than AppKit's layout direction.
+    func pinToInlineEnd() {
+        guard let parent = superview else { return }
+        sideConstraint?.isActive = false
+        let side = LxAppUIConfig.Edge.inlineEnd == .left
+            ? leftAnchor.constraint(equalTo: parent.leftAnchor)
+            : rightAnchor.constraint(equalTo: parent.rightAnchor)
+        side.isActive = true
+        sideConstraint = side
+        guard languageObserver == nil else { return }
+        languageObserver = NotificationCenter.default.addObserver(
+            forName: Lingxia.displayLanguageDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.pinToInlineEnd() }
+        }
+    }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 

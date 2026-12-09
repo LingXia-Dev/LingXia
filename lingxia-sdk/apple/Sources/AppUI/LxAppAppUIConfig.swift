@@ -79,7 +79,8 @@ struct LxAppUIConfig: Decodable, Sendable {
     struct Surface: Decodable, Sendable {
         let id: String
         let role: Role
-        let edge: Edge?
+        /// As declared; read `edge` for the side it docks at now.
+        let declaredEdge: DeclaredEdge?
         let attachTo: String?
         let size: Size?
         let anchor: Anchor?
@@ -89,6 +90,14 @@ struct LxAppUIConfig: Decodable, Sendable {
         /// Availability filter. nil/empty = every platform; otherwise the concrete
         /// platforms it's available on (macos/windows/ios/android/harmony).
         let platforms: [String]?
+
+        enum CodingKeys: String, CodingKey {
+            case id, role, attachTo, size, anchor, resizable, showTrafficLights, content, platforms
+            case declaredEdge = "edge"
+        }
+
+        /// The declared edge resolved for the current display direction.
+        var edge: Edge? { declaredEdge?.physical }
 
         func isAvailable(on platform: String) -> Bool {
             guard let platforms, !platforms.isEmpty else { return true }
@@ -102,11 +111,39 @@ struct LxAppUIConfig: Decodable, Sendable {
         case float
     }
 
-    enum Edge: String, Decodable, Sendable {
+    /// A physical dock side, resolved from a declared edge when it docks.
+    enum Edge: String, Sendable {
         case left
         case right
         case top
         case bottom
+
+        /// The inline end in the display language's direction: where an aside docks by default.
+        static var inlineEnd: Edge { displayRightToLeft ? .left : .right }
+
+        static var inlineStart: Edge { displayRightToLeft ? .right : .left }
+
+        private static var displayRightToLeft: Bool {
+            Locale.characterDirection(forLanguage: Lingxia.displayLanguage) == .rightToLeft
+        }
+    }
+
+    /// An edge as `ui.json` declares it; `start` and `end` follow the display language.
+    enum DeclaredEdge: String, Decodable, Sendable {
+        case start
+        case end
+        case top
+        case bottom
+
+        /// The side to dock at now, for the current display direction.
+        var physical: Edge {
+            switch self {
+            case .start: return .inlineStart
+            case .end: return .inlineEnd
+            case .top: return .top
+            case .bottom: return .bottom
+            }
+        }
     }
 
     enum Anchor: String, Decodable, Sendable {

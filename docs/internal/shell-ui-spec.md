@@ -271,7 +271,7 @@ main switcher and is selected. Triggers:
 selected, and it joins the side panel (or, for a native provider, the native
 slot). Triggers:
 
-- dragging a sidebar group onto the trailing band of the main area (§7.2);
+- dragging a sidebar group onto the inline-end band of the main area (§7.2);
 - a content-provided placement item, such as an lxapp's **Open in Side
   Panel**;
 - the built-in **Move to Aside** menu item, which the shell adds to a non-root
@@ -732,7 +732,7 @@ is held, and opening it closes rail hover panels. In a `compact` window pinning
 is unavailable: the control closes the peek and Cmd/Ctrl+\ toggles it.
 
 **Demote band.** While a sidebar group is dragged, a band along the main
-area's trailing edge is the drop target for demotion (§3.1). A drag keeps the plain arrow cursor and shows the element's name on a
+area's inline end (by the display language, as an `end` aside docks) is the drop target for demotion (§3.1). A drag keeps the plain arrow cursor and shows the element's name on a
 translucent chip under the pointer — never a move or "not allowed" cursor.
 
 ### 7.3 Pins
@@ -970,7 +970,7 @@ surfaces:
 
   - lxapp: assistant
     role: aside
-    edge: right
+    edge: end
     size:
       width: 320
 
@@ -1002,8 +1002,9 @@ into the generated `ui.json`.
 
 The build checks:
 
-- `edge` only on an aside; the default edge is right, and a native capability
-  may set another default;
+- `edge` only on an aside, one of `start`, `end`, `top`, `bottom`; `start` and
+  `end` follow the display language's direction; the default edge is `end`, and
+  a native capability may set another default;
 - `launch` only on a main, on at most one;
 - a float declaration has a `tray:`; runtime floats need none; at most one tray
   surface per host;
@@ -1074,7 +1075,9 @@ notifications — are on `lx.host`, never on `lx.control`.
   its tray anchor, dismissal and presentation exist. The target's `page` is a configured page
   name; full routes are rejected. `channel` defaults to `release`; `version`
   installs a newer version first and refuses an older one. `edge` is valid only
-  with an aside and is a preference for layouts with room.
+  with an aside and is a preference for layouts with room. Its `start` and `end`
+  resolve to a physical side by the display language's direction when the call
+  arrives (`end`, the default, is the left in a right-to-left language).
 - A page takes `placement: 'float'`, `'window'`, or an ordered list of both, where the
   first the host can realize wins and the handle's `placement` says which. A page's
   surface options (`key`, `size`, `position`, `chrome`, `interaction`) need a `placement`,

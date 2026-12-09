@@ -760,6 +760,11 @@ pub fn subscribe_display_language_effective() -> (
     service().subscribe_effective()
 }
 
+/// Whether the display language writes right to left: the shell's inline start is its right.
+pub fn display_right_to_left() -> bool {
+    lingxia_i18n::direction::right_to_left(&display_language())
+}
+
 /// Effective canonical language tag rendered by every host surface.
 pub fn display_language() -> String {
     display_language_state().effective.to_string()

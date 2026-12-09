@@ -72,8 +72,9 @@ fn tab_bar_item(item: &mut Value) {
     }
 }
 
-/// The main switcher names what each item shows as its `target`.
-pub(crate) fn surface_layout(layout: &mut Value) {
+/// The main switcher names what each item shows as its `target`; aside edges are `start` or
+/// `end` in the display language's direction, as `SurfaceEdge` names them.
+pub(crate) fn surface_layout(layout: &mut Value, right_to_left: bool) {
     if let Some(items) = layout
         .get_mut("mainSwitcher")
         .and_then(|switcher| switcher.get_mut("items"))
@@ -81,6 +82,23 @@ pub(crate) fn surface_layout(layout: &mut Value) {
     {
         for item in items {
             rename(item, &[("content", "target")]);
+        }
+    }
+    let (start, end) = if right_to_left {
+        ("right", "left")
+    } else {
+        ("left", "right")
+    };
+    for key in ["asides", "asideSlots"] {
+        let Some(entries) = layout.get_mut(key).and_then(Value::as_array_mut) else {
+            continue;
+        };
+        for edge in entries.iter_mut().filter_map(|entry| entry.get_mut("edge")) {
+            if *edge == start {
+                *edge = Value::from("start");
+            } else if *edge == end {
+                *edge = Value::from("end");
+            }
         }
     }
 }
@@ -237,7 +255,7 @@ mod tests {
     #[test]
     fn layout_and_frame_records_take_house_names() {
         let mut layout = json!({"mainSwitcher": {"items": [{"surfaceId": "a", "content": {"kind": "browser"}}]}});
-        surface_layout(&mut layout);
+        surface_layout(&mut layout, false);
         assert_eq!(
             layout["mainSwitcher"]["items"][0]["target"],
             json!({"kind": "browser"})
@@ -245,5 +263,25 @@ mod tests {
         let frame = ui_frame(json!({"content": {"canvas": "#ffffff"}}));
         assert_eq!(frame["contentArea"]["canvas"], "#ffffff");
         assert!(frame.get("content").is_none());
+    }
+
+    #[test]
+    fn layout_edges_follow_the_display_direction() {
+        let layout = || {
+            json!({
+                "asides": [{"id": "a", "edge": "left"}, {"id": "b", "edge": "bottom"}],
+                "asideSlots": [{"kind": "panel", "edge": "right"}, {"kind": "native"}]
+            })
+        };
+        let mut ltr = layout();
+        surface_layout(&mut ltr, false);
+        assert_eq!(ltr["asides"][0]["edge"], "start");
+        assert_eq!(ltr["asides"][1]["edge"], "bottom");
+        assert_eq!(ltr["asideSlots"][0]["edge"], "end");
+        assert!(ltr["asideSlots"][1].get("edge").is_none());
+        let mut rtl = layout();
+        surface_layout(&mut rtl, true);
+        assert_eq!(rtl["asides"][0]["edge"], "end");
+        assert_eq!(rtl["asideSlots"][0]["edge"], "start");
     }
 }

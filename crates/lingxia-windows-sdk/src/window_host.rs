@@ -7267,16 +7267,17 @@ fn panel_position_for_id(panel_id: &str) -> WindowsPanelPosition {
     if let Some(position) = panel_position_override(panel_id) {
         return position;
     }
-    lingxia_host_config::app_config()
+    // A panel the config does not name docks where an aside does by default.
+    let edge = lingxia_host_config::app_config()
         .and_then(|config| config.panels.as_ref().cloned())
         .and_then(|panels| panels.items.into_iter().find(|item| item.id == panel_id))
-        .map(|item| match item.position {
-            lingxia_host_config::PanelPosition::Left => WindowsPanelPosition::Left,
-            lingxia_host_config::PanelPosition::Right => WindowsPanelPosition::Right,
-            lingxia_host_config::PanelPosition::Top => WindowsPanelPosition::Top,
-            lingxia_host_config::PanelPosition::Bottom => WindowsPanelPosition::Bottom,
-        })
-        .unwrap_or(WindowsPanelPosition::Right)
+        .map_or(lingxia_host_config::PanelEdge::End, |item| item.edge);
+    match edge.position(lxapp::display_right_to_left()) {
+        lingxia_host_config::PanelPosition::Left => WindowsPanelPosition::Left,
+        lingxia_host_config::PanelPosition::Right => WindowsPanelPosition::Right,
+        lingxia_host_config::PanelPosition::Top => WindowsPanelPosition::Top,
+        lingxia_host_config::PanelPosition::Bottom => WindowsPanelPosition::Bottom,
+    }
 }
 
 #[cfg(not(feature = "shell-chrome"))]

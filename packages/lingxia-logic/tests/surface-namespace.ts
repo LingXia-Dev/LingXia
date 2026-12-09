@@ -98,7 +98,7 @@ async function workspaceAndTerminal(): Promise<boolean> {
   const declared: DeclaredSurface = opened;
   const app: AppSurface = lx.control.workspace.open(
     { app: "com.example.agent", page: "chat", params: { thread: 7 }, channel: "draft" },
-    { placement: "aside", edge: "right" },
+    { placement: "aside", edge: "end" },
   );
   await app.opened;
   const lookedUpApp = lx.control.workspace.get({ app: "com.example.agent" });

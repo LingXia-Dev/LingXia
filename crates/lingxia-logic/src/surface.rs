@@ -878,7 +878,10 @@ pub(crate) fn open_url(
     let mut spec = surface_handle::Spec::new("tab", &realized, URL_API);
     spec.key = key.as_deref();
     if aside && !compact_aside_opens_browser(&lxapp) {
-        let edge = read_validated_edge(&options)?.unwrap_or_else(|| "right".to_string());
+        // The host takes `start` and `end` to a side when it docks the aside.
+        read_validated_edge(&options)?;
+        let edge = read_optional_string(&options, "edge")?
+            .map_or_else(|| "end".to_string(), |edge| edge.trim().to_string());
         let _ = parse_size(&options, SurfaceKind::Overlay)?;
         let host_options = JSValue::from_rust(
             ctx,
@@ -1971,17 +1974,34 @@ fn read_optional_managed_role(spec: &JSObject) -> JSResult<Option<lingxia_surfac
     }
 }
 
+/// `edge` as the shell docks it: `start` and `end` take a side by the display language's
+/// direction, so an aside mirrors under a right-to-left language.
 fn read_validated_edge(spec: &JSObject) -> JSResult<Option<String>> {
-    let edge = read_optional_string(spec, "edge")?;
-    if let Some(edge) = edge.as_deref()
-        && !matches!(edge.trim(), "left" | "right" | "top" | "bottom")
-    {
-        return Err(surface_error(
-            SurfaceErrorCode::InvalidArg,
-            format!("edge must be left, right, top, or bottom; got {edge}"),
-        ));
+    let Some(edge) = read_optional_string(spec, "edge")? else {
+        return Ok(None);
+    };
+    let side = match edge.trim() {
+        "start" => inline_side(false),
+        "end" => inline_side(true),
+        "top" => "top",
+        "bottom" => "bottom",
+        other => {
+            return Err(surface_error(
+                SurfaceErrorCode::InvalidArg,
+                format!("edge must be start, end, top, or bottom; got {other}"),
+            ));
+        }
+    };
+    Ok(Some(side.to_string()))
+}
+
+/// The physical side of the inline start, or of the end, in the display language's direction.
+fn inline_side(end: bool) -> &'static str {
+    if end != lxapp::display_right_to_left() {
+        "right"
+    } else {
+        "left"
     }
-    Ok(edge.map(|edge| edge.trim().to_string()))
 }
 
 /// Backs `lx.nav.open({ page }, { placement })`: resolves the page name to a path and maps `placement`
@@ -3626,6 +3646,7 @@ fn parse_surface_kind(obj: &JSObject) -> JSResult<SurfaceKind> {
     }
 }
 
+/// A float's `position`; `start` and `end` take a side by the display language's direction.
 pub(crate) fn parse_position(obj: &JSObject, kind: SurfaceKind) -> JSResult<SurfacePosition> {
     let Some(value) = get_property(obj, "position") else {
         return Ok(SurfacePosition::Center);
@@ -3642,9 +3663,12 @@ pub(crate) fn parse_position(obj: &JSObject, kind: SurfaceKind) -> JSResult<Surf
     match raw.trim().to_ascii_lowercase().as_str() {
         "center" => Ok(SurfacePosition::Center),
         "bottom" => Ok(SurfacePosition::Bottom),
-        "left" => Ok(SurfacePosition::Left),
-        "right" => Ok(SurfacePosition::Right),
         "top" => Ok(SurfacePosition::Top),
+        side @ ("start" | "end") => Ok(if inline_side(side == "end") == "right" {
+            SurfacePosition::Right
+        } else {
+            SurfacePosition::Left
+        }),
         _ => Err(surface_error(
             SurfaceErrorCode::InvalidArg,
             format!("unsupported position: {raw}"),

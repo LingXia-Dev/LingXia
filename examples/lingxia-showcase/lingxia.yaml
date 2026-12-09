@@ -98,7 +98,7 @@ surfaces:
   - lxapp: lingxia-showcase-web
     page: chat
     role: aside
-    edge: right
+    edge: end
   - native: terminal
     role: aside
     edge: bottom

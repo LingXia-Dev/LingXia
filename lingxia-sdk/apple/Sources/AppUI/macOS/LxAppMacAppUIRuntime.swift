@@ -463,13 +463,13 @@ final class LxAppMacAppUIRuntime: NSObject {
             shell.storeSession(sessionId, for: appId)
             shell.registerPanelWithContent(
                 id: panelId,
-                position: .right,
+                position: LxAppUIConfig.Edge.inlineEnd == .left ? .left : .right,
                 appId: appId,
                 path: path,
                 pageInstanceId: pageInstanceId
             )
             runtimeLxAppPanels[panelId] = RuntimeLxAppPanel(appId: appId, path: path)
-            _ = registerHostAside(primaryAppId, panelId, managedEdgeOverrides[panelId]?.rawValue ?? "right")
+            _ = registerHostAside(primaryAppId, panelId, (managedEdgeOverrides[panelId] ?? .inlineEnd).rawValue)
             openedSurfaceIDs.insert(panelId)
             visibleSurfaceIDs.insert(panelId)
             refreshChromeActions()
@@ -649,7 +649,7 @@ final class LxAppMacAppUIRuntime: NSObject {
             guard registerHostAside(
                 primaryAppId,
                 id,
-                managedEdgeOverrides[id]?.rawValue ?? "right"
+                (managedEdgeOverrides[id] ?? .inlineEnd).rawValue
             ) else {
                 managedEdgeOverrides[id] = previousEdge
                 return false
@@ -766,7 +766,7 @@ final class LxAppMacAppUIRuntime: NSObject {
                 surfaceById[id] = LxAppUIConfig.Surface(
                     id: id,
                     role: .main,
-                    edge: nil,
+                    declaredEdge: nil,
                     attachTo: nil,
                     size: template.size,
                     anchor: template.anchor,
@@ -1480,7 +1480,7 @@ final class LxAppMacAppUIRuntime: NSObject {
                 edge?.rawValue ?? "bottom"
             )
         } else {
-            _ = registerHostAside(primaryAppId, surface.id, edge?.rawValue ?? "right")
+            _ = registerHostAside(primaryAppId, surface.id, (edge ?? .inlineEnd).rawValue)
         }
     }
 

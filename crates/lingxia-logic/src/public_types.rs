@@ -2230,11 +2230,14 @@ true
 
         /// Preferred docking side for an aside when the Host has room for a docked
         /// layout. `aside` selects the companion region; `edge` selects a side within
-        /// it. Compact Hosts may reproject the same aside as a full-screen overlay.
-        type SurfaceEdge = r###"'left' | 'right' | 'top' | 'bottom'"###;
+        /// it. `start` and `end` follow the display language: `end` is the right in a
+        /// left-to-right language and the left in a right-to-left one (the default is
+        /// `end`). Compact Hosts may reproject the same aside as a full-screen overlay.
+        type SurfaceEdge = r###"'start' | 'end' | 'top' | 'bottom'"###;
 
-        /// Where a float popup anchors (default `center`).
-        type SurfaceFloatPosition = r###"'center' | 'top' | 'bottom' | 'left' | 'right'"###;
+        /// Where a float popup anchors (default `center`). `start` and `end` follow the display
+        /// language, as `SurfaceEdge` does.
+        type SurfaceFloatPosition = r###"'center' | 'top' | 'bottom' | 'start' | 'end'"###;
 
         /// Native system Downloads path. Do not pass this to `lx.fs`.
         type SystemDownloadsPath = r###"string & {

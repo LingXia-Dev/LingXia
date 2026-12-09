@@ -4166,12 +4166,6 @@
   "ui.option.full": {
     "defaultMessage": "全屏"
   },
-  "ui.option.left": {
-    "defaultMessage": "左"
-  },
-  "ui.option.right": {
-    "defaultMessage": "右"
-  },
   "ui.option.start": {
     "defaultMessage": "起始端"
   },

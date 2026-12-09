@@ -268,7 +268,7 @@ impl JSLxAppDriver {
         let mut layout = serde_json::to_value(layout)
             .map_err(|err| crate::error::internal(format!("serialize surface layout: {err}")))?;
         normalize_surface_layout_keys(&mut layout);
-        crate::js_payload::surface_layout(&mut layout);
+        crate::js_payload::surface_layout(&mut layout, lxapp::display_right_to_left());
         attach_surface_identities(&app, &mut layout);
         json_to_js(&ctx, &layout)
     }

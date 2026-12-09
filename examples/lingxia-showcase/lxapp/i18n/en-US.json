@@ -5555,14 +5555,6 @@
     "defaultMessage": "Full",
     "description": "A surface edge, position or chrome."
   },
-  "ui.option.left": {
-    "defaultMessage": "Left",
-    "description": "A surface edge, position or chrome."
-  },
-  "ui.option.right": {
-    "defaultMessage": "Right",
-    "description": "A surface edge, position or chrome."
-  },
   "ui.option.start": {
     "defaultMessage": "Start",
     "description": "A surface edge, position or chrome."

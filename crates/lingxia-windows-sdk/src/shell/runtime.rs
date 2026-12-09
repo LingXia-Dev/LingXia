@@ -3771,7 +3771,7 @@ pub(crate) fn apply_windows_layout_plan(plan: &LayoutPresentationPlan) {
                     (!item.content.kind.is_lxapp()).then_some(TerminalPanelRequest {
                         panel_id: item.id,
                         label: item.label,
-                        position: item.position,
+                        position: item.edge.position(lxapp::display_right_to_left()),
                     })
                 })
                 .collect::<Vec<_>>()
@@ -8623,19 +8623,20 @@ fn panel_target_for_id(panel_id: &str) -> Option<PanelTarget> {
         .and_then(|panels| panels.items.into_iter().find(|item| item.id == panel_id));
 
     if let Some(item) = configured {
+        let position = item.edge.position(lxapp::display_right_to_left());
         return if item.content.kind.is_lxapp() {
             Some(PanelTarget::LxApp {
                 appid: item.content.app_id,
                 path: item.content.path.unwrap_or_default(),
                 page: item.content.page,
                 query: item.content.query,
-                position: item.position,
+                position,
             })
         } else {
             Some(PanelTarget::Terminal(TerminalPanelRequest {
                 panel_id: item.id,
                 label: item.label,
-                position: item.position,
+                position,
             }))
         };
     }
@@ -8649,7 +8650,8 @@ fn panel_target_for_id(panel_id: &str) -> Option<PanelTarget> {
                 path: String::new(),
                 page: None,
                 query: None,
-                position: lingxia_host_config::PanelPosition::Right,
+                position: lingxia_host_config::PanelEdge::End
+                    .position(lxapp::display_right_to_left()),
             })
     })
 }
@@ -8664,7 +8666,7 @@ fn panel_item_for_lxapp(
                 (item.content.kind.is_lxapp() && item.content.app_id == appid).then_some((
                     item.id,
                     item.content.path.unwrap_or_default(),
-                    item.position,
+                    item.edge.position(lxapp::display_right_to_left()),
                 ))
             })
         })
