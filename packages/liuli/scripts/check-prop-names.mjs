@@ -513,8 +513,8 @@ export function checkNames({ dirs, compilerOptions, base = liuli } = {}) {
     for (const use of uses) report('defaultSame', use.node, use.owner, name, `${name} defaults to ${use.value} here; across Liuli ${summary}`);
   }
 
-  // Every text file of the packages, the gallery with them in the whole run.
-  const textRoots = whole ? [...dirs, join(liuli, 'gallery')] : dirs;
+  // Every text file of the packages; the whole run adds the gallery and Liuli's catalogue in i18n/.
+  const textRoots = whole ? [...dirs, join(liuli, 'gallery'), join(liuli, '..', '..', 'i18n', 'liuli')] : dirs;
   for (const root of textRoots) {
     for (const file of readdirSync(root, { recursive: true }).map(String)) {
       if (!/\.(?:tsx?|mjs|md|json)$/.test(file) || /(?:^|\/)(?:node_modules|dist|test-results|\.[^/]+)\//.test(file)) continue;

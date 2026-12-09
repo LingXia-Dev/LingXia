@@ -733,7 +733,7 @@
   },
   "@liuli.chart.open": {
     "defaultMessage": "Open",
-    "description": "A candlestick's opening price, labelling its value in a readout."
+    "description": "A candlestick's opening price, labeling its value in a readout."
   },
   "@liuli.chart.high": {
     "defaultMessage": "High",
@@ -789,7 +789,7 @@
   },
   "@liuli.chart.change": {
     "defaultMessage": "Change",
-    "description": "A step's change, labelling its value in a waterfall chart's readout."
+    "description": "A step's change, labeling its value in a waterfall chart's readout."
   },
   "@liuli.chart.totalSoFar": {
     "defaultMessage": "total {total}",
