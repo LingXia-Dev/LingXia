@@ -1,12 +1,14 @@
-//! Window management via the Accessibility API. A window id is a `CGWindowID`;
-//! we map it to its owning app's AX window by matching position and size, then
-//! drive `AXPosition`/`AXSize`/`AXMinimized`/`AXRaise`/close-button. Requires the
-//! Accessibility permission (mutating a foreign app's windows).
+//! Window management. A window id is a `CGWindowID`. This process's own windows
+//! are driven through AppKit and need no grant. Another app's window is mapped to
+//! its AX window by matching position and size, then driven through
+//! `AXPosition`/`AXSize`/`AXMinimized`/`AXRaise`/close-button, which needs the
+//! Accessibility permission.
 
 use super::axui::{AxEl, require_trusted};
+use super::own;
 use super::{display_for_rect, displays, parse_window_id};
 use crate::error::{Error, Result};
-use crate::model::{Window, WindowTarget};
+use crate::model::{Rect, Window, WindowTarget};
 
 /// Resolve a target to its current `CGWindow` record.
 fn resolve(target: &WindowTarget) -> Result<Window> {
@@ -35,7 +37,10 @@ pub(super) fn ax_window_for_id(window_id: &str) -> Result<AxEl> {
     let wid = parse_window_id(window_id)?;
     let target = super::window_record(wid)?
         .ok_or_else(|| Error::Stale(format!("window {window_id} no longer exists")))?;
-    require_trusted()?;
+    // AX answers a query about this process's own elements in process, ungated.
+    if !own::is_own(target.pid) {
+        require_trusted()?;
+    }
     let app = AxEl::for_app(target.pid as i32)?;
     let ax_windows = app.windows();
     // Accessibility has no public bridge from an AX window to its CGWindowID,
@@ -99,82 +104,15 @@ pub fn status(target: &WindowTarget) -> Result<Window> {
     resolve(target)
 }
 
-fn focus_self_window(window_id: &str) -> Result<()> {
-    let window_number = parse_window_id(window_id)? as isize;
-    let operation = move || -> Result<()> {
-        use objc2::runtime::AnyObject;
-        use objc2::{class, msg_send};
-
-        unsafe {
-            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
-            if app.is_null() {
-                return Err(Error::Unavailable(
-                    "NSApplication.sharedApplication is unavailable".into(),
-                ));
-            }
-            let windows: *mut AnyObject = msg_send![app, windows];
-            let count: usize = msg_send![windows, count];
-            for index in 0..count {
-                let window: *mut AnyObject = msg_send![windows, objectAtIndex: index];
-                let candidate: isize = msg_send![window, windowNumber];
-                if candidate != window_number {
-                    continue;
-                }
-                let _: () = msg_send![app, activateIgnoringOtherApps: true];
-                // `makeMainWindow` asserts inside `_changeJustMain` when the
-                // window refuses main status — a panel such as Quick Look does
-                // — and an uncaught ObjC exception here takes the host down.
-                // `makeKeyAndOrderFront` has no such trap: it orders a window
-                // that cannot become key to the front and leaves key alone. It
-                // must stay unconditional, because a window that is ordered
-                // front but never key does not expose its web content to the
-                // accessibility tree, and focus is what callers ask for.
-                let can_main: bool = msg_send![window, canBecomeMainWindow];
-                if can_main {
-                    let _: () = msg_send![window, makeMainWindow];
-                }
-                let _: () =
-                    msg_send![window, makeKeyAndOrderFront: std::ptr::null_mut::<AnyObject>()];
-                return Ok(());
-            }
-        }
-        Err(Error::Stale(format!(
-            "window {window_number} no longer exists"
-        )))
-    };
-
-    if unsafe { libc::pthread_main_np() } != 0 {
-        return operation();
-    }
-    let mut result = Err(Error::Failed(
-        "main-queue window activation did not run".into(),
-    ));
-    dispatch2::DispatchQueue::main().exec_sync(|| {
-        result = operation();
-    });
-    result
-}
-
 pub fn focus(target: &WindowTarget) -> Result<Window> {
     use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
     let w = resolve(target)?;
-    require_trusted()?;
-    if w.pid == std::process::id() {
-        focus_self_window(&w.id)?;
-        // AppKit activation is cooperative on current macOS releases. The
-        // trusted AX path supplies the same force-front semantics used for a
-        // foreign process; AxEl routes these self mutations to the main queue.
-        let _ = AxEl::for_app(w.pid as i32)?.set_bool("AXFrontmost", true);
-        let ax = ax_window_for_id(&w.id)?;
-        let _ = ax.perform("AXRaise");
-        let _ = ax.set_bool("AXMain", true);
-        let mut focused = with_ax_geometry(&ax, w);
-        focused.focused = true;
-        return Ok(focused);
+    if own::is_own(w.pid) {
+        return own::focus(&w);
     }
+    require_trusted()?;
     // Activate the owning app: setting AXFrontmost alone does not steal the
     // foreground from another process, so keyboard input would go elsewhere.
-    // NSRunningApplication.activate is the reliable cross-process path.
     if let Some(app) =
         NSRunningApplication::runningApplicationWithProcessIdentifier(w.pid as libc::pid_t)
     {
@@ -195,6 +133,9 @@ pub fn activate(target: &WindowTarget) -> Result<Window> {
 
 pub fn raise(target: &WindowTarget) -> Result<Window> {
     let w = resolve(target)?;
+    if own::is_own(w.pid) {
+        return own::raise(&w);
+    }
     let ax = ax_window_for_id(&w.id)?;
     // Best-effort: some windows (e.g. Calculator's fixed panel) don't expose the
     // AXRaise action. Treat "unsupported" as a no-op rather than a hard failure.
@@ -204,8 +145,11 @@ pub fn raise(target: &WindowTarget) -> Result<Window> {
 
 pub fn move_to(target: &WindowTarget, x: i32, y: i32) -> Result<Window> {
     let w = resolve(target)?;
+    if own::is_own(w.pid) {
+        let rect = Rect { x, y, ..w.bounds };
+        return own::set_frame(&w, rect);
+    }
     let ax = ax_window_for_id(&w.id)?;
-    notify_self_window_mutation(w.pid);
     ax.set_point("AXPosition", x as f64, y as f64)?;
     Ok(with_ax_geometry(&ax, w))
 }
@@ -217,8 +161,15 @@ pub fn move_to_display(target: &WindowTarget, display_id: &str) -> Result<Window
         .iter()
         .find(|d| d.id == display_id)
         .ok_or_else(|| Error::NotFound(format!("no display {display_id}")))?;
+    if own::is_own(w.pid) {
+        let rect = Rect {
+            x: d.work_area.x,
+            y: d.work_area.y,
+            ..w.bounds
+        };
+        return own::set_frame(&w, rect);
+    }
     let ax = ax_window_for_id(&w.id)?;
-    notify_self_window_mutation(w.pid);
     ax.set_point("AXPosition", d.work_area.x as f64, d.work_area.y as f64)?;
     Ok(with_ax_geometry(&ax, w))
 }
@@ -228,50 +179,27 @@ pub fn resize(target: &WindowTarget, width: i32, height: i32) -> Result<Window> 
         return Err(Error::Usage("width/height must be positive".into()));
     }
     let w = resolve(target)?;
+    if own::is_own(w.pid) {
+        // AXSize keeps the top-left corner; so does this.
+        let rect = Rect {
+            w: width,
+            h: height,
+            ..w.bounds
+        };
+        return own::set_frame(&w, rect);
+    }
     let ax = ax_window_for_id(&w.id)?;
-    notify_self_window_mutation(w.pid);
     ax.set_size("AXSize", width as f64, height as f64)?;
     Ok(with_ax_geometry(&ax, w))
 }
 
-/// Tell in-process shells that automation is about to mutate a window frame, so
-/// pending panel-layout frame restorations must not fight the new geometry.
-/// Posted before the mutation on purpose: both the notice and the self-targeted
-/// AX write are main-queue work, so a restoration queued behind the notice is
-/// cancelled by it, and one already due simply runs before the new geometry
-/// lands. Cross-process targets have no such machinery; only the self-process
-/// case posts.
-fn notify_self_window_mutation(pid: u32) {
-    if pid != std::process::id() {
-        return;
-    }
-    let post = || unsafe {
-        use objc2::runtime::AnyObject;
-        use objc2::{class, msg_send};
-        use objc2_foundation::NSString;
-
-        let center: *mut AnyObject = msg_send![class!(NSNotificationCenter), defaultCenter];
-        if center.is_null() {
-            return;
-        }
-        let name = NSString::from_str("LingXiaAutomationWindowMutation");
-        let _: () =
-            msg_send![center, postNotificationName: &*name, object: std::ptr::null::<AnyObject>()];
-    };
-    if unsafe { libc::pthread_main_np() } != 0 {
-        post();
-    } else {
-        // Async keeps the ordering the caller needs — the notice lands on the
-        // main queue ahead of the AX write that follows it — without risking a
-        // deadlock on a main thread already waiting on this automation thread.
-        dispatch2::DispatchQueue::main().exec_async(post);
-    }
-}
-
 pub fn minimize(target: &WindowTarget) -> Result<Window> {
     let w = resolve(target)?;
-    let ax = ax_window_for_id(&w.id)?;
-    ax.set_bool("AXMinimized", true)?;
+    if own::is_own(w.pid) {
+        own::minimize(&w)?;
+    } else {
+        ax_window_for_id(&w.id)?.set_bool("AXMinimized", true)?;
+    }
     // A minimized window leaves the on-screen list, so re-querying would either
     // miss it or (mid-animation) still report it as non-minimized. Report the
     // state we just set directly.
@@ -284,6 +212,9 @@ pub fn minimize(target: &WindowTarget) -> Result<Window> {
 
 pub fn restore(target: &WindowTarget) -> Result<Window> {
     let w = resolve(target)?;
+    if own::is_own(w.pid) {
+        return own::restore(&w);
+    }
     let ax = ax_window_for_id(&w.id)?;
     ax.set_bool("AXMinimized", false)?;
     Ok(with_ax_geometry(&ax, w))
@@ -300,8 +231,10 @@ pub fn maximize(target: &WindowTarget) -> Result<Window> {
         .find(|d| d.id == id)
         .or_else(|| ds.first())
         .ok_or_else(|| Error::Unavailable("no display for window".into()))?;
+    if own::is_own(w.pid) {
+        return own::set_frame(&w, d.work_area);
+    }
     let ax = ax_window_for_id(&w.id)?;
-    notify_self_window_mutation(w.pid);
     ax.set_bool("AXMinimized", false)?;
     ax.set_point("AXPosition", d.work_area.x as f64, d.work_area.y as f64)?;
     ax.set_size("AXSize", d.work_area.w as f64, d.work_area.h as f64)?;
@@ -315,9 +248,13 @@ pub fn set_always_on_top(_target: &WindowTarget, _on: bool) -> Result<Window> {
     ))
 }
 
-/// Ask a window to close by pressing its AX close button. Destructive.
+/// Ask a window to close as its close button does. Destructive.
 pub fn close(target: &WindowTarget) -> Result<Window> {
     let w = resolve(target)?;
+    if own::is_own(w.pid) {
+        own::close(&w)?;
+        return Ok(w);
+    }
     let ax = ax_window_for_id(&w.id)?;
     let button = ax
         .attr_element("AXCloseButton")

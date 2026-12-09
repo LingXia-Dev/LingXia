@@ -46,6 +46,8 @@ mod clipboard;
 mod input;
 #[cfg(feature = "input")]
 mod keymap;
+#[cfg(feature = "window")]
+mod own;
 #[cfg(feature = "supervision")]
 mod pip;
 #[cfg(feature = "process")]

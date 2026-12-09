@@ -15,7 +15,8 @@ capabilities:
 - `appUse` — screenshot, window list, mouse and keyboard on this product's
   windows; the executable becomes its own command line.
 - `computerUse` — any window, synthetic input, the accessibility tree. macOS
-  asks the user for Accessibility and Screen Recording for this product.
+  asks the user for Accessibility and Screen Recording for this product once it
+  reaches another app's window or a web view's content; its own windows need neither.
 - `browserUse` never reaches external browsers; those need `computerUse`.
 - Declaring ships the ability; the endpoint stays closed until the user turns
   it on. A refused namespace is final. Do not route around it.

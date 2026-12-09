@@ -4702,7 +4702,7 @@ export interface DesktopPointer {
    * @throws {E_INVALID_ARG} `at` is not `[x, y]`, or a malformed `window` id.
    * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events, which input outside this app's own windows needs.
    * @throws {E_IO} The OS refused the input event.
    */
   move(options: DesktopPointerAtOptions): Promise<DesktopAck>;
@@ -4712,7 +4712,7 @@ export interface DesktopPointer {
    * @throws {E_INVALID_ARG} `at` is not `[x, y]`, or an unknown `button`, or a malformed `window` id.
    * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events, which input outside this app's own windows needs.
    * @throws {E_IO} The OS refused the input event.
    */
   down(options: DesktopPointerButtonOptions): Promise<DesktopAck>;
@@ -4722,7 +4722,7 @@ export interface DesktopPointer {
    * @throws {E_INVALID_ARG} `at` is not `[x, y]`, or an unknown `button`, or a malformed `window` id.
    * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events, which input outside this app's own windows needs.
    * @throws {E_IO} The OS refused the input event.
    */
   up(options: DesktopPointerButtonOptions): Promise<DesktopAck>;
@@ -4732,7 +4732,7 @@ export interface DesktopPointer {
    * @throws {E_INVALID_ARG} `at` is not `[x, y]`, an unknown `button`, or `clickCount` outside 1–32, or a malformed `window` id.
    * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events, which input outside this app's own windows needs.
    * @throws {E_IO} The OS refused the input event.
    */
   click(options: DesktopPointerClickOptions): Promise<DesktopAck>;
@@ -4742,7 +4742,7 @@ export interface DesktopPointer {
    * @throws {E_INVALID_ARG} `from` or `to` is not `[x, y]`, or an unknown `button`, or a malformed `window` id.
    * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events, which input outside this app's own windows needs.
    * @throws {E_IO} The OS refused the input event.
    */
   drag(options: DesktopPointerDragOptions): Promise<DesktopAck>;
@@ -4752,7 +4752,7 @@ export interface DesktopPointer {
    * @throws {E_INVALID_ARG} `at` is not `[x, y]`, or a malformed `window` id.
    * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events, which input outside this app's own windows needs.
    * @throws {E_IO} The OS refused the input event.
    */
   scroll(options: DesktopPointerScrollOptions): Promise<DesktopAck>;
@@ -4788,7 +4788,7 @@ export interface DesktopKey {
    * @throws {E_INVALID_ARG} A malformed `window` id.
    * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events, which input outside this app's own windows needs.
    * @throws {E_IO} The OS refused the input event.
    */
   type(options: DesktopKeyTypeOptions): Promise<DesktopAck>;
@@ -4798,7 +4798,7 @@ export interface DesktopKey {
    * @throws {E_INVALID_ARG} An unknown key or modifier, or a malformed `window` id.
    * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events, which input outside this app's own windows needs.
    * @throws {E_IO} The OS refused the input event.
    */
   press(options: DesktopKeyPressOptions | string): Promise<DesktopAck>;
@@ -4808,7 +4808,7 @@ export interface DesktopKey {
    * @throws {E_INVALID_ARG} An unknown key, or a malformed `window` id.
    * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events, which input outside this app's own windows needs.
    * @throws {E_IO} The OS refused the input event.
    */
   down(options: DesktopKeyNameOptions): Promise<DesktopAck>;
@@ -4818,7 +4818,7 @@ export interface DesktopKey {
    * @throws {E_INVALID_ARG} An unknown key, or a malformed `window` id.
    * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events, which input outside this app's own windows needs.
    * @throws {E_IO} The OS refused the input event.
    */
   up(options: DesktopKeyNameOptions): Promise<DesktopAck>;
@@ -4868,7 +4868,7 @@ export interface DesktopWindowDriver {
    * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
    * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility, which another app's window and a web view's content need; this app's own windows need none.
    * @throws {E_IO} The OS refused to bring the window forward.
    */
   focus(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
@@ -4879,7 +4879,7 @@ export interface DesktopWindowDriver {
    * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
    * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility, which another app's window and a web view's content need; this app's own windows need none.
    * @throws {E_IO} The OS refused to bring the window forward.
    */
   activate(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
@@ -4890,7 +4890,7 @@ export interface DesktopWindowDriver {
    * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
    * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility, which another app's window and a web view's content need; this app's own windows need none.
    * @throws {E_IO} The accessibility call failed.
    */
   raise(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
@@ -4901,7 +4901,7 @@ export interface DesktopWindowDriver {
    * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
    * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the window cannot be minimized.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility, which another app's window and a web view's content need; this app's own windows need none.
    * @throws {E_IO} The accessibility call failed.
    */
   minimize(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
@@ -4912,7 +4912,7 @@ export interface DesktopWindowDriver {
    * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
    * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the window cannot be resized.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility, which another app's window and a web view's content need; this app's own windows need none.
    * @throws {E_IO} The accessibility call failed.
    */
   maximize(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
@@ -4923,7 +4923,7 @@ export interface DesktopWindowDriver {
    * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
    * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the window cannot be minimized.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility, which another app's window and a web view's content need; this app's own windows need none.
    * @throws {E_IO} The accessibility call failed.
    */
   restore(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
@@ -4934,7 +4934,7 @@ export interface DesktopWindowDriver {
    * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
    * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the window has no close button.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility, which another app's window and a web view's content need; this app's own windows need none.
    * @throws {E_IO} The OS refused to close it.
    */
   close(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
@@ -4945,7 +4945,7 @@ export interface DesktopWindowDriver {
    * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
    * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the window cannot be moved.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility, which another app's window and a web view's content need; this app's own windows need none.
    * @throws {E_IO} The accessibility call failed.
    */
   moveTo(options: DesktopWindowMoveOptions): Promise<DesktopWindowInfo>;
@@ -4956,7 +4956,7 @@ export interface DesktopWindowDriver {
    * @throws {E_NOT_FOUND} No window or display matched; a window id that expired: `reason` `'staleTarget'`.
    * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the window cannot be moved.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility, which another app's window and a web view's content need; this app's own windows need none.
    * @throws {E_IO} The accessibility call failed.
    */
   moveToDisplay(options: DesktopWindowMoveDisplayOptions): Promise<DesktopWindowInfo>;
@@ -4967,7 +4967,7 @@ export interface DesktopWindowDriver {
    * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
    * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the window cannot be resized.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility, which another app's window and a web view's content need; this app's own windows need none.
    * @throws {E_IO} The accessibility call failed.
    */
   resize(options: DesktopWindowResizeOptions): Promise<DesktopWindowInfo>;
@@ -5014,7 +5014,7 @@ export interface DesktopClipboard {
    * Paste into the focused control (Ctrl/Cmd+V).
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events, which input outside this app's own windows needs.
    * @throws {E_IO} The OS refused the input event.
    */
   paste(): Promise<DesktopAck>;
@@ -5062,7 +5062,7 @@ export interface DesktopAx {
    * @throws {E_NOT_FOUND} No accessibility window for `window`; one that closed: `reason` `'staleTarget'`.
    * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility, which another app's window and a web view's content need; this app's own windows need none.
    * @throws {E_IO} The accessibility call failed.
    */
   tree(options: DesktopAxTreeOptions): Promise<DesktopAxNode>;
@@ -5073,7 +5073,7 @@ export interface DesktopAx {
    * @throws {E_NOT_FOUND} No accessibility window for `window`, no node matched, or `index` is past the last; a window that closed: `reason` `'staleTarget'`.
    * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility, which another app's window and a web view's content need; this app's own windows need none.
    * @throws {E_IO} The accessibility call failed.
    */
   query(options: DesktopAxQueryOptions): Promise<readonly DesktopAxNode[]>;
@@ -5084,7 +5084,7 @@ export interface DesktopAx {
    * @throws {E_NOT_FOUND} No accessibility window for `window`, or no node matched; a window that closed: `reason` `'staleTarget'`.
    * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the node does not take this action.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility, which another app's window and a web view's content need; this app's own windows need none.
    * @throws {E_IO} The accessibility call failed.
    */
   invoke(options: DesktopAxSel): Promise<DesktopAck>;
@@ -5095,7 +5095,7 @@ export interface DesktopAx {
    * @throws {E_NOT_FOUND} No accessibility window for `window`, or no node matched; a window that closed: `reason` `'staleTarget'`.
    * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the node does not take this action.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility, which another app's window and a web view's content need; this app's own windows need none.
    * @throws {E_IO} The accessibility call failed.
    */
   focus(options: DesktopAxSel): Promise<DesktopAck>;
@@ -5106,7 +5106,7 @@ export interface DesktopAx {
    * @throws {E_NOT_FOUND} No accessibility window for `window`, or no node matched; a window that closed: `reason` `'staleTarget'`.
    * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the node does not take this action.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility, which another app's window and a web view's content need; this app's own windows need none.
    * @throws {E_IO} The accessibility call failed.
    */
   setValue(options: DesktopAxSetValueOptions): Promise<DesktopAck>;
@@ -5117,7 +5117,7 @@ export interface DesktopAx {
    * @throws {E_NOT_FOUND} No accessibility window for `window`, or no node matched; a window that closed: `reason` `'staleTarget'`.
    * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the node does not take this action.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility, which another app's window and a web view's content need; this app's own windows need none.
    * @throws {E_IO} The accessibility call failed.
    */
   select(options: DesktopAxSel): Promise<DesktopAck>;
@@ -5128,7 +5128,7 @@ export interface DesktopAx {
    * @throws {E_NOT_FOUND} No accessibility window for `window`, or no node matched; a window that closed: `reason` `'staleTarget'`.
    * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the node does not take this action.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility, which another app's window and a web view's content need; this app's own windows need none.
    * @throws {E_IO} The accessibility call failed.
    */
   expand(options: DesktopAxSel): Promise<DesktopAck>;
@@ -5139,7 +5139,7 @@ export interface DesktopAx {
    * @throws {E_NOT_FOUND} No accessibility window for `window`, or no node matched; a window that closed: `reason` `'staleTarget'`.
    * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the node does not take this action.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility, which another app's window and a web view's content need; this app's own windows need none.
    * @throws {E_IO} The accessibility call failed.
    */
   collapse(options: DesktopAxSel): Promise<DesktopAck>;
@@ -5150,7 +5150,7 @@ export interface DesktopAx {
    * @throws {E_NOT_FOUND} No accessibility window for `window`, or no node matched; a window that closed: `reason` `'staleTarget'`.
    * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the node does not take this action.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility, which another app's window and a web view's content need; this app's own windows need none.
    * @throws {E_IO} The accessibility call failed.
    */
   scrollIntoView(options: DesktopAxSel): Promise<DesktopAck>;
@@ -5161,7 +5161,7 @@ export interface DesktopAx {
    * @throws {E_NOT_FOUND} No node at the point, or the point is outside `window`; a window that closed: `reason` `'staleTarget'`.
    * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility, which another app's window and a web view's content need; this app's own windows need none.
    * @throws {E_IO} The accessibility call failed.
    */
   hitTest(options: DesktopAtOptions & {
@@ -5228,7 +5228,7 @@ export interface DesktopWait {
    * @throws {E_NOT_FOUND} No accessibility window for `window`; one that closed: `reason` `'staleTarget'`.
    * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility, which another app's window and a web view's content need; this app's own windows need none.
    * @throws {E_IO} The accessibility call failed.
    * @throws {E_TIMEOUT} The condition did not hold within `timeoutMs`: `reason` `'automationWaitTimedOut'`.
    */

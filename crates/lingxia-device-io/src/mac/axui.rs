@@ -139,7 +139,9 @@ fn name_ptr(s: &CFRetained<CFString>) -> *const c_void {
 }
 
 impl AxEl {
-    fn targets_self(&self) -> bool {
+    /// Whether this process serves the element. Asked of the element's own record,
+    /// so it costs no call to another process.
+    pub(super) fn targets_self(&self) -> bool {
         let mut pid: libc::pid_t = 0;
         (unsafe { AXUIElementGetPid(self.0, &mut pid) }) == AX_SUCCESS
             && pid == std::process::id() as libc::pid_t

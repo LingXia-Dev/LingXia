@@ -2,8 +2,13 @@
 //! and atomic match-and-act. Node ids are path-based (`ax:0/2/1`), stable within
 //! one process run — which is what the query→act flow needs. Rects are in global
 //! points (top-left origin), matching the rest of the backend.
+//!
+//! This process's own windows need no Accessibility grant: AX answers in process.
+//! Content another process serves inside them (a web view's) does, and without the
+//! grant a read that finds nothing says so rather than reporting an empty match.
 
 use super::axui::{AxEl, SendEl, on_caller, require_trusted};
+use super::own;
 use super::window_ops::ax_window_for_id;
 use super::{parse_window_id, window_record};
 use crate::error::{Error, Result};
@@ -20,6 +25,12 @@ fn hops_to_main(window_id: &str) -> Result<bool> {
     let own =
         window_record(parse_window_id(window_id)?)?.is_some_and(|w| w.pid == std::process::id());
     Ok(own && unsafe { libc::pthread_main_np() } == 0)
+}
+
+/// Whether a main-thread read leaves slow subtrees to the caller. Only web content
+/// keeps the main thread waiting, and without the grant the walk skips it unread.
+fn splits_reads(window_id: &str) -> Result<bool> {
+    Ok(hops_to_main(window_id)? && super::ax_permission::is_trusted())
 }
 
 /// Whether this process shows windows, so a system-wide hit test may land in it. One that
@@ -164,12 +175,14 @@ fn placeholder(id: String) -> AxNode {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_tree(
     el: &AxEl,
     id: String,
     depth: Option<u32>,
     count: &mut usize,
     max: usize,
+    refused: &mut usize,
     elsewhere: &mut Option<&mut Vec<Elsewhere>>,
 ) -> AxNode {
     if leave_for_caller(el, &id, 0, depth, elsewhere) {
@@ -184,12 +197,17 @@ fn build_tree(
         if *count >= max {
             break;
         }
+        if unreadable(&child) {
+            *refused += 1;
+            continue;
+        }
         node.children.push(build_tree(
             &child,
             format!("{id}/{idx}"),
             depth.map(|d| d - 1),
             count,
             max,
+            refused,
             elsewhere,
         ));
     }
@@ -201,6 +219,7 @@ fn collect_flat(
     id: String,
     count: &mut usize,
     max: usize,
+    refused: &mut usize,
     out: &mut Vec<(AxNode, AxEl)>,
     elsewhere: &mut Option<&mut Vec<Elsewhere>>,
 ) {
@@ -215,7 +234,19 @@ fn collect_flat(
         if *count >= max {
             break;
         }
-        collect_flat(&child, format!("{id}/{idx}"), count, max, out, elsewhere);
+        if unreadable(&child) {
+            *refused += 1;
+            continue;
+        }
+        collect_flat(
+            &child,
+            format!("{id}/{idx}"),
+            count,
+            max,
+            refused,
+            out,
+            elsewhere,
+        );
     }
 }
 
@@ -230,9 +261,8 @@ fn find_mut<'a>(node: &'a mut AxNode, id: &str) -> Option<&'a mut AxNode> {
 
 pub fn tree(window_id: &str, depth: Option<u32>, max_nodes: Option<usize>) -> Result<AxNode> {
     let max = max_nodes.unwrap_or(DEFAULT_MAX_NODES);
-    let split = hops_to_main(window_id)?;
+    let split = splits_reads(window_id)?;
     let (mut root, left, mut count) = on_owner_thread(window_id, || {
-        require_trusted()?;
         let window = ax_window_for_id(window_id)?;
         let mut left = Vec::new();
         let mut elsewhere = split.then_some(&mut left);
@@ -243,6 +273,7 @@ pub fn tree(window_id: &str, depth: Option<u32>, max_nodes: Option<usize>) -> Re
             depth,
             &mut count,
             max,
+            &mut 0,
             &mut elsewhere,
         );
         Ok((root, left, count))
@@ -254,6 +285,7 @@ pub fn tree(window_id: &str, depth: Option<u32>, max_nodes: Option<usize>) -> Re
             part.depth,
             &mut count,
             max,
+            &mut 0,
             &mut None,
         );
         if let Some(slot) = find_mut(&mut root, &part.id) {
@@ -265,25 +297,35 @@ pub fn tree(window_id: &str, depth: Option<u32>, max_nodes: Option<usize>) -> Re
 
 pub fn hit_test(x: i32, y: i32, window_id: Option<&str>) -> Result<AxNode> {
     let id = format!("ax:@{x},{y}");
+    // A point over one of this process's windows is answered in process.
     let target_pid = match window_id {
         Some(wid) => {
             let record = window_record(parse_window_id(wid)?)?
                 .ok_or_else(|| Error::Stale(format!("window {wid} no longer exists")))?;
-            Some(record.pid as i32)
+            Some(record.pid)
         }
-        None => None,
+        None => own::window_at(x, y)?.map(|_| std::process::id()),
     };
     let hop = match window_id {
         Some(wid) => hops_to_main(wid)?,
         None => has_own_windows() && unsafe { libc::pthread_main_np() } == 0,
     };
     let (node, left) = on_main_if(hop, || {
-        require_trusted()?;
         let scope = match target_pid {
-            Some(pid) => AxEl::for_app(pid)?,
-            None => AxEl::system_wide()?,
+            Some(pid) if own::is_own(pid) => AxEl::for_app(pid as i32)?,
+            Some(pid) => {
+                require_trusted()?;
+                AxEl::for_app(pid as i32)?
+            }
+            None => {
+                require_trusted()?;
+                AxEl::system_wide()?
+            }
         };
         let el = scope.element_at(x as f32, y as f32)?;
+        if unreadable(&el) {
+            return Err(refused_error());
+        }
         if hop && !el.answers_within(MAIN_THREAD_PATIENCE_SECS) {
             return Ok((None, Some(SendEl(el))));
         }
@@ -299,25 +341,26 @@ pub fn hit_test(x: i32, y: i32, window_id: Option<&str>) -> Result<AxNode> {
 /// The window's flat tree with live elements, `true` beside each one another process
 /// serves. This process's own elements are read on the main thread; any that keep it
 /// waiting are read afterwards on the calling thread and spliced back in tree order.
-fn flat(window_id: &str) -> Result<Vec<(AxNode, SendEl, bool)>> {
-    let split = hops_to_main(window_id)?;
-    let (local, left, mut count) = on_owner_thread(window_id, || {
-        require_trusted()?;
+fn flat(window_id: &str) -> Result<Flat> {
+    let split = splits_reads(window_id)?;
+    let (local, left, mut count, mut refused) = on_owner_thread(window_id, || {
         let root = ax_window_for_id(window_id)?;
         let mut out = Vec::new();
         let mut left = Vec::new();
         let mut elsewhere = split.then_some(&mut left);
         let mut count = 0;
+        let mut refused = 0;
         collect_flat(
             &root,
             "ax:0".into(),
             &mut count,
             DEFAULT_MAX_NODES,
+            &mut refused,
             &mut out,
             &mut elsewhere,
         );
         let out: Vec<(AxNode, SendEl)> = out.into_iter().map(|(n, el)| (n, SendEl(el))).collect();
-        Ok((out, left, count))
+        Ok((out, left, count, refused))
     })?;
     let mut all: Vec<(AxNode, SendEl, bool)> =
         local.into_iter().map(|(n, el)| (n, el, false)).collect();
@@ -329,6 +372,7 @@ fn flat(window_id: &str) -> Result<Vec<(AxNode, SendEl, bool)>> {
             part.id,
             &mut count,
             DEFAULT_MAX_NODES,
+            &mut refused,
             &mut sub,
             &mut None,
         );
@@ -337,13 +381,56 @@ fn flat(window_id: &str) -> Result<Vec<(AxNode, SendEl, bool)>> {
             sub.into_iter().map(|(n, el)| (n, SendEl(el), true)),
         );
     }
-    Ok(all)
+    Ok(Flat {
+        nodes: all,
+        refused,
+    })
+}
+
+/// A window's flat tree, and how many subtrees macOS refused to read.
+struct Flat {
+    nodes: Vec<(AxNode, SendEl, bool)>,
+    refused: usize,
+}
+
+impl Flat {
+    /// The live matches, or a permission error when nothing matched and part of the
+    /// window could not be read: the match may be in the part that was refused.
+    fn matching(self, q: &AxQuery) -> Result<Vec<(AxNode, SendEl, bool)>> {
+        let refused = self.refused;
+        let found: Vec<_> = self
+            .nodes
+            .into_iter()
+            .filter(|(n, ..)| q.is_empty() || q.matches(n))
+            .collect();
+        if found.is_empty() && refused > 0 {
+            return Err(refused_error());
+        }
+        Ok(found)
+    }
+}
+
+/// An element another process serves (a web view's content), which macOS refuses to
+/// read without the grant. Read on the main thread it does not refuse at once: it
+/// stalls the app until AX gives up, so it is recognized without reading it.
+fn unreadable(el: &AxEl) -> bool {
+    !el.targets_self() && !super::ax_permission::is_trusted()
+}
+
+fn refused_error() -> Error {
+    Error::Permission(format!(
+        "accessibility denied: this window shows content another process serves (a web \
+         view), and reading it needs Accessibility for {} in System Settings › Privacy & \
+         Security; read web content through the page instead",
+        crate::responsible_app()
+    ))
 }
 
 pub fn query(window_id: &str, q: &AxQuery, all: bool, index: Option<usize>) -> Result<Vec<AxNode>> {
-    let nodes: Vec<AxNode> = flat_nodes(window_id)?
+    let nodes: Vec<AxNode> = flat(window_id)?
+        .matching(q)?
         .into_iter()
-        .filter(|n| q.is_empty() || q.matches(n))
+        .map(|(n, ..)| n)
         .collect();
     if all {
         return Ok(nodes);
@@ -364,16 +451,12 @@ pub fn query(window_id: &str, q: &AxQuery, all: bool, index: Option<usize>) -> R
     }
 }
 
-fn flat_nodes(window_id: &str) -> Result<Vec<AxNode>> {
-    Ok(flat(window_id)?.into_iter().map(|(n, ..)| n).collect())
-}
-
 /// Match exactly one live element and act on it (atomic match-and-act). An element this
 /// process serves is changed on the main thread; one another process serves, here.
 fn act(window_id: &str, q: &AxQuery, action: impl FnOnce(AxEl) -> Result<()>) -> Result<()> {
     let mut matches: Vec<(SendEl, bool)> = flat(window_id)?
+        .matching(q)?
         .into_iter()
-        .filter(|(n, ..)| q.is_empty() || q.matches(n))
         .map(|(_, el, elsewhere)| (el, elsewhere))
         .collect();
     match matches.len() {
@@ -437,12 +520,23 @@ pub fn wait(window_id: &str, q: &AxQuery, state: &str, timeout_ms: u64) -> Resul
     }
     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(timeout_ms);
     loop {
-        let nodes: Vec<AxNode> = match flat_nodes(window_id) {
-            Ok(nodes) => nodes.into_iter().filter(|n| q.matches(n)).collect(),
+        let (nodes, refused): (Vec<AxNode>, usize) = match flat(window_id) {
+            Ok(flat) => (
+                flat.nodes
+                    .into_iter()
+                    .map(|(n, ..)| n)
+                    .filter(|n| q.matches(n))
+                    .collect(),
+                flat.refused,
+            ),
             // A window that closed took every node with it.
-            Err(Error::Stale(_)) if state == "gone" => Vec::new(),
+            Err(Error::Stale(_)) if state == "gone" => (Vec::new(), 0),
             Err(error) => return Err(error),
         };
+        // Absence proves nothing while part of the window cannot be read.
+        if refused > 0 && nodes.is_empty() && state == "gone" {
+            return Err(refused_error());
+        }
         let satisfied = match state {
             "gone" => nodes.is_empty(),
             "enabled" => nodes.iter().any(|n| n.enabled),
@@ -454,6 +548,9 @@ pub fn wait(window_id: &str, q: &AxQuery, state: &str, timeout_ms: u64) -> Resul
             return Ok(Ack::new(format!("ax.wait:{state}")));
         }
         if std::time::Instant::now() >= deadline {
+            if refused > 0 && nodes.is_empty() {
+                return Err(refused_error());
+            }
             return Err(Error::Timeout(format!(
                 "timed out waiting for ax {state} on '{}'",
                 describe(q)

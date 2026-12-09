@@ -136,3 +136,8 @@ exchange async platform results and pub-sub events without circular crate depend
   - `lingxia-device-io` is sessionless desktop OS I/O. Its one-shot `snapshot` feature stays
     visual-only and **never** enables `capture-contract`; realtime capture and persistent
     remote-control supervision are strictly separate opt-in features.
+  - The host's own windows (operations, AX tree, input) never need the Accessibility grant;
+    it is checked only when computer-use reaches another process, `doctor` reports it as it
+    is, and tests assert the capabilities they use, never the grant.
+  - macOS: WebKit serves web content from its own process. Without the grant, recognize such
+    an element by its pid and never read it on the main thread: AX stalls there for seconds.

@@ -24,7 +24,7 @@ app = ["process", "window"]
 ax = ["window"]
 clipboard = ["input"]
 diagnostics = ["native"]
-input = ["native"]
+input = ["window"]
 process = ["native"]
 # Shared sessionless visual engine. Implementation feature; enable snapshot
 # or realtime-capture-provider rather than this name directly.

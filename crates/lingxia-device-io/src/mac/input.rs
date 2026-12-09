@@ -1,6 +1,10 @@
-//! Synthetic pointer/keyboard input via `CGEvent`. Requires the Accessibility
-//! permission; a denied post surfaces as `Error::Permission`. Coordinates are
-//! global display points with a top-left origin, matching `windows()`.
+//! Synthetic pointer/keyboard input built as `CGEvent`s. Coordinates are global
+//! display points with a top-left origin, matching `windows()`.
+//!
+//! Input that lands in this process's own window — the topmost window under the
+//! pointer, or the key window when this app takes the keyboard — enters the app's
+//! own event queue and needs no grant. Anything else is posted to the system, which
+//! needs the Accessibility permission; a denied post surfaces as `Error::Permission`.
 //!
 //! Every entry point takes a `target: Option<u32>` pid. When `Some`, events are
 //! delivered straight to that process with `CGEventPostToPid` — this drives an
@@ -8,6 +12,7 @@
 //! events go to the active session (foreground app), like a physical device.
 
 use super::keymap::keycode;
+use super::own;
 use crate::error::{Error, Result};
 use crate::model::{Ack, Modifier, MouseButton};
 use objc2_core_foundation::{CFRetained, CGPoint};
@@ -40,24 +45,79 @@ fn ensure_can_post() -> Result<()> {
     }
 }
 
-/// Deliver an event: to a specific process when `target` is given (background),
-/// otherwise to the HID tap (foreground/active app).
-fn post(event: &CGEvent, target: Option<u32>) {
+/// Where a gesture's events go: one of this process's windows, or the system.
+#[derive(Clone, Copy)]
+enum Route {
+    Own(u32),
+    System(Option<u32>),
+}
+
+/// Route pointer input at a point: to this process's window when it is the one the
+/// pointer reaches there, else to the system, which needs the grant.
+fn pointer_route(x: i32, y: i32, target: Option<u32>) -> Result<Route> {
     match target {
-        Some(pid) => CGEvent::post_to_pid(pid as i32, Some(event)),
-        None => CGEvent::post(CGEventTapLocation::HIDEventTap, Some(event)),
+        Some(pid) if own::is_own(pid) => own::window_at(x, y)?
+            .map(Route::Own)
+            .ok_or_else(|| Error::NotFound(format!("no window of this app is on top at {x},{y}"))),
+        None => match own::window_at(x, y)? {
+            Some(window) => Ok(Route::Own(window)),
+            None => system(None),
+        },
+        Some(_) => system(target),
+    }
+}
+
+/// Route keyboard input: to this process's key window when this app takes it, else
+/// to the system, which needs the grant.
+fn key_route(target: Option<u32>) -> Result<Route> {
+    let pid = target.map(|p| p as i32).or_else(super::frontmost_pid);
+    if pid.is_some_and(|pid| own::is_own(pid as u32)) {
+        return Ok(Route::Own(own::key_window()?));
+    }
+    system(target)
+}
+
+fn system(target: Option<u32>) -> Result<Route> {
+    ensure_can_post()?;
+    Ok(Route::System(target))
+}
+
+/// Deliver a mouse event: to a specific process when `target` is given (background),
+/// otherwise to the HID tap (foreground/active app).
+fn post(event: &CGEvent, route: Route) -> Result<()> {
+    match route {
+        Route::Own(window) => own::post_mouse(
+            window,
+            CGEvent::r#type(Some(event)).0,
+            CGEvent::location(Some(event)),
+            CGEvent::integer_value_field(Some(event), CGEventField::MouseEventClickState),
+            CGEvent::flags(Some(event)).0,
+        ),
+        Route::System(Some(pid)) => {
+            CGEvent::post_to_pid(pid as i32, Some(event));
+            Ok(())
+        }
+        Route::System(None) => {
+            CGEvent::post(CGEventTapLocation::HIDEventTap, Some(event));
+            Ok(())
+        }
     }
 }
 
 /// Keyboard delivery. With an explicit `target` it goes straight to that pid;
 /// otherwise it targets the frontmost app's process directly (more reliable for
 /// a short-lived injector than tap routing), falling back to the HID tap.
-fn post_key(event: &CGEvent, target: Option<u32>) {
+fn post_key(event: &CGEvent, route: Route) -> Result<()> {
+    let target = match route {
+        Route::Own(window) => return own::post_key(window, event),
+        Route::System(target) => target,
+    };
     let pid = target.map(|p| p as i32).or_else(super::frontmost_pid);
     match pid {
         Some(pid) if pid > 0 => CGEvent::post_to_pid(pid, Some(event)),
         _ => CGEvent::post(CGEventTapLocation::HIDEventTap, Some(event)),
     }
+    Ok(())
 }
 
 /// Keep the process (and the CGEventSource) alive briefly so the WindowServer
@@ -99,41 +159,38 @@ fn drag_type(button: MouseButton) -> CGEventType {
     }
 }
 
-fn mouse_event(
-    kind: CGEventType,
-    x: i32,
-    y: i32,
-    button: MouseButton,
-    target: Option<u32>,
-) -> Result<()> {
+fn mouse_event(kind: CGEventType, x: i32, y: i32, button: MouseButton, route: Route) -> Result<()> {
     let event = CGEvent::new_mouse_event(source().as_deref(), kind, point(x, y), cg_button(button))
         .ok_or_else(|| Error::Failed("could not create mouse event".into()))?;
-    post(&event, target);
-    Ok(())
+    post(&event, route)
 }
 
+/// How long a click holds the button. WebKit takes focus on the press only once the
+/// web process has seen it, so a release in the same instant leaves the field unfocused.
+const CLICK_HOLD: std::time::Duration = std::time::Duration::from_millis(30);
+
 pub fn pointer_move(x: i32, y: i32, target: Option<u32>) -> Result<Ack> {
-    ensure_can_post()?;
+    let route = pointer_route(x, y, target)?;
     // Warping the OS cursor only makes sense for foreground input; a background
     // target should not hijack the visible cursor.
     if target.is_none() {
         let _ = CGWarpMouseCursorPosition(point(x, y));
     }
-    mouse_event(CGEventType::MouseMoved, x, y, MouseButton::Left, target)?;
+    mouse_event(CGEventType::MouseMoved, x, y, MouseButton::Left, route)?;
     flush();
     Ok(Ack::new("pointer.move"))
 }
 
 pub fn pointer_down(x: i32, y: i32, button: MouseButton, target: Option<u32>) -> Result<Ack> {
-    ensure_can_post()?;
-    mouse_event(down_type(button), x, y, button, target)?;
+    let route = pointer_route(x, y, target)?;
+    mouse_event(down_type(button), x, y, button, route)?;
     flush();
     Ok(Ack::new("pointer.down"))
 }
 
 pub fn pointer_up(x: i32, y: i32, button: MouseButton, target: Option<u32>) -> Result<Ack> {
-    ensure_can_post()?;
-    mouse_event(up_type(button), x, y, button, target)?;
+    let route = pointer_route(x, y, target)?;
+    mouse_event(up_type(button), x, y, button, route)?;
     flush();
     Ok(Ack::new("pointer.up"))
 }
@@ -148,7 +205,7 @@ pub fn pointer_click(
     if count == 0 {
         return Err(Error::Usage("count must be greater than zero".into()));
     }
-    ensure_can_post()?;
+    let route = pointer_route(x, y, target)?;
     // Each successive down/up carries the running click count so the target
     // recognizes double/triple clicks.
     for i in 1..=count {
@@ -160,7 +217,8 @@ pub fn pointer_click(
         )
         .ok_or_else(|| Error::Failed("could not create mouse event".into()))?;
         CGEvent::set_integer_value_field(Some(&down), CGEventField::MouseEventClickState, i as i64);
-        post(&down, target);
+        post(&down, route)?;
+        std::thread::sleep(CLICK_HOLD);
         let up = CGEvent::new_mouse_event(
             source().as_deref(),
             up_type(button),
@@ -169,14 +227,14 @@ pub fn pointer_click(
         )
         .ok_or_else(|| Error::Failed("could not create mouse event".into()))?;
         CGEvent::set_integer_value_field(Some(&up), CGEventField::MouseEventClickState, i as i64);
-        post(&up, target);
+        post(&up, route)?;
     }
     flush();
     Ok(Ack::new("pointer.click"))
 }
 
 pub fn pointer_scroll(x: i32, y: i32, dx: i32, dy: i32, target: Option<u32>) -> Result<Ack> {
-    ensure_can_post()?;
+    let route = pointer_route(x, y, target)?;
     if target.is_none() {
         let _ = CGWarpMouseCursorPosition(point(x, y));
     }
@@ -191,7 +249,10 @@ pub fn pointer_scroll(x: i32, y: i32, dx: i32, dy: i32, target: Option<u32>) -> 
     )
     .ok_or_else(|| Error::Failed("could not create scroll event".into()))?;
     CGEvent::set_location(Some(&event), point(x, y));
-    post(&event, target);
+    match route {
+        Route::Own(window) => own::send_scroll(window, point(x, y), &event)?,
+        Route::System(_) => post(&event, route)?,
+    }
     flush();
     Ok(Ack::new("pointer.scroll"))
 }
@@ -206,11 +267,12 @@ pub fn pointer_drag(
 ) -> Result<Ack> {
     const STEPS: i32 = 12;
     const STEP_DELAY: std::time::Duration = std::time::Duration::from_millis(16);
-    ensure_can_post()?;
+    // The window under the press keeps the drag, as AppKit's mouse capture does.
+    let route = pointer_route(fx, fy, target)?;
     if target.is_none() {
         let _ = CGWarpMouseCursorPosition(point(fx, fy));
     }
-    mouse_event(down_type(button), fx, fy, button, target)?;
+    mouse_event(down_type(button), fx, fy, button, route)?;
     // Once the button is down, always release it — even on a mid-drag failure —
     // so a stuck button can never strand the pointer. The steps are paced and
     // the cursor follows them: AppKit drag sessions track the real cursor and
@@ -223,12 +285,12 @@ pub fn pointer_drag(
             if target.is_none() {
                 let _ = CGWarpMouseCursorPosition(point(x, y));
             }
-            mouse_event(drag_type(button), x, y, button, target)?;
+            mouse_event(drag_type(button), x, y, button, route)?;
         }
         std::thread::sleep(STEP_DELAY * 3);
         Ok(())
     })();
-    let up = mouse_event(up_type(button), tx, ty, button, target);
+    let up = mouse_event(up_type(button), tx, ty, button, route);
     steps?;
     up?;
     flush();
@@ -238,7 +300,7 @@ pub fn pointer_drag(
 // ------------------------------- keyboard -------------------------------
 
 pub fn key_type(text: &str, target: Option<u32>) -> Result<Ack> {
-    ensure_can_post()?;
+    let route = key_route(target)?;
     // Type the literal characters via Unicode-string events (keycode 0). This
     // bypasses the keyboard layout and the IME, so CJK/emoji/symbols all work.
     for ch in text.chars() {
@@ -254,7 +316,7 @@ pub fn key_type(text: &str, target: Option<u32>) -> Result<Ack> {
                     units.as_ptr(),
                 );
             }
-            post_key(&event, target);
+            post_key(&event, route)?;
         }
     }
     flush();
@@ -275,27 +337,27 @@ fn resolve_key(name: &str) -> Result<u16> {
 }
 
 pub fn key_down(name: &str, target: Option<u32>) -> Result<Ack> {
-    ensure_can_post()?;
+    let route = key_route(target)?;
     let code = resolve_key(name)?;
     let event = CGEvent::new_keyboard_event(source().as_deref(), code, true)
         .ok_or_else(|| Error::Failed("could not create keyboard event".into()))?;
-    post_key(&event, target);
+    post_key(&event, route)?;
     flush();
     Ok(Ack::new("key.down"))
 }
 
 pub fn key_up(name: &str, target: Option<u32>) -> Result<Ack> {
-    ensure_can_post()?;
+    let route = key_route(target)?;
     let code = resolve_key(name)?;
     let event = CGEvent::new_keyboard_event(source().as_deref(), code, false)
         .ok_or_else(|| Error::Failed("could not create keyboard event".into()))?;
-    post_key(&event, target);
+    post_key(&event, route)?;
     flush();
     Ok(Ack::new("key.up"))
 }
 
 pub fn key_press(name: &str, mods: &[Modifier], target: Option<u32>) -> Result<Ack> {
-    ensure_can_post()?;
+    let route = key_route(target)?;
     let code = resolve_key(name)?;
     let mut flags = CGEventFlags::empty();
     for m in mods {
@@ -306,13 +368,13 @@ pub fn key_press(name: &str, mods: &[Modifier], target: Option<u32>) -> Result<A
     if !flags.is_empty() {
         CGEvent::set_flags(Some(&down), flags);
     }
-    post_key(&down, target);
+    post_key(&down, route)?;
     let up = CGEvent::new_keyboard_event(source().as_deref(), code, false)
         .ok_or_else(|| Error::Failed("could not create keyboard event".into()))?;
     if !flags.is_empty() {
         CGEvent::set_flags(Some(&up), flags);
     }
-    post_key(&up, target);
+    post_key(&up, route)?;
     flush();
     Ok(Ack::new("key.press"))
 }
