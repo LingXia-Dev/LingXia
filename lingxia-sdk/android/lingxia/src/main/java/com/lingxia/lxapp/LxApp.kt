@@ -280,9 +280,14 @@ object LxApp {
     fun navigate(appId: String, webtag: String, animationTypeInt: Int): Boolean {
         val animationType = AnimationType.fromInt(animationTypeInt)
         Log.d(TAG, "navigate called for appId: $appId, page: $webtag, type: $animationType")
-        val activity = getCurrentActivity()?.takeIf { it.paneOf(appId) != null }
+        val activity = getCurrentActivity()
         return if (activity != null) {
-            activity.runOnUiThread { activity.paneOf(appId)?.navigate(webtag, animationType) }
+            // The pane is looked up on the UI thread: a close of the app in front, queued just
+            // before, is what puts this app back in the main pane.
+            activity.runOnUiThread {
+                activity.paneOf(appId)?.navigate(webtag, animationType)
+                    ?: Log.w(TAG, "No pane shows appId: $appId")
+            }
             true
         } else {
             Log.w(TAG, "No matching activity for appId: $appId")
