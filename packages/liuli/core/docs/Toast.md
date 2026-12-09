@@ -76,7 +76,7 @@ export function Faces() {
           <ToastFace message="Note moved to Travel" onDismiss={() => say('Dismissed')} />
           <ToastFace message="Changes saved" tone="success" onDismiss={() => say('Dismissed')} />
           <ToastFace message="Exporting 24 notes" loading onDismiss={() => say('Dismissed')} />
-          <ToastFace message={'"Q3 plan" archived'} action={{ label: 'Undo', onClick: () => say('Undid the archive') }} onDismiss={() => say('Dismissed')} />
+          <ToastFace message={'“Q3 plan” archived'} action={{ label: 'Undo', onClick: () => say('Undid the archive') }} onDismiss={() => say('Dismissed')} />
           <ToastFace message="Could not save the note" tone="danger" action={{ label: 'Retry', onClick: () => say('Retried') }} onDismiss={() => say('Dismissed')} />
         </view>
       )}

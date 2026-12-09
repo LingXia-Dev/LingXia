@@ -92,9 +92,9 @@ export const jinshuEditorRecipe = {
   toolbarRow: {
     base: 'flex-row items-center gap-0.5 min-w-max',
   },
-  /** Status and utilities: a quiet capsule of their own, so the text scrolling under them stays out of their way. */
+  /** Status and utilities: a second capsule of the pill's surface and height, so they read as part of the dock. */
   toolbarEnd: {
-    base: 'flex-row items-center gap-1 shrink-0 rounded-container bg-canvas/90 px-1 py-0.5',
+    base: 'flex-row items-center gap-1 shrink-0 rounded-container border border-line bg-surface-raised px-1.5 py-1 shadow-raised',
   },
   toolbarSep: {
     base: 'w-px h-4 bg-line mx-1 shrink-0',

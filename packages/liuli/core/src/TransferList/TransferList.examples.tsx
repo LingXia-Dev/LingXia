@@ -16,12 +16,7 @@ const people: TransferListItem[] = [
 /** Who works on a project: check people on either side and move them across; each pane searches on its own. */
 export function Members() {
   const members = useLocal<readonly string[]>(['chen', 'gus']);
-  return (
-    <view className="gap-2">
-      <TransferList label="Project members" targetLabel="On the project" items={people} bind={members} hasSearch data-testid="members" />
-      <text className="text-footnote text-muted" data-testid="said">{`On the project: ${members.value.join(', ')}`}</text>
-    </view>
-  );
+  return <TransferList label="Project members" targetLabel="On the project" items={people} bind={members} hasSearch data-testid="members" />;
 }
 
 /** A short list without the searches. */

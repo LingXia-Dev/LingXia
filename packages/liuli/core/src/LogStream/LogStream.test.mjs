@@ -69,6 +69,16 @@ test('Live: at the end it follows new lines; read up, it holds and counts them, 
   assert.equal(anchor(screen).index, 31);
 });
 
+test('Live: scrolled down from the first line, the top edge fades; back at it, it is sharp', async () => {
+  const screen = await renderExample('LogStream/LogStream', 'Live');
+  const mask = () => JSON.stringify(list(screen).props).includes('mask');
+  assert.equal(mask(), false);
+  screen.fire(list(screen), 'scrollEdgeAction', JSON.stringify({ edge: 'start', at: false }));
+  assert.equal(mask(), true);
+  screen.fire(list(screen), 'scrollEdgeAction', JSON.stringify({ edge: 'start', at: true }));
+  assert.equal(mask(), false);
+});
+
 test('Live: pause holds new lines back and says how many wait; resuming shows them', async () => {
   const screen = await renderExample('LogStream/LogStream', 'Live');
   const pause = () => screen.getByTestId('build-pause');

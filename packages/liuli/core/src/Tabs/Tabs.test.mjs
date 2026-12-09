@@ -19,7 +19,7 @@ test('Sections: one named tab list; the chosen tab is selected and names the pan
   assert.equal(screen.getByTestId('project-activity').props.ariaSelected, 1);
   assert.equal(screen.getByTestId('project-overview').props.ariaSelected, 0);
   assert.equal(screen.getByTestId('project-panel').props.ariaLabel, 'Activity');
-  screen.getByText('Ana edited "Q3 plan" and two others today.');
+  screen.getByText('Ana edited “Q3 plan” and two others today.');
 });
 
 test('Sections: the indicator is one tab wide and moves by its own width per tab', async () => {

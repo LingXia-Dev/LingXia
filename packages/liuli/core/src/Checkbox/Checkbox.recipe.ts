@@ -114,7 +114,7 @@ export const checkboxRecipe = {
   infoRow: {
     base: 'flex-row gap-1',
     single: 'items-center',
-    described: 'items-start',
+    described: 'relative items-start',
   },
   /** The checkbox with a description, taking the row. */
   infoFill: {
@@ -123,6 +123,8 @@ export const checkboxRecipe = {
   /** The label's first line at the row's end: past the row's padding (the control's cancels out). */
   infoLine: {
     base: 'shrink-0 flex-row items-center pt-1',
+    /** A label that fits on one line: the button follows it, as beside a lone label. */
+    atLabel: 'absolute top-0',
   },
   info: {
     base: 'shrink-0',

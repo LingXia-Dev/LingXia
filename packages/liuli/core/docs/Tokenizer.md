@@ -18,7 +18,7 @@ Tokenizer is a field whose value is a list of words the user types: addresses, t
 import { useLocal } from '@lingxia/view';
 import { Tokenizer } from '@liulidesign/core/Tokenizer';
 
-const isAddress = (text: string) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) ? undefined : `"${text}" is not an email address.`);
+const isAddress = (text: string) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) ? undefined : `“${text}” is not an email address.`);
 
 /** Who an invitation goes to: type or paste addresses, separated by commas; one that is not an address stays to be fixed. */
 export function Recipients() {

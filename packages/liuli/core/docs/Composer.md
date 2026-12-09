@@ -57,7 +57,7 @@ export function RowWithAttach() {
         bind={draft}
         label="Message"
         placeholder="Message Kai"
-        onSubmit={({ text }) => { said.set(`Sent "${text}"`); draft.set(''); }}
+        onSubmit={({ text }) => { said.set(`Sent “${text}”`); draft.set(''); }}
         startContent={<IconButton label="Attach a file" icon="attach" variant="ghost" onClick={() => said.set('Asked for a file')} />}
         data-testid="short"
       />
@@ -113,7 +113,7 @@ export function Attached() {
       bind={draft}
       label="Message"
       placeholder="Message Kai"
-      onSubmit={({ text, pasted }) => { sent.set(`Sent "${text}" with ${files.value.length} files and ${pasted.length} pasted`); draft.set(''); files.set([]); }}
+      onSubmit={({ text, pasted }) => { sent.set(`Sent “${text}” with ${files.value.length} files and ${pasted.length} pasted`); draft.set(''); files.set([]); }}
       startContent={<IconButton label="Attach a file" icon="attach" variant="ghost" onClick={() => files.set([...files.value, `File ${files.value.length + 1}.pdf`])} />}
       onAttach={({ files: added }) => files.set([...files.value, ...added.map(file => file.name ?? 'Pasted image')])}
       attachments={files.value.length === 0 ? undefined : files.value.map(name => (
@@ -164,7 +164,7 @@ export function Triggers() {
         bind={draft}
         label="Message the assistant"
         placeholder="Ask anything, / for commands, @ for people"
-        onSubmit={({ text }) => { said.set(`Sent "${text}"`); draft.set(''); }}
+        onSubmit={({ text }) => { said.set(`Sent “${text}”`); draft.set(''); }}
         dictation={{ listening: listening.value, onListeningChange: next => { listening.set(next); said.set(next ? 'Listening' : 'Stopped listening'); } }}
         triggers={[
           {

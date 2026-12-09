@@ -25,7 +25,7 @@ const sections = [
 ];
 const summaries: Record<string, string> = {
   overview: 'Three notebooks, 128 notes, last edited this morning.',
-  activity: 'Ana edited "Q3 plan" and two others today.',
+  activity: 'Ana edited “Q3 plan” and two others today.',
   members: 'Ana Lima, Kai Chen and Mira Patel can edit.',
 };
 

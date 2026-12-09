@@ -2,7 +2,7 @@ import { useLocal } from '@lingxia/view';
 import { unused } from '../example';
 import { Tokenizer, type TokenizerProps } from './Tokenizer';
 
-const isAddress = (text: string) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) ? undefined : `"${text}" is not an email address.`);
+const isAddress = (text: string) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) ? undefined : `“${text}” is not an email address.`);
 
 /** Who an invitation goes to: type or paste addresses, separated by commas; one that is not an address stays to be fixed. */
 export function Recipients() {

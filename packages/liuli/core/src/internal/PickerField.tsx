@@ -25,7 +25,7 @@ export type PickerBinding =
 interface PickerRecipe {
   box: { base: string; size: Record<FieldSize, string>; status: Record<FieldStatusType, string>; disabled: string };
   input: { base: string; size: Record<FieldSize, string> };
-  icon: { base: string };
+  icon: { base: string; disabled: string };
   clear: { base: string; icon: string };
 }
 
@@ -105,7 +105,7 @@ export function PickerField(props: PickerFieldProps) {
         };
         return (
           <view className={cx(r.box.base, r.box.size[size], status && r.box.status[status.type], disabled && r.box.disabled, controlClassName)}>
-            <Glyph name={icon} side={pickerMark} className={r.icon.base} />
+            <Glyph name={icon} side={pickerMark} className={cx(r.icon.base, control.disabled && r.icon.disabled)} />
             <input value={value ?? ''} onChange={next => set(next === '' ? null : next)} {...shared} />
             {clearsGroup ? clearsGroup.isShown && (
               <ClearButton label={clearsGroup.label} clearLabel={clearLabel} onClear={clearsGroup.onClear} field={field} testId={clearsGroup.testId} className={r.clear.base} iconClassName={r.clear.icon} />
