@@ -1545,6 +1545,14 @@ impl PageInstance {
         })
     }
 
+    /// `onLoad` reached the current entry.
+    pub fn entry_loaded(&self) -> bool {
+        self.inner
+            .state
+            .lock()
+            .is_ok_and(|state| state.entry == EntryPhase::Loaded)
+    }
+
     pub(crate) fn switch_tab_owes_on_load(&self) -> bool {
         self.inner
             .state
