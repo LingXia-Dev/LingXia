@@ -1186,7 +1186,8 @@ async function closeDeclaredTerminal(app: TestApp): Promise<void> {
     ));
   if (!visible) return;
   await app.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
-    const handle = await lx.control.terminal.open();
+    const handle = lx.control.terminal.open();
+    await handle.opened;
     if (handle.alive) await handle.close();
   });
   await waitForValue(async () => {
@@ -1314,7 +1315,8 @@ test('projects the declared terminal aside and restores its baseline state', {
     const before = await snapshot();
     const existed = before.asideSlots.some((slot) => slot.children.includes('terminal'));
     const wasVisible = before.asides.some((surface) => surface.id === 'terminal');
-    const terminal = await lx.control.terminal.open();
+    const terminal = lx.control.terminal.open();
+    await terminal.opened;
     const visibility: { hide: VisibilityEvent[]; show: VisibilityEvent[] } = { hide: [], show: [] };
     const off = [
       terminal.visible.watch(((initial = true) => (shown: boolean) => { if (initial) { initial = false; return; } (shown ? visibility.show : visibility.hide).push({}); })()),
@@ -3677,21 +3679,24 @@ test('migrates one keyed workspace across aside edges and main exactly once', {
     const off = [];
     let output;
     try {
-      surface = await lx.control.terminal.open( {
+      surface = lx.control.terminal.open( {
         key, placement: 'aside', edge: 'right',
       });
+      await surface.opened;
       off.push(surface.visible.watch(((initial = true) => (shown: boolean) => { if (initial) { initial = false; return; } (shown ? visibility.show : visibility.hide).push({}); })()));
       void surface.closed.then((event) => closed.push(event));
       const aside = await snapshot();
-      const main = await lx.control.terminal.open( { key, placement: 'main' });
+      const main = lx.control.terminal.open( { key, placement: 'main' });
+      await main.opened;
       const mainLayout = await snapshot();
       const roleAfterMain = main.placement;
       let hideError = '';
       try { await main.hide(); } catch (error) { hideError = String(error); }
       const afterRejectedHide = await snapshot();
-      const docked = await lx.control.terminal.open( {
+      const docked = lx.control.terminal.open( {
         key, placement: 'aside', edge: 'bottom',
       });
+      await docked.opened;
       const dockedLayout = await snapshot();
       const lookedUp = lx.control.workspace.get({ declared: 'terminal', key });
       await docked.hide();
@@ -3850,24 +3855,27 @@ test('switches, deduplicates concurrent opens, and leaves no ghost rows', {
     let output;
     try {
       const baseline = await snapshot();
-      const first = await lx.control.terminal.open( {
+      const first = lx.control.terminal.open( {
         key: '  ' + keys.first + '  ', placement: 'main',
       });
+      await first.opened;
       opened.push(first);
       off.push(first.visible.watch(((initial = true) => (shown: boolean) => { if (initial) { initial = false; return; } (shown ? events.firstShow : events.firstHide).push({}); })()));
       const afterFirst = await snapshot();
 
-      const second = await lx.control.terminal.open( {
+      const second = lx.control.terminal.open( {
         key: keys.second, placement: 'main',
       });
+      await second.opened;
       opened.push(second);
       off.push(second.visible.watch(((initial = true) => (shown: boolean) => { if (initial) { initial = false; return; } if (!shown) events.secondHide.push({}); })()));
       await waitFor(() => events.firstHide.length === 1, 'first hide after second open');
       const afterSecond = await snapshot();
 
-      const reopened = await lx.control.terminal.open( {
+      const reopened = lx.control.terminal.open( {
         key: keys.first, placement: 'main',
       });
+      await reopened.opened;
       opened.push(reopened);
       await waitFor(
         () => events.firstShow.length === 1 && events.secondHide.length === 1,
@@ -3875,10 +3883,9 @@ test('switches, deduplicates concurrent opens, and leaves no ghost rows', {
       );
       const afterReopen = await snapshot();
 
-      const [concurrentFirst, concurrentSecond] = await Promise.all([
-        lx.control.terminal.open( { key: keys.concurrent, placement: 'main' }),
-        lx.control.terminal.open( { key: keys.concurrent, placement: 'main' }),
-      ]);
+      const concurrentFirst = lx.control.terminal.open( { key: keys.concurrent, placement: 'main' });
+      const concurrentSecond = lx.control.terminal.open( { key: keys.concurrent, placement: 'main' });
+      await Promise.all([concurrentFirst.opened, concurrentSecond.opened]);
       opened.push(concurrentFirst, concurrentSecond);
       void concurrentFirst.closed.then((event) => events.concurrentClose.push(event));
       await waitFor(() => events.firstHide.length === 2, 'first hide after concurrent open');

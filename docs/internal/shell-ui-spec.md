@@ -1038,7 +1038,7 @@ There is no `sidebar:` field. Sidebar entries come only from
 | `lx.nav.go({ declared })` | Control app; any lxapp for a declaration with `guests: true` | Shows the declaration in its declared role; no handle | `E_NOT_FOUND`, `E_PERMISSION_DENIED` (`notControlApp`) |
 | `lx.control.workspace.open({ app, page?, params?, channel?, version? }, { placement })` | Control app | Opens, focuses or moves another lxapp in main or aside | `E_INVALID_ARG`, `E_PERMISSION_DENIED` (+ `appUnderMaintenance` / `appSuspended`), `E_INVALID_STATE` (+ `rootSurfaceLocked` / `appOpenInOtherRole`) |
 | `lx.control.workspace.openDeclared(id, options?)` | Control app | Opens a declaration with its own placement, or a keyed instance or another role | `E_NOT_FOUND`, `E_PERMISSION_DENIED`, `E_INVALID_STATE` (+ `rootSurfaceLocked`), `E_NOT_SUPPORTED` |
-| `lx.control.terminal.open(options?)` | Control app | The terminal declaration, keyed per workspace | as `openDeclared` |
+| `lx.control.terminal.open(options?)` | Control app | The terminal declaration, keyed per workspace; returns its handle at once | as `openDeclared`, on `opened` |
 | `lx.nav.surface(key)` | any lxapp | Its own live page or URL tab by key | — |
 | `lx.control.workspace.get({ app })` | Control app | The live lxapp's handle | — |
 | `lx.control.workspace.get({ declared, key? })` | Control app | The live declaration's handle | — |

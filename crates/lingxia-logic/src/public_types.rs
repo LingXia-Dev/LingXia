@@ -538,10 +538,17 @@ rong::js_api! {
         type TerminalApi = r###"{
     /**
      * Open the host terminal surface where its declaration places it, unless `placement` says otherwise.
+     * The handle comes back at once; `opened` settles once the terminal shows.
+     * @example
+     * ```ts
+     * const terminal = lx.control.terminal.open({ placement: 'aside' });
+     * await terminal.opened;
+     * ```
      * @supports control.terminal
-     * @throws {E_NOT_FOUND} The host does not declare a terminal surface.
+     * @throws {E_INVALID_ARG} An unknown option, or an invalid `key` or `placement`.
+     * @throws {E_NOT_FOUND} On `opened`: the host does not declare a terminal surface.
      */
-    open(options?: OpenDeclaredOptions): Promise<DeclaredSurface>;
+    open(options?: OpenDeclaredOptions): DeclaredSurface;
 }"###;
 
         /// Bytes `lx.fs.write` and the clipboard accept.

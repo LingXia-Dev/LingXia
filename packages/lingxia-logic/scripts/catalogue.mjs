@@ -78,7 +78,7 @@ export function catalogue({ entries = false, authored = false } = {}) {
     const [inner] = checker.getTypeArguments(type) ?? [];
     if (!inner) return [];
     const arms = inner.isUnion() ? inner.types : [inner];
-    return [...new Set(arms.flatMap(arm => arm.flags & ts.TypeFlags.Object ? checker.getPropertiesOfType(arm).map(p => p.name) : []))];
+    return [...new Set(arms.flatMap(arm => arm.flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection) ? checker.getPropertiesOfType(arm).map(p => p.name) : []))];
   }
   const fieldEntry = field => ({
     name: field.name, summary: summary(field), doc: docText(field), tags: tags(field), optional: !!(field.flags & ts.SymbolFlags.Optional),

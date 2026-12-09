@@ -76,7 +76,7 @@ export const LX_MOCK_SHAPE: Readonly<Record<string, 'namespace' | 'async' | 'syn
   "lx.control.sidebarActions.replace": "async",
   "lx.control.sidebarActions.update": "async",
   "lx.control.terminal": "namespace",
-  "lx.control.terminal.open": "async",
+  "lx.control.terminal.open": "sync",
   "lx.control.tray": "namespace",
   "lx.control.tray.menu": "namespace",
   "lx.control.tray.menu.replace": "async",

@@ -284,14 +284,46 @@ fn workspace_open_declared(
     })
 }
 
-/// Open the host's declared terminal surface (`lx.control.terminal.open`).
-pub(crate) fn open_terminal(ctx: JSContext, options: Optional<JSValue>) -> JSResult<Promise> {
-    let (_invocation, options) =
-        authorization::require_before_decode(&ctx, LogicRoute::TerminalOpen, || Ok(options))?;
+/// `lx.control.terminal.open(options)`: the host's declared terminal. The handle comes back at
+/// once; `opened` settles once the terminal shows.
+pub(crate) fn open_terminal(ctx: JSContext, options: Optional<JSValue>) -> JSResult<JSObject> {
+    let (invocation, options) =
+        authorization::require_before_decode(&ctx, LogicRoute::TerminalOpen, || {
+            options
+                .0
+                .filter(|value| !value.is_undefined() && !value.is_null())
+                .map(|value| shell_object_argument(value, TERMINAL_API))
+                .transpose()
+        })?;
+    let options = options.unwrap_or_else(|| JSObject::new(&ctx));
+    reject_unknown_options(&options, &["key", "placement", "edge"], TERMINAL_API)?;
+    let key = read_surface_key(&options)?;
+    // Checked here so a bad argument throws; what the host decides rejects `opened`.
+    read_optional_managed_role(&options)?;
+    read_validated_edge(&options)?;
+    let placement = read_optional_string(&options, "placement")?;
+    let spec = JSObject::new(&ctx);
+    spec.set("surface", TERMINAL)?;
+    if let Some(key) = key.as_deref() {
+        spec.set("key", key)?;
+    }
+    copy_options(&options, &spec, &["placement", "edge"])?;
     let task_ctx = ctx.clone();
-    Promise::from_future(&ctx, None, async move {
-        open_declared_by_id(task_ctx, "terminal", options).await
-    })
+    let task_key = key.clone();
+    let opening = Promise::from_future(&ctx, None, async move {
+        let (handle, kind) =
+            open_declared_surface_spec(&task_ctx, &spec, Some(&invocation)).await?;
+        finish_handle(&task_ctx, &handle, kind, None, task_key, None)
+    })?;
+    // The backing's placement wins once it binds.
+    let mut handle = surface_handle::Spec::new(
+        "declared",
+        placement.as_deref().map_or("main", str::trim),
+        TERMINAL_API,
+    );
+    handle.key = key.as_deref();
+    handle.declared = Some(TERMINAL);
+    surface_handle::opening(&ctx, handle, opening)
 }
 
 fn workspace_list(ctx: JSContext) -> JSResult<rong::JSArray> {
@@ -522,6 +554,9 @@ const PAGE_API: &str = "lx.nav.open({ page })";
 const URL_API: &str = "lx.nav.open({ url })";
 const APP_API: &str = "lx.control.workspace.open";
 const DECLARED_API: &str = "lx.control.workspace.openDeclared";
+const TERMINAL_API: &str = "lx.control.terminal.open";
+/// The declaration id of the host terminal.
+const TERMINAL: &str = "terminal";
 const MOVE_API: &str = "lx.control.workspace.move";
 const SHEET_API: &str = "lx.nav.open({ app })";
 const LOOKUP_API: &str = "lx.control.workspace.get";
@@ -913,10 +948,10 @@ pub(crate) async fn open_declared(
     }
     let id = shell_string_argument(id, "lx.control.workspace.openDeclared id")?;
     let spec = JSObject::new(&ctx);
-    spec.set("surface", id)?;
+    spec.set("surface", id.as_str())?;
     let (handle, kind) = open_declared_surface_spec(&ctx, &spec, None).await?;
     let handle = finish_handle(&ctx, &handle, kind, None, None, None)?;
-    opened_declared_handle(&ctx, &handle, kind, None)
+    opened_declared_handle(&ctx, &handle, kind, id.trim(), None)
 }
 
 /// The handle an open of a declaration resolves to: an lxapp's own when it shows one.
@@ -924,23 +959,14 @@ fn opened_declared_handle(
     ctx: &JSContext,
     backing: &JSObject,
     kind: &str,
+    declared: &str,
     key: Option<&str>,
 ) -> JSResult<JSObject> {
     let app_id = match kind {
         "app" => Some(backing.borrow::<JSSurface>()?.id.borrow().clone()),
         _ => None,
     };
-    declared_handle(ctx, backing, kind, app_id.as_deref(), key)
-}
-
-/// Open a declared surface by its known Rust string id (used by `lx.control.terminal.open`).
-pub(crate) async fn open_declared_by_id(
-    ctx: JSContext,
-    id: &str,
-    options: Optional<JSValue>,
-) -> JSResult<JSObject> {
-    let id_val = JSValue::from_rust(&ctx, id);
-    open_declared(ctx, id_val, options).await
+    declared_handle(ctx, backing, kind, declared, app_id.as_deref(), key)
 }
 
 /// A declaration `lingxia.yaml` marks `guests: true`.
@@ -1104,12 +1130,14 @@ fn declared_handle(
     ctx: &JSContext,
     backing: &JSObject,
     kind: &str,
+    declared: &str,
     app_id: Option<&str>,
     key: Option<&str>,
 ) -> JSResult<JSObject> {
     let mut spec = surface_handle::Spec::new(kind, "main", DECLARED_API);
     spec.app = app_id;
     spec.key = key;
+    spec.declared = Some(declared);
     surface_handle::wrap(ctx, spec, backing, None)
 }
 
@@ -1162,7 +1190,7 @@ fn surface_declared(ctx: JSContext, id: JSValue, key: Option<JSValue>) -> JSResu
     };
     let handle = managed_surface_handle(&ctx, lxapp, surface_id, Some(role))?;
     let handle = finish_handle(&ctx, &handle, "declared", None, key.clone(), None)?;
-    Ok(declared_handle(&ctx, &handle, "declared", None, key.as_deref())?.into_js_value())
+    Ok(declared_handle(&ctx, &handle, "declared", &id, None, key.as_deref())?.into_js_value())
 }
 
 /// The lxapp a `lingxia.yaml` declaration shows.
@@ -1199,7 +1227,7 @@ async fn open_declared_with_placement(
     reject_unknown_options(&options, &["key", "placement", "edge"], DECLARED_API)?;
     let key = read_surface_key(&options)?;
     let spec = JSObject::new(&ctx);
-    spec.set("surface", id)?;
+    spec.set("surface", id.as_str())?;
     if let Some(key) = key.as_deref() {
         spec.set("key", key)?;
     }
@@ -1208,7 +1236,7 @@ async fn open_declared_with_placement(
     copy_options(&options, &spec, &["placement", "edge"])?;
     let (handle, kind) = open_declared_surface_spec(&ctx, &spec, Some(&invocation)).await?;
     let handle = finish_handle(&ctx, &handle, kind, None, key.clone(), None)?;
-    opened_declared_handle(&ctx, &handle, kind, key.as_deref())
+    opened_declared_handle(&ctx, &handle, kind, id.trim(), key.as_deref())
 }
 
 /// Resolves a `placement` option against what the host can realize. A single
