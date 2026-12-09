@@ -6,7 +6,7 @@ import type { View } from './$types';
 const clips = ['public/video/pattern.mp4', 'public/video/fractal.mp4'];
 // Every third row plays a clip under a text overlay, so a scroll moves video between plain rows.
 const rows = Array.from({ length: 24 }, (_, index) => ({ id: String(index), clip: index % 3 === 1 ? clips[(index / 3) % 2 | 0] : null }));
-const items = Object.freeze([{ id: 'hero', clip: null }, { id: 'portrait', clip: null }, { id: 'quality', clip: null }, { id: 'public', clip: null }, { id: 'stream', clip: null }, { id: 'pushed', clip: null }, ...rows]);
+const items = Object.freeze([{ id: 'hero', clip: null }, { id: 'portrait', clip: null }, { id: 'quality', clip: null }, { id: 'public', clip: null }, { id: 'stream', clip: null }, { id: 'pinned', clip: null }, { id: 'pushed', clip: null }, ...rows]);
 const sources = [{ src: 'public/video/q360.mp4', label: '360p' }, { src: 'public/video/q720.mp4', label: '720p' }];
 
 // A tall clip: full screen keeps a phone upright instead of turning it.
@@ -218,6 +218,33 @@ function Stream() {
   );
 }
 
+const PINNED = '360p';
+
+// An app that picks the quality before playback: the stream loads paused, and Play starts it at
+// the chosen rendition.
+function PinnedStream() {
+  const video = useVideo();
+  return (
+    <view className="gap-2">
+      <video data-testid="video-pinned" player={video} src={PUBLIC_STREAM} muted aria-label={t('video.hlsTest')} className="rounded-2xl" />
+      <text data-testid="video-pinned-state" className="text-muted">
+        {t('video.renditionsAt', { quality: video.quality, height: String(video.videoHeight), qualities: video.qualities.join('/'), time: video.currentTime.toFixed(1) })}{video.error ? ` · ${video.error.code}` : ''}
+      </text>
+      <button
+        data-testid="video-pinned-play"
+        disabled={!video.qualities.includes(PINNED)}
+        onClick={async () => {
+          await video.setQuality(PINNED);
+          await video.play();
+        }}
+        className="self-start px-3 py-2 rounded-xl bg-surface text-text"
+      >
+        <text>{`${t('video.play')} · ${PINNED}`}</text>
+      </button>
+    </view>
+  );
+}
+
 export function render({ data, actions }: View) {
   const { insets, safeArea } = useEnv();
   return (
@@ -240,6 +267,8 @@ export function render({ data, actions }: View) {
             <PublicQuality />
           ) : row.id === 'stream' ? (
             <Stream />
+          ) : row.id === 'pinned' ? (
+            <PinnedStream />
           ) : row.clip ? (
             <view data-testid={`video-row-${row.id}`} className="grid *:col-start-1 *:row-start-1 w-full aspect-video rounded-2xl overflow-hidden bg-surface-sunken">
               <video src={row.clip} autoPlay muted loop className="w-full h-full object-cover" />

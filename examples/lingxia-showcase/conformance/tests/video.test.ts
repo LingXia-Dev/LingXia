@@ -231,13 +231,13 @@ test('public renditions switch quality over the network', { start: { page: 'vide
   await expect(view.testId('video-stream-state')).toContainText('1080p/720p/540p/360p/234p');
 });
 
-// A pin while the stream still prepares (its row revealed by the tap) waits for it, then plays the
-// rendition from the start.
-test('an HLS quality pinned before the first frame plays that rendition', { start: { page: 'video' }, tags: ['network'], timeout: 90_000 }, async (t) => {
+// An app that picks the quality before playback: the stream loads paused, and the first frame
+// that plays is the chosen rendition, from the start.
+test('an HLS quality chosen before playback starts plays from its first frame', { start: { page: 'video' }, tags: ['network'], timeout: 90_000 }, async (t) => {
   await skipWhenCovered(t, 'video');
   const view = t.app.view;
-  const state = view.testId('video-stream-state');
-  await reveal(view, 'video-stream-state');
+  const state = view.testId('video-pinned-state');
+  await reveal(view, 'video-pinned-state');
   const deadline = Date.now() + 20_000;
   while (!(await state.textContent()).includes('234p') && Date.now() < deadline) {
     if ((await state.textContent()).includes('E_NETWORK')) t.skip('needs the network: the HLS host is unreachable');
@@ -246,18 +246,14 @@ test('an HLS quality pinned before the first frame plays that rendition', { star
   if ((await state.textContent()).includes('E_NETWORK') || !(await state.textContent()).includes('234p')) {
     t.skip('needs the network: the HLS host is unreachable');
   }
-  await expect(state).not.toContainText('· 1080p ·');
-  await reveal(view, 'video-stream-360p');
-  await view.testId('video-stream-360p').click();
-  const settleDeadline = Date.now() + 30_000;
-  while (!(await state.textContent()).includes('360p · 360p') && Date.now() < settleDeadline) {
-    if ((await state.textContent()).includes('E_NETWORK')) t.skip('needs the network: the HLS host is unreachable');
-    await new Promise<void>(resolve => setTimeout(resolve, 250));
-  }
-  await expect(state).toContainText('360p · 360p', { timeout: 30_000 });
-  const seconds = async () => Number((await state.textContent()).match(/([\d.]+)s/)?.[1]);
-  const start = await seconds();
-  await expect.poll(seconds, { timeout: 10_000 }).toBeGreaterThan(start + 1);
+  const seconds = (text: string) => Number(text.match(/([\d.]+)s$/)?.[1]);
+  expect(seconds(await state.textContent()), 'nothing plays before the quality is chosen').toBe(0);
+  await view.testId('video-pinned-play').click();
+  const first = await t.waitFor(() => state.textContent(), {
+    until: text => seconds(text) > 0, timeout: 30_000,
+  });
+  expect(first, 'the first frame that plays is the chosen rendition').toContain('360p · 360p');
+  await expect.poll(async () => seconds(await state.textContent()), { timeout: 10_000 }).toBeGreaterThan(seconds(first) + 1);
 });
 
 // HarmonyOS's player opens this stream slowly (about 12 s on a nova 13): from the tap until a frame
