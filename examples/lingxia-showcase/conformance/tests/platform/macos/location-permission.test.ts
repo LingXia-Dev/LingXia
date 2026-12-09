@@ -22,10 +22,19 @@ function allowButton(nodes: readonly DesktopAxNode[]): DesktopAxNode | undefined
   });
 }
 
-async function waitForPromptToClose(desktop: DesktopDriver, timeoutMs = 5_000): Promise<boolean> {
+/**
+ * Whether this prompt window closed. CoreLocationAgent may show another window after it;
+ * that one is a prompt of its own, answered by the caller's next pass.
+ */
+async function waitForPromptToClose(
+  desktop: DesktopDriver,
+  prompt: DesktopWindowInfo,
+  timeoutMs = 5_000,
+): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (!locationPrompt(await desktop.windows())) return true;
+    const windows = await desktop.windows();
+    if (!windows.some((window) => window.id === prompt.id && window.visible)) return true;
     await new Promise<void>((resolve) => setTimeout(() => resolve(), 100));
   }
   return false;
@@ -48,12 +57,12 @@ async function allowLocation(
   const allow = allowButton(buttons);
   if (!allow) throw new Error('Could not find Allow in the macOS location permission dialog');
 
-  console.info('Accepting the macOS location permission dialog with AXPress');
+  console.info(`Accepting the macOS location permission dialog with AXPress on "${allow.name}"`);
   await desktop.ax.invoke({
     window: prompt.id,
     match: `id:${allow.id}`,
   });
-  if (await waitForPromptToClose(desktop)) {
+  if (await waitForPromptToClose(desktop, prompt)) {
     console.info('The macOS location permission dialog closed after AXPress');
     return;
   }
@@ -70,7 +79,7 @@ async function allowLocation(
       allow.rect.y + Math.floor(allow.rect.h / 2),
     ],
   });
-  if (!await waitForPromptToClose(desktop)) {
+  if (!await waitForPromptToClose(desktop, prompt)) {
     throw new Error('Allow was invoked, but the macOS location permission dialog stayed open');
   }
   console.info('The macOS location permission dialog closed after the pointer click');
