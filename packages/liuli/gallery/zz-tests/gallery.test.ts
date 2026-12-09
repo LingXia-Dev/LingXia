@@ -377,7 +377,7 @@ test('segmented control: a named radio group; a tap and an arrow choose', { star
   await expect(miles).toBeChecked();
   await expect(view.testId('distance')).toHaveText('7.7 mi');
   await miles.press('ArrowLeft');
-  await expect(view.getByRole('radio', { name: 'Kilometres' })).toBeChecked();
+  await expect(view.getByRole('radio', { name: 'Kilometers' })).toBeChecked();
   await expect(view.testId('distance')).toHaveText('12.4 km');
   await t.attach('segmented-control.png', await view.screenshot());
 });

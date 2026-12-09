@@ -34,7 +34,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { changedSince, pagesReaching } from './reach.mjs';
+import { changedSince, galleryPages, pagesReaching } from './reach.mjs';
 import { deflateSync, inflateSync } from 'node:zlib';
 
 const liuli = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -51,7 +51,7 @@ const presets = option('presets')?.split(',') ?? ['iphone-15-pro', 'desktop-1280
 // `--except` names the pages left out, so every other page is named.
 const except = option('except')?.split(',');
 let named = option('pages')?.split(',')
-  ?? (except && JSON.parse(readFileSync(join(gallery, 'lxapp.json'), 'utf8')).pages.map(page => page.name).filter(page => !except.includes(page)));
+  ?? (except && galleryPages(gallery).map(page => page.name).filter(page => !except.includes(page)));
 if (option('changed')) {
   const { pages, why } = pagesReaching(changedSince(option('changed')), gallery);
   console.log(why ? `every page: ${why}` : `${pages.length} pages reached: ${pages.join(', ')}`);

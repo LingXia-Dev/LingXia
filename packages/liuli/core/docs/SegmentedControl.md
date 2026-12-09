@@ -26,7 +26,7 @@ export function Units() {
     <view className="gap-3">
       <SegmentedControl
         label="Units"
-        items={[{ value: 'km', label: 'Kilometres' }, { value: 'mi', label: 'Miles' }]}
+        items={[{ value: 'km', label: 'Kilometers' }, { value: 'mi', label: 'Miles' }]}
         bind={unit}
         data-testid="units"
       />

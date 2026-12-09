@@ -35,6 +35,9 @@ for (const stem of iseVerbs)
   for (const [gb, us] of [['ise', 'ize'], ['ised', 'ized'], ['ises', 'izes'], ['ising', 'izing'], ['isation', 'ization'], ['isations', 'izations'], ['iser', 'izer']])
     british.set(`${stem}${gb}`, `${stem}${us}`);
 for (const [gb, us] of Object.entries(britishStems)) if (!british.has(`${gb}s`)) british.set(`${gb}s`, `${us}s`);
+// Whole words only, so a unit's prefixed forms are words of their own.
+for (const prefix of ['kilo', 'centi', 'milli', 'micro', 'nano'])
+  for (const [gb, us] of [['metre', 'meter'], ['metres', 'meters'], ['litre', 'liter'], ['litres', 'liters']]) british.set(`${prefix}${gb}`, `${prefix}${us}`);
 
 /** A name, value or sentence split into lower-case words: camelCase, kebab, snake and punctuation. */
 export const words = text => text.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').split(/[\s_\-./:,;()'"`!?[\]{}<>|=+*]+/).filter(Boolean).map(word => word.toLowerCase());

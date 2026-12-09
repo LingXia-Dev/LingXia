@@ -11,7 +11,7 @@ export function Units() {
     <view className="gap-3">
       <SegmentedControl
         label="Units"
-        items={[{ value: 'km', label: 'Kilometres' }, { value: 'mi', label: 'Miles' }]}
+        items={[{ value: 'km', label: 'Kilometers' }, { value: 'mi', label: 'Miles' }]}
         bind={unit}
         data-testid="units"
       />
@@ -159,5 +159,5 @@ export function Specimen() {
 
 /** The playground's props that are not plain values. */
 export function playground() {
-  return { items: [{ value: 'km', label: 'Kilometres' }, { value: 'mi', label: 'Miles' }] } satisfies Partial<SegmentedControlProps>;
+  return { items: [{ value: 'km', label: 'Kilometers' }, { value: 'mi', label: 'Miles' }] } satisfies Partial<SegmentedControlProps>;
 }

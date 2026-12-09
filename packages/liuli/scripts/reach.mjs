@@ -9,7 +9,7 @@
 // New files count only inside Liuli: elsewhere one reaches a page only through a changed file that imports it.
 // Tests, Markdown and the gallery's own probes reach none.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -61,8 +61,12 @@ function closure(entries) {
   return seen;
 }
 
+// The gallery's pages, one per directory under pages/, as the CLI discovers them.
+export const galleryPages = gallery => readdirSync(join(gallery, 'pages'), { withFileTypes: true })
+  .filter(entry => entry.isDirectory()).map(entry => ({ name: entry.name, path: `pages/${entry.name}/index` }));
+
 export function pagesReaching(changed, gallery = join(liuli, 'gallery')) {
-  const pages = JSON.parse(readFileSync(join(gallery, 'lxapp.json'), 'utf8')).pages;
+  const pages = galleryPages(gallery);
   const every = pages.map(page => page.name);
   const reach = new Map();
   for (const page of pages) {

@@ -223,7 +223,7 @@ export function DocumentSheetSplit() {
             <text role="heading" aria-level={3} className="text-callout font-semibold text-text">Goals</text>
             <text className="text-body text-text">Walkers should find the loop that suits the time they have, and see where a path is closed before they reach it.</text>
             <text role="heading" aria-level={3} className="text-callout font-semibold text-text">What changes</text>
-            <text className="text-body text-text">The map keeps the coast at the top. Each loop gets one color and a pattern, its length in kilometres and its climb in meters beside the name.</text>
+            <text className="text-body text-text">The map keeps the coast at the top. Each loop gets one color and a pattern, its length in kilometers and its climb in meters beside the name.</text>
             <text className="text-body text-text">Closed paths are drawn dashed with a short reason, such as a fallen tree or a nesting season.</text>
           </view>
         </scroll>

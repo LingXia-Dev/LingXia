@@ -15,7 +15,7 @@ test('Units: a named radio group; a tap checks a segment, moves the thumb and wr
   const km = screen.getByTestId('units-km');
   assert.equal(km.tag, 'button');
   assert.equal(km.props.role, 'radio');
-  assert.equal(km.props.ariaLabel, 'Kilometres');
+  assert.equal(km.props.ariaLabel, 'Kilometers');
   assert.equal(km.props.ariaChecked, 1);
   assert.equal(Math.round(thumb(screen).props.widthPercent), 50);
   assert.deepEqual(wire(thumb(screen).props.transform).translate, ['0%', 0]);
@@ -55,9 +55,9 @@ test('Large text: a long label widens its segment and the thumb follows; a row t
   screen.layout(segment('mi'), { width: 76, height: 36 });
   assert.deepEqual([box().props.width, wire(box().props.transform).translate], [124, [0, 0]]);
   screen.press(segment('mi'));
-  assert.deepEqual([box().props.width, wire(box().props.transform).translate], [76, [124, 0]], 'after Kilometres');
+  assert.deepEqual([box().props.width, wire(box().props.transform).translate], [76, [124, 0]], 'after Kilometers');
   screen.layout(group(), { width: 180, height: 36 });
-  assert.equal(group().props.flexDirection, 'column', 'Kilometres and Miles with 12 pt each side need 188');
+  assert.equal(group().props.flexDirection, 'column', 'Kilometers and Miles with 12 pt each side need 188');
   assert.equal(Math.round(box().props.heightPercent), 50);
   assert.deepEqual(wire(box().props.transform).translate, [0, '100%']);
   assert.equal(segment('km').props.grow, undefined);

@@ -1,5 +1,5 @@
 {
-  "accepted": "2026-11-24",
+  "accepted": "2026-12-09",
   "presets": [
     "iphone-15-pro",
     "desktop-1280"
@@ -230,12 +230,12 @@
     "iphone-15-pro/color-dark.png": {
       "width": 1179,
       "height": 2556,
-      "sha256": "ac62d1b4cba98cebf5bf44ad585e418bc44684bf07dd111f5ec73467702b5cbd"
+      "sha256": "45b6418398049515d586b4e0600daa9b9d78b7db37c13c67d2b8632cca42f9f2"
     },
     "iphone-15-pro/color-light.png": {
       "width": 1179,
       "height": 2556,
-      "sha256": "5a441e6edd01e68c0ae79353f9b00b47e513850f7a0dc513f6128c7add942c3b"
+      "sha256": "dad982b6bf3a8b8aa9a4b7064c6b6182b6efa4f8809810b3f8a1e428dff128e8"
     },
     "iphone-15-pro/combobox-dark.png": {
       "width": 1179,
@@ -640,12 +640,12 @@
     "iphone-15-pro/segmented-control-dark.png": {
       "width": 1179,
       "height": 2556,
-      "sha256": "03fa8ba6a1af3c1a81c2e0cb92ebeb52f1ec292739ad4aed38f111a4660813e5"
+      "sha256": "33ecb1455862c79d453ff178a89655ba5a4b990edcdb9d1ffb36d729329bd0f7"
     },
     "iphone-15-pro/segmented-control-light.png": {
       "width": 1179,
       "height": 2556,
-      "sha256": "18ff736b0a12429f1fdf1fc252679d48a162dc1a6819b99a13e0a16289d9503a"
+      "sha256": "bcf15a8e8d7fba97a3b916b231ff8f6af54ce7a8b33b8e4b4253ac317cab6224"
     },
     "iphone-15-pro/select-dark.png": {
       "width": 1179,
@@ -1140,12 +1140,12 @@
     "desktop-1280/color-dark.png": {
       "width": 2536,
       "height": 1412,
-      "sha256": "04ec495b71a714a209d7b3ed628d89bcad9d8b4d47ae74ac0d1806f6e6b3bb77"
+      "sha256": "a81542bbd61dfee6bc0935f2729c6fae41ecec8b5be4395319f73ec6148b74cd"
     },
     "desktop-1280/color-light.png": {
       "width": 2536,
       "height": 1412,
-      "sha256": "ef30d07f4494d7dd8a78c44d862f3b5db4feac0cd67387d72a8766183759098b"
+      "sha256": "6b720b699bcb1e37bcd2becdb5340293757c58cbecf68ceb529c054590c97c7a"
     },
     "desktop-1280/combobox-dark.png": {
       "width": 2536,
@@ -1550,12 +1550,12 @@
     "desktop-1280/segmented-control-dark.png": {
       "width": 2536,
       "height": 1412,
-      "sha256": "08908fc7c96477af6f80a2c0654f6c61d5b6a2b243fbf9c25aa7cd5232f446cc"
+      "sha256": "c422046806074ac84440487471e019af7ae43530d87dc8d11082894fca936c78"
     },
     "desktop-1280/segmented-control-light.png": {
       "width": 2536,
       "height": 1412,
-      "sha256": "84aa8f0fcde0c6db2450a3d48b777b98f361113f81ed6293c10bdbae046121eb"
+      "sha256": "7ca1c0ddf8490eb8d3ded9779adf02fbda75aa2c4ca393f3c3d19e194b11a898"
     },
     "desktop-1280/select-dark.png": {
       "width": 2536,
@@ -1846,6 +1846,26 @@
       "width": 2536,
       "height": 1412,
       "sha256": "2becbe5b02a428837040104cd2dc8267307911b8f7f06010ca56c381effdf8e1"
+    },
+    "iphone-15-pro/split-dark.png": {
+      "width": 1179,
+      "height": 2556,
+      "sha256": "03f1733a223b59148268fd8667d0b8f08d74e12aaf717e1aa5b02de39287ebbf"
+    },
+    "iphone-15-pro/split-light.png": {
+      "width": 1179,
+      "height": 2556,
+      "sha256": "b618a042a2d8c6df079b3792d74142e309065a6ac653831276b59c38338bab47"
+    },
+    "desktop-1280/split-dark.png": {
+      "width": 2536,
+      "height": 1412,
+      "sha256": "bc1058338cc0823e1704629ff540bf618488da21655f67c8c267e060c0b02ac4"
+    },
+    "desktop-1280/split-light.png": {
+      "width": 2536,
+      "height": 1412,
+      "sha256": "51d5317839294b69668ba2d0c14284f5317ccea6be1f577d4c49f4eac60b1b85"
     }
   }
 }
