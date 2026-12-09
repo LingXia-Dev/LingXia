@@ -15,6 +15,9 @@ use crate::{ImageSource, ViewPageId};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+/// Builds [`Main::build_time`] looks back over: a quarter second at 60 Hz.
+const RECENT_BUILDS: usize = 16;
+
 mod bridge;
 mod clipboard;
 mod clock;
@@ -557,8 +560,8 @@ struct Main<F> {
     single_target: bool,
     /// A pointer is pressed on the page.
     pointer_down: bool,
-    /// The worker time of the last frame built.
-    last_build: Duration,
+    /// The worker times of the latest frames built, newest last.
+    recent_builds: std::collections::VecDeque<Duration>,
     #[cfg(test)]
     no_frames_ahead: bool,
     /// How many of the next frames panic while they are prepared.
@@ -690,8 +693,15 @@ impl<F> Main<F> {
 
     /// Under a finger a frame queued behind one waiting for vsync shows input a refresh
     /// late; only a build too slow to start after vsync and make the next one needs it.
+    /// The slowest recent build decides: a canvas whose builds vary misses a refresh with
+    /// every slow one when a fast one before it gave up the frame ahead.
     fn finger_holds_ahead(&self) -> bool {
-        self.prepared.is_some() && self.pointer_down && self.build_time() * 2 <= self.vsync_interval
+        self.prepared.is_some() && self.pointer_down && !self.builds_slow()
+    }
+
+    /// A build started after vsync may not make the next one.
+    pub(super) fn builds_slow(&self) -> bool {
+        self.build_time() * 2 > self.vsync_interval
     }
 
     fn build_time(&self) -> Duration {
@@ -699,7 +709,14 @@ impl<F> Main<F> {
         if let Some(build) = self.modelled_build {
             return build;
         }
-        self.last_build
+        self.recent_builds.iter().copied().max().unwrap_or_default()
+    }
+
+    fn built(&mut self, worker: Duration) {
+        if self.recent_builds.len() == RECENT_BUILDS {
+            self.recent_builds.pop_front();
+        }
+        self.recent_builds.push_back(worker);
     }
 
     /// When a frame queued behind `queued` others should show: sampling there keeps
@@ -826,7 +843,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     refused_presents: 0,
                     single_target: false,
                     pointer_down: false,
-                    last_build: Duration::ZERO,
+                    recent_builds: std::collections::VecDeque::with_capacity(RECENT_BUILDS),
                     #[cfg(test)]
                     no_frames_ahead: false,
                     #[cfg(test)]

@@ -496,7 +496,7 @@ impl<A: PlatformAdapter> Inner<A> {
                         timing.rebuild = rebuild;
                         timing.queue_us = queue_us;
                         timing.worker_us = worker_us;
-                        inner.main().last_build = Duration::from_micros(worker_us);
+                        inner.main().built(Duration::from_micros(worker_us));
                         if let Some((connection, update)) = update {
                             inner.publish(connection, update);
                         }

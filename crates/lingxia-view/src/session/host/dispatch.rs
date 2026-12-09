@@ -656,6 +656,7 @@ impl<A: PlatformAdapter> Inner<A> {
         self.main().activating += 1;
         self.queue_input(
             page,
+            false,
             activation,
             Box::new(move |inner, result, rendered| {
                 inner.main().activating -= 1;
@@ -681,6 +682,7 @@ impl<A: PlatformAdapter> Inner<A> {
         };
         self.queue_input(
             page,
+            false,
             activation,
             Box::new(move |inner, result, rendered| {
                 inner.main().activating -= 1;
@@ -756,6 +758,7 @@ impl<A: PlatformAdapter> Inner<A> {
         } = report;
         self.queue_input(
             page,
+            latest,
             Box::new(move |session| {
                 session.input_report(kind, commit, handle, &identity, &payload)
             }),
@@ -780,7 +783,16 @@ impl<A: PlatformAdapter> Inner<A> {
     }
 
     /// Queue input for the worker; the next job of this page runs it before anything else.
-    fn queue_input(self: &Arc<Self>, page: PageTicket, run: Activation, done: Done<A>) {
+    /// A `continuous` input (a `move` of a stream) is one of many: while builds are too slow to
+    /// start after vsync, frames already built ahead show it a refresh later rather than being
+    /// rebuilt for it, which would drop them and every refresh they were built for.
+    fn queue_input(
+        self: &Arc<Self>,
+        page: PageTicket,
+        continuous: bool,
+        run: Activation,
+        done: Done<A>,
+    ) {
         self.input
             .lock()
             .unwrap_or_else(|p| p.into_inner())
@@ -789,11 +801,13 @@ impl<A: PlatformAdapter> Inner<A> {
             // Two frames drawn before this input would only delay it; a fresh one replaces
             // both, as the session builds ahead only on a frame that will present.
             let mut main = self.main();
-            main.input_seq += 1;
-            if let Some(next) = main.next_prepared.take() {
-                main.release_input(next.input());
-                main.drop_prepared();
-                main.dirty = true;
+            if !(continuous && main.builds_slow()) {
+                main.input_seq += 1;
+                if let Some(next) = main.next_prepared.take() {
+                    main.release_input(next.input());
+                    main.drop_prepared();
+                    main.dirty = true;
+                }
             }
         }
         // A frame starting now runs the input first; this job runs it if no frame did.
@@ -1062,6 +1076,7 @@ impl<A: PlatformAdapter> Inner<A> {
         let identity = proposal.identity.clone();
         self.queue_input(
             page,
+            false,
             Box::new(move |session| session.number_control(commit, handle, &identity, value)),
             Box::new(move |inner, result, rendered| {
                 let pending = {

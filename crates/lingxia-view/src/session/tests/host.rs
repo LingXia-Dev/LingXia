@@ -5114,6 +5114,58 @@ fn costly_spinner(platform: &Platform, worker: &Arc<ViewWorker>, ahead: bool) ->
 }
 
 #[test]
+fn a_drag_over_builds_too_slow_for_one_interval_keeps_display_rate() {
+    // Moves arrive every refresh; rebuilding for each would drop the frame ahead every time.
+    let worker = ViewWorker::spawn("test-view").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let page = source(&format!(
+        "function render(){{const n=useLocal(0);return h('view',{{onPointer:e=>{{if(e.phase==='up')n.set(n.value+1)}},style:{{width:200,height:200}}}},h('text',{{}},`Lifts ${{n.value}}`),h('view',{{style:{{width:20,height:20,backgroundColor:'#ff0000',animation:{SPIN}}}}}))}}"
+    ));
+    let host = platform.host(&worker, &page, false);
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    *host.adapter().costs.lock().unwrap() = Some(Costs {
+        worker: Duration::from_millis(11),
+        ui: Duration::from_millis(7),
+        worker_free: *host.adapter().clock.lock().unwrap(),
+        ..Default::default()
+    });
+    host.model_build_time(Duration::from_millis(11));
+    run_timed(&platform, &host, 30);
+    let at = |phase, x: f32| Pointer {
+        phase,
+        x,
+        y: 100.0,
+        slop: 8.0,
+        velocity: [0.0; 2],
+        min_fling: 50.0,
+        ..Default::default()
+    };
+    host.pointer(at(PointerPhase::Down, 10.0));
+    run_timed(&platform, &host, 1);
+    let built = |host: &ViewHost<Fake>| host.adapter().log.lock().unwrap().rect_history.len();
+    let (start, start_built) = (presents(&host), built(&host));
+    for step in 0..60 {
+        // Touches come at any point of the refresh, often while a frame builds ahead.
+        run_timed_then(&platform, &host, step % 5, || {
+            host.pointer(at(PointerPhase::Move, 10.0 + step as f32));
+        });
+    }
+    let rate = presents(&host) - start;
+    assert!(rate >= 58, "dragging: {rate}/s");
+    // Each frame built is shown: none is thrown away for a newer move.
+    let builds = built(&host) - start_built;
+    assert!(
+        builds <= rate + 2,
+        "dragging: {builds} built for {rate} shown"
+    );
+    // The lift is not a move: it still shows within two frames.
+    host.pointer(at(PointerPhase::Up, 70.0));
+    run_timed(&platform, &host, 2);
+    assert_eq!(last(&host), ["Lifts 1"]);
+}
+
+#[test]
 fn frames_prepared_ahead_keep_display_rate_when_one_frame_costs_more_than_an_interval() {
     let worker = ViewWorker::spawn("test-view").unwrap();
     let platform = Platform::new(&[&worker]);
@@ -5766,6 +5818,57 @@ fn run_timed_tapping(platform: &Platform, host: &ViewHost<Fake>, phase: usize, h
     if hold > 0 {
         run_timed(platform, host, hold);
         pointer(host, PointerPhase::Up);
+    }
+}
+
+/// One display frame of [`run_timed`], running `then` after `phase` of its steps.
+fn run_timed_then(platform: &Platform, host: &ViewHost<Fake>, phase: usize, then: impl FnOnce()) {
+    let frame = Duration::from_micros(16_667);
+    let now = {
+        let mut clock = host.adapter().clock.lock().unwrap();
+        *clock += frame;
+        *clock
+    };
+    platform.advance(frame);
+    let (mut vsynced, mut steps, mut then) = (false, 0, Some(then));
+    loop {
+        if steps >= phase
+            && let Some(then) = then.take()
+        {
+            then();
+        }
+        for worker in &platform.workers {
+            let (done, wait) = channel();
+            worker.run_background(move |_| {
+                let _ = done.send(());
+            });
+            wait.recv_timeout(Duration::from_secs(30)).unwrap();
+        }
+        let mut ran = false;
+        if let Ok(task) = platform.tasks.try_recv() {
+            task();
+            ran = true;
+            steps += 1;
+        }
+        let ready = host
+            .adapter()
+            .costs
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_none_or(|costs| costs.ready.front().is_some_and(|at| *at <= now));
+        if !vsynced && ready && std::mem::take(&mut host.adapter().log.lock().unwrap().vsync) {
+            host.vsync();
+            vsynced = true;
+            ran = true;
+            steps += 1;
+        }
+        if !ran {
+            break;
+        }
+    }
+    if let Some(then) = then {
+        then();
     }
 }
 
