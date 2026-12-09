@@ -69,7 +69,12 @@ pub trait VideoStreamDecoderHandle: Send + Sync {
     fn push_video(&self, frame: VideoFrame) -> Result<(), Error>;
     fn push_audio(&self, frame: AudioFrame) -> Result<(), Error>;
     fn stop(&self) -> Result<(), Error>;
+    /// Drops audio queued for playback, so a pause is silent at once.
     fn flush(&self) -> Result<(), Error> {
+        Ok(())
+    }
+    /// The provider pushed its last packet: show the frames the decoder still holds.
+    fn end_of_stream(&self) -> Result<(), Error> {
         Ok(())
     }
 }

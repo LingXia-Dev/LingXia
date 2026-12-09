@@ -98,9 +98,19 @@ struct StreamVideoPlayer<D: StreamFrameSource> {
     rate: f32,
 }
 
+impl<D: StreamFrameSource> StreamVideoPlayer<D> {
+    fn pause(&self) {
+        self.controller.pause();
+        // Ending the session stops new packets; audio the decoder already queued would play on.
+        if let Err(err) = self.decoder.flush() {
+            log::debug!("stream decoder flush failed: {err}");
+        }
+    }
+}
+
 impl<D: StreamFrameSource> Player for StreamVideoPlayer<D> {
     fn release_resources(&mut self) {
-        self.controller.pause();
+        self.pause();
     }
 
     fn has_new(&self) -> bool {
@@ -146,7 +156,7 @@ impl<D: StreamFrameSource> Player for StreamVideoPlayer<D> {
             && prev.paused != settings.paused
         {
             if settings.paused {
-                self.controller.pause();
+                self.pause();
             } else {
                 let _ = self.controller.play();
             }
@@ -157,7 +167,7 @@ impl<D: StreamFrameSource> Player for StreamVideoPlayer<D> {
         match op {
             VideoOp::Play => self.controller.play().map_err(stream_err_to_video_err),
             VideoOp::Pause => {
-                self.controller.pause();
+                self.pause();
                 Ok(())
             }
             VideoOp::Seek(seconds) => {

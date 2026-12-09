@@ -1,5 +1,5 @@
-//! Picture size from an H.264 / H.265 sequence parameter set, for decoders whose output does not
-//! report it.
+//! Picture size from an H.264 / H.265 sequence parameter set, and the sample rate and channels
+//! of an AAC stream, for decoders whose output does not report them.
 
 use lingxia_platform::traits::stream_decoder::{VideoCodec, VideoFormat, VideoStreamConfig};
 
@@ -237,6 +237,60 @@ fn h265_sps_size(r: &mut BitReader) -> Option<(u64, u64)> {
     ))
 }
 
+/// The sample rate and channel count an AAC stream's own headers declare.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AacFormat {
+    pub sample_rate: u32,
+    pub channels: u8,
+}
+
+const AAC_SAMPLE_RATES: [u32; 13] = [
+    96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350,
+];
+
+/// Channels of an MPEG-4 channel configuration; 0 (layout in a program config element) is unknown.
+fn aac_channels(config: u32) -> Option<u8> {
+    match config {
+        1..=6 => Some(config as u8),
+        7 => Some(8),
+        _ => None,
+    }
+}
+
+impl AacFormat {
+    /// From an ISO 14496-3 `AudioSpecificConfig`.
+    pub fn from_asc(asc: &[u8]) -> Option<Self> {
+        let mut reader = BitReader { data: asc, pos: 0 };
+        if reader.bits(5)? == 31 {
+            reader.skip(6)?;
+        }
+        let index = reader.bits(4)?;
+        let sample_rate = if index == 15 {
+            reader.bits(24)?
+        } else {
+            *AAC_SAMPLE_RATES.get(index as usize)?
+        };
+        let channels = aac_channels(reader.bits(4)?)?;
+        (sample_rate > 0).then_some(Self {
+            sample_rate,
+            channels,
+        })
+    }
+
+    /// From the ADTS header that starts `frame`.
+    pub fn from_adts(frame: &[u8]) -> Option<Self> {
+        if frame.len() < 7 || frame[0] != 0xFF || frame[1] & 0xF6 != 0xF0 {
+            return None;
+        }
+        let sample_rate = *AAC_SAMPLE_RATES.get(usize::from((frame[2] >> 2) & 0x0F))?;
+        let channels = aac_channels(u32::from(((frame[2] & 0x01) << 2) | (frame[3] >> 6)))?;
+        Some(Self {
+            sample_rate,
+            channels,
+        })
+    }
+}
+
 struct BitReader<'a> {
     data: &'a [u8],
     pos: usize,
@@ -390,5 +444,40 @@ mod tests {
             ..Bitstream::default()
         };
         assert_eq!(avcc.picture_size(&[0xff, 0xff, 0xff, 0xff, 0x67]), None);
+    }
+
+    #[test]
+    fn reads_aac_rate_and_channels_from_asc_and_adts() {
+        let stereo_44k = AacFormat {
+            sample_rate: 44100,
+            channels: 2,
+        };
+        // AAC-LC 44.1 kHz stereo; the same with an explicit 24-bit rate; HE-AAC (escape object type).
+        assert_eq!(AacFormat::from_asc(&[0x12, 0x10]), Some(stereo_44k));
+        assert_eq!(
+            AacFormat::from_asc(&[0x17, 0x80, 0x56, 0x22, 0x10]),
+            Some(stereo_44k)
+        );
+        assert_eq!(
+            AacFormat::from_asc(&[0x15, 0x88]),
+            Some(AacFormat {
+                sample_rate: 8000,
+                channels: 1,
+            })
+        );
+        // A program-config-element layout is not a channel count.
+        assert_eq!(AacFormat::from_asc(&[0x12, 0x00]), None);
+        assert_eq!(
+            AacFormat::from_adts(&[0xFF, 0xF1, 0x50, 0x80, 0x2E, 0x7F, 0xFC]),
+            Some(stereo_44k)
+        );
+        assert_eq!(
+            AacFormat::from_adts(&[0xFF, 0xF1, 0x6C, 0x40, 0x2E, 0x7F, 0xFC]),
+            Some(AacFormat {
+                sample_rate: 8000,
+                channels: 1,
+            })
+        );
+        assert_eq!(AacFormat::from_adts(&[0x12, 0x10, 0, 0, 0, 0, 0]), None);
     }
 }

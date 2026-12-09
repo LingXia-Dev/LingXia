@@ -317,6 +317,9 @@ impl FrameSink {
         if self.ensure_current("report_ended").is_err() {
             return;
         }
+        if let Err(err) = self.decoder.end_of_stream() {
+            log::debug!("stream decoder end_of_stream failed: {err}");
+        }
         if let Some(reporter) = &self.ended_reporter {
             reporter();
         }
