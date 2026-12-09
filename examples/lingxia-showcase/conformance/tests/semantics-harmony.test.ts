@@ -21,7 +21,7 @@ test('ArkUI reads a field description from aria-describedby and an alertdialog a
   const zip = view.getByRole('textbox', { name: 'ZIP code' });
   await zip.fill('12');
   await expect(zip).toHaveAttribute('aria-invalid', 'true');
-  await poll('lab-form-zip', 'description').toBe('Five digits Not a ZIP code');
+  await poll('lab-form-zip', 'description').toBe('Five digits, Not a ZIP code');
   await view.getByRole('button', { name: 'Delete address' }).click();
   await expect(view.getByRole('alertdialog', { name: 'Delete this address?' })).toBeVisible();
   await poll('lab-form-confirm', 'type').toBe('Dialog');
