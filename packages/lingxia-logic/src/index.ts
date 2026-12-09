@@ -21,6 +21,4 @@ export * from './error.js';
 
 import './generated/logic.js';
 
-export type Lx = globalThis.Lx;
-
 export {};

@@ -55,6 +55,7 @@ import type {
   HostApi,
   ControlUpdateInfo,
   ControlUpdateTask,
+  Lx,
   LxFile,
   UiApi,
   NavApi,

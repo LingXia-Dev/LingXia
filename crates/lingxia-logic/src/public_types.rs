@@ -2509,38 +2509,6 @@ true
     overwrite?: boolean;
 }"###;
 
-
-        // Runtime namespaces are emitted as global interfaces. Re-export their
-        // public module types without maintaining a second declaration.
-        type ClipboardApi = "globalThis.ClipboardApi";
-        type FileSystemApi = "globalThis.FileSystemApi";
-        type HostApi = "globalThis.HostApi";
-        type ControlApi = "globalThis.ControlApi";
-        type ControlPreferencesApi = "globalThis.ControlPreferencesApi";
-        type LxAppApi = "globalThis.LxAppApi";
-        /// This lxapp's own updates: a newer bundle downloads in the background.
-        type LxAppUpdateApi = "globalThis.LxAppUpdateApi";
-        /// The actions this lxapp adds to the host's More menu.
-        type MoreActionsApi = "globalThis.MoreActionsApi";
-        type NavApi = "globalThis.NavApi";
-        type DeviceApi = "globalThis.DeviceApi";
-        type NetworkApi = "globalThis.NetworkApi";
-        type OrientationApi = "globalThis.OrientationApi";
-        type WifiApi = "globalThis.WifiApi";
-        type MediaApi = "globalThis.MediaApi";
-        type PickApi = "globalThis.PickApi";
-        type TabBarApi = "globalThis.TabBarApi";
-        type TrayApi = "globalThis.TrayApi";
-        /// The tray item's dropdown menu.
-        type TrayMenuApi = "globalThis.TrayMenuApi";
-        /// Check for a newer host app and take over the update flow.
-        type ControlUpdateApi = "globalThis.ControlUpdateApi";
-        type UiApi = "globalThis.UiApi";
-
-        /// Runtime actions in the desktop sidebar's header or footer. The shell
-        /// lays them out and reports activation; the callbacks do the rest.
-        type SidebarActionsApi = "globalThis.SidebarActionsApi";
-
         /// One app-declared shell sidebar action. It is a stateless command, not a
         /// selectable navigation item: the shell invokes `onSelect` once and
         /// does not infer a target or active state.

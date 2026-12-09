@@ -1,7 +1,12 @@
 {
   "source": "../../crates/lingxia-logic/src",
   "name": "lingxia",
+  "namespaces": "module",
   "out": "src/generated/logic.ts",
-  "preludes": ["typegen/logic-prelude.ts"],
-  "profiles": { "logic-web": "src/generated/logic-web.d.ts" }
+  "preludes": [
+    "typegen/logic-prelude.ts"
+  ],
+  "profiles": {
+    "logic-web": "src/generated/logic-web.d.ts"
+  }
 }

@@ -67,7 +67,7 @@ if (!existsSync(binary)) {
 // The prelude declares the correlated `lx.network.download` overloads; drop the
 // placeholder signature emitted from the Rust binding so IDEs never surface `download(url: never)`.
 function dropDownloadPlaceholder(source) {
-  const placeholder = "    download(url: never): never;\n";
+  const placeholder = "  download(url: never): never;\n";
   if (source.split(placeholder).length !== 2) {
     throw new Error("gen-logic: expected one `download(url: never): never` placeholder on NetworkApi");
   }

@@ -271,13 +271,6 @@ declare global {
    */
   interface LxAppMessages {}
 
-  interface LxAppApi {
-    /** The language this lxapp renders in: the product's, narrowed to its lxapp.json `languages`. */
-    readonly language: AppLanguageApi;
-    /** The light/dark scheme this lxapp renders in. */
-    readonly appearance: AppAppearanceApi;
-  }
-
   /**
    * The lxapp's configured page names, one key per page.
    *
@@ -292,484 +285,515 @@ declare global {
 
   /** Each page's `definePage` type, generated for Logic; `lx.nav` reads params and result from it. */
   interface LxAppPageTypes {}
+}
 
-  /** `lx.nav`: move this lxapp's page stack, or open pages, apps and URLs in shell placements. */
+export interface LxAppApi {
+  /** The language this lxapp renders in: the product's, narrowed to its lxapp.json `languages`. */
+  readonly language: AppLanguageApi;
+  /** The light/dark scheme this lxapp renders in. */
+  readonly appearance: AppAppearanceApi;
+}
+
+/** `lx.nav`: move this lxapp's page stack, or open pages, apps and URLs in shell placements. */
+/**
+ * Stack moves (`go` to a page or tab, `open` to a page, `back`, `reset`, a handle's `close`) run
+ * one at a time in the order issued, each on the stack the earlier ones left. A move identical to
+ * the one waiting just before it returns that move's handle or promise; one more past 8 waiting
+ * throws `E_INVALID_STATE`. Closing a page an earlier move closed does nothing.
+ *
+ * `go` goes there and settles once it is done; `open` returns a handle at once, whose `opened`
+ * settles when it is on screen.
+ */
+export interface NavApi {
   /**
-   * Stack moves (`go` to a page or tab, `open` to a page, `back`, `reset`, a handle's `close`) run
-   * one at a time in the order issued, each on the stack the earlier ones left. A move identical to
-   * the one waiting just before it returns that move's handle or promise; one more past 8 waiting
-   * throws `E_INVALID_STATE`. Closing a page an earlier move closed does nothing.
+   * Go to a page on the main stack and settle once it is on screen: pushed, or as `options` say.
+   * For the page's result, messages, or a float/window placement, use `lx.nav.open`.
+   * @example
+   * ```ts
+   * await lx.nav.go({ page: 'order-detail', params: { id: '42' } });
+   * await lx.nav.go({ page: 'orders' }, { reuse: true });
+   * ```
+   * @throws {E_INVALID_ARG} An unknown key, `placement` (use `lx.nav.open`), or params over 8 KB as JSON.
+   * @throws {E_NOT_FOUND} A page the app does not declare.
+   * @throws {E_INVALID_STATE} A tab already on the stack (`reason: 'tabAlreadyOpen'`), ten pages stacked (`reason: 'stackFull'`), or 8 moves already waiting.
+   */
+  go<N extends ConfiguredPageName>(target: PageTarget<N>, options?: GoOptions): Promise<void>;
+  /**
+   * Switch tabs; `params` become the tab's params and reach this switch's `onShow`.
+   * @throws {E_NOT_FOUND} An undeclared tab.
+   */
+  go<T extends TabName>(target: TabTarget<T>): Promise<void>;
+  /**
+   * Show another lxapp, or a URL in the in-app browser, in the main area; or show a surface
+   * `lingxia.yaml` declares, where it declares it. Settles once it is shown. For a handle, or
+   * another lxapp as a sheet, use `lx.nav.open`.
+   * @example
+   * ```ts
+   * await lx.nav.go({ declared: 'terminal' });
+   * ```
+   * @throws {E_INVALID_ARG} Any option, or a URL the in-app browser does not take.
+   * @throws {E_NOT_FOUND} An lxapp that cannot be installed, or a surface `lingxia.yaml` does not declare.
+   * @throws {E_PERMISSION_DENIED} A declared surface not marked `guests: true`, from an lxapp other than the Control app (`reason` `'notControlApp'`); or the lxapp is taken down (`'appUnderMaintenance'` or `'appSuspended'`).
+   * @throws {E_INVALID_STATE} The lxapp is open as an aside or a sheet: `reason` `'appOpenInOtherRole'`.
+   */
+  go(target: AppTarget | UrlTarget | DeclaredTarget): Promise<void>;
+  /**
+   * Push a page onto the main stack and return its handle at once: `opened` settles when the
+   * page is on screen, `result` when it leaves. Use `lx.nav.go` for plain navigation.
+   * @example
+   * ```ts
+   * const picker = lx.nav.open({ page: 'pick-contact' });
+   * const contact = await picker.result;
+   * ```
+   * @throws {E_INVALID_ARG} `replace`/`reuse` (use `lx.nav.go`), or params over 8 KB as JSON.
+   * @throws {E_NOT_FOUND} A page the app does not declare.
+   * @throws {E_INVALID_STATE} 8 moves already waiting; `opened` rejects with it for a tab already on the stack (`reason: 'tabAlreadyOpen'`) or ten pages stacked (`reason: 'stackFull'`).
+   */
+  open<N extends ConfiguredPageName>(target: PageTarget<N>): PageHandle<NavResult<N>, NavMessages<N>>;
+  /**
+   * Open one of this lxapp's pages as a float or a window of its own, and return its handle at
+   * once. A `key` that names a live page returns that page's handle, brought forward.
+   * @example
+   * ```ts
+   * const player = lx.nav.open({ page: 'player' }, { placement: ['window', 'float'], key: 'player' });
+   * await player.opened;
+   * ```
+   * @supports nav.window
+   * @throws {E_NOT_SUPPORTED} `placement: 'window'` where the host has no windows; `reason` is `'placementUnsupported'`. Pass `['window', 'float']` to fall back.
+   * @throws {E_INVALID_ARG} An option the placement does not take, or `replace` / `reuse`.
+   * @throws {E_NOT_FOUND} A page the app does not declare.
+   * @throws {E_INVALID_STATE} `key` names a live tab.
+   */
+  open<N extends ConfiguredPageName>(target: PageTarget<N>, options: OpenPageOptions): PageSurface<NavResult<N>, NavMessages<N>>;
+  /**
+   * Open another lxapp as a bottom sheet over this one, and return its handle at once. One
+   * sheet shows at a time: opening another lxapp, as a sheet or in the main area, closes this
+   * one. Opening the same lxapp again returns the same handle and applies the new options.
+   * Without sheets (desktop) the app opens as usual and `placement` is `'main'`. The sheet
+   * belongs to this app: if this app closes before it shows, it never shows, and `closed`
+   * settles with `reason: 'opener'`.
+   * @example
+   * ```ts
+   * const cart = lx.nav.open({ app: 'com.example.shop', page: 'cart' }, { placement: 'sheet' });
+   * cart.closed.then(() => refreshTotals());
+   * ```
+   * @supports nav.appSheet
+   * @throws {E_INVALID_ARG} `size.height` outside `'40%'` to `'90%'`, or an option a sheet does not take.
+   * @throws {E_INVALID_STATE} On `opened`: on a host with sheets, the lxapp is already open in the main area or an aside; close it first: `reason` `'appOpenInOtherRole'`. This app closed before the sheet showed: `reason` `'appClosed'`.
+   */
+  open(target: AppTarget, options: OpenAppSheetOptions): AppSurface;
+  /**
+   * Open a URL in the in-app browser, as a main tab or docked beside the main area, and return
+   * its handle at once. A `key` that names a live tab returns that tab's handle, brought forward.
+   * @example
+   * ```ts
+   * const docs = lx.nav.open({ url: 'https://example.com/docs' }, { placement: 'aside', key: 'docs' });
+   * ```
+   * @throws {E_INVALID_ARG} A URL the in-app browser does not take, an unknown option, or `edge` without `placement: 'aside'`.
+   * @throws {E_INVALID_STATE} `key` names a live page.
+   */
+  open(target: UrlTarget, options?: OpenUrlOptions): TabSurface;
+  /** Find a live page or tab this lxapp opened with `{ key }`. A tab of `scope: 'group'` has no `close`: the browser owns it. */
+  surface(key: string): PageSurface | TabSurface | undefined;
+  /**
+   * Whether `name` is one of this lxapp's pages; narrows a name from outside (an App Link) for
+   * `go` without a cast.
+   */
+  isPage(name: unknown): name is ConfiguredPageName;
+  /**
+   * Pop `n` pages, stopping at the root. Resolves once the revealed page is ready.
+   * @param [n=1] How many pages to pop.
+   * @throws {E_INVALID_ARG} `n` is not a positive whole number.
+   */
+  back(n?: number): Promise<void>;
+  /**
+   * Clear the stack and start at a page or tab; every discarded page's result settles canceled.
+   * @throws {E_INVALID_ARG} A target that is neither `{ page }` nor `{ tab }`.
+   * @throws {E_NOT_FOUND} A page or tab the app does not declare.
+   */
+  reset<N extends ConfiguredPageName, T extends TabName>(target: PageTarget<N> | TabTarget<T>): Promise<void>;
+  /**
+   * Back to the lxapp that opened this one.
+   * @throws {E_INVALID_STATE} There is no lxapp to go back to, or it could not be shown.
+   */
+  leaveApp(): Promise<void>;
+  /**
+   * The page on top of this lxapp's main page stack, with its current params; `null` only
+   * before the first page. It changes once per navigation: a back over several pages reports
+   * where it lands. Narrow on `page` to get that page's params.
+   * @example
+   * ```ts
+   * lx.nav.current.watch((current) => console.log(current?.page));
+   * ```
+   */
+  readonly current: Live<NavCurrent | null>;
+}
+
+// HostApi/ControlApi/FileSystemApi members are emitted from the Rust js_api
+// metadata; these merges only add what Rong cannot express — the
+// capability members' docs and doc comments (js_api consts cannot carry docs).
+// fs.userData and fs.userCache re-declare the generated members doc-only;
+// tsc rejects the merge if the types drift.
+/** `lx.host`: the product this lxapp runs in — what it is, and how it gets a person's attention. */
+export interface HostApi {
+  /**
+   * Local notifications, posted now or scheduled.
+   * @supports host.notification
+   * @throws {E_NOT_SUPPORTED} The host cannot post them.
+   */
+  readonly notification: NotificationApi;
+
+  /**
+   * A banner the product draws at the top right of the desktop. Phones have
+   * none by design: use `lx.ui.toast` for a notice and a modal for a choice.
+   * @supports host.banner
+   * @throws {E_NOT_SUPPORTED} Off the desktop.
+   */
+  readonly banner: BannerApi;
+
+  /** The product's identity: OS, name, version, runtime version and build environment. */
+  readonly info: Readonly<HostInfo>;
+}
+
+/**
+ * `lx.control`: running the product. Only the Control app — the lxapp
+ * `lingxia.yaml` names in `app.controlAppId` — gets past it; any other
+ * lxapp's call fails `E_PERMISSION_DENIED` with `reason` `'notControlApp'`.
+ * `lx.app.info.role` tells which one this is.
+ */
+export interface ControlApi {
+  /**
+   * Launch the product when the user signs in.
+   * @supports control.autostart
+   * @throws {E_NOT_SUPPORTED} The host cannot register a startup item.
+   */
+  readonly autostart: AutostartApi;
+
+  /**
+   * A mark on the product's own system chrome, such as an unread count.
+   * @supports control.badge
+   */
+  readonly badge: BadgeApi;
+
+  /** The product's language, light/dark and contrast preferences. */
+  readonly preferences: ControlPreferencesApi;
+
+  /** The product-wide cache, reported and cleared for a settings screen. */
+  readonly cache: CacheApi;
+
+  /** The host terminal. */
+  readonly terminal: TerminalApi;
+
+  /**
+   * The surfaces the product's shell shows: open lxapps and declared surfaces into
+   * the main area or an aside, find, list, collapse, restore and move them.
+   */
+  readonly workspace: WorkspaceApi;
+
+  /**
+   * Newer product versions: `check()` finds one, `claim()` takes over the
+   * built-in auto-flow.
+   */
+  readonly update: ControlUpdateApi;
+
+  /** The service environment the product talks to, now and after its next launch. */
+  readonly serviceEnv: ServiceEnvApi;
+
+  /**
+   * The menu-bar (macOS) or system-tray (Windows) item `lingxia.yaml` declares.
+   * @supports control.tray
+   * @throws {E_NOT_SUPPORTED} Off the desktop.
+   */
+  readonly tray: TrayApi;
+
+  /** The action rows the desktop sidebar shows. */
+  readonly sidebarActions: SidebarActionsApi;
+
+  /** The name and icon the host shows for the product. */
+  readonly appDisplay: AppDisplayApi;
+}
+
+/**
+ * `lx.control.preferences`: what the person chose for the whole product. A control
+ * surface, such as a settings page the host opens, reads and sets them too.
+ */
+export interface ControlPreferencesApi {
+  /** The product's language; an lxapp reads the language it renders in from `lx.app.language`. */
+  readonly language: LanguagePreferenceApi;
+  /** The product's light/dark preference; an lxapp reads its scheme from `lx.app.appearance`. */
+  readonly appearance: AppearancePreferenceApi;
+  /** The product's contrast preference; a page reads the contrast in effect from `env.highContrast`. */
+  readonly contrast: ContrastPreferenceApi;
+}
+
+/** `lx.app`: this lxapp: its identity, tab bar, updates and More actions. */
+export interface LxAppApi {
+  /** This lxapp's identity: id, name, version and channel. */
+  readonly info: Readonly<AppInfo>;
+
+  /** This lxapp's tab bar: items, badges and visibility. */
+  readonly tabBar: TabBarApi;
+
+  /** This lxapp's own updates: follow a downloaded bundle and restart onto it. */
+  readonly update: LxAppUpdateApi;
+
+  /** The actions this lxapp adds to the host's More menu. */
+  readonly moreActions: MoreActionsApi;
+}
+
+/** `lx.app.update`: this lxapp's downloaded update and the restart onto it. */
+export interface LxAppUpdateApi {
+  /** The downloaded update waiting for `apply()`, or `null`: read it and follow it. */
+  readonly ready: Live<UpdateReadyInfo | null>;
+}
+
+/**
+ * `lx.control.tray`: the menu-bar (macOS) or system-tray (Windows) item `lingxia.yaml`
+ * declares. Off the desktop every call rejects.
+ */
+export interface TrayApi {
+  /** The dropdown menu under the tray item. */
+  readonly menu: TrayMenuApi;
+}
+
+/** `lx.device`: the device: identity, screen, orientation, location, keys and haptics. */
+export interface DeviceApi {
+  /** The device's maker, model and OS. */
+  readonly info: Readonly<DeviceInfo>;
+
+  /** Screen orientation: read it and follow it; a page locks it with `page.orientation`. */
+  readonly orientation: OrientationApi;
+
+  /** Device permissions: read one without prompting, or ask for it. */
+  readonly permission: PermissionApi;
+
+  /** The device's IANA time zone (e.g. `'Asia/Shanghai'`), the one `Intl` uses when given none: read it and follow it. */
+  readonly timeZone: Live<string>;
+
+  /** The user's clock, 12- or 24-hour: `format` and View pages follow it. */
+  readonly hourCycle: Live<'h12' | 'h23'>;
+
+  /** The screen's size in logical pixels and its density: read it and follow it. */
+  readonly screen: Live<ScreenInfo>;
+}
+
+/** `lx.clipboard`: the system clipboard: text, images, and what it holds. */
+export interface ClipboardApi {}
+
+/** `lx.media`: inspect, compress and preview images and videos. */
+export interface MediaApi {}
+
+/** `lx.device.orientation`: the orientation in effect, read or followed. */
+export interface OrientationApi extends Live<DeviceOrientation> {}
+
+/** `lx.pick`: let the person choose files, a folder, photos and videos, or scan a code. */
+export interface PickApi {}
+
+/** `lx.app.tabBar`: this lxapp's tab bar: items, badges and visibility. */
+export interface TabBarApi {}
+
+/** `lx.device.permission`: read a device permission without prompting, or ask for it. */
+export interface PermissionApi {}
+
+/** `lx.control.serviceEnv`: the service environment the product talks to. */
+export interface ServiceEnvApi {}
+
+/** `lx.control.appDisplay`: the name and icon the host shows for the product. */
+export interface AppDisplayApi {}
+
+/** `lx.ui`: the system's own dialogs, sheets and toasts. */
+export interface UiApi {}
+
+/** `lx.network.wifi`: scan, join and follow Wi-Fi networks; the radio starts on the first call. */
+export interface WifiApi {}
+
+/** The actions this lxapp adds to the host's More menu. */
+export interface MoreActionsApi {}
+
+/** The tray item's dropdown menu. */
+export interface TrayMenuApi {}
+
+/** Check for a newer host app and take over the update flow. */
+export interface ControlUpdateApi {}
+
+/**
+ * Runtime actions in the desktop sidebar's header or footer. The shell lays them out and reports
+ * activation; the callbacks do the rest.
+ */
+export interface SidebarActionsApi {}
+
+/** `lx.fs`: read and write files under this lxapp's managed `lx://` paths. */
+export interface FileSystemApi {
+  /** The root of this lxapp's durable files; a relative path resolves here. */
+  readonly userData: 'lx://userdata';
+  /** The root of this lxapp's cache, which the host may clear. */
+  readonly userCache: 'lx://usercache';
+}
+
+/** `lx.network`: connectivity, transfers and Wi-Fi. */
+export interface NetworkApi {
+  /** Wi-Fi: scan, connect and follow the connected network. */
+  readonly wifi: WifiApi;
+
+  /**
+   * Connectivity: whether it is up, its type and addresses. `get()` returns
+   * the last value the platform reported, with no native round trip.
+   * @example
+   * ```ts
+   * const { connected, networkType } = lx.network.status.get();
+   * ```
+   */
+  readonly status: Live<NetworkInfo>;
+
+  /**
+   * Download over HTTP(S) to disk; the task's `result` settles once, iterating it streams progress.
+   * @throws {E_INVALID_ARG} A URL that is not absolute http(s), malformed options, or a `to` already in use.
+   * @throws {E_PERMISSION_DENIED} `to: 'downloads'` without the host's Downloads grant.
+   * @throws {E_ABORT} `cancel()` was called or `signal` was aborted (on `result`).
+   * @throws {E_NETWORK} The server answered with an error status (`reason` `'serverErrorStatus'`, the status in `data.status`) or did not answer (`'connectionFailed'`), on `result`.
+   * @throws {E_TIMEOUT} The server stopped answering, or `signal` came from `AbortSignal.timeout` and its time ran out (on `result`).
+   * @throws {E_ALREADY_EXISTS} A file already at `to`.
+   * @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`, on `result`.
+   * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`, on `result`.
+   */
+  download(url: string | URL, options: DownloadsDownloadOptions): DownloadTask<DownloadsDownloadResult>;
+  /**
+   * Download to a durable path under `lx://userdata`, named by `to`.
+   * @throws {E_INVALID_ARG} A URL that is not absolute http(s), malformed options, or a `to` already in use.
+   * @throws {E_ALREADY_EXISTS} A file already at `to`.
+   * @throws {E_ABORT} On `result`: `cancel()` was called or `signal` was aborted.
+   * @throws {E_NETWORK} On `result`: an error status (`reason` `'serverErrorStatus'`) or no answer (`'connectionFailed'`).
+   * @throws {E_TIMEOUT} On `result`: the server stopped answering, or the `signal`'s time ran out.
+   * @throws {E_QUOTA} On `result`: over a storage limit LingXia keeps (`reason` `'storageQuotaExceeded'`).
+   * @throws {E_IO} On `result`: the device is full (`reason` `'storageFull'`).
+   */
+  download(
+    url: string | URL,
+    options: AppDownloadOptions & { to: string },
+  ): DownloadTask<AppPersistedDownloadResult>;
+  /**
+   * Download to a temporary file this lxapp owns.
+   * @throws {E_INVALID_ARG} A URL that is not absolute http(s), or malformed options.
+   * @throws {E_ABORT} On `result`: `cancel()` was called or `signal` was aborted.
+   * @throws {E_NETWORK} On `result`: an error status (`reason` `'serverErrorStatus'`) or no answer (`'connectionFailed'`).
+   * @throws {E_TIMEOUT} On `result`: the server stopped answering, or the `signal`'s time ran out.
+   * @throws {E_QUOTA} On `result`: over a storage limit LingXia keeps (`reason` `'storageQuotaExceeded'`).
+   * @throws {E_IO} On `result`: the device is full (`reason` `'storageFull'`).
+   */
+  download(
+    url: string | URL,
+    options?: AppDownloadOptions & { to?: undefined },
+  ): DownloadTask<AppTempDownloadResult>;
+  /**
+   * Download where `to` says, when it is not known until run time.
+   * @throws {E_INVALID_ARG} A URL that is not absolute http(s), malformed options, or a `to` already in use.
+   * @throws {E_ALREADY_EXISTS} A file already at `to`.
+   * @throws {E_ABORT} On `result`: `cancel()` was called or `signal` was aborted.
+   * @throws {E_NETWORK} On `result`: an error status (`reason` `'serverErrorStatus'`) or no answer (`'connectionFailed'`).
+   * @throws {E_TIMEOUT} On `result`: the server stopped answering, or the `signal`'s time ran out.
+   * @throws {E_QUOTA} On `result`: over a storage limit LingXia keeps (`reason` `'storageQuotaExceeded'`).
+   * @throws {E_IO} On `result`: the device is full (`reason` `'storageFull'`).
+   */
+  download(url: string | URL, options?: AppDownloadOptions): DownloadTask<AppDownloadResult>;
+  /**
+   * Download where `to` says, `'downloads'` included, when it is not known until run time.
+   * @throws {E_INVALID_ARG} A URL that is not absolute http(s), malformed options, or a `to` already in use.
+   * @throws {E_PERMISSION_DENIED} `to: 'downloads'` without the host's Downloads grant.
+   * @throws {E_ALREADY_EXISTS} A file already at `to`.
+   * @throws {E_ABORT} On `result`: `cancel()` was called or `signal` was aborted.
+   * @throws {E_NETWORK} On `result`: an error status (`reason` `'serverErrorStatus'`) or no answer (`'connectionFailed'`).
+   * @throws {E_TIMEOUT} On `result`: the server stopped answering, or the `signal`'s time ran out.
+   * @throws {E_QUOTA} On `result`: over a storage limit LingXia keeps (`reason` `'storageQuotaExceeded'`).
+   * @throws {E_IO} On `result`: the device is full (`reason` `'storageFull'`).
+   */
+  download(url: string | URL, options?: DownloadOptions): DownloadTask<DownloadResult>;
+}
+
+export interface UiApi {
+  /**
+   * Show a short message, or a caught failure in the words the View's `errorText` gives its code. A failure is
+   * `danger` unless `options.tone` says otherwise; a cancel (`E_ABORT`) shows nothing and returns
+   * a handle that does nothing.
    *
-   * `go` goes there and settles once it is done; `open` returns a handle at once, whose `opened`
-   * settles when it is on screen.
+   * @example
+   * ```ts
+   * try { await save(); } catch (e) { lx.ui.toast(e); }
+   * ```
    */
-  interface NavApi {
-    /**
-     * Go to a page on the main stack and settle once it is on screen: pushed, or as `options` say.
-     * For the page's result, messages, or a float/window placement, use `lx.nav.open`.
-     * @example
-     * ```ts
-     * await lx.nav.go({ page: 'order-detail', params: { id: '42' } });
-     * await lx.nav.go({ page: 'orders' }, { reuse: true });
-     * ```
-     * @throws {E_INVALID_ARG} An unknown key, `placement` (use `lx.nav.open`), or params over 8 KB as JSON.
-     * @throws {E_NOT_FOUND} A page the app does not declare.
-     * @throws {E_INVALID_STATE} A tab already on the stack (`reason: 'tabAlreadyOpen'`), ten pages stacked (`reason: 'stackFull'`), or 8 moves already waiting.
-     */
-    go<N extends ConfiguredPageName>(target: PageTarget<N>, options?: GoOptions): Promise<void>;
-    /**
-     * Switch tabs; `params` become the tab's params and reach this switch's `onShow`.
-     * @throws {E_NOT_FOUND} An undeclared tab.
-     */
-    go<T extends TabName>(target: TabTarget<T>): Promise<void>;
-    /**
-     * Show another lxapp, or a URL in the in-app browser, in the main area; or show a surface
-     * `lingxia.yaml` declares, where it declares it. Settles once it is shown. For a handle, or
-     * another lxapp as a sheet, use `lx.nav.open`.
-     * @example
-     * ```ts
-     * await lx.nav.go({ declared: 'terminal' });
-     * ```
-     * @throws {E_INVALID_ARG} Any option, or a URL the in-app browser does not take.
-     * @throws {E_NOT_FOUND} An lxapp that cannot be installed, or a surface `lingxia.yaml` does not declare.
-     * @throws {E_PERMISSION_DENIED} A declared surface not marked `guests: true`, from an lxapp other than the Control app (`reason` `'notControlApp'`); or the lxapp is taken down (`'appUnderMaintenance'` or `'appSuspended'`).
-     * @throws {E_INVALID_STATE} The lxapp is open as an aside or a sheet: `reason` `'appOpenInOtherRole'`.
-     */
-    go(target: AppTarget | UrlTarget | DeclaredTarget): Promise<void>;
-    /**
-     * Push a page onto the main stack and return its handle at once: `opened` settles when the
-     * page is on screen, `result` when it leaves. Use `lx.nav.go` for plain navigation.
-     * @example
-     * ```ts
-     * const picker = lx.nav.open({ page: 'pick-contact' });
-     * const contact = await picker.result;
-     * ```
-     * @throws {E_INVALID_ARG} `replace`/`reuse` (use `lx.nav.go`), or params over 8 KB as JSON.
-     * @throws {E_NOT_FOUND} A page the app does not declare.
-     * @throws {E_INVALID_STATE} 8 moves already waiting; `opened` rejects with it for a tab already on the stack (`reason: 'tabAlreadyOpen'`) or ten pages stacked (`reason: 'stackFull'`).
-     */
-    open<N extends ConfiguredPageName>(target: PageTarget<N>): PageHandle<NavResult<N>, NavMessages<N>>;
-    /**
-     * Open one of this lxapp's pages as a float or a window of its own, and return its handle at
-     * once. A `key` that names a live page returns that page's handle, brought forward.
-     * @example
-     * ```ts
-     * const player = lx.nav.open({ page: 'player' }, { placement: ['window', 'float'], key: 'player' });
-     * await player.opened;
-     * ```
-     * @supports nav.window
-     * @throws {E_NOT_SUPPORTED} `placement: 'window'` where the host has no windows; `reason` is `'placementUnsupported'`. Pass `['window', 'float']` to fall back.
-     * @throws {E_INVALID_ARG} An option the placement does not take, or `replace` / `reuse`.
-     * @throws {E_NOT_FOUND} A page the app does not declare.
-     * @throws {E_INVALID_STATE} `key` names a live tab.
-     */
-    open<N extends ConfiguredPageName>(target: PageTarget<N>, options: OpenPageOptions): PageSurface<NavResult<N>, NavMessages<N>>;
-    /**
-     * Open another lxapp as a bottom sheet over this one, and return its handle at once. One
-     * sheet shows at a time: opening another lxapp, as a sheet or in the main area, closes this
-     * one. Opening the same lxapp again returns the same handle and applies the new options.
-     * Without sheets (desktop) the app opens as usual and `placement` is `'main'`. The sheet
-     * belongs to this app: if this app closes before it shows, it never shows, and `closed`
-     * settles with `reason: 'opener'`.
-     * @example
-     * ```ts
-     * const cart = lx.nav.open({ app: 'com.example.shop', page: 'cart' }, { placement: 'sheet' });
-     * cart.closed.then(() => refreshTotals());
-     * ```
-     * @supports nav.appSheet
-     * @throws {E_INVALID_ARG} `size.height` outside `'40%'` to `'90%'`, or an option a sheet does not take.
-     * @throws {E_INVALID_STATE} On `opened`: on a host with sheets, the lxapp is already open in the main area or an aside; close it first: `reason` `'appOpenInOtherRole'`. This app closed before the sheet showed: `reason` `'appClosed'`.
-     */
-    open(target: AppTarget, options: OpenAppSheetOptions): AppSurface;
-    /**
-     * Open a URL in the in-app browser, as a main tab or docked beside the main area, and return
-     * its handle at once. A `key` that names a live tab returns that tab's handle, brought forward.
-     * @example
-     * ```ts
-     * const docs = lx.nav.open({ url: 'https://example.com/docs' }, { placement: 'aside', key: 'docs' });
-     * ```
-     * @throws {E_INVALID_ARG} A URL the in-app browser does not take, an unknown option, or `edge` without `placement: 'aside'`.
-     * @throws {E_INVALID_STATE} `key` names a live page.
-     */
-    open(target: UrlTarget, options?: OpenUrlOptions): TabSurface;
-    /** Find a live page or tab this lxapp opened with `{ key }`. A tab of `scope: 'group'` has no `close`: the browser owns it. */
-    surface(key: string): PageSurface | TabSurface | undefined;
-    /**
-     * Whether `name` is one of this lxapp's pages; narrows a name from outside (an App Link) for
-     * `go` without a cast.
-     */
-    isPage(name: unknown): name is ConfiguredPageName;
-    /**
-     * Pop `n` pages, stopping at the root. Resolves once the revealed page is ready.
-     * @param [n=1] How many pages to pop.
-     * @throws {E_INVALID_ARG} `n` is not a positive whole number.
-     */
-    back(n?: number): Promise<void>;
-    /**
-     * Clear the stack and start at a page or tab; every discarded page's result settles canceled.
-     * @throws {E_INVALID_ARG} A target that is neither `{ page }` nor `{ tab }`.
-     * @throws {E_NOT_FOUND} A page or tab the app does not declare.
-     */
-    reset<N extends ConfiguredPageName, T extends TabName>(target: PageTarget<N> | TabTarget<T>): Promise<void>;
-    /**
-     * Back to the lxapp that opened this one.
-     * @throws {E_INVALID_STATE} There is no lxapp to go back to, or it could not be shown.
-     */
-    leaveApp(): Promise<void>;
-    /**
-     * The page on top of this lxapp's main page stack, with its current params; `null` only
-     * before the first page. It changes once per navigation: a back over several pages reports
-     * where it lands. Narrow on `page` to get that page's params.
-     * @example
-     * ```ts
-     * lx.nav.current.watch((current) => console.log(current?.page));
-     * ```
-     */
-    readonly current: Live<NavCurrent | null>;
-  }
-
-  // HostApi/ControlApi/FileSystemApi members are emitted from the Rust js_api
-  // metadata; these merges only add what Rong cannot express — the
-  // capability members' docs and doc comments (js_api consts cannot carry docs).
-  // fs.userData and fs.userCache re-declare the generated members doc-only;
-  // tsc rejects the merge if the types drift.
-  /** `lx.host`: the product this lxapp runs in — what it is, and how it gets a person's attention. */
-  interface HostApi {
-    /**
-     * Local notifications, posted now or scheduled.
-     * @supports host.notification
-     * @throws {E_NOT_SUPPORTED} The host cannot post them.
-     */
-    readonly notification: NotificationApi;
-
-    /**
-     * A banner the product draws at the top right of the desktop. Phones have
-     * none by design: use `lx.ui.toast` for a notice and a modal for a choice.
-     * @supports host.banner
-     * @throws {E_NOT_SUPPORTED} Off the desktop.
-     */
-    readonly banner: BannerApi;
-
-    /** The product's identity: OS, name, version, runtime version and build environment. */
-    readonly info: Readonly<HostInfo>;
-  }
+  toast<E>(
+    error: unknown extends E ? E : E extends Error | { readonly code: string } ? E : never,
+    options?: ToastOptions & {
+      /** The words when the failure's code has none of its own, such as "Couldn't save the note". */
+      fallback?: string;
+    },
+  ): ToastHandle;
 
   /**
-   * `lx.control`: running the product. Only the Control app — the lxapp
-   * `lingxia.yaml` names in `app.controlAppId` — gets past it; any other
-   * lxapp's call fails `E_PERMISSION_DENIED` with `reason` `'notControlApp'`.
-   * `lx.app.info.role` tells which one this is.
+   * Acknowledge a caught failure: its words (what the View's `errorText` gives its code) are the
+   * title, and a cancel (`E_ABORT`) shows no dialog and resolves at once.
+   *
+   * @example
+   * ```ts
+   * try { await save(); } catch (e) { await lx.ui.alert(e, { fallback: "Couldn't save the note" }); }
+   * ```
+   * @throws {E_ABORT} `signal` aborted; the dialog is closed.
+   * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+   * @throws {E_INVALID_STATE} No dialog can show now; `reason` is `'appClosed'` when the app is not open.
    */
-  interface ControlApi {
-    /**
-     * Launch the product when the user signs in.
-     * @supports control.autostart
-     * @throws {E_NOT_SUPPORTED} The host cannot register a startup item.
-     */
-    readonly autostart: AutostartApi;
+  alert<E>(
+    error: unknown extends E ? E : E extends Error | { readonly code: string } ? E : never,
+    options?: AlertOptions & {
+      /** The words when the failure's code has none of its own, such as "Couldn't save the note". */
+      fallback?: string;
+    },
+  ): Promise<void>;
+}
 
-    /**
-     * A mark on the product's own system chrome, such as an unread count.
-     * @supports control.badge
-     */
-    readonly badge: BadgeApi;
-
-    /** The product's language, light/dark and contrast preferences. */
-    readonly preferences: ControlPreferencesApi;
-
-    /** The product-wide cache, reported and cleared for a settings screen. */
-    readonly cache: CacheApi;
-
-    /** The host terminal. */
-    readonly terminal: TerminalApi;
-
-    /**
-     * The surfaces the product's shell shows: open lxapps and declared surfaces into
-     * the main area or an aside, find, list, collapse, restore and move them.
-     */
-    readonly workspace: WorkspaceApi;
-
-    /**
-     * Newer product versions: `check()` finds one, `claim()` takes over the
-     * built-in auto-flow.
-     */
-    readonly update: ControlUpdateApi;
-
-    /** The service environment the product talks to, now and after its next launch. */
-    readonly serviceEnv: ServiceEnvApi;
-
-    /**
-     * The menu-bar (macOS) or system-tray (Windows) item `lingxia.yaml` declares.
-     * @supports control.tray
-     * @throws {E_NOT_SUPPORTED} Off the desktop.
-     */
-    readonly tray: TrayApi;
-
-    /** The action rows the desktop sidebar shows. */
-    readonly sidebarActions: SidebarActionsApi;
-
-    /** The name and icon the host shows for the product. */
-    readonly appDisplay: AppDisplayApi;
-  }
+/** The `lx` global: every Logic API, by the subject it acts on. */
+export interface Lx {
+  /** The product this lxapp runs in: its identity, notifications and banners. */
+  readonly host: HostApi;
+  /** Running the product, for the Control app: exit, updates, preferences, tray, badge and the workspace. */
+  readonly control: ControlApi;
+  /**
+   * Audio playback owned by Logic: long-form players, short effects, and the output route.
+   * @supports audio
+   * @throws {E_NOT_SUPPORTED} This host has no audio backend.
+   */
+  readonly audio: AudioApi;
+  /** Read and write the system clipboard. */
+  readonly clipboard: ClipboardApi;
+  /** The device: identity, screen, orientation, location, keys and haptics. */
+  readonly device: DeviceApi;
+  /** Network status, downloads, uploads and Wi-Fi. */
+  readonly network: NetworkApi;
+  /** This lxapp's files under `lx://` paths. */
+  readonly fs: FileSystemApi;
+  /** This lxapp: identity, tab bar, More actions and its own updates. */
+  readonly app: LxAppApi;
+  /** Image and video information, compression, preview and saving to the library. */
+  readonly media: MediaApi;
+  /** Ask the person for files, a directory, photos or videos, or a scanned code. */
+  readonly pick: PickApi;
+  /** Move between pages, tabs, apps and URLs across main, aside, float and window placements. */
+  readonly nav: NavApi;
+  /** Dialogs, action sheets and toasts. */
+  readonly ui: UiApi;
 
   /**
-   * `lx.control.preferences`: what the person chose for the whole product. A control
-   * surface, such as a settings page the host opens, reads and sets them too.
+   * This lxapp's persistent key-value store. Values are JSON; declare each
+   * key's shape once in `LxStorageSchema`, or every key holds any `JsonValue`.
+   * Use `lx.fs` for path-based data.
+   * An unencrypted plain file in the app's data.
+   * Credentials and sign-in belong to the host app, which handles them natively
+   * (Keychain, Keystore and the like).
+   * @example
+   * ```ts
+   * declare global { interface LxStorageSchema { lastTab: string } }
+   * await lx.storage.set('lastTab', 'orders');
+   * ```
    */
-  interface ControlPreferencesApi {
-    /** The product's language; an lxapp reads the language it renders in from `lx.app.language`. */
-    readonly language: LanguagePreferenceApi;
-    /** The product's light/dark preference; an lxapp reads its scheme from `lx.app.appearance`. */
-    readonly appearance: AppearancePreferenceApi;
-    /** The product's contrast preference; a page reads the contrast in effect from `env.highContrast`. */
-    readonly contrast: ContrastPreferenceApi;
-  }
-
-  /** `lx.app`: this lxapp: its identity, tab bar, updates and More actions. */
-  interface LxAppApi {
-    /** This lxapp's identity: id, name, version and channel. */
-    readonly info: Readonly<AppInfo>;
-
-    /** This lxapp's tab bar: items, badges and visibility. */
-    readonly tabBar: TabBarApi;
-
-    /** This lxapp's own updates: follow a downloaded bundle and restart onto it. */
-    readonly update: LxAppUpdateApi;
-
-    /** The actions this lxapp adds to the host's More menu. */
-    readonly moreActions: MoreActionsApi;
-  }
-
-  /** `lx.app.update`: this lxapp's downloaded update and the restart onto it. */
-  interface LxAppUpdateApi {
-    /** The downloaded update waiting for `apply()`, or `null`: read it and follow it. */
-    readonly ready: Live<UpdateReadyInfo | null>;
-  }
-
-  /**
-   * `lx.control.tray`: the menu-bar (macOS) or system-tray (Windows) item `lingxia.yaml`
-   * declares. Off the desktop every call rejects.
-   */
-  interface TrayApi {
-    /** The dropdown menu under the tray item. */
-    readonly menu: TrayMenuApi;
-  }
-
-  /** `lx.device`: the device: identity, screen, orientation, location, keys and haptics. */
-  interface DeviceApi {
-    /** The device's maker, model and OS. */
-    readonly info: Readonly<DeviceInfo>;
-
-    /** Screen orientation: read it and follow it; a page locks it with `page.orientation`. */
-    readonly orientation: OrientationApi;
-
-    /** Device permissions: read one without prompting, or ask for it. */
-    readonly permission: PermissionApi;
-
-    /** The device's IANA time zone (e.g. `'Asia/Shanghai'`), the one `Intl` uses when given none: read it and follow it. */
-    readonly timeZone: Live<string>;
-
-    /** The user's clock, 12- or 24-hour: `format` and View pages follow it. */
-    readonly hourCycle: Live<'h12' | 'h23'>;
-
-    /** The screen's size in logical pixels and its density: read it and follow it. */
-    readonly screen: Live<ScreenInfo>;
-  }
-
-  /** `lx.clipboard`: the system clipboard: text, images, and what it holds. */
-  interface ClipboardApi {}
-  /** `lx.media`: inspect, compress and preview images and videos. */
-  interface MediaApi {}
-  /** `lx.device.orientation`: the orientation in effect, read or followed. */
-  interface OrientationApi extends Live<DeviceOrientation> {}
-  /** `lx.pick`: let the person choose files, a folder, photos and videos, or scan a code. */
-  interface PickApi {}
-  /** `lx.app.tabBar`: this lxapp's tab bar: items, badges and visibility. */
-  interface TabBarApi {}
-  /** `lx.device.permission`: read a device permission without prompting, or ask for it. */
-  interface PermissionApi {}
-  /** `lx.control.serviceEnv`: the service environment the product talks to. */
-  interface ServiceEnvApi {}
-  /** `lx.control.appDisplay`: the name and icon the host shows for the product. */
-  interface AppDisplayApi {}
-  /** `lx.ui`: the system's own dialogs, sheets and toasts. */
-  interface UiApi {}
-  /** `lx.network.wifi`: scan, join and follow Wi-Fi networks; the radio starts on the first call. */
-  interface WifiApi {}
-
-  /** `lx.fs`: read and write files under this lxapp's managed `lx://` paths. */
-  interface FileSystemApi {
-    /** The root of this lxapp's durable files; a relative path resolves here. */
-    readonly userData: 'lx://userdata';
-    /** The root of this lxapp's cache, which the host may clear. */
-    readonly userCache: 'lx://usercache';
-  }
-
-  /** `lx.network`: connectivity, transfers and Wi-Fi. */
-  interface NetworkApi {
-    /** Wi-Fi: scan, connect and follow the connected network. */
-    readonly wifi: WifiApi;
-
-    /**
-     * Connectivity: whether it is up, its type and addresses. `get()` returns
-     * the last value the platform reported, with no native round trip.
-     * @example
-     * ```ts
-     * const { connected, networkType } = lx.network.status.get();
-     * ```
-     */
-    readonly status: Live<NetworkInfo>;
-
-    /**
-     * Download over HTTP(S) to disk; the task's `result` settles once, iterating it streams progress.
-     * @throws {E_INVALID_ARG} A URL that is not absolute http(s), malformed options, or a `to` already in use.
-     * @throws {E_PERMISSION_DENIED} `to: 'downloads'` without the host's Downloads grant.
-     * @throws {E_ABORT} `cancel()` was called or `signal` was aborted (on `result`).
-     * @throws {E_NETWORK} The server answered with an error status (`reason` `'serverErrorStatus'`, the status in `data.status`) or did not answer (`'connectionFailed'`), on `result`.
-     * @throws {E_TIMEOUT} The server stopped answering, or `signal` came from `AbortSignal.timeout` and its time ran out (on `result`).
-     * @throws {E_ALREADY_EXISTS} A file already at `to`.
-     * @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`, on `result`.
-     * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`, on `result`.
-     */
-    download(url: string | URL, options: DownloadsDownloadOptions): DownloadTask<DownloadsDownloadResult>;
-    /**
-     * Download to a durable path under `lx://userdata`, named by `to`.
-     * @throws {E_INVALID_ARG} A URL that is not absolute http(s), malformed options, or a `to` already in use.
-     * @throws {E_ALREADY_EXISTS} A file already at `to`.
-     * @throws {E_ABORT} On `result`: `cancel()` was called or `signal` was aborted.
-     * @throws {E_NETWORK} On `result`: an error status (`reason` `'serverErrorStatus'`) or no answer (`'connectionFailed'`).
-     * @throws {E_TIMEOUT} On `result`: the server stopped answering, or the `signal`'s time ran out.
-     * @throws {E_QUOTA} On `result`: over a storage limit LingXia keeps (`reason` `'storageQuotaExceeded'`).
-     * @throws {E_IO} On `result`: the device is full (`reason` `'storageFull'`).
-     */
-    download(
-      url: string | URL,
-      options: AppDownloadOptions & { to: string },
-    ): DownloadTask<AppPersistedDownloadResult>;
-    /**
-     * Download to a temporary file this lxapp owns.
-     * @throws {E_INVALID_ARG} A URL that is not absolute http(s), or malformed options.
-     * @throws {E_ABORT} On `result`: `cancel()` was called or `signal` was aborted.
-     * @throws {E_NETWORK} On `result`: an error status (`reason` `'serverErrorStatus'`) or no answer (`'connectionFailed'`).
-     * @throws {E_TIMEOUT} On `result`: the server stopped answering, or the `signal`'s time ran out.
-     * @throws {E_QUOTA} On `result`: over a storage limit LingXia keeps (`reason` `'storageQuotaExceeded'`).
-     * @throws {E_IO} On `result`: the device is full (`reason` `'storageFull'`).
-     */
-    download(
-      url: string | URL,
-      options?: AppDownloadOptions & { to?: undefined },
-    ): DownloadTask<AppTempDownloadResult>;
-    /**
-     * Download where `to` says, when it is not known until run time.
-     * @throws {E_INVALID_ARG} A URL that is not absolute http(s), malformed options, or a `to` already in use.
-     * @throws {E_ALREADY_EXISTS} A file already at `to`.
-     * @throws {E_ABORT} On `result`: `cancel()` was called or `signal` was aborted.
-     * @throws {E_NETWORK} On `result`: an error status (`reason` `'serverErrorStatus'`) or no answer (`'connectionFailed'`).
-     * @throws {E_TIMEOUT} On `result`: the server stopped answering, or the `signal`'s time ran out.
-     * @throws {E_QUOTA} On `result`: over a storage limit LingXia keeps (`reason` `'storageQuotaExceeded'`).
-     * @throws {E_IO} On `result`: the device is full (`reason` `'storageFull'`).
-     */
-    download(url: string | URL, options?: AppDownloadOptions): DownloadTask<AppDownloadResult>;
-    /**
-     * Download where `to` says, `'downloads'` included, when it is not known until run time.
-     * @throws {E_INVALID_ARG} A URL that is not absolute http(s), malformed options, or a `to` already in use.
-     * @throws {E_PERMISSION_DENIED} `to: 'downloads'` without the host's Downloads grant.
-     * @throws {E_ALREADY_EXISTS} A file already at `to`.
-     * @throws {E_ABORT} On `result`: `cancel()` was called or `signal` was aborted.
-     * @throws {E_NETWORK} On `result`: an error status (`reason` `'serverErrorStatus'`) or no answer (`'connectionFailed'`).
-     * @throws {E_TIMEOUT} On `result`: the server stopped answering, or the `signal`'s time ran out.
-     * @throws {E_QUOTA} On `result`: over a storage limit LingXia keeps (`reason` `'storageQuotaExceeded'`).
-     * @throws {E_IO} On `result`: the device is full (`reason` `'storageFull'`).
-     */
-    download(url: string | URL, options?: DownloadOptions): DownloadTask<DownloadResult>;
-  }
-
-  interface UiApi {
-    /**
-     * Show a short message, or a caught failure in the words the View's `errorText` gives its code. A failure is
-     * `danger` unless `options.tone` says otherwise; a cancel (`E_ABORT`) shows nothing and returns
-     * a handle that does nothing.
-     *
-     * @example
-     * ```ts
-     * try { await save(); } catch (e) { lx.ui.toast(e); }
-     * ```
-     */
-    toast<E>(
-      error: unknown extends E ? E : E extends Error | { readonly code: string } ? E : never,
-      options?: ToastOptions & {
-        /** The words when the failure's code has none of its own, such as "Couldn't save the note". */
-        fallback?: string;
-      },
-    ): ToastHandle;
-
-    /**
-     * Acknowledge a caught failure: its words (what the View's `errorText` gives its code) are the
-     * title, and a cancel (`E_ABORT`) shows no dialog and resolves at once.
-     *
-     * @example
-     * ```ts
-     * try { await save(); } catch (e) { await lx.ui.alert(e, { fallback: "Couldn't save the note" }); }
-     * ```
-     * @throws {E_ABORT} `signal` aborted; the dialog is closed.
-     * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
-     * @throws {E_INVALID_STATE} No dialog can show now; `reason` is `'appClosed'` when the app is not open.
-     */
-    alert<E>(
-      error: unknown extends E ? E : E extends Error | { readonly code: string } ? E : never,
-      options?: AlertOptions & {
-        /** The words when the failure's code has none of its own, such as "Couldn't save the note". */
-        fallback?: string;
-      },
-    ): Promise<void>;
-  }
-
-  /** The `lx` global: every Logic API, by the subject it acts on. */
-  interface Lx {
-    /** The product this lxapp runs in: its identity, notifications and banners. */
-    readonly host: HostApi;
-    /** Running the product, for the Control app: exit, updates, preferences, tray, badge and the workspace. */
-    readonly control: ControlApi;
-    /**
-     * Audio playback owned by Logic: long-form players, short effects, and the output route.
-     * @supports audio
-     * @throws {E_NOT_SUPPORTED} This host has no audio backend.
-     */
-    readonly audio: AudioApi;
-    /** Read and write the system clipboard. */
-    readonly clipboard: ClipboardApi;
-    /** The device: identity, screen, orientation, location, keys and haptics. */
-    readonly device: DeviceApi;
-    /** Network status, downloads, uploads and Wi-Fi. */
-    readonly network: NetworkApi;
-    /** This lxapp's files under `lx://` paths. */
-    readonly fs: FileSystemApi;
-    /** This lxapp: identity, tab bar, More actions and its own updates. */
-    readonly app: LxAppApi;
-    /** Image and video information, compression, preview and saving to the library. */
-    readonly media: MediaApi;
-    /** Ask the person for files, a directory, photos or videos, or a scanned code. */
-    readonly pick: PickApi;
-    /** Move between pages, tabs, apps and URLs across main, aside, float and window placements. */
-    readonly nav: NavApi;
-    /** Dialogs, action sheets and toasts. */
-    readonly ui: UiApi;
-
-    /**
-     * This lxapp's persistent key-value store. Values are JSON; declare each
-     * key's shape once in `LxStorageSchema`, or every key holds any `JsonValue`.
-     * Use `lx.fs` for path-based data.
-     * An unencrypted plain file in the app's data.
-     * Credentials and sign-in belong to the host app, which handles them natively
-     * (Keychain, Keystore and the like).
-     * @example
-     * ```ts
-     * declare global { interface LxStorageSchema { lastTab: string } }
-     * await lx.storage.set('lastTab', 'orders');
-     * ```
-     */
-    readonly storage: Storage<LxStorageValues>;
-  }
+  readonly storage: Storage<LxStorageValues>;
 }
 
 declare global {
@@ -1679,8 +1703,6 @@ export type CaptureOptions = CameraOptions & {
     signal?: AbortSignal;
 };
 
-export type ClipboardApi = globalThis.ClipboardApi;
-
 /**
  * One clipboard representation: text, or an image file. `read` returns them and `write`
  * takes one, so an item read can be written back.
@@ -1909,13 +1931,6 @@ export type ContrastPreferenceApi = Live<ContrastPreference> & {
     set(preference: ContrastPreference): Promise<void>;
 };
 
-export type ControlApi = globalThis.ControlApi;
-
-export type ControlPreferencesApi = globalThis.ControlPreferencesApi;
-
-/** Check for a newer host app and take over the update flow. */
-export type ControlUpdateApi = globalThis.ControlUpdateApi;
-
 /** A step of applying a host app update: downloading or installing. */
 export type ControlUpdateApplyStage = 'download' | 'install';
 
@@ -1986,8 +2001,6 @@ export type DeclaredTarget = {
     params?: never;
 };
 
-export type DeviceApi = globalThis.DeviceApi;
-
 /** The screen's orientation. */
 export type DeviceOrientation = "portrait" | "landscape";
 
@@ -2039,8 +2052,6 @@ export type FileDialogFilter = {
     /** Allowed extensions without dots, e.g. ['pdf', 'txt']. */
     extensions: readonly string[];
 };
-
-export type FileSystemApi = globalThis.FileSystemApi;
 
 /** Where `lx.fs.copy` puts the copy. */
 export type FsCopyOptions = {
@@ -2105,8 +2116,6 @@ export type FsWriteOptions = {
  * from its handlers; `short` and `long` are vibrations.
  */
 export type HapticKind = 'selection' | 'short' | 'long';
-
-export type HostApi = globalThis.HostApi;
 
 /**
  * Which build of the host app is running, as `lx.host.info.buildEnv` reports it: a
@@ -2239,13 +2248,8 @@ export type LocationOptions = {
     signal?: AbortSignal;
 };
 
-export type LxAppApi = globalThis.LxAppApi;
-
 /** Which channel an lxapp build came from: a release or a draft. */
 export type LxAppReleaseType = 'release' | 'draft';
-
-/** This lxapp's own updates: a newer bundle downloads in the background. */
-export type LxAppUpdateApi = globalThis.LxAppUpdateApi;
 
 /**
  * Why an `lx` call failed, where `code` alone does not say: `e.reason === 'wifiPasswordWrong'`.
@@ -2341,8 +2345,6 @@ export type LxReasonByCode = {
     E_TIMEOUT: 'wifiTimedOut' | 'automationWaitTimedOut' | 'evalTimedOut';
 };
 
-export type MediaApi = globalThis.MediaApi;
-
 /** An image or a video. */
 export type MediaKind = 'image' | 'video';
 
@@ -2367,11 +2369,6 @@ export type MoreAction = {
     onSelect: () => unknown;
 };
 
-/** The actions this lxapp adds to the host's More menu. */
-export type MoreActionsApi = globalThis.MoreActionsApi;
-
-export type NavApi = globalThis.NavApi;
-
 /** Anywhere `lx.nav.go` and `lx.nav.open` take you: a page, a tab, another lxapp, or a URL. */
 export type NavTarget = PageTarget | TabTarget | AppTarget | UrlTarget;
 
@@ -2382,8 +2379,6 @@ export type NavigationBarPatch = {
     /** Whether the home button may show. */
     homeButton?: VisibilityPreference;
 };
-
-export type NetworkApi = globalThis.NetworkApi;
 
 /** Connectivity right now: whether it is up, its type and addresses. */
 export type NetworkInfo = {
@@ -2639,8 +2634,6 @@ export type OpenUrlOptions = {
     key?: string;
 };
 
-export type OrientationApi = globalThis.OrientationApi;
-
 /**
  * `page.env`: the size class Logic acts on. Pixels and insets stay in
  * the View's `env`.
@@ -2706,8 +2699,6 @@ export type PermissionName = 'location' | 'camera' | 'photos' | 'notifications';
 
 /** A permission's state: `prompt` means the person has not been asked yet. */
 export type PermissionState = 'granted' | 'denied' | 'prompt';
-
-export type PickApi = globalThis.PickApi;
 
 /** Options for `lx.pick.code`. */
 export type PickCodeOptions = {
@@ -3183,12 +3174,6 @@ export type SidebarActionUpdate = {
 };
 
 /**
- * Runtime actions in the desktop sidebar's header or footer. The shell
- * lays them out and reports activation; the callbacks do the rest.
- */
-export type SidebarActionsApi = globalThis.SidebarActionsApi;
-
-/**
  * The `{ signal }` every subscription (`watch`, `on<Event>`) takes. Aborting
  * it unsubscribes; `{ signal: page.signal }` ends it with the page.
  */
@@ -3469,8 +3454,6 @@ export type SystemDownloadsPath = string & {
     readonly [systemDownloadsPathBrand]: 'system-downloads-path';
 };
 
-export type TabBarApi = globalThis.TabBarApi;
-
 /** One tab's label, icons and badge to change. */
 export type TabBarItemPatch = {
     /** Label text; `null` restores the declared one. */
@@ -3577,11 +3560,6 @@ export type ToastOptions = {
     signal?: AbortSignal;
 };
 
-export type TrayApi = globalThis.TrayApi;
-
-/** The tray item's dropdown menu. */
-export type TrayMenuApi = globalThis.TrayMenuApi;
-
 /** One row of the tray item's menu. */
 export type TrayMenuItem = {
     /** Text shown. */
@@ -3609,8 +3587,6 @@ export type TrayPatch = {
     /** Show or hide the item. */
     visible?: boolean;
 };
-
-export type UiApi = globalThis.UiApi;
 
 /**
  * A failure nothing handled, as `App.onError` receives it. A rejected promise nothing
@@ -3909,8 +3885,6 @@ export type VideoThumbnailResult = {
 /** Whether a piece of page chrome shows: `auto` leaves it to the runtime, `hidden` hides it. */
 export type VisibilityPreference = 'auto' | 'hidden';
 
-export type WifiApi = globalThis.WifiApi;
-
 /** A Wi-Fi network the device joined or left. */
 export type WifiChange = WifiInfo & {
     /** The device is joined to this network now. */
@@ -4193,839 +4167,793 @@ export interface LxFile {
   stat(): Promise<FileStats>;
 }
 
-declare global {
-  interface AppDisplayApi {
-    /**
-     * What this app set with `update`: its name, and whether it set an icon.
-     * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
-     */
-    get(): Promise<AppDisplay>;
-    /**
-     * Change the name and icon the host shows for the calling app. Resolves once
-     * stored; the host repaints only when a value changed, so calling it on every
-     * launch is cheap.
-     * @throws {E_INVALID_ARG} A patch that is not an object, or an unknown field.
-     * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
-     */
-    update(patch: AppDisplayPatch): Promise<void>;
-  }
+export interface AppDisplayApi {
+  /**
+   * What this app set with `update`: its name, and whether it set an icon.
+   * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
+   */
+  get(): Promise<AppDisplay>;
+  /**
+   * Change the name and icon the host shows for the calling app. Resolves once
+   * stored; the host repaints only when a value changed, so calling it on every
+   * launch is cheap.
+   * @throws {E_INVALID_ARG} A patch that is not an object, or an unknown field.
+   * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
+   */
+  update(patch: AppDisplayPatch): Promise<void>;
 }
 
-declare global {
-  interface ClipboardApi {
-    /**
-     * Replace the clipboard with Unicode text; `''` is text, not `clear()`. No
-     * toast is shown. A GPU View page copies from a handler with `copy(text)`, which
-     * runs this in its Logic; call it here for writes Logic starts itself.
-     * @throws {E_INVALID_ARG} Text above 1 MiB.
-     */
-    writeText(text: string): Promise<void>;
-    /**
-     * Read the clipboard's text: `text` is absent when it holds none; `canceled` when the
-     * person dismisses the OS paste prompt (iOS 16+, macOS 15.4+).
-     * @platform Android: an unfocused app reads no text, so read in response to a person's action.
-     * @example
-     * ```ts
-     * const read = await lx.clipboard.readText();
-     * if (read.status === 'ok' && read.text) paste(read.text);
-     * ```
-     * @throws {E_PERMISSION_DENIED} macOS set to never allow, or HarmonyOS without `ohos.permission.READ_PASTEBOARD`.
-     */
-    readText(): Promise<ClipboardTextResult>;
-    /**
-     * Replace the clipboard with a typed item.
-     * @throws {E_INVALID_ARG} Text above 1 MiB, or an image file that does not decode.
-     */
-    write(item: ClipboardItem): Promise<void>;
-    /**
-     * Read the clipboard.
-     * Omit `kind` to receive every representation this host can surface.
-     * Pass `kind` to request one; if that representation is absent, `items`
-     * is empty rather than a mismatch error.
-     * Images arrive as a temporary PNG under `lx://temp`. Dismissal and
-     * permission behave as in `readText`.
-     * @throws {E_INVALID_ARG} A `kind` other than `'text'` or `'image'`.
-     * @throws {E_PERMISSION_DENIED} macOS set to never allow, or HarmonyOS without `ohos.permission.READ_PASTEBOARD`.
-     */
-    read(options?: ClipboardReadOptions): Promise<ClipboardReadResult>;
-    /**
-     * Remove every representation.
-     * @throws {E_PERMISSION_DENIED} The platform clipboard refused the change.
-     */
-    clear(): Promise<void>;
-    /**
-     * Which representations are present, without reading payloads. An empty
-     * array is an empty clipboard; representations this runtime cannot
-     * round-trip (HTML, files) are omitted.
-     * Never shows the OS paste prompt and needs no permission on any host, so it
-     * is the way to decide whether to offer "Paste". The answer is a hint —
-     * content may change before you read it.
-     * @throws {E_PERMISSION_DENIED} The platform clipboard could not be read.
-     */
-    kinds(): Promise<readonly ClipboardKind[]>;
-  }
+export interface ClipboardApi {
+  /**
+   * Replace the clipboard with Unicode text; `''` is text, not `clear()`. No
+   * toast is shown. A GPU View page copies from a handler with `copy(text)`, which
+   * runs this in its Logic; call it here for writes Logic starts itself.
+   * @throws {E_INVALID_ARG} Text above 1 MiB.
+   */
+  writeText(text: string): Promise<void>;
+  /**
+   * Read the clipboard's text: `text` is absent when it holds none; `canceled` when the
+   * person dismisses the OS paste prompt (iOS 16+, macOS 15.4+).
+   * @platform Android: an unfocused app reads no text, so read in response to a person's action.
+   * @example
+   * ```ts
+   * const read = await lx.clipboard.readText();
+   * if (read.status === 'ok' && read.text) paste(read.text);
+   * ```
+   * @throws {E_PERMISSION_DENIED} macOS set to never allow, or HarmonyOS without `ohos.permission.READ_PASTEBOARD`.
+   */
+  readText(): Promise<ClipboardTextResult>;
+  /**
+   * Replace the clipboard with a typed item.
+   * @throws {E_INVALID_ARG} Text above 1 MiB, or an image file that does not decode.
+   */
+  write(item: ClipboardItem): Promise<void>;
+  /**
+   * Read the clipboard.
+   * Omit `kind` to receive every representation this host can surface.
+   * Pass `kind` to request one; if that representation is absent, `items`
+   * is empty rather than a mismatch error.
+   * Images arrive as a temporary PNG under `lx://temp`. Dismissal and
+   * permission behave as in `readText`.
+   * @throws {E_INVALID_ARG} A `kind` other than `'text'` or `'image'`.
+   * @throws {E_PERMISSION_DENIED} macOS set to never allow, or HarmonyOS without `ohos.permission.READ_PASTEBOARD`.
+   */
+  read(options?: ClipboardReadOptions): Promise<ClipboardReadResult>;
+  /**
+   * Remove every representation.
+   * @throws {E_PERMISSION_DENIED} The platform clipboard refused the change.
+   */
+  clear(): Promise<void>;
+  /**
+   * Which representations are present, without reading payloads. An empty
+   * array is an empty clipboard; representations this runtime cannot
+   * round-trip (HTML, files) are omitted.
+   * Never shows the OS paste prompt and needs no permission on any host, so it
+   * is the way to decide whether to offer "Paste". The answer is a hint —
+   * content may change before you read it.
+   * @throws {E_PERMISSION_DENIED} The platform clipboard could not be read.
+   */
+  kinds(): Promise<readonly ClipboardKind[]>;
 }
 
-declare global {
-  interface ControlApi {
-    /**
-     * Capture the host app's window as a PNG.
-     * App-level semantics, one level above any page/WebView capture: the image
-     * is what the user sees of the whole app — host-drawn navigation chrome,
-     * native overlays, and every composited WebView, not just this lxapp's web
-     * content, other lxapps' UI included.
-     * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
-     * @throws {E_QUOTA} The output would pass the temporary storage limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
-     * @throws {E_IO} The window could not be captured, or the device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
-     */
-    screenshot(options?: ScreenshotOptions): Promise<ScreenshotResult>;
-    readonly serviceEnv: ServiceEnvApi;
-    readonly update: ControlUpdateApi;
-    /**
-     * Exit the host app immediately without a confirmation dialog.
-     * If the user should confirm first, call `lx.ui.confirm(...)` and invoke this
-     * only after confirmation.
-     */
-    exit(): void;
-    /** Bring the product window forward without navigating. */
-    activate(): void;
-    readonly appDisplay: AppDisplayApi;
-    readonly sidebarActions: SidebarActionsApi;
-    readonly tray: TrayApi;
-  }
+export interface ControlApi {
+  /**
+   * Capture the host app's window as a PNG.
+   * App-level semantics, one level above any page/WebView capture: the image
+   * is what the user sees of the whole app — host-drawn navigation chrome,
+   * native overlays, and every composited WebView, not just this lxapp's web
+   * content, other lxapps' UI included.
+   * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
+   * @throws {E_QUOTA} The output would pass the temporary storage limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+   * @throws {E_IO} The window could not be captured, or the device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
+   */
+  screenshot(options?: ScreenshotOptions): Promise<ScreenshotResult>;
+  readonly serviceEnv: ServiceEnvApi;
+  readonly update: ControlUpdateApi;
+  /**
+   * Exit the host app immediately without a confirmation dialog.
+   * If the user should confirm first, call `lx.ui.confirm(...)` and invoke this
+   * only after confirmation.
+   */
+  exit(): void;
+  /** Bring the product window forward without navigating. */
+  activate(): void;
+  readonly appDisplay: AppDisplayApi;
+  readonly sidebarActions: SidebarActionsApi;
+  readonly tray: TrayApi;
 }
 
-declare global {
-  interface ControlUpdateApi {
-    /**
-     * The newer published host app version, or `null` when there is none.
-     * A successful check does **not** take over the built-in auto-flow — that is
-     * `claim()` or the result's `apply()`. Abort `signal` to stop waiting. Permission denial or a failed
-     * check claims nothing. Incompatible updates are hidden as
-     * `null`. Store-channel hosts still surface a newer feed version;
-     * `apply()` opens the store listing instead of downloading.
-     * @throws {E_ABORT} `signal` was aborted.
-     * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
-     * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
-     * @throws {E_NETWORK} The update feed could not be fetched or read.
-     */
-    check(options?: SignalOptions): Promise<ControlUpdateInfo | null>;
-    /**
-     * Claim the process-lifetime custom host-update flow.
-     * Irreversible: the built-in auto-flow will not prompt or download again,
-     * including after the calling page unloads. Does not cancel an already-started
-     * update task. Later failed checks do not undo a claim already made.
-     */
-    claim(): void;
-  }
+export interface ControlUpdateApi {
+  /**
+   * The newer published host app version, or `null` when there is none.
+   * A successful check does **not** take over the built-in auto-flow — that is
+   * `claim()` or the result's `apply()`. Abort `signal` to stop waiting. Permission denial or a failed
+   * check claims nothing. Incompatible updates are hidden as
+   * `null`. Store-channel hosts still surface a newer feed version;
+   * `apply()` opens the store listing instead of downloading.
+   * @throws {E_ABORT} `signal` was aborted.
+   * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+   * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
+   * @throws {E_NETWORK} The update feed could not be fetched or read.
+   */
+  check(options?: SignalOptions): Promise<ControlUpdateInfo | null>;
+  /**
+   * Claim the process-lifetime custom host-update flow.
+   * Irreversible: the built-in auto-flow will not prompt or download again,
+   * including after the calling page unloads. Does not cancel an already-started
+   * update task. Later failed checks do not undo a claim already made.
+   */
+  claim(): void;
 }
 
-declare global {
-  interface DeviceApi {
-    /**
-     * A haptic pulse: a light `selection` tick, or a `short` or `long` vibration.
-     * @default 'selection'
-     * @supports device.haptics
-     * @throws {E_NOT_SUPPORTED} The device has no vibrator.
-     */
-    haptics(kind?: HapticKind): void;
-    readonly info: Readonly<DeviceInfo>;
-    readonly orientation: OrientationApi;
-    readonly timeZone: Live<string>;
-    readonly hourCycle: Live<'h12' | 'h23'>;
-    readonly screen: Live<ScreenInfo>;
-    readonly permission: PermissionApi;
-    /** Subscribes to key-down events and returns the unsubscribe fn. */
-    onKeyDown(callback: KeyEventCallback, options?: SignalOptions): () => void;
-    /** Subscribes to key-up events and returns the unsubscribe fn. */
-    onKeyUp(callback: KeyEventCallback, options?: SignalOptions): () => void;
-    /**
-     * The device's position, in WGS-84 unless `coordinates` says otherwise.
-     * Rejects when permission is denied or location is off; abort `signal` to stop waiting.
-     * @permission location, asked the first time.
-     * @example
-     * ```ts
-     * const { latitude, longitude } = await lx.device.location();
-     * showOnMap(latitude, longitude);
-     * ```
-     * @throws {E_ABORT} `signal` was aborted.
-     * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
-     * @throws {E_INVALID_ARG} An unknown `coordinates` value.
-     * @throws {E_PERMISSION_DENIED} The person refused location access.
-     * @throws {E_INVALID_STATE} Location services are off.
-     */
-    location(options?: LocationOptions): Promise<LocationInfo>;
-    /** Read system switches the lxapp may branch on, such as location and Wi-Fi. */
-    systemSettings(): SystemSettingInfo;
-  }
+export interface DeviceApi {
+  /**
+   * A haptic pulse: a light `selection` tick, or a `short` or `long` vibration.
+   * @default 'selection'
+   * @supports device.haptics
+   * @throws {E_NOT_SUPPORTED} The device has no vibrator.
+   */
+  haptics(kind?: HapticKind): void;
+  readonly info: Readonly<DeviceInfo>;
+  readonly orientation: OrientationApi;
+  readonly timeZone: Live<string>;
+  readonly hourCycle: Live<'h12' | 'h23'>;
+  readonly screen: Live<ScreenInfo>;
+  readonly permission: PermissionApi;
+  /** Subscribes to key-down events and returns the unsubscribe fn. */
+  onKeyDown(callback: KeyEventCallback, options?: SignalOptions): () => void;
+  /** Subscribes to key-up events and returns the unsubscribe fn. */
+  onKeyUp(callback: KeyEventCallback, options?: SignalOptions): () => void;
+  /**
+   * The device's position, in WGS-84 unless `coordinates` says otherwise.
+   * Rejects when permission is denied or location is off; abort `signal` to stop waiting.
+   * @permission location, asked the first time.
+   * @example
+   * ```ts
+   * const { latitude, longitude } = await lx.device.location();
+   * showOnMap(latitude, longitude);
+   * ```
+   * @throws {E_ABORT} `signal` was aborted.
+   * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+   * @throws {E_INVALID_ARG} An unknown `coordinates` value.
+   * @throws {E_PERMISSION_DENIED} The person refused location access.
+   * @throws {E_INVALID_STATE} Location services are off.
+   */
+  location(options?: LocationOptions): Promise<LocationInfo>;
+  /** Read system switches the lxapp may branch on, such as location and Wi-Fi. */
+  systemSettings(): SystemSettingInfo;
 }
 
-declare global {
-  interface FileSystemApi {
-    readonly userData: 'lx://userdata';
-    readonly userCache: 'lx://usercache';
-    /**
-     * Create a lazy reference to a LingXia-managed path.
-     * Relative paths resolve under `lx.fs.userData`. Creating a reference
-     * does not require the path to exist.
-     */
-    file(path: ManagedPath): LxFile;
-    /**
-     * Test whether a managed path currently exists. Never rejects: a path it may
-     * not read, or one outside lxapp storage, is `false`.
-     */
-    exists(path: ManagedPath): Promise<boolean>;
-    /**
-     * Read metadata for a managed path.
-     * @throws {E_NOT_FOUND} Nothing at the path.
-     * @throws {E_INVALID_ARG} An empty path, one outside lxapp storage, or one through a symlink.
-     * @throws {E_PERMISSION_DENIED} The OS refused access.
-     */
-    stat(path: ManagedPath): Promise<FileStats>;
-    /**
-     * The direct children of a managed directory.
-     * @throws {E_NOT_FOUND} Nothing at the path.
-     * @throws {E_INVALID_ARG} Not a directory, outside lxapp storage, or through a symlink.
-     */
-    readDir(path: ManagedPath): Promise<readonly DirEntry[]>;
-    /**
-     * Create a managed directory. An existing directory resolves.
-     * @throws {E_INVALID_ARG} A read-only or outside path, or one through a symlink.
-     * @throws {E_NOT_FOUND} The parent is missing without `recursive`.
-     * @throws {E_PERMISSION_DENIED} The OS refused access.
-     * @throws {E_IO} The OS failed the write.
-     */
-    mkdir(path: ManagedPath, options?: FsMkdirOptions): Promise<void>;
-    /**
-     * Write UTF-8 text or bytes to a managed file, replacing one already there.
-     * @example
-     * ```ts
-     * await lx.fs.write('notes/today.md', '# Today');
-     * ```
-     * @throws {E_INVALID_ARG} A read-only path, or data that does not encode.
-     * @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
-     * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
-     * @throws {E_ALREADY_EXISTS} A file already there with `overwrite: false`.
-     */
-    write(path: ManagedPath, data: string | BinaryFileData, options?: FsWriteOptions): Promise<void>;
-    /**
-     * Copy a managed file.
-     * @example
-     * ```ts
-     * await lx.fs.copy(picked, { to: 'lx://userdata/avatar.jpg', overwrite: true });
-     * ```
-     * @throws {E_NOT_FOUND} No source file.
-     * @throws {E_INVALID_ARG} A source that is not a file, or a read-only destination.
-     * @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
-     * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
-     * @throws {E_ALREADY_EXISTS} A destination already there without `overwrite`.
-     */
-    copy(source: ManagedPath, options: FsCopyOptions): Promise<void>;
-    /**
-     * Rename or move a managed file or directory.
-     * @example
-     * ```ts
-     * await lx.fs.rename('drafts/a.txt', { to: 'notes/a.txt' });
-     * ```
-     * @throws {E_NOT_FOUND} No source.
-     * @throws {E_INVALID_ARG} An overwrite of a directory.
-     * @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
-     * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
-     * @throws {E_ALREADY_EXISTS} A destination already there without `overwrite`.
-     */
-    rename(source: ManagedPath, options: FsRenameOptions): Promise<void>;
-    /**
-     * Remove a managed file or directory.
-     * @throws {E_NOT_FOUND} Nothing at the path.
-     * @throws {E_INVALID_ARG} A read-only path, or one through a symlink.
-     * @throws {E_INVALID_STATE} A non-empty directory without `recursive`; `reason` is `'directoryNotEmpty'`.
-     * @throws {E_PERMISSION_DENIED} The OS refused access.
-     * @throws {E_IO} The OS failed the removal.
-     */
-    remove(path: ManagedPath, options?: FsRemoveOptions): Promise<void>;
-  }
+export interface FileSystemApi {
+  readonly userData: 'lx://userdata';
+  readonly userCache: 'lx://usercache';
+  /**
+   * Create a lazy reference to a LingXia-managed path.
+   * Relative paths resolve under `lx.fs.userData`. Creating a reference
+   * does not require the path to exist.
+   */
+  file(path: ManagedPath): LxFile;
+  /**
+   * Test whether a managed path currently exists. Never rejects: a path it may
+   * not read, or one outside lxapp storage, is `false`.
+   */
+  exists(path: ManagedPath): Promise<boolean>;
+  /**
+   * Read metadata for a managed path.
+   * @throws {E_NOT_FOUND} Nothing at the path.
+   * @throws {E_INVALID_ARG} An empty path, one outside lxapp storage, or one through a symlink.
+   * @throws {E_PERMISSION_DENIED} The OS refused access.
+   */
+  stat(path: ManagedPath): Promise<FileStats>;
+  /**
+   * The direct children of a managed directory.
+   * @throws {E_NOT_FOUND} Nothing at the path.
+   * @throws {E_INVALID_ARG} Not a directory, outside lxapp storage, or through a symlink.
+   */
+  readDir(path: ManagedPath): Promise<readonly DirEntry[]>;
+  /**
+   * Create a managed directory. An existing directory resolves.
+   * @throws {E_INVALID_ARG} A read-only or outside path, or one through a symlink.
+   * @throws {E_NOT_FOUND} The parent is missing without `recursive`.
+   * @throws {E_PERMISSION_DENIED} The OS refused access.
+   * @throws {E_IO} The OS failed the write.
+   */
+  mkdir(path: ManagedPath, options?: FsMkdirOptions): Promise<void>;
+  /**
+   * Write UTF-8 text or bytes to a managed file, replacing one already there.
+   * @example
+   * ```ts
+   * await lx.fs.write('notes/today.md', '# Today');
+   * ```
+   * @throws {E_INVALID_ARG} A read-only path, or data that does not encode.
+   * @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+   * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
+   * @throws {E_ALREADY_EXISTS} A file already there with `overwrite: false`.
+   */
+  write(path: ManagedPath, data: string | BinaryFileData, options?: FsWriteOptions): Promise<void>;
+  /**
+   * Copy a managed file.
+   * @example
+   * ```ts
+   * await lx.fs.copy(picked, { to: 'lx://userdata/avatar.jpg', overwrite: true });
+   * ```
+   * @throws {E_NOT_FOUND} No source file.
+   * @throws {E_INVALID_ARG} A source that is not a file, or a read-only destination.
+   * @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+   * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
+   * @throws {E_ALREADY_EXISTS} A destination already there without `overwrite`.
+   */
+  copy(source: ManagedPath, options: FsCopyOptions): Promise<void>;
+  /**
+   * Rename or move a managed file or directory.
+   * @example
+   * ```ts
+   * await lx.fs.rename('drafts/a.txt', { to: 'notes/a.txt' });
+   * ```
+   * @throws {E_NOT_FOUND} No source.
+   * @throws {E_INVALID_ARG} An overwrite of a directory.
+   * @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+   * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
+   * @throws {E_ALREADY_EXISTS} A destination already there without `overwrite`.
+   */
+  rename(source: ManagedPath, options: FsRenameOptions): Promise<void>;
+  /**
+   * Remove a managed file or directory.
+   * @throws {E_NOT_FOUND} Nothing at the path.
+   * @throws {E_INVALID_ARG} A read-only path, or one through a symlink.
+   * @throws {E_INVALID_STATE} A non-empty directory without `recursive`; `reason` is `'directoryNotEmpty'`.
+   * @throws {E_PERMISSION_DENIED} The OS refused access.
+   * @throws {E_IO} The OS failed the removal.
+   */
+  remove(path: ManagedPath, options?: FsRemoveOptions): Promise<void>;
 }
 
-declare global {
-  interface HostApi {
-    readonly info: Readonly<HostInfo>;
-  }
+export interface HostApi {
+  readonly info: Readonly<HostInfo>;
 }
 
-declare global {
-  interface Lx {
-    readonly host: HostApi;
-    readonly control: ControlApi;
-    /**
-     * Frozen feature support, not permission or current layout. Unknown strings
-     * return false; non-strings throw TypeError. Required features also need an
-     * appropriate lxapp.json minRuntime. Control-only members are not features:
-     * ask `lx.app.info.role === 'control'`.
-     * @example
-     * ```ts
-     * if (lx.supports('control.tray')) await lx.control.tray.update({ visible: true });
-     * ```
-     */
-    supports(feature: LxFeature): boolean;
-    readonly clipboard: ClipboardApi;
-    readonly device: DeviceApi;
-    readonly network: NetworkApi;
-    /**
-     * Open a local file for the person to read; its type comes from the path's
-     * extension, or `type`. Resolves once it is shown.
-     * @example
-     * ```ts
-     * await lx.openFile('lx://userdata/report.pdf');
-     * await lx.openFile('lx://userdata/archive.zip', { viewer: 'system' });
-     * ```
-     * @throws {E_INVALID_ARG} An empty path, or one the lxapp may not read.
-     * @throws {E_NOT_FOUND} No file at the path.
-     */
-    openFile(path: ManagedPath, options?: OpenFileOptions): Promise<void>;
-    readonly fs: FileSystemApi;
-    readonly app: LxAppApi;
-    readonly media: MediaApi;
-    readonly pick: PickApi;
-    /**
-     * Hand content to the system share sheet.
-     * Share text, files, or a page link — files cannot be combined with a page
-     * target or with text; share those separately.
-     * @example
-     * ```ts
-     * const { outcome } = await lx.share({ title: 'LingXia', text: 'Try this app' });
-     * ```
-     * @throws {E_INVALID_ARG} Nothing to share, a field of the wrong type, or a file the lxapp may not read.
-     * @throws {E_INVALID_STATE} The share sheet could not be shown now, such as with no window in front.
-     */
-    share(options: ShareOptions): Promise<ShareResult>;
-    readonly storage: Storage<LxStorageValues>;
-    /**
-     * Hand a URL to the OS: `https` opens the system browser, `tel:` and
-     * `mailto:` their apps. Settles once the system has taken it.
-     * @example
-     * ```ts
-     * await lx.openExternal('mailto:help@example.com');
-     * ```
-     * @throws {E_INVALID_ARG} Not an absolute URL.
-     * @throws {E_PERMISSION_DENIED} Any other scheme.
-     * @throws {E_NOT_FOUND} No app on this device opens it, such as `tel:` on a tablet; `reason` is `'noAppForUrl'`.
-     */
-    openExternal(url: string | URL): Promise<void>;
-    readonly nav: NavApi;
-    readonly ui: UiApi;
-  }
+export interface Lx {
+  readonly host: HostApi;
+  readonly control: ControlApi;
+  /**
+   * Frozen feature support, not permission or current layout. Unknown strings
+   * return false; non-strings throw TypeError. Required features also need an
+   * appropriate lxapp.json minRuntime. Control-only members are not features:
+   * ask `lx.app.info.role === 'control'`.
+   * @example
+   * ```ts
+   * if (lx.supports('control.tray')) await lx.control.tray.update({ visible: true });
+   * ```
+   */
+  supports(feature: LxFeature): boolean;
+  readonly clipboard: ClipboardApi;
+  readonly device: DeviceApi;
+  readonly network: NetworkApi;
+  /**
+   * Open a local file for the person to read; its type comes from the path's
+   * extension, or `type`. Resolves once it is shown.
+   * @example
+   * ```ts
+   * await lx.openFile('lx://userdata/report.pdf');
+   * await lx.openFile('lx://userdata/archive.zip', { viewer: 'system' });
+   * ```
+   * @throws {E_INVALID_ARG} An empty path, or one the lxapp may not read.
+   * @throws {E_NOT_FOUND} No file at the path.
+   */
+  openFile(path: ManagedPath, options?: OpenFileOptions): Promise<void>;
+  readonly fs: FileSystemApi;
+  readonly app: LxAppApi;
+  readonly media: MediaApi;
+  readonly pick: PickApi;
+  /**
+   * Hand content to the system share sheet.
+   * Share text, files, or a page link — files cannot be combined with a page
+   * target or with text; share those separately.
+   * @example
+   * ```ts
+   * const { outcome } = await lx.share({ title: 'LingXia', text: 'Try this app' });
+   * ```
+   * @throws {E_INVALID_ARG} Nothing to share, a field of the wrong type, or a file the lxapp may not read.
+   * @throws {E_INVALID_STATE} The share sheet could not be shown now, such as with no window in front.
+   */
+  share(options: ShareOptions): Promise<ShareResult>;
+  readonly storage: Storage<LxStorageValues>;
+  /**
+   * Hand a URL to the OS: `https` opens the system browser, `tel:` and
+   * `mailto:` their apps. Settles once the system has taken it.
+   * @example
+   * ```ts
+   * await lx.openExternal('mailto:help@example.com');
+   * ```
+   * @throws {E_INVALID_ARG} Not an absolute URL.
+   * @throws {E_PERMISSION_DENIED} Any other scheme.
+   * @throws {E_NOT_FOUND} No app on this device opens it, such as `tel:` on a tablet; `reason` is `'noAppForUrl'`.
+   */
+  openExternal(url: string | URL): Promise<void>;
+  readonly nav: NavApi;
+  readonly ui: UiApi;
 }
 
-declare global {
-  interface LxAppApi {
-    readonly info: Readonly<AppInfo>;
-    /**
-     * The lxapp's message `key` from its `i18n/` catalogues in its language, with ICU `args`;
-     * tags keep their text. Read it when the text is shown: a later language switch does not change it.
-     */
-    t(...message: LxAppMessageCall): string;
-    readonly moreActions: MoreActionsApi;
-    readonly tabBar: TabBarApi;
-    readonly update: LxAppUpdateApi;
-  }
+export interface LxAppApi {
+  readonly info: Readonly<AppInfo>;
+  /**
+   * The lxapp's message `key` from its `i18n/` catalogues in its language, with ICU `args`;
+   * tags keep their text. Read it when the text is shown: a later language switch does not change it.
+   */
+  t(...message: LxAppMessageCall): string;
+  readonly moreActions: MoreActionsApi;
+  readonly tabBar: TabBarApi;
+  readonly update: LxAppUpdateApi;
 }
 
-declare global {
-  interface LxAppUpdateApi {
-    /** Restarts this lxapp on the update `ready` holds. */
-    apply(): void;
-    readonly ready: Live<UpdateReadyInfo | null>;
-    /**
-     * Calls `callback` each time downloading an update fails from now on. Returns the
-     * unsubscribe fn.
-     */
-    onFailed(callback: (info: UpdateFailedInfo) => unknown, options?: SignalOptions): () => void;
-  }
+export interface LxAppUpdateApi {
+  /** Restarts this lxapp on the update `ready` holds. */
+  apply(): void;
+  readonly ready: Live<UpdateReadyInfo | null>;
+  /**
+   * Calls `callback` each time downloading an update fails from now on. Returns the
+   * unsubscribe fn.
+   */
+  onFailed(callback: (info: UpdateFailedInfo) => unknown, options?: SignalOptions): () => void;
 }
 
-declare global {
-  interface MediaApi {
-    /**
-     * Read an image's dimensions and type without decoding it into a view.
-     * @example
-     * ```ts
-     * const { width, height } = await lx.media.imageInfo('images/cover.png');
-     * ```
-     * @throws {E_NOT_FOUND} No file at the path.
-     * @throws {E_INVALID_ARG} A path the lxapp may not read.
-     * @throws {E_INVALID_DATA} The file is not an image the platform can decode.
-     */
-    imageInfo(path: ManagedPath): Promise<ImageInfo>;
-    /**
-     * Re-encode an image as JPEG at a lower quality or size, writing a new temporary file.
-     * @example
-     * ```ts
-     * const { path } = await lx.media.compressImage(photo, { quality: 60, maxWidth: 1280 });
-     * ```
-     * @throws {E_NOT_FOUND} No file at the path.
-     * @throws {E_INVALID_ARG} A path the lxapp may not read.
-     * @throws {E_QUOTA} The output would pass the temporary storage limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
-     * @throws {E_IO} The image could not be re-encoded, or the device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
-     * @throws {E_INVALID_DATA} The file is not an image the platform can decode.
-     */
-    compressImage(path: ManagedPath, options?: CompressImageOptions): Promise<CompressImageResult>;
-    /**
-     * Show images and videos full screen: one path or source, or a list. The handle comes back at
-     * once, so listeners attach before the first event.
-     * @example
-     * ```ts
-     * const { reason } = await lx.media.preview(['lx://userdata/a.jpg', 'lx://userdata/b.mp4'], { startIndex: 1 }).result;
-     * ```
-     */
-    preview(source: string | PreviewMediaSource | readonly (string | PreviewMediaSource)[], options?: PreviewMediaOptions): PreviewMediaHandle;
-    /**
-     * Save a picture or a video to the system photo library; which one comes from
-     * the file's extension, else its leading bytes.
-     * @supports media.saveToLibrary
-     * @throws {E_NOT_FOUND} No file at the path.
-     * @throws {E_INVALID_ARG} A path the lxapp may not read.
-     * @throws {E_INVALID_DATA} The file is neither a picture nor a video the platform can read.
-     * @throws {E_NOT_SUPPORTED} A desktop host, which has no system photo library.
-     */
-    saveToLibrary(path: ManagedPath): Promise<void>;
-    /**
-     * Reads local video metadata for upload preflight and presentation.
-     * Size, dimensions, duration, and path form the portable core. Container type,
-     * rotation, and track-level codec/audio fields are best-effort and may be
-     * omitted when the platform cannot determine them. The receiving service must
-     * still validate the uploaded bytes.
-     * @example
-     * ```ts
-     * const { durationMs, size } = await lx.media.videoInfo(clip);
-     * ```
-     * @throws {E_NOT_FOUND} No file at the path.
-     * @throws {E_INVALID_ARG} A path the lxapp may not read.
-     * @throws {E_INVALID_DATA} The file is not a video: no readable video track.
-     */
-    videoInfo(path: ManagedPath): Promise<VideoInfo>;
-    /**
-     * Write one frame of a video out as an image file.
-     * @example
-     * ```ts
-     * const poster = await lx.media.videoThumbnail(clip, { positionMs: 1000, maxWidth: 480 });
-     * ```
-     * @throws {E_NOT_FOUND} No file at the path.
-     * @throws {E_INVALID_ARG} A path the lxapp may not read.
-     * @throws {E_QUOTA} The output would pass the temporary storage limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
-     * @throws {E_IO} No frame could be extracted, or the device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
-     * @throws {E_INVALID_DATA} The file is not a video: no readable video track.
-     */
-    videoThumbnail(path: ManagedPath, options?: VideoThumbnailOptions): Promise<VideoThumbnailResult>;
-    /**
-     * Transcode a video to a smaller file.
-     * Returns a task handle synchronously, so progress and cancellation can be
-     * wired up before transcoding starts.
-     * @example
-     * ```ts
-     * const task = lx.media.compressVideo(clip, { quality: 'medium' });
-     * for await (const { fraction } of task) render(fraction);
-     * const { path, size } = await task.result;
-     * ```
-     * @throws {E_NOT_FOUND} No file at the path.
-     * @throws {E_INVALID_ARG} A path the lxapp may not read, `to` equal to the source, or `quality` mixed with `bitrate`, `fps` or `resolution`.
-     * @throws {E_ABORT} `cancel()` was called or `signal` was aborted (on `result`).
-     * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out (on `result`).
-     * @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`. (on `result`)
-     * @throws {E_IO} The transcode failed, or the device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`. (on `result`)
-     * @throws {E_INVALID_DATA} The file is not a video: no readable video track (on `result`).
-     */
-    compressVideo(path: ManagedPath, options?: CompressVideoOptions): CompressVideoTask;
-  }
+export interface MediaApi {
+  /**
+   * Read an image's dimensions and type without decoding it into a view.
+   * @example
+   * ```ts
+   * const { width, height } = await lx.media.imageInfo('images/cover.png');
+   * ```
+   * @throws {E_NOT_FOUND} No file at the path.
+   * @throws {E_INVALID_ARG} A path the lxapp may not read.
+   * @throws {E_INVALID_DATA} The file is not an image the platform can decode.
+   */
+  imageInfo(path: ManagedPath): Promise<ImageInfo>;
+  /**
+   * Re-encode an image as JPEG at a lower quality or size, writing a new temporary file.
+   * @example
+   * ```ts
+   * const { path } = await lx.media.compressImage(photo, { quality: 60, maxWidth: 1280 });
+   * ```
+   * @throws {E_NOT_FOUND} No file at the path.
+   * @throws {E_INVALID_ARG} A path the lxapp may not read.
+   * @throws {E_QUOTA} The output would pass the temporary storage limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+   * @throws {E_IO} The image could not be re-encoded, or the device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
+   * @throws {E_INVALID_DATA} The file is not an image the platform can decode.
+   */
+  compressImage(path: ManagedPath, options?: CompressImageOptions): Promise<CompressImageResult>;
+  /**
+   * Show images and videos full screen: one path or source, or a list. The handle comes back at
+   * once, so listeners attach before the first event.
+   * @example
+   * ```ts
+   * const { reason } = await lx.media.preview(['lx://userdata/a.jpg', 'lx://userdata/b.mp4'], { startIndex: 1 }).result;
+   * ```
+   */
+  preview(source: string | PreviewMediaSource | readonly (string | PreviewMediaSource)[], options?: PreviewMediaOptions): PreviewMediaHandle;
+  /**
+   * Save a picture or a video to the system photo library; which one comes from
+   * the file's extension, else its leading bytes.
+   * @supports media.saveToLibrary
+   * @throws {E_NOT_FOUND} No file at the path.
+   * @throws {E_INVALID_ARG} A path the lxapp may not read.
+   * @throws {E_INVALID_DATA} The file is neither a picture nor a video the platform can read.
+   * @throws {E_NOT_SUPPORTED} A desktop host, which has no system photo library.
+   */
+  saveToLibrary(path: ManagedPath): Promise<void>;
+  /**
+   * Reads local video metadata for upload preflight and presentation.
+   * Size, dimensions, duration, and path form the portable core. Container type,
+   * rotation, and track-level codec/audio fields are best-effort and may be
+   * omitted when the platform cannot determine them. The receiving service must
+   * still validate the uploaded bytes.
+   * @example
+   * ```ts
+   * const { durationMs, size } = await lx.media.videoInfo(clip);
+   * ```
+   * @throws {E_NOT_FOUND} No file at the path.
+   * @throws {E_INVALID_ARG} A path the lxapp may not read.
+   * @throws {E_INVALID_DATA} The file is not a video: no readable video track.
+   */
+  videoInfo(path: ManagedPath): Promise<VideoInfo>;
+  /**
+   * Write one frame of a video out as an image file.
+   * @example
+   * ```ts
+   * const poster = await lx.media.videoThumbnail(clip, { positionMs: 1000, maxWidth: 480 });
+   * ```
+   * @throws {E_NOT_FOUND} No file at the path.
+   * @throws {E_INVALID_ARG} A path the lxapp may not read.
+   * @throws {E_QUOTA} The output would pass the temporary storage limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+   * @throws {E_IO} No frame could be extracted, or the device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
+   * @throws {E_INVALID_DATA} The file is not a video: no readable video track.
+   */
+  videoThumbnail(path: ManagedPath, options?: VideoThumbnailOptions): Promise<VideoThumbnailResult>;
+  /**
+   * Transcode a video to a smaller file.
+   * Returns a task handle synchronously, so progress and cancellation can be
+   * wired up before transcoding starts.
+   * @example
+   * ```ts
+   * const task = lx.media.compressVideo(clip, { quality: 'medium' });
+   * for await (const { fraction } of task) render(fraction);
+   * const { path, size } = await task.result;
+   * ```
+   * @throws {E_NOT_FOUND} No file at the path.
+   * @throws {E_INVALID_ARG} A path the lxapp may not read, `to` equal to the source, or `quality` mixed with `bitrate`, `fps` or `resolution`.
+   * @throws {E_ABORT} `cancel()` was called or `signal` was aborted (on `result`).
+   * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out (on `result`).
+   * @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`. (on `result`)
+   * @throws {E_IO} The transcode failed, or the device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`. (on `result`)
+   * @throws {E_INVALID_DATA} The file is not a video: no readable video track (on `result`).
+   */
+  compressVideo(path: ManagedPath, options?: CompressVideoOptions): CompressVideoTask;
 }
 
-declare global {
-  interface MoreActionsApi {
-    /**
-     * Replace the current lxapp's complete app-declared More action list (seven
-     * entries maximum). Pass an empty array to clear it. Native hosts append these
-     * entries after their own lifecycle actions. A refused list leaves the previous
-     * one showing.
-     * @example
-     * ```ts
-     * await lx.app.moreActions.replace([
-     * { icon: 'public/feedback.svg', label: 'Feedback', onSelect: () => openFeedback() },
-     * ]);
-     * ```
-     * @throws {E_INVALID_ARG} More than seven items, or an item without an icon, a label or `onSelect`.
-     */
-    replace(items: readonly MoreAction[]): Promise<void>;
-  }
+export interface MoreActionsApi {
+  /**
+   * Replace the current lxapp's complete app-declared More action list (seven
+   * entries maximum). Pass an empty array to clear it. Native hosts append these
+   * entries after their own lifecycle actions. A refused list leaves the previous
+   * one showing.
+   * @example
+   * ```ts
+   * await lx.app.moreActions.replace([
+   * { icon: 'public/feedback.svg', label: 'Feedback', onSelect: () => openFeedback() },
+   * ]);
+   * ```
+   * @throws {E_INVALID_ARG} More than seven items, or an item without an icon, a label or `onSelect`.
+   */
+  replace(items: readonly MoreAction[]): Promise<void>;
 }
 
-declare global {
-  interface NetworkApi {
-    readonly wifi: WifiApi;
-    readonly status: Live<NetworkInfo>;
-    /**
-     * Upload a file over HTTP, streamed from disk. `method: 'PUT'` with
-     * `bodyMode: 'raw'` sends the file as the whole body, as presigned
-     * object-storage URLs expect. The task comes back before the transfer starts;
-     * iterate it for progress, await `result` for the answer.
-     * @default A `POST` with a `multipart/form-data` body.
-     * @throws {E_INVALID_ARG} A URL that is not absolute http(s), an unreadable file, or bad headers.
-     * @throws {E_NOT_FOUND} No file at `path`.
-     * @throws {E_ABORT} `cancel()` was called or `signal` was aborted (on `result`).
-     * @throws {E_NETWORK} The server answered with an error status (`reason` `'serverErrorStatus'`, the status in `data.status`) or did not answer (`'connectionFailed'`), on `result`.
-     * @throws {E_TIMEOUT} The server stopped answering, or `signal` came from `AbortSignal.timeout` and its time ran out (on `result`).
-     */
-    upload(url: string | URL, options: UploadOptions): UploadTask;
-    /**
-     * Open a server-sent event stream; it connects on the first read. Leaving a
-     * `for await` early closes it, and `close()` ends iteration quietly. `Accept:
-     * text/event-stream` goes unless `headers` sets `Accept`; reconnects send `Last-Event-ID`.
-     * An error status or a response that is not an event stream fails at once.
-     * Only a failed connection or a dropped stream retries: the count restarts once
-     * a stream opens, and a server `retry:` sets the next delay within `maxDelayMs`.
-     * @example
-     * ```ts
-     * const stream = lx.network.sse('https://api.example.com/chat', {
-     * method: 'POST',
-     * body: { prompt: 'Hello' },
-     * });
-     * for await (const { event, data } of stream) {
-     * if (event === 'done') break;
-     * console.log(data);
-     * }
-     * ```
-     * @throws {E_INVALID_ARG} A URL that is not absolute http(s), or bad options (at the call).
-     * @throws {E_PERMISSION_DENIED} The host does not let the lxapp reach the URL (on read).
-     * @throws {E_NETWORK} An error status or a response that is not an event stream (`reason` `'serverErrorStatus'`, `data: { status, headers, body }` with at most 64 KiB of body), or a failed connection or dropped stream once retries are off or spent (`'connectionFailed'`), on read.
-     * @throws {E_TIMEOUT} No response within `startTimeoutMs`, or no bytes within `idleTimeoutMs`, once retries are off or spent, or an `AbortSignal.timeout` fired (on read).
-     * @throws {E_ABORT} `signal` was aborted (on read).
-     */
-    sse(url: string | URL, options?: SseOptions): SseStream;
-  }
+export interface NetworkApi {
+  readonly wifi: WifiApi;
+  readonly status: Live<NetworkInfo>;
+  /**
+   * Upload a file over HTTP, streamed from disk. `method: 'PUT'` with
+   * `bodyMode: 'raw'` sends the file as the whole body, as presigned
+   * object-storage URLs expect. The task comes back before the transfer starts;
+   * iterate it for progress, await `result` for the answer.
+   * @default A `POST` with a `multipart/form-data` body.
+   * @throws {E_INVALID_ARG} A URL that is not absolute http(s), an unreadable file, or bad headers.
+   * @throws {E_NOT_FOUND} No file at `path`.
+   * @throws {E_ABORT} `cancel()` was called or `signal` was aborted (on `result`).
+   * @throws {E_NETWORK} The server answered with an error status (`reason` `'serverErrorStatus'`, the status in `data.status`) or did not answer (`'connectionFailed'`), on `result`.
+   * @throws {E_TIMEOUT} The server stopped answering, or `signal` came from `AbortSignal.timeout` and its time ran out (on `result`).
+   */
+  upload(url: string | URL, options: UploadOptions): UploadTask;
+  /**
+   * Open a server-sent event stream; it connects on the first read. Leaving a
+   * `for await` early closes it, and `close()` ends iteration quietly. `Accept:
+   * text/event-stream` goes unless `headers` sets `Accept`; reconnects send `Last-Event-ID`.
+   * An error status or a response that is not an event stream fails at once.
+   * Only a failed connection or a dropped stream retries: the count restarts once
+   * a stream opens, and a server `retry:` sets the next delay within `maxDelayMs`.
+   * @example
+   * ```ts
+   * const stream = lx.network.sse('https://api.example.com/chat', {
+   * method: 'POST',
+   * body: { prompt: 'Hello' },
+   * });
+   * for await (const { event, data } of stream) {
+   * if (event === 'done') break;
+   * console.log(data);
+   * }
+   * ```
+   * @throws {E_INVALID_ARG} A URL that is not absolute http(s), or bad options (at the call).
+   * @throws {E_PERMISSION_DENIED} The host does not let the lxapp reach the URL (on read).
+   * @throws {E_NETWORK} An error status or a response that is not an event stream (`reason` `'serverErrorStatus'`, `data: { status, headers, body }` with at most 64 KiB of body), or a failed connection or dropped stream once retries are off or spent (`'connectionFailed'`), on read.
+   * @throws {E_TIMEOUT} No response within `startTimeoutMs`, or no bytes within `idleTimeoutMs`, once retries are off or spent, or an `AbortSignal.timeout` fired (on read).
+   * @throws {E_ABORT} `signal` was aborted (on read).
+   */
+  sse(url: string | URL, options?: SseOptions): SseStream;
 }
 
-declare global {
-  interface OrientationApi {
-    /**
-     * The orientation in effect: the lock (not how the device is held), or the
-     * screen's shape when unlocked.
-     */
-    get(): DeviceOrientation;
-    /**
-     * Delivers the orientation in effect before returning, then each change: the
-     * lock (not how the device is held), or the screen's shape when unlocked.
-     */
-    watch(callback: (value: DeviceOrientation) => unknown, options?: SignalOptions): () => void;
-  }
+export interface OrientationApi {
+  /**
+   * The orientation in effect: the lock (not how the device is held), or the
+   * screen's shape when unlocked.
+   */
+  get(): DeviceOrientation;
+  /**
+   * Delivers the orientation in effect before returning, then each change: the
+   * lock (not how the device is held), or the screen's shape when unlocked.
+   */
+  watch(callback: (value: DeviceOrientation) => unknown, options?: SignalOptions): () => void;
 }
 
-declare global {
-  interface PermissionApi {
-    /**
-     * Read a permission's state without prompting, to decide before showing a
-     * button that would prompt.
-     * @example
-     * ```ts
-     * if (await lx.device.permission.get('notifications') === 'prompt') showEnableButton();
-     * ```
-     * @supports device.permission.location
-     * @supports device.permission.camera
-     * @supports device.permission.photos
-     * @supports host.notification
-     * @throws {E_INVALID_ARG} A name outside `PermissionName`.
-     * @throws {E_NOT_SUPPORTED} A permission the current host does not expose.
-     */
-    get(name: PermissionName): Promise<PermissionState>;
-    /**
-     * Ask for a permission. Prompts where the OS has a prompt and the person has
-     * not answered; otherwise resolves the current setting. Resolves `'prompt'`
-     * when the system lets the person leave the prompt unanswered; where the
-     * system prompt cannot be dismissed, the call waits for an answer.
-     * @permission notifications
-     * @supports device.permission.location
-     * @supports device.permission.camera
-     * @supports device.permission.photos
-     * @supports host.notification
-     * @throws {E_INVALID_ARG} A name outside `PermissionName`.
-     * @throws {E_PERMISSION_DENIED} A guest lxapp asks while it is not on screen, or a second time this launch.
-     * @throws {E_NOT_SUPPORTED} A permission the current host does not expose.
-     */
-    request(name: PermissionName): Promise<PermissionState>;
-  }
+export interface PermissionApi {
+  /**
+   * Read a permission's state without prompting, to decide before showing a
+   * button that would prompt.
+   * @example
+   * ```ts
+   * if (await lx.device.permission.get('notifications') === 'prompt') showEnableButton();
+   * ```
+   * @supports device.permission.location
+   * @supports device.permission.camera
+   * @supports device.permission.photos
+   * @supports host.notification
+   * @throws {E_INVALID_ARG} A name outside `PermissionName`.
+   * @throws {E_NOT_SUPPORTED} A permission the current host does not expose.
+   */
+  get(name: PermissionName): Promise<PermissionState>;
+  /**
+   * Ask for a permission. Prompts where the OS has a prompt and the person has
+   * not answered; otherwise resolves the current setting. Resolves `'prompt'`
+   * when the system lets the person leave the prompt unanswered; where the
+   * system prompt cannot be dismissed, the call waits for an answer.
+   * @permission notifications
+   * @supports device.permission.location
+   * @supports device.permission.camera
+   * @supports device.permission.photos
+   * @supports host.notification
+   * @throws {E_INVALID_ARG} A name outside `PermissionName`.
+   * @throws {E_PERMISSION_DENIED} A guest lxapp asks while it is not on screen, or a second time this launch.
+   * @throws {E_NOT_SUPPORTED} A permission the current host does not expose.
+   */
+  request(name: PermissionName): Promise<PermissionState>;
 }
 
-declare global {
-  interface PickApi {
-    /**
-     * Picks one file. Resolves `{ status: 'canceled' }` only when the user
-     * dismisses the picker, otherwise `{ status: 'ok', file }`.
-     * @example
-     * ```ts
-     * const picked = await lx.pick.file({ filters: [{ extensions: ['pdf'] }] });
-     * if (picked.status === 'ok') await attach(picked.file.path);
-     * ```
-     * @throws {E_INVALID_ARG} A `defaultPath` outside lxapp storage, or a filter without `extensions`.
-     * @throws {E_ABORT} `signal` aborted.
-     * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
-     * @throws {E_IO} The picker failed or returned a file the lxapp cannot read.
-     */
-    file(options?: PickFileOptions): Promise<PickFileResult>;
-    /**
-     * Picks one or more files. Resolves `{ status: 'canceled' }` only when the
-     * user dismisses the picker, otherwise `{ status: 'ok', files }`.
-     * @throws {E_INVALID_ARG} A `defaultPath` outside lxapp storage, or a filter without `extensions`.
-     * @throws {E_ABORT} `signal` aborted.
-     * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
-     * @throws {E_IO} The picker failed or returned a file the lxapp cannot read.
-     */
-    files(options?: PickFileOptions): Promise<PickFilesResult>;
-    /**
-     * Ask the person for a folder; resolves `canceled` only when they dismiss the picker.
-     * The picked `path` is a read-only root that `lx.fs` reads and `lx.fs.copy`
-     * take as `<path>/<relative>`, each segment percent-encoded; nothing outside
-     * it resolves, including through a symlink.
-     * @platform Android, HarmonyOS phones and tablets: no system folder picker, so only a `defaultPath` in lxapp storage works.
-     * @supports pick.directory
-     * @throws {E_NOT_SUPPORTED} No system folder picker and `defaultPath` is not in lxapp storage.
-     * @throws {E_ABORT} `signal` aborted.
-     * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
-     */
-    directory(options?: PickDirectoryOptions): Promise<PickDirectoryResult>;
-    /**
-     * Lets the person get pictures and videos from where they choose: the library, the camera, or
-     * either, asked first in a host-drawn sheet. Library items are copied to temp on mobile; desktop
-     * returns the user's file. For one camera item with set options, see `lx.pick.capture`;
-     * compression is `lx.media.compressImage`. Resolves `{ status: 'canceled' }` when the person
-     * dismisses the sheet, picker or camera, otherwise `{ status: 'ok', files }`.
-     * @supports pick.camera
-     * @throws {E_INVALID_ARG} A `sources` or `kinds` entry outside its union, an empty `sources`,
-     * or a `limit` of 0.
-     * @throws {E_NOT_SUPPORTED} Only the camera on a host without `pick.camera`; with the library,
-     * such a host opens the library without asking.
-     * @throws {E_ABORT} `signal` aborted; the source sheet is closed.
-     * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
-     * @throws {E_QUOTA} Copying the items to temp would pass its limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
-     * @throws {E_IO} The picker failed, or the device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
-     */
-    media(options?: PickMediaOptions): Promise<PickFilesResult>;
-    /**
-     * Takes one photo or records one video with the camera, with these settings. Resolves
-     * `{ status: 'canceled' }` only when the person dismisses the camera, otherwise
-     * `{ status: 'ok', file }`. To let the person choose the library instead, use `lx.pick.media`
-     * with `sources: ['library', 'camera']`.
-     * @supports pick.camera
-     * @throws {E_INVALID_ARG} A `kind` other than `'image'` or `'video'`.
-     * @throws {E_NOT_SUPPORTED} The host cannot capture, such as on Windows.
-     * @throws {E_ABORT} `signal` aborted.
-     * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
-     * @throws {E_IO} The camera failed.
-     */
-    capture(options: CaptureOptions): Promise<PickFileResult>;
-    /**
-     * Scans a barcode or QR code with the camera.
-     * Resolves `{ status: 'canceled' }` only when the user dismisses the scanner. A
-     * completed scan resolves `{ status: 'ok', value, format }`; nothing is opened,
-     * so pass an app link to `lx.nav.go` yourself. Rejects when scanning fails or the host returns an invalid payload.
-     * @throws {E_INVALID_ARG} An unknown entry in `formats`.
-     * @throws {E_ABORT} `signal` aborted.
-     * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
-     * @throws {E_IO} The scanner failed.
-     */
-    code(options?: PickCodeOptions): Promise<PickCodeResult>;
-  }
+export interface PickApi {
+  /**
+   * Picks one file. Resolves `{ status: 'canceled' }` only when the user
+   * dismisses the picker, otherwise `{ status: 'ok', file }`.
+   * @example
+   * ```ts
+   * const picked = await lx.pick.file({ filters: [{ extensions: ['pdf'] }] });
+   * if (picked.status === 'ok') await attach(picked.file.path);
+   * ```
+   * @throws {E_INVALID_ARG} A `defaultPath` outside lxapp storage, or a filter without `extensions`.
+   * @throws {E_ABORT} `signal` aborted.
+   * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+   * @throws {E_IO} The picker failed or returned a file the lxapp cannot read.
+   */
+  file(options?: PickFileOptions): Promise<PickFileResult>;
+  /**
+   * Picks one or more files. Resolves `{ status: 'canceled' }` only when the
+   * user dismisses the picker, otherwise `{ status: 'ok', files }`.
+   * @throws {E_INVALID_ARG} A `defaultPath` outside lxapp storage, or a filter without `extensions`.
+   * @throws {E_ABORT} `signal` aborted.
+   * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+   * @throws {E_IO} The picker failed or returned a file the lxapp cannot read.
+   */
+  files(options?: PickFileOptions): Promise<PickFilesResult>;
+  /**
+   * Ask the person for a folder; resolves `canceled` only when they dismiss the picker.
+   * The picked `path` is a read-only root that `lx.fs` reads and `lx.fs.copy`
+   * take as `<path>/<relative>`, each segment percent-encoded; nothing outside
+   * it resolves, including through a symlink.
+   * @platform Android, HarmonyOS phones and tablets: no system folder picker, so only a `defaultPath` in lxapp storage works.
+   * @supports pick.directory
+   * @throws {E_NOT_SUPPORTED} No system folder picker and `defaultPath` is not in lxapp storage.
+   * @throws {E_ABORT} `signal` aborted.
+   * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+   */
+  directory(options?: PickDirectoryOptions): Promise<PickDirectoryResult>;
+  /**
+   * Lets the person get pictures and videos from where they choose: the library, the camera, or
+   * either, asked first in a host-drawn sheet. Library items are copied to temp on mobile; desktop
+   * returns the user's file. For one camera item with set options, see `lx.pick.capture`;
+   * compression is `lx.media.compressImage`. Resolves `{ status: 'canceled' }` when the person
+   * dismisses the sheet, picker or camera, otherwise `{ status: 'ok', files }`.
+   * @supports pick.camera
+   * @throws {E_INVALID_ARG} A `sources` or `kinds` entry outside its union, an empty `sources`,
+   * or a `limit` of 0.
+   * @throws {E_NOT_SUPPORTED} Only the camera on a host without `pick.camera`; with the library,
+   * such a host opens the library without asking.
+   * @throws {E_ABORT} `signal` aborted; the source sheet is closed.
+   * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+   * @throws {E_QUOTA} Copying the items to temp would pass its limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+   * @throws {E_IO} The picker failed, or the device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
+   */
+  media(options?: PickMediaOptions): Promise<PickFilesResult>;
+  /**
+   * Takes one photo or records one video with the camera, with these settings. Resolves
+   * `{ status: 'canceled' }` only when the person dismisses the camera, otherwise
+   * `{ status: 'ok', file }`. To let the person choose the library instead, use `lx.pick.media`
+   * with `sources: ['library', 'camera']`.
+   * @supports pick.camera
+   * @throws {E_INVALID_ARG} A `kind` other than `'image'` or `'video'`.
+   * @throws {E_NOT_SUPPORTED} The host cannot capture, such as on Windows.
+   * @throws {E_ABORT} `signal` aborted.
+   * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+   * @throws {E_IO} The camera failed.
+   */
+  capture(options: CaptureOptions): Promise<PickFileResult>;
+  /**
+   * Scans a barcode or QR code with the camera.
+   * Resolves `{ status: 'canceled' }` only when the user dismisses the scanner. A
+   * completed scan resolves `{ status: 'ok', value, format }`; nothing is opened,
+   * so pass an app link to `lx.nav.go` yourself. Rejects when scanning fails or the host returns an invalid payload.
+   * @throws {E_INVALID_ARG} An unknown entry in `formats`.
+   * @throws {E_ABORT} `signal` aborted.
+   * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+   * @throws {E_IO} The scanner failed.
+   */
+  code(options?: PickCodeOptions): Promise<PickCodeResult>;
 }
 
-declare global {
-  interface ServiceEnvApi {
-    /** The running and next-launch service environments. */
-    get(): ServiceEnvState;
-    /**
-     * Save `env` for next launch and request exit; nothing to do when it is
-     * already running. A dev build cannot switch. Save failures
-     * throw before exit. If `exitRequested` is false and `exitError` is set, ask
-     * the user to close and reopen the app.
-     */
-    set(env: HostEnv): ServiceEnvSwitchResult;
-  }
+export interface ServiceEnvApi {
+  /** The running and next-launch service environments. */
+  get(): ServiceEnvState;
+  /**
+   * Save `env` for next launch and request exit; nothing to do when it is
+   * already running. A dev build cannot switch. Save failures
+   * throw before exit. If `exitRequested` is false and `exitError` is set, ask
+   * the user to close and reopen the app.
+   */
+  set(env: HostEnv): ServiceEnvSwitchResult;
 }
 
-declare global {
-  interface SidebarActionsApi {
-    /**
-     * Replace every desktop sidebar action at once; `[]` clears them. A refused
-     * list leaves the previous one showing. The shell runs each action's callback
-     * and infers nothing else. Call it on every Logic launch,
-     * since the list does not outlive the process.
-     * @example
-     * ```ts
-     * await lx.control.sidebarActions.replace([
-     * { id: 'new', placement: 'header', icon: 'public/plus.svg', label: 'New', onSelect: () => createDraft() },
-     * ]);
-     * ```
-     * @throws {E_INVALID_ARG} A duplicate or empty id, more than two header actions, or more than two footer values.
-     */
-    replace(items: readonly SidebarAction[]): Promise<void>;
-    /**
-     * Change one action's icon, label, value or disabled state at once; its
-     * callback and placement stay. A present `value` of `undefined`, `null` or `''`
-     * clears it.
-     * @throws {E_INVALID_ARG} An empty patch or an unknown field.
-     * @throws {E_NOT_FOUND} No action with this `id`.
-     */
-    update(id: string, patch: SidebarActionUpdate): Promise<void>;
-    /**
-     * Remove one action and its callback.
-     * @throws {E_NOT_FOUND} No action with this `id`.
-     */
-    remove(id: string): Promise<void>;
-  }
+export interface SidebarActionsApi {
+  /**
+   * Replace every desktop sidebar action at once; `[]` clears them. A refused
+   * list leaves the previous one showing. The shell runs each action's callback
+   * and infers nothing else. Call it on every Logic launch,
+   * since the list does not outlive the process.
+   * @example
+   * ```ts
+   * await lx.control.sidebarActions.replace([
+   * { id: 'new', placement: 'header', icon: 'public/plus.svg', label: 'New', onSelect: () => createDraft() },
+   * ]);
+   * ```
+   * @throws {E_INVALID_ARG} A duplicate or empty id, more than two header actions, or more than two footer values.
+   */
+  replace(items: readonly SidebarAction[]): Promise<void>;
+  /**
+   * Change one action's icon, label, value or disabled state at once; its
+   * callback and placement stay. A present `value` of `undefined`, `null` or `''`
+   * clears it.
+   * @throws {E_INVALID_ARG} An empty patch or an unknown field.
+   * @throws {E_NOT_FOUND} No action with this `id`.
+   */
+  update(id: string, patch: SidebarActionUpdate): Promise<void>;
+  /**
+   * Remove one action and its callback.
+   * @throws {E_NOT_FOUND} No action with this `id`.
+   */
+  remove(id: string): Promise<void>;
 }
 
-declare global {
-  interface TabBarApi {
-    /**
-     * Patch this lxapp's tab bar: items by tab name, badges and visibility. Unset
-     * fields stay; the bar's colours are the theme's roles.
-     * @platform macOS, Windows: the bar is the sidebar, which takes the host theme.
-     * @throws {E_INVALID_ARG} An unknown field, or a name that is not a tab.
-     * @throws {E_INVALID_STATE} The app declares no tab bar; `reason` is `'tabBarNotDeclared'`.
-     */
-    update(patch: TabBarPatch): Promise<void>;
-  }
+export interface TabBarApi {
+  /**
+   * Patch this lxapp's tab bar: items by tab name, badges and visibility. Unset
+   * fields stay; the bar's colours are the theme's roles.
+   * @platform macOS, Windows: the bar is the sidebar, which takes the host theme.
+   * @throws {E_INVALID_ARG} An unknown field, or a name that is not a tab.
+   * @throws {E_INVALID_STATE} The app declares no tab bar; `reason` is `'tabBarNotDeclared'`.
+   */
+  update(patch: TabBarPatch): Promise<void>;
 }
 
-declare global {
-  interface TrayApi {
-    readonly menu: TrayMenuApi;
-    /**
-     * Change the tray item: its icon (a file in your bundle, or an `lx://` file), the text
-     * beside it (the tooltip on Windows; `null` or `''` clears it), and whether it shows.
-     * Resolves once the host has applied it.
-     * @supports control.tray
-     * @throws {E_INVALID_ARG} A `title` that is not a string or `null`, or an `icon` that is
-     * absolute, a URL or leaves the bundle.
-     * @throws {E_NOT_FOUND} An `icon` file that does not exist.
-     * @throws {E_NOT_SUPPORTED} Off the desktop.
-     */
-    update(patch: TrayPatch): Promise<void>;
-    /**
-     * Run `callback` on a left-click of the tray icon. While any handler is
-     * registered, the tray's declared action does not run. Returns an unsubscribe function.
-     * @supports control.tray
-     * @throws {E_NOT_SUPPORTED} Off the desktop.
-     */
-    onClick(callback: () => unknown, options?: SignalOptions): () => void;
-  }
+export interface TrayApi {
+  readonly menu: TrayMenuApi;
+  /**
+   * Change the tray item: its icon (a file in your bundle, or an `lx://` file), the text
+   * beside it (the tooltip on Windows; `null` or `''` clears it), and whether it shows.
+   * Resolves once the host has applied it.
+   * @supports control.tray
+   * @throws {E_INVALID_ARG} A `title` that is not a string or `null`, or an `icon` that is
+   * absolute, a URL or leaves the bundle.
+   * @throws {E_NOT_FOUND} An `icon` file that does not exist.
+   * @throws {E_NOT_SUPPORTED} Off the desktop.
+   */
+  update(patch: TrayPatch): Promise<void>;
+  /**
+   * Run `callback` on a left-click of the tray icon. While any handler is
+   * registered, the tray's declared action does not run. Returns an unsubscribe function.
+   * @supports control.tray
+   * @throws {E_NOT_SUPPORTED} Off the desktop.
+   */
+  onClick(callback: () => unknown, options?: SignalOptions): () => void;
 }
 
-declare global {
-  interface TrayMenuApi {
-    /**
-     * Replace the tray's dropdown menu. A picked item runs its `onSelect`.
-     * Resolves once the host has applied it; a refused item leaves the menu as it was.
-     * @supports control.tray
-     * @throws {E_INVALID_ARG} An item without a non-empty `label`, or a field of the wrong type.
-     * @throws {E_NOT_SUPPORTED} Off the desktop.
-     */
-    replace(items: readonly (TrayMenuItem | TrayMenuSeparator)[]): Promise<void>;
-  }
+export interface TrayMenuApi {
+  /**
+   * Replace the tray's dropdown menu. A picked item runs its `onSelect`.
+   * Resolves once the host has applied it; a refused item leaves the menu as it was.
+   * @supports control.tray
+   * @throws {E_INVALID_ARG} An item without a non-empty `label`, or a field of the wrong type.
+   * @throws {E_NOT_SUPPORTED} Off the desktop.
+   */
+  replace(items: readonly (TrayMenuItem | TrayMenuSeparator)[]): Promise<void>;
 }
 
-declare global {
-  interface UiApi {
-    /**
-     * Shows a list of actions.
-     * Resolves `{ status: 'ok', id }` when the user selects an item; `id` identifies the selected item. Resolves `{ status: 'canceled' }` only when the
-     * user dismisses the sheet. Rejects when presentation fails or the host returns
-     * an invalid selection.
-     * @throws {E_ABORT} `signal` aborted; the sheet is closed.
-     * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
-     * @throws {E_INVALID_ARG} An empty or repeated id, an empty label, no items, or an unknown `tone`.
-     * @throws {E_INVALID_STATE} No page can show a sheet now; `reason` is `'appClosed'` when the app is not open.
-     */
-    actionSheet(options: ActionSheetOptions): Promise<ActionSheetResult>;
-    /**
-     * Acknowledgement-only dialog. Resolves when the user dismisses it. Given a caught failure, its
-     * words (what the View's `errorText` says) are the title, and a cancel shows no dialog.
-     * Back or Escape dismisses it; a tap outside does not.
-     * A dialog asked for while another shows waits for it.
-     * @example
-     * ```ts
-     * try {
-     * await lx.clipboard.writeText('https://example.com');
-     * } catch (e) {
-     * await lx.ui.alert(e, { fallback: "Couldn't copy the link" });
-     * }
-     * ```
-     * @throws {E_INVALID_ARG} A missing or empty title.
-     * @throws {E_ABORT} `signal` aborted; the dialog is closed.
-     * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
-     * @throws {E_INVALID_STATE} No dialog can show now; `reason` is `'appClosed'` when the app is not open.
-     */
-    alert(title: string, options?: AlertOptions): Promise<void>;
-    /**
-     * Ask a yes/no question. Dismissal resolves false; presentation failure rejects.
-     * Cancel, Back or Escape dismiss it; a tap outside does not.
-     * A dialog asked for while another shows waits for it.
-     * @example
-     * ```ts
-     * if (await lx.ui.confirm('Delete the note?', { tone: 'danger', confirmText: 'Delete' })) {
-     * await remove(note);
-     * }
-     * ```
-     * @throws {E_INVALID_ARG} A missing or empty `title`.
-     * @throws {E_ABORT} `signal` aborted; the dialog is closed.
-     * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
-     * @throws {E_INVALID_STATE} No dialog can show now; `reason` is `'appClosed'` when the app is not open.
-     */
-    confirm(title: string, options?: ConfirmOptions): Promise<boolean>;
-    /**
-     * Show a short message over the page. Returns at once; a newer toast replaces it.
-     * @example
-     * ```ts
-     * lx.ui.toast('Saved', { tone: 'success' });
-     * const busy = lx.ui.toast('Uploading…', { loading: true, durationMs: 60_000 });
-     * busy.dismiss();
-     * ```
-     * @throws {E_INVALID_STATE} The app is not open; `reason` is `'appClosed'`.
-     */
-    toast(message: string, options?: ToastOptions): ToastHandle;
-  }
+export interface UiApi {
+  /**
+   * Shows a list of actions.
+   * Resolves `{ status: 'ok', id }` when the user selects an item; `id` identifies the selected item. Resolves `{ status: 'canceled' }` only when the
+   * user dismisses the sheet. Rejects when presentation fails or the host returns
+   * an invalid selection.
+   * @throws {E_ABORT} `signal` aborted; the sheet is closed.
+   * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+   * @throws {E_INVALID_ARG} An empty or repeated id, an empty label, no items, or an unknown `tone`.
+   * @throws {E_INVALID_STATE} No page can show a sheet now; `reason` is `'appClosed'` when the app is not open.
+   */
+  actionSheet(options: ActionSheetOptions): Promise<ActionSheetResult>;
+  /**
+   * Acknowledgement-only dialog. Resolves when the user dismisses it. Given a caught failure, its
+   * words (what the View's `errorText` says) are the title, and a cancel shows no dialog.
+   * Back or Escape dismisses it; a tap outside does not.
+   * A dialog asked for while another shows waits for it.
+   * @example
+   * ```ts
+   * try {
+   * await lx.clipboard.writeText('https://example.com');
+   * } catch (e) {
+   * await lx.ui.alert(e, { fallback: "Couldn't copy the link" });
+   * }
+   * ```
+   * @throws {E_INVALID_ARG} A missing or empty title.
+   * @throws {E_ABORT} `signal` aborted; the dialog is closed.
+   * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+   * @throws {E_INVALID_STATE} No dialog can show now; `reason` is `'appClosed'` when the app is not open.
+   */
+  alert(title: string, options?: AlertOptions): Promise<void>;
+  /**
+   * Ask a yes/no question. Dismissal resolves false; presentation failure rejects.
+   * Cancel, Back or Escape dismiss it; a tap outside does not.
+   * A dialog asked for while another shows waits for it.
+   * @example
+   * ```ts
+   * if (await lx.ui.confirm('Delete the note?', { tone: 'danger', confirmText: 'Delete' })) {
+   * await remove(note);
+   * }
+   * ```
+   * @throws {E_INVALID_ARG} A missing or empty `title`.
+   * @throws {E_ABORT} `signal` aborted; the dialog is closed.
+   * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+   * @throws {E_INVALID_STATE} No dialog can show now; `reason` is `'appClosed'` when the app is not open.
+   */
+  confirm(title: string, options?: ConfirmOptions): Promise<boolean>;
+  /**
+   * Show a short message over the page. Returns at once; a newer toast replaces it.
+   * @example
+   * ```ts
+   * lx.ui.toast('Saved', { tone: 'success' });
+   * const busy = lx.ui.toast('Uploading…', { loading: true, durationMs: 60_000 });
+   * busy.dismiss();
+   * ```
+   * @throws {E_INVALID_STATE} The app is not open; `reason` is `'appClosed'`.
+   */
+  toast(message: string, options?: ToastOptions): ToastHandle;
 }
 
-declare global {
-  interface WifiApi {
-    /**
-     * Asks the system to join a network. Resolves `{ status: 'ok' }` once the system takes
-     * the request, which can be before the device has joined: `onChange` reports the join.
-     * Resolves `{ status: 'canceled' }` when the person declines or leaves the system prompt
-     * unanswered.
-     * @throws {E_ABORT} `signal` was aborted.
-     * @throws {E_INVALID_STATE} Wi-Fi is off.
-     * @throws {E_NOT_FOUND} No network in range has that `ssid`.
-     * @throws {E_PERMISSION_DENIED} The lxapp may not manage Wi-Fi: `reason` `'wifiPermissionDenied'`.
-     * @throws {E_NETWORK} The system refused the request.
-     * @throws {E_TIMEOUT} The system did not answer, or `signal` came from `AbortSignal.timeout` and its time ran out.
-     */
-    connect(options: ConnectWifiOptions): Promise<ConnectWifiResult>;
-    /**
-     * Scans and resolves the networks in range. Rejects when Wi-Fi is off.
-     * @throws {E_ABORT} `signal` was aborted.
-     * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
-     * @throws {E_INVALID_STATE} Wi-Fi is off.
-     * @throws {E_NETWORK} The scan failed.
-     */
-    list(options?: SignalOptions): Promise<readonly WifiInfo[]>;
-    /**
-     * The network the device is on now. Rejects when Wi-Fi is off.
-     * @throws {E_INVALID_STATE} Wi-Fi is off.
-     * @throws {E_NETWORK} The system could not report the network.
-     */
-    current(): Promise<WifiInfo>;
-    /**
-     * Calls `callback` each time the device joins or leaves a Wi-Fi network from now on.
-     * Returns the unsubscribe fn.
-     */
-    onChange(callback: (change: WifiChange) => unknown, options?: SignalOptions): () => void;
-  }
+export interface WifiApi {
+  /**
+   * Asks the system to join a network. Resolves `{ status: 'ok' }` once the system takes
+   * the request, which can be before the device has joined: `onChange` reports the join.
+   * Resolves `{ status: 'canceled' }` when the person declines or leaves the system prompt
+   * unanswered.
+   * @throws {E_ABORT} `signal` was aborted.
+   * @throws {E_INVALID_STATE} Wi-Fi is off.
+   * @throws {E_NOT_FOUND} No network in range has that `ssid`.
+   * @throws {E_PERMISSION_DENIED} The lxapp may not manage Wi-Fi: `reason` `'wifiPermissionDenied'`.
+   * @throws {E_NETWORK} The system refused the request.
+   * @throws {E_TIMEOUT} The system did not answer, or `signal` came from `AbortSignal.timeout` and its time ran out.
+   */
+  connect(options: ConnectWifiOptions): Promise<ConnectWifiResult>;
+  /**
+   * Scans and resolves the networks in range. Rejects when Wi-Fi is off.
+   * @throws {E_ABORT} `signal` was aborted.
+   * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+   * @throws {E_INVALID_STATE} Wi-Fi is off.
+   * @throws {E_NETWORK} The scan failed.
+   */
+  list(options?: SignalOptions): Promise<readonly WifiInfo[]>;
+  /**
+   * The network the device is on now. Rejects when Wi-Fi is off.
+   * @throws {E_INVALID_STATE} Wi-Fi is off.
+   * @throws {E_NETWORK} The system could not report the network.
+   */
+  current(): Promise<WifiInfo>;
+  /**
+   * Calls `callback` each time the device joins or leaves a Wi-Fi network from now on.
+   * Returns the unsubscribe fn.
+   */
+  onChange(callback: (change: WifiChange) => unknown, options?: SignalOptions): () => void;
 }
 
 export {};

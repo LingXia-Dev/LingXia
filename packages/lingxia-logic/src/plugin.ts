@@ -4,6 +4,7 @@ import type {
   JsonData,
   JsonValue,
   Live,
+  Lx,
   NavCurrent,
   NavMessages,
   NavResult,
@@ -164,11 +165,11 @@ export interface PluginNavApi {
 }
 
 /** App metadata and plugin-catalogue localization exposed at `lx.app` inside an `lxplugin`. */
-export type PluginAppApi = Omit<globalThis.Lx['app'], 'update' | 'tabBar' | 'moreActions'>;
+export type PluginAppApi = Omit<Lx['app'], 'update' | 'tabBar' | 'moreActions'>;
 
 /** Scoped `lx` runtime surface seen by code inside an `lxplugin`. */
 export type PluginLx = Omit<
-  globalThis.Lx,
+  Lx,
   'nav' | 'app' | 'host' | 'control'
 > & {
   /** Plugin page flow control (`open` and `close`). */
@@ -180,4 +181,4 @@ export type PluginLx = Omit<
 };
 
 /** Active `lx` runtime type for the current project (`PluginLx` in an `lxplugin`, `Lx` in an `lxapp`). */
-export type LxResolvedScope = 'plugin' extends keyof LxRuntimeScope ? PluginLx : globalThis.Lx;
+export type LxResolvedScope = 'plugin' extends keyof LxRuntimeScope ? PluginLx : Lx;
