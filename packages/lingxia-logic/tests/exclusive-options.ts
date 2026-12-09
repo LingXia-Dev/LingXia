@@ -8,7 +8,6 @@ import type {
   PickedFile,
   UploadOptions,
   TransferProgress,
-  UploadResult,
   CompressVideoResult,
   ControlUpdateTask,
   ControlUpdateResult,
@@ -168,7 +167,7 @@ async function* streamDownload(url: string): AsyncGenerator<TransferProgress, Ap
 }
 
 async function uploadAnswers(options: UploadOptions): Promise<void> {
-  const answer: UploadResult = await lx.network.upload("https://example.com/upload", options).result;
+  const answer: Response = await lx.network.upload("https://example.com/upload", options).result;
   if (!answer.ok) {
     const status: number = answer.status;
     const body: string = await answer.text();

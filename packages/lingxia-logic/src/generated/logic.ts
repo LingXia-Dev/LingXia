@@ -3727,25 +3727,11 @@ export type UploadOptions = {
 }
 );
 
-/** The server's answer to `lx.network.upload`; any HTTP status resolves. */
-export type UploadResult = {
-    /** HTTP status code. */
-    readonly status: number;
-    /** Whether `status` is 2xx. */
-    readonly ok: boolean;
-    /** Response headers, names lowercased. */
-    readonly headers: Readonly<Record<string, string>>;
-    /** The response body decoded as UTF-8. */
-    text(): Promise<string>;
-    /**
-     * The response body parsed as JSON; `json<T>()` names the parsed shape, unchecked.
-     * @throws {E_INVALID_DATA} The body is not valid JSON.
-     */
-    json<T = unknown>(): Promise<T>;
-};
-
-/** Handle returned by `lx.network.upload`; progress counts request body bytes. */
-export type UploadTask = CancelableTask<TransferProgress, UploadResult>;
+/**
+ * Handle returned by `lx.network.upload`; progress counts request body bytes. `result` is
+ * the server's answer as a `Response`: any HTTP status resolves.
+ */
+export type UploadTask = CancelableTask<TransferProgress, Response>;
 
 /** A web page, opened in the in-app browser. `lx.openExternal` hands a URL to the system. */
 export type UrlTarget = {
