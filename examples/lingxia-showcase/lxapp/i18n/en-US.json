@@ -107,6 +107,10 @@
     "defaultMessage": "Explore what you can do with LingXia.",
     "description": "Top card of the API list."
   },
+  "api.jinshuShowcase": {
+    "defaultMessage": "Open Jinshu Showcase",
+    "description": "API list entry (api-jinshu-showcase): opens the bundled Jinshu document showcase lxapp."
+  },
   "api.leaveguard": {
     "defaultMessage": "Leave confirmation",
     "description": "API list entry (api-leaveguard)."

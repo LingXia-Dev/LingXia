@@ -31,6 +31,7 @@ export const groups: Group[] = [
     entries: [
       entry('api-deepseek', 'api.deepseek', r => r.website()),
       entry('api-liuli-gallery', 'api.liuliGallery', r => r.open({ app: 'liuli-gallery' })),
+      entry('api-jinshu-showcase', 'api.jinshuShowcase', r => r.open({ app: 'jinshu-showcase' })),
       entry('api-showcase-web', 'api.showcaseWeb', r => r.open({ app: 'lingxia-showcase-web' })),
       entry('api-showcase-web-sheet', 'api.showcaseWebSheet', r => r.openChatSheet()),
     ],

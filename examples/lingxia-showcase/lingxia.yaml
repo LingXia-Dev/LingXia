@@ -83,6 +83,9 @@ resources:
     - type: lxapp
       appId: liuli-gallery
       path: ../../packages/liuli/gallery
+    - type: lxapp
+      appId: jinshu-showcase
+      path: ../jinshu-showcase
 
 surfaces:
   - lxapp: lingxia-showcase

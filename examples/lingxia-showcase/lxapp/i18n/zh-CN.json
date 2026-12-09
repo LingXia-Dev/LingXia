@@ -80,6 +80,9 @@
   "api.intro": {
     "defaultMessage": "探索 LingXia 能做什么。"
   },
+  "api.jinshuShowcase": {
+    "defaultMessage": "打开锦书示例"
+  },
   "api.leaveguard": {
     "defaultMessage": "离开确认"
   },

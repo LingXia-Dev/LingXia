@@ -9,7 +9,7 @@ export default definePage({
       page.update(d => { d.loadCount += 1; });
     },
     actions: {
-      openApp(target: { app: 'liuli-gallery' } | { app: 'lingxia-showcase-web'; page?: 'chat' }) {
+      openApp(target: { app: 'liuli-gallery' } | { app: 'jinshu-showcase' } | { app: 'lingxia-showcase-web'; page?: 'chat' }) {
         return lx.nav.go(target);
       },
       /** Showcase Web's chat as a bottom sheet over this app; the main area where hosts have no sheets. */
