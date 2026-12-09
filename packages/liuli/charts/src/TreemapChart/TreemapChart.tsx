@@ -168,10 +168,11 @@ export function TreemapChart<Row extends ChartRecord<Row>>({
     ];
     const fill: Color = isBack ? `${role}/10` : chosen === index ? `${role}/45` : `${role}/25`;
     const style = { ...inset, backgroundColor: fill };
-    if (!onSelect) return <view key={keys[index]} role="listitem" aria-label={words(index)} className={r.tile.base} style={style}>{body}</view>;
+    const tileId = testId === undefined ? undefined : `${testId}-tile-${keys[index]}`;
+    if (!onSelect) return <view key={keys[index]} role="listitem" aria-label={words(index)} data-testid={tileId} className={r.tile.base} style={style}>{body}</view>;
     return (
       <button key={keys[index]} aria-label={words(index)} aria-pressed={chosen === index} onClick={() => onSelect(chosen === index ? null : keys[index])}
-        data-testid={testId === undefined ? undefined : `${testId}-tile-${keys[index]}`} className={cx(r.tile.base, r.tile.pressable)} style={style}>
+        data-testid={tileId} className={cx(r.tile.base, r.tile.pressable)} style={style}>
         {body}
       </button>
     );

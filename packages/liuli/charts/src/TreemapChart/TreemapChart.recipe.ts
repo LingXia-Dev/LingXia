@@ -26,13 +26,13 @@ export const treemapChartRecipe = {
     pressable: 'focus-visible:ring-2 ring-focus',
   },
   name: {
-    base: 'text-caption text-text truncate',
+    base: 'max-w-full text-caption text-text truncate',
     selected: 'font-semibold',
     /** Cut or past the tile's foot: kept laid out, unseen. */
     unfit: 'opacity-0',
   },
   amount: {
-    base: 'text-caption text-muted tabular-nums truncate',
+    base: 'max-w-full text-caption text-muted tabular-nums truncate',
     unfit: 'opacity-0',
   },
 } as const;
