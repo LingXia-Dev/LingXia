@@ -15,8 +15,8 @@ test('image lifecycle callbacks are committed handles and retry keys are bounded
   assert.equal(props.imageRetryKey, 'attempt-1');
   prepare(render, {}); discard();
   assert.equal(dispatch(props.onImageLoad), true); assert.equal(loads, 1);
-  assert.equal(dispatch(props.onImageError, JSON.stringify({ code: 'IMAGE_FORMAT', message: 'Bmp is not supported' })), true); assert.equal(errors, 1);
-  assert.deepEqual(heard.error, { code: 'IMAGE_FORMAT', message: 'Bmp is not supported' }); assert.equal(typeof heard.timeStamp, 'number'); assert.ok(Object.isFrozen(heard));
+  assert.equal(dispatch(props.onImageError, JSON.stringify({ code: 'E_NOT_SUPPORTED', reason: 'imageFormatUnsupported', message: 'Bmp is not supported' })), true); assert.equal(errors, 1);
+  assert.deepEqual(heard.error, { code: 'E_NOT_SUPPORTED', reason: 'imageFormatUnsupported', message: 'Bmp is not supported' }); assert.equal(typeof heard.timeStamp, 'number'); assert.ok(Object.isFrozen(heard));
   describe(render, {}); assert.equal(dispatch(props.onImageLoad), false);
   for (const retryKey of [3, 'x'.repeat(257), '\0']) throwsOn(() => h('image', { src: 'photo.png', retryKey }), /VIEW_IMAGE/);
   throwsOn(() => h('image', { src: 'photo.png', onError: true }), /VIEW_IMAGE/);

@@ -814,7 +814,7 @@ impl HostEvents for WindowsAdapter {
                     host.webview_event(
                         mount.web_id.clone(),
                         lingxia_view::WebViewInbound::Error {
-                            code: "WEBVIEW_UNSUPPORTED".into(),
+                            failure: lingxia_view::WebViewFailure::Unsupported,
                             message: "GPU composition is unavailable on this device".into(),
                         },
                     );

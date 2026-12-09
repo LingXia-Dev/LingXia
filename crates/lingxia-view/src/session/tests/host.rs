@@ -7916,7 +7916,7 @@ fn webview_host_coalesces_messages_caps_fifo_queue_and_reconciles_fullscreen_wit
                onLoad:e=>log.set(log.value+'L:'+e.title+';'),\
                onMessage:e=>log.set(log.value+'M:'+e.data+';'),\
                onBlocked:e=>log.set(log.value+'B:'+e.url+';'),\
-               onError:e=>log.set(log.value+'E:'+e.error.code+';'),\
+               onError:e=>log.set(log.value+'E:'+e.error.reason+';'),\
                onFullscreenChange:e=>log.set(log.value+'F:'+e.fullscreen+';'),\
                style:{width:120,height:80}\
              }),\
@@ -7945,7 +7945,7 @@ fn webview_host_coalesces_messages_caps_fifo_queue_and_reconciles_fullscreen_wit
     assert_eq!(mounts[0].web_id, "wv-1");
     assert_eq!(mounts[0].bounds, [0.0, 0.0, 120.0, 80.0]);
 
-    // Queued messages keep FIFO order up to 64 and report WEBVIEW_MESSAGE_DROPPED on overflow;
+    // Queued messages keep FIFO order up to 64 and report messageBacklogFull on overflow;
     // coalesced ones sent after them within one frame keep only the latest ("c"), delivered last.
     for i in 0..65 {
         host.webview_event(
@@ -7975,13 +7975,10 @@ fn webview_host_coalesces_messages_caps_fifo_queue_and_reconciles_fullscreen_wit
     );
     platform.settle(&[&host]);
     let text = press_log(&host);
-    // 0 was dropped, 1..=64 delivered in order, then coalesced "c", then WEBVIEW_MESSAGE_DROPPED!
+    // 0 was dropped, 1..=64 delivered in order, then coalesced "c", then messageBacklogFull!
     assert!(!text.contains("M:0;"), "oldest queued dropped: {text}");
     assert!(text.starts_with("M:1;M:2;"), "FIFO preserved: {text}");
-    assert!(
-        text.contains("M:64;M:c;E:WEBVIEW_MESSAGE_DROPPED;"),
-        "{text}"
-    );
+    assert!(text.contains("M:64;M:c;E:messageBacklogFull;"), "{text}");
 
     // Web-initiated HTML5 fullscreen opens the bare full-window dialog fallback, and close_request
     // (Back / Escape) exits it and tells native WebView to exit fullscreen!

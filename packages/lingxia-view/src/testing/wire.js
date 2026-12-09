@@ -11,6 +11,9 @@ import { viewAbi, viewContract, tags, field, state as stateIds } from '../genera
 import { scales, scaleDefaults, scaledFields, limits } from '../generated/contract.js';
 import { fieldFor } from '../generated/testing.js';
 
+// Each `<image>` code with the one reason the host gives it.
+const imageReasons = { E_INVALID_ARG: 'sourceInvalid', E_QUOTA: 'imageTooLarge', E_NOT_SUPPORTED: 'imageFormatUnsupported', E_INVALID_DATA: 'imageDecodeFailed' };
+
 const tagNames = Object.fromEntries(Object.entries(tags).map(([name, id]) => [id, name]));
 const fieldNames = Object.fromEntries(Object.entries(field).map(([name, id]) => [id, name]));
 const stateNames = Object.fromEntries(Object.entries(stateIds).map(([name, id]) => [id, name]));
@@ -329,8 +332,9 @@ function screen(host, view, resolved) {
     select: (node, value) => fire(node, 'onSelect', value),
     visible: (node, items) => json(node, 'onVisibleChange', { items, timeStamp: clock }),
     scrollEdge: (node, edge, at = true, reason = 'scroll') => json(node, 'scrollEdgeAction', { edge, at, reason }),
-    image: (node, outcome, code = 'IMAGE_NETWORK') =>
-      outcome === 'error' ? json(node, 'onError', { code, message: `${code} in a test` }) : fire(node, 'onLoad'),
+    image: (node, outcome, code = 'E_NETWORK') => outcome === 'error'
+      ? json(node, 'onError', imageReasons[code] ? { code, reason: imageReasons[code], message: `${code} in a test` } : { code, message: `${code} in a test` })
+      : fire(node, 'onLoad'),
     snap: (node, index) => fire(node, 'onSnapChange', String(index)),
     /** A key the editor's `keys` lists: unless its handler prevents it, Backspace deletes, Enter submits or breaks the line and Shift+Enter breaks it, as the host does. */
     key(node, key, { selection } = {}) {

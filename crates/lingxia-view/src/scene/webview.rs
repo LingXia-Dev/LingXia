@@ -29,10 +29,63 @@ pub enum WebViewInbound {
         url: String,
     },
     Error {
-        code: String,
+        failure: WebViewFailure,
         message: String,
     },
     Fullscreen(bool),
+}
+
+/// Why a `<webview>` failed: what its `onError` hears as an `LxError`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WebViewFailure {
+    /// A source the page may not load: a refused scheme or an unresolvable file.
+    Source,
+    /// A host outside the lxapp's granted domains.
+    NotGranted,
+    Network,
+    Crashed,
+    /// No WebView in this build, or no GPU composition for one.
+    Unsupported,
+    /// Past the queued-message limit; the oldest was dropped.
+    MessageDropped,
+}
+
+impl WebViewFailure {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Source => "E_INVALID_ARG",
+            Self::NotGranted => "E_PERMISSION_DENIED",
+            Self::Network => "E_NETWORK",
+            Self::Crashed => "E_INVALID_STATE",
+            Self::Unsupported => "E_NOT_SUPPORTED",
+            Self::MessageDropped => "E_QUOTA",
+        }
+    }
+
+    /// The registered `reason`, where the code alone does not say what to do.
+    pub fn reason(self) -> Option<&'static str> {
+        match self {
+            Self::Source => Some("sourceInvalid"),
+            Self::NotGranted => Some("sourceNotGranted"),
+            Self::Network => None,
+            Self::Crashed => Some("webviewCrashed"),
+            Self::Unsupported => Some("webviewUnsupported"),
+            Self::MessageDropped => Some("messageBacklogFull"),
+        }
+    }
+
+    /// The lifecycle event the page's runtime turns into `onError`.
+    pub fn event(self, message: impl Into<String>) -> serde_json::Value {
+        let mut event = serde_json::json!({
+            "type": "error",
+            "code": self.code(),
+            "message": message.into(),
+        });
+        if let Some(reason) = self.reason() {
+            event["reason"] = reason.into();
+        }
+        event
+    }
 }
 
 /// Bumped whenever any `<webview>` flips its ready state, invalidating cached GPU scenes.

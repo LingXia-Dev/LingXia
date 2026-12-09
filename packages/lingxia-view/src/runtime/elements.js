@@ -8,7 +8,7 @@ import { h, readNode, isNode, isFragment, entries } from './nodes.js';
 import { render, page } from './state.js';
 import { cellOf, editorEcho, local, envOf, scopedSizeClass, noteViewportRead } from './hooks.js';
 import { attachRef, editorRequest, layoutReached } from './element.js';
-import { located } from './errors.js';
+import { located, hostFailure } from './errors.js';
 import { pageFamily } from './fonts.js';
 import { requestNavigation } from './actions.js';
 import { has, validInputText, isFrozen, utf8Bytes, hostFiles } from './data.js';
@@ -1220,8 +1220,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       if (props.onError) {
         const { onError } = props;
         on('onImageError', (payload, timeStamp) => {
-          const { code, message } = JSON.parse(payload);
-          onError(Object.freeze({ error: Object.freeze({ code, message }), timeStamp }));
+          onError(Object.freeze({ error: hostFailure(JSON.parse(payload)), timeStamp }));
         }, 'text', true);
       }
       break;

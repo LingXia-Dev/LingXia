@@ -316,6 +316,16 @@ mod tests {
                 raised.push(rest[..rest.find('\'').unwrap()].to_string());
             }
         }
+        // An `<image>`'s and a `<webview>`'s failures, each from its `fn reason`.
+        let scene = root.join("../lingxia-view/src/scene");
+        for file in ["image.rs", "webview.rs"] {
+            let text = std::fs::read_to_string(scene.join(file)).unwrap();
+            let body = &text[text.find("fn reason(self)").unwrap()..];
+            raised.extend(quoted_after(
+                &body[..body.find("\n    }").unwrap()],
+                "Some(",
+            ));
+        }
         let lxapp = root.join("../lingxia-lxapp/src/lxapp");
         let navigation = std::fs::read_to_string(lxapp.join("page_instance_host.rs")).unwrap();
         raised.extend(quoted_after(&navigation, "navigation_entry_error("));

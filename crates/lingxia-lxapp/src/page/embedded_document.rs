@@ -86,7 +86,7 @@ pub struct BlockedLoad {
     pub reason: BlockedReason,
 }
 
-/// Typed `<webview>` error category matching `WebViewErrorCode` in View contract.
+/// Why an embedded document failed; a `<webview>` reports it as an `LxError`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EmbeddedErrorCode {
     Source,
@@ -95,21 +95,27 @@ pub enum EmbeddedErrorCode {
     Crashed,
 }
 
-impl EmbeddedErrorCode {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Source => "WEBVIEW_SOURCE",
-            Self::NotGranted => "WEBVIEW_NOT_GRANTED",
-            Self::Network => "WEBVIEW_NETWORK",
-            Self::Crashed => "WEBVIEW_CRASHED",
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EmbeddedSourceError {
     pub code: EmbeddedErrorCode,
     pub message: String,
+}
+
+impl From<EmbeddedSourceError> for lingxia_error::Error {
+    fn from(source: EmbeddedSourceError) -> Self {
+        match source.code {
+            EmbeddedErrorCode::Source => {
+                Self::invalid_arg(source.message).with_reason("sourceInvalid")
+            }
+            EmbeddedErrorCode::NotGranted => {
+                Self::permission_denied(source.message).with_reason("sourceNotGranted")
+            }
+            EmbeddedErrorCode::Network => Self::network(source.message),
+            EmbeddedErrorCode::Crashed => {
+                Self::invalid_state(source.message).with_reason("webviewCrashed")
+            }
+        }
+    }
 }
 
 /// Message delivered from `window.lingxia.postMessage` after host origin verification.
@@ -447,8 +453,8 @@ impl ResolvedEmbeddedSource {
 }
 
 /// Resolve an author `<webview src>` into either an allowed network URL or an
-/// accessible packaged / `lx://` file, distinguishing `WEBVIEW_SOURCE` from
-/// `WEBVIEW_NOT_GRANTED`.
+/// accessible packaged / `lx://` file, telling a refused source from a host
+/// outside the granted domains.
 fn resolve_embedded_source(
     raw_src: &str,
     hosts: Option<&[String]>,
@@ -837,17 +843,13 @@ impl PageInstance {
         self.open_embedded_document_typed(node_id, url, options)
             .await
             .map_err(|err| match err {
-                OpenEmbeddedError::Source(source) => lingxia_error::Error::invalid_arg(format!(
-                    "{}: {}",
-                    source.code.as_str(),
-                    source.message
-                )),
+                OpenEmbeddedError::Source(source) => source.into(),
                 OpenEmbeddedError::Runtime(error) => error,
             })
     }
 
-    /// Typed variant distinguishing `WEBVIEW_SOURCE` / `WEBVIEW_NOT_GRANTED`
-    /// from WebView creation / network errors.
+    /// Typed variant telling a refused or ungranted source from WebView
+    /// creation / network errors.
     pub async fn open_embedded_document_typed(
         &self,
         node_id: &str,

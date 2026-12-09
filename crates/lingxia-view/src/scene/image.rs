@@ -37,14 +37,26 @@ impl ImageErrorCode {
         Self::Decode,
     ];
 
-    pub fn as_str(self) -> &'static str {
+    /// The framework code: distinct per variant, so a loader's `E_*: message` names one.
+    pub fn code(self) -> &'static str {
         match self {
-            Self::Source => "IMAGE_SOURCE",
-            Self::NotFound => "IMAGE_NOT_FOUND",
-            Self::Network => "IMAGE_NETWORK",
-            Self::TooLarge => "IMAGE_TOO_LARGE",
-            Self::Format => "IMAGE_FORMAT",
-            Self::Decode => "IMAGE_DECODE",
+            Self::Source => "E_INVALID_ARG",
+            Self::NotFound => "E_NOT_FOUND",
+            Self::Network => "E_NETWORK",
+            Self::TooLarge => "E_QUOTA",
+            Self::Format => "E_NOT_SUPPORTED",
+            Self::Decode => "E_INVALID_DATA",
+        }
+    }
+
+    /// The registered `reason`, where the code alone does not say what to do.
+    pub fn reason(self) -> Option<&'static str> {
+        match self {
+            Self::Source => Some("sourceInvalid"),
+            Self::NotFound | Self::Network => None,
+            Self::TooLarge => Some("imageTooLarge"),
+            Self::Format => Some("imageFormatUnsupported"),
+            Self::Decode => Some("imageDecodeFailed"),
         }
     }
 }
@@ -57,27 +69,31 @@ impl ImageError {
         }
     }
 
-    /// A loader's failure, `IMAGE_*: message`; one without such a code is a source the page
+    /// A loader's failure, `E_*: message`; one without such a code is a source the page
     /// cannot load.
     pub fn from_loader(text: &str) -> Self {
         let coded = text.split_once(": ").and_then(|(code, message)| {
             ImageErrorCode::ALL
                 .into_iter()
-                .find(|known| known.as_str() == code)
+                .find(|known| known.code() == code)
                 .map(|code| Self::new(code, message))
         });
         coded.unwrap_or_else(|| Self::new(ImageErrorCode::Source, text))
     }
 
-    /// The `onError` payload: `{ code, message }`.
+    /// The `onError` payload: an `LxError`'s `{ code, reason?, message }`.
     pub fn payload(&self) -> String {
-        serde_json::json!({ "code": self.code.as_str(), "message": self.message }).to_string()
+        let mut payload = serde_json::json!({ "code": self.code.code(), "message": self.message });
+        if let Some(reason) = self.code.reason() {
+            payload["reason"] = reason.into();
+        }
+        payload.to_string()
     }
 }
 
 impl std::fmt::Display for ImageError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}: {}", self.code.as_str(), self.message)
+        write!(f, "{}: {}", self.code.code(), self.message)
     }
 }
 

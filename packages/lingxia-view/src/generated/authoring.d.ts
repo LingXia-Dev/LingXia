@@ -504,18 +504,22 @@ export type VideoError = LxError<VideoErrorCode, never> & { readonly reason?: Vi
 export type VideoErrorCode = "E_INVALID_ARG" | "E_PERMISSION_DENIED" | "E_NETWORK" | "E_NOT_FOUND" | "E_NOT_SUPPORTED" | "E_INVALID_DATA" | "E_QUOTA";
 /** `sourceInvalid` (E_INVALID_ARG), `sourceNotGranted` (E_PERMISSION_DENIED), `videoSessionLimit` (E_QUOTA), `videoDecodeFailed` (E_INVALID_DATA); the rest are E_NOT_SUPPORTED. */
 export type VideoErrorReason = "sourceInvalid" | "sourceNotGranted" | "videoFormatUnsupported" | "videoDecodeFailed" | "videoDecoderMissing" | "videoPlayerMissing" | "videoSessionLimit";
-/** Why an `<image>` failed. */
-export type ImageErrorCode = "IMAGE_SOURCE" | "IMAGE_NOT_FOUND" | "IMAGE_NETWORK" | "IMAGE_TOO_LARGE" | "IMAGE_FORMAT" | "IMAGE_DECODE";
-/** Why an `<image>` did not load; `IMAGE_FORMAT` names the formats it takes. A changed `retryKey` loads it again. */
-export interface ImageError { readonly code: ImageErrorCode; readonly message: string }
+/** Why an `<image>` did not load: a framework `code` with its `reason`. A changed `retryKey` loads it again. */
+export type ImageError = LxError<ImageErrorCode, never> & { readonly reason?: ImageErrorReason };
+/** The framework error codes an `<image>`'s `ImageError` carries. */
+export type ImageErrorCode = "E_INVALID_ARG" | "E_NOT_FOUND" | "E_NETWORK" | "E_QUOTA" | "E_NOT_SUPPORTED" | "E_INVALID_DATA";
+/** `sourceInvalid` (E_INVALID_ARG: refused or unresolvable), `imageTooLarge` (E_QUOTA), `imageFormatUnsupported` (E_NOT_SUPPORTED; `message` names the formats it takes), `imageDecodeFailed` (E_INVALID_DATA). */
+export type ImageErrorReason = "sourceInvalid" | "imageTooLarge" | "imageFormatUnsupported" | "imageDecodeFailed";
 /** An `<image>`'s picture loaded. */
 export interface ImageLoadEvent extends TimeStamped {}
 /** An `<image>`'s picture failed to load: `error` says why. */
 export interface ImageErrorEvent extends TimeStamped { readonly error: ImageError }
-/** Why a `<webview>` failed. */
-export type WebViewErrorCode = "WEBVIEW_SOURCE" | "WEBVIEW_NOT_GRANTED" | "WEBVIEW_NETWORK" | "WEBVIEW_CRASHED" | "WEBVIEW_UNSUPPORTED" | "WEBVIEW_MESSAGE_DROPPED";
-/** Why a `<webview>` did not load or stopped; `message` says what to do. */
-export interface WebViewError { readonly code: WebViewErrorCode; readonly message: string }
+/** Why a `<webview>` did not load or stopped: a framework `code` with its `reason`; `message` says what to do. */
+export type WebViewError = LxError<WebViewErrorCode, never> & { readonly reason?: WebViewErrorReason };
+/** The framework error codes a `<webview>`'s `WebViewError` carries. */
+export type WebViewErrorCode = "E_INVALID_ARG" | "E_PERMISSION_DENIED" | "E_NETWORK" | "E_INVALID_STATE" | "E_NOT_SUPPORTED" | "E_QUOTA";
+/** `sourceInvalid` (E_INVALID_ARG), `sourceNotGranted` (E_PERMISSION_DENIED: a host outside the granted domains), `webviewCrashed` (E_INVALID_STATE), `webviewUnsupported` (E_NOT_SUPPORTED), `messageBacklogFull` (E_QUOTA: past the queued-message limit, the oldest dropped). */
+export type WebViewErrorReason = "sourceInvalid" | "sourceNotGranted" | "webviewCrashed" | "webviewUnsupported" | "messageBacklogFull";
 /** A `<webview>` page failed to load or stopped: `error` says why, as `webView.error` then holds. */
 export interface WebViewErrorEvent extends TimeStamped { readonly error: WebViewError }
 /** A top-level document finished loading; an in-page navigation reports too. */

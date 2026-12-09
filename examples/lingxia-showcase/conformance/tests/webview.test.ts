@@ -42,22 +42,22 @@ test('embedded webview loads packaged HTML, syncs #hash without reload, enforces
   await view.testId('wv-btn-oversize').click();
   await expect(view.testId('wv-state-msg')).toContainText('oversize=RangeError|', { timeout: 5_000 });
 
-  // >64 queued messages in one burst drops the oldest and reports WEBVIEW_MESSAGE_DROPPED.
+  // >64 queued messages in one burst drops the oldest and reports E_QUOTA (messageBacklogFull).
   await view.testId('wv-btn-overflow').click();
   await expect(view.testId('wv-state-msg')).toContainText('|flood=400', { timeout: 5_000 });
-  await expect(view.testId('wv-state-err')).toContainText('err=WEBVIEW_MESSAGE_DROPPED', { timeout: 5_000 });
+  await expect(view.testId('wv-state-err')).toContainText('err=messageBacklogFull', { timeout: 5_000 });
 
   // Off-origin top-level navigation is blocked and reported via onBlocked while keeping the document alive.
   await view.testId('wv-btn-block').click();
   await expect(view.testId('wv-state-err')).toContainText('blocked=https://intranet/escape|', { timeout: 5_000 });
   await expect(view.testId('wv-state-epoch')).toContainText(`epoch=${initialEpoch}|`, { timeout: 3_000 });
 
-  // Disallowed scheme -> WEBVIEW_SOURCE; ungranted HTTPS host -> WEBVIEW_NOT_GRANTED.
+  // Disallowed scheme -> sourceInvalid; ungranted HTTPS host -> sourceNotGranted.
   await view.testId('wv-btn-bad-src').click();
-  await expect(view.testId('wv-state-err')).toContainText('err=WEBVIEW_SOURCE', { timeout: 5_000 });
+  await expect(view.testId('wv-state-err')).toContainText('err=sourceInvalid', { timeout: 5_000 });
 
   await view.testId('wv-btn-ungranted').click();
-  await expect(view.testId('wv-state-err')).toContainText('err=WEBVIEW_NOT_GRANTED', { timeout: 5_000 });
+  await expect(view.testId('wv-state-err')).toContainText('err=sourceNotGranted', { timeout: 5_000 });
 });
 
 test('embedded webview composites beneath View overlays, suppresses semantics under modal dialog, and hands off to a 70% dialog sheet without reload', { app: CONFORMANCE_APP_ID, start: { page: 'spec-webview' } }, async (t) => {

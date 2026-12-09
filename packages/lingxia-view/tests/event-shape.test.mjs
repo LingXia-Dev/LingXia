@@ -15,10 +15,10 @@ test('a handler with nothing to say still gets the time the host took the event'
     h('view', { 'data-testid': 'leave', onPointerLeave: note('leave') }),
     h('view', { 'data-testid': 'hover', onPointerEnter: note('enter') })));
   dispatch(byId(nodes, 'picture').props.onImageLoad, undefined, 11);
-  dispatch(byId(nodes, 'picture').props.onImageError, JSON.stringify({ code: 'IMAGE_FORMAT', message: 'Bmp' }), 12);
+  dispatch(byId(nodes, 'picture').props.onImageError, JSON.stringify({ code: 'E_NOT_SUPPORTED', reason: 'imageFormatUnsupported', message: 'Bmp' }), 12);
   dispatch(byId(nodes, 'leave').props.onPointerLeave, undefined, 13);
   dispatch(byId(nodes, 'hover').props.onPointerEnter, undefined, 14);
-  assert.deepEqual(seen, [['load', { timeStamp: 11 }], ['error', { error: { code: 'IMAGE_FORMAT', message: 'Bmp' }, timeStamp: 12 }], ['leave', { timeStamp: 13 }], ['enter', { timeStamp: 14 }]]);
+  assert.deepEqual(seen, [['load', { timeStamp: 11 }], ['error', { error: { code: 'E_NOT_SUPPORTED', reason: 'imageFormatUnsupported', message: 'Bmp' }, timeStamp: 12 }], ['leave', { timeStamp: 13 }], ['enter', { timeStamp: 14 }]]);
 });
 
 test('a value reaches its handler inside the event, beside its time', () => {

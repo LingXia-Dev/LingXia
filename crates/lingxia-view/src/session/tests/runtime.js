@@ -537,6 +537,7 @@
     if (data !== void 0) error.data = data;
     return error;
   }
+  var hostFailure = ({ code, reason, message }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.freeze(reason ? { code, reason, message } : { code, message })};
   var GRAMMAR = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/;
   var FRAMEWORK = new Set(LX_ERROR_CODES);
   var codeShaped = (code) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof code === "string" && GRAMMAR.test(code)};
@@ -10174,10 +10175,12 @@ ${compose(hook, seen)}`;}
             case "blocked":
               props.onBlocked?.(Object.freeze({ url: event.url, timeStamp }));
               break;
-            case "error":
-              if (name2 !== void 0) updateStatus(name2, { error: { code: event.code, message: event.message } });
-              props.onError?.(Object.freeze({ error: Object.freeze({ code: event.code, message: event.message }), timeStamp }));
+            case "error": {
+              const error = hostFailure(event);
+              if (name2 !== void 0) updateStatus(name2, { error });
+              props.onError?.(Object.freeze({ error, timeStamp }));
               break;
+            }
             case "fullscreenchange": {
               const next = Boolean(event.fullscreen);
               if (next) setWebFullscreen(session);
@@ -11404,8 +11407,7 @@ ${compose(hook, seen)}`;}
         if (props.onError) {
           const { onError } = props;
           on("onImageError", (payload2, timeStamp) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            const { code, message } = JSON.parse(payload2);
-            onError(Object.freeze({ error: Object.freeze({ code, message }), timeStamp }));
+            onError(Object.freeze({ error: hostFailure(JSON.parse(payload2)), timeStamp }));
           }, "text", true);
         }
         break;

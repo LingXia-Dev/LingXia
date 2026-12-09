@@ -82,6 +82,8 @@ export const kebab = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$|^[A-Z0-9_]+$/;
 export const copiedLiterals = new Map([
   ['VectorGradient.units', "SVG's gradientUnits values"],
   ['VideoErrorReason', 'the camelCase ids of the lx error registry, shared with Logic'],
+  ['ImageErrorReason', 'the camelCase ids of the lx error registry, shared with Logic'],
+  ['WebViewErrorReason', 'the camelCase ids of the lx error registry, shared with Logic'],
   ['SystemColor', "CSS's system color keywords"],
   ['NamedColor', "CSS's named colors"],
   ['Color', "CSS's color keywords, currentColor and transparent, beside the roles"],

@@ -1,5 +1,5 @@
 //! `<webview>` in a build without WebView support: each mount is answered with
-//! `WEBVIEW_UNSUPPORTED`, and the platform side never gets a view to place.
+//! `E_NOT_SUPPORTED` (`webviewUnsupported`), and the platform side never gets a view to place.
 #[cfg(target_os = "android")]
 use lingxia_view_android::lingxia_view;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
@@ -10,7 +10,7 @@ use lingxia_view_harmony::lingxia_view;
 use lingxia_view_windows::lingxia_view;
 
 use super::Token;
-use lingxia_view::scene::webview::{WebViewInbound, WebViewMount};
+use lingxia_view::scene::webview::{WebViewFailure, WebViewInbound, WebViewMount};
 
 pub(crate) fn sync_webviews(
     token: Token,
@@ -23,7 +23,7 @@ pub(crate) fn sync_webviews(
             token,
             mount.web_id.clone(),
             WebViewInbound::Error {
-                code: "WEBVIEW_UNSUPPORTED".into(),
+                failure: WebViewFailure::Unsupported,
                 message: "this app is built without WebView support".into(),
             },
         );

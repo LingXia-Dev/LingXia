@@ -116,8 +116,8 @@ export interface Screen {
   drop(element: TestElement, files: readonly TestFile[], options?: { omitted?: boolean }): void;
   /** A file drag entering an `onDrop` view (`over`, the default) or leaving it without a drop: its `onDropOver`. */
   dragOver(element: TestElement, over?: boolean): void;
-  /** An `<image>` loading, or failing with an `ImageError` of `code` (`IMAGE_NETWORK` unless given). */
-  image(element: TestElement, outcome: "load" | "error", code?: "IMAGE_SOURCE" | "IMAGE_NOT_FOUND" | "IMAGE_NETWORK" | "IMAGE_TOO_LARGE" | "IMAGE_FORMAT" | "IMAGE_DECODE"): void;
+  /** An `<image>` loading, or failing with an `ImageError` of `code` (`E_NETWORK` unless given), with the reason the host gives that code. */
+  image(element: TestElement, outcome: "load" | "error", code?: "E_INVALID_ARG" | "E_NOT_FOUND" | "E_NETWORK" | "E_QUOTA" | "E_NOT_SUPPORTED" | "E_INVALID_DATA"): void;
   /** A `<scroll>`/`<List>`'s `scrollEdgeAction`: the content arrived at `edge` (`at`, the default) or left it; `layout` reports an edge still at after the content changed. */
   scrollEdge(element: TestElement, edge: "start" | "end", at?: boolean, reason?: "scroll" | "layout"): void;
   /** A `<scroll>`/`<List>`'s `onVisibleChange` with these children on screen, in order: an element by `id`, a `List` row by `index`. */

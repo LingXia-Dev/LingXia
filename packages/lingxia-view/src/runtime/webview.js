@@ -4,7 +4,7 @@ import { h } from './nodes.js';
 import { local, cellOf, hookKey, siteName } from './hooks.js';
 import { render, page, outsideRender } from './state.js';
 import { report } from './actions.js';
-import { sited } from './errors.js';
+import { sited, hostFailure } from './errors.js';
 
 const fields = ['url', 'title', 'error', 'fullscreen'];
 const empty = Object.freeze({ url: '', title: '', error: null, fullscreen: false });
@@ -194,10 +194,12 @@ export function resolveWebView(props, identity, parent, wire, on) {
           case 'blocked':
             props.onBlocked?.(Object.freeze({ url: event.url, timeStamp }));
             break;
-          case 'error':
-            if (name !== undefined) updateStatus(name, { error: { code: event.code, message: event.message } });
-            props.onError?.(Object.freeze({ error: Object.freeze({ code: event.code, message: event.message }), timeStamp }));
+          case 'error': {
+            const error = hostFailure(event);
+            if (name !== undefined) updateStatus(name, { error });
+            props.onError?.(Object.freeze({ error, timeStamp }));
             break;
+          }
           case 'fullscreenchange': {
             const next = Boolean(event.fullscreen);
             if (next) setWebFullscreen(session);
