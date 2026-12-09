@@ -7,7 +7,11 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.view.HapticFeedbackConstants
+import android.view.View
 import org.json.JSONObject
 import com.lingxia.app.Lingxia
 import com.lingxia.app.LxLog
@@ -40,22 +44,28 @@ internal object LxAppDevice {
         }
     }
 
-    /** `kind` is "selection", "short" or "long". */
+    /**
+     * Plays `kind` ("selection", "short" or "long") from [view], else the current window: selection is
+     * the lightest tick, short a crisp click, long a long buzz.
+     */
     @JvmStatic
-    fun haptics(kind: String) {
-        val activity = LxApp.getCurrentActivity()
-        if (activity == null) {
-            LxLog.w(TAG, "haptics: current activity is null")
+    @JvmOverloads
+    fun haptics(kind: String, view: View? = null) {
+        val target = view ?: LxApp.getCurrentActivity()?.window?.peekDecorView()
+        if (target == null) {
+            LxLog.w(TAG, "haptics: no view to play from")
             return
         }
-        activity.runOnUiThread {
+        target.post {
             try {
-                if (kind == "selection") {
-                    // The constant a View's haptics() selection tick plays; a view-borne pulse also honours the
-                    // person's touch-feedback setting, which a raw vibration ignores.
-                    activity.window.decorView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                } else {
-                    vibrate(activity, kind == "long")
+                when (kind) {
+                    // Touch feedback goes through the view so the person's touch-feedback setting holds.
+                    "selection" -> target.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    "short" -> target.performHapticFeedback(
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.CONFIRM
+                        else HapticFeedbackConstants.VIRTUAL_KEY
+                    )
+                    else -> vibrateLong(target.context)
                 }
             } catch (e: Exception) {
                 LxLog.e(TAG, "Failed to play haptics", e)
@@ -155,48 +165,24 @@ internal object LxAppDevice {
         }
     }
 
-    fun vibrate(activity: Activity, longVibration: Boolean) {
-        try {
-            // API 31+ uses VibratorManager, but we use reflection to avoid compile-time dependency
-            val vibrator: android.os.Vibrator = (if (android.os.Build.VERSION.SDK_INT >= 31) {
-                try {
-                    val vibratorManager = activity.getSystemService("vibrator_manager")
-                    vibratorManager?.javaClass?.getMethod("getDefaultVibrator")?.invoke(vibratorManager) as? android.os.Vibrator
-                } catch (e: Exception) {
-                    null
-                }
-            } else null) ?: run {
-                @Suppress("DEPRECATION")
-                activity.getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
-            }
+    private const val LONG_VIBRATION_MS = 400L
 
-            if (!vibrator.hasVibrator()) {
-                LxLog.w(TAG, "Device does not support vibration")
-                return
-            }
-
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                val effect = when {
-                    android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q && !longVibration -> {
-                        android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_TICK)
-                    }
-                    longVibration -> {
-                        android.os.VibrationEffect.createOneShot(400L, android.os.VibrationEffect.DEFAULT_AMPLITUDE)
-                    }
-                    else -> {
-                        val amplitude = if (vibrator.hasAmplitudeControl()) 255 else android.os.VibrationEffect.DEFAULT_AMPLITUDE
-                        android.os.VibrationEffect.createOneShot(15L, amplitude)
-                    }
-                }
-                vibrator.vibrate(effect)
-            } else {
-                @Suppress("DEPRECATION")
-                val duration = if (longVibration) 400L else 15L
-                vibrator.vibrate(duration)
-            }
-        } catch (e: Exception) {
-            LxLog.e(TAG, "Failed to vibrate", e)
-            throw e
+    private fun vibrateLong(context: Context) {
+        val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+        if (vibrator == null || !vibrator.hasVibrator()) {
+            LxLog.w(TAG, "Device does not support vibration")
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            vibrator.vibrate(VibrationEffect.createOneShot(LONG_VIBRATION_MS, VibrationEffect.DEFAULT_AMPLITUDE))
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(LONG_VIBRATION_MS)
         }
     }
 

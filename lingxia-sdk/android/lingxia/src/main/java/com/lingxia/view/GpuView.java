@@ -1353,7 +1353,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         @Override public void fling(String region, boolean horizontal, float velocity) { onMain(() -> { surface.fling(region, horizontal, velocity); }); }
         @Override public void stopFling() { onMain(() -> { surface.stopFling(); }); }
         @Override public void clicked() { onMain(() -> { surface.performClick(); }); }
-        @Override public void haptic(String pulse) { if (!"selection".equals(pulse)) { com.lingxia.lxapp.APIs.LxAppDevice.haptics(pulse); return; } onMain(() -> { surface.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); }); }
+        @Override public void haptic(String pulse) { com.lingxia.lxapp.APIs.LxAppDevice.haptics(pulse, surface); }
         @Override public void topLayer(boolean modal) { onMain(() -> { listener.onTopLayer(modal); }); }
         @Override public void videoFullscreen(boolean on) { onMain(() -> { if (!destroyed) listener.onVideoFullscreen(on); }); }
         @Override public void chromeSnapshot(long generation) { onMain(() -> { if (!destroyed) listener.onChromeSnapshot(generation); }); }
