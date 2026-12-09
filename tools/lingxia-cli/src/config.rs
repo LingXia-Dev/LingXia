@@ -1959,7 +1959,7 @@ pub fn distinguished_name_owner(dn: &str) -> String {
 }
 
 /// Microsoft Store (Partner Center) record settings. Lives in `lingxia.yaml`
-/// under `windows.store`; credentials come from `lingxia account login msstore`.
+/// under `windows.store`; credentials come from `lingxia account login windows`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MsStoreConfig {
@@ -4549,7 +4549,7 @@ app:
   packageId: com.example.demo
   productName: Demo
   productVersion: 0.1.0
-  platforms: [mac]
+  platforms: [macoss]
   controlAppId: home
 surfaces:
   - lxapp: home
@@ -4559,7 +4559,7 @@ surfaces:
 
         let err = load_config_yaml(yaml).unwrap_err().to_string();
         assert!(err.contains("app.platforms[0]"), "{err}");
-        assert!(err.contains("mac"), "{err}");
+        assert!(err.contains("macoss"), "{err}");
     }
 
     #[test]

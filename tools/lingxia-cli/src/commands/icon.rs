@@ -68,7 +68,7 @@ pub fn execute(
 
     // Determine target platform(s)
     let platforms: Vec<String> = if let Some(p) = platform {
-        vec![p.to_lowercase()]
+        vec![p]
     } else {
         context
             .config
@@ -89,12 +89,17 @@ pub fn execute(
             "No platforms specified. Please specify a platform using --platform or configure app.platforms in lingxia.yaml"
         ));
     }
+    let platforms = platforms
+        .iter()
+        .map(|p| p.parse::<PlatformType>())
+        .collect::<Result<Vec<_>>>()?;
 
     println!(
         "  Icon source:      {}",
         icon_path.display().to_string().cyan()
     );
-    println!("  Target platform:  {}", platforms.join(", ").cyan());
+    let platform_names: Vec<&str> = platforms.iter().map(PlatformType::as_str).collect();
+    println!("  Target platform:  {}", platform_names.join(", ").cyan());
     println!(
         "  Background color: {}",
         background_color
@@ -114,7 +119,7 @@ pub fn execute(
     // `--preview` renders a preview without touching anything.
     if !yes && std::io::stdin().is_terminal() {
         let confirmed = dialoguer::Confirm::new()
-            .with_prompt(format!("Write icons for {}?", platforms.join(", ")))
+            .with_prompt(format!("Write icons for {}?", platform_names.join(", ")))
             .default(true)
             .interact()
             .unwrap_or(true);
@@ -132,9 +137,9 @@ pub fn execute(
         .and_then(|cfg| cfg.app.as_ref())
         .map(|a| a.project_name.as_str());
 
-    for platform_name in platforms {
-        match platform_name.as_str() {
-            "android" => {
+    for platform_type in platforms {
+        match platform_type {
+            PlatformType::Android => {
                 println!("{}", "Generating Android icons...".bold());
                 match platform::android::generate_icons(
                     &context.project_root,
@@ -150,7 +155,7 @@ pub fn execute(
                     }
                 }
             }
-            "ios" => {
+            PlatformType::Ios => {
                 println!("{}", "Generating iOS icons...".bold());
                 match platform::ios::generate_icons(
                     &context.project_root,
@@ -165,7 +170,7 @@ pub fn execute(
                     }
                 }
             }
-            "macos" => {
+            PlatformType::MacOs => {
                 println!("{}", "Generating macOS icons...".bold());
                 match platform::macos::generate_icons(
                     &context.project_root,
@@ -180,7 +185,7 @@ pub fn execute(
                     }
                 }
             }
-            "harmony" | "harmonyos" => {
+            PlatformType::Harmony => {
                 println!("{}", "Generating HarmonyOS icons...".bold());
                 match platform::harmony::generate_icons(
                     &context.project_root,
@@ -196,7 +201,7 @@ pub fn execute(
                     }
                 }
             }
-            "windows" | "win" => {
+            PlatformType::Windows => {
                 println!("{}", "Generating Windows icon...".bold());
                 match platform::windows::generate_icons(&context.project_root, &icon_path) {
                     Ok(()) => generated_count += 1,
@@ -205,13 +210,6 @@ pub fn execute(
                         eprintln!("  Skipping Windows icon generation.");
                     }
                 }
-            }
-            _ => {
-                eprintln!(
-                    "  {} Unknown platform: {}",
-                    "Warning:".yellow(),
-                    platform_name
-                );
             }
         }
     }

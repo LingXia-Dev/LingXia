@@ -9,10 +9,12 @@ use std::str::FromStr;
 
 pub const ANDROID_ASSETS_REL_PATH: &str = "app/src/main/assets";
 
-#[derive(Debug, Clone, PartialEq)]
+/// The one spelling of each platform, shared by every `--platform` and config reader.
+#[derive(Debug, Clone, PartialEq, Eq, clap::ValueEnum)]
 pub enum PlatformType {
     Android,
     Ios,
+    #[value(name = "macos")]
     MacOs,
     Harmony,
     Windows,
@@ -42,18 +44,19 @@ pub fn find_host_project_root(start: &Path, host_config_file: &str) -> Option<Pa
     None
 }
 
+/// `--platform` values: checked against [`PlatformType`], kept as their one spelling.
+pub fn platform_value_parser() -> impl clap::builder::TypedValueParser<Value = String> {
+    use clap::builder::TypedValueParser;
+    clap::builder::EnumValueParser::<PlatformType>::new().map(|p| p.as_str().to_string())
+}
+
 impl FromStr for PlatformType {
     type Err = anyhow::Error;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s.to_lowercase().as_str() {
-            "android" => Ok(PlatformType::Android),
-            "ios" => Ok(PlatformType::Ios),
-            "macos" | "macosx" | "osx" | "mac" => Ok(PlatformType::MacOs),
-            "harmony" | "harmonyos" => Ok(PlatformType::Harmony),
-            "windows" | "win" => Ok(PlatformType::Windows),
-            _ => Err(anyhow!("Unknown platform: {}", s)),
-        }
+        <Self as clap::ValueEnum>::from_str(s, false).map_err(|_| {
+            anyhow!("unknown platform '{s}'; expected android, ios, macos, harmony or windows")
+        })
     }
 }
 
@@ -73,10 +76,7 @@ pub fn detect_available_platforms(project_root: &Path) -> Vec<PlatformType> {
         platforms.push(PlatformType::MacOs);
     }
 
-    if is_harmony_project(project_root)
-        || is_harmony_project(&project_root.join("harmony"))
-        || is_harmony_project(&project_root.join("harmonyos"))
-    {
+    if is_harmony_project(project_root) || is_harmony_project(&project_root.join("harmony")) {
         platforms.push(PlatformType::Harmony);
     }
 

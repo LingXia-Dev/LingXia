@@ -29,7 +29,6 @@ pub struct PackageOptions {
     /// comma-separated; also reads LINGXIA_NATIVE_FEATURES.
     #[arg(
         long = "native-feature",
-        alias = "native-features",
         value_delimiter = ',',
         env = "LINGXIA_NATIVE_FEATURES"
     )]

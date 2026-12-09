@@ -280,7 +280,9 @@ fn print_channel(project_name: &str, d: &resolver::ChannelDiagnosis) {
                 println!("      or run {build} in a terminal and pick   this checkout only");
             } else {
                 println!("      run {build} in a terminal and pick   this checkout only");
-                println!("      or set LINGXIA_AGC_CLIENT_ID and LINGXIA_AGC_CLIENT_SECRET   CI");
+                println!(
+                    "      or set LINGXIA_HARMONY_CLIENT_ID and LINGXIA_HARMONY_CLIENT_SECRET   CI"
+                );
             }
         }
         Some(codes::CREDENTIALS_MISSING) if d.constraint.is_some() => {

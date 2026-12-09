@@ -715,8 +715,8 @@ fn diagnose_apple_wallet_channel(
     Ok(diagnosis)
 }
 
-const ENV_AGC_CLIENT_ID: &str = "LINGXIA_AGC_CLIENT_ID";
-const ENV_AGC_CLIENT_SECRET: &str = "LINGXIA_AGC_CLIENT_SECRET";
+const ENV_AGC_CLIENT_ID: &str = "LINGXIA_HARMONY_CLIENT_ID";
+const ENV_AGC_CLIENT_SECRET: &str = "LINGXIA_HARMONY_CLIENT_SECRET";
 
 pub struct ResolvedHarmonyAgc {
     pub credentials: AgcApiCredentials,

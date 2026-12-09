@@ -13,7 +13,7 @@ use crate::commands::store::creds::{
 };
 use crate::wallet::{Wallet, credential_fingerprint, display_fingerprint};
 
-pub const STORE_PROVIDERS: &[&str] = &["googleplay", "xiaomi", "oppo", "honor", "msstore"];
+pub const STORE_PROVIDERS: &[&str] = &["googleplay", "xiaomi", "oppo", "honor", "windows"];
 
 #[derive(Default)]
 pub struct StoreLoginOptions {
@@ -31,7 +31,7 @@ fn provider_title(provider: &str) -> &'static str {
         "xiaomi" => "Xiaomi GetApps",
         "oppo" => "OPPO 软件商店",
         "honor" => "Honor AppGallery",
-        "msstore" => "Microsoft Store",
+        "windows" => "Microsoft Store",
         _ => "store",
     }
 }
@@ -80,7 +80,7 @@ fn store_login_inner(provider: &str, options: StoreLoginOptions) -> Result<Strin
                     Box::new(move || w.save_store_creds("googleplay", &id, &creds)),
                 )
             }
-            "msstore" => {
+            "windows" => {
                 let tenant = opt_or_prompt(options.tenant, "Azure AD tenant ID")?;
                 let client_id = opt_or_prompt(options.client_id, "Client ID")?;
                 let client_secret = secret_or_prompt(options.client_secret, "Client secret")?;
@@ -97,7 +97,7 @@ fn store_login_inner(provider: &str, options: StoreLoginOptions) -> Result<Strin
                 (
                     tenant,
                     fingerprint,
-                    Box::new(move || w.save_store_creds("msstore", &id, &creds)),
+                    Box::new(move || w.save_store_creds("windows", &id, &creds)),
                 )
             }
             "xiaomi" | "oppo" | "honor" => {
@@ -218,7 +218,7 @@ fn existing_fingerprint(wallet: &Wallet, provider: &str, identity: &str) -> Resu
             .load_store_creds::<GooglePlayCreds>(provider, identity)?
             .map(|credentials| credential_fingerprint(&credentials))
             .transpose()?,
-        "msstore" => wallet
+        "windows" => wallet
             .load_store_creds::<MsStoreCreds>(provider, identity)?
             .map(|credentials| credential_fingerprint(&credentials))
             .transpose()?,

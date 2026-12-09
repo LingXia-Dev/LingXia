@@ -661,7 +661,7 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
         let has_windows = app
             .platforms
             .iter()
-            .any(|p| p.eq_ignore_ascii_case("windows") || p.eq_ignore_ascii_case("win"));
+            .any(|p| p.eq_ignore_ascii_case("windows"));
         // Auto-detect: prefer the local desktop platform when available.
         if cfg!(target_os = "windows") && has_windows {
             PlatformType::Windows
@@ -682,7 +682,7 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
         } else if app
             .platforms
             .iter()
-            .any(|p| p.eq_ignore_ascii_case("harmony") || p.eq_ignore_ascii_case("harmonyos"))
+            .any(|p| p.eq_ignore_ascii_case("harmony"))
         {
             PlatformType::Harmony
         } else if has_windows {
