@@ -30,7 +30,7 @@ pub enum Access {
     /// The registry privilege model: allowed unless an app's registry grant leaves it out.
     #[default]
     Default,
-    /// `access = "granted"`: home, and an app whose registry grant names the id.
+    /// `access = "granted"`: only home, and an app whose registry grant's allowlist names the id.
     Granted,
 }
 
@@ -76,7 +76,7 @@ pub fn read_manifest(cargo_toml: &str) -> Result<Option<ExtensionManifest>> {
         Some(Some("granted")) => Access::Granted,
         Some(_) => bail!(
             "[package.metadata.lingxia.extension] `access` is \"default\" or \"granted\" (only \
-             apps the registry grants the id)"
+             home and apps whose registry grant names the id)"
         ),
     };
     let Some(id) = manifest.get("id").and_then(toml::Value::as_str) else {

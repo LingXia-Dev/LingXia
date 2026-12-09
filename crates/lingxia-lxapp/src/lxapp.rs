@@ -2734,6 +2734,13 @@ impl LxApp {
             permissions::HostPermissions::start(&self.appid, self.release_type.into(), true);
     }
 
+    /// Start as a guest app, not home; with no registry provider it holds no grant.
+    #[cfg(test)]
+    pub(crate) fn start_guest_permissions_for_test(&mut self) {
+        self.host_permissions =
+            permissions::HostPermissions::start(&self.appid, self.release_type.into(), false);
+    }
+
     /// Apply `permissions` as the registry's grant for this instance.
     #[cfg(any(test, feature = "testing"))]
     pub(crate) fn grant_permissions_for_test(
@@ -4223,7 +4230,7 @@ impl LxApp {
     }
 
     /// Whether this instance holds `privilege` without default allow: it is home, or its
-    /// registry grant names the class (or `*`).
+    /// registry grant's allowlist names the class (or `*`). No grant holds it.
     pub fn is_granted_security_privilege(&self, privilege: &LxAppSecurityPrivilege) -> bool {
         self.host_permissions.grants_privilege(privilege.as_str())
     }

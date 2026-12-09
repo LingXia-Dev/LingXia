@@ -940,7 +940,8 @@ pub enum ExtensionAccess {
     /// The registry privilege model: allowed unless the app's registry grant leaves it out.
     #[default]
     Default,
-    /// Home, and an app whose registry grant names the id (or `*`); no registry, no access.
+    /// Only home, and an app whose registry grant's allowlist names the id (or `*`); no
+    /// registry, no record and an unconstrained grant are all refused.
     Granted,
 }
 
@@ -3045,24 +3046,28 @@ mod tests {
             ))
             .in_extension("com.test.pay", ExtensionAccess::Granted),
         );
-        let reaches = |permissions: Option<LxAppPermissions>| {
-            let (_root, app) = standard_session(permissions);
+        let reaches_session = |(_root, app): (tempfile::TempDir, Arc<LxApp>)| {
             let caller = AuthenticatedCaller::for_lxapp(&app);
             let dispatched = get_host_for_caller("ext_granted.pay", &caller).is_some();
             let listed = effective_route_inventory(&caller).contains_key("ext_granted.pay");
             assert_eq!(dispatched, listed, "dispatch and the Ready schema agree");
             dispatched
         };
-        assert!(reaches(None), "home holds every class");
+        let reaches = |permissions| reaches_session(standard_session(Some(permissions)));
+        let home = || session_with(true, |app| app.approve_unrestricted_permissions_for_test());
+        assert!(reaches_session(home()), "home holds every class");
+        let guest = || session_with(true, |app| app.start_guest_permissions_for_test());
         assert!(
-            !reaches(Some(LxAppPermissions::network(["api.example.com"]))),
+            !reaches_session(guest()),
+            "a guest the registry gave no grant does not hold it"
+        );
+        assert!(
+            !reaches(LxAppPermissions::network(["api.example.com"])),
             "a grant that leaves privileges open does not name it"
         );
-        assert!(reaches(Some(LxAppPermissions::privileges([
-            "com.test.pay"
-        ]))));
-        assert!(reaches(Some(LxAppPermissions::privileges(["*"]))));
-        assert!(!reaches(Some(LxAppPermissions::privileges(["downloads"]))));
+        assert!(reaches(LxAppPermissions::privileges(["com.test.pay"])));
+        assert!(reaches(LxAppPermissions::privileges(["*"])));
+        assert!(!reaches(LxAppPermissions::privileges(["downloads"])));
     }
 
     #[test]
