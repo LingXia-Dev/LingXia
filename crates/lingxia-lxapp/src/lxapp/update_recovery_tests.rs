@@ -375,8 +375,7 @@ fn failed_first_install_does_not_publish_a_session() {
 
 #[test]
 fn a_pending_update_needing_an_extension_this_host_lacks_keeps_the_previous_install() {
-    #[cfg(target_vendor = "apple")]
-    let _host = crate::apple_host_stubs::headless_lifecycle();
+    let _host = crate::headless_lifecycle();
     static LINKED: &[(&str, &str)] = &[("com.test.recovery-scanner", "1.4.0")];
     crate::host::register_linked_extensions(LINKED);
     let staged = |f: &Fixture, line: &str| {

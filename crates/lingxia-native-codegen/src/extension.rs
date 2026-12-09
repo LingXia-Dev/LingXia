@@ -478,11 +478,13 @@ mod tests {
                     id: "com.bar.pay".into(),
                     version: "0.4.1".into(),
                     krate: "bar_pay".into(),
+                    routes: Vec::new(),
                 },
                 LinkedExtension {
                     id: "com.foo.scanner".into(),
                     version: "1.2.0".into(),
                     krate: "scan".into(),
+                    routes: Vec::new(),
                 },
             ]
         );
