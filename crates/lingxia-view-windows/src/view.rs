@@ -187,6 +187,7 @@ pub(crate) fn create_popup(owner: isize, ex_style: WINDOW_EX_STYLE) -> Result<is
 }
 
 fn make(parent: isize, ex_style: WINDOW_EX_STYLE, style: WINDOW_STYLE) -> Result<isize, String> {
+    crate::touchpad::listen();
     let class = w!("LingXiaGpuPage");
     // SAFETY: plain Win32 calls; a repeat class registration fails harmlessly.
     unsafe {
@@ -634,15 +635,16 @@ fn handle(
             {
                 return Some(LRESULT(0));
             }
-            // A precision touchpad scrolls in fractions of a notch. Its stream, the system's
-            // inertia included, is one swipe until it pauses; the core ends it when idle.
+            // A precision touchpad's stream, the system's inertia included, is one swipe until
+            // it pauses; the core ends it when idle. Fractions of a notch do not mark it: a
+            // high-resolution mouse wheel sends them too, and must not drag a sheet.
             let now = std::time::Instant::now();
             let open = {
                 let mut input = page.input.borrow_mut();
                 let open = input
                     .swipe
                     .is_some_and(|last| now.duration_since(last) < WHEEL_IDLE);
-                let touchpad = !modifiers.ctrl && (raw % 120 != 0 || open);
+                let touchpad = !modifiers.ctrl && (open || crate::touchpad::touched());
                 input.swipe = touchpad.then_some(now);
                 touchpad.then_some(open)
             };

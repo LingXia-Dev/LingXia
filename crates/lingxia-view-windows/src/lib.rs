@@ -32,6 +32,7 @@ mod scheme_fade;
 mod surface;
 mod text_menu;
 mod touch;
+mod touchpad;
 mod uia;
 mod video;
 mod view;
