@@ -302,9 +302,8 @@ function reference(doc, entry) {
   for (const part of doc.anatomy) lines.push(`| ${part.part} | \`<${entry.parts[part.part] ?? '?'}>\` | ${part.required ? 'yes' : 'no'} | ${cell(part.description)} |`);
   const t = entry.theming;
   lines.push('', '## What an app may override', '');
-  if (t.classProps.length) for (const prop of t.classProps) lines.push(`- \`${prop.name}\`${prop.on ? ` on ${prop.on}` : ''}: ${prop.description || 'classes merged after the recipe\'s, so they win.'}`);
+  if (t.classProps.length) for (const prop of t.classProps) lines.push(`- \`${prop.name}\`${prop.on ? ` on ${prop.on}` : ''}: ${prop.description || 'classes merged after the component\'s own, so they win.'}`);
   else lines.push('- No class props: it takes its look from its props, the tokens and the roles below.');
-  lines.push(`- The recipe, \`${doc.recipe.map}\` from \`${entry.import}/recipe\`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.`);
   lines.push(t.tokens.length ? `- Scale tokens it reads, set in the app's stylesheet under \`@theme\`: ${t.tokens.map(token => `\`${token}\``).join(', ')}.` : '- It reads no Liuli scale token.');
   lines.push(t.roles.length ? `- Color roles it paints with, set by the theme pack: ${t.roles.map(role => `\`${role}\``).join(', ')}.` : '- It paints with no color role of its own.');
   lines.push('', '## Accessibility', '');

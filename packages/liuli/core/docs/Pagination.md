@@ -178,8 +178,7 @@ export function PageSize() {
 
 ## What an app may override
 
-- `className`: classes merged after the recipe's, so they win.
-- The recipe, `paginationRecipe` from `@liulidesign/core/Pagination/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
+- `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-md`, `--text-body`, `--radius-control`.
 - Color roles it paints with, set by the theme pack: `accent-soft`, `focus`, `on-accent-soft`, `text`, `text-muted`.
 

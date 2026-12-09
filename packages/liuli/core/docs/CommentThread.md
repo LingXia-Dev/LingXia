@@ -182,9 +182,8 @@ export function Pins() {
 
 ## What an app may override
 
-- `className`: classes merged after the recipe's, so they win.
-- `className` on CommentLayer: classes merged after the recipe's, so they win.
-- The recipe, `commentThreadRecipe` from `@liulidesign/core/CommentThread/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
+- `className`: classes merged after the component's own, so they win.
+- `className` on CommentLayer: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`, `--shadow-raised`, `--radius-container`.
 - Color roles it paints with, set by the theme pack: `accent-solid`, `focus`, `line`, `success`, `surface`, `surface-sunken`, `text`, `text-muted`.
 

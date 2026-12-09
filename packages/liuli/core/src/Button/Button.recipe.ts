@@ -3,10 +3,7 @@ import type { ButtonEdge, ButtonSize, ButtonVariant, ButtonWidth } from './Butto
 /** The element each part lands on. */
 export const buttonParts = { root: 'button', glyph: 'vector', icon: 'view', spinner: 'view', label: 'text', reason: 'text' } as const;
 
-/**
- * Button classes by part, then by prop value. Exported so an app can style a raw `<button>` (a
- * `popoverTarget` invoker, say) to match.
- */
+/** Button classes by part, then by prop value. */
 export const buttonRecipe = {
   root: {
     // Neighbors never squeeze a button into wrapping its label; only a button wider than its whole row wraps it.

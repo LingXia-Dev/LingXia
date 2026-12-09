@@ -470,19 +470,6 @@ export function checkNames({ dirs, compilerOptions, base = liuli } = {}) {
     inProps = /Props$/.test(name) || (/^[A-Z]/.test(name) && !!(symbol.flags & ts.SymbolFlags.Function));
     checkName(name, at, name);
     for (const word of new Set(britishIn(ts.getJSDocCommentsAndTags(declaration).map(each => (ts.isJSDoc(each) ? ts.getTextOfJSDocComment(each.comment) ?? '' : '')).join(' ')))) report('britishDoc', at, name, name, `${name} doc: ${word} → ${british.get(word)}`);
-    // A recipe entry's names are part names an app reads to restyle; only their spelling is the rule's.
-    if (entry.endsWith('/recipe')) {
-      const parts = type => {
-        for (const property of checker.getPropertiesOfType(type)) {
-          const part = property.valueDeclaration;
-          if (!part || !own(part.getSourceFile().fileName)) continue;
-          checkName(property.name, part.name ?? part, ownerOf(part));
-          parts(checker.getTypeOfSymbol(property));
-        }
-      };
-      if (symbol.flags & ts.SymbolFlags.Variable) parts(checker.getTypeOfSymbol(symbol));
-      continue;
-    }
     if (symbol.flags & (ts.SymbolFlags.TypeAlias | ts.SymbolFlags.Interface | ts.SymbolFlags.Enum)) walk(checker.getDeclaredTypeOfSymbol(symbol), name, at, false);
     if (symbol.flags & ts.SymbolFlags.Value) {
       const type = checker.getTypeOfSymbol(symbol);

@@ -655,7 +655,6 @@ export function ContextSubmenu() {
 
 - `panelClassName`: Classes for the menu panel.
 - `className`: Classes for the wrapper around the target. Only with `openOn="context"`.
-- The recipe, `menuRecipe` from `@liulidesign/core/Menu/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-caption`, `--text-footnote`, `--text-body`, `--shadow-raised`, `--shadow-modal`, `--radius-control`, `--radius-container`, `--radius-dialog`.
 - Color roles it paints with, set by the theme pack: `accent`, `danger`, `line`, `scrim`, `surface-overlay`, `text`, `text-muted`.
 

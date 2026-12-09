@@ -615,7 +615,6 @@ export function Required() {
 ## What an app may override
 
 - `className`: Classes for the panel.
-- The recipe, `dialogRecipe` from `@liulidesign/core/Dialog/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-body`, `--text-title`, `--shadow-modal`, `--radius-dialog`.
 - Color roles it paints with, set by the theme pack: `canvas`, `danger`, `focus`, `line`, `line-strong`, `media`, `on-media`, `surface-overlay`, `text`, `text-muted`.
 

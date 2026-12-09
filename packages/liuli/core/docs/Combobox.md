@@ -258,8 +258,7 @@ export function Shipping() {
 
 ## What an app may override
 
-- `className`: classes merged after the recipe's, so they win.
-- The recipe, `comboboxRecipe` from `@liulidesign/core/Combobox/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
+- `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--text-callout`, `--text-title`, `--shadow-raised`, `--shadow-modal`, `--radius-control`, `--radius-container`, `--radius-dialog`.
 - Color roles it paints with, set by the theme pack: `accent`, `danger`, `focus`, `line`, `line-strong`, `surface`, `surface-overlay`, `text`, `text-faint`, `text-muted`, `warning`.
 

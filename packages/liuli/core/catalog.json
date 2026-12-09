@@ -2170,6 +2170,7 @@
       "name": "Button",
       "import": "@liulidesign/core/Button",
       "exports": [
+        "buttonClasses",
         "Button"
       ],
       "category": "actions",
@@ -2297,7 +2298,7 @@
           "name": "className",
           "type": "string",
           "required": false,
-          "description": "Merged last, so its classes win over the recipe's."
+          "description": "Merged last, so its classes win over the Button's own."
         },
         {
           "name": "id",
@@ -2524,7 +2525,7 @@
           {
             "name": "className",
             "on": "",
-            "description": "Merged last, so its classes win over the recipe's."
+            "description": "Merged last, so its classes win over the Button's own."
           }
         ],
         "tokens": [

@@ -2,8 +2,8 @@
 
 ## The five files
 
-A component `X` is the folder `src/X/` with exactly these files, plus an `./X` and `./X/recipe`
-entry in `package.json` `exports`:
+A component `X` is the folder `src/X/` with exactly these files, plus an `./X`
+entry in `package.json` `exports` (the recipe stays private):
 
 | File | Holds |
 | --- | --- |

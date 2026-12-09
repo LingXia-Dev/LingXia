@@ -5,7 +5,7 @@
 Runs an action when pressed, with variants, sizes and a loading state. Status: preview.
 
 ```ts
-import { Button } from '@liulidesign/core/Button';
+import { buttonClasses, Button } from '@liulidesign/core/Button';
 ```
 
 Button starts an action: save, send, delete, open a dialog. Its `label` is both its text and its accessible name, and it can wait on an async action with `clickAction`. To open a menu use Menu.
@@ -225,7 +225,7 @@ export function ToPage() {
 | `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Why it is disabled. With it, a disabled button keeps its Tab stop, is described by the reason, and shows it as a hint under a resting pointer or a long press. |
 | `loading` | `boolean` | `false` | Shows a spinner and ignores presses; the button stays focusable and reports busy. |
-| `className` | `string` |  | Merged last, so its classes win over the recipe's. |
+| `className` | `string` |  | Merged last, so its classes win over the Button's own. |
 | `id` | `string` |  | The element's id, for another element that names this button: `aria-actions`, `aria-controls`. |
 | `data-testid` | `string` |  |  |
 | `onClick` | `((event: ClickEvent) => void)` |  | Runs on press, before `clickAction`; `event.timeStamp` is when the press arrived. |
@@ -246,8 +246,7 @@ export function ToPage() {
 
 ## What an app may override
 
-- `className`: Merged last, so its classes win over the recipe's.
-- The recipe, `buttonRecipe` from `@liulidesign/core/Button/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
+- `className`: Merged last, so its classes win over the Button's own.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--text-callout`, `--shadow-control`, `--shadow-control-solid`, `--radius-control`.
 - Color roles it paints with, set by the theme pack: `accent`, `accent-solid`, `accent-solid-hover`, `accent-solid-pressed`, `danger-solid`, `danger-solid-hover`, `danger-solid-pressed`, `focus`, `line`, `line-strong`, `on-accent-solid`, `on-danger-solid`, `surface`, `surface-overlay`, `text`, `text-muted`.
 
@@ -284,6 +283,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Write the label as a verb phrase that names the outcome.
 - Do: Pass a Logic action to clickAction so the button shows progress by itself.
 - Do: Confirm destructive actions that cannot be undone with a Dialog.
+- Do: To make a raw `<button>` (a `popoverTarget` invoker) look like a Button, give it `className={buttonClasses({ variant, size })}`: the options are the contract, the returned classes are not.
 - Do: At large text, set buttons side by side in a row that wraps (`flex-wrap`): a button keeps its label on one line and wraps it only when it alone is wider than the row.
 - Don't: Put two primary buttons side by side.
 - Don't: Build a button from a view and classes; only a button takes presses, focus and a role.

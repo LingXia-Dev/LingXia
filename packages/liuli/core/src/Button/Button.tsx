@@ -54,7 +54,7 @@ export interface ButtonOwnProps {
   disabledMessage?: string;
   /** Shows a spinner and ignores presses; the button stays focusable and reports busy. @default false */
   loading?: boolean;
-  /** Merged last, so its classes win over the recipe's. */
+  /** Merged last, so its classes win over the Button's own. */
   className?: string;
   /** The element's id, for another element that names this button: `aria-actions`, `aria-controls`. */
   id?: string;
@@ -70,6 +70,23 @@ export interface ButtonActions {
 }
 
 export type ButtonProps = ButtonOwnProps & Press<ButtonActions>;
+
+/** What `buttonClasses` matches. */
+export interface ButtonClassesOptions {
+  /** @default 'secondary' */
+  variant?: ButtonVariant;
+  /** @default 'md' */
+  size?: ButtonSize;
+  width?: ButtonWidth;
+}
+
+/**
+ * Classes that make a raw `<button>` (a `popoverTarget` invoker, say) look like a Button. The options
+ * are the contract; the returned string is not, so pass it on whole and never parse it.
+ */
+export function buttonClasses({ variant = 'secondary', size = 'md', width }: ButtonClassesOptions = {}): string {
+  return cx(r.root.base, r.root.justify.center, r.root.fit, r.root.variant[variant], r.root.disabled[variant], r.root.size[size], width && r.root.width[width], r.label.weight[variant], r.label.size[size]);
+}
 
 /** The glyph's side in px at the default text size; it grows with the text, up to half again. */
 const glyphSides = { sm: 16, md: 18, lg: 20 } satisfies Record<ButtonSize, number>;

@@ -332,14 +332,13 @@ export function Reactions() {
 
 ## What an app may override
 
-- `className`: classes merged after the recipe's, so they win.
-- `className` on MessageReasoning: classes merged after the recipe's, so they win.
-- `className` on MessageToolCall: classes merged after the recipe's, so they win.
-- `className` on MessageNote: classes merged after the recipe's, so they win.
-- `className` on MessageTyping: classes merged after the recipe's, so they win.
-- `className` on MessageDivider: classes merged after the recipe's, so they win.
-- `className` on MessageActions: classes merged after the recipe's, so they win.
-- The recipe, `messageBubbleRecipe` from `@liulidesign/core/MessageBubble/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
+- `className`: classes merged after the component's own, so they win.
+- `className` on MessageReasoning: classes merged after the component's own, so they win.
+- `className` on MessageToolCall: classes merged after the component's own, so they win.
+- `className` on MessageNote: classes merged after the component's own, so they win.
+- `className` on MessageTyping: classes merged after the component's own, so they win.
+- `className` on MessageDivider: classes merged after the component's own, so they win.
+- `className` on MessageActions: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`, `--text-title`, `--radius-control`, `--radius-container`, `--radius-checkbox`, `--animate-typing-1`, `--animate-typing-2`, `--animate-typing-3`.
 - Color roles it paints with, set by the theme pack: `accent`, `accent-soft`, `danger`, `focus`, `line`, `on-accent-soft`, `surface-sunken`, `text`, `text-muted`.
 

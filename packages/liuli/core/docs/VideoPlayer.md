@@ -154,7 +154,6 @@ export function Unreachable() {
 ## What an app may override
 
 - `className`: Classes for the frame, such as its aspect ratio or width.
-- The recipe, `videoPlayerRecipe` from `@liulidesign/core/VideoPlayer/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--radius-container`, `--radius-segment`.
 - Color roles it paints with, set by the theme pack: `media`, `on-media`.
 

@@ -11,7 +11,7 @@ export { Banner } from './Banner/Banner';
 export type * from './Banner/Banner';
 export { Breadcrumb } from './Breadcrumb/Breadcrumb';
 export type * from './Breadcrumb/Breadcrumb';
-export { Button } from './Button/Button';
+export { buttonClasses, Button } from './Button/Button';
 export type * from './Button/Button';
 export { ButtonGroup, ButtonGroupDivider, ButtonGroupSpacer } from './ButtonGroup/ButtonGroup';
 export type * from './ButtonGroup/ButtonGroup';

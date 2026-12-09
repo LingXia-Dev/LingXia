@@ -176,8 +176,7 @@ export function Filter() {
 
 ## What an app may override
 
-- `className`: classes merged after the recipe's, so they win.
-- The recipe, `segmentedControlRecipe` from `@liulidesign/core/SegmentedControl/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
+- `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-body`, `--shadow-contact`, `--radius-control`, `--radius-segment`.
 - Color roles it paints with, set by the theme pack: `focus`, `line`, `line-strong`, `surface-raised`, `surface-sunken`, `text`, `text-muted`.
 

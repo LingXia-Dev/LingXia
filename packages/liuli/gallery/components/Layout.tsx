@@ -1,5 +1,5 @@
 import type { ConfiguredPageName } from '@lingxia/logic';
-import { cardRecipe } from '@liulidesign/core/Card/recipe';
+import { cardRecipe } from '../../core/src/Card/Card.recipe';
 import { createContext, cx, t, useElement, useContext, useEnv, useLocal, type Child, type MessageKey } from '@lingxia/view';
 
 // The gallery's one page skeleton: every page takes its rhythm from these, never its own classes.
