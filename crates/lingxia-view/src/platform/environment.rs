@@ -4,6 +4,8 @@ use super::{ChromeShape, FrameEnvironment};
 use crate::platform::calendar;
 use crate::protocol::env;
 use serde_json::json;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// One frame's OS measurements. Lengths are device pixels unless named logical.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -150,6 +152,42 @@ impl DeviceFacts {
     }
 }
 
+/// A pulled environment held until the platform says it moved, so a frame does not pay for
+/// sampling it (Android: a JNI call and a JSON parse). Until the first [`Self::invalidate`]
+/// after a sample, [`Self::get`] answers the held one; a surface not measured yet is asked again.
+#[derive(Debug, Default)]
+pub struct EnvironmentCache {
+    held: Mutex<Option<FrameEnvironment>>,
+    stale: AtomicBool,
+}
+
+impl EnvironmentCache {
+    /// Something the sample reads changed; the next [`Self::get`] measures again.
+    pub fn invalidate(&self) {
+        self.stale.store(true, Ordering::Release);
+    }
+
+    pub fn get(
+        &self,
+        measure: impl FnOnce() -> Option<FrameEnvironment>,
+    ) -> Option<FrameEnvironment> {
+        // Cleared before measuring: a change reported meanwhile is measured next time.
+        if !self.stale.swap(false, Ordering::AcqRel) {
+            let held = self.held.lock().unwrap_or_else(|p| p.into_inner());
+            // The renderer's fallback is process state no platform reports.
+            let fallback = crate::renderer::sentinel::fallback().is_some();
+            if let Some(env) = held.as_ref().filter(|env| {
+                env.value.renderer.as_ref().map(|r| r.fallback.is_some()) == Some(fallback)
+            }) {
+                return Some(env.clone());
+            }
+        }
+        let measured = measure();
+        *self.held.lock().unwrap_or_else(|p| p.into_inner()) = measured.clone();
+        measured
+    }
+}
+
 /// The smallest box a finger press reaches on this platform, logical pixels: the platform's
 /// minimum touch target (Android 48 dp, iOS and HarmonyOS 44 pt); none for a fine pointer.
 pub fn touch_target(env: &env::Environment) -> f32 {
@@ -206,6 +244,63 @@ mod tests {
             animation_scale: 1.0,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_cached_environment_is_measured_again_only_after_a_change() {
+        let cache = EnvironmentCache::default();
+        let measured = std::cell::Cell::new(0);
+        let mut facts = phone();
+        let get = |facts: &DeviceFacts| {
+            cache.get(|| {
+                measured.set(measured.get() + 1);
+                facts.environment()
+            })
+        };
+        assert_eq!(get(&facts).unwrap().width, 828);
+        facts.width = 1000;
+        // No change reported: the held sample answers, and the platform is not asked.
+        assert_eq!(get(&facts).unwrap().width, 828);
+        assert_eq!(measured.get(), 1);
+        cache.invalidate();
+        assert_eq!(get(&facts).unwrap().width, 1000);
+        assert_eq!(get(&facts).unwrap().width, 1000);
+        assert_eq!(measured.get(), 2);
+    }
+
+    #[test]
+    fn an_unmeasured_surface_is_asked_again_every_time() {
+        let cache = EnvironmentCache::default();
+        let mut facts = DeviceFacts::default();
+        let measured = std::cell::Cell::new(0);
+        let get = |facts: &DeviceFacts| {
+            cache.get(|| {
+                measured.set(measured.get() + 1);
+                facts.environment()
+            })
+        };
+        assert!(get(&facts).is_none());
+        assert!(get(&facts).is_none());
+        // The surface got its size with no report: the next frame still sees it.
+        facts = phone();
+        assert_eq!(get(&facts).unwrap().height, 1792);
+        assert_eq!(measured.get(), 3);
+    }
+
+    #[test]
+    fn a_change_reported_while_measuring_is_measured_next_time() {
+        let cache = EnvironmentCache::default();
+        let facts = phone();
+        cache.get(|| {
+            cache.invalidate();
+            facts.environment()
+        });
+        let mut asked = false;
+        cache.get(|| {
+            asked = true;
+            facts.environment()
+        });
+        assert!(asked);
     }
 
     #[test]

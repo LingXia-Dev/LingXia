@@ -56,6 +56,8 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     static native void nativeSurfaceChanged(long host);
     static native void nativeTimeChanged(long host);
     static native void nativeEnvironmentChanged(long host);
+    /** What {@link #measureFacts} reads moved: the next frame samples it again. */
+    static native void nativeEnvironmentStale(long host);
     static native void nativeSurfaceLost(long host);
     static native void nativeRequestFrame(long host);
     static native void nativeRedraw(long host);
@@ -206,7 +208,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     public static final int TRANSITION_PUSH = 0, TRANSITION_POP = 1, TRANSITION_FRAME = 2, TRANSITION_END = 3;
     /** The host's push or pop slide of this page: start, each displayed frame at {@code x} px, end. */
     public void transition(int kind, float x) {
-        if (host != 0 && !destroyed) nativeTransition(host, kind, x);
+        if (host != 0 && !destroyed) { factsStale(); nativeTransition(host, kind, x); }
     }
 
     public static final int EDGE_TOP = 0, EDGE_BOTTOM = 1;
@@ -483,7 +485,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
      */
     public void resume() {
         nativeGpuActive(true);
-        active = true; frozen = false; updateSurfaceVisibility();
+        active = true; frozen = false; factsStale(); updateSurfaceVisibility();
         // A CPU page waited for a surface it can draw on; it has one again.
         if (!gpuEnabled()) requestFrame();
         afterLayout();
@@ -639,6 +641,12 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     }
     /** Sample the environment and present; the core rebuilds the View only when it changed. */
     private void requestFrame() { if (!destroyed) nativeRedraw(host); }
+    /** The core holds the last facts until told they moved; anything {@link #measureFacts} reads says so here. */
+    private void factsStale() { if (!destroyed && host != 0) nativeEnvironmentStale(host); }
+    // Layout anywhere in the window can move this page or its insets.
+    private final android.view.ViewTreeObserver.OnGlobalLayoutListener layoutMoved = this::factsStale;
+    private final android.view.ViewTreeObserver.OnScrollChangedListener scrollMoved = this::factsStale;
+    private android.view.ViewTreeObserver movesObserved;
     public long getConnectionGeneration() { return destroyed ? 0 : nativeConnection(host); }
     public void afterNextPresentation(androidx.core.util.Consumer<Boolean> callback) {
         if (destroyed) { callback.accept(false); return; }
@@ -706,7 +714,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     public void pause() {
         nativeGpuActive(false);
         surface.cancelRefreshGesture(); finishSurfaceRedraws();
-        active = false; frozen = false; updateSurfaceVisibility(); ime.clear(true);
+        active = false; frozen = false; factsStale(); updateSurfaceVisibility(); ime.clear(true);
         cancel();
     }
     public void park() {
@@ -757,7 +765,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     public void requestLeave(long generation, String reason) { if (!destroyed) nativeRequestLeave(host, generation, reason); }
 
     private final android.database.ContentObserver animatorScale = new android.database.ContentObserver(main) {
-        @Override public void onChange(boolean selfChange) { requestFrame(); }
+        @Override public void onChange(boolean selfChange) { factsStale(); requestFrame(); }
     };
     /** The wall clock, date or zone moved: `useNow` hears it now, and the hour cycle is sampled again. */
     private final android.content.BroadcastReceiver clock = new android.content.BroadcastReceiver() {
@@ -785,6 +793,11 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             getContext().registerReceiver(clock, clockEvents, android.content.Context.RECEIVER_NOT_EXPORTED);
         else getContext().registerReceiver(clock, clockEvents);
         clockRegistered = true;
+        movesObserved = getViewTreeObserver();
+        movesObserved.addOnGlobalLayoutListener(layoutMoved);
+        movesObserved.addOnScrollChangedListener(scrollMoved);
+        // A retained page can come back in another Activity, under other insets and chrome.
+        factsStale();
         startFoldTracking();
         // A page resumed before it was attached hid its surface; only API 24+ re-dispatches
         // visibility on attach.
@@ -792,6 +805,11 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         requestFrame();
     }
     @Override protected void onDetachedFromWindow() {
+        if (movesObserved != null && movesObserved.isAlive()) {
+            movesObserved.removeOnGlobalLayoutListener(layoutMoved);
+            movesObserved.removeOnScrollChangedListener(scrollMoved);
+        }
+        movesObserved = null;
         stopFoldTracking();
         if (clockRegistered) { getContext().unregisterReceiver(clock); clockRegistered = false; }
         getContext().getContentResolver().unregisterContentObserver(animatorScale);
@@ -815,6 +833,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         if (!destroyed) nativeEnvironmentChanged(host);
     }
     @Override public android.view.WindowInsets onApplyWindowInsets(android.view.WindowInsets insets) {
+        factsStale();
         // Every page hears the keyboard, in no set order: a hidden one redraws behind the shown one.
         main.post(() -> { if (!destroyed) nativeRedrawBehind(host); });
         return super.onApplyWindowInsets(insets);
@@ -870,6 +889,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         }
         if (java.util.Objects.equals(bounds, foldBounds) && horizontal == foldHorizontal && halfOpened == foldHalfOpened) return;
         foldBounds = bounds; foldHorizontal = horizontal; foldHalfOpened = halfOpened;
+        factsStale();
         requestFrame();
     };
 
@@ -1002,6 +1022,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                 && chromeInsets.right == right && chromeInsets.bottom == bottom)) return;
         chromeInsets.set(left, top, right, bottom);
         recovery.setInsets(chromeInsets);
+        factsStale();
         requestFrame();
     }
 
@@ -1012,6 +1033,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     public void setTabBarShape(float[] shape) {
         if (destroyed || java.util.Arrays.equals(tabBarShape, shape)) return;
         tabBarShape = shape == null ? null : shape.clone();
+        factsStale();
         requestFrame();
     }
 

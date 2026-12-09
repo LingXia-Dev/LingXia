@@ -546,6 +546,8 @@ struct Main<F> {
     activations: u64,
     /// The host chrome last pushed to the adapter.
     chrome: Option<crate::platform::HostChrome>,
+    /// The environment the frame loop last derived `chrome` from; the same one derives it again.
+    chrome_from: Option<FrameEnvironment>,
     /// A frame was declined while others still held the presenter's targets; presenting
     /// one frees a target, so the next vsync retries.
     declined: bool,
@@ -837,6 +839,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     dropped_activations: 0,
                     activations: 0,
                     chrome: None,
+                    chrome_from: None,
                     declined: false,
                     stale_declines: 0,
                     declined_retries: 0,
@@ -3051,6 +3054,7 @@ impl<A: PlatformAdapter> Inner<A> {
             let mut value = environment.value;
             self.main().host_environment.apply(&mut value);
             let chrome = crate::platform::HostChrome::from_environment(&value);
+            self.main().chrome_from = None;
             if self.main().chrome.replace(chrome) != Some(chrome) {
                 self.adapter.host_chrome(&chrome);
             }

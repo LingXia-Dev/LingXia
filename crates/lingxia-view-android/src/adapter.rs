@@ -190,6 +190,8 @@ pub(super) struct AndroidAdapter {
     kept: Mutex<super::buffer_age::Kept>,
     /// The video boxes of the last CPU frame shown, and the layer places Java last took.
     layers: Mutex<(Vec<LayerBox>, Vec<LayerPlacement>)>,
+    /// Java's facts, sampled again only once it reports a change.
+    environment: lingxia_view::platform::EnvironmentCache,
 }
 
 pub(super) enum Frame {
@@ -269,7 +271,13 @@ impl AndroidAdapter {
             shown: Default::default(),
             kept: Default::default(),
             layers: Default::default(),
+            environment: Default::default(),
         }
+    }
+
+    /// Something Java's facts read changed: the next frame samples them again.
+    pub(super) fn environment_stale(&self) {
+        self.environment.invalidate();
     }
 
     #[cfg_attr(not(all(feature = "gpu", target_os = "android")), allow(dead_code))]
@@ -705,6 +713,16 @@ impl EnvironmentSource for AndroidAdapter {
     }
 
     fn environment(&self) -> Option<FrameEnvironment> {
+        let environment = self.environment.get(|| self.sample_environment())?;
+        if self.target() == Target::Unavailable {
+            self.scratch.prepare(environment.width, environment.height);
+        }
+        Some(environment)
+    }
+}
+
+impl AndroidAdapter {
+    fn sample_environment(&self) -> Option<FrameEnvironment> {
         let encoded = self.java(|env, platform| {
             let value = env
                 .call_method(
@@ -739,11 +757,6 @@ impl EnvironmentSource for AndroidAdapter {
             u32::try_from(facts["width"].as_u64()?).ok()?,
             u32::try_from(facts["height"].as_u64()?).ok()?,
         );
-        if self.target() == Target::Unavailable
-            && let (Ok(w), Ok(h)) = (u16::try_from(width), u16::try_from(height))
-        {
-            self.scratch.prepare(w, h);
-        }
         DeviceFacts {
             width,
             height,

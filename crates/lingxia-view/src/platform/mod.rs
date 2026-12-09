@@ -17,7 +17,7 @@ mod environment;
 pub use chrome::HostChrome;
 #[cfg(test)]
 pub(crate) use environment::test_environment;
-pub use environment::{DeviceFacts, obscured, touch_target};
+pub use environment::{DeviceFacts, EnvironmentCache, obscured, touch_target};
 
 pub type Task = Box<dyn FnOnce() + Send>;
 

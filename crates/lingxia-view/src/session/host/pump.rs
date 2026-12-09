@@ -185,10 +185,14 @@ impl<A: PlatformAdapter> Inner<A> {
             environment
         });
         // Chrome takes the palette this page renders with, before the frame that shows it.
-        if let Some(environment) = &environment {
+        // The environment it was derived from derives it again: no palette decode per frame.
+        if let Some(environment) = &environment
+            && self.main().chrome_from.as_ref() != Some(environment)
+        {
             let chrome = crate::platform::HostChrome::from_environment(&environment.value);
             let changed = {
                 let mut main = self.main();
+                main.chrome_from = Some(environment.clone());
                 !main.disposed && main.chrome.replace(chrome) != Some(chrome)
             };
             if changed {
@@ -244,10 +248,11 @@ impl<A: PlatformAdapter> Inner<A> {
                     .environment
                     .as_ref()
                     .is_some_and(|held| main.host_environment.same(held, &environment));
-            let without_view = main
-                .environment
-                .as_ref()
-                .is_some_and(|held| main.host_environment.without_view(held, &environment));
+            let without_view = !same
+                && main
+                    .environment
+                    .as_ref()
+                    .is_some_and(|held| main.host_environment.without_view(held, &environment));
             if same {
                 if !exact_same {
                     // Host context only this page's View ignores: keep it for the next run, rebuild nothing.
