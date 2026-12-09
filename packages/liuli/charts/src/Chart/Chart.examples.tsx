@@ -105,16 +105,18 @@ export function StateError() {
 
 /** The home tile: a heading, a plot and a legend, as small as the frame goes. */
 export function Specimen() {
+  // Two parts, so the legend under the bar names every color in it.
+  const shown = [budget[0], budget[2]];
   return (
     <Chart
       label="Budget"
       title="Budget"
       size="content"
-      legend={<ChartLegend label="Parts" items={[budget[0], budget[2]].map(part => ({ key: part.key, label: part.label, color: part.color }))} />}
+      legend={<ChartLegend label="Parts" items={shown.map(part => ({ key: part.key, label: part.label, color: part.color }))} />}
       className="w-32 self-center"
     >
       <view aria-hidden className="flex-row gap-0.5">
-        {budget.map(part => <view key={part.key} className={cx('h-2.5 basis-0 rounded-[calc(var(--radius-sm)*0.33333)]', fills[part.color])} style={{ flexGrow: percent(part.amount, budget) }} />)}
+        {shown.map(part => <view key={part.key} className={cx('h-2.5 basis-0 rounded-[calc(var(--radius-sm)*0.33333)]', fills[part.color])} style={{ flexGrow: percent(part.amount, shown) }} />)}
       </view>
     </Chart>
   );

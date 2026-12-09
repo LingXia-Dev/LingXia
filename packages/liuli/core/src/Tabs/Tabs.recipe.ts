@@ -56,7 +56,7 @@ export const tabsRecipe = {
     /** An equal share, but never narrower than its label. */
     fill: 'grow basis-0',
     content: 'shrink-0',
-    underline: 'h-control-md rounded-control hover:bg-text/4 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
+    underline: 'h-control-md rounded-control hover:bg-text/5 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
   },
   /** The icon, the label and the count, in one line that is never cut. */
   content: {

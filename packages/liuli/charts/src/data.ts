@@ -201,7 +201,7 @@ export interface ChartNumberFormat {
   currency?: string;
   /** A share of one: 0.25 is "25%". @default false */
   percent?: boolean;
-  /** The most digits after the decimal mark. By default `Intl`'s: up to three, one when compact, the currency's own for money. */
+  /** The most digits after the decimal mark. By default `Intl`'s: up to three, one when compact, the currency's own for money. A compact number drops trailing zeros. */
   maximumFractionDigits?: number;
 }
 
@@ -216,6 +216,8 @@ export function numberFormat(language: string, options: ChartNumberFormat = {}):
       ...(notation === 'compact' ? { notation: 'compact' as const } : {}),
       ...(currency ? { style: 'currency' as const, currency } : percent ? { style: 'percent' as const } : {}),
       ...(maximumFractionDigits !== undefined ? { maximumFractionDigits } : {}),
+      // A short number never pads: money's two-place floor, cut to the most, wrote "$20.0K".
+      ...(notation === 'compact' ? { minimumFractionDigits: 0 } : {}),
     });
     format = value => intl.format(value);
     numberFormats.set(key, format);

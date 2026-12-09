@@ -35,5 +35,5 @@ export function Sales() {
 }
 
 export function Specimen() {
-  return <TreemapChart rows={sales} x="product" y="units" label="Units sold by product" size="sm" />;
+  return <TreemapChart rows={sales} x="product" y="units" label="Units sold by product" size="xs" className="w-28 self-center" />;
 }

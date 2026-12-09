@@ -75,7 +75,7 @@ export function FromStart() {
 
 /** The home tile. */
 export function Specimen() {
-  return <view className="w-56"><Tags /></view>;
+  return <view className="w-56 max-w-full"><Tags /></view>;
 }
 
 export function playground() {

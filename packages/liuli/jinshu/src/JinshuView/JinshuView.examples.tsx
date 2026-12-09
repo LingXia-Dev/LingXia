@@ -1,8 +1,9 @@
-import { useEnv } from '@lingxia/view';
+import { cx, useEnv } from '@lingxia/view';
 import { Said } from '../example';
 import { Outline } from '@liulidesign/core/Outline';
 import { audio, callout, codeBlock, createDocument, details, fileBlock, heading, image, list, listItem, mathBlock, paragraph, quote, run, table, video } from '../schema/helpers';
 import { JinshuView, extractOutline, useJinshuNav } from './JinshuView';
+import { jinshuViewRecipe } from './JinshuView.recipe';
 
 // Big Buck Bunny (c) Blender Foundation, CC BY 3.0: a public 10 s clip, as core's video examples use.
 const clip = 'https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4';
@@ -125,11 +126,15 @@ export function WithOutline() {
 
 /** The home tile. */
 export function Specimen() {
+  // A document's type is too large for a tile: its title, a line and a tip, drawn small in the view's own callout tint.
+  const tip = jinshuViewRecipe.callout;
   return (
-    <JinshuView
-      doc={createDocument({ title: 'Limits', blocks: [paragraph('Where a function heads.', 'sp'), callout('tip', [paragraph('Sketch it first.', 'sc')], { id: 'sk' })] })}
-      userSelect="none"
-      className="w-40"
-    />
+    <view className="w-36 gap-1.5">
+      <text className="text-callout font-semibold text-text">Limits</text>
+      <text className="text-caption text-text">Where a function heads.</text>
+      <view className={cx('rounded-control px-2 py-1.5', tip.tone.tip)}>
+        <text className="text-caption text-text">Sketch it first.</text>
+      </view>
+    </view>
   );
 }

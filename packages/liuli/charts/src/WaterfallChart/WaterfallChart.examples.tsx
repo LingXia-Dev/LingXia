@@ -38,5 +38,5 @@ export function Members() {
 }
 
 export function Specimen() {
-  return <WaterfallChart rows={members} x="month" y="change" totals={['Start', 'Now']} label="Members gained and lost each month" size="sm" />;
+  return <WaterfallChart rows={members} x="month" y="change" totals={['Start', 'Now']} label="Members gained and lost each month" size="xs" className="w-28 self-center" />;
 }

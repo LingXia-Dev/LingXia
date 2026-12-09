@@ -65,7 +65,7 @@ export function StateDisabled() {
 
 /** The home tile. */
 export function Specimen() {
-  return <Tokenizer value={['ferries']} onChange={unused} label="Tags" labelHidden placeholder="Add" className="w-40" />;
+  return <Tokenizer value={['ferries']} onChange={unused} label="Tags" labelHidden placeholder="Add" className="w-36" />;
 }
 
 /** The playground's props that are not plain values. */

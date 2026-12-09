@@ -47,8 +47,6 @@ export type WaterfallChartProps<Row extends ChartRecord<Row> = ChartRow> = Chart
   'data-testid'?: string;
 };
 
-// Steps labeled one by one up to this many; past it, every few.
-const maxLabeled = 6;
 const round = (value: number) => Math.round(value * 100) / 100;
 
 /** A starting amount, the changes that move it, and the totals they reach, each change a bar floating from the total before it. */
@@ -119,8 +117,7 @@ export function WaterfallChart<Row extends ChartRecord<Row>>({
   const words = (index: number) => (steps[index].isTotal
     ? formatValue(steps[index].after)
     : Number.isFinite(steps[index].change) ? `${signed(steps[index].change)}, ${liuliText('@liuli.chart.totalSoFar', { total: formatValue(steps[index].after) })}` : '–');
-  const every = count > maxLabeled ? Math.ceil(count / maxLabeled) : 1;
-  const labels: CartesianLabel[] = data.flatMap((row, index) => (index % every === 0 ? [{ share: (index + 0.5) / count, text: textOf(row, x), isCentered: true }] : []));
+  const labels: CartesianLabel[] = data.map((row, index) => ({ share: (index + 0.5) / count, text: textOf(row, x), isCentered: true }));
   const drawn = steps.some(step => step.isTotal ? step.after !== 0 : Number.isFinite(step.change));
   const changes = steps.flatMap((step, index) => (!step.isTotal && Number.isFinite(step.change) ? [{ x: textOf(data[index], x), change: step.change }] : []));
   const rise = changes.reduce<typeof changes[number] | undefined>((best, each) => (each.change > 0 && (!best || each.change > best.change) ? each : best), undefined);

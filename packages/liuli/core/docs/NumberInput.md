@@ -148,7 +148,7 @@ export function Sizes() {
 ## What an app may override
 
 - `className`: classes merged after the component's own, so they win.
-- It reads no Liuli scale token.
+- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--radius-control`.
 - Color roles it paints with, set by the theme pack: `focus`, `line`, `text`, `text-faint`, `text-muted`.
 
 ## Accessibility

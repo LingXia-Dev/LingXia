@@ -412,7 +412,7 @@
         "text-faint": {
           "type": "string",
           "minLength": 1,
-          "description": "Hints and disabled text."
+          "description": "Disabled text and decorative marks; never words to read, which take `text-muted`."
         },
         "accent": {
           "type": "string",

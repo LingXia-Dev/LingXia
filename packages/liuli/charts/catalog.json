@@ -3897,6 +3897,7 @@
         "center": "view",
         "centerLabel": "text",
         "centerValue": "text",
+        "legend": "ChartLegend",
         "reading": "view"
       },
       "accessibility": {
@@ -4346,6 +4347,7 @@
         "web": "view",
         "drawing": "vector",
         "axisLabel": "text",
+        "legend": "ChartLegend",
         "reading": "view"
       },
       "accessibility": {
@@ -4711,9 +4713,11 @@
           }
         ],
         "tokens": [
-          "--text-caption"
+          "--text-caption",
+          "--radius-segment"
         ],
         "roles": [
+          "surface",
           "text",
           "text-muted"
         ]

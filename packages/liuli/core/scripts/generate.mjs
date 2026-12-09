@@ -161,10 +161,11 @@ function exampleSources(name) {
   return sources;
 }
 
-// What an app can change about a component without forking it, read from the recipe so it cannot drift.
+// What an app can change about a component without forking it, read from the recipe so it cannot drift: a
+// token's utility, or the token itself inside an arbitrary value (`rounded-[calc(var(--radius-checkbox)*0.8)]`).
 const scaleTokens = [...readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', 'tokens.css'), 'utf8').matchAll(/^\s*--(spacing|text|shadow|radius|animate)-([a-z0-9-]+):/gm)]
   .filter(([, , name]) => !name.includes('--'))
-  .map(([, kind, name]) => ({ token: `--${kind}-${name}`, pattern: new RegExp(`(?:^|[\\s:])${{ spacing: '(?:min-h|h|w|size|min-w)', text: 'text', shadow: 'shadow', radius: 'rounded(?:-[a-z]{1,2})?', animate: 'animate' }[kind]}-${name}(?![a-z0-9-])`) }));
+  .map(([, kind, name]) => ({ token: `--${kind}-${name}`, pattern: new RegExp(`(?:^|[\\s:])${{ spacing: '(?:min-h|h|w|size|min-w)', text: 'text', shadow: 'shadow', radius: 'rounded(?:-[a-z]{1,2})?', animate: 'animate' }[kind]}-${name}(?![a-z0-9-])|var\\(--${kind}-${name}\\)`) }));
 const roleNames = Object.keys((await palette()).roles.light).sort((a, b) => b.length - a.length);
 const rolePattern = new RegExp(`(?:bg|text|border(?:-[a-z])?|ring|inset-ring|divide|decoration|fill|stroke)-(${roleNames.map(name => name.replace(/-/g, '\\-')).join('|')})(?![a-z-])`, 'g');
 

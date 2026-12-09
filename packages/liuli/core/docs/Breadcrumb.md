@@ -113,7 +113,7 @@ export function Narrow() {
           data-testid="narrow"
         />
       </view>
-      <button onClick={() => isWide.set(!isWide.value)} data-testid="narrow-room" className="px-3 py-1.5 rounded-control bg-text/6 active:bg-text/10">
+      <button onClick={() => isWide.set(!isWide.value)} data-testid="narrow-room" className="px-3 py-1.5 rounded-control bg-text/6 active:bg-text/14">
         <text className="text-footnote text-text">{isWide.value ? 'Narrow column' : 'Full width'}</text>
       </button>
     </view>

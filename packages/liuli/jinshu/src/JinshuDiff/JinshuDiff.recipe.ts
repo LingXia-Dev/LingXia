@@ -52,7 +52,7 @@ export const jinshuDiffRecipe = {
     base: 'gap-2.5',
   },
   expand: {
-    base: 'rounded-control border border-dashed border-line bg-surface-sunken px-3 py-1.5 items-center hover:bg-text/4',
+    base: 'rounded-control border border-dashed border-line bg-surface-sunken px-3 py-1.5 items-center hover:bg-text/5',
   },
   expandText: {
     base: 'text-caption text-muted',

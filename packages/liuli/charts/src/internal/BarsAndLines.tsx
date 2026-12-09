@@ -46,8 +46,6 @@ export interface BarsAndLinesProps {
 
 const maxBars = 3;
 const maxLines = 2;
-// Categories labeled one by one up to this many; past it, every few.
-const maxLabeled = 8;
 const round = (value: number) => Math.round(value * 100) / 100;
 
 /** BarChart with `lines`: amounts as bars, a rate or a second measure as a line, on its own scale or the bars'. */
@@ -135,8 +133,7 @@ export function BarsAndLines({
     return Number.isFinite(amount) ? [`${series.label || series.unit || series.field} ${series.format(amount)}`] : [];
   }).join(', ');
   const facts = shown.flatMap(series => seriesFacts(data, x, series, series.format) ?? []);
-  const every = count > maxLabeled ? Math.ceil(count / maxLabeled) : 1;
-  const labels: CartesianLabel[] = data.flatMap((row, index) => (index % every === 0 ? [{ share: (index + 0.5) / count, text: textOf(row, x), isCentered: true }] : []));
+  const labels: CartesianLabel[] = data.map((row, index) => ({ share: (index + 0.5) / count, text: textOf(row, x), isCentered: true }));
   const picked = chosen >= 0 ? data[chosen] : undefined;
 
   return (

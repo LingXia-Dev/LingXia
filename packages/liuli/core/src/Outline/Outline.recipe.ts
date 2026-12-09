@@ -20,7 +20,7 @@ export const outlineRecipe = {
     base: 'flex-row items-center justify-between gap-2 rounded-control py-1.5 pe-2.5 text-start transition-colors duration-fast',
     level: { 1: 'ps-2', 2: 'ps-4', 3: 'ps-6', 4: 'ps-8' } satisfies Record<OutlineLevel, string>,
     active: 'bg-accent-soft text-accent',
-    idle: 'hover:bg-text/4 text-text',
+    idle: 'hover:bg-text/5 text-text',
   },
   itemText: {
     base: 'text-footnote grow min-w-0 line-clamp-1 truncate',

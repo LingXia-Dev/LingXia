@@ -43,7 +43,7 @@ export const switchRecipe = {
       row: '-mx-4 px-4 -my-2.5 py-2.5 transition-colors duration-fast ease-standard focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
     } satisfies Record<SwitchVariant, string>,
     /** A row a press would change lights under a pointer; a read-only one does not. */
-    pressableRow: 'hover:bg-text/4',
+    pressableRow: 'hover:bg-text/5',
   },
   /** Centered against the track; the primitive lays it out beside the track. */
   text: {

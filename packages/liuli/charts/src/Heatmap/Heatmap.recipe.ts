@@ -17,11 +17,12 @@ export const heatmapParts = {
 
 /**
  * Square cells in one color's shades, the gutters between them the only lines; row names down the start,
- * column names along the top, and a key of the shades under it.
+ * column names along the top, and a key of the shades under it; on a wide frame the cells and the key center.
  */
 export const heatmapRecipe = {
   grid: {
-    base: 'flex-row items-end gap-2 max-w-full',
+    // Cells past their widest leave the rest of the row to either side, not all at the end.
+    base: 'flex-row items-end justify-center gap-2 max-w-full',
   },
   rowNames: {
     // Names of equal height spread evenly sit at each row's middle; the top pad clears the column names.
@@ -50,7 +51,8 @@ export const heatmapRecipe = {
     base: 'absolute inset-0',
   },
   key: {
-    base: 'flex-row items-center gap-1 self-end',
+    // Under the centered cells, not in the frame's far corner.
+    base: 'flex-row items-center gap-1 self-center',
   },
   keyLabel: {
     base: 'text-caption text-muted px-1',

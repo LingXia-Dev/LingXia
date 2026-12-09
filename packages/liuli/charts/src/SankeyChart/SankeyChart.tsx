@@ -63,7 +63,7 @@ const barWide = { xs: 6, sm: 8, md: 10, lg: 12 } satisfies Record<ChartSize, num
 const stageGap = { xs: 4, sm: 8, md: 10, lg: 12 } satisfies Record<ChartSize, number>;
 // A stage's name is written beside its bar when the stage and its gap are at least this tall.
 const namedFrom = 14;
-// From this tall, a stage's amount goes under its name.
+// From this tall, a stage's amount goes under its name; a shorter stage shows its name alone.
 const stackedFrom = 32;
 const labelGap = 6;
 const round = (value: number) => Math.round(value * 100) / 100;
@@ -154,6 +154,7 @@ export function SankeyChart<Row extends ChartRecord<Row>>({
   const formatValue = givenFormat ?? numberIn(language);
   const words = (stage: Stage) => `${stage.name} ${formatValue(stage.value)}`;
   const plot = useElement();
+  const startName = useElement();
   const endName = useElement();
   const data = rows as readonly ChartRow[];
   const stages = layout(data, sourceField, targetField, valueField, givenColor);
@@ -163,12 +164,16 @@ export function SankeyChart<Row extends ChartRecord<Row>>({
   const bar = barWide[size];
   if (tall > 0) place(stages, tall, stageGap[size]);
   const isNamed = size !== 'xs';
-  // Every name sits after its bar; the last column's names in a gutter at the end, as wide as the longest of them on one line.
-  const ends = columns > 1 ? stages.filter(stage => stage.column === columns - 1) : [];
-  const longestEnd = ends.reduce<Stage | undefined>((best, stage) => (!best || words(stage).length > words(best).length ? stage : best), undefined);
-  const gutter = isNamed && longestEnd ? Math.min(wide * 0.4, Math.ceil(endName.box?.width ?? 0) + labelGap) : 0;
+  // Names stay off the bands: the first column's in a gutter before its bars, the last column's in one after theirs, each as
+  // wide as its longest name on one line; a middle column's after its bar, on a backing over the bands.
+  const longest = (column: number) => (columns > 1 ? stages.filter(stage => stage.column === column) : [])
+    .reduce<Stage | undefined>((best, stage) => (!best || words(stage).length > words(best).length ? stage : best), undefined);
+  const [longestStart, longestEnd] = [longest(0), longest(columns - 1)];
+  const startGutter = isNamed && longestStart ? Math.min(wide * 0.3, Math.ceil(startName.box?.width ?? 0) + labelGap) : 0;
+  const gutter = isNamed && longestEnd ? Math.min(wide * 0.3, Math.ceil(endName.box?.width ?? 0) + labelGap) : 0;
   const span = wide - gutter;
-  const xOf = (stage: Stage) => (columns > 1 ? (stage.column / (columns - 1)) * (span - bar) : (span - bar) / 2);
+  const run = span - startGutter - bar;
+  const xOf = (stage: Stage) => startGutter + (columns > 1 ? (stage.column / (columns - 1)) * run : run / 2);
   const chosen = stages.find(stage => stage.name === selected);
   const touches = (flow: Flow) => !chosen || flow.from === chosen || flow.to === chosen;
 
@@ -200,7 +205,7 @@ export function SankeyChart<Row extends ChartRecord<Row>>({
     onPointer: (event: PointerInputEvent) => {
       if (event.phase !== 'up' || stages.length === 0 || !(event.width > 0)) return;
       // The nearest column, then the stage under the finger or the nearest to it.
-      const column = Math.round((Math.min(event.x, event.width - gutter) / Math.max(1, event.width - gutter - bar)) * (columns - 1));
+      const column = Math.round((Math.max(0, Math.min(event.x, event.width - gutter) - startGutter) / Math.max(1, event.width - gutter - startGutter - bar)) * (columns - 1));
       const near = stages.filter(stage => stage.column === Math.max(0, Math.min(columns - 1, column)));
       const distance = (stage: Stage) => (event.y < stage.y0 ? stage.y0 - event.y : event.y > stage.y1 ? event.y - stage.y1 : 0);
       const hit = near.reduce<Stage | undefined>((best, stage) => (!best || distance(stage) < distance(best) ? stage : best), undefined);
@@ -215,7 +220,8 @@ export function SankeyChart<Row extends ChartRecord<Row>>({
   // All that enters: what leaves the stages nothing flows into. A loop fed by such a stage is counted once, at its source;
   // one that nothing feeds has no amount entering it, so there is no total to give.
   const total = hasClosedLoop(stages) ? undefined : stages.filter(stage => stage.into.length === 0).reduce((sum, stage) => sum + stage.value, 0);
-  const reach = (stage: Stage) => (stage.column === columns - 1 ? gutter - labelGap : columns > 1 ? (span - bar) / (columns - 1) - bar - labelGap * 2 : wide / 2);
+  const reach = (stage: Stage) => (columns < 2 ? wide / 2 : stage.column === 0 ? startGutter - labelGap
+    : stage.column === columns - 1 ? gutter - labelGap : run / (columns - 1) - bar - labelGap * 2);
 
   return (
     <Chart
@@ -248,20 +254,24 @@ export function SankeyChart<Row extends ChartRecord<Row>>({
       <view ref={plot} className={cx(r.plot.base, r.plot.size[size])}>
         {paths.length > 0 && <vector aria-hidden paths={paths} viewBox={[0, 0, wide, tall]} className={r.drawing.base} />}
         {isNamed && tall > 0 && stages.filter(stage => stage.y1 - stage.y0 + stageGap[size] >= namedFrom).map(stage => {
-          const isRow = stage.y1 - stage.y0 + stageGap[size] < stackedFrom;
+          const isStacked = stage.y1 - stage.y0 + stageGap[size] >= stackedFrom;
+          const isStart = columns > 1 && stage.column === 0;
+          const isMiddle = columns > 1 && stage.column > 0 && stage.column < columns - 1;
+          const across = isStart ? { right: round(wide - xOf(stage) + labelGap) } : { left: round(xOf(stage) + bar + labelGap) };
           return (
-            <view key={stage.name} aria-hidden className={cx(r.name.base, isRow && r.name.row)} style={{ left: round(xOf(stage) + bar + labelGap), top: round((stage.y0 + stage.y1) / 2), maxWidth: Math.max(0, round(reach(stage))), translate: [0, '-50%'] }}>
+            <view key={stage.name} aria-hidden className={cx(r.name.base, isStart && r.name.start, isMiddle && r.name.backed)}
+              style={{ ...across, top: round((stage.y0 + stage.y1) / 2), maxWidth: Math.max(0, round(reach(stage))), translate: [0, '-50%'] }}>
               <text className={cx(r.nameText.base, chosen === stage && r.nameText.selected)}>{stage.name}</text>
-              <text className={r.nameValue.base}>{formatValue(stage.value)}</text>
+              {isStacked && <text className={r.nameValue.base}>{formatValue(stage.value)}</text>}
             </view>
           );
         })}
-        {isNamed && longestEnd && (
-          <view ref={endName} aria-hidden className={cx(r.name.base, r.name.row, r.name.ghost)}>
-            <text className={r.nameText.base}>{longestEnd.name}</text>
-            <text className={r.nameValue.base}>{formatValue(longestEnd.value)}</text>
+        {isNamed && ([[startName, longestStart], [endName, longestEnd]] as const).map(([ref, stage], at) => stage && (
+          <view key={`ghost-${at}`} ref={ref} aria-hidden className={cx(r.name.base, r.name.row, r.name.ghost)}>
+            <text className={r.nameText.base}>{stage.name}</text>
+            <text className={r.nameValue.base}>{formatValue(stage.value)}</text>
           </view>
-        )}
+        ))}
         {onSelect && <view {...pointer} aria-hidden className={r.target.base} data-testid={testId === undefined ? undefined : `${testId}-plot`} />}
         <view role="list" aria-label={label} className={r.reading.base}>
           {stages.map(stage => {

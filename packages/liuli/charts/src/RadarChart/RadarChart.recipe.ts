@@ -5,6 +5,7 @@ export const radarChartParts = {
   web: 'view',
   drawing: 'vector',
   axisLabel: 'text',
+  legend: 'ChartLegend',
   reading: 'view',
 } as const;
 
@@ -28,6 +29,10 @@ export const radarChartRecipe = {
   axisLabel: {
     base: 'absolute max-w-24 text-center text-caption text-muted',
     selected: 'text-text font-semibold',
+  },
+  /** Centered under the web it names, not at the frame's start. */
+  legend: {
+    base: 'self-center justify-center',
   },
   reading: {
     base: 'sr-only',

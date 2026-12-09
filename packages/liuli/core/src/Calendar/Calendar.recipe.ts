@@ -32,7 +32,7 @@ export const calendarRecipe = {
   },
   // The title is the button that opens a year of months; it keeps the title's place and weight.
   titleButton: {
-    base: 'shrink min-w-0 flex-row items-center gap-1 min-h-8 px-2 rounded-control transition-colors duration-fast ease-standard hover:bg-text/6 active:bg-text/10 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
+    base: 'shrink min-w-0 flex-row items-center gap-1 min-h-8 px-2 rounded-control transition-colors duration-fast ease-standard hover:bg-text/5 active:bg-text/8 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
   },
   title: {
     base: 'shrink text-body font-semibold text-text',
@@ -55,7 +55,7 @@ export const calendarRecipe = {
   // A day's seventh of the row: the band of a span fills it, so the band runs unbroken along a week.
   /** A narrow column before the days, quieter than the weekday names. */
   weekNumber: {
-    base: 'w-7 shrink-0 self-center text-caption text-faint text-center tabular-nums',
+    base: 'w-7 shrink-0 self-center text-caption text-muted text-center tabular-nums',
   },
   slot: {
     base: 'grow basis-0 min-w-0 min-h-10 items-center justify-center',
@@ -70,7 +70,7 @@ export const calendarRecipe = {
   day: {
     // At least 40 px; at large text a two-digit day widens it and it stays square, up to its seventh of the row.
     base: 'min-w-10 min-h-10 max-w-full aspect-square px-1 items-center justify-center rounded-full transition-colors duration-fast ease-standard disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
-    idle: 'hover:bg-text/6 active:bg-text/10',
+    idle: 'hover:bg-text/5 active:bg-text/8',
     selected: 'bg-accent-solid hover:bg-accent-solid-hover active:bg-accent-solid-pressed',
     today: 'inset-ring-1 inset-ring-line-strong',
   },
@@ -87,7 +87,7 @@ export const calendarRecipe = {
   },
   month: {
     base: 'grow basis-0 min-w-0 min-h-11 px-2 items-center justify-center rounded-control transition-colors duration-fast ease-standard disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
-    idle: 'hover:bg-text/6 active:bg-text/10',
+    idle: 'hover:bg-text/5 active:bg-text/8',
     selected: 'bg-accent-solid hover:bg-accent-solid-hover active:bg-accent-solid-pressed',
     current: 'inset-ring-1 inset-ring-line-strong',
   },

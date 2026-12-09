@@ -32,7 +32,7 @@ export const citationRecipe = {
     base: 'flex-row flex-wrap gap-1.5',
   },
   source: {
-    base: 'shrink min-w-0 max-w-full flex-row items-center gap-1.5 min-h-7 ps-1 pe-2.5 rounded-full border border-line bg-surface transition-colors duration-fast ease-standard hover:bg-text/4 active:bg-text/7 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
+    base: 'shrink min-w-0 max-w-full flex-row items-center gap-1.5 min-h-7 ps-1 pe-2.5 rounded-full border border-line bg-surface transition-colors duration-fast ease-standard hover:bg-text/5 active:bg-text/8 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
   },
   sourceNumber: {
     base: 'min-w-5 px-1 rounded-full text-center text-caption font-medium tabular-nums text-on-accent-soft bg-accent-soft',

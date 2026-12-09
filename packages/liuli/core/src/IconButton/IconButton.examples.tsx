@@ -84,8 +84,8 @@ export function InRows() {
 export function Specimen() {
   return (
     <view className="flex-row items-center gap-2">
-      <IconButton label="Like" icon="heart" variant="secondary" onClick={unused} />
-      <IconButton label="Add" icon="add" variant="primary" onClick={unused} />
+      <IconButton label="Like" icon="heart" variant="secondary" size="sm" onClick={unused} />
+      <IconButton label="Add" icon="add" variant="primary" size="sm" onClick={unused} />
     </view>
   );
 }

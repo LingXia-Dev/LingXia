@@ -183,6 +183,7 @@ export function PieChart<Row extends ChartRecord<Row>>({
         <ChartLegend
           label={legendLabel ?? label}
           variant="list"
+          className={r.legend.base}
           items={parts.map(part => ({
             key: part.key, label: part.name, color: part.color, value: formatValue(part.amount), detail: formatShare?.(part.amount / total),
           }))}

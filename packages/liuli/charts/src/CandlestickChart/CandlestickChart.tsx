@@ -52,8 +52,6 @@ export type CandlestickChartProps<Row extends ChartRecord<Row> = ChartRow> = Cha
   'data-testid'?: string;
 };
 
-// Categories labeled one by one up to this many; past it, every few.
-const maxLabeled = 6;
 // With volume, the prices keep the upper part of the plot and the volume bars this share at the foot.
 const volumeShare = 0.2;
 const round = (value: number) => Math.round(value * 100) / 100;
@@ -140,8 +138,7 @@ export function CandlestickChart<Row extends ChartRecord<Row>>({
       ...(Number.isFinite(each.volume) ? [liuliText('@liuli.chart.volume', { volume: formatVolume(each.volume) })] : []),
     ].join(', ');
   };
-  const every = count > maxLabeled ? Math.ceil(count / maxLabeled) : 1;
-  const labels: CartesianLabel[] = data.flatMap((row, index) => (index % every === 0 ? [{ share: (index + 0.5) / count, text: textOf(row, x), isCentered: true }] : []));
+  const labels: CartesianLabel[] = data.map((row, index) => ({ share: (index + 0.5) / count, text: textOf(row, x), isCentered: true }));
   const facts = seriesFacts(data, x, { field: close as string, label: '' }, formatValue);
   const picked = chosen >= 0 && whole[chosen] ? candles[chosen] : undefined;
 

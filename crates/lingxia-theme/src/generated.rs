@@ -18,7 +18,7 @@ pub enum Role {
     Text = 5,
     /// Secondary text.
     TextMuted = 6,
-    /// Hints and disabled text.
+    /// Disabled text and decorative marks; never words to read, which take `text-muted`.
     TextFaint = 7,
     /// Primary actions, selection, links and text buttons: reads as text on canvas and surface.
     Accent = 8,

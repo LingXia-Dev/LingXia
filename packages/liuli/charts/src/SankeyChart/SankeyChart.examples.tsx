@@ -40,5 +40,5 @@ export function Budget() {
 }
 
 export function Specimen() {
-  return <SankeyChart rows={budget} sourceField="from" targetField="to" valueField="amount" label="A month's income and spending" size="sm" />;
+  return <SankeyChart rows={budget} sourceField="from" targetField="to" valueField="amount" label="A month's income and spending" size="xs" className="w-28 self-center" />;
 }

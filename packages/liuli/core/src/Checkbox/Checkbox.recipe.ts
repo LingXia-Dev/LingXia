@@ -34,7 +34,7 @@ export const checkboxRecipe = {
     /** A row: keyboard focus rings it, with room past the box and text from the negative margins. */
     base: '-mx-2 px-2 -my-1 py-1 rounded-control transition-colors duration-fast ease-standard focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
     /** A press would change it: the row lights under a pointer. */
-    pressable: 'hover:bg-text/4',
+    pressable: 'hover:bg-text/5',
   },
   /** Centered in the primitive's minimum height when the content is shorter. */
   row: {
@@ -50,9 +50,14 @@ export const checkboxRecipe = {
   },
   box: {
     // A mark keeps its size and shape beside a label of any length or text size.
-    base: 'shrink-0 items-center justify-center rounded-checkbox border-2 transition-colors duration-fast ease-standard',
-    // In the label's type, so the mark grows with the text (the View caps that at 1.5×).
-    size: { sm: 'text-footnote size-[1.25em]', md: 'text-body size-[1.33em]', lg: 'text-callout size-[1.4em]' } satisfies Record<FieldSize, string>,
+    base: 'shrink-0 items-center justify-center border-2 transition-colors duration-fast ease-standard',
+    // In the label's type, so the mark grows with the text (the View caps that at 1.5×). The corner scales with
+    // the box from md's, so a small box stays a square, never reads as a radio dot.
+    size: {
+      sm: 'text-footnote size-[1.25em] rounded-[calc(var(--radius-checkbox)*0.8)]',
+      md: 'text-body size-[1.33em] rounded-checkbox',
+      lg: 'text-callout size-[1.4em] rounded-[calc(var(--radius-checkbox)*1.2)]',
+    } satisfies Record<FieldSize, string>,
     state: {
       on: 'bg-accent-solid border-accent-solid text-on-accent-solid',
       off: 'bg-surface border-line-strong shadow-control',

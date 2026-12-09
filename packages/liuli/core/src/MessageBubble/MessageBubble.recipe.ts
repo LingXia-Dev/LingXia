@@ -109,7 +109,7 @@ export const messageBubbleRecipe = {
     afterAvatar: 'ms-10',
   },
   reasoningToggle: {
-    base: 'flex-row items-center gap-1.5 self-start min-h-8 -mx-2 px-2 rounded-control text-muted transition-colors duration-fast ease-standard hover:bg-text/4 active:bg-text/7 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
+    base: 'flex-row items-center gap-1.5 self-start min-h-8 -mx-2 px-2 rounded-control text-muted transition-colors duration-fast ease-standard hover:bg-text/5 active:bg-text/8 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
   },
   reasoningSpinner: {
     base: 'size-3.5 shrink-0 motion-safe:animate-spin',
@@ -137,7 +137,7 @@ export const messageBubbleRecipe = {
   },
   toolLine: {
     base: 'flex-row items-center gap-1.5 self-start max-w-full min-h-8 -mx-2 px-2 text-muted',
-    toggle: 'rounded-control transition-colors duration-fast ease-standard hover:bg-text/4 active:bg-text/7 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
+    toggle: 'rounded-control transition-colors duration-fast ease-standard hover:bg-text/5 active:bg-text/8 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
   },
   /** Done and denied stay quiet; a failure is in the danger color; a wait is in the accent. */
   toolMark: {

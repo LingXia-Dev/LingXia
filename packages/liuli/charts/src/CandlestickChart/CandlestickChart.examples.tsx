@@ -41,5 +41,5 @@ export function RedUp() {
 }
 
 export function Specimen() {
-  return <CandlestickChart rows={days.slice(0, 12)} x="day" openField="open" highField="high" lowField="low" closeField="close" label="Daily price" size="sm" />;
+  return <CandlestickChart rows={days.slice(0, 12)} x="day" openField="open" highField="high" lowField="low" closeField="close" label="Daily price" size="xs" className="w-28 self-center" />;
 }

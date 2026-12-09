@@ -53,7 +53,6 @@ interface Box {
   outliers: number[];
 }
 
-const maxLabeled = 6;
 const round = (value: number) => Math.round(value * 100) / 100;
 
 /** A sorted list's value at a share of the way along, between neighbors. */
@@ -143,8 +142,7 @@ export function BoxplotChart<Row extends ChartRecord<Row>>({
     }),
     ...(each.outliers.length ? [liuliText('@liuli.chart.outliers', { count: each.outliers.length })] : []),
   ].join(', ');
-  const every = count > maxLabeled ? Math.ceil(count / maxLabeled) : 1;
-  const labels: CartesianLabel[] = boxes.flatMap((each, index) => (index % every === 0 ? [{ share: (index + 0.5) / count, text: each.name, isCentered: true }] : []));
+  const labels: CartesianLabel[] = boxes.map((each, index) => ({ share: (index + 0.5) / count, text: each.name, isCentered: true }));
   const byMedian = [...boxes].sort((a, b) => a.median - b.median);
   const picked = chosen >= 0 ? boxes[chosen] : undefined;
 

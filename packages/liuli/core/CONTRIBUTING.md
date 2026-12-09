@@ -32,6 +32,8 @@ tile drawing to `../gallery/components/Specimens.tsx`; the generator adds it to 
   `text-[…]`, `font-[…]`, inline `fontSize`/`fontFamily`; canvas `font` is in `em` with a generic family.
   A color that must not follow the theme (a QR code's black on white) has `// fixed color: <why>` on
   the line above.
+- A neutral state wash has two strengths: `hover:bg-text/5` and `active:bg-text/8` (keyboard focus
+  washes as pressed); over a resting `bg-text/6` or `bg-text/8` fill, that fill +4 and +8.
 - Layout uses `view` with flex classes, not the `column`/`row`/`grid`/`stack`/`spacer` tags.
 - Props: booleans are `is*`/`has*`; no `disabled`, `checked`, `open`, `onPress`, `onClose`,
   `onValueChange`, `style`, or `left*`/`right*` names. `ref` is an `ElementHandle`, attached to the
@@ -41,7 +43,7 @@ Not checked but required: every user-facing string either arrives as a prop or c
 `i18n/liuli/` via `liuliText`; the control looks the same on every OS; no backdrop blur over
 moving content; every interactive component takes a `label` as its accessible name.
 
-- Keyboard focus follows the shape. A row takes `focus-visible:bg-text/7` with `rounded-control`
+- Keyboard focus follows the shape. A row takes `focus-visible:bg-text/8` with `rounded-control`
   (pull it out to the row's edges with matching negative margin and padding); a box takes
   `focus-visible:ring-2 focus-visible:ring-focus`. Never both on one control.
 - A group of choices is one View composite, a container role over item roles (`radiogroup` ›

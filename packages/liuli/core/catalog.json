@@ -2093,7 +2093,7 @@
         {
           "name": "Narrow",
           "title": "Folded by the room, with icons",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { unused } from '../example';\nimport { Breadcrumb } from '@liulidesign/core/Breadcrumb';\n\n/** Four levels with icons in a narrow column: too wide for one line, the middle ones fold; given the room, they open out. */\nexport function Narrow() {\n  const isWide = useLocal(false);\n  return (\n    <view className=\"gap-3 items-start\">\n      <view className={isWide.value ? 'w-full' : 'w-72'}>\n        <Breadcrumb\n          label=\"Breadcrumb\"\n          items={[\n            { id: 'home', label: 'Home', icon: 'home', onClick: unused },\n            { id: 'team', label: 'Team', icon: 'folder', onClick: unused },\n            { id: 'q3', label: 'Q3', icon: 'folder', onClick: unused },\n            { id: 'plan', label: 'Plan.md', icon: 'file' },\n          ]}\n          data-testid=\"narrow\"\n        />\n      </view>\n      <button onClick={() => isWide.set(!isWide.value)} data-testid=\"narrow-room\" className=\"px-3 py-1.5 rounded-control bg-text/6 active:bg-text/10\">\n        <text className=\"text-footnote text-text\">{isWide.value ? 'Narrow column' : 'Full width'}</text>\n      </button>\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { unused } from '../example';\nimport { Breadcrumb } from '@liulidesign/core/Breadcrumb';\n\n/** Four levels with icons in a narrow column: too wide for one line, the middle ones fold; given the room, they open out. */\nexport function Narrow() {\n  const isWide = useLocal(false);\n  return (\n    <view className=\"gap-3 items-start\">\n      <view className={isWide.value ? 'w-full' : 'w-72'}>\n        <Breadcrumb\n          label=\"Breadcrumb\"\n          items={[\n            { id: 'home', label: 'Home', icon: 'home', onClick: unused },\n            { id: 'team', label: 'Team', icon: 'folder', onClick: unused },\n            { id: 'q3', label: 'Q3', icon: 'folder', onClick: unused },\n            { id: 'plan', label: 'Plan.md', icon: 'file' },\n          ]}\n          data-testid=\"narrow\"\n        />\n      </view>\n      <button onClick={() => isWide.set(!isWide.value)} data-testid=\"narrow-room\" className=\"px-3 py-1.5 rounded-control bg-text/6 active:bg-text/14\">\n        <text className=\"text-footnote text-text\">{isWide.value ? 'Narrow column' : 'Full width'}</text>\n      </button>\n    </view>\n  );\n}"
         },
         {
           "name": "Siblings",
@@ -3247,7 +3247,6 @@
           "line-strong",
           "on-accent-solid",
           "text",
-          "text-faint",
           "text-muted"
         ]
       },
@@ -16663,7 +16662,9 @@
             "description": ""
           }
         ],
-        "tokens": [],
+        "tokens": [
+          "--radius-control"
+        ],
         "roles": [
           "focus",
           "line",

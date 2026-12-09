@@ -97,15 +97,15 @@ export function Budget() {
 | --- | --- | --- | --- |
 | plot | `<view>` | yes | The box the drawing and the names share, taller than other charts' plots. |
 | drawing | `<vector>` | yes | The bands, one path per stage and weight, then the bars. Hidden from assistive tech, which reads the stages in a list. |
-| name | `<view>` | no | A stage's name and amount beside its bar, when the stage is tall enough; at the end of the last column. |
+| name | `<view>` | no | A stage's name, and its amount when the stage is tall enough for two lines; before the first column's bars and after the last column's, never on a band, and on a backing in a middle column. |
 | target | `<view>` | no | With `onChange`: over the plot, it hears the tap that chooses a stage. |
 | reading | `<view>` | yes | Every stage with its amount and its flows, for assistive tech only; with `onChange` each is a button. |
 
 ## What an app may override
 
 - `className`: classes merged after the component's own, so they win.
-- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`.
-- Color roles it paints with, set by the theme pack: `text`, `text-muted`.
+- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--radius-segment`.
+- Color roles it paints with, set by the theme pack: `surface`, `text`, `text-muted`.
 
 ## Accessibility
 

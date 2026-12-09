@@ -1,4 +1,5 @@
-import { useLocal } from '@lingxia/view';
+import { cx, useLocal } from '@lingxia/view';
+import { Icon } from '../Icon/Icon';
 import { TransferList, type TransferListItem } from './TransferList';
 
 const people: TransferListItem[] = [
@@ -31,6 +32,25 @@ export function Columns() {
 }
 
 export function Specimen() {
-  const members = useLocal<readonly string[]>(['chen']);
-  return <TransferList label="Project members" items={people.slice(0, 4)} bind={members} className="w-full" />;
+  // Two panes are too wide for a tile at full size: each drawn as checked rows, the move buttons between them.
+  const pane = (checked: readonly boolean[]) => (
+    <view className="grow basis-0 gap-1.5 rounded-control border border-line bg-surface p-2">
+      {checked.map((isChecked, index) => (
+        <view key={index} className="flex-row items-center gap-1.5">
+          <view className={cx('size-3 shrink-0 rounded-checkbox', isChecked ? 'bg-accent-solid' : 'border border-line-strong')} />
+          <view className="h-1.5 grow rounded-full bg-text/15" />
+        </view>
+      ))}
+    </view>
+  );
+  return (
+    <view className="w-36 flex-row items-center gap-1.5">
+      {pane([true, false, false])}
+      <view className="gap-1 text-muted">
+        <Icon name="chevron-end" size="sm" />
+        <Icon name="chevron-start" size="sm" />
+      </view>
+      {pane([false])}
+    </view>
+  );
 }

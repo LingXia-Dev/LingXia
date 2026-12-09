@@ -1,10 +1,10 @@
 /** The in-place editors for structured blocks; typography comes from the document's recipe. */
 export const blockEditorsRecipe = {
-  keptNote: 'text-caption text-faint',
+  keptNote: 'text-caption text-muted',
   list: {
     root: 'gap-1.5',
     styleBar: 'self-start flex-row items-center gap-1 rounded-container border border-line bg-surface px-1.5 py-1 shadow-raised',
-    styleHint: 'text-caption text-faint ps-1',
+    styleHint: 'text-caption text-muted ps-1',
     item: 'flex-row items-start gap-2.5',
     tick: 'size-3 text-on-accent',
     body: 'grow min-w-0',
@@ -13,7 +13,7 @@ export const blockEditorsRecipe = {
     input: 'w-full p-0 bg-canvas/0',
     /** Held to the line's height, so the open item's row does not grow. */
     remove: 'h-6 justify-center',
-    itemButton: 'w-full text-start rounded-checkbox hover:bg-text/3',
+    itemButton: 'w-full text-start rounded-checkbox hover:bg-text/5',
     checked: 'text-muted',
     empty: 'text-faint',
   },
@@ -21,7 +21,7 @@ export const blockEditorsRecipe = {
     preview: 'gap-1.5',
     muted: 'text-muted',
     heading: 'font-semibold',
-    other: 'text-caption font-mono text-faint',
+    other: 'text-caption font-mono text-muted',
   },
   callout: {
     preview: 'relative hover:ring-1 hover:ring-line',
@@ -34,7 +34,7 @@ export const blockEditorsRecipe = {
     footer: 'flex-row items-center justify-between gap-2',
   },
   quote: {
-    preview: 'relative rounded-checkbox hover:bg-text/3',
+    preview: 'relative rounded-checkbox hover:bg-text/5',
     previewButton: 'absolute inset-0 rounded-checkbox',
     editing: 'gap-1',
     body: 'w-full bg-canvas/0',
@@ -44,7 +44,7 @@ export const blockEditorsRecipe = {
     // The reader's summary row: same height, inset and chevron.
     header: 'flex-row items-center gap-3 min-h-control-lg py-2.5 -mx-3 px-3 rounded-control',
     summary: 'grow min-w-0 bg-canvas/0 text-body font-medium text-text',
-    toggle: 'size-8 -me-1.5 shrink-0 items-center justify-center rounded-control hover:bg-text/4 active:bg-text/7',
+    toggle: 'size-8 -me-1.5 shrink-0 items-center justify-center rounded-control hover:bg-text/5 active:bg-text/8',
     chevron: {
       base: 'size-5 text-muted transition-transform duration-base ease-standard',
       open: '-rotate-180',
@@ -105,7 +105,7 @@ export const blockEditorsRecipe = {
     /** The block the bar's actions apply to. */
     slotFocused: 'bg-text/3',
     input: 'w-full bg-canvas/0',
-    child: 'relative rounded-checkbox hover:bg-text/3',
+    child: 'relative rounded-checkbox hover:bg-text/5',
     childButton: 'absolute inset-0 rounded-checkbox',
     /** An empty paragraph, which would otherwise draw nothing to press. */
     placeholder: 'text-body text-muted',
@@ -117,6 +117,6 @@ export const blockEditorsRecipe = {
     choices: 'flex-row flex-wrap items-center gap-1.5',
     label: 'text-caption text-muted',
     field: 'w-full rounded-checkbox bg-surface px-2.5 py-1.5 text-footnote text-text',
-    src: 'text-caption font-mono text-faint truncate',
+    src: 'text-caption font-mono text-muted truncate',
   },
 } as const;

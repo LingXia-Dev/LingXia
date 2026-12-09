@@ -17,7 +17,7 @@ export const doc: ComponentDoc = {
   anatomy: [
     { part: 'plot', required: true, description: 'The box the drawing and the names share, taller than other charts\' plots.' },
     { part: 'drawing', required: true, description: 'The bands, one path per stage and weight, then the bars. Hidden from assistive tech, which reads the stages in a list.' },
-    { part: 'name', required: false, description: 'A stage\'s name and amount beside its bar, when the stage is tall enough; at the end of the last column.' },
+    { part: 'name', required: false, description: 'A stage\'s name, and its amount when the stage is tall enough for two lines; before the first column\'s bars and after the last column\'s, never on a band, and on a backing in a middle column.' },
     { part: 'target', required: false, description: 'With `onChange`: over the plot, it hears the tap that chooses a stage.' },
     { part: 'reading', required: true, description: 'Every stage with its amount and its flows, for assistive tech only; with `onChange` each is a button.' },
   ],

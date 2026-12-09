@@ -77,5 +77,5 @@ export function Pins() {
 }
 
 export function Specimen() {
-  return <CommentThread label="Comments" comments={opening.slice(0, 2)} now={now} />;
+  return <CommentThread label="Comments" comments={[{ id: 'tile', author: ana, at: '2026-03-04T09:40', text: 'Shorten it?' }]} now={now} className="w-40 max-w-full" />;
 }

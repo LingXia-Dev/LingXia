@@ -124,7 +124,7 @@ export const jinshuEditorRecipe = {
     sections: 'gap-1',
     sectionsTitle: 'text-caption text-muted',
     sectionList: 'gap-0.5',
-    section: 'rounded-control px-2 py-1 text-start hover:bg-text/6',
+    section: 'rounded-control px-2 py-1 text-start hover:bg-text/5',
     sectionSelected: 'bg-accent-soft',
     sectionText: 'text-footnote text-text truncate',
     actions: 'flex-row justify-end',
@@ -198,7 +198,7 @@ export const jinshuEditorRecipe = {
   },
   title: {
     input: 'w-full bg-canvas/0',
-    button: 'w-full text-start rounded-checkbox hover:bg-text/3',
+    button: 'w-full text-start rounded-checkbox hover:bg-text/5',
     empty: 'text-faint',
   },
   block: {
@@ -226,7 +226,7 @@ export const jinshuEditorRecipe = {
   },
   /** A block's drag handle: in the gutter on desktop, at the start of a selected block's bar on touch. */
   grip: {
-    gutter: 'w-4 h-control-sm items-center justify-center rounded-checkbox text-muted hover:bg-text/4',
+    gutter: 'w-4 h-control-sm items-center justify-center rounded-checkbox text-muted hover:bg-text/5',
     bar: 'size-control-sm items-center justify-center rounded-control text-muted',
   },
   /** Read, never drawn: says where a dragged block landed. */
@@ -240,7 +240,7 @@ export const jinshuEditorRecipe = {
     source: 'border-t border-line pt-2.5 gap-1.5',
     field: 'w-full rounded-control bg-surface px-3 py-1.5 font-mono text-footnote text-text',
     footer: 'flex-row items-center justify-between',
-    hint: 'text-caption text-faint',
+    hint: 'text-caption text-muted',
   },
   textEditor: {
     base: 'relative w-full',
@@ -249,7 +249,7 @@ export const jinshuEditorRecipe = {
     caretLine: 'absolute start-0 w-px pointer-events-none',
   },
   textBlock: {
-    base: 'relative w-full rounded-checkbox hover:bg-text/3 transition-colors duration-fast',
+    base: 'relative w-full rounded-checkbox hover:bg-text/5 transition-colors duration-fast',
     hit: 'absolute inset-0 rounded-checkbox',
   },
   objectBlock: {
@@ -287,7 +287,7 @@ export const jinshuEditorRecipe = {
   },
   slashMenu: {
     base: 'rounded-container border border-line bg-surface p-2 gap-1 shadow-raised',
-    hint: 'text-caption text-faint px-2 py-0.5',
+    hint: 'text-caption text-muted px-2 py-0.5',
     grid: 'grid grid-cols-2 md:grid-cols-3 gap-1',
     item: 'flex-row items-center gap-2 rounded-control px-2.5 py-1.5 transition-colors duration-fast',
     itemSelected: 'bg-accent-soft',
@@ -302,7 +302,7 @@ export const jinshuEditorRecipe = {
     section: 'gap-1',
     heading: 'text-caption font-medium text-muted px-2',
     grid: 'grid grid-cols-2 gap-0.5',
-    item: 'flex-row items-center gap-2 rounded-control px-2.5 py-1.5 text-start hover:bg-text/6 active:bg-text/10',
+    item: 'flex-row items-center gap-2 rounded-control px-2.5 py-1.5 text-start hover:bg-text/5 active:bg-text/8',
     badge: 'w-6 shrink-0 text-center text-caption font-mono font-semibold text-muted',
     label: 'text-footnote text-text',
   },
@@ -318,7 +318,7 @@ export const jinshuEditorRecipe = {
     cellIdle: 'bg-surface border-line',
   },
   trailing: {
-    base: 'mt-4 py-8 text-start rounded-control hover:bg-text/2',
-    hint: 'text-footnote text-faint',
+    base: 'mt-4 py-8 text-start rounded-control hover:bg-text/5',
+    hint: 'text-footnote text-muted',
   },
 } as const;

@@ -131,10 +131,13 @@ export function DashboardSpecimen() {
 }
 
 export function ConversationSpecimen() {
+  // Two bubbles one above the other are taller than a tile: the reply rises beside the question, as a quick answer does.
   return (
-    <view className="w-full gap-1 rounded-container border border-line bg-surface p-3">
+    <view className="w-full rounded-container border border-line bg-surface p-2">
       <MessageBubble text="Lunch?" />
-      <MessageBubble side="end" text="Yes!" />
+      <view className="-mt-3">
+        <MessageBubble side="end" text="Yes!" />
+      </view>
     </view>
   );
 }

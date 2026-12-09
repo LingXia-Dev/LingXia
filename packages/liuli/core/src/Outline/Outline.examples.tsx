@@ -43,5 +43,5 @@ export function Progress() {
 
 /** The home tile. */
 export function Specimen() {
-  return <Outline items={items} value="first-week" status={{ 'first-day': 'done' }} className="w-40" />;
+  return <Outline items={items.slice(0, 2)} value="first-week" status={{ 'first-day': 'done' }} titleHidden className="w-36" />;
 }

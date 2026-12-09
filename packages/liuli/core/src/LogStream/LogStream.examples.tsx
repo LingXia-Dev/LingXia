@@ -1,6 +1,7 @@
-import { useLocal } from '@lingxia/view';
+import { cx, useLocal } from '@lingxia/view';
 import { Button } from '../Button/Button';
 import { LogStream, type LogEntry, type LogLevel } from './LogStream';
+import { logStreamRecipe } from './LogStream.recipe';
 
 const start = Date.UTC(2026, 0, 12, 9, 41, 3, 120);
 const esc = '\x1b';
@@ -45,5 +46,16 @@ export function Empty() {
 }
 
 export function Specimen() {
-  return <LogStream label="Build output" items={entriesOf(8)} hasToolbar={false} className="w-full" />;
+  // A stream is taller than a tile: three of its lines, in its own row styles.
+  const lines: [LogLevel, string][] = [['info', 'Started'], ['warn', 'Slow test'], ['error', 'Failed']];
+  return (
+    <view className="w-36 overflow-hidden rounded-control border border-line bg-text/4 py-1.5">
+      {lines.map(([level, words]) => (
+        <text key={level} className={cx(logStreamRecipe.row.base, logStreamRecipe.row.level[level], 'truncate')}>
+          <span className={cx(logStreamRecipe.level.base, logStreamRecipe.level.level[level])}>{`${level.toUpperCase().padEnd(5)} `}</span>
+          {words}
+        </text>
+      ))}
+    </view>
+  );
 }

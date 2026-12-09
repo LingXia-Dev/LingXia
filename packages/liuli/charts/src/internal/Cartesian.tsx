@@ -1,4 +1,4 @@
-import { cx, dateParts, fromDateParts, type Child } from '@lingxia/view';
+import { cx, dateParts, fromDateParts, useElement, type Child } from '@lingxia/view';
 import { niceTicks } from './geometry';
 
 import type { ChartScale } from '../data';
@@ -147,6 +147,8 @@ export const cartesianRecipe = {
   xRow: 'flex-row pt-2',
   xTrack: 'relative grow basis-0 min-w-0 h-5',
   xTick: 'absolute top-0',
+  // The longest category name, unseen: its width sets how many names fit side by side.
+  xGhost: 'absolute top-0 opacity-0',
   title: 'text-caption text-muted',
   xTitle: 'self-end pt-1',
 } as const;
@@ -237,15 +239,34 @@ export function CartesianPlot({ y, end, x, hasScales = true, children }: Cartesi
   );
 }
 
-/** The x labels under the plot, inset by the scales' widths so each sits under its place. */
+// The least space between two category names.
+const categoryGap = 8;
+// Category names written before the track is measured, at most this many.
+const unmeasured = 6;
+
+/**
+ * The x labels under the plot, inset by the scales' widths so each sits under its place. Category names
+ * (every label centered in its slot, given for every slot) are written one by one while the longest fits its
+ * slot, and every second, third and so on once measured that it does not.
+ */
 export function CartesianXAxis({ y, end, labels, title }: { y: CartesianScale; end?: CartesianScale; labels: readonly CartesianLabel[]; title?: string }) {
   const r = cartesianRecipe;
+  const track = useElement();
+  const widest = useElement();
+  const isCategory = labels.length > 1 && labels.every(label => label.isCentered);
+  const longest = isCategory ? labels.reduce((a, b) => (b.text.length > a.text.length ? b : a)).text : '';
+  const [width, tick] = [track.box?.width ?? 0, widest.box?.width ?? 0];
+  const pitch = isCategory ? Math.abs(labels[1].share - labels[0].share) * width : 0;
+  const every = !isCategory ? 1
+    : width > 0 && tick > 0 ? Math.max(1, Math.ceil((tick + categoryGap) / Math.max(1, pitch)))
+      : Math.ceil(labels.length / unmeasured);
   return (
     <view aria-hidden>
       <view className={r.xRow}>
         <view className={r.yScale}><Ghost scale={y} side="start" /></view>
-        <view className={r.xTrack}>
-          {labels.map((label, index) => {
+        <view ref={track} className={r.xTrack}>
+          {isCategory && <text ref={widest} className={cx(r.tick, r.xGhost)}>{longest}</text>}
+          {labels.filter((_, index) => index % every === 0).map((label, index) => {
             // Centered under its place; one near an end of the plot starts or ends there instead.
             const lean = label.isCentered ? '-50%' : label.share < 0.08 ? '0%' : label.share > 0.92 ? '-100%' : '-50%';
             return <text key={`x${index}`} className={cx(r.tick, r.xTick)} style={{ left: percent(label.share), translate: [lean, 0] }}>{label.text}</text>;

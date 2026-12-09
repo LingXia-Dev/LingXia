@@ -135,7 +135,7 @@ export const scheduleRecipe = {
   },
   cellDay: {
     base: 'self-center min-w-6 h-6 px-1 rounded-full items-center justify-center',
-    pressable: 'hover:bg-text/6 active:bg-text/10 focus-visible:ring-2 focus-visible:ring-focus',
+    pressable: 'hover:bg-text/5 active:bg-text/8 focus-visible:ring-2 focus-visible:ring-focus',
     today: 'bg-accent-solid',
   },
   cellNumber: {

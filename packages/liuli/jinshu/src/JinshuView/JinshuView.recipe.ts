@@ -136,7 +136,7 @@ export const jinshuViewRecipe = {
     item: 'flex-row items-start gap-2',
     marker: 'text-body leading-relaxed text-faint shrink-0 min-w-4 text-center',
     body: 'grow min-w-0 gap-1.5',
-    checkbox: 'size-4 mt-1 rounded-checkbox border items-center justify-center shrink-0',
+    checkbox: 'size-4 mt-1 rounded-[calc(var(--radius-checkbox)*0.8)] border items-center justify-center shrink-0',
     checkboxDone: 'bg-accent border-accent',
     checkboxOpen: 'border-line-strong bg-surface',
     tick: 'size-3 text-on-accent',
@@ -159,7 +159,7 @@ export const jinshuViewRecipe = {
       plain: '',
       keyword: 'text-accent font-medium',
       string: 'text-success',
-      comment: 'text-faint italic',
+      comment: 'text-muted italic',
       number: 'text-warning',
       type: 'text-info',
       attribute: 'text-muted',
@@ -169,7 +169,7 @@ export const jinshuViewRecipe = {
     root: 'py-2 items-center justify-center',
     scroll: 'w-full overflow-x-auto',
     inner: 'min-w-full items-center justify-center',
-    label: 'text-caption font-mono text-faint self-end mb-1',
+    label: 'text-caption font-mono text-muted self-end mb-1',
     latex: 'font-mono text-callout text-text text-center',
   },
   table: {
@@ -208,7 +208,7 @@ export const jinshuViewRecipe = {
   video: {
     base: 'w-full gap-2',
     frame: 'bg-surface-sunken',
-    seekNote: 'text-caption text-faint',
+    seekNote: 'text-caption text-muted',
   },
   chapters: {
     base: 'self-stretch overflow-x-auto',
@@ -235,7 +235,7 @@ export const jinshuViewRecipe = {
     header: 'flex-row items-baseline justify-between gap-2',
     title: 'text-body font-medium text-text truncate',
     meta: 'flex-row items-baseline gap-2 shrink-0',
-    rateButton: 'rounded-segment bg-surface-sunken px-1.5 py-0.5 hover:bg-text/8',
+    rateButton: 'rounded-segment bg-surface-sunken px-1.5 py-0.5 hover:bg-text/10',
     rateText: 'text-caption font-medium tabular-nums text-muted',
     time: 'text-caption tabular-nums text-muted',
     slider: 'w-full',
@@ -253,7 +253,7 @@ export const jinshuViewRecipe = {
   },
   extension: {
     base: 'rounded-container border border-dashed border-line bg-surface-sunken p-3.5 gap-1',
-    type: 'text-caption font-mono text-faint',
+    type: 'text-caption font-mono text-muted',
     failed: 'text-caption font-mono text-danger',
     fallback: 'text-footnote text-muted',
   },
