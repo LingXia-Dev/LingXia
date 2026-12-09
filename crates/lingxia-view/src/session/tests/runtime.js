@@ -459,7 +459,7 @@
   function validInputText(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return typeof value === "string" && utf8Bytes(value, 65536) <= 65536;
   }
-  var hostFiles = (files) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.freeze(files.map(({ path, type, name: name2, size }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.freeze({ path, type, ...typeof name2 === "string" ? { name: name2 } : {}, size })}))};
+  var hostFiles = (files) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.freeze(files.map(({ path, type: type2, name: name2, size }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.freeze({ path, type: type2, ...typeof name2 === "string" ? { name: name2 } : {}, size })}))};
   var has = (object, key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.prototype.hasOwnProperty.call(object, key)};
 
   // ../node_modules/@lingxia/logic/dist/error.js
@@ -5123,24 +5123,24 @@
       } else if (own2.handler) own2.handler.callback = fn;
       else own2.listeners.push(own2.handler = { type: "abort", callback: fn, capture: false, once: false, removed: false });
     }
-    addEventListener(type, callback, options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    addEventListener(type2, callback, options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const own2 = slot(this, "AbortSignal.addEventListener");
       if (callback == null || own2.aborted) return;
       const settings = typeof options3 === "object" && options3 !== null ? options3 : {};
       const stop = settings.signal;
       if (stop !== void 0 && slot(stop, "addEventListener: signal").aborted) return;
-      type = String(type);
+      type2 = String(type2);
       const flag = capture(options3);
-      if (own2.listeners.some((entry2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry2 !== own2.handler && entry2.type === type && entry2.callback === callback && entry2.capture === flag})) return;
-      const entry = { type, callback, capture: flag, once: !!settings.once, removed: false };
+      if (own2.listeners.some((entry2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry2 !== own2.handler && entry2.type === type2 && entry2.callback === callback && entry2.capture === flag})) return;
+      const entry = { type: type2, callback, capture: flag, once: !!settings.once, removed: false };
       own2.listeners.push(entry);
       if (stop !== void 0) slots.get(stop).algorithms.push(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;return remove(own2, entry)});
     }
-    removeEventListener(type, callback, options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    removeEventListener(type2, callback, options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const own2 = slot(this, "AbortSignal.removeEventListener");
-      type = String(type);
+      type2 = String(type2);
       const flag = capture(options3);
-      const entry = own2.listeners.find((entry2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry2 !== own2.handler && entry2.type === type && entry2.callback === callback && entry2.capture === flag});
+      const entry = own2.listeners.find((entry2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry2 !== own2.handler && entry2.type === type2 && entry2.callback === callback && entry2.capture === flag});
       if (entry) remove(own2, entry);
     }
     /** An already aborted signal. */
@@ -6721,17 +6721,17 @@ ${compose(hook, seen)}`;}
   var inputTypes = { text: "text", password: "text", email: "email", number: "decimal", tel: "phone", search: "search", date: "date", time: "time" };
   var inputModes = { text: "text", numeric: "number", decimal: "decimal", tel: "phone", email: "email" };
   function editorKind(tag, props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const { type, inputMode } = props;
-    if (type !== void 0 && (tag !== "input" || !Object.hasOwn(inputTypes, type))) {
+    const { type: type2, inputMode } = props;
+    if (type2 !== void 0 && (tag !== "input" || !Object.hasOwn(inputTypes, type2))) {
       const hint = tag === "input" ? "" : "; set inputMode on <textarea>";
-      throw Error(`VIEW_INPUT: type ${JSON.stringify(type)} is not one of ${Object.keys(inputTypes).join(", ")}${hint}`);
+      throw Error(`VIEW_INPUT: type ${JSON.stringify(type2)} is not one of ${Object.keys(inputTypes).join(", ")}${hint}`);
     }
     if (inputMode !== void 0 && !Object.hasOwn(inputModes, inputMode))
       throw Error(`VIEW_INPUT: inputMode ${JSON.stringify(inputMode)} is not one of ${Object.keys(inputModes).join(", ")}`);
-    if (inputMode !== void 0 && ["number", "search", "date", "time"].includes(type) && !(type === "number" && ["numeric", "decimal"].includes(inputMode)))
-      throw Error(`VIEW_INPUT: type="${type}" picks its own keyboard; drop inputMode`);
-    const keyboard = inputMode !== void 0 ? inputModes[inputMode] : type !== void 0 ? inputTypes[type] : void 0;
-    return { keyboard, secure: type === "password", inputFilter: type === "number" ? "number" : void 0 };
+    if (inputMode !== void 0 && ["number", "search", "date", "time"].includes(type2) && !(type2 === "number" && ["numeric", "decimal"].includes(inputMode)))
+      throw Error(`VIEW_INPUT: type="${type2}" picks its own keyboard; drop inputMode`);
+    const keyboard = inputMode !== void 0 ? inputModes[inputMode] : type2 !== void 0 ? inputTypes[type2] : void 0;
+    return { keyboard, secure: type2 === "password", inputFilter: type2 === "number" ? "number" : void 0 };
   }
   function editor(tag, props, keyboard) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const out = [];
@@ -9227,16 +9227,16 @@ ${compose(hook, seen)}`;}
   }
   function toImage(canvas, options3 = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (options3 === null || typeof options3 !== "object") throw thrown("TypeError", "toImage takes { scale?, type?, quality? }");
-    const { scale, type = "png", quality = 0.92 } = options3;
+    const { scale, type: type2 = "png", quality = 0.92 } = options3;
     if (scale !== void 0 && !(typeof scale === "number" && scale > 0 && scale <= 4)) throw thrown("RangeError", "toImage takes a scale above 0, up to 4");
-    if (!Object.hasOwn(PICTURE_TYPES, type)) throw thrown("TypeError", `toImage takes type 'png' or 'jpeg'; got ${show5(type)}`);
+    if (!Object.hasOwn(PICTURE_TYPES, type2)) throw thrown("TypeError", `toImage takes type 'png' or 'jpeg'; got ${show5(type2)}`);
     if (!(typeof quality === "number" && quality >= 0 && quality <= 1)) throw thrown("RangeError", "toImage takes a quality from 0 to 1");
     const ask = globalThis.__lingxiaCanvasToImage;
     if (typeof ask !== "function") return Promise.reject(Object.assign(Error("VIEW_CANVAS: toImage needs the native renderer"), { code: "VIEW_CANVAS" }));
     const token2 = nextPicture++;
     const promise = new Promise((resolve, reject) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return pictures.set(token2, { resolve, reject })});
     const send = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (ask(token2, canvas.id, scale ?? 0, PICTURE_TYPES[type], quality) === false)
+      if (ask(token2, canvas.id, scale ?? 0, PICTURE_TYPES[type2], quality) === false)
         canvasPicture(token2, null, "VIEW_CANVAS: toImage: the page is hidden");
     };
     if (queue2.some((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry[0] === canvas.id})) held2.push([canvas.id, send]);
@@ -9745,9 +9745,9 @@ ${compose(hook, seen)}`;}
           return contents;
         }
         const node = fn(contents);
-        const type = elementType(node);
-        if (strictMissing && type !== "span" && type !== "link")
-          throw Error(`VIEW_I18N: t.rich('${key}') <${name2}> returns ${type === void 0 ? "no element" : `<${typeof type === "string" ? type : type.name || "component"}>`}; return a <span> or <link>`);
+        const type2 = elementType(node);
+        if (strictMissing && type2 !== "span" && type2 !== "link")
+          throw Error(`VIEW_I18N: t.rich('${key}') <${name2}> returns ${type2 === void 0 ? "no element" : `<${typeof type2 === "string" ? type2 : type2.name || "component"}>`}; return a <span> or <link>`);
         seen[name2] = (seen[name2] ?? 0) + 1;
         const text = textOf(contents);
         const isolated = f.i(text)[0] !== text;
@@ -9806,13 +9806,15 @@ ${compose(hook, seen)}`;}
     const months = Array.from({ length: 12 }, (_, m) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return titleFmt.formatToParts(new Date(Date.UTC(2026, m, 15))).find((p) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return p.type === "month"})?.value ?? ""});
     const days = Array.from({ length: 7 }, (_, d) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return shortDayFmt.format(new Date(Date.UTC(2026, 2, 1 + d)))});
     const longDays = Array.from({ length: 7 }, (_, d) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return longDayFmt.format(new Date(Date.UTC(2026, 2, 1 + d)))});
-    const { am, pm } = periods(locale);
+    const { am, pm, periodFirst, periodGap } = periods(locale);
     table = {
       months,
       days,
       longDays,
       am,
       pm,
+      periodFirst,
+      periodGap,
       title: (month, year) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const idx = months.indexOf(month);
         return idx >= 0 ? titleFmt.format(new Date(Date.UTC(year, idx, 15))) : `${month} ${year}`;
@@ -9828,16 +9830,24 @@ ${compose(hook, seen)}`;}
   function periods(locale) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let found = periodCache.get(locale);
     if (found) return found;
-    const fmt = new Intl.DateTimeFormat(locale, { hour: "numeric", hour12: true, timeZone: "UTC" });
-    const period = (hour) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return fmt.formatToParts(new Date(Date.UTC(2026, 0, 1, hour))).find((p) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return p.type === "dayPeriod"})?.value};
-    found = { am: period(9) || "AM", pm: period(21) || "PM" };
+    const fmt = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "UTC" });
+    const partsAt = (hour) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return fmt.formatToParts(new Date(Date.UTC(2026, 0, 1, hour)))};
+    const period = (hour) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return partsAt(hour).find((p) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return p.type === "dayPeriod"})?.value};
+    const parts2 = partsAt(9);
+    const at = parts2.findIndex((p) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return p.type === "dayPeriod"});
+    const periodFirst = at >= 0 && at < parts2.findIndex((p) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return p.type === "hour"});
+    const beside = parts2[periodFirst ? at + 1 : at - 1];
+    const periodGap = at < 0 || beside?.type === "literal" && /\s/.test(beside.value) ? " " : "";
+    found = { am: period(9) || "AM", pm: period(21) || "PM", periodFirst, periodGap };
     periodCache.set(locale, found);
     return found;
   }
   function clockText({ hour, minute, second }, words3, hourCycle) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const rest = `:${pad(minute)}${second === void 0 ? "" : `:${pad(second)}`}`;
     if (hourCycle !== "h12") return `${pad(hour)}${rest}`;
-    return `${hour % 12 || 12}${rest} ${hour < 12 ? words3.am : words3.pm}`;
+    const clock5 = `${hour % 12 || 12}${rest}`;
+    const period = hour < 12 ? words3.am : words3.pm;
+    return words3.periodFirst ? `${period}${words3.periodGap}${clock5}` : `${clock5}${words3.periodGap}${period}`;
   }
   function fieldText(kind, value, { seconds, language, hourCycle }) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (kind === "date") {
@@ -9853,7 +9863,7 @@ ${compose(hook, seen)}`;}
     }
     const words3 = periods(normalizeLocale(language));
     const shown2 = parseTime(value);
-    const widest = (second) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [words3.am, words3.pm].map((period) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return clockText({ hour: 12, minute: 0, second }, { am: period, pm: period }, hourCycle).replace(/\d/g, "0")})};
+    const widest = (second) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [words3.am, words3.pm].map((period) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return clockText({ hour: 12, minute: 0, second }, { ...words3, am: period, pm: period }, hourCycle).replace(/\d/g, "0")})};
     const sizeText2 = [...new Set(widest(seconds || shown2?.second !== void 0 ? 0 : void 0))].join("\n");
     return { displayValue: shown2 ? clockText(shown2, words3, hourCycle) : value, sizeText: sizeText2 };
   }
@@ -10430,12 +10440,12 @@ ${compose(hook, seen)}`;}
   }
   var nativeDefaultTags = /* @__PURE__ */ new Set(["checkbox", "switch", "slider", "select"]);
   function bind(tag, element, props, identity2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const { type, event } = element.binding;
+    const { type: type2, event } = element.binding;
     const code = bindCodes[tag];
     if (props.bind !== void 0) {
       const cell = cellOf(props.bind);
-      if (!cell || render.candidate.locals.get(cell.key) !== cell.cell || typeof props.bind.value !== type || props.value !== void 0 || props.defaultValue !== void 0)
-        throw Error(`${code}: bind requires a mounted ${type} useLocal cell without value or defaultValue`);
+      if (!cell || render.candidate.locals.get(cell.key) !== cell.cell || typeof props.bind.value !== type2 || props.value !== void 0 || props.defaultValue !== void 0)
+        throw Error(`${code}: bind requires a mounted ${type2} useLocal cell without value or defaultValue`);
       if (props[event] !== void 0 && typeof props[event] !== "function") throw Error(`${code}: ${event}`);
       const binding = props.bind, heard = props[event];
       props.value = binding.value;
@@ -10445,7 +10455,7 @@ ${compose(hook, seen)}`;}
       } : (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return editorEcho(binding, value)};
       return binding;
     } else if (props.defaultValue !== void 0 && !nativeDefaultTags.has(tag)) {
-      if (typeof props.defaultValue !== type) throw Error(`${code}: defaultValue must be ${type}`);
+      if (typeof props.defaultValue !== type2) throw Error(`${code}: defaultValue must be ${type2}`);
       if (props.value !== void 0) throw Error(`${code}: defaultValue starts a control without value or bind`);
       const binding = local2(identity2, props.defaultValue, "default");
       const heard = props[event];
@@ -11438,9 +11448,9 @@ ${compose(hook, seen)}`;}
         if (name2 !== void 0 || handlers.length) on("onVideoEvent", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           const { status, events, timeStamp = Date.now() } = JSON.parse(payload2);
           if (name2 !== void 0) videoStatus(name2, status);
-          for (const { type, ...detail } of events) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            const handler = props[videoEvents.find(([event]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return event === type})?.[1]];
-            if (handler) handler(Object.freeze(type === "error" ? { error: videoError(status.error), timeStamp } : { ...detail, timeStamp }));
+          for (const { type: type2, ...detail } of events) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+            const handler = props[videoEvents.find(([event]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return event === type2})?.[1]];
+            if (handler) handler(Object.freeze(type2 === "error" ? { error: videoError(status.error), timeStamp } : { ...detail, timeStamp }));
           }
         }, "text", true);
         break;
@@ -11979,6 +11989,7 @@ ${compose(hook, seen)}`;}
   }
 
   // src/runtime/picker.js
+  var type = Object.fromEntries(["xs", "sm", "base", "lg"].map((step2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [step2, [scales.findIndex((scale) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return scale.name === `text.${step2}`}), 1, 0]]}));
   var picker = null;
   var results = [];
   var nextKey = 1;
@@ -12072,16 +12083,16 @@ ${compose(hook, seen)}`;}
   function typedDate(digits, language) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let order;
     try {
-      order = new Intl.DateTimeFormat(normalizeLocale(language), { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "UTC", calendar: "gregory" }).formatToParts(new Date(Date.UTC(2e3, 0, 1))).map((part) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return part.type}).filter((type) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return type === "year" || type === "month" || type === "day"});
+      order = new Intl.DateTimeFormat(normalizeLocale(language), { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "UTC", calendar: "gregory" }).formatToParts(new Date(Date.UTC(2e3, 0, 1))).map((part) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return part.type}).filter((type2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return type2 === "year" || type2 === "month" || type2 === "day"});
     } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
       order = ["year", "month", "day"];
     }
     if (order.length !== 3) order = ["year", "month", "day"];
     const parts2 = {};
     let at = 0;
-    for (const type of order) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      const width = type === "year" ? 4 : 2;
-      parts2[type] = Number(digits.slice(at, at + width));
+    for (const type2 of order) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const width = type2 === "year" ? 4 : 2;
+      parts2[type2] = Number(digits.slice(at, at + width));
       at += width;
     }
     const date = { year: parts2.year, month: parts2.month, day: parts2.day };
@@ -12275,7 +12286,7 @@ ${compose(hook, seen)}`;}
             borderWidth: isToday && !selected ? 1 : 0,
             borderColor: "accent",
             color: selected ? "on-accent-solid" : !inMonth || !enabled2 ? "text-faint" : "text",
-            fontSize: 14,
+            fontSize: type.base,
             fontWeight: selected || isToday ? 600 : 400
           }
         },
@@ -12288,7 +12299,7 @@ ${compose(hook, seen)}`;}
       h(
         "view",
         { style: { flexDirection: "row", alignItems: "center", gap: 4, justifyContent: titled ? "start" : "space-between" } },
-        titled && h("text", { "data-testid": "lx-picker-title", "aria-live": "polite", style: { flexGrow: 1, fontSize: 16, fontWeight: 600, color: "text", paddingLeft: 8 } }, title),
+        titled && h("text", { "data-testid": "lx-picker-title", "aria-live": "polite", style: { flexGrow: 1, fontSize: type.lg, fontWeight: 600, color: "text", paddingLeft: 8 } }, title),
         iconButton("lx-picker-previous", words3.previous, "M12.5 4l-6 6 6 6", -1),
         iconButton("lx-picker-next", words3.next, "M7.5 4l6 6-6 6", 1)
       ),
@@ -12297,7 +12308,7 @@ ${compose(hook, seen)}`;}
         { role: "grid", "aria-label": title, style: { gap: 2 } },
         h("view", { "aria-hidden": true, style: { flexDirection: "row", gap: 2 } }, ...weekdayOrder(first).map((day) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h("text", {
           key: `w${day}`,
-          style: { width: 36, textAlign: "center", fontSize: 12, color: "text-muted" }
+          style: { width: 36, textAlign: "center", fontSize: type.xs, color: "text-muted" }
         }, words3.days[day])})),
         ...rows.map((week, index) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h("view", { key: `r${index}`, style: { flexDirection: "row", gap: 2 } }, ...week.map(cell))})
       )
@@ -12341,7 +12352,7 @@ ${compose(hook, seen)}`;}
               scrollSnapAlign: "center",
               backgroundColor: on ? "accent/12" : "transparent",
               color: on ? "accent" : live ? "text" : "text-faint",
-              fontSize: 17,
+              fontSize: type.lg,
               fontWeight: on ? 600 : 400,
               fontVariantNumeric: "tabular-nums"
             }
@@ -12393,7 +12404,7 @@ ${compose(hook, seen)}`;}
       (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return timeAllowed({ hour, minute, second: value })}
     ));
     const halfHours = (period) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Array.from({ length: 12 }, (_, index) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return index + (period === "pm" ? 12 : 0)})};
-    if (cycle === "h12") columns.push(timeColumn(
+    if (cycle === "h12") columns[words3.periodFirst ? "unshift" : "push"](timeColumn(
       "lx-picker-period",
       words3.period,
       ["am", "pm"],
@@ -12434,7 +12445,7 @@ ${compose(hook, seen)}`;}
           borderRadius: 8,
           backgroundColor: index === focus ? "surface-sunken" : "transparent",
           color: option2.enabled ? "text" : "text-faint",
-          fontSize: 15
+          fontSize: type.base
         }
       },
       h("text", { style: { flexGrow: 1, textAlign: "start" } }, option2.label),
@@ -12470,7 +12481,7 @@ ${compose(hook, seen)}`;}
             paddingTop: at ? 8 : 4,
             paddingBottom: 2,
             color: "text-muted",
-            fontSize: 13,
+            fontSize: type.sm,
             fontWeight: 600
           } }, group),
           ...rows
@@ -12496,7 +12507,7 @@ ${compose(hook, seen)}`;}
       style: unpicked ? { ...style2, color: "text-faint" } : style2
     }, words3.done)};
     const monthTitle = picker.kind === "date" && words3.title(words3.months[picker.focus.month - 1], picker.focus.year);
-    const text = { paddingTop: 8, paddingBottom: 8, paddingLeft: 4, paddingRight: 4, fontSize: 16, backgroundColor: "transparent" };
+    const text = { paddingTop: 8, paddingBottom: 8, paddingLeft: 4, paddingRight: 4, fontSize: type.lg, backgroundColor: "transparent" };
     const toolbar = touch2 && h(
       "view",
       { style: { flexDirection: "row", alignItems: "center", gap: 8 } },
@@ -12506,13 +12517,13 @@ ${compose(hook, seen)}`;}
         {
           "data-testid": "lx-picker-title",
           "aria-live": "polite",
-          style: { flexGrow: 1, flexBasis: 0, minWidth: 0, textAlign: "center", fontSize: 16, fontWeight: 600, color: "text", lineClamp: 1 }
+          style: { flexGrow: 1, flexBasis: 0, minWidth: 0, textAlign: "center", fontSize: type.lg, fontWeight: 600, color: "text", lineClamp: 1 }
         },
         monthTitle || (picker.kind === "time" ? clock4(picker.value, words3, env) : picker.label || "")
       ),
       done({ ...text, color: "accent", fontWeight: 600 })
     );
-    const button = { paddingTop: 8, paddingBottom: 8, paddingLeft: 14, paddingRight: 14, borderRadius: 8, fontSize: 15 };
+    const button = { paddingTop: 8, paddingBottom: 8, paddingLeft: 14, paddingRight: 14, borderRadius: 8, fontSize: type.base };
     const clearButton = (style2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h("button", { "data-testid": "lx-picker-clear", onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return settle4("")}, style: style2 }, words3.clear)};
     const currentDay = picker.kind === "date" ? today() : null;
     const todayAllowed = currentDay !== null && dayAllowed(currentDay);

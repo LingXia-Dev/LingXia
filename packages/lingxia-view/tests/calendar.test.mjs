@@ -56,3 +56,12 @@ test('a date field reads in the user\'s language and region via Intl', () => {
   assert.equal(dateFormat('')(on), new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(sample));
   assert.deepEqual(fieldText('date', 'not a date', { language: 'en' }).displayValue, 'not a date', 'a value that is no date shows as given');
 });
+
+test('a 12-hour time puts the day period where the language writes it', () => {
+  const shown = language => fieldText('time', '21:30', { language, hourCycle: 'h12' }).displayValue;
+  assert.equal(shown('en'), '9:30 PM');
+  assert.equal(shown('zh-CN'), '下午9:30');
+  assert.equal(shown('ja'), '午後9:30');
+  assert.equal(shown('ko'), '오후 9:30');
+  assert.equal(fieldText('time', '09:05', { language: 'zh-CN', hourCycle: 'h23' }).displayValue, '09:05');
+});

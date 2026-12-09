@@ -73,8 +73,7 @@ fn a_pressed_switch_paints_its_track_not_a_box() {
     );
     let [x, y, w, h] = switch.bounds;
     let identity = switch.identity.clone();
-    let layer =
-        crate::interaction::chrome::FeedbackStyle::press_layer(&page.renderer.palette, false);
+    let layer = crate::interaction::chrome::FeedbackStyle::press_layer(&page.renderer.palette);
     let layers = |display: &crate::scene::display::DisplayList| -> Vec<[f32; 4]> {
         display
             .commands

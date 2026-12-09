@@ -338,10 +338,10 @@ test('a time field shows its ISO value in the user\'s clock and re-lowers when t
   assert.equal(field(nodes, 'at').displayValue, '13:05');
   assert.equal(field(nodes, 'at').sizeText, '00:00');
   nodes = render(view, { hourCycle: 'h12', language: 'zh-Hans-CN' });
-  assert.equal(field(nodes, 'at').displayValue, '1:05 下午');
+  assert.equal(field(nodes, 'at').displayValue, '下午1:05', 'the day period stands where Chinese writes it');
   assert.equal(field(nodes, 'on').displayValue, '2026年11月14日');
   assert.equal(field(nodes, 'on').sizeText, '0000年0月00日\n0000年00月00日');
-  assert.equal(field(nodes, 'at').sizeText, '00:00 上午\n00:00 下午');
+  assert.equal(field(nodes, 'at').sizeText, '上午00:00\n下午00:00');
   nodes = render(() => h('input', { 'data-testid': 'at', type: 'time', value: '09:30:15', step: 1 }), { hourCycle: 'h12', language: 'en-US' });
   assert.equal(field(nodes, 'at').displayValue, '9:30:15 AM');
   assert.equal(field(nodes, 'at').sizeText, '00:00:00 AM\n00:00:00 PM');

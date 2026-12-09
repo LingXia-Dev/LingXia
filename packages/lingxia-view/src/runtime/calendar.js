@@ -30,13 +30,15 @@ function localeTable(language) {
   // 2026-03-01 is a Sunday.
   const days = Array.from({ length: 7 }, (_, d) => shortDayFmt.format(new Date(Date.UTC(2026, 2, 1 + d))));
   const longDays = Array.from({ length: 7 }, (_, d) => longDayFmt.format(new Date(Date.UTC(2026, 2, 1 + d))));
-  const { am, pm } = periods(locale);
+  const { am, pm, periodFirst, periodGap } = periods(locale);
   table = {
     months,
     days,
     longDays,
     am,
     pm,
+    periodFirst,
+    periodGap,
     title: (month, year) => {
       const idx = months.indexOf(month);
       return idx >= 0 ? titleFmt.format(new Date(Date.UTC(year, idx, 15))) : `${month} ${year}`;
@@ -50,22 +52,32 @@ function localeTable(language) {
   return table;
 }
 
-// AM and PM alone: a time field needs only these, not the whole calendar table.
+// AM and PM and where the language puts them: a time field needs only these, not the whole calendar table.
+// `periodFirst` and `periodGap` come from Intl's own 12-hour time: "9:00 AM", "上午9:00", "오전 9:00".
 function periods(locale) {
   let found = periodCache.get(locale);
   if (found) return found;
-  const fmt = new Intl.DateTimeFormat(locale, { hour: 'numeric', hour12: true, timeZone: 'UTC' });
-  const period = hour => fmt.formatToParts(new Date(Date.UTC(2026, 0, 1, hour))).find(p => p.type === 'dayPeriod')?.value;
-  found = { am: period(9) || 'AM', pm: period(21) || 'PM' };
+  const fmt = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'UTC' });
+  const partsAt = hour => fmt.formatToParts(new Date(Date.UTC(2026, 0, 1, hour)));
+  const period = hour => partsAt(hour).find(p => p.type === 'dayPeriod')?.value;
+  const parts = partsAt(9);
+  const at = parts.findIndex(p => p.type === 'dayPeriod');
+  const periodFirst = at >= 0 && at < parts.findIndex(p => p.type === 'hour');
+  const beside = parts[periodFirst ? at + 1 : at - 1];
+  // A gap is a space of any width, or nothing: the numerals stay the field's own.
+  const periodGap = at < 0 || (beside?.type === 'literal' && /\s/.test(beside.value)) ? ' ' : '';
+  found = { am: period(9) || 'AM', pm: period(21) || 'PM', periodFirst, periodGap };
   periodCache.set(locale, found);
   return found;
 }
 
-/** A time as the user's clock shows it: `21:30` (h23) or `9:30 PM` (h12), seconds when given. */
+/** A time as the user's clock shows it: `21:30` (h23), or in h12 with the day period where the language puts it, `9:30 PM` or `上午9:30`; seconds when given. */
 export function clockText({ hour, minute, second }, words, hourCycle) {
   const rest = `:${pad(minute)}${second === undefined ? '' : `:${pad(second)}`}`;
   if (hourCycle !== 'h12') return `${pad(hour)}${rest}`;
-  return `${hour % 12 || 12}${rest} ${hour < 12 ? words.am : words.pm}`;
+  const clock = `${hour % 12 || 12}${rest}`;
+  const period = hour < 12 ? words.am : words.pm;
+  return words.periodFirst ? `${period}${words.periodGap}${clock}` : `${clock}${words.periodGap}${period}`;
 }
 
 /**
@@ -89,7 +101,7 @@ export function fieldText(kind, value, { seconds, language, hourCycle }) {
   const words = periods(normalizeLocale(language));
   const shown = parseTime(value);
   const widest = second => [words.am, words.pm].map(period =>
-    clockText({ hour: 12, minute: 0, second }, { am: period, pm: period }, hourCycle).replace(/\d/g, '0'));
+    clockText({ hour: 12, minute: 0, second }, { ...words, am: period, pm: period }, hourCycle).replace(/\d/g, '0'));
   const sizeText = [...new Set(widest(seconds || shown?.second !== undefined ? 0 : undefined))].join('\n');
   return { displayValue: shown ? clockText(shown, words, hourCycle) : value, sizeText };
 }

@@ -1092,7 +1092,7 @@ fn a_pressed_filled_mark_deepens_to_the_pressed_solid_and_an_empty_one_takes_the
     let palette = crate::theme::Palette::builtin(false);
     let solid = palette.role(Role::AccentSolid);
     let deep = palette.role(Role::AccentSolidPressed);
-    let layer = crate::interaction::chrome::FeedbackStyle::press_layer(&palette, false);
+    let layer = crate::interaction::chrome::FeedbackStyle::press_layer(&palette);
     let rects = |page: &mut crate::ViewSession, pressed: &str| -> Vec<[u8; 4]> {
         page.set_pointer_state(Some(pressed), None);
         page.layout(300, 300, 1.0)

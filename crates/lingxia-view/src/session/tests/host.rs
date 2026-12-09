@@ -4211,12 +4211,12 @@ fn the_frame_says_how_to_draw_press_and_focus_feedback_for_its_theme() {
     platform.settle(&[&host]);
     let snapshot: serde_json::Value =
         serde_json::from_str(host.snapshot().unwrap().json()).unwrap();
-    let feedback = |dark| FeedbackStyle::for_palette(&crate::theme::Palette::builtin(dark), dark);
+    let feedback = |dark| FeedbackStyle::for_palette(&crate::theme::Palette::builtin(dark));
     assert_eq!(
         snapshot["feedback"],
         serde_json::to_value(feedback(false)).unwrap()
     );
-    assert_eq!(snapshot["feedback"]["pressOverlay"], 0x2217_2033u32);
+    assert_eq!(snapshot["feedback"]["pressOverlay"], 0x1417_2033u32);
     assert_eq!(snapshot["feedback"]["selectionHandle"], 0xFF36_5CDDu32);
     assert_eq!(snapshot["feedback"]["noticeBackground"], 0xFFFF_FFFFu32);
     assert_ne!(dark_notice(), feedback(false).notice_text);
@@ -5012,7 +5012,7 @@ fn a_surface_refusing_every_frame_stops_the_frame_loop_until_the_platform_redraw
 
 fn dark_notice() -> u32 {
     let dark = crate::theme::Palette::builtin(true);
-    crate::interaction::chrome::FeedbackStyle::for_palette(&dark, true).notice_text
+    crate::interaction::chrome::FeedbackStyle::for_palette(&dark).notice_text
 }
 
 #[test]

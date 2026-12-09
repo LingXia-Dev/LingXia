@@ -3,6 +3,7 @@
 // activated, forwards the picker keys while it is open, and applies the result through the control's
 // own path (the editor's pick, the select's choice).
 import { h } from './nodes.js';
+import { scales } from '../generated/contract.js';
 import { dateParts } from '@lingxia/logic/time';
 import { render, page } from './state.js';
 import { haptics } from './haptic.js';
@@ -11,6 +12,9 @@ import { listTag } from './elements.js';
 import { monthGrid, weekday, weekdayOrder, moveDate, within, clampDate, compare, addMonths, parseDate, parseTime, iso, timeIso,
   hourValues, minuteValues, secondValues, wordsFor, clockText, normalizeLocale } from './calendar.js';
 import { mark, unmark, PICKER } from './host-words.js';
+
+// Type sizes as theme steps (`[slot, 1, 0]`), so the picker follows the page's type ramp.
+const type = Object.fromEntries(['xs', 'sm', 'base', 'lg'].map(step => [step, [scales.findIndex(scale => scale.name === `text.${step}`), 1, 0]]));
 
 let picker = null, results = [], nextKey = 1;
 
@@ -256,18 +260,18 @@ function dateBody(words, env, titled) {
       style: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center',
         backgroundColor: selected ? 'accent-solid' : focused ? 'surface-sunken' : 'transparent',
         borderWidth: isToday && !selected ? 1 : 0, borderColor: 'accent',
-        color: selected ? 'on-accent-solid' : !inMonth || !enabled ? 'text-faint' : 'text', fontSize: 14, fontWeight: selected || isToday ? 600 : 400 } },
+        color: selected ? 'on-accent-solid' : !inMonth || !enabled ? 'text-faint' : 'text', fontSize: type.base, fontWeight: selected || isToday ? 600 : 400 } },
       String(date.day));
   };
   // Content-sized and centered, so a full-width sheet keeps the month compact.
   return h('view', { style: { gap: 8, alignSelf: 'center' } },
     h('view', { style: { flexDirection: 'row', alignItems: 'center', gap: 4, justifyContent: titled ? 'start' : 'space-between' } },
-      titled && h('text', { 'data-testid': 'lx-picker-title', 'aria-live': 'polite', style: { flexGrow: 1, fontSize: 16, fontWeight: 600, color: 'text', paddingLeft: 8 } }, title),
+      titled && h('text', { 'data-testid': 'lx-picker-title', 'aria-live': 'polite', style: { flexGrow: 1, fontSize: type.lg, fontWeight: 600, color: 'text', paddingLeft: 8 } }, title),
       iconButton('lx-picker-previous', words.previous, 'M12.5 4l-6 6 6 6', -1),
       iconButton('lx-picker-next', words.next, 'M7.5 4l6 6-6 6', 1)),
     h('view', { role: 'grid', 'aria-label': title, style: { gap: 2 } },
       h('view', { 'aria-hidden': true, style: { flexDirection: 'row', gap: 2 } }, ...weekdayOrder(first).map(day => h('text', { key: `w${day}`,
-        style: { width: 36, textAlign: 'center', fontSize: 12, color: 'text-muted' } }, words.days[day]))),
+        style: { width: 36, textAlign: 'center', fontSize: type.xs, color: 'text-muted' } }, words.days[day]))),
       ...rows.map((week, index) => h('view', { key: `r${index}`, style: { flexDirection: 'row', gap: 2 } }, ...week.map(cell)))));
 }
 
@@ -292,7 +296,7 @@ function timeColumn(testId, label, values, selected, format, choose, cyclic = fa
           'aria-hidden': copy !== middle, disabled: !live, onClick: () => { haptics(); choose(value); },
           style: { height: ROW, alignItems: 'center', justifyContent: 'center', borderRadius: 8, scrollSnapAlign: 'center',
             backgroundColor: on ? 'accent/12' : 'transparent', color: on ? 'accent' : live ? 'text' : 'text-faint',
-            fontSize: 17, fontWeight: on ? 600 : 400, fontVariantNumeric: 'tabular-nums' } }, format(value));
+            fontSize: type.lg, fontWeight: on ? 600 : 400, fontVariantNumeric: 'tabular-nums' } }, format(value));
       } }));
 }
 
@@ -320,7 +324,8 @@ function timeBody(words, env) {
     value => timeAllowed({ hour, minute, second: value })));
   // The day period keeps the hour on the clock face; a half with nothing in range is inert.
   const halfHours = period => Array.from({ length: 12 }, (_, index) => index + (period === 'pm' ? 12 : 0));
-  if (cycle === 'h12') columns.push(timeColumn('lx-picker-period', words.period, ['am', 'pm'], hour >= 12 ? 'pm' : 'am', period => words[period],
+  // The period column stands where the language writes the period: after the time, or before it ("上午9:30").
+  if (cycle === 'h12') columns[words.periodFirst ? 'unshift' : 'push'](timeColumn('lx-picker-period', words.period, ['am', 'pm'], hour >= 12 ? 'pm' : 'am', period => words[period],
     period => {
       const moved = (hour % 12) + (period === 'pm' ? 12 : 0);
       set({ hour: hourAllowed(moved) ? moved : halfHours(period).find(hourAllowed) ?? moved });
@@ -338,7 +343,7 @@ function selectBody(touch, words) {
   const row = (option, index) => h('button', { key: `o${index}`, 'data-testid': `lx-picker-option-${index}`, role: 'option',
       'aria-selected': index === selected, disabled: !option.enabled, onClick: () => { if (touch) picker.pick = picker.focus = index; else settleSelect(index); },
       style: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36, paddingLeft: 12, paddingRight: 10, borderRadius: 8,
-        backgroundColor: index === focus ? 'surface-sunken' : 'transparent', color: option.enabled ? 'text' : 'text-faint', fontSize: 15 } },
+        backgroundColor: index === focus ? 'surface-sunken' : 'transparent', color: option.enabled ? 'text' : 'text-faint', fontSize: type.base } },
       h('text', { style: { flexGrow: 1, textAlign: 'start' } }, option.label),
       index === selected
         ? h('vector', { 'aria-hidden': true, paths: [{ d: check, fill: 'none', stroke: 'currentColor', strokeWidth: 2,
@@ -357,7 +362,7 @@ function selectBody(touch, words) {
       style: { height: 1, marginTop: 4, marginBottom: 4, marginLeft: 12, marginRight: 10, backgroundColor: 'line' } }), ...rows] : rows) : [
       h('view', { key: `g${at}`, role: 'group', 'aria-label': group, style: { gap: 2 } },
         h('text', { 'aria-hidden': true, style: { paddingLeft: 12, paddingRight: 10, paddingTop: at ? 8 : 4, paddingBottom: 2,
-          color: 'text-muted', fontSize: 13, fontWeight: 600 } }, group),
+          color: 'text-muted', fontSize: type.sm, fontWeight: 600 } }, group),
         ...rows)]));
 }
 
@@ -382,15 +387,15 @@ export function pickerNode(env) {
     style: unpicked ? { ...style, color: 'text-faint' } : style }, words.done);
   const monthTitle = picker.kind === 'date' && words.title(words.months[picker.focus.month - 1], picker.focus.year);
   // Touch: a toolbar on top, as iOS's and WeChat's picker sheets have, clear of the home indicator.
-  const text = { paddingTop: 8, paddingBottom: 8, paddingLeft: 4, paddingRight: 4, fontSize: 16, backgroundColor: 'transparent' };
+  const text = { paddingTop: 8, paddingBottom: 8, paddingLeft: 4, paddingRight: 4, fontSize: type.lg, backgroundColor: 'transparent' };
   const toolbar = touch && h('view', { style: { flexDirection: 'row', alignItems: 'center', gap: 8 } },
     cancel({ ...text, color: 'text-muted' }),
     h('text', { 'data-testid': 'lx-picker-title', 'aria-live': 'polite',
-      style: { flexGrow: 1, flexBasis: 0, minWidth: 0, textAlign: 'center', fontSize: 16, fontWeight: 600, color: 'text', lineClamp: 1 } },
+      style: { flexGrow: 1, flexBasis: 0, minWidth: 0, textAlign: 'center', fontSize: type.lg, fontWeight: 600, color: 'text', lineClamp: 1 } },
       monthTitle || (picker.kind === 'time' ? clock(picker.value, words, env) : picker.label || '')),
     done({ ...text, color: 'accent', fontWeight: 600 }));
   // A mouse: the time popover confirms with a button pair below its columns.
-  const button = { paddingTop: 8, paddingBottom: 8, paddingLeft: 14, paddingRight: 14, borderRadius: 8, fontSize: 15 };
+  const button = { paddingTop: 8, paddingBottom: 8, paddingLeft: 14, paddingRight: 14, borderRadius: 8, fontSize: type.base };
   const clearButton = style => h('button', { 'data-testid': 'lx-picker-clear', onClick: () => settle(''), style }, words.clear);
   const currentDay = picker.kind === 'date' ? today() : null;
   const todayAllowed = currentDay !== null && dayAllowed(currentDay);

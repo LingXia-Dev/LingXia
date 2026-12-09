@@ -28,11 +28,11 @@ pub struct FeedbackStyle {
 }
 
 impl FeedbackStyle {
-    pub fn for_palette(palette: &crate::theme::Palette, dark: bool) -> Self {
+    pub fn for_palette(palette: &crate::theme::Palette) -> Self {
         use lingxia_theme::Role;
         let argb = |[r, g, b, a]: [u8; 4]| u32::from_be_bytes([a, r, g, b]);
         Self {
-            press_overlay: argb(Self::press_layer(palette, dark)),
+            press_overlay: argb(Self::press_layer(palette)),
             focus_ring: argb(palette.role(Role::Focus)),
             focus_ring_width: 2.0,
             selection_handle: argb(palette.role(Role::Accent)),
@@ -41,10 +41,10 @@ impl FeedbackStyle {
         }
     }
 
-    /// RGBA press state layer: the text colour at 13% over light pages, 20% over dark ones.
-    pub(crate) fn press_layer(palette: &crate::theme::Palette, dark: bool) -> [u8; 4] {
+    /// RGBA press state layer: the text colour at 8% in either appearance, Liuli's `active:bg-text/8`.
+    pub(crate) fn press_layer(palette: &crate::theme::Palette) -> [u8; 4] {
         let [r, g, b, _] = palette.role(lingxia_theme::Role::Text);
-        [r, g, b, if dark { 0x33 } else { 0x22 }]
+        [r, g, b, 0x14]
     }
 }
 
