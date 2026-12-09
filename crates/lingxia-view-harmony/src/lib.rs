@@ -273,45 +273,53 @@ pub fn inject(token: i64, fingers: &[InjectedFinger], end: TouchEnd) -> Result<u
             std::thread::sleep(wait);
         }
         let last = i + 1 == finger.points.len();
-        let phase = match (i, last, end) {
-            (0, _, _) if !finger.continued => PointerPhase::Down,
-            (_, true, TouchEnd::Up) => PointerPhase::Up,
-            (_, true, TouchEnd::Cancel) => PointerPhase::Cancel,
-            _ => PointerPhase::Move,
+        let ending = match end {
+            TouchEnd::Up => Some(PointerPhase::Up),
+            TouchEnd::Cancel => Some(PointerPhase::Cancel),
+            TouchEnd::Hold => None,
+        };
+        // A one-point path (a tap) goes down and ends on the same sample.
+        let phases: Vec<PointerPhase> = match (i == 0 && !finger.continued, last) {
+            (true, true) => std::iter::once(PointerPhase::Down).chain(ending).collect(),
+            (true, false) => vec![PointerPhase::Down],
+            (false, true) => vec![ending.unwrap_or(PointerPhase::Move)],
+            (false, false) => vec![PointerPhase::Move],
         };
         let (x, y) = (x as f32 * scale, y as f32 * scale);
         // Scheduled times, not delivery times: main-thread latency must not bend the authored velocity.
         trackers[f].add((at * 1e6) as i64, x, y);
-        let velocity = if phase == PointerPhase::Up {
-            trackers[f].estimate()
-        } else {
-            [0.0; 2]
-        };
-        let planned = started + due;
-        let id = finger.id;
-        let begins = fresh && n == 0;
-        dispatch::run_on_main(move || {
-            pages::with(token, |host| {
-                if begins {
-                    host.adapter().begin_gesture();
-                }
-                // Planned, not delivered: a busy main thread counts against input latency.
-                host.input_age(planned.elapsed().as_micros() as u64);
-                host.pointer(Pointer {
-                    phase,
-                    id,
-                    x,
-                    y,
-                    slop: INJECTED_SLOP_VP * scale,
-                    velocity,
-                    min_fling: INJECTED_MIN_FLING_VP * scale,
-                    ..Pointer::default()
-                });
+        for (k, phase) in phases.into_iter().enumerate() {
+            let velocity = if phase == PointerPhase::Up {
+                trackers[f].estimate()
+            } else {
+                [0.0; 2]
+            };
+            let planned = started + due;
+            let id = finger.id;
+            let begins = fresh && n == 0 && k == 0;
+            dispatch::run_on_main(move || {
+                pages::with(token, |host| {
+                    if begins {
+                        host.adapter().begin_gesture();
+                    }
+                    // Planned, not delivered: a busy main thread counts against input latency.
+                    host.input_age(planned.elapsed().as_micros() as u64);
+                    host.pointer(Pointer {
+                        phase,
+                        id,
+                        x,
+                        y,
+                        slop: INJECTED_SLOP_VP * scale,
+                        velocity,
+                        min_fling: INJECTED_MIN_FLING_VP * scale,
+                        ..Pointer::default()
+                    });
+                })
             })
-        })
-        .flatten()
-        .ok_or("page is not active")?;
-        events += 1;
+            .flatten()
+            .ok_or("page is not active")?;
+            events += 1;
+        }
     }
     Ok(events)
 }
