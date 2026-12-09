@@ -4,6 +4,7 @@ import { compileUtilities } from '../compiler/tailwind.mjs';
 import { configureClasses } from '../src/style/classes.js';
 import { h, describe, useLocal, reset } from '../src/internal.js';
 import { rendered, byTestId } from './support/wire.mjs';
+import { field } from '../src/generated/wire.js';
 
 // Liuli's Switch recipe (its own contact shadow swapped for a stock one), plain and loading.
 const recipe = 'min-h-8 track:rounded-full track:bg-line-strong/45 checked:track:bg-accent-solid thumb:rounded-full thumb:bg-knob thumb:border thumb:border-text/12 thumb:shadow-sm disabled:track:bg-text/12 disabled:checked:track:bg-text/20';
@@ -16,7 +17,7 @@ const toggle = (className, value, disabled) => byTestId(rendered(() => h('page',
   h('switch', { 'data-testid': 's', 'aria-label': 'S', value, disabled, onChange() {}, className }))), 's').props;
 // What the core paints: a control that reads checked takes its checked style over the base, field by field.
 const painted = ({ stateStyles, onCheckedChange, ...props }) => props.checked === 1 && stateStyles?.checked ? { ...props, ...stateStyles.checked } : props;
-const track = color => [10, 16384, 90, 16384, 91, 16384, 92, 16384, 93, 16384, 6, color];
+const track = color => [field.radius, 16384, field.radiusTopLeft, 16384, field.radiusTopRight, 16384, field.radiusBottomRight, 16384, field.radiusBottomLeft, 16384, field.background, color];
 
 test('a bound switch paints exactly as it did when checked: resolved from its value', () => {
   // The track colour each recipe drew before, by [checked, disabled].

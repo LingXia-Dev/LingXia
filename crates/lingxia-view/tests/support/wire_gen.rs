@@ -169,10 +169,9 @@ pub fn valid(b: &mut Bytes, id: usize) -> Option<Value> {
             name,
             "fontFamily"
                 | "fontStyle"
-                | "anchorTry"
                 | "dataAttributes"
                 | "maskImage"
-                | "textScaleMax"
+                | "maxTextScale"
         ) =>
         {
             return None;

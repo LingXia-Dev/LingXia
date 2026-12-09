@@ -13,7 +13,7 @@ fn letter_spacing_accepts_signed_lengths_and_rejects_invalid_wire_values() {
     for value in [json!(-1024), json!(0), json!(1.5), json!(1024)] {
         assert!(
             decode_strict(
-                json!([2, -1, "", "", "Title", 1, 89, value])
+                json!([2, -1, "", "", "Title", 1, field::LETTER_SPACING, value])
                     .as_array()
                     .unwrap()
             )
@@ -23,7 +23,7 @@ fn letter_spacing_accepts_signed_lengths_and_rejects_invalid_wire_values() {
     for value in [json!(-1025), json!(1025), json!("1px"), json!(null)] {
         assert!(
             decode_strict(
-                json!([2, -1, "", "", "Title", 1, 89, value])
+                json!([2, -1, "", "", "Title", 1, field::LETTER_SPACING, value])
                     .as_array()
                     .unwrap()
             )
@@ -389,7 +389,7 @@ fn typography_rejects_unbounded_numbers_and_unrecognized_families() {
 
 #[test]
 fn backdrop_rejects_out_of_range_and_non_numeric_wire_values() {
-    for (id, max) in [(95, 64), (96, 16)] {
+    for (id, max) in [(field::BACKDROP_BLUR, 64), (field::BACKDROP_SATURATION, 16)] {
         for value in [json!(0), json!(1.5), json!(max)] {
             assert!(
                 decode_strict(json!([0, -1, "", "", "", 1, id, value]).as_array().unwrap()).is_ok()
@@ -460,7 +460,7 @@ fn placeholder_color_validates_wire_colors() {
     for value in [json!("#12345680"), json!("text-muted/60")] {
         assert!(
             decode_strict(
-                json!([8, -1, "", "", "", 2, 97, value, 21, ""])
+                json!([8, -1, "", "", "", 2, field::PLACEHOLDER_COLOR, value, 21, ""])
                     .as_array()
                     .unwrap()
             )
@@ -470,7 +470,7 @@ fn placeholder_color_validates_wire_colors() {
     for value in [json!(4), json!("invalid-color"), json!(true), Value::Null] {
         assert!(
             decode_strict(
-                json!([8, -1, "", "", "", 2, 97, value, 21, ""])
+                json!([8, -1, "", "", "", 2, field::PLACEHOLDER_COLOR, value, 21, ""])
                     .as_array()
                     .unwrap()
             )
@@ -542,13 +542,13 @@ fn every_colour_field_takes_the_css_colour_grammar() {
         "red",
     ] {
         assert!(
-            decode_strict(json!([9, -1, "", "", "", 1, 97, value]).as_array().unwrap()).is_ok(),
+            decode_strict(json!([9, -1, "", "", "", 1, field::PLACEHOLDER_COLOR, value]).as_array().unwrap()).is_ok(),
             "{value}"
         );
     }
     for value in ["#12345", "redd", "rgb(from red r g b)"] {
         assert!(
-            decode_strict(json!([9, -1, "", "", "", 1, 97, value]).as_array().unwrap()).is_err(),
+            decode_strict(json!([9, -1, "", "", "", 1, field::PLACEHOLDER_COLOR, value]).as_array().unwrap()).is_err(),
             "{value}"
         );
     }

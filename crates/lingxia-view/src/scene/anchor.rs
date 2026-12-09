@@ -119,36 +119,10 @@ pub(crate) struct Anchoring {
     /// The anchor's identity.
     pub target: String,
     pub area: Area,
-    /// Optional fallback areas (`position-try`), tried in order before flipping/capping.
-    pub fallbacks: Vec<Area>,
     /// The popover's own margin (top, right, bottom, left).
     pub margin: [f32; 4],
     /// The editor's caret or selection rather than its box.
     pub part: Option<AnchorPart>,
-}
-
-/// Try `area` first, then each area in `fallbacks` in order, taking the first one that fits
-/// uncapped on its authored side; otherwise fall back to `place(..., area, ...)`.
-pub(crate) fn place_with_fallbacks(
-    natural: [f32; 4],
-    wanted: f32,
-    anchor: [f32; 4],
-    viewport: [f32; 4],
-    area: Area,
-    fallbacks: &[Area],
-    margin: [f32; 4],
-) -> Placement {
-    let primary = place(natural, wanted, anchor, viewport, area, margin);
-    if fallbacks.is_empty() || (primary.cap.is_none() && primary.side == area.side) {
-        return primary;
-    }
-    for &fallback in fallbacks {
-        let candidate = place(natural, wanted, anchor, viewport, fallback, margin);
-        if candidate.cap.is_none() && candidate.side == fallback.side {
-            return candidate;
-        }
-    }
-    primary
 }
 
 /// How far to move a popover laid out at `natural` so it sits on `area`'s side of `anchor`,

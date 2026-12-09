@@ -414,23 +414,10 @@ impl Renderer {
             anchors.push(record.string(field::ANCHOR_TO).map(|target| {
                 let (target, part) = crate::scene::anchor::AnchorPart::split(target);
                 let area = record.string(field::ANCHOR_AREA);
-                let fallbacks = record
-                    .string(field::ANCHOR_TRY)
-                    .map(|list| {
-                        list.split(',')
-                            .map(str::trim)
-                            .filter(|s| !s.is_empty())
-                            .map(|item| {
-                                crate::scene::anchor::Area::parse(Some(item), directions[index])
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
                 let m = layout.margin;
                 crate::scene::anchor::Anchoring {
                     target: anchor_identity(records, identities, target),
                     area: crate::scene::anchor::Area::parse(area, directions[index]),
-                    fallbacks,
                     margin: [m.top, m.right, m.bottom, m.left],
                     part,
                 }

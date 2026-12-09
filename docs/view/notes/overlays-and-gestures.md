@@ -21,7 +21,7 @@ Two primitives, spelled as HTML spells them. A sheet and a menu are not primitiv
 | --- | --- |
 | `<dialog open>`, `close` event, `closedby="any\|closerequest\|none"`, `::backdrop` | `<dialog bind\|open onOpenChange onCloseRequest closedBy>`, `backdrop:` (paint only); `close` is `onOpenChange(false)`, `cancel` is `onCloseRequest`. Default `closerequest`, as a modal's is |
 | `popover` (`auto`, `manual`, `hint`), `popovertarget`, `toggle` | `<popover mode>`, `popoverTarget`, `onOpenChange(open)`; `auto` behaves as `closedby="any"`, `manual` as `none` unless it takes `closedBy="closerequest"`; `id` is page-unique (`VIEW_ID`), read by `popoverTarget`, `anchor`, `interestFor` and `aria-actions` |
-| `position-area`, `position-try-fallbacks`, `anchor-name` | `positionArea` (`top`/`bottom`, optionally `span-inline-start\|end`; style or `[position-area:…]`); flips and stays on screen always, 4 px from the anchor or its own margin on that side; the opening invoker carries the anchor name |
+| `position-area`, `position-try-fallbacks`, `anchor-name` | `positionArea` (`top`/`bottom`, optionally `span-inline-start\|end`; style or `[position-area:…]`); flips and stays on screen always, so there is no `position-try`; 4 px from the anchor or its own margin on that side; the opening invoker carries the anchor name |
 | `showPopover()` | `bind`, or `open` + `onOpenChange`: controlled as a dialog's is, its invokers' with neither |
 
 **Departures, all deliberate:**

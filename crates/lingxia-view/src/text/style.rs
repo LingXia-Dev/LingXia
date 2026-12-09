@@ -299,7 +299,7 @@ pub(crate) fn computed(records: &[Record], directions: &[bool]) -> Vec<TextStyle
             .number(field::FONT_SIZE)
             .unwrap_or_else(|| parent.as_ref().map(|p| p.size).unwrap_or(14.0));
         let max_text_scale = record
-            .number(field::TEXT_SCALE_MAX)
+            .number(field::MAX_TEXT_SCALE)
             .or_else(|| parent.as_ref().and_then(|p| p.max_text_scale));
         // Decorations propagate through layout descendants; `none` only
         // removes a node's own decoration, not one drawn by its ancestor.

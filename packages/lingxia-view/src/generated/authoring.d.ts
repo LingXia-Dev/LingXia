@@ -1447,8 +1447,6 @@ export interface Style {
   zIndex?: number;
   /** Where an anchored popover sits against its anchor; it flips when that side lacks room. */
   positionArea?: "bottom span-inline-end" | "bottom span-inline-start" | "bottom" | "top span-inline-end" | "top span-inline-start" | "top" | "inline-end span-block-end" | "inline-end span-block-start" | "inline-end" | "inline-start span-block-end" | "inline-start span-block-start" | "inline-start";
-  /** Comma-separated fallback position-area list tried in order when `positionArea` lacks room. */
-  positionTry?: string;
   /** The mouse or pen pointer shown over this box and its subtree; `auto` (the default) shows a text beam over editors and selectable text, a hand over links and an open hand over a `reorderHandle`. `active:cursor-*` shows while the element holds a press or drag. Touch ignores it. */
   cursor?: "auto" | "default" | "pointer" | "text" | "grab" | "grabbing" | "crosshair" | "col-resize" | "row-resize";
   /** Whether pointer hit-testing reaches this box and its subtree (`none` passes taps through unless a descendant sets `auto`). */
@@ -1594,7 +1592,7 @@ export interface Style {
   /** Font size as a number of px, `px`, `pt`, `rem`, `em` or `%` of the parent's size, or a keyword such as `large`; scaled by the system text size; inherited. */
   fontSize?: FontSize;
   /** Caps system text scaling (`1` = `text-scale-none`); for text in a graphic or fixed-size control only; inherited. */
-  textScaleMax?: number;
+  maxTextScale?: number;
   /** Font weight, 1..1000, `normal`, `bold`, or `bolder`/`lighter` than the parent; inherited. */
   fontWeight?: FontWeight;
   /** A CSS family list of up to four faces the app declares and generics; `sans-serif`, `serif` and `monospace` are the theme's faces, `system-ui` and `ui-*` the platform's; inherited. */
@@ -1715,8 +1713,6 @@ export namespace StyleGroup {
     zIndex?: number;
     /** Where an anchored popover sits against its anchor; it flips when that side lacks room. */
     positionArea?: "bottom span-inline-end" | "bottom span-inline-start" | "bottom" | "top span-inline-end" | "top span-inline-start" | "top" | "inline-end span-block-end" | "inline-end span-block-start" | "inline-end" | "inline-start span-block-end" | "inline-start span-block-start" | "inline-start";
-    /** Comma-separated fallback position-area list tried in order when `positionArea` lacks room. */
-    positionTry?: string;
     /** The mouse or pen pointer shown over this box and its subtree; `auto` (the default) shows a text beam over editors and selectable text, a hand over links and an open hand over a `reorderHandle`. `active:cursor-*` shows while the element holds a press or drag. Touch ignores it. */
     cursor?: "auto" | "default" | "pointer" | "text" | "grab" | "grabbing" | "crosshair" | "col-resize" | "row-resize";
     /** Whether pointer hit-testing reaches this box and its subtree (`none` passes taps through unless a descendant sets `auto`). */
@@ -1870,7 +1866,7 @@ export namespace StyleGroup {
     /** Font size as a number of px, `px`, `pt`, `rem`, `em` or `%` of the parent's size, or a keyword such as `large`; scaled by the system text size; inherited. */
     fontSize?: FontSize;
     /** Caps system text scaling (`1` = `text-scale-none`); for text in a graphic or fixed-size control only; inherited. */
-    textScaleMax?: number;
+    maxTextScale?: number;
     /** Font weight, 1..1000, `normal`, `bold`, or `bolder`/`lighter` than the parent; inherited. */
     fontWeight?: FontWeight;
     /** A CSS family list of up to four faces the app declares and generics; `sans-serif`, `serif` and `monospace` are the theme's faces, `system-ui` and `ui-*` the platform's; inherited. */
@@ -1980,7 +1976,7 @@ export namespace StyleGroup {
     /** Font size as a number of px, `px`, `pt`, `rem`, `em` or `%` of the parent's size, or a keyword such as `large`; scaled by the system text size; inherited. */
     fontSize?: FontSize;
     /** Caps system text scaling (`1` = `text-scale-none`); for text in a graphic or fixed-size control only; inherited. */
-    textScaleMax?: number;
+    maxTextScale?: number;
     /** Font weight, 1..1000, `normal`, `bold`, or `bolder`/`lighter` than the parent; inherited. */
     fontWeight?: FontWeight;
     /** A CSS family list of up to four faces the app declares and generics; `sans-serif`, `serif` and `monospace` are the theme's faces, `system-ui` and `ui-*` the platform's; inherited. */

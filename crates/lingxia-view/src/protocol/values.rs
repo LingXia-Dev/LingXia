@@ -252,11 +252,11 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             "VIEW_PROP: aria-level must be 1..32",
         ),
         field::TAB_INDEX => ensure(value.as_i64() == Some(-1), "VIEW_PROP: tabIndex must be -1"),
-        field::TEXT_SCALE_MAX => ensure(
+        field::MAX_TEXT_SCALE => ensure(
             value
                 .as_f64()
                 .is_some_and(|v| v.is_finite() && (1.0..=10.0).contains(&v)),
-            "VIEW_STYLE: invalid textScaleMax",
+            "VIEW_STYLE: invalid maxTextScale",
         ),
         field::ARIA_PRESSED
         | field::ARIA_SELECTED
@@ -658,20 +658,6 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             value.as_i64().is_some_and(|v| v.abs() <= 10_000),
             "VIEW_STYLE: invalid z-index",
         ),
-        field::ANCHOR_TRY => {
-            let valid = super::options("anchor-area").unwrap_or(&[]);
-            ensure(
-                value.as_str().is_some_and(|s| {
-                    !s.is_empty()
-                        && s.len() <= 256
-                        && s.split(',').all(|part| {
-                            let trimmed = part.trim();
-                            !trimmed.is_empty() && valid.contains(&trimmed)
-                        })
-                }),
-                "VIEW_STYLE: invalid position-try fallback",
-            )
-        }
         field::COLOR
         | field::BACKGROUND
         | field::BORDER_COLOR

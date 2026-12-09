@@ -81,7 +81,7 @@ part of a motion. Failed preparation, declined frames and stale acknowledgements
 nothing. Unrelated View updates keep elapsed time; a changed definition or name starts a new
 lifetime; reset clears all.
 
-Virtual-list eviction is not removal: the list's `itemKeys` (field 102) keep evicted rows'
+Virtual-list eviction is not removal: the list's `itemKeys` keep evicted rows'
 lifetimes without scheduling them; missing keys or lists cancel. Visibility includes nodes
 intersecting the viewport before or after their sampled transform.
 

@@ -949,7 +949,7 @@ fn base_of(records: &[Record], at: usize) -> (Option<f32>, Option<f32>) {
     while let Some(index) = node {
         let record = &records[index];
         size = size.or_else(|| record.number(field::FONT_SIZE));
-        cap = cap.or_else(|| record.number(field::TEXT_SCALE_MAX));
+        cap = cap.or_else(|| record.number(field::MAX_TEXT_SCALE));
         node = record.parent;
     }
     (size, cap)

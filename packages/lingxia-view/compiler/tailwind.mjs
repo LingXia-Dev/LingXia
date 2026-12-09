@@ -887,7 +887,7 @@ function declarations(nodes, vars, root) {
     if (prop === '--lx-text-scale-max') {
       const value = Number(variables(node.value, local).trim());
       if (!Number.isFinite(value) || value < 1 || value > 10) unsupported(`text-scale-max (${node.value})`);
-      style.textScaleMax = value;
+      style.maxTextScale = value;
       continue;
     }
     if (prop.startsWith('--')) continue;

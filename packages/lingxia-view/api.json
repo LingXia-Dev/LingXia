@@ -13480,37 +13480,6 @@
       "classes": []
     },
     {
-      "name": "positionTry",
-      "kind": "style",
-      "type": "string",
-      "css": [
-        "position-try"
-      ],
-      "doc": "Comma-separated fallback position-area list tried in order when `positionArea` lacks room.",
-      "elements": [
-        "view",
-        "popover",
-        "page",
-        "text",
-        "button",
-        "scroll",
-        "List",
-        "image",
-        "input",
-        "textarea",
-        "checkbox",
-        "switch",
-        "slider",
-        "dialog",
-        "vector",
-        "select",
-        "video",
-        "webview",
-        "canvas"
-      ],
-      "classes": []
-    },
-    {
       "name": "cursor",
       "kind": "style",
       "type": "\"auto\" | \"default\" | \"pointer\" | \"text\" | \"grab\" | \"grabbing\" | \"crosshair\" | \"col-resize\" | \"row-resize\"",
@@ -15706,7 +15675,7 @@
       ]
     },
     {
-      "name": "textScaleMax",
+      "name": "maxTextScale",
       "kind": "style",
       "type": "number",
       "css": [],
@@ -20152,7 +20121,7 @@
         "color",
         "textAlign",
         "textOverflow",
-        "textScaleMax"
+        "maxTextScale"
       ],
       "refused": "text-wrap (4); 'inherit' is not a colour (1)"
     },
