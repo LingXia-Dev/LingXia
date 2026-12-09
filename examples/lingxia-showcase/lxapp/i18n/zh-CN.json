@@ -3182,11 +3182,20 @@
   "native.callDetail": {
     "defaultMessage": "notes.add 返回新笔记；标题为空时以应用自己的 EMPTY_TITLE 错误码失败。"
   },
+  "native.echo": {
+    "defaultMessage": "打招呼"
+  },
   "native.export": {
     "defaultMessage": "导出笔记"
   },
   "native.exportStep": {
     "defaultMessage": "已导出 {done} / {total}"
+  },
+  "native.extension": {
+    "defaultMessage": "原生扩展"
+  },
+  "native.extensionDetail": {
+    "defaultMessage": "echo.say 和 echo.said 来自 crates/echo：宿主依赖它即链接这个原生扩展。"
   },
   "native.findMissing": {
     "defaultMessage": "查找不存在的笔记"

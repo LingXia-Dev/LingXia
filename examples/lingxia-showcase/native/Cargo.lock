@@ -3582,6 +3582,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "lingxia-example-echo"
+version = "1.3.0"
+dependencies = [
+ "lingxia",
+ "lingxia-native-codegen",
+ "serde",
+]
+
+[[package]]
 name = "lingxia-host-config"
 version = "0.32.0"
 dependencies = [
@@ -4444,6 +4453,7 @@ dependencies = [
  "lingxia",
  "lingxia-control-runtime",
  "lingxia-device-io",
+ "lingxia-example-echo",
  "lingxia-native-codegen",
  "log",
  "napi-derive-ohos",

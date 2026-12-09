@@ -47,7 +47,7 @@ Reference projects under `examples/`:
 
 - [examples/lingxia-showcase-web](examples/lingxia-showcase-web) — **standalone WebView lxapp**, no native host: React pages for what only a WebView page shows (the bridge, streams, channels, the page's own `<video>`) and a chat. The reference for WebView lxapp structure; run it in the Runner.
 - [examples/lingxia-showcase](examples/lingxia-showcase) — **native host app + embedded lxapp**: one host app for Android/iOS/macOS/HarmonyOS/Windows embedding the showcase lxapp; kitchen-sink demo of pages, the `lx.*` surface, View elements, media, and the terminal. Its pages are GPU Views (TSX).
-- [examples/native-extension](examples/native-extension) — **native extension + host crate**, workspace members: `echo` declares an extension with state and a platform call; `host` links it by depending on it, and its tests install an lxapp needing it and call it from Logic.
+  Its `crates/echo` is a mock native extension the host links by depending on it and the native page calls; `crates/echo-host` is a minimal host whose tests link it, require it at install, and call it from Logic.
 
 ## Build & verify
 

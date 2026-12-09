@@ -45,8 +45,8 @@ members = [
     "tools/lingxia-cli",
     "tools/lingxia-devtools-cli",
     "crates/lingxia-native-codegen",
-    "examples/native-extension/echo",
-    "examples/native-extension/host",
+    "examples/lingxia-showcase/crates/echo",
+    "examples/lingxia-showcase/crates/echo-host",
     "xtask",
 ]
 exclude = [

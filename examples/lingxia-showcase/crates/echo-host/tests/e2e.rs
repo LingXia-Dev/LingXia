@@ -81,6 +81,10 @@ async fn an_lxapp_installs_against_the_linked_extension_and_calls_it_from_logic(
         .unwrap();
     say(&second, "again").await.unwrap();
     assert_eq!(said(&first).await, 2);
+    // Host code, such as an agent, holds the same state.
+    let held = echo::open().await.unwrap();
+    assert_eq!(held.said(), 2);
+    drop(held);
 
     // The registry decides who reaches it; the home app needs no grant.
     let restricted = store

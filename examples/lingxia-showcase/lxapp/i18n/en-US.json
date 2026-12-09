@@ -4243,6 +4243,10 @@
     "defaultMessage": "notes.add returns the new note; an empty title fails with the app's EMPTY_TITLE code.",
     "description": "Section description on the native routes page."
   },
+  "native.echo": {
+    "defaultMessage": "Say hello",
+    "description": "Button on the native routes page."
+  },
   "native.export": {
     "defaultMessage": "Export notes",
     "description": "Button on the native routes page."
@@ -4250,6 +4254,14 @@
   "native.exportStep": {
     "defaultMessage": "Exported {done} of {total}",
     "description": "Export progress on the native routes page."
+  },
+  "native.extension": {
+    "defaultMessage": "Native extension",
+    "description": "Section title on the native routes page."
+  },
+  "native.extensionDetail": {
+    "defaultMessage": "echo.say and echo.said come from crates/echo, a native extension the host links by depending on it.",
+    "description": "Section description on the native routes page."
   },
   "native.findMissing": {
     "defaultMessage": "Find a missing note",

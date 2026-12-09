@@ -19,6 +19,18 @@ impl lingxia::Extension for Echo {
     }
 }
 
+impl Echo {
+    /// How many messages every lxapp said since the extension last activated.
+    pub fn said(&self) -> u32 {
+        self.said.load(Ordering::Relaxed)
+    }
+}
+
+/// The extension's state for host code, such as an agent: the one its routes use.
+pub async fn open() -> lingxia::Result<lingxia::Ext<Echo>> {
+    lingxia::Ext::acquire(lingxia::extension_id!()).await
+}
+
 #[derive(Debug, serde::Deserialize, serde::Serialize)]
 pub struct EchoMessage {
     pub text: String,
@@ -33,7 +45,7 @@ async fn say(echo: lingxia::Ext<Echo>, input: EchoMessage) -> EchoMessage {
 /// How many messages every lxapp said since the extension last activated.
 #[lingxia::native("echo.said")]
 async fn said(echo: lingxia::Ext<Echo>) -> u32 {
-    echo.said.load(Ordering::Relaxed)
+    echo.said()
 }
 
 /// The message as the platform side spells it.

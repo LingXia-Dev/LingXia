@@ -8,6 +8,7 @@ export default definePage({
   data: {
     notes: [] as { id: number; title: string }[],
     exported: '',
+    echoed: '',
     status: { kind: 'ready' } as Status,
   },
   actions: page => ({
@@ -32,6 +33,12 @@ export default definePage({
         if (!isLxError(error, 'NOT_FOUND')) throw error;
         page.set({ status: { kind: 'notFound', id: error.data.id } });
       }
+    },
+    // A native extension's route: the host links crates/echo, and lxapp.json requires it.
+    async echo() {
+      const reply = await native.echo.say({ text: 'hello from Logic' });
+      const said = await native.echo.said();
+      page.set({ echoed: `${reply.text} (${said})` });
     },
     // The route's progress events stream to the View; its return value is the exported text.
     async *export() {
