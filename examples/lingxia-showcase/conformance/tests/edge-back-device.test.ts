@@ -17,8 +17,11 @@ test('an edge swipe goes back across a pager; a drag starting on the pager pages
   const screenOf = async (testId: string) => {
     const surface = (await device.nodes()).filter(node => node.type === 'XComponent')
       .reduce((a, b) => ((b.bounds[2] - b.bounds[0]) * (b.bounds[3] - b.bounds[1]) > (a.bounds[2] - a.bounds[0]) * (a.bounds[3] - a.bounds[1]) ? b : a));
-    const [left, top, right] = surface.bounds;
-    const scale = (right - left) / (await view.viewport()).width;
+    const [left, , right, bottom] = surface.bounds;
+    const { width, height } = await view.viewport();
+    const scale = (right - left) / width;
+    // The layout dump clips the surface under the status bar; the page draws from its bottom edge up.
+    const top = bottom - height * scale;
     const box = await view.testId(testId).boundingBox();
     return { left: Math.round(left + box.x * scale), right: Math.round(left + (box.x + box.width) * scale),
       y: Math.round(top + (box.y + box.height / 2) * scale), scale };

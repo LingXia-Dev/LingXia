@@ -69,7 +69,7 @@ test('the system back gesture closes an open dialog and leaves the page where it
   }
 });
 
-// Full screen covers the host's bars, and a finger on their strip reaches the page, never a tab
+// Full screen takes the host's bars away, and a finger on their strip reaches the page, never a tab
 // item under it: a leaked tap would switch tabs or open More.
 test('a finger on the covered tab bar strip in full screen stays with the video', {
   id: 'TOP-LAYER-BARS-002', covers: ['view:dialog'],
@@ -84,12 +84,15 @@ test('a finger on the covered tab bar strip in full screen stays with the video'
   // A landscape picture turns the window.
   await expect.poll(async () => { const area = await view.viewport(); return area.width > area.height; }, { timeout: 5_000 }).toBe(true);
   await new Promise<void>(resolve => setTimeout(() => resolve(), 500));
-  // The tab items still lie under the layer: a finger on each label, More included.
-  const labels = ['Home', '首页', 'API', '接口', 'Perf', '性能', 'ToDo', '待办'];
-  const items = (await device.nodes()).filter(node => labels.includes(node.text));
-  expect(items.length, 'the covered tab labels').toBe(4);
-  for (const item of items) {
-    await device.click(...centre(item));
+  // The tab bar steps aside while the video holds the window; a finger along the strip it held
+  // reaches the video, never a tab.
+  const labels = ['Home', '首页', 'API', '接口', 'View Lab', '实验室', 'Perf', '性能', 'ToDo', '待办'];
+  const nodes = await device.nodes();
+  expect(nodes.filter(node => labels.includes(node.text)), 'no tab item under the video').toEqual([]);
+  const right = Math.max(...nodes.map(node => node.bounds[2]));
+  const bottom = Math.max(...nodes.map(node => node.bounds[3]));
+  for (const share of [0.15, 0.38, 0.62, 0.85]) {
+    await device.click(Math.round(right * share), Math.round(bottom - 40));
     await new Promise<void>(resolve => setTimeout(() => resolve(), 400));
   }
   expect((await t.app.nav.current()).name).toBe('view');

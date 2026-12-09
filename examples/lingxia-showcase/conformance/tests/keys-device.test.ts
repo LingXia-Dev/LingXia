@@ -17,9 +17,11 @@ test('hardware keys move a menu focus and choose an item', {
   const surface = (await device.nodes()).filter(node => node.type === 'XComponent')
     .reduce((a, b) => ((b.bounds[2] - b.bounds[0]) * (b.bounds[3] - b.bounds[1]) > (a.bounds[2] - a.bounds[0]) * (a.bounds[3] - a.bounds[1]) ? b : a));
   const scale = (surface.bounds[2] - surface.bounds[0]) / (await view.viewport()).width;
+  // The layout dump clips the surface under the status bar; the page draws from its bottom edge up.
+  const top = surface.bounds[3] - (await view.viewport()).height * scale;
   const last = await view.testId('lab-more-last').boundingBox();
   await device.click(Math.round(surface.bounds[0] + (last.x + last.width / 2) * scale),
-    Math.round(surface.bounds[1] + (last.y + last.height / 2) * scale));
+    Math.round(top + (last.y + last.height / 2) * scale));
   // Keyboard only from here: Tab to the menu button; Enter opens the menu on its first item.
   const more = view.testId('lab-overlay-more');
   const tabTo = async (target: typeof more, what: string) => {
@@ -58,7 +60,9 @@ test('a focused editor scrolled off screen keeps focus and the keyboard, and typ
   const surface = (await device.nodes()).filter(node => node.type === 'XComponent')
     .reduce((a, b) => ((b.bounds[2] - b.bounds[0]) * (b.bounds[3] - b.bounds[1]) > (a.bounds[2] - a.bounds[0]) * (a.bounds[3] - a.bounds[1]) ? b : a));
   const scale = (surface.bounds[2] - surface.bounds[0]) / (await view.viewport()).width;
-  const screen = (x: number, y: number) => [Math.round(surface.bounds[0] + x * scale), Math.round(surface.bounds[1] + y * scale)] as const;
+  // The layout dump clips the surface under the status bar; the page draws from its bottom edge up.
+  const top = surface.bounds[3] - (await view.viewport()).height * scale;
+  const screen = (x: number, y: number) => [Math.round(surface.bounds[0] + x * scale), Math.round(top + y * scale)] as const;
   // A finger brings the editor on screen, then a tap focuses it and raises the keyboard.
   const area = await view.viewport();
   for (let swipe = 0; swipe < 6; swipe++) {
@@ -115,9 +119,11 @@ test('a finger on the page leaves no control focused, and Tab then focuses one',
   const surface = (await device.nodes()).filter(node => node.type === 'XComponent')
     .reduce((a, b) => ((b.bounds[2] - b.bounds[0]) * (b.bounds[3] - b.bounds[1]) > (a.bounds[2] - a.bounds[0]) * (a.bounds[3] - a.bounds[1]) ? b : a));
   const scale = (surface.bounds[2] - surface.bounds[0]) / (await view.viewport()).width;
+  // The layout dump clips the surface under the status bar; the page draws from its bottom edge up.
+  const top = surface.bounds[3] - (await view.viewport()).height * scale;
   const last = await view.testId('lab-more-last').boundingBox();
   await device.click(Math.round(surface.bounds[0] + (last.x + last.width / 2) * scale),
-    Math.round(surface.bounds[1] + (last.y + last.height / 2) * scale));
+    Math.round(top + (last.y + last.height / 2) * scale));
   await expectNothingFocused(view);
   const more = view.testId('lab-overlay-more');
   for (let tab = 0; ; tab++) {
