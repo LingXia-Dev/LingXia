@@ -516,6 +516,7 @@ async function revealRailSidebar(
 async function ensureFullSidebar(
   desktop: DesktopDriver,
   host: DesktopWindowInfo,
+  gpuMain: (host: DesktopWindowInfo) => Promise<DesktopWindowInfo | undefined>,
 ): Promise<DesktopWindowInfo> {
   // A wide regular window is not the same as an expanded sidebar. Windows
   // persists icon-rail; a 1200 DIP window can still paint the 44px rail.
@@ -524,7 +525,7 @@ async function ensureFullSidebar(
   const current = await ensureHostForeground(desktop, host);
   await revealRailSidebar(desktop, 'windows', current, async () => {
     const latest = (await desktop.windows()).find((window) => window.id === current.id) ?? current;
-    const main = visibleHostWebViews(latest, await desktop.windows())[0];
+    const main = visibleHostWebViews(latest, await desktop.windows())[0] ?? await gpuMain(latest);
     if (!main) return undefined;
     const inset = main.bounds.x - latest.bounds.x;
     return inset >= nativeWindowExtent('windows', latest, 80) ? inset : undefined;
@@ -583,6 +584,18 @@ async function windowsGpuMainPane(
       h,
     },
   };
+}
+
+type Rect = { x: number; y: number; w: number; h: number };
+
+function rectsOverlap(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+/** `outer` covers `inner` side to side and to its bottom, its top within one chrome band. */
+function rectCovers(outer: Rect, inner: Rect, scale: number): boolean {
+  return outer.x <= inner.x + 2 && outer.y <= inner.y + 64 * scale
+    && outer.x + outer.w >= inner.x + inner.w - 2 && outer.y + outer.h >= inner.y + inner.h - 2;
 }
 
 /** Physical rects match exactly, or within the rounding of a derived GPU pane. */
@@ -2431,27 +2444,32 @@ test('projects a pinned lxapp into a controllable sidebar workspace without cont
         : undefined;
     }, 'wide main baseline');
     host = await ensureHostForeground(desktop, host);
-    host = await ensureFullSidebar(desktop, host);
+    host = await ensureFullSidebar(desktop, host, (latest) => windowsGpuMainPane(app, automation, latest));
 
-    const baselineMain = await waitForDesktopWindow(
-      () => desktop.windows(),
-      (windows) => {
-        const visible = visibleHostWebViews(host!, windows);
-        return visible.length === 1
-          && visible[0].bounds.w > host!.bounds.w * 0.6
-          && visible[0].bounds.h > host!.bounds.h * 0.6
-          ? visible[0]
-          : undefined;
-      },
-      'Showcase physical main bounds',
-    );
+    const baselineMain = await waitForValue(async () => {
+      const windows = await desktop.windows();
+      const visible = visibleHostWebViews(host!, windows);
+      if (visible.length === 0) return windowsGpuMainPane(app, automation, host!);
+      return visible.length === 1
+        && visible[0].bounds.w > host!.bounds.w * 0.6
+        && visible[0].bounds.h > host!.bounds.h * 0.6
+        ? visible[0]
+        : undefined;
+    }, 'Showcase physical main bounds');
     expectSingleWorkspaceHost(host, await desktop.windows());
-    await setRootEdgeMarker(todo, true);
+    // A web root carries an edge marker the desktop reads back; a GPU root is its pane,
+    // on screen while no WebView overlaps it and gone once one covers it whole.
+    const gpuRoot = baselineMain.id === GPU_MAIN_PANE;
+    const rootShows = async (): Promise<boolean> => (gpuRoot
+      ? !visibleHostWebViews(host!, await desktop.windows()).some((window) => rectsOverlap(window.bounds, baselineMain.bounds))
+      : (await rootEdgeMarkerSamples(desktop, baselineMain)).every(Boolean));
+    const rootCovered = async (): Promise<boolean> => (gpuRoot
+      ? visibleHostWebViews(host!, await desktop.windows()).some((window) => rectCovers(window.bounds, baselineMain.bounds, host!.scale))
+      : !(await rootEdgeMarkerSamples(desktop, baselineMain)).some(Boolean));
+    if (!gpuRoot) await setRootEdgeMarker(todo, true);
     await waitForValue(async () => (
-      (await rootEdgeMarkerSamples(desktop, baselineMain)).every(Boolean)
-        ? true
-        : undefined
-    ), 'root edge marker visible on every probe before Pin promotion');
+      (await rootShows()) ? true : undefined
+    ), 'root main on screen before Pin promotion');
 
     // Start from the declared entry so this gate covers the difficult case:
     // a Pin must promote the one live aside instance into a main workspace.
@@ -2512,10 +2530,8 @@ test('projects a pinned lxapp into a controllable sidebar workspace without cont
       () => desktop.windows(),
     );
     await waitForValue(async () => (
-      (await rootEdgeMarkerSamples(desktop, baselineMain)).some(Boolean)
-        ? undefined
-        : true
-    ), 'every outgoing root edge probe absent below promoted Chat');
+      (await rootCovered()) ? true : undefined
+    ), 'outgoing root main covered by promoted Chat');
 
     // Close and repeat from cold state: the same physical Pin must still
     // create a switchable main and occupy exactly the root content rectangle.
@@ -2527,16 +2543,20 @@ test('projects a pinned lxapp into a controllable sidebar workspace without cont
         ? candidate
         : undefined;
     }, 'closed promoted Chat workspace');
-    const restoredAfterClose = await waitForDesktopWindow(
-      () => desktop.windows(),
-      (windows) => {
-        const visible = visibleHostWebViews(host!, windows);
-        return visible.length === 1 && visible[0].id === baselineMain.id
-          ? visible[0]
-          : undefined;
-      },
-      'exact Todo main restored after closing promoted Chat',
-    );
+    const restoredAfterClose = gpuRoot
+      ? await waitForValue(async () => (
+        visibleHostWebViews(host!, await desktop.windows()).length === 0 ? baselineMain : undefined
+      ), 'GPU Todo main restored after closing promoted Chat')
+      : await waitForDesktopWindow(
+        () => desktop.windows(),
+        (windows) => {
+          const visible = visibleHostWebViews(host!, windows);
+          return visible.length === 1 && visible[0].id === baselineMain.id
+            ? visible[0]
+            : undefined;
+        },
+        'exact Todo main restored after closing promoted Chat',
+      );
     expect(restoredAfterClose.id).toBe(baselineMain.id);
     expect((await app.info()).currentPage?.startsWith('pages/todo/index')).toBeTruthy();
     await expectExactMainPresentation(
@@ -2546,10 +2566,8 @@ test('projects a pinned lxapp into a controllable sidebar workspace without cont
       () => desktop.windows(),
     );
     await waitForValue(async () => (
-      (await rootEdgeMarkerSamples(desktop, restoredAfterClose)).every(Boolean)
-        ? true
-        : undefined
-    ), 'every root edge probe restored after closing promoted Chat');
+      (await rootShows()) ? true : undefined
+    ), 'root main back on screen after closing promoted Chat');
     await waitForValue(async () => {
       const chat = (await automation.lxapps.list()).find((candidate) => (
         candidate.appId === 'lingxia-showcase-web'
@@ -2614,10 +2632,8 @@ test('projects a pinned lxapp into a controllable sidebar workspace without cont
       () => desktop.windows(),
     );
     await waitForValue(async () => (
-      (await rootEdgeMarkerSamples(desktop, baselineMain)).some(Boolean)
-        ? undefined
-        : true
-    ), 'every outgoing root edge probe absent below cold Chat');
+      (await rootCovered()) ? true : undefined
+    ), 'outgoing root main covered by cold Chat');
 
     // A Pin is only the launch affordance. Once open, Chat must also have an
     // independently actionable workspace row below the root lxapp's pages.
@@ -2859,16 +2875,20 @@ test('projects a pinned lxapp into a controllable sidebar workspace without cont
     expect(afterSidebarClick.asideSlots.some((slot) => (
       slot.children.includes('lingxia-showcase-web')
     ))).toBeFalsy();
-    const rootAfterSidebarSwitch = await waitForDesktopWindow(
-      () => desktop.windows(),
-      (windows) => {
-        const visible = visibleHostWebViews(host!, windows);
-        return visible.length === 1 && visible[0].id !== chatBeforeSidebarSwitch.id
-          ? visible[0]
-          : undefined;
-      },
-      'root main after sidebar switch from pinned Chat',
-    );
+    const rootAfterSidebarSwitch = gpuRoot
+      ? await waitForValue(async () => (
+        visibleHostWebViews(host!, await desktop.windows()).length === 0 ? baselineMain : undefined
+      ), 'GPU root main after sidebar switch from pinned Chat')
+      : await waitForDesktopWindow(
+        () => desktop.windows(),
+        (windows) => {
+          const visible = visibleHostWebViews(host!, windows);
+          return visible.length === 1 && visible[0].id !== chatBeforeSidebarSwitch.id
+            ? visible[0]
+            : undefined;
+        },
+        'root main after sidebar switch from pinned Chat',
+      );
     await expectExactMainPresentation(
       host,
       baselineMain,
