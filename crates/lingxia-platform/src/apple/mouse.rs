@@ -468,11 +468,20 @@ unsafe fn gpu_page_at(
     content_view: *mut objc2::runtime::AnyObject,
     event: &objc2_app_kit::NSEvent,
 ) -> Option<*mut objc2::runtime::AnyObject> {
+    unsafe { view_at(content_view, event.locationInWindow()).filter(|&hit| is_gpu_page(hit)) }
+}
+
+/// The view under window point `location` in `content_view`'s tree: what a real event there
+/// reaches.
+#[cfg(target_os = "macos")]
+unsafe fn view_at(
+    content_view: *mut objc2::runtime::AnyObject,
+    location: objc2_foundation::NSPoint,
+) -> Option<*mut objc2::runtime::AnyObject> {
     use objc2::msg_send;
     use objc2::runtime::AnyObject;
     use objc2_foundation::NSPoint;
     unsafe {
-        let location: NSPoint = event.locationInWindow();
         // `hitTest:` takes a point in the superview's coordinates.
         let superview: *mut AnyObject = msg_send![content_view, superview];
         let point: NSPoint = if superview.is_null() {
@@ -481,7 +490,7 @@ unsafe fn gpu_page_at(
             msg_send![superview, convertPoint: location, fromView: std::ptr::null::<AnyObject>()]
         };
         let hit: *mut AnyObject = msg_send![content_view, hitTest: point];
-        (!hit.is_null() && is_gpu_page(hit)).then_some(hit)
+        (!hit.is_null()).then_some(hit)
     }
 }
 
@@ -585,7 +594,16 @@ fn post_scroll(
 
         let ns_event = NSEvent::eventWithCGEvent(event.as_ref())
             .ok_or_else(|| "failed to convert scroll event".to_string())?;
-        send_event_to_window(window, ns_event.as_ref());
+        // The view under the point takes the wheel, as AppKit routes a real one: `sendEvent:`
+        // routes a synthesized, windowless scroll by its own rules, which missed a `<webview>`
+        // showing through a GPU page.
+        match view_at(content_view, window_point) {
+            Some(view) => {
+                let event = ns_event.as_ref() as *const NSEvent as *mut objc2::runtime::AnyObject;
+                let _: () = objc2::msg_send![view, scrollWheel: event];
+            }
+            None => send_event_to_window(window, ns_event.as_ref()),
+        }
     }
 
     Ok(())
