@@ -1,5 +1,6 @@
-//! `PlatformAdapter` over a page's XComponent. Frames present through wgpu GLES on
-//! the node's native window, or rasterize on the CPU pool and are written into it.
+//! `PlatformAdapter` over a page's XComponent. Frames present through wgpu on the node's
+//! native window (Vulkan, or GLES when the crash sentinel blocks the Vulkan driver), or
+//! rasterize on the CPU pool and are written into it.
 use crate::xcomponent::Tracked;
 use crate::{Shell, accessibility, dispatch, ime, pages, surface::NativeWindow};
 use lingxia_view::DisplayList;
@@ -219,8 +220,13 @@ impl HarmonyAdapter {
         self.awaiting_size.store(false, Ordering::Release);
         if let Some(window) = lock(&self.window).clone() {
             window.set_geometry(width, height);
-            // A GLES window surface keeps its creation size: a resize rebinds it.
-            attach(host, window, width, height);
+            // A Vulkan swapchain follows the size at the next frame; a GLES window surface
+            // keeps its creation size, so a resize rebinds it.
+            let gpu = self.gpu.load(Ordering::Acquire);
+            let gles = surfaces::describe(gpu).is_some_and(|(_, backend)| backend == "vello-gles");
+            if gpu == 0 || gles {
+                attach(host, window, width, height);
+            }
         }
         host.surface_changed();
     }
@@ -263,12 +269,15 @@ impl HarmonyAdapter {
     /// buffers may be gone, so the current frame is drawn again.
     pub(crate) fn surface_shown(&self, host: &pages::Host) {
         log::debug!(target: "lingxia_view", "surface shown token={}", self.token);
+        lingxia_view::renderer::sentinel::resumed();
         host.window_visible(true);
         host.redraw();
     }
 
     pub(crate) fn surface_hidden(&self, host: &pages::Host) {
         log::debug!(target: "lingxia_view", "surface hidden token={}", self.token);
+        // A process killed while hidden did not crash in the driver.
+        lingxia_view::renderer::sentinel::interrupted();
         host.window_visible(false);
     }
 
@@ -338,7 +347,7 @@ impl HarmonyAdapter {
     }
 }
 
-/// Bind `window` to a GLES presenter on the render thread; frames wait for it, then use
+/// Bind `window` to a GPU presenter on the render thread; frames wait for it, then use
 /// the CPU when it fails.
 fn attach(host: &pages::Host, window: Arc<NativeWindow>, width: u32, height: u32) {
     attach_after(host, window, width, height, 0);
@@ -380,7 +389,7 @@ fn attach_after(
                 log::debug!(target: "lingxia_view", "{error}; binding again (attempt {})", refused + 1);
                 retry(host, window, refused + 1);
             } else {
-                // The CPU path does not present on every GLES device: the page keeps its last
+                // The CPU path does not present on every device: the page keeps its last
                 // frame and binds again at the window's next size or surface callback.
                 log::warn!(target: "lingxia_view", "{error}; refused {} times over {} ms, waiting for the window to change", refused + 1, refusal_ms(refused));
             }
@@ -463,7 +472,7 @@ fn retry(host: WeakViewHost<HarmonyAdapter>, window: Arc<NativeWindow>, refused:
     });
 }
 
-/// The retained window, shared between the CPU blit and the GLES surface.
+/// The retained window, shared between the CPU blit and the GPU surface.
 struct SharedWindow(Arc<NativeWindow>);
 
 impl raw_window_handle::HasWindowHandle for SharedWindow {

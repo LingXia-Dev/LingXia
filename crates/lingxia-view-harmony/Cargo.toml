@@ -11,12 +11,11 @@ hot-swap = ["lingxia-view/hot-swap"]
 
 # Off OHOS the crate is empty, so the workspace builds it on every host.
 [target.'cfg(target_env = "ohos")'.dependencies]
-# GLES presentation through wgpu over EGL; a page whose attach fails rasterizes on the CPU.
+# Vulkan presentation through wgpu, GLES when the crash sentinel blocks the Vulkan driver; a
+# page whose attach fails rasterizes on the CPU.
 lingxia-view = { workspace = true, features = ["gpu"] }
 log = { workspace = true }
 serde_json = { workspace = true }
 libc = { workspace = true }
 napi-sys-ohos = { workspace = true, features = ["napi4"] }
 raw-window-handle = { workspace = true }
-# OHOS has no Vulkan surface in wgpu 30: GLES over EGL is the only presenter.
-wgpu = { workspace = true, features = ["gles"] }

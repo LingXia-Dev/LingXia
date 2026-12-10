@@ -1,5 +1,5 @@
-//! The XComponent's `OHNativeWindow` as a presentation target: a wgpu GLES surface
-//! over EGL, or CPU frames written straight into its buffers.
+//! The XComponent's `OHNativeWindow` as a presentation target: a wgpu surface (Vulkan, or
+//! GLES over EGL), or CPU frames written straight into its buffers.
 use crate::sys;
 use std::ptr::NonNull;
 
@@ -33,7 +33,7 @@ impl NativeWindow {
         self.0.as_ptr()
     }
 
-    /// The buffer size the producer allocates; EGL keeps it from surface creation.
+    /// The buffer size the producer allocates; an EGL surface keeps it from its creation.
     pub(crate) fn set_geometry(&self, width: u32, height: u32) {
         // SAFETY: variadic `SET_BUFFER_GEOMETRY` takes two ints.
         unsafe {

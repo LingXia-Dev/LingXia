@@ -3796,7 +3796,6 @@ dependencies = [
  "napi-sys-ohos",
  "raw-window-handle",
  "serde_json",
- "wgpu",
 ]
 
 [[package]]

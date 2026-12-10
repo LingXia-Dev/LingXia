@@ -179,7 +179,8 @@ impl Frames {
     }
 }
 
-struct Blit {
+/// Draws a latched external-OES frame into a 2D texture in the current GL context.
+pub struct Blit {
     external: u32,
     program: u32,
     transform: i32,
@@ -204,7 +205,9 @@ out vec4 color;
 void main() { color = texture(frame, uv); }";
 
 impl Blit {
-    unsafe fn new() -> Result<Self, String> {
+    /// # Safety
+    /// A GLES 3 context is current; the names belong to it.
+    pub unsafe fn new() -> Result<Self, String> {
         unsafe {
             let vertex = shader(GL_VERTEX_SHADER, VERTEX)?;
             let fragment = match shader(GL_FRAGMENT_SHADER, FRAGMENT) {
@@ -246,8 +249,16 @@ impl Blit {
         }
     }
 
+    /// The external texture the decoder's image attaches to.
+    pub fn external(&self) -> u32 {
+        self.external
+    }
+
     /// Deletes the program and framebuffer; the external texture goes with its image.
-    unsafe fn delete_pipeline(&self) {
+    ///
+    /// # Safety
+    /// The context that made the names is current.
+    pub unsafe fn delete_pipeline(&self) {
         unsafe {
             glDeleteProgram(self.program);
             glDeleteFramebuffers(1, &self.framebuffer);
@@ -255,7 +266,10 @@ impl Blit {
     }
 
     /// Deletes everything, for a blit no image was attached to.
-    unsafe fn delete(&self) {
+    ///
+    /// # Safety
+    /// The context that made the names is current.
+    pub unsafe fn delete(&self) {
         unsafe {
             glDeleteTextures(1, &self.external);
             self.delete_pipeline();
@@ -263,7 +277,15 @@ impl Blit {
     }
 
     /// Draws the latched frame into `color`, leaving the state wgpu resets per submission.
-    unsafe fn draw(&self, color: u32, size: [u32; 2], matrix: &[f32; 16]) -> Result<(), String> {
+    ///
+    /// # Safety
+    /// The context that made the names is current and `color` is a 2D texture of `size`.
+    pub unsafe fn draw(
+        &self,
+        color: u32,
+        size: [u32; 2],
+        matrix: &[f32; 16],
+    ) -> Result<(), String> {
         unsafe {
             glBindFramebuffer(GL_FRAMEBUFFER, self.framebuffer);
             glFramebufferTexture2D(

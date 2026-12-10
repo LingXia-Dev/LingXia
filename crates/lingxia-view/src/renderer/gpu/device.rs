@@ -261,9 +261,9 @@ impl Devices {
             memory_hints: wgpu::MemoryHints::MemoryUsage,
             ..Default::default()
         };
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_env = "ohos"))]
         let opened = video_device(&adapter, &descriptor);
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(any(target_os = "android", target_env = "ohos")))]
         let opened = None;
         let (device, queue) = match opened {
             Some(opened) => opened,
@@ -284,16 +284,21 @@ impl Devices {
     }
 }
 
-/// A Vulkan device that can import video frames' AHardwareBuffers, which wgpu leaves off;
-/// `None` elsewhere or when the driver lacks the extension.
-#[cfg(target_os = "android")]
+/// A Vulkan device that can import video frames' platform buffers (AHardwareBuffer,
+/// OH_NativeBuffer), which wgpu leaves off; `None` elsewhere or when the driver lacks the
+/// extension.
+#[cfg(any(target_os = "android", target_env = "ohos"))]
 fn video_device(
     adapter: &wgpu::Adapter,
     descriptor: &wgpu::DeviceDescriptor<'_>,
 ) -> Option<(wgpu::Device, wgpu::Queue)> {
-    use ash::{android::external_memory_android_hardware_buffer as ahb, ext, khr};
+    use ash::{ext, khr};
+    #[cfg(target_os = "android")]
+    let import = ash::android::external_memory_android_hardware_buffer::NAME;
+    #[cfg(target_env = "ohos")]
+    let import = crate::renderer::video::OHOS_EXTERNAL_MEMORY;
     let wanted = [
-        ahb::NAME,
+        import,
         ext::queue_family_foreign::NAME,
         khr::sampler_ycbcr_conversion::NAME,
         khr::external_memory::NAME,
@@ -305,7 +310,7 @@ fn video_device(
     unsafe {
         let hal = adapter.as_hal::<wgpu::hal::api::Vulkan>()?;
         let capabilities = hal.physical_device_capabilities();
-        if !capabilities.supports_extension(ahb::NAME) {
+        if !capabilities.supports_extension(import) {
             return None;
         }
         let extra: Vec<&'static std::ffi::CStr> = wanted
@@ -334,7 +339,7 @@ fn video_device(
 }
 
 /// Configures `surface`, reporting a failure instead of wgpu's default panic: a window that
-/// still carries another EGL surface (`BadAlloc`) refuses one while it rotates.
+/// still carries another surface (EGL `BadAlloc`) refuses one while it rotates.
 fn configure(
     surface: &wgpu::Surface<'_>,
     device: &wgpu::Device,
