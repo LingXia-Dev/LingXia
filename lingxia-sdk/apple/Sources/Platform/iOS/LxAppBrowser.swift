@@ -272,6 +272,11 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
         traitCollection.userInterfaceStyle == .dark ? .lightContent : .darkContent
     }
 
+    override func setNeedsStatusBarAppearanceUpdate() {
+        super.setNeedsStatusBarAppearanceUpdate()
+        DevServiceMarkWindow.statusBarChanged()
+    }
+
     /// Chrome follows the built-in browser app's resolved scheme — the
     /// product's, since that app never pins one — not the window's, which a
     /// pin applied before the window existed never reached. Its tab webviews

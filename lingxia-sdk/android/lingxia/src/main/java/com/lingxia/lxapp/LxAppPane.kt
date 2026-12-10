@@ -1993,7 +1993,8 @@ internal class LxAppPane(
         if (!isMain) return
         val band = activity.statusBand?.takeIf { it.visibility == View.VISIBLE }
         val bandColor = (band?.background as? android.graphics.drawable.ColorDrawable)?.color
-        val lightGlyphs = bandColor?.let { NavigationBar.ColorUtils.isColorDark(it) } ?: gpuChrome?.dark ?: if (navbarState?.showNavbar == true) {
+        val lightGlyphs = bandColor?.let { NavigationBar.ColorUtils.isColorDark(it) } ?: gpuChrome?.dark ?: if (navbarState != null) {
+            // The bar's text colour follows the page's appearance pin even while the bar is hidden.
             !NavigationBar.ColorUtils.isColorDark(navbarState.navigationBarForegroundColor)
         } else {
             (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==

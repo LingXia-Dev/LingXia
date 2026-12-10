@@ -67,6 +67,13 @@ enum DevServiceMarkWindow {
         mark.isHidden = false
         windows[id] = mark
     }
+
+    /// The app's controllers changed their status-bar wishes: the mark answers for them.
+    static func statusBarChanged() {
+        for window in windows.values {
+            window.rootViewController?.setNeedsStatusBarAppearanceUpdate()
+        }
+    }
 }
 
 private final class PassThroughWindow: UIWindow {
@@ -76,6 +83,23 @@ private final class PassThroughWindow: UIWindow {
 }
 
 private final class DevServiceMarkViewController: UIViewController {
+    // The topmost full-screen window decides the status bar, and this one sits above the app's:
+    // it passes on what the app window's visible controller asks for.
+    private var app: UIViewController? {
+        let window = view.window?.windowScene?.windows.first {
+            !($0 is PassThroughWindow) && !$0.isHidden && $0.windowLevel == .normal
+        }
+        var controller = window?.rootViewController
+        while let next = controller?.presentedViewController ?? controller?.childForStatusBarStyle {
+            controller = next
+        }
+        return controller
+    }
+
+    override var preferredStatusBarStyle: UIStatusBarStyle { app?.preferredStatusBarStyle ?? .default }
+    override var prefersStatusBarHidden: Bool { app?.prefersStatusBarHidden ?? false }
+    override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation { .fade }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .clear

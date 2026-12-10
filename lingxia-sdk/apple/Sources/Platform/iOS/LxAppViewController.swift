@@ -1443,6 +1443,11 @@ final class LxAppViewController: UIViewController, ObservableObject {
         return .fade
     }
 
+    public override func setNeedsStatusBarAppearanceUpdate() {
+        super.setNeedsStatusBarAppearanceUpdate()
+        DevServiceMarkWindow.statusBarChanged()
+    }
+
     /// Helper function to determine if a color is dark
     private func isColorDark(_ argbColor: UInt32) -> Bool {
         // Extract RGB components from ARGB
