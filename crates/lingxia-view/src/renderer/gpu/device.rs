@@ -138,7 +138,8 @@ impl Devices {
             height,
             present_mode,
             color_space: wgpu::SurfaceColorSpace::Auto,
-            desired_maximum_frame_latency: 2,
+            // With three buffers a HarmonyOS present at vsync waits for the compositor to free one.
+            desired_maximum_frame_latency: if cfg!(target_env = "ohos") { 3 } else { 2 },
             alpha_mode: match transparent_alpha_mode {
                 Some(mode) if source.fixed_alpha() => mode,
                 _ => wgpu::CompositeAlphaMode::Auto,
