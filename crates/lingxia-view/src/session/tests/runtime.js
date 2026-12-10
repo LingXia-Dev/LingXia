@@ -10323,6 +10323,7 @@ ${compose(hook, seen)}`;}
       style2 = lowerNodeStyle(tag, props, data, extra, inherited2, direction, structure2, void 0, sizeClass, identity2, modal);
       fresh.add(key);
       if (lowered.size >= 2048) lowered.delete(lowered.keys().next().value);
+      Object.freeze(style2.fields);
       lowered.set(key, style2);
     } else if (style2.clampWarnings?.length && typeof globalThis.__lingxiaWarn === "function") {
       for (const [name2, message] of style2.clampWarnings) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -10332,7 +10333,7 @@ ${compose(hook, seen)}`;}
         globalThis.__lingxiaWarn(message);
       }
     }
-    return { ...style2, fields: { ...style2.fields } };
+    return style2;
   }
   function authoredClass(className, key, env) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     for (const token2 of className.split(/\s+/).filter(Boolean)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -11156,8 +11157,8 @@ ${compose(hook, seen)}`;}
         break;
       }
       case "vector": {
-        const fit = result.fields.imageFit;
-        delete result.fields.imageFit;
+        const { imageFit: fit, ...fields3 } = result.fields;
+        result.fields = fields3;
         wire("vectorSource", vector(props, fit));
         break;
       }
@@ -11303,7 +11304,7 @@ ${compose(hook, seen)}`;}
         if (at !== void 0 && at !== String(ordinal)) placed[ordinal] = { ...placed[ordinal], slot: at };
       }
     }
-    if (style2.descendants && result.children.some(holdsDisabled)) Object.assign(result.fields, style2.descendants);
+    if (style2.descendants && result.children.some(holdsDisabled)) result.fields = { ...result.fields, ...style2.descendants };
     return result;
   }
   function liftedFrom(node, part) {if(__lx_load(__lx_abort,0))throw __lx_abort;

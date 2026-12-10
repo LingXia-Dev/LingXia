@@ -303,6 +303,8 @@ function nodeStyle(tag, props, data, extra, inherited, direction, structure, eve
     style = lowerNodeStyle(tag, props, data, extra, inherited, direction, structure, undefined, sizeClass, identity, modal);
     fresh.add(key);
     if (lowered.size >= 2048) lowered.delete(lowered.keys().next().value);
+    // Shared by every node with these classes: a caller that changes its node's fields copies them.
+    Object.freeze(style.fields);
     lowered.set(key, style);
   } else if (style.clampWarnings?.length && typeof globalThis.__lingxiaWarn === 'function') {
     for (const [name, message] of style.clampWarnings) {
@@ -312,8 +314,7 @@ function nodeStyle(tag, props, data, extra, inherited, direction, structure, eve
       globalThis.__lingxiaWarn(message);
     }
   }
-  // Callers may edit the fields of their node (an image's fit moves to its own field).
-  return { ...style, fields: { ...style.fields } };
+  return style;
 }
 
 // The class token that set `key`, for an error that names what the author wrote.
@@ -1176,7 +1177,8 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       break;
     }
     case 'vector': {
-      const fit = result.fields.imageFit; delete result.fields.imageFit;
+      const { imageFit: fit, ...fields } = result.fields;
+      result.fields = fields;
       wire('vectorSource', check.vector(props, fit));
       break;
     }
@@ -1289,7 +1291,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       if (at !== undefined && at !== String(ordinal)) placed[ordinal] = { ...placed[ordinal], slot: at };
     }
   }
-  if (style.descendants && result.children.some(holdsDisabled)) Object.assign(result.fields, style.descendants);
+  if (style.descendants && result.children.some(holdsDisabled)) result.fields = { ...result.fields, ...style.descendants };
   return result;
 }
 
