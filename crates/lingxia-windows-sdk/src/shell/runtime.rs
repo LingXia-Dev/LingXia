@@ -147,6 +147,16 @@ static SUPPRESSED_BROWSER_TAB_SYNCS: OnceLock<Mutex<u32>> = OnceLock::new();
 static BROWSER_TAB_SYNC_EPOCH: AtomicU64 = AtomicU64::new(0);
 #[cfg(feature = "browser-runtime")]
 static BROWSER_PRESENT_EPOCH: AtomicU64 = AtomicU64::new(0);
+/// The browser presentation in flight and the requests for its tab that joined it.
+#[cfg(feature = "browser-runtime")]
+struct BrowserPresentation {
+    epoch: u64,
+    tab_id: String,
+    surface_id: Option<String>,
+    joined: Vec<PresentationCompletion>,
+}
+#[cfg(feature = "browser-runtime")]
+static BROWSER_PRESENTATION: Mutex<Option<BrowserPresentation>> = Mutex::new(None);
 #[cfg(feature = "browser-runtime")]
 static SELF_BROWSER_HOST: AtomicBool = AtomicBool::new(false);
 #[cfg(feature = "browser-runtime")]
@@ -953,7 +963,10 @@ pub(crate) fn update_surface_width(logical_width: f64) {
         let resolved_size_class = lxapp::try_get(&appid)
             .and_then(|app| app.surface_derived_layout())
             .map(|plan| plan.size_class);
-        if previous_size_class != resolved_size_class {
+        let budget_changed = resolved_shell_budget_requires_rail(None) != previous_budget;
+        // An expand the user made on the other side of a breakpoint or the rail budget does
+        // not carry over: the window's width decides again.
+        if previous_size_class != resolved_size_class || budget_changed {
             update_sidebar_ui_state(&group_appid, |state| {
                 state.rail_overridden = false;
             });
@@ -7094,23 +7107,60 @@ fn present_browser_tab_when_ready_inner(
         return;
     }
     let owner_appid = appid.to_string();
+    // A second request for the tab already being presented, with no surface of its own to
+    // activate, joins that presentation: superseding it would fail the caller waiting on it.
+    {
+        let mut running = BROWSER_PRESENTATION
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(running) = running.as_mut().filter(|running| {
+            running.tab_id == tab_id
+                && BROWSER_PRESENT_EPOCH.load(Ordering::Relaxed) == running.epoch
+                && (activate_surface_id.is_none() || activate_surface_id == running.surface_id)
+        }) {
+            running.joined.push(completion);
+            return;
+        }
+    }
     let epoch = BROWSER_PRESENT_EPOCH.fetch_add(1, Ordering::Relaxed) + 1;
+    let superseded = BROWSER_PRESENTATION
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .replace(BrowserPresentation {
+            epoch,
+            tab_id: tab_id.clone(),
+            surface_id: activate_surface_id.clone(),
+            joined: Vec::new(),
+        });
+    for mut joined in superseded.into_iter().flat_map(|running| running.joined) {
+        joined.finish(Err(Error::internal(
+            "browser presentation was superseded".to_string(),
+        )));
+    }
     std::mem::drop(lingxia::task::spawn(async move {
         let mut completion = completion;
         let previous_tab = presented_browser_tab();
         let previous_group = presented_browser_group_appid();
         for attempt in 0..PRESENT_BROWSER_TAB_MAX_RETRY {
             if BROWSER_PRESENT_EPOCH.load(Ordering::Relaxed) != epoch {
-                completion.finish(Err(Error::internal(
-                    "browser presentation was superseded".to_string(),
-                )));
+                finish_browser_presentation(
+                    epoch,
+                    &mut completion,
+                    Err(Error::internal(
+                        "browser presentation was superseded".to_string(),
+                    )),
+                );
                 return;
             }
             let Some(tab) = browser_tab_summary(&tab_id) else {
                 // Tab was closed while waiting.
-                completion.finish(Err(Error::not_found(format!(
-                    "browser tab closed before presentation: {tab_id}"
-                ))));
+                finish_browser_presentation(
+                    epoch,
+                    &mut completion,
+                    Err(Error::not_found(format!(
+                        "browser tab closed before presentation: {tab_id}"
+                    ))),
+                );
                 return;
             };
             let webtag = WebTag::new(
@@ -7128,9 +7178,13 @@ fn present_browser_tab_when_ready_inner(
             if find_webview_handler(&webtag).is_none() {
                 if attempt + 1 == PRESENT_BROWSER_TAB_MAX_RETRY {
                     log::error!("failed to present browser tab {tab_id}: WebView not ready");
-                    completion.finish(Err(Error::internal(format!(
-                        "browser WebView was not ready: {tab_id}"
-                    ))));
+                    finish_browser_presentation(
+                        epoch,
+                        &mut completion,
+                        Err(Error::internal(format!(
+                            "browser WebView was not ready: {tab_id}"
+                        ))),
+                    );
                     return;
                 }
                 tokio::time::sleep(std::time::Duration::from_millis(
@@ -7153,9 +7207,13 @@ fn present_browser_tab_when_ready_inner(
                 true
             };
             if BROWSER_PRESENT_EPOCH.load(Ordering::Relaxed) != epoch {
-                completion.finish(Err(Error::internal(
-                    "browser presentation was superseded".to_string(),
-                )));
+                finish_browser_presentation(
+                    epoch,
+                    &mut completion,
+                    Err(Error::internal(
+                        "browser presentation was superseded".to_string(),
+                    )),
+                );
                 return;
             }
             if !content_ready && attempt + 1 < PRESENT_BROWSER_TAB_MAX_RETRY {
@@ -7183,9 +7241,13 @@ fn present_browser_tab_when_ready_inner(
                 set_presented_browser_tab(previous_tab.clone());
                 set_presented_browser_group_appid(previous_group.clone());
                 log::error!("failed to prime shell layout for browser tab {tab_id}");
-                completion.finish(Err(Error::internal(format!(
-                    "failed to prime browser shell layout: {tab_id}"
-                ))));
+                finish_browser_presentation(
+                    epoch,
+                    &mut completion,
+                    Err(Error::internal(format!(
+                        "failed to prime browser shell layout: {tab_id}"
+                    ))),
+                );
                 return;
             }
 
@@ -7201,9 +7263,13 @@ fn present_browser_tab_when_ready_inner(
                 Ok(()) => {
                     if let Some(surface_id) = activate_surface_id.as_deref() {
                         let Some(owner) = lxapp::try_get(&owner_appid) else {
-                            completion.finish(Err(Error::not_found(format!(
-                                "surface owner closed before presentation: {owner_appid}"
-                            ))));
+                            finish_browser_presentation(
+                                epoch,
+                                &mut completion,
+                                Err(Error::not_found(format!(
+                                    "surface owner closed before presentation: {owner_appid}"
+                                ))),
+                            );
                             return;
                         };
                         if !owner.set_active_main_surface(surface_id) {
@@ -7220,9 +7286,13 @@ fn present_browser_tab_when_ready_inner(
                                     "failed to restore previous main after browser activation race: {error}"
                                 );
                             }
-                            completion.finish(Err(Error::invalid_arg(format!(
-                                "unknown declared browser surface: {surface_id}"
-                            ))));
+                            finish_browser_presentation(
+                                epoch,
+                                &mut completion,
+                                Err(Error::invalid_arg(format!(
+                                    "unknown declared browser surface: {surface_id}"
+                                ))),
+                            );
                             return;
                         }
                         hide_inactive_native_main_panels(&owner, surface_id);
@@ -7231,7 +7301,7 @@ fn present_browser_tab_when_ready_inner(
                     // pass only mirrors that state to hidden lxapp webtags and
                     // refreshes chrome data that changed while it was loading.
                     sync_shell_layout(&owner_appid);
-                    completion.finish(Ok(()));
+                    finish_browser_presentation(epoch, &mut completion, Ok(()));
                     return;
                 }
                 Err(err) => {
@@ -7240,9 +7310,13 @@ fn present_browser_tab_when_ready_inner(
                     sync_shell_layout(&owner_appid);
                     if attempt + 1 == PRESENT_BROWSER_TAB_MAX_RETRY {
                         log::error!("failed to present browser tab {tab_id}: {err}");
-                        completion.finish(Err(Error::internal(format!(
-                            "failed to present browser tab {tab_id}: {err}"
-                        ))));
+                        finish_browser_presentation(
+                            epoch,
+                            &mut completion,
+                            Err(Error::internal(format!(
+                                "failed to present browser tab {tab_id}: {err}"
+                            ))),
+                        );
                         return;
                     }
                 }
@@ -7253,6 +7327,31 @@ fn present_browser_tab_when_ready_inner(
             .await;
         }
     }));
+}
+
+/// Ends presentation `epoch` for its caller and every request that joined it.
+#[cfg(feature = "browser-runtime")]
+fn finish_browser_presentation(
+    epoch: u64,
+    completion: &mut PresentationCompletion,
+    result: Result<(), Error>,
+) {
+    let joined = {
+        let mut running = BROWSER_PRESENTATION
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        match running.take() {
+            Some(current) if current.epoch == epoch => current.joined,
+            other => {
+                *running = other;
+                Vec::new()
+            }
+        }
+    };
+    for mut joined in joined {
+        joined.finish(result.clone());
+    }
+    completion.finish(result);
 }
 
 #[cfg(feature = "browser-runtime")]
