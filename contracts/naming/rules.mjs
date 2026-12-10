@@ -216,6 +216,11 @@ export const sharedEvents = new Map([
   ['onWheel', ['WheelInputEvent', "the web's WheelEvent has another shape"]],
 ]);
 
+// Handlers that return a value, against rules 2 and 3: the type they return, and why.
+export const handlerResults = new Map([
+  ['onContext', ['CanvasContextResult', "rules 2 and 3: runs once per context and returns that context's disposer, as an effect does"]],
+]);
+
 // A boolean says what is, not what to do: these verb prefixes make it an instruction.
 export const booleanVerb = /^(?:show|hide|enable|disable|allow|with|use|is|should)[A-Z0-9]/;
 

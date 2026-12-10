@@ -56,6 +56,11 @@ export function rules(schema, common) {
     // The key is on every element of the trait; a member an element lacks is simply not there.
     for (const tag of entry.on) if (!schema.elements[tag].props[entry.key]) throw Error(`schema.json: rules.trait.${name}: <${tag}> has no prop ${entry.key}`);
     for (const member of entry.props) if (!entry.on.some(tag => schema.elements[tag].props[member])) throw Error(`schema.json: rules.trait.${name}: no element has ${member}`);
+    // `requires`: members the key needs; `refuses`: other props of the element the key turns away.
+    for (const member of entry.requires ?? []) if (!entry.props.includes(member)) throw Error(`schema.json: rules.trait.${name}: requires ${member}, which is not one of its props`);
+    for (const other of entry.refuses ?? []) if (!entry.on.every(tag => schema.elements[tag].props[other])) throw Error(`schema.json: rules.trait.${name}: refuses ${other}, which an element lacks`);
+    if (entry.requires?.length && !entry.missing) throw Error(`schema.json: rules.trait.${name}: requires needs a missing message`);
+    if (entry.refuses?.length && !entry.refused) throw Error(`schema.json: rules.trait.${name}: refuses needs a refused message`);
     out.trait[name] = entry;
     for (const member of entry.props) {
       const derived = [{ on: entry.on, with: [entry.key], error: entry.error.replace('{prop}', member) }];
@@ -63,6 +68,9 @@ export function rules(schema, common) {
         derived.push({ on: entry.on, not: { [entry.key]: form.values }, error: form.without[member] });
       (out.prop[member] ??= []).push(...derived);
     }
+    if (entry.requires?.length) (out.prop[entry.key] ??= []).push({ on: entry.on, with: entry.requires, error: entry.missing });
+    for (const other of entry.refuses ?? [])
+      (out.prop[other] ??= []).push({ on: entry.on, without: [entry.key], error: entry.refused.replace('{prop}', other) });
   }
   // At most one of an exclusive group, and a companion only with its own member.
   for (const [name, entry] of Object.entries(exclusive)) {
@@ -111,6 +119,13 @@ export function documented(schema) {
   for (const [key, entry] of Object.entries(schema.style)) if (!entry.internal && !entry.doc) missing.push(`style ${key}`);
   if (missing.length) throw Error(`schema.json: needs a doc: ${missing.join(', ')}`);
   return { ...schema, elements };
+}
+
+/** The schema the generated reference describes: props, traits and errors marked `preview: true` are left out until they ship. */
+export function published(schema) {
+  const keep = entries => Object.fromEntries(Object.entries(entries).filter(([, entry]) => !entry.preview));
+  const elements = Object.fromEntries(Object.entries(schema.elements).map(([tag, element]) => [tag, { ...element, props: keep(element.props) }]));
+  return { ...schema, elements, errors: keep(schema.errors), rules: { ...schema.rules, trait: keep(schema.rules?.trait ?? {}) } };
 }
 
 /**

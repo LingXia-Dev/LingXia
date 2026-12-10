@@ -1340,6 +1340,36 @@ export interface CanvasSize { readonly width: number; readonly height: number }
  * advancing only by delivered frames) and `deltaMs` since its previous frame (0 first, at most 100).
  */
 export interface CanvasFrame extends CanvasSize { readonly timeMs: number; readonly deltaMs: number }
+/**
+ * A WebGPU canvas's content box changed, or its `scale`: the device pixels per px its drawing
+ * buffer takes, at most `maxScale`, which is an engine's `resolution` or pixel ratio. Never for an
+ * empty box.
+ */
+export interface CanvasResizeEvent extends CanvasSize, TimeStamped { readonly scale: number }
+/**
+ * A `<canvas context="webgpu">` is ready for its next context: configure
+ * `canvas.getContext('webgpu')` with a device. The event's canvas always has its context, so it
+ * needs no null check. Each call of `onContext` has a new `canvas`. `signal` aborts when this
+ * context ends: the canvas closes, its device is lost, or the runtime abandons a pending
+ * `onContext`. Hand it to `fetch` and loaders.
+ */
+export interface CanvasContextEvent extends CanvasResizeEvent {
+  readonly canvas: WebGPUCanvas;
+  readonly signal: AbortSignal;
+}
+/** What `onContext` returns: nothing, or the disposer of what it built, at once or once it is built. */
+export type CanvasContextResult = void | (() => void) | Promise<void | (() => void)>;
+/**
+ * `onContext`'s canvas: the project lib's `OffscreenCanvas` when it has one, else View's.
+ * `getContext('webgpu')` answers its context; every other type, `'2d'`, `'webgl'` and `'webgl2'`
+ * included, answers null.
+ */
+export type WebGPUCanvas = {
+  getContext(type: "webgpu", options?: unknown): GPUCanvasContext;
+  getContext(type: string, options?: unknown): null;
+} & Omit<LibOffscreenCanvas, "getContext">;
+/** The lib's `OffscreenCanvas` when the project has one, else View's. */
+type LibOffscreenCanvas = typeof globalThis extends { OffscreenCanvas: { prototype: infer C } } ? C : OffscreenCanvas;
 /** A `<canvas>` handle for handlers: attach it with `ref`; it is never null. */
 export interface Canvas extends ElementMembers {
   readonly [handleKind]: "canvas";
@@ -1438,6 +1468,18 @@ export declare class EventTarget {
   addEventListener(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions): void;
   removeEventListener(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }): void;
   dispatchEvent(event: Event): boolean;
+}
+/**
+ * The standard `OffscreenCanvas`, also a global. The canvas `onContext` hands stands for its
+ * `<canvas>`: its size follows the box at `scale`. `getContext('webgpu')` answers a canvas's one
+ * WebGPU context; `'webgl'` and `'webgl2'` answer null, as View has no WebGL.
+ */
+export declare class OffscreenCanvas extends EventTarget {
+  constructor(width: number, height: number);
+  width: number;
+  height: number;
+  getContext(type: "webgpu", options?: unknown): GPUCanvasContext | null;
+  getContext(type: string, options?: unknown): null;
 }
 /**
  * The standard Web Audio `AudioContext`, also a global, for game sound: a graph the host mixes

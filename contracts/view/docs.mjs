@@ -4,7 +4,7 @@
 import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { readSchema, documented, typedTrait, elementStyle, rules, contractsRoot, packageRoot, repositoryRoot, resolveDependency, loadDependency } from './schema.mjs';
+import { readSchema, documented, published, typedTrait, elementStyle, rules, contractsRoot, packageRoot, repositoryRoot, resolveDependency, loadDependency } from './schema.mjs';
 
 const ts = (await loadDependency('typescript')).default;
 const { build } = await loadDependency('esbuild');
@@ -645,7 +645,7 @@ export async function errors(schema) {
  */
 export async function docs(source, generated) {
   generated ??= await (await import('./generate.mjs')).generate(source);
-  const schema = documented(source);
+  const schema = published(documented(source));
   const [system, { compileUtilities }] = await Promise.all([designSystem(), lowering(generated)]);
   // One lowering pass covers every utility and every variant probe.
   const names = system.getClassList().map(([name]) => name);

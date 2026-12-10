@@ -1330,6 +1330,36 @@ export interface CanvasSize { readonly width: number; readonly height: number }
  * advancing only by delivered frames) and `deltaMs` since its previous frame (0 first, at most 100).
  */
 export interface CanvasFrame extends CanvasSize { readonly timeMs: number; readonly deltaMs: number }
+/**
+ * A WebGPU canvas's content box changed, or its `scale`: the device pixels per px its drawing
+ * buffer takes, at most `maxScale`, which is an engine's `resolution` or pixel ratio. Never for an
+ * empty box.
+ */
+export interface CanvasResizeEvent extends CanvasSize, TimeStamped { readonly scale: number }
+/**
+ * A `<canvas context="webgpu">` is ready for its next context: configure
+ * `canvas.getContext('webgpu')` with a device. The event's canvas always has its context, so it
+ * needs no null check. Each call of `onContext` has a new `canvas`. `signal` aborts when this
+ * context ends: the canvas closes, its device is lost, or the runtime abandons a pending
+ * `onContext`. Hand it to `fetch` and loaders.
+ */
+export interface CanvasContextEvent extends CanvasResizeEvent {
+  readonly canvas: WebGPUCanvas;
+  readonly signal: AbortSignal;
+}
+/** What `onContext` returns: nothing, or the disposer of what it built, at once or once it is built. */
+export type CanvasContextResult = void | (() => void) | Promise<void | (() => void)>;
+/**
+ * `onContext`'s canvas: the project lib's `OffscreenCanvas` when it has one, else View's.
+ * `getContext('webgpu')` answers its context; every other type, `'2d'`, `'webgl'` and `'webgl2'`
+ * included, answers null.
+ */
+export type WebGPUCanvas = {
+  getContext(type: "webgpu", options?: unknown): GPUCanvasContext;
+  getContext(type: string, options?: unknown): null;
+} & Omit<LibOffscreenCanvas, "getContext">;
+/** The lib's `OffscreenCanvas` when the project has one, else View's. */
+type LibOffscreenCanvas = typeof globalThis extends { OffscreenCanvas: { prototype: infer C } } ? C : OffscreenCanvas;
 /** A `<canvas>` handle for handlers: attach it with `ref`; it is never null. */
 export interface Canvas extends ElementMembers {
   readonly [handleKind]: "canvas";
@@ -1428,6 +1458,18 @@ export declare class EventTarget {
   addEventListener(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions): void;
   removeEventListener(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }): void;
   dispatchEvent(event: Event): boolean;
+}
+/**
+ * The standard `OffscreenCanvas`, also a global. The canvas `onContext` hands stands for its
+ * `<canvas>`: its size follows the box at `scale`. `getContext('webgpu')` answers a canvas's one
+ * WebGPU context; `'webgl'` and `'webgl2'` answer null, as View has no WebGL.
+ */
+export declare class OffscreenCanvas extends EventTarget {
+  constructor(width: number, height: number);
+  width: number;
+  height: number;
+  getContext(type: "webgpu", options?: unknown): GPUCanvasContext | null;
+  getContext(type: string, options?: unknown): null;
 }
 /**
  * The standard Web Audio `AudioContext`, also a global, for game sound: a graph the host mixes
@@ -2347,29 +2389,29 @@ export type ViewProps = Omit<Props, "style" | "children" | "role"> & { role?: Vi
   /** On a child of an `onReorder` element: it never lifts, and no child is dropped across it. `fromIndex` and `toIndex` still count it. */ reorderFixed?: boolean;
   /** Makes it a drop target for files dragged in from the desktop: `files` are copies in the lxapp's temp storage (`lx://temp/…`, read them with `lx.fs` or upload them by path; copy one into userdata to keep it), at most 64 a drop; `omitted` names `files` when some could not be copied. The innermost target under the pointer takes the drop. */ onDrop?: (event: DropEvent) => void;
   /** With `onDrop`: called with `over: true` when a file drag enters it and `over: false` when it leaves or drops, so the page can style the target. A drop target nested in another takes the drag from it. */ onDropOver?: (event: DropOverEvent) => void;
-} & ({ 
-  /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag: "x" | "y"; 
-  /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: readonly (number | `${number}%`)[]; 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: Local<number>; 
-  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: number; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: (index: number) => void; 
-  /** Called when a drag starts. */ onDragStart?: (event: DragStartEvent) => void; 
-  /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: (event: DragEndEvent) => void; } | { 
-  /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag?: undefined; 
-  /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: never; 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; 
-  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never; 
-  /** Called when a drag starts. */ onDragStart?: never; 
-  /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: never; }) & ({ 
-  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex: number; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange: (index: number) => void; 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; } | { 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind: Local<number>;  
-  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never; } | { 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; 
-  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never; 
+} & ({
+  /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag: "x" | "y";
+  /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: readonly (number | `${number}%`)[];
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: Local<number>;
+  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: number;
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: (index: number) => void;
+  /** Called when a drag starts. */ onDragStart?: (event: DragStartEvent) => void;
+  /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: (event: DragEndEvent) => void; } | {
+  /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag?: undefined;
+  /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: never;
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never;
+  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never;
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never;
+  /** Called when a drag starts. */ onDragStart?: never;
+  /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: never; }) & ({
+  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex: number;
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange: (index: number) => void;
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; } | {
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind: Local<number>;
+  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never;
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never; } | {
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never;
+  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never;
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never; });
 export type PopoverStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Grid;
 /** The roles a `<popover>` takes; `lingxia api role` says where the others go. */
@@ -2397,29 +2439,29 @@ export type PopoverProps = Omit<Props, "style" | "children" | "role"> & { role?:
   /** Called when a mouse, stylus or trackpad pointer enters it. */ onPointerEnter?: (event: PointerEnterEvent) => void;
   /** Called when that pointer leaves it. */ onPointerLeave?: (event: PointerLeaveEvent) => void;
   /** Takes one step, up or down, from an arrow key on the element's axis or a screen reader's adjust; with `aria-valuenow`, the element is a keyboard stop. */ onAdjust?: (event: AdjustEvent) => void;
-} & ({ 
-  /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag: "x" | "y"; 
-  /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: readonly (number | `${number}%`)[]; 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: Local<number>; 
-  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: number; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: (index: number) => void; 
-  /** Called when a drag starts. */ onDragStart?: (event: DragStartEvent) => void; 
-  /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: (event: DragEndEvent) => void; } | { 
-  /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag?: undefined; 
-  /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: never; 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; 
-  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never; 
-  /** Called when a drag starts. */ onDragStart?: never; 
-  /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: never; }) & ({ 
-  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex: number; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange: (index: number) => void; 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; } | { 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind: Local<number>;  
-  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never; } | { 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; 
-  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never; 
+} & ({
+  /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag: "x" | "y";
+  /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: readonly (number | `${number}%`)[];
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: Local<number>;
+  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: number;
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: (index: number) => void;
+  /** Called when a drag starts. */ onDragStart?: (event: DragStartEvent) => void;
+  /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: (event: DragEndEvent) => void; } | {
+  /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag?: undefined;
+  /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: never;
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never;
+  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never;
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never;
+  /** Called when a drag starts. */ onDragStart?: never;
+  /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: never; }) & ({
+  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex: number;
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange: (index: number) => void;
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; } | {
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind: Local<number>;
+  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never;
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never; } | {
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never;
+  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never;
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never; }) & (OpenProps | { bind?: never; open?: boolean });
 export type PageStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Grid;
 /** The roles a `<page>` takes; `lingxia api role` says where the others go. */
@@ -2473,45 +2515,45 @@ export type ButtonProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** Takes one step, up or down, from an arrow key on the element's axis or a screen reader's adjust; with `aria-valuenow`, the element is a keyboard stop. */ onAdjust?: (event: AdjustEvent) => void;
   /** A press leaves the focused editor editing: its caret, selection and keyboard stay, as a format bar above the keyboard needs. */ keepFocus?: boolean;
   /** Held, it presses again and again, as a held key repeats: once the press is held for the system's long-press time, then every 100 ms until it lifts or slides off, and that release presses nothing more. A held Enter or Space repeats at the keyboard's own rate. For a stepper's minus and plus. */ repeat?: boolean;
-} & ({ 
-  /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag: "x" | "y"; 
-  /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: readonly (number | `${number}%`)[]; 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: Local<number>; 
-  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: number; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: (index: number) => void; 
-  /** Called when a drag starts. */ onDragStart?: (event: DragStartEvent) => void; 
-  /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: (event: DragEndEvent) => void; } | { 
-  /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag?: undefined; 
-  /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: never; 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; 
-  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never; 
-  /** Called when a drag starts. */ onDragStart?: never; 
-  /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: never; }) & ({ 
-  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex: number; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange: (index: number) => void; 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; } | { 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind: Local<number>;  
-  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never; } | { 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; 
-  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never; }) & ({ to?: undefined } | { 
-  /** Makes it a link: a press follows `to`, as `lx.nav.go` does, and assistive tech reads it as a link (a menu item with `role="menuitem"`). It takes no action or gesture of its own: no `onClick`, `popoverTarget`, `repeat`, `drag` or `onPointer`. */ to: LinkTarget; role?: "menuitem"; 
-  /** Called when it is pressed: a tap, a click, Enter or Space, or a screen reader's activation; `event.source` says which, `event.detail` counts quick repeated clicks and the `…Key` fields are the modifier keys held. */ onClick?: never; 
-  /** The id of a popover a press opens or closes. */ popoverTarget?: never; 
-  /** Held, it presses again and again, as a held key repeats: once the press is held for the system's long-press time, then every 100 ms until it lifts or slides off, and that release presses nothing more. A held Enter or Space repeats at the keyboard's own rate. For a stepper's minus and plus. */ repeat?: never; 
-  /** A press leaves the focused editor editing: its caret, selection and keyboard stay, as a format bar above the keyboard needs. */ keepFocus?: never; 
-  /** On a menu item: run `onClick` and leave the menu open. */ keepOpen?: never; 
-  /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag?: never; 
-  /** Reports a pointer over the element: down, move, up, hold, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. */ onPointer?: never; 
-  /** Takes one step, up or down, from an arrow key on the element's axis or a screen reader's adjust; with `aria-valuenow`, the element is a keyboard stop. */ onAdjust?: never; 
-  /** Ids of buttons (space-separated) a screen reader offers as this element's actions: a swipe row's, or an onPointer surface's. */ "aria-actions"?: never; 
-  /** Checked state of a `radio`, `menuitemcheckbox` or `menuitemradio` item; `"mixed"` on a `menuitemcheckbox` that is partly checked. */ "aria-checked"?: never; 
-  /** On `role="radio"` only: shows its state and takes focus, but a press does not choose it. */ readOnly?: never; 
-  /** On a `role="combobox"` or an editor whose keys move through a list: the ids (1..8, space-separated) of the list it opens. Assistive tech and automation read them; an id that names no element is left out. */ "aria-controls"?: never; 
-  /** With `role="combobox"`: what is chosen, spoken after the name. */ "aria-valuetext"?: never; 
-  /** A heading's level, 1..6; a `treeitem`'s or a grid `row`'s depth, 1..32. Left and Right walk levels on a `treeitem` only. */ "aria-level"?: never; 
+} & ({
+  /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag: "x" | "y";
+  /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: readonly (number | `${number}%`)[];
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: Local<number>;
+  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: number;
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: (index: number) => void;
+  /** Called when a drag starts. */ onDragStart?: (event: DragStartEvent) => void;
+  /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: (event: DragEndEvent) => void; } | {
+  /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag?: undefined;
+  /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: never;
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never;
+  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never;
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never;
+  /** Called when a drag starts. */ onDragStart?: never;
+  /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: never; }) & ({
+  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex: number;
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange: (index: number) => void;
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; } | {
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind: Local<number>;
+  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never;
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never; } | {
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never;
+  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never;
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never; }) & ({ to?: undefined } | {
+  /** Makes it a link: a press follows `to`, as `lx.nav.go` does, and assistive tech reads it as a link (a menu item with `role="menuitem"`). It takes no action or gesture of its own: no `onClick`, `popoverTarget`, `repeat`, `drag` or `onPointer`. */ to: LinkTarget; role?: "menuitem";
+  /** Called when it is pressed: a tap, a click, Enter or Space, or a screen reader's activation; `event.source` says which, `event.detail` counts quick repeated clicks and the `…Key` fields are the modifier keys held. */ onClick?: never;
+  /** The id of a popover a press opens or closes. */ popoverTarget?: never;
+  /** Held, it presses again and again, as a held key repeats: once the press is held for the system's long-press time, then every 100 ms until it lifts or slides off, and that release presses nothing more. A held Enter or Space repeats at the keyboard's own rate. For a stepper's minus and plus. */ repeat?: never;
+  /** A press leaves the focused editor editing: its caret, selection and keyboard stay, as a format bar above the keyboard needs. */ keepFocus?: never;
+  /** On a menu item: run `onClick` and leave the menu open. */ keepOpen?: never;
+  /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag?: never;
+  /** Reports a pointer over the element: down, move, up, hold, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. */ onPointer?: never;
+  /** Takes one step, up or down, from an arrow key on the element's axis or a screen reader's adjust; with `aria-valuenow`, the element is a keyboard stop. */ onAdjust?: never;
+  /** Ids of buttons (space-separated) a screen reader offers as this element's actions: a swipe row's, or an onPointer surface's. */ "aria-actions"?: never;
+  /** Checked state of a `radio`, `menuitemcheckbox` or `menuitemradio` item; `"mixed"` on a `menuitemcheckbox` that is partly checked. */ "aria-checked"?: never;
+  /** On `role="radio"` only: shows its state and takes focus, but a press does not choose it. */ readOnly?: never;
+  /** On a `role="combobox"` or an editor whose keys move through a list: the ids (1..8, space-separated) of the list it opens. Assistive tech and automation read them; an id that names no element is left out. */ "aria-controls"?: never;
+  /** With `role="combobox"`: what is chosen, spoken after the name. */ "aria-valuetext"?: never;
+  /** A heading's level, 1..6; a `treeitem`'s or a grid `row`'s depth, 1..32. Left and Right walk levels on a `treeitem` only. */ "aria-level"?: never;
   /** With `role="columnheader"` or `"rowheader"`: the order its column or row is sorted in; leave it out while unsorted. */ "aria-sort"?: never; });
 export type ScrollStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Scroll & StyleGroup.Overscroll;
 /** The roles a `<scroll>` takes; `lingxia api role` says where the others go. */
@@ -2522,15 +2564,15 @@ export type ScrollProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** Edges as state: called once on mount with both edges, then when the scroll reaches or leaves either. When the content's extent changes (rows added, removed or resized) and the scroll is still at an edge, that edge is reported again, at most once a frame, with `reason: "layout"`; an unchanged extent reports nothing, so a load that brings no rows cannot loop. A handler may return a Promise: while it is pending, its edge is not reported again, and when it settles the edge is reported once if the extent changed meanwhile and the scroll is still there. */ scrollEdgeAction?: (event: ScrollEdgeEvent) => void | Promise<unknown>;
   /** Called with the children on screen (an element with an `id`, or a `List` row by its key) when that set, a child's ratio by a quarter step, or the current child changes, and once with exact values when the scroll comes to rest. */ onVisibleChange?: (event: VisibleChangeEvent) => void;
   /** Makes its children (each keyed by its data) reorderable along its main axis: a long press lifts one on touch, a `reorderHandle` lifts it with any pointer, and it follows the pointer while the others move aside and an edge of the scroll around them scrolls. Called on drop with the child's place `fromIndex` and the place `toIndex` it was dropped at; reorder the data to match. On a `<List>` they are item indices: a dragged row scrolls the list past rows not yet built. */ onReorder?: (event: ReorderEvent) => void;
-} & ({ 
-  /** The index of the snap point a `scrollSnapType` scroll rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex: number; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange: (index: number) => void; 
-  /** A number `useLocal` cell holding the index of the snap point a `scrollSnapType` scroll rests on. */ snapBind?: never; } | { 
-  /** A number `useLocal` cell holding the index of the snap point a `scrollSnapType` scroll rests on. */ snapBind: Local<number>;  
-  /** The index of the snap point a `scrollSnapType` scroll rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never; } | { 
-  /** A number `useLocal` cell holding the index of the snap point a `scrollSnapType` scroll rests on. */ snapBind?: never; 
-  /** The index of the snap point a `scrollSnapType` scroll rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never; 
+} & ({
+  /** The index of the snap point a `scrollSnapType` scroll rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex: number;
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange: (index: number) => void;
+  /** A number `useLocal` cell holding the index of the snap point a `scrollSnapType` scroll rests on. */ snapBind?: never; } | {
+  /** A number `useLocal` cell holding the index of the snap point a `scrollSnapType` scroll rests on. */ snapBind: Local<number>;
+  /** The index of the snap point a `scrollSnapType` scroll rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never;
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never; } | {
+  /** A number `useLocal` cell holding the index of the snap point a `scrollSnapType` scroll rests on. */ snapBind?: never;
+  /** The index of the snap point a `scrollSnapType` scroll rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never;
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never; });
 export type ListStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Overscroll;
 /** The roles a `<list>` takes; `lingxia api role` says where the others go. */
@@ -2571,7 +2613,7 @@ export type ImageProps = Omit<Props, "style" | "children" | "role"> & { role?: I
 export type InputStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Text & StyleGroup.Editor & StyleGroup.Ellipsis;
 /** The roles a `<input>` takes; `lingxia api role` says where the others go. */
 export type InputRole = "combobox" | "spinbutton";
-export type InputProps = Omit<Props, "style" | "children" | "role" | "ref"> & { role?: InputRole; style?: InputStyle; 
+export type InputProps = Omit<Props, "style" | "children" | "role" | "ref"> & { role?: InputRole; style?: InputStyle;
   /** As `<textarea>`'s; only on `type` text, search, email and tel (a mask or a display form replaces the text runs would describe). A line break draws as one space; its offsets still count it. */
   children?: RunChild;
   /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: ElementHandle | Editor;
@@ -2609,7 +2651,7 @@ export type InputProps = Omit<Props, "style" | "children" | "role" | "ref"> & { 
 export type TextareaStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Text & StyleGroup.Editor;
 /** The roles a `<textarea>` takes; `lingxia api role` says where the others go. */
 export type TextareaRole = never;
-export type TextareaProps = Omit<Props, "style" | "children" | "role" | "ref"> & { role?: TextareaRole; style?: TextareaStyle; 
+export type TextareaProps = Omit<Props, "style" | "children" | "role" | "ref"> & { role?: TextareaRole; style?: TextareaStyle;
   /** Styled runs over the value: strings and `<span>`s whose text, in order, is exactly `value`. They change how the value is drawn, never what it is: events, offsets and undo stay in `value`. Needs `value` or `bind`; derive them in render from the same value, since runs from an older value throw `VIEW_PROP`. No `<link>`: a tap in an editor places the caret. A `<span shorthand>` run hides away from the caret. */
   children?: RunChild;
   /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: ElementHandle | Editor;
@@ -2682,29 +2724,29 @@ export type DialogProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** Called when Escape, back, a screen reader, a tap outside or a backdrop, or a sheet dragged off asks it to close, before it does; `event.reason` says which, and `event.preventDefault()` keeps it open. */ onCloseRequest?: (event: CloseRequestEvent) => void;
   /** The close requests it takes: `closerequest` (default) Escape and back, `any` also a backdrop tap, `none` none. */ closedBy?: "any" | "closerequest" | "none";
   /** The accessible name, spoken in place of its text. */ "aria-label": string;
-} & ({ 
-  /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag: "x" | "y"; 
-  /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: readonly (number | `${number}%`)[]; 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: Local<number>; 
-  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: number; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: (index: number) => void; 
-  /** Called when a drag starts. */ onDragStart?: (event: DragStartEvent) => void; 
-  /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: (event: DragEndEvent) => void; } | { 
-  /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag?: undefined; 
-  /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: never; 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; 
-  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never; 
-  /** Called when a drag starts. */ onDragStart?: never; 
-  /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: never; }) & ({ 
-  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex: number; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange: (index: number) => void; 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; } | { 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind: Local<number>;  
-  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never; } | { 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; 
-  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never; 
+} & ({
+  /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag: "x" | "y";
+  /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: readonly (number | `${number}%`)[];
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: Local<number>;
+  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: number;
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: (index: number) => void;
+  /** Called when a drag starts. */ onDragStart?: (event: DragStartEvent) => void;
+  /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: (event: DragEndEvent) => void; } | {
+  /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag?: undefined;
+  /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: never;
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never;
+  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never;
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never;
+  /** Called when a drag starts. */ onDragStart?: never;
+  /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: never; }) & ({
+  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex: number;
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange: (index: number) => void;
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; } | {
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind: Local<number>;
+  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never;
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never; } | {
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never;
+  /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never;
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never; }) & OpenProps;
 export type VectorStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Accent & StyleGroup.Media;
 /** The roles a `<vector>` takes; `lingxia api role` says where the others go. */
@@ -2778,13 +2820,13 @@ export type VideoProps = Omit<Props, "style" | "children" | "role"> & { role?: V
   /** Called when the volume or mute changes. */ onVolumeChange?: (event: VolumeChangeEvent) => void;
   /** Called when a new quality is on screen. */ onQualityChange?: (event: VideoQualityChangeEvent) => void;
   /** Called when it enters or leaves full screen. */ onFullscreenChange?: (event: FullscreenChangeEvent) => void;
-} & ({ 
-  /** The same video at several qualities; not with `src`. */ sources: readonly VideoSource[];  
-  /** The video to play; not with `sources`. */ src?: never; } | { 
-  /** The video to play; not with `sources`. */ src: string;  
-  /** The same video at several qualities; not with `src`. */ sources?: never; } | { 
-  /** The video to play; not with `sources`. */ src?: never; 
-  /** The same video at several qualities; not with `src`. */ sources?: never; 
+} & ({
+  /** The same video at several qualities; not with `src`. */ sources: readonly VideoSource[];
+  /** The video to play; not with `sources`. */ src?: never; } | {
+  /** The video to play; not with `sources`. */ src: string;
+  /** The same video at several qualities; not with `src`. */ sources?: never; } | {
+  /** The video to play; not with `sources`. */ src?: never;
+  /** The same video at several qualities; not with `src`. */ sources?: never;
   /** The `useVideo()` player it shows, to drive it from code or show it again elsewhere; `ref` stays the element's own handle. */ player: Video; });
 export type WebviewStyle = StyleGroup.Box;
 /** The roles a `<webview>` takes; `lingxia api role` says where the others go. */
@@ -2814,12 +2856,23 @@ export type CanvasProps = Omit<Props, "style" | "children" | "role" | "ref"> & {
   /** Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`. */ onPinch?: (event: PinchEvent) => void;
   /** Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in px. `undefined` gives the wheel back to the page. */ onWheel?: (event: WheelInputEvent) => void;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: LayoutEvent) => void;
-  /** Records the picture: on each render, a resize and a text-size change, once laid out; an identical recording changes nothing. */ paint?: (ctx: CanvasContext, size: CanvasSize) => void;
-  /** Records a whole picture each presented frame while the page is shown and the canvas is on screen; removing it keeps the last frame. */ paintFrame?: (ctx: CanvasContext, frame: CanvasFrame) => void;
-  /** The most frames a second `paintFrame` runs at; default the display's rate. */ frameRate?: number;
   /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: Canvas;
   /** The accessible name, spoken in place of its text. */ "aria-label": string;
-};
+} & ({
+  /** `"webgpu"` makes a WebGPU canvas, drawn by an engine through `onContext`; read at mount, a new `key` reopens it. */ context: "webgpu";
+  /** Builds the engine on each new context's canvas, as the page is about to show and again after a loss; returns its disposer. */ onContext: (event: CanvasContextEvent) => CanvasContextResult;
+  /** Called before the next frame when a WebGPU canvas's box or scale changed, with the latest of both. */ onResize?: (event: CanvasResizeEvent) => void;
+  /** The most device pixels per px a WebGPU canvas draws at; default 2. */ maxScale?: number;
+  /** Records the picture: on each render, a resize and a text-size change, once laid out; an identical recording changes nothing. */ paint?: never;
+  /** Records a whole picture each presented frame while the page is shown and the canvas is on screen; removing it keeps the last frame. */ paintFrame?: never;
+  /** The most frames a second `paintFrame` runs at; default the display's rate. */ frameRate?: never; } | {
+  /** `"webgpu"` makes a WebGPU canvas, drawn by an engine through `onContext`; read at mount, a new `key` reopens it. */ context?: undefined;
+  /** Builds the engine on each new context's canvas, as the page is about to show and again after a loss; returns its disposer. */ onContext?: never;
+  /** Called before the next frame when a WebGPU canvas's box or scale changed, with the latest of both. */ onResize?: never;
+  /** The most device pixels per px a WebGPU canvas draws at; default 2. */ maxScale?: never;
+  /** Records the picture: on each render, a resize and a text-size change, once laid out; an identical recording changes nothing. */ paint?: (ctx: CanvasContext, size: CanvasSize) => void;
+  /** Records a whole picture each presented frame while the page is shown and the canvas is on screen; removing it keeps the last frame. */ paintFrame?: (ctx: CanvasContext, frame: CanvasFrame) => void;
+  /** The most frames a second `paintFrame` runs at; default the display's rate. */ frameRate?: number; });
 
 /** The JSX types `@lingxia/view/jsx-runtime` names for `jsxImportSource: "@lingxia/view"`. */
 export namespace JSX {
