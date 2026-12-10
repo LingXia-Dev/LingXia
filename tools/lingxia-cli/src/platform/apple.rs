@@ -25,8 +25,8 @@ pub mod settings_bundle;
 pub mod signer;
 pub mod srp;
 
-use crate::commands::rust::{resolve_build_profile, run_cargo_rustc_staticlib_for_target};
-use crate::platform::resolve_cargo_target_dir;
+use crate::cargo::{Artifact, HostBuild};
+use crate::platform::{BuildConfig, resolve_cargo_target_dir};
 use anyhow::{Context, Result, anyhow};
 use colored::Colorize;
 use std::fs;
@@ -440,16 +440,13 @@ fn set_macos_deployment_target(cmd: &mut Command, version: &str) {
 ///
 /// iOS requires static libraries (.a), not dynamic libraries (.dylib).
 ///
-/// - `project_root`: Host project root (where target/ directory is located)
 /// - `rust_lib_dir`: The crate directory containing Cargo.toml
 /// - `deployment_target`: Optional iOS deployment target (e.g., "17.0")
 pub fn build_rust_staticlib(
-    project_root: &Path,
+    config: &BuildConfig,
     rust_lib_dir: &Path,
     target: &str,
-    release: bool,
     deployment_target: Option<&str>,
-    features: &[String],
 ) -> Result<PathBuf> {
     println!("{}", "Compiling native static library...".cyan());
 
@@ -461,47 +458,38 @@ pub fn build_rust_staticlib(
         ));
     }
 
-    let profile = resolve_build_profile(release);
-    let cargo_target_dir = resolve_cargo_target_dir(project_root);
-    run_cargo_rustc_staticlib_for_target(
-        &rust_manifest,
-        rust_lib_dir,
-        &cargo_target_dir,
-        target,
-        profile,
-        |cmd| {
-            let platform = if target.contains("ios") {
-                "ios"
-            } else {
-                "macos"
-            };
-            let features = crate::native_features::cargo_features(features, platform);
-            if !features.is_empty() {
-                cmd.arg("--features").arg(features.join(","));
-            }
-            if target.contains("ios") {
-                let deploy_ver = deployment_target.unwrap_or("17.0");
-                cmd.env("IPHONEOS_DEPLOYMENT_TARGET", deploy_ver);
-                println!("  {} iOS deployment target: {}", "ℹ".blue(), deploy_ver);
-            } else if target.contains("darwin")
-                && let Some(deploy_ver) = deployment_target
-            {
-                set_macos_deployment_target(cmd, deploy_ver);
-                println!("  {} macOS deployment target: {}", "ℹ".blue(), deploy_ver);
-            }
-        },
-    )?;
+    let platform = if target.contains("ios") {
+        "ios"
+    } else {
+        "macos"
+    };
+    let lib = Artifact::Lib {
+        crate_type: "staticlib",
+        package: None,
+    };
+    HostBuild::new(config, platform, &rust_manifest, Some(target), lib).run(|cmd| {
+        if target.contains("ios") {
+            let deploy_ver = deployment_target.unwrap_or("17.0");
+            cmd.env("IPHONEOS_DEPLOYMENT_TARGET", deploy_ver);
+            println!("  {} iOS deployment target: {}", "ℹ".blue(), deploy_ver);
+        } else if target.contains("darwin")
+            && let Some(deploy_ver) = deployment_target
+        {
+            set_macos_deployment_target(cmd, deploy_ver);
+            println!("  {} macOS deployment target: {}", "ℹ".blue(), deploy_ver);
+        }
+    })?;
 
     // Determine output path - force host project's target directory.
-    let profile_dir = if release { "release" } else { "debug" };
-
+    let cargo_target_dir = resolve_cargo_target_dir(&config.project_root);
+    let profile_dir = config.profile.as_str();
     let target_dir = cargo_target_dir.join(target).join(profile_dir);
-    let (_, lib_name) = crate::commands::rust::crate_and_lib_name(&rust_manifest)?;
+    let (_, lib_name) = crate::cargo::crate_and_lib_name(&rust_manifest)?;
     let built = target_dir.join(format!("lib{lib_name}.a"));
     if !built.exists() {
         return Err(anyhow!("Static library not found: {}", built.display()));
     }
-    let dest_path = target_dir.join(format!("lib{}.a", crate::commands::rust::SDK_LIB));
+    let dest_path = target_dir.join(format!("lib{}.a", crate::cargo::SDK_LIB));
     if built != dest_path {
         std::fs::copy(&built, &dest_path).with_context(|| {
             format!(

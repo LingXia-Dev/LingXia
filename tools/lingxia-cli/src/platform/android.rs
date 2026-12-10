@@ -2,7 +2,7 @@ use super::{
     BuildArtifacts, BuildConfig, Device, DeviceType, InstallConfig, Platform, RunConfig,
     project_named_artifact, resolve_cargo_target_dir, resolve_lingxia_target_dir,
 };
-use crate::commands::rust::run_cargo_rustc_for_target;
+use crate::cargo::{Artifact, HostBuild};
 use anyhow::{Context, Result, anyhow};
 use colored::Colorize;
 use indicatif::{ProgressBar, ProgressStyle};
@@ -17,10 +17,6 @@ pub use doctor::doctor_checks;
 
 /// Android platform implementation
 pub struct AndroidPlatform;
-
-/// The CPU renderer, the path geometry it fills and strokes, the font outlines it draws text
-/// from, and the colour maths of its gradients.
-const CPU_RASTER_PACKAGES: [&str; 5] = ["lingxia-view", "kurbo", "skrifa", "read-fonts", "color"];
 
 impl AndroidPlatform {
     fn unsupported_target_error(target: &str) -> anyhow::Error {
@@ -194,21 +190,6 @@ gradle.settingsEvaluated {{ settings ->
         Ok(())
     }
 
-    /// Packages the host native crate gives their own `[profile.release.package.*]`.
-    fn release_package_profiles(manifest: &Path) -> Result<Vec<String>> {
-        let content = fs::read_to_string(manifest)
-            .with_context(|| format!("Failed to read {}", manifest.display()))?;
-        let value = toml::from_str::<toml::Value>(&content)
-            .with_context(|| format!("Failed to parse {}", manifest.display()))?;
-        Ok(value
-            .get("profile")
-            .and_then(|profile| profile.get("release"))
-            .and_then(|release| release.get("package"))
-            .and_then(toml::Value::as_table)
-            .map(|packages| packages.keys().cloned().collect())
-            .unwrap_or_default())
-    }
-
     /// Build Rust for a specific target
     fn build_rust_target(
         &self,
@@ -250,11 +231,6 @@ gradle.settingsEvaluated {{ settings ->
             "  • {target}: {}",
             if gpu { "GPU renderer" } else { "CPU only" }
         );
-        let raster_tuned = if gpu {
-            Vec::new()
-        } else {
-            Self::release_package_profiles(&rust_manifest)?
-        };
 
         // Get API level from config or default to 33 for arm64, 21 for armv7
         let default_api_level = if target == "armv7-linux-androideabi" {
@@ -328,81 +304,63 @@ gradle.settingsEvaluated {{ settings ->
             }
             _ => bindgen_include_args,
         };
-        run_cargo_rustc_for_target(
-            &rust_manifest,
-            &rust_lib_dir,
-            &target_dir,
-            target,
-            "cdylib",
-            None,
-            config.profile,
-            |cmd| {
-                let mut features = config.native_features.clone();
-                if gpu {
-                    features.push("android-gpu".to_string());
-                } else if matches!(config.profile, super::BuildProfile::Release) {
-                    // A CPU-only ABI draws every pixel through these: build them for speed
-                    // unless the app's own profile already says how.
-                    for package in CPU_RASTER_PACKAGES {
-                        if !raster_tuned.iter().any(|tuned| tuned == package) {
-                            cmd.arg("--config")
-                                .arg(format!("profile.release.package.{package}.opt-level=3"));
-                        }
-                    }
-                }
-                let features = crate::native_features::cargo_features(&features, "android");
-                if !features.is_empty() {
-                    cmd.arg("--features").arg(features.join(","));
-                }
+        let lib = Artifact::Lib {
+            crate_type: "cdylib",
+            package: None,
+        };
+        let build = HostBuild::new(config, "android", &rust_manifest, Some(target), lib);
+        let build = if gpu {
+            build.with_feature("android-gpu")
+        } else {
+            build.cpu_raster()
+        };
+        build.run(|cmd| {
+            // Set Android NDK environment variables
+            cmd.env("ANDROID_NDK_ROOT", ndk_path);
+            cmd.env("ANDROID_API_LEVEL", api_level.to_string());
 
-                // Set Android NDK environment variables
-                cmd.env("ANDROID_NDK_ROOT", ndk_path);
-                cmd.env("ANDROID_API_LEVEL", api_level.to_string());
+            // Clear macOS SDK pollution
+            cmd.env_remove("SDKROOT");
+            cmd.env_remove("MACOSX_DEPLOYMENT_TARGET");
 
-                // Clear macOS SDK pollution
-                cmd.env_remove("SDKROOT");
-                cmd.env_remove("MACOSX_DEPLOYMENT_TARGET");
+            // Set target-specific toolchain
+            let ar_path = bin_dir.join("llvm-ar");
+            let cc_path = bin_dir.join(&cc_bin);
+            let cxx_path = bin_dir.join(&cxx_bin);
 
-                // Set target-specific toolchain
-                let ar_path = bin_dir.join("llvm-ar");
-                let cc_path = bin_dir.join(&cc_bin);
-                let cxx_path = bin_dir.join(&cxx_bin);
+            let target_upper = target.to_uppercase().replace('-', "_");
+            let target_env = target.replace('-', "_");
+            cmd.env(format!("AR_{}", target_env), &ar_path);
+            cmd.env(format!("CARGO_TARGET_{}_LINKER", target_upper), &cc_path);
+            cmd.env(format!("CC_{}", target_env), &cc_path);
+            cmd.env(format!("CXX_{}", target_env), &cxx_path);
+            // NDK r28's sysroot omits Clang builtin headers such as
+            // stdbool.h. Bindgen uses the host libclang, so give it both
+            // the NDK resource headers and target sysroot explicitly.
+            // Scope the extra includes to bindgen only: a global CPATH
+            // would also reach every cc invocation in this build and can
+            // reorder NDK header resolution (seen as rong_quickjs_sys
+            // failing on NDK r27 with unknown fixed-width int types).
+            cmd.env("BINDGEN_EXTRA_CLANG_ARGS", &bindgen_extra_clang_args);
+            // Bindgen checks the target-qualified variable first during a
+            // cross-compile. Cargo can provide that variable independently,
+            // so set it explicitly instead of relying on the generic
+            // fallback.
+            cmd.env(
+                format!("BINDGEN_EXTRA_CLANG_ARGS_{}", target_env),
+                &bindgen_extra_clang_args,
+            );
 
-                let target_upper = target.to_uppercase().replace('-', "_");
-                let target_env = target.replace('-', "_");
-                cmd.env(format!("AR_{}", target_env), &ar_path);
-                cmd.env(format!("CARGO_TARGET_{}_LINKER", target_upper), &cc_path);
-                cmd.env(format!("CC_{}", target_env), &cc_path);
-                cmd.env(format!("CXX_{}", target_env), &cxx_path);
-                // NDK r28's sysroot omits Clang builtin headers such as
-                // stdbool.h. Bindgen uses the host libclang, so give it both
-                // the NDK resource headers and target sysroot explicitly.
-                // Scope the extra includes to bindgen only: a global CPATH
-                // would also reach every cc invocation in this build and can
-                // reorder NDK header resolution (seen as rong_quickjs_sys
-                // failing on NDK r27 with unknown fixed-width int types).
-                cmd.env("BINDGEN_EXTRA_CLANG_ARGS", &bindgen_extra_clang_args);
-                // Bindgen checks the target-qualified variable first during a
-                // cross-compile. Cargo can provide that variable independently,
-                // so set it explicitly instead of relying on the generic
-                // fallback.
+            // Old Android (API < 23) requires DT_HASH, not just DT_GNU_HASH.
+            // Rust's armv7 target disables NEON; enabling it lets LLVM vectorize the
+            // raster's pixel loops. Cores without NEON (Tegra 2 era) cannot load the library.
+            if target == "armv7-linux-androideabi" {
                 cmd.env(
-                    format!("BINDGEN_EXTRA_CLANG_ARGS_{}", target_env),
-                    &bindgen_extra_clang_args,
+                    format!("CARGO_TARGET_{}_RUSTFLAGS", target_upper),
+                    "-C link-arg=-Wl,--hash-style=both -C target-feature=+neon",
                 );
-
-                // Old Android (API < 23) requires DT_HASH, not just DT_GNU_HASH.
-                // Rust's armv7 target disables NEON; enabling it lets LLVM vectorize the
-                // raster's pixel loops. Cores without NEON (Tegra 2 era) cannot load the library.
-                if target == "armv7-linux-androideabi" {
-                    cmd.env(
-                        format!("CARGO_TARGET_{}_RUSTFLAGS", target_upper),
-                        "-C link-arg=-Wl,--hash-style=both -C target-feature=+neon",
-                    );
-                }
-                crate::commands::rust::fixed_soname(cmd);
-            },
-        )?;
+            }
+        })?;
 
         // Copy .so file to jniLibs directory
         let profile_dir = if matches!(config.profile, super::BuildProfile::Release) {
@@ -410,7 +368,7 @@ gradle.settingsEvaluated {{ settings ->
         } else {
             "debug"
         };
-        let (_, lib_name) = crate::commands::rust::crate_and_lib_name(&rust_manifest)?;
+        let (_, lib_name) = crate::cargo::crate_and_lib_name(&rust_manifest)?;
         let so_path = target_dir
             .join(target)
             .join(profile_dir)

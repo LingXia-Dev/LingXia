@@ -179,9 +179,13 @@ fn patch_git_dependency_source(
 /// a second, older copy of the framework, and the build fails much later at
 /// link time against a symbol that was renamed. Name the cause here instead.
 fn verify_framework_not_duplicated(workspace_dir: &Path) -> Result<()> {
-    let output = Command::new("cargo")
+    let mut command = Command::new("cargo");
+    command
         .args(["metadata", "--format-version", "1"])
-        .current_dir(workspace_dir)
+        .current_dir(workspace_dir);
+    // The graph the build resolves, a `lingxia pin` source included.
+    crate::pin::overrides::apply(&mut command, workspace_dir)?;
+    let output = command
         .output()
         .context("running cargo metadata to check the injected dependency graph")?;
     if !output.status.success() {

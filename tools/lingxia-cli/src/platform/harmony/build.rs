@@ -1,5 +1,5 @@
 use super::{HarmonyPlatform, OHOS_TARGET, deploy::ensure_command};
-use crate::commands::rust::run_cargo_rustc_for_target;
+use crate::cargo::{Artifact, HostBuild};
 use crate::platform::{
     BuildArtifacts, BuildConfig, BuildProfile, artifact_stem, lingxia_workspace_root,
     project_named_artifact, resolve_cargo_target_dir, resolve_lingxia_target_dir,
@@ -139,7 +139,7 @@ impl HarmonyPlatform {
             ));
         }
 
-        let (crate_name, lib_name) = crate::commands::rust::crate_and_lib_name(&rust_manifest)?;
+        let (crate_name, lib_name) = crate::cargo::crate_and_lib_name(&rust_manifest)?;
 
         let llvm_bin = ndk_path.join("native/llvm/bin");
         let sysroot = ndk_path.join("native/sysroot");
@@ -162,35 +162,23 @@ impl HarmonyPlatform {
         );
 
         let target_dir = resolve_cargo_target_dir(project_root);
-        run_cargo_rustc_for_target(
-            &rust_manifest,
-            &rust_lib_dir,
-            &target_dir,
-            OHOS_TARGET,
-            "cdylib",
-            Some(&crate_name),
-            config.profile,
-            |cmd| {
-                let features =
-                    crate::native_features::cargo_features(&config.native_features, "harmony");
-                if !features.is_empty() {
-                    cmd.arg("--features").arg(features.join(","));
-                }
+        let lib = Artifact::Lib {
+            crate_type: "cdylib",
+            package: Some(&crate_name),
+        };
+        HostBuild::new(config, "harmony", &rust_manifest, Some(OHOS_TARGET), lib).run(|cmd| {
+            let target_env = OHOS_TARGET.replace('-', "_");
+            let target_upper = OHOS_TARGET.to_uppercase().replace('-', "_");
+            cmd.env(format!("CARGO_TARGET_{}_LINKER", target_upper), &linker);
+            cmd.env(format!("AR_{}", target_env), &ar);
+            cmd.env(format!("CC_{}", target_env), &cc);
+            cmd.env(format!("CXX_{}", target_env), &cxx);
+            cmd.env("CPATH", &cpath);
+            cmd.env("BINDGEN_EXTRA_CLANG_ARGS", &bindgen_args);
 
-                let target_env = OHOS_TARGET.replace('-', "_");
-                let target_upper = OHOS_TARGET.to_uppercase().replace('-', "_");
-                cmd.env(format!("CARGO_TARGET_{}_LINKER", target_upper), &linker);
-                cmd.env(format!("AR_{}", target_env), &ar);
-                cmd.env(format!("CC_{}", target_env), &cc);
-                cmd.env(format!("CXX_{}", target_env), &cxx);
-                cmd.env("CPATH", &cpath);
-                cmd.env("BINDGEN_EXTRA_CLANG_ARGS", &bindgen_args);
-
-                cmd.env_remove("SDKROOT");
-                cmd.env_remove("MACOSX_DEPLOYMENT_TARGET");
-                crate::commands::rust::fixed_soname(cmd);
-            },
-        )?;
+            cmd.env_remove("SDKROOT");
+            cmd.env_remove("MACOSX_DEPLOYMENT_TARGET");
+        })?;
 
         let profile_dir = config.profile.as_str();
         let so_file_name = format!("lib{lib_name}.so");

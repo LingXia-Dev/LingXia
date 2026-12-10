@@ -5,6 +5,7 @@ use platform::detector::platform_value_parser;
 mod appicon;
 mod binding;
 mod build_prepare;
+mod cargo;
 mod cli_config;
 mod commands;
 mod compat;

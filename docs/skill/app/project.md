@@ -173,8 +173,9 @@ stay with the build env. Read the build env with `lx.host.info.buildEnv` (JS) or
 - `devtools` (default `false`) — devtools hooks; `lingxia dev` enables it
   transiently. A `lingxia build --release` refuses it.
 - `fastView` (default `false`) — release builds compile the GPU View's per-frame
-  crates for speed: smoother pages for about 1.6 MB more library. Don't hand-write
-  `[profile.release.package.*]` lists.
+  crates for speed: smoother pages for about 1.6 MB more library. Debug builds
+  always optimise the View's hot crates. Don't hand-write `[profile.*.package.*]`
+  lists; a crate the host manifest does tune keeps its setting.
 
 Browser, terminal, and proxy runtime features come from `capabilities`.
 

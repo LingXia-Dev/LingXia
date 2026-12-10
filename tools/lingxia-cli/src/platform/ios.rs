@@ -47,7 +47,6 @@ impl IosPlatform {
         config: &BuildConfig,
         ios_config: Option<&IosConfig>,
     ) -> Result<PathBuf> {
-        let is_release = matches!(config.profile, BuildProfile::Release);
         let profile_dir = config.profile.as_str();
         let cargo_target_dir = resolve_cargo_target_dir(project_root);
 
@@ -72,14 +71,7 @@ impl IosPlatform {
         // Get deployment target from config
         let deployment_target = ios_config.and_then(|c| c.deployment_target.as_deref());
 
-        apple::build_rust_staticlib(
-            project_root,
-            &rust_lib_dir,
-            IOS_TARGET,
-            is_release,
-            deployment_target,
-            &config.native_features,
-        )
+        apple::build_rust_staticlib(config, &rust_lib_dir, IOS_TARGET, deployment_target)
     }
 
     /// Build Swift Package (library only, for dependency compilation)

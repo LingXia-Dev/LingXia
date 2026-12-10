@@ -1,4 +1,4 @@
-use crate::commands::rust::resolve_build_profile;
+use crate::cargo::resolve_build_profile;
 use crate::config::{HOST_CONFIG_FILE, LingXiaConfig, append_native_features};
 use crate::host_assets::prepare_configured_host_assets;
 use crate::lxapp;
@@ -248,12 +248,6 @@ pub fn execute(options: BuildExecuteOptions) -> Result<()> {
         eprintln!("Warning: {err:#}");
     }
     crate::native_features::sync_manifest(&project_root, &config)?;
-    crate::commands::rust::set_fast_view(
-        config
-            .features
-            .as_ref()
-            .is_some_and(|features| features.fast_view),
-    );
 
     let app = config.app.as_ref().ok_or_else(|| {
         anyhow!(
