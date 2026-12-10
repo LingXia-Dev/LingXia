@@ -74,14 +74,13 @@ function same(a, b, depth) {
 }
 
 /**
- * Fills `changedPairs` and `goneIds` with how the pairs of `output` from `start` (flat `[id, value, ...]`)
- * differ from `before`, whose first `shared` values both hold unchanged; false if an id is out of range.
+ * Appends to `changedPairs` and `goneIds` how the pairs `output[from, to)` (flat `[id, value, ...]`)
+ * differ from `before[since, until)`; false if an id is out of range.
  */
-function diffPairs(before, output, start, shared) {
-  changedPairs.length = 0; goneIds.length = 0;
+function diffPairs(before, since, until, output, from, to) {
   if (++epoch === 0xffffffff) { epoch = 1; seenEpoch.fill(0); keptEpoch.fill(0); }
-  for (let i = shared; i < before.length; i += 2) { const id = before[i]; seenEpoch[id] = epoch; seenAt[id] = i + 1; }
-  for (let i = start + shared; i < output.length; i += 2) {
+  for (let i = since; i < until; i += 2) { const id = before[i]; seenEpoch[id] = epoch; seenAt[id] = i + 1; }
+  for (let i = from; i < to; i += 2) {
     const id = output[i];
     if (!(id >= 0 && id < 1024)) return false;
     if (seenEpoch[id] === epoch) {
@@ -91,7 +90,26 @@ function diffPairs(before, output, start, shared) {
     }
     changedPairs.push(id, output[i + 1]);
   }
-  for (let i = shared; i < before.length; i += 2) if (keptEpoch[before[i]] !== epoch) goneIds.push(before[i]);
+  for (let i = since; i < until; i += 2) if (keptEpoch[before[i]] !== epoch) goneIds.push(before[i]);
+  return true;
+}
+
+// How one class combination's frozen fields change into another's, worked out once for every node
+// that flips between them: `[changed pairs, gone ids]`.
+const fieldChanges = new WeakMap();
+function fieldsDiff(was, now, before, own, output, start, length) {
+  let changes = fieldChanges.get(was);
+  if (!changes) fieldChanges.set(was, changes = new WeakMap());
+  let diff = changes.get(now);
+  if (!diff) {
+    const changed = changedPairs.length, gone = goneIds.length;
+    if (!diffPairs(before, 0, own, output, start, start + length)) return false;
+    diff = [changedPairs.slice(changed), goneIds.slice(gone)];
+    changes.set(now, diff);
+    return true;
+  }
+  for (let i = 0; i < diff[0].length; i++) changedPairs.push(diff[0][i]);
+  for (let i = 0; i < diff[1].length; i++) goneIds.push(diff[1][i]);
   return true;
 }
 
@@ -121,8 +139,8 @@ export function encodeTree(tree, windows) {
   const serial = ++wireSerial;
   for (const held of sentNodes.keys()) if (held < wireHeld || !wireHeld) sentNodes.delete(held);
   const from = wireHeld ? sentNodes.get(wireHeld) : undefined, nodes = new Map();
-  // Patches only outside a subtree being cut into a slice: a slice must stand in any later buffer.
-  let slicing = 0;
+  // Patches written: a slice holding one stands only as a reference to the buffer it was cut from.
+  let patches = 0;
   const output = []; let count = 0, animationBytes = 0, itemKeyBytes = 0, dataBytes = 0;
   // Header offsets, registered callbacks, lists written and the deepest level, for cutting slices.
   const heads = [], handled = []; let lists = 0, deepest = 0;
@@ -151,19 +169,18 @@ export function encodeTree(tree, windows) {
   };
   const write = (node, parent, depth) => {
     const slice = slices.get(node);
-    if (slice) return paste(slice, parent, depth);
+    if (slice && (!slice.patched || (wireHeld && slice.serial === wireHeld))) return paste(slice, parent, depth);
     if (!sliceable.has(node)) return writeNode(node, parent, depth);
-    const index = output.length, mark = { heads: heads.length, handled: handled.length, lists, deepest, count, animationBytes, dataBytes };
+    const index = output.length, mark = { heads: heads.length, handled: handled.length, lists, deepest, count, animationBytes, dataBytes, patches };
     deepest = depth;
-    slicing++;
-    try { writeNode(node, parent, depth); } finally { slicing--; }
+    writeNode(node, parent, depth);
     const heads2 = heads.slice(mark.heads);
     if (lists === mark.lists && !heads2.includes(-1)) {
       const values = output.slice(index), at = heads2.map(head => head - index);
       for (let i = 1; i < at.length; i++) values[at[i] + 1] -= index;
       slices.set(node, { values, heads: at, handlers: handled.slice(mark.handled), depth: deepest - depth, nodes: count - mark.count,
         animationBytes: animationBytes - mark.animationBytes, dataBytes: dataBytes - mark.dataBytes,
-        serial, offset: index });
+        serial, offset: index, patched: patches !== mark.patches });
     }
     deepest = Math.max(deepest, mark.deepest);
   };
@@ -257,20 +274,29 @@ export function encodeTree(tree, windows) {
   // `node`, written in full at `index` with its pairs from `start`, goes as a patch of its record in
   // the held buffer when that is no larger; the next buffer patches against what this one holds.
   // A class combination's lowered fields are one frozen object: the same one as before writes the same pairs.
+  // A node's pairs open with its own fields; when both nodes' fields are frozen class combinations,
+  // that part's diff is the combinations'.
+  const differs = (base, fields, own, start) => {
+    changedPairs.length = 0; goneIds.length = 0;
+    const end = output.length, before = base.pairs;
+    if (!fields || !base.fields) return diffPairs(before, 0, before.length, output, start, end);
+    if (base.fields !== fields && !fieldsDiff(base.fields, fields, before, base.own, output, start, own)) return false;
+    return diffPairs(before, base.own, before.length, output, start + own, end);
+  };
   const patch = (node, index, start, own, parent) => {
-    const identity = node.identity, base = slicing ? undefined : from?.get(identity);
+    const identity = node.identity, base = from?.get(identity);
     const header = output[index], key = output[index + 2], testId = output[index + 3], text = output[index + 4];
     const fields = Object.isFrozen(node.fields) ? node.fields : null;
     if (base && base.header === header && base.key === key && base.testId === testId && base.text === text &&
-        diffPairs(base.pairs, output, start, fields && base.fields === fields && base.own === own ? own : 0) &&
-        changedPairs.length + goneIds.length <= output.length - start) {
+        differs(base, fields, own, start) && changedPairs.length + goneIds.length <= output.length - start) {
       const pairs = changedPairs.length || goneIds.length ? output.slice(start) : base.pairs;
       output.length = index;
       output.push(WIRE_PATCH, parent, wireHeld, base.offset, changedPairs.length / 2, goneIds.length);
       for (let i = 0; i < changedPairs.length; i++) output.push(changedPairs[i]);
       for (let i = 0; i < goneIds.length; i++) output.push(goneIds[i]);
       nodes.set(identity, { header, key, testId, text, offset: index, pairs, fields, own });
-    } else if (!slicing) nodes.set(identity, { header, key, testId, text, offset: index, pairs: output.slice(start), fields, own });
+      patches++;
+    } else nodes.set(identity, { header, key, testId, text, offset: index, pairs: output.slice(start), fields, own });
   };
   write(tree, -1, 0);
   output.push(WIRE_SERIAL, serial, '', '', '', 0);

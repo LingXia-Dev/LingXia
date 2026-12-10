@@ -1189,20 +1189,18 @@
     for (const key in b) {if(__lx_load(__lx_abort,0))throw __lx_abort;count--;}
     return count === 0;
   }
-  function diffPairs(before, output, start, shared2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    changedPairs.length = 0;
-    goneIds.length = 0;
+  function diffPairs(before, since, until, output, from, to) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (++epoch2 === 4294967295) {
       epoch2 = 1;
       seenEpoch.fill(0);
       keptEpoch.fill(0);
     }
-    for (let i = shared2; i < before.length; i += 2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (let i = since; i < until; i += 2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const id = before[i];
       seenEpoch[id] = epoch2;
       seenAt[id] = i + 1;
     }
-    for (let i = start + shared2; i < output.length; i += 2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (let i = from; i < to; i += 2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const id = output[i];
       if (!(id >= 0 && id < 1024)) return false;
       if (seenEpoch[id] === epoch2) {
@@ -1212,7 +1210,23 @@
       }
       changedPairs.push(id, output[i + 1]);
     }
-    for (let i = shared2; i < before.length; i += 2) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (keptEpoch[before[i]] !== epoch2) goneIds.push(before[i]);}
+    for (let i = since; i < until; i += 2) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (keptEpoch[before[i]] !== epoch2) goneIds.push(before[i]);}
+    return true;
+  }
+  var fieldChanges = /* @__PURE__ */ new WeakMap();
+  function fieldsDiff(was, now3, before, own2, output, start, length4) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    let changes = fieldChanges.get(was);
+    if (!changes) fieldChanges.set(was, changes = /* @__PURE__ */ new WeakMap());
+    let diff = changes.get(now3);
+    if (!diff) {
+      const changed2 = changedPairs.length, gone = goneIds.length;
+      if (!diffPairs(before, 0, own2, output, start, start + length4)) return false;
+      diff = [changedPairs.slice(changed2), goneIds.slice(gone)];
+      changes.set(now3, diff);
+      return true;
+    }
+    for (let i = 0; i < diff[0].length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;changedPairs.push(diff[0][i]);}
+    for (let i = 0; i < diff[1].length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;goneIds.push(diff[1][i]);}
     return true;
   }
   function keyChange(list2, keys2, serial) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -1236,7 +1250,7 @@
     const serial = ++wireSerial;
     for (const held3 of sentNodes.keys()) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (held3 < wireHeld || !wireHeld) sentNodes.delete(held3);}
     const from = wireHeld ? sentNodes.get(wireHeld) : void 0, nodes = /* @__PURE__ */ new Map();
-    let slicing = 0;
+    let patches = 0;
     const output = [];
     let count = 0, animationBytes = 0, itemKeyBytes = 0, dataBytes = 0;
     const heads = [], handled = [];
@@ -1271,16 +1285,11 @@
     };
     const write = (node, parent, depth) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const slice = slices.get(node);
-      if (slice) return paste(slice, parent, depth);
+      if (slice && (!slice.patched || wireHeld && slice.serial === wireHeld)) return paste(slice, parent, depth);
       if (!sliceable.has(node)) return writeNode(node, parent, depth);
-      const index = output.length, mark2 = { heads: heads.length, handled: handled.length, lists, deepest, count, animationBytes, dataBytes };
+      const index = output.length, mark2 = { heads: heads.length, handled: handled.length, lists, deepest, count, animationBytes, dataBytes, patches };
       deepest = depth;
-      slicing++;
-      try {
-        writeNode(node, parent, depth);
-      } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        slicing--;
-      }
+      writeNode(node, parent, depth);
       const heads2 = heads.slice(mark2.heads);
       if (lists === mark2.lists && !heads2.includes(-1)) {
         const values = output.slice(index), at = heads2.map((head) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return head - index});
@@ -1294,7 +1303,8 @@
           animationBytes: animationBytes - mark2.animationBytes,
           dataBytes: dataBytes - mark2.dataBytes,
           serial,
-          offset: index
+          offset: index,
+          patched: patches !== mark2.patches
         });
       }
       deepest = Math.max(deepest, mark2.deepest);
@@ -1385,18 +1395,27 @@
       writeRows(node, window, index, depth, write);
       if (seededAnchor) node.list.cache.clear();
     };
+    const differs = (base, fields3, own2, start) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      changedPairs.length = 0;
+      goneIds.length = 0;
+      const end = output.length, before = base.pairs;
+      if (!fields3 || !base.fields) return diffPairs(before, 0, before.length, output, start, end);
+      if (base.fields !== fields3 && !fieldsDiff(base.fields, fields3, before, base.own, output, start, own2)) return false;
+      return diffPairs(before, base.own, before.length, output, start + own2, end);
+    };
     const patch = (node, index, start, own2, parent) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      const identity2 = node.identity, base = slicing ? void 0 : from?.get(identity2);
+      const identity2 = node.identity, base = from?.get(identity2);
       const header = output[index], key = output[index + 2], testId = output[index + 3], text = output[index + 4];
       const fields3 = Object.isFrozen(node.fields) ? node.fields : null;
-      if (base && base.header === header && base.key === key && base.testId === testId && base.text === text && diffPairs(base.pairs, output, start, fields3 && base.fields === fields3 && base.own === own2 ? own2 : 0) && changedPairs.length + goneIds.length <= output.length - start) {
+      if (base && base.header === header && base.key === key && base.testId === testId && base.text === text && differs(base, fields3, own2, start) && changedPairs.length + goneIds.length <= output.length - start) {
         const pairs = changedPairs.length || goneIds.length ? output.slice(start) : base.pairs;
         output.length = index;
         output.push(WIRE_PATCH, parent, wireHeld, base.offset, changedPairs.length / 2, goneIds.length);
         for (let i = 0; i < changedPairs.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;output.push(changedPairs[i]);}
         for (let i = 0; i < goneIds.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;output.push(goneIds[i]);}
         nodes.set(identity2, { header, key, testId, text, offset: index, pairs, fields: fields3, own: own2 });
-      } else if (!slicing) nodes.set(identity2, { header, key, testId, text, offset: index, pairs: output.slice(start), fields: fields3, own: own2 });
+        patches++;
+      } else nodes.set(identity2, { header, key, testId, text, offset: index, pairs: output.slice(start), fields: fields3, own: own2 });
     };
     write(tree, -1, 0);
     output.push(WIRE_SERIAL, serial, "", "", "", 0);

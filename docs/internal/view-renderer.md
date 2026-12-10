@@ -73,8 +73,10 @@ reference to its nodes there, and any other node written there before goes as a 
 record (its changed field pairs and the ids of the fields it lost), unless that is no smaller.
 Native decodes a patch against that record: kept fields keep their decoded values (an
 unchanged node shares them), a field it refused is decoded again from what was sent, and
-admission and page budgets are checked again where the node now stands. Nodes inside a subtree
-being cut for reuse are written whole.
+admission and page budgets are checked again where the node now stands. A reusable subtree
+cut from a buffer that patched any of its nodes is reused only by reference to that buffer;
+otherwise it is written again. A class combination's change into another is diffed once per frame
+pair and applied to every node making it.
 
 Never trust that a field reached native through the runtime: decode bounds
 strings, numbers, JSON payloads and tag applicability, so a bug or a
