@@ -18,7 +18,7 @@ class macOSLxApp: ObservableObject {
     private static let log = OSLog(subsystem: "LingXia", category: "macOSLxApp")
 
     nonisolated(unsafe) private static var lifecycleObservers: [NSObjectProtocol] = []
-    nonisolated(unsafe) private static var hasResignedActive = false
+    nonisolated(unsafe) private static var isHiddenFromUser = false
 
     private init() {}
 
@@ -112,50 +112,56 @@ class macOSLxApp: ObservableObject {
         if !isInitialized {
             LXLog.error("Failed to initialize LxApps - no home app ID", category: "macOSLxApp")
         } else {
-            setupLifecycleObservers()
+            installLifecycleObservers()
         }
         return isInitialized
     }
 
-    private static func setupLifecycleObservers() {
-        let activeObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.didBecomeActiveNotification,
-            object: nil,
-            queue: .main
-        ) { _ in
-            Task { @MainActor in
-                handleAppShow()
+    /// Once per process, from runtime initialization: every macOS host gets the lifecycle.
+    static func installLifecycleObservers() {
+        guard lifecycleObservers.isEmpty else { return }
+        // Seen or not is whether a content window is on screen: minimized, hidden, on
+        // another Space or behind the lock screen all hide. Losing activation is not
+        // hiding: a window left on screen while another app is active stays shown.
+        for name in [NSWindow.didChangeOcclusionStateNotification,
+                     NSApplication.didHideNotification,
+                     NSApplication.didUnhideNotification] {
+            let observer = NotificationCenter.default.addObserver(
+                forName: name,
+                object: nil,
+                queue: .main
+            ) { _ in
+                Task { @MainActor in
+                    handleOcclusionChange()
+                }
             }
+            lifecycleObservers.append(observer)
         }
-        lifecycleObservers.append(activeObserver)
+    }
 
-        let resignObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.didResignActiveNotification,
-            object: nil,
-            queue: .main
-        ) { _ in
-            Task { @MainActor in
-                handleAppHide()
-            }
+    /// The menu bar item and panels stay on screen whatever the app does, so they don't
+    /// count: only windows that can be main do.
+    @MainActor
+    private static var contentWindowOnScreen: Bool {
+        !NSApp.isHidden && NSApp.windows.contains { window in
+            window.canBecomeMain && !(window is NSPanel) && window.isVisible && !window.isMiniaturized
+                && window.occlusionState.contains(.visible)
         }
-        lifecycleObservers.append(resignObserver)
     }
 
     @MainActor
-    private static func handleAppShow() {
-        guard hasResignedActive else { return }
-        hasResignedActive = false
+    private static func handleOcclusionChange() {
+        let seen = contentWindowOnScreen
+        guard seen == isHiddenFromUser else { return }
+        isHiddenFromUser = !seen
         guard let currentAppId = LxAppCore.currentAppId else { return }
-        os_log("App became active, notifying appId: %@", log: log, type: .info, currentAppId)
-        lingxia.onAppShow(currentAppId)
-    }
-
-    @MainActor
-    private static func handleAppHide() {
-        hasResignedActive = true
-        guard let currentAppId = LxAppCore.currentAppId else { return }
-        os_log("App resigned active, notifying appId: %@", log: log, type: .info, currentAppId)
-        lingxia.onAppHide(currentAppId)
+        os_log("App %{public}@, notifying appId: %@", log: log, type: .info,
+               seen ? "came on screen" : "left the screen", currentAppId)
+        if seen {
+            lingxia.onAppShow(currentAppId)
+        } else {
+            lingxia.onAppHide(currentAppId)
+        }
     }
 }
 

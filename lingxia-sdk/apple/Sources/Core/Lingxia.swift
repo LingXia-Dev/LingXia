@@ -86,6 +86,9 @@ public enum Lingxia {
         if LxAppRuntime.shared.info == nil { LxAppDevBundles.waitPumpingRunLoop() }
         do {
             let info = try LxAppRuntime.shared.initialize()
+            #if os(macOS)
+            macOSLxApp.installLifecycleObservers()
+            #endif
             DevServiceMarkWindow.attachIfNeeded()
             return info
         } catch LxAppRuntimeError.alreadyInitialized {
