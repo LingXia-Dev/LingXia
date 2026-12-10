@@ -365,7 +365,7 @@ fn independent_corner_snapshot_controls_editor_hits_and_scroll_clips() {
     let display = page.layout(120, 100, 1.0).unwrap();
     let corners = Some([[24.0; 2], [24.0; 2], [6.0; 2], [24.0; 2]]);
     let mut retained = display.retained.as_ref().clone();
-    retained.nodes[1].radii = corners;
+    Arc::make_mut(&mut retained.nodes)[1].radii = corners;
     let mut display = Arc::new(retained).compose(&HashMap::new()).unwrap();
     assert_eq!(display.nodes[2].clips[0].radii, corners);
     let identity = display.nodes[2].identity.clone();
@@ -394,7 +394,8 @@ fn independent_corner_paints_survive_retained_scroll_and_keep_contours() {
         let display = page.layout(120, 100, 1.0).unwrap();
         let mut retained = display.retained.as_ref().clone();
         let mut changed = 0;
-        for paint in &mut retained.commands[retained.ranges[2].clone()] {
+        let range = retained.ranges[2].clone();
+        for paint in &mut Arc::make_mut(&mut retained.commands)[range] {
             match paint {
                 Paint::Rect { corners, .. }
                 | Paint::Gradient { corners, .. }

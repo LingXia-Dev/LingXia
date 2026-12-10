@@ -130,14 +130,15 @@ pub(crate) struct PaintStyle {
     pub(crate) vector: Option<VectorSlot>,
 }
 
-/// Unscrolled geometry and shaped glyphs from one committed View render.
+/// Unscrolled geometry and shaped glyphs from one committed View render. The large tables are
+/// shared with the layouts a rebind derives from it and copied only by the one that changes them.
 #[derive(Clone)]
 pub(crate) struct RetainedLayout {
-    pub(crate) nodes: Vec<NodeSnapshot>,
+    pub(crate) nodes: Arc<Vec<NodeSnapshot>>,
     /// Lookup from node identity to its index in `nodes`.
-    pub(crate) identity_index: HashMap<crate::scene::node::Identity, usize>,
-    pub(crate) paint_styles: Vec<PaintStyle>,
-    pub(crate) commands: Vec<Paint>,
+    pub(crate) identity_index: Arc<HashMap<crate::scene::node::Identity, usize>>,
+    pub(crate) paint_styles: Arc<Vec<PaintStyle>>,
+    pub(crate) commands: Arc<Vec<Paint>>,
     pub(crate) ranges: Vec<Range<usize>>,
     pub(crate) parents: Vec<Option<usize>>,
     /// Paint order: depth-first, siblings stably ordered by z-index.
@@ -162,7 +163,7 @@ pub(crate) struct RetainedLayout {
     pub(crate) width: u16,
     pub(crate) height: u16,
     pub(crate) scale: f32,
-    pub(crate) inputs: Vec<Option<InputLayout>>,
+    pub(crate) inputs: Arc<Vec<Option<InputLayout>>>,
     pub(crate) selectables: Vec<Option<Arc<SelectableText>>>,
     /// Behind selected text, resolved from the palette.
     pub(crate) selection_fill: [u8; 4],
@@ -275,7 +276,9 @@ impl RetainedLayout {
                 .cloned()
                 .unwrap_or_else(|| Arc::new(crate::scene::canvas::Drawing::empty()));
             let fresh_inks = next.node_inks(node, &fresh, palette)?;
-            if let Paint::Canvas { drawing, inks, .. } = &mut next.commands[command] {
+            if let Paint::Canvas { drawing, inks, .. } =
+                &mut Arc::make_mut(&mut next.commands)[command]
+            {
                 *inks = fresh_inks;
                 *drawing = crate::scene::canvas::Shared(fresh);
             }
@@ -339,7 +342,8 @@ impl RetainedLayout {
         if !moved.is_empty() {
             next.retransform(after, &moved)?;
         }
-        for (node, record) in next.nodes.iter_mut().zip(after) {
+        // Callback handles change with each render; only a node whose handles did is copied.
+        for (index, record) in after.iter().enumerate() {
             let handle = |id| {
                 record
                     .fields
@@ -347,27 +351,63 @@ impl RetainedLayout {
                     .find(|(field, _)| *field == id)
                     .and_then(|(_, value)| value.as_u64())
             };
-            if node.on_click.is_some() {
-                node.on_click = handle(if matches!(record.tag, tag::CHECKBOX | tag::SWITCH) {
+            let node = &next.nodes[index];
+            let on_click = node.on_click.map(|_| {
+                handle(if matches!(record.tag, tag::CHECKBOX | tag::SWITCH) {
                     40
                 } else {
                     8
+                })
+            });
+            let input = node.input.as_ref().map(|_| (handle(26), handle(27)));
+            let scroll_edge = node
+                .scroll
+                .as_ref()
+                .map(|_| handle(field::SCROLL_EDGE_ACTION));
+            let on_layout = node
+                .on_layout
+                .map(|_| handle(field::ON_LAYOUT).filter(|handle| *handle != 0));
+            let range_change = node
+                .range
+                .as_ref()
+                .filter(|range| range.on_change.is_some())
+                .map(|_| handle(46));
+            let same = on_click.is_none_or(|now| now == node.on_click)
+                && input.is_none_or(|(on_input, on_submit)| {
+                    node.input.as_ref().is_some_and(|input| {
+                        input.on_input == on_input && input.on_submit == on_submit
+                    })
+                })
+                && scroll_edge.is_none_or(|now| {
+                    node.scroll
+                        .as_ref()
+                        .is_some_and(|scroll| scroll.on_scroll_edge == now)
+                })
+                && on_layout.is_none_or(|now| now == node.on_layout)
+                && range_change.is_none_or(|now| {
+                    node.range
+                        .as_ref()
+                        .is_some_and(|range| range.on_change == now)
                 });
+            if same {
+                continue;
             }
-            if let Some(input) = &mut node.input {
-                input.on_input = handle(26);
-                input.on_submit = handle(27);
+            let node = &mut Arc::make_mut(&mut next.nodes)[index];
+            if let Some(now) = on_click {
+                node.on_click = now;
             }
-            if let Some(scroll) = &mut node.scroll {
-                scroll.on_scroll_edge = handle(field::SCROLL_EDGE_ACTION);
+            if let (Some((on_input, on_submit)), Some(input)) = (input, &mut node.input) {
+                input.on_input = on_input;
+                input.on_submit = on_submit;
             }
-            if node.on_layout.is_some() {
-                node.on_layout = handle(field::ON_LAYOUT).filter(|handle| *handle != 0);
+            if let (Some(now), Some(scroll)) = (scroll_edge, &mut node.scroll) {
+                scroll.on_scroll_edge = now;
             }
-            if let Some(range) = &mut node.range
-                && range.on_change.is_some()
-            {
-                range.on_change = handle(46);
+            if let Some(now) = on_layout {
+                node.on_layout = now;
+            }
+            if let (Some(now), Some(range)) = (range_change, &mut node.range) {
+                range.on_change = now;
             }
         }
         Some(Arc::new(next))
@@ -381,7 +421,10 @@ impl RetainedLayout {
         use crate::layout::style::is_contents;
         use crate::scene::transform::StaticTransform;
         let hidden = crate::layout::style::hidden(records);
-        let mut shifts = vec![[0.0f32; 2]; self.nodes.len()];
+        let nodes = Arc::make_mut(&mut self.nodes);
+        let styles = Arc::make_mut(&mut self.paint_styles);
+        let commands = Arc::make_mut(&mut self.commands);
+        let mut shifts = vec![[0.0f32; 2]; nodes.len()];
         for &index in changed {
             let record = &records[index];
             let now = record
@@ -389,7 +432,7 @@ impl RetainedLayout {
                 .map(StaticTransform::parse)
                 .transpose()
                 .ok()?;
-            let was = self.paint_styles[index].transform;
+            let was = styles[index].transform;
             if matches!(record.tag, tag::SPAN | tag::LINK)
                 || was.is_some_and(|t| t.collapsed())
                 || now.is_some_and(|t| t.collapsed())
@@ -399,17 +442,14 @@ impl RetainedLayout {
             let collapsed =
                 std::iter::successors(Some(index), |&at| records[at].parent).any(|at| {
                     hidden[at]
-                        || (at != index
-                            && self.paint_styles[at]
-                                .transform
-                                .is_some_and(|t| t.collapsed()))
+                        || (at != index && styles[at].transform.is_some_and(|t| t.collapsed()))
                 });
-            let [_, _, w, h] = self.nodes[index].bounds;
+            let [_, _, w, h] = nodes[index].bounds;
             let offset =
                 |t: Option<StaticTransform>| t.map(|t| t.translation([w, h])).unwrap_or_default();
             let ([wx, wy], [nx, ny]) = (offset(was), offset(now));
             shifts[index] = [nx - wx, ny - wy];
-            self.paint_styles[index].transform = now;
+            styles[index].transform = now;
             self.transforms[index] = now.filter(|t| t.paints() && !collapsed);
         }
         let viewport = [
@@ -418,7 +458,7 @@ impl RetainedLayout {
             f32::from(self.width) / self.scale,
             f32::from(self.height) / self.scale,
         ];
-        for index in 0..self.nodes.len() {
+        for index in 0..nodes.len() {
             let inherited = self.parents[index].map_or([0.0; 2], |parent| shifts[parent]);
             let [dx, dy] = [
                 shifts[index][0] + inherited[0],
@@ -436,7 +476,7 @@ impl RetainedLayout {
                 continue;
             }
             let record = &records[index];
-            let node = &mut self.nodes[index];
+            let node = &mut nodes[index];
             if node.input.is_some()
                 || node.scroll.is_some()
                 || node.range.is_some()
@@ -470,14 +510,14 @@ impl RetainedLayout {
                 selectable.origin[1] += dy;
                 at(&mut selectable.content);
             }
-            let style = &mut self.paint_styles[index];
+            let style = &mut styles[index];
             let text_brush = style.text_gradient.as_mut().map(|(gradient, bounds)| {
                 at(bounds);
                 Arc::new(gradient.brush(*bounds))
             });
             let move_by = Affine::translate((f64::from(dx), f64::from(dy)));
             let reshaped = style.vector.is_some();
-            for paint in &mut self.commands[self.ranges[index].clone()] {
+            for paint in &mut commands[self.ranges[index].clone()] {
                 match paint {
                     Paint::Rect { bounds, .. }
                     | Paint::Border { bounds, .. }
@@ -556,7 +596,7 @@ impl RetainedLayout {
                         path: painted,
                         gradient,
                         ..
-                    } = &mut self.commands[command]
+                    } = &mut commands[command]
                     {
                         *painted = Arc::new(path);
                         if let crate::scene::vector::Tint::Gradient(brush) = tint {
@@ -645,35 +685,35 @@ impl RetainedLayout {
                 node.reorder = None;
                 node.reorder_handle = false;
                 let new_index = next.nodes.len();
-                next.identity_index
+                Arc::make_mut(&mut next.identity_index)
                     .entry(node.identity.clone())
                     .or_insert(new_index);
-                next.nodes.push(node);
+                Arc::make_mut(&mut next.nodes).push(node);
                 let start = next.commands.len();
                 let shift = |command: usize| command + start - old.ranges[index].start;
-                next.commands
-                    .extend(
-                        old.commands[old.ranges[index].clone()].iter().cloned().map(
-                            |cmd| match cmd {
-                                Paint::WebHole {
-                                    key,
-                                    picture,
-                                    bounds,
-                                    radius,
-                                    corners,
-                                    ..
-                                } => Paint::WebHole {
-                                    key,
-                                    picture,
-                                    bounds,
-                                    radius,
-                                    corners,
-                                    degraded: true,
-                                },
-                                other => other,
+                Arc::make_mut(&mut next.commands).extend(
+                    old.commands[old.ranges[index].clone()]
+                        .iter()
+                        .cloned()
+                        .map(|cmd| match cmd {
+                            Paint::WebHole {
+                                key,
+                                picture,
+                                bounds,
+                                radius,
+                                corners,
+                                ..
+                            } => Paint::WebHole {
+                                key,
+                                picture,
+                                bounds,
+                                radius,
+                                corners,
+                                degraded: true,
                             },
-                        ),
-                    );
+                            other => other,
+                        }),
+                );
                 next.ranges.push(start..next.commands.len());
                 let mut style = old.paint_styles[index].clone();
                 style.background = style.background.map(shift);
@@ -695,7 +735,7 @@ impl RetainedLayout {
                     .into_iter()
                     .filter_map(|(command, record)| Some((shift(command), place(record)?)))
                     .collect();
-                next.paint_styles.push(style);
+                Arc::make_mut(&mut next.paint_styles).push(style);
                 next.parents.push(if index == root {
                     anchor
                 } else {
@@ -710,7 +750,7 @@ impl RetainedLayout {
                 next.backdrops.push(old.backdrops[index]);
                 next.masks.push(old.masks[index].clone());
                 next.blurs.push(old.blurs[index]);
-                next.inputs.push(None);
+                Arc::make_mut(&mut next.inputs).push(None);
                 next.selectables.push(None);
                 // An exiting dialog still owns the top layer until its exit ends.
                 next.top_layer.push(index == root && lifted);
@@ -870,7 +910,7 @@ impl RetainedLayout {
             self.width as f32 / self.scale,
             self.height as f32 / self.scale,
         ];
-        let mut nodes = self.nodes.clone();
+        let mut nodes = Vec::clone(&self.nodes);
         let mut translations: Vec<[f32; 2]> = vec![[0.0; 2]; count];
         let mut flipped = HashMap::new();
         let mut popover_caps = HashMap::new();

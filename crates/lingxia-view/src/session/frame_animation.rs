@@ -77,7 +77,7 @@ impl FrameAnimations<'_> {
                 let transitions = transition_inputs(records, &retained, palette)?;
                 let realized: BTreeSet<_> = records
                     .iter()
-                    .zip(&retained.nodes)
+                    .zip(retained.nodes.iter())
                     .filter(|(record, _)| {
                         record.has(field::ANIMATION)
                             || record.has(field::TRANSITION)

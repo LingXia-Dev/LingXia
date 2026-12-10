@@ -2264,10 +2264,10 @@ impl Renderer {
                     (f32::from(height) / scale - top - bottom).max(0.0),
                 ]
             },
-            paint_styles,
-            commands,
-            nodes,
-            identity_index,
+            paint_styles: Arc::new(paint_styles),
+            commands: Arc::new(commands),
+            nodes: Arc::new(nodes),
+            identity_index: Arc::new(identity_index),
             ranges,
             order: crate::scene::retained::paint_order(
                 &parents,
@@ -2326,7 +2326,7 @@ impl Renderer {
             width,
             height,
             scale,
-            inputs: input_layouts,
+            inputs: Arc::new(input_layouts),
             selectables,
         })
     }

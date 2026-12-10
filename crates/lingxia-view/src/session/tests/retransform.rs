@@ -64,7 +64,7 @@ fn assert_same(flipped: &crate::DisplayList, full: &crate::DisplayList, case: &s
         format!("{:?}", a.paint_styles),
         format!("{:?}", b.paint_styles)
     );
-    for (x, y) in a.paint_styles.iter().zip(&b.paint_styles) {
+    for (x, y) in a.paint_styles.iter().zip(b.paint_styles.iter()) {
         assert_eq!(
             x.text_gradient.as_ref().map(|t| t.1),
             y.text_gradient.as_ref().map(|t| t.1)
