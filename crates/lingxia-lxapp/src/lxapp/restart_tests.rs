@@ -555,6 +555,67 @@ async fn a_link_while_in_front_shows_again_and_a_second_open_does_not() {
     assert_eq!(summary(shows(&f)), ["open", "switchBack"]);
 }
 
+const SWITCH_BACK: &str = r#"{"source":"lxapp","reason":"switchBack"}"#;
+const SWITCH_AWAY: &str = r#"{"source":"lxapp","reason":"switchAway"}"#;
+
+#[tokio::test]
+async fn a_revealed_lxapp_shows_once_when_its_host_reenters_it_in_either_order() {
+    for reveal_first in [true, false] {
+        let f = Fixture::new();
+        let notify = |event, args: &str| f.old.appservice_notify(event, Some(args.into())).unwrap();
+        let reveal = || {
+            f.old
+                .notify_app_service(AppServiceEvent::OnShow, Some(SWITCH_BACK.into()), true)
+                .unwrap()
+        };
+        notify(AppServiceEvent::OnShow, OPEN);
+        notify(AppServiceEvent::OnHide, SWITCH_AWAY);
+        if reveal_first {
+            reveal();
+            notify(AppServiceEvent::OnShow, SWITCH_BACK);
+        } else {
+            notify(AppServiceEvent::OnShow, SWITCH_BACK);
+            reveal();
+        }
+        notify(AppServiceEvent::OnShow, HOST_FOREGROUND);
+        assert_eq!(
+            summary(shows(&f)),
+            ["open", "switchBack"],
+            "reveal_first={reveal_first}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_link_right_after_a_reveal_still_reaches_on_open() {
+    let f = Fixture::new();
+    let notify = |event, args: &str| f.old.appservice_notify(event, Some(args.into())).unwrap();
+    notify(AppServiceEvent::OnShow, OPEN);
+    notify(AppServiceEvent::OnHide, SWITCH_AWAY);
+    f.old
+        .notify_app_service(AppServiceEvent::OnShow, Some(SWITCH_BACK.into()), true)
+        .unwrap();
+    notify(AppServiceEvent::OnShow, LINK_REOPEN);
+    assert_eq!(
+        summary(shows(&f)),
+        ["open", "switchBack", "switchBack (repeat)"]
+    );
+}
+
+#[tokio::test]
+async fn a_reopen_right_after_a_foreground_that_was_not_a_reveal_still_shows() {
+    let f = Fixture::new();
+    let notify = |event, args: &str| f.old.appservice_notify(event, Some(args.into())).unwrap();
+    notify(AppServiceEvent::OnShow, OPEN);
+    notify(AppServiceEvent::OnHide, BACKGROUND);
+    notify(AppServiceEvent::OnShow, HOST_FOREGROUND);
+    notify(AppServiceEvent::OnShow, SWITCH_BACK);
+    assert_eq!(
+        summary(shows(&f)),
+        ["open", "foreground", "switchBack (repeat)"]
+    );
+}
+
 #[tokio::test]
 async fn a_link_reopen_right_after_a_cold_open_joins_its_show() {
     let f = Fixture::new();

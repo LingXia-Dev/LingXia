@@ -1285,11 +1285,21 @@ impl LxApp {
         event: AppServiceEvent,
         payload_json: Option<String>,
     ) -> Result<(), lingxia_error::Error> {
+        self.notify_app_service(event, payload_json, false)
+    }
+
+    /// `reveal`: the show a closing main sends the lxapp it leaves in front.
+    pub(crate) fn notify_app_service(
+        &self,
+        event: AppServiceEvent,
+        payload_json: Option<String>,
+        reveal: bool,
+    ) -> Result<(), lingxia_error::Error> {
         let mut payload_json = payload_json;
         match event {
             AppServiceEvent::OnHide => self.mark_hidden(),
             AppServiceEvent::OnShow => {
-                match self.foreground_show(payload_json.as_deref()) {
+                match self.foreground_show(payload_json.as_deref(), reveal) {
                     ForegroundShow::Drop => return Ok(()),
                     ForegroundShow::Repeat => payload_json = payload_json.map(mark_repeat),
                     ForegroundShow::New => {}
@@ -1594,6 +1604,8 @@ enum Leave {
 
 /// A reopen this soon after the show that began a foreground belongs to that foreground.
 const SAME_FOREGROUND: Duration = Duration::from_secs(2);
+/// The `scene` of a show an App Link brought.
+const APP_LINK_SCENE: u64 = 8003;
 
 enum ForegroundShow {
     /// Starts a foreground, or a reopen while the app is in front.
@@ -1607,8 +1619,10 @@ enum ForegroundShow {
 impl LxApp {
     /// `onShow` runs once per foreground. The host's foreground is dropped while the app is shown
     /// and before the session's open show, which carries the launch; a second open show is
-    /// dropped; a reopen just after the foreground began joins it.
-    fn foreground_show(&self, payload: Option<&str>) -> ForegroundShow {
+    /// dropped; a reopen just after the foreground began joins it. A reveal is dropped while the
+    /// app is shown, and a reopen that is not a link joining a reveal is dropped: both say the
+    /// same page is in front again.
+    fn foreground_show(&self, payload: Option<&str>, reveal: bool) -> ForegroundShow {
         let args = payload.and_then(|json| serde_json::from_str::<serde_json::Value>(json).ok());
         let field = |name: &str| {
             args.as_ref()
@@ -1616,13 +1630,23 @@ impl LxApp {
                 .and_then(|value| value.as_str())
                 .map(str::to_owned)
         };
+        let link = args
+            .as_ref()
+            .and_then(|args| args.get("scene"))
+            .and_then(|scene| scene.as_u64())
+            == Some(APP_LINK_SCENE);
         let opened = self.open_shown.load(Ordering::SeqCst);
         let shown = opened && self.shown.load(Ordering::SeqCst);
         let verdict = match (field("source").as_deref(), field("reason").as_deref()) {
             (Some("host"), _) if shown || !opened => ForegroundShow::Drop,
             (_, Some("open")) if opened => ForegroundShow::Drop,
+            _ if reveal && shown => ForegroundShow::Drop,
             (_, Some("switchBack")) if shown && self.foreground_age() < SAME_FOREGROUND => {
-                ForegroundShow::Repeat
+                if !link && self.foreground_revealed.load(Ordering::SeqCst) {
+                    ForegroundShow::Drop
+                } else {
+                    ForegroundShow::Repeat
+                }
             }
             _ => ForegroundShow::New,
         };
@@ -1631,6 +1655,7 @@ impl LxApp {
                 .foreground_since
                 .lock()
                 .unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+            self.foreground_revealed.store(reveal, Ordering::SeqCst);
         }
         if field("source").as_deref() != Some("host") {
             self.open_shown.store(true, Ordering::SeqCst);

@@ -1556,6 +1556,8 @@ pub struct LxApp {
     pub(crate) open_shown: AtomicBool,
     /// When the current foreground's first show went out.
     foreground_since: Mutex<Option<Instant>>,
+    /// The current foreground began with a closing main revealing this lxapp.
+    pub(crate) foreground_revealed: AtomicBool,
     /// When the app last left the screen; a tab's idle clock starts no earlier.
     hidden_since: Mutex<Option<Instant>>,
     /// Session being torn down for a restart, or 0. Page instances must not be
@@ -2799,6 +2801,7 @@ impl LxApp {
             shown: AtomicBool::new(true),
             open_shown: AtomicBool::new(false),
             foreground_since: Mutex::new(None),
+            foreground_revealed: AtomicBool::new(false),
             hidden_since: Mutex::new(None),
             restart_closing_session: AtomicU64::new(0),
             logic_feature_snapshots: Mutex::new(Default::default()),
@@ -5263,9 +5266,10 @@ impl LxApp {
     /// App `onShow` (`reason: 'switchBack'`) for the lxapp a closing main leaves in front: the
     /// open of that main sent it `switchAway`, and its own pages never left the window, so no
     /// host show follows. It carries the page in front, not the launch's query, so Logic that
-    /// routes from a switchBack's query does not move.
+    /// routes from a switchBack's query does not move. A host that re-enters the revealed lxapp
+    /// itself sends one more: whichever comes second joins the first.
     pub(crate) fn show_revealed(&self) {
-        if self.is_shown() || self.current_open_region().is_none() {
+        if self.current_open_region().is_none() {
             return;
         }
         let mut map = serde_json::Map::new();
@@ -5283,9 +5287,10 @@ impl LxApp {
             serde_json::to_value(crate::lifecycle::AppServiceEventReason::SwitchBack)
                 .unwrap_or_else(|_| serde_json::Value::String("switchBack".to_string())),
         );
-        let _ = self.appservice_notify(
+        let _ = self.notify_app_service(
             AppServiceEvent::OnShow,
             Some(serde_json::Value::Object(map).to_string()),
+            true,
         );
     }
 
