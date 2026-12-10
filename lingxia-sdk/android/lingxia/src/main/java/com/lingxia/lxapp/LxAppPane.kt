@@ -1460,6 +1460,12 @@ internal class LxAppPane(
         }
         gpuTransitionCover = null
         gpuOutgoingCover = null
+        if (tabBarUnderCover) {
+            tabBarUnderCover = false
+            tabBar?.let { root.bringChildToFront(it) }
+            activity.statusBand?.let { root.bringChildToFront(it) }
+            root.findViewWithTag<View>("capsule_button")?.let { root.bringChildToFront(it) }
+        }
     }
 
     internal fun animateGpuTransition(outgoing: android.graphics.drawable.Drawable,
@@ -1585,10 +1591,12 @@ internal class LxAppPane(
 
     internal fun bringGpuTransitionCoverToFront() {
         navigationBar?.let { root.bringChildToFront(it) }
+        // A tab bar the navigation brought stays under the cover: the incoming snapshot carries it in.
+        if (tabBarUnderCover) tabBar?.let { root.bringChildToFront(it) }
         // The snapshot owns navbar pixels until incoming content is presented.
         // Keep tabs interactive so a newer selection can supersede this transition.
         gpuTransitionCover?.let { root.bringChildToFront(it) }
-        tabBar?.let { root.bringChildToFront(it) }
+        if (!tabBarUnderCover) tabBar?.let { root.bringChildToFront(it) }
         activity.statusBand?.let { root.bringChildToFront(it) }
         root.findViewWithTag<View>("capsule_button")?.let { root.bringChildToFront(it) }
     }
@@ -1603,6 +1611,9 @@ internal class LxAppPane(
         }
     }
 
+    /** A tab bar shown under the transition cover; raised when the cover goes. */
+    internal var tabBarUnderCover = false
+
     /** Set while the launch cover holds the system bars on our behalf. */
     internal var navBarSyncDeferred = false
 
@@ -1613,7 +1624,13 @@ internal class LxAppPane(
             syncNavigationBarToTabBar(visible = false)
             return
         }
+        // Shown by a navigation under its cover, the bar would sit on the outgoing page.
+        val arriving = show && tabBar?.visibility != View.VISIBLE && gpuTransitionCover != null
         tabBar?.visibility = if (show) View.VISIBLE else View.GONE
+        if (arriving) {
+            tabBarUnderCover = true
+            bringGpuTransitionCoverToFront()
+        }
         syncNavigationBarToTabBar(visible = show)
         updateLayoutMargins()
     }
