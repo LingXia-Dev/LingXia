@@ -219,14 +219,26 @@ test('applies a chosen color scheme to native chrome at once', {
       }
       return cards;
     };
-    let cards = await shown();
+    // An appearance change re-renders the list, briefly holding both slots' cards: read it once
+    // the same cards show twice in a row.
+    const settled = async (label: string) => {
+      let previous = '';
+      return waitFor(async () => {
+        const next = await shown();
+        const names = next.map((card) => card.name).join(',');
+        const steady = names === previous;
+        previous = names;
+        return steady ? next : undefined;
+      }, label);
+    };
+    let cards = await settled('color schemes');
     if (cards.length < 2) {
       await app.logic.eval(async ({ lx }) => {
         await lx.control.preferences.appearance.set('dark');
         return true;
       });
       cards = await waitFor(async () => {
-        const next = await shown();
+        const next = await settled('dark-slot color schemes');
         return next.length >= 2 ? next : undefined;
       }, 'dark-slot color schemes');
     }
