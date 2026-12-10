@@ -146,6 +146,7 @@ impl SystemFonts {
     fn apply(&self, collection: &mut Collection) {
         let mut by_postscript: std::collections::HashMap<String, parley::fontique::FamilyId> =
             Default::default();
+        let mut colour = std::collections::HashSet::new();
         for path in &self.files {
             let Some(blob) = std::fs::File::open(path)
                 .ok()
@@ -159,6 +160,9 @@ impl SystemFonts {
                 for info in infos {
                     if let Some(name) = postscript_name(blob.as_ref(), info.index()) {
                         by_postscript.entry(name).or_insert(id);
+                    }
+                    if colour_face(blob.as_ref(), info.index()) {
+                        colour.insert(id);
                     }
                 }
             }
@@ -204,6 +208,21 @@ impl SystemFonts {
                 .collect();
             collection.set_generic_families(family, ids.into_iter().chain(rest));
         }
+        // Emoji presentation asks for the emoji family ahead of the script chains, as browsers
+        // prefer colour: without a system collection naming one, the configured colour faces.
+        if collection
+            .generic_families(GenericFamily::Emoji)
+            .next()
+            .is_none()
+        {
+            let mut emoji = Vec::new();
+            for (_, id) in &chain {
+                if colour.contains(id) && !emoji.contains(id) {
+                    emoji.push(*id);
+                }
+            }
+            collection.set_generic_families(GenericFamily::Emoji, emoji.into_iter());
+        }
         // Symbols, maths and the default face serve no script of their own: their characters
         // are Common and shape in the script around them, so they end every script's chain.
         let (any, scripted): (Vec<_>, Vec<_>) =
@@ -240,6 +259,13 @@ impl SystemFonts {
             collection.set_generic_families(GenericFamily::Monospace, std::iter::once(id));
         }
     }
+}
+
+/// Whether face `index` of `data` draws glyphs in colour: COLR layers or embedded colour bitmaps.
+fn colour_face(data: &[u8], index: u32) -> bool {
+    use skrifa::raw::TableProvider;
+    FontRef::from_index(data, index)
+        .is_ok_and(|font| font.colr().is_ok() || font.cbdt().is_ok() || font.sbix().is_ok())
 }
 
 /// A configuration entry for no one script: an untagged default face, symbols or maths (OHOS

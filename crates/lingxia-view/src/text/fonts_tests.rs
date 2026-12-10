@@ -390,6 +390,56 @@ fn a_generic_family_by_file_is_the_default_face() {
     assert!(glyphs.iter().all(|id| *id != 0), "no notdef glyphs");
 }
 
+/// An emoji-presentation character takes a colour face the configuration keys `und-Zsye`, as
+/// OHOS does, over a symbols face listed first; with no colour face, the symbols face.
+#[test]
+fn emoji_presentation_prefers_a_configured_colour_face() {
+    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/session/tests");
+    let face = |file: &str| {
+        let path = tests.join(file);
+        let name = postscript_name(&std::fs::read(&path).unwrap(), 0).unwrap();
+        (path, name)
+    };
+    let (mono, colour) = (face("star.ttf"), face("sbix.ttf"));
+    let drawn_by = |faces: &[&(std::path::PathBuf, String)]| {
+        let mut fonts = FontContext {
+            collection: Collection::new(CollectionOptions {
+                shared: false,
+                system_fonts: false,
+            }),
+            source_cache: Default::default(),
+        };
+        SystemFonts::from_files(
+            faces
+                .iter()
+                .enumerate()
+                .map(|(i, (path, name))| {
+                    let tag = if i == 0 { "und-Zsym" } else { "und-Zsye" };
+                    (tag.into(), path.clone(), name.clone())
+                })
+                .collect(),
+        )
+        .apply(&mut fonts.collection);
+        let mut layouts = LayoutContext::<()>::new();
+        let text = "\u{2B50}";
+        let mut builder = layouts.ranged_builder(&mut fonts, text, 1.0, true);
+        builder.push_default(Generic::SansSerif);
+        let mut layout = builder.build(text);
+        layout.break_all_lines(None);
+        let run = layout
+            .lines()
+            .flat_map(|line| line.items().collect::<Vec<_>>())
+            .find_map(|item| match item {
+                parley::PositionedLayoutItem::GlyphRun(run) => Some(run.run().font().clone()),
+                _ => None,
+            })
+            .expect("a run for the star");
+        postscript_name(run.data.as_ref(), run.index).unwrap()
+    };
+    assert_eq!(drawn_by(&[&mono, &colour]), colour.1);
+    assert_eq!(drawn_by(&[&mono]), mono.1);
+}
+
 /// A symbols face the configuration tags `und-Zsym` draws a symbol the text face lacks, inside
 /// Latin text: the symbol is Common, never script `Zsym`.
 #[test]
