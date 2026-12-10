@@ -18,6 +18,7 @@ pub(crate) mod overlay;
 mod tests;
 mod words;
 
+use lingxia_view::platform::Task;
 use lingxia_view::session::logic::{BridgeError, ToLogic, ToView};
 use lingxia_view::session::state::StateWrite;
 use lxapp::feedback::{FeedbackAnswer, FeedbackDialog, FeedbackLayer, FeedbackToast};
@@ -27,7 +28,7 @@ pub(crate) use overlay::{
 };
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 use words::Words;
 
@@ -35,6 +36,19 @@ use words::Words;
 static PAGE: &str = include_str!("page.js");
 /// Longer than the page's exit transition, so the last item leaves before the surface does.
 const CLOSE_AFTER: Duration = Duration::from_millis(400);
+/// How long a toast waits for its first frame before its duration starts anyway.
+const PRESENT_WAIT: Duration = Duration::from_secs(3);
+const PRESENT_POLL: Duration = Duration::from_millis(32);
+/// A home window not shown yet is looked for this often, this many times, before the layer
+/// opens with the first item instead.
+const PREWARM_RETRY: Duration = Duration::from_millis(250);
+const PREWARM_TRIES: u32 = 20;
+
+fn epoch_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis() as u64)
+}
 
 /// The platform hands over its overlays once, at startup; Logic reaches the layer through lxapp.
 /// The platform keeps the layer to report closed windows.
@@ -49,6 +63,9 @@ struct Installed(Arc<Feedback>);
 impl FeedbackLayer for Installed {
     fn toast(&self, appid: &str, toast: FeedbackToast) -> Result<(), String> {
         self.0.toast(appid, toast)
+    }
+    fn prewarm(&self, appid: &str) {
+        self.0.prewarm(appid, PREWARM_TRIES)
     }
     fn hide_toast(&self, appid: &str) {
         self.0.hide_toast(appid)
@@ -150,19 +167,110 @@ impl Feedback {
         let duration = request.duration;
         let key = self.change(window, true, |model| Some(model.toast(appid, request)))?;
         if let (Some(key), Some(duration)) = (key, duration) {
+            // The duration runs from the toast's first frame: a layer that opens slowly (its
+            // first use in a session) must not spend it before the toast is seen.
             let me = self.me.clone();
-            self.overlays.after(
-                duration,
-                Box::new(move || {
-                    if let Some(me) = me.upgrade() {
-                        let _ = me.change(window, false, |model| {
-                            model.hide_toast(None, Some(key)).then_some(())
-                        });
-                    }
-                }),
-            );
+            let start: Task = Box::new(move || {
+                let Some(me) = me.upgrade() else {
+                    return;
+                };
+                let hide = me.me.clone();
+                me.overlays.after(
+                    duration,
+                    Box::new(move || {
+                        if let Some(me) = hide.upgrade() {
+                            let _ = me.change(window, false, |model| {
+                                model.hide_toast(None, Some(key)).then_some(())
+                            });
+                        }
+                    }),
+                );
+            });
+            self.when_presented(window, epoch_ms(), Instant::now() + PRESENT_WAIT, start);
         }
         Ok(())
+    }
+
+    /// Opens the layer over `appid`'s window and keeps it hidden for the first item; nothing
+    /// where it is open already or the host cannot keep a hidden layer. A window not shown yet
+    /// (a desktop reveals it after the home's first frame) is waited for `tries` times.
+    pub(crate) fn prewarm(&self, appid: &str, tries: u32) {
+        let Ok(window) = self.window(appid) else {
+            if tries <= 1 {
+                log::info!("feedback layer not opened ahead: {appid} shows in no window yet");
+            } else {
+                let me = self.me.clone();
+                let appid = appid.to_string();
+                self.overlays.after(
+                    PREWARM_RETRY,
+                    Box::new(move || {
+                        if let Some(me) = me.upgrade() {
+                            me.prewarm(&appid, tries - 1);
+                        }
+                    }),
+                );
+            }
+            return;
+        };
+        if self.windows.lock().unwrap().contains_key(&window) {
+            return;
+        }
+        if self.change(window, true, |_| None::<()>).is_err() {
+            return;
+        }
+        let mut windows = self.windows.lock().unwrap();
+        let Some(layer) = windows.get_mut(&window) else {
+            return;
+        };
+        if !layer.model.is_empty() || layer.hidden {
+            return;
+        }
+        if layer
+            .surface
+            .as_ref()
+            .is_some_and(|surface| surface.keep_hidden())
+        {
+            layer.hidden = true;
+            log::info!("feedback layer opened hidden over {appid}'s window");
+        } else {
+            let layer = windows.remove(&window);
+            drop(windows);
+            drop(layer);
+        }
+    }
+
+    /// Runs `then` once `window`'s layer presented a frame at or after `since_ms`, or by
+    /// `deadline` when it cannot say.
+    fn when_presented(&self, window: WindowId, since_ms: u64, deadline: Instant, then: Task) {
+        let surface =
+            (self.windows.lock().unwrap().get(&window)).and_then(|layer| layer.surface.clone());
+        let Some(surface) = surface else {
+            return then();
+        };
+        let me = self.me.clone();
+        surface.automation(
+            serde_json::json!({ "op": "frame" }),
+            Box::new(move |frame| {
+                let presented = frame
+                    .ok()
+                    .and_then(|frame| frame["lastPresentEpochMs"].as_u64());
+                let Some(me) = me.upgrade() else {
+                    return;
+                };
+                if presented.is_some_and(|at| at >= since_ms) || Instant::now() >= deadline {
+                    return then();
+                }
+                let again = me.me.clone();
+                me.overlays.after(
+                    PRESENT_POLL,
+                    Box::new(move || {
+                        if let Some(me) = again.upgrade() {
+                            me.when_presented(window, since_ms, deadline, then);
+                        }
+                    }),
+                );
+            }),
+        );
     }
 
     pub(crate) fn hide_toast(&self, appid: &str) {

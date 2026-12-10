@@ -239,6 +239,13 @@ fn signal_home_first_ready() {
     };
     platform.lift_launch_face(handoff);
     lingxia_host_config::mark_home_presented();
+    // The first toast must not pay for opening the feedback layer.
+    if let (Some(layer), Some(home)) = (
+        crate::feedback::feedback_layer(),
+        lingxia_host_config::home_app_id(),
+    ) {
+        layer.prewarm(home);
+    }
 }
 
 /// How waiting for a page's WebView ended.

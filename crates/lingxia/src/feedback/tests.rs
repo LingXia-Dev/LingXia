@@ -21,6 +21,8 @@ struct Surface {
     /// The host keeps a hidden overlay; `shown` records each hide (false) and show (true).
     keeps: bool,
     shown: Mutex<Vec<bool>>,
+    /// The page has not presented a frame yet; `frame` says so until this clears.
+    holds_frames: Mutex<bool>,
 }
 
 /// Dropping the boxed surface is the platform closing it.
@@ -59,6 +61,10 @@ impl OverlaySurface for Handle {
         request: serde_json::Value,
         reply: crate::feedback::overlay::OverlayAutomationReply,
     ) {
+        if request["op"] == "frame" {
+            let presented = (!*self.0.holds_frames.lock().unwrap()).then(epoch_ms);
+            return reply(Ok(serde_json::json!({ "lastPresentEpochMs": presented })));
+        }
         reply(Ok(serde_json::json!({ "asked": request })));
     }
     fn keep_hidden(&self) -> bool {
@@ -80,6 +86,7 @@ struct Overlays {
     closed: Arc<Mutex<u32>>,
     timers: Mutex<Vec<(Duration, Task)>>,
     keeps: bool,
+    holds_frames: bool,
 }
 
 impl WindowOverlays for Overlays {
@@ -100,6 +107,7 @@ impl WindowOverlays for Overlays {
         assert!(std::ptr::eq(module, PAGE));
         let surface = Arc::new(Surface {
             keeps: self.keeps,
+            holds_frames: Mutex::new(self.holds_frames),
             ..Surface::default()
         });
         self.opened
@@ -366,6 +374,30 @@ fn the_front_item_draws_in_its_lxapps_accent_over_the_default_theme() {
         "#365cdd",
         "an lxapp without a theme gets the default accent back"
     );
+}
+
+#[test]
+fn a_toasts_time_starts_at_its_first_frame() {
+    let f = Fixture::on(Overlays {
+        holds_frames: true,
+        ..Overlays::default()
+    });
+    f.feedback
+        .toast("app.a", toast("Saved", Some(600)))
+        .unwrap();
+    f.fire(PRESENT_POLL);
+    f.fire(Duration::from_millis(600));
+    assert_eq!(
+        f.data(0)["toast"]["title"],
+        "Saved",
+        "unseen, its time has not started"
+    );
+
+    *f.surface(0).holds_frames.lock().unwrap() = false;
+    f.fire(PRESENT_POLL);
+    assert_eq!(f.data(0)["toast"]["title"], "Saved");
+    f.fire(Duration::from_millis(600));
+    assert_eq!(f.data(0)["toast"], Value::Null);
 }
 
 #[test]
@@ -671,6 +703,31 @@ fn an_emptied_layer_hides_and_the_next_item_shows_it_again_without_a_new_surface
     assert_eq!(f.opened(), 1, "the kept surface shows it");
     assert_eq!(*f.surface(0).shown.lock().unwrap(), [false, true]);
     assert_eq!(f.data(0)["toast"]["title"], "Again");
+}
+
+#[test]
+fn a_prewarmed_layer_waits_hidden_and_the_first_toast_shows_it() {
+    let f = Fixture::keeping();
+    f.feedback.prewarm("app.a", 1);
+    f.feedback.prewarm("app.a", 1);
+    assert_eq!(f.opened(), 1, "one layer per window");
+    assert_eq!(*f.surface(0).shown.lock().unwrap(), [false]);
+
+    f.feedback.toast("app.a", toast("Saved", None)).unwrap();
+    assert_eq!(f.opened(), 1, "the first toast takes the warm layer");
+    assert_eq!(*f.surface(0).shown.lock().unwrap(), [false, true]);
+    assert_eq!(f.data(0)["toast"]["title"], "Saved");
+}
+
+#[test]
+fn a_host_that_cannot_keep_a_layer_hidden_opens_none_ahead() {
+    let f = Fixture::new();
+    f.feedback.prewarm("app.a", 1);
+    assert_eq!(
+        (f.opened(), f.closed()),
+        (1, 1),
+        "opened and dropped at once"
+    );
 }
 
 #[test]
