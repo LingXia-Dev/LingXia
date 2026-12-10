@@ -1,42 +1,46 @@
-//! Media Foundation's media engine for the GPU renderer's `<video>`: it decodes on its own
-//! threads, on a D3D11 device of its own, into a texture each new frame is copied from.
+//! The GPU renderer's `<video>` on Windows' own player: `MediaPlayer` in frame-server mode, with an
+//! `AdaptiveMediaSource` for HLS and DASH so the OS fetches segments, adapts and honours a pinned
+//! rendition. Each new frame is copied into a texture of this player's D3D11 device and uploaded.
 use lingxia_view::hls;
 use lingxia_view::renderer::gpu::video::{Player, install as install_opener};
 use lingxia_view::renderer::gpu::wgpu;
 use lingxia_view::scene::video::{Settings, Status, VideoError, VideoOp};
 use std::cell::Cell;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, Once};
-use windows::Win32::Foundation::{HMODULE, RECT, S_OK};
+use windows::Foundation::{IReference, PropertyValue, TimeSpan, TypedEventHandler, Uri};
+use windows::Graphics::DirectX::Direct3D11::IDirect3DSurface;
+use windows::Media::Core::MediaSource;
+use windows::Media::Playback::{
+    MediaPlaybackSession, MediaPlaybackState, MediaPlayer, MediaPlayerError,
+    MediaPlayerFailedEventArgs,
+};
+use windows::Media::Streaming::Adaptive::{
+    AdaptiveMediaSource, AdaptiveMediaSourceCreationStatus,
+    AdaptiveMediaSourceDownloadCompletedEventArgs,
+    AdaptiveMediaSourcePlaybackBitrateChangedEventArgs, AdaptiveMediaSourceResourceType,
+};
+use windows::Win32::Foundation::HMODULE;
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
 use windows::Win32::Graphics::Direct3D11::{
-    D3D11_BIND_RENDER_TARGET, D3D11_CPU_ACCESS_READ, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-    D3D11_CREATE_DEVICE_VIDEO_SUPPORT, D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_SDK_VERSION,
+    D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE, D3D11_CPU_ACCESS_READ,
+    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_SDK_VERSION,
     D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, D3D11_USAGE_STAGING, D3D11CreateDevice,
     ID3D11Device, ID3D11DeviceContext, ID3D11Multithread, ID3D11Texture2D,
 };
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
-use windows::Win32::Media::MediaFoundation::{
-    CLSID_MFMediaEngineClassFactory, IMFAttributes, IMFDXGIDeviceManager, IMFMediaEngine,
-    IMFMediaEngineClassFactory, IMFMediaEngineNotify, IMFMediaEngineNotify_Impl,
-    MF_MEDIA_ENGINE_CALLBACK, MF_MEDIA_ENGINE_DXGI_MANAGER, MF_MEDIA_ENGINE_EVENT_CANPLAY,
-    MF_MEDIA_ENGINE_EVENT_ENDED, MF_MEDIA_ENGINE_EVENT_ERROR,
-    MF_MEDIA_ENGINE_EVENT_FIRSTFRAMEREADY, MF_MEDIA_ENGINE_EVENT_PLAYING,
-    MF_MEDIA_ENGINE_EVENT_SEEKED, MF_MEDIA_ENGINE_EVENT_SEEKING, MF_MEDIA_ENGINE_EVENT_WAITING,
-    MF_MEDIA_ENGINE_PRELOAD_AUTOMATIC, MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT, MF_VERSION,
-    MFCreateAttributes, MFCreateDXGIDeviceManager, MFSTARTUP_FULL, MFStartup,
-};
-use windows::Win32::System::Com::CoInitializeEx;
-use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance};
-use windows::core::{BSTR, Interface, implement};
+use windows::Win32::Graphics::Dxgi::IDXGISurface;
+use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+use windows::Win32::System::WinRT::Direct3D11::CreateDirect3D11SurfaceFromDXGISurface;
+use windows::core::{HSTRING, IInspectable, Interface, Ref};
 
 pub(crate) fn install() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| install_opener(open));
 }
 
-/// Master playlists' renditions by URL: the engine lists none and pins none itself.
+/// Master playlists' renditions by URL, so a player lists its qualities by label.
 static MANIFESTS: LazyLock<Mutex<HashMap<String, Vec<hls::Rendition>>>> =
     LazyLock::new(Default::default);
 
@@ -60,7 +64,7 @@ fn open(url: &str) -> Result<Box<dyn Player>, String> {
         .map_err(|error| format!("VIDEO_NO_PLAYER: {error}"))
 }
 
-/// The engine is free-threaded; each thread that calls it joins the MTA once.
+/// The player is agile; each thread that calls it joins the MTA once.
 fn join_mta() {
     thread_local! {
         static JOINED: () = {
@@ -71,102 +75,108 @@ fn join_mta() {
     JOINED.with(|_| ());
 }
 
-fn startup() -> windows::core::Result<()> {
-    static STARTED: std::sync::OnceLock<windows::core::Result<()>> = std::sync::OnceLock::new();
-    STARTED
-        // SAFETY: once per process; never shut down, as players open until exit.
-        .get_or_init(|| unsafe { MFStartup(MF_VERSION, MFSTARTUP_FULL) })
-        .clone()
+fn is_adaptive(url: &str) -> bool {
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    hls::is_playlist(url) || path.ends_with(".mpd")
 }
 
-/// What the engine reports through its callback, on its own threads.
-#[derive(Default)]
-struct Events {
-    /// An `MF_MEDIA_ENGINE_ERR` code, 0 for none, and its HRESULT.
-    error: AtomicU32,
-    hresult: AtomicI32,
-    ended: AtomicBool,
-    waiting: AtomicBool,
-    /// A frame to show though no stream tick reports it: the first one, or a paused seek's.
-    still: AtomicBool,
+fn seconds(span: TimeSpan) -> f64 {
+    span.Duration as f64 / 1e7
 }
 
-#[implement(IMFMediaEngineNotify)]
-struct Notify(Arc<Events>);
-
-impl IMFMediaEngineNotify_Impl for Notify_Impl {
-    fn EventNotify(&self, event: u32, param1: usize, param2: u32) -> windows::core::Result<()> {
-        let events = &self.0;
-        match event as i32 {
-            e if e == MF_MEDIA_ENGINE_EVENT_ERROR.0 => {
-                events.hresult.store(param2 as i32, Ordering::Release);
-                events.error.store(param1 as u32, Ordering::Release);
-            }
-            e if e == MF_MEDIA_ENGINE_EVENT_ENDED.0 => events.ended.store(true, Ordering::Release),
-            e if e == MF_MEDIA_ENGINE_EVENT_SEEKING.0 => {
-                events.ended.store(false, Ordering::Release)
-            }
-            e if e == MF_MEDIA_ENGINE_EVENT_FIRSTFRAMEREADY.0
-                || e == MF_MEDIA_ENGINE_EVENT_SEEKED.0 =>
-            {
-                events.still.store(true, Ordering::Release)
-            }
-            e if e == MF_MEDIA_ENGINE_EVENT_WAITING.0 => {
-                events.waiting.store(true, Ordering::Release)
-            }
-            e if e == MF_MEDIA_ENGINE_EVENT_PLAYING.0 || e == MF_MEDIA_ENGINE_EVENT_CANPLAY.0 => {
-                events.ended.store(false, Ordering::Release);
-                events.waiting.store(false, Ordering::Release);
-            }
-            _ => {}
-        }
-        Ok(())
+fn span(seconds: f64) -> TimeSpan {
+    TimeSpan {
+        Duration: (seconds.max(0.0) * 1e7) as i64,
     }
 }
 
-/// The texture the engine draws a frame into, and the one the CPU reads it back from.
+fn reference(value: u32) -> windows::core::Result<IReference<u32>> {
+    PropertyValue::CreateUInt32(value)?.cast()
+}
+
+/// What the player reports through its events, on its own threads.
+#[derive(Default)]
+struct Events {
+    error: Mutex<Option<VideoError>>,
+    ended: AtomicBool,
+    waiting: AtomicBool,
+    seeking: AtomicBool,
+    /// A frame newer than the last one copied is ready.
+    due: AtomicBool,
+    closed: AtomicBool,
+    /// The adaptive source once its manifest is read, and the pin it is to honour.
+    adaptive: Mutex<Option<AdaptiveMediaSource>>,
+    pin: Mutex<Option<u32>>,
+    /// The page asked it to play: a source adopted later starts playing.
+    wants_play: AtomicBool,
+}
+
+impl Events {
+    fn fail(&self, error: VideoError) {
+        log::debug!(target: "lingxia_view", "video failed: {} {}", error.code, error.message);
+        *self.error.lock().unwrap_or_else(|p| p.into_inner()) = Some(error);
+    }
+}
+
+/// Bounds `source` to the bitrate nearest `pin`, which it returns, or lifts its bounds with `None`.
+fn bound(source: &AdaptiveMediaSource, pin: Option<u32>) -> windows::core::Result<Option<u32>> {
+    source.SetDesiredMinBitrate(None::<&IReference<u32>>)?;
+    source.SetDesiredMaxBitrate(None::<&IReference<u32>>)?;
+    let Some(pin) = pin else {
+        return Ok(None);
+    };
+    let available = source.AvailableBitrates()?;
+    let nearest = (0..available.Size()?)
+        .filter_map(|i| available.GetAt(i).ok())
+        .min_by_key(|bitrate| bitrate.abs_diff(pin))
+        .unwrap_or(pin);
+    let value = reference(nearest)?;
+    source.SetDesiredMaxBitrate(&value)?;
+    source.SetDesiredMinBitrate(&value)?;
+    Ok(Some(nearest))
+}
+
+/// The texture the player copies a frame into, as the player sees it, and the one the CPU reads.
 struct Target {
     size: [u32; 2],
     drawn: ID3D11Texture2D,
+    surface: IDirect3DSurface,
     read: ID3D11Texture2D,
 }
 
 struct Video {
-    engine: IMFMediaEngine,
+    player: MediaPlayer,
+    session: MediaPlaybackSession,
     events: Arc<Events>,
     device: ID3D11Device,
     context: ID3D11DeviceContext,
-    _manager: IMFDXGIDeviceManager,
     target: Option<Target>,
     /// Rewritten each frame: wgpu orders the write after draws that read the last one.
     texture: Option<(wgpu::Texture, [u32; 2])>,
-    /// The engine said a new frame is due and it is not taken yet.
-    due: Cell<bool>,
     rate: f32,
-    /// Where a pause stopped the clock: the engine pauses asynchronously and its time runs on
-    /// for a few frames after `IsPaused` turns true.
+    /// The page asked it to play; it reads as playing while it opens or buffers.
+    playing: Cell<bool>,
+    looped: Cell<bool>,
+    /// Where a pause stopped the clock: the session's position runs on for a few frames.
     paused_at: Cell<Option<f64>>,
-    /// The source as opened, and the URL now playing: a pinned rendition's playlist.
     master: String,
-    playing: String,
 }
 
-// SAFETY: the media engine is free-threaded and the D3D11 device multithread-protected; the
-// registry calls one player from one thread at a time.
+// SAFETY: the media player is agile and the D3D11 device multithread-protected; the registry
+// calls one player from one thread at a time.
 unsafe impl Send for Video {}
 
 impl Video {
     fn open(url: &str) -> windows::core::Result<Self> {
         join_mta();
-        startup()?;
-        // SAFETY: plain COM and D3D11 creation; every out-pointer is checked.
-        unsafe {
+        // SAFETY: plain D3D11 creation; every out-pointer is checked.
+        let (device, context) = unsafe {
             let (mut device, mut context) = (None, None);
             D3D11CreateDevice(
                 None,
                 D3D_DRIVER_TYPE_HARDWARE,
                 HMODULE::default(),
-                D3D11_CREATE_DEVICE_VIDEO_SUPPORT | D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
                 None,
                 D3D11_SDK_VERSION,
                 Some(&mut device),
@@ -175,68 +185,76 @@ impl Video {
             )?;
             let device: ID3D11Device = device.ok_or_else(windows::core::Error::empty)?;
             let context: ID3D11DeviceContext = context.ok_or_else(windows::core::Error::empty)?;
-            // The engine's decoder and this player's copies share the immediate context.
+            // The player's frame copies and this player's reads share the immediate context.
             let _ = device
                 .cast::<ID3D11Multithread>()?
                 .SetMultithreadProtected(true);
-            let mut token = 0;
-            let mut manager = None;
-            MFCreateDXGIDeviceManager(&mut token, &mut manager)?;
-            let manager: IMFDXGIDeviceManager = manager.ok_or_else(windows::core::Error::empty)?;
-            manager.ResetDevice(&device, token)?;
-            let events = Arc::new(Events::default());
-            let notify: IMFMediaEngineNotify = Notify(events.clone()).into();
-            let mut attributes: Option<IMFAttributes> = None;
-            MFCreateAttributes(&mut attributes, 3)?;
-            let attributes = attributes.ok_or_else(windows::core::Error::empty)?;
-            attributes.SetUnknown(&MF_MEDIA_ENGINE_CALLBACK, &notify)?;
-            attributes.SetUnknown(&MF_MEDIA_ENGINE_DXGI_MANAGER, &manager)?;
-            attributes.SetUINT32(
-                &MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT,
-                DXGI_FORMAT_B8G8R8A8_UNORM.0 as u32,
-            )?;
-            let factory: IMFMediaEngineClassFactory =
-                CoCreateInstance(&CLSID_MFMediaEngineClassFactory, None, CLSCTX_INPROC_SERVER)?;
-            let engine = factory.CreateInstance(0, &attributes)?;
-            engine.SetPreload(MF_MEDIA_ENGINE_PRELOAD_AUTOMATIC)?;
-            // Paused on the first frame until the page's props say play.
-            engine.SetAutoPlay(false)?;
-            engine.SetSource(&BSTR::from(url))?;
-            Ok(Self {
-                engine,
-                events,
-                device,
-                context,
-                _manager: manager,
-                target: None,
-                texture: None,
-                due: Cell::new(false),
-                rate: 1.0,
-                paused_at: Cell::new(None),
-                master: url.to_owned(),
-                playing: url.to_owned(),
-            })
-        }
-    }
-
-    /// Whether a frame newer than the last one shown is due now.
-    fn tick(&self) -> bool {
-        if self.due.get() {
-            return true;
-        }
-        let mut pts = 0i64;
-        // SAFETY: the engine's own vtable; S_FALSE (no new frame) is a success the projected
-        // method would not tell apart.
-        let result = unsafe {
-            (Interface::vtable(&self.engine).OnVideoStreamTick)(
-                Interface::as_raw(&self.engine),
-                &mut pts,
-            )
+            (device, context)
         };
-        // A paused engine reports no tick for the frame it shows on load or after a seek.
-        let due = result == S_OK || self.events.still.swap(false, Ordering::AcqRel);
-        self.due.set(due);
-        due
+        let events = Arc::new(Events::default());
+        let player = MediaPlayer::new()?;
+        player.SetIsVideoFrameServerEnabled(true)?;
+        // Paused on the first frame until the page's props say play.
+        player.SetAutoPlay(false)?;
+        let session = player.PlaybackSession()?;
+        let on = |f: fn(&Events)| {
+            let events = events.clone();
+            TypedEventHandler::<MediaPlayer, IInspectable>::new(move |_, _| {
+                f(&events);
+                Ok(())
+            })
+        };
+        player.VideoFrameAvailable(&on(|e| e.due.store(true, Ordering::Release)))?;
+        player.MediaEnded(&on(|e| e.ended.store(true, Ordering::Release)))?;
+        let failed = events.clone();
+        player.MediaFailed(
+            &TypedEventHandler::<MediaPlayer, MediaPlayerFailedEventArgs>::new(
+                move |_, args: Ref<MediaPlayerFailedEventArgs>| {
+                    if let Some(args) = args.as_ref() {
+                        failed.fail(player_error(
+                            args.Error()?,
+                            args.ExtendedErrorCode()?,
+                            &args.ErrorMessage()?.to_string(),
+                        ));
+                    }
+                    Ok(())
+                },
+            ),
+        )?;
+        let on_session = |f: fn(&Events)| {
+            let events = events.clone();
+            TypedEventHandler::<MediaPlaybackSession, IInspectable>::new(move |_, _| {
+                f(&events);
+                Ok(())
+            })
+        };
+        session.BufferingStarted(&on_session(|e| e.waiting.store(true, Ordering::Release)))?;
+        session.BufferingEnded(&on_session(|e| e.waiting.store(false, Ordering::Release)))?;
+        session.SeekCompleted(&on_session(|e| {
+            e.seeking.store(false, Ordering::Release);
+            // A paused seek's frame comes with no frame event of its own.
+            e.due.store(true, Ordering::Release);
+        }))?;
+        if is_adaptive(url) {
+            open_adaptive(&player, &events, url)?;
+        } else {
+            let uri = Uri::CreateUri(&HSTRING::from(url))?;
+            player.SetSource(&MediaSource::CreateFromUri(&uri)?)?;
+        }
+        Ok(Self {
+            player,
+            session,
+            events,
+            device,
+            context,
+            target: None,
+            texture: None,
+            rate: 1.0,
+            playing: Cell::new(false),
+            looped: Cell::new(false),
+            paused_at: Cell::new(None),
+            master: url.to_owned(),
+        })
     }
 
     fn target(&mut self, size: [u32; 2]) -> windows::core::Result<&Target> {
@@ -252,22 +270,26 @@ impl Video {
                     Quality: 0,
                 },
                 Usage: D3D11_USAGE_DEFAULT,
-                BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32,
+                BindFlags: (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32,
                 CPUAccessFlags: 0,
                 MiscFlags: 0,
             };
             let (mut drawn, mut read) = (None, None);
             // SAFETY: descriptions of plain 2D textures on this player's device.
-            unsafe {
+            let surface = unsafe {
                 self.device.CreateTexture2D(&desc, None, Some(&mut drawn))?;
                 desc.Usage = D3D11_USAGE_STAGING;
                 desc.BindFlags = 0;
                 desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
                 self.device.CreateTexture2D(&desc, None, Some(&mut read))?;
-            }
+                let drawn = drawn.as_ref().ok_or_else(windows::core::Error::empty)?;
+                CreateDirect3D11SurfaceFromDXGISurface(&drawn.cast::<IDXGISurface>()?)?
+                    .cast::<IDirect3DSurface>()?
+            };
             self.target = Some(Target {
                 size,
                 drawn: drawn.ok_or_else(windows::core::Error::empty)?,
+                surface,
                 read: read.ok_or_else(windows::core::Error::empty)?,
             });
         }
@@ -279,35 +301,28 @@ impl Video {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
     ) -> windows::core::Result<Option<(wgpu::Texture, [u16; 2])>> {
-        if !self.tick() {
+        if !self.events.due.swap(false, Ordering::AcqRel) {
             return Ok(None);
         }
-        self.due.set(false);
-        let (mut width, mut height) = (0u32, 0u32);
-        // SAFETY: out-pointers to locals.
-        unsafe {
-            self.engine
-                .GetNativeVideoSize(Some(&mut width), Some(&mut height))?
-        };
+        let width = self.session.NaturalVideoWidth()?;
+        let height = self.session.NaturalVideoHeight()?;
         if width == 0 || height == 0 || width > u32::from(u16::MAX) || height > u32::from(u16::MAX)
         {
             return Ok(None);
         }
         let size = [width, height];
-        let engine = self.engine.clone();
+        let player = self.player.clone();
         let context = self.context.clone();
         let target = self.target(size)?;
         let (drawn, read) = (target.drawn.clone(), target.read.clone());
+        if let Err(error) = player.CopyFrameToVideoSurface(&target.surface) {
+            // No frame decoded yet: the next frame event brings one.
+            log::debug!(target: "lingxia_view", "video frame copy: {error}");
+            return Ok(None);
+        }
         let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
         // SAFETY: textures of this player's device; the mapping is read before it is released.
         unsafe {
-            let rect = RECT {
-                left: 0,
-                top: 0,
-                right: width as i32,
-                bottom: height as i32,
-            };
-            engine.TransferVideoFrame(&drawn, None, &rect, None)?;
             context.CopyResource(&read, &drawn);
             context.Map(&read, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
         }
@@ -364,92 +379,199 @@ impl Video {
         Ok(Some((texture, [width as u16, height as u16])))
     }
 
+    fn ended(&self) -> bool {
+        !self.looped.get() && self.events.ended.load(Ordering::Acquire)
+    }
+
     fn play(&self) {
-        // SAFETY: plain engine calls.
-        unsafe {
-            if self.engine.IsEnded().as_bool() && !self.engine.GetLoop().as_bool() {
-                let _ = self.engine.SetCurrentTime(0.0);
-            }
-            self.paused_at.set(None);
-            let _ = self.engine.Play();
+        if self.ended() {
+            let _ = self.session.SetPosition(span(0.0));
         }
+        self.events.ended.store(false, Ordering::Release);
+        self.paused_at.set(None);
+        self.playing.set(true);
+        self.events.wants_play.store(true, Ordering::Release);
+        let _ = self.player.Play();
     }
 
     fn pause(&self) {
-        // SAFETY: plain engine calls.
-        unsafe {
-            if !self.engine.IsPaused().as_bool() {
-                self.paused_at
-                    .set(Some(self.engine.GetCurrentTime().max(0.0)));
-            }
-            let _ = self.engine.Pause();
+        if self.playing.get() {
+            let now = self.session.Position().map(seconds).unwrap_or_default();
+            self.paused_at.set(Some(now));
         }
+        self.playing.set(false);
+        self.events.wants_play.store(false, Ordering::Release);
+        let _ = self.player.Pause();
+    }
+
+    fn seek(&self, to: f64) {
+        self.events.ended.store(false, Ordering::Release);
+        self.events.seeking.store(true, Ordering::Release);
+        self.paused_at.set(None);
+        let _ = self.session.SetPosition(span(to));
     }
 
     fn renditions(&self) -> Vec<hls::Rendition> {
         manifests().get(&self.master).cloned().unwrap_or_default()
     }
 
-    /// Plays `url` from where the current one is, as it was playing or paused.
-    fn reopen(&mut self, url: String) -> windows::core::Result<()> {
-        if url == self.playing {
-            return Ok(());
-        }
-        // SAFETY: plain engine calls.
-        unsafe {
-            let paused = self.engine.IsPaused().as_bool();
-            let at = match self.paused_at.get() {
-                Some(at) if paused => at,
-                _ => self.engine.GetCurrentTime(),
-            };
-            self.engine.SetSource(&BSTR::from(url.as_str()))?;
-            if at > 0.0 {
-                self.engine.SetCurrentTime(at)?;
-            }
-            if !paused {
-                self.engine.Play()?;
-            }
-        }
-        self.playing = url;
-        Ok(())
-    }
-
     fn set_rate(&mut self, rate: f32) {
         self.rate = rate;
-        // SAFETY: a plain engine call.
-        let _ = unsafe { self.engine.SetPlaybackRate(f64::from(rate)) };
+        let _ = self.session.SetPlaybackRate(f64::from(rate));
     }
 
-    fn error(&self) -> Option<VideoError> {
-        let code = self.events.error.load(Ordering::Acquire);
-        if code == 0 {
-            return None;
+    fn position(&self) -> f64 {
+        match self.paused_at.get() {
+            Some(at) if !self.playing.get() => at,
+            _ => self.session.Position().map(seconds).unwrap_or_default(),
         }
-        let hresult = windows::core::HRESULT(self.events.hresult.load(Ordering::Acquire));
-        let message = windows::core::Error::from_hresult(hresult).message();
-        const NOT_FOUND: [u32; 3] = [0x8007_0002, 0x8007_0003, 0x8019_0194];
-        let kind = match code {
-            2 => "VIDEO_NETWORK",
-            _ if NOT_FOUND.contains(&(hresult.0 as u32)) => "VIDEO_NOT_FOUND",
-            _ => "VIDEO_FORMAT",
-        };
-        Some(VideoError::new(
-            kind,
-            format!("{message} ({:#010x})", hresult.0 as u32),
-        ))
     }
+
+    /// Seconds ready past `now`.
+    fn buffered_ahead(&self, now: f64) -> f64 {
+        let Ok(ranges) = self.session.GetBufferedRanges() else {
+            return 0.0;
+        };
+        (0..ranges.Size().unwrap_or(0))
+            .filter_map(|i| ranges.GetAt(i).ok())
+            .map(|range| (seconds(range.Start), seconds(range.End)))
+            .find(|(start, end)| *start <= now + 0.05 && now <= *end)
+            .map_or(0.0, |(_, end)| end - now)
+    }
+}
+
+/// Reads the manifest at `url` into an adaptive source the player takes once it is made.
+fn open_adaptive(
+    player: &MediaPlayer,
+    events: &Arc<Events>,
+    url: &str,
+) -> windows::core::Result<()> {
+    let uri = Uri::CreateUri(&HSTRING::from(url))?;
+    let (player, events) = (player.clone(), events.clone());
+    AdaptiveMediaSource::CreateFromUriAsync(&uri)?.when(move |result| {
+        join_mta();
+        if let Err(error) = adopt(&player, &events, result) {
+            events.fail(VideoError::new("VIDEO_FORMAT", error.message()));
+        }
+    })
+}
+
+/// Plays the adaptive source the manifest read made, under the pin already asked for.
+fn adopt(
+    player: &MediaPlayer,
+    events: &Events,
+    result: windows::core::Result<
+        windows::Media::Streaming::Adaptive::AdaptiveMediaSourceCreationResult,
+    >,
+) -> windows::core::Result<()> {
+    let result = result?;
+    let status = result.Status()?;
+    if status != AdaptiveMediaSourceCreationStatus::Success {
+        let hresult = result.ExtendedError().unwrap_or_default();
+        events.fail(manifest_error(status, hresult));
+        return Ok(());
+    }
+    if events.closed.load(Ordering::Acquire) {
+        return Ok(());
+    }
+    let source = result.MediaSource()?;
+    let pin = *events.pin.lock().unwrap_or_else(|p| p.into_inner());
+    if let Some(nearest) = bound(&source, pin)? {
+        source.SetInitialBitrate(nearest)?;
+    }
+    source.PlaybackBitrateChanged(&TypedEventHandler::<
+        AdaptiveMediaSource,
+        AdaptiveMediaSourcePlaybackBitrateChangedEventArgs,
+    >::new(|_, args| {
+        if let Some(args) = args.as_ref() {
+            log::debug!(target: "lingxia_view", "video bitrate {} -> {}", args.OldValue()?, args.NewValue()?);
+        }
+        Ok(())
+    }))?;
+    source.DownloadCompleted(&TypedEventHandler::<
+        AdaptiveMediaSource,
+        AdaptiveMediaSourceDownloadCompletedEventArgs,
+    >::new(|_, args| {
+        if let Some(args) = args.as_ref()
+            && args.ResourceType()? == AdaptiveMediaSourceResourceType::MediaSegment
+        {
+            let stats = args.Statistics()?;
+            let last = stats
+                .TimeToLastByteReceived()
+                .and_then(|t| t.Value())
+                .map(seconds)
+                .unwrap_or_default();
+            let bytes = stats.ContentBytesReceivedCount()?;
+            log::debug!(
+                target: "lingxia_view",
+                "video segment {bytes} B in {:.0} ms ({:.0} kbit/s)",
+                last * 1e3,
+                if last > 0.0 { bytes as f64 * 8.0 / last / 1e3 } else { 0.0 },
+            );
+        }
+        Ok(())
+    }))?;
+    *events.adaptive.lock().unwrap_or_else(|p| p.into_inner()) = Some(source.clone());
+    player.SetSource(&MediaSource::CreateFromAdaptiveMediaSource(&source)?)?;
+    if events.wants_play.load(Ordering::Acquire) {
+        player.Play()?;
+    }
+    Ok(())
+}
+
+const NOT_FOUND: [u32; 3] = [0x8007_0002, 0x8007_0003, 0x8019_0194];
+
+fn player_error(
+    error: MediaPlayerError,
+    hresult: windows::core::HRESULT,
+    message: &str,
+) -> VideoError {
+    let code = hresult.0 as u32;
+    let kind = if NOT_FOUND.contains(&code) {
+        "VIDEO_NOT_FOUND"
+    } else if error == MediaPlayerError::NetworkError {
+        "VIDEO_NETWORK"
+    } else if error == MediaPlayerError::DecodingError {
+        "VIDEO_DECODE"
+    } else {
+        "VIDEO_FORMAT"
+    };
+    let message = if message.is_empty() {
+        windows::core::Error::from_hresult(hresult).message()
+    } else {
+        message.to_owned()
+    };
+    VideoError::new(kind, format!("{message} ({code:#010x})"))
+}
+
+fn manifest_error(
+    status: AdaptiveMediaSourceCreationStatus,
+    hresult: windows::core::HRESULT,
+) -> VideoError {
+    let code = hresult.0 as u32;
+    let kind = if NOT_FOUND.contains(&code) {
+        "VIDEO_NOT_FOUND"
+    } else if status == AdaptiveMediaSourceCreationStatus::ManifestDownloadFailure {
+        "VIDEO_NETWORK"
+    } else {
+        "VIDEO_FORMAT"
+    };
+    VideoError::new(
+        kind,
+        format!("adaptive manifest: status {} ({code:#010x})", status.0),
+    )
 }
 
 impl Drop for Video {
     fn drop(&mut self) {
-        // SAFETY: the engine is not used after this.
-        let _ = unsafe { self.engine.Shutdown() };
+        self.events.closed.store(true, Ordering::Release);
+        let _ = self.player.Close();
     }
 }
 
 impl Player for Video {
     fn has_new(&self) -> bool {
-        self.tick()
+        self.events.due.load(Ordering::Acquire)
     }
 
     fn next_frame(
@@ -465,17 +587,15 @@ impl Player for Video {
         join_mta();
         let changed =
             |field: fn(&Settings) -> f32| previous.is_none_or(|p| field(p) != field(settings));
-        // SAFETY: plain engine calls.
-        unsafe {
-            if changed(|s| f32::from(u8::from(s.looped))) {
-                let _ = self.engine.SetLoop(settings.looped);
-            }
-            if changed(|s| f32::from(u8::from(s.muted))) {
-                let _ = self.engine.SetMuted(settings.muted);
-            }
-            if changed(|s| s.volume) {
-                let _ = self.engine.SetVolume(f64::from(settings.volume));
-            }
+        if changed(|s| f32::from(u8::from(s.looped))) {
+            self.looped.set(settings.looped);
+            let _ = self.player.SetIsLoopingEnabled(settings.looped);
+        }
+        if changed(|s| f32::from(u8::from(s.muted))) {
+            let _ = self.player.SetIsMuted(settings.muted);
+        }
+        if changed(|s| s.volume) {
+            let _ = self.player.SetVolume(f64::from(settings.volume));
         }
         if changed(|s| s.rate) {
             self.set_rate(settings.rate);
@@ -491,26 +611,19 @@ impl Player for Video {
 
     fn command(&mut self, op: &VideoOp) -> Result<(), VideoError> {
         join_mta();
-        // SAFETY: plain engine calls.
-        unsafe {
-            match *op {
-                VideoOp::Play => self.play(),
-                VideoOp::Pause => self.pause(),
-                VideoOp::Seek(seconds) => {
-                    self.events.ended.store(false, Ordering::Release);
-                    self.paused_at.set(None);
-                    let _ = self.engine.SetCurrentTime(seconds);
-                }
-                VideoOp::SetMuted(muted) => {
-                    let _ = self.engine.SetMuted(muted);
-                }
-                VideoOp::SetVolume(volume) => {
-                    let _ = self.engine.SetVolume(f64::from(volume));
-                }
-                VideoOp::SetRate(rate) => self.set_rate(rate),
-                // The registry reopens the source and switches files.
-                VideoOp::Retry | VideoOp::SetQuality(_) => {}
+        match *op {
+            VideoOp::Play => self.play(),
+            VideoOp::Pause => self.pause(),
+            VideoOp::Seek(seconds) => self.seek(seconds),
+            VideoOp::SetMuted(muted) => {
+                let _ = self.player.SetIsMuted(muted);
             }
+            VideoOp::SetVolume(volume) => {
+                let _ = self.player.SetVolume(f64::from(volume));
+            }
+            VideoOp::SetRate(rate) => self.set_rate(rate),
+            // The registry reopens the source and switches files.
+            VideoOp::Retry | VideoOp::SetQuality(_) => {}
         }
         Ok(())
     }
@@ -521,49 +634,91 @@ impl Player for Video {
 
     fn set_quality(&mut self, label: Option<&str>) -> Result<(), VideoError> {
         join_mta();
-        let url = match label {
-            None => self.master.clone(),
-            Some(label) => {
-                let rendition = self
-                    .renditions()
+        let pin = match label {
+            None => None,
+            Some(label) => Some(
+                self.renditions()
                     .into_iter()
                     .find(|r| r.label == label)
                     .ok_or_else(|| {
                         VideoError::new("VIDEO_SOURCE", format!("no rendition {label}"))
-                    })?;
-                hls::resolve(&self.master, &rendition.uri)
-            }
+                    })?
+                    .bandwidth,
+            ),
         };
-        self.reopen(url)
-            .map_err(|error| VideoError::new("VIDEO_NO_PLAYER", error.message()))
+        *self.events.pin.lock().unwrap_or_else(|p| p.into_inner()) = pin;
+        let source = self
+            .events
+            .adaptive
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone();
+        // Before the manifest is read the pin waits for it; afterwards it bounds the source.
+        if let Some(source) = source {
+            let nearest = bound(&source, pin)
+                .map_err(|error| VideoError::new("VIDEO_NO_PLAYER", error.message()))?;
+            // Bounds reach only segments not fetched yet. Before anything played, the source
+            // starts over at the pinned rendition, so its first frame is that one; later, a seek
+            // drops the segments buffered under the old bounds (a seek to exactly where a paused
+            // player stands is ignored, so it goes a millisecond on).
+            if nearest.is_some() && !self.playing.get() && self.position() < 0.05 {
+                *self
+                    .events
+                    .adaptive
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner()) = None;
+                let restarted = self
+                    .player
+                    .SetSource(None::<&windows::Media::Playback::IMediaPlaybackSource>)
+                    .and_then(|()| open_adaptive(&self.player, &self.events, &self.master));
+                match restarted {
+                    Ok(()) => return Ok(()),
+                    Err(error) => {
+                        log::debug!(target: "lingxia_view", "video restart at the pin: {error}")
+                    }
+                }
+            }
+            self.seek(self.position() + 0.001);
+        }
+        Ok(())
     }
 
     fn status(&self) -> Status {
         join_mta();
-        // SAFETY: plain engine reads.
-        unsafe {
-            let duration = self.engine.GetDuration();
-            let looped = self.engine.GetLoop().as_bool();
-            let paused = self.engine.IsPaused().as_bool();
-            let current_time = match self.paused_at.get() {
-                Some(at) if paused => at,
-                _ => self.engine.GetCurrentTime().max(0.0),
-            };
-            Status {
-                current_time,
-                duration: (duration.is_finite() && duration > 0.0).then_some(duration),
-                paused,
-                ended: !looped
-                    && (self.events.ended.load(Ordering::Acquire)
-                        || self.engine.IsEnded().as_bool()),
-                buffering: self.events.waiting.load(Ordering::Acquire),
-                seeking: self.engine.IsSeeking().as_bool(),
-                playback_rate: self.rate,
-                volume: self.engine.GetVolume() as f32,
-                muted: self.engine.GetMuted().as_bool(),
-                error: self.error(),
-                ..Status::default()
-            }
+        let duration = self.session.NaturalDuration().map(seconds).unwrap_or(0.0);
+        let current_time = self.position();
+        let ended = self.ended();
+        let state = self
+            .session
+            .PlaybackState()
+            .unwrap_or(MediaPlaybackState::None);
+        Status {
+            current_time,
+            duration: (duration.is_finite() && duration > 0.0).then_some(duration),
+            paused: !self.playing.get() || ended,
+            ended,
+            // A play waits on the manifest, the open and any stall alike.
+            buffering: self.events.waiting.load(Ordering::Acquire)
+                || (self.playing.get()
+                    && !ended
+                    && [
+                        MediaPlaybackState::None,
+                        MediaPlaybackState::Opening,
+                        MediaPlaybackState::Buffering,
+                    ]
+                    .contains(&state)),
+            seeking: self.events.seeking.load(Ordering::Acquire),
+            buffered_ahead: self.buffered_ahead(current_time),
+            playback_rate: self.rate,
+            volume: self.player.Volume().unwrap_or(1.0) as f32,
+            muted: self.player.IsMuted().unwrap_or(false),
+            error: self
+                .events
+                .error
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .clone(),
+            ..Status::default()
         }
     }
 }
