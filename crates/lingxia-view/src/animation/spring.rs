@@ -81,12 +81,35 @@ impl Spring {
             };
             envelope * amplitude / scale
         };
-        let step = std::f64::consts::TAU / self.omega / 64.0;
-        let mut t = 0.0;
-        while t < limit && reach(t) > SETTLED {
-            t += step;
+        // The first step of a 1/64-period grid where the bound has settled. Past its peak the
+        // bound only falls (an underdamped one from the start; a critically damped channel thrown
+        // away from its target rises first), so the grid is bisected, not walked: starting 250
+        // springs at once walked ~100 steps of `exp` per channel.
+        if reach(0.0) <= SETTLED || limit <= 0.0 {
+            return 0.0;
         }
-        t.min(limit)
+        let step = std::f64::consts::TAU / self.omega / 64.0;
+        let peak = if self.zeta >= 1.0 {
+            velocity.abs() / (self.omega * (displacement.abs() * self.omega + velocity.abs()))
+        } else {
+            0.0
+        };
+        // Steps from `limit` on are not taken; `unsettled` never has settled.
+        let end = (limit / step).ceil();
+        let mut unsettled = (peak / step).floor();
+        let mut settled = end - 1.0;
+        if unsettled >= settled || reach(settled * step) > SETTLED {
+            return limit;
+        }
+        while settled - unsettled > 1.0 {
+            let mid = ((unsettled + settled) / 2.0).floor();
+            if reach(mid * step) <= SETTLED {
+                settled = mid;
+            } else {
+                unsettled = mid;
+            }
+        }
+        (settled * step).min(limit)
     }
 }
 
@@ -115,6 +138,52 @@ mod tests {
             assert!(end > 0.2 && end < 2.0, "{bounce}: {end}");
             let (x, v) = spring.at(100.0, 0.0, -50.0, end);
             assert!(x.abs() < 0.2 && v.abs() < 5.0, "{bounce}: {x} {v}");
+        }
+    }
+
+    #[test]
+    fn settling_finds_the_first_settled_step_of_the_walk() {
+        // The walk `settle` replaces: every 1/64 period until the bound settles or the limit.
+        fn walked(spring: &Spring, displacement: f64, velocity: f64, limit: f64) -> f64 {
+            let scale = displacement.abs() + velocity.abs() / spring.omega;
+            let damped = spring.omega * (1.0 - spring.zeta * spring.zeta).max(0.0).sqrt();
+            let reach = |t: f64| {
+                let envelope = (-spring.zeta * spring.omega * t).exp();
+                let amplitude = if spring.zeta >= 1.0 {
+                    displacement.abs() * (1.0 + spring.omega * t) + velocity.abs() * t
+                } else {
+                    displacement.abs() * (1.0 + spring.zeta * spring.omega / damped)
+                        + velocity.abs() / damped
+                };
+                envelope * amplitude / scale
+            };
+            let step = std::f64::consts::TAU / spring.omega / 64.0;
+            let mut k = 0u32;
+            while (k as f64 * step) < limit && reach(k as f64 * step) > SETTLED {
+                k += 1;
+            }
+            (k as f64 * step).min(limit)
+        }
+        for millis in [1, 120, 400, 900] {
+            for bounce in [0.0, 0.15, 0.3, 0.6, 0.9] {
+                let spring = Spring::new(Duration::from_millis(millis), bounce).unwrap();
+                for (displacement, velocity) in [
+                    (1.0, 0.0),
+                    (-48.0, 0.0),
+                    (0.0, 300.0),
+                    (12.0, -2000.0),
+                    (1e-6, 0.0),
+                ] {
+                    for limit in [0.0, 0.05, 2.0, 10.0] {
+                        let found = spring.settle(displacement, velocity, limit);
+                        let walked = walked(&spring, displacement, velocity, limit);
+                        assert!(
+                            (found - walked).abs() < 1e-9,
+                            "{millis} ms bounce {bounce} ({displacement}, {velocity}) limit {limit}: {found} vs {walked}"
+                        );
+                    }
+                }
+            }
         }
     }
 
