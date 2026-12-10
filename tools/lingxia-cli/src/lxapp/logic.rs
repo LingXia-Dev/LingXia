@@ -1555,12 +1555,13 @@ fn resolve_bare_import(
     let resolver = Resolver::new(options);
     let resolution = resolver
         .resolve_file(from_module, specifier)
-        .with_context(|| {
-            format!(
-                "Failed to resolve logic import {specifier:?} from {}. \
-Run npm install in the lxapp root if this package is missing.",
-                relative_to(from_module, project_root)
-            )
+        .map_err(|error| {
+            anyhow::anyhow!(unresolved_import(
+                from_module,
+                specifier,
+                project_root,
+                &error.to_string()
+            ))
         })?;
 
     if is_commonjs_resolution(&resolution) {
@@ -1575,6 +1576,54 @@ Use an ESM package or ESM entrypoint for logic-layer imports.",
     }
 
     normalize_path(resolution.path())
+}
+
+/// Why a bare Logic import did not resolve: the package is not installed, or it is installed
+/// without the file its export names (an unbuilt LingXia source package, or a broken install).
+fn unresolved_import(
+    from_module: &Path,
+    specifier: &str,
+    project_root: &Path,
+    error: &str,
+) -> String {
+    let from = relative_to(from_module, project_root);
+    let mut parts = specifier.split('/');
+    let package = match (parts.next(), parts.next()) {
+        (Some(scope), Some(name)) if scope.starts_with('@') => format!("{scope}/{name}"),
+        (Some(name), _) => name.to_string(),
+        _ => specifier.to_string(),
+    };
+    let installed = from_module
+        .ancestors()
+        .map(|dir| dir.join("node_modules").join(&package))
+        .find(|dir| dir.join("package.json").is_file());
+    let Some(installed) = installed else {
+        return format!(
+            "{from} imports {specifier:?}, but `{package}` is not installed in {}: add it to \
+package.json and run `npm install` there",
+            project_root.display()
+        );
+    };
+    let real = dunce::canonicalize(&installed).unwrap_or(installed);
+    let source_workspace = real.parent().filter(|packages| {
+        packages.file_name().is_some_and(|name| name == "packages")
+            && packages
+                .parent()
+                .is_some_and(|repo| repo.join("lingxia-sdk").is_dir())
+    });
+    match source_workspace {
+        Some(packages) => format!(
+            "{from} imports {specifier:?} from the LingXia source package {}, which is not built \
+({error}); run `npm run build --workspace {package}` in {}",
+            real.display(),
+            packages.display()
+        ),
+        None => format!(
+            "{from} imports {specifier:?}, which `{package}` at {} does not provide ({error}); \
+reinstall it, or use a version that exports it",
+            real.display()
+        ),
+    }
 }
 
 /// `oxc_resolver` reports a module type only when the extension or the nearest
@@ -2767,5 +2816,48 @@ mod tests {
         .unwrap();
         let err = build(&project, &options, None).unwrap_err().to_string();
         assert!(err.contains("globalThis.lx"), "{err}");
+    }
+
+    /// Unix only: the package is linked as npm links a `file:` dependency.
+    #[cfg(unix)]
+    #[test]
+    fn an_unresolved_import_names_whether_the_package_is_missing_or_unbuilt() {
+        let temp = TempDir::new().unwrap();
+        let repo = temp.path();
+        let app = repo.join("examples/app");
+        let page = app.join("pages/home/index.ts");
+        fs::create_dir_all(page.parent().unwrap()).unwrap();
+        fs::write(&page, "").unwrap();
+        let resolve = || resolve_bare_import(&page, "@lingxia/logic/page", &app).unwrap_err();
+
+        let missing = format!("{:#}", resolve());
+        assert!(
+            missing.contains("`@lingxia/logic` is not installed in")
+                && missing.contains("npm install"),
+            "{missing}"
+        );
+
+        // A package linked from a LingXia source tree whose dist was never built.
+        let source = repo.join("packages/lingxia-logic");
+        fs::create_dir_all(&source).unwrap();
+        fs::create_dir_all(repo.join("lingxia-sdk")).unwrap();
+        fs::write(
+            source.join("package.json"),
+            r#"{"name":"@lingxia/logic","type":"module","exports":{"./page":"./dist/page.js"}}"#,
+        )
+        .unwrap();
+        fs::create_dir_all(app.join("node_modules/@lingxia")).unwrap();
+        std::os::unix::fs::symlink(&source, app.join("node_modules/@lingxia/logic")).unwrap();
+        let unbuilt = format!("{:#}", resolve());
+        assert!(
+            unbuilt.contains("LingXia source package") && unbuilt.contains("not built"),
+            "{unbuilt}"
+        );
+        assert!(!unbuilt.contains("is not installed"), "{unbuilt}");
+
+        // The same package anywhere else is an incomplete install.
+        fs::remove_dir_all(repo.join("lingxia-sdk")).unwrap();
+        let broken = format!("{:#}", resolve());
+        assert!(broken.contains("does not provide"), "{broken}");
     }
 }
