@@ -232,18 +232,17 @@ impl HarmonyPlatform {
         project_root: &Path,
         target_udids: &[String],
     ) -> Result<PathBuf> {
-        let source = preferred_resign_source(hap_path);
-        let mut output_path = install_signed_output_path(&source);
+        let mut output_path = install_signed_output_path(hap_path);
 
-        if output_path == source {
-            output_path = source.with_file_name(format!(
+        if output_path == hap_path {
+            output_path = hap_path.with_file_name(format!(
                 "{}-resigned.hap",
-                source.file_stem().unwrap_or_default().to_string_lossy()
+                hap_path.file_stem().unwrap_or_default().to_string_lossy()
             ));
         }
 
         self.sign_hap_with_project_config_at(
-            &source,
+            hap_path,
             project_root,
             output_path,
             BuildProfile::Debug,
@@ -286,12 +285,17 @@ impl HarmonyPlatform {
             .extension()
             .and_then(|ext| ext.to_str())
             .is_some_and(|ext| ext.eq_ignore_ascii_case("app"));
-        let aligned_hap = if is_app {
-            None
+        // Every HAP is re-laid out before signing, whatever its name and whether it is already
+        // signed: an unaligned stored .abc cannot be mapped and the app dies at launch.
+        let aligned_dir = tempfile::tempdir().context("Failed to create a temp dir for the HAP")?;
+        let signing_input = if is_app {
+            input_hap.to_path_buf()
         } else {
-            align_unsigned_hap_for_mmap(input_hap)?
+            let aligned = aligned_dir.path().join("aligned.hap");
+            align_hap_entries(input_hap, &aligned)?;
+            aligned
         };
-        let signing_input = aligned_hap.as_deref().unwrap_or(input_hap);
+        let signing_input = signing_input.as_path();
         println!(
             "  {} Signing Harmony package `{}` (Rust native signer)...",
             "→".dimmed(),
@@ -910,43 +914,6 @@ fn install_signed_output_path(input_hap: &Path) -> PathBuf {
     input_hap.with_file_name(format!("{normalized}-install-signed.hap"))
 }
 
-fn preferred_resign_source(path: &Path) -> PathBuf {
-    if let Some(unsigned) = sibling_unsigned_hap(path)
-        && unsigned.exists()
-    {
-        return unsigned;
-    }
-    path.to_path_buf()
-}
-
-fn sibling_unsigned_hap(path: &Path) -> Option<PathBuf> {
-    let file_name = path.file_name()?.to_string_lossy();
-    if file_name.contains("unsigned") {
-        return Some(path.to_path_buf());
-    }
-    if file_name.contains("install-signed") {
-        return Some(path.with_file_name(file_name.replace("install-signed", "unsigned")));
-    }
-    if file_name.contains("signed") {
-        return Some(path.with_file_name(file_name.replace("signed", "unsigned")));
-    }
-    None
-}
-
-fn align_unsigned_hap_for_mmap(input_hap: &Path) -> Result<Option<PathBuf>> {
-    let file_name = input_hap
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or_default();
-    if !file_name.contains("unsigned") {
-        return Ok(None);
-    }
-
-    let aligned = input_hap.with_file_name(file_name.replace("unsigned", "aligned"));
-    align_hap_entries(input_hap, &aligned)?;
-    Ok(Some(aligned))
-}
-
 #[derive(Debug)]
 struct CentralEntry {
     start: usize,
@@ -1197,9 +1164,8 @@ fn hdc_command_failed(stdout: &str, stderr: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        hdc_install_failed, parse_harmony_bundle_names, pick_installed_package_variant,
-        preferred_resign_source, read_hap_bundle_name, sibling_unsigned_hap, signing_bundle_name,
-        unpack_app_haps,
+        align_hap_entries, hdc_install_failed, parse_harmony_bundle_names,
+        pick_installed_package_variant, read_hap_bundle_name, signing_bundle_name, unpack_app_haps,
     };
     use std::fs;
     use std::io::Write;
@@ -1273,34 +1239,59 @@ mod tests {
         assert!(err.contains("carries no .hap"), "{err}");
     }
 
-    #[test]
-    fn preferred_resign_source_uses_unsigned_sibling_for_signed_hap() {
-        let temp = tempdir().unwrap();
-        let signed = temp.path().join("entry-default-signed.hap");
-        let unsigned = temp.path().join("entry-default-unsigned.hap");
-        fs::write(&signed, b"signed").unwrap();
-        fs::write(&unsigned, b"unsigned").unwrap();
-
-        assert_eq!(preferred_resign_source(&signed), unsigned);
+    /// Offsets of each entry's data, by name, read from the local headers.
+    fn data_offsets(bytes: &[u8]) -> Vec<(String, usize)> {
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+        (0..archive.len())
+            .map(|i| {
+                let file = archive.by_index(i).unwrap();
+                (
+                    file.name().unwrap().to_string(),
+                    file.data_start().unwrap() as usize,
+                )
+            })
+            .collect()
     }
 
     #[test]
-    fn preferred_resign_source_keeps_signed_when_unsigned_missing() {
+    fn a_hap_is_aligned_for_mapping_whatever_its_name_and_signature() {
         let temp = tempdir().unwrap();
-        let signed = temp.path().join("entry-default-signed.hap");
-        fs::write(&signed, b"signed").unwrap();
+        let stored = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        writer.start_file("module.json", stored).unwrap();
+        writer.write_all(b"{}").unwrap();
+        writer.start_file("ets/modules.abc", stored).unwrap();
+        writer.write_all(&[7u8; 5000]).unwrap();
+        let plain = writer.finish().unwrap().into_inner();
+        // A signed HAP carries its signing block between the entries and the central directory.
+        let eocd = plain.len() - 22;
+        let cd_offset =
+            u32::from_le_bytes(plain[eocd + 16..eocd + 20].try_into().unwrap()) as usize;
+        let block = vec![0xAB; 333];
+        let mut signed = plain[..cd_offset].to_vec();
+        signed.extend_from_slice(&block);
+        signed.extend_from_slice(&plain[cd_offset..]);
+        let new_eocd = signed.len() - 22;
+        signed[new_eocd + 16..new_eocd + 20]
+            .copy_from_slice(&((cd_offset + block.len()) as u32).to_le_bytes());
+        assert!(data_offsets(&signed).iter().any(|(_, at)| at % 4096 != 0));
 
-        assert_eq!(preferred_resign_source(&signed), signed);
-    }
+        let input = temp.path().join("showcase.hap");
+        fs::write(&input, &signed).unwrap();
+        let output = temp.path().join("out.hap");
+        align_hap_entries(&input, &output).unwrap();
 
-    #[test]
-    fn sibling_unsigned_hap_maps_install_signed_to_unsigned() {
-        let path = std::path::Path::new("/tmp/entry-default-install-signed.hap");
-
-        assert_eq!(
-            sibling_unsigned_hap(path).unwrap(),
-            std::path::Path::new("/tmp/entry-default-unsigned.hap")
-        );
+        let aligned = fs::read(&output).unwrap();
+        for (name, at) in data_offsets(&aligned) {
+            assert_eq!(at % 4096, 0, "{name} starts at {at}");
+        }
+        assert!(!aligned.windows(block.len()).any(|w| w == block.as_slice()));
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(aligned)).unwrap();
+        let mut abc = Vec::new();
+        std::io::Read::read_to_end(&mut archive.by_name("ets/modules.abc").unwrap(), &mut abc)
+            .unwrap();
+        assert_eq!(abc, vec![7u8; 5000]);
     }
 
     #[test]
