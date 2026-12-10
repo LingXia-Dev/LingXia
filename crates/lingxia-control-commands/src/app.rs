@@ -967,9 +967,9 @@ fn execute_focus(context: &AppContext, window: Option<String>, json_output: bool
     if focused {
         println!("Window {id} is in front and focused.");
     } else {
-        // Activation is cooperative on macOS: the system may keep another app
-        // active, and the window is then raised without keyboard focus.
-        println!("Window {id} is in front; macOS kept keyboard focus in the active app.");
+        // Activation is cooperative on macOS and Windows: the system may keep
+        // another app active, and the window is then raised without keyboard focus.
+        println!("Window {id} is in front; the system kept keyboard focus in the active app.");
     }
     Ok(())
 }
