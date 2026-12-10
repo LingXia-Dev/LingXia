@@ -1,5 +1,6 @@
 // Frame pacing the renderer measures for this page. The host takes the requests after a
 // View step, waits out each window on its own clock and answers with the window's stats.
+import { mark, unmark, MEASURES } from './host-words.js';
 let pending = [], waiting = new Map(), nextToken = 1;
 
 const LONGEST_MS = 60000;
@@ -11,10 +12,11 @@ export function measureFrames(ms) {
   }
   const token = nextToken++;
   pending.push([token, Math.round(ms)]);
+  mark(MEASURES);
   return new Promise(resolve => waiting.set(token, resolve));
 }
 
-export function takeFrameMeasures() { const result = pending; pending = []; return JSON.stringify(result); }
+export function takeFrameMeasures() { const result = pending; pending = []; unmark(MEASURES); return JSON.stringify(result); }
 
 /** The window of `token` ended; true when a measurement was waiting for it. */
 export function frameMeasured(token, stats) {

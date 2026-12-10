@@ -5,6 +5,7 @@ import { createStream } from './stream.js';
 import { createChannel } from './channel.js';
 import { createLeaveGuards } from './leave-guard.js';
 import { snapActionSettled } from './snap.js';
+import { mark, unmark, FAILURE, REQUESTS, ERRORS, AUTOMATION } from './host-words.js';
 
 // Page actions, streams and channels share one bounded queue of plain messages that the
 // native session walks into typed Logic events; every reset invalidates what the old page issued.
@@ -22,6 +23,7 @@ const catalog = (built, arrived) => new Proxy(Object.freeze(built), {
 export function setActionPage(page) { if (typeof page === 'string') actionPage = page; }
 let actions = catalog(Object.create(null), false), actionEpoch = 0, nextRequest = 1;
 let requests = [], actionErrors = [];
+const queue = request => { requests.push(request); mark(REQUESTS); };
 const pendingActions = new Map();
 const activeChannels = new Map();
 const actionModes = new WeakMap();
@@ -30,7 +32,7 @@ const closedChannels = Object.freeze({ open() { throw Error('VIEW_CHANNEL: bridg
 let channels = closedChannels;
 
 export function report(error) {
-  if (actionErrors.length < 32) actionErrors.push(String(error).slice(0, 2048));
+  if (actionErrors.length < 32) { actionErrors.push(String(error).slice(0, 2048)); mark(ERRORS); }
 }
 
 // Loud (a dev build or under automation): the first handler that failed after it returned
@@ -38,16 +40,14 @@ export function report(error) {
 let handlerFailure = '', loud = true;
 export function setLoudFailures(on) { loud = on === true; }
 export function loudFailures() { return loud; }
-export function failHandler(message) { if (loud) handlerFailure ||= message.slice(0, 2048); else report(message); }
-export function takeHandlerFailure() { const result = handlerFailure; handlerFailure = ''; return result; }
-/** Whether a take below has anything to hand over: an idle bridge is one call for the host. */
-export function bridgePending() { return handlerFailure !== '' || requests.length > 0 || actionErrors.length > 0 || automationResults.length > 0; }
+export function failHandler(message) { if (loud) { handlerFailure ||= message.slice(0, 2048); mark(FAILURE); } else report(message); }
+export function takeHandlerFailure() { const result = handlerFailure; handlerFailure = ''; unmark(FAILURE); return result; }
 
 /** A handler that threw or rejected also goes to Logic, which reports it to `App.onError`. */
 export function reportHandlerFailure(site, error) {
   if (requests.length >= 512) return;
   const isError = error instanceof Error;
-  requests.push({
+  queue({
     kind: 'failure',
     prop: site ? String(site[0]) : '',
     testId: site && typeof site[2] === 'string' ? site[2] : null,
@@ -209,7 +209,7 @@ export function configureActions(metadata) {
       if (!pendingActions.has(id)) return false;
       // Reserve a bounded cancellation slot for every admitted request.
       if (requests.length >= 512) throw Error('VIEW_LIMIT: too many pending cancellations');
-      requests.push({ kind: 'cancel', id });
+      queue({ kind: 'cancel', id });
       const entry = pendingActions.get(id);
       pendingActions.delete(id);
       entry.reject(cause);
@@ -223,7 +223,7 @@ export function configureActions(metadata) {
       // Aborted before it was sent: nothing reaches Logic.
       if (signal?.aborted) { stream.reject(signal.reason); return stream.handle; }
       pendingActions.set(id, { ...stream, sequence: -1 });
-      requests.push(encoded);
+      queue(encoded);
       if (signal) {
         signal.addEventListener('abort', onAbort, { once: true });
         Promise.prototype.then.call(stream.handle.result, release, release);
@@ -254,7 +254,7 @@ export function configureActions(metadata) {
       settle.reject(signal.reason);
       return promise;
     }
-    requests.push(encoded);
+    queue(encoded);
     signal?.addEventListener('abort', onAbort, { once: true });
     return promise;
   };
@@ -275,7 +275,7 @@ export function configureActions(metadata) {
         const entry = activeChannels.get(id);
         if (epoch !== actionEpoch || !entry?.open) throw bridgeError('BRIDGE_STREAM_CLOSED', 'Channel is closed');
         if (requests.length >= 256) throw Error('VIEW_LIMIT: too many pending channel frames');
-        requests.push({ kind: 'ch.data', id, seq: outgoing, payload: bounded(payload, 'channel', topic) });
+        queue({ kind: 'ch.data', id, seq: outgoing, payload: bounded(payload, 'channel', topic) });
         outgoing++;
       }, (failed, cause) => {
         outsideRender('channel close');
@@ -286,14 +286,14 @@ export function configureActions(metadata) {
           : throwableCode(cause.code) ? { code: cause.code, message: cause.message, ...(cause.reason === undefined ? {} : { reason: cause.reason }) }
           : { code: 'E_INTERNAL', message: cause.message, data: { code: cause.code, message: cause.message } };
         if (requests.length >= 512) throw Error('VIEW_LIMIT: too many pending cancellations');
-        requests.push(wire === undefined ? { kind: 'ch.close', id } : { kind: 'ch.close', id, error: wire });
+        queue(wire === undefined ? { kind: 'ch.close', id } : { kind: 'ch.close', id, error: wire });
         activeChannels.delete(id);
         if (cause) channel.reject(cause);
         else channel.closedHere(wire && Object.freeze(bridgeError(wire.code, wire.message, wire.data, wire.reason)));
       }, reportLive, bridgeError);
       const promise = new Promise((resolve, reject) => activeChannels.set(id, { channel, resolve, reject, open: false, sequence: -1 }));
       promise.catch(() => {});
-      requests.push(encoded);
+      queue(encoded);
       return promise;
     },
   });
@@ -308,7 +308,7 @@ function callLeaveHost(method, params) {
   const quiet = method === 'navigation.setTitle';
   const promise = new Promise((resolve, reject) => pendingActions.set(id, { resolve, reject, quiet }));
   promise.catch(() => {});
-  requests.push({ kind: 'req', id, method: `host.${method}`, params });
+  queue({ kind: 'req', id, method: `host.${method}`, params });
   return promise;
 }
 
@@ -319,7 +319,7 @@ export function requestNavigation(to) {
   const id = `ui-action:${nextRequest++}`;
   const promise = new Promise((resolve, reject) => pendingActions.set(id, { resolve, reject }));
   promise.catch(report);
-  requests.push({ kind: 'req', id, method: 'nav.go', params: bounded(to, 'link') });
+  queue({ kind: 'req', id, method: 'nav.go', params: bounded(to, 'link') });
 }
 
 /** `copy(text)` from a handler: Logic puts the text on the system clipboard; settles when it has. */
@@ -329,7 +329,7 @@ export function requestCopy(text) {
   admit('actions');
   const id = `ui-action:${nextRequest++}`;
   const promise = new Promise((resolve, reject) => pendingActions.set(id, { resolve: () => resolve(), reject }));
-  requests.push({ kind: 'req', id, method: 'clipboard.writeText', params: bounded({ text }, 'copy') });
+  queue({ kind: 'req', id, method: 'clipboard.writeText', params: bounded({ text }, 'copy') });
   return promise;
 }
 
@@ -349,7 +349,7 @@ export function requestLeave(reason) {
 }
 
 /** What the View sends Logic since the last call, in order: plain objects the native session walks. */
-export function takeViewEvents() { const result = requests; requests = []; return result; }
+export function takeViewEvents() { const result = requests; requests = []; unmark(REQUESTS); return result; }
 export const hasViewEvents = () => requests.length > 0;
 
 // The same messages as frame text, for the package's JS tests.
@@ -364,7 +364,8 @@ export function takeActionRequests() {
 
 // Test automation calls a page action exactly as `view.actions[name](payload)` would.
 let automationResults = [];
-const automationError = (call, error) => automationResults.push({ call, error: {
+const result = entry => { automationResults.push(entry); mark(AUTOMATION); };
+const automationError = (call, error) => result({ call, error: {
   code: typeof error?.code === 'string' ? error.code : 'VIEW_ACTION', message: String(error?.message ?? error) } });
 export function automationAction(call, name, payload) {
   const action = typeof name === 'string' && has(actions, name) ? actions[name] : undefined;
@@ -372,12 +373,12 @@ export function automationAction(call, name, payload) {
   if (actionModes.get(action) !== 'call') return automationError(call, { code: 'VIEW_ACTION', message: `${name} streams; automation calls only call actions` });
   try {
     (payload === undefined ? action() : action(payload)).then(
-      value => automationResults.push({ call, value: value === undefined ? null : value }),
+      value => result({ call, value: value === undefined ? null : value }),
       error => automationError(call, error));
   } catch (error) { automationError(call, error); }
 }
-export function takeAutomationResults() { const result = automationResults; automationResults = []; return JSON.stringify(result); }
-export function takeActionErrors() { const result = actionErrors; actionErrors = []; return result; }
+export function takeAutomationResults() { const result = automationResults; automationResults = []; unmark(AUTOMATION); return JSON.stringify(result); }
+export function takeActionErrors() { const result = actionErrors; actionErrors = []; unmark(ERRORS); return result; }
 /** The serial the next action or request takes; `actionPending(serial)` while it awaits Logic. */
 export function actionSerial() { return nextRequest; }
 export function actionPending(serial) { return pendingActions.has(`ui-action:${serial}`); }

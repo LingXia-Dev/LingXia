@@ -2,7 +2,6 @@ mod anchor_center;
 mod animation;
 mod canvas;
 mod checked_style;
-mod wire_patch;
 mod decoration;
 mod drag;
 mod editor_runs;
@@ -25,6 +24,7 @@ mod surface_lines;
 #[cfg(feature = "gpu")]
 mod video;
 mod webview;
+mod wire_patch;
 
 use super::*;
 use crate::interaction::view::{ClickInfo, Modifiers, PointerKind};
@@ -828,7 +828,7 @@ fn committed_channel_resource_opens_without_input_and_quiesces_after_redraw() {
     assert_eq!(requests.len(), 1);
     let request: serde_json::Value = requests[0].frame();
     assert_eq!(request["kind"], "ch.open");
-    assert!(page.has_local_updates().unwrap());
+    assert!(page.has_local_updates());
     page.receive_frame(&json!({"v":2,"kind":"ch.ack","id":request["id"],"ok":true}))
         .unwrap();
     page.receive_frame(
@@ -838,10 +838,10 @@ fn committed_channel_resource_opens_without_input_and_quiesces_after_redraw() {
     let frame = page.layout(300, 500, 1.0).unwrap();
     assert_eq!(frame.nodes[1].text, "connected");
     assert_eq!(frame.nodes[2].text, "tick");
-    assert!(!page.has_local_updates().unwrap());
+    assert!(!page.has_local_updates());
     page.layout(300, 500, 1.0).unwrap();
     assert!(page.take_action_requests().unwrap().is_empty());
-    assert!(!page.has_local_updates().unwrap());
+    assert!(!page.has_local_updates());
 }
 
 #[test]
@@ -1856,7 +1856,7 @@ fn leave_request_updates_view_and_waits_for_explicit_confirmation() {
         .unwrap();
     assert!(session.request_leave("invalid").is_err());
     session.request_leave("home").unwrap();
-    assert!(session.has_local_updates().unwrap());
+    assert!(session.has_local_updates());
     let frame = session.layout(300, 500, 1.0).unwrap();
     assert_eq!(frame.nodes[0].text, "home");
     assert!(session.take_action_requests().unwrap().is_empty());

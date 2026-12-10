@@ -62,6 +62,8 @@ pub struct ViewSession {
     budget: Arc<crate::engine::budget::Budget>,
     /// This page's abort flag, which the budget sets when the page runs past its limit.
     abort: crate::engine::budget::Abort,
+    /// What waits for a take and the render's environment reads, read without a call.
+    words: crate::engine::words::HostWords,
     /// Kept so a hot-swapped module logs to the same place.
     #[cfg_attr(not(feature = "hot-swap"), allow(dead_code))]
     console: Option<crate::engine::console::ConsoleSink>,
@@ -326,7 +328,6 @@ const RUNTIME_HOOKS: &[&str] = &[
     "TakeActionErrors",
     "TakeHandlerFailure",
     "SetLoudFailures",
-    "HasLocalUpdates",
     "ReleasePress",
     "RepeatPress",
     "EndRepeat",
@@ -505,6 +506,7 @@ impl ViewSession {
         let video_scope = renderer.videos.scope();
         let video_orientation = renderer.videos.presentation_writer();
         let (abort, abort_view) = crate::engine::budget::Abort::install(&context)?;
+        let words = crate::engine::words::HostWords::install(&context)?;
         let (initialized, _) = budget.run(&abort, eval_limit(), eval_limit(), || {
             crate::engine::compatibility::install(&context)?;
             crate::engine::install_dev_globals(&context, &dev_warnings)?;
@@ -565,6 +567,7 @@ impl ViewSession {
             generation: lifecycle::CommitTicket::new(0),
             budget,
             abort,
+            words,
             modules,
             console,
             poisoned: Cell::new(false),

@@ -108,6 +108,17 @@ Once the flag is set, every run of that page is `VIEW_TIMEOUT`.
 JavaScriptCore has no public code cache, so every open compiles the source;
 QuickJS keeps compiled scripts by source hash.
 
+## Host words
+
+The runtime and the host share two 32-bit words (`__lingxiaHostWords`) instead of calls.
+Word 0 marks what waits for a take: Logic requests, action errors, automation results,
+overlay timers, a handler failure, picker results, a haptic, reveals, frame measures, key
+commands, and whether a local update waits (that mark is exact: no call ever asks). The runtime sets a mark at every
+queueing, inside microtasks too, and clears it in the take; the host skips a take whose mark
+is clear, so an idle bridge step or input event makes no call for its takes. A mark left
+set costs one take that finds nothing; a missing mark loses work, so a new queue the host
+takes needs its own mark. Word 1 holds the last render's environment reads.
+
 ## Lifecycle and transactions
 
 The session issues typed lifecycle tickets (page, surface, connection, commit).

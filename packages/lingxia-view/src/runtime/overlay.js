@@ -1,5 +1,6 @@
 // The host's wake clock and Escape for a page's top layers.
 import { closeTopmost } from './toplayer.js';
+import { mark, unmark, TIMERS } from './host-words.js';
 
 let timers = [], nextToken = 1, wakes = new Map();
 
@@ -21,10 +22,10 @@ export function requestWake(ms, fire) {
   const token = nextToken++;
   wakes.set(token, fire);
   timers.push([token, Math.round(ms)]);
+  mark(TIMERS);
 }
 
-export function takeOverlayTimers() { const result = timers; timers = []; return JSON.stringify(result); }
-export function overlayTimersPending() { return timers.length > 0; }
+export function takeOverlayTimers() { const result = timers; timers = []; unmark(TIMERS); return JSON.stringify(result); }
 
 /** The page went away, and its wakes with it. */
 export function resetOverlays() {

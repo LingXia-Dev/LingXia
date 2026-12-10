@@ -900,7 +900,7 @@ impl<A: PlatformAdapter> Inner<A> {
             picture_poll: session.canvas_picture_poll(),
             followup: if self.logic {
                 None
-            } else if session.has_local_updates()? {
+            } else if session.has_local_updates() {
                 Some(true)
             } else {
                 session.canvas_due().then_some(false)

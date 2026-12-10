@@ -2,7 +2,6 @@
 //! drawing made outside render repaints its canvas without a render or a layout.
 use super::*;
 use crate::animation::Wakeup;
-use crate::engine::Hook as _;
 use crate::engine::{JSArray, JSContext, JSTypedArray, JSValue};
 use crate::protocol::{Record, limits};
 use crate::scene::canvas::Drawing;

@@ -919,10 +919,7 @@ fn a_picture_path_set_as_state_shows_in_the_next_render() {
         .unwrap();
     page.prepare_native(100, 100, 1.0, true, None, Ok).unwrap();
     page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
-    assert!(
-        page.has_local_updates().unwrap(),
-        "the path waits for a render"
-    );
+    assert!(page.has_local_updates(), "the path waits for a render");
     let display = page.prepare_native(100, 100, 1.0, true, None, Ok).unwrap();
     assert!(
         display

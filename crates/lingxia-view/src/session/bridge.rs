@@ -1,5 +1,4 @@
 use super::*;
-use crate::engine::Hook as _;
 
 impl ViewSession {
     /// A typed Logic state write, already checked against its connection on the way in.
@@ -62,6 +61,9 @@ impl ViewSession {
 
     /// Toast deadlines the overlays asked for since the last call: `(token, milliseconds)`.
     pub fn take_overlay_timers(&self) -> Result<Vec<(u64, u64)>, String> {
+        if !self.words.marked(crate::engine::words::TIMERS) {
+            return Ok(Vec::new());
+        }
         let json: String = self.execute(|| {
             self.context
                 .hook("__lingxiaTakeOverlayTimers")
@@ -74,6 +76,9 @@ impl ViewSession {
     pub(crate) fn take_haptic(
         &self,
     ) -> Result<Option<crate::interaction::view::HapticKind>, String> {
+        if !self.words.marked(crate::engine::words::HAPTIC) {
+            return Ok(None);
+        }
         let word: String = self.execute(|| {
             self.context
                 .hook("__lingxiaTakeHaptic")
@@ -84,6 +89,9 @@ impl ViewSession {
 
     /// The keys the page's `useKeyCommand`s bind, when they changed since the last call.
     pub(crate) fn take_key_commands(&self) -> Result<Option<Vec<String>>, String> {
+        if !self.words.marked(crate::engine::words::KEYS) {
+            return Ok(None);
+        }
         let json: String = self.execute(|| {
             self.context
                 .hook("__lingxiaTakeKeyCommands")
@@ -108,6 +116,9 @@ impl ViewSession {
 
     /// Element ids the View asked to `reveal` since the last call: `(id, block_start)`.
     pub(crate) fn take_reveals(&self) -> Result<Vec<(String, bool)>, String> {
+        if !self.words.marked(crate::engine::words::REVEALS) {
+            return Ok(Vec::new());
+        }
         let json: String = self.execute(|| {
             self.context
                 .hook("__lingxiaTakeReveals")
@@ -130,6 +141,9 @@ impl ViewSession {
 
     /// `measureFrames` windows the View asked for since the last call: `(token, milliseconds)`.
     pub(crate) fn take_frame_measures(&self) -> Result<Vec<(u64, u64)>, String> {
+        if !self.words.marked(crate::engine::words::MEASURES) {
+            return Ok(Vec::new());
+        }
         let json: String = self.execute(|| {
             self.context
                 .hook("__lingxiaTakeFrameMeasures")
@@ -215,6 +229,9 @@ impl ViewSession {
 
     /// Choices the picker made since the last call.
     pub(crate) fn take_view_picker_results(&self) -> Result<Vec<PickerChoice>, String> {
+        if !self.words.marked(crate::engine::words::PICKER) {
+            return Ok(Vec::new());
+        }
         let json: String = self.execute(|| {
             self.context
                 .hook("__lingxiaTakePickerResults")
@@ -283,16 +300,16 @@ impl ViewSession {
         self.eval(&format!("__lingxiaRequestLeave({encoded})"))
     }
 
-    pub fn has_local_updates(&self) -> Result<bool, String> {
-        self.execute(|| {
-            self.context
-                .hook("__lingxiaHasLocalUpdates")
-                .map_err(|e| crate::engine::js_error(&self.context, e))
-        })
+    /// Whether a local update or an invalidation waits for a render.
+    pub fn has_local_updates(&self) -> bool {
+        self.words.marked(crate::engine::words::LOCAL)
     }
 
     /// What the View queued for Logic since the last call, walked out of the isolate in order.
     pub fn take_action_requests(&self) -> Result<Vec<crate::session::logic::ToLogic>, String> {
+        if !self.words.marked(crate::engine::words::REQUESTS) {
+            return Ok(Vec::new());
+        }
         self.execute(|| {
             let queued: crate::engine::JSArray = self
                 .context
@@ -312,15 +329,14 @@ impl ViewSession {
 
     /// Whether the runtime has nothing for the bridge's takes: no handler failure, queued
     /// action, action error, automation result, overlay timer or local update.
-    pub fn bridge_idle(&self) -> Result<bool, String> {
-        self.execute(|| {
-            self.context
-                .hook("__lingxiaBridgeIdle")
-                .map_err(|e| crate::engine::js_error(&self.context, e))
-        })
+    pub fn bridge_idle(&self) -> bool {
+        !self.words.marked(crate::engine::words::BRIDGE)
     }
 
     pub fn take_action_errors(&self) -> Result<Vec<String>, String> {
+        if !self.words.marked(crate::engine::words::ERRORS) {
+            return Ok(Vec::new());
+        }
         self.execute(|| {
             self.context
                 .hook("__lingxiaTakeActionErrors")
@@ -345,6 +361,9 @@ impl ViewSession {
 
     /// An event handler's promise that rejected, as the error its sync throw would have been.
     pub fn take_handler_failure(&self) -> Result<(), String> {
+        if !self.words.marked(crate::engine::words::FAILURE) {
+            return Ok(());
+        }
         let failure: String = self.execute(|| {
             self.context
                 .hook("__lingxiaTakeHandlerFailure")
@@ -382,6 +401,9 @@ impl ViewSession {
 
     /// Settled automation action calls: `(call, value or "CODE: message")`.
     pub fn take_automation_results(&self) -> Result<Vec<AutomationOutcome>, String> {
+        if !self.words.marked(crate::engine::words::AUTOMATION) {
+            return Ok(Vec::new());
+        }
         let json: String = self.execute(|| {
             self.context
                 .hook("__lingxiaTakeAutomationResults")

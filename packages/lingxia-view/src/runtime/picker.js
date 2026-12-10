@@ -10,6 +10,7 @@ import { envOf } from './hooks.js';
 import { listTag } from './elements.js';
 import { monthGrid, weekday, weekdayOrder, moveDate, within, clampDate, compare, addMonths, parseDate, parseTime, iso, timeIso,
   hourValues, minuteValues, secondValues, wordsFor, clockText, normalizeLocale } from './calendar.js';
+import { mark, unmark, PICKER } from './host-words.js';
 
 let picker = null, results = [], nextKey = 1;
 
@@ -129,6 +130,7 @@ export const pickerIdentity = () => picker?.identity ?? null;
 function settle(value) {
   if (!picker) return;
   results.push({ identity: picker.identity, value });
+  mark(PICKER);
   picker = null;
 }
 
@@ -136,12 +138,13 @@ function settle(value) {
 export function closePicker() { picker = null; }
 
 /** Results the picker produced: `[{identity, value}]`, `value` null for a cancel. */
-export function takePickerResults() { const out = results; results = []; return JSON.stringify(out); }
+export function takePickerResults() { const out = results; results = []; unmark(PICKER); return JSON.stringify(out); }
 
 function settleSelect(index) {
   const option = picker.options[index];
   if (!option?.enabled) return;
   results.push({ identity: picker.identity, value: option.value, index });
+  mark(PICKER);
   picker = null;
 }
 

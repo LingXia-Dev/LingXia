@@ -1350,11 +1350,7 @@ impl ViewSession {
         }
         metrics.view_us += crate::session::metrics::micros(started);
         metrics.view_passes += 1;
-        let reads: i32 = self.execute(|| {
-            frame_hook(&self.context, "__lingxiaEnvReads")
-                .and_then(|func| func.call(None, ()))
-                .map_err(|e| crate::engine::js_error(&self.context, e))
-        })?;
+        let reads = self.words.env_reads();
         self.reads_host_context = reads & 1 != 0;
         self.reads_appearance = reads & 2 != 0;
         self.reads_viewport = reads & 16 != 0;

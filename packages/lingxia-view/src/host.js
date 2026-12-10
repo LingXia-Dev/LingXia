@@ -1,9 +1,9 @@
 import { releasePress, repeatPress, endRepeat } from './runtime/press.js';
 import { render as rendering, page, page as state } from './runtime/state.js';
 import { describe, prepare, prepareWindows, takeMovedAnchors, takeThrown, commit, discard, reset, dispatch, probeListRow } from './runtime/tree.js';
-import { createView, syncData, hasLocalUpdates, envReads, envOf } from './runtime/hooks.js';
-import { configureActions, setActionPage, takeViewEvents, receiveActionResponse, takeActionErrors, takeHandlerFailure, bridgePending, setLoudFailures, requestLeave, automationAction, takeAutomationResults } from './runtime/actions.js';
-import { overlayTimer, takeOverlayTimers, overlayTimersPending, escapeOverlay } from './runtime/overlay.js';
+import { createView, syncData, envReads, envOf } from './runtime/hooks.js';
+import { configureActions, setActionPage, takeViewEvents, receiveActionResponse, takeActionErrors, takeHandlerFailure, setLoudFailures, requestLeave, automationAction, takeAutomationResults } from './runtime/actions.js';
+import { overlayTimer, takeOverlayTimers, escapeOverlay } from './runtime/overlay.js';
 import { openPicker, pickerKey, closePicker, takePickerResults, pickerIdentity, hasPicker } from './runtime/picker.js';
 import { takeFonts } from './runtime/fonts.js';
 import { takeReveals } from './runtime/reveal.js';
@@ -19,6 +19,7 @@ import { registerLanguageCatalogue } from './runtime/i18n.js';
 import { setNow } from './runtime/clock.js';
 import { runTimers, timerDue, timersChanged } from './runtime/timers.js';
 import { takeKeyCommands, keyCommand } from './runtime/key-commands.js';
+import { setEnvReads } from './runtime/host-words.js';
 
 globalThis.__lingxiaRegisterCatalogue = registerLanguageCatalogue;
 
@@ -44,22 +45,24 @@ function pageLeft() {
   return picker || popovers;
 }
 
+// A render's buffer, with what of the environment it read left where the host reads it without a call.
+function reading(buffer) { setEnvReads(envReads()); return buffer; }
+
 // The native session calls only these globals; module code stays unreachable from the host.
 export function publishHost(render, catalog, page) {
   setActionPage(page);
   Object.assign(globalThis, {
-    __lingxiaRender: render, __lingxiaDescribe: describe, __lingxiaPrepare: prepare,
-    __lingxiaPrepareWindows: prepareWindows, __lingxiaTakeMovedAnchors: takeMovedAnchors, __lingxiaCommit: commit, __lingxiaDiscard: discard,
+    __lingxiaRender: render, __lingxiaDescribe: describe, __lingxiaPrepare: (...args) => reading(prepare(...args)),
+    __lingxiaPrepareWindows: windows => reading(prepareWindows(windows)), __lingxiaTakeMovedAnchors: takeMovedAnchors, __lingxiaCommit: commit, __lingxiaDiscard: discard,
     __lingxiaReset: reset, __lingxiaDispatch: dispatch, __lingxiaCreateView: createView, __lingxiaSyncData: syncData,
     __lingxiaConfigureActions: configureActions, __lingxiaTakeViewEvents: takeViewEvents,
     __lingxiaReceiveActionResponse: receiveActionResponse, __lingxiaTakeActionErrors: takeActionErrors, __lingxiaTakeHandlerFailure: takeHandlerFailure, __lingxiaSetLoudFailures: setLoudFailures,
-    __lingxiaHasLocalUpdates: hasLocalUpdates, __lingxiaReleasePress: releasePress, __lingxiaRepeatPress: repeatPress, __lingxiaEndRepeat: endRepeat, __lingxiaRequestLeave: requestLeave,
+    __lingxiaReleasePress: releasePress, __lingxiaRepeatPress: repeatPress, __lingxiaEndRepeat: endRepeat, __lingxiaRequestLeave: requestLeave,
     __lingxiaEnvReads: envReads, __lingxiaSetNow: setNow,
     __lingxiaTakeKeyCommands: takeKeyCommands, __lingxiaKeyCommand: keyCommand,
     __lingxiaRunTimers: runTimers, __lingxiaTimerDue: timerDue, __lingxiaTimersChanged: timersChanged,
     __lingxiaAutomationAction: automationAction, __lingxiaTakeAutomationResults: takeAutomationResults,
     __lingxiaOverlayTimer: overlayTimer, __lingxiaTakeOverlayTimers: takeOverlayTimers,
-    __lingxiaBridgeIdle: () => !bridgePending() && !overlayTimersPending() && !hasLocalUpdates(),
     __lingxiaEscape: escapeOverlay, __lingxiaPageLeft: pageLeft, __lingxiaInterest: interest, __lingxiaDismissHints: dismissHints, __lingxiaCloseAfter: closeAfterExpired, __lingxiaFonts: takeFonts, __lingxiaProbeListRow: probeListRow,
     __lingxiaOpenPicker: openPicker, __lingxiaPickerKey: pickerKey, __lingxiaClosePicker: closePicker,
     __lingxiaTakePickerResults: takePickerResults, __lingxiaPickerIdentity: pickerIdentity,

@@ -5,6 +5,7 @@ import { local, cellOf, hookKey, hasLocalUpdates, useEnv } from './hooks.js';
 import { failHandler, reportHandlerFailure, actionEpochNow, hasActionEpoch } from './actions.js';
 import { hapticTurn, resetHaptic } from './haptic.js';
 import { sited } from './errors.js';
+import { mark, unmark, KEYS } from './host-words.js';
 
 // A, C, V, X, Y and Z stay with editing (select all, copy, paste, cut, redo, undo); with Shift,
 // C and V are free (copy-as, paste as plain text).
@@ -59,12 +60,14 @@ export function keyCaps(chord) {
 function holder() {
   const entry = { definition: null,
     commit(next) {
+      const was = entry.definition;
       entry.definition = next;
       if (!holders.includes(entry)) holders.push(entry);
+      if (was?.keys !== next.keys || was?.enabled !== next.enabled) mark(KEYS);
     },
     dispose() {
       const at = holders.indexOf(entry);
-      if (at >= 0) holders.splice(at, 1);
+      if (at >= 0) { holders.splice(at, 1); mark(KEYS); }
     },
   };
   return entry;
@@ -89,6 +92,7 @@ export function useKeyCommand(chord, run, settings) {
 /** Native: the bound chords as JSON when they changed since the last call, else `null`. */
 export function takeKeyCommands() {
   const bound = JSON.stringify([...new Set(holders.filter(entry => entry.definition.enabled).map(entry => entry.definition.keys))].sort());
+  unmark(KEYS);
   if (bound === sent) return 'null';
   sent = bound;
   return bound;
@@ -127,4 +131,4 @@ export function keyCommand(keys) {
   return true;
 }
 
-export function resetKeyCommands() { holders = []; sent = null; }
+export function resetKeyCommands() { holders = []; sent = null; mark(KEYS); }
