@@ -138,6 +138,23 @@ test('CSS grid utilities lower to tracks, placements, alignment and order; named
   assert.throws(() => classStyle('[grid-template-areas:"a_b"]'), /VIEW_CLASS/);
 });
 
+test('min-[...] breakpoints switch on at their width, not one point before', async () => {
+  await use(['grid', 'grid-cols-1', 'min-[360px]:grid-cols-2']);
+  const classes = 'grid grid-cols-1 min-[360px]:grid-cols-2';
+  assert.equal(classStyle(classes, env('light', 359)).gridTemplateColumns, 'repeat(1, minmax(0, 1fr))');
+  assert.equal(classStyle(classes, env('light', 360)).gridTemplateColumns, 'repeat(2, minmax(0, 1fr))');
+});
+
+test('contrast-more: applies only under high contrast, on the node and on the part it names', async () => {
+  await use(['bg-surface', 'contrast-more:bg-line-strong', 'track:bg-line', 'contrast-more:track:bg-line-strong']);
+  const classes = 'bg-surface contrast-more:bg-line-strong track:bg-line contrast-more:track:bg-line-strong';
+  const style = highContrast => resolveClasses(classes, { ...env(), highContrast }).base;
+  assert.deepEqual(style(false), { backgroundColor: 'surface', trackPart: { backgroundColor: 'line' } });
+  assert.deepEqual(style(true), { backgroundColor: 'line-strong', trackPart: { backgroundColor: 'line-strong' } });
+  assert.deepEqual(resolveClasses('contrast-more:track:bg-line-strong', { ...env(), highContrast: true }).base, { trackPart: { backgroundColor: 'line-strong' } });
+  assert.deepEqual(resolveClasses('contrast-more:track:bg-line-strong', env()).base, {});
+});
+
 test('-safe alignment utilities keep the plain value and mark each property safe', async () => {
   const names = ['justify-center-safe', 'justify-end-safe', 'items-center-safe', 'items-end-safe', 'self-center-safe', 'self-end-safe',
     'content-center-safe', 'content-end-safe', 'justify-items-center-safe', 'justify-items-end-safe', 'justify-self-center-safe',
@@ -634,13 +651,13 @@ test('custom theme tokens and arbitrary values retain Tailwind semantics', async
 });
 
 test('unsupported rendering and missing dynamic candidates fail visibly', async () => {
-  const rules = await compileUtilities(new Set(['backdrop-invert', 'transition-[padding]', 'skew-y-3', 'group-hover:underline', 'p-4']));
+  const rules = await compileUtilities(new Set(['backdrop-invert', 'transition-[padding]', 'skew-y-3', 'group-hover:underline', '@container', 'container', 'p-4']));
   const errors = Object.fromEntries(rules.filter(rule => rule.error).map(rule => [rule.name, rule.error]));
-  assert.deepEqual(Object.keys(errors).sort(), ['backdrop-invert', 'group-hover:underline', 'skew-y-3', 'transition-[padding]']);
+  assert.deepEqual(Object.keys(errors).sort(), ['@container', 'backdrop-invert', 'container', 'group-hover:underline', 'skew-y-3', 'transition-[padding]']);
   assert.ok(Object.values(errors).every(error => error.category === 'unsupported'));
   assert.match(errors['transition-[padding]'].message, /animates layout/);
   configureClasses(rules);
-  for (const name of ['backdrop-invert', 'transition-[padding]', 'p-8']) assert.throws(() => classStyle(name), /VIEW_CLASS/);
+  for (const name of ['backdrop-invert', 'transition-[padding]', '@container', 'container', 'p-8']) assert.throws(() => classStyle(name), /VIEW_CLASS/);
   assert.throws(() => classStyle(false), /className must be a string/);
   assert.deepEqual(classStyle(undefined), {});
   assert.deepEqual(classStyle('p-4'), { paddingTop: 16, paddingRight: 16, paddingBottom: 16, paddingLeft: 16 });
