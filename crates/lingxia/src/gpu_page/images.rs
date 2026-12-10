@@ -3,6 +3,9 @@
 use super::{Token, page_of};
 use tokio::sync::oneshot;
 
+/// The View host names a `fetch` body with this prefix: it reads under the fetch cap.
+const FETCH_SOURCE: &str = "fetch:";
+
 /// An in-flight load; dropping it cancels the load.
 pub(crate) struct ImageLoad {
     _cancel: Option<oneshot::Sender<()>>,
@@ -25,7 +28,12 @@ pub(crate) fn load_image(
             biased;
             // Sent or dropped: either way the owner gave up on this load.
             _ = cancelled => return,
-            result = page.load_gpu_image_bytes(&source) => result,
+            result = async {
+                match source.strip_prefix(FETCH_SOURCE) {
+                    Some(body) => page.load_gpu_fetch_bytes(body).await,
+                    None => page.load_gpu_image_bytes(&source).await,
+                }
+            } => result,
         };
         done(result.map_err(|error| {
             log::warn!("GPU image resource failed: {error}");

@@ -33,7 +33,7 @@ pub use scene::webview::{WebViewFailure, WebViewInbound, WebViewMount, WebViewNo
 #[cfg(feature = "hot-swap")]
 pub use session::Swapped;
 pub use session::ViewSession;
-pub use session::app::{ViewApp, ViewPageId};
+pub use session::app::{ViewApp, ViewPageId, set_app_package_base};
 pub use session::host::{ViewHost, ViewWorker};
 pub use session::image_requests::{ImageRequest, ImageRequests, ImageSource};
 pub use session::metrics::{FrameMetrics, ViewPhases};

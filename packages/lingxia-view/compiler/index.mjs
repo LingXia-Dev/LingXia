@@ -1185,9 +1185,10 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       throw Error(`${page}: invalid GPU action metadata`);
     const candidates = new Set(), themes = new Map(), themeInputs = new Set(), sourceFiles = [], problems = [], fonts = [], bundledPackages = new Map(), sharedModules = new Set();
     let bundled;
+    // The host module first: its scope globals exist before page modules and their libraries run.
     const pageEntry = themeImport + (chunk
-      ? `import { render } from ${JSON.stringify(source)}; import { publishHost } from ${JSON.stringify(chunk.specifier)}; publishHost(render, ${JSON.stringify(catalog)}, ${JSON.stringify(base.split('\\').join('/'))});`
-      : `${messages}import { render } from ${JSON.stringify(source)}; import { publishHost } from ${JSON.stringify(host)}; export { configureClasses, configureFonts, configureI18n, configureRelease, configureSourceMap, enableHotSwap } from ${JSON.stringify(runtime)}; publishHost(render, ${JSON.stringify(catalog)}, ${JSON.stringify(base.split('\\').join('/'))});`);
+      ? `import { publishHost } from ${JSON.stringify(chunk.specifier)}; import { render } from ${JSON.stringify(source)}; publishHost(render, ${JSON.stringify(catalog)}, ${JSON.stringify(base.split('\\').join('/'))});`
+      : `${messages}import { publishHost } from ${JSON.stringify(host)}; import { render } from ${JSON.stringify(source)}; export { configureClasses, configureFonts, configureI18n, configureRelease, configureSourceMap, enableHotSwap } from ${JSON.stringify(runtime)}; publishHost(render, ${JSON.stringify(catalog)}, ${JSON.stringify(base.split('\\').join('/'))});`);
     const reimports = new Set();
     try {
       bundled = await build({

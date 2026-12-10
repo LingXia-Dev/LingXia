@@ -2,6 +2,27 @@ use crate::ViewSession;
 use crate::engine::RongJS;
 use rong::JSEngine;
 use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
+
+static PACKAGE_BASES: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
+
+/// Registers or clears the package root URL (`lx://lxapp/<appid>/`, a plugin's own) that pages of
+/// a View worker key `fetch` against and name as `location.href`.
+pub fn set_app_package_base(worker_key: &str, base: Option<String>) {
+    let mut bases = PACKAGE_BASES.lock().unwrap_or_else(|p| p.into_inner());
+    match base {
+        Some(base) => bases.insert(worker_key.to_owned(), base),
+        None => bases.remove(worker_key),
+    };
+}
+
+fn app_package_base(worker_key: &str) -> Option<String> {
+    PACKAGE_BASES
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .get(worker_key)
+        .cloned()
+}
 
 /// Native-owned identity; never reuse an id after its context is discarded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -71,7 +92,7 @@ impl ViewApp {
             .next
             .checked_add(1)
             .ok_or("VIEW_LIMIT: page identities exhausted")?;
-        let session = ViewSession::open(
+        let mut session = ViewSession::open(
             self.runtime.clone(),
             self.budget.clone(),
             self.spare.take(),
@@ -89,6 +110,7 @@ impl ViewApp {
             }
             _ => (build, ran),
         });
+        session.set_package_base(self.worker_key.as_deref().and_then(app_package_base))?;
         let id = ViewPageId(self.next);
         self.next = next;
         self.pages.insert(id, session);

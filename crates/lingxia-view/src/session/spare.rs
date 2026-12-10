@@ -16,6 +16,7 @@ pub(crate) struct Prepared {
     pub(super) words: crate::engine::words::HostWords,
     pub(super) console: crate::engine::console::ConsoleSlot,
     pub(super) modules: crate::engine::script::Modules,
+    pub(super) fetches: fetch::Shared,
     chunk_build_id: Option<String>,
     /// The chunks run ahead, which the page must require for this context to fit it.
     chunks_run: Vec<String>,
@@ -41,6 +42,7 @@ impl Prepared {
         let renderer = Renderer::default();
         let canvas_measure = Arc::new(std::sync::Mutex::new(canvas::Measurer::new(&renderer)));
         let canvas_pictures = canvas::Pictures::default();
+        let fetches = fetch::Shared::default();
         let video_scope = renderer.videos.scope();
         let video_orientation = renderer.videos.presentation_writer();
         let (abort, abort_view) = crate::engine::budget::Abort::install(&context)?;
@@ -59,6 +61,8 @@ impl Prepared {
             let console = crate::engine::console::install(&context)?;
             crate::engine::refresh_stack(&context);
             crate::engine::intl::install(&context)?;
+            crate::engine::web::install(&context)?;
+            fetch::install(&context, &fetches)?;
             video::install(&context, video_scope, video_orientation)?;
             crate::engine::init_context(&context);
             crate::engine::defer_collections(&context);
@@ -89,6 +93,7 @@ impl Prepared {
             words,
             console,
             modules,
+            fetches,
             chunk_build_id,
             chunks_run: warm.to_vec(),
             dev_globals,

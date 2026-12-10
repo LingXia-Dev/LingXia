@@ -26,7 +26,13 @@ pub(super) fn install(context: &JSContext, link: &Arc<TimerLink>) -> Result<(), 
         *due.due.lock().unwrap_or_else(|e| e.into_inner()) = Some(at);
     })
     .map_err(|e| e.to_string())?;
+    // A monotonic clock at sub-millisecond resolution for `performance.now()`; Date.now() is
+    // whole milliseconds, so frame deltas would alternate 16/17.
+    let start = std::time::Instant::now();
+    let now = crate::engine::JSFunc::new(context, move || start.elapsed().as_secs_f64() * 1000.0)
+        .map_err(|e| e.to_string())?;
     let global = context.global();
+    global.set("__lingxiaNow", now).map_err(|e| e.to_string())?;
     global
         .set("__lingxiaShownTime", shown)
         .map_err(|e| e.to_string())?;

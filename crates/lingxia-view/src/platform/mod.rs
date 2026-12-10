@@ -102,6 +102,9 @@ pub trait EnvironmentSource {
     }
 }
 
+/// The prefix of a source [`ImageProvider::fetch`] reads as a page `fetch` body: up to 64 MiB.
+pub const FETCH_SOURCE: &str = "fetch:";
+
 /// Loads authorized image bytes without blocking; completion arrives through
 /// [`crate::session::host::ViewHost::image_loaded`] with the same id.
 pub trait ImageProvider {

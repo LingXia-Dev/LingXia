@@ -10,6 +10,7 @@ pub mod intl;
 pub(crate) mod script;
 pub(crate) mod thread_clock;
 pub(crate) mod words;
+pub(crate) mod web;
 
 pub use bytecode::set_bytecode_dir;
 

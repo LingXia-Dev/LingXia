@@ -22,6 +22,7 @@ mod chrome;
 mod editing;
 mod environment;
 mod events;
+mod fetch;
 mod fonts;
 mod frame_animation;
 #[cfg(feature = "hot-swap")]
@@ -220,6 +221,10 @@ pub struct ViewSession {
     timers: Arc<timers::TimerLink>,
     /// Which isolate runs the page; a hot swap brings another.
     isolate: u64,
+    /// The package root `location.href` names, set again on a swapped-in isolate.
+    package_base: Option<String>,
+    /// The page's `fetch`es in flight and their arrived bodies.
+    fetches: fetch::Shared,
     /// Set by this page's isolate when it queues a `<canvas>` drawing.
     canvas_due: Arc<std::sync::atomic::AtomicBool>,
     /// Set by this page's isolate when the canvases its committed render animates change.
@@ -534,6 +539,7 @@ impl ViewSession {
             abort,
             words,
             modules,
+            fetches,
             ..
         } = prepared;
         let (initialized, _) = budget.run(&abort, eval_limit(), eval_limit(), || {
@@ -654,6 +660,8 @@ impl ViewSession {
             dev_warnings,
             timers: timer_link,
             isolate: ISOLATES.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            package_base: None,
+            fetches,
             canvas_due,
             canvas_animating,
             canvas_measure,
@@ -778,6 +786,18 @@ impl ViewSession {
         serde_json::from_str(&spans)
             .map(Some)
             .map_err(|e| e.to_string())
+    }
+
+    /// The package root a page's `fetch` resolves against, as `location.href`.
+    pub(crate) fn set_package_base(&mut self, base: Option<String>) -> Result<(), String> {
+        if let Some(base) = &base {
+            self.context
+                .global()
+                .set("__lingxiaPackageBase", base.as_str())
+                .map_err(|e| e.to_string())?;
+        }
+        self.package_base = base;
+        Ok(())
     }
 
     fn eval(&self, source: &str) -> Result<(), String> {

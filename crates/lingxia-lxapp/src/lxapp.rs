@@ -3480,7 +3480,15 @@ impl LxApp {
         plugin_id: &str,
         source: &str,
     ) -> Result<Vec<u8>, lingxia_error::Error> {
-        const LIMIT: u64 = crate::page::view_limits::IMAGE_BYTES as u64;
+        self.read_plugin_gpu_file(plugin_id, source, GpuFile::Image)
+    }
+
+    pub(crate) fn read_plugin_gpu_file(
+        &self,
+        plugin_id: &str,
+        source: &str,
+        kind: GpuFile,
+    ) -> Result<Vec<u8>, lingxia_error::Error> {
         if source.is_empty()
             || source.len() > crate::page::view_limits::SOURCE_BYTES
             || source.contains('\0')
@@ -3489,28 +3497,26 @@ impl LxApp {
                     || source.contains(':')
                     || uri::has_invalid_segment(source)))
         {
-            return Err(lingxia_error::Error::invalid_arg(
-                "image source must be a package path or managed lx:// URI",
-            ));
+            return Err(lingxia_error::Error::invalid_arg(format!(
+                "{} source must be a package path or managed lx:// URI",
+                kind.name()
+            )));
         }
         let path = self.resolve_plugin_accessible_path(plugin_id, source)?;
-        let reader =
+        let file =
             fs::File::open(path).map_err(|e| lingxia_error::Error::not_found(e.to_string()))?;
-        let mut bytes = Vec::new();
-        reader
-            .take(LIMIT + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|e| lingxia_error::Error::not_found(e.to_string()))?;
-        if bytes.len() as u64 > LIMIT {
-            return Err(lingxia_error::Error::invalid_arg(
-                "image resource exceeds 8 MiB",
-            ));
-        }
-        Ok(bytes)
+        read_bounded(file.metadata().ok().map(|m| m.len()), file, kind)
     }
 
     pub(crate) fn read_gpu_image(&self, source: &str) -> Result<Vec<u8>, lingxia_error::Error> {
-        const LIMIT: u64 = crate::page::view_limits::IMAGE_BYTES as u64;
+        self.read_gpu_file(source, GpuFile::Image)
+    }
+
+    pub(crate) fn read_gpu_file(
+        &self,
+        source: &str,
+        kind: GpuFile,
+    ) -> Result<Vec<u8>, lingxia_error::Error> {
         if source.is_empty()
             || source.len() > crate::page::view_limits::SOURCE_BYTES
             || source.contains('\0')
@@ -3519,35 +3525,24 @@ impl LxApp {
                     || source.contains(':')
                     || uri::has_invalid_segment(source)))
         {
-            return Err(lingxia_error::Error::invalid_arg(
-                "image source must be a package path or managed lx:// URI",
-            ));
+            return Err(lingxia_error::Error::invalid_arg(format!(
+                "{} source must be a package path or managed lx:// URI",
+                kind.name()
+            )));
         }
-        let reader: Box<dyn Read> = if !source.starts_with("lx://")
+        if !source.starts_with("lx://")
             && matches!(self.bundle_source, LxAppBundleSource::BuiltinAssets)
         {
-            Box::new(
-                self.platform
-                    .read_asset(&format!("{}/{}", self.appid, source))
-                    .map_err(|e| lingxia_error::Error::not_found(e.to_string()))?,
-            )
-        } else {
-            let path = self.resolve_accessible_path(source)?;
-            Box::new(
-                fs::File::open(path).map_err(|e| lingxia_error::Error::not_found(e.to_string()))?,
-            )
-        };
-        let mut bytes = Vec::new();
-        reader
-            .take(LIMIT + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|e| lingxia_error::Error::not_found(e.to_string()))?;
-        if bytes.len() as u64 > LIMIT {
-            return Err(lingxia_error::Error::invalid_arg(
-                "image resource exceeds 8 MiB",
-            ));
+            let asset = self
+                .platform
+                .read_asset(&format!("{}/{}", self.appid, source))
+                .map_err(|e| lingxia_error::Error::not_found(e.to_string()))?;
+            return read_bounded(None, asset, kind);
         }
-        Ok(bytes)
+        let path = self.resolve_accessible_path(source)?;
+        let file =
+            fs::File::open(path).map_err(|e| lingxia_error::Error::not_found(e.to_string()))?;
+        read_bounded(file.metadata().ok().map(|m| m.len()), file, kind)
     }
 
     // Reads binary data from the specified relative path
@@ -7267,6 +7262,43 @@ mod manifest_reload_tests {
         );
     }
 
+    #[tokio::test]
+    async fn gpu_fetch_reads_bodies_to_64_mib_where_images_stop_at_8() {
+        let (temp, _app, page) = gpu_factory_fixture();
+        let mib = 1 << 20;
+        let model: Vec<u8> = (0..9 * mib).map(|i| (i % 251) as u8).collect();
+        std::fs::write(temp.path().join("model.glb"), &model).unwrap();
+        assert_eq!(page.load_gpu_fetch_bytes("model.glb").await.unwrap(), model);
+        assert!(
+            page.load_gpu_image_bytes("model.glb")
+                .await
+                .unwrap_err()
+                .to_string()
+                .contains("image resource exceeds 8 MiB")
+        );
+        let sized = |name: &str, len: u64| {
+            let file = std::fs::File::create(temp.path().join(name)).unwrap();
+            file.set_len(len).unwrap();
+        };
+        sized("scene.bin", 63 * mib as u64);
+        assert_eq!(
+            page.load_gpu_fetch_bytes("scene.bin").await.unwrap().len(),
+            63 * mib
+        );
+        sized("huge.bin", 64 * mib as u64 + 1);
+        let error = page.load_gpu_fetch_bytes("huge.bin").await.unwrap_err();
+        assert_eq!(error.code(), lingxia_error::code::QUOTA);
+        assert!(error.to_string().contains("fetch resource exceeds 64 MiB"));
+        // A remote body passes the same grant as an image's.
+        assert!(
+            page.load_gpu_fetch_bytes("http://127.0.0.1/scene.bin")
+                .await
+                .unwrap_err()
+                .to_string()
+                .contains("fetch URL is not allowed")
+        );
+    }
+
     #[test]
     fn gpu_images_resolve_only_owned_resources_with_bounded_reads() {
         let (temp, app, page) = gpu_factory_fixture();
@@ -8525,4 +8557,61 @@ mod sheet_opener_tests {
             manager.retire_lxapp(id).unwrap();
         }
     }
+}
+
+/// What a GPU page reads from its package, each under its own byte cap.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GpuFile {
+    Image,
+    /// A body the page's `fetch` reads.
+    Fetch,
+}
+
+impl GpuFile {
+    pub(crate) fn limit(self) -> u64 {
+        match self {
+            Self::Image => crate::page::view_limits::IMAGE_BYTES as u64,
+            Self::Fetch => 64 << 20,
+        }
+    }
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Image => "image",
+            Self::Fetch => "fetch",
+        }
+    }
+
+    pub(crate) fn too_large(self) -> lingxia_error::Error {
+        lingxia_error::Error::new(
+            lingxia_error::code::QUOTA,
+            format!(
+                "{} resource exceeds {} MiB",
+                self.name(),
+                self.limit() >> 20
+            ),
+        )
+    }
+}
+
+/// Reads `reader` whole under `kind`'s cap; a file whose `len` is known is refused before reading.
+fn read_bounded(
+    len: Option<u64>,
+    reader: impl Read,
+    kind: GpuFile,
+) -> Result<Vec<u8>, lingxia_error::Error> {
+    let limit = kind.limit();
+    if len.is_some_and(|len| len > limit) {
+        return Err(kind.too_large());
+    }
+    // Sized up front, so a large body is never copied while it grows.
+    let mut bytes = Vec::with_capacity(len.unwrap_or(0) as usize);
+    reader
+        .take(limit + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| lingxia_error::Error::not_found(e.to_string()))?;
+    if bytes.len() as u64 > limit {
+        return Err(kind.too_large());
+    }
+    Ok(bytes)
 }

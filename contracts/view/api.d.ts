@@ -1366,6 +1366,79 @@ export interface Canvas extends ElementMembers {
 }
 /** This component's `<canvas>` handle, to give as its `ref`. */
 export declare function useCanvas(): Canvas;
+/** The standard `performance`, also a global: `now()` in ms since the page's isolate started, never running backwards. */
+export declare const performance: { readonly timeOrigin: number; now(): number };
+/** The global `Blob`: the web's type when the project's `lib` includes `"webworker"`; without it, its reads. */
+type GlobalBlob = typeof globalThis extends { Blob: { prototype: infer T } }
+  ? T
+  : { readonly size: number; readonly type: string; arrayBuffer(): Promise<ArrayBuffer>; text(): Promise<string> };
+/** The standard `Headers`, also a global; names are case-insensitive. */
+export declare class Headers {
+  constructor(init?: Headers | ReadonlyArray<readonly [string, string]> | Readonly<Record<string, string>>);
+  append(name: string, value: string): void;
+  set(name: string, value: string): void;
+  get(name: string): string | null;
+  has(name: string): boolean;
+  delete(name: string): void;
+  forEach(callback: (value: string, name: string, headers: Headers) => void): void;
+  entries(): IterableIterator<[string, string]>;
+  keys(): IterableIterator<string>;
+  values(): IterableIterator<string>;
+  [Symbol.iterator](): IterableIterator<[string, string]>;
+}
+export interface RequestInit {
+  method?: string;
+  headers?: Headers | ReadonlyArray<readonly [string, string]> | Readonly<Record<string, string>>;
+  signal?: { readonly aborted: boolean; readonly reason: unknown } | null;
+  credentials?: string;
+  mode?: string;
+  cache?: string;
+  [option: string]: unknown;
+}
+/** The standard `Request`, also a global; `url` is resolved against `location.href`. */
+export declare class Request {
+  constructor(input: string | Request, init?: RequestInit);
+  readonly url: string;
+  readonly method: string;
+  readonly headers: Headers;
+  readonly signal: { readonly aborted: boolean; readonly reason: unknown };
+  clone(): Request;
+}
+/** The standard `Response`, also a global. `body` is null: a body arrives whole, never as a stream. */
+export declare class Response {
+  constructor(body?: ArrayBuffer | ArrayBufferView | GlobalBlob | string | null, init?: { status?: number; statusText?: string; headers?: RequestInit["headers"] });
+  readonly ok: boolean;
+  readonly status: number;
+  readonly statusText: string;
+  readonly headers: Headers;
+  readonly url: string;
+  /** `basic` for a fetched response, `default` for one made with `new`. */
+  readonly type: "basic" | "default";
+  /** Always false: the host follows redirects and reports the URL asked for. */
+  readonly redirected: boolean;
+  readonly body: null;
+  readonly bodyUsed: boolean;
+  arrayBuffer(): Promise<ArrayBuffer>;
+  bytes(): Promise<Uint8Array>;
+  text(): Promise<string>;
+  json(): Promise<any>;
+  blob(): Promise<GlobalBlob>;
+  clone(): Response;
+}
+/**
+ * The standard `fetch`, also a global, `GET`/`HEAD` only: a package path (`public/a.glb`,
+ * `/public/a.glb`) or a URL under `location.href`, the package root; an http(s) URL the app's
+ * network policy allows, through the host's HTTP cache; a managed `lx://` URI; a `data:` URL; or a
+ * `blob:` URL from `URL.createObjectURL`. A body over 64 MiB rejects with a TypeError; a missing file
+ * or an HTTP 404 answers 404; any other failure rejects with a TypeError.
+ */
+export declare function fetch(input: string | Request, init?: RequestInit): Promise<Response>;
+/** The standard `EventTarget`, also a global; the engine's own when it has one. */
+export declare class EventTarget {
+  addEventListener(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions): void;
+  removeEventListener(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }): void;
+  dispatchEvent(event: Event): boolean;
+}
 /** React's `{ current }`: one per component instance, kept across renders; setting it never renders. */
 export declare function useRef<T>(initial: T): { current: T };
 /** Days a date picker will not choose: `weekdays` as `Weekday`s (1 = Monday … 7 = Sunday), and `dates` as `YYYY-MM-DD`, up to 366. */

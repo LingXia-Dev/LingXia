@@ -21,6 +21,7 @@ fn a_thousand_page_lifetimes_leave_no_registry_or_pack_state() {
             worker.clone(),
             pack(),
             no_chunks(),
+            "lx://lxapp/test/".into(),
             shared.clone(),
         );
         match cycle % 3 {

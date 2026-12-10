@@ -151,6 +151,14 @@ pub(crate) fn worker_key(appid: &str, session: u64) -> String {
     format!("{appid}:{session}")
 }
 
+/// The package root a page's `fetch` resolves against: its app's, or its plugin's own.
+fn package_base(page: &PageInstance) -> String {
+    match page.plugin_id() {
+        Some(plugin_id) => format!("lx://lxplugin/{plugin_id}/"),
+        None => format!("lx://lxapp/{}/", page.appid()),
+    }
+}
+
 fn worker_key_for_page(page: &PageInstance) -> String {
     let base = worker_key(&page.appid(), page.app_session_id());
     match page.plugin_id() {
@@ -180,11 +188,12 @@ impl Lease {
         worker: String,
         pack: Option<lingxia_theme::Pack>,
         chunks: GpuChunkReader,
+        package_base: String,
         factory: Arc<dyn NativeFactory>,
     ) -> Self {
         let mut holders = PACK_HOLDERS.lock().unwrap_or_else(|p| p.into_inner());
         *holders.entry(worker.clone()).or_default() += 1;
-        install_app_chunks(&worker, chunks);
+        install_app_package(&worker, chunks, package_base);
         if let Some(pack) = pack {
             lingxia_theme::set_app_pack(&worker, Some(pack));
         }
@@ -208,7 +217,7 @@ impl Lease {
                 if *count == 0 {
                     holders.remove(&self.worker);
                     lingxia_theme::set_app_pack(&self.worker, None);
-                    clear_app_chunks(&self.worker);
+                    clear_app_package(&self.worker);
                 }
             }
         }
@@ -450,6 +459,7 @@ impl GpuPageViewFactory for Binding {
                 worker.clone(),
                 page.gpu_theme_pack().as_deref().and_then(bundled_pack),
                 page.gpu_chunk_reader(),
+                package_base(&page),
                 factory.clone(),
             );
             let (tx, rx) = oneshot::channel();
@@ -491,8 +501,9 @@ impl GpuPageViewFactory for Binding {
     }
 }
 
-/// Registers the lxapp's chunk reader for `key` so QuickJS resolves `lx:view/*` from dist.
-fn install_app_chunks(key: &str, reader: GpuChunkReader) {
+/// Registers the lxapp's chunk reader for `key` so QuickJS resolves `lx:view/*` from dist, and
+/// the package root its pages `fetch` against.
+fn install_app_package(key: &str, reader: GpuChunkReader, base: String) {
     #[cfg(target_os = "android")]
     use lingxia_view_android::lingxia_view;
     #[cfg(any(target_os = "ios", target_os = "macos"))]
@@ -517,6 +528,7 @@ fn install_app_chunks(key: &str, reader: GpuChunkReader) {
             Err(_) => Err(lingxia_view::ChunkLoadError::IntegrityMismatch),
         });
         lingxia_view::set_app_chunks(key, Some(loader));
+        lingxia_view::set_app_package_base(key, Some(base));
     }
     #[cfg(not(any(
         target_os = "android",
@@ -525,18 +537,29 @@ fn install_app_chunks(key: &str, reader: GpuChunkReader) {
         target_env = "ohos",
         windows
     )))]
-    let _ = (key, reader);
+    let _ = (key, reader, base);
 }
 
-fn clear_app_chunks(key: &str) {
+fn clear_app_package(key: &str) {
     #[cfg(target_os = "android")]
-    lingxia_view_android::lingxia_view::set_app_chunks(key, None);
+    use lingxia_view_android::lingxia_view;
     #[cfg(any(target_os = "ios", target_os = "macos"))]
-    lingxia_view_apple::lingxia_view::set_app_chunks(key, None);
+    use lingxia_view_apple::lingxia_view;
     #[cfg(target_env = "ohos")]
-    lingxia_view_harmony::lingxia_view::set_app_chunks(key, None);
+    use lingxia_view_harmony::lingxia_view;
     #[cfg(windows)]
-    lingxia_view_windows::lingxia_view::set_app_chunks(key, None);
+    use lingxia_view_windows::lingxia_view;
+    #[cfg(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_env = "ohos",
+        windows
+    ))]
+    {
+        lingxia_view::set_app_chunks(key, None);
+        lingxia_view::set_app_package_base(key, None);
+    }
     #[cfg(not(any(
         target_os = "android",
         target_os = "ios",

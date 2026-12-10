@@ -102,6 +102,7 @@ impl ViewSession {
             self.chunks.clone(),
         )?;
         self.exchange_isolate(&mut fresh);
+        self.set_package_base(self.package_base.clone())?;
         // The new isolate's boxes, scroll visibility and players start unmeasured: report each anew.
         let reported = (
             std::mem::take(&mut self.boxes),
@@ -161,6 +162,8 @@ impl ViewSession {
         // Timers and overlay wakes belong to their isolate too.
         std::mem::swap(&mut self.timers, &mut other.timers);
         std::mem::swap(&mut self.isolate, &mut other.isolate);
+        // Fetch ids are unique across isolates: one the old isolate started lands on nothing.
+        std::mem::swap(&mut self.fetches, &mut other.fetches);
         std::mem::swap(&mut self.renderer.canvases, &mut other.renderer.canvases);
         // Requests and answers carry the isolate's tokens; the old isolate's die with it.
         std::mem::swap(&mut self.canvas_pictures, &mut other.canvas_pictures);

@@ -43,6 +43,10 @@ glifo = { workspace = true, optional = true, features = ["png"] }
 wgpu = { workspace = true, optional = true, features = ["vulkan", "dx12", "metal", "wgsl"] }
 pollster = { workspace = true, optional = true }
 rong_core = { workspace = true }
+# Web globals: URL, encoding and Blob.
+rong_url = { workspace = true }
+rong_encoding = { workspace = true }
+rong_buffer = { workspace = true }
 sha2 = "0.10"
 
 # The View engine follows the system, as Logic's does. A runaway page is stopped by the

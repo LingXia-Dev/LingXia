@@ -9778,3 +9778,26 @@ mod menu_drag;
 
 #[path = "cursor.rs"]
 mod cursor;
+
+/// A page's `fetch` reaches the platform loader as a `fetch:` source, read under the fetch cap,
+/// and its body comes back whole past the image cap.
+#[test]
+fn a_page_fetch_asks_the_loader_for_a_fetch_source_and_takes_the_body() {
+    let worker = ViewWorker::spawn("test-fetch").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source(
+            "let asked=false;function render(){const got=useLocal('-');if(!asked){asked=true;fetch('public/scene.glb').then(r=>r.arrayBuffer()).then(b=>got.set(String(b.byteLength)));}return h('text',{},got.value)}",
+        ),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let (token, source) = host.adapter().log.lock().unwrap().fetched[0].clone();
+    assert_eq!(source, "fetch:public/scene.glb");
+    host.image_loaded(token, Ok(vec![0; 9 << 20]));
+    platform.settle(&[&host]);
+    platform.settle(&[&host]);
+    assert_eq!(last(&host), ["9437184"]);
+}

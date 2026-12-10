@@ -2621,6 +2621,37 @@ impl PageInstance {
         }
     }
 
+    /// A body a GPU page's `fetch` reads: a package file, managed `lx://` URI, or granted
+    /// http(s) URL, under the fetch cap.
+    pub async fn load_gpu_fetch_bytes(
+        &self,
+        source: &str,
+    ) -> Result<Vec<u8>, lingxia_error::Error> {
+        let kind = crate::lxapp::GpuFile::Fetch;
+        if source.starts_with("https://") || source.starts_with("http://") {
+            return self.load_gpu_remote_bytes(source, kind).await;
+        }
+        self.gpu_file_bytes(source, kind)
+    }
+
+    fn gpu_file_bytes(
+        &self,
+        source: &str,
+        kind: crate::lxapp::GpuFile,
+    ) -> Result<Vec<u8>, lingxia_error::Error> {
+        if self.renderer() != PageRenderer::Gpu {
+            return Err(lingxia_error::Error::internal(
+                "page does not use the GPU renderer",
+            ));
+        }
+        match self.plugin_id() {
+            Some(plugin_id) => self
+                .owning_lxapp()
+                .read_plugin_gpu_file(&plugin_id, source, kind),
+            None => self.owning_lxapp().read_gpu_file(source, kind),
+        }
+    }
+
     /// Resolve image resources off the UI thread; remote ones go through the host HTTP store.
     pub async fn load_gpu_image_bytes(
         &self,
@@ -2629,29 +2660,41 @@ impl PageInstance {
         if !source.starts_with("https://") && !source.starts_with("http://") {
             return self.gpu_image_bytes(source);
         }
+        self.load_gpu_remote_bytes(source, crate::lxapp::GpuFile::Image)
+            .await
+    }
+
+    /// A granted http(s) URL's body through the host HTTP store, under `kind`'s cap.
+    async fn load_gpu_remote_bytes(
+        &self,
+        source: &str,
+        kind: crate::lxapp::GpuFile,
+    ) -> Result<Vec<u8>, lingxia_error::Error> {
         if self.renderer() != PageRenderer::Gpu
             || source.len() > view_limits::SOURCE_BYTES
             || source.contains('\0')
         {
-            return Err(lingxia_error::Error::invalid_arg(
-                "invalid GPU image source",
-            ));
+            return Err(lingxia_error::Error::invalid_arg(format!(
+                "invalid GPU {} source",
+                kind.name()
+            )));
         }
         let app = self.owning_lxapp();
-        let uri: rong_rt::http::Uri = source
-            .parse()
-            .map_err(|_| lingxia_error::Error::invalid_arg("invalid image URL"))?;
+        let uri: rong_rt::http::Uri = source.parse().map_err(|_| {
+            lingxia_error::Error::invalid_arg(format!("invalid {} URL", kind.name()))
+        })?;
         // Cache hits must still pass the current owning app's grant.
         if app.session.is_cancelled() || !uri.host().is_some_and(|host| app.is_domain_allowed(host))
         {
-            return Err(lingxia_error::Error::invalid_arg(
-                "image URL is not allowed",
-            ));
+            return Err(lingxia_error::Error::invalid_arg(format!(
+                "{} URL is not allowed",
+                kind.name()
+            )));
         }
         let store = lingxia_transfer::store::shared()
             .ok_or_else(|| lingxia_error::Error::internal("HTTP store unavailable"))?;
         let mut request = lingxia_transfer::store::FetchRequest::new(source, app.appid.clone());
-        request.max_bytes = view_limits::IMAGE_BYTES as u64;
+        request.max_bytes = kind.limit();
         request.timeout = std::time::Duration::from_secs(30);
         // The app's own guard decides plain http as it does every other request.
         request.allow_http = true;
@@ -2674,9 +2717,13 @@ impl PageInstance {
             }
         })?;
         if app.session.is_cancelled() {
-            return Err(lingxia_error::Error::internal("image owner has closed"));
+            return Err(lingxia_error::Error::internal(format!(
+                "{} owner has closed",
+                kind.name()
+            )));
         }
-        Ok(bytes.to_vec())
+        // The store's buffer is handed over, not copied.
+        Ok(Vec::from(bytes))
     }
 
     /// The URL the platform player opens for `<video src>`: a granted http(s) URL as is, a

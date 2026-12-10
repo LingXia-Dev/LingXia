@@ -234,6 +234,41 @@
       "source": "src/generated/authoring.d.ts:394"
     },
     {
+      "path": "fetch",
+      "kind": "function",
+      "entry": "@lingxia/view",
+      "summary": "The standard `fetch`, also a global, `GET`/`HEAD` only: a package path (`public/a.glb`, `/public/a.glb`) or a URL under `location.href`, the package root; an http(s) URL the app's network policy allows, through the host's HTTP cache; a managed `lx://` URI; a `data:` URL; or a `blob:` URL from `URL.createObjectURL`.",
+      "description": "The standard `fetch`, also a global, `GET`/`HEAD` only: a package path (`public/a.glb`,\n`/public/a.glb`) or a URL under `location.href`, the package root; an http(s) URL the app's\nnetwork policy allows, through the host's HTTP cache; a managed `lx://` URI; a `data:` URL; or a\n`blob:` URL from `URL.createObjectURL`. A body over 64 MiB rejects with a TypeError; a missing file\nor an HTTP 404 answers 404; any other failure rejects with a TypeError.",
+      "signatures": [
+        {
+          "text": "fetch(input: string | Request, init?: RequestInit): Promise<Response>",
+          "parameters": [
+            {
+              "name": "input",
+              "type": "string | Request",
+              "required": true
+            },
+            {
+              "name": "init",
+              "type": "RequestInit",
+              "required": false
+            }
+          ],
+          "returns": "Promise<Response>"
+        }
+      ],
+      "type": null,
+      "types": [
+        "Headers",
+        "Request",
+        "RequestInit",
+        "Response"
+      ],
+      "tags": {},
+      "examples": [],
+      "source": "src/generated/authoring.d.ts:1425"
+    },
+    {
       "path": "format",
       "kind": "property",
       "entry": "@lingxia/view",
@@ -451,6 +486,19 @@
       "tags": {},
       "examples": [],
       "source": "src/generated/authoring.d.ts:385"
+    },
+    {
+      "path": "performance",
+      "kind": "property",
+      "entry": "@lingxia/view",
+      "summary": "The standard `performance`, also a global: `now()` in ms since the page's isolate started, never running backwards.",
+      "description": "The standard `performance`, also a global: `now()` in ms since the page's isolate started, never running backwards.",
+      "signatures": [],
+      "type": "{ readonly timeOrigin: number; now(): number }",
+      "types": [],
+      "tags": {},
+      "examples": [],
+      "source": "src/generated/authoring.d.ts:1360"
     },
     {
       "path": "reveal",
@@ -1183,7 +1231,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1360"
+      "source": "src/generated/authoring.d.ts:1433"
     },
     {
       "path": "useTimer",
@@ -1338,7 +1386,7 @@
       "summary": "A color the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`).",
       "description": "A color the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`).",
       "text": "`app.${string}`",
-      "source": "src/generated/authoring.d.ts:1425",
+      "source": "src/generated/authoring.d.ts:1498",
       "kind": "type",
       "fields": []
     },
@@ -1356,7 +1404,7 @@
       "summary": "HTML autocomplete tokens for the system autofill and password manager.",
       "description": "HTML autocomplete tokens for the system autofill and password manager.",
       "text": "\"off\" | \"on\" | \"username\" | \"current-password\" | \"new-password\" | \"one-time-code\" | \"email\" | \"tel\" | \"name\" | \"given-name\" | \"family-name\" | \"street-address\" | \"postal-code\" | \"country\" | \"cc-number\" | \"cc-exp\" | \"cc-csc\" | \"bday\"",
-      "source": "src/generated/authoring.d.ts:1373",
+      "source": "src/generated/authoring.d.ts:1446",
       "kind": "type",
       "fields": []
     },
@@ -1480,7 +1528,7 @@
       "summary": "A transport failure any call can reject with, as the WebView bridge's `BRIDGE_ERROR` defines it.",
       "description": "A transport failure any call can reject with, as the WebView bridge's `BRIDGE_ERROR` defines it.",
       "text": "\"BRIDGE_NOT_READY\" | \"BRIDGE_PROTOCOL_MISMATCH\" | \"BRIDGE_HANDSHAKE_FAILED\" | \"BRIDGE_MALFORMED_MESSAGE\" | \"BRIDGE_METHOD_NOT_FOUND\" | \"BRIDGE_TOPIC_NOT_FOUND\" | \"BRIDGE_CAPABILITY_DENIED\" | \"BRIDGE_OUTBOX_FULL\" | \"BRIDGE_STREAM_OVERFLOW\" | \"BRIDGE_STREAM_CLOSED\" | \"BRIDGE_MESSAGE_TOO_LARGE\"",
-      "source": "src/generated/authoring.d.ts:1376",
+      "source": "src/generated/authoring.d.ts:1449",
       "kind": "type",
       "fields": []
     },
@@ -2535,7 +2583,7 @@
       "name": "ChoiceOption",
       "summary": "One choice of a `<select>`.",
       "description": "One choice of a `<select>`.",
-      "source": "src/generated/authoring.d.ts:1364",
+      "source": "src/generated/authoring.d.ts:1437",
       "kind": "interface",
       "fields": [
         {
@@ -2691,7 +2739,7 @@
       "summary": "Any CSS color: hex (3, 4, 6 or 8 digits), a named or system color, `transparent`, `currentColor`, a color function, `light-dark()` or `color-mix()`; or a theme role, a role at an alpha percent (`'accent/12'`) or an app color.",
       "description": "Any CSS color: hex (3, 4, 6 or 8 digits), a named or system color, `transparent`,\n`currentColor`, a color function, `light-dark()` or `color-mix()`; or a theme role, a role at an\nalpha percent (`'accent/12'`) or an app color. A role, an app color or a `light-dark()` or\n`color-mix()` of them follows light and dark; a fixed color paints as written in every look.\nWide gamut maps to sRGB. Relative color syntax is not supported.",
       "text": "ColorRole | `${ColorRole}/${number}` | AppColor | NamedColor | SystemColor | \"transparent\" | \"currentColor\" | `#${string}` | `${\"rgb\" | \"rgba\" | \"hsl\" | \"hsla\" | \"hwb\" | \"lab\" | \"lch\" | \"oklab\" | \"oklch\" | \"color\" | \"color-mix\" | \"light-dark\"}(${string})`",
-      "source": "src/generated/authoring.d.ts:1437",
+      "source": "src/generated/authoring.d.ts:1510",
       "kind": "type",
       "fields": []
     },
@@ -2809,7 +2857,7 @@
       "name": "DisabledDays",
       "summary": "Days a date picker will not choose: `weekdays` as `Weekday`s (1 = Monday … 7 = Sunday), and `dates` as `YYYY-MM-DD`, up to 366.",
       "description": "Days a date picker will not choose: `weekdays` as `Weekday`s (1 = Monday … 7 = Sunday), and `dates` as `YYYY-MM-DD`, up to 366.",
-      "source": "src/generated/authoring.d.ts:1362",
+      "source": "src/generated/authoring.d.ts:1435",
       "kind": "interface",
       "fields": [
         {
@@ -3215,7 +3263,7 @@
       "name": "Env",
       "summary": "The page's environment (`view.env`): read-only, and a change re-renders the page.",
       "description": "The page's environment (`view.env`): read-only, and a change re-renders the page.",
-      "source": "src/generated/authoring.d.ts:1381",
+      "source": "src/generated/authoring.d.ts:1454",
       "kind": "interface",
       "fields": [
         {
@@ -3354,6 +3402,36 @@
       ]
     },
     {
+      "name": "EventTarget",
+      "summary": "The standard `EventTarget`, also a global; the engine's own when it has one.",
+      "description": "The standard `EventTarget`, also a global; the engine's own when it has one.",
+      "source": "src/generated/authoring.d.ts:1427",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
       "name": "FocusChangeEvent",
       "summary": "Focus reaching or leaving an element. `focusVisible`: focus shows, as `focus-visible:` paints it (an editor always; a control when a key, switch or assistive tool moved it).",
       "description": "Focus reaching or leaving an element. `focusVisible`: focus shows, as `focus-visible:` paints it (an editor always; a control when a key, switch or assistive tool moved it).",
@@ -3388,7 +3466,7 @@
       "summary": "A number of px, a length (`em` and `%` of the parent's size), or an absolute or relative keyword.",
       "description": "A number of px, a length (`em` and `%` of the parent's size), or an absolute or relative keyword.",
       "text": "number | `${number}${\"px\" | \"pt\" | \"em\" | \"rem\" | \"%\"}` | \"xx-small\" | \"x-small\" | \"small\" | \"medium\" | \"large\" | \"x-large\" | \"xx-large\" | \"xxx-large\" | \"smaller\" | \"larger\"",
-      "source": "src/generated/authoring.d.ts:1444",
+      "source": "src/generated/authoring.d.ts:1517",
       "kind": "type",
       "fields": []
     },
@@ -3397,7 +3475,7 @@
       "summary": "1 to 1000, a keyword, or `bolder`/`lighter` than the parent.",
       "description": "1 to 1000, a keyword, or `bolder`/`lighter` than the parent.",
       "text": "number | \"normal\" | \"bold\" | \"bolder\" | \"lighter\"",
-      "source": "src/generated/authoring.d.ts:1442",
+      "source": "src/generated/authoring.d.ts:1515",
       "kind": "type",
       "fields": []
     },
@@ -3564,7 +3642,7 @@
       "summary": "A generic family: `sans-serif`, `serif` and `monospace` are the theme's faces; `system-ui` and `ui-*` the platform's.",
       "description": "A generic family: `sans-serif`, `serif` and `monospace` are the theme's faces; `system-ui` and `ui-*` the platform's.",
       "text": "\"serif\" | \"sans-serif\" | \"monospace\" | \"cursive\" | \"fantasy\" | \"system-ui\" | \"ui-serif\" | \"ui-sans-serif\" | \"ui-monospace\" | \"ui-rounded\" | \"emoji\" | \"math\" | \"fangsong\"",
-      "source": "src/generated/authoring.d.ts:1440",
+      "source": "src/generated/authoring.d.ts:1513",
       "kind": "type",
       "fields": []
     },
@@ -3596,9 +3674,81 @@
       "summary": "A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations.",
       "description": "A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations.",
       "text": "\"selection\" | \"short\" | \"long\"",
-      "source": "src/generated/authoring.d.ts:1378",
+      "source": "src/generated/authoring.d.ts:1451",
       "kind": "type",
       "fields": []
+    },
+    {
+      "name": "Headers",
+      "summary": "The standard `Headers`, also a global; names are case-insensitive.",
+      "description": "The standard `Headers`, also a global; names are case-insensitive.",
+      "source": "src/generated/authoring.d.ts:1366",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "append",
+          "type": "(name: string, value: string) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "set",
+          "type": "(name: string, value: string) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "get",
+          "type": "(name: string) => string | null",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "has",
+          "type": "(name: string) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "delete",
+          "type": "(name: string) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "forEach",
+          "type": "(callback: (value: string, name: string, headers: Headers) => void) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "entries",
+          "type": "() => IterableIterator<[string, string]>",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "keys",
+          "type": "() => IterableIterator<string>",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "values",
+          "type": "() => IterableIterator<string>",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
     },
     {
       "name": "HingeRect",
@@ -4202,7 +4352,7 @@
       "summary": "A CSS named color; any case is taken.",
       "description": "A CSS named color; any case is taken.",
       "text": "\"aliceblue\" | \"antiquewhite\" | \"aqua\" | \"aquamarine\" | \"azure\" | \"beige\" | \"bisque\" | \"black\" | \"blanchedalmond\" | \"blue\" | \"blueviolet\" | \"brown\" | \"burlywood\" | \"cadetblue\" | \"chartreuse\" | \"chocolate\" | \"coral\" | \"cornflowerblue\" | \"cornsilk\" | \"crimson\" | \"cyan\" | \"darkblue\" | \"darkcyan\" | \"darkgoldenrod\" | \"darkgray\" | \"darkgreen\" | \"darkgrey\" | \"darkkhaki\" | \"darkmagenta\" | \"darkolivegreen\" | \"darkorange\" | \"darkorchid\" | \"darkred\" | \"darksalmon\" | \"darkseagreen\" | \"darkslateblue\" | \"darkslategray\" | \"darkslategrey\" | \"darkturquoise\" | \"darkviolet\" | \"deeppink\" | \"deepskyblue\" | \"dimgray\" | \"dimgrey\" | \"dodgerblue\" | \"firebrick\" | \"floralwhite\" | \"forestgreen\" | \"fuchsia\" | \"gainsboro\" | \"ghostwhite\" | \"gold\" | \"goldenrod\" | \"gray\" | \"green\" | \"greenyellow\" | \"grey\" | \"honeydew\" | \"hotpink\" | \"indianred\" | \"indigo\" | \"ivory\" | \"khaki\" | \"lavender\" | \"lavenderblush\" | \"lawngreen\" | \"lemonchiffon\" | \"lightblue\" | \"lightcoral\" | \"lightcyan\" | \"lightgoldenrodyellow\" | \"lightgray\" | \"lightgreen\" | \"lightgrey\" | \"lightpink\" | \"lightsalmon\" | \"lightseagreen\" | \"lightskyblue\" | \"lightslategray\" | \"lightslategrey\" | \"lightsteelblue\" | \"lightyellow\" | \"lime\" | \"limegreen\" | \"linen\" | \"magenta\" | \"maroon\" | \"mediumaquamarine\" | \"mediumblue\" | \"mediumorchid\" | \"mediumpurple\" | \"mediumseagreen\" | \"mediumslateblue\" | \"mediumspringgreen\" | \"mediumturquoise\" | \"mediumvioletred\" | \"midnightblue\" | \"mintcream\" | \"mistyrose\" | \"moccasin\" | \"navajowhite\" | \"navy\" | \"oldlace\" | \"olive\" | \"olivedrab\" | \"orange\" | \"orangered\" | \"orchid\" | \"palegoldenrod\" | \"palegreen\" | \"paleturquoise\" | \"palevioletred\" | \"papayawhip\" | \"peachpuff\" | \"peru\" | \"pink\" | \"plum\" | \"powderblue\" | \"purple\" | \"rebeccapurple\" | \"red\" | \"rosybrown\" | \"royalblue\" | \"saddlebrown\" | \"salmon\" | \"sandybrown\" | \"seagreen\" | \"seashell\" | \"sienna\" | \"silver\" | \"skyblue\" | \"slateblue\" | \"slategray\" | \"slategrey\" | \"snow\" | \"springgreen\" | \"steelblue\" | \"tan\" | \"teal\" | \"thistle\" | \"tomato\" | \"turquoise\" | \"violet\" | \"wheat\" | \"white\" | \"whitesmoke\" | \"yellow\" | \"yellowgreen\"",
-      "source": "src/generated/authoring.d.ts:1427",
+      "source": "src/generated/authoring.d.ts:1500",
       "kind": "type",
       "fields": []
     },
@@ -5191,6 +5341,215 @@
       ]
     },
     {
+      "name": "Request",
+      "summary": "The standard `Request`, also a global; `url` is resolved against `location.href`.",
+      "description": "The standard `Request`, also a global; `url` is resolved against `location.href`.",
+      "source": "src/generated/authoring.d.ts:1389",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "url",
+          "type": "string",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "method",
+          "type": "string",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "headers",
+          "type": "Headers",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "signal",
+          "type": "{ readonly aborted: boolean; readonly reason: unknown }",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "clone",
+          "type": "() => Request",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "RequestInit",
+      "summary": "",
+      "description": "",
+      "source": "src/generated/authoring.d.ts:1379",
+      "kind": "interface",
+      "fields": [
+        {
+          "name": "method",
+          "type": "string",
+          "required": false,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "headers",
+          "type": "Headers | ReadonlyArray<readonly [string, string]> | Readonly<Record<string, string>>",
+          "required": false,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "signal",
+          "type": "{ readonly aborted: boolean; readonly reason: unknown } | null",
+          "required": false,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "credentials",
+          "type": "string",
+          "required": false,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "mode",
+          "type": "string",
+          "required": false,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "cache",
+          "type": "string",
+          "required": false,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "Response",
+      "summary": "The standard `Response`, also a global. `body` is null: a body arrives whole, never as a stream.",
+      "description": "The standard `Response`, also a global. `body` is null: a body arrives whole, never as a stream.",
+      "source": "src/generated/authoring.d.ts:1398",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "ok",
+          "type": "boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "status",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "statusText",
+          "type": "string",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "headers",
+          "type": "Headers",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "url",
+          "type": "string",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "type",
+          "type": "\"basic\" | \"default\"",
+          "required": true,
+          "summary": "`basic` for a fetched response, `default` for one made with `new`.",
+          "description": "`basic` for a fetched response, `default` for one made with `new`."
+        },
+        {
+          "name": "redirected",
+          "type": "boolean",
+          "required": true,
+          "summary": "Always false: the host follows redirects and reports the URL asked for.",
+          "description": "Always false: the host follows redirects and reports the URL asked for."
+        },
+        {
+          "name": "body",
+          "type": "null",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "bodyUsed",
+          "type": "boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "arrayBuffer",
+          "type": "() => Promise<ArrayBuffer>",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "bytes",
+          "type": "() => Promise<Uint8Array>",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "text",
+          "type": "() => Promise<string>",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "json",
+          "type": "() => Promise<any>",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "blob",
+          "type": "() => Promise<GlobalBlob>",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "clone",
+          "type": "() => Response",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
       "name": "RichMessageKey",
       "summary": "A key of a message with tags, as `t.rich` takes.",
       "description": "A key of a message with tags, as `t.rich` takes.",
@@ -5427,7 +5786,7 @@
       "summary": "A CSS system color; each is a theme role (`Canvas` is `canvas`), so it follows light and dark.",
       "description": "A CSS system color; each is a theme role (`Canvas` is `canvas`), so it follows light and dark.",
       "text": "\"Canvas\" | \"CanvasText\" | \"AccentColor\" | \"AccentColorText\" | \"Field\" | \"FieldText\" | \"GrayText\" | \"Highlight\" | \"HighlightText\" | \"LinkText\" | \"VisitedText\" | \"ActiveText\" | \"Mark\" | \"MarkText\" | \"ButtonFace\" | \"ButtonText\" | \"ButtonBorder\" | \"SelectedItem\" | \"SelectedItemText\"",
-      "source": "src/generated/authoring.d.ts:1429",
+      "source": "src/generated/authoring.d.ts:1502",
       "kind": "type",
       "fields": []
     },
@@ -20584,6 +20943,7 @@
     "ElementHandle",
     "ElementMembers",
     "Env",
+    "EventTarget",
     "FocusChangeEvent",
     "FontSize",
     "FontWeight",
@@ -20594,6 +20954,7 @@
     "GenericFamily",
     "GradientStop",
     "HapticKind",
+    "Headers",
     "HingeRect",
     "ImageData",
     "ImageError",
@@ -20671,6 +21032,9 @@
     "RelativeTimeOptions",
     "RelativeTimeUnit",
     "ReorderEvent",
+    "Request",
+    "RequestInit",
+    "Response",
     "RichMessageKey",
     "Ring",
     "RunChild",
@@ -20767,6 +21131,7 @@
     "elementKey",
     "elementType",
     "errorText",
+    "fetch",
     "format",
     "fromDateParts",
     "haptics",
@@ -20775,6 +21140,7 @@
     "keyCaps",
     "measureFrames",
     "packageText",
+    "performance",
     "reveal",
     "t",
     "useAbortSignal",

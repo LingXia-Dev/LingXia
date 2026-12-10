@@ -51,9 +51,25 @@ pub(crate) fn validate(source: &str) -> Result<Manifest, String> {
     Ok(manifest)
 }
 
+/// The system the page runs on, for `navigator.userAgent`.
+const PLATFORM: &str = if cfg!(target_env = "ohos") {
+    "HarmonyOS"
+} else if cfg!(target_os = "ios") {
+    "iOS"
+} else if cfg!(target_os = "macos") {
+    "macOS"
+} else if cfg!(target_os = "android") {
+    "Android"
+} else if cfg!(windows) {
+    "Windows"
+} else {
+    std::env::consts::OS
+};
+
 pub(crate) fn install(context: &super::JSContext) -> Result<(), String> {
     let host = serde_json::json!({
         "viewAbi": ABI, "contract": CONTRACT, "version": env!("CARGO_PKG_VERSION"),
+        "platform": PLATFORM,
     });
     context
         .eval::<()>(Source::from_bytes(format!(

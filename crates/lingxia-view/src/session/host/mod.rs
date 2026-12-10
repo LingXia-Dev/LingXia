@@ -26,6 +26,7 @@ mod dispatch;
 mod drag;
 mod edits;
 mod environment;
+mod fetch;
 mod fonts;
 mod frame_stats;
 mod glide;
@@ -433,6 +434,9 @@ struct Main<F> {
     /// `@font-face` fetches in flight, by token.
     fonts: std::collections::HashMap<u64, super::fonts::FontFace>,
     next_font: u64,
+    /// Page `fetch`es in flight: the page and its fetch id, by token.
+    fetches: std::collections::HashMap<u64, (PageTicket, u32)>,
+    next_fetch: u64,
     /// When the players' states were last turned into events.
     video_flushed: Option<Duration>,
     /// When playback time last reached the page, and the scroll revision seen then.
@@ -779,6 +783,8 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     images: ImageRequests::default(),
                     fonts: Default::default(),
                     next_font: 0,
+                    fetches: Default::default(),
+                    next_fetch: 0,
                     video_flushed: None,
                     video_time_flushed: None,
                     video_scroll_revision: 0,
@@ -2625,6 +2631,10 @@ impl<A: PlatformAdapter> Inner<A> {
                     if let Some(due) = session.take_timer_due() {
                         inner.timers_reported(due);
                     }
+                    let wanted = session.take_fetches();
+                    if !wanted.is_empty() {
+                        inner.fetches_wanted(wanted);
+                    }
                     result
                 }))
                 .unwrap_or_else(|panic| Err(panics::describe(panic)))
@@ -2820,7 +2830,8 @@ impl<A: PlatformAdapter> Inner<A> {
         self.adapter.clear_webviews();
         self.deliver(effects);
         self.lifecycle.dispose();
-        for token in cancelled.into_iter().chain(self.take_font_fetches()) {
+        let cancelled = cancelled.into_iter().chain(self.take_fetch_tokens());
+        for token in cancelled.chain(self.take_font_fetches()) {
             self.adapter.cancel(token);
         }
         let inner = self.clone();

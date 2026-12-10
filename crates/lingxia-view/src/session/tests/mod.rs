@@ -5,6 +5,7 @@ mod checked_style;
 mod decoration;
 mod drag;
 mod editor_runs;
+mod fetch;
 mod flex_direction;
 mod host;
 mod images;
