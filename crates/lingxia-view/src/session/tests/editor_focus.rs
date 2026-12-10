@@ -157,6 +157,32 @@ fn an_editor_scrolled_out_of_view_keeps_focus() {
 }
 
 #[test]
+fn focus_from_a_submit_moves_to_an_editor_scrolled_out_of_view_and_reveals_it() {
+    let mut page = ViewSession::new(&super::source(
+        "function render(){const a=useLocal(''),b=useLocal(''),second=useEditor();return h('scroll',{style:{height:200}},h('input',{key:'a',bind:a,autoFocus:true,enterKeyHint:'next',onSubmit:()=>second.focus()}),h('view',{style:{height:600}}),h('input',{key:'b',bind:b,ref:second}))}",
+    ))
+    .unwrap();
+    let frame = page.layout(300, 400, 1.0).unwrap();
+    let a = frame.nodes[1].identity.clone();
+    assert_eq!(focused(&frame), [1]);
+    let below = frame.nodes[3].visible_bounds;
+    assert!(
+        below[2] <= 0.0 || below[3] <= 0.0,
+        "b starts out of view: {below:?}"
+    );
+    let token = frame.nodes[1].input.as_ref().unwrap().edit_token.unwrap();
+    page.edit_input(token, &a, &[], true).unwrap().unwrap();
+    let frame = page.layout(300, 400, 1.0).unwrap();
+    assert_eq!(focused(&frame), [3], "b takes the focus");
+    let frame = page.layout(300, 400, 1.0).unwrap();
+    let shown = frame.nodes[3].visible_bounds;
+    assert!(
+        shown[2] > 0.0 && shown[3] > 0.0,
+        "and is scrolled into view: {shown:?}"
+    );
+}
+
+#[test]
 fn a_submit_that_clears_a_focused_textarea_repaints_it_empty() {
     use crate::text::input::Edit;
     let mut page = ViewSession::new(&super::source(

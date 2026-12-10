@@ -73,6 +73,8 @@ pub(crate) struct Inputs {
     selection_due: Vec<(u64, String)>,
     /// The newest `useEditor` selection request any earlier frame carried (the runtime numbers them page-wide).
     selection_mark: u64,
+    /// A `focus()` request moved the focus in the last decoration; the session reveals the editor.
+    focus_requested: bool,
 }
 
 /// A static-text selection: the anchor in one selectable text, the focus in the same or a
@@ -185,6 +187,11 @@ impl Inputs {
 
     pub fn focused(&self) -> Option<&str> {
         self.focused.as_deref()
+    }
+
+    /// Whether a `focus()` request moved the focus since the last call.
+    pub fn take_focus_requested(&mut self) -> bool {
+        std::mem::take(&mut self.focus_requested)
     }
 
     pub fn invalidate_after(&mut self, previous: &Self) -> Result<(), String> {
@@ -523,17 +530,19 @@ impl Inputs {
                 }
             }
         }
+        // `focus()` takes an editor scrolled out of view too, and the reveal brings it on screen;
+        // only one that is not laid out waits until it is.
         let requested = display.nodes.iter().find(|node| {
             self.entries
                 .get(&*node.identity)
-                .is_some_and(|e| e.refocus && e.visible)
+                .is_some_and(|e| e.refocus && e.sized)
         });
         if let Some(node) = requested {
             let identity = node.identity.clone();
-            self.focus(&identity, renderer)?;
+            self.focus_requested |= self.focus(&identity, renderer)?;
         }
         for entry in self.entries.values_mut() {
-            entry.refocus &= !entry.visible;
+            entry.refocus &= !entry.sized;
         }
         for node in std::sync::Arc::make_mut(&mut display.nodes) {
             // A shown, enabled date or time editor asks the host to open its picker, as a tap does.

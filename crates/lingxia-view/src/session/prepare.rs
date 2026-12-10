@@ -549,7 +549,7 @@ impl ViewSession {
         build: impl FnOnce(DisplayList) -> Result<T, String>,
         metrics: &mut crate::FrameMetrics,
     ) -> Result<T, String> {
-        let reveal_input = self.reveal_input
+        let mut reveal_input = self.reveal_input
             || self
                 .viewport
                 .is_some_and(|viewport| viewport != (width, height, scale));
@@ -966,6 +966,14 @@ impl ViewSession {
                 let old_focus = inputs.focused().map(str::to_owned);
                 inputs.decorate(&mut display, &mut self.renderer)?;
                 if self.adopt_editor_parts(&display) {
+                    continue;
+                }
+                // `focus()` may take an editor scrolled out of view: this frame reveals it.
+                if inputs.take_focus_requested()
+                    && old_focus.as_deref() != inputs.focused()
+                    && !reveal_input
+                {
+                    reveal_input = true;
                     continue;
                 }
                 if old_focus.as_deref() != inputs.focused() && {
