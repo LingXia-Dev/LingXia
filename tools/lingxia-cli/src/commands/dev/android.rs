@@ -13,8 +13,14 @@ pub(super) fn execute_android(mut ctx: DevContext) -> Result<()> {
         None => String::new(),
     };
     take_over_after_installed_check(
-        ctx.installed.is_some(),
-        || platform::android::app_installed(Some(&device_id), &application_id),
+        ctx.installed.map(|_| PlatformType::Android),
+        || {
+            if !platform::android::app_installed(Some(&device_id), &application_id)? {
+                return Ok(InstalledApp::Missing);
+            }
+            platform::android::installed_app_json(Some(&device_id), &application_id)
+                .map(InstalledApp::from_app_json)
+        },
         &application_id,
         &device_id,
         || take_over_target_session(&ctx.project_root, platform_name),

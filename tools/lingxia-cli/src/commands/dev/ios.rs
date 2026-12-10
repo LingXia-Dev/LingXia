@@ -8,9 +8,17 @@ pub(super) fn execute_ios(ctx: DevContext) -> Result<()> {
             .resolved_package_id_with_suffix("ios", &ctx.resolved_env)?,
         None => String::new(),
     };
+    // devicectl copies files out of an app's data, not its bundle, so app.json is unread.
     take_over_after_installed_check(
-        ctx.installed.is_some(),
-        || platform::apple::devicectl::app_installed(&installed_id, ctx.device.as_deref()),
+        ctx.installed.map(|_| PlatformType::Ios),
+        || {
+            platform::apple::devicectl::app_installed(&installed_id, ctx.device.as_deref()).map(
+                |found| match found {
+                    true => InstalledApp::Unreadable,
+                    false => InstalledApp::Missing,
+                },
+            )
+        },
         &installed_id,
         ctx.device.as_deref().unwrap_or("the device"),
         || take_over_target_session(&ctx.project_root, platform_name),
@@ -38,10 +46,12 @@ pub(super) fn execute_ios(ctx: DevContext) -> Result<()> {
         .map(|app| app.product_name.clone())
         .unwrap_or_else(|| "this app".to_string());
     let device = ctx.device.clone();
+    let installed = ctx.installed.is_some();
     let unconnected_hint = move || {
         ios_unconnected_hint(
             &app_name,
             platform::apple::devicectl::cable_only(device.as_deref()),
+            installed,
         )
     };
 

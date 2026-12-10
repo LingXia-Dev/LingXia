@@ -1444,6 +1444,34 @@ pub fn app_installed(device_id: Option<&str>, application_id: &str) -> Result<bo
         .any(|line| line.trim() == listed))
 }
 
+/// The installed app's `app.json`, read out of its APK on the device; `None` when the device
+/// cannot show it (no `unzip`, an unreadable APK).
+pub fn installed_app_json(
+    device_id: Option<&str>,
+    application_id: &str,
+) -> Result<Option<serde_json::Value>> {
+    let output = adb_command(device_id)
+        .args(["shell", "pm", "path", application_id])
+        .output()
+        .context("Failed to execute adb shell pm path")?;
+    let paths = String::from_utf8_lossy(&output.stdout);
+    let Some(apk) = paths
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("package:"))
+        .find(|path| path.ends_with("/base.apk"))
+    else {
+        return Ok(None);
+    };
+    let output = adb_command(device_id)
+        .args(["shell", "unzip", "-p", apk, "assets/app.json"])
+        .output()
+        .context("Failed to execute adb shell unzip")?;
+    if !output.status.success() {
+        return Ok(None);
+    }
+    Ok(serde_json::from_slice(&output.stdout).ok())
+}
+
 /// Pick the installed application id matching `base_id` (canonical) or
 /// `base_id.<single-segment>` (env-suffixed via Gradle's
 /// `applicationIdSuffix`): `preferred` when installed, else the canonical id.

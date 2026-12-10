@@ -10,8 +10,15 @@ pub(super) fn execute_harmony(ctx: DevContext) -> Result<()> {
         None => String::new(),
     };
     take_over_after_installed_check(
-        ctx.installed.is_some(),
-        || platform::harmony::bundle_installed(ctx.device.as_deref(), &bundle_name),
+        ctx.installed.map(|_| PlatformType::Harmony),
+        || {
+            platform::harmony::bundle_installed(ctx.device.as_deref(), &bundle_name).map(|found| {
+                match found {
+                    true => InstalledApp::Unreadable,
+                    false => InstalledApp::Missing,
+                }
+            })
+        },
         &bundle_name,
         ctx.device.as_deref().unwrap_or("the device"),
         || take_over_target_session(&ctx.project_root, platform_name),

@@ -287,29 +287,86 @@ fn finish_installed(server: &server::DevServerHandle) -> Result<()> {
     }
 }
 
-/// `--installed` refuses an app that is not on the phone: it would launch nothing, or wait
-/// forever for a connect.
-fn refuse_missing_app(on_device: bool, app_id: &str, device: &str) -> Result<()> {
-    if on_device {
-        return Ok(());
+/// What `--installed` finds on the phone before it serves.
+#[derive(Debug)]
+enum InstalledApp {
+    Missing,
+    /// Installed, but the platform does not let the CLI read its `app.json`.
+    Unreadable,
+    /// Installed with this `app.json` dev address; none when built without one.
+    Read {
+        dev_ws_url: Option<String>,
+    },
+}
+
+impl InstalledApp {
+    fn from_app_json(app_json: Option<serde_json::Value>) -> Self {
+        match app_json {
+            None => Self::Unreadable,
+            Some(json) => Self::Read {
+                dev_ws_url: json["devWsUrl"]
+                    .as_str()
+                    .filter(|url| !url.is_empty())
+                    .map(str::to_string),
+            },
+        }
     }
-    Err(anyhow!(
-        "{app_id} is not installed on {device}. Run `lingxia dev` without `--installed` to \
-         build and install it."
-    ))
+}
+
+/// `--installed` refuses an app it can never reach: one that is not on the phone, or one
+/// built without a dev address (`lingxia build`), which never dials a dev server.
+fn refuse_installed_app(
+    app: &InstalledApp,
+    app_id: &str,
+    device: &str,
+    platform: &PlatformType,
+) -> Result<()> {
+    let platform = platform.as_str();
+    match app {
+        InstalledApp::Missing => Err(anyhow!(
+            "{app_id} is not installed on {device}. Run `lingxia dev` without `--installed` to \
+             build and install it."
+        )),
+        InstalledApp::Read { dev_ws_url: None } => Err(anyhow!(
+            "{app_id} on {device} was built without a dev address (as `lingxia build` builds), \
+             so it never connects to a dev session. Run `lingxia dev -p {platform}` without \
+             `--installed` once to install a dev build."
+        )),
+        InstalledApp::Read {
+            dev_ws_url: Some(_),
+        }
+        | InstalledApp::Unreadable => Ok(()),
+    }
+}
+
+/// Said where the installed app cannot be read: a build without a dev address waits in vain.
+fn unread_dev_address_note(platform: &PlatformType) -> String {
+    let platform = match platform {
+        PlatformType::Ios => "iOS",
+        PlatformType::Harmony => "HarmonyOS",
+        _ => platform.as_str(),
+    };
+    format!(
+        "{platform} does not let the CLI read an installed app, so a build without a dev \
+         address (`lingxia build`) is not caught here; it never connects."
+    )
 }
 
 /// The takeover of this target's running session, after `--installed` found its app: a
 /// missing app leaves that session as it is.
 fn take_over_after_installed_check(
-    installed: bool,
-    app_on_device: impl FnOnce() -> Result<bool>,
+    installed: Option<PlatformType>,
+    app_on_device: impl FnOnce() -> Result<InstalledApp>,
     app_id: &str,
     device: &str,
     take_over: impl FnOnce() -> Result<()>,
 ) -> Result<()> {
-    if installed {
-        refuse_missing_app(app_on_device()?, app_id, device)?;
+    if let Some(platform) = &installed {
+        let app = app_on_device()?;
+        refuse_installed_app(&app, app_id, device, platform)?;
+        if matches!(app, InstalledApp::Unreadable) {
+            println!("  {} {}", "•".yellow(), unread_dev_address_note(platform));
+        }
     }
     take_over()
 }
@@ -1624,16 +1681,25 @@ fn wait_for_interrupt_hinting(
 
 /// What to check when an iOS dev build runs but never reaches the dev server.
 /// A cable carries the install but not the app's socket, which needs this Mac's network.
-fn ios_unconnected_hint(app_name: &str, cable_only: bool) -> String {
-    if cable_only {
-        return "The app is running but has not connected: the iPhone is connected by cable \
-                only; join this Mac's Wi-Fi network."
-            .to_string();
+/// An installed app may also have been built without a dev address, which the CLI cannot see.
+fn ios_unconnected_hint(app_name: &str, cable_only: bool, installed: bool) -> String {
+    let hint = if cable_only {
+        "The app is running but has not connected: the iPhone is connected by cable \
+         only; join this Mac's Wi-Fi network."
+            .to_string()
+    } else {
+        format!(
+            "The app is running but has not connected. On the iPhone, check Settings → Privacy & \
+             Security → Local Network for {app_name}, and that the phone is on the same network as \
+             this computer."
+        )
+    };
+    if !installed {
+        return hint;
     }
     format!(
-        "The app is running but has not connected. On the iPhone, check Settings → Privacy & \
-         Security → Local Network for {app_name}, and that the phone is on the same network as \
-         this computer."
+        "{hint} If the installed app was built by `lingxia build`, it has no dev address: run \
+         `lingxia dev -p ios` without `--installed`."
     )
 }
 
@@ -1818,7 +1884,7 @@ mod tests {
 
     #[test]
     fn an_unconnected_ios_app_is_pointed_at_local_network_and_the_same_network() {
-        let hint = ios_unconnected_hint("LingXia", false);
+        let hint = ios_unconnected_hint("LingXia", false, false);
         assert!(hint.contains("has not connected"));
         assert!(hint.contains("Privacy & Security → Local Network for LingXia"));
         assert!(hint.contains("same network"));
@@ -1826,7 +1892,7 @@ mod tests {
 
     #[test]
     fn a_cable_only_iphone_is_told_to_join_this_macs_wifi() {
-        let hint = ios_unconnected_hint("LingXia", true);
+        let hint = ios_unconnected_hint("LingXia", true, false);
         assert!(hint.contains("connected by cable only; join this Mac's Wi-Fi network"));
         assert!(!hint.contains("Local Network"));
     }
@@ -1911,20 +1977,47 @@ mod tests {
         }
         let error = refuse_installed(&PlatformType::Android, &options(true)).unwrap_err();
         assert!(error.to_string().contains("--reinstall"), "{error}");
-        let error = refuse_missing_app(false, "app.example.dev", "SERIAL").unwrap_err();
+    }
+
+    #[test]
+    fn installed_refuses_an_app_it_can_never_reach() {
+        let refuse = |app: InstalledApp| {
+            refuse_installed_app(&app, "app.example.dev", "SERIAL", &PlatformType::Android)
+        };
+        let error = refuse(InstalledApp::Missing).unwrap_err().to_string();
+        assert!(error.contains("not installed on SERIAL"), "{error}");
+        // `lingxia build` writes no `devWsUrl`: such an app would leave the session waiting forever.
+        let built = InstalledApp::from_app_json(Some(serde_json::json!({"env": "dev"})));
+        let error = refuse(built).unwrap_err().to_string();
+        assert!(error.contains("built without a dev address"), "{error}");
         assert!(
-            error.to_string().contains("not installed on SERIAL"),
+            error.contains("`lingxia dev -p android` without `--installed`"),
             "{error}"
         );
-        refuse_missing_app(true, "app.example.dev", "SERIAL").unwrap();
+        let empty = InstalledApp::from_app_json(Some(serde_json::json!({"devWsUrl": ""})));
+        assert!(refuse(empty).is_err());
+        let dev = InstalledApp::from_app_json(Some(serde_json::json!({
+            "devWsUrl": "ws://127.0.0.1:3995"
+        })));
+        refuse(dev).unwrap();
+        // Where app.json cannot be read, the session serves and says so.
+        refuse(InstalledApp::from_app_json(None)).unwrap();
+        assert!(unread_dev_address_note(&PlatformType::Ios).starts_with("iOS does not let"));
+    }
+
+    #[test]
+    fn an_installed_ios_app_that_never_connects_may_lack_a_dev_address() {
+        let hint = ios_unconnected_hint("LingXia", false, true);
+        assert!(hint.contains("Local Network"), "{hint}");
+        assert!(hint.contains("built by `lingxia build`"), "{hint}");
     }
 
     #[test]
     fn a_missing_installed_app_leaves_the_running_session_alone() {
         let mut took_over = false;
         let error = take_over_after_installed_check(
-            true,
-            || Ok(false),
+            Some(PlatformType::Android),
+            || Ok(InstalledApp::Missing),
             "app.example.dev",
             "SERIAL",
             || {
@@ -1936,8 +2029,12 @@ mod tests {
         assert!(error.to_string().contains("not installed"), "{error}");
         assert!(!took_over, "the running session is not taken over");
         take_over_after_installed_check(
-            true,
-            || Ok(true),
+            Some(PlatformType::Android),
+            || {
+                Ok(InstalledApp::Read {
+                    dev_ws_url: Some("ws://127.0.0.1:1".into()),
+                })
+            },
             "a",
             "b",
             || {
@@ -1949,10 +2046,10 @@ mod tests {
         assert!(took_over);
         let mut checked = false;
         take_over_after_installed_check(
-            false,
+            None,
             || {
                 checked = true;
-                Ok(false)
+                Ok(InstalledApp::Missing)
             },
             "a",
             "b",
