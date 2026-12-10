@@ -1,6 +1,7 @@
 import type { TestApp, TestView } from '@lingxia/test';
 import { hostDesktopWindow, notDesktop } from './only.js';
 import { expect, test, type Fixture } from '@lingxia/test';
+import { rawAutomation } from '@lingxia/test/runner';
 import type {
   AutomationShellPin,
   BrowserDriver,
@@ -545,6 +546,50 @@ function visibleHostWebViews(
   ));
 }
 
+/** The pane id given to a GPU main, which has no desktop window of its own. */
+const GPU_MAIN_PANE = 'gpu-main';
+const SHELL_CONTENT_INSET_DIP = 12;
+
+/**
+ * Windows: the showcase main's pane when a GPU page shows it. A GPU page draws into a child
+ * window the desktop does not list, so its pane is the page's viewport placed at the
+ * bottom-right of the host's client area: the client sits between the frame's equal side
+ * edges and on its bottom edge. `undefined` when the main is a web page (its WebView window is
+ * the pane) or the page cannot be read.
+ */
+async function windowsGpuMainPane(
+  app: TestApp,
+  automation: Fixture['automation'],
+  host: DesktopWindowInfo,
+): Promise<DesktopWindowInfo | undefined> {
+  const gpu = await rawAutomation().lxapp(SHOWCASE_APP_ID).page.uiFrame().then(() => true, () => false);
+  if (!gpu) return undefined;
+  const own = (await automation.lxapps.windows()).find((window) => window.id === host.id);
+  if (!own?.width || !own.height) return undefined;
+  const viewport = await app.view.viewport();
+  const edge = Math.max(0, Math.round((host.bounds.w - own.width) / 2));
+  // With no WebView pane beside it the main fills the content card, inset 12 DIPs from the client.
+  const inset = Math.round(SHELL_CONTENT_INSET_DIP * host.scale);
+  const w = Math.round(viewport.width * host.scale);
+  const h = Math.round(viewport.height * host.scale);
+  return {
+    ...host,
+    id: GPU_MAIN_PANE,
+    process: 'gpu',
+    bounds: {
+      x: host.bounds.x + host.bounds.w - edge - inset - w,
+      y: host.bounds.y + host.bounds.h - edge - inset - h,
+      w,
+      h,
+    },
+  };
+}
+
+/** Physical rects match exactly, or within the rounding of a derived GPU pane. */
+function sameEdge(a: number, b: number, derived: boolean): boolean {
+  return derived ? Math.abs(a - b) <= 2 : a === b;
+}
+
 function visibleWorkspaceHosts(
   host: DesktopWindowInfo,
   windows: readonly DesktopWindowInfo[],
@@ -593,14 +638,17 @@ async function expectExactMainPresentation(
       bounds: window.bounds,
       z: window.z,
     })));
+    // A GPU main is no window: back on it, no WebView is left in the workspace.
+    if (active.id === GPU_MAIN_PANE) return visible.length === 0 ? candidate : undefined;
     const current = visible.find((window) => window.id === active.id);
+    const derived = baseline.id === GPU_MAIN_PANE;
     return visible.length === 1
       && current
-      && current.bounds.x === baseline.bounds.x
-      && current.bounds.w === baseline.bounds.w
+      && sameEdge(current.bounds.x, baseline.bounds.x, derived)
+      && sameEdge(current.bounds.w, baseline.bounds.w, derived)
       && current.bounds.y >= host.bounds.y
       && Math.abs(current.bounds.y - baseline.bounds.y) <= 64 * host.scale
-      && current.bounds.y + current.bounds.h === baseline.bounds.y + baseline.bounds.h
+      && sameEdge(current.bounds.y + current.bounds.h, baseline.bounds.y + baseline.bounds.h, derived)
       ? candidate
       : undefined;
   }, 'main WebView restored to its exact presentation', 60_000).catch((error) => {
@@ -618,12 +666,16 @@ function expectOverlayCoversMain(
   const hostWebViews = visibleHostWebViews(host, windows);
   const visibleOverlay = hostWebViews.find((window) => window.id === overlay.id);
   expect(Boolean(visibleOverlay)).toBeTruthy();
-  expect(visibleOverlay!.bounds.x).toBe(baseline.bounds.x);
-  expect(visibleOverlay!.bounds.w).toBe(baseline.bounds.w);
-  expect(visibleOverlay!.bounds.y).toBeGreaterThanOrEqual(baseline.bounds.y);
-  expect(visibleOverlay!.bounds.y + visibleOverlay!.bounds.h).toBe(
-    baseline.bounds.y + baseline.bounds.h,
-  );
+  const derived = baseline.id === GPU_MAIN_PANE;
+  const edges = (bounds: { x: number; y: number; w: number; h: number }) => ({
+    x: bounds.x, w: bounds.w, bottom: bounds.y + bounds.h,
+  });
+  const seen = edges(visibleOverlay!.bounds);
+  const want = edges(baseline.bounds);
+  const same = sameEdge(seen.x, want.x, derived)
+    && sameEdge(seen.w, want.w, derived) && sameEdge(seen.bottom, want.bottom, derived);
+  expect(same, `overlay ${JSON.stringify(seen)} covers main ${JSON.stringify(want)}`).toBe(true);
+  expect(visibleOverlay!.bounds.y).toBeGreaterThanOrEqual(baseline.bounds.y - (derived ? 2 : 0));
   const visibleMain = hostWebViews.find((window) => (
     window.id === baseline.id
   ));
@@ -1707,12 +1759,14 @@ test('docks the footer Chat WebView physically beside the main after resize', {
         ? candidate
         : undefined;
     }, 'wide root baseline');
-    const wideBaselineMain = await waitForDesktopWindow(
-      () => desktop.windows(),
-      (windows) => {
-        const visible = visibleHostWebViews(host!, windows);
-        return visible.length === 1 ? visible[0] : undefined;
-      },
+    // The root main's pane: its WebView window, or a GPU page's derived pane.
+    const rootPane = async (windows: readonly DesktopWindowInfo[]) => {
+      const visible = visibleHostWebViews(host!, windows);
+      if (visible.length === 1) return visible[0];
+      return visible.length === 0 ? windowsGpuMainPane(app, automation, host!) : undefined;
+    };
+    const wideBaselineMain = await waitForValue(
+      async () => rootPane(await desktop.windows()),
       'wide physical root baseline',
     );
 
@@ -1728,11 +1782,12 @@ test('docks the footer Chat WebView physically beside the main after resize', {
         ? candidate
         : undefined;
     }, 'narrow root baseline');
+    let baselineMain: DesktopWindowInfo | undefined;
     const baselineWindows = await waitForValue(async () => {
       const candidate = await desktop.windows();
       const workspaceHosts = visibleWorkspaceHosts(host!, candidate);
-      const webViews = visibleHostWebViews(host!, candidate);
-      const root = webViews.length === 1 ? webViews[0] : undefined;
+      const root = await rootPane(candidate);
+      baselineMain = root;
       const leftInset = root ? root.bounds.x - host!.bounds.x : 0;
       const rightInset = root
         ? host!.bounds.x + host!.bounds.w - root.bounds.x - root.bounds.w
@@ -1747,10 +1802,8 @@ test('docks the footer Chat WebView physically beside the main after resize', {
         : undefined;
     }, 'narrow icon-rail physical root baseline');
     expectSingleWorkspaceHost(host, baselineWindows);
-    const baselineWebViews = visibleHostWebViews(host, baselineWindows);
-    expect(baselineWebViews.length).toBe(1);
-    const baselineMain = baselineWebViews[0];
-    const baselineWebViewIds = new Set(baselineWebViews.map((window) => window.id));
+    if (!baselineMain) throw new Error('narrow root pane was not read');
+    const baselineWebViewIds = new Set([baselineMain.id]);
     host = await ensureHostForeground(desktop, host);
 
     // Exercise the real native footer action. The rail projects the header
@@ -1805,7 +1858,7 @@ test('docks the footer Chat WebView physically beside the main after resize', {
     }, 'covered main WebView hidden below Chat overlay');
     expectOverlayCoversMain(
       host,
-      baselineMain,
+      baselineMain!,
       overlayWindow,
       convergedOverlayWindows,
     );
@@ -1817,24 +1870,27 @@ test('docks the footer Chat WebView physically beside the main after resize', {
     const chatTextarea = chat.view.css('textarea[placeholder="Message..."]');
     await expect(chatTextarea).toBeInViewport({ timeout: 30_000 });
     await expect(chatTextarea).toBeEditable();
-    const chatInput = await chat.view.eval(({ document }) => {
+    const chatInput = await chat.view.eval(({ document, window }) => {
       const rect = document.querySelector('textarea[placeholder="Message..."]')!.getBoundingClientRect();
-      return { centerX: rect.left + rect.width / 2, centerY: rect.top + rect.height / 2 };
+      return { centerX: rect.left + rect.width / 2, centerY: rect.top + rect.height / 2, width: window.innerWidth };
     });
+    // CSS pixels to the WebView window's physical ones, measured rather than assumed.
+    const cssScale = overlayWindow.bounds.w / chatInput.width;
     const inputPoint: [number, number] = [
-      // LingXia pins WebView2's rasterization scale to 1, so viewport CSS
-      // pixels map directly to the physical child-window coordinates. The
-      // monitor DPI reported by DesktopWindowInfo scales host DIPs only.
-      overlayWindow.bounds.x + Math.round(chatInput.centerX),
-      overlayWindow.bounds.y + Math.round(chatInput.centerY),
+      overlayWindow.bounds.x + Math.round(chatInput.centerX * cssScale),
+      overlayWindow.bounds.y + Math.round(chatInput.centerY * cssScale),
     ];
     const inputMarker = 'physical-overlay-front';
     await chatTextarea.fill('');
     await desktop.pointer.click({ at: inputPoint });
+    let focusSeen = 'no completed observation';
     await waitForValue(async () => {
       const candidate = await visibleChatInputAxNode(desktop, host!);
+      focusSeen = JSON.stringify(candidate ? { rect: candidate.rect, focused: candidate.focused } : null);
       return candidate?.focused ? candidate : undefined;
-    }, 'desktop click focused the Chat overlay input');
+    }, 'desktop click focused the Chat overlay input').catch((error: Error) => {
+      throw new Error(`${error.message}; clicked ${JSON.stringify(inputPoint)} in overlay ${JSON.stringify(overlayWindow.bounds)}; input node ${focusSeen}`);
+    });
     await desktop.key.type({ text: inputMarker });
     // Desktop input delivered to the Chat overlay.
     await expect(chatTextarea).toHaveValue(inputMarker, { timeout: 30_000 });
@@ -1862,14 +1918,13 @@ test('docks the footer Chat WebView physically beside the main after resize', {
       'Chat WebView in the physical right aside',
     );
 
-    const visibleMain = await waitForDesktopWindow(
-      () => desktop.windows(),
-      (windows) => visibleHostWebViews(host!, windows).find((window) => (
-        baselineWebViewIds.has(window.id)
-        && window.bounds.x < chatWindow.bounds.x
-      )),
-      'root main physically restored beside docked Chat',
-    );
+    const visibleMain = await waitForValue(async () => {
+      const windows = await desktop.windows();
+      const main = baselineMain!.id === GPU_MAIN_PANE
+        ? await windowsGpuMainPane(app, automation, host!)
+        : visibleHostWebViews(host!, windows).find((window) => baselineWebViewIds.has(window.id));
+      return main && main.bounds.x < chatWindow.bounds.x ? main : undefined;
+    }, 'root main physically restored beside docked Chat');
     const dockedWindows = await desktop.windows();
     expect(visibleMain.bounds.x).toBeLessThan(chatWindow.bounds.x);
     expectSingleWorkspaceHost(host, dockedWindows);
@@ -1882,14 +1937,8 @@ test('docks the footer Chat WebView physically beside the main after resize', {
     await waitForValue(async () => (
       containsSurface(await app.surfaceLayout(), 'lingxia-showcase-web') ? undefined : true
     ), 'closed Chat after adaptive handoff');
-    const restoredMain = await waitForDesktopWindow(
-      () => desktop.windows(),
-      (windows) => {
-        const visible = visibleHostWebViews(host!, windows);
-        return visible.length === 1
-          ? visible[0]
-          : undefined;
-      },
+    const restoredMain = await waitForValue(
+      async () => rootPane(await desktop.windows()),
       'restored main after closing adaptive Chat',
     );
     await expectExactMainPresentation(
@@ -1928,19 +1977,22 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
   const initialWindows = await automationPhase('snapshot desktop windows', () => desktop.windows());
   let host = desktopShowcaseHost(platform, initialWindows);
   if (!host) throw new Error(`visible ${platform} workspace was not found before dynamic main gate`);
+  // Windows: the root main's pane, its WebView window or a GPU page's derived pane.
+  let baselineMain: DesktopWindowInfo | undefined;
   const baselineWindows = platform === 'windows'
     ? await waitForValue(async () => {
       const candidate = await desktop.windows();
       const currentHost = candidate.find((window) => window.id === host!.id);
-      return currentHost && visibleHostWebViews(currentHost, candidate).length === 1
-        ? candidate
-        : undefined;
+      if (!currentHost) return undefined;
+      const webViews = visibleHostWebViews(currentHost, candidate);
+      baselineMain = webViews.length === 1
+        ? webViews[0]
+        : webViews.length === 0 ? await windowsGpuMainPane(app, automation, currentHost) : undefined;
+      return baselineMain ? candidate : undefined;
     }, 'single physical root before dynamic main gate')
     : initialWindows;
   host = baselineWindows.find((window) => window.id === host!.id) ?? host;
-  const baselineMain = platform === 'windows'
-    ? visibleHostWebViews(host, baselineWindows)[0]
-    : undefined;
+  const rootMain: DesktopWindowInfo | undefined = baselineMain;
 
   type DynamicSetup = {
     realized: string;
@@ -2039,17 +2091,17 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
     setup = { realized: openedHandle.realized, rejected, afterRejected, opened };
 
     await waitForChatInput(desktop, host!, 'dynamic Chat physical main after open');
-    if (baselineMain) {
+    if (rootMain) {
       chatMain = await waitForDesktopWindow(
         () => desktop.windows(),
         (windows) => visibleHostWebViews(host!, windows).find((window) => (
-          window.id !== baselineMain.id
+          window.id !== rootMain.id
           && window.bounds.w > host!.bounds.w * 0.6
           && window.bounds.h > host!.bounds.h * 0.6
         )),
         'dynamic Chat WebView physically replaced the root',
       );
-      await expectExactMainPresentation(host, baselineMain, chatMain, () => desktop.windows());
+      await expectExactMainPresentation(host, rootMain, chatMain, () => desktop.windows());
     }
 
     hidden = await app.logic.eval({ timeout: 20_000 }, async ({ lx }, rootId) => {
@@ -2069,17 +2121,19 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
         events: gate.events.map((event) => ({ ...event })),
       };
     }, before.mainSwitcher.rootSurfaceId ?? null) as RetainedAppSurfaceState;
-    if (baselineMain) {
-      const restoredMain = await waitForDesktopWindow(
-        () => desktop.windows(),
-        (windows) => visibleHostWebViews(host!, windows).find((window) => (
-          window.id === baselineMain.id
-        )),
-        'root WebView physically restored after dynamic hide',
-      );
+    if (rootMain) {
+      const restoredMain = rootMain.id === GPU_MAIN_PANE
+        ? rootMain
+        : await waitForDesktopWindow(
+          () => desktop.windows(),
+          (windows) => visibleHostWebViews(host!, windows).find((window) => (
+            window.id === rootMain!.id
+          )),
+          'root WebView physically restored after dynamic hide',
+        );
       await expectExactMainPresentation(
         host,
-        baselineMain,
+        rootMain,
         restoredMain,
         () => desktop.windows(),
       );
@@ -2110,7 +2164,7 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
       () => visibleChatInputAxNode(desktop, host!),
       'dynamic Chat physical main restored by handle.show()',
     );
-    if (baselineMain && chatMain) {
+    if (rootMain && chatMain) {
       const reshownMain = await waitForDesktopWindow(
         () => desktop.windows(),
         (windows) => visibleHostWebViews(host!, windows).find((window) => (
@@ -2118,7 +2172,7 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
         )),
         'same dynamic Chat WebView physically restored by handle.show()',
       );
-      await expectExactMainPresentation(host, baselineMain, reshownMain, () => desktop.windows());
+      await expectExactMainPresentation(host, rootMain, reshownMain, () => desktop.windows());
     }
 
     // A main browser tab is a main of its own: opening it selects it, so dynamic
@@ -2130,12 +2184,12 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
       return current?.tabId === browserTabId ? current : undefined;
     }, `${platform} browser physically covers dynamic Chat`);
     let browserCoverMain: DesktopWindowInfo | undefined;
-    if (baselineMain && chatMain) {
+    if (rootMain && chatMain) {
       browserCoverMain = await waitForDesktopWindow(
         () => desktop.windows(),
         (windows) => visibleHostWebViews(host!, windows).find((window) => (
           window.id !== chatMain!.id
-          && window.id !== baselineMain.id
+          && window.id !== rootMain.id
           && window.bounds.w > host!.bounds.w * 0.6
           && window.bounds.h > host!.bounds.h * 0.6
         )),
@@ -2143,7 +2197,7 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
       );
       await expectExactMainPresentation(
         host,
-        baselineMain,
+        rootMain,
         browserCoverMain,
         () => desktop.windows(),
       );
@@ -2164,7 +2218,7 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
         events: gate.events.map((event) => ({ ...event })),
       };
     }) as RetainedAppSurfaceState;
-    if (baselineMain && chatMain) {
+    if (rootMain && chatMain) {
       const restoredFromBrowser = await waitForDesktopWindow(
         () => desktop.windows(),
         (windows) => visibleHostWebViews(host!, windows).find((window) => (
@@ -2174,7 +2228,7 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
       );
       await expectExactMainPresentation(
         host,
-        baselineMain,
+        rootMain,
         restoredFromBrowser,
         () => desktop.windows(),
       );
@@ -2306,7 +2360,7 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
   expect(topology(closed.afterClose)).toEqual(topology(before));
   expect(closed.afterRepeatedClose.mainSwitcher.revision).toBe(closed.revisionAfterClose);
   expect(topology(closed.afterRepeatedClose)).toEqual(topology(closed.afterClose));
-  if (baselineMain) {
+  if (rootMain) {
     const restoredWindows = await waitForValue(async () => {
       const candidate = await desktop.windows();
       const sameHost = candidate.find((window) => (
@@ -2318,8 +2372,9 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
         && sameHost.bounds.y === host!.bounds.y
         && sameHost.bounds.w === host!.bounds.w
         && sameHost.bounds.h === host!.bounds.h
-        && webViews.length === 1
-        && webViews[0].id === baselineMain.id
+        && (rootMain!.id === GPU_MAIN_PANE
+          ? webViews.length === 0
+          : webViews.length === 1 && webViews[0].id === rootMain!.id)
         ? candidate
         : undefined;
     }, 'same physical workspace and root WebView after dynamic main close');
@@ -3988,6 +4043,9 @@ function rectInside(host: DesktopWindowInfo, rect: { x: number; y: number; w: nu
  * each shown WebView2 controller as a visible `msedgewebview2` window, and
  * the aside is the one on `edge` that is not the main's (largest) WebView.
  */
+/** What the last look for a browser aside's page found, for its failure. */
+let asideObservation = '';
+
 async function visibleBrowserAsideFrame(
   platform: string,
   desktop: DesktopDriver,
@@ -3995,31 +4053,40 @@ async function visibleBrowserAsideFrame(
   key: string,
   edge: BrowserAsideEdge,
 ): Promise<{ x: number; y: number; w: number; h: number } | undefined> {
-  if (platform === 'windows') {
-    const views = (await desktop.windows().catch(() => [] as readonly DesktopWindowInfo[]))
-      .filter((window) => (
-        window.visible
-        && window.process.toLocaleLowerCase() === 'msedgewebview2'
-        && windowContainsRect(host, window.bounds)
-      ))
-      .sort((left, right) => right.bounds.w * right.bounds.h - left.bounds.w * left.bounds.h);
-    const [main, ...others] = views;
-    if (!main) return undefined;
-    return others.map((window) => window.bounds).find((bounds) => rectOnEdge(host, bounds, edge));
-  }
-  // macOS: the tab's page says whether WebKit shows it, and its web view's native
-  // frame says where; the page's own text is web content AX reaches only with the grant.
+  // The tab's page says whether its web view shows it, and at what size.
   const browser = current?.automation.browser;
   if (!browser) throw new Error('no running case to read the browser through');
   const tab = (await browser.tabs().catch(() => [] as Awaited<ReturnType<typeof browser.tabs>>))
     .find((candidate) => (candidate.currentUrl ?? '').includes(key));
-  if (!tab) return undefined;
+  if (!tab) {
+    asideObservation = `no tab for ${key}`;
+    return undefined;
+  }
   const page = await browser.eval<string>({
     tab: tab.tabId,
     js: 'JSON.stringify({ visible: document.visibilityState === "visible", width: innerWidth, height: innerHeight })',
   }).then((json) => JSON.parse(json) as { visible: boolean; width: number; height: number })
     .catch(() => undefined);
+  asideObservation = `page ${JSON.stringify(page)}`;
   if (!page?.visible) return undefined;
+  if (platform === 'windows') {
+    // Windows: the WebView2 window of the page's size, in CSS or physical pixels; the main
+    // beside it may be a GPU page with no window.
+    const fits = (physical: number, css: number) => (
+      Math.abs(physical - css) <= 2 || Math.abs(physical - css * host.scale) <= 2
+    );
+    const views = (await desktop.windows().catch(() => [] as readonly DesktopWindowInfo[]))
+      .filter((window) => (
+        window.visible
+        && window.process.toLocaleLowerCase() === 'msedgewebview2'
+        && windowContainsRect(host, window.bounds)
+      ));
+    asideObservation += `; webviews ${JSON.stringify(views.map((window) => window.bounds))}`;
+    const view = views.find((window) => fits(window.bounds.w, page.width) && fits(window.bounds.h, page.height));
+    return view && rectOnEdge(host, view.bounds, edge) ? view.bounds : undefined;
+  }
+  // macOS: its web view's native frame says where; the page's own text is web content AX
+  // reaches only with the grant.
   const origin = await macWebViewOrigin(desktop, host, page);
   if (!origin) return undefined;
   const rect = { x: origin.x, y: origin.y, w: page.width, h: page.height };
@@ -4140,7 +4207,9 @@ test('docks a URL aside on every edge, shows it, and closes it from the browser 
       const frame = await waitForValue(
         () => visibleBrowserAsideFrame(platform, desktop, host!, key, edge),
         `browser aside page on screen (${edge})`,
-      );
+      ).catch((error: Error) => {
+        throw new Error(`${error.message}; last seen: ${asideObservation}`);
+      });
       expect({ edge, onEdge: rectOnEdge(host, frame, edge) }).toEqual({ edge, onEdge: true });
       // The browser knows the tab, so `browser close` can reach it.
       const tab = await waitForValue(async () => (
@@ -4261,7 +4330,9 @@ test('opens a browser aside beside a docked, maximized and collapsed Chat aside 
       await waitForValue(
         () => visibleBrowserAsideFrame(platform, desktop, host!, key, edge),
         `browser aside page on screen (${phase})`,
-      );
+      ).catch((error: Error) => {
+        throw new Error(`${error.message}; last seen: ${asideObservation}`);
+      });
       // Nothing happened to the main: no App onHide/onShow and no Home page
       // onHide/onShow, with the aside docked, maximized or collapsed.
       await new Promise<void>((resolve) => setTimeout(resolve, 500));
