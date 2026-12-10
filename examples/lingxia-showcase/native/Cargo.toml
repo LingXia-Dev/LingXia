@@ -61,6 +61,10 @@ lto = true
 codegen-units = 1
 strip = true
 
+# Proc-macros load into rustc as host dylibs: a stripped one fails to load on macOS.
+[profile.release.build-override]
+strip = false
+
 [patch.crates-io]
 # rong master at one commit until GPU View is finished; replaced by the released
 # version numbers at the rong release.
