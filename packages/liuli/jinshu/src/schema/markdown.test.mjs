@@ -66,7 +66,7 @@ function markdownForm(doc) {
       case 'list':
         return { ...b, items: b.items.map(item) };
       case 'table':
-        return { ...b, rows: b.rows.map(r => ({ ...r, cells: r.cells.map(runs) })) };
+        return { ...b, rows: b.rows.map(r => ({ ...r, cells: r.cells.map(c => ({ ...c, runs: runs(c.runs) })) })) };
       case 'image': {
         if (b.alt !== '') return b;
         const { alt: _alt, ...rest } = b;

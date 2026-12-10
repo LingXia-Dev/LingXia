@@ -256,7 +256,7 @@ export function render() {
   screen.video(screen.queryAll(node => node.tag === 'video')[0], { ...status, currentTime: 2 });
   assert.equal(textOf(screen.getByTestId('c-video-v1-captions')), 'Hello there.', 'the track that carries its text');
 
-  const loose = await renderPage(page({ seek: 'any', maxRate: 3 }, { seek: 'played-only', maxRate: 1.5 }));
+  const loose = await renderPage(page({ maxRate: 3 }, { seek: 'played-only', maxRate: 1.5 }));
   assert.equal(open(loose, 'Later'), false, 'a document cannot loosen the app\'s rule');
   loose.press(loose.getByTestId('c-video-v1-controls-settings'));
   assert.equal(loose.queryAll(node => node.testId === 'c-video-v1-controls-rate-2').length, 0);

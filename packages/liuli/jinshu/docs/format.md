@@ -19,10 +19,10 @@ Rules that hold for every field below:
 
 | Field | Type | Required | Default | Allowed |
 | --- | --- | --- | --- | --- |
-| `version` | integer | yes | `1` | ≥ 1 |
+| `version` | integer | yes |  | ≥ 1 |
 | `id` | string |  |  |  |
 | `title` | string |  |  |  |
-| `lang` | string |  |  |  |
+| `lang` | string |  |  | BCP 47 tag |
 | `meta` | object |  |  |  |
 | `blocks` | Block[] | yes |  |  |
 
@@ -51,7 +51,7 @@ Rules that hold for every field below:
 
 | Field | Type | Required | Default | Allowed | `update` |
 | --- | --- | --- | --- | --- | --- |
-| `tone` | string | yes | `"info"` | `info` · `tip` · `warning` · `danger` | yes |
+| `tone` | string | yes |  | `info` · `tip` · `warning` · `danger` | yes |
 | `title` | Inline[] |  |  |  | yes |
 | `blocks` | Block[] | yes |  |  |  |
 
@@ -65,17 +65,21 @@ Rules that hold for every field below:
 
 ### `list`
 
+`start` belongs to an ordered list and an item's `checked` to a task list; elsewhere they are left out.
+
 | Field | Type | Required | Default | Allowed | `update` |
 | --- | --- | --- | --- | --- | --- |
-| `style` | string | yes | `"bullet"` | `bullet` · `ordered` · `task` | yes |
+| `style` | string | yes |  | `bullet` · `ordered` · `task` | yes |
 | `start` | integer |  | `1` | ≥ 0 | yes |
 | `items` | ListItem[] | yes |  |  |  |
 
 ### `code`
 
+`highlightLines` is stored in order, each line once.
+
 | Field | Type | Required | Default | Allowed | `update` |
 | --- | --- | --- | --- | --- | --- |
-| `language` | string | yes | `"text"` |  | yes |
+| `language` | string | yes |  |  | yes |
 | `code` | string | yes |  |  | yes |
 | `filename` | string |  |  |  | yes |
 | `highlightLines` | integer[] |  |  | ≥ 1 | yes |
@@ -108,6 +112,8 @@ No fields beyond `id` and `type`.
 
 ### `image`
 
+`width` and `height` come together or not at all.
+
 | Field | Type | Required | Default | Allowed | `update` |
 | --- | --- | --- | --- | --- | --- |
 | `src` | string | yes |  | not empty; media URL | yes |
@@ -119,7 +125,7 @@ No fields beyond `id` and `type`.
 
 ### `video`
 
-`seek` and `maxRate` are this video's own rules: the stricter of them and the reader's `mediaPolicy` applies, so a document can tighten what the app allows, never loosen it.
+`seek` and `maxRate` are this video's own rules: the stricter of them and the reader's `mediaPolicy` applies, so a document can tighten what the app allows, never loosen it. Chapters are stored in time order, no two at the same `atMs`, and no two subtitles share both `lang` and `label`.
 
 | Field | Type | Required | Default | Allowed | `update` |
 | --- | --- | --- | --- | --- | --- |
@@ -129,10 +135,12 @@ No fields beyond `id` and `type`.
 | `caption` | Inline[] |  |  |  | yes |
 | `chapters` | Chapter[] |  |  |  | yes |
 | `subtitles` | Subtitle[] |  |  |  | yes |
-| `seek` | string |  |  | `any` · `played-only` · `none` | yes |
+| `seek` | string |  |  | `played-only` · `none` | yes |
 | `maxRate` | number |  |  | > 0 | yes |
 
 ### `audio`
+
+Chapters are stored in time order, no two at the same `atMs`.
 
 | Field | Type | Required | Default | Allowed | `update` |
 | --- | --- | --- | --- | --- | --- |
@@ -157,11 +165,12 @@ No fields beyond `id` and `type`.
 
 ### Custom blocks (`x-<scope>-<name>`)
 
-Registered with `defineBlock`; `attributes` is checked against the block's own schema.
+Registered with `defineBlock`; `attributes` is checked against the block's own schema. Normalizing
+fills in a missing `version` with `1` and `fallback` from the registered spec, so the stored form always has both.
 
 | Field | Type | Required | Default | Allowed | `update` |
 | --- | --- | --- | --- | --- | --- |
-| `version` | integer | yes | `1` | ≥ 1 | yes |
+| `version` | integer | yes |  | ≥ 1 |  |
 | `attributes` | object | yes |  |  | yes |
 | `fallback` | string |  |  |  | yes |
 | `runs` | Inline[] |  |  |  |  |
@@ -185,7 +194,13 @@ When the table has `headerRow`, `rows[0]` is the header.
 | Field | Type | Required | Default | Allowed |
 | --- | --- | --- | --- | --- |
 | `id` | id | yes |  |  |
-| `cells` | Inline[][] | yes |  |  |
+| `cells` | TableCell[] | yes |  |  |
+
+### TableCell
+
+| Field | Type | Required | Default | Allowed |
+| --- | --- | --- | --- | --- |
+| `runs` | Inline[] | yes |  |  |
 
 ### Column
 
@@ -209,13 +224,13 @@ cannot load `src`, so a track with only a file shows nothing there.
 | Field | Type | Required | Default | Allowed |
 | --- | --- | --- | --- | --- |
 | `src` | string |  |  | not empty; media URL |
-| `lang` | string | yes |  | not empty |
+| `lang` | string | yes |  | not empty; BCP 47 tag |
 | `label` | string | yes |  |  |
 | `vtt` | string |  |  | not empty |
 
 ## Inline content
 
-`runs`, captions, titles and cells hold a list of inlines. Which kind an inline is follows from the
+`runs` (a table cell's too), captions and titles hold a list of inlines. Which kind an inline is follows from the
 one key it carries: `text`, `break`, `math` or `inline`.
 
 ### Text run
@@ -254,7 +269,7 @@ Registered with `defineInline`.
 | --- | --- | --- | --- | --- |
 | `id` | id | yes |  |  |
 | `inline` | string | yes |  |  |
-| `version` | integer | yes | `1` | ≥ 1 |
+| `version` | integer | yes |  | ≥ 1 |
 | `attributes` | object | yes |  |  |
 | `fallback` | string | yes |  |  |
 
@@ -305,22 +320,23 @@ Not in Markdown: `id`, `title`, `lang`.
 This is the guide the agent tools carry:
 
 ```text
-Jinshu Markup (strict XML subset, lowercase tags, double-quoted attributes, explicit closing tags).
+Jinshu Markup (strict XML subset, lowercase tags, double-quoted attribute values, explicit closing tags; a bare flag such as defaultOpen means true).
 An attribute has the same name and unit as the JSON field (durationMs="125400", width="480"); lists are comma lists (widths="2,1").
+Where HTML has a name, markup uses it: <mark tone> is the highlight mark, <a href> the link mark, <track> a video subtitle, <col> a column, <li> a list item.
 Blocks (attributes in brackets are optional):
   <p id>inline</p>
   <h1..h4 id>inline</h1..h4>
   <quote id>blocks</quote>
   <callout id [tone="info|tip|warning|danger"]><title>inline</title> blocks</callout>
   <details id [defaultOpen]><summary>inline</summary> blocks</details>
-  <list id [style="bullet|ordered|task"] [start]><li id [checked="true"]>inline, or <p>inline</p> + child blocks</li></list>
+  <list id [style="bullet|ordered|task"] [start]><li id [checked]>inline, or <p>inline</p> + child blocks</li></list>
   <code id [language] [filename] [highlightLines]>a ``` fence line, the code, the same fence line (longer fence if the code has ```)</code>
   <math id>LaTeX</math>
-  <table id [align="start|center|end"] [widths] [headerRow]><tr id><th|td>inline</th|td></tr> (headerRow="true": the first row is the header)</table>
+  <table id [align="start|center|end"] [widths] [headerRow]><tr id><th|td>inline</th|td></tr> (headerRow: the first row is the header)</table>
   <columns id [widths]><col id>blocks</col></columns>
   <divider id/>
   <image id src [alt] [width] [height] [size="sm|md|full"]><caption>inline</caption></image>
-  <video id src [poster] [durationMs] [seek="any|played-only|none"] [maxRate]><caption>inline</caption> <chapter atMs>title</chapter> <track [src] lang label>[WebVTT text]</track></video>
+  <video id src [poster] [durationMs] [seek="played-only|none"] [maxRate]><caption>inline</caption> <chapter atMs>title</chapter> <track [src] lang label>[WebVTT text]</track></video>
   <audio id src [title] [cover] [durationMs]><chapter atMs>title</chapter> transcript paragraphs</audio>
   <file id [display="attachment|inline"] src name [mimeType] [sizeBytes] [pageCount] [description]/>
   <x-scope-name id [version] [fallback]><attributes>{JSON}</attributes>inline or block content</x-scope-name> for custom blocks.
@@ -420,31 +436,39 @@ update sets non-structural fields only; change runs/items/blocks/rows/columns wi
         {
           "id": "r-head",
           "cells": [
-            [
-              {
-                "text": "x"
-              }
-            ],
-            [
-              {
-                "text": "f(x)"
-              }
-            ]
+            {
+              "runs": [
+                {
+                  "text": "x"
+                }
+              ]
+            },
+            {
+              "runs": [
+                {
+                  "text": "f(x)"
+                }
+              ]
+            }
           ]
         },
         {
           "id": "r-1",
           "cells": [
-            [
-              {
-                "text": "0.9"
-              }
-            ],
-            [
-              {
-                "text": "1.9"
-              }
-            ]
+            {
+              "runs": [
+                {
+                  "text": "0.9"
+                }
+              ]
+            },
+            {
+              "runs": [
+                {
+                  "text": "1.9"
+                }
+              ]
+            }
           ]
         }
       ]

@@ -314,7 +314,7 @@ describe('Ops for table and container editing', () => {
   it('moves table columns with alignment and rejects deleting the last one', () => {
     const doc = createDocument({ blocks: [table(['A', 'B'], [['1', '2']], { id: 't', align: ['start', 'end'] })] });
     const moved = applyOps(doc, [{ op: 'table-column', id: 't', action: 'move', index: 0, toIndex: 1 }], registry);
-    assert.deepEqual(moved.doc.blocks[0].rows[0].cells.map(plainText), ['B', 'A']);
+    assert.deepEqual(moved.doc.blocks[0].rows[0].cells.map(c => plainText(c.runs)), ['B', 'A']);
     assert.deepEqual(moved.doc.blocks[0].align, ['end', 'start']);
     const one = applyOps(doc, [{ op: 'table-column', id: 't', action: 'delete', index: 0 }], registry).doc;
     const last = applyOps(one, [{ op: 'table-column', id: 't', action: 'delete', index: 0 }], registry);

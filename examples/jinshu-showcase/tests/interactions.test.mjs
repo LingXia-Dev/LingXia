@@ -63,8 +63,8 @@ test('table: pressing a column bar selects it and its toolbar deletes the column
   assert.ok(screen.getByText('第 2 列'), 'selection toolbar names the column');
   screen.click(button(screen, '删除列'));
   await flush();
-  assert.deepEqual(headerCells(state.doc.blocks[0]).map(plainText), ['题号', '知识点']);
-  assert.deepEqual(bodyRows(state.doc.blocks[0])[1].cells.map(plainText), ['2', '导数']);
+  assert.deepEqual(headerCells(state.doc.blocks[0]).map(c => plainText(c.runs)), ['题号', '知识点']);
+  assert.deepEqual(bodyRows(state.doc.blocks[0])[1].cells.map(c => plainText(c.runs)), ['2', '导数']);
 });
 
 test('table: row bar moves a row down and inserts below', async () => {
@@ -73,7 +73,7 @@ test('table: row bar moves a row down and inserts below', async () => {
   screen.click(button(screen, '选中第 1 行'));
   screen.click(button(screen, '下移'));
   await flush();
-  assert.deepEqual(bodyRows(state.doc.blocks[0]).map(r => plainText(r.cells[0])), ['r2', 'r1']);
+  assert.deepEqual(bodyRows(state.doc.blocks[0]).map(r => plainText(r.cells[0].runs)), ['r2', 'r1']);
   screen.click(button(screen, '下插'));
   await flush();
   assert.equal(bodyRows(state.doc.blocks[0]).length, 3);
@@ -86,8 +86,8 @@ test('table: cells edit in place, Enter moves down and appends a row at the end'
   screen.fill(field(screen, '单元格 1-1'), '**极限**');
   screen.press(field(screen, '单元格 1-1'), 'Enter');
   await flush();
-  assert.equal(plainText(bodyRows(state.doc.blocks[0])[0].cells[0]), '极限');
-  assert.equal(bodyRows(state.doc.blocks[0])[0].cells[0][0].bold, true, 'inline formatting kept');
+  assert.equal(plainText(bodyRows(state.doc.blocks[0])[0].cells[0].runs), '极限');
+  assert.equal(bodyRows(state.doc.blocks[0])[0].cells[0].runs[0].bold, true, 'inline formatting kept');
   assert.equal(bodyRows(state.doc.blocks[0]).length, 2, 'Enter on the last row appended one');
   assert.ok(field(screen, '单元格 2-1'), 'caret moved to the new row');
 });

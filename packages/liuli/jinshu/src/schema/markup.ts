@@ -18,6 +18,7 @@ import type {
   ExtensionBlock,
   HeadingLevel,
   Inline,
+  TableCell,
   InlineAtom,
   InlineRun,
   JinshuBlock,
@@ -257,7 +258,7 @@ export function toBlockMarkup(
     case 'table': {
       const rows = (Array.isArray(block.rows) ? block.rows : []).map((row, r) => {
         const cellTag = r === 0 && block.headerRow ? 'th' : 'td';
-        const cells = (Array.isArray(row.cells) ? row.cells : []).map((c: readonly Inline[]) => `<${cellTag}>${inlinesToMarkup(c)}</${cellTag}>`).join('');
+        const cells = (Array.isArray(row.cells) ? row.cells : []).map((c: TableCell) => `<${cellTag}>${inlinesToMarkup(c.runs)}</${cellTag}>`).join('');
         return `${inner}<tr${fieldAttributes(row as unknown as Rec, TABLE_ROW_FIELDS)}>${cells}</tr>`;
       });
       return wrap(indent, `<table${attributes}>`, '</table>', rows);
@@ -322,7 +323,7 @@ export function collectAtoms(blocks: readonly JinshuBlock[]): Map<string, Inline
             if (!isRecord(entry)) continue;
             visitInlines(entry.runs);
             visit(entry.blocks);
-            if (Array.isArray(entry.cells)) entry.cells.forEach(visitInlines);
+            if (Array.isArray(entry.cells)) for (const cell of entry.cells) if (isRecord(cell)) visitInlines(cell.runs);
           }
         }
       }
@@ -535,7 +536,8 @@ class XmlParser {
       }
       this.skipWs();
       if (this.peek() !== '=') {
-        this.problems.push({ code: 'PARSE', severity: 'error', message: `Attribute "${attributeName}" in <${tag}> must have a double-quoted value.` });
+        // A bare attribute is a flag, as in HTML: `<details defaultOpen>` reads as `defaultOpen="true"`.
+        attributes[attributeName] = 'true';
         continue;
       }
       this.pos += 1;
@@ -870,7 +872,7 @@ function nodeToBlock(node: XmlNode, ctx: ParseContext): JinshuBlock | null {
       const readRow = (tr: XmlNode) => {
         const cellNodes = elementNodes(tr.children ?? []).filter(c => c.tag === 'td' || c.tag === 'th');
         if (rows.length === 0 && cellNodes.length > 0 && cellNodes.every(c => c.tag === 'th')) headerFromMarkup = true;
-        rows.push({ id: tr.attributes?.id || newBlockId('r'), cells: cellNodes.map(c => inlines(c.children ?? [])) });
+        rows.push({ id: tr.attributes?.id || newBlockId('r'), cells: cellNodes.map(c => ({ runs: inlines(c.children ?? []) })) });
       };
       for (const section of elementNodes(children)) {
         if (section.tag === 'tr') readRow(section);

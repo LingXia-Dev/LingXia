@@ -211,7 +211,7 @@ describe('Unknown keys and versions', () => {
         { id: 'p', type: 'paragraph', runs: [{ text: 'a', futureMark: 1 }, { inline: 'x-demo-term', id: 'at', attributes: { key: 'k' }, fallback: 'k', futureAtom: 1 }], futureBlock: true },
         { id: 'l', type: 'list', style: 'bullet', items: [{ id: 'li', runs: [], futureItem: 2 }] },
         { id: 'c', type: 'columns', columns: [{ id: 'c1', blocks: [paragraph('x', 'cx1')], w: 1 }, { id: 'c2', blocks: [paragraph('y', 'cx2')] }] },
-        { id: 't', type: 'table', rows: [{ id: 'r', cells: [[]], futureRow: 3 }] },
+        { id: 't', type: 'table', rows: [{ id: 'r', cells: [{ runs: [] }], futureRow: 3 }] },
         { id: 'x', type: 'x-a-b', version: 1, attributes: {}, fallback: 'f', futureExt: 4 },
         { id: 'v', type: 'video', src: 'a.mp4', chapters: [{ atMs: 1, title: 't', futureChapter: 5 }] },
       ],
@@ -369,7 +369,7 @@ describe('applyOps is constrained and never throws', () => {
 
   it('addresses table rows by id', () => {
     const doc = base();
-    const ins = applyOps(doc, [{ op: 'table-row', id: 't', action: 'insert', rowId: 'rn', after: 'r1', cells: [[run('n')]] }], registry);
+    const ins = applyOps(doc, [{ op: 'table-row', id: 't', action: 'insert', rowId: 'rn', after: 'r1', cells: [{ runs: [run('n')] }] }], registry);
     assert.deepEqual(errors(ins.problems), []);
     assert.deepEqual(ins.doc.blocks[3].rows.map(r => r.id), ['r0', 'r1', 'rn', 'r2']);
     const mv = applyOps(ins.doc, [{ op: 'table-row', id: 't', action: 'move', rowId: 'r2', before: 'r1' }], registry);
@@ -378,7 +378,7 @@ describe('applyOps is constrained and never throws', () => {
     assert.deepEqual(del.doc.blocks[3].rows.map(r => r.id), ['r0', 'r2', 'rn']);
     assert.equal(applyOps(doc, [{ op: 'table-row', id: 't', action: 'delete', rowId: 'zz' }], registry).problems[0].code, 'NOT_FOUND');
     const cell = applyOps(doc, [{ op: 'edit', id: 't', field: { cell: ['r2', 1] }, find: '4', replace: '44' }], registry);
-    assert.equal(plainText(cell.doc.blocks[3].rows[2].cells[1]), '44');
+    assert.equal(plainText(cell.doc.blocks[3].rows[2].cells[1].runs), '44');
   });
 
   it('edit matches plain text across marks and keeps the marks at the match', () => {

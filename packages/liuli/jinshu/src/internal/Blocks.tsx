@@ -714,7 +714,7 @@ export function tableColumnSizes(block: TableBlock): { readonly min: readonly nu
   for (const row of block.rows) {
     row.cells.forEach((cell, c) => {
       if (c >= n) return;
-      const text = plainText(cell);
+      const text = plainText(cell.runs);
       ideal[c] = Math.max(ideal[c], Math.min(MAX_IDEAL_CH, chWidth(text)));
       min[c] = Math.max(min[c], Math.min(MAX_MIN_CH, longestPiece(text)));
     });
@@ -886,7 +886,7 @@ export function renderBlock(
                 {row.cells.map((cell, cIdx) => (
                   <view key={`${row.id}-${cIdx}`} style={tableColumnFlex(t, cIdx)} className={r.table.cell.box}>
                     <text className={isHeader ? r.table.cell.header : r.table.cell.text} style={t.align?.[cIdx] ? { textAlign: t.align[cIdx] } : undefined}>
-                      {renderInlineRuns(cell, inlineOpts)}
+                      {renderInlineRuns(cell.runs, inlineOpts)}
                     </text>
                   </view>
                 ))}

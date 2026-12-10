@@ -38,6 +38,7 @@ import type {
   ListBlock,
   Problem,
   TableAlign,
+  TableCell,
 } from './types.ts';
 import { JINSHU_DOC_VERSION } from './types.ts';
 import { checkDocument, normalizeDocument, normalizeInlines } from './validate.ts';
@@ -711,7 +712,7 @@ function lowerForItem(block: JinshuBlock, ctx: ReadContext, line: number): Jinsh
       return block.rows.map(row => ({
         id: ctx.id('p'),
         type: 'paragraph',
-        runs: row.cells.flatMap((cell, i) => (i === 0 ? [...cell] : [{ text: ' | ' }, ...cell])),
+        runs: row.cells.flatMap((cell, i) => (i === 0 ? [...cell.runs] : [{ text: ' | ' }, ...cell.runs])),
       }));
     default:
       return [];
@@ -866,7 +867,7 @@ function convertTable(node: MdNode, ctx: ReadContext): JinshuBlock {
   let extra = false;
   const rows = node.rows!.map(raw => {
     if (raw.length > cols) extra = true;
-    const cells = Array.from({ length: cols }, (_, i) => asText(inlineNodes(cellSource(raw[i] ?? ''), ctx, node.line), ctx, node.line));
+    const cells = Array.from({ length: cols }, (_, i) => ({ runs: asText(inlineNodes(cellSource(raw[i] ?? ''), ctx, node.line), ctx, node.line) }));
     return { id: ctx.id('r'), cells };
   });
   if (extra) ctx.warn('Table cells beyond the header\'s columns are dropped.', 'table-cells', node.line);
@@ -1247,7 +1248,7 @@ function writeBlock(block: JinshuBlock, state: WriteState, alternate: boolean): 
     }
     case 'table': {
       const cols = block.rows[0]?.cells.length ?? 0;
-      const row = (cells: readonly (readonly Inline[])[]) => `| ${cells.map(c => inline(c, 'cell', state, block.id)).join(' | ')} |`;
+      const row = (cells: readonly TableCell[]) => `| ${cells.map(c => inline(c.runs, 'cell', state, block.id)).join(' | ')} |`;
       const delim = Array.from({ length: cols }, (_, i) => {
         const a = block.align?.[i];
         return a === 'start' ? ':--' : a === 'center' ? ':-:' : a === 'end' ? '--:' : '---';

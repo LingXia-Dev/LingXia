@@ -32,10 +32,10 @@ import type {
   QuoteBlock,
   TableAlign,
   TableBlock,
+  TableCell,
   TableRow,
   VideoBlock,
   VideoSubtitle,
-  MediaSeek,
 } from './types.ts';
 
 const ID_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz';
@@ -239,7 +239,7 @@ export function mathBlock(latex: string, id = newBlockId('m')): MathBlock {
 }
 
 export function tableRow(cells: readonly (string | readonly Inline[])[], id = newBlockId('r')): TableRow {
-  return { id, cells: cells.map(toInlines) };
+  return { id, cells: cells.map(c => ({ runs: toInlines(c) })) };
 }
 
 /**
@@ -260,6 +260,11 @@ export function table(
     ...(header ? { headerRow: true as const } : {}),
     rows: header ? [tableRow(header, options?.headerRowId), ...body] : body,
   };
+}
+
+/** A cell holding these inlines. */
+export function tableCell(content: string | readonly Inline[]): TableCell {
+  return { runs: toInlines(content) };
 }
 
 /** Number of columns (cells in the first row). */
@@ -307,7 +312,7 @@ export function video(
     caption?: string | readonly Inline[];
     chapters?: readonly MediaChapter[];
     subtitles?: readonly VideoSubtitle[];
-    seek?: MediaSeek;
+    seek?: VideoBlock['seek'];
     maxRate?: number;
     id?: string;
   },

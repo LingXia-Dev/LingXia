@@ -582,7 +582,7 @@ test('input rules at line start: ordered from a number, checked task, alert call
   const grid = source.getState().doc.blocks[5];
   assert.equal(grid.type, 'table');
   assert.equal(grid.rows.length, 2);
-  assert.equal(plainText(grid.rows[0].cells[1]), 'Topic');
+  assert.equal(plainText(grid.rows[0].cells[1].runs), 'Topic');
 });
 
 test('lists: Enter continues a list; on an empty item it ends the list in one step', async () => {
@@ -1281,7 +1281,7 @@ test('find and replace: text in lists, tables, quotes, callouts, folds and colum
   await settle();
   const [l, t, q, c, d, cols] = source.getState().doc.blocks;
   assert.equal(plainText(l.items[0].runs), 'A bound item');
-  assert.deepEqual(t.rows.map(row => plainText(row.cells[0])), ['bound', 'no bound here']);
+  assert.deepEqual(t.rows.map(row => plainText(row.cells[0].runs)), ['bound', 'no bound here']);
   assert.equal(plainText(q.blocks[0].runs), 'Quoted bound');
   assert.equal(plainText(c.title), 'bound title');
   assert.equal(plainText(c.blocks[0].runs), 'Body bound');
@@ -1451,7 +1451,7 @@ test('space CJK and Latin: the whole document in one step, leaving code, inline 
   assert.equal(k.code, 'const 中a = 1;');
   assert.deepEqual(p2.runs, [{ text: '看 docs', link: 'https://example.com/a中b' }]);
   assert.equal(plainText(h.runs), '第 2 章');
-  assert.deepEqual(t.rows.map(row => plainText(row.cells[0])), ['名称 Name', '值 1']);
+  assert.deepEqual(t.rows.map(row => plainText(row.cells[0].runs)), ['名称 Name', '值 1']);
   assert.equal(source.getState().history.length, steps + 1, 'one step');
 });
 
@@ -1900,7 +1900,7 @@ test('keys: Tab and Shift+Tab move between table cells, and Tab past the last ce
   screen.key(byLabel(screen, 'Cell 1-1'), 'Tab');
   await settle();
   assert.ok(hasLabel(screen, 'Cell 1-2'), 'Tab went to the next cell');
-  assert.equal(plainText(source.getState().doc.blocks[0].rows[1].cells[0]), 'x', 'the cell left saved what it held');
+  assert.equal(plainText(source.getState().doc.blocks[0].rows[1].cells[0].runs), 'x', 'the cell left saved what it held');
   screen.key(byLabel(screen, 'Cell 1-2'), 'Shift+Tab');
   await settle();
   screen.key(byLabel(screen, 'Cell 1-1'), 'Shift+Tab');
@@ -2013,7 +2013,7 @@ test('line-start rules from a Chinese keyboard: full-width marks and the shapes 
   screen.key(field(), 'Enter');
   await settle();
   assert.equal(block('g').type, 'table');
-  assert.equal(plainText(block('g').rows[0].cells[1]), '主题');
+  assert.equal(plainText(block('g').rows[0].cells[1].runs), '主题');
   // Chinese punctuation bounds inline shorthand.
   await typeInto('m', '好，**粗**。');
   screen.blur(field());

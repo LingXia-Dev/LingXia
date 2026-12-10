@@ -67,7 +67,9 @@ Two documents mean the same thing exactly when their canonical forms are equal, 
 and live updates all use it. `normalizeDocument` produces it: adjacent runs with the same marks merge,
 empty runs go, marks are written in a fixed order, a field equal to its default is left out, mark
 combinations the table above forbids are dropped, `\r\n` in code and math becomes `\n`, and list numbers
-come from `start` instead of being stored per item. It never rewrites `version` and never drops a key it
+come from `start` instead of being stored per item. Fields that mean nothing where they stand go too (`start`
+outside an ordered list, `checked` outside a task list), `highlightLines` and chapters are stored in order, and
+a language tag is stored in its canonical case. It never rewrites `version` and never drops a key it
 does not know.
 
 ### Text offsets

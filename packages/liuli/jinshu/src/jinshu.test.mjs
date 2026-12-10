@@ -211,7 +211,7 @@ describe('applyOps & Diff & Observations', () => {
     const okRes = applyOps(doc, [
       { op: 'edit', id: 'b_p1', find: 'streaming', replace: '<b>streaming</b>' },
       { op: 'edit', id: 'b_c1', field: 'code', lineRange: [2, 2], find: '= 1', replace: '= 42' },
-      { op: 'table-row', id: 'b_t1', action: 'insert', rowId: 'b_r3', cells: [[{ text: '3' }], [{ text: '4' }]] },
+      { op: 'table-row', id: 'b_t1', action: 'insert', rowId: 'b_r3', cells: [{ runs: [{ text: '3' }] }, { runs: [{ text: '4' }] }] },
       { op: 'table-column', id: 'b_t1', action: 'insert', index: 2, header: [{ text: 'Col C' }] },
     ]);
     assert.equal(okRes.problems.filter(p => p.severity === 'error').length, 0);

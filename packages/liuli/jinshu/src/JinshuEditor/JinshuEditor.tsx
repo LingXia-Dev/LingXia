@@ -307,7 +307,7 @@ function textFields(block: JinshuBlock): readonly TextField[] {
   walkBlocks([block], blk => {
     if (blk.type === 'paragraph' || blk.type === 'heading') runs({ blockId: blk.id }, blk.runs);
     else if (blk.type === 'list') for (const item of blk.items) runs({ blockId: item.id }, item.runs);
-    else if (blk.type === 'table') for (const row of blk.rows) row.cells.forEach((cell, col) => runs({ blockId: blk.id, field: { cell: [row.id, col] } }, cell));
+    else if (blk.type === 'table') for (const row of blk.rows) row.cells.forEach((cell, col) => runs({ blockId: blk.id, field: { cell: [row.id, col] } }, cell.runs));
     else if (blk.type === 'callout') runs({ blockId: blk.id, field: 'title' }, blk.title);
     else if (blk.type === 'details') runs({ blockId: blk.id, field: 'summary' }, blk.summary);
     else if (blk.type === 'image' || blk.type === 'video') runs({ blockId: blk.id, field: 'caption' }, blk.caption);
@@ -362,7 +362,7 @@ function documentWords(doc: JinshuDocument): number {
   walkBlocks(doc.blocks, block => {
     if (block.type === 'paragraph' || block.type === 'heading') runs(block.runs);
     else if (block.type === 'list') for (const item of block.items) runs(item.runs);
-    else if (block.type === 'table') for (const row of block.rows) for (const cell of row.cells) runs(cell);
+    else if (block.type === 'table') for (const row of block.rows) for (const cell of row.cells) runs(cell.runs);
     else if (block.type === 'callout') runs(block.title);
     else if (block.type === 'details') runs(block.summary);
   });

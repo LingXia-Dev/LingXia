@@ -28,6 +28,7 @@ export const MARKDOWN_BLOCKS: Readonly<Record<string, MarkdownBlockProfile>> = {
 
 export const MARKDOWN_ITEM_FIELDS: readonly string[] = ['id', 'checked', 'runs', 'blocks'];
 export const MARKDOWN_ROW_FIELDS: readonly string[] = ['id', 'cells'];
+export const MARKDOWN_CELL_FIELDS: readonly string[] = ['runs'];
 
 export type FormatMark = InlineMarkKey | 'math' | 'atom';
 
@@ -157,7 +158,6 @@ export function checkMarkdownProfile(doc: JinshuDocument): Problem[] {
               if (!isRec(item)) continue;
               const itemId = typeof item.id === 'string' ? item.id : id;
               fields(item, MARKDOWN_ITEM_FIELDS, 'a list item', 'list', itemId);
-              if (item.checked === true && b.style !== 'task') error('Only a task list item can be checked in Markdown.', { rule: 'checked-item' }, itemId);
               inlines(item.runs, itemId, 'text');
               blocks(item.blocks);
             }
@@ -169,7 +169,12 @@ export function checkMarkdownProfile(doc: JinshuDocument): Problem[] {
             for (const row of b.rows) {
               if (!isRec(row)) continue;
               fields(row, MARKDOWN_ROW_FIELDS, 'a table row', 'table', id);
-              if (Array.isArray(row.cells)) for (const cell of row.cells) inlines(cell, id, 'cell');
+              if (!Array.isArray(row.cells)) continue;
+              for (const cell of row.cells) {
+                if (!isRec(cell)) continue;
+                fields(cell, MARKDOWN_CELL_FIELDS, 'a table cell', 'table', id);
+                inlines(cell.runs, id, 'cell');
+              }
             }
           }
           break;

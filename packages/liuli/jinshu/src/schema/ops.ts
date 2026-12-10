@@ -447,10 +447,10 @@ function getInlineField(
     const row = blk.rows[r];
     if (!row || typeof c !== 'number' || c < 0 || c >= row.cells.length) return null;
     return {
-      inlines: row.cells[c],
+      inlines: row.cells[c].runs,
       inHeading: false,
       set: next => {
-        const rows = blk.rows.map((rr, i) => (i === r ? { ...rr, cells: rr.cells.map((cell, j) => (j === c ? next : cell)) } : rr));
+        const rows = blk.rows.map((rr, i) => (i === r ? { ...rr, cells: rr.cells.map((cell, j) => (j === c ? { ...cell, runs: next } : cell)) } : rr));
         loc.list[loc.index] = { ...blk, rows } as TableBlock;
       },
     };
@@ -988,12 +988,12 @@ function applyOneInner(
         if (anchorId !== undefined && resolveRowIndex(rows, anchorId) < 0) {
           return fail({ code: 'NOT_FOUND', id: op.id, message: `Row "${String(anchorId)}" not found in table "${op.id}".` });
         }
-        if (op.cells !== undefined && (!Array.isArray(op.cells) || op.cells.some(c => !Array.isArray(c)))) {
-          return fail({ code: 'INVALID', id: op.id, message: 'table-row cells must be an array of Inline[] cells.' });
+        if (op.cells !== undefined && (!Array.isArray(op.cells) || op.cells.some(c => !isRecord(c) || !Array.isArray(c.runs)))) {
+          return fail({ code: 'INVALID', id: op.id, message: 'table-row cells must be an array of { runs } cells.' });
         }
         const newRow: TableRow = {
           id: op.rowId ?? newBlockId('r'),
-          cells: Array.from({ length: cols }, (_, c) => op.cells?.[c] ?? []),
+          cells: Array.from({ length: cols }, (_, c) => op.cells?.[c] ?? { runs: [] }),
         };
         rows.splice(anchorId === undefined ? rows.length : anchorIndex(), 0, newRow);
         resolve({ ...op, rowId: newRow.id });
@@ -1036,7 +1036,7 @@ function applyOneInner(
 
       if (op.action === 'insert') {
         if (index < 0 || index > cols) return fail({ code: 'INVALID', id: op.id, message: `Column index ${index} out of bounds.` });
-        rows.forEach((row, r) => row.cells.splice(index, 0, r === 0 && tbl.headerRow ? op.header ?? [] : []));
+        rows.forEach((row, r) => row.cells.splice(index, 0, { runs: r === 0 && tbl.headerRow ? op.header ?? [] : [] }));
         // A table without alignments or widths gets them when the new column names one; the rest keep the defaults.
         if (align || op.align !== undefined) {
           const next = align ?? Array.from({ length: cols }, () => 'start' as const);

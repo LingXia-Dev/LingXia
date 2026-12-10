@@ -13,6 +13,7 @@ import {
   INLINE_FIELDS,
   LIST_ITEM_FIELDS,
   SUBTITLE_FIELDS,
+  TABLE_CELL_FIELDS,
   TABLE_ROW_FIELDS,
   RUN_MARK_FIELDS,
 } from '../src/schema/fields.ts';
@@ -39,7 +40,7 @@ const typeNames = {
   items: 'ListItem[]',
   columns: 'Column[]',
   rows: 'TableRow[]',
-  cells: 'Inline[][]',
+  cells: 'TableCell[]',
   chapters: 'Chapter[]',
   subtitles: 'Subtitle[]',
 };
@@ -50,6 +51,7 @@ function rule(f) {
   if (f.min !== undefined) parts.push(`≥ ${f.min}`);
   if (f.positive) parts.push('> 0');
   if (f.nonEmpty) parts.push('not empty');
+  if (f.languageTag) parts.push('BCP 47 tag');
   if (f.url === 'src') parts.push('media URL');
   if (f.url === 'link') parts.push('URL or `#block-id`');
   if (f.keepEmpty) parts.push('`""` kept');
@@ -59,7 +61,7 @@ function rule(f) {
 function table(fields, { updatable = true } = {}) {
   const head = updatable ? '| Field | Type | Required | Default | Allowed | `update` |\n| --- | --- | --- | --- | --- | --- |' : '| Field | Type | Required | Default | Allowed |\n| --- | --- | --- | --- | --- |';
   const rows = fields.map(f => {
-    const cells = [`\`${f.name}\``, typeNames[f.type], f.required ? 'yes' : '', f.default === undefined ? '' : `\`${JSON.stringify(f.default)}\``, rule(f)];
+    const cells = [`\`${f.name}\``, typeNames[f.type], f.required ? 'yes' : '', f.default === undefined || f.required ? '' : `\`${JSON.stringify(f.default)}\``, rule(f)];
     if (updatable) cells.push(f.structural ? '' : 'yes');
     return `| ${cells.join(' | ')} |`;
   });
@@ -97,8 +99,8 @@ const sample = {
       type: 'table',
       headerRow: true,
       rows: [
-        { id: 'r-head', cells: [[{ text: 'x' }], [{ text: 'f(x)' }]] },
-        { id: 'r-1', cells: [[{ text: '0.9' }], [{ text: '1.9' }]] },
+        { id: 'r-head', cells: [{ runs: [{ text: 'x' }] }, { runs: [{ text: 'f(x)' }] }] },
+        { id: 'r-1', cells: [{ runs: [{ text: '0.9' }] }, { runs: [{ text: '1.9' }] }] },
       ],
     },
     { id: 'img-graph', type: 'image', src: 'https://example.com/graph.png', alt: 'Graph of f near 1', width: 480, height: 360 },
@@ -114,7 +116,11 @@ if (problems.length) {
 // `id` and `type` are on every block; the intro says so once.
 const own = fields => fields.filter(f => f.name !== 'id' && f.name !== 'type');
 const blockNotes = {
-  video: '`seek` and `maxRate` are this video\'s own rules: the stricter of them and the reader\'s `mediaPolicy` applies, so a document can tighten what the app allows, never loosen it.',
+  list: '`start` belongs to an ordered list and an item\'s `checked` to a task list; elsewhere they are left out.',
+  code: '`highlightLines` is stored in order, each line once.',
+  image: '`width` and `height` come together or not at all.',
+  video: '`seek` and `maxRate` are this video\'s own rules: the stricter of them and the reader\'s `mediaPolicy` applies, so a document can tighten what the app allows, never loosen it. Chapters are stored in time order, no two at the same `atMs`, and no two subtitles share both `lang` and `label`.',
+  audio: 'Chapters are stored in time order, no two at the same `atMs`.',
 };
 const blockSections = Object.entries(BLOCK_FIELDS).map(([type, fields]) =>
   own(fields).length ? `### \`${type}\`\n\n${blockNotes[type] ? `${blockNotes[type]}\n\n` : ''}${table(own(fields))}` : `### \`${type}\`\n\nNo fields beyond \`id\` and \`type\`.`);
@@ -157,7 +163,8 @@ ${blockSections.join('\n\n')}
 
 ### Custom blocks (\`x-<scope>-<name>\`)
 
-Registered with \`defineBlock\`; \`attributes\` is checked against the block's own schema.
+Registered with \`defineBlock\`; \`attributes\` is checked against the block's own schema. Normalizing
+fills in a missing \`version\` with \`1\` and \`fallback\` from the registered spec, so the stored form always has both.
 
 ${table(own(EXTENSION_BLOCK_FIELDS))}
 
@@ -172,6 +179,10 @@ ${table(LIST_ITEM_FIELDS, { updatable: false })}
 When the table has \`headerRow\`, \`rows[0]\` is the header.
 
 ${table(TABLE_ROW_FIELDS, { updatable: false })}
+
+### TableCell
+
+${table(TABLE_CELL_FIELDS, { updatable: false })}
 
 ### Column
 
@@ -190,7 +201,7 @@ ${table(SUBTITLE_FIELDS, { updatable: false })}
 
 ## Inline content
 
-\`runs\`, captions, titles and cells hold a list of inlines. Which kind an inline is follows from the
+\`runs\` (a table cell's too), captions and titles hold a list of inlines. Which kind an inline is follows from the
 one key it carries: \`text\`, \`break\`, \`math\` or \`inline\`.
 
 ### Text run
