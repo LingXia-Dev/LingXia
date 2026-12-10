@@ -10345,9 +10345,66 @@ ${compose(hook, seen)}`;}
       throw Error(`VIEW_PROP: to.${key} must be ${key === "back" ? "a positive integer" : "a non-empty string"}`);
     return to;
   }
+  var RARE = 1;
+  var ARIA = 2;
+  var SEMANTIC = 4;
+  var DATA = 8;
+  var rareKeys = [
+    "title",
+    "bleed",
+    "interestFor",
+    "ref",
+    "drag",
+    "snapIndex",
+    "snapBind",
+    ...pointerCrossing,
+    "onPointer",
+    "onAdjust",
+    "pointerAxis",
+    "multiPointer",
+    "pointerHold",
+    "onPinch",
+    "onWheel",
+    "onPageTurn",
+    "onContextMenu",
+    "onReorder",
+    "onDrop",
+    "onDropOver",
+    "reorderHandle",
+    "reorderFixed",
+    "onLayout",
+    "inert",
+    "aria-actions",
+    "aria-describedby",
+    "id"
+  ];
+  var semanticKeys = [
+    "role",
+    "tabIndex",
+    "accessibilityState",
+    "ariaLabel",
+    "ariaHidden",
+    "ariaLive",
+    "ariaValueNow",
+    "ariaValueMin",
+    "ariaValueMax",
+    "ariaValueText",
+    "ariaLevel",
+    "ariaModal",
+    "ariaDisabled"
+  ];
+  var keyBits = /* @__PURE__ */ new Map();
+  function bitsOf(key) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    let bits = keyBits.get(key);
+    if (bits !== void 0) return bits;
+    bits = (rareKeys.includes(key) ? RARE : 0) | (semanticKeys.includes(key) ? SEMANTIC : 0) | (key.startsWith("aria-") ? ARIA : 0) | (key.startsWith("data-") && key !== "data-testid" ? DATA : 0);
+    if (keyBits.size < 1024) keyBits.set(key, bits);
+    return bits;
+  }
   function admit2(tag, element, props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    let data = 0;
+    let data = 0, bits = 0;
     for (const key in props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      bits |= bitsOf(key);
       if (common2.has(key) || has(element.props, key)) continue;
       const value = props[key];
       if (dataProp.test(key)) {
@@ -10364,6 +10421,7 @@ ${compose(hook, seen)}`;}
     if (props["data-testid"] !== void 0 && typeof props["data-testid"] !== "string") throw Error("VIEW_PROP: data-testid must be a string");
     if (props.disabled !== void 0 && typeof props.disabled !== "boolean") throw Error("VIEW_PROP: disabled");
     if (props.style !== void 0 && (!props.style || typeof props.style !== "object" || Array.isArray(props.style))) throw Error("VIEW_PROP: style");
+    return bits;
   }
   var nativeDefaultTags = /* @__PURE__ */ new Set(["checkbox", "switch", "slider", "select"]);
   function bind(tag, element, props, identity2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -10470,7 +10528,7 @@ ${compose(hook, seen)}`;}
     warnedClamp.clear();
     resetDropped();
   }
-  function nodeStyle(tag, props, data, extra, inherited2, direction, structure2, every, sizeClass, identity2, modal) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function nodeStyle(tag, props, data, extra, inherited2, direction, sibling, flat, every, sizeClass, identity2, modal) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const info = typeof props.className === "string" ? classInfo(props.className) : void 0;
     if (info) noteEnv(info.envFields);
     if (usesViewportUnits(props.style) || usesViewportUnits(extra) || usesViewportUnits(every)) {
@@ -10483,7 +10541,7 @@ ${compose(hook, seen)}`;}
     const inline2 = props.style === void 0 ? "" : flatStyleKey(props.style);
     const extraKey = extra === void 0 ? "" : flatStyleKey(extra);
     if (inline2 === null || extraKey === null || every !== void 0 || props.className !== void 0 && typeof props.className !== "string" || props[presenceStyle] || props.style?.display === "contents" || extra?.display === "contents") {
-      return lowerNodeStyle(tag, props, data, extra, inherited2, direction, structure2, every, sizeClass, identity2, modal);
+      return lowerNodeStyle(tag, props, data, extra, inherited2, direction, structure(sibling, flat), every, sizeClass, identity2, modal);
     }
     const environment = envKey(envOf(render.view));
     if (loweredClasses !== classGeneration) {
@@ -10501,19 +10559,30 @@ ${compose(hook, seen)}`;}
     const className = props.className ?? "";
     const reads = info ? info.reads : 0;
     const lineHeight = inherited2.lineHeight;
-    const rest = `${reads & 2 && data ? JSON.stringify(data) : ""}\0${stateOf(props)}\0${mixedCheckbox(tag, props)}\0${direction}\0${sizeClass ?? ""}\0${reads & 1 ? (structure2 ?? []).join(",") : ""}\0${inherited2.fontSize}\0${typeof lineHeight === "object" && lineHeight !== null ? JSON.stringify(lineHeight) : lineHeight}\0${inherited2.fontWeight ?? ""}\0${inline2}\0${extraKey}\0${modal ? 1 : 0}`;
+    const dataPart = reads & 2 && data ? JSON.stringify(data) : "", state2 = stateOf(props), mixed = mixedCheckbox(tag, props);
+    const sized2 = sizeClass ?? "", structural = reads & 1 ? structure(sibling, flat).join(",") : "", fontSize = inherited2.fontSize;
+    const height = typeof lineHeight === "object" && lineHeight !== null ? JSON.stringify(lineHeight) : lineHeight;
+    const weight = inherited2.fontWeight ?? "", dialog2 = modal ? 1 : 0;
     const near = info ?? unclassed;
     if (near.generation !== loweredGeneration) {
       near.generation = loweredGeneration;
       near.styles.clear();
+      near.last = void 0;
     }
+    const last = near.last;
+    if (last !== void 0 && last.tag === tag && last.dataPart === dataPart && last.state === state2 && last.mixed === mixed && last.direction === direction && last.sized === sized2 && last.structural === structural && last.fontSize === fontSize && last.height === height && last.weight === weight && last.inline === inline2 && last.extraKey === extraKey && last.dialog === dialog2)
+      return warnClamped(last.style, identity2);
+    const rest = `${dataPart}\0${state2}\0${mixed}\0${direction}\0${sized2}\0${structural}\0${fontSize}\0${height}\0${weight}\0${inline2}\0${extraKey}\0${dialog2}`;
     const nearKey = `${tag}\0${rest}`;
     let style2 = near.styles.get(nearKey);
-    if (style2) return warnClamped(style2, identity2);
+    if (style2) {
+      near.last = { tag, dataPart, state: state2, mixed, direction, sized: sized2, structural, fontSize, height, weight, inline: inline2, extraKey, dialog: dialog2, style: style2 };
+      return warnClamped(style2, identity2);
+    }
     const key = `${tag}\0${className}\0${rest}`;
     style2 = lowered.get(key);
     if (!style2) {
-      style2 = lowerNodeStyle(tag, props, data, extra, inherited2, direction, structure2, void 0, sizeClass, identity2, modal);
+      style2 = lowerNodeStyle(tag, props, data, extra, inherited2, direction, structure(sibling, flat), void 0, sizeClass, identity2, modal);
       fresh.add(key);
       if (lowered.size >= 2048) lowered.delete(lowered.keys().next().value);
       Object.freeze(style2.fields);
@@ -10521,6 +10590,7 @@ ${compose(hook, seen)}`;}
     } else warnClamped(style2, identity2);
     if (near.styles.size >= 256) near.styles.clear();
     near.styles.set(nearKey, style2);
+    near.last = { tag, dataPart, state: state2, mixed, direction, sized: sized2, structural, fontSize, height, weight, inline: inline2, extraKey, dialog: dialog2, style: style2 };
     return style2;
   }
   function warnClamped(style2, identity2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -10537,18 +10607,24 @@ ${compose(hook, seen)}`;}
   var classInfos = /* @__PURE__ */ new Map();
   var infoClasses = classGeneration;
   var loweredGeneration = 0;
-  var unclassed = { generation: -1, styles: /* @__PURE__ */ new Map() };
+  var unclassed = { generation: -1, styles: /* @__PURE__ */ new Map(), last: void 0 };
+  var lastClassName;
+  var lastInfo;
   function classInfo(className) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (infoClasses !== classGeneration) {
       infoClasses = classGeneration;
       classInfos.clear();
+      lastClassName = void 0;
     }
+    if (className === lastClassName) return lastInfo;
     let info = classInfos.get(className);
     if (info === void 0) {
       if (classInfos.size >= 1024) classInfos.clear();
-      info = { envFields: classEnvFields(className), reads: className ? classNodeReads(className) : 0, generation: -1, styles: /* @__PURE__ */ new Map() };
+      info = { envFields: classEnvFields(className), reads: className ? classNodeReads(className) : 0, generation: -1, styles: /* @__PURE__ */ new Map(), last: void 0 };
       classInfos.set(className, info);
     }
+    lastClassName = className;
+    lastInfo = info;
     return info;
   }
   function authoredClass(className, key, env) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -10869,6 +10945,13 @@ ${compose(hook, seen)}`;}
     }
     if (state2) props.accessibilityState = state2;
   }
+  function focusEvents(props, disabled, on) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const name2 of ["onFocus", "onBlur"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (props[name2] === void 0) continue;
+      if (typeof props[name2] !== "function") throw Error(`VIEW_PROP: ${name2} takes a function`);
+      if (!disabled) on(name2, props[name2], "focus");
+    }
+  }
   function resolveElement(tag, original, children, identity2, depth, parent) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof tag !== "string" || !has(elements, tag)) throw Error(`VIEW_TAG: ${String(tag)}${tagHint(tag)}`);
     if (tag === "link" && !parent.inText) throw Error("VIEW_PROP: a <link> is a run inside <text>; a block that navigates is <button to>");
@@ -10877,12 +10960,12 @@ ${compose(hook, seen)}`;}
     const linked = tag === "button" && original.to !== void 0;
     if (linked && parent.inLinkButton) throw Error("VIEW_LINK: a <button to> cannot sit inside another");
     const props = { ...original };
-    admit2(tag, element, props);
+    const bits = admit2(tag, element, props);
     if (props["data-testid"] !== void 0) {
       props.testId = props["data-testid"];
       delete props["data-testid"];
     }
-    ariaProps(props);
+    if (bits & ARIA) ariaProps(props);
     if (parent.inControl && (tag === "scroll" || tag === "list" || tag === "webview"))
       throw Error(`VIEW_BUTTON: a ${tag === "webview" ? "<webview>" : "scroll or list"} cannot sit inside a pressable control`);
     const binding = element.binding ? bind(tag, element, props, identity2) : void 0;
@@ -10893,10 +10976,10 @@ ${compose(hook, seen)}`;}
     if (own2 === void 0 && parent.direction === void 0) noteEnv("direction");
     const direction = own2 ?? parent.direction ?? (envOf(render.view)?.direction === "rtl" ? "rtl" : "ltr");
     const authored = entries(children), flat = authored.map((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.child});
-    const data = dataOf(props);
+    const data = bits & DATA ? dataOf(props) : void 0;
     const rootFamily = !parent.typography && pageFamily && element.style.includes("fontFamily") ? { fontFamily: pageFamily } : void 0;
     const scopedSize = scopedSizeClass(parent.contexts, classesUseSizeClass(props.className));
-    const style2 = nodeStyle(kind, props, data, parent.extra ?? rootFamily, parent.typography ?? { fontSize: 14 }, direction, structure(parent.sibling, flat), parent.every, scopedSize, identity2, parent.inDialog || tag === "dialog");
+    const style2 = nodeStyle(kind, props, data, parent.extra ?? rootFamily, parent.typography ?? { fontSize: 14 }, direction, parent.sibling, flat, parent.every, scopedSize, identity2, parent.inDialog || tag === "dialog");
     if (admission.tags[element.wire].parent !== void 0 && !parent.inText) throw Error(`VIEW_TEXT: <${tag}> belongs inside <text>; wrap it in a <text>`);
     if (tag === "link" && parent.inLink) throw Error("VIEW_TEXT: links do not nest");
     if (props.shorthand !== void 0) {
@@ -10929,11 +11012,12 @@ ${compose(hook, seen)}`;}
     };
     const on = (key, callback, kind2, isolated) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return result2.handlers.push([key, handle(), callbackOf(callback, kind2, isolated, void 0, [key, tag, props.testId])])};
     if (disabled) wire("enabled", 0);
-    if (tag === "page" && props.title !== void 0) {
+    const rare = bits & RARE || tag === "canvas" || tag === "button" && (props[scrimMark] || props[spotlightMark] !== void 0);
+    if (rare && tag === "page" && props.title !== void 0) {
       if (typeof props.title !== "string") throw Error("VIEW_PROP: <page> title must be a string");
       wire("pageTitle", props.title);
     }
-    if (props.bleed !== void 0 && props.bleed !== false) {
+    if (rare && props.bleed !== void 0 && props.bleed !== false) {
       if (parent.tag !== "page") {
         throw Error("VIEW_BLEED_PARENT: bleed is only allowed on direct children of <page>");
       }
@@ -10945,153 +11029,149 @@ ${compose(hook, seen)}`;}
     }
     if (data) wire("dataAttributes", data);
     if (props.dir !== void 0) wire("direction", props.dir);
-    semantics(tag, props, wire, parent);
-    if ((tag === "text" || tag === "view") && props.interestFor !== void 0) {
-      interestTrigger(props, identity2, parent.popovers ?? [], true);
-      wire("interestFor", props.interestFor);
-    }
-    const refCell = props.ref === void 0 ? void 0 : attachRef(tag, props, wire, binding);
-    if (refCell?.focusCount > (refCell?.focusLeft ?? 0)) wire("focusRequest", refCell.focusCount);
-    if (props.drag !== void 0) dragElement(tag, props, wire, on, style2.release, `${identity2}#drag`);
-    if (tag === "scroll" && props.snapIndex !== void 0) {
-      const { snapIndex, onSnapIndexChange } = props;
-      if (!Number.isInteger(snapIndex) || snapIndex < 0) throw Error("VIEW_PROP: snapIndex is a snap point index, an integer from 0");
-      if (onSnapIndexChange !== void 0 && typeof onSnapIndexChange !== "function") throw Error("VIEW_PROP: onSnapIndexChange takes a function");
-      const key = `${identity2}#scroll`;
-      wire("snapIndex", controlledSnap(key, snapIndex));
-      if (onSnapIndexChange) on("onSnapChange", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        const index = Number(payload2);
-        if (!Number.isInteger(index) || index < 0) return;
-        snapSettled(key, index, snapIndex, index !== snapIndex ? () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onSnapIndexChange(index)} : void 0);
-      }, "text");
-    }
-    if (tag === "scroll" && props.snapBind !== void 0) {
-      const cell = props.snapBind, bound = cellOf(cell);
-      if (!bound || render.candidate.locals.get(bound.key) !== bound.cell || !Number.isInteger(cell.value) || cell.value < 0)
-        throw Error("VIEW_PROP: snapBind on a <scroll> takes a mounted useLocal cell holding a snap index");
-      wire("snapIndex", cell.value);
-      on("onSnapChange", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        const index = Number(payload2);
-        if (Number.isInteger(index) && index >= 0 && cell.value !== index) cell.set(index);
-      }, "text");
-    }
-    if (props[scrimMark]) wire("dragScrim", 1);
-    if (props[spotlightMark] !== void 0) wire("spotlight", props[spotlightMark]);
-    for (const key of pointerCrossing) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (props[key] === void 0) continue;
-      if (tag !== "view" && tag !== "button") throw Error(`VIEW_PROP: ${key} belongs to a <view> or <button>`);
-      if (typeof props[key] !== "function") throw Error(`VIEW_PROP: ${key} takes a function`);
-      on(key, props[key]);
-    }
-    if (props.onPointer !== void 0 || props.onAdjust !== void 0 || props.pointerAxis !== void 0 || props.multiPointer !== void 0 || props.pointerHold !== void 0) {
-      if (!pointerTags.has(tag)) throw Error("VIEW_PROP: onPointer and onAdjust belong to a <view>, <popover>, <button>, <vector> or <canvas>");
-      const { onPointer, onAdjust, pointerAxis = "both", multiPointer, pointerHold } = props;
-      if (onPointer !== void 0 && typeof onPointer !== "function") throw Error("VIEW_PROP: onPointer takes a function");
-      if (onAdjust !== void 0 && typeof onAdjust !== "function") throw Error("VIEW_PROP: onAdjust takes a function");
-      if (multiPointer !== void 0 && typeof multiPointer !== "boolean") throw Error("VIEW_PROP: multiPointer is a boolean");
-      if (pointerHold !== void 0 && typeof pointerHold !== "boolean") throw Error("VIEW_PROP: pointerHold is a boolean");
-      if (!pointerAxes.has(pointerAxis)) throw Error('VIEW_PROP: pointerAxis must be "x", "y", "both" or "none"');
-      if (onPointer !== void 0 || onAdjust !== void 0) on("onPointer", (payload2, timeStamp) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        const { phase, pointer, shift, alt, meta, ctrl, ...event } = JSON.parse(payload2);
-        if (phase === "increment" || phase === "decrement") return onAdjust?.(Object.freeze({ direction: phase, timeStamp }));
-        return onPointer?.(Object.freeze({ timeStamp, phase, ...event, pointerType: pointer, ...modifierKeys(shift, alt, meta, ctrl) }));
-      }, "text");
-      if (pointerAxis !== "both") wire("pointerAxis", pointerAxis);
-      if (multiPointer) wire("multiPointer", 1);
-      if (pointerHold) wire("pointerHold", 1);
-    }
-    for (const key of ["onPinch", "onWheel"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (props[key] === void 0) continue;
-      if (typeof props[key] !== "function") throw Error(`VIEW_PROP: ${key} takes a function`);
-      if (parent.inControl) throw Error(`VIEW_BUTTON: ${key} cannot sit inside a pressable control; put it on a <view> around the control`);
-      const handler = props[key];
-      on(key, (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return handler(key === "onPinch" ? pinchEvent(JSON.parse(payload2)) : wheelEvent(JSON.parse(payload2)))}, "text");
-    }
-    if (props.onPageTurn !== void 0) {
-      const { onPageTurn } = props;
-      if (typeof onPageTurn !== "function") throw Error("VIEW_PROP: onPageTurn takes a function");
-      on("onPage", (direction2, timeStamp) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onPageTurn(Object.freeze({ direction: direction2, timeStamp }))}, "text");
-    }
-    if (props.onContextMenu !== void 0) {
-      if (!["view", "button", "link", "text"].includes(tag)) throw Error("VIEW_PROP: onContextMenu belongs to a <view>, <button>, <link> or <text>");
-      const { onContextMenu } = props;
-      if (typeof onContextMenu !== "function") throw Error("VIEW_PROP: onContextMenu takes a function");
-      if (!props.ariaDisabled) on("onContextMenu", (payload2, timeStamp) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        const { x, y, pageX, pageY, pointer } = JSON.parse(payload2);
-        return onContextMenu(Object.freeze({ x, y, pageX, pageY, source: pointer, timeStamp }));
-      }, "text");
-    }
-    if (props.onReorder !== void 0) {
-      const { onReorder } = props;
-      if (typeof onReorder !== "function") throw Error("VIEW_PROP: onReorder takes a function");
-      on("onReorder", (payload2, timeStamp) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        const { fromIndex, toIndex } = JSON.parse(payload2);
-        onReorder(Object.freeze({ fromIndex, toIndex, timeStamp }));
-      }, "text");
-    }
-    if (props.onDrop !== void 0 || props.onDropOver !== void 0) {
-      if (tag !== "view") throw Error("VIEW_PROP: onDrop and onDropOver belong to a <view>");
-      const { onDrop, onDropOver } = props;
-      if (typeof onDrop !== "function") throw Error("VIEW_PROP: onDrop takes a function");
-      if (onDropOver !== void 0 && typeof onDropOver !== "function") throw Error("VIEW_PROP: onDropOver takes a function");
-      on("onDrop", (payload2, timeStamp) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        const { files, omitted = [] } = JSON.parse(payload2);
-        onDrop(Object.freeze({ files: hostFiles(files), omitted: Object.freeze([...omitted]), timeStamp }));
-      }, "text");
-      if (onDropOver) on("onDropOver", (payload2, timeStamp) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onDropOver(Object.freeze({ over: JSON.parse(payload2).over === true, timeStamp }))}, "text");
-    }
-    if (props.reorderHandle !== void 0) {
-      if (typeof props.reorderHandle !== "boolean") throw Error("VIEW_PROP: reorderHandle is a boolean");
-      if (props.reorderHandle) wire("reorderHandle", 1);
-    }
-    if (props.reorderFixed !== void 0) {
-      if (typeof props.reorderFixed !== "boolean") throw Error("VIEW_PROP: reorderFixed is a boolean");
-      if (props.reorderFixed) wire("reorderFixed", 1);
-    }
-    if (props.onLayout !== void 0 || tag === "canvas" || refCell && boxTags.has(tag)) {
-      if (!boxTags.has(tag)) throw Error(`VIEW_PROP: onLayout belongs to an element with a box; <${tag}> has none`);
-      const { onLayout } = props;
-      if (onLayout !== void 0 && typeof onLayout !== "function") throw Error("VIEW_PROP: onLayout takes a function");
-      const sized2 = tag === "canvas" ? canvasCell(props, identity2) : void 0;
-      on("onLayout", (payload2, timeStamp) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        const { width, height, minContentWidth, maxContentWidth, truncated = false } = JSON.parse(payload2);
-        const size = { width, height, minContentWidth, maxContentWidth, truncated };
-        if (sized2) canvasLayout(sized2, width, height);
-        if (refCell) layoutReached(refCell, size);
-        onLayout?.(Object.freeze({ ...size, timeStamp }));
-      }, "text");
-    }
-    if (props.inert !== void 0) {
-      if (tag !== "view") throw Error("VIEW_PROP: inert belongs to a <view>");
-      if (typeof props.inert !== "boolean") throw Error("VIEW_PROP: inert is a boolean");
-      if (props.inert) wire("inert", 1);
-    }
-    if (props["aria-actions"] !== void 0) {
-      const ids2 = typeof props["aria-actions"] === "string" ? props["aria-actions"].trim().split(/\s+/) : [];
-      if (!ids2.length || ids2.length > 8 || ids2.some((id) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !id || id.length > 256})) throw Error("VIEW_PROP: aria-actions lists 1..8 element ids");
-      wire("ariaActions", ids2.join(" "));
-    }
-    if (props["aria-describedby"] !== void 0) {
-      const ids2 = typeof props["aria-describedby"] === "string" ? props["aria-describedby"].trim().split(/\s+/) : [];
-      if (!ids2.length || ids2.length > 8 || ids2.some((id) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !id || id.length > 256})) throw Error("VIEW_PROP: aria-describedby lists 1..8 element ids");
-      wire("ariaDescribedBy", ids2.join(" "));
-    }
-    if (props.id !== void 0) {
-      if (typeof props.id !== "string" || !props.id.length || props.id.length > 256 || /\s/.test(props.id)) throw Error("VIEW_ID: an id is 1..256 characters without spaces");
-      wire("elementId", props.id);
+    if (bits & (ARIA | SEMANTIC)) semantics(tag, props, wire, parent);
+    let refCell;
+    if (rare) {
+      if ((tag === "text" || tag === "view") && props.interestFor !== void 0) {
+        interestTrigger(props, identity2, parent.popovers ?? [], true);
+        wire("interestFor", props.interestFor);
+      }
+      refCell = props.ref === void 0 ? void 0 : attachRef(tag, props, wire, binding);
+      if (refCell?.focusCount > (refCell?.focusLeft ?? 0)) wire("focusRequest", refCell.focusCount);
+      if (props.drag !== void 0) dragElement(tag, props, wire, on, style2.release, `${identity2}#drag`);
+      if (tag === "scroll" && props.snapIndex !== void 0) {
+        const { snapIndex, onSnapIndexChange } = props;
+        if (!Number.isInteger(snapIndex) || snapIndex < 0) throw Error("VIEW_PROP: snapIndex is a snap point index, an integer from 0");
+        if (onSnapIndexChange !== void 0 && typeof onSnapIndexChange !== "function") throw Error("VIEW_PROP: onSnapIndexChange takes a function");
+        const key = `${identity2}#scroll`;
+        wire("snapIndex", controlledSnap(key, snapIndex));
+        if (onSnapIndexChange) on("onSnapChange", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+          const index = Number(payload2);
+          if (!Number.isInteger(index) || index < 0) return;
+          snapSettled(key, index, snapIndex, index !== snapIndex ? () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onSnapIndexChange(index)} : void 0);
+        }, "text");
+      }
+      if (tag === "scroll" && props.snapBind !== void 0) {
+        const cell = props.snapBind, bound = cellOf(cell);
+        if (!bound || render.candidate.locals.get(bound.key) !== bound.cell || !Number.isInteger(cell.value) || cell.value < 0)
+          throw Error("VIEW_PROP: snapBind on a <scroll> takes a mounted useLocal cell holding a snap index");
+        wire("snapIndex", cell.value);
+        on("onSnapChange", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+          const index = Number(payload2);
+          if (Number.isInteger(index) && index >= 0 && cell.value !== index) cell.set(index);
+        }, "text");
+      }
+      if (props[scrimMark]) wire("dragScrim", 1);
+      if (props[spotlightMark] !== void 0) wire("spotlight", props[spotlightMark]);
+      for (const key of pointerCrossing) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (props[key] === void 0) continue;
+        if (tag !== "view" && tag !== "button") throw Error(`VIEW_PROP: ${key} belongs to a <view> or <button>`);
+        if (typeof props[key] !== "function") throw Error(`VIEW_PROP: ${key} takes a function`);
+        on(key, props[key]);
+      }
+      if (props.onPointer !== void 0 || props.onAdjust !== void 0 || props.pointerAxis !== void 0 || props.multiPointer !== void 0 || props.pointerHold !== void 0) {
+        if (!pointerTags.has(tag)) throw Error("VIEW_PROP: onPointer and onAdjust belong to a <view>, <popover>, <button>, <vector> or <canvas>");
+        const { onPointer, onAdjust, pointerAxis = "both", multiPointer, pointerHold } = props;
+        if (onPointer !== void 0 && typeof onPointer !== "function") throw Error("VIEW_PROP: onPointer takes a function");
+        if (onAdjust !== void 0 && typeof onAdjust !== "function") throw Error("VIEW_PROP: onAdjust takes a function");
+        if (multiPointer !== void 0 && typeof multiPointer !== "boolean") throw Error("VIEW_PROP: multiPointer is a boolean");
+        if (pointerHold !== void 0 && typeof pointerHold !== "boolean") throw Error("VIEW_PROP: pointerHold is a boolean");
+        if (!pointerAxes.has(pointerAxis)) throw Error('VIEW_PROP: pointerAxis must be "x", "y", "both" or "none"');
+        if (onPointer !== void 0 || onAdjust !== void 0) on("onPointer", (payload2, timeStamp) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+          const { phase, pointer, shift, alt, meta, ctrl, ...event } = JSON.parse(payload2);
+          if (phase === "increment" || phase === "decrement") return onAdjust?.(Object.freeze({ direction: phase, timeStamp }));
+          return onPointer?.(Object.freeze({ timeStamp, phase, ...event, pointerType: pointer, ...modifierKeys(shift, alt, meta, ctrl) }));
+        }, "text");
+        if (pointerAxis !== "both") wire("pointerAxis", pointerAxis);
+        if (multiPointer) wire("multiPointer", 1);
+        if (pointerHold) wire("pointerHold", 1);
+      }
+      for (const key of ["onPinch", "onWheel"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (props[key] === void 0) continue;
+        if (typeof props[key] !== "function") throw Error(`VIEW_PROP: ${key} takes a function`);
+        if (parent.inControl) throw Error(`VIEW_BUTTON: ${key} cannot sit inside a pressable control; put it on a <view> around the control`);
+        const handler = props[key];
+        on(key, (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return handler(key === "onPinch" ? pinchEvent(JSON.parse(payload2)) : wheelEvent(JSON.parse(payload2)))}, "text");
+      }
+      if (props.onPageTurn !== void 0) {
+        const { onPageTurn } = props;
+        if (typeof onPageTurn !== "function") throw Error("VIEW_PROP: onPageTurn takes a function");
+        on("onPage", (direction2, timeStamp) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onPageTurn(Object.freeze({ direction: direction2, timeStamp }))}, "text");
+      }
+      if (props.onContextMenu !== void 0) {
+        if (!["view", "button", "link", "text"].includes(tag)) throw Error("VIEW_PROP: onContextMenu belongs to a <view>, <button>, <link> or <text>");
+        const { onContextMenu } = props;
+        if (typeof onContextMenu !== "function") throw Error("VIEW_PROP: onContextMenu takes a function");
+        if (!props.ariaDisabled) on("onContextMenu", (payload2, timeStamp) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+          const { x, y, pageX, pageY, pointer } = JSON.parse(payload2);
+          return onContextMenu(Object.freeze({ x, y, pageX, pageY, source: pointer, timeStamp }));
+        }, "text");
+      }
+      if (props.onReorder !== void 0) {
+        const { onReorder } = props;
+        if (typeof onReorder !== "function") throw Error("VIEW_PROP: onReorder takes a function");
+        on("onReorder", (payload2, timeStamp) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+          const { fromIndex, toIndex } = JSON.parse(payload2);
+          onReorder(Object.freeze({ fromIndex, toIndex, timeStamp }));
+        }, "text");
+      }
+      if (props.onDrop !== void 0 || props.onDropOver !== void 0) {
+        if (tag !== "view") throw Error("VIEW_PROP: onDrop and onDropOver belong to a <view>");
+        const { onDrop, onDropOver } = props;
+        if (typeof onDrop !== "function") throw Error("VIEW_PROP: onDrop takes a function");
+        if (onDropOver !== void 0 && typeof onDropOver !== "function") throw Error("VIEW_PROP: onDropOver takes a function");
+        on("onDrop", (payload2, timeStamp) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+          const { files, omitted = [] } = JSON.parse(payload2);
+          onDrop(Object.freeze({ files: hostFiles(files), omitted: Object.freeze([...omitted]), timeStamp }));
+        }, "text");
+        if (onDropOver) on("onDropOver", (payload2, timeStamp) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onDropOver(Object.freeze({ over: JSON.parse(payload2).over === true, timeStamp }))}, "text");
+      }
+      if (props.reorderHandle !== void 0) {
+        if (typeof props.reorderHandle !== "boolean") throw Error("VIEW_PROP: reorderHandle is a boolean");
+        if (props.reorderHandle) wire("reorderHandle", 1);
+      }
+      if (props.reorderFixed !== void 0) {
+        if (typeof props.reorderFixed !== "boolean") throw Error("VIEW_PROP: reorderFixed is a boolean");
+        if (props.reorderFixed) wire("reorderFixed", 1);
+      }
+      if (props.onLayout !== void 0 || tag === "canvas" || refCell && boxTags.has(tag)) {
+        if (!boxTags.has(tag)) throw Error(`VIEW_PROP: onLayout belongs to an element with a box; <${tag}> has none`);
+        const { onLayout } = props;
+        if (onLayout !== void 0 && typeof onLayout !== "function") throw Error("VIEW_PROP: onLayout takes a function");
+        const sized2 = tag === "canvas" ? canvasCell(props, identity2) : void 0;
+        on("onLayout", (payload2, timeStamp) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+          const { width, height, minContentWidth, maxContentWidth, truncated = false } = JSON.parse(payload2);
+          const size = { width, height, minContentWidth, maxContentWidth, truncated };
+          if (sized2) canvasLayout(sized2, width, height);
+          if (refCell) layoutReached(refCell, size);
+          onLayout?.(Object.freeze({ ...size, timeStamp }));
+        }, "text");
+      }
+      if (props.inert !== void 0) {
+        if (tag !== "view") throw Error("VIEW_PROP: inert belongs to a <view>");
+        if (typeof props.inert !== "boolean") throw Error("VIEW_PROP: inert is a boolean");
+        if (props.inert) wire("inert", 1);
+      }
+      if (props["aria-actions"] !== void 0) {
+        const ids2 = typeof props["aria-actions"] === "string" ? props["aria-actions"].trim().split(/\s+/) : [];
+        if (!ids2.length || ids2.length > 8 || ids2.some((id) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !id || id.length > 256})) throw Error("VIEW_PROP: aria-actions lists 1..8 element ids");
+        wire("ariaActions", ids2.join(" "));
+      }
+      if (props["aria-describedby"] !== void 0) {
+        const ids2 = typeof props["aria-describedby"] === "string" ? props["aria-describedby"].trim().split(/\s+/) : [];
+        if (!ids2.length || ids2.length > 8 || ids2.some((id) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !id || id.length > 256})) throw Error("VIEW_PROP: aria-describedby lists 1..8 element ids");
+        wire("ariaDescribedBy", ids2.join(" "));
+      }
+      if (props.id !== void 0) {
+        if (typeof props.id !== "string" || !props.id.length || props.id.length > 256 || /\s/.test(props.id)) throw Error("VIEW_ID: an id is 1..256 characters without spaces");
+        wire("elementId", props.id);
+      }
     }
     if (tag === "dialog") {
       if (!props.ariaLabel) throw Error('VIEW_A11Y: <dialog> needs an accessible name; add aria-label="\u2026"');
       wire("role", props.role ?? "dialog");
       wire("modal", 1);
     }
-    const focusEvents = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      for (const name2 of ["onFocus", "onBlur"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (props[name2] === void 0) continue;
-        if (typeof props[name2] !== "function") throw Error(`VIEW_PROP: ${name2} takes a function`);
-        if (!disabled) on(name2, props[name2], "focus");
-      }
-    };
     switch (tag) {
       case "link": {
         label(props.ariaLabel, "VIEW_TEXT");
@@ -11103,7 +11183,7 @@ ${compose(hook, seen)}`;}
         interestTrigger(props, identity2, parent.popovers ?? []);
         if (props.interestFor !== void 0) wire("interestFor", props.interestFor);
         if (click && !disabled && !props.ariaDisabled) on("onClick", click, "press");
-        focusEvents();
+        focusEvents(props, disabled, on);
         break;
       }
       case "button": {
@@ -11127,7 +11207,7 @@ ${compose(hook, seen)}`;}
           if (props.repeat) result2.handlers.push(["onClick", handle(), callbackOf(click, "press", false, { identity: identity2, callback: click }, ["onClick", tag, props.testId])]);
           else on("onClick", click, "press");
         }
-        focusEvents();
+        focusEvents(props, disabled, on);
         break;
       }
       case "checkbox":
@@ -11277,7 +11357,7 @@ ${compose(hook, seen)}`;}
           if (typeof props.onPaste !== "function") throw Error("VIEW_INPUT: onPaste takes a function");
           if (!disabled && props.readOnly !== true) on("onPaste", props.onPaste, "paste");
         }
-        focusEvents();
+        focusEvents(props, disabled, on);
         break;
       case "select": {
         label(props.ariaLabel, "VIEW_SELECT");
@@ -11311,7 +11391,7 @@ ${compose(hook, seen)}`;}
             if (unbound || value !== props.value) onChange?.(value);
           }, "text");
         }
-        focusEvents();
+        focusEvents(props, disabled, on);
         break;
       }
       case "image":
@@ -11504,7 +11584,7 @@ ${compose(hook, seen)}`;}
           placed.push(node.props.key === key ? node : { ...node, props: { ...node.props, key } });
           slots2.push(void 0);
         }
-        for (const layer of liftedFrom(node, key === void 0 ? `position:${at}` : `key:${key}`)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (node.lifted) for (const layer of liftedFrom(node, key === void 0 ? `position:${at}` : `key:${key}`)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           placed.push(layer);
           slots2.push(void 0);
         }

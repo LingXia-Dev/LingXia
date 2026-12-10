@@ -123,9 +123,31 @@ function linkTarget(to, props) {
   return to;
 }
 
+// Which of resolveElement's prop-gated blocks a key can reach. A node that sets none of a group's
+// keys skips that group, whose blocks would all be no-ops: most nodes set only className and a key.
+const RARE = 1, ARIA = 2, SEMANTIC = 4, DATA = 8;
+const rareKeys = ['title', 'bleed', 'interestFor', 'ref', 'drag', 'snapIndex', 'snapBind', ...pointerCrossing,
+  'onPointer', 'onAdjust', 'pointerAxis', 'multiPointer', 'pointerHold', 'onPinch', 'onWheel', 'onPageTurn',
+  'onContextMenu', 'onReorder', 'onDrop', 'onDropOver', 'reorderHandle', 'reorderFixed', 'onLayout', 'inert',
+  'aria-actions', 'aria-describedby', 'id'];
+const semanticKeys = ['role', 'tabIndex', 'accessibilityState', 'ariaLabel', 'ariaHidden', 'ariaLive', 'ariaValueNow',
+  'ariaValueMin', 'ariaValueMax', 'ariaValueText', 'ariaLevel', 'ariaModal', 'ariaDisabled'];
+const keyBits = new Map();
+function bitsOf(key) {
+  let bits = keyBits.get(key);
+  if (bits !== undefined) return bits;
+  bits = (rareKeys.includes(key) ? RARE : 0) | (semanticKeys.includes(key) ? SEMANTIC : 0)
+    | (key.startsWith('aria-') ? ARIA : 0) | (key.startsWith('data-') && key !== 'data-testid' ? DATA : 0);
+  // Authored data-* names are open-ended: past the cap they are classified each time.
+  if (keyBits.size < 1024) keyBits.set(key, bits);
+  return bits;
+}
+
+/** Checks the props an element takes; returns the groups of its keys, see `bitsOf`. */
 function admit(tag, element, props) {
-  let data = 0;
+  let data = 0, bits = 0;
   for (const key in props) {
+    bits |= bitsOf(key);
     if (common.has(key) || has(element.props, key)) continue;
     const value = props[key];
     if (dataProp.test(key)) {
@@ -142,6 +164,7 @@ function admit(tag, element, props) {
   if (props['data-testid'] !== undefined && typeof props['data-testid'] !== 'string') throw Error('VIEW_PROP: data-testid must be a string');
   if (props.disabled !== undefined && typeof props.disabled !== 'boolean') throw Error('VIEW_PROP: disabled');
   if (props.style !== undefined && (!props.style || typeof props.style !== 'object' || Array.isArray(props.style))) throw Error('VIEW_PROP: style');
+  return bits;
 }
 
 const nativeDefaultTags = new Set(['checkbox', 'switch', 'slider', 'select']);
@@ -255,7 +278,8 @@ const warnedClamp = new Set();
 const refuseStyle = (name, message) => dropValue(`${message}; ${name} was left off its node`);
 export function resetStyleWarnings() { warnedClamp.clear(); resetDropped(); }
 
-function nodeStyle(tag, props, data, extra, inherited, direction, structure, every, sizeClass, identity, modal) {
+// `sibling` and `flat` give the structural pseudo-classes, built only where a key or a lowering reads them.
+function nodeStyle(tag, props, data, extra, inherited, direction, sibling, flat, every, sizeClass, identity, modal) {
   const info = typeof props.className === 'string' ? classInfo(props.className) : undefined;
   if (info) noteEnv(info.envFields);
   if (usesViewportUnits(props.style) || usesViewportUnits(extra) || usesViewportUnits(every)) {
@@ -279,7 +303,7 @@ function nodeStyle(tag, props, data, extra, inherited, direction, structure, eve
     props.style?.display === 'contents' ||
     extra?.display === 'contents'
   ) {
-    return lowerNodeStyle(tag, props, data, extra, inherited, direction, structure, every, sizeClass, identity, modal);
+    return lowerNodeStyle(tag, props, data, extra, inherited, direction, structure(sibling, flat), every, sizeClass, identity, modal);
   }
   const environment = envKey(envOf(render.view));
   if (loweredClasses !== classGeneration) {
@@ -301,20 +325,34 @@ function nodeStyle(tag, props, data, extra, inherited, direction, structure, eve
   const reads = info ? info.reads : 0;
   const lineHeight = inherited.lineHeight;
   // What the classes do not fix: the cascade keys on these after the class string.
-  const rest = `${reads & 2 && data ? JSON.stringify(data) : ''}\u0000${stateOf(props)}\u0000${mixedCheckbox(tag, props)}\u0000${direction}\u0000${sizeClass ?? ''}\u0000${reads & 1 ? (structure ?? []).join(",") : ''}\u0000${inherited.fontSize}\u0000${typeof lineHeight === 'object' && lineHeight !== null ? JSON.stringify(lineHeight) : lineHeight}\u0000${inherited.fontWeight ?? ''}\u0000${inline}\u0000${extraKey}\u0000${modal ? 1 : 0}`;
+  const dataPart = reads & 2 && data ? JSON.stringify(data) : '', state = stateOf(props), mixed = mixedCheckbox(tag, props);
+  const sized = sizeClass ?? '', structural = reads & 1 ? structure(sibling, flat).join(",") : '', fontSize = inherited.fontSize;
+  const height = typeof lineHeight === 'object' && lineHeight !== null ? JSON.stringify(lineHeight) : lineHeight;
+  const weight = inherited.fontWeight ?? '', dialog = modal ? 1 : 0;
   // Nodes with one class string share its lowerings: the long key is built only on a miss.
   const near = info ?? unclassed;
   if (near.generation !== loweredGeneration) {
     near.generation = loweredGeneration;
     near.styles.clear();
+    near.last = undefined;
   }
+  // Siblings and list rows repeat a class string with the same inputs: the last one answers without a key.
+  const last = near.last;
+  if (last !== undefined && last.tag === tag && last.dataPart === dataPart && last.state === state && last.mixed === mixed
+    && last.direction === direction && last.sized === sized && last.structural === structural && last.fontSize === fontSize
+    && last.height === height && last.weight === weight && last.inline === inline && last.extraKey === extraKey && last.dialog === dialog)
+    return warnClamped(last.style, identity);
+  const rest = `${dataPart}\u0000${state}\u0000${mixed}\u0000${direction}\u0000${sized}\u0000${structural}\u0000${fontSize}\u0000${height}\u0000${weight}\u0000${inline}\u0000${extraKey}\u0000${dialog}`;
   const nearKey = `${tag}\u0000${rest}`;
   let style = near.styles.get(nearKey);
-  if (style) return warnClamped(style, identity);
+  if (style) {
+    near.last = { tag, dataPart, state, mixed, direction, sized, structural, fontSize, height, weight, inline, extraKey, dialog, style };
+    return warnClamped(style, identity);
+  }
   const key = `${tag}\u0000${className}\u0000${rest}`;
   style = lowered.get(key);
   if (!style) {
-    style = lowerNodeStyle(tag, props, data, extra, inherited, direction, structure, undefined, sizeClass, identity, modal);
+    style = lowerNodeStyle(tag, props, data, extra, inherited, direction, structure(sibling, flat), undefined, sizeClass, identity, modal);
     fresh.add(key);
     if (lowered.size >= 2048) lowered.delete(lowered.keys().next().value);
     // Shared by every node with these classes: a caller that changes its node's fields copies them.
@@ -323,6 +361,7 @@ function nodeStyle(tag, props, data, extra, inherited, direction, structure, eve
   } else warnClamped(style, identity);
   if (near.styles.size >= 256) near.styles.clear();
   near.styles.set(nearKey, style);
+  near.last = { tag, dataPart, state, mixed, direction, sized, structural, fontSize, height, weight, inline, extraKey, dialog, style };
   return style;
 }
 
@@ -342,18 +381,23 @@ function warnClamped(style, identity) {
 // lowerings by the rest of the cascade key under the current environment.
 const classInfos = new Map();
 let infoClasses = classGeneration, loweredGeneration = 0;
-const unclassed = { generation: -1, styles: new Map() };
+const unclassed = { generation: -1, styles: new Map(), last: undefined };
+// Siblings rendered from one template repeat a class string: the last one answers without a lookup.
+let lastClassName, lastInfo;
 function classInfo(className) {
   if (infoClasses !== classGeneration) {
     infoClasses = classGeneration;
     classInfos.clear();
+    lastClassName = undefined;
   }
+  if (className === lastClassName) return lastInfo;
   let info = classInfos.get(className);
   if (info === undefined) {
     if (classInfos.size >= 1024) classInfos.clear();
-    info = { envFields: classEnvFields(className), reads: className ? classNodeReads(className) : 0, generation: -1, styles: new Map() };
+    info = { envFields: classEnvFields(className), reads: className ? classNodeReads(className) : 0, generation: -1, styles: new Map(), last: undefined };
     classInfos.set(className, info);
   }
+  lastClassName = className; lastInfo = info;
   return info;
 }
 
@@ -694,6 +738,15 @@ function ariaProps(props) {
   if (state) props.accessibilityState = state;
 }
 
+// Focus reaching or leaving it; a disabled element takes no focus.
+function focusEvents(props, disabled, on) {
+  for (const name of ['onFocus', 'onBlur']) {
+    if (props[name] === undefined) continue;
+    if (typeof props[name] !== 'function') throw Error(`VIEW_PROP: ${name} takes a function`);
+    if (!disabled) on(name, props[name], 'focus');
+  }
+}
+
 function resolveElement(tag, original, children, identity, depth, parent) {
   if (typeof tag !== 'string' || !has(elements, tag)) throw Error(`VIEW_TAG: ${String(tag)}${tagHint(tag)}`);
   if (tag === 'link' && !parent.inText) throw Error('VIEW_PROP: a <link> is a run inside <text>; a block that navigates is <button to>');
@@ -703,10 +756,10 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   const linked = tag === 'button' && original.to !== undefined;
   if (linked && parent.inLinkButton) throw Error('VIEW_LINK: a <button to> cannot sit inside another');
   const props = { ...original };
-  admit(tag, element, props);
+  const bits = admit(tag, element, props);
   // `data-testid` names the node for automation; it is not one of the data-* variant attributes.
   if (props['data-testid'] !== undefined) { props.testId = props['data-testid']; delete props['data-testid']; }
-  ariaProps(props);
+  if (bits & ARIA) ariaProps(props);
   // Controls nest inside a pressable control and take presses in their own bounds; scrolls and webviews do not.
   if (parent.inControl && (tag === 'scroll' || tag === 'list' || tag === 'webview'))
     throw Error(`VIEW_BUTTON: a ${tag === 'webview' ? '<webview>' : 'scroll or list'} cannot sit inside a pressable control`);
@@ -722,12 +775,12 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   const direction = own ?? parent.direction ?? (envOf(render.view)?.direction === 'rtl' ? 'rtl' : 'ltr');
   const authored = entries(children), flat = authored.map(entry => entry.child);
   // The data-* props as variants and automation read them; nothing below changes them.
-  const data = dataOf(props);
+  const data = bits & DATA ? dataOf(props) : undefined;
   // The root takes the theme's `--font-sans`, as preflight gives the document's root; its classes and style still win.
   const rootFamily = !parent.typography && pageFamily && element.style.includes('fontFamily') ? { fontFamily: pageFamily } : undefined;
   // A memoized component re-renders when a scope its classes' `regular:`/`compact:` read changes.
   const scopedSize = scopedSizeClass(parent.contexts, classesUseSizeClass(props.className));
-  const style = nodeStyle(kind, props, data, parent.extra ?? rootFamily, parent.typography ?? { fontSize: 14 }, direction, structure(parent.sibling, flat), parent.every, scopedSize, identity, parent.inDialog || tag === 'dialog');
+  const style = nodeStyle(kind, props, data, parent.extra ?? rootFamily, parent.typography ?? { fontSize: 14 }, direction, parent.sibling, flat, parent.every, scopedSize, identity, parent.inDialog || tag === 'dialog');
   if (admission.tags[element.wire].parent !== undefined && !parent.inText) throw Error(`VIEW_TEXT: <${tag}> belongs inside <text>; wrap it in a <text>`);
   if (tag === 'link' && parent.inLink) throw Error('VIEW_TEXT: links do not nest');
   if (props.shorthand !== undefined) {
@@ -748,14 +801,16 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   const wire = (key, value) => { result.wire.push([key, value]); };
   const on = (key, callback, kind, isolated) => result.handlers.push([key, handle(), callbackOf(callback, kind, isolated, undefined, [key, tag, props.testId])]);
   if (disabled) wire('enabled', 0);
+  // A canvas always hears its layout; the top layer marks its backdrop button's scrim and spotlight with symbols.
+  const rare = bits & RARE || tag === 'canvas' || (tag === 'button' && (props[scrimMark] || props[spotlightMark] !== undefined));
   // Declarative `<page title>` sets the page's navigation bar title.
-  if (tag === 'page' && props.title !== undefined) {
+  if (rare && tag === 'page' && props.title !== undefined) {
     if (typeof props.title !== 'string') throw Error('VIEW_PROP: <page> title must be a string');
     // Commit also sends it to the host navigation bar.
     wire('pageTitle', props.title);
   }
   // `bleed` lets a direct child of `<page>` extend to the physical screen edge.
-  if (props.bleed !== undefined && props.bleed !== false) {
+  if (rare && props.bleed !== undefined && props.bleed !== false) {
     if (parent.tag !== 'page') {
       throw Error('VIEW_BLEED_PARENT: bleed is only allowed on direct children of <page>');
     }
@@ -768,172 +823,168 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   // Authored data-* props reach automation (getAttribute, [data-x] selectors), never semantics.
   if (data) wire('dataAttributes', data);
   if (props.dir !== undefined) wire('direction', props.dir);
-  semantics(tag, props, wire, parent);
-  // Text and views take interest by hover alone (and a long press); the hint stays out of their accessible description.
-  if ((tag === 'text' || tag === 'view') && props.interestFor !== undefined) {
-    interestTrigger(props, identity, parent.popovers ?? [], true);
-    wire('interestFor', props.interestFor);
-  }
-  const refCell = props.ref === undefined ? undefined : attachRef(tag, props, wire, binding);
-  if (refCell?.focusCount > (refCell?.focusLeft ?? 0)) wire('focusRequest', refCell.focusCount);
-  if (props.drag !== undefined) dragElement(tag, props, wire, on, style.release, `${identity}#drag`);
-  // A snapping scroll's index: `snapIndex` from the page's own state, told back through `onSnapIndexChange`.
-  if (tag === 'scroll' && props.snapIndex !== undefined) {
-    const { snapIndex, onSnapIndexChange } = props;
-    if (!Number.isInteger(snapIndex) || snapIndex < 0) throw Error('VIEW_PROP: snapIndex is a snap point index, an integer from 0');
-    if (onSnapIndexChange !== undefined && typeof onSnapIndexChange !== 'function') throw Error('VIEW_PROP: onSnapIndexChange takes a function');
-    const key = `${identity}#scroll`;
-    wire('snapIndex', controlledSnap(key, snapIndex));
-    if (onSnapIndexChange) on('onSnapChange', payload => {
-      const index = Number(payload);
-      if (!Number.isInteger(index) || index < 0) return;
-      snapSettled(key, index, snapIndex, index !== snapIndex ? () => onSnapIndexChange(index) : undefined);
-    }, 'text');
-  }
-  // A snapping scroll's `snapBind`: the index of the snap point it rests on, two-way.
-  if (tag === 'scroll' && props.snapBind !== undefined) {
-    const cell = props.snapBind, bound = cellOf(cell);
-    if (!bound || render.candidate.locals.get(bound.key) !== bound.cell || !Number.isInteger(cell.value) || cell.value < 0)
-      throw Error('VIEW_PROP: snapBind on a <scroll> takes a mounted useLocal cell holding a snap index');
-    wire('snapIndex', cell.value);
-    on('onSnapChange', payload => {
-      const index = Number(payload);
-      if (Number.isInteger(index) && index >= 0 && cell.value !== index) cell.set(index);
-    }, 'text');
-  }
-  if (props[scrimMark]) wire('dragScrim', 1);
-  if (props[spotlightMark] !== undefined) wire('spotlight', props[spotlightMark]);
-  // A fine pointer crossing the box; a finger never hovers, so touch fires neither.
-  for (const key of pointerCrossing) {
-    if (props[key] === undefined) continue;
-    if (tag !== 'view' && tag !== 'button') throw Error(`VIEW_PROP: ${key} belongs to a <view> or <button>`);
-    if (typeof props[key] !== 'function') throw Error(`VIEW_PROP: ${key} takes a function`);
-    on(key, props[key]);
-  }
-  // Where a pointer is over the element; it observes, so a button inside still gets its click.
-  // Which props need which is schema.json's rules, checked in authoredRules. An element with `onAdjust` and
-  // `aria-valuenow` is a keyboard stop: its steps share the pointer's wire handler.
-  if (props.onPointer !== undefined || props.onAdjust !== undefined || props.pointerAxis !== undefined || props.multiPointer !== undefined || props.pointerHold !== undefined) {
-    if (!pointerTags.has(tag)) throw Error('VIEW_PROP: onPointer and onAdjust belong to a <view>, <popover>, <button>, <vector> or <canvas>');
-    const { onPointer, onAdjust, pointerAxis = 'both', multiPointer, pointerHold } = props;
-    if (onPointer !== undefined && typeof onPointer !== 'function') throw Error('VIEW_PROP: onPointer takes a function');
-    if (onAdjust !== undefined && typeof onAdjust !== 'function') throw Error('VIEW_PROP: onAdjust takes a function');
-    if (multiPointer !== undefined && typeof multiPointer !== 'boolean') throw Error('VIEW_PROP: multiPointer is a boolean');
-    if (pointerHold !== undefined && typeof pointerHold !== 'boolean') throw Error('VIEW_PROP: pointerHold is a boolean');
-    if (!pointerAxes.has(pointerAxis)) throw Error('VIEW_PROP: pointerAxis must be "x", "y", "both" or "none"');
-    if (onPointer !== undefined || onAdjust !== undefined) on('onPointer', (payload, timeStamp) => {
-      const { phase, pointer, shift, alt, meta, ctrl, ...event } = JSON.parse(payload);
-      if (phase === 'increment' || phase === 'decrement') return onAdjust?.(Object.freeze({ direction: phase, timeStamp }));
-      return onPointer?.(Object.freeze({ timeStamp, phase, ...event, pointerType: pointer, ...modifierKeys(shift, alt, meta, ctrl) }));
-    }, 'text');
-    if (pointerAxis !== 'both') wire('pointerAxis', pointerAxis);
-    if (multiPointer) wire('multiPointer', 1);
-    if (pointerHold) wire('pointerHold', 1);
-  }
-  // Zoom gestures and the wheel: each prop declares itself, so the engine arbitrates from the frame alone.
-  for (const key of ['onPinch', 'onWheel']) {
-    if (props[key] === undefined) continue;
-    if (typeof props[key] !== 'function') throw Error(`VIEW_PROP: ${key} takes a function`);
-    if (parent.inControl) throw Error(`VIEW_BUTTON: ${key} cannot sit inside a pressable control; put it on a <view> around the control`);
-    const handler = props[key];
-    on(key, payload => handler(key === 'onPinch' ? pinchEvent(JSON.parse(payload)) : wheelEvent(JSON.parse(payload))), 'text');
-  }
-  // A grid that pages: PageUp and PageDown ask for the previous or next page (a calendar's month).
-  if (props.onPageTurn !== undefined) {
-    const { onPageTurn } = props;
-    if (typeof onPageTurn !== 'function') throw Error('VIEW_PROP: onPageTurn takes a function');
-    on('onPage', (direction, timeStamp) => onPageTurn(Object.freeze({ direction, timeStamp })), 'text');
-  }
-  // A request for the element's own menu: a long press, a secondary click, the Menu key.
-  if (props.onContextMenu !== undefined) {
-    if (!['view', 'button', 'link', 'text'].includes(tag)) throw Error('VIEW_PROP: onContextMenu belongs to a <view>, <button>, <link> or <text>');
-    const { onContextMenu } = props;
-    if (typeof onContextMenu !== 'function') throw Error('VIEW_PROP: onContextMenu takes a function');
-    if (!props.ariaDisabled) on('onContextMenu', (payload, timeStamp) => {
-      const { x, y, pageX, pageY, pointer } = JSON.parse(payload);
-      return onContextMenu(Object.freeze({ x, y, pageX, pageY, source: pointer, timeStamp }));
-    }, 'text');
-  }
-  // Children the user drags or moves by keys into another place: the engine moves them on screen
-  // and reports the drop; the page reorders its data.
-  if (props.onReorder !== undefined) {
-    const { onReorder } = props;
-    if (typeof onReorder !== 'function') throw Error('VIEW_PROP: onReorder takes a function');
-    on('onReorder', (payload, timeStamp) => {
-      const { fromIndex, toIndex } = JSON.parse(payload);
-      onReorder(Object.freeze({ fromIndex, toIndex, timeStamp }));
-    }, 'text');
-  }
-  // Files dragged in from the desktop; the platform copies them into the app's temp storage first.
-  if (props.onDrop !== undefined || props.onDropOver !== undefined) {
-    if (tag !== 'view') throw Error('VIEW_PROP: onDrop and onDropOver belong to a <view>');
-    const { onDrop, onDropOver } = props;
-    if (typeof onDrop !== 'function') throw Error('VIEW_PROP: onDrop takes a function');
-    if (onDropOver !== undefined && typeof onDropOver !== 'function') throw Error('VIEW_PROP: onDropOver takes a function');
-    on('onDrop', (payload, timeStamp) => {
-      const { files, omitted = [] } = JSON.parse(payload);
-      onDrop(Object.freeze({ files: hostFiles(files), omitted: Object.freeze([...omitted]), timeStamp }));
-    }, 'text');
-    if (onDropOver) on('onDropOver', (payload, timeStamp) => onDropOver(Object.freeze({ over: JSON.parse(payload).over === true, timeStamp })), 'text');
-  }
-  if (props.reorderHandle !== undefined) {
-    if (typeof props.reorderHandle !== 'boolean') throw Error('VIEW_PROP: reorderHandle is a boolean');
-    if (props.reorderHandle) wire('reorderHandle', 1);
-  }
-  if (props.reorderFixed !== undefined) {
-    if (typeof props.reorderFixed !== 'boolean') throw Error('VIEW_PROP: reorderFixed is a boolean');
-    if (props.reorderFixed) wire('reorderFixed', 1);
-  }
-  // The element's content box once laid out, and after each change.
-  // A canvas always hears its layout: `paint` and `paintFrame` get the size from it.
-  // A handle's `box` reads the same report, on every element that lays out a box.
-  if (props.onLayout !== undefined || tag === 'canvas' || (refCell && boxTags.has(tag))) {
-    if (!boxTags.has(tag)) throw Error(`VIEW_PROP: onLayout belongs to an element with a box; <${tag}> has none`);
-    const { onLayout } = props;
-    if (onLayout !== undefined && typeof onLayout !== 'function') throw Error('VIEW_PROP: onLayout takes a function');
-    const sized = tag === 'canvas' ? canvasCell(props, identity) : undefined;
-    on('onLayout', (payload, timeStamp) => {
-      const { width, height, minContentWidth, maxContentWidth, truncated = false } = JSON.parse(payload);
-      const size = { width, height, minContentWidth, maxContentWidth, truncated };
-      if (sized) canvasLayout(sized, width, height);
-      if (refCell) layoutReached(refCell, size);
-      onLayout?.(Object.freeze({ ...size, timeStamp }));
-    }, 'text');
-  }
-  if (props.inert !== undefined) {
-    if (tag !== 'view') throw Error('VIEW_PROP: inert belongs to a <view>');
-    if (typeof props.inert !== 'boolean') throw Error('VIEW_PROP: inert is a boolean');
-    if (props.inert) wire('inert', 1);
-  }
-  if (props['aria-actions'] !== undefined) {
-    // The ids of the controls behind a swipe row: assistive tech offers them as the row's own actions.
-    const ids = typeof props['aria-actions'] === 'string' ? props['aria-actions'].trim().split(/\s+/) : [];
-    if (!ids.length || ids.length > 8 || ids.some(id => !id || id.length > 256)) throw Error('VIEW_PROP: aria-actions lists 1..8 element ids');
-    wire('ariaActions', ids.join(' '));
-  }
-  if (props['aria-describedby'] !== undefined) {
-    // Elements whose text is read after this one's name: a hint, or the error of an invalid field.
-    const ids = typeof props['aria-describedby'] === 'string' ? props['aria-describedby'].trim().split(/\s+/) : [];
-    if (!ids.length || ids.length > 8 || ids.some(id => !id || id.length > 256)) throw Error('VIEW_PROP: aria-describedby lists 1..8 element ids');
-    wire('ariaDescribedBy', ids.join(' '));
-  }
-  if (props.id !== undefined) {
-    if (typeof props.id !== 'string' || !props.id.length || props.id.length > 256 || /\s/.test(props.id)) throw Error('VIEW_ID: an id is 1..256 characters without spaces');
-    wire('elementId', props.id);
+  if (bits & (ARIA | SEMANTIC)) semantics(tag, props, wire, parent);
+  let refCell;
+  if (rare) {
+    // Text and views take interest by hover alone (and a long press); the hint stays out of their accessible description.
+    if ((tag === 'text' || tag === 'view') && props.interestFor !== undefined) {
+      interestTrigger(props, identity, parent.popovers ?? [], true);
+      wire('interestFor', props.interestFor);
+    }
+    refCell = props.ref === undefined ? undefined : attachRef(tag, props, wire, binding);
+    if (refCell?.focusCount > (refCell?.focusLeft ?? 0)) wire('focusRequest', refCell.focusCount);
+    if (props.drag !== undefined) dragElement(tag, props, wire, on, style.release, `${identity}#drag`);
+    // A snapping scroll's index: `snapIndex` from the page's own state, told back through `onSnapIndexChange`.
+    if (tag === 'scroll' && props.snapIndex !== undefined) {
+      const { snapIndex, onSnapIndexChange } = props;
+      if (!Number.isInteger(snapIndex) || snapIndex < 0) throw Error('VIEW_PROP: snapIndex is a snap point index, an integer from 0');
+      if (onSnapIndexChange !== undefined && typeof onSnapIndexChange !== 'function') throw Error('VIEW_PROP: onSnapIndexChange takes a function');
+      const key = `${identity}#scroll`;
+      wire('snapIndex', controlledSnap(key, snapIndex));
+      if (onSnapIndexChange) on('onSnapChange', payload => {
+        const index = Number(payload);
+        if (!Number.isInteger(index) || index < 0) return;
+        snapSettled(key, index, snapIndex, index !== snapIndex ? () => onSnapIndexChange(index) : undefined);
+      }, 'text');
+    }
+    // A snapping scroll's `snapBind`: the index of the snap point it rests on, two-way.
+    if (tag === 'scroll' && props.snapBind !== undefined) {
+      const cell = props.snapBind, bound = cellOf(cell);
+      if (!bound || render.candidate.locals.get(bound.key) !== bound.cell || !Number.isInteger(cell.value) || cell.value < 0)
+        throw Error('VIEW_PROP: snapBind on a <scroll> takes a mounted useLocal cell holding a snap index');
+      wire('snapIndex', cell.value);
+      on('onSnapChange', payload => {
+        const index = Number(payload);
+        if (Number.isInteger(index) && index >= 0 && cell.value !== index) cell.set(index);
+      }, 'text');
+    }
+    if (props[scrimMark]) wire('dragScrim', 1);
+    if (props[spotlightMark] !== undefined) wire('spotlight', props[spotlightMark]);
+    // A fine pointer crossing the box; a finger never hovers, so touch fires neither.
+    for (const key of pointerCrossing) {
+      if (props[key] === undefined) continue;
+      if (tag !== 'view' && tag !== 'button') throw Error(`VIEW_PROP: ${key} belongs to a <view> or <button>`);
+      if (typeof props[key] !== 'function') throw Error(`VIEW_PROP: ${key} takes a function`);
+      on(key, props[key]);
+    }
+    // Where a pointer is over the element; it observes, so a button inside still gets its click.
+    // Which props need which is schema.json's rules, checked in authoredRules. An element with `onAdjust` and
+    // `aria-valuenow` is a keyboard stop: its steps share the pointer's wire handler.
+    if (props.onPointer !== undefined || props.onAdjust !== undefined || props.pointerAxis !== undefined || props.multiPointer !== undefined || props.pointerHold !== undefined) {
+      if (!pointerTags.has(tag)) throw Error('VIEW_PROP: onPointer and onAdjust belong to a <view>, <popover>, <button>, <vector> or <canvas>');
+      const { onPointer, onAdjust, pointerAxis = 'both', multiPointer, pointerHold } = props;
+      if (onPointer !== undefined && typeof onPointer !== 'function') throw Error('VIEW_PROP: onPointer takes a function');
+      if (onAdjust !== undefined && typeof onAdjust !== 'function') throw Error('VIEW_PROP: onAdjust takes a function');
+      if (multiPointer !== undefined && typeof multiPointer !== 'boolean') throw Error('VIEW_PROP: multiPointer is a boolean');
+      if (pointerHold !== undefined && typeof pointerHold !== 'boolean') throw Error('VIEW_PROP: pointerHold is a boolean');
+      if (!pointerAxes.has(pointerAxis)) throw Error('VIEW_PROP: pointerAxis must be "x", "y", "both" or "none"');
+      if (onPointer !== undefined || onAdjust !== undefined) on('onPointer', (payload, timeStamp) => {
+        const { phase, pointer, shift, alt, meta, ctrl, ...event } = JSON.parse(payload);
+        if (phase === 'increment' || phase === 'decrement') return onAdjust?.(Object.freeze({ direction: phase, timeStamp }));
+        return onPointer?.(Object.freeze({ timeStamp, phase, ...event, pointerType: pointer, ...modifierKeys(shift, alt, meta, ctrl) }));
+      }, 'text');
+      if (pointerAxis !== 'both') wire('pointerAxis', pointerAxis);
+      if (multiPointer) wire('multiPointer', 1);
+      if (pointerHold) wire('pointerHold', 1);
+    }
+    // Zoom gestures and the wheel: each prop declares itself, so the engine arbitrates from the frame alone.
+    for (const key of ['onPinch', 'onWheel']) {
+      if (props[key] === undefined) continue;
+      if (typeof props[key] !== 'function') throw Error(`VIEW_PROP: ${key} takes a function`);
+      if (parent.inControl) throw Error(`VIEW_BUTTON: ${key} cannot sit inside a pressable control; put it on a <view> around the control`);
+      const handler = props[key];
+      on(key, payload => handler(key === 'onPinch' ? pinchEvent(JSON.parse(payload)) : wheelEvent(JSON.parse(payload))), 'text');
+    }
+    // A grid that pages: PageUp and PageDown ask for the previous or next page (a calendar's month).
+    if (props.onPageTurn !== undefined) {
+      const { onPageTurn } = props;
+      if (typeof onPageTurn !== 'function') throw Error('VIEW_PROP: onPageTurn takes a function');
+      on('onPage', (direction, timeStamp) => onPageTurn(Object.freeze({ direction, timeStamp })), 'text');
+    }
+    // A request for the element's own menu: a long press, a secondary click, the Menu key.
+    if (props.onContextMenu !== undefined) {
+      if (!['view', 'button', 'link', 'text'].includes(tag)) throw Error('VIEW_PROP: onContextMenu belongs to a <view>, <button>, <link> or <text>');
+      const { onContextMenu } = props;
+      if (typeof onContextMenu !== 'function') throw Error('VIEW_PROP: onContextMenu takes a function');
+      if (!props.ariaDisabled) on('onContextMenu', (payload, timeStamp) => {
+        const { x, y, pageX, pageY, pointer } = JSON.parse(payload);
+        return onContextMenu(Object.freeze({ x, y, pageX, pageY, source: pointer, timeStamp }));
+      }, 'text');
+    }
+    // Children the user drags or moves by keys into another place: the engine moves them on screen
+    // and reports the drop; the page reorders its data.
+    if (props.onReorder !== undefined) {
+      const { onReorder } = props;
+      if (typeof onReorder !== 'function') throw Error('VIEW_PROP: onReorder takes a function');
+      on('onReorder', (payload, timeStamp) => {
+        const { fromIndex, toIndex } = JSON.parse(payload);
+        onReorder(Object.freeze({ fromIndex, toIndex, timeStamp }));
+      }, 'text');
+    }
+    // Files dragged in from the desktop; the platform copies them into the app's temp storage first.
+    if (props.onDrop !== undefined || props.onDropOver !== undefined) {
+      if (tag !== 'view') throw Error('VIEW_PROP: onDrop and onDropOver belong to a <view>');
+      const { onDrop, onDropOver } = props;
+      if (typeof onDrop !== 'function') throw Error('VIEW_PROP: onDrop takes a function');
+      if (onDropOver !== undefined && typeof onDropOver !== 'function') throw Error('VIEW_PROP: onDropOver takes a function');
+      on('onDrop', (payload, timeStamp) => {
+        const { files, omitted = [] } = JSON.parse(payload);
+        onDrop(Object.freeze({ files: hostFiles(files), omitted: Object.freeze([...omitted]), timeStamp }));
+      }, 'text');
+      if (onDropOver) on('onDropOver', (payload, timeStamp) => onDropOver(Object.freeze({ over: JSON.parse(payload).over === true, timeStamp })), 'text');
+    }
+    if (props.reorderHandle !== undefined) {
+      if (typeof props.reorderHandle !== 'boolean') throw Error('VIEW_PROP: reorderHandle is a boolean');
+      if (props.reorderHandle) wire('reorderHandle', 1);
+    }
+    if (props.reorderFixed !== undefined) {
+      if (typeof props.reorderFixed !== 'boolean') throw Error('VIEW_PROP: reorderFixed is a boolean');
+      if (props.reorderFixed) wire('reorderFixed', 1);
+    }
+    // The element's content box once laid out, and after each change.
+    // A canvas always hears its layout: `paint` and `paintFrame` get the size from it.
+    // A handle's `box` reads the same report, on every element that lays out a box.
+    if (props.onLayout !== undefined || tag === 'canvas' || (refCell && boxTags.has(tag))) {
+      if (!boxTags.has(tag)) throw Error(`VIEW_PROP: onLayout belongs to an element with a box; <${tag}> has none`);
+      const { onLayout } = props;
+      if (onLayout !== undefined && typeof onLayout !== 'function') throw Error('VIEW_PROP: onLayout takes a function');
+      const sized = tag === 'canvas' ? canvasCell(props, identity) : undefined;
+      on('onLayout', (payload, timeStamp) => {
+        const { width, height, minContentWidth, maxContentWidth, truncated = false } = JSON.parse(payload);
+        const size = { width, height, minContentWidth, maxContentWidth, truncated };
+        if (sized) canvasLayout(sized, width, height);
+        if (refCell) layoutReached(refCell, size);
+        onLayout?.(Object.freeze({ ...size, timeStamp }));
+      }, 'text');
+    }
+    if (props.inert !== undefined) {
+      if (tag !== 'view') throw Error('VIEW_PROP: inert belongs to a <view>');
+      if (typeof props.inert !== 'boolean') throw Error('VIEW_PROP: inert is a boolean');
+      if (props.inert) wire('inert', 1);
+    }
+    if (props['aria-actions'] !== undefined) {
+      // The ids of the controls behind a swipe row: assistive tech offers them as the row's own actions.
+      const ids = typeof props['aria-actions'] === 'string' ? props['aria-actions'].trim().split(/\s+/) : [];
+      if (!ids.length || ids.length > 8 || ids.some(id => !id || id.length > 256)) throw Error('VIEW_PROP: aria-actions lists 1..8 element ids');
+      wire('ariaActions', ids.join(' '));
+    }
+    if (props['aria-describedby'] !== undefined) {
+      // Elements whose text is read after this one's name: a hint, or the error of an invalid field.
+      const ids = typeof props['aria-describedby'] === 'string' ? props['aria-describedby'].trim().split(/\s+/) : [];
+      if (!ids.length || ids.length > 8 || ids.some(id => !id || id.length > 256)) throw Error('VIEW_PROP: aria-describedby lists 1..8 element ids');
+      wire('ariaDescribedBy', ids.join(' '));
+    }
+    if (props.id !== undefined) {
+      if (typeof props.id !== 'string' || !props.id.length || props.id.length > 256 || /\s/.test(props.id)) throw Error('VIEW_ID: an id is 1..256 characters without spaces');
+      wire('elementId', props.id);
+    }
   }
   if (tag === 'dialog') {
     if (!props.ariaLabel) throw Error('VIEW_A11Y: <dialog> needs an accessible name; add aria-label="…"');
     wire('role', props.role ?? 'dialog');
     wire('modal', 1);
   }
-  // Focus reaching or leaving it; a disabled element takes no focus.
-  const focusEvents = () => {
-    for (const name of ['onFocus', 'onBlur']) {
-      if (props[name] === undefined) continue;
-      if (typeof props[name] !== 'function') throw Error(`VIEW_PROP: ${name} takes a function`);
-      if (!disabled) on(name, props[name], 'focus');
-    }
-  };
+
   switch (tag) {
     case 'link': {
       check.label(props.ariaLabel, 'VIEW_TEXT');
@@ -946,7 +997,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       interestTrigger(props, identity, parent.popovers ?? []);
       if (props.interestFor !== undefined) wire('interestFor', props.interestFor);
       if (click && !disabled && !props.ariaDisabled) on('onClick', click, 'press');
-      focusEvents();
+      focusEvents(props, disabled, on);
       break;
     }
     case 'button': {
@@ -972,7 +1023,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
         if (props.repeat) result.handlers.push(['onClick', handle(), callbackOf(click, 'press', false, { identity, callback: click }, ['onClick', tag, props.testId])]);
         else on('onClick', click, 'press');
       }
-      focusEvents();
+      focusEvents(props, disabled, on);
       break;
     }
     case 'checkbox': case 'switch':
@@ -1123,7 +1174,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
         if (!disabled && props.readOnly !== true) on('onPaste', props.onPaste, 'paste');
       }
       // The caret entered or left the editor.
-      focusEvents();
+      focusEvents(props, disabled, on);
       break;
     case 'select': {
       check.label(props.ariaLabel, 'VIEW_SELECT');
@@ -1156,7 +1207,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
         const { onChange } = props;
         on('onSelect', value => { if (unbound || value !== props.value) onChange?.(value); }, 'text');
       }
-      focusEvents();
+      focusEvents(props, disabled, on);
       break;
     }
     case 'image':
@@ -1316,7 +1367,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
         placed.push(node.props.key === key ? node : { ...node, props: { ...node.props, key } });
         slots.push(undefined);
       }
-      for (const layer of liftedFrom(node, key === undefined ? `position:${at}` : `key:${key}`)) { placed.push(layer); slots.push(undefined); }
+      if (node.lifted) for (const layer of liftedFrom(node, key === undefined ? `position:${at}` : `key:${key}`)) { placed.push(layer); slots.push(undefined); }
     };
     for (let position = 0; position < authored.length; position++) place(authored[position], position);
     result.children = placed;
