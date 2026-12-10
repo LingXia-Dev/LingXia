@@ -1,6 +1,7 @@
 use crate::lxapp::{framework::is_gpu_page, options::BuildOptions, project::Project};
 use anyhow::{Context, Result, bail};
 use std::io::Write;
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 /// Each page's action catalog, read from its Logic.
@@ -85,10 +86,61 @@ pub(super) fn build(project: &Project, options: &BuildOptions, dev: bool) -> Res
     // Carried in the error so a caller in another terminal (`dev listen`) shows it too.
     let stderr = String::from_utf8_lossy(&result.stderr);
     if !result.status.success() {
+        if let Some(missing) = missing_module(&stderr) {
+            bail!("{}", missing.message(&project.root));
+        }
         bail!("GPU page compilation failed:\n{}", diagnostic(&stderr));
     }
     eprint!("{stderr}");
     Ok(())
+}
+
+/// What Node could not load: a package by name, or a file by path, and who imported it.
+#[derive(Debug, PartialEq)]
+struct MissingModule {
+    package: bool,
+    name: String,
+    importer: String,
+}
+
+/// Node's `ERR_MODULE_NOT_FOUND`, which arrives with a stack that names only Node internals.
+fn missing_module(stderr: &str) -> Option<MissingModule> {
+    let line = stderr
+        .lines()
+        .find(|line| line.contains("[ERR_MODULE_NOT_FOUND]: Cannot find "))?;
+    let rest = &line[line.find("Cannot find ")? + "Cannot find ".len()..];
+    let (kind, rest) = rest.split_once(" '")?;
+    let (name, rest) = rest.split_once('\'')?;
+    let importer = rest.trim().strip_prefix("imported from ")?.trim();
+    Some(MissingModule {
+        package: kind == "package",
+        name: name.to_string(),
+        importer: importer.to_string(),
+    })
+}
+
+impl MissingModule {
+    fn message(&self, lxapp: &Path) -> String {
+        let folder = lxapp.display();
+        // The compiler entry is evaluated in the lxapp folder, so Node names it as the importer.
+        let from_lxapp = Path::new(&self.importer).parent().is_some_and(|dir| {
+            dir == lxapp || dunce::canonicalize(lxapp).is_ok_and(|real| real == dir)
+        });
+        match (self.package, from_lxapp) {
+            (true, true) => format!(
+                "{folder}: `{}` is not installed; add it to package.json and run `npm install` there",
+                self.name
+            ),
+            (true, false) => format!(
+                "{folder}: `{}`, imported by {}, is not installed; run `npm install` in that package's folder",
+                self.name, self.importer
+            ),
+            (false, _) => format!(
+                "{folder}: {} is missing (imported by {}); build or reinstall the package it belongs to",
+                self.name, self.importer
+            ),
+        }
+    }
 }
 
 /// The compiler's message without Node's source excerpt and stack; all of stderr when it
@@ -113,6 +165,38 @@ fn diagnostic(stderr: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
+    #[test]
+    fn a_package_the_compiler_cannot_find_is_named_with_its_lxapp_folder() {
+        let stderr = "node:internal/modules/esm/resolve:873
+  throw new ERR_MODULE_NOT_FOUND(packageName, fileURLToPath(base), null);
+        ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@lingxia/view' imported from /repo/app/browser/[eval1]
+    at packageResolve (node:internal/modules/esm/resolve:873:9)
+    at moduleResolve (node:internal/modules/esm/resolve:946:18) {
+  code: 'ERR_MODULE_NOT_FOUND'
+}
+
+Node.js v22.12.0
+";
+        let missing = super::missing_module(stderr).unwrap();
+        let message = missing.message(Path::new("/repo/app/browser"));
+        assert_eq!(
+            message,
+            "/repo/app/browser: `@lingxia/view` is not installed; add it to package.json and run `npm install` there"
+        );
+        assert!(!message.contains('\n'));
+
+        let deep = "Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/repo/packages/lingxia-logic/dist/page.js' imported from /repo/packages/lingxia-view/compiler/index.mjs\n";
+        let missing = super::missing_module(deep).unwrap();
+        assert!(!missing.package);
+        assert!(missing.message(Path::new("/repo/app/browser")).starts_with(
+            "/repo/app/browser: /repo/packages/lingxia-logic/dist/page.js is missing"
+        ));
+        assert_eq!(super::missing_module("SyntaxError: x\n"), None);
+    }
     #[test]
     fn a_compile_failure_carries_the_authoring_problems_without_the_stack() {
         let stderr = "file:///repo/packages/lingxia-view/compiler/index.mjs:473
