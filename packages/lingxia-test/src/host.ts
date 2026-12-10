@@ -88,11 +88,14 @@ export function resolveHost(): ResolvedHost {
   };
 }
 
+// Patch releases ship independently; only major.minor must agree.
+const releaseLine = (version: string) => version.split(".").slice(0, 2).join(".");
+
 export function warnVersionSkew(): void {
   const cli = globalThis.__LINGXIA_CLI_VERSION__;
-  if (!cli || cli === VERSION) return;
+  if (!cli || releaseLine(cli) === releaseLine(VERSION)) return;
   console.warn(
-    `${PACKAGE_NAME}@${VERSION} does not match lxdev ${cli}; use matching package and CLI versions.`,
+    `${PACKAGE_NAME}@${VERSION} does not match lxdev ${cli}; use a package and CLI of the same major.minor.`,
   );
 }
 
