@@ -487,6 +487,9 @@ struct Main<F> {
     demand_at: Option<Duration>,
     /// When the page last became visible; a frame asked for while hidden is not owed before.
     shown_at: Duration,
+    /// When the window last stopped, started, or became covered or uncovered: a frame owed
+    /// across it (a drawable acquire stalled by occlusion) is not a frame gap.
+    window_changed_at: Option<Duration>,
     /// The frame-statistics HUD is drawn over the page.
     hud: bool,
     /// Dev sessions: the project's type errors, drawn as a banner over the page until fixed.
@@ -787,6 +790,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     display: None,
                     demand_at: None,
                     shown_at: Duration::ZERO,
+                    window_changed_at: None,
                     hud: false,
                     problems: None,
                     problems_copied_at: None,

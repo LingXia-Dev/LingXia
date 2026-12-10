@@ -105,9 +105,19 @@ pub const REFUSED_PRESENTS: u32 = 4;
 pub const FRAME_GAP: Duration = Duration::from_secs(1);
 
 /// The wait past [`FRAME_GAP`] for a frame asked for at `demand` and presented at `now`, timed
-/// from no earlier than the page was shown.
-fn frame_gap(demand: Duration, shown_at: Duration, now: Duration) -> Option<Duration> {
-    let owed = now.saturating_sub(demand.max(shown_at));
+/// from no earlier than the page was shown. None when the window stopped, started, or became
+/// covered or uncovered while the frame was owed: the platform may stall its present then.
+fn frame_gap(
+    demand: Duration,
+    shown_at: Duration,
+    window_changed_at: Option<Duration>,
+    now: Duration,
+) -> Option<Duration> {
+    let owed_from = demand.max(shown_at);
+    if window_changed_at.is_some_and(|at| at >= owed_from) {
+        return None;
+    }
+    let owed = now.saturating_sub(owed_from);
     (owed > FRAME_GAP).then_some(owed)
 }
 
@@ -1434,7 +1444,7 @@ impl<A: PlatformAdapter> Inner<A> {
         let gap = {
             let main = self.main();
             (drawn_before && main.visible && main.reveal.counts_frames())
-                .then(|| frame_gap(pacing.demand, main.shown_at, now))
+                .then(|| frame_gap(pacing.demand, main.shown_at, main.window_changed_at, now))
                 .flatten()
         };
         if let Some(owed) = gap {
@@ -1645,14 +1655,47 @@ mod frame_gap_tests {
 
     #[test]
     fn a_frame_owed_past_the_gap_while_shown_is_one() {
-        assert_eq!(frame_gap(ms(1_000), ms(0), ms(2_500)), Some(ms(1_500)));
-        assert_eq!(frame_gap(ms(1_000), ms(0), ms(1_000) + FRAME_GAP), None);
+        assert_eq!(
+            frame_gap(ms(1_000), ms(0), None, ms(2_500)),
+            Some(ms(1_500))
+        );
+        assert_eq!(
+            frame_gap(ms(1_000), ms(0), None, ms(1_000) + FRAME_GAP),
+            None
+        );
     }
 
     #[test]
     fn time_hidden_is_not_owed() {
         // Asked for while hidden, shown at 5 s, presented 200 ms later.
-        assert_eq!(frame_gap(ms(1_000), ms(5_000), ms(5_200)), None);
-        assert_eq!(frame_gap(ms(1_000), ms(5_000), ms(6_200)), Some(ms(1_200)));
+        assert_eq!(frame_gap(ms(1_000), ms(5_000), None, ms(5_200)), None);
+        assert_eq!(
+            frame_gap(ms(1_000), ms(5_000), None, ms(6_200)),
+            Some(ms(1_200))
+        );
+    }
+
+    #[test]
+    fn a_window_change_while_owed_is_not_a_gap() {
+        // Covered 100 ms after the ask: the present waited out an occluded drawable.
+        assert_eq!(
+            frame_gap(ms(1_000), ms(0), Some(ms(1_100)), ms(2_015)),
+            None
+        );
+        // Uncovered while owed, or at the very ask.
+        assert_eq!(
+            frame_gap(ms(1_000), ms(0), Some(ms(1_000)), ms(2_500)),
+            None
+        );
+        // A change before the ask leaves the gap the page's own.
+        assert_eq!(
+            frame_gap(ms(1_000), ms(0), Some(ms(900)), ms(2_500)),
+            Some(ms(1_500))
+        );
+        // ...as does one before the page was shown.
+        assert_eq!(
+            frame_gap(ms(1_000), ms(3_000), Some(ms(2_000)), ms(4_200)),
+            Some(ms(1_200))
+        );
     }
 }

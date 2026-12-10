@@ -182,6 +182,7 @@ impl<A: PlatformAdapter> Inner<A> {
     }
 
     fn set_window(self: &Arc<Self>, hidden: bool, covered: bool) {
+        let at = self.adapter.now();
         let (changed, was_covered, parks) = {
             let mut main = self.main();
             let reveal = &mut main.reveal;
@@ -189,7 +190,11 @@ impl<A: PlatformAdapter> Inner<A> {
             let was_covered = reveal.window_covered;
             reveal.window_hidden = hidden;
             reveal.window_covered = covered;
-            (changed, was_covered, covered && !reveal.window_watched)
+            let parks = covered && !reveal.window_watched;
+            if changed {
+                main.window_changed_at = Some(at);
+            }
+            (changed, was_covered, parks)
         };
         if !changed {
             return;
