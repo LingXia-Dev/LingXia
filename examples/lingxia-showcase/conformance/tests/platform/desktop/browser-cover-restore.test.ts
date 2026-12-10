@@ -25,9 +25,9 @@ interface SidebarActionCounts {
  */
 async function windowsSidebarUsesRail(app: TestApp, host: DesktopWindowInfo): Promise<boolean> {
   const viewport = await app.view.viewport();
-  // SurfaceLayout.switcherForm describes the surface graph, not the shell's persisted 44-DIP
-  // icon rail; the width beside the main tells the rail from the expanded sidebar.
-  return host.bounds.w - viewport.width * host.scale < 80 * host.scale;
+  // SurfaceLayout.switcherForm describes the surface graph, not the shell's persisted icon rail;
+  // the width beside the main tells them apart: 80 DIPs beside a rail, about 172 beside the sidebar.
+  return host.bounds.w - viewport.width * host.scale < 120 * host.scale;
 }
 
 function windowsStaticSettingsPoint(
@@ -222,7 +222,16 @@ test("restore rendered home content after closing covering web tabs", { id: "DES
     // Presentation strings may match, but the static click must never
     // dispatch their callbacks.
     await openHostSettings(t, app, platform, { header: 0, footer: 3 });
-    const settings = await waitForBrowserSystemPage(t, app, 'settings', 'static Settings destination to open');
+    const settings = await waitForBrowserSystemPage(t, app, 'settings', 'static Settings destination to open')
+      .catch(async (error: Error) => {
+        // What the click landed on: the host's chrome, which the page's own failure shot omits.
+        const host = await hostDesktopWindow(t.automation).catch(() => undefined);
+        if (host) {
+          const shot = await t.automation.desktop.screenshot({ window: host.id }).catch(() => undefined);
+          if (shot) await t.attach('settings-host.png', { mimeType: 'image/png', base64: shot.base64 });
+        }
+        throw new Error(`${error.message}; host ${JSON.stringify(host && { id: host.id, bounds: host.bounds, scale: host.scale })}`);
+      });
     expect(await app.logic.eval(() => (globalThis as SpoofGlobals).__staticSettingsSpoofCalls)).toBe(0);
     await restoreShowcaseSidebarActions(app);
 
