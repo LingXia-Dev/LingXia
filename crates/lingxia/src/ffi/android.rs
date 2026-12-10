@@ -617,6 +617,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onMemoryPressure(
 ) {
     lxapp::release_retained_surfaces();
     lingxia_view_android::release_transient();
+    lingxia_view_android::lingxia_view::ViewWorker::release_spares();
 }
 
 #[unsafe(no_mangle)]

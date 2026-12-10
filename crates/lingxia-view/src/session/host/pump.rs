@@ -1481,6 +1481,15 @@ impl<A: PlatformAdapter> Inner<A> {
         if self.main().visible {
             self.worker.release();
         }
+        let rested = {
+            let mut main = self.main();
+            let rested = main.spare_due && !(main.pending || main.animating || main.dirty);
+            main.spare_due &= !rested;
+            rested
+        };
+        if rested {
+            self.worker.run_background(|app| app.prewarm());
+        }
         self.adapter.presented(&snapshot, &timing);
         if !timing.held {
             self.uncover_by_frame(snapshot.width, snapshot.height);

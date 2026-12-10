@@ -1,0 +1,108 @@
+//! A View context with everything but its page run in it: what a page open would otherwise do
+//! first, done ahead by the worker for its app's next page.
+use super::*;
+use crate::engine::{Active, Engine as _};
+
+pub(crate) struct Prepared {
+    pub(super) context: crate::engine::JSContext,
+    pub(super) dev_warnings: crate::engine::DevWarnings,
+    pub(super) canvas_due: Arc<std::sync::atomic::AtomicBool>,
+    pub(super) timer_link: Arc<timers::TimerLink>,
+    pub(super) canvas_animating: canvas::Animating,
+    pub(super) renderer: Renderer,
+    pub(super) canvas_measure: Arc<std::sync::Mutex<canvas::Measurer>>,
+    pub(super) canvas_pictures: canvas::Pictures,
+    pub(super) abort: crate::engine::budget::Abort,
+    pub(super) words: crate::engine::words::HostWords,
+    pub(super) console: crate::engine::console::ConsoleSlot,
+    pub(super) modules: crate::engine::script::Modules,
+    chunk_build_id: Option<String>,
+    /// The chunks run ahead, which the page must require for this context to fit it.
+    chunks_run: Vec<String>,
+    dev_globals: bool,
+}
+
+impl Prepared {
+    /// A fresh context of `runtime` with its installs, hardening and module host, and `warm`
+    /// (`lx:view/<id>` chunks) already required.
+    pub(crate) fn new(
+        runtime: &crate::engine::JSRuntime,
+        budget: &crate::engine::budget::Budget,
+        chunks: Option<crate::engine::chunks::ChunkLoader>,
+        chunk_build_id: Option<String>,
+        warm: &[String],
+    ) -> Result<Self, String> {
+        let dev_globals = crate::engine::dev_globals();
+        let context = runtime.context();
+        let dev_warnings = crate::engine::DevWarnings::default();
+        let canvas_due = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let timer_link = Arc::new(timers::TimerLink::default());
+        let canvas_animating = canvas::Animating::default();
+        let renderer = Renderer::default();
+        let canvas_measure = Arc::new(std::sync::Mutex::new(canvas::Measurer::new(&renderer)));
+        let canvas_pictures = canvas::Pictures::default();
+        let video_scope = renderer.videos.scope();
+        let video_orientation = renderer.videos.presentation_writer();
+        let (abort, abort_view) = crate::engine::budget::Abort::install(&context)?;
+        let words = crate::engine::words::HostWords::install(&context)?;
+        let (installed, _) = budget.run(&abort, eval_limit(), eval_limit(), || {
+            crate::engine::compatibility::install(&context)?;
+            crate::engine::install_dev_globals(&context, &dev_warnings)?;
+            canvas::install(
+                &context,
+                &canvas_due,
+                &canvas_animating,
+                &canvas_measure,
+                &canvas_pictures,
+            )?;
+            timers::install(&context, &timer_link)?;
+            let console = crate::engine::console::install(&context)?;
+            crate::engine::refresh_stack(&context);
+            crate::engine::intl::install(&context)?;
+            video::install(&context, video_scope, video_orientation)?;
+            crate::engine::init_context(&context);
+            crate::engine::defer_collections(&context);
+            crate::engine::script::harden(&context)?;
+            let modules = crate::engine::script::Modules::boot(
+                &context,
+                abort_view,
+                chunks,
+                chunk_build_id.clone(),
+            )?;
+            for specifier in warm {
+                modules.require(&context, specifier)?;
+            }
+            Active::drain_jobs(&context)?;
+            Ok((console, modules))
+        });
+        let (console, modules) = installed.inspect_err(|_| Active::discard_jobs(&context))?;
+        Ok(Self {
+            context,
+            dev_warnings,
+            canvas_due,
+            timer_link,
+            canvas_animating,
+            renderer,
+            canvas_measure,
+            canvas_pictures,
+            abort,
+            words,
+            console,
+            modules,
+            chunk_build_id,
+            chunks_run: warm.to_vec(),
+            dev_globals,
+        })
+    }
+
+    /// Whether page `source`, built against `chunk_build_id`, can run here: it requires every
+    /// chunk run ahead, and the dev globals are as they were.
+    pub(crate) fn fits(&self, source: &str, chunk_build_id: Option<&str>) -> bool {
+        self.chunk_build_id.as_deref() == chunk_build_id
+            && self.dev_globals == crate::engine::dev_globals()
+            && self.chunks_run.iter().all(|specifier| {
+                source.contains(&format!("\"{specifier}\""))
+                    || source.contains(&format!("'{specifier}'"))
+            })
+    }
+}

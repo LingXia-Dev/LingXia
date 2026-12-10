@@ -53,6 +53,8 @@ pub(crate) fn harden(context: &JSContext) -> Result<(), String> {
 /// A context's module host: the first chunk failure, reported in place of what script made of it.
 pub(crate) struct Modules {
     failure: Rc<RefCell<Option<String>>>,
+    /// The chunks `require` has run, in order: what a spare context for this app runs ahead.
+    loaded: Rc<RefCell<Vec<String>>>,
     /// Runs a module function with this context's `require`, as the page was run.
     run: JSFunc,
     /// The dev chunk build the page was built against, which `require` caches.
@@ -61,29 +63,34 @@ pub(crate) struct Modules {
 }
 
 impl Modules {
-    /// Installs `require` into `context` and runs the page `source`; the page's cache key.
-    pub(crate) fn load_page(
+    /// Installs `require` into `context`; [`Self::run_page`] then runs a page in it.
+    pub(crate) fn boot(
         context: &JSContext,
         abort: JSValue,
-        source: &str,
         chunks: Option<super::chunks::ChunkLoader>,
         expected_dev_build_id: Option<String>,
-    ) -> Result<(Self, super::bytecode::Key), String> {
+    ) -> Result<Self, String> {
         let failure = Rc::new(RefCell::new(None::<String>));
         let recorded = failure.clone();
+        let loaded = Rc::new(RefCell::new(Vec::new()));
+        let ran = loaded.clone();
         #[cfg(feature = "hot-swap")]
         let chunk = expected_dev_build_id.clone();
         let load = JSFunc::new(
             context,
             move |ctx: JSContext, specifier: String| -> rong::JSResult<JSValue> {
-                let loaded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    let source = super::chunks::load_chunk(
-                        &specifier,
-                        chunks.as_ref(),
-                        expected_dev_build_id.as_deref(),
-                    )?;
-                    function(&ctx, &specifier, &source).map(|(value, _)| value)
-                }))
+                let loaded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+                    || -> Result<JSValue, String> {
+                        let source = super::chunks::load_chunk(
+                            &specifier,
+                            chunks.as_ref(),
+                            expected_dev_build_id.as_deref(),
+                        )?;
+                        let value = function(&ctx, &specifier, &source).map(|(value, _)| value)?;
+                        ran.borrow_mut().push(specifier);
+                        Ok(value)
+                    },
+                ))
                 .unwrap_or_else(|_| Err("VIEW_MODULE: the chunk loader panicked".into()));
                 loaded.map_err(|error| {
                     recorded.borrow_mut().get_or_insert_with(|| error.clone());
@@ -98,14 +105,23 @@ impl Modules {
         let run: JSFunc = boot
             .call(None, (load, abort))
             .map_err(|e| super::js_error(context, e))?;
-        let modules = Self {
+        Ok(Self {
             failure,
+            loaded,
             run,
             #[cfg(feature = "hot-swap")]
             chunk,
-        };
-        let key = modules.run_page(context, source)?;
-        Ok((modules, key))
+        })
+    }
+
+    /// The `lx:view/<id>` chunks run so far, catalogues left out.
+    pub(crate) fn chunks_run(&self) -> Vec<String> {
+        self.loaded
+            .borrow()
+            .iter()
+            .filter(|specifier| !specifier["lx:view/".len().min(specifier.len())..].contains('/'))
+            .cloned()
+            .collect()
     }
 
     /// Whether a page built against dev chunk `chunk` runs on the runtime this context already

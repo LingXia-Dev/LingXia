@@ -611,6 +611,8 @@ struct Main<F> {
     catch_up: bool,
     dirty: bool,
     pending: bool,
+    /// The page opened: once it presents and rests, the worker readies a context for the next one.
+    spare_due: bool,
     /// The target changed under a frame in flight; if that frame comes back declined, the
     /// page still owes one for the new target.
     retarget: bool,
@@ -875,6 +877,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     catch_up: false,
                     dirty: true,
                     pending: false,
+                    spare_due: false,
                     retarget: false,
                     number_busy: false,
                     disposed: false,
@@ -2719,6 +2722,7 @@ impl<A: PlatformAdapter> Inner<A> {
                     host.main().webviews.set_scope(scope);
                     host.adapter.loaded();
                     host.main().dirty = true;
+                    host.main().spare_due = true;
                     host.schedule();
                     host.load_fonts(page);
                 }

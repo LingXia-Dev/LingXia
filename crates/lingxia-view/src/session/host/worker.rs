@@ -276,6 +276,18 @@ impl ViewWorker {
         }
     }
 
+    /// Memory runs low: every app session's worker drops its spare context.
+    pub fn release_spares() {
+        for slot in SHARED.lock().unwrap_or_else(|p| p.into_inner()).values() {
+            let (queue, ready) = &*slot.queue;
+            let mut queue = queue.lock().unwrap_or_else(|p| p.into_inner());
+            if !queue.closed {
+                queue.jobs.push_back(Box::new(ViewApp::release_spare));
+                ready.notify_one();
+            }
+        }
+    }
+
     pub fn run(&self, job: impl FnOnce(&mut ViewApp) + Send + 'static) {
         self.push(Box::new(job), false);
     }

@@ -31,6 +31,7 @@ pub use hot_swap::Swapped;
 mod images;
 mod prepare;
 mod selection;
+pub(crate) mod spare;
 #[cfg(test)]
 pub(crate) mod tests;
 mod timers;
@@ -490,48 +491,51 @@ impl ViewSession {
         console: Option<crate::engine::console::ConsoleSink>,
         chunks: Option<crate::engine::chunks::ChunkLoader>,
     ) -> Result<Self, String> {
+        Self::open(runtime, budget, None, source, logic, console, chunks)
+    }
+
+    /// Runs page `source` in `spare` when it fits the page, else in a fresh context.
+    pub(crate) fn open(
+        runtime: crate::engine::JSRuntime,
+        budget: Arc<crate::engine::budget::Budget>,
+        spare: Option<spare::Prepared>,
+        source: &str,
+        logic: bool,
+        console: Option<crate::engine::console::ConsoleSink>,
+        chunks: Option<crate::engine::chunks::ChunkLoader>,
+    ) -> Result<Self, String> {
         let manifest = crate::engine::compatibility::validate(source)?;
-        let chunk_build_id = manifest.chunk_build_id;
         let catalogue_chunk = manifest.catalogue_chunk;
         let catalogue_source = manifest.catalogue_source;
         let catalogue_languages = manifest.catalogue_languages;
-        let context = runtime.context();
-        let dev_warnings = crate::engine::DevWarnings::default();
-        let canvas_due = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let timer_link = Arc::new(timers::TimerLink::default());
-        let canvas_animating = canvas::Animating::default();
-        let renderer = Renderer::default();
-        let canvas_measure = Arc::new(std::sync::Mutex::new(canvas::Measurer::new(&renderer)));
-        let canvas_pictures = canvas::Pictures::default();
-        let video_scope = renderer.videos.scope();
-        let video_orientation = renderer.videos.presentation_writer();
-        let (abort, abort_view) = crate::engine::budget::Abort::install(&context)?;
-        let words = crate::engine::words::HostWords::install(&context)?;
+        let prepared =
+            match spare.filter(|spare| spare.fits(source, manifest.chunk_build_id.as_deref())) {
+                Some(spare) => spare,
+                None => spare::Prepared::new(
+                    &runtime,
+                    &budget,
+                    chunks.clone(),
+                    manifest.chunk_build_id,
+                    &[],
+                )?,
+            };
+        prepared.console.replace(console.clone());
+        let spare::Prepared {
+            context,
+            dev_warnings,
+            canvas_due,
+            timer_link,
+            canvas_animating,
+            renderer,
+            canvas_measure,
+            canvas_pictures,
+            abort,
+            words,
+            modules,
+            ..
+        } = prepared;
         let (initialized, _) = budget.run(&abort, eval_limit(), eval_limit(), || {
-            crate::engine::compatibility::install(&context)?;
-            crate::engine::install_dev_globals(&context, &dev_warnings)?;
-            canvas::install(
-                &context,
-                &canvas_due,
-                &canvas_animating,
-                &canvas_measure,
-                &canvas_pictures,
-            )?;
-            timers::install(&context, &timer_link)?;
-            crate::engine::console::install(&context, console.clone())?;
-            crate::engine::refresh_stack(&context);
-            crate::engine::intl::install(&context)?;
-            video::install(&context, video_scope, video_orientation)?;
-            crate::engine::init_context(&context);
-            crate::engine::defer_collections(&context);
-            crate::engine::script::harden(&context)?;
-            let (modules, module) = crate::engine::script::Modules::load_page(
-                &context,
-                abort_view,
-                source,
-                chunks.clone(),
-                chunk_build_id,
-            )?;
+            let module = modules.run_page(&context, source)?;
             let missing: String = context
                 .eval(Source::from_bytes(format!(
                     "{RUNTIME_HOOKS:?}.find(name=>typeof globalThis['__lingxia'+name]!=='function')??''"
@@ -549,9 +553,9 @@ impl ViewSession {
                     "globalThis.__lingxiaClock?.phases === true",
                 ))
                 .map_err(|e| e.to_string())?;
-            Ok((modules, module, phases))
+            Ok((module, phases))
         });
-        let (modules, module, eval_phases) = match initialized {
+        let (module, eval_phases) = match initialized {
             Ok(initialized) => initialized,
             Err(error) => {
                 <crate::engine::Active as crate::engine::Engine>::discard_jobs(&context);
@@ -666,6 +670,11 @@ impl ViewSession {
                 crate::session::state::StateReplica::static_page()
             },
         })
+    }
+
+    /// The `lx:view/<id>` chunks this page's context has run.
+    pub(crate) fn chunks_run(&self) -> Vec<String> {
+        self.modules.chunks_run()
     }
 
     /// The committed View description that input must target.

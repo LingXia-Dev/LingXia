@@ -6,6 +6,9 @@ use std::sync::Arc;
 /// Where a page's console lines go: the host tags them with the page.
 pub type ConsoleSink = Arc<dyn Fn(log::Level, &str) + Send + Sync>;
 
+/// The sink a context's `console` writes to, set when its page takes the context.
+pub(crate) type ConsoleSlot = std::rc::Rc<std::cell::RefCell<Option<ConsoleSink>>>;
+
 /// Longer lines are cut, so a logged blob cannot flood the pipeline.
 const LINE_BYTES: usize = 8 * 1024;
 
@@ -18,7 +21,9 @@ g.console=Object.freeze({error:method(1),warn:method(2),info:method(3),log:metho
 
 /// Installs `console` (`error`, `warn`, `info`, `log`, `debug`); without a sink lines go to the
 /// `log` crate.
-pub(crate) fn install(context: &JSContext, sink: Option<ConsoleSink>) -> Result<(), String> {
+pub(crate) fn install(context: &JSContext) -> Result<ConsoleSlot, String> {
+    let slot = ConsoleSlot::default();
+    let sink = slot.clone();
     let sink = JSFunc::new(context, move |level: f64, message: String| {
         let level = match level as u8 {
             1 => log::Level::Error,
@@ -27,7 +32,7 @@ pub(crate) fn install(context: &JSContext, sink: Option<ConsoleSink>) -> Result<
             _ => log::Level::Debug,
         };
         let message = cut(&message);
-        match &sink {
+        match &*sink.borrow() {
             Some(sink) => sink(level, &message),
             None => log::log!(target: "lingxia_view::console", level, "{message}"),
         }
@@ -44,7 +49,7 @@ pub(crate) fn install(context: &JSContext, sink: Option<ConsoleSink>) -> Result<
         .map_err(|e| e.to_string())?;
     context
         .eval::<bool>(Source::from_bytes(SCRIPT))
-        .map(|_| ())
+        .map(|_| slot)
         .map_err(|e| e.to_string())
 }
 
@@ -71,13 +76,10 @@ mod tests {
         let runtime = RongJS::runtime();
         let context = runtime.context();
         let lines = lines.clone();
-        install(
-            &context,
-            Some(Arc::new(move |level, message: &str| {
-                lines.lock().unwrap().push((level, message.to_owned()))
-            })),
-        )
-        .unwrap();
+        let sink: ConsoleSink = Arc::new(move |level, message: &str| {
+            lines.lock().unwrap().push((level, message.to_owned()))
+        });
+        install(&context).unwrap().replace(Some(sink));
         (runtime, context)
     }
 

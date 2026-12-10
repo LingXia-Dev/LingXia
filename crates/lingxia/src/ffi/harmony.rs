@@ -163,6 +163,7 @@ pub fn on_memory_pressure() {
     lxapp::release_retained_surfaces();
     gpu_page::release_overlays();
     lingxia_view_harmony::release_transient();
+    lingxia_view_harmony::lingxia_view::ViewWorker::release_spares();
 }
 
 #[napi]

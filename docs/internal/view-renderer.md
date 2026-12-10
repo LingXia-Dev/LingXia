@@ -108,6 +108,22 @@ Once the flag is set, every run of that page is `VIEW_TIMEOUT`.
 JavaScriptCore has no public code cache, so every open compiles the source;
 QuickJS keeps compiled scripts by source hash.
 
+## Page open and the spare context
+
+Each View worker (one engine runtime per app session) keeps at most one spare context, so
+a page open does not pay for the runtime: every install (compatibility, dev globals,
+canvas, timers, console, Intl, video), the hardening, the abort flag and host words, the
+module host, and the chunks every page of the app has required so far (the runtime chunk,
+1.4 MB in dev builds) have already run in it.
+
+- The worker makes it as background work after a page opens, so it waits until that page
+  has presented, and makes it only once a page has shown which chunks to run.
+- The next page open takes it when its chunk build matches and the dev globals are the
+  same; otherwise the spare is dropped and the page opens on a fresh context. A spare
+  serves one page and is never shared: nothing but the chunks' own module code has run in it.
+- The page's console sink is set when it takes the spare.
+- Memory pressure (Android, HarmonyOS) and the worker stopping drop it.
+
 ## Host words
 
 The runtime and the host share two 32-bit words (`__lingxiaHostWords`) instead of calls.

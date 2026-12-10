@@ -12,12 +12,16 @@ pub struct ViewPageId(u64);
 pub struct ViewApp {
     // Drop contexts before the runtime that owns them.
     pages: HashMap<ViewPageId, ViewSession>,
+    /// A context ready for the next page.
+    spare: Option<crate::session::spare::Prepared>,
     runtime: crate::engine::JSRuntime,
     budget: std::sync::Arc<crate::engine::budget::Budget>,
     next: u64,
     limit: usize,
     worker_key: Option<String>,
     chunks: Option<crate::engine::chunks::ChunkLoader>,
+    /// The chunk build the pages opened so far share, and the chunks every one of them ran.
+    warm: Option<(Option<String>, Vec<String>)>,
 }
 
 impl ViewApp {
@@ -35,6 +39,8 @@ impl ViewApp {
             limit: page_limit,
             worker_key: None,
             chunks: None,
+            spare: None,
+            warm: None,
         })
     }
 
@@ -65,23 +71,69 @@ impl ViewApp {
             .next
             .checked_add(1)
             .ok_or("VIEW_LIMIT: page identities exhausted")?;
-        let chunks = self.chunks.clone().or_else(|| {
-            self.worker_key
-                .as_deref()
-                .and_then(crate::engine::chunks::app_chunks)
-        });
-        let session = ViewSession::with_runtime(
+        let session = ViewSession::open(
             self.runtime.clone(),
             self.budget.clone(),
+            self.spare.take(),
             source,
             logic,
             console,
-            chunks,
+            self.chunk_loader(),
         )?;
+        let build = crate::engine::compatibility::validate(source)?.chunk_build_id;
+        let ran = session.chunks_run();
+        self.warm = Some(match self.warm.take() {
+            Some((shared, mut chunks)) if shared == build => {
+                chunks.retain(|chunk| ran.contains(chunk));
+                (shared, chunks)
+            }
+            _ => (build, ran),
+        });
         let id = ViewPageId(self.next);
         self.next = next;
         self.pages.insert(id, session);
         Ok(id)
+    }
+
+    fn chunk_loader(&self) -> Option<crate::engine::chunks::ChunkLoader> {
+        self.chunks.clone().or_else(|| {
+            self.worker_key
+                .as_deref()
+                .and_then(crate::engine::chunks::app_chunks)
+        })
+    }
+
+    /// Readies a context for the next page: every install run and the chunks each page so far
+    /// required already run. Only once a page has run a chunk, and only one at a time.
+    pub fn prewarm(&mut self) {
+        if self.spare.is_some() {
+            return;
+        }
+        let Some((build, chunks)) = self.warm.clone().filter(|(_, chunks)| !chunks.is_empty())
+        else {
+            return;
+        };
+        match crate::session::spare::Prepared::new(
+            &self.runtime,
+            &self.budget,
+            self.chunk_loader(),
+            build,
+            &chunks,
+        ) {
+            Ok(spare) => self.spare = Some(spare),
+            Err(error) => {
+                // The chunks the last pages required no longer load: the next page tells.
+                log::warn!(target: "lingxia_view", "no spare View context: {error}");
+                self.warm = None;
+            }
+        }
+    }
+
+    /// Drops the spare context, as memory runs low.
+    pub fn release_spare(&mut self) {
+        if self.spare.take().is_some() {
+            self.runtime.run_gc();
+        }
     }
 
     pub fn page(&mut self, id: ViewPageId) -> Result<&mut ViewSession, String> {
@@ -112,6 +164,90 @@ impl ViewApp {
 mod tests {
     use super::*;
     use crate::session::tests::{CHECK, page, source};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// A page on the runtime chunk `lx:view/rt`, as the compiler links a shared chunk.
+    fn chunked(render: &str) -> String {
+        crate::session::tests::script_module(
+            &format!("require(\"lx:view/rt\");\n{render}\n__lingxiaPublish(render);"),
+            crate::session::tests::manifest(),
+        )
+    }
+
+    /// Serves `lx:view/rt`, counting its loads.
+    fn runtime_chunk(loads: &Arc<AtomicUsize>) -> crate::engine::chunks::ChunkLoader {
+        let chunk = crate::session::tests::script_module(
+            include_str!("tests/runtime.js"),
+            crate::session::tests::manifest(),
+        );
+        let loads = loads.clone();
+        Arc::new(move |path: &str| {
+            loads.fetch_add(1, Ordering::SeqCst);
+            (path == "_view/rt.js")
+                .then(|| chunk.clone())
+                .ok_or(crate::ChunkLoadError::NotFound)
+        })
+    }
+
+    fn text(app: &mut ViewApp, id: ViewPageId) -> String {
+        app.page(id).unwrap().layout(320, 640, 1.0).unwrap().nodes[0]
+            .text
+            .clone()
+    }
+
+    #[test]
+    fn the_next_page_opens_on_a_spare_that_already_ran_its_runtime() {
+        let loads = Arc::new(AtomicUsize::new(0));
+        let mut app = ViewApp::new(4).unwrap();
+        app.set_chunks(Some(runtime_chunk(&loads)));
+        let module = chunked(
+            "let opened=0;function render(){opened++;return h('text',{},'opened '+opened)}",
+        );
+        let first = app.create(&module, false).unwrap();
+        assert_eq!(loads.load(Ordering::SeqCst), 1);
+        app.prewarm();
+        assert_eq!(loads.load(Ordering::SeqCst), 2, "the spare runs the chunk");
+        let second = app.create(&module, false).unwrap();
+        assert_eq!(loads.load(Ordering::SeqCst), 2, "the page finds it run");
+        assert_eq!(text(&mut app, first), "opened 1");
+        assert_eq!(text(&mut app, first), "opened 2");
+        assert_eq!(text(&mut app, second), "opened 1");
+        // The spare served one page; the next opens on a fresh context.
+        app.create(&module, false).unwrap();
+        assert_eq!(loads.load(Ordering::SeqCst), 3);
+    }
+
+    #[test]
+    fn a_page_that_does_not_require_the_spares_chunks_opens_on_a_fresh_context() {
+        let loads = Arc::new(AtomicUsize::new(0));
+        let mut app = ViewApp::new(4).unwrap();
+        app.set_chunks(Some(runtime_chunk(&loads)));
+        app.create(
+            &chunked("function render(){return h('text',{},'a')}"),
+            false,
+        )
+        .unwrap();
+        app.prewarm();
+        let own = app
+            .create(
+                &source("function render(){return h('text',{},'own')}"),
+                false,
+            )
+            .unwrap();
+        assert_eq!(text(&mut app, own), "own");
+        app.release_spare();
+        app.create(
+            &chunked("function render(){return h('text',{},'b')}"),
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            loads.load(Ordering::SeqCst),
+            3,
+            "no spare served either page"
+        );
+    }
 
     #[test]
     fn runaway_action_microtasks_are_drained_before_a_sibling_runs() {
