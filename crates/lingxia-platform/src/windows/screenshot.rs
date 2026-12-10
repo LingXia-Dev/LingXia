@@ -949,7 +949,7 @@ impl NativeWindowRaise for Platform {
 
 /// A window's id as the desktop backend writes it (`0x` and the HWND in hex), so an app's own
 /// window and the same window on the desktop compare equal.
-fn window_id_of(hwnd: usize) -> String {
+pub(super) fn window_id_of(hwnd: usize) -> String {
     format!("0x{hwnd:X}")
 }
 

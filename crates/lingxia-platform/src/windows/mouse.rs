@@ -27,7 +27,7 @@ impl NativeMouse for Platform {
         let hwnd = resolve_screenshot_window(request.window_id.as_deref())?;
         // HWND is not Send; carry the raw handle across awaits instead.
         let window = hwnd.0 as isize;
-        let window_id = window.to_string();
+        let window_id = super::screenshot::window_id_of(window as usize);
         let action_kind = request.action.kind().to_string();
         dispatch_action(window, &request.action).await?;
         Ok(AppMouseResult {

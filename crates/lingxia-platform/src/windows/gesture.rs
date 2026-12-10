@@ -301,7 +301,7 @@ impl NativeGesture for Platform {
             )
             .ok_or_else(|| Error::not_found(format!("page {webtag} has no host window")))?;
             return Ok(WindowFrame {
-                window_id: (content.window as usize).to_string(),
+                window_id: super::screenshot::window_id_of(content.window as usize),
                 origin: [
                     f64::from(content.content_left),
                     f64::from(content.content_top),
@@ -311,7 +311,7 @@ impl NativeGesture for Platform {
         }
         let (window, scale) = resolve(&target)?;
         Ok(WindowFrame {
-            window_id: (window as usize).to_string(),
+            window_id: super::screenshot::window_id_of(window as usize),
             origin: [0.0, 0.0],
             scale: [scale, scale],
         })

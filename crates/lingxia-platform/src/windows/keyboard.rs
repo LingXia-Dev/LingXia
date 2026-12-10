@@ -37,7 +37,7 @@ impl NativeKeyboard for Platform {
         let hwnd = resolve_screenshot_window(request.window_id.as_deref())?;
         // HWND is not Send; carry the raw handle (no awaits below need it back).
         let window = hwnd.0 as isize;
-        let window_id = window.to_string();
+        let window_id = super::screenshot::window_id_of(window as usize);
         let action_kind = request.action.kind().to_string();
         let modifier_reliability = match &request.action {
             AppKeyboardAction::Press { modifiers, .. } if !modifiers.is_empty() => {

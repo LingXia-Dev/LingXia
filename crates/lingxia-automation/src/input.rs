@@ -166,7 +166,7 @@ impl JSPagePointer {
                         "current page is not attached to a Windows host window",
                     )
                 })?;
-            let actual_window = content.window.to_string();
+            let actual_window = format!("0x{:X}", content.window as usize);
             if let Some(requested) = window.as_deref()
                 && !windows_window_id_matches(requested, content.window)
             {
@@ -214,13 +214,9 @@ impl JSPagePointer {
 #[cfg(target_os = "windows")]
 fn windows_window_id_matches(raw: &str, expected: isize) -> bool {
     let raw = raw.trim();
-    raw.parse::<usize>()
-        .ok()
-        .or_else(|| {
-            raw.strip_prefix("0x")
-                .or_else(|| raw.strip_prefix("0X"))
-                .and_then(|hex| usize::from_str_radix(hex, 16).ok())
-        })
+    raw.strip_prefix("0x")
+        .or_else(|| raw.strip_prefix("0X"))
+        .and_then(|hex| usize::from_str_radix(hex, 16).ok())
         .is_some_and(|value| value == expected as usize)
 }
 
@@ -374,8 +370,8 @@ mod tests {
     use super::windows_window_id_matches;
 
     #[test]
-    fn windows_window_ids_accept_decimal_and_hex_handles() {
-        assert!(windows_window_id_matches("12322762", 12_322_762));
+    fn windows_window_ids_are_the_desktop_backends_hex_handles() {
+        assert!(!windows_window_id_matches("12322762", 12_322_762));
         assert!(windows_window_id_matches("0xBC07CA", 12_322_762));
         assert!(!windows_window_id_matches("0xBC07CB", 12_322_762));
     }
