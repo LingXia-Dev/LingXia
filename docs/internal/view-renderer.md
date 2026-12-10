@@ -541,8 +541,9 @@ A covered push or pop (API 29+) stages the incoming page as soon as its view
 exists: attached under the page shown, active, its layer hidden and off screen,
 asking for no reveal and holding no window draw. Its layout, surface and first
 frame then run while the outgoing page is copied for the cover; the navigation
-reveals it as usual. A page still in the window (a kept tab) is not staged, and
-a superseded or failed navigation takes its staged page out again.
+reveals it as usual. A kept page is staged where it is and measured, like any
+kept page, as it will be shown; a superseded or failed navigation pauses its
+staged page and takes a new one out of the window again.
 
 ### Apple
 

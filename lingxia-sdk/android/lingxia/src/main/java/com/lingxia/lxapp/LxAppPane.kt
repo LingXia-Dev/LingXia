@@ -1377,26 +1377,30 @@ internal class LxAppPane(
     }
 
     /**
-     * Attach [webtag]'s page hidden behind the one shown while that one is captured for the
-     * cover: its layout, surface and first frame then overlap the capture instead of following it.
+     * Draw [webtag]'s page hidden behind the one shown while that one is captured for the cover:
+     * its layout, surface and first frame then overlap the capture instead of following it.
      */
     internal fun stageIncoming(webtag: String?, version: Long) {
         if (webtag == null || !com.lingxia.view.GpuView.keepsSurfaces()) return
         stagingFor = version
         val stage = stage@{ view: View? ->
             val page = view as? GpuPage ?: return@stage
-            // Only a page out of the window: a kept one already has its surface.
-            val parent = page.parent as? ViewGroup
-            if (version != stagingFor || version != gpuTransitionVersion || parent?.parent != null || page === currentWebView ||
+            if (version != stagingFor || version != gpuTransitionVersion || page === currentWebView ||
                 activity.isFinishing || activity.destroyed) return@stage
-            parent?.removeView(page)
-            val container = FrameLayout(activity).apply {
-                layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
-                addView(page)
+            val parent = page.parent as? ViewGroup
+            val container = when {
+                // A kept page stays where it is, framed as it will be shown.
+                parent?.parent === webViewContainer && parent.tag == RETIRED_GPU_CONTAINER -> parent as FrameLayout
+                parent?.parent != null -> return@stage
+                else -> FrameLayout(activity).apply {
+                    parent?.removeView(page)
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+                    addView(page)
+                    // Under the page shown, whose surface hole hides this one's window content.
+                    webViewContainer.addView(this, 0)
+                }
             }
-            // Under the page shown, whose surface hole hides this one's window content.
-            webViewContainer.addView(container, 0)
             stagedIncoming = container
             page.visibility = View.VISIBLE
             page.stage()
@@ -1413,7 +1417,7 @@ internal class LxAppPane(
         val page = container.getChildAt(0)
         if (container.tag == "current_webview_container" || page === currentWebView) return
         (page as? GpuPage)?.pause()
-        webViewContainer.removeView(container)
+        if (container.tag != RETIRED_GPU_CONTAINER) webViewContainer.removeView(container)
     }
 
     fun preserveGpuPageBeforeDisposal(page: GpuPage, release: Runnable) {
