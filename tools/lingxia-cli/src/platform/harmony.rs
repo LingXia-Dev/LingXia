@@ -20,7 +20,7 @@ pub use deploy::bundle_installed;
 pub use doctor::doctor_checks;
 pub use project::{
     generate_icons, read_bundle_name, resolve_harmony_dir, resolve_harmony_rawfile_dir,
-    sync_acl_permissions, sync_app_links,
+    sync_acl_permissions, sync_app_links, sync_web_credentials,
 };
 pub use provisioning::{ProvisioningManager, SigningMode};
 pub use signer::{HarmonySigner, SigningConfig};
@@ -75,6 +75,13 @@ impl Platform for HarmonyPlatform {
         if sync_app_links(&harmony_dir, app_link_hosts)? {
             println!(
                 "{} Synced Harmony AppLinks to module.json5",
+                "[Harmony]".cyan()
+            );
+        }
+        let web_credential_hosts = config.resolved_env.web_credential_hosts.as_slice();
+        if sync_web_credentials(&harmony_dir, web_credential_hosts)? {
+            println!(
+                "{} Synced Harmony web credentials to module.json5",
                 "[Harmony]".cyan()
             );
         }

@@ -94,9 +94,12 @@ opens over home), and the macOS delegate's `Lingxia.handleAppLink(url:)` calls.
 Same shape as `appLinks.hosts`: the system password manager offers these
 hosts' saved passwords to inputs with `autoComplete` `username`,
 `current-password` or `new-password`. `lingxia build` writes `webcredentials:`
-associated domains (iOS, macOS) and Android `asset_statements`; each host's
-Apple file lists the app under `webcredentials.apps`, its `assetlinks.json` under
-`delegate_permission/common.get_login_creds`.
+associated domains (iOS, macOS), Android `asset_statements` and a HarmonyOS
+domain-verified skill; each host's Apple file lists the app under
+`webcredentials.apps`, its `assetlinks.json` under
+`delegate_permission/common.get_login_creds`, and its `applinking.json` the app's
+`appIdentifier`. On HarmonyOS only `https://<host>/lingxia-webcredentials` opens
+the app; the host's other links do not.
 
 ## Native takeover
 

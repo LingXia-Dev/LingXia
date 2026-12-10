@@ -116,6 +116,66 @@ pub fn sync_acl_permissions(harmony_dir: &Path, acl_permissions: &[String]) -> R
 }
 
 pub fn sync_app_links(harmony_dir: &Path, hosts: &[String]) -> Result<bool> {
+    edit_entry_skills(harmony_dir, |skills| {
+        if hosts.is_empty()
+            || skills
+                .iter()
+                .any(|skill| is_same_harmony_applink_skill(skill, hosts))
+        {
+            return false;
+        }
+        let before = skills.clone();
+        skills.retain(|skill| !is_generated_harmony_applink_skill(skill));
+        skills.push(harmony_applink_skill(hosts));
+        *skills != before
+    })
+}
+
+/// Declares `webCredentials.hosts` to the password manager: a domain-verified skill per
+/// host whose only path is reserved, so verifying the host does not route its links here.
+pub fn sync_web_credentials(harmony_dir: &Path, hosts: &[String]) -> Result<bool> {
+    edit_entry_skills(harmony_dir, |skills| apply_web_credentials(skills, hosts))
+}
+
+/// Path of the web-credentials skill; a link to it opens the app, nothing else on the host does.
+const WEB_CREDENTIALS_PATH: &str = "lingxia-webcredentials";
+
+fn apply_web_credentials(skills: &mut Vec<Value>, hosts: &[String]) -> bool {
+    let before = skills.clone();
+    skills.retain(|skill| !is_web_credentials_skill(skill));
+    if !hosts.is_empty() {
+        let uris = hosts
+            .iter()
+            .map(|host| json!({"scheme": "https", "host": host, "path": WEB_CREDENTIALS_PATH}))
+            .collect::<Vec<_>>();
+        skills.push(json!({
+            "entities": ["entity.system.browsable"],
+            "actions": ["ohos.want.action.viewData"],
+            "uris": uris,
+            "domainVerify": true,
+        }));
+    }
+    *skills != before
+}
+
+fn is_web_credentials_skill(skill: &Value) -> bool {
+    skill.get("domainVerify").and_then(Value::as_bool) == Some(true)
+        && skill
+            .get("uris")
+            .and_then(Value::as_array)
+            .is_some_and(|uris| {
+                !uris.is_empty()
+                    && uris.iter().all(|uri| {
+                        uri.get("path").and_then(Value::as_str) == Some(WEB_CREDENTIALS_PATH)
+                    })
+            })
+}
+
+/// Edits the entry ability's `skills` in module.json5; writes only when `edit` changed them.
+fn edit_entry_skills(
+    harmony_dir: &Path,
+    edit: impl FnOnce(&mut Vec<Value>) -> bool,
+) -> Result<bool> {
     let module_path = harmony_dir.join(MODULE_JSON5_REL_PATH);
     let content = std::fs::read_to_string(&module_path)
         .with_context(|| format!("Failed to read {}", module_path.display()))?;
@@ -146,22 +206,9 @@ pub fn sync_app_links(harmony_dir: &Path, hosts: &[String]) -> Result<bool> {
         .as_array_mut()
         .ok_or_else(|| anyhow!("Invalid module.json5: ability.skills must be an array"))?;
 
-    let before = skills.clone();
-    if hosts.is_empty() {
+    if !edit(skills) {
         return Ok(false);
     }
-    if skills
-        .iter()
-        .any(|skill| is_same_harmony_applink_skill(skill, hosts))
-    {
-        return Ok(false);
-    }
-    skills.retain(|skill| !is_generated_harmony_applink_skill(skill));
-    skills.push(harmony_applink_skill(hosts));
-    if *skills == before {
-        return Ok(false);
-    }
-
     let updated =
         serde_json::to_string_pretty(&root).context("Failed to serialize module.json5")?;
     std::fs::write(&module_path, format!("{updated}\n"))
@@ -423,7 +470,8 @@ pub fn generate_icons(
 #[cfg(test)]
 mod tests {
     use super::{
-        harmony_applink_skill, is_generated_harmony_applink_skill, is_same_harmony_applink_skill,
+        apply_web_credentials, harmony_applink_skill, is_generated_harmony_applink_skill,
+        is_same_harmony_applink_skill,
     };
     use serde_json::json;
 
@@ -456,5 +504,33 @@ mod tests {
             &generated,
             &["other.lingxia.app".to_string()]
         ));
+    }
+
+    #[test]
+    fn web_credentials_verify_their_hosts_on_a_reserved_path_only() {
+        let app_links = harmony_applink_skill(&["app.example.com".to_string()]);
+        let mut skills = vec![app_links.clone()];
+
+        assert!(apply_web_credentials(
+            &mut skills,
+            &["id.example.com".to_string()]
+        ));
+        assert_eq!(skills[0], app_links);
+        assert_eq!(
+            skills[1],
+            json!({
+                "entities": ["entity.system.browsable"],
+                "actions": ["ohos.want.action.viewData"],
+                "uris": [{"scheme": "https", "host": "id.example.com", "path": "lingxia-webcredentials"}],
+                "domainVerify": true,
+            })
+        );
+        assert!(!apply_web_credentials(
+            &mut skills,
+            &["id.example.com".to_string()]
+        ));
+
+        assert!(apply_web_credentials(&mut skills, &[]));
+        assert_eq!(skills, vec![app_links]);
     }
 }
