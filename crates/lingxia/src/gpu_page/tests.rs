@@ -102,6 +102,14 @@ fn no_chunks() -> GpuChunkReader {
 }
 
 fn endpoint(factory: &Arc<Factory>, page: &str) -> (Arc<Endpoint>, Arc<Shell>, Token) {
+    endpoint_with(factory, page, true)
+}
+
+fn endpoint_with(
+    factory: &Arc<Factory>,
+    page: &str,
+    logic: bool,
+) -> (Arc<Endpoint>, Arc<Shell>, Token) {
     let token = NEXT.fetch_add(1, Ordering::Relaxed);
     let shell = Arc::new(Shell::default());
     let lease = Lease::new(
@@ -112,7 +120,7 @@ fn endpoint(factory: &Arc<Factory>, page: &str) -> (Arc<Endpoint>, Arc<Shell>, T
         no_chunks(),
         factory.clone(),
     );
-    (register(lease, shell.clone()), shell, token)
+    (register(lease, shell.clone(), logic), shell, token)
 }
 
 fn generation(value: u64) -> GpuViewGeneration {
@@ -152,6 +160,52 @@ fn messages_and_state_reach_the_shell_only_for_the_current_connection() {
             "park"
         ]
     );
+}
+
+#[test]
+fn an_endpoint_created_without_logic_talks_unconnected_until_disposed() {
+    let factory = Arc::new(Factory::default());
+    let close = |id: &str| GpuViewMessage::ChannelClose {
+        id: id.into(),
+        error: None,
+    };
+    // A page without Logic: its host's answers and leave requests go on generation 0, and stop
+    // when the endpoint is disposed.
+    let (endpoint, shell, _) = endpoint_with(&factory, "without-logic", false);
+    endpoint.deliver(generation(0), close("answer")).unwrap();
+    endpoint.request_leave(LeaveReason::Back, false).unwrap();
+    endpoint
+        .deliver(generation(1), close("never issued"))
+        .unwrap();
+    endpoint.dispose();
+    endpoint.deliver(generation(0), close("disposed")).unwrap();
+    endpoint.request_leave(LeaveReason::Back, false).unwrap();
+    assert_eq!(
+        shell.calls(),
+        [
+            "deliver 0 ChannelClose { id: \"answer\", error: None }",
+            "leave 0 back"
+        ]
+    );
+}
+
+#[test]
+fn an_endpoint_with_logic_is_never_reached_unconnected() {
+    let factory = Arc::new(Factory::default());
+    let close = |id: &str| GpuViewMessage::ChannelClose {
+        id: id.into(),
+        error: None,
+    };
+    // Connected or not yet, generation 0 never reaches a page with Logic: the endpoint's own
+    // record decides, not its caller.
+    let (endpoint, shell, _) = endpoint(&factory, "with-logic");
+    endpoint.deliver(generation(0), close("not yet")).unwrap();
+    endpoint.request_leave(LeaveReason::Back, false).unwrap();
+    endpoint.connect(generation(1)).unwrap();
+    endpoint.deliver(generation(0), close("connected")).unwrap();
+    endpoint.park().unwrap();
+    endpoint.deliver(generation(0), close("parked")).unwrap();
+    assert_eq!(shell.calls(), ["connect 1", "park"]);
 }
 
 #[test]

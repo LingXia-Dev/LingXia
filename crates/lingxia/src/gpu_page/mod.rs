@@ -246,6 +246,9 @@ impl Drop for Lease {
 pub(crate) struct Endpoint {
     lease: Lease,
     native: Arc<dyn NativePage>,
+    /// Whether the page has Logic, fixed when the shell is created. A page without Logic never
+    /// connects: its View and its host talk on [`GpuViewGeneration::UNCONNECTED`].
+    logic: bool,
     generation: Mutex<Option<GpuViewGeneration>>,
     /// Registered with lingxia-automation; unregisters when the endpoint drops.
     #[cfg(feature = "automation")]
@@ -261,6 +264,16 @@ impl Endpoint {
     fn current(&self, generation: u64) -> Option<GpuViewGeneration> {
         let current = *self.generation();
         current.filter(|current| !self.lease.disposed() && current.get() == generation)
+    }
+
+    /// `generation` is how this endpoint's page without Logic talks to its host: the endpoint
+    /// was created without Logic, never connected, and is not disposed. Its own record decides,
+    /// whatever the caller checked.
+    fn unconnected(&self, generation: u64) -> bool {
+        !self.logic
+            && generation == GpuViewGeneration::UNCONNECTED.get()
+            && self.generation().is_none()
+            && !self.lease.disposed()
     }
 }
 
@@ -281,7 +294,7 @@ impl GpuPageView for Endpoint {
         generation: GpuViewGeneration,
         message: GpuViewMessage,
     ) -> Result<(), lingxia_error::Error> {
-        if self.current(generation.get()).is_none() {
+        if !self.unconnected(generation.get()) && self.current(generation.get()).is_none() {
             return Ok(());
         }
         self.native.deliver(generation, message)
@@ -305,8 +318,11 @@ impl GpuPageView for Endpoint {
         reason: LeaveReason,
         back_only: bool,
     ) -> Result<(), lingxia_error::Error> {
-        let Some(generation) = *self.generation() else {
-            return Ok(());
+        // A page without Logic asks its View on the generation it never left.
+        let generation = match *self.generation() {
+            Some(generation) => generation,
+            None if !self.logic => GpuViewGeneration::UNCONNECTED,
+            None => return Ok(()),
         };
         if self.lease.disposed() {
             return Ok(());
@@ -440,20 +456,21 @@ impl GpuPageViewFactory for Binding {
             registry()
                 .pending
                 .insert(token, (tx, page.instance_id_string()));
+            let logic = page.logic_enabled();
             factory.create(
                 token,
                 &page,
                 Creation {
                     source,
                     worker,
-                    logic: page.logic_enabled(),
+                    logic,
                 },
             )?;
             let native = rx
                 .await
                 .map_err(|_| lingxia_error::Error::internal("GPU creation cancelled"))?
                 .map_err(lingxia_error::Error::internal)?;
-            Ok(register(lease, native) as Arc<dyn GpuPageView>)
+            Ok(register(lease, native, logic) as Arc<dyn GpuPageView>)
         })
     }
 
@@ -558,7 +575,7 @@ fn bundled_pack(pack: &str) -> Option<lingxia_theme::Pack> {
         .ok()
 }
 
-fn register(lease: Lease, native: Arc<dyn NativePage>) -> Arc<Endpoint> {
+fn register(lease: Lease, native: Arc<dyn NativePage>, logic: bool) -> Arc<Endpoint> {
     let (token, page) = (lease.token, lease.page.clone());
     #[cfg(feature = "automation")]
     let automation = {
@@ -572,6 +589,7 @@ fn register(lease: Lease, native: Arc<dyn NativePage>) -> Arc<Endpoint> {
     let endpoint = Arc::new(Endpoint {
         lease,
         native,
+        logic,
         generation: Mutex::new(None),
         #[cfg(feature = "automation")]
         _automation: automation,
@@ -766,16 +784,23 @@ pub(crate) fn view_events(token: Token, generation: u64, messages: Vec<state::To
     let Some(endpoint) = live(token) else {
         return;
     };
-    let Some(current) = endpoint.current(generation) else {
+    let current = endpoint.current(generation);
+    // A page without Logic never connects: its View's requests come unconnected.
+    let without_logic = current.is_none() && endpoint.unconnected(generation);
+    if current.is_none() && !without_logic {
         return;
-    };
+    }
     let Some(page) = lxapp::find_page_by_instance_id(&endpoint.lease.page) else {
         return;
     };
     let endpoint = endpoint as Arc<dyn GpuPageView>;
     for message in messages {
-        if let Err(error) = page.gpu_view_event(&endpoint, current, state::event_from_view(message))
-        {
+        let event = state::event_from_view(message);
+        let handled = match current {
+            Some(current) => page.gpu_view_event(&endpoint, current, event),
+            None => page.gpu_view_event_without_logic(&endpoint, event),
+        };
+        if let Err(error) = handled {
             log::warn!("GPU bridge ingress rejected: {error}");
         }
     }

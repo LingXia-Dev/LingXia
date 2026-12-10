@@ -1440,6 +1440,19 @@ impl PageInstance {
             .handle_gpu_event(self, endpoint, generation, event)
     }
 
+    /// A GPU View of a page without Logic, which never connects: its host answers what it would
+    /// ask Logic, so a `<link to>` navigates, `<page title>` and leave guards work, and nothing
+    /// it asks waits forever.
+    pub fn gpu_view_event_without_logic(
+        &self,
+        endpoint: &Arc<dyn GpuPageView>,
+        event: GpuViewEvent,
+    ) -> Result<(), lingxia_error::Error> {
+        self.inner
+            .bridge
+            .handle_gpu_event_without_logic(self, endpoint, event)
+    }
+
     /// What the current GPU View made of its typed state writes.
     pub fn gpu_state_signal(
         &self,
@@ -1474,14 +1487,24 @@ impl PageInstance {
         }
         self.notify_render_started_inner();
         endpoint.reload()?;
-        self.connect_gpu_bridge(endpoint)
+        self.connect_gpu_bridge(endpoint, true)
     }
 
+    /// `reloaded`: the View's runtime was just replaced.
     fn connect_gpu_bridge(
         &self,
         endpoint: &Arc<dyn GpuPageView>,
+        reloaded: bool,
     ) -> Result<(), lingxia_error::Error> {
         if !self.logic_enabled() {
+            // Nothing connects; the host keeps a connection of its own for the attached View's
+            // work, ticketed afresh for a new runtime so the old one's answers die with it. A
+            // View that is not attached is refused when it first asks, so there is nothing to bind.
+            if self.is_current_gpu_endpoint(endpoint) {
+                self.inner
+                    .bridge
+                    .bind_gpu_without_logic(self, endpoint, reloaded)?;
+            }
             return Ok(());
         }
         let generation = self.inner.bridge.bind_gpu(self, endpoint)?;
@@ -2477,10 +2500,11 @@ impl PageInstance {
         if let Some(PageView::Gpu(view)) = self.page_view() {
             self.notify_render_started_inner();
             // Creation already evaluated the module; a cold open only has to connect it.
-            if !self.inner.gpu_module_fresh.swap(false, Ordering::SeqCst) {
+            let reloaded = !self.inner.gpu_module_fresh.swap(false, Ordering::SeqCst);
+            if reloaded {
                 view.reload()?;
             }
-            return self.connect_gpu_bridge(&view);
+            return self.connect_gpu_bridge(&view, reloaded);
         }
         #[cfg(feature = "webview")]
         let result = self.reload_web_document();

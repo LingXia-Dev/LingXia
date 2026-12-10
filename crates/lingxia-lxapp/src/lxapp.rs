@@ -7082,6 +7082,151 @@ mod manifest_reload_tests {
         assert!(web.gpu_module_source().is_err());
     }
 
+    /// The reply the endpoint took for request `id`, once its handler ran.
+    async fn gpu_reply(endpoint: &FactoryEndpoint, id: &str) -> (crate::GpuViewGeneration, String) {
+        let prefix = format!("Reply {{ id: {id:?}, ");
+        for _ in 0..500 {
+            if let Some(reply) = (endpoint.1.lock().unwrap().iter())
+                .find(|(_, message)| message.starts_with(&prefix))
+                .cloned()
+            {
+                return reply;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("no reply to {id}: {:?}", endpoint.1.lock().unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_gpu_page_without_logic_reaches_its_own_page_routes_and_nothing_else() {
+        crate::host::register_builtin_routes();
+        let (_temp, _app, page) = gpu_factory_fixture();
+        let concrete = Arc::new(FactoryEndpoint::default());
+        let endpoint: Arc<dyn crate::GpuPageView> = concrete.clone();
+        page.attach_gpu_view(endpoint.clone()).unwrap();
+        let call = |id: &str, method: &str, params: serde_json::Value| {
+            page.gpu_view_event_without_logic(
+                &endpoint,
+                crate::GpuViewEvent::Call {
+                    id: id.into(),
+                    method: method.into(),
+                    params: Some(params),
+                    sent_us: 0,
+                },
+            )
+        };
+        // The page's own routes run, as their own page, through the route table.
+        call(
+            "guard",
+            "host.navigation.setLeaveGuard",
+            serde_json::json!({"enabled": true, "back": true}),
+        )
+        .unwrap();
+        let (generation, reply) = gpu_reply(&concrete, "guard").await;
+        assert_eq!(generation, crate::GpuViewGeneration::UNCONNECTED);
+        assert!(reply.contains("outcome: Ok(Null)"), "{reply}");
+        assert!(page.is_leave_guarded() && page.holds_back());
+        call(
+            "title",
+            "host.navigation.setTitle",
+            serde_json::json!({"title": "Pinned"}),
+        )
+        .unwrap();
+        let (_, reply) = gpu_reply(&concrete, "title").await;
+        assert!(reply.contains("outcome: Ok(Null)"), "{reply}");
+        assert_eq!(
+            page.get_navbar_state().unwrap().runtime_title.as_deref(),
+            Some("Pinned")
+        );
+        call(
+            "unguard",
+            "host.navigation.setLeaveGuard",
+            serde_json::json!({"enabled": false}),
+        )
+        .unwrap();
+        gpu_reply(&concrete, "unguard").await;
+        assert!(!page.is_leave_guarded());
+        // Off the GPU allowlist: refused before the route table, as for a page with Logic.
+        call(
+            "back",
+            "host.navigation.navigateBack",
+            serde_json::json!({}),
+        )
+        .unwrap();
+        let (_, reply) = gpu_reply(&concrete, "back").await;
+        assert!(reply.contains("E_PERMISSION_DENIED"), "{reply}");
+        // Logic's own: an action, a link to another lxapp, a channel.
+        call("action", "save", serde_json::json!({})).unwrap();
+        let (_, reply) = gpu_reply(&concrete, "action").await;
+        assert!(reply.contains("E_NOT_SUPPORTED"), "{reply}");
+        call("app", "nav.go", serde_json::json!({"app": "other"})).unwrap();
+        let (_, reply) = gpu_reply(&concrete, "app").await;
+        assert!(
+            reply.contains("E_NOT_SUPPORTED") && reply.contains("logic: false"),
+            "{reply}"
+        );
+        // A link to where the page already is does nothing.
+        call("here", "nav.go", serde_json::json!({"page": "home"})).unwrap();
+        let (_, reply) = gpu_reply(&concrete, "here").await;
+        assert!(reply.contains("outcome: Ok(Null)"), "{reply}");
+        page.gpu_view_event_without_logic(
+            &endpoint,
+            crate::GpuViewEvent::ChannelOpen {
+                id: "channel".into(),
+                topic: "feed".into(),
+                params: None,
+            },
+        )
+        .unwrap();
+        let ack = concrete.1.lock().unwrap().last().unwrap().1.clone();
+        assert!(
+            ack.starts_with("ChannelAck") && ack.contains("E_NOT_SUPPORTED"),
+            "{ack}"
+        );
+        // Another endpoint, or one the page let go, is not admitted.
+        let other: Arc<dyn crate::GpuPageView> = Arc::new(FactoryEndpoint::default());
+        assert!(
+            page.gpu_view_event_without_logic(&other, crate::GpuViewEvent::Connected)
+                .is_err()
+        );
+        page.detach_webview();
+        assert!(
+            call(
+                "late",
+                "host.navigation.setTitle",
+                serde_json::json!({"title": "x"})
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn a_gpu_page_with_logic_never_takes_the_unconnected_path() {
+        let (_temp, _app, page) = gpu_factory_fixture_with_logic(true);
+        let concrete = Arc::new(FactoryEndpoint::default());
+        let endpoint: Arc<dyn crate::GpuPageView> = concrete.clone();
+        page.attach_gpu_view(endpoint.clone()).unwrap();
+        let error = page
+            .gpu_view_event_without_logic(
+                &endpoint,
+                crate::GpuViewEvent::Call {
+                    id: "title".into(),
+                    method: "host.navigation.setTitle".into(),
+                    params: Some(serde_json::json!({"title": "x"})),
+                    sent_us: 0,
+                },
+            )
+            .unwrap_err();
+        assert!(error.to_string().contains("no longer attached"), "{error}");
+        assert!(
+            page.bridge()
+                .bind_gpu_without_logic(&page, &endpoint, false)
+                .is_err()
+        );
+        assert!(concrete.1.lock().unwrap().is_empty());
+        page.detach_webview();
+    }
+
     #[tokio::test]
     async fn gpu_image_loader_preserves_local_resources_and_refuses_private_networks() {
         let (temp, app, page) = gpu_factory_fixture();

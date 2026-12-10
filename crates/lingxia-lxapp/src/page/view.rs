@@ -82,6 +82,10 @@ pub enum PageViewEnvironment {
 pub struct GpuViewGeneration(pub(crate) u64);
 
 impl GpuViewGeneration {
+    /// A page without Logic never connects: its View and its host talk on this generation,
+    /// which no connection is ever issued (issued ones start at 1).
+    pub const UNCONNECTED: Self = Self(0);
+
     pub fn get(self) -> u64 {
         self.0
     }

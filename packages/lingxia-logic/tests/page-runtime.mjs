@@ -178,6 +178,31 @@ run('navs.length = 0');
 await run(`__lxNavForView({ page: 'detail', params: { id: '7' }, replace: true }, herePage)`);
 assert.equal(run('JSON.stringify(navs)'), JSON.stringify([['go', 'detail', { replace: true }, false]]));
 
+// One table of link targets, which the host that answers a page without Logic runs too
+// (`link_target` in crates/lingxia-lxapp/src/host/navigation.rs).
+const linkTargets = JSON.parse(readFileSync(new URL('../../../crates/lingxia-lxapp/src/host/link_targets.json', import.meta.url), 'utf8'));
+run(`globalThis.linkReads = [];
+globalThis.lx = { nav: {
+  back(n) { linkReads.push({ back: n }); return Promise.resolve(); },
+  go(to, options) { linkReads.push(options && options.replace ? { go: to, replace: true } : { go: to }); return Promise.resolve(); },
+} };`);
+assert.ok(linkTargets.cases.length > 30);
+for (const { to, here, expect, needsLogic } of linkTargets.cases) {
+  const where = JSON.stringify({ to, here });
+  // The bridge refuses a target that is not an object before Logic sees it.
+  if (expect.refused === 'bridge') continue;
+  run('linkReads.length = 0');
+  await run(`__lxNavForView(${JSON.stringify(to)}, ${here ? JSON.stringify({ page: here }) : 'undefined'})`);
+  const reads = JSON.parse(run('JSON.stringify(linkReads)'));
+  if (expect === 'stay') assert.deepEqual(reads, [], where);
+  else if (expect.refused === 'back') assert.deepEqual(reads, [{ back: to.back }], `${where}: lx.nav.back refuses it`);
+  else if (expect.refused === 'go') assert.equal(reads.length === 1 && 'go' in reads[0], true, `${where}: lx.nav.go refuses it`);
+  else {
+    assert.deepEqual(reads, [expect], where);
+    assert.equal(needsLogic === true, Boolean(expect.go) && ['app', 'url', 'declared'].some(key => key in expect.go), where);
+  }
+}
+
 // Actions are dispatched from their own map: no name is reserved, and `this` is undefined.
 run(`globalThis.closed = 0;
 __registerPage('dialog', define({

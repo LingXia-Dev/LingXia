@@ -50,6 +50,7 @@ mod native_mocks;
 #[cfg(all(feature = "automation", feature = "js-appservice"))]
 pub use native_mocks::{NativeMockHook, register_native_mock_hook};
 mod navigation;
+pub(crate) use navigation::follow_link_without_logic;
 mod navigator;
 
 pub type JsonValue = serde_json::Value;

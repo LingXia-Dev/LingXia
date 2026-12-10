@@ -230,6 +230,20 @@ pins it to exactly these routes.
   through Logic. Native leave
   requests capture the endpoint generation and recheck it on the View worker.
 
+- A GPU page without Logic never connects, and is not a weaker caller for it.
+  Its View is admitted on generation 0 only when both sides say so from their
+  own records: the endpoint was created for a page without Logic, never
+  connected and is not disposed; the page has no Logic and the endpoint is the
+  attached one. The caller of its three page-owned routes is derived natively,
+  as for every GPU call: the session class from the owning `LxApp`, the calling
+  page from the endpoint. They go through the same route table, GPU allowlist,
+  audience check and calling-page admission; nothing in the View's message
+  chooses either. Beyond those three it reaches only its own stack's
+  navigation (`<link to>` to a page, tab or back); other lxapps, URLs,
+  declared surfaces, actions and channels need Logic and are refused. Its
+  host work is held by a host-made connection that page departure and endpoint
+  teardown cancel like a Logic connection's.
+
 - No route audience defaults by omission. The Logic route audience table is an
   exhaustive match on purpose — a catch-all makes the next route
   ControlApp-only, which breaks every guest that expected to call it.

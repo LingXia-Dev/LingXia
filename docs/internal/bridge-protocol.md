@@ -76,6 +76,19 @@ and `ch.data` for transient or high-frequency payloads.
   `surface.*` name returns `BRIDGE_METHOD_NOT_FOUND`, never a page method.
 - `nav.go` `req` → Logic's navigation for the calling page, resolving `null`; a target that is not
   an object fails with `BRIDGE_MALFORMED_MESSAGE`.
+- A GPU page without Logic (`logic: false`) never connects (section 9). Its host answers in
+  Logic's place:
+  - `nav.go` to a `page`, `tab` or `back` target is followed natively, read as Logic reads it
+    (one shared table of cases, `crates/lingxia-lxapp/src/host/link_targets.json`, runs against
+    both) and moved through the same stack rules and navigation queue. `app`, `url` and
+    `declared` targets need Logic's caller identity and are answered `E_NOT_SUPPORTED`; the View
+    compiler already refuses them as literals in a `logic: false` lxapp (`VIEW_LINK`).
+  - The three page-owned `host.navigation.*` routes above go through the Host registry exactly
+    as from a page with Logic: the same allowlist, audience and calling-page admission, with the
+    caller derived natively (the endpoint's page, the lxapp's session class). Any other `host.*`
+    is `E_PERMISSION_DENIED`.
+  - Page actions, other `req`s and `ch.open` are answered `E_NOT_SUPPORTED`, so nothing waits
+    unsettled.
 - Every other `req`, `notify`, and `ch.open` → Logic.
 
 Every View-originated `req`, `notify`, and `ch.open` MUST carry `cap`, derived from the target
@@ -224,6 +237,16 @@ in Logic for all writes up to that revision.
   worker resets, arms its actions, and replies `Connected` to mark the bridge ready. Every
   subsequent message in both directions is admitted only for the active endpoint and generation,
   re-checked at delivery.
+- **No Logic**: a page whose lxapp has `logic: false` never connects. Its View and host talk on
+  generation 0 (`GpuViewGeneration::UNCONNECTED`), which no connection is ever issued. The
+  endpoint records at creation that its page has no Logic and admits generation 0 only then,
+  only while it never connected and is not disposed; the lxapp admits it only for the attached
+  endpoint. Host work for that View is held by a bridge connection of the host's own, cancelled
+  on page departure and endpoint teardown and ticketed afresh when the View is reloaded. Because
+  generation 0 never changes and a View runtime numbers its request ids from the start again
+  after a reload or hot swap, the View host stamps every id it hands over with its isolate,
+  a process-unique number, and drops an answer stamped for another isolate: a late answer
+  settles nothing in the runtime that replaced the asker.
 - **Ordering**: Logic → View replies, stream events, channel frames, and requests apply on the View
   worker in order with state writes. View → Logic requests, cancels, and channel frames enqueue
   directly onto Logic (where each action runs as its own context task, never blocking the worker

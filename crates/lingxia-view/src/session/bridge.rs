@@ -35,6 +35,15 @@ impl ViewSession {
         if !self.connected {
             return Err("VIEW_BRIDGE: message outside a connection".into());
         }
+        self.receive_answer(message)
+    }
+
+    /// A reply or channel message for the runtime with no connection check: a page without
+    /// Logic never connects, and its host answers what it asks.
+    pub(crate) fn receive_answer(
+        &mut self,
+        message: crate::session::logic::ToView,
+    ) -> Result<crate::session::state::StateUpdate, String> {
         let changed = self.execute(|| {
             let ctx = &self.context;
             let fail = |e: rong::RongJSError| crate::engine::js_error(ctx, e);

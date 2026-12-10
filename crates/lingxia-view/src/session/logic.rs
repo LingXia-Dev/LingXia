@@ -282,7 +282,47 @@ impl<'a> Build<'a> {
     }
 }
 
+/// What a page without Logic hands its host carries ids its runtime numbers from zero, and a
+/// reload or a hot swap starts a new runtime counting again. Its host's answer could arrive
+/// after that, so each id leaves stamped with the isolate that issued it, a number never reused
+/// in the process, and an answer for another isolate settles nothing.
+pub(crate) fn stamp_id(isolate: u64, id: &str) -> String {
+    format!("{isolate}#{id}")
+}
+
+/// The runtime's own id in an answer stamped for `isolate`; `None` for another isolate's.
+pub(crate) fn unstamp_id(isolate: u64, id: &str) -> Option<&str> {
+    let (stamp, id) = id.split_once('#')?;
+    (stamp.parse::<u64>().ok()? == isolate).then_some(id)
+}
+
+impl ToLogic {
+    /// The request or channel id this message names, if any.
+    pub(crate) fn id_mut(&mut self) -> Option<&mut String> {
+        match self {
+            Self::Call { id, .. }
+            | Self::Cancel { id }
+            | Self::ChannelOpen { id, .. }
+            | Self::ChannelData { id, .. }
+            | Self::ChannelClose { id, .. }
+            | Self::Reply { id, .. } => Some(id),
+            Self::Connected | Self::HandlerFailure { .. } => None,
+        }
+    }
+}
+
 impl ToView {
+    /// The request or channel id this message answers.
+    pub(crate) fn id_mut(&mut self) -> &mut String {
+        match self {
+            Self::Reply { id, .. }
+            | Self::StreamEvent { id, .. }
+            | Self::ChannelAck { id, .. }
+            | Self::ChannelData { id, .. }
+            | Self::ChannelClose { id, .. } => id,
+        }
+    }
+
     /// The frame object the View runtime takes for a reply, stream or channel message.
     pub(crate) fn to_js(&self, ctx: &JSContext) -> JSResult<JSValue> {
         let frame = Build::new(ctx).set("v", 2)?;

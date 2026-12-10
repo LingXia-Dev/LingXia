@@ -26,7 +26,7 @@ fn a_thousand_page_lifetimes_leave_no_registry_or_pack_state() {
         match cycle % 3 {
             // Created, shown, disposed by lxapp, then dropped.
             0 => {
-                let endpoint = register(lease, Arc::new(Shell::default()));
+                let endpoint = register(lease, Arc::new(Shell::default()), true);
                 endpoint
                     .connect(GpuViewGeneration::new_for_test(1))
                     .unwrap();
@@ -34,7 +34,7 @@ fn a_thousand_page_lifetimes_leave_no_registry_or_pack_state() {
                 drop(endpoint);
             }
             // Dropped without an explicit dispose.
-            1 => drop(register(lease, Arc::new(Shell::default()))),
+            1 => drop(register(lease, Arc::new(Shell::default()), true)),
             // Creation abandoned while still pending.
             _ => {
                 let (tx, _rx) = oneshot::channel();

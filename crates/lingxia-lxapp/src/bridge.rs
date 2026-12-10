@@ -1125,6 +1125,185 @@ impl PageBridge {
         }
     }
 
+    /// The bridge connection of a GPU page without Logic, which never connects: its View talks
+    /// to the host on [`crate::GpuViewGeneration::UNCONNECTED`], and the connection holds that
+    /// View's host work, so page departure, endpoint teardown and `renew` cancel it as they
+    /// cancel a Logic connection's. The caller is the lxapp's own session class, derived here,
+    /// never from the View. `renew` ticks a new connection: the View's runtime was replaced.
+    pub(crate) fn bind_gpu_without_logic(
+        &self,
+        page: &PageInstance,
+        endpoint: &Arc<dyn crate::GpuPageView>,
+        renew: bool,
+    ) -> Result<(), lingxia_error::Error> {
+        self.gpu_work_without_logic(page, endpoint, renew)
+            .map(|_| ())
+    }
+
+    fn gpu_work_without_logic(
+        &self,
+        page: &PageInstance,
+        endpoint: &Arc<dyn crate::GpuPageView>,
+        renew: bool,
+    ) -> Result<CapturedSessionWork, lingxia_error::Error> {
+        if page.logic_enabled() || !page.is_current_gpu_endpoint(endpoint) {
+            return Err(lingxia_error::Error::internal(
+                "GPU endpoint is no longer attached",
+            ));
+        }
+        let captured = |connection: &BridgeConnection| CapturedSessionWork {
+            work_id: Some(connection.work_id),
+            outbound: connection.outbound.clone(),
+            caller: Some(connection.caller.clone()),
+        };
+        let (work, previous) = {
+            let mut handshake = self.inner.handshake.lock().unwrap();
+            let current = handshake.connection.as_ref().filter(|connection| {
+                matches!(connection.outbound.as_ref(), Some(OutboundContext::Gpu { endpoint: expected, generation })
+                    if *generation == crate::GpuViewGeneration::UNCONNECTED
+                        && expected.upgrade().is_some_and(|expected| Arc::ptr_eq(&expected, endpoint)))
+            });
+            if let Some(current) = current.filter(|_| !renew) {
+                return Ok(captured(current));
+            }
+            // No Logic: nothing begins on the AppService side for this work.
+            let connection = Arc::new(BridgeConnection {
+                work_id: self.next_session_work_id(),
+                outbound: Some(OutboundContext::Gpu {
+                    endpoint: Arc::downgrade(endpoint),
+                    generation: crate::GpuViewGeneration::UNCONNECTED,
+                }),
+                caller: host::AuthenticatedCaller::for_lxapp(&self.inner.lxapp),
+            });
+            handshake.ready = false;
+            handshake.session_id = None;
+            let work = captured(&connection);
+            (work, handshake.connection.replace(connection))
+        };
+        if let Some(previous) = previous {
+            self.cancel_work(page, previous, "GPU View replaced");
+        }
+        Ok(work)
+    }
+
+    /// A typed message from the GPU View of a page without Logic. The host answers in Logic's
+    /// place: a `<link to>` (`nav.go`) is followed natively, and the page's own
+    /// `host.navigation.setTitle/setLeaveGuard/leave` go through the route table with the
+    /// usual GPU allowlist, audience and calling-page admission. Anything else needs Logic and
+    /// is refused, so nothing waits unsettled.
+    pub(crate) fn handle_gpu_event_without_logic(
+        &self,
+        page: &PageInstance,
+        endpoint: &Arc<dyn crate::GpuPageView>,
+        event: crate::GpuViewEvent,
+    ) -> Result<(), lingxia_error::Error> {
+        let work = self.gpu_work_without_logic(page, endpoint, false)?;
+        let context = &BridgeMessageContext::Gpu;
+        let needs_logic = |what: String| {
+            RpcError::new(
+                code::NOT_SUPPORTED,
+                Some(format!(
+                    "{what} needs Logic, and this lxapp has `logic: false`"
+                )),
+            )
+        };
+        match event {
+            crate::GpuViewEvent::Call {
+                id,
+                method,
+                params,
+                sent_us,
+            } => {
+                if method == "nav.go" {
+                    return self.follow_link_without_logic(page, id, params, work);
+                }
+                let Some(route) = method.strip_prefix("host.") else {
+                    return self.send_res_err_for_context(
+                        page,
+                        work.work_id,
+                        work.outbound.as_ref(),
+                        id,
+                        needs_logic(format!("`{method}`")),
+                    );
+                };
+                if !gpu_view_control_route(route) {
+                    return self.send_res_err_for_context(
+                        page,
+                        work.work_id,
+                        work.outbound.as_ref(),
+                        id,
+                        RpcError::new(
+                            "E_PERMISSION_DENIED",
+                            Some("GPU View host calls require a Logic action".into()),
+                        ),
+                    );
+                }
+                let call = Call {
+                    cap: required_cap_for_name(&method),
+                    id,
+                    method,
+                    params: params.map(Payload::Tree),
+                    sent_us,
+                };
+                // Never connected, so never "ready": the connection itself is the admission.
+                self.handle_call(page, context, call, &work, true)
+            }
+            crate::GpuViewEvent::Cancel { id } => {
+                self.handle_cancel(page, context, &CancelMsg { id }, &work)
+            }
+            crate::GpuViewEvent::ChannelOpen { id, topic, .. } => self.send_ch_ack_err_for_context(
+                page,
+                work.work_id,
+                work.outbound.as_ref(),
+                id,
+                needs_logic(format!("channel '{topic}'")),
+            ),
+            // Nothing on the host side to feed, close or report to.
+            crate::GpuViewEvent::Connected
+            | crate::GpuViewEvent::ChannelData { .. }
+            | crate::GpuViewEvent::ChannelClose { .. }
+            | crate::GpuViewEvent::HandlerFailure(_)
+            | crate::GpuViewEvent::Reply { .. } => Ok(()),
+        }
+    }
+
+    /// A `<link to>` of a page without Logic, answered once the move is done (or refused).
+    fn follow_link_without_logic(
+        &self,
+        page: &PageInstance,
+        id: String,
+        params: Option<serde_json::Value>,
+        work: CapturedSessionWork,
+    ) -> Result<(), lingxia_error::Error> {
+        let (bridge, page) = (self.clone(), page.clone());
+        crate::executor::spawn(async move {
+            let outbound = work.outbound.as_ref();
+            // The reply reaches only the connection that asked: a renewed or departed one drops it.
+            let sent = match host::follow_link_without_logic(&page, params).await {
+                Ok(()) => bridge.send_res_ok_for_context(
+                    &page,
+                    work.work_id,
+                    outbound,
+                    id,
+                    Payload::Tree(serde_json::Value::Null),
+                ),
+                Err(error) => bridge.send_res_err_for_context(
+                    &page,
+                    work.work_id,
+                    outbound,
+                    id,
+                    RpcError::from(&error),
+                ),
+            };
+            if let Err(error) = sent {
+                crate::warn!("GPU View link reply dropped: {error}")
+                    .with_appid(page.appid())
+                    .with_path(page.path());
+            }
+        });
+        Ok(())
+    }
+
     #[cfg(feature = "webview")]
     pub(crate) fn handle_incoming(
         &self,

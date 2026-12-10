@@ -54,7 +54,9 @@ pub(super) fn update<A: PlatformAdapter>(
     let mut messages = update.outbound;
     messages.extend(session.take_action_requests()?);
     let connection = inner.lifecycle.connection();
-    if !messages.is_empty() && inner.lifecycle.is_current_connection(connection) {
+    if !inner.logic {
+        inner.hand_to_host(session, messages);
+    } else if !messages.is_empty() && inner.lifecycle.is_current_connection(connection) {
         inner.adapter.logic(connection, messages);
     }
     Ok(BridgeUpdate {
@@ -84,6 +86,8 @@ impl<A: PlatformAdapter> Inner<A> {
             for error in session.take_action_errors()? {
                 self.adapter.warn(&error);
             }
+            let requests = session.take_action_requests()?;
+            self.hand_to_host(session, requests);
             return Ok(None);
         }
         let update = update(
@@ -98,6 +102,37 @@ impl<A: PlatformAdapter> Inner<A> {
             .session_connection
             .load(std::sync::atomic::Ordering::SeqCst);
         Ok(Some((ConnectionTicket::new(connection), update)))
+    }
+
+    /// A page without Logic: its host answers what its View asks in Logic's place (a
+    /// `<link to>` navigates, `<page title>` and leave guards reach their page's own routes),
+    /// on the connection it never left. With no `App.onError`, a handler failure stays a
+    /// local warning. Each id is stamped with this runtime's isolate, so an answer that
+    /// lands after a reload or hot swap cannot settle the next runtime's request of that id.
+    pub(super) fn hand_to_host(
+        &self,
+        session: &ViewSession,
+        requests: Vec<crate::session::logic::ToLogic>,
+    ) {
+        let isolate = session.isolate();
+        let requests: Vec<_> = requests
+            .into_iter()
+            .filter(|request| {
+                !matches!(
+                    request,
+                    crate::session::logic::ToLogic::HandlerFailure { .. }
+                )
+            })
+            .map(|mut request| {
+                if let Some(id) = request.id_mut() {
+                    *id = crate::session::logic::stamp_id(isolate, id);
+                }
+                request
+            })
+            .collect();
+        if !requests.is_empty() {
+            self.adapter.logic(self.lifecycle.connection(), requests);
+        }
     }
 
     /// State acknowledgements leave the View before any rendering attempt.
@@ -277,9 +312,45 @@ impl<A: PlatformAdapter> Inner<A> {
         connection: ConnectionTicket,
         message: crate::session::logic::ToView,
     ) {
+        if !self.logic {
+            return self.deliver_answer(connection, message);
+        }
         self.bridge_step(connection, move |inner, session| {
             let state = session.receive_logic(message)?;
             update(inner, session, state)
+        });
+    }
+
+    /// A page without Logic: its host's answer to a request [`Self::drained`] handed it.
+    fn deliver_answer(
+        self: &Arc<Self>,
+        connection: ConnectionTicket,
+        message: crate::session::logic::ToView,
+    ) {
+        self.bridge_step(connection, move |inner, session| {
+            let mut message = message;
+            let id = message.id_mut();
+            let Some(own) = crate::session::logic::unstamp_id(session.isolate(), id) else {
+                // Asked by a runtime a reload or hot swap has since replaced: it settles nothing.
+                log::debug!(target: "lingxia_view", "VIEW_BRIDGE: answer {id} for a replaced runtime dropped");
+                return Ok(BridgeUpdate {
+                    ready: session.ready_to_render(),
+                    isolate: session.isolate(),
+                    ..BridgeUpdate::default()
+                });
+            };
+            *id = own.to_owned();
+            let state = session.receive_answer(message)?;
+            // What settled may ask for more.
+            inner.drained(session)?;
+            Ok(BridgeUpdate {
+                ready: session.ready_to_render(),
+                changed: state.changed,
+                local_changed: session.has_local_updates(),
+                canvas: session.canvas_due(),
+                isolate: session.isolate(),
+                ..BridgeUpdate::default()
+            })
         });
     }
 
