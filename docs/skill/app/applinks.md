@@ -101,6 +101,10 @@ domain-verified skill; each host's Apple file lists the app under
 `appIdentifier`. On HarmonyOS only `https://<host>/lingxia-webcredentials` opens
 the app; the host's other links do not.
 
+iOS offers these hosts' passwords only when the App ID has the Associated Domains
+capability and each host's Apple file lists the app under `webcredentials`; without the
+capability in the provisioning profile, `lingxia build` signs no domains.
+
 ## Native takeover
 
 To land a link on a native screen, do not hand it to the SDK:

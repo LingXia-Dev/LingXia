@@ -50,16 +50,20 @@ extension GpuPageView: GpuImeHost, UITextInput {
             if isFirstResponder { super.resignFirstResponder() }
             return
         }
-        if isFirstResponder {
-            reloadInputViews()
-        } else {
-            becomeFirstResponder()
+        if credentials.connect(editor) { return }
+        credentials.handOff {
+            if isFirstResponder {
+                reloadInputViews()
+            } else {
+                becomeFirstResponder()
+            }
         }
     }
 
     func imeDisconnected(hide: Bool) {
         inputDelegate?.textWillChange(self)
         inputDelegate?.textDidChange(self)
+        credentials.disconnect(hide: hide)
         if hide, isFirstResponder { resignFirstResponder() }
     }
 
@@ -93,7 +97,9 @@ extension GpuPageView: GpuImeHost, UITextInput {
     @discardableResult
     override func resignFirstResponder() -> Bool {
         let resigned = super.resignFirstResponder()
-        if resigned, ime.isActive { ime.clear(blur: true, reason: "the text input resigned first responder") }
+        if resigned, ime.isActive, !credentials.handingOff {
+            ime.clear(blur: true, reason: "the text input resigned first responder")
+        }
         return resigned
     }
 

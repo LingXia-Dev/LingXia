@@ -239,6 +239,11 @@ mod bridge {
         #[swift_bridge(swift_name = "gpuPageNode")]
         fn gpu_page_node(token: i64, identity: &str) -> String;
 
+        // The presented frame's credential fields (`CredentialField` JSON array): AutoFill sees
+        // only native text fields, one laid over each.
+        #[swift_bridge(swift_name = "gpuPageCredentialFields")]
+        fn gpu_page_credential_fields(token: i64) -> String;
+
         // A fine pointer moved over the page (device pixels), or left it (`inside` false).
         #[swift_bridge(swift_name = "gpuPageHover")]
         fn gpu_page_hover(token: i64, inside: bool, x: f32, y: f32);
@@ -1055,6 +1060,23 @@ fn gpu_page_node(token: i64, identity: &str) -> String {
             .unwrap_or_default()
     });
     node
+}
+
+fn gpu_page_credential_fields(token: i64) -> String {
+    let mut fields = String::new();
+    with_page(token, |page| {
+        fields = page
+            .host()
+            .snapshot()
+            .and_then(|frame| {
+                let list = lingxia_view_apple::lingxia_view::interaction::ime::credential_fields(
+                    &frame.frame.nodes,
+                );
+                serde_json::to_string(&list).ok()
+            })
+            .unwrap_or_default()
+    });
+    fields
 }
 
 fn gpu_page_info(token: i64) -> bridge::GpuPageInfo {

@@ -55,6 +55,7 @@ final class GpuPageView: UIView {
     private var vsyncLink: CADisplayLink?
     private lazy var semantics = GpuAccessibility(view: self)
     lazy var ime = GpuIme(host: self)
+    lazy var credentials = GpuCredentialFields(page: self)
     var inputReplies: [UInt64: (GpuFrameInputReply?) -> Void] = [:]
     var nextInputReply: UInt64 = 0
     /// UIKit's text input plumbing, kept for the connected editor.
@@ -1367,6 +1368,7 @@ public enum GpuPages {
         MainActor.assumeIsolated {
             guard let view = views[token] else { return }
             view.ime.presented(GpuPageView.decodeNode(node), ticket: view.ime.capture())
+            view.credentials.presented(generation: generation)
             view.updateSelectionHandles()
         }
     }
