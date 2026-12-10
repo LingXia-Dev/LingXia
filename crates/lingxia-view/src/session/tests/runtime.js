@@ -11553,8 +11553,15 @@ ${compose(hook, seen)}`;}
         if (key !== void 0 && keys2.has(key)) throw Error(`VIEW_KEY: duplicate sibling key ${JSON.stringify(key)} under <${tag}>`);
         if (key !== void 0) keys2.add(key);
       };
+      const resolvedAlike = /* @__PURE__ */ new Map();
       const place = ({ child, slot: at, key }, position) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         claim(key);
+        const alike = plainBox(child) ? `${readNode(child)[1].className ?? ""}\0${position < last}` : void 0;
+        const twin = alike === void 0 ? void 0 : resolvedAlike.get(alike);
+        if (twin) {
+          take({ ...twin, identity: `${identity2}/${tag}/${sitePart(false, at, key)}`, props: { ...twin.props, key }, wire: [...twin.wire], handlers: [], children: [] }, at, key);
+          return;
+        }
         const node = resolveNode(child, `${identity2}/${tag}/${sitePart(false, at, key)}`, depth + 1, {
           tag,
           typography: style2.typography,
@@ -11573,7 +11580,10 @@ ${compose(hook, seen)}`;}
           claim(entry.key);
           if (!entry.claimOnly) take(entry.node, entry.slot, entry.key);
         }
-        else take(node, at, key);
+        else {
+          if (alike !== void 0 && node !== null && !node.lifted) resolvedAlike.set(alike, node);
+          take(node, at, key);
+        }
       };
       const take = (node, at, key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (node === null) return;
@@ -11602,6 +11612,15 @@ ${compose(hook, seen)}`;}
     }
     if (style2.descendants && result2.children.some(holdsDisabled)) result2.fields = { ...result2.fields, ...style2.descendants };
     return result2;
+  }
+  function plainBox(child) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (!isNode(child)) return false;
+    const record2 = readNode(child), props = record2[1];
+    if (record2[0] !== "view" || record2[2].length !== 0 || Object.getOwnPropertySymbols(props).length) return false;
+    for (const name2 in props) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (name2 !== "className" && name2 !== "key") return false;}
+    const className = props.className;
+    if (className === void 0) return true;
+    return typeof className === "string" && (classInfo(className).reads & 3) === 0;
   }
   function liftedFrom(node, part) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return (node.lifted ?? []).map((layer) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ ...layer, props: { ...layer.props, key: `lx-lifted:${part}${layer.identity.slice(node.identity.length)}` } })});

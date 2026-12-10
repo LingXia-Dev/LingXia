@@ -222,6 +222,21 @@ test('list rows take the direction of the subtree the list sits in', async () =>
   assert.deepEqual([row.props.marginRight, row.props.marginLeft], [8, undefined]);
 });
 
+test('plain sibling boxes of one class string resolve once yet keep their own key and position', async () => {
+  await use(['w-3', 'translate-y-8', 'space-y-2', 'first:pt-1', 'last:pb-2']);
+  const tree = renderedSteps(() => h('view', { className: 'space-y-2' }, ...['a', 'b', 'c', 'd'].map(key => h('view', { key, className: 'w-3 translate-y-8' }))));
+  assert.deepEqual(tree.children.map(child => child.key), ['a', 'b', 'c', 'd']);
+  // The parent's spacing reaches every child but the last, which resolves on its own.
+  const props = tree.children.map(child => JSON.stringify(child.props));
+  assert.deepEqual([props[1], props[2]], [props[0], props[0]]);
+  assert.notEqual(props[3], props[0]);
+  assert.equal(tree.children[3].props.marginBottom, undefined);
+  // Classes that read the sibling position still resolve per position.
+  const positioned = renderedSteps(() => h('view', {}, ...['a', 'b', 'c'].map(key => h('view', { key, className: 'first:pt-1 last:pb-2' }))));
+  assert.deepEqual(positioned.children.map(child => [child.props.paddingTop !== undefined, child.props.paddingBottom !== undefined]),
+    [[true, false], [false, false], [false, true]]);
+});
+
 test('structural variants match sibling position, list rows and emptiness; DOM-state variants name the TS alternative', async () => {
   await use(['first:pt-1', 'last:pb-2', 'odd:bg-surface', 'even:bg-text', 'only:p-4', 'empty:hidden', 'first:hover:p-3', 'md:first:pt-3',
     'has-[input]:p-2', 'data-[state=open]:p-2', 'aria-checked:p-2']);

@@ -1344,8 +1344,17 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       if (key !== undefined && keys.has(key)) throw Error(`VIEW_KEY: duplicate sibling key ${JSON.stringify(key)} under <${tag}>`);
       if (key !== undefined) keys.add(key);
     };
+    // Plain sibling boxes resolve alike: one class string, the same parent and no children give
+    // the same node, so a list of them (a class flip over hundreds) resolves each string once.
+    const resolvedAlike = new Map();
     const place = ({ child, slot: at, key }, position) => {
       claim(key);
+      const alike = plainBox(child) ? `${readNode(child)[1].className ?? ''}\u0000${position < last}` : undefined;
+      const twin = alike === undefined ? undefined : resolvedAlike.get(alike);
+      if (twin) {
+        take({ ...twin, identity: `${identity}/${tag}/${sitePart(false, at, key)}`, props: { ...twin.props, key }, wire: [...twin.wire], handlers: [], children: [] }, at, key);
+        return;
+      }
       const node = resolveNode(child, `${identity}/${tag}/${sitePart(false, at, key)}`, depth + 1, {
         tag, typography: style.typography, direction, extra: position < last ? style.children : undefined, every: style.every,
         sibling: { index: position, count: flat.length },
@@ -1357,7 +1366,10 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       }, { base: `${identity}/${tag}/`, slot: at, key, run: false, depth: depth + 1, nesting: 0 });
       // A component's fragment opens in its place, each child named under the component's slot or key.
       if (node?.fragment) for (const entry of node.fragment) { claim(entry.key); if (!entry.claimOnly) take(entry.node, entry.slot, entry.key); }
-      else take(node, at, key);
+      else {
+        if (alike !== undefined && node !== null && !node.lifted) resolvedAlike.set(alike, node);
+        take(node, at, key);
+      }
     };
     const take = (node, at, key) => {
       if (node === null) return;
@@ -1384,6 +1396,20 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   }
   if (style.descendants && result.children.some(holdsDisabled)) result.fields = { ...result.fields, ...style.descendants };
   return result;
+}
+
+/**
+ * A `<view>` with only `className` (and `key`) and no children, whose classes read neither its
+ * position among siblings nor data-* props: it resolves from its class string and parent alone.
+ */
+function plainBox(child) {
+  if (!isNode(child)) return false;
+  const record = readNode(child), props = record[1];
+  if (record[0] !== 'view' || record[2].length !== 0 || Object.getOwnPropertySymbols(props).length) return false;
+  for (const name in props) if (name !== 'className' && name !== 'key') return false;
+  const className = props.className;
+  if (className === undefined) return true;
+  return typeof className === 'string' && (classInfo(className).reads & 3) === 0;
 }
 
 /** The top-layer parts a paragraph lifted out, keyed by where each sits so it keeps its place as others open and close. */
