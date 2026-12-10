@@ -1,6 +1,8 @@
 import { t, type MessageKey, type RichMessageKey, type TagContents } from '../../src/index.js';
 
-declare global {
+// As the build generates the registry: the import loads the package it augments.
+import type {} from '@lingxia/logic';
+declare module '@lingxia/logic' {
   interface LxAppMessages {
     'home.title': {};
     'cart.count': { count: number };

@@ -1,9 +1,5 @@
+import type { LxAppMessages } from '@lingxia/logic/internal/registry';
 import { getLanguage } from './runtime-env';
-
-declare global {
-  /** The lxapp's messages and their arguments, declared by the generated `.lingxia/types/i18n.generated.d.ts`. */
-  interface LxAppMessages {}
-}
 
 /** A key from the lxapp's `i18n/` catalogues (or `string` until the build generates `LxAppMessages`). */
 export type MessageKey = keyof LxAppMessages extends never ? string : keyof LxAppMessages & string;

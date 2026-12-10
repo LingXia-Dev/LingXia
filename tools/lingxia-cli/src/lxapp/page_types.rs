@@ -2,8 +2,8 @@
 //!
 //! `@lingxia/logic` ships empty `LxAppPages` / `LxAppTabs` / `LxAppPageTypes`,
 //! so page names are plain `string` until these files exist. Writing them
-//! merges the project's own names in, and every navigation call narrows to
-//! them.
+//! augments the module with the project's own names, and every navigation call
+//! narrows to them.
 //!
 //! - `.lingxia/types/pages.generated.d.ts`: page and tab names, for Logic and View.
 //! - `.lingxia/logic-types/pages.generated.d.ts`: each page's `definePage`
@@ -389,7 +389,7 @@ fn tab_names(root: &Path) -> Result<Vec<String>> {
 }
 
 fn render_names(page_names: &[String], tabs: &[String]) -> String {
-    let mut out = String::from(HEADER);
+    let mut out = String::new();
     render_interface(
         &mut out,
         "LxAppPages",
@@ -400,7 +400,7 @@ fn render_names(page_names: &[String], tabs: &[String]) -> String {
         "LxAppTabs",
         tabs.iter().map(|name| (name, "true")),
     );
-    out
+    augment_logic(&out)
 }
 
 #[cfg(test)]
@@ -413,7 +413,7 @@ fn render_types_for(
     pages: &[(String, String)],
     plugins: &[(String, String)],
 ) -> String {
-    let mut out = String::from(HEADER);
+    let mut out = String::new();
     let entries: Vec<(String, String)> = pages
         .iter()
         .map(|(name, specifier)| {
@@ -437,10 +437,19 @@ fn render_types_for(
             );
         }
         ProjectKind::LxPlugin => {
-            out.push_str("\ninterface LxRuntimeScope {\n  readonly plugin: true;\n}\n");
+            out.push_str("\n  interface LxRuntimeScope {\n    readonly plugin: true;\n  }\n");
         }
     }
-    out
+    augment_logic(&out)
+}
+
+/// The interfaces as an augmentation of `@lingxia/logic`. The import makes the file a module (a
+/// script's `declare module` replaces the package) and loads the package, which an augmentation
+/// alone does not.
+fn augment_logic(interfaces: &str) -> String {
+    format!(
+        "{HEADER}\nimport type {{}} from \"@lingxia/logic\";\n\ndeclare module \"@lingxia/logic\" {{{interfaces}}}\n"
+    )
 }
 
 fn resolve_declared_plugin_types(project_root: &Path) -> Result<Vec<(String, String)>> {
@@ -547,12 +556,12 @@ fn render_interface<'a>(
     name: &str,
     entries: impl Iterator<Item = (&'a String, &'a str)>,
 ) {
-    out.push_str(&format!("\ninterface {name} {{\n"));
+    out.push_str(&format!("\n  interface {name} {{\n"));
     for (key, ty) in entries {
         // A name that is not a bare identifier still has to be a valid key.
-        out.push_str(&format!("  {}: {ty};\n", quote_key(key)));
+        out.push_str(&format!("    {}: {ty};\n", quote_key(key)));
     }
-    out.push_str("}\n");
+    out.push_str("  }\n");
 }
 
 fn quote_key(name: &str) -> String {
@@ -575,16 +584,57 @@ mod tests {
     #[test]
     fn renders_bare_and_quoted_keys() {
         let rendered = render_names(&["home".into(), "my-page".into(), "2fa".into()], &[]);
-        assert!(rendered.contains("  home: true;\n"));
-        assert!(rendered.contains("  \"my-page\": true;\n"));
-        assert!(rendered.contains("  \"2fa\": true;\n"));
+        assert!(rendered.contains("    home: true;\n"));
+        assert!(rendered.contains("    \"my-page\": true;\n"));
+        assert!(rendered.contains("    \"2fa\": true;\n"));
     }
 
     #[test]
     fn an_lxapp_without_pages_still_declares_the_interfaces() {
         let rendered = render_names(&[], &[]);
-        assert!(rendered.contains("interface LxAppPages {\n}\n"));
-        assert!(rendered.contains("interface LxAppTabs {\n}\n"));
+        assert!(rendered.contains("  interface LxAppPages {\n  }\n"));
+        assert!(rendered.contains("  interface LxAppTabs {\n  }\n"));
+    }
+
+    /// The generated interfaces sit inside `declare module "@lingxia/logic"` in a file that imports
+    /// the package; a script's `declare module` would replace the package's declarations.
+    fn assert_augments_logic(rendered: &str, interfaces: &[&str]) {
+        let (head, body) = rendered
+            .split_once(
+                "\nimport type {} from \"@lingxia/logic\";\n\ndeclare module \"@lingxia/logic\" {",
+            )
+            .unwrap_or_else(|| panic!("not a module augmentation:\n{rendered}"));
+        assert_eq!(head, HEADER, "{rendered}");
+        assert!(body.ends_with("  }\n}\n"), "{rendered}");
+        for name in interfaces {
+            assert!(
+                body.contains(&format!("\n  interface {name} {{\n")),
+                "{rendered}"
+            );
+        }
+        assert!(!rendered.contains("declare global"), "{rendered}");
+        assert!(!rendered.contains("\ninterface "), "{rendered}");
+    }
+
+    #[test]
+    fn every_registry_augments_the_logic_module() {
+        assert_augments_logic(
+            &render_names(&["home".into()], &["home".into()]),
+            &["LxAppPages", "LxAppTabs"],
+        );
+        let pages = [("order".to_string(), "../../pages/order/index".to_string())];
+        let plugins = [(
+            "pay".to_string(),
+            "typeof import(\"./pay\").default".to_string(),
+        )];
+        assert_augments_logic(
+            &render_types_for(ProjectKind::LxApp, &pages, &plugins),
+            &["LxAppPageTypes", "LxAppPlugins"],
+        );
+        assert_augments_logic(
+            &render_types_for(ProjectKind::LxPlugin, &pages, &[]),
+            &["LxAppPageTypes", "LxRuntimeScope"],
+        );
     }
 
     #[test]
@@ -642,7 +692,7 @@ mod tests {
     fn page_types_point_at_each_page_default_export() {
         let rendered = render_types(&[("order".into(), "../../pages/order/index".into())]);
         assert!(
-            rendered.contains("  order: typeof import(\"../../pages/order/index\").default;\n")
+            rendered.contains("    order: typeof import(\"../../pages/order/index\").default;\n")
         );
     }
 

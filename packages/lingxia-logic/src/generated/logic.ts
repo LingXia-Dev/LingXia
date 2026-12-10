@@ -4,6 +4,7 @@
 // Keep generic TypeScript-only aliases, correlated overloads, and types owned
 // by external Rong modules in this generated prelude.
 import type { LxErrorCode, LxFailure } from '../error.js';
+import type { LxAppMessages, LxAppPageTypes, LxAppPages, LxAppTabs, LxStorageSchema } from '../internal/registry.js';
 declare const appDownloadPathBrand: unique symbol;
 declare const systemDownloadsPathBrand: unique symbol;
 declare const undeclaredParamsBrand: unique symbol;
@@ -263,29 +264,6 @@ export type LxAppMessageCall = keyof LxAppMessages extends never
             : readonly [key: K, args: LxAppMessages[K]];
         }[keyof LxAppMessages & string]
       | readonly [key: PlainMessageKey];
-
-declare global {
-  /**
-   * The lxapp's messages, each with the arguments it takes. Empty here: the build generates the
-   * source catalogue's keys into it, and until then any key compiles.
-   */
-  interface LxAppMessages {}
-
-  /**
-   * The lxapp's configured page names, one key per page.
-   *
-   * Empty here on purpose. `lingxia dev` / `lingxia build` generates the
-   * project's own names into this interface; until then `ConfiguredPageName`
-   * stays `string` and every navigation call compiles exactly as before.
-   */
-  interface LxAppPages {}
-
-  /** The lxapp's tab roots, one key per tab page. Generated beside `LxAppPages`. */
-  interface LxAppTabs {}
-
-  /** Each page's `definePage` type, generated for Logic; `lx.nav` reads params and result from it. */
-  interface LxAppPageTypes {}
-}
 
 export interface LxAppApi {
   /** The language this lxapp renders in: the product's, narrowed to its lxapp.json `languages`. */
@@ -749,7 +727,18 @@ export interface UiApi {
   ): Promise<void>;
 }
 
-/** The `lx` global: every Logic API, by the subject it acts on. */
+/**
+ * The `lx` global: every Logic API, by the subject it acts on. A plugin or a host's Logic
+ * extension adds its own member by augmenting it from a file that imports the package.
+ * @example
+ * ```ts
+ * import type {} from '@lingxia/logic';
+ * declare module '@lingxia/logic' {
+ *   interface Lx { readonly acme: { ping(): Promise<string> } }
+ * }
+ * const pong: string = await lx.acme.ping();
+ * ```
+ */
 export interface Lx {
   /** The product this lxapp runs in: its identity, notifications and banners. */
   readonly host: HostApi;
@@ -789,19 +778,11 @@ export interface Lx {
    * (Keychain, Keystore and the like).
    * @example
    * ```ts
-   * declare global { interface LxStorageSchema { lastTab: string } }
+   * declare module '@lingxia/logic' { interface LxStorageSchema { lastTab: string } }
    * await lx.storage.set('lastTab', 'orders');
    * ```
    */
   readonly storage: Storage<LxStorageValues>;
-}
-
-declare global {
-  /**
-   * Each `lx.storage` key and the shape stored under it. Empty here on
-   * purpose: until an app declares keys, any key holds any `JsonValue`.
-   */
-  interface LxStorageSchema {}
 }
 
 /** The schema `lx.storage` uses: the app's `LxStorageSchema`, or any key with a JSON value. */

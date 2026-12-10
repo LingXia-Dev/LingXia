@@ -31,7 +31,7 @@ const feed = definePage({
 });
 const inbox = definePage({ params: type<{ thread: string }>() });
 
-declare global {
+declare module '../../src/index.js' {
   interface LxAppPages { home: true; detail: true; settings: true; link: true; alpha: true; beta: true; feed: true; inbox: true }
   interface LxAppTabs { home: true; feed: true; inbox: true }
   interface LxAppPageTypes {

@@ -1,6 +1,8 @@
 import type { LinkTarget } from '../../src/index.js';
 
-declare global {
+// As the build generates the registry: the import loads the package it augments.
+import type {} from '@lingxia/logic';
+declare module '@lingxia/logic' {
   interface LxAppPages { home: true; order: true; about: true; faq: true }
   interface LxAppTabs { home: true }
   interface LxAppPageTypes {

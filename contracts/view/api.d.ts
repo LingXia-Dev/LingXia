@@ -1,6 +1,10 @@
 // Hook, component and data types of the authoring API. The generator appends
 // element props and the CSS-named Style from schema.json.
 
+// The project's registries, augmented through `@lingxia/logic`; imported from their own module
+// because the View's declarations must not depend on the Logic root.
+import type { LxAppMessages, LxAppMessageTags, LxAppPages, LxAppPageTypes, LxAppTabs } from "@lingxia/logic/internal/registry";
+
 /** What a component may render as a child: elements, text, numbers, and arrays of them; booleans and nullish render nothing. */
 export type Child = JSX.Element | string | number | boolean | null | undefined | readonly Child[];
 /** What `<text>` takes as plain text: strings and numbers, and arrays of them; booleans and nullish render nothing. */
@@ -345,16 +349,6 @@ export declare function packageText(words: PackageWords, key: string, args?: Rea
  */
 export declare function errorText(error: { readonly code?: string } | null | undefined, fallback?: string): string | null;
 
-declare global {
-  /**
-   * The lxapp's messages, each with the arguments it takes. Empty here: the build generates the
-   * source catalog's keys into it, and until then any key compiles.
-   */
-  interface LxAppMessages {}
-  /** The messages with tags, each with the names of its tags; generated beside `LxAppMessages`. */
-  interface LxAppMessageTags {}
-}
-
 /** A key of a message without tags from the lxapp's `i18n/` catalogs, as `t` takes (or `string` until the build generates `LxAppMessages`). */
 export type MessageKey = keyof LxAppMessages extends never ? string : Exclude<keyof LxAppMessages & string, keyof LxAppMessageTags>;
 /** A key of a message with tags, as `t.rich` takes. */
@@ -625,13 +619,6 @@ export type LinkTabName = keyof LxAppPages extends never ? string : keyof LxAppT
 export type LinkParams<N> = N extends keyof LxAppPageTypes
   ? LxAppPageTypes[N] extends { readonly __lxPage: { readonly params: infer T } } ? Readonly<T> : Readonly<Record<string, unknown>>
   : Readonly<Record<string, unknown>>;
-
-declare global {
-  /** The project's page registry, generated into `.lingxia/types/`; empty until then. */
-  interface LxAppPages {}
-  interface LxAppTabs {}
-  interface LxAppPageTypes {}
-}
 
 /** A request for an element's menu: a long press, a secondary click, or the Menu key. */
 export interface ContextMenuEvent extends TimeStamped {

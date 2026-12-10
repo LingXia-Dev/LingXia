@@ -6,6 +6,7 @@
 
 export * from './generated/logic.js';
 export * from './plugin.js';
+export * from './internal/registry.js';
 export type {
   MockAnswer,
   MockContext,

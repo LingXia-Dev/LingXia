@@ -15,16 +15,7 @@ import type {
   SurfaceInteraction,
   WindowChrome,
 } from './generated/logic.js';
-
-declare global {
-  /** Augmented in `.lingxia/logic-types/pages.generated.d.ts` inside `lxplugin` projects. */
-  // eslint-disable-next-line @typescript-eslint/no-empty-object-type
-  interface LxRuntimeScope {}
-
-  /** Augmented in `.lingxia/logic-types/pages.generated.d.ts` from `lxapp.json` `"plugins"`. */
-  // eslint-disable-next-line @typescript-eslint/no-empty-object-type
-  interface LxAppPlugins {}
-}
+import type { LxAppPlugins, LxRuntimeScope } from './internal/registry.js';
 
 /** Alias names declared under `"plugins"` in `lxapp.json`, or `string` before type generation. */
 export type PluginAlias = keyof LxAppPlugins extends never
