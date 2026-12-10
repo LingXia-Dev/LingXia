@@ -333,25 +333,28 @@ fn wire_values_exceeded() -> String {
 
 /// Bounds and serializes a frame's wire array inside the isolate: every array item and object
 /// key spends the budget before it is read, nesting stops at 16, and a non-finite number (which
-/// JSON would write as `null`) is refused.
+/// JSON would write as `null`) is refused. Only containers are walked as calls; the frame's
+/// primitives are checked in the loop.
 const WIRE_JSON_SCRIPT: &str = r#"globalThis.__lingxiaWireJson = (values, limit, tooLarge) => {
-  let budget = limit;
-  const spend = (n) => { budget -= n; if (budget < 0) throw Error(tooLarge); };
-  const check = (value, depth) => {
+  let budget = limit - values.length;
+  if (budget < 0) throw Error(tooLarge);
+  const container = (value, depth) => {
     if (depth > 16) throw Error('VIEW_BUFFER: structured value too deep');
-    if (Array.isArray(value)) {
-      spend(value.length);
-      for (let i = 0; i < value.length; i++) check(value[i], depth + 1);
-    } else if (value !== null && typeof value === 'object') {
-      const keys = Object.keys(value);
-      spend(keys.length);
-      for (const key of keys) check(value[key], depth + 1);
-    } else if (typeof value === 'number' && !Number.isFinite(value)) {
-      throw Error('VIEW_BUFFER: non-finite number');
+    const array = Array.isArray(value), keys = array ? null : Object.keys(value);
+    const count = array ? value.length : keys.length;
+    if ((budget -= count) < 0) throw Error(tooLarge);
+    if (count > 0 && depth >= 16) throw Error('VIEW_BUFFER: structured value too deep');
+    for (let i = 0; i < count; i++) {
+      const item = array ? value[i] : value[keys[i]];
+      if (typeof item === 'number') { if (item - item !== 0) throw Error('VIEW_BUFFER: non-finite number'); }
+      else if (item !== null && typeof item === 'object') container(item, depth + 1);
     }
   };
-  spend(values.length);
-  for (let i = 0; i < values.length; i++) check(values[i], 0);
+  for (let i = 0; i < values.length; i++) {
+    const value = values[i];
+    if (typeof value === 'number') { if (value - value !== 0) throw Error('VIEW_BUFFER: non-finite number'); }
+    else if (value !== null && typeof value === 'object') container(value, 0);
+  }
   return JSON.stringify(values);
 };"#;
 
