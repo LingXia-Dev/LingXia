@@ -102,8 +102,11 @@ struct WinOverlays;
 
 impl WindowOverlays for WinOverlays {
     fn window_of(&self, appid: Option<&str>) -> Option<WindowId> {
+        // An lxapp whose page is changing, or an app the user is not in, still shows over the
+        // shell's main window.
         appid
             .and_then(window_of_app)
+            .or_else(lingxia_windows_contract::primary_host_window)
             .or_else(lingxia_view_windows::active_window)
             .map(|window| WindowId(window as u64))
     }
