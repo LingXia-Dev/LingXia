@@ -48,6 +48,50 @@ export function wireAck(serial) { wireHeld = serial; }
 /** The host keeps no earlier buffer (a reset page): write every subtree in full. */
 export function wireReset() { wireHeld = 0; }
 
+// A node written in a buffer the host holds goes as a patch of its record there: the fields that
+// changed and the ids of those it lost. By buffer serial, each node's offset and full field pairs.
+const WIRE_PATCH = -4;
+const sentNodes = new Map();
+const seenAt = new Int32Array(1024), seenEpoch = new Uint32Array(1024), keptEpoch = new Uint32Array(1024);
+let epoch = 0;
+const changedPairs = [], goneIds = [];
+
+// Equal as the host decodes them: the runtime builds state styles and similar small values afresh.
+function same(a, b, depth) {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null || depth > 4) return false;
+  const array = Array.isArray(a);
+  if (array !== Array.isArray(b)) return false;
+  if (array) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!same(a[i], b[i], depth + 1)) return false;
+    return true;
+  }
+  let count = 0;
+  for (const key in a) { if (!(key in b) || !same(a[key], b[key], depth + 1)) return false; count++; }
+  for (const key in b) count--;
+  return count === 0;
+}
+
+/** Fills `changedPairs` and `goneIds` with how `pairs` (flat `[id, value, ...]`) differs from `before`; false if an id is out of range. */
+function diffPairs(before, output, start) {
+  changedPairs.length = 0; goneIds.length = 0;
+  if (++epoch === 0xffffffff) { epoch = 1; seenEpoch.fill(0); keptEpoch.fill(0); }
+  for (let i = 0; i < before.length; i += 2) { const id = before[i]; seenEpoch[id] = epoch; seenAt[id] = i + 1; }
+  for (let i = start; i < output.length; i += 2) {
+    const id = output[i];
+    if (!(id >= 0 && id < 1024)) return false;
+    if (seenEpoch[id] === epoch) {
+      keptEpoch[id] = epoch;
+      const was = before[seenAt[id]], value = output[i + 1];
+      if (was === value || (typeof was === 'object' && same(was, value, 0))) continue;
+    }
+    changedPairs.push(id, output[i + 1]);
+  }
+  for (let i = 0; i < before.length; i += 2) if (keptEpoch[before[i]] !== epoch) goneIds.push(before[i]);
+  return true;
+}
+
 /**
  * A list's keys as the wire sends them: whole, or as `[head, tail, ...keys]` when the host still
  * holds the buffer that sent them last, keeping that roster's first `head` and last `tail` keys.
@@ -72,6 +116,10 @@ export function encodeTree(tree, windows) {
   const { candidate } = render;
   const put = (key, value) => { output.push(field[key], value); };
   const serial = ++wireSerial;
+  for (const held of sentNodes.keys()) if (held < wireHeld || !wireHeld) sentNodes.delete(held);
+  const from = wireHeld ? sentNodes.get(wireHeld) : undefined, nodes = new Map();
+  // Patches only outside a subtree being cut into a slice: a slice must stand in any later buffer.
+  let slicing = 0;
   const output = []; let count = 0, animationBytes = 0, itemKeyBytes = 0, dataBytes = 0;
   // Header offsets, registered callbacks, lists written and the deepest level, for cutting slices.
   const heads = [], handled = []; let lists = 0, deepest = 0;
@@ -104,7 +152,8 @@ export function encodeTree(tree, windows) {
     if (!sliceable.has(node)) return writeNode(node, parent, depth);
     const index = output.length, mark = { heads: heads.length, handled: handled.length, lists, deepest, count, animationBytes, dataBytes };
     deepest = depth;
-    writeNode(node, parent, depth);
+    slicing++;
+    try { writeNode(node, parent, depth); } finally { slicing--; }
     const heads2 = heads.slice(mark.heads);
     if (lists === mark.lists && !heads2.includes(-1)) {
       const values = output.slice(index), at = heads2.map(head => head - index);
@@ -196,13 +245,29 @@ export function encodeTree(tree, windows) {
       candidate.lists.set(identity, node.list);
     }
     output[start - 1] = (output.length - start) / 2;
-    if (!node.list) { const children = node.children; for (let i = 0; i < children.length; i++) write(children[i], index, depth + 1); return; }
+    if (!node.list) { patch(node, index, start, parent); const children = node.children; for (let i = 0; i < children.length; i++) write(children[i], index, depth + 1); return; }
     writeRows(node, window, index, depth, write);
     // Even overlapping destination rows must resolve against this render's props.
     if (seededAnchor) node.list.cache.clear();
   };
+  // `node`, written in full at `index` with its pairs from `start`, goes as a patch of its record in
+  // the held buffer when that is no larger; the next buffer patches against what this one holds.
+  const patch = (node, index, start, parent) => {
+    const identity = node.identity, base = slicing ? undefined : from?.get(identity);
+    const header = output[index], key = output[index + 2], testId = output[index + 3], text = output[index + 4];
+    if (base && base.header === header && base.key === key && base.testId === testId && base.text === text &&
+        diffPairs(base.pairs, output, start) && changedPairs.length + goneIds.length <= output.length - start) {
+      const pairs = changedPairs.length || goneIds.length ? output.slice(start) : base.pairs;
+      output.length = index;
+      output.push(WIRE_PATCH, parent, wireHeld, base.offset, changedPairs.length / 2, goneIds.length);
+      for (let i = 0; i < changedPairs.length; i++) output.push(changedPairs[i]);
+      for (let i = 0; i < goneIds.length; i++) output.push(goneIds[i]);
+      nodes.set(identity, { header, key, testId, text, offset: index, pairs });
+    } else if (!slicing) nodes.set(identity, { header, key, testId, text, offset: index, pairs: output.slice(start) });
+  };
   write(tree, -1, 0);
   output.push(WIRE_SERIAL, serial, '', '', '', 0);
+  sentNodes.set(serial, nodes);
   return output;
 }
 

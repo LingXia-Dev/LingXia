@@ -68,6 +68,14 @@ targets over the same generator, raw wire JSON, automation requests and the stri
 contracts; CI runs a 30 s fuzz smoke of them on every push and pull request, using the
 nightly toolchain.
 
+A buffer may stand on the one the host acknowledged (`wireAck`): a reused subtree goes as a
+reference to its nodes there, and any other node written there before goes as a patch of its
+record (its changed field pairs and the ids of the fields it lost), unless that is no smaller.
+Native decodes a patch against that record: kept fields keep their decoded values (an
+unchanged node shares them), a field it refused is decoded again from what was sent, and
+admission and page budgets are checked again where the node now stands. Nodes inside a subtree
+being cut for reuse are written whole.
+
 Never trust that a field reached native through the runtime: decode bounds
 strings, numbers, JSON payloads and tag applicability, so a bug or a
 hand-written buffer in the isolate cannot corrupt layout or paint.

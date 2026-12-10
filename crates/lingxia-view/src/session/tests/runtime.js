@@ -281,25 +281,25 @@
     if (previous === void 0 || value === null || typeof value !== "object") return immutable(value, depth);
     if (Array.isArray(value)) {
       const old2 = Array.isArray(previous) ? previous : [];
-      let same6 = Array.isArray(previous) && old2.length === value.length;
+      let same7 = Array.isArray(previous) && old2.length === value.length;
       const next = value.map((v, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const item = shared(v, old2[i], depth + 1);
-        same6 && (same6 = item === old2[i]);
+        same7 && (same7 = item === old2[i]);
         return item;
       });
-      return same6 ? previous : freeze(next);
+      return same7 ? previous : freeze(next);
     }
     if (Object.getPrototypeOf(value) !== Object.prototype) return immutable(value, depth);
     const old = previous && typeof previous === "object" && Object.getPrototypeOf(previous) === Object.prototype ? previous : null;
     const entries2 = [];
-    let same5 = old !== null;
+    let same6 = old !== null;
     for (const key of Object.keys(value)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const had = old !== null && Object.prototype.hasOwnProperty.call(old, key);
       const item = shared(value[key], had ? old[key] : void 0, depth + 1);
       entries2.push([key, item]);
-      same5 && (same5 = had && item === old[key]);
+      same6 && (same6 = had && item === old[key]);
     }
-    return same5 && entries2.length === Object.keys(old).length ? old : freeze(Object.fromEntries(entries2));
+    return same6 && entries2.length === Object.keys(old).length ? old : freeze(Object.fromEntries(entries2));
   }
   function applyPatch(root, ops) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const fresh2 = /* @__PURE__ */ new Map();
@@ -794,21 +794,21 @@
   // src/runtime/leave-guard.js
   function createLeaveGuards(callHost, report2, fail3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const holders2 = /* @__PURE__ */ new Set(), backHolders = /* @__PURE__ */ new Set();
-    let epoch2 = 0, sent3 = false, sentBack = false, asking = false, tail = Promise.resolve();
+    let epoch3 = 0, sent3 = false, sentBack = false, asking = false, tail = Promise.resolve();
     const sync = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      const current3 = epoch2;
+      const current3 = epoch3;
       tail = tail.then(async () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (current3 !== epoch2) return;
+        if (current3 !== epoch3) return;
         const want = holders2.size > 0, wantBack = backHolders.size > 0;
         if (want === sent3 && wantBack === sentBack) return;
         try {
           await callHost("navigation.setLeaveGuard", wantBack ? { enabled: want, back: true } : { enabled: want });
-          if (current3 === epoch2) {
+          if (current3 === epoch3) {
             sent3 = want;
             sentBack = wantBack;
           }
         } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (current3 !== epoch2) return;
+          if (current3 !== epoch3) return;
           for (const holder2 of holders2) {if(__lx_load(__lx_abort,0))throw __lx_abort;holder2.fail(error);}
           report2(error);
         }
@@ -821,24 +821,24 @@
       if (asking) return;
       asking = true;
       const source3 = backOnly ? backHolders : holders2;
-      const current3 = epoch2, pending3 = [...source3].reverse();
+      const current3 = epoch3, pending3 = [...source3].reverse();
       (async () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         try {
           for (const holder2 of pending3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            if (current3 !== epoch2 || !source3.has(holder2) || !await holder2.ask(reason)) return;
+            if (current3 !== epoch3 || !source3.has(holder2) || !await holder2.ask(reason)) return;
           }
-          if (current3 === epoch2) await callHost("navigation.leave", { reason });
+          if (current3 === epoch3) await callHost("navigation.leave", { reason });
         } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (current3 === epoch2) report2(error);
+          if (current3 === epoch3) report2(error);
         } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (current3 === epoch2) asking = false;
+          if (current3 === epoch3) asking = false;
         }
       })();
     };
     return {
       request,
       reset() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        epoch2++;
+        epoch3++;
         for (const holder2 of holders2) {if(__lx_load(__lx_abort,0))throw __lx_abort;holder2.cancel();}
         holders2.clear();
         backHolders.clear();
@@ -848,7 +848,7 @@
         tail = Promise.resolve();
       },
       resource(state2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        let snapshot = state2.value, answer, enabled2 = false, mounted = false, warned2 = false, registeredEpoch = epoch2;
+        let snapshot = state2.value, answer, enabled2 = false, mounted = false, warned2 = false, registeredEpoch = epoch3;
         const update = (patch) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           snapshot = { ...snapshot, ...patch };
           state2.set(snapshot);
@@ -882,7 +882,7 @@
           },
           answer: decide,
           request(reason) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            if (!mounted || registeredEpoch !== epoch2) {
+            if (!mounted || registeredEpoch !== epoch3) {
               if (!warned2 && marksDropped()) {
                 warned2 = true;
                 globalThis.__lingxiaWarn?.("VIEW_LEAVE: request() did nothing: its useConfirmLeave is no longer mounted");
@@ -893,8 +893,8 @@
           },
           commit(next) {if(__lx_load(__lx_abort,0))throw __lx_abort;
             mounted = true;
-            if (enabled2 === next.enabled && registeredEpoch === epoch2) return;
-            registeredEpoch = epoch2;
+            if (enabled2 === next.enabled && registeredEpoch === epoch3) return;
+            registeredEpoch = epoch3;
             enabled2 = next.enabled;
             if (enabled2) {
               update({ error: null });
@@ -914,7 +914,7 @@
         };
       },
       backHandler() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        let enabled2 = false, callback = null, registeredEpoch = epoch2;
+        let enabled2 = false, callback = null, registeredEpoch = epoch3;
         const holder2 = {
           cancel() {if(__lx_load(__lx_abort,0))throw __lx_abort;
           },
@@ -936,8 +936,8 @@
         return {
           commit(next) {if(__lx_load(__lx_abort,0))throw __lx_abort;
             callback = next.onBack;
-            if (enabled2 === next.enabled && registeredEpoch === epoch2) return;
-            registeredEpoch = epoch2;
+            if (enabled2 === next.enabled && registeredEpoch === epoch3) return;
+            registeredEpoch = epoch3;
             enabled2 = next.enabled;
             if (enabled2) {
               holders2.add(holder2);
@@ -1104,6 +1104,58 @@
   function wireReset() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     wireHeld = 0;
   }
+  var WIRE_PATCH = -4;
+  var sentNodes = /* @__PURE__ */ new Map();
+  var seenAt = new Int32Array(1024);
+  var seenEpoch = new Uint32Array(1024);
+  var keptEpoch = new Uint32Array(1024);
+  var epoch2 = 0;
+  var changedPairs = [];
+  var goneIds = [];
+  function same(a, b, depth) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (a === b) return true;
+    if (typeof a !== "object" || typeof b !== "object" || a === null || b === null || depth > 4) return false;
+    const array = Array.isArray(a);
+    if (array !== Array.isArray(b)) return false;
+    if (array) {
+      if (a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!same(a[i], b[i], depth + 1)) return false;}
+      return true;
+    }
+    let count = 0;
+    for (const key in a) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (!(key in b) || !same(a[key], b[key], depth + 1)) return false;
+      count++;
+    }
+    for (const key in b) {if(__lx_load(__lx_abort,0))throw __lx_abort;count--;}
+    return count === 0;
+  }
+  function diffPairs(before, output, start) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    changedPairs.length = 0;
+    goneIds.length = 0;
+    if (++epoch2 === 4294967295) {
+      epoch2 = 1;
+      seenEpoch.fill(0);
+      keptEpoch.fill(0);
+    }
+    for (let i = 0; i < before.length; i += 2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const id = before[i];
+      seenEpoch[id] = epoch2;
+      seenAt[id] = i + 1;
+    }
+    for (let i = start; i < output.length; i += 2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const id = output[i];
+      if (!(id >= 0 && id < 1024)) return false;
+      if (seenEpoch[id] === epoch2) {
+        keptEpoch[id] = epoch2;
+        const was = before[seenAt[id]], value = output[i + 1];
+        if (was === value || typeof was === "object" && same(was, value, 0)) continue;
+      }
+      changedPairs.push(id, output[i + 1]);
+    }
+    for (let i = 0; i < before.length; i += 2) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (keptEpoch[before[i]] !== epoch2) goneIds.push(before[i]);}
+    return true;
+  }
   function keyChange(list2, keys2, serial) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const sent3 = list2.sentKeys;
     list2.sentKeys = { keys: settled(keys2) ? keys2 : keys2.slice(), serial };
@@ -1123,6 +1175,9 @@
       output.push(field[key], value);
     };
     const serial = ++wireSerial;
+    for (const held3 of sentNodes.keys()) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (held3 < wireHeld || !wireHeld) sentNodes.delete(held3);}
+    const from = wireHeld ? sentNodes.get(wireHeld) : void 0, nodes = /* @__PURE__ */ new Map();
+    let slicing = 0;
     const output = [];
     let count = 0, animationBytes = 0, itemKeyBytes = 0, dataBytes = 0;
     const heads = [], handled = [];
@@ -1161,7 +1216,12 @@
       if (!sliceable.has(node)) return writeNode(node, parent, depth);
       const index = output.length, mark = { heads: heads.length, handled: handled.length, lists, deepest, count, animationBytes, dataBytes };
       deepest = depth;
-      writeNode(node, parent, depth);
+      slicing++;
+      try {
+        writeNode(node, parent, depth);
+      } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        slicing--;
+      }
       const heads2 = heads.slice(mark.heads);
       if (lists === mark.lists && !heads2.includes(-1)) {
         const values = output.slice(index), at = heads2.map((head) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return head - index});
@@ -1257,6 +1317,7 @@
       }
       output[start - 1] = (output.length - start) / 2;
       if (!node.list) {
+        patch(node, index, start, parent);
         const children = node.children;
         for (let i = 0; i < children.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;write(children[i], index, depth + 1);}
         return;
@@ -1264,8 +1325,21 @@
       writeRows(node, window, index, depth, write);
       if (seededAnchor) node.list.cache.clear();
     };
+    const patch = (node, index, start, parent) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const identity2 = node.identity, base = slicing ? void 0 : from?.get(identity2);
+      const header = output[index], key = output[index + 2], testId = output[index + 3], text = output[index + 4];
+      if (base && base.header === header && base.key === key && base.testId === testId && base.text === text && diffPairs(base.pairs, output, start) && changedPairs.length + goneIds.length <= output.length - start) {
+        const pairs = changedPairs.length || goneIds.length ? output.slice(start) : base.pairs;
+        output.length = index;
+        output.push(WIRE_PATCH, parent, wireHeld, base.offset, changedPairs.length / 2, goneIds.length);
+        for (let i = 0; i < changedPairs.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;output.push(changedPairs[i]);}
+        for (let i = 0; i < goneIds.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;output.push(goneIds[i]);}
+        nodes.set(identity2, { header, key, testId, text, offset: index, pairs });
+      } else if (!slicing) nodes.set(identity2, { header, key, testId, text, offset: index, pairs: output.slice(start) });
+    };
     write(tree, -1, 0);
     output.push(WIRE_SERIAL, serial, "", "", "", 0);
+    sentNodes.set(serial, nodes);
     return output;
   }
   function writeRows(node, window, index, depth, write) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -1494,18 +1568,18 @@
     for (const [key, value] of fields3) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (envValue(view2, key) !== value) return false;}
     return true;
   }
-  function same(a, b, old, budget) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function same2(a, b, old, budget) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (Object.is(a, b)) return true;
     if (typeof a !== "object" || typeof b !== "object" || a === null || b === null || --budget.left < 0) return false;
     const nodeA = brand in a, nodeB = brand in b;
     if (nodeA || nodeB) {
       if (!nodeA || !nodeB) return false;
       const x = currentArena()[a[brand][1]], y = old[b[brand][1]];
-      return Boolean(x && y) && x[0] === y[0] && sameFields(x[1], y[1], old, budget) && same(x[2], y[2], old, budget);
+      return Boolean(x && y) && x[0] === y[0] && sameFields(x[1], y[1], old, budget) && same2(x[2], y[2], old, budget);
     }
     if (Array.isArray(a)) {
       if (!Array.isArray(b) || a.length !== b.length) return false;
-      for (let i = 0; i < a.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!same(a[i], b[i], old, budget)) return false;}
+      for (let i = 0; i < a.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!same2(a[i], b[i], old, budget)) return false;}
       return true;
     }
     if (Object.getPrototypeOf(a) !== Object.prototype || Object.getPrototypeOf(b) !== Object.prototype) return false;
@@ -1515,7 +1589,7 @@
     let count = 0;
     for (const key in a) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       count++;
-      if (!Object.prototype.hasOwnProperty.call(b, key) || !same(a[key], b[key], old, budget)) return false;
+      if (!Object.prototype.hasOwnProperty.call(b, key) || !same2(a[key], b[key], old, budget)) return false;
     }
     for (const key in b) {if(__lx_load(__lx_abort,0))throw __lx_abort;count--;}
     return count === 0;
@@ -1524,17 +1598,17 @@
   function sameContext(a, b, old) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     for (let i = 0; i < contextKeys.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (a[contextKeys[i]] !== b[contextKeys[i]]) return false;}
     const budget = { left: compareBudget };
-    return same(a.typography, b.typography, old, budget) && same(a.extra, b.extra, old, budget) && same(a.every, b.every, old, budget) && same(a.sibling, b.sibling, old, budget) && same(a.popovers, b.popovers, old, budget);
+    return same2(a.typography, b.typography, old, budget) && same2(a.extra, b.extra, old, budget) && same2(a.every, b.every, old, budget) && same2(a.sibling, b.sibling, old, budget) && same2(a.popovers, b.popovers, old, budget);
   }
   function sameContexts(reads, chain, old, budget) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     for (const [id, read2] of reads) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const entry = lookup(chain, id);
-      if (!same(entry ? entry.value : read2.context.defaultValue, read2.value, old, budget)) return false;
+      if (!same2(entry ? entry.value : read2.context.defaultValue, read2.value, old, budget)) return false;
     }
     return true;
   }
   function sameChain(a, b, old, budget) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    for (; a || b; a = a.next, b = b.next) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!a || !b || a.id !== b.id || !same(a.value, b.value, old, budget)) return false;}
+    for (; a || b; a = a.next, b = b.next) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!a || !b || a.id !== b.id || !same2(a.value, b.value, old, budget)) return false;}
     return true;
   }
   function passContexts(reads, chain, outer) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -1555,7 +1629,7 @@
     for (const cell of record2.reads) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (page.updates.has(cell)) return void 0;}
     for (const cell of record2.cells.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (page.updates.has(cell)) return void 0;}
     const budget = { left: compareBudget };
-    if (!withoutReads(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;return sameFields(props, record2.props, record2.arena, budget) && same(children, record2.children, record2.arena, budget) && sameContext(parent, record2.parent, record2.arena) && sameContexts(record2.contextReads, parent.contexts, record2.arena, budget) && (!record2.lists || sameChain(parent.contexts, record2.parent.contexts, record2.arena, budget))})) return void 0;
+    if (!withoutReads(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;return sameFields(props, record2.props, record2.arena, budget) && same2(children, record2.children, record2.arena, budget) && sameContext(parent, record2.parent, record2.arena) && sameContexts(record2.contextReads, parent.contexts, record2.arena, budget) && (!record2.lists || sameChain(parent.contexts, record2.parent.contexts, record2.arena, budget))})) return void 0;
     if (record2.layer) replayLayer(record2.layer);
     const fresh2 = { ...record2, props, children, parent, arena: currentArena(), result: record2.lists ? reuseResult(record2.result) : record2.result };
     keep(fresh2);
@@ -4583,13 +4657,13 @@
     if (!Array.isArray(names) || names.length > 256 || !modes || typeof modes !== "object" || names.some((name2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof name2 !== "string" || !name2 || name2.length > 256 || !has(modes, name2) || !["call", "stream"].includes(modes[name2])}) || new Set(names).size !== names.length)
       throw Error(`VIEW_ACTION: action catalog takes { __names: 0..256 unique non-empty strings (<= 256 chars), __modes: Record<name, 'call'|'stream'> }; got ${show2(metadata)}`);
     cancelActions();
-    const epoch2 = actionEpoch, built = /* @__PURE__ */ Object.create(null);
+    const epoch3 = actionEpoch, built = /* @__PURE__ */ Object.create(null);
     const reportLive = (cause) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (epoch2 === actionEpoch) report(cause);
+      if (epoch3 === actionEpoch) report(cause);
     };
     for (const name2 of names) {if(__lx_load(__lx_abort,0))throw __lx_abort;built[name2] = (...args) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       outsideRender("action");
-      if (epoch2 !== actionEpoch) throw bridgeError("E_ABORT", "Stale page action");
+      if (epoch3 !== actionEpoch) throw bridgeError("E_ABORT", "Stale page action");
       const { params: input, signal } = callArguments(args);
       admit("actions");
       const params = input !== void 0 ? bounded(input, "action", name2) : void 0;
@@ -4663,7 +4737,7 @@
     channels2 = Object.freeze({
       open(topic, params) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         outsideRender("channel");
-        if (epoch2 !== actionEpoch) throw bridgeError("E_ABORT", "Stale page channel");
+        if (epoch3 !== actionEpoch) throw bridgeError("E_ABORT", "Stale page channel");
         if (typeof topic !== "string" || !has(built, topic) || topic.includes(".") || modes[topic] !== "call")
           throw Error("VIEW_CHANNEL: expected a page channel handler");
         admit("channels");
@@ -4673,7 +4747,7 @@
         const channel = createChannel(id, (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           outsideRender("channel send");
           const entry = activeChannels.get(id);
-          if (epoch2 !== actionEpoch || !entry?.open) throw bridgeError("BRIDGE_STREAM_CLOSED", "Channel is closed");
+          if (epoch3 !== actionEpoch || !entry?.open) throw bridgeError("BRIDGE_STREAM_CLOSED", "Channel is closed");
           if (requests.length >= 256) throw Error("VIEW_LIMIT: too many pending channel frames");
           requests.push({ kind: "ch.data", id, seq: outgoing, payload: bounded(payload2, "channel", topic) });
           outgoing++;
@@ -4778,8 +4852,8 @@
   function actionPending(serial) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return pendingActions.has(`ui-action:${serial}`);
   }
-  function hasActionEpoch(epoch2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    return epoch2 === actionEpoch;
+  function hasActionEpoch(epoch3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    return epoch3 === actionEpoch;
   }
   function actionEpochNow() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return actionEpoch;
@@ -5362,7 +5436,7 @@ ${compose(hook, seen)}`;}
     };
     page.swap = { signatures };
   }
-  var same2 = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return a.value === b.value && a.get === b.get && a.set === b.set && a.writable === b.writable && a.enumerable === b.enumerable && a.configurable === b.configurable};
+  var same3 = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return a.value === b.value && a.get === b.get && a.set === b.set && a.writable === b.writable && a.enumerable === b.enumerable && a.configurable === b.configurable};
   function rollback() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!saved) return;
     const { globals, classes, fonts, sourceMap: sourceMap2, swap, candidate, pending: pending3, updates, names } = saved;
@@ -5377,7 +5451,7 @@ ${compose(hook, seen)}`;}
     }
     for (const [key, descriptor] of globals) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const now3 = Object.getOwnPropertyDescriptor(globalThis, key);
-      if (now3 && same2(now3, descriptor)) continue;
+      if (now3 && same3(now3, descriptor)) continue;
       try {
         Object.defineProperty(globalThis, key, descriptor);
       } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -5915,10 +5989,10 @@ ${compose(hook, seen)}`;}
       failHandler(`VIEW_HANDLER: ${owner.where} threw: ${messageOf(error)}`);
     };
     try {
-      const epoch2 = actionEpochNow();
+      const epoch3 = actionEpochNow();
       const result = fn();
       if (result && typeof result.then === "function") Promise.resolve(result).catch((thrown2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (hasActionEpoch(epoch2)) fail3(thrown2);
+        if (hasActionEpoch(epoch3)) fail3(thrown2);
       });
     } catch (thrown2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       page.updates.clear();
@@ -6714,12 +6788,12 @@ ${compose(hook, seen)}`;}
       failHandler(`VIEW_HANDLER: the useKeyCommand for ${keys2} threw: ${messageOf2(error)}`);
     };
     try {
-      const epoch2 = actionEpochNow();
+      const epoch3 = actionEpochNow();
       hapticTurn(true);
       const result = entry.definition.run();
       hapticTurn(false);
       if (result && typeof result.then === "function") Promise.resolve(result).catch((thrown2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (hasActionEpoch(epoch2)) fail3(thrown2);
+        if (hasActionEpoch(epoch3)) fail3(thrown2);
       });
     } catch (thrown2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       hapticTurn(false);
@@ -7002,7 +7076,7 @@ ${compose(hook, seen)}`;}
     players.set(handle2, name2);
     return handle2;
   }
-  var same3 = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.is(a, b) || typeof a === "object" && typeof b === "object" && a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b)};
+  var same4 = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.is(a, b) || typeof a === "object" && typeof b === "object" && a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b)};
   function videoStatus(name2, status) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const next = Object.freeze({ ...status, fullscreen: fullscreenName === name2, qualities: Object.freeze([...status.qualities ?? []]), error: videoError(status.error) });
     latest2.set(name2, next);
@@ -7015,7 +7089,7 @@ ${compose(hook, seen)}`;}
         continue;
       }
       const current3 = reader.binding.value;
-      if ([...reader.read].some((field2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !same3(current3[field2], next[field2])})) reader.binding.set(next);
+      if ([...reader.read].some((field2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !same4(current3[field2], next[field2])})) reader.binding.set(next);
       else cell.value = next;
     }
   }
@@ -9810,7 +9884,7 @@ ${compose(hook, seen)}`;}
     latestLabel.clear();
   }
   var webSessionName = (handle2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return sessions.get(handle2)};
-  var same4 = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.is(a, b) || typeof a === "object" && typeof b === "object" && a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b)};
+  var same5 = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.is(a, b) || typeof a === "object" && typeof b === "object" && a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b)};
   function updateStatus(name2, patch) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const prev = latest3.get(name2) ?? empty2;
     const session = `name:${name2}`;
@@ -9829,7 +9903,7 @@ ${compose(hook, seen)}`;}
         continue;
       }
       const current3 = reader.binding.value;
-      if (page.updates.has(cell) || [...reader.read].some((field2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !same4(current3[field2], next[field2])})) reader.binding.set(next);
+      if (page.updates.has(cell) || [...reader.read].some((field2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !same5(current3[field2], next[field2])})) reader.binding.set(next);
       else cell.value = next;
     }
   }
@@ -11514,13 +11588,13 @@ ${compose(hook, seen)}`;}
   function reusableRows(old, props, rowEnv, direction) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const source3 = props.row?.__lxRows, before = old?.rowSource;
     if (!source3 || !before || before.site !== source3.site || before.height !== source3.height || old.rowEnv !== rowEnv || old.direction !== direction || !old.pure?.size) return null;
-    const same5 = before.items === source3.items;
+    const same6 = before.items === source3.items;
     const rows = /* @__PURE__ */ new Map();
     const recount = old.count !== props.count;
     for (const i of old.pure) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!old.cache.has(i) || i >= props.count || recount && (i === old.count - 1 || i === props.count - 1)) continue;
       const item = source3.items[i];
-      if (same5 || item === before.items[i] && isFrozen(item)) rows.set(i, old.cache.get(i));
+      if (same6 || item === before.items[i] && isFrozen(item)) rows.set(i, old.cache.get(i));
     }
     return rows.size ? { rows, typography: old.typography } : null;
   }
@@ -12496,8 +12570,8 @@ ${compose(hook, seen)}`;}
     walk(base.tree, 0);
     const items = lists.map(([node]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return node.props.row.__lxRows?.items ?? node.props.row});
     let cursor = probes2.get(testId);
-    const same5 = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return a === b || Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return item === b[i]})};
-    if (!cursor || cursor.items.length !== items.length || cursor.items.some((it, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !same5(it, items[i])})) cursor = { items, list: 0, row: 0 };
+    const same6 = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return a === b || Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return item === b[i]})};
+    if (!cursor || cursor.items.length !== items.length || cursor.items.some((it, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !same6(it, items[i])})) cursor = { items, list: 0, row: 0 };
     probes2.delete(testId);
     const holds = (node) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return node?.props?.testId === testId || (node?.children ?? []).some(holds)};
     const saved2 = render.candidate;
@@ -12610,7 +12684,7 @@ ${compose(hook, seen)}`;}
     if (!entry || !accepts(entry.kind, value)) return false;
     const previous = entry.isolated ? new Map(page.updates) : void 0;
     try {
-      const epoch2 = actionEpochNow();
+      const epoch3 = actionEpochNow();
       hapticTurn(true);
       const cancel = entry.kind === "paste" ? pasteEvent(value, timeStamp) : entry.kind === "key" ? keyEvent(value, timeStamp) : null;
       const result = entry.kind === "press" ? entry.callback(pressEvent(timeStamp, detail)) : entry.kind === "void" ? entry.callback(timeEvent(timeStamp)) : entry.kind === "focus" ? entry.callback(focusEvent(value, timeStamp, detail)) : cancel ? entry.callback(cancel.event) : entry.callback(value, typeof timeStamp === "number" ? timeStamp : Date.now());
@@ -12620,7 +12694,7 @@ ${compose(hook, seen)}`;}
       }
       hapticTurn(false);
       if (result && typeof result.then === "function") Promise.resolve(result).catch((thrown2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (!hasActionEpoch(epoch2) || thrown2?.code === "E_ABORT") return;
+        if (!hasActionEpoch(epoch3) || thrown2?.code === "E_ABORT") return;
         reportHandlerFailure(entry.site, sited(thrown2));
         const message = `VIEW_HANDLER: ${where(entry)} rejected: ${messageOf4(sited(thrown2))}`;
         if (entry.isolated) report(message);

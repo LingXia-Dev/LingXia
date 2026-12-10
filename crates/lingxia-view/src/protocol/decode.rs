@@ -26,6 +26,8 @@ pub struct Wire {
     records: std::sync::Arc<[Record]>,
     offsets: HashMap<i64, usize>,
     depths: Vec<usize>,
+    /// What a record with refused fields was sent with, by record index: a patch decodes it again.
+    refusals: HashMap<usize, Arc<Refused>>,
     scales: std::sync::Arc<Scales>,
 }
 
@@ -36,6 +38,7 @@ impl Default for Wire {
             records: Default::default(),
             offsets: Default::default(),
             depths: Default::default(),
+            refusals: Default::default(),
             scales: Scales::builtin(),
         }
     }
@@ -84,6 +87,9 @@ const CONTENTS_INPUT: &[usize] = &[
     field::INTEREST_FOR,
 ];
 const WIRE_REUSE: i64 = -2;
+/// A node patched against its record in the previous buffer: `[WIRE_PATCH, parent, serial,
+/// offset, changed, removed]`, then `changed` field pairs and `removed` field ids.
+const WIRE_PATCH: i64 = -4;
 
 /// Strict: a refused field fails the whole buffer, with its placed message.
 pub fn decode_strict(buffer: &[Value]) -> Result<Vec<Record>, String> {
@@ -130,6 +136,7 @@ fn walk(
     let mut cursor = 0;
     let mut depths = Vec::new();
     let mut rosters = None;
+    let mut refusals: HashMap<usize, Arc<Refused>> = HashMap::new();
     if buffer.len() > limits::WIRE_VALUES {
         return Err(format!(
             "VIEW_LIMIT: the frame holds {} wire values; the limit is {}",
@@ -164,8 +171,26 @@ fn walk(
                     &mut offsets,
                     &mut keys,
                     &mut depths,
+                    &mut refusals,
                 )?;
                 cursor += 6;
+                continue;
+            }
+            Some(WIRE_PATCH) => {
+                cursor = patch(
+                    buffer,
+                    cursor,
+                    previous,
+                    scales,
+                    strict,
+                    &mut page,
+                    &mut rosters,
+                    &mut records,
+                    &mut offsets,
+                    &mut keys,
+                    &mut depths,
+                    &mut refusals,
+                )?;
                 continue;
             }
             _ => {}
@@ -236,13 +261,20 @@ fn walk(
         let pairs = buffer
             .get_mut(cursor..cursor + count * 2)
             .ok_or("VIEW_BUFFER: truncated fields")?;
-        let mut fields: Vec<(usize, Value)> = Vec::with_capacity(count);
-        let mut steps = Vec::new();
-        let mut states = Vec::new();
-        let mut seen_state_styles = false;
-        let mut refused = Vec::new();
+        let mut node = NodeFields::default();
         let place = |error: String, field: Option<(usize, &Value)>| {
             placed_at(error, tag, &test_id, &key, field)
+        };
+        let mut cx = FieldCx {
+            tag,
+            parent,
+            parent_tag,
+            records: &records,
+            page: &mut page,
+            previous,
+            rosters: &mut rosters,
+            scales,
+            strict,
         };
         for pair in pairs.chunks_exact_mut(2) {
             let id = pair[0]
@@ -250,98 +282,20 @@ fn walk(
                 .filter(|v| *v < FIELDS.len() as u64)
                 .ok_or_else(|| place("VIEW_FIELD: unknown field id".into(), None))?
                 as usize;
-            let mut decode_field = || -> Result<bool, String> {
-                admission::field(tag, parent_tag, id)?;
-                if id == field::LIST_ITEM_KEYS {
-                    // `listId` goes first, so a delta finds the roster it changes.
-                    let list = fields
-                        .iter()
-                        .find(|(id, _)| *id == field::LIST_ID)
-                        .and_then(|(_, value)| value.as_str());
-                    let earlier =
-                        list.and_then(|list| earlier_roster(previous, &mut rosters, list));
-                    resolve_item_keys(&mut pair[1], earlier)?;
-                }
-                let value = &pair[1];
-                if id == field::STATE_STYLES {
-                    if seen_state_styles {
-                        return Err("VIEW_FIELD: duplicate".into());
-                    }
-                    seen_state_styles = true;
-                    states = super::values::state_styles(tag, value)?;
-                    steps.extend(scales::resolve_states(tag, &mut states, scales)?);
-                    return Ok(false);
-                }
-                match id {
-                    field::LIST_ITEM_KEYS => page.item_keys(records.len(), value)?,
-                    field::ANIMATION => page.animation(crate::animation::checked_bytes(value)?)?,
-                    field::DATA_ATTRIBUTES => {
-                        values::check(tag, id, value)?;
-                        page.data(value)?;
-                    }
-                    field::LIST_ID => page.list(value)?,
-                    field::LIST_ROW_INDEX => {
-                        let count = parent
-                            .and_then(|p| records[p].number(field::LIST_COUNT))
-                            .unwrap_or(0.0) as u64;
-                        value
-                            .as_u64()
-                            .filter(|n| *n < count)
-                            .ok_or("VIEW_LIST: invalid row index")?;
-                    }
-                    _ => values::check(tag, id, value)?,
-                }
-                let resolved = if SCALE_STEP_FIELDS.contains(&id) || super::PARTS.contains(&id) {
-                    scales::resolve(tag, id, value, scales)?
-                } else {
-                    None
-                };
-                match resolved {
-                    Some((resolved, step)) => {
-                        fields.push((id, resolved));
-                        steps.push((id, step));
-                    }
-                    None => return Ok(true),
-                }
-                Ok(false)
-            };
-            match decode_field() {
-                // Taken only once checked: a refusal places the value in its message.
-                Ok(true) => fields.push((id, std::mem::take(&mut pair[1]))),
-                Ok(false) => {}
-                Err(error) => {
-                    let error = place(error, Some((id, &pair[1])));
-                    // A list's structure or an animation the page counts on cannot be left off.
-                    if strict || STRUCTURAL_FIELDS.contains(&id) {
-                        return Err(error);
-                    }
-                    refused.push(error);
-                }
-            }
+            cx.decode(&mut node, id, &mut pair[1], &place)?;
         }
-        if !refused.is_empty() {
-            fields.retain(|(id, _)| *id != field::RING);
-            fields.push((field::RING, refused_ring()));
-        }
-        fields.sort_unstable_by_key(|(id, _)| *id);
-        if fields.windows(2).any(|w| w[0].0 == w[1].0) {
-            return Err(place("VIEW_FIELD: duplicate".into(), None));
-        }
-        admission::record(tag, parent_tag, &key, &fields).map_err(|error| place(error, None))?;
-        admission::link(&records, parent, tag, &fields).map_err(|error| place(error, None))?;
-        page.rows(records.len(), parent, &key, &fields)
-            .map_err(|error| place(error, None))?;
-        offsets.insert(start as i64, records.len());
-        records.push(Record {
+        let record = finish(
+            node,
             tag,
             parent,
-            key,
-            test_id,
-            text,
-            fields: super::Fields::with_decoded(fields, steps, states),
-            refused,
-            identity: Default::default(),
-        });
+            parent_tag,
+            (key, test_id, text),
+            &records,
+            &page,
+            &mut refusals,
+        )?;
+        offsets.insert(start as i64, records.len());
+        records.push(record);
         cursor += count * 2;
     }
     if records.is_empty() {
@@ -354,10 +308,384 @@ fn walk(
         records: Default::default(),
         offsets,
         depths,
+        refusals,
         scales: Scales::builtin(),
     };
     super::assign_identities(&mut records);
     Ok((records, wire))
+}
+
+/// What a record with refused fields was sent with: those fields as encoded, and the ring the
+/// author gave it, which the refusal ring replaced.
+struct Refused {
+    pairs: Vec<(usize, Value)>,
+    ring: Option<Value>,
+}
+
+/// One node's fields as the walk decodes them.
+#[derive(Default)]
+struct NodeFields {
+    fields: Vec<(usize, Value)>,
+    steps: Vec<(usize, scales::Step)>,
+    states: Vec<values::StateStyle>,
+    seen_state_styles: bool,
+    refused: Vec<String>,
+    refused_pairs: Vec<(usize, Value)>,
+}
+
+/// Places a refusal at the node and, when given, the field it refused.
+type Place<'a> = dyn Fn(String, Option<(usize, &Value)>) -> String + 'a;
+
+/// What decoding one field of a node reads besides the field.
+struct FieldCx<'a, 'w> {
+    tag: usize,
+    parent: Option<usize>,
+    parent_tag: Option<usize>,
+    records: &'a [Record],
+    page: &'a mut Page,
+    previous: Option<&'w Wire>,
+    rosters: &'a mut Option<HashMap<&'w str, &'w Value>>,
+    scales: &'a Scales,
+    strict: bool,
+}
+
+impl FieldCx<'_, '_> {
+    /// Decodes field `id` into `node`; a refused value is left off and noted, unless it is
+    /// structural or the walk is strict.
+    fn decode(
+        &mut self,
+        node: &mut NodeFields,
+        id: usize,
+        value: &mut Value,
+        place: &Place<'_>,
+    ) -> Result<(), String> {
+        let (tag, parent, scales) = (self.tag, self.parent, self.scales);
+        let mut decode_field = || -> Result<bool, String> {
+            admission::field(tag, self.parent_tag, id)?;
+            if id == field::LIST_ITEM_KEYS {
+                // `listId` goes first, so a delta finds the roster it changes.
+                let list = node
+                    .fields
+                    .iter()
+                    .find(|(id, _)| *id == field::LIST_ID)
+                    .and_then(|(_, value)| value.as_str());
+                let earlier =
+                    list.and_then(|list| earlier_roster(self.previous, self.rosters, list));
+                resolve_item_keys(&mut *value, earlier)?;
+            }
+            let value = &*value;
+            if id == field::STATE_STYLES {
+                if node.seen_state_styles {
+                    return Err("VIEW_FIELD: duplicate".into());
+                }
+                node.seen_state_styles = true;
+                node.states = super::values::state_styles(tag, value)?;
+                node.steps
+                    .extend(scales::resolve_states(tag, &mut node.states, scales)?);
+                return Ok(false);
+            }
+            match id {
+                field::LIST_ITEM_KEYS => self.page.item_keys(self.records.len(), value)?,
+                field::ANIMATION => self
+                    .page
+                    .animation(crate::animation::checked_bytes(value)?)?,
+                field::DATA_ATTRIBUTES => {
+                    values::check(tag, id, value)?;
+                    self.page.data(value)?;
+                }
+                field::LIST_ID => self.page.list(value)?,
+                field::LIST_ROW_INDEX => {
+                    let count = parent
+                        .and_then(|p| self.records[p].number(field::LIST_COUNT))
+                        .unwrap_or(0.0) as u64;
+                    value
+                        .as_u64()
+                        .filter(|n| *n < count)
+                        .ok_or("VIEW_LIST: invalid row index")?;
+                }
+                _ => values::check(tag, id, value)?,
+            }
+            let resolved = if SCALE_STEP_FIELDS.contains(&id) || super::PARTS.contains(&id) {
+                scales::resolve(tag, id, value, scales)?
+            } else {
+                None
+            };
+            match resolved {
+                Some((resolved, step)) => {
+                    node.fields.push((id, resolved));
+                    node.steps.push((id, step));
+                }
+                None => return Ok(true),
+            }
+            Ok(false)
+        };
+        match decode_field() {
+            // Taken only once checked: a refusal places the value in its message.
+            Ok(true) => node.fields.push((id, std::mem::take(value))),
+            Ok(false) => {}
+            Err(error) => {
+                let error = place(error, Some((id, value)));
+                // A list's structure or an animation the page counts on cannot be left off.
+                if self.strict || STRUCTURAL_FIELDS.contains(&id) {
+                    return Err(error);
+                }
+                node.refused.push(error);
+                node.refused_pairs.push((id, value.clone()));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The record `node` makes once its fields pass the record-level checks.
+#[allow(clippy::too_many_arguments)]
+fn finish(
+    node: NodeFields,
+    tag: usize,
+    parent: Option<usize>,
+    parent_tag: Option<usize>,
+    (key, test_id, text): (Arc<str>, Arc<str>, Arc<str>),
+    records: &[Record],
+    page: &Page,
+    refusals: &mut HashMap<usize, Arc<Refused>>,
+) -> Result<Record, String> {
+    let place = |error: String| placed_at(error, tag, &test_id, &key, None);
+    let NodeFields {
+        mut fields,
+        steps,
+        states,
+        refused,
+        refused_pairs,
+        ..
+    } = node;
+    if !refused.is_empty() {
+        let ring = fields
+            .iter()
+            .position(|(id, _)| *id == field::RING)
+            .map(|at| fields.remove(at).1);
+        fields.push((field::RING, refused_ring()));
+        refusals.insert(
+            records.len(),
+            Arc::new(Refused {
+                pairs: refused_pairs,
+                ring,
+            }),
+        );
+    }
+    fields.sort_unstable_by_key(|(id, _)| *id);
+    if fields.windows(2).any(|w| w[0].0 == w[1].0) {
+        return Err(place("VIEW_FIELD: duplicate".into()));
+    }
+    admission::record(tag, parent_tag, &key, &fields).map_err(place)?;
+    admission::link(records, parent, tag, &fields).map_err(place)?;
+    page.rows(records.len(), parent, &key, &fields)
+        .map_err(place)?;
+    Ok(Record {
+        tag,
+        parent,
+        key,
+        test_id,
+        text,
+        fields: super::Fields::with_decoded(fields, steps, states),
+        refused,
+        identity: Default::default(),
+    })
+}
+
+/// Decodes the patch at `cursor`: the record it names in the previous buffer with its changed
+/// fields decoded and its removed ones dropped, checked again where it now stands. Returns the
+/// cursor past the patch.
+#[allow(clippy::too_many_arguments)]
+fn patch<'w>(
+    buffer: &mut [Value],
+    cursor: usize,
+    previous: Option<&'w Wire>,
+    scales: &Scales,
+    strict: bool,
+    page: &mut Page,
+    rosters: &mut Option<HashMap<&'w str, &'w Value>>,
+    records: &mut Vec<Record>,
+    offsets: &mut HashMap<i64, usize>,
+    keys: &mut HashSet<(Option<usize>, Arc<str>)>,
+    depths: &mut Vec<usize>,
+    refusals: &mut HashMap<usize, Arc<Refused>>,
+) -> Result<usize, String> {
+    let stale = || String::from("VIEW_BUFFER: reference to a buffer the host does not hold");
+    let header = &buffer[cursor..cursor + 6];
+    let previous = previous.ok_or_else(stale)?;
+    if header[2].as_u64() != Some(previous.serial) || previous.serial == 0 {
+        return Err(stale());
+    }
+    let from = header[3]
+        .as_i64()
+        .and_then(|offset| previous.offsets.get(&offset))
+        .copied()
+        .ok_or_else(stale)?;
+    let before = previous.records.get(from).ok_or_else(stale)?;
+    let counted = |value: &Value| {
+        value
+            .as_u64()
+            .filter(|n| *n <= FIELDS.len() as u64)
+            .map(|n| n as usize)
+            .ok_or("VIEW_FIELDS: field count out of range")
+    };
+    let (changed, removed) = (counted(&header[4])?, counted(&header[5])?);
+    let parent_offset = header[1]
+        .as_i64()
+        .ok_or("VIEW_PARENT: expected a parent offset")?;
+    let tag = before.tag;
+    let parent = if records.is_empty() && parent_offset == -1 {
+        None
+    } else {
+        let index = *offsets
+            .get(&parent_offset)
+            .ok_or("VIEW_PARENT: must precede child")?;
+        admission::child(records, index, tag).map_err(|error| placed(error, before))?;
+        Some(index)
+    };
+    let parent_tag = parent.map(|p| records[p].tag);
+    let depth = parent.map(|p| depths[p] + 1).unwrap_or(0);
+    if depth > limits::DEPTH {
+        return Err(placed(
+            format!("VIEW_LIMIT: the tree is deeper than {}", limits::DEPTH),
+            before,
+        ));
+    }
+    if !before.key.is_empty() && !keys.insert((parent, before.key.clone())) {
+        return Err(placed(
+            format!(
+                "VIEW_KEY: duplicate sibling key {:?} under <{}>",
+                before.key, TAGS[tag]
+            ),
+            before,
+        ));
+    }
+    let start = cursor;
+    let cursor = cursor + 6;
+    let end = cursor + changed * 2 + removed;
+    let body = buffer
+        .get_mut(cursor..end)
+        .ok_or("VIEW_BUFFER: truncated fields")?;
+    let (pairs, gone) = body.split_at_mut(changed * 2);
+    let place = |error: String, field: Option<(usize, &Value)>| {
+        placed_at(error, tag, &before.test_id, &before.key, field)
+    };
+    let field_id = |value: &Value| {
+        value
+            .as_u64()
+            .filter(|v| *v < FIELDS.len() as u64)
+            .map(|v| v as usize)
+            .ok_or_else(|| place("VIEW_FIELD: unknown field id".into(), None))
+    };
+    let mut touched = vec![false; FIELDS.len()];
+    for id in pairs.iter().step_by(2).chain(gone.iter()) {
+        touched[field_id(id)?] = true;
+    }
+    let refused = previous.refusals.get(&from);
+    // Unchanged: the record's fields are shared, as a reused subtree's are.
+    let shared = changed == 0 && removed == 0 && refused.is_none();
+    let mut node = NodeFields::default();
+    if !shared {
+        let (mut fields, mut steps, mut states) = before.fields.decoded_parts();
+        if let Some(refused) = refused {
+            fields.retain(|(id, _)| *id != field::RING);
+            fields.extend(refused.ring.clone().map(|ring| (field::RING, ring)));
+        }
+        fields.retain(|(id, _)| !touched[*id]);
+        steps.retain(|(id, step)| match step {
+            scales::Step::StatePart { .. } => !touched[field::STATE_STYLES],
+            _ => !touched[*id],
+        });
+        if touched[field::STATE_STYLES] {
+            states.clear();
+        }
+        node.seen_state_styles = !states.is_empty();
+        node.fields = fields;
+        node.steps = steps;
+        node.states = states;
+    }
+    // Kept fields: admitted under this parent and counted against this page's budgets.
+    let kept: &[(usize, Value)] = if shared {
+        &before.fields[..]
+    } else {
+        &node.fields[..]
+    };
+    for (id, value) in kept {
+        let at = |error: String| place(error, Some((*id, value)));
+        admission::field(tag, parent_tag, *id).map_err(at)?;
+        match *id {
+            field::LIST_ID => page.list(value),
+            field::LIST_ITEM_KEYS => page.item_keys(records.len(), value),
+            field::DATA_ATTRIBUTES => page.data(value),
+            field::ANIMATION => {
+                crate::animation::checked_bytes(value).and_then(|bytes| page.animation(bytes))
+            }
+            field::LIST_ROW_INDEX => {
+                let rows = parent
+                    .and_then(|p| records[p].number(field::LIST_COUNT))
+                    .unwrap_or(0.0) as u64;
+                value
+                    .as_u64()
+                    .filter(|n| *n < rows)
+                    .map(|_| ())
+                    .ok_or_else(|| String::from("VIEW_LIST: invalid row index"))
+            }
+            _ => Ok(()),
+        }
+        .map_err(at)?;
+    }
+    let mut cx = FieldCx {
+        tag,
+        parent,
+        parent_tag,
+        records,
+        page: &mut *page,
+        previous: Some(previous),
+        rosters: &mut *rosters,
+        scales,
+        strict,
+    };
+    // A field refused before is decoded again from what was sent, unless this patch replaces it.
+    for (id, value) in refused.iter().flat_map(|refused| &refused.pairs) {
+        if !touched[*id] {
+            cx.decode(&mut node, *id, &mut value.clone(), &place)?;
+        }
+    }
+    for pair in pairs.chunks_exact_mut(2) {
+        let id = field_id(&pair[0])?;
+        cx.decode(&mut node, id, &mut pair[1], &place)?;
+    }
+    let record = if shared {
+        let at = |error: String| place(error, None);
+        admission::record(tag, parent_tag, &before.key, &before.fields).map_err(at)?;
+        admission::link(records, parent, tag, &before.fields).map_err(at)?;
+        page.rows(records.len(), parent, &before.key, &before.fields)
+            .map_err(at)?;
+        Record {
+            parent,
+            identity: Default::default(),
+            ..before.clone()
+        }
+    } else {
+        finish(
+            node,
+            tag,
+            parent,
+            parent_tag,
+            (
+                before.key.clone(),
+                before.test_id.clone(),
+                before.text.clone(),
+            ),
+            records,
+            page,
+            refusals,
+        )?
+    };
+    depths.push(depth);
+    offsets.insert(start as i64, records.len());
+    records.push(record);
+    Ok(end)
 }
 
 /// Fields whose refusal fails the buffer: the rest are left off their node.
@@ -435,6 +763,7 @@ fn reuse(
     offsets: &mut HashMap<i64, usize>,
     keys: &mut HashSet<(Option<usize>, Arc<str>)>,
     depths: &mut Vec<usize>,
+    refusals: &mut HashMap<usize, Arc<Refused>>,
 ) -> Result<(), String> {
     let stale = || String::from("VIEW_BUFFER: reference to a buffer the host does not hold");
     let previous = previous.ok_or_else(stale)?;
@@ -538,6 +867,9 @@ fn reuse(
                     Some((*id, value)),
                 )
             })?;
+        }
+        if let Some(refused) = previous.refusals.get(&(from + i)) {
+            refusals.insert(base + i, refused.clone());
         }
         let mut copy = record.clone();
         copy.parent = Some(if i == 0 {

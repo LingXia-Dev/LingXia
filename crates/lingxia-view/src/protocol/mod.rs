@@ -47,6 +47,13 @@ pub struct Fields {
     decoded: Decoded,
 }
 
+/// A record's entries, theme steps and state styles, owned.
+pub(crate) type DecodedParts = (
+    Vec<(usize, Value)>,
+    Vec<(usize, scales::Step)>,
+    Vec<values::StateStyle>,
+);
+
 type Transition = Result<Option<crate::animation::transition::TransitionDef>, String>;
 
 /// Field values decoded once, shared by every frame that reuses these fields; any edit to the
@@ -105,6 +112,18 @@ impl Fields {
                 (None, None) => true,
                 _ => false,
             }
+    }
+
+    /// Copies of the entries, theme steps and state styles, to decode a change against.
+    pub(crate) fn decoded_parts(&self) -> DecodedParts {
+        (
+            self.entries.to_vec(),
+            self.steps().to_vec(),
+            self.states
+                .as_deref()
+                .map(<[_]>::to_vec)
+                .unwrap_or_default(),
+        )
     }
 
     pub fn into_vec(self) -> Vec<(usize, Value)> {

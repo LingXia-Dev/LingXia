@@ -2,6 +2,7 @@ mod anchor_center;
 mod animation;
 mod canvas;
 mod checked_style;
+mod wire_patch;
 mod decoration;
 mod drag;
 mod editor_runs;
