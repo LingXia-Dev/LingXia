@@ -26,6 +26,7 @@ struct Mirror {
     return_key: ReturnKey,
     secure: bool,
     multiline: bool,
+    fill: Fill,
     /// The caret on screen, device pixels: left, top, width, height.
     cursor: Option<[f64; 4]>,
 }
@@ -37,6 +38,27 @@ struct Ime {
     return_key: ReturnKey,
     secure: bool,
     multiline: bool,
+    fill: Fill,
+}
+
+/// The `autoComplete` tokens the input method has its own text type for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fill {
+    None,
+    Username,
+    NewPassword,
+    OneTimeCode,
+}
+
+impl Fill {
+    fn of(token: Option<&str>) -> Self {
+        match token {
+            Some("username") => Self::Username,
+            Some("new-password") => Self::NewPassword,
+            Some("one-time-code") => Self::OneTimeCode,
+            _ => Self::None,
+        }
+    }
 }
 
 macro_rules! ime_of {
@@ -46,6 +68,7 @@ macro_rules! ime_of {
             return_key: $input.ime.return_key,
             secure: $input.ime.secure,
             multiline: $input.ime.multiline,
+            fill: Fill::of($input.ime.auto_complete.as_deref()),
         }
     };
 }
@@ -65,6 +88,7 @@ impl Mirror {
             return_key: ReturnKey::Done,
             secure: false,
             multiline: false,
+            fill: Fill::None,
             cursor: None,
         };
         mirror.take_state(state);
@@ -79,6 +103,7 @@ impl Mirror {
         self.return_key = ime.return_key;
         self.secure = ime.secure;
         self.multiline = ime.multiline;
+        self.fill = ime.fill;
     }
 
     /// The core's editor state (`EditorState` of the input protocol).
@@ -504,6 +529,12 @@ mod os {
     static CONNECTION: Mutex<Option<Connection>> = Mutex::new(None);
 
     fn text_type(m: &Mirror) -> i32 {
+        match m.fill {
+            Fill::Username => return 10,
+            Fill::NewPassword => return 11,
+            Fill::OneTimeCode => return 13,
+            Fill::None => {}
+        }
         if m.secure {
             return if matches!(m.keyboard, Keyboard::Number | Keyboard::Decimal) {
                 8
