@@ -84,14 +84,23 @@ struct GpuAutofillProxy {
    *  frame still showing the field's older value must not overwrite a keystroke. */
   @State text: string = '';
   private holds: boolean = false;
+  /** The text this component last set itself: its change event is an echo, not an edit. */
+  private applied: string | null = null;
 
   aboutToAppear(): void {
-    this.text = this.field.value;
+    this.apply(this.field.value);
   }
 
   fieldChanged(): void {
     if (!this.holds) {
-      this.text = this.field.value;
+      this.apply(this.field.value);
+    }
+  }
+
+  private apply(value: string): void {
+    if (value !== this.text) {
+      this.applied = value;
+      this.text = value;
     }
   }
 
@@ -119,7 +128,7 @@ struct GpuAutofillProxy {
       })
       .onBlur(() => {
         this.holds = false;
-        this.text = this.field.value;
+        this.apply(this.field.value);
         // A blur the core asked for has already cleared the field's focus.
         const still = this.page.autofill.find((f: GpuAutofillField) => f.id === this.field.id);
         if (still?.focused === true) {
@@ -127,9 +136,14 @@ struct GpuAutofillProxy {
         }
       })
       .onChange((text: string) => {
+        if (text === this.applied) {
+          this.applied = null;
+          return;
+        }
+        this.applied = null;
         this.text = text;
-        // Always sent: `field.value` may still be a frame behind, so an edit that lands back on
-        // it (the last letter deleted) would otherwise never reach the core.
+        // Sent even when it matches `field.value`: that may still be a frame behind, so an edit
+        // landing back on it (the last letter deleted) would otherwise never reach the core.
         gpuPageAutofillText(this.page.token, this.field.id, text);
       })
       .onSubmit(() => {
@@ -137,7 +151,10 @@ struct GpuAutofillProxy {
         // A sign-in submits from its password: offer to save what the proxies hold now.
         if (this.field.secure) {
           try {
-            autoFillManager.requestAutoSave(this.getUIContext());
+            autoFillManager.requestAutoSave(this.getUIContext(), {
+              onSuccess: () => hilog.info(0x0000, 'LingXia', 'autofill save request handled'),
+              onFailure: () => hilog.info(0x0000, 'LingXia', 'autofill save request declined'),
+            });
           } catch (e) {
             hilog.warn(0x0000, 'LingXia', `autofill save request failed: ${JSON.stringify(e)}`);
           }

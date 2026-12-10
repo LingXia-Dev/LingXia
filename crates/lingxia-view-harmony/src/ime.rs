@@ -326,13 +326,27 @@ pub(crate) fn proxy_text(page: i64, identity: &str, text: &str) {
         }
         return;
     }
-    let Some(generation) = pages::with(page, |host| host.snapshot())
-        .flatten()
-        .map(|frame| frame.generation.get())
-    else {
+    let Some(frame) = pages::with(page, |host| host.snapshot()).flatten() else {
         return;
     };
+    // An echo of the field's own value (the SDK setting its input) changes nothing, and moving
+    // the focus there and back for it would race the focused field's next submit.
+    let holds = frame.frame.nodes.iter().any(|node| {
+        node.identity == identity
+            && node.input.as_ref().is_some_and(|input| {
+                input
+                    .edit
+                    .as_ref()
+                    .map_or(input.value.as_str(), |e| &e.text)
+                    == text
+            })
+    });
+    if holds {
+        return;
+    }
+    let generation = frame.generation.get();
     let back = mirror(|m| (m.page == page).then(|| m.identity.clone())).flatten();
+    log::info!(target: "lingxia_view", "autofill: {identity} took a value while {back:?} holds the keyboard");
     let text = text.to_owned();
     focus(
         page,
