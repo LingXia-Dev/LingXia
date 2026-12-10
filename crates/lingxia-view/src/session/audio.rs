@@ -1,6 +1,6 @@
 //! A page's `AudioContext`s on the View worker: the host functions the runtime's Web Audio calls,
-//! the graph mirror that answers `AudioParam.value`, and each context's state as the page's and
-//! the lxapp's visibility and the host's interruptions decide it.
+//! the graph mirror that answers `AudioParam.value`, and each context's state as the page's
+//! visibility and the host's interruptions decide it.
 use crate::audio::param::{Event, Kind as Ev, Param};
 use crate::audio::render::{self, BufferData, Kind, Node, Note, Play, QUANTUM, Samples};
 use crate::audio::{Command, HostNote, PannerProps, ParamOp, Shared, engine};
@@ -9,7 +9,6 @@ use rong::IntoJSValue as _;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -24,8 +23,6 @@ const MAX_NODES: usize = 16384;
 const GC_MARGIN: usize = 1024;
 /// Sources playing at once past which dev logs that the game outruns its mixer budget.
 const CROWD: usize = 64;
-
-static PAGES: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum State {
@@ -58,12 +55,9 @@ struct Mirror {
 
 struct Context {
     shared: Arc<Shared>,
-    /// Made inside a page call: follows the page; otherwise the lxapp.
-    page_owned: bool,
     suspended: bool,
     closed: bool,
-    /// The lxapp's visibility and the host's interruption, as last heard.
-    app_visible: bool,
+    /// The host's interruption, as last heard.
     interrupted: bool,
     state: State,
     /// Live handles.
@@ -103,7 +97,6 @@ type Decoded = (u32, Result<BufferData, String>);
 #[derive(Default)]
 pub(super) struct Audio {
     app: String,
-    page: u64,
     visible: bool,
     contexts: HashMap<u32, Context>,
     buffers: HashMap<u32, Buffer>,
@@ -124,7 +117,6 @@ pub(super) type AudioState = Rc<RefCell<Audio>>;
 impl Audio {
     pub(super) fn new() -> AudioState {
         let mut audio = Audio::default();
-        audio.page = PAGES.fetch_add(1, Ordering::Relaxed);
         audio.visible = true;
         Rc::new(RefCell::new(audio))
     }
@@ -137,11 +129,7 @@ impl Audio {
     fn settle(&mut self) {
         let mut changed = false;
         for (id, context) in self.contexts.iter_mut() {
-            let visible = if context.page_owned {
-                self.visible
-            } else {
-                context.app_visible
-            };
+            let visible = self.visible;
             let state = if context.closed {
                 State::Closed
             } else if context.suspended {
@@ -177,7 +165,6 @@ impl Audio {
         }
         self.contexts.clear();
         if !self.app.is_empty() {
-            engine().page_visible(&self.app, self.page, false);
             engine().report(&self.app);
         }
     }
@@ -259,13 +246,9 @@ fn f32_bytes(value: JSValue) -> Result<Vec<f32>, String> {
 }
 
 impl super::ViewSession {
-    /// The lxapp this page's audio belongs to, for focus and the lxapp's visibility.
+    /// The lxapp this page's audio belongs to, for focus.
     pub(crate) fn set_audio_app(&mut self, app: Option<&str>) {
-        let mut audio = self.audio.borrow_mut();
-        audio.app = app.unwrap_or("").to_owned();
-        if !audio.app.is_empty() {
-            engine().page_visible(&audio.app, audio.page, audio.visible);
-        }
+        self.audio.borrow_mut().app = app.unwrap_or("").to_owned();
     }
 
     /// How the audio pump reaches this page's View worker.
@@ -294,9 +277,6 @@ impl super::ViewSession {
                 return Ok(());
             }
             audio.visible = visible;
-            if !audio.app.is_empty() {
-                engine().page_visible(&audio.app, audio.page, visible);
-            }
             if visible
                 && !audio.app.is_empty()
                 && engine().app_interrupted(&audio.app)
@@ -362,7 +342,6 @@ impl super::ViewSession {
                 for note in host {
                     match note {
                         HostNote::Interrupted(on) => context.interrupted = on,
-                        HostNote::AppVisible(on) => context.app_visible = on,
                     }
                 }
                 let mut ended = Vec::new();
@@ -429,7 +408,6 @@ impl super::ViewSession {
             .values()
             .map(|c| {
                 serde_json::json!({
-                    "owner": if c.page_owned { "page" } else { "lxapp" },
                     "state": c.state.name(),
                     "currentTime": c.shared.time(),
                     "sampleRate": c.shared.rate,
@@ -459,9 +437,8 @@ pub(super) fn install(context: &JSContext, audio: &AudioState) -> Result<(), Str
     let state = with(audio);
     set(
         "__lingxiaAudioOpen",
-        JSFunc::new(context, move |latency: f64, page_owned: f64| -> String {
+        JSFunc::new(context, move |latency: f64| -> String {
             let _ = latency;
-            let page_owned = page_owned != 0.0;
             let mut audio = state.borrow_mut();
             let engine = engine();
             let app = audio.app.clone();
@@ -471,24 +448,17 @@ pub(super) fn install(context: &JSContext, audio: &AudioState) -> Result<(), Str
             }
             audio.next_context += 1;
             let id = audio.next_context;
-            let live_page = audio
-                .contexts
-                .values()
-                .filter(|c| c.page_owned && !c.closed)
-                .count();
-            if page_owned && live_page >= 1 && !audio.second_warned {
+            let live_page = audio.contexts.values().filter(|c| !c.closed).count();
+            if live_page >= 1 && !audio.second_warned {
                 audio.second_warned = true;
                 log::warn!(target: "lingxia_view", "VIEW_AUDIO: this page opened a second AudioContext while one is live; a `useRef(new X())` builds a new X (and its AudioContext) on every render. Make it once, in a handler or effect, and keep it in the ref");
             }
-            let app_visible = app.is_empty() || engine.app_visible(&app);
             audio.contexts.insert(
                 id,
                 Context {
                     shared,
-                    page_owned,
                     suspended: false,
                     closed: false,
-                    app_visible,
                     interrupted: !app.is_empty() && engine.app_interrupted(&app),
                     state: State::Suspended,
                     nodes: HashMap::new(),
@@ -1122,7 +1092,6 @@ pub(super) fn carry(from: &AudioState, to: &AudioState) {
     let mut from = from.borrow_mut();
     let mut to = to.borrow_mut();
     to.app = std::mem::take(&mut from.app);
-    to.page = from.page;
     to.visible = from.visible;
     to.wake = from.wake.clone();
 }

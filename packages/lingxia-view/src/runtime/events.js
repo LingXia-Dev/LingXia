@@ -8,6 +8,21 @@ const named = (name, message) => {
 };
 const warn = message => globalThis.__lingxiaWarn?.(`VIEW_HANDLER: ${message}`);
 
+// The legacy codes `DOMException` keeps for the names that have one.
+const legacyCodes = { IndexSizeError: 1, HierarchyRequestError: 3, WrongDocumentError: 4, InvalidCharacterError: 5, NoModificationAllowedError: 7,
+  NotFoundError: 8, NotSupportedError: 9, InvalidStateError: 11, SyntaxError: 12, InvalidModificationError: 13, NamespaceError: 14,
+  InvalidAccessError: 15, TypeMismatchError: 17, SecurityError: 18, NetworkError: 19, AbortError: 20, URLMismatchError: 21,
+  QuotaExceededError: 22, TimeoutError: 23, InvalidNodeTypeError: 24, DataCloneError: 25 };
+
+/** `DOMException` for engines without one: an `Error` told apart by `name`. */
+export class FallbackDOMException extends Error {
+  constructor(message = '', name = 'Error') {
+    super(String(message));
+    Object.defineProperty(this, 'name', { value: String(name), configurable: true, writable: true });
+  }
+  get code() { return legacyCodes[this.name] ?? 0; }
+}
+
 const eventSlots = new WeakMap();
 
 export class FallbackEvent {
@@ -115,3 +130,5 @@ const native = typeof globalThis.EventTarget === 'function' && typeof globalThis
 const TargetClass = native ? globalThis.EventTarget : FallbackEventTarget;
 const EventClass = native ? globalThis.Event : FallbackEvent;
 export { TargetClass as EventTarget, EventClass as Event };
+const DOMExceptionClass = typeof globalThis.DOMException === 'function' ? globalThis.DOMException : FallbackDOMException;
+export { DOMExceptionClass as DOMException };

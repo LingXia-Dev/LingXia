@@ -2637,6 +2637,9 @@ impl<A: PlatformAdapter> Inner<A> {
                     if !wanted.is_empty() {
                         inner.fetches_wanted(wanted);
                     }
+                    if session.take_yield() {
+                        inner.yield_asked();
+                    }
                     #[cfg(feature = "audio")]
                     inner.audio_after_job(session);
                     result

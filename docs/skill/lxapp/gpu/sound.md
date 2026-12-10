@@ -9,10 +9,10 @@ Game sound in page code. A player, a queue or music that outlives the page plays
   feature test (`ctx.createConvolver?.()`, `if (ctx.createConvolver)`) passes. `connect(param)`
   modulates per sample on gain, pan and oscillator frequency/detune, per 128 frames elsewhere.
   `HRTF` mixes equal-power.
-- Make it once, synchronously in a handler or render, and keep it (a ref or the game state). Made
-  there it is the page's: silent while the page is hidden, playing when it shows. Made at module
-  scope, in a timer or after an `await` it follows the lxapp. One per page: a second logs
-  `VIEW_AUDIO` (`useRef(new Game())` makes one per render).
+- Make it once in a handler or effect (after an `await` too) and keep it (a ref or the game
+  state). It is the page's: silent while the page is hidden, playing when it shows. At module
+  scope it throws `InvalidStateError`. One per page: a second logs `VIEW_AUDIO`
+  (`useRef(new Game())` makes one per render).
 - `decodeAudioData` reads wav, ogg (Vorbis), mp3 and flac; AAC rejects `EncodingError`. Load the
   bytes with `fetch(path)`. A page holds 128 MiB decoded. One buffer source per play.
 - Never await `resume()`: it waits while the page is hidden or another app has the audio.

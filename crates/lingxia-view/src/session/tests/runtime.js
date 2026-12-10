@@ -13609,6 +13609,38 @@ ${compose(hook, seen)}`;}
     return error;
   };
   var warn = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaWarn?.(`VIEW_HANDLER: ${message}`)};
+  var legacyCodes = {
+    IndexSizeError: 1,
+    HierarchyRequestError: 3,
+    WrongDocumentError: 4,
+    InvalidCharacterError: 5,
+    NoModificationAllowedError: 7,
+    NotFoundError: 8,
+    NotSupportedError: 9,
+    InvalidStateError: 11,
+    SyntaxError: 12,
+    InvalidModificationError: 13,
+    NamespaceError: 14,
+    InvalidAccessError: 15,
+    TypeMismatchError: 17,
+    SecurityError: 18,
+    NetworkError: 19,
+    AbortError: 20,
+    URLMismatchError: 21,
+    QuotaExceededError: 22,
+    TimeoutError: 23,
+    InvalidNodeTypeError: 24,
+    DataCloneError: 25
+  };
+  var FallbackDOMException = class extends Error {
+    constructor(message = "", name2 = "Error") {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      super(String(message));
+      Object.defineProperty(this, "name", { value: String(name2), configurable: true, writable: true });
+    }
+    get code() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return legacyCodes[this.name] ?? 0;
+    }
+  };
   var eventSlots = /* @__PURE__ */ new WeakMap();
   var FallbackEvent = class {
     constructor(type2, init) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -13734,6 +13766,7 @@ ${compose(hook, seen)}`;}
   var native = typeof globalThis.EventTarget === "function" && typeof globalThis.Event === "function";
   var TargetClass = native ? globalThis.EventTarget : FallbackEventTarget;
   var EventClass = native ? globalThis.Event : FallbackEvent;
+  var DOMExceptionClass = typeof globalThis.DOMException === "function" ? globalThis.DOMException : FallbackDOMException;
 
   // src/runtime/audio-nodes.js
   var AUDIO_NODES = [
@@ -13759,6 +13792,28 @@ ${compose(hook, seen)}`;}
     { factory: "createMediaStreamDestination", constructor: "MediaStreamAudioDestinationNode", name: "media stream destination", mixed: false }
   ];
 
+  // src/runtime/task.js
+  var evaluated = false;
+  var inPageTask = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return evaluated};
+  function setPageTasks(on) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    evaluated = on === true;
+  }
+  var yields = [];
+  var scheduler = Object.freeze({
+    yield() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return new Promise((resolve) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (!yields.length) globalThis.__lingxiaYield?.();
+        yields.push(resolve);
+      });
+    }
+  });
+  function runYields() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const due2 = yields;
+    yields = [];
+    for (const resolve of due2) {if(__lx_load(__lx_abort,0))throw __lx_abort;resolve();}
+    return due2.length;
+  }
+
   // src/runtime/audio.js
   var named5 = (name2, message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof globalThis.DOMException === "function") return new globalThis.DOMException(message, name2);
@@ -13772,17 +13827,6 @@ ${compose(hook, seen)}`;}
     return fn;
   };
   var warn2 = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaWarn?.(`VIEW_AUDIO: ${message}`)};
-  var pageDepth = 0;
-  function inPage(fn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    return function(...args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      pageDepth++;
-      try {
-        return fn.apply(this, args);
-      } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        pageDepth--;
-      }
-    };
-  }
   var fire = (target, type2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return target.dispatchEvent(new EventClass(type2))};
   var NODE = Object.freeze({ gain: 1, stereoPanner: 2, panner: 3, biquad: 4, source: 5, oscillator: 6, compressor: 7 });
   var REDUCTION = 255;
@@ -14286,10 +14330,14 @@ ${compose(hook, seen)}`;}
   var PENDING_WARN_MS = 2e3;
   var AudioContext = class extends TargetClass {
     constructor(options3 = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (!inPageTask()) {
+        warn2("an AudioContext was made at module scope, where no page owns it; make it in a handler or effect");
+        throw named5("InvalidStateError", "AudioContext: no page task is running; make it in a handler or effect");
+      }
       super();
       const hint = options3.latencyHint ?? "interactive";
       const seconds = typeof hint === "number" ? hint : hint === "playback" ? 0.1 : hint === "balanced" ? 0.05 : 0;
-      const opened2 = JSON.parse(host2("Open")(seconds, pageDepth > 0 ? 1 : 0));
+      const opened2 = JSON.parse(host2("Open")(seconds));
       if (options3.sampleRate !== void 0 && Number(options3.sampleRate) !== opened2.sampleRate) {
         host2("State")(opened2.id, 3);
         throw named5("NotSupportedError", `AudioContext: sampleRate is the device's (${opened2.sampleRate}); View audio does not resample the output`);
@@ -14534,15 +14582,15 @@ ${compose(hook, seen)}`;}
   function publishHost(render2, catalog2, page2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     setActionPage(page2);
     Object.assign(globalThis, {
-      __lingxiaRender: inPage(render2),
+      __lingxiaRender: render2,
       __lingxiaDescribe: describe,
       __lingxiaPrepare: (...args) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return reading(prepare(...args))},
       __lingxiaPrepareWindows: (windows) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return reading(prepareWindows(windows))},
       __lingxiaTakeMovedAnchors: takeMovedAnchors,
-      __lingxiaCommit: inPage(commit),
+      __lingxiaCommit: commit,
       __lingxiaDiscard: discard,
       __lingxiaReset: reset,
-      __lingxiaDispatch: inPage(dispatch2),
+      __lingxiaDispatch: dispatch2,
       __lingxiaAudioEvents: audioEvents,
       __lingxiaCreateView: createView,
       __lingxiaSyncData: syncData,
@@ -14558,6 +14606,8 @@ ${compose(hook, seen)}`;}
       __lingxiaRequestLeave: requestLeave,
       __lingxiaEnvReads: envReads,
       __lingxiaSetNow: setNow,
+      __lingxiaPageTasks: setPageTasks,
+      __lingxiaRunYields: runYields,
       __lingxiaTakeKeyCommands: takeKeyCommands,
       __lingxiaKeyCommand: keyCommand,
       __lingxiaRunTimers: runTimers,
@@ -14629,6 +14679,8 @@ ${compose(hook, seen)}`;}
     Response,
     Event: EventClass,
     EventTarget: TargetClass,
+    DOMException: DOMExceptionClass,
+    scheduler,
     AudioContext,
     AudioNode,
     AudioParam,

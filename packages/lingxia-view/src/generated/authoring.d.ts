@@ -1471,12 +1471,25 @@ export declare class OffscreenCanvas extends EventTarget {
   getContext(type: "webgpu", options?: unknown): GPUCanvasContext | null;
   getContext(type: string, options?: unknown): null;
 }
+/** The standard `DOMException`, also a global: the errors web APIs throw, told apart by `name`. */
+export declare class DOMException extends Error {
+  constructor(message?: string, name?: string);
+  readonly name: string;
+  readonly message: string;
+  readonly code: number;
+}
+/**
+ * The standard `scheduler`, also a global. `yield()` resolves on the page's next task, ahead of
+ * its next frame and while it is hidden: await it between chunks of long work to stay within the
+ * task limit.
+ */
+export declare const scheduler: { yield(): Promise<void> };
 /**
  * The standard Web Audio `AudioContext`, also a global, for game sound: a graph the host mixes
- * natively, in time with the frame. Made synchronously inside a page call (a handler, a render)
- * it follows the page: silent while the page is hidden, playing again when it shows. Made anywhere
- * else (module scope, a timer, after an `await`) it follows the lxapp. Either way it dies with
- * the page. Nodes: gain, stereo panner, panner (equal-power; `HRTF` is accepted and
+ * natively, in time with the frame. It belongs to the page whose task makes it, after an `await`
+ * or in a timer too: silent while the page is hidden, playing again when it shows, and it dies
+ * with the page. At module scope, where no page task runs, the constructor throws an
+ * `InvalidStateError`: make it in a handler or effect. Nodes: gain, stereo panner, panner (equal-power; `HRTF` is accepted and
  * mixed equal-power), biquad filter, dynamics compressor (no lookahead), buffer source and
  * oscillator. No analyser, delay, convolver, worklet, media element source or
  * `OfflineAudioContext`. A node connected to an `AudioParam` (an LFO) modulates it sample by

@@ -15,7 +15,7 @@ use crate::engine::Hook as _;
 use crate::engine::{RongJS, decode_call};
 use crate::{DisplayList, Frame, Renderer};
 use rong::{JSEngine, Source};
-use std::{cell::Cell, collections::HashMap, sync::Arc, time::Duration};
+use std::{cell::Cell, collections::HashMap, rc::Rc, sync::Arc, time::Duration};
 #[cfg(feature = "audio")]
 mod audio;
 mod bridge;
@@ -35,6 +35,7 @@ mod images;
 mod prepare;
 mod selection;
 pub(crate) mod spare;
+mod task;
 #[cfg(test)]
 pub(crate) mod tests;
 mod timers;
@@ -227,6 +228,8 @@ pub struct ViewSession {
     package_base: Option<String>,
     /// The page's `fetch`es in flight and their arrived bodies.
     fetches: fetch::Shared,
+    /// Set when the page's `scheduler.yield()` asks for its next task.
+    yield_wanted: Rc<Cell<bool>>,
     /// Set by this page's isolate when it queues a `<canvas>` drawing.
     canvas_due: Arc<std::sync::atomic::AtomicBool>,
     /// Set by this page's isolate when the canvases its committed render animates change.
@@ -347,6 +350,8 @@ const RUNTIME_HOOKS: &[&str] = &[
     "RequestLeave",
     "EnvReads",
     "SetNow",
+    "PageTasks",
+    "RunYields",
     "TakeKeyCommands",
     "KeyCommand",
     "RunTimers",
@@ -545,6 +550,7 @@ impl ViewSession {
             words,
             modules,
             fetches,
+            yield_wanted,
             #[cfg(feature = "audio")]
             audio,
             ..
@@ -562,6 +568,7 @@ impl ViewSession {
                 ));
             }
             <crate::engine::Active as crate::engine::Engine>::drain_jobs(&context)?;
+            task::mark_module(&context, true)?;
             seed_lowered(&context, &module);
             let phases = context
                 .eval::<bool>(Source::from_bytes(
@@ -669,6 +676,7 @@ impl ViewSession {
             isolate: ISOLATES.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             package_base: None,
             fetches,
+            yield_wanted,
             canvas_due,
             canvas_animating,
             canvas_measure,

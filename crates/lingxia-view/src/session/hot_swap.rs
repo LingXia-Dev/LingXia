@@ -52,6 +52,7 @@ impl ViewSession {
         );
         let swapped = (|| {
             self.module = self.execute(|| {
+                task::mark_module(&self.context, false)?;
                 let module = self.modules.run_page(&self.context, source)?;
                 let missing: String = self
                     .context
@@ -69,6 +70,10 @@ impl ViewSession {
             seed_lowered(&self.context, &self.module);
             self.started(true)
         })();
+        // Old module or new, page code runs as the page's tasks again.
+        if !self.poisoned.get() {
+            self.eval("__lingxiaPageTasks(true)")?;
+        }
         match swapped {
             Ok(()) => self.eval("__lingxiaHotSwap.settle()"),
             Err(error) => {
@@ -164,6 +169,7 @@ impl ViewSession {
         std::mem::swap(&mut self.isolate, &mut other.isolate);
         // Fetch ids are unique across isolates: one the old isolate started lands on nothing.
         std::mem::swap(&mut self.fetches, &mut other.fetches);
+        std::mem::swap(&mut self.yield_wanted, &mut other.yield_wanted);
         #[cfg(feature = "audio")]
         {
             // Contexts belong to their isolate; the page's lxapp, visibility and wake stay.

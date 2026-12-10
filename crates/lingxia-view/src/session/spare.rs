@@ -17,6 +17,7 @@ pub(crate) struct Prepared {
     pub(super) console: crate::engine::console::ConsoleSlot,
     pub(super) modules: crate::engine::script::Modules,
     pub(super) fetches: fetch::Shared,
+    pub(super) yield_wanted: std::rc::Rc<Cell<bool>>,
     #[cfg(feature = "audio")]
     pub(super) audio: audio::AudioState,
     chunk_build_id: Option<String>,
@@ -45,6 +46,7 @@ impl Prepared {
         let canvas_measure = Arc::new(std::sync::Mutex::new(canvas::Measurer::new(&renderer)));
         let canvas_pictures = canvas::Pictures::default();
         let fetches = fetch::Shared::default();
+        let yield_wanted = std::rc::Rc::new(Cell::new(false));
         #[cfg(feature = "audio")]
         let audio = audio::Audio::new();
         let video_scope = renderer.videos.scope();
@@ -67,6 +69,7 @@ impl Prepared {
             crate::engine::intl::install(&context)?;
             crate::engine::web::install(&context)?;
             fetch::install(&context, &fetches)?;
+            task::install(&context, &yield_wanted)?;
             video::install(&context, video_scope, video_orientation)?;
             #[cfg(feature = "audio")]
             audio::install(&context, &audio)?;
@@ -100,6 +103,7 @@ impl Prepared {
             console,
             modules,
             fetches,
+            yield_wanted,
             #[cfg(feature = "audio")]
             audio,
             chunk_build_id,

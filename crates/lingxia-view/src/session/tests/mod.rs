@@ -25,6 +25,7 @@ mod scroll_edge_extent;
 mod side_style;
 mod spotlight;
 mod surface_lines;
+mod task;
 #[cfg(feature = "gpu")]
 mod video;
 mod webview;

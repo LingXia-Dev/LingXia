@@ -1,6 +1,7 @@
 // Web Audio for View pages: the standard AudioContext subset a game needs, mixed natively. Nodes
 // the mixer lacks are absent, not stubs.
 import { AUDIO_NODES } from './audio-nodes.js';
+import { inPageTask } from './task.js';
 import { EventTarget as TargetClass, Event as EventClass, handlerProperty } from './events.js';
 
 const named = (name, message) => {
@@ -16,15 +17,6 @@ const host = name => {
 };
 const warn = message => globalThis.__lingxiaWarn?.(`VIEW_AUDIO: ${message}`);
 
-// A context made while this is above zero belongs to the page; otherwise to the lxapp.
-let pageDepth = 0;
-/** Wraps a host entry so contexts made synchronously inside it belong to the page. */
-export function inPage(fn) {
-  return function (...args) {
-    pageDepth++;
-    try { return fn.apply(this, args); } finally { pageDepth--; }
-  };
-}
 
 const fire = (target, type) => target.dispatchEvent(new EventClass(type));
 
@@ -459,10 +451,15 @@ const PENDING_WARN_MS = 2000;
 
 export class AudioContext extends TargetClass {
   constructor(options = {}) {
+    // A context belongs to the page whose task makes it; module top level is no page's.
+    if (!inPageTask()) {
+      warn('an AudioContext was made at module scope, where no page owns it; make it in a handler or effect');
+      throw named('InvalidStateError', 'AudioContext: no page task is running; make it in a handler or effect');
+    }
     super();
     const hint = options.latencyHint ?? 'interactive';
     const seconds = typeof hint === 'number' ? hint : hint === 'playback' ? 0.1 : hint === 'balanced' ? 0.05 : 0;
-    const opened = JSON.parse(host('Open')(seconds, pageDepth > 0 ? 1 : 0));
+    const opened = JSON.parse(host('Open')(seconds));
     if (options.sampleRate !== undefined && Number(options.sampleRate) !== opened.sampleRate) {
       host('State')(opened.id, 3);
       throw named('NotSupportedError', `AudioContext: sampleRate is the device's (${opened.sampleRate}); View audio does not resample the output`);

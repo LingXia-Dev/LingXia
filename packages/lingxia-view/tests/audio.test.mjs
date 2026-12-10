@@ -1,6 +1,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { AudioContext, AudioBuffer, DynamicsCompressorNode, audioEvents, inPage, session } from '../src/runtime/audio.js';
+import { AudioContext, AudioBuffer, DynamicsCompressorNode, audioEvents, session } from '../src/runtime/audio.js';
+import { setPageTasks } from '../src/runtime/task.js';
 import { EventTarget, FallbackEvent, FallbackEventTarget } from '../src/runtime/events.js';
 
 // A host that records calls and answers as the native session does.
@@ -9,11 +10,12 @@ beforeEach(() => {
   calls = [];
   state = 'running';
   opened = [];
+  setPageTasks(true);
   let nextNode = 2, nextBuffer = 0, nextJob = 0, nextContext = 0;
   const record = name => (...args) => { calls.push([name, ...args]); return ''; };
   Object.assign(globalThis, {
-    __lingxiaAudioOpen: (latency, pageOwned) => {
-      opened.push(pageOwned);
+    __lingxiaAudioOpen: latency => {
+      opened.push(latency);
       return JSON.stringify({ id: ++nextContext, sampleRate: 48000, baseLatency: 128 / 48000, outputLatency: 0.02, state });
     },
     __lingxiaAudioNode: (ctx, kind) => { calls.push(['Node', ctx, kind]); return nextNode++; },
@@ -38,10 +40,17 @@ beforeEach(() => {
   });
 });
 
-test('a context made inside a page call is the page\'s; any other time, the lxapp\'s', () => {
-  new AudioContext();
-  inPage(() => new AudioContext())();
-  assert.deepEqual(opened, [0, 1]);
+test('a context is made in a page task; at module scope, with no page task, the constructor throws', () => {
+  const warnings = [];
+  globalThis.__lingxiaWarn = message => warnings.push(message);
+  setPageTasks(false);
+  assert.throws(() => new AudioContext(), { name: 'InvalidStateError' });
+  assert.match(warnings[0], /^VIEW_AUDIO: .*module scope/);
+  assert.deepEqual(opened, [], 'nothing opens on the host');
+  setPageTasks(true);
+  new AudioContext({ latencyHint: 'playback' });
+  assert.deepEqual(opened, [0.1]);
+  delete globalThis.__lingxiaWarn;
 });
 
 test('the standard shapes: EventTarget, onstatechange, BaseAudioContext members', () => {

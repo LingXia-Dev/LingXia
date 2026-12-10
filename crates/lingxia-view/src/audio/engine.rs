@@ -2,7 +2,7 @@
 //! mixer renders and sums; the View worker reaches a graph only through its command list, which the
 //! audio thread takes with `try_lock`, so the audio thread never waits.
 use super::render::{Bus, Graph, Node, Note, QUANTUM};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
@@ -64,11 +64,10 @@ pub fn interrupt(key: &str, interrupted: bool) -> bool {
 
 const KEY_PREFIX: &str = "view:";
 
-/// What reaches a context from outside its page: interruptions and the lxapp's visibility.
+/// What reaches a context from outside its page: interruptions.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum HostNote {
     Interrupted(bool),
-    AppVisible(bool),
 }
 
 /// Built on the View worker, applied on the audio thread in order.
@@ -196,7 +195,6 @@ impl Shared {
 
 #[derive(Default)]
 struct App {
-    visible: HashSet<u64>,
     interrupted: bool,
     /// `navigator.audioSession.type`; empty is `auto`.
     session: String,
@@ -506,33 +504,6 @@ impl Engine {
             .unwrap_or_else(|p| p.into_inner())
             .get(app)
             .is_some_and(|a| a.interrupted)
-    }
-
-    pub fn app_visible(&self, app: &str) -> bool {
-        self.apps
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .get(app)
-            .is_some_and(|a| !a.visible.is_empty())
-    }
-
-    /// A page of `app` showed or hid. The lxapp's contexts hear when its last page hides or the
-    /// first shows.
-    pub fn page_visible(&self, app: &str, page: u64, visible: bool) {
-        let changed = {
-            let mut apps = self.apps.lock().unwrap_or_else(|p| p.into_inner());
-            let entry = apps.entry(app.to_owned()).or_default();
-            let before = !entry.visible.is_empty();
-            if visible {
-                entry.visible.insert(page);
-            } else {
-                entry.visible.remove(&page);
-            }
-            (before != !entry.visible.is_empty()).then_some(!before)
-        };
-        if let Some(now) = changed {
-            self.tell_app(app, HostNote::AppVisible(now));
-        }
     }
 
     /// `navigator.audioSession.type`, one for the lxapp: `playback` holds exclusive focus, the

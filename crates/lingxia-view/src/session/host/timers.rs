@@ -1,7 +1,7 @@
 //! View timers on the host side. The View keeps the timers; the host keeps one stopwatch of the
 //! page's shown time and at most one armed wake, for the earliest timer the View reported. A due
 //! wake runs a timer turn as an activation, so it keeps its order against input.
-use super::{Inner, ViewHost};
+use super::{Guard, Inner, ViewHost};
 use crate::platform::PlatformAdapter;
 use crate::protocol::limits::{TIMER_MS, TIMER_RUNS};
 use std::sync::{Arc, MutexGuard};
@@ -140,6 +140,27 @@ impl<A: PlatformAdapter> Inner<A> {
         let inner = self.clone();
         self.adapter
             .post_after(delay, Box::new(move || inner.timer_wake(serial)));
+    }
+
+    /// Worker, after View code ran: the page's `scheduler.yield()` asked for its next task,
+    /// which runs on the next turn, hidden or not.
+    pub(super) fn yield_asked(self: &Arc<Self>) {
+        let page = self.lifecycle.page();
+        let inner = self.clone();
+        self.adapter.post(Box::new(move || {
+            inner.work(
+                Guard::Page(page),
+                |_, session| session.run_yields(),
+                |inner, result| match result {
+                    Some(Ok(true)) => {
+                        inner.main().dirty = true;
+                        inner.schedule();
+                    }
+                    Some(Err(error)) => inner.adapter.warn(&error),
+                    _ => {}
+                },
+            );
+        }));
     }
 
     /// The armed wake came: a due timer runs a turn; one not yet due (the page paused, the

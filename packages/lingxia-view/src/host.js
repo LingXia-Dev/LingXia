@@ -23,8 +23,9 @@ import { setEnvReads } from './runtime/host-words.js';
 
 import { performance } from './runtime/web.js';
 import { fetch, fetchDone, Headers, Request, Response, location, createObjectURL, revokeObjectURL } from './runtime/fetch.js';
-import { Event, EventTarget } from './runtime/events.js';
-import { AudioContext, AudioNode, AudioParam, AudioBuffer, AudioScheduledSourceNode, AudioBufferSourceNode, OscillatorNode, GainNode, StereoPannerNode, PannerNode, BiquadFilterNode, DynamicsCompressorNode, AudioDestinationNode, AudioListener, AudioSession, audioEvents, inPage, session as audioSession } from './runtime/audio.js';
+import { Event, EventTarget, DOMException } from './runtime/events.js';
+import { AudioContext, AudioNode, AudioParam, AudioBuffer, AudioScheduledSourceNode, AudioBufferSourceNode, OscillatorNode, GainNode, StereoPannerNode, PannerNode, BiquadFilterNode, DynamicsCompressorNode, AudioDestinationNode, AudioListener, AudioSession, audioEvents, session as audioSession } from './runtime/audio.js';
+import { scheduler, setPageTasks, runYields } from './runtime/task.js';
 globalThis.__lingxiaRegisterCatalogue = registerLanguageCatalogue;
 
 // An unbound date or time field's own value in the user's clock and language, as a bound one
@@ -90,13 +91,13 @@ const scopeEvents = {
 export function publishHost(render, catalog, page) {
   setActionPage(page);
   Object.assign(globalThis, {
-    __lingxiaRender: inPage(render), __lingxiaDescribe: describe, __lingxiaPrepare: (...args) => reading(prepare(...args)),
-    __lingxiaPrepareWindows: windows => reading(prepareWindows(windows)), __lingxiaTakeMovedAnchors: takeMovedAnchors, __lingxiaCommit: inPage(commit), __lingxiaDiscard: discard,
-    __lingxiaReset: reset, __lingxiaDispatch: inPage(dispatch), __lingxiaAudioEvents: audioEvents, __lingxiaCreateView: createView, __lingxiaSyncData: syncData,
+    __lingxiaRender: render, __lingxiaDescribe: describe, __lingxiaPrepare: (...args) => reading(prepare(...args)),
+    __lingxiaPrepareWindows: windows => reading(prepareWindows(windows)), __lingxiaTakeMovedAnchors: takeMovedAnchors, __lingxiaCommit: commit, __lingxiaDiscard: discard,
+    __lingxiaReset: reset, __lingxiaDispatch: dispatch, __lingxiaAudioEvents: audioEvents, __lingxiaCreateView: createView, __lingxiaSyncData: syncData,
     __lingxiaConfigureActions: configureActions, __lingxiaTakeViewEvents: takeViewEvents,
     __lingxiaReceiveActionResponse: receiveActionResponse, __lingxiaTakeActionErrors: takeActionErrors, __lingxiaTakeHandlerFailure: takeHandlerFailure, __lingxiaSetLoudFailures: setLoudFailures,
     __lingxiaReleasePress: releasePress, __lingxiaRepeatPress: repeatPress, __lingxiaEndRepeat: endRepeat, __lingxiaRequestLeave: requestLeave,
-    __lingxiaEnvReads: envReads, __lingxiaSetNow: setNow,
+    __lingxiaEnvReads: envReads, __lingxiaSetNow: setNow, __lingxiaPageTasks: setPageTasks, __lingxiaRunYields: runYields,
     __lingxiaTakeKeyCommands: takeKeyCommands, __lingxiaKeyCommand: keyCommand,
     __lingxiaRunTimers: runTimers, __lingxiaTimerDue: timerDue, __lingxiaTimersChanged: timersChanged,
     __lingxiaAutomationAction: automationAction, __lingxiaTakeAutomationResults: takeAutomationResults,
@@ -134,7 +135,7 @@ else if (globalThis.performance.now !== performance.now) {
 }
 // The Web Worker global scope engines run in: their loaders fetch and test `instanceof` against
 // these.
-const scope = { self: globalThis, WorkerGlobalScope, ...scopeEvents, navigator, location, fetch, Headers, Request, Response, Event, EventTarget, AudioContext, AudioNode,
+const scope = { self: globalThis, WorkerGlobalScope, ...scopeEvents, navigator, location, fetch, Headers, Request, Response, Event, EventTarget, DOMException, scheduler, AudioContext, AudioNode,
   AudioParam, AudioBuffer, AudioScheduledSourceNode, AudioBufferSourceNode, OscillatorNode, GainNode, StereoPannerNode, PannerNode,
   BiquadFilterNode, DynamicsCompressorNode, AudioDestinationNode, AudioListener, AudioSession };
 for (const [name, value] of Object.entries(scope)) globalThis[name] ??= value;
