@@ -354,9 +354,11 @@ A driver crash during pipeline compilation cannot be caught: the renderer's driv
 records the adapter (backend, ids, driver, renderer release) before its first
 compile and clears it after the first GPU frame presents. An adapter a dead
 process left on record, or a known-crashing driver, is never used again; Android
-falls back to GLES, then to the CPU renderer. Platforms supply only the store.
+and HarmonyOS fall back to GLES, then to the CPU renderer. Platforms supply only the
+store and report when the surface hides and shows, so a process killed in the background
+is not taken for a driver crash.
 `env.renderer.fallback` is `"driver"` while a blocked adapter is in effect.
-On Android the GPU path needs WebGL2 downlevel limits and 4096 px textures; pipelines bind
+On Android and HarmonyOS the GPU path needs WebGL2 downlevel limits and 4096 px textures; pipelines bind
 at most 5 sampled textures, 1 sampler and 1 uniform per stage, in 4 bind groups, with no
 storage buffers or compute. A device below that renders on the CPU.
 Lock order is presenter registry → context → renderer registry → scene
@@ -501,8 +503,11 @@ retaining scene and image caches.
 ### HarmonyOS
 
 `lingxia-view-harmony` implements the adapter traits over OHOS N-API and ArkUI (`XComponent`
-native window presentation, vsync, IME, and accessibility). HarmonyOS surfaces retain their last
-rendered frame while hidden.
+native window presentation, vsync, IME, and accessibility). Pages present on Vulkan; a resize
+reaches the swapchain at the next frame, while a GLES surface is rebound at the new size.
+On Vulkan a video frame is drawn from the decoder's image into an `OH_NativeBuffer` in a
+private EGL context and imported through `VK_OHOS_external_memory`. HarmonyOS surfaces
+retain their last rendered frame while hidden.
 
 ### Windows
 

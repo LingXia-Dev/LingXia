@@ -95,8 +95,8 @@ Names omit the `lingxia-` prefix.
 - `view-apple`: the iOS and macOS adapter for `view`: a View host per GPU
   page behind the Swift view, presentation and platform mechanics.
 - `view-harmony`: the HarmonyOS adapter for `view`: a View host per GPU page
-  behind a native XComponent node, GLES presentation, the accessibility
-  provider and the input method.
+  behind a native XComponent node, Vulkan presentation with a GLES
+  fallback, the accessibility provider and the input method.
 - `view-windows`: the Windows adapter for `view`: a View host per GPU page on
   its own UI thread, its child window (input, CPU frames through GDI), wgpu
   presentation on that window and the DWM vsync source.
