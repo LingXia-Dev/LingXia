@@ -291,7 +291,8 @@ impl RetainedLayout {
         if before.len() != after.len() || after.len() != self.nodes.len() {
             return None;
         }
-        for (old, new) in before.iter().zip(after) {
+        let mut moved = Vec::new();
+        for (index, (old, new)) in before.iter().zip(after).enumerate() {
             if old.tag != new.tag
                 || old.parent != new.parent
                 || old.key != new.key
@@ -303,15 +304,13 @@ impl RetainedLayout {
             if crate::protocol::Fields::ptr_eq(&old.fields, &new.fields) {
                 continue;
             }
-            // Anchors affect scroll reconciliation; callback identities do not affect paint.
-            let mut a = old
-                .fields
-                .iter()
-                .filter(|(id, _)| *id != field::LIST_ANCHOR);
-            let mut b = new
-                .fields
-                .iter()
-                .filter(|(id, _)| *id != field::LIST_ANCHOR);
+            // Anchors affect scroll reconciliation; callback identities do not affect paint; a
+            // transform moves and scales paint without laying anything out again.
+            let kept = |(id, _): &&(usize, serde_json::Value)| {
+                *id != field::LIST_ANCHOR && *id != field::TRANSFORM
+            };
+            let mut a = old.fields.iter().filter(kept);
+            let mut b = new.fields.iter().filter(kept);
             loop {
                 match (a.next(), b.next()) {
                     (None, None) => break,
@@ -327,12 +326,19 @@ impl RetainedLayout {
                                     | field::ON_SLIDER_CHANGE
                                     | field::ON_IMAGE_LOAD
                                     | field::ON_IMAGE_ERROR
+                                    | field::ON_LAYOUT
                             ) || a.1 == b.1) => {}
                     _ => return None,
                 }
             }
+            if old.get(field::TRANSFORM) != new.get(field::TRANSFORM) {
+                moved.push(index);
+            }
         }
         let mut next = self.as_ref().clone();
+        if !moved.is_empty() {
+            next.retransform(after, &moved)?;
+        }
         for (node, record) in next.nodes.iter_mut().zip(after) {
             let handle = |id| {
                 record
@@ -355,6 +361,9 @@ impl RetainedLayout {
             if let Some(scroll) = &mut node.scroll {
                 scroll.on_scroll_edge = handle(field::SCROLL_EDGE_ACTION);
             }
+            if node.on_layout.is_some() {
+                node.on_layout = handle(field::ON_LAYOUT).filter(|handle| *handle != 0);
+            }
             if let Some(range) = &mut node.range
                 && range.on_change.is_some()
             {
@@ -363,6 +372,203 @@ impl RetainedLayout {
         }
         Some(Arc::new(next))
     }
+    /// Takes the new `transform` of each node in `changed` without laying out again: a scale is
+    /// a paint affine at composition, and a translation moves the node's subtree, which one
+    /// pass over `parents` shifts. `None` where only layout gives the right answer: a subtree
+    /// holding an editor, scroll, slider or web view, a box from its children's union, a
+    /// snap area, or a scale that hides or shows paint.
+    fn retransform(&mut self, records: &[Record], changed: &[usize]) -> Option<()> {
+        use crate::layout::style::is_contents;
+        use crate::scene::transform::StaticTransform;
+        let hidden = crate::layout::style::hidden(records);
+        let mut shifts = vec![[0.0f32; 2]; self.nodes.len()];
+        for &index in changed {
+            let record = &records[index];
+            let now = record
+                .get(field::TRANSFORM)
+                .map(StaticTransform::parse)
+                .transpose()
+                .ok()?;
+            let was = self.paint_styles[index].transform;
+            if matches!(record.tag, tag::SPAN | tag::LINK)
+                || was.is_some_and(|t| t.collapsed())
+                || now.is_some_and(|t| t.collapsed())
+            {
+                return None;
+            }
+            let collapsed =
+                std::iter::successors(Some(index), |&at| records[at].parent).any(|at| {
+                    hidden[at]
+                        || (at != index
+                            && self.paint_styles[at]
+                                .transform
+                                .is_some_and(|t| t.collapsed()))
+                });
+            let [_, _, w, h] = self.nodes[index].bounds;
+            let offset =
+                |t: Option<StaticTransform>| t.map(|t| t.translation([w, h])).unwrap_or_default();
+            let ([wx, wy], [nx, ny]) = (offset(was), offset(now));
+            shifts[index] = [nx - wx, ny - wy];
+            self.paint_styles[index].transform = now;
+            self.transforms[index] = now.filter(|t| t.paints() && !collapsed);
+        }
+        let viewport = [
+            0.0,
+            0.0,
+            f32::from(self.width) / self.scale,
+            f32::from(self.height) / self.scale,
+        ];
+        for index in 0..self.nodes.len() {
+            let inherited = self.parents[index].map_or([0.0; 2], |parent| shifts[parent]);
+            let [dx, dy] = [
+                shifts[index][0] + inherited[0],
+                shifts[index][1] + inherited[1],
+            ];
+            shifts[index] = [dx, dy];
+            if inherited != [0.0; 2]
+                && let Some(sticky) = &mut self.stickies[index]
+                && let Some(container) = &mut sticky.container
+            {
+                container[0] += inherited[0];
+                container[1] += inherited[1];
+            }
+            if dx == 0.0 && dy == 0.0 {
+                continue;
+            }
+            let record = &records[index];
+            let node = &mut self.nodes[index];
+            if node.input.is_some()
+                || node.scroll.is_some()
+                || node.range.is_some()
+                || node.webview.is_some()
+                || self.inputs[index].is_some()
+                || self.anchor_insets[index].is_some()
+                || record.get(field::SNAP_ALIGN).is_some()
+                || is_contents(record)
+                || record
+                    .parent
+                    .is_some_and(|parent| is_contents(&records[parent]))
+            {
+                return None;
+            }
+            let at = |b: &mut [f32; 4]| {
+                b[0] += dx;
+                b[1] += dy;
+            };
+            at(&mut node.bounds);
+            node.visible_bounds = crate::scene::node::intersect(node.bounds, viewport);
+            node.hit_rects.iter_mut().for_each(at);
+            if let Some(clip) = &mut node.content_clip {
+                at(&mut clip.bounds);
+            }
+            if let Some(bounds) = &mut node.control_bounds {
+                at(bounds);
+            }
+            if let Some(selectable) = &mut self.selectables[index] {
+                let selectable = Arc::make_mut(selectable);
+                selectable.origin[0] += dx;
+                selectable.origin[1] += dy;
+                at(&mut selectable.content);
+            }
+            let style = &mut self.paint_styles[index];
+            let text_brush = style.text_gradient.as_mut().map(|(gradient, bounds)| {
+                at(bounds);
+                Arc::new(gradient.brush(*bounds))
+            });
+            let move_by = Affine::translate((f64::from(dx), f64::from(dy)));
+            let reshaped = style.vector.is_some();
+            for paint in &mut self.commands[self.ranges[index].clone()] {
+                match paint {
+                    Paint::Rect { bounds, .. }
+                    | Paint::Border { bounds, .. }
+                    | Paint::Shadow { bounds, .. }
+                    | Paint::Gradient { bounds, .. }
+                    | Paint::Image { bounds, .. }
+                    | Paint::Video { bounds, .. }
+                    | Paint::WebHole { bounds, .. } => at(bounds),
+                    Paint::RasterShadow { raster } => at(&mut raster.bounds),
+                    Paint::Canvas { origin, bounds, .. } => {
+                        origin[0] += dx;
+                        origin[1] += dy;
+                        at(bounds);
+                    }
+                    Paint::Stroke { points, .. } => points.iter_mut().for_each(|point| {
+                        point[0] += dx;
+                        point[1] += dy;
+                    }),
+                    Paint::Vector {
+                        path,
+                        gradient,
+                        bounds,
+                        ..
+                    } => {
+                        at(bounds);
+                        if !reshaped {
+                            *path = Arc::new(move_by * path.as_ref().clone());
+                            if let Some(brush) = gradient {
+                                *brush = Arc::new(brush.then(move_by));
+                            }
+                        }
+                    }
+                    Paint::Text {
+                        glyphs,
+                        ink,
+                        gradient,
+                        ..
+                    } => {
+                        for glyph in glyphs.iter_mut() {
+                            glyph.x += dx;
+                            glyph.y += dy;
+                        }
+                        if let Some(ink) = ink {
+                            at(ink);
+                        }
+                        if let Some(brush) = gradient {
+                            *brush = match &text_brush {
+                                Some(fresh) => fresh.clone(),
+                                None => Arc::new(brush.then(move_by)),
+                            };
+                        }
+                    }
+                    // Layers open at composition, never inside a node's own paint.
+                    Paint::Transform(_)
+                    | Paint::Clip(_)
+                    | Paint::PopClip
+                    | Paint::Opacity { .. }
+                    | Paint::PopOpacity
+                    | Paint::Backdrop { .. }
+                    | Paint::PopBackdrop
+                    | Paint::Mask { .. }
+                    | Paint::PopMask(_)
+                    | Paint::Blur { .. }
+                    | Paint::PopBlur => return None,
+                }
+            }
+            // Shapes resolve again at the new box, as layout resolves them.
+            if let Some(slot) = &mut style.vector {
+                at(&mut slot.bounds);
+                let (shapes, _) = slot.vector.resolved_shapes(slot.bounds).ok()?;
+                if shapes.len() != slot.commands.len() {
+                    return None;
+                }
+                for ((path, tint), &command) in shapes.into_iter().zip(&slot.commands) {
+                    if let Paint::Vector {
+                        path: painted,
+                        gradient,
+                        ..
+                    } = &mut self.commands[command]
+                    {
+                        *painted = Arc::new(path);
+                        if let crate::scene::vector::Tint::Gradient(brush) = tint {
+                            *gradient = Some(brush);
+                        }
+                    }
+                }
+            }
+        }
+        Some(())
+    }
+
     /// Nodes whose subtree holds an editor, scroll or slider and so cannot take a paint affine.
     /// They still move: composition translates them.
     pub(crate) fn transform_blocked(&self) -> Vec<bool> {

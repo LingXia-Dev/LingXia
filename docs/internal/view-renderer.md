@@ -230,6 +230,12 @@ the isolate booted with; `__lingxiaRequire` and the hardening are not touched.
   the rows), and one resting at its end stays there; at its start it has no
   anchor, as in CSS. A reveal in the same frame wins; the moved offset is held like
   a reveal's until the host has it.
+- A frame whose records differ from the presented ones only in callback handles
+  or `transform` is not laid out again (`RetainedLayout::rebind`): a scale or
+  rotation is a paint affine at composition, and a translation shifts the
+  subtree's boxes and own paint in one pass over the layout parents. A subtree
+  holding an editor, scroll, slider or web view, a `contents` box, a snap area,
+  or a scale to or from zero lays out again.
 - System text scaling is a sampled `[authorSize, logicalSize]` curve applied once
   to font size, line height and letter spacing; fixed author heights stay fixed.
 - System fonts split at the adapter. Core loads and names faces from the files or
