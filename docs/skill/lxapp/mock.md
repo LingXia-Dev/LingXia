@@ -29,12 +29,12 @@ so any call can switch to a mock. Split it freely with relative imports inside
 `mocks/`.
 
 ```ts
-import type { Mocks } from '@lingxia/logic/mocks';
+import { defineMocks } from '@lingxia/logic/mocks';
 import { DEVICES, ME } from './fixtures';
 
 let signedIn = true; // module state
 
-export default {
+export default defineMocks({
   'POST **/auth/sessions': async (req) => {
     const { email } = await req.json<{ email: string }>();
     if (!email.includes('@')) return { status: 401, json: { reason: 'Check your email.' }, delayMs: 600 };
@@ -52,7 +52,7 @@ export default {
     return null;
   },
   'native notes.import': async function* () { yield { done: 1, total: 1 }; return { imported: 1 }; },
-} satisfies Mocks;
+});
 ```
 
 - **Keys** are HTTP targets, `'METHOD url-glob'` (`*` for any method; the
@@ -61,7 +61,8 @@ export default {
   key that matches answers.
 - **Values** are an answer or a handler `(req, ctx) => answer`. An answer is
   a [scenario](#scenarios) `http` answer without `sequence`, `times`,
-  `match` or `bodyBase64`: code handles those. `req` is
+  `match` or `bodyBase64`: code handles those. `defineMocks` rejects an
+  unknown answer key (`delay` for `delayMs`), also in a handler's return. `req` is
   `{ method, url: URL, headers, text(), json() }`; `ctx.fetch` is the
   original `fetch`, so a handler can proxy without being intercepted again.
 - **Native keys** are `'native route-glob'` (`*` within a dotted segment, `**`

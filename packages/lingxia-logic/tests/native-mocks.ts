@@ -1,4 +1,4 @@
-import type { Mocks } from '../src/mocks.js';
+import { defineMocks } from '../src/mocks.js';
 
 // What the generated native client declares for an lxapp's routes.
 declare module '../src/mocks.js' {
@@ -21,7 +21,7 @@ declare module '../src/mocks.js' {
   }
 }
 
-const mocks = {
+const mocks = defineMocks({
   'GET **/devices': (req) => ({ json: { method: req.method } }),
   'native notes.list': () => [{ id: 1 }],
   'native notes.delete': ({ id }, ctx) => {
@@ -35,16 +35,16 @@ const mocks = {
   // A glob may match routes of any type.
   'native tags.*': (input, ctx) => (ctx.route === 'tags.list' ? [] : input),
   'native flags.list': ['a'],
-} satisfies Mocks;
+});
 void mocks;
 
 // @ts-expect-error the result is the route's
-const wrongResult = { 'native notes.list': () => [{ id: 'x' }] } satisfies Mocks;
+const wrongResult = defineMocks({ 'native notes.list': () => [{ id: 'x' }] });
 // @ts-expect-error NOT_FOUND carries an id
-const wrongData = { 'native notes.delete': (_input, ctx) => { throw ctx.error('NOT_FOUND', { name: 'x' }); } } satisfies Mocks;
+const wrongData = defineMocks({ 'native notes.delete': (_input, ctx) => { throw ctx.error('NOT_FOUND', { name: 'x' }); } });
 void wrongData;
 // @ts-expect-error NOPE is not one of the route's errors
-const wrongError = { 'native notes.delete': (_input, ctx) => { throw ctx.error('NOPE'); } } satisfies Mocks;
+const wrongError = defineMocks({ 'native notes.delete': (_input, ctx) => { throw ctx.error('NOPE'); } });
 // @ts-expect-error an event is the route's
-const wrongEvent = { 'native notes.import': function* () { yield 'x'; return { imported: 1 }; } } satisfies Mocks;
+const wrongEvent = defineMocks({ 'native notes.import': function* () { yield 'x'; return { imported: 1 }; } });
 void [wrongResult, wrongError, wrongEvent];

@@ -401,6 +401,22 @@ pub fn grants_keys(root: &Path, entry: &Path) -> Result<Vec<String>> {
     .map_err(|err| anyhow!("{label}: {err}"))
 }
 
+/// The handlers object of `defineMocks({ … })`; any other expression as is.
+fn unwrap_define_mocks<'a>(expression: &'a Expression<'a>) -> &'a Expression<'a> {
+    match expression {
+        Expression::CallExpression(call)
+            if matches!(&call.callee, Expression::Identifier(callee) if callee.name == "defineMocks")
+                && call.arguments.len() == 1 =>
+        {
+            call.arguments[0]
+                .as_expression()
+                .map(unwrap_expression)
+                .unwrap_or(expression)
+        }
+        _ => expression,
+    }
+}
+
 /// The handler keys of a `mocks/index.ts` default export, in order.
 fn mock_keys(path: &Path, source: &str) -> Result<Vec<String>> {
     use lingxia_control_protocol::mock::{MockTarget, SCENARIO_ONLY_FIELDS, parse_handler_key};
@@ -415,9 +431,9 @@ fn mock_keys(path: &Path, source: &str) -> Result<Vec<String>> {
     }
     let program = parsed.program;
     let shape = "the default export must be an object of handlers: \
-                 export default { 'GET **/path': (req) => ({ json: … }) } satisfies Mocks";
+                 export default defineMocks({ 'GET **/path': (req) => ({ json: … }) })";
     let expression = default_export_value(&program).ok_or_else(|| anyhow!("{shape}"))?;
-    let Expression::ObjectExpression(object) = expression else {
+    let Expression::ObjectExpression(object) = unwrap_define_mocks(expression) else {
         bail!("{shape}");
     };
     let mut keys: Vec<String> = Vec::new();
@@ -2347,6 +2363,16 @@ mod tests {
         assert_eq!(build_mocks(root).unwrap(), None);
         write(
             root,
+            "node_modules/@lingxia/logic/package.json",
+            include_str!("../../../../packages/lingxia-logic/package.json"),
+        );
+        write(
+            root,
+            "node_modules/@lingxia/logic/dist/mocks.js",
+            "export function defineMocks(m) { return m; }\n",
+        );
+        write(
+            root,
             "shared/format.ts",
             "export const label = (n: number) => `#${n}`;\n",
         );
@@ -2358,15 +2384,15 @@ mod tests {
         write(
             root,
             "mocks/index.ts",
-            "import type { Mocks } from '@lingxia/logic/mocks';\n\
+            "import { defineMocks } from '@lingxia/logic/mocks';\n\
              import { DEVICES } from './fixtures';\n\
              import { label } from '../shared/format';\n\
              let signedIn = true;\n\
-             export default {\n\
+             export default defineMocks({\n\
                'GET **/devices': () => (signedIn ? { json: DEVICES } : { status: 401 }),\n\
                \"DELETE **/sessions/current\": () => { signedIn = false; return { status: 204 }; },\n\
                'GET **/label': { json: label(1) },\n\
-             } satisfies Mocks;\n",
+             });\n",
         );
         let bundle = build_mocks(root).unwrap().unwrap();
         assert_eq!(bundle.entry, "mocks/index.ts");
@@ -2434,7 +2460,7 @@ mod tests {
         assert_eq!(
             mock_keys(
                 Path::new("index.ts"),
-                "const mocks = { '* **/y': { continue: true } } as const;\nexport default mocks;"
+                "const mocks = defineMocks({ '* **/y': { continue: true } });\nexport default mocks;"
             )
             .unwrap(),
             ["* **/y"]

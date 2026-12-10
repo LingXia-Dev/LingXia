@@ -1,11 +1,11 @@
 import type { Mocks as RootMocks } from '../src/index.js';
-import type { MockAnswer, MockHandler, MockRequest, Mocks, PluginGrants } from '../src/mocks.js';
+import { defineMocks, type MockAnswer, type MockHandler, type MockRequest, type PluginGrants } from '../src/mocks.js';
 
 let signedIn = true;
-const mocks = {
+const mocks = defineMocks({
   'POST **/sessions': async (req: MockRequest) => {
     const { email } = await req.json<{ email: string }>();
-    if (!email.includes('@')) return { status: 401, json: { reason: 'Check your email.' }, delay: 600 };
+    if (!email.includes('@')) return { status: 401, json: { reason: 'Check your email.' }, delayMs: 600 };
     signedIn = true;
     return { json: { id: 'me' } };
   },
@@ -19,7 +19,7 @@ const mocks = {
   'GET **/qoe': { continue: true },
   'GET **/patched': { continue: true, patchJson: { total: 0 } },
   'GET **/proxy': async (_req, ctx) => ({ json: await (await ctx.fetch('https://h/x')).json() }),
-} satisfies Mocks;
+});
 void mocks;
 const root: RootMocks = mocks;
 void root;
@@ -41,3 +41,17 @@ const flow: PluginGrants = { plugin: {} };
 // @ts-expect-error lx.nav is the plugin's own page stack
 const nav: PluginGrants = { nav: {} };
 void [flow, nav];
+
+// An answer key no answer has fails where TypeScript checks no excess
+// properties: in what a handler returns, sync or async.
+let fast = true;
+defineMocks({
+  // @ts-expect-error delay is delayMs
+  'GET **/a': () => ({ status: 200, delay: 250 }),
+  // @ts-expect-error delay is delayMs
+  'GET **/b': async () => (fast ? { json: [] } : { status: 503, delay: 250 }),
+  // @ts-expect-error delay is delayMs
+  'GET **/c': { status: 200, delay: 250 },
+  'GET **/d': () => (fast ? { json: [], delayMs: 250 } : { status: 503 }),
+});
+fast = false;

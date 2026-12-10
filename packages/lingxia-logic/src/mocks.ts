@@ -2,18 +2,18 @@
  * Types for an lxapp's `mocks/index.ts`: the complete set of mock
  * handlers, one per call the app makes, answered in development when the
  * mock selection says so (`mocks/config.json`, `lingxia dev --mock`,
- * `lxdev mock`). Import them type-only; mocks never ship:
+ * `lxdev mock`). Mocks never ship:
  *
  * ```ts
- * import type { Mocks } from '@lingxia/logic/mocks';
+ * import { defineMocks } from '@lingxia/logic/mocks';
  *
  * let signedIn = true; // module state: fresh on save, reset, restart and each test
  *
- * export default {
+ * export default defineMocks({
  *   'GET **\/devices': () => (signedIn ? { json: DEVICES } : { status: 401 }),
  *   'DELETE **\/sessions/current': () => { signedIn = false; return { status: 204 }; },
  *   'GET **\/legal': { json: [] },
- * } satisfies Mocks;
+ * });
  * ```
  */
 import type { NetworkRouteAnswer } from './automation/index.js';
@@ -21,7 +21,7 @@ import type { PluginLx } from './plugin.js';
 
 /**
  * What a handler answers: exactly a route answer — `{ status?, headers?,
- * json | body, contentType?, delay? }`, `{ abort: 'failed' }`,
+ * json | body, contentType?, delayMs? }`, `{ abort: 'failed' }`,
  * `{ hang: true }`, `{ sse: [...] }`, or `{ continue: true, patchJson? }`
  * (the real backend answers). One answer per call: `sequence`, `times`,
  * `match` and `bodyBase64` are scenario fields.
@@ -133,3 +133,27 @@ type GrantOf<T> = T extends (...args: any[]) => any ? T
   : T extends object ? { [K in keyof T]?: GrantOf<T[K]> } : T;
 /** `mocks/grants.ts`: the `lx` members a host grants this plugin, for the playground. */
 export type PluginGrants = GrantOf<Omit<PluginLx, 'plugin' | 'nav'>>;
+
+type KeysOfUnion<T> = T extends unknown ? keyof T : never;
+
+/** A returned answer with every key no answer has typed `never`. */
+type ExactAnswer<A> = A extends object ? A & { [K in Exclude<keyof A, KeysOfUnion<MockAnswer>>]?: never } : A;
+
+type ExactHandlerResult<R> = R extends PromiseLike<infer A> ? PromiseLike<ExactAnswer<A>> : ExactAnswer<R>;
+
+/**
+ * Rejects an HTTP answer key no answer has (`delay` for `delayMs`), also in
+ * what a handler returns, where TypeScript checks no excess properties.
+ */
+type ExactMocks<M> = {
+  [K in keyof M]: K extends `native ${string}`
+    ? M[K]
+    : M[K] extends (...args: infer A) => infer R
+      ? (...args: A) => ExactHandlerResult<R>
+      : ExactAnswer<M[K]>;
+};
+
+/** The default export of `mocks/index.ts`, checked key by key. */
+export function defineMocks<M extends Mocks>(mocks: M & ExactMocks<M>): M {
+  return mocks;
+}

@@ -649,12 +649,37 @@ mod tests {
                 assert_eq!(app.join("mocks/index.ts").is_file(), mode.enabled());
                 if mode.enabled() {
                     let handlers = fs::read_to_string(app.join("mocks/index.ts")).unwrap();
-                    assert!(handlers.contains("satisfies Mocks"), "{handlers}");
+                    assert!(
+                        handlers.contains("export default defineMocks({"),
+                        "{handlers}"
+                    );
                     let config: serde_json::Value = serde_json::from_str(
                         &fs::read_to_string(app.join("mocks/config.json")).unwrap(),
                     )
                     .unwrap();
                     assert_eq!(config["mock"], "none");
+                    // What `npm install` and a session's prepare bring before mocks load: the
+                    // package the bundle links `defineMocks` from, and the generated projects a
+                    // GPU tsconfig references.
+                    for project in ["logic", "view", "tests"] {
+                        let config = app.join(format!(".lingxia/tsconfig.{project}.json"));
+                        if !config.exists() {
+                            fs::create_dir_all(config.parent().unwrap()).unwrap();
+                            fs::write(config, "{}\n").unwrap();
+                        }
+                    }
+                    let logic = app.join("node_modules/@lingxia/logic");
+                    fs::create_dir_all(logic.join("dist")).unwrap();
+                    fs::write(
+                        logic.join("package.json"),
+                        include_str!("../../../../../packages/lingxia-logic/package.json"),
+                    )
+                    .unwrap();
+                    fs::write(
+                        logic.join("dist/mocks.js"),
+                        "export function defineMocks(m) { return m; }\n",
+                    )
+                    .unwrap();
                     let bundle = crate::lxapp::build_mocks(&app).unwrap().unwrap();
                     assert_eq!(bundle.keys, ["GET https://api.example.com/greeting"]);
                     // A GPU project's Logic project, mocks/ among its files, is generated.

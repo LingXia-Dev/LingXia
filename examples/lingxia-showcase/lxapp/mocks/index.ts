@@ -4,7 +4,7 @@
 // `fetch`, and in dev the mock selection (`mocks/config.json`,
 // `lingxia dev --mock`, `lxdev mock`) decides whether a handler here or the
 // real backend answers.
-import type { Mocks } from '@lingxia/logic/mocks';
+import { defineMocks } from '@lingxia/logic/mocks';
 import { PROFILE } from './fixtures';
 
 // Module state lasts until the next save under mocks/, `lxdev mock reset`,
@@ -12,7 +12,7 @@ import { PROFILE } from './fixtures';
 let visits = 0;
 let name = PROFILE.name;
 
-export default {
+export default defineMocks({
   'GET https://api.example.com/lingxia-showcase/mocks/profile': () => {
     visits += 1;
     return { json: { ...PROFILE, name, visits } };
@@ -26,4 +26,4 @@ export default {
   'GET https://api.example.com/lingxia-showcase/mocks/broken': () => {
     throw new Error('the handler broke');
   },
-} satisfies Mocks;
+});

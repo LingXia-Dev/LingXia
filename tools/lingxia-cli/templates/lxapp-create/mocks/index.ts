@@ -4,10 +4,10 @@
 // decides who answers: mocks/config.json, `lingxia dev --mock all|none`, or
 // `lxdev mock`. Development only: product code never imports this directory,
 // and every build fails if it does.
-import type { Mocks } from '@lingxia/logic/mocks';
+import { defineMocks } from '@lingxia/logic/mocks';
 
-export default {
+export default defineMocks({
   'GET https://api.example.com/greeting': (req) => ({
     json: { text: `Hello from a mock (${req.method} ${req.url.pathname})` },
   }),
-} satisfies Mocks;
+});

@@ -39,7 +39,8 @@
       "default": "./dist/automation/index.js"
     },
     "./mocks": {
-      "types": "./dist/mocks.d.ts"
+      "types": "./dist/mocks.d.ts",
+      "default": "./dist/mocks.js"
     },
     "./internal/terminal-settings": {
       "types": "./dist/internal/terminal-settings.d.ts"
