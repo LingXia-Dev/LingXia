@@ -156,7 +156,7 @@ glifo = "=0.5.0"
 wgpu = { version = "=30.0.2", default-features = false }
 raw-window-handle = "=0.6.2"
 parley = { version = "=0.12.0", default-features = false }
-taffy = "=0.16.0"
+taffy = { package = "lingxia-taffy", version = "=0.16.0" }
 pollster = "=0.4.0"
 rong_core = "=0.8.0"
 rong_quickjs_sys = "=0.7.0"
@@ -220,8 +220,6 @@ rong_timer = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "dca853f71
 rong_typegen = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "dca853f71d98d5aff03189d625b4af53878bbc5e" }
 rong_url = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "dca853f71d98d5aff03189d625b4af53878bbc5e" }
 rong_worker = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "dca853f71d98d5aff03189d625b4af53878bbc5e" }
-# taffy 0.16 with four layout fixes (third_party/taffy/LINGXIA-PATCHES.md), until upstream takes them.
-taffy = { path = "third_party/taffy" }
 portable-pty = { git = "https://github.com/LingXia-Dev/wezterm.git", rev = "59d0fb89c54a77c12afe2561dc6969d8dc55fc4f", package = "portable-pty" }
 
 # Full debug info made every crate variant several times larger; line tables keep backtraces.
@@ -278,7 +276,7 @@ opt-level = 2
 opt-level = 2
 [profile.dev.package.parley]
 opt-level = 2
-[profile.dev.package.taffy]
+[profile.dev.package.lingxia-taffy]
 opt-level = 2
 [profile.dev.package.wgpu]
 opt-level = 2

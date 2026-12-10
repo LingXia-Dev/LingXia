@@ -3616,6 +3616,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "lingxia-taffy"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "761ccc3ed9be0348f64142e4b12358fd1d40397f646ecba8adb75129fd5fb4c6"
+dependencies = [
+ "rustc-hash 2.1.3",
+ "serde",
+ "slotmap",
+ "smallvec",
+]
+
+[[package]]
 name = "lingxia-theme"
 version = "0.32.0"
 dependencies = [
@@ -3676,6 +3688,7 @@ dependencies = [
  "kurbo",
  "libc",
  "lingxia-i18n",
+ "lingxia-taffy",
  "lingxia-theme",
  "log",
  "memmap2",
@@ -3692,7 +3705,6 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "skrifa 0.44.0",
- "taffy",
  "vello_common",
  "vello_cpu",
  "vello_gpu",
@@ -6886,16 +6898,6 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-io-kit",
  "windows 0.61.3",
-]
-
-[[package]]
-name = "taffy"
-version = "0.16.0"
-dependencies = [
- "rustc-hash 2.1.3",
- "serde",
- "slotmap",
- "smallvec",
 ]
 
 [[package]]
