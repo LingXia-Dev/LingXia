@@ -545,7 +545,8 @@ at 1080×2504):
 | Off the stack | never |
 
 Memory pressure releases every surface but the revealing page's;
-backgrounding alone is not pressure.
+backgrounding alone is not pressure. A page under another lxapp counts as hidden:
+its frames and canvas loop stop.
 
 A CPU page drops its pixels when hidden but keeps the display list they showed:
 shown again with a list that diffs as unchanged, while its window has not been

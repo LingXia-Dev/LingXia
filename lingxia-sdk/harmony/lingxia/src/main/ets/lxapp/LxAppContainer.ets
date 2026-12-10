@@ -142,7 +142,7 @@ export struct LxAppContainer {
   @Prop navigationMode: boolean = false
   @Prop closeCallback: string = ''
   /** Kept mounted under another app or out of view: its tab bar is not on screen. */
-  @Prop hidden: boolean = false
+  @Prop @Watch('onHiddenChanged') hidden: boolean = false
   @State path: string = ''
   @StorageProp('lxAsideState') private asideState: AsideState = AsideRegionModel.emptyState()
 
@@ -2777,7 +2777,18 @@ export struct LxAppContainer {
    * Whether a GPU page is on screen. A parked page stays `Visible` for ArkWeb's sake but is
    * hidden to its View, so it stops drawing and its videos hold still.
    */
+  /** Back from under another lxapp: a surface given up meanwhile comes back with a reveal. */
+  onHiddenChanged(): void {
+    if (this.hidden) return;
+    const page = this.gpuPages.get(this.currentWebTag);
+    if (page !== undefined && !page.surfaceKept) {
+      GpuPages.reveal(page, () => {});
+    }
+  }
+
   private isGpuPageShown(webTag: string): boolean {
+    // Under another lxapp: its frames, canvases and audio stop as for any hidden page.
+    if (this.hidden) return false;
     if (this.isOverlayWebView(webTag)) return true;
     if (this.animationInProgress && webTag === this.previousWebTag) return true;
     return !this.isParkedOffscreen(webTag);
