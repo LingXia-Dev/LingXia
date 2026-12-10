@@ -76,7 +76,7 @@ fn finalize_lxapp_close(app: &Arc<LxApp>, session_id: u64, reason: &str) -> bool
         .last_active_time = Instant::now();
 
     if let Some(manager) = lxapp::get_lxapps_manager() {
-        manager.remove_from_stack(&app.appid);
+        manager.leave_stack(&app.appid);
         // A retired instance is never recalled, so no timer may outlive it.
         if !app.session.is_retired() {
             manager.schedule_delayed_destroy(app.appid.clone());

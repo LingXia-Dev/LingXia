@@ -1320,6 +1320,26 @@ impl LxApps {
         true
     }
 
+    /// Remove a closing app from the navigation stack and show the one it leaves current, which
+    /// its open switched away from.
+    pub(crate) fn leave_stack(&self, appid: &str) {
+        let revealed = {
+            let Ok(mut stack) = self.lxapp_stack.lock() else {
+                return;
+            };
+            let was_current = stack.back().is_some_and(|top| top == appid);
+            stack.retain(|id| id != appid);
+            if was_current {
+                stack.back().cloned()
+            } else {
+                None
+            }
+        };
+        if let Some(app) = revealed.and_then(|id| self.lxapps.get(&id).map(|app| app.clone())) {
+            app.show_revealed();
+        }
+    }
+
     /// Remove a specific app from the navigation stack
     pub(crate) fn remove_from_stack(&self, appid: &str) {
         if let Ok(mut stack) = self.lxapp_stack.lock() {
@@ -5238,6 +5258,35 @@ impl LxApp {
         if let Some(name) = name {
             map.insert("page".to_string(), serde_json::Value::String(name));
         }
+    }
+
+    /// App `onShow` (`reason: 'switchBack'`) for the lxapp a closing main leaves in front: the
+    /// open of that main sent it `switchAway`, and its own pages never left the window, so no
+    /// host show follows. It carries the page in front, not the launch's query, so Logic that
+    /// routes from a switchBack's query does not move.
+    pub(crate) fn show_revealed(&self) {
+        if self.is_shown() || self.current_open_region().is_none() {
+            return;
+        }
+        let mut map = serde_json::Map::new();
+        if let Some(path) = self.peek_current_page_path() {
+            map.insert("path".to_string(), serde_json::Value::String(path));
+        }
+        self.name_shown_page(&mut map);
+        map.insert(
+            "source".to_string(),
+            serde_json::to_value(crate::lifecycle::AppServiceEventSource::Lxapp)
+                .unwrap_or_else(|_| serde_json::Value::String("lxapp".to_string())),
+        );
+        map.insert(
+            "reason".to_string(),
+            serde_json::to_value(crate::lifecycle::AppServiceEventReason::SwitchBack)
+                .unwrap_or_else(|_| serde_json::Value::String("switchBack".to_string())),
+        );
+        let _ = self.appservice_notify(
+            AppServiceEvent::OnShow,
+            Some(serde_json::Value::Object(map).to_string()),
+        );
     }
 
     fn emit_app_show(&self, already_open: bool) {

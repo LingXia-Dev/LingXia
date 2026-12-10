@@ -269,7 +269,7 @@ pub fn close_lxapp(appid: &str) -> Result<(), lingxia_error::Error> {
     // the host's hide path restores the previous lxapp (not the closing one)
     // as the visible content.
     if let Some(manager) = super::runtime_registry::get_lxapps_manager() {
-        manager.remove_from_stack(appid);
+        manager.leave_stack(appid);
     }
     app.shutdown()?;
     app.complete_programmatic_close(session_id);
