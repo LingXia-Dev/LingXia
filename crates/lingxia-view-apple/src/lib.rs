@@ -233,6 +233,7 @@ impl Page {
         lingxia_view::text::outlines::set_glyph_outlines(Box::new(
             outlines::CoreTextOutlines::default(),
         ));
+        dispatch::watch_memory_pressure();
         let worker = ViewWorker::shared(worker)?;
         let host = ViewHost::new(AppleAdapter::new(token, shell), worker, logic);
         let _ = host.adapter().host.set(host.downgrade());
