@@ -10,6 +10,7 @@ import { parseColor, wireColor } from '../style/css-color.js';
 import { genericWire, parseFont, serializeFont, resolveWeight } from '../style/font.js';
 import { COORD, IDENTITY, Path2D, finite, flatten, matrixInit, pathData, pathMethods, pointInPath, pointInStroke, thrown, times } from './canvas-path.js';
 import { parseFilter } from './canvas-filter.js';
+import { commitGpuCanvases, gpuCanvasLayout, resetGpuCanvases } from './gpu-canvas.js';
 
 export { Path2D };
 
@@ -803,7 +804,7 @@ export function canvasCell(props, identity) {
 }
 
 /** Resolves a `<canvas>` in render: its id on the wire, its props for frames and layout. */
-export function resolveCanvas(props, identity) {
+export function resolveCanvas(props, identity, gpu) {
   const { paint, paintFrame, frameRate } = props;
   if (paint !== undefined && typeof paint !== 'function') throw Error('VIEW_CANVAS: paint takes a function (ctx, size) => void');
   if (paintFrame !== undefined && typeof paintFrame !== 'function') throw Error('VIEW_CANVAS: paintFrame takes a function (ctx, frame) => void');
@@ -814,7 +815,7 @@ export function resolveCanvas(props, identity) {
   const { candidate } = render;
   const held = committed.get(cell);
   // Only a new `paintFrame` restarts one that threw.
-  const entry = { paint, paintFrame, rate: frameRate ?? 0, failed: paintFrame !== undefined && held?.paintFrame === paintFrame && held.failed };
+  const entry = { paint, paintFrame, rate: frameRate ?? 0, failed: paintFrame !== undefined && held?.paintFrame === paintFrame && held.failed, gpu };
   // Every open component records it, so a subtree recalled without running keeps it.
   for (const set of [candidate.canvases, ...render.frames.map(frame => frame.canvases)]) set.set(cell, entry);
   if (paint) {
@@ -831,11 +832,13 @@ export function commitCanvases(canvases, mounted) {
   // A canvas that left, or whose `paintFrame` went away, starts its clock at 0 again.
   for (const [cell] of committed) if (!animated(next.get(cell))) cell.canvas.clock = null;
   committed = next;
+  commitGpuCanvases(next);
   publishAnimating();
 }
 
 /** The content box a canvas was laid out at: `paint` and drawings waiting for a size run now. */
-export function canvasLayout(cell, width, height) {
+export function canvasLayout(cell, width, height, scale) {
+  if (cell?.canvasKind === 'webgpu') return gpuCanvasLayout(cell, width, height, scale);
   const canvas = cell?.canvas;
   if (!canvas || !Number.isFinite(width) || !Number.isFinite(height)) return;
   if (canvas.size?.width === width && canvas.size?.height === height) return;
@@ -911,6 +914,7 @@ export function canvasRepaint(ids) {
 
 export function resetCanvas() {
   queue = []; queuedWork = 0; held = []; committed = new Map(); reported = new Set(); publishAnimating();
+  resetGpuCanvases();
   for (const [, pending] of pictures) pending.reject(Object.assign(Error('VIEW_CANVAS: the page was reset before the picture was ready'), { code: 'VIEW_CANVAS' }));
   pictures.clear();
 }

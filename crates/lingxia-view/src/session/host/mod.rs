@@ -2006,6 +2006,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
             Some("environment") => self.set_test_environment(request),
             Some("advanceMotion") => self.advance_motion(request),
             Some("advanceFrames") => self.advance_frames(request),
+            Some("loseDevice") => self.lose_device(),
             Some("advanceTime") => self.advance_time(request),
             Some("pinState") => {
                 let hover = request["hover"]
@@ -2051,6 +2052,25 @@ impl<A: PlatformAdapter> ViewHost<A> {
 
     /// `{op: "advanceFrames", count, deltaMs}`: on a still page, run `count` canvas frames
     /// `deltaMs` apart, one presented frame each; poll `result` until the last has presented.
+    /// `{op: "loseDevice"}`: end the page's WebGPU canvas contexts as a lost device would; each
+    /// opens one replacement when the page is next about to show. Poll `result` for `{ ended }`.
+    fn lose_device(&self) -> Result<serde_json::Value, String> {
+        let call = self.automation_call()?;
+        self.inner.work(
+            Guard::Page(self.inner.lifecycle.page()),
+            |_, session| session.lose_gpu_canvases(),
+            move |inner, result| {
+                let result = result
+                    .unwrap_or_else(|| Err("E_PAGE_NOT_READY: the page went away".into()))
+                    .map(|ended| serde_json::json!({ "ended": ended }));
+                if let Some(slot) = inner.main().automation_calls.get_mut(&call) {
+                    *slot = Some(result);
+                }
+            },
+        );
+        Ok(serde_json::json!({ "call": call }))
+    }
+
     fn advance_frames(&self, request: &serde_json::Value) -> Result<serde_json::Value, String> {
         let count = request["count"]
             .as_u64()
@@ -2737,6 +2757,9 @@ impl<A: PlatformAdapter> Inner<A> {
             inner.adapter.post(Box::new(move || match result {
                 Ok(Some(scope)) if !host.main().disposed && host.lifecycle.loaded(page) => {
                     host.main().webviews.set_scope(scope);
+                    // The loaded page learns whether it shows: a WebGPU canvas opens only then.
+                    let visible = host.main().visible && !host.window_stopped();
+                    host.hide_videos(!visible);
                     host.adapter.loaded();
                     host.main().dirty = true;
                     host.main().spare_due = true;
@@ -2862,6 +2885,13 @@ impl<A: PlatformAdapter> Inner<A> {
                 #[cfg(feature = "audio")]
                 if let Err(error) = session.audio_visible(!hidden) {
                     log::warn!(target: "lingxia_view", "VIEW_AUDIO: {error}");
+                }
+                // About to show: WebGPU canvases open contexts and take resizes as next tasks.
+                if let Err(error) = session.gpu_canvas_visible(!hidden) {
+                    log::warn!(target: "lingxia_view", "VIEW_CANVAS: {error}");
+                }
+                if session.take_yield() {
+                    inner.yield_asked();
                 }
             }
         });

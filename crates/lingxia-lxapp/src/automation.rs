@@ -1193,6 +1193,14 @@ pub async fn page_hud(
     }
 }
 
+/// End a GPU page's WebGPU canvas contexts as a lost device would: `{ ended }`.
+pub async fn page_lose_device(app: &Arc<LxApp>, page_name: Option<&str>) -> Result<Value, String> {
+    match gpu::backend(app, page_name)? {
+        Some(page) => page.lose_device().await,
+        None => Err("E_NOT_SUPPORTED: WebGPU canvases are on GPU pages".into()),
+    }
+}
+
 /// The GPU page `page_name` resolves to, with its page instance id; for a
 /// test-run override that must outlive the call.
 pub fn page_gpu(

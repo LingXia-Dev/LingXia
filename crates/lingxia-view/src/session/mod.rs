@@ -115,9 +115,9 @@ pub struct ViewSession {
     layout_revision: u64,
     /// The content size last reported to each `onLayout` element, by identity, and whether its
     /// text was cut.
-    boxes: HashMap<String, ([f32; 4], bool)>,
+    boxes: HashMap<String, ([f32; 5], bool)>,
     /// Sizes that changed in the committed layout and wait for delivery.
-    boxes_due: Vec<(String, ([f32; 4], bool))>,
+    boxes_due: Vec<(String, ([f32; 5], bool))>,
     /// What each `onVisibleChange` scroll last reported and last showed.
     visibility: visibility::Visibility,
     /// The first commit of the current layout revision.
@@ -335,6 +335,8 @@ const RUNTIME_HOOKS: &[&str] = &[
     "Commit",
     "Discard",
     "Reset",
+    "GpuCanvasVisible",
+    "GpuCanvasLose",
     "Dispatch",
     "CreateView",
     "SyncData",

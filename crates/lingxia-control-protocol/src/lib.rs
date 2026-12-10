@@ -459,6 +459,7 @@ pub mod methods {
         pub const SNAPSHOT: &str = "lxapp.page.snapshot";
         pub const FRAME: &str = "lxapp.page.frame";
         pub const HUD: &str = "lxapp.page.hud";
+        pub const LOSE_DEVICE: &str = "lxapp.page.lose_device";
     }
 
     /// Automating the machine rather than the app, unlocked by

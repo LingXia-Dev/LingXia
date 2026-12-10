@@ -755,7 +755,7 @@
   }
 
   // src/runtime/channel.js
-  function createChannel(id, send, close, report2, error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function createChannel(id, send, close2, report2, error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let closed2 = false, failure2, iterator = false, bytes = 0, settle5;
     const queue3 = [], reads = [], listeners = /* @__PURE__ */ new Set(), offs = /* @__PURE__ */ new Set();
     const ended = new Promise((resolve) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -768,16 +768,16 @@
         report2(cause);
       }
     };
-    const finish3 = (event, failed, discard2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const finish3 = (event, failed2, discard2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (closed2) return;
       closed2 = true;
-      failure2 = failed;
+      failure2 = failed2;
       if (discard2) {
         queue3.length = 0;
         bytes = 0;
       }
       for (const read3 of reads.splice(0)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (failed) read3.reject(failed);
+        if (failed2) read3.reject(failed2);
         else read3.resolve({ done: true, value: void 0 });
       }
       for (const off of [...offs]) {if(__lx_load(__lx_abort,0))throw __lx_abort;off();}
@@ -814,8 +814,8 @@
         if (closed2) throw error("BRIDGE_STREAM_CLOSED", "Channel is closed");
         send(payload2);
       },
-      close(failed) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (!closed2) close(failed);
+      close(failed2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (!closed2) close2(failed2);
       },
       onData(fn, options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return subscribe(fn, options3);
@@ -844,9 +844,9 @@
     return {
       handle: handle2,
       /** This end closed it: the iterator ends, and `closed` carries `failed`. */
-      closedHere: (failed) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish3(failed, void 0, true)},
+      closedHere: (failed2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish3(failed2, void 0, true)},
       /** Logic closed it; a failure rejects the iterator after the messages already received. */
-      finish: (failed) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish3(failed, failed, false)},
+      finish: (failed2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish3(failed2, failed2, false)},
       /** The transport failed: what is queued is dropped. */
       reject: (cause) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish3(cause, cause, true)},
       push(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -856,7 +856,7 @@
           const size = JSON.stringify(value).length * 2;
           if (queue3.length >= 256 || bytes + size > 1048576) {
             const limit = error("E_QUOTA", "The page read the channel too slowly: 256 messages or 1 MiB were waiting", void 0, "messageBacklogFull");
-            close(limit, limit);
+            close2(limit, limit);
             return;
           }
           queue3.push({ value, bytes: size });
@@ -890,7 +890,7 @@
   }
 
   // src/runtime/leave-guard.js
-  function createLeaveGuards(callHost, report2, fail3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function createLeaveGuards(callHost, report2, fail4) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const holders2 = /* @__PURE__ */ new Set(), backHolders = /* @__PURE__ */ new Set();
     let epoch3 = 0, sent3 = false, sentBack = false, asking = false, tail = Promise.resolve();
     const sync = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -1022,12 +1022,12 @@
           },
           ask(reason) {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (!enabled2 || reason !== "back") return Promise.resolve(true);
-            const failed = (verb, error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return fail3(`VIEW_HANDLER: onBack ${verb}: ${error instanceof Error ? error.message : String(error)}`)};
+            const failed2 = (verb, error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return fail4(`VIEW_HANDLER: onBack ${verb}: ${error instanceof Error ? error.message : String(error)}`)};
             try {
               const result2 = callback?.();
-              if (result2 && typeof result2.then === "function") Promise.resolve(result2).catch((error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return failed("rejected", error)});
+              if (result2 && typeof result2.then === "function") Promise.resolve(result2).catch((error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return failed2("rejected", error)});
             } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-              failed("threw", error);
+              failed2("threw", error);
             }
             return Promise.resolve(false);
           },
@@ -1441,10 +1441,10 @@
     const differs = (base, fields3, own2, start) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       changedPairs.length = 0;
       goneIds.length = 0;
-      const end = output.length, before = base.pairs;
-      if (!fields3 || !base.fields) return diffPairs(before, 0, before.length, output, start, end);
+      const end2 = output.length, before = base.pairs;
+      if (!fields3 || !base.fields) return diffPairs(before, 0, before.length, output, start, end2);
       if (base.fields !== fields3 && !fieldsDiff(base.fields, fields3, before, base.own, output, start, own2)) return false;
-      return diffPairs(before, base.own, before.length, output, start + own2, end);
+      return diffPairs(before, base.own, before.length, output, start + own2, end2);
     };
     const patch = (node, index, start, own2, parent) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const identity2 = node.identity, base = from?.get(identity2);
@@ -2182,9 +2182,9 @@
         continue;
       }
       if (rest.startsWith("/*")) {
-        const end = text.indexOf("*/", i + 2);
-        if (end < 0) invalid("an unclosed comment");
-        i = end + 2;
+        const end2 = text.indexOf("*/", i + 2);
+        if (end2 < 0) invalid("an unclosed comment");
+        i = end2 + 2;
         continue;
       }
       if (m = /^[+-]?(?:\d*\.\d+|\d+)(?:[eE][+-]?\d+)?/.exec(rest)) {
@@ -2474,11 +2474,11 @@
     const fixedLook = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value.kind === "look" && value.light.kind === "fixed" && value.dark.kind === "fixed"};
     if (kinds2.every((kind, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return kind === "fixed" || fixedLook([a, b][i].color)}))
       return look(...[0, 1].map((index) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mixNode(space, hue, { ...a, color: side(a.color, index) }, { ...b, color: side(b.color, index) })}));
-    for (const [live, other] of [[a, b], [b, a]]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const [live2, other] of [[a, b], [b, a]]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const clear = other.color.kind === "fixed" && other.color.color.alpha === 0;
-      const alpha = live.color.alpha * live.percent / 100;
-      if (clear && (live.color.kind === "role" || live.color.kind === "app") && a.percent + b.percent === 100 && Number.isInteger(alpha))
-        return { ...live.color, alpha };
+      const alpha = live2.color.alpha * live2.percent / 100;
+      if (clear && (live2.color.kind === "role" || live2.color.kind === "app") && a.percent + b.percent === 100 && Number.isInteger(alpha))
+        return { ...live2.color, alpha };
     }
     return { kind: "mix", space, hue, a, b };
   }
@@ -2897,19 +2897,19 @@
       let entry;
       if (source3[i] === '"' || source3[i] === "'") {
         const quote2 = source3[i];
-        let end = i + 1, name2 = "";
-        while (end < source3.length && source3[end] !== quote2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (source3[end] === "\\") end++;
-          name2 += source3[end++] ?? "";
+        let end2 = i + 1, name2 = "";
+        while (end2 < source3.length && source3[end2] !== quote2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+          if (source3[end2] === "\\") end2++;
+          name2 += source3[end2++] ?? "";
         }
-        if (end >= source3.length) invalid2("an unclosed quote in the font family");
+        if (end2 >= source3.length) invalid2("an unclosed quote in the font family");
         if (!name2) invalid2("an empty font family name");
         entry = { name: name2, generic: false, quoted: true };
-        i = end + 1;
+        i = end2 + 1;
         while (/\s/.test(source3[i] ?? "")) {if(__lx_load(__lx_abort,0))throw __lx_abort;i++;}
       } else {
-        const end = source3.indexOf(",", i);
-        const words3 = source3.slice(i, end < 0 ? source3.length : end).trim().split(/\s+/).filter(Boolean);
+        const end2 = source3.indexOf(",", i);
+        const words3 = source3.slice(i, end2 < 0 ? source3.length : end2).trim().split(/\s+/).filter(Boolean);
         if (!words3.length) invalid2("an empty entry in the font family list");
         for (const word2 of words3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           if (!IDENT.test(word2)) invalid2(`'${word2}' is not a family name; quote it, as in "${words3.join(" ")}"`);
@@ -2917,7 +2917,7 @@
         }
         const lower = words3[0].toLowerCase();
         entry = words3.length === 1 && GENERIC.has(lower) ? { name: lower, generic: true } : { name: words3.join(" "), generic: false };
-        i = end < 0 ? source3.length : end;
+        i = end2 < 0 ? source3.length : end2;
       }
       entries2.push(entry);
       if (i >= source3.length) break;
@@ -3188,7 +3188,7 @@
   var isStep = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Array.isArray(value) && value.length === 3 && Number.isInteger(value[0]) && scales[value[0]] !== void 0 && finite(value[1]) && finite(value[2])};
   var fold = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return isStep(value) && finite(scaleDefaults[value[0]]) ? value[1] * scaleDefaults[value[0]] + value[2] : value};
   var times = (value, factor) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return isStep(value) ? [value[0], value[1] * factor, value[2] * factor] : value * factor};
-  function length2(name2, value, { signed: signed2 = false, max = limits.styleNumber, clamp: clamp2 = max === limits.styleNumber } = {}, warn3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function length2(name2, value, { signed: signed2 = false, max = limits.styleNumber, clamp: clamp2 = max === limits.styleNumber } = {}, warn4) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (isStep(value)) {
       if (!signed2 && value[1] < 0 && value[2] <= 0) invalid3(name2, value, "a step that resolves to 0 or more");
       return value;
@@ -3198,16 +3198,16 @@
     if (value > max || value < min) {
       if (!clamp2) invalid3(name2, value, `a number from ${min} to ${max}`);
       const bound = value < min ? min : max;
-      warn3?.(name2, `VIEW_STYLE_VALUE: ${name2} takes a number from ${min} to ${max}; got ${value}; clamped to ${bound}`);
+      warn4?.(name2, `VIEW_STYLE_VALUE: ${name2} takes a number from ${min} to ${max}; got ${value}; clamped to ${bound}`);
       return bound;
     }
     return value;
   }
-  function dimension2(name2, value, env, out, key, warn3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function dimension2(name2, value, env, out, key, warn4) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const ch = typeof value === "string" && value.match(/^(\d+(?:\.\d+)?)ch$/);
     if (ch) {
       if (!["width", "minWidth", "maxWidth"].includes(key)) invalid3(name2, value, "points, a percentage or vw/vh; ch sizes widths only");
-      out[`${key}Ch`] = length2(name2, Number(ch[1]), { max: 4096 }, warn3);
+      out[`${key}Ch`] = length2(name2, Number(ch[1]), { max: 4096 }, warn4);
       return;
     }
     const viewport = typeof value === "string" && value.match(/^(\d+(?:\.\d+)?)(vw|vh)$/);
@@ -3215,12 +3215,12 @@
       const insets = env?.insets ?? {}, keyboard = env?.keyboard?.height ?? 0;
       const extent = viewport[2] === "vw" ? env?.viewport?.width - (insets.left ?? 0) - (insets.right ?? 0) : env?.viewport?.height - (insets.top ?? 0) - Math.max(insets.bottom ?? 0, keyboard);
       if (!finite(extent)) invalid3(name2, value, "vw/vh only once the page has a viewport");
-      out[key] = length2(name2, extent * Number(viewport[1]) / 100, void 0, warn3);
-    } else if (percent(value) !== void 0) out[`${key}Percent`] = length2(name2, percent(value), void 0, warn3);
+      out[key] = length2(name2, extent * Number(viewport[1]) / 100, void 0, warn4);
+    } else if (percent(value) !== void 0) out[`${key}Percent`] = length2(name2, percent(value), void 0, warn4);
     else if (value === "auto" && key === "height") out.heightAuto = 1;
     else if (value === "auto" && key === "width") {
     } else if (["fit-content", "max-content", "min-content"].includes(value) && ["width", "height", "minWidth", "minHeight", "maxWidth", "maxHeight"].includes(key)) out[`${key}Keyword`] = value;
-    else out[key] = length2(name2, value, void 0, warn3);
+    else out[key] = length2(name2, value, void 0, warn4);
   }
   var alignment = { "flex-start": "start", "flex-end": "end" };
   var justification = { "flex-start": "start", "flex-end": "end", "space-between": "between", "space-around": "around", "space-evenly": "evenly" };
@@ -3270,15 +3270,15 @@
       fontFamily: font.families.map((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.generic ? entry.name : JSON.stringify(entry.name)}).join(", ")
     };
   }
-  function fontSizeOf(value, parent, warn3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function fontSizeOf(value, parent, warn4) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (isStep(value) || typeof value === "number") {
       if (!isStep(value) && finite(value) && value <= 0) invalid3("fontSize", value, "a number above 0");
-      return length2("fontSize", value, void 0, warn3);
+      return length2("fontSize", value, void 0, warn4);
     }
     const size = fontValue("fontSize", value);
     const lowered2 = size.unit === "px" ? size.value : size.unit === "rem" ? size.value * 16 : times(parent, size.unit === "%" ? size.value / 100 : size.value);
     if (!isStep(lowered2) && !(lowered2 > 0)) invalid3("fontSize", value, "a size above 0");
-    return length2("fontSize", lowered2, void 0, warn3);
+    return length2("fontSize", lowered2, void 0, warn4);
   }
   function backdrop(name2, value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === "none") return [0, 1];
@@ -3336,22 +3336,22 @@
   }
   function maskValue(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === "none") return void 0;
-    const fail3 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return invalid3("maskImage", value, "'none' or 1..4 layers of { to: 'top'|'bottom'|'left'|'right', stops: 2..16 { alpha: 0..1, offset | px } }")};
+    const fail4 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return invalid3("maskImage", value, "'none' or 1..4 layers of { to: 'top'|'bottom'|'left'|'right', stops: 2..16 { alpha: 0..1, offset | px } }")};
     const position = (stop) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return stop.offset !== void 0 !== (stop.px !== void 0) && (stop.offset === void 0 || finite(stop.offset) && Math.abs(stop.offset) <= 16) && (stop.px === void 0 || finite(stop.px) && Math.abs(stop.px) <= limits.styleNumber)};
-    if (!Array.isArray(value) || !value.length || value.length > 4 || value.some((layer) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !layer || !["top", "bottom", "left", "right"].includes(layer.to) || Object.keys(layer).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["to", "stops"].includes(key)}) || !Array.isArray(layer.stops) || layer.stops.length < 2 || layer.stops.length > 16 || layer.stops.some((stop) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !stop || Object.keys(stop).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["alpha", "offset", "px"].includes(key)}) || !finite(stop.alpha) || stop.alpha < 0 || stop.alpha > 1 || !position(stop)})})) fail3();
+    if (!Array.isArray(value) || !value.length || value.length > 4 || value.some((layer) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !layer || !["top", "bottom", "left", "right"].includes(layer.to) || Object.keys(layer).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["to", "stops"].includes(key)}) || !Array.isArray(layer.stops) || layer.stops.length < 2 || layer.stops.length > 16 || layer.stops.some((stop) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !stop || Object.keys(stop).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["alpha", "offset", "px"].includes(key)}) || !finite(stop.alpha) || stop.alpha < 0 || stop.alpha > 1 || !position(stop)})})) fail4();
     return value.map(({ to, stops }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ to, stops: stops.map(({ alpha, offset, px }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return offset === void 0 ? { px, alpha } : { offset, alpha }}) })});
   }
   function transitionValue(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === "none") return void 0;
-    const fail3 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return invalid3("transition", value, `'none' or { properties: 1..${options["transition-property"].length} of ${options["transition-property"].join("|")}, durationMs: 1..${limits.transitionMs} or duration step, delayMs?: 0..${limits.transitionMs}, easing?: 'linear'|'step-end'|[x1,y1,x2,y2]|{ spring: 0..0.9 }|ease step }`)};
-    if (!value || typeof value !== "object" || Object.keys(value).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["properties", "durationMs", "delayMs", "easing"].includes(key)})) fail3();
+    const fail4 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return invalid3("transition", value, `'none' or { properties: 1..${options["transition-property"].length} of ${options["transition-property"].join("|")}, durationMs: 1..${limits.transitionMs} or duration step, delayMs?: 0..${limits.transitionMs}, easing?: 'linear'|'step-end'|[x1,y1,x2,y2]|{ spring: 0..0.9 }|ease step }`)};
+    if (!value || typeof value !== "object" || Object.keys(value).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["properties", "durationMs", "delayMs", "easing"].includes(key)})) fail4();
     const { properties, delayMs = 0 } = value;
     let { durationMs, easing = [0.4, 0, 0.2, 1] } = value;
     const step2 = (ref, family2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return isStep(ref) && scales[ref[0]].family === family2 && ref[1] === 1 && ref[2] === 0};
     const durationStep = step2(durationMs, "duration"), easingStep = step2(easing, "ease");
     if (durationStep) durationMs = 1;
     if (easingStep) easing = "linear";
-    if (!Array.isArray(properties) || !properties.length || properties.length > options["transition-property"].length || new Set(properties).size !== properties.length || properties.some((name2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !options["transition-property"].includes(name2)}) || !finite(durationMs) || durationMs <= 0 || durationMs > limits.transitionMs || !finite(delayMs) || delayMs < 0 || delayMs > limits.transitionMs || !(easing === "linear" || easing === "step-end" || Array.isArray(easing) && easing.length === 4 && easing.every(finite) || easing && typeof easing === "object" && Object.keys(easing).join() === "spring" && finite(easing.spring) && easing.spring >= 0 && easing.spring <= 0.9)) fail3();
+    if (!Array.isArray(properties) || !properties.length || properties.length > options["transition-property"].length || new Set(properties).size !== properties.length || properties.some((name2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !options["transition-property"].includes(name2)}) || !finite(durationMs) || durationMs <= 0 || durationMs > limits.transitionMs || !finite(delayMs) || delayMs < 0 || delayMs > limits.transitionMs || !(easing === "linear" || easing === "step-end" || Array.isArray(easing) && easing.length === 4 && easing.every(finite) || easing && typeof easing === "object" && Object.keys(easing).join() === "spring" && finite(easing.spring) && easing.spring >= 0 && easing.spring <= 0.9)) fail4();
     return { properties, durationMs: durationStep ? value.durationMs : durationMs, delayMs, easing: easingStep ? value.easing : easing };
   }
   function animation(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -3386,7 +3386,7 @@
   }
   var refusable = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return /^VIEW_(?:STYLE_VALUE|COLOR|FONT|SHADOW|GRADIENT):/.test(error?.message ?? "")};
   var refusedRing = { inner: { width: 2, color: "#ff3b30" } };
-  function lowerStyle(tag, style2, env, inherited2 = { fontSize: 14 }, warn3, refuse) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function lowerStyle(tag, style2, env, inherited2 = { fontSize: 14 }, warn4, refuse) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     admitStyle(tag, style2);
     const out = {};
     const refused3 = /* @__PURE__ */ new Set();
@@ -3413,7 +3413,7 @@
     }
     let fontSize = inherited2.fontSize;
     if (style2.fontSize !== void 0) attempt("fontSize", () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      fontSize = fontSizeOf(style2.fontSize, inherited2.fontSize, warn3);
+      fontSize = fontSizeOf(style2.fontSize, inherited2.fontSize, warn4);
     });
     let fontWeight = inherited2.fontWeight;
     let lineHeight = inherited2.lineHeight;
@@ -3427,10 +3427,10 @@
       const value = style2[name2], entry = style[name2], key = entry.wire;
       switch (entry.lower) {
         case "dimension":
-          dimension2(name2, value, env, out, key, warn3);
+          dimension2(name2, value, env, out, key, warn4);
           break;
         case "margin": {
-          const lowered2 = value === "auto" ? value : length2(name2, value, { signed: true }, warn3);
+          const lowered2 = value === "auto" ? value : length2(name2, value, { signed: true }, warn4);
           for (const side2 of [key].flat()) {if(__lx_load(__lx_abort,0))throw __lx_abort;out[side2] = lowered2;}
           break;
         }
@@ -3438,14 +3438,14 @@
           const pct = percent(value);
           let lowered2 = value;
           if (value !== "anchor(center)") {
-            const clamped = length2(name2, pct !== void 0 ? pct : value, { signed: true }, warn3);
+            const clamped = length2(name2, pct !== void 0 ? pct : value, { signed: true }, warn4);
             lowered2 = pct !== void 0 ? `${clamped}%` : clamped;
           }
           for (const side2 of [key].flat()) {if(__lx_load(__lx_abort,0))throw __lx_abort;out[side2] = lowered2;}
           break;
         }
         case "length": {
-          const lowered2 = length2(name2, value, void 0, warn3);
+          const lowered2 = length2(name2, value, void 0, warn4);
           for (const side2 of [key].flat()) {if(__lx_load(__lx_abort,0))throw __lx_abort;out[side2] = lowered2;}
           break;
         }
@@ -3482,7 +3482,7 @@
           out[key] = value;
           break;
         case "number":
-          out[key] = length2(name2, value, void 0, warn3);
+          out[key] = length2(name2, value, void 0, warn4);
           break;
         case "opacity":
           if (!finite(value) || value < 0 || value > 1) invalid3(name2, value, "a number from 0 to 1");
@@ -3565,7 +3565,7 @@
             break;
           }
           const pct = percent(value);
-          const clamped = length2(name2, pct !== void 0 ? pct : value, void 0, warn3);
+          const clamped = length2(name2, pct !== void 0 ? pct : value, void 0, warn4);
           out[key] = pct !== void 0 ? `${clamped}%` : clamped;
           break;
         }
@@ -3593,19 +3593,19 @@
           else if (typeof value === "string") {
             const height = fontValue(name2, value);
             if (height.unit === "") lineHeight = { multiplier: height.value };
-            else lineHeight = length2(name2, height.unit === "px" ? height.value : height.unit === "rem" ? height.value * 16 : times(fontSize, height.unit === "%" ? height.value / 100 : height.value), void 0, warn3);
+            else lineHeight = length2(name2, height.unit === "px" ? height.value : height.unit === "rem" ? height.value * 16 : times(fontSize, height.unit === "%" ? height.value / 100 : height.value), void 0, warn4);
             if (lineHeight.multiplier !== void 0 && !(lineHeight.multiplier > 0 && lineHeight.multiplier <= limits.lineHeightMultiplier))
               invalid3(name2, value, `a multiplier above 0 up to ${limits.lineHeightMultiplier}`);
           } else if (finite(value) && value > 0 && value <= limits.lineHeightMultiplier) lineHeight = { multiplier: value };
           else if (finite(value) && lineHeightProblem(value)) {
-            warn3?.(name2, `${lineHeightProblem(value)}; clamped to ${limits.lineHeightMultiplier}`);
+            warn4?.(name2, `${lineHeightProblem(value)}; clamped to ${limits.lineHeightMultiplier}`);
             lineHeight = { multiplier: limits.lineHeightMultiplier };
           } else invalid3(name2, value, `normal, a multiplier above 0 up to ${limits.lineHeightMultiplier}, or a length`);
           break;
         case "letter-spacing": {
           const em = typeof value === "string" && value.match(/^(-?\d+(?:\.\d+)?)em$/);
-          const pixels2 = em ? times(fontSize, Number(em[1])) : value;
-          out[key] = length2(name2, pixels2, { signed: true, max: 1024 });
+          const pixels3 = em ? times(fontSize, Number(em[1])) : value;
+          out[key] = length2(name2, pixels3, { signed: true, max: 1024 });
           break;
         }
         case "scroll-axis":
@@ -3632,21 +3632,21 @@
     for (const axis of ["Column", "Row"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const line = lines[axis];
       if (!line || !Object.keys(line).length) continue;
-      const start = line.start ?? line.shorthand?.[0] ?? "auto", end = line.end ?? line.shorthand?.[1] ?? "auto";
-      out[`grid${axis}`] = end === "auto" ? start : `${start} / ${end}`;
+      const start = line.start ?? line.shorthand?.[0] ?? "auto", end2 = line.end ?? line.shorthand?.[1] ?? "auto";
+      out[`grid${axis}`] = end2 === "auto" ? start : `${start} / ${end2}`;
     }
     if (lineHeight === "normal") {
       if (style2.lineHeight !== void 0) out.lineHeight = 0;
     } else if (style2.lineHeight !== void 0 || lineHeight && typeof lineHeight === "object" && !isStep(lineHeight)) {
-      let pixels2 = lineHeight?.multiplier !== void 0 ? times(fontSize, lineHeight.multiplier) : lineHeight;
-      if (!isStep(pixels2)) {
-        if (!(pixels2 > 0)) invalid3("lineHeight", pixels2, `a height above 0 up to ${limits.styleNumber} points`);
-        if (pixels2 > limits.styleNumber) {
-          warn3?.("lineHeight", `VIEW_STYLE_VALUE: lineHeight takes a height above 0 up to ${limits.styleNumber} points; got ${pixels2}; clamped to ${limits.styleNumber}`);
-          pixels2 = limits.styleNumber;
+      let pixels3 = lineHeight?.multiplier !== void 0 ? times(fontSize, lineHeight.multiplier) : lineHeight;
+      if (!isStep(pixels3)) {
+        if (!(pixels3 > 0)) invalid3("lineHeight", pixels3, `a height above 0 up to ${limits.styleNumber} points`);
+        if (pixels3 > limits.styleNumber) {
+          warn4?.("lineHeight", `VIEW_STYLE_VALUE: lineHeight takes a height above 0 up to ${limits.styleNumber} points; got ${pixels3}; clamped to ${limits.styleNumber}`);
+          pixels3 = limits.styleNumber;
         }
       }
-      out.lineHeight = pixels2;
+      out.lineHeight = pixels3;
     }
     for (const key in out) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const value = out[key];
@@ -4183,15 +4183,15 @@
   }
   function dialog(props, children, identity2, parent) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const binding = common(props, parent, "<dialog>");
-    const { open: open2, bind: bind2, onOpenChange, onCloseRequest, closedBy = "closerequest", ...rest } = props;
-    if (open2 === void 0 && binding === void 0) throw Error("VIEW_PROP: a <dialog> takes open or bind; nothing else opens it");
+    const { open: open3, bind: bind2, onOpenChange, onCloseRequest, closedBy = "closerequest", ...rest } = props;
+    if (open3 === void 0 && binding === void 0) throw Error("VIEW_PROP: a <dialog> takes open or bind; nothing else opens it");
     if (!closers.has(closedBy)) throw Error('VIEW_PROP: closedBy must be "any", "closerequest" or "none"');
     if (closedBy === "none" && onCloseRequest !== void 0) throw Error('VIEW_PROP: a <dialog closedBy="none"> takes no close request, so it has no onCloseRequest');
     const opening = !opened.has(identity2);
-    if (!(binding ? binding.value : open2) || !admitted(identity2)) return null;
+    if (!(binding ? binding.value : open3) || !admitted(identity2)) return null;
     const bound = rest.drag !== void 0 && rest.snapBind !== void 0 ? cellOf(rest.snapBind) : void 0;
     if (opening && bound && typeof bound.cell.value === "number") resting.set(identity2, { ...bound, index: bound.cell.value });
-    const close = (reason) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const close2 = (reason) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (keptOpen(onCloseRequest, reason)) {
         const kept2 = reason === "drag" && resting.get(identity2);
         if (kept2 && rest.snapBind) rest.snapBind.set(kept2.index);
@@ -4200,7 +4200,7 @@
       binding?.set(false);
       onOpenChange?.(false);
     };
-    collected().entries.push({ identity: identity2, kind: "dialog", sequence: opened.get(identity2), close: closedBy === "none" ? null : close });
+    collected().entries.push({ identity: identity2, kind: "dialog", sequence: opened.get(identity2), close: closedBy === "none" ? null : close2 });
     noteViewportRead();
     noteEnv("*");
     const env = envOf(render.view);
@@ -4216,13 +4216,13 @@
           key: "backdrop",
           "aria-hidden": true,
           "data-testid": testId && `${testId}-backdrop`,
-          onClick: closedBy === "any" ? () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return close("backdrop")} : () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+          onClick: closedBy === "any" ? () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return close2("backdrop")} : () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           },
           ...rest.drag !== void 0 ? { [scrimMark]: true } : {},
           [presenceStyle]: backdrop2.presence,
           style: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, ...backdrop2.style }
         }),
-        h("dialog", { ...rest, key: "panel", [panelMark]: true, [backdropOwner]: true, [popoverScope]: parent.popovers ?? [], ...closedBy === "none" ? {} : { [dragClose]: close }, style: { ...placement(rest, env), ...rest.style, ...docking.panel } }, ...children)
+        h("dialog", { ...rest, key: "panel", [panelMark]: true, [backdropOwner]: true, [popoverScope]: parent.popovers ?? [], ...closedBy === "none" ? {} : { [dragClose]: close2 }, style: { ...placement(rest, env), ...rest.style, ...docking.panel } }, ...children)
       ),
       finish: (result2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         result2.wire.push(["topLayer", 1]);
@@ -4231,7 +4231,7 @@
   }
   function popover(props, children, identity2, parent) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const binding = common(props, parent, "<popover>");
-    const { mode = "auto", id, open: open2, bind: bind2, onOpenChange, onCloseRequest, closedBy, closeAfterMs, openDelayMs, closeDelayMs, autoFocus, anchor: anchorProp, spotlight, ...rest } = props;
+    const { mode = "auto", id, open: open3, bind: bind2, onOpenChange, onCloseRequest, closedBy, closeAfterMs, openDelayMs, closeDelayMs, autoFocus, anchor: anchorProp, spotlight, ...rest } = props;
     const kind = mode === "auto" || mode === "manual" || mode === "hint" ? mode : null;
     if (!kind) throw Error('VIEW_PROP: popover mode is "auto", "manual" or "hint"');
     if (closedBy !== void 0 && (kind !== "manual" || closedBy !== "closerequest" && closedBy !== "none"))
@@ -4260,8 +4260,8 @@
     if (rest.drag !== void 0 && kind === "hint") throw Error('VIEW_PROP: a hint closes as the pointer leaves; drag belongs on a popover of mode "auto" or "manual"');
     const top = collected();
     if (top.popovers.has(id)) throw Error(`VIEW_ID: two popovers have the id "${id}"`);
-    const controlled = open2 !== void 0 || binding !== void 0;
-    const shown2 = binding ? binding.value : controlled ? open2 : uncontrolled.has(id);
+    const controlled = open3 !== void 0 || binding !== void 0;
+    const shown2 = binding ? binding.value : controlled ? open3 : uncontrolled.has(id);
     const scope2 = parent.popovers ?? [];
     const delay = openDelayMs !== void 0 || closeDelayMs !== void 0 ? { ...openDelayMs !== void 0 ? { open: openDelayMs } : {}, ...closeDelayMs !== void 0 ? { close: closeDelayMs } : {} } : void 0;
     const entry = { kind, controlled, binding, onOpenChange, open: false, ancestors: scope2, anchorId, ...delay ? { delay } : {}, ...rest.role === "menu" ? { menu: true } : {} };
@@ -4882,10 +4882,10 @@
           if (requests.length >= 256) throw Error("VIEW_LIMIT: too many pending channel frames");
           queue({ kind: "ch.data", id, seq: outgoing, payload: bounded(payload2, "channel", topic) });
           outgoing++;
-        }, (failed, cause) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        }, (failed2, cause) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           outsideRender("channel close");
           if (!activeChannels.has(id)) return;
-          const wire = !cause ? failed === void 0 ? void 0 : closeError(failed) : throwableCode2(cause.code) ? { code: cause.code, message: cause.message, ...cause.reason === void 0 ? {} : { reason: cause.reason } } : { code: "E_INTERNAL", message: cause.message, data: { code: cause.code, message: cause.message } };
+          const wire = !cause ? failed2 === void 0 ? void 0 : closeError(failed2) : throwableCode2(cause.code) ? { code: cause.code, message: cause.message, ...cause.reason === void 0 ? {} : { reason: cause.reason } } : { code: "E_INTERNAL", message: cause.message, data: { code: cause.code, message: cause.message } };
           if (requests.length >= 512) throw Error("VIEW_LIMIT: too many pending cancellations");
           queue(wire === void 0 ? { kind: "ch.close", id } : { kind: "ch.close", id, error: wire });
           activeChannels.delete(id);
@@ -4996,8 +4996,8 @@
   function actionEpochNow() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return actionEpoch;
   }
-  function closeError(failed) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const { code, message, reason, data } = failed ?? {};
+  function closeError(failed2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const { code, message, reason, data } = failed2 ?? {};
     if (typeof code !== "string" || code.length > 256 || message !== void 0 && (typeof message !== "string" || message.length > 2048) || reason !== void 0 && (typeof reason !== "string" || reason.length > 256))
       throw Error("VIEW_CHANNEL: close takes { code: string, message?: string, reason?: string, data? }");
     if (loud && !throwableCode2(code))
@@ -5277,7 +5277,7 @@
       call2 = void 0;
       calling?.abort(abortReason("The read was superseded"));
     };
-    const failed = (current3, error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const failed2 = (current3, error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (mounted && current3 === ticket) update({ status: "failed", stale: snapshot.value !== null, error: resourceError(error, report2) });
     };
     const reload = async () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -5294,7 +5294,7 @@
           if (mounted && current3 === ticket) update({ status: "done", stale: false, value: settle2(value), error: null });
         } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           if (call2 === controller) call2 = void 0;
-          failed(current3, error);
+          failed2(current3, error);
         }
         return;
       }
@@ -5310,7 +5310,7 @@
         }
       } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (current3 === ticket) stream = void 0;
-        failed(current3, error);
+        failed2(current3, error);
       }
     };
     return {
@@ -5455,7 +5455,7 @@
       snapshot = { ...snapshot, ...patch };
       state2.set(snapshot);
     };
-    const close = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const close2 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       ticket++;
       const old = channel;
       channel = void 0;
@@ -5502,7 +5502,7 @@
         rendered = sessionOf(next);
       },
       connect,
-      close,
+      close: close2,
       send(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!mounted || !channel) throw bridgeError("BRIDGE_STREAM_CLOSED", "Channel is closed");
         channel.send(value);
@@ -5514,7 +5514,7 @@
         rendered = void 0;
         if (changed2) {
           try {
-            close();
+            close2();
           } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
             report2(error);
           }
@@ -5526,7 +5526,7 @@
       dispose() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         mounted = false;
         try {
-          close();
+          close2();
         } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           report2(error);
         }
@@ -6201,7 +6201,7 @@ ${compose(hook, seen)}`;}
   var messageOf = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error)};
   function call(owner, fn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const before = new Map(page.updates);
-    const fail3 = (thrown2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const fail4 = (thrown2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const error = sited(thrown2);
       reportHandlerFailure([owner.kind, "timer", null], error);
       failHandler(`VIEW_HANDLER: ${owner.where} threw: ${messageOf(error)}`);
@@ -6210,12 +6210,12 @@ ${compose(hook, seen)}`;}
       const epoch3 = actionEpochNow();
       const result2 = fn();
       if (result2 && typeof result2.then === "function") Promise.resolve(result2).catch((thrown2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (hasActionEpoch(epoch3)) fail3(thrown2);
+        if (hasActionEpoch(epoch3)) fail4(thrown2);
       });
     } catch (thrown2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       page.updates.clear();
       for (const [cell, value] of before) {if(__lx_load(__lx_abort,0))throw __lx_abort;page.updates.set(cell, value);}
-      fail3(thrown2);
+      fail4(thrown2);
     }
   }
   function reach(owner, what) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -6424,24 +6424,24 @@ ${compose(hook, seen)}`;}
     repeating?.stop();
     repeating = null;
   }
-  function refreshPresses(live) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    current2 = live;
-    if (held && live.has(held.identity)) held.callback = live.get(held.identity);
-    if (repeating && !live.has(repeating.identity)) endRepeat();
+  function refreshPresses(live2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    current2 = live2;
+    if (held && live2.has(held.identity)) held.callback = live2.get(held.identity);
+    if (repeating && !live2.has(repeating.identity)) endRepeat();
   }
   var waiting = /* @__PURE__ */ new Map();
-  function changeEnd(identity2, value, end) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function changeEnd(identity2, value, end2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (waiting.has(identity2)) waiting.set(identity2, { value });
-    else end(value);
+    else end2(value);
   }
-  function pressEnd(identity2, pressed, end) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function pressEnd(identity2, pressed, end2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (pressed) {
       waiting.set(identity2, null);
       return;
     }
     const last2 = waiting.get(identity2);
     waiting.delete(identity2);
-    if (last2) end(last2.value);
+    if (last2) end2(last2.value);
   }
   var resetPresses = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     held = null;
@@ -6517,10 +6517,10 @@ ${compose(hook, seen)}`;}
       return false;
     };
   }
-  function checkRange(value, start, end, call2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function checkRange(value, start, end2, call2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const splits = (at) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return at > 0 && at < value.length && /[\uD800-\uDBFF]/.test(value[at - 1]) && /[\uDC00-\uDFFF]/.test(value[at])};
-    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start > end || end > value.length || splits(start) || splits(end))
-      throw Error(`VIEW_INPUT: ${call2} takes UTF-16 offsets 0 <= start <= end <= ${value.length} that split no character; got ${start}, ${end}`);
+    if (!Number.isInteger(start) || !Number.isInteger(end2) || start < 0 || start > end2 || end2 > value.length || splits(start) || splits(end2))
+      throw Error(`VIEW_INPUT: ${call2} takes UTF-16 offsets 0 <= start <= end <= ${value.length} that split no character; got ${start}, ${end2}`);
   }
   function editorMembers(cell, describe2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const reach2 = reacher(cell, describe2);
@@ -6532,8 +6532,8 @@ ${compose(hook, seen)}`;}
         throw Error(`VIEW_INPUT: ${call2}() needs ${describe2()}'s editor to hold its text with value, bind or defaultValue`);
       return { editor: editor2, value: editor2.sent ?? editor2.value, own: true };
     };
-    const request = (start, end, edit) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      cell.selection = [++selectionSeq, start, end, ...edit ? [1] : []];
+    const request = (start, end2, edit) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      cell.selection = [++selectionSeq, start, end2, ...edit ? [1] : []];
       cell.writesAt = cell.editor.binding ? editorText(cell.editor.binding).writes : 0;
       touch(cell);
     };
@@ -6543,25 +6543,25 @@ ${compose(hook, seen)}`;}
         cell.picker = (cell.picker ?? 0) + 1;
         touch(cell);
       } },
-      setSelection: { enumerable: true, value(start, end) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      setSelection: { enumerable: true, value(start, end2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!attached.has(cell)) {
           outsideRender("setSelection");
           pendingSelection.add(cell);
-          cell.selection = [++selectionSeq, start, end];
+          cell.selection = [++selectionSeq, start, end2];
           touch(cell);
           return;
         }
         const at = target("setSelection");
         if (!at) return;
-        checkRange(at.value, start, end, "setSelection");
-        request(start, end, cell.selection?.length === 4 && page.updates.has(cell) && liveEdit(cell));
+        checkRange(at.value, start, end2, "setSelection");
+        request(start, end2, cell.selection?.length === 4 && page.updates.has(cell) && liveEdit(cell));
       } },
-      replaceRange: { enumerable: true, value(start, end, text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      replaceRange: { enumerable: true, value(start, end2, text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const at = target("replaceRange");
         if (!at) return;
-        checkRange(at.value, start, end, "replaceRange");
+        checkRange(at.value, start, end2, "replaceRange");
         if (typeof text !== "string") throw Error("VIEW_INPUT: replaceRange takes (start, end, text) with text a string");
-        const next = at.value.slice(0, start) + text + at.value.slice(end);
+        const next = at.value.slice(0, start) + text + at.value.slice(end2);
         const { editor: editor2 } = at;
         const own2 = at.own || cell.selection?.length === 4 && page.updates.has(cell) && liveEdit(cell);
         if (editor2.binding) editorWrite(editor2.binding, next);
@@ -7056,7 +7056,7 @@ ${compose(hook, seen)}`;}
     }
     if (!entry) return false;
     const before = new Map(page.updates);
-    const fail3 = (thrown2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const fail4 = (thrown2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const error = sited(thrown2);
       reportHandlerFailure(["useKeyCommand", "key", null], error);
       failHandler(`VIEW_HANDLER: the useKeyCommand for ${keys2} threw: ${messageOf2(error)}`);
@@ -7067,14 +7067,14 @@ ${compose(hook, seen)}`;}
       const result2 = entry.definition.run();
       hapticTurn(false);
       if (result2 && typeof result2.then === "function") Promise.resolve(result2).catch((thrown2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (hasActionEpoch(epoch3)) fail3(thrown2);
+        if (hasActionEpoch(epoch3)) fail4(thrown2);
       });
     } catch (thrown2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       hapticTurn(false);
       resetHaptic();
       page.updates.clear();
       for (const [cell, value] of before) {if(__lx_load(__lx_abort,0))throw __lx_abort;page.updates.set(cell, value);}
-      fail3(thrown2);
+      fail4(thrown2);
     }
     return true;
   }
@@ -7438,15 +7438,15 @@ ${compose(hook, seen)}`;}
       bezierCurveTo(c1x, c1y, c2x, c2y, x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         op(P.CUBIC, c1x, c1y, c2x, c2y, x, y);
       },
-      arc(x, y, radius, start, end, counterclockwise = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (!all([x, y, radius, start, end])) return;
+      arc(x, y, radius, start, end2, counterclockwise = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (!all([x, y, radius, start, end2])) return;
         if (radius < 0) throw thrown("IndexSizeError", "arc takes a radius of 0 or more");
-        emit(P.ARC, x, y, radius, start, end, counterclockwise ? 1 : 0);
+        emit(P.ARC, x, y, radius, start, end2, counterclockwise ? 1 : 0);
       },
-      ellipse(x, y, radiusX, radiusY, rotation, start, end, counterclockwise = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (!all([x, y, radiusX, radiusY, rotation, start, end])) return;
+      ellipse(x, y, radiusX, radiusY, rotation, start, end2, counterclockwise = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (!all([x, y, radiusX, radiusY, rotation, start, end2])) return;
         if (radiusX < 0 || radiusY < 0) throw thrown("IndexSizeError", "ellipse takes radii of 0 or more");
-        emit(P.ELLIPSE, x, y, radiusX, radiusY, rotation, start, end, counterclockwise ? 1 : 0);
+        emit(P.ELLIPSE, x, y, radiusX, radiusY, rotation, start, end2, counterclockwise ? 1 : 0);
       },
       arcTo(x1, y1, x2, y2, radius) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!all([x1, y1, x2, y2, radius])) return;
@@ -7740,12 +7740,12 @@ ${compose(hook, seen)}`;}
     }
   }
   var TOLERANCE = 0.05;
-  var sweepOf = (start, end, ccw) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  var sweepOf = (start, end2, ccw) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (ccw) {
-      const delta2 = start - end;
+      const delta2 = start - end2;
       return delta2 >= TAU ? -TAU : -((delta2 % TAU + TAU) % TAU);
     }
-    const delta = end - start;
+    const delta = end2 - start;
     return delta >= TAU ? TAU : (delta % TAU + TAU) % TAU;
   };
   function flatten2(ops, from = 0, to = ops.length, matrix = IDENTITY, stack = []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -8095,10 +8095,10 @@ ${compose(hook, seen)}`;}
   }
   var refused2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof value === "object"};
   function step(fn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const open2 = fn.indexOf("(");
-    if (open2 <= 0 || !fn.endsWith(")")) return invalid4(`${JSON.stringify(fn)} is not a filter function`);
-    const name2 = fn.slice(0, open2).toLowerCase();
-    const args = tokens(fn.slice(open2 + 1, -1).trim());
+    const open3 = fn.indexOf("(");
+    if (open3 <= 0 || !fn.endsWith(")")) return invalid4(`${JSON.stringify(fn)} is not a filter function`);
+    const name2 = fn.slice(0, open3).toLowerCase();
+    const args = tokens(fn.slice(open3 + 1, -1).trim());
     if (!args) return invalid4(`${JSON.stringify(fn)} is not a filter function`);
     if (name2 === "blur") {
       if (args.length > 1) return invalid4("blur() takes one length");
@@ -8144,6 +8144,453 @@ ${compose(hook, seen)}`;}
     }
     if (steps2.length > FILTER_STEPS) return unsupported3(`a filter draws at most ${FILTER_STEPS} functions`);
     return { shown: text, steps: steps2 };
+  }
+
+  // src/runtime/task.js
+  var evaluated = false;
+  var inPageTask = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return evaluated};
+  function setPageTasks(on) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    evaluated = on === true;
+  }
+  var yields = [];
+  var scheduler = Object.freeze({
+    yield() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return new Promise((resolve) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (!yields.length) globalThis.__lingxiaYield?.();
+        yields.push(resolve);
+      });
+    }
+  });
+  function runYields() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const due2 = yields;
+    yields = [];
+    for (const resolve of due2) {if(__lx_load(__lx_abort,0))throw __lx_abort;resolve();}
+    return due2.length;
+  }
+
+  // src/runtime/events.js
+  var named3 = (name2, message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (typeof globalThis.DOMException === "function") return new globalThis.DOMException(message, name2);
+    const error = Error(message);
+    error.name = name2;
+    return error;
+  };
+  var warn = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaWarn?.(`VIEW_HANDLER: ${message}`)};
+  var legacyCodes = {
+    IndexSizeError: 1,
+    HierarchyRequestError: 3,
+    WrongDocumentError: 4,
+    InvalidCharacterError: 5,
+    NoModificationAllowedError: 7,
+    NotFoundError: 8,
+    NotSupportedError: 9,
+    InvalidStateError: 11,
+    SyntaxError: 12,
+    InvalidModificationError: 13,
+    NamespaceError: 14,
+    InvalidAccessError: 15,
+    TypeMismatchError: 17,
+    SecurityError: 18,
+    NetworkError: 19,
+    AbortError: 20,
+    URLMismatchError: 21,
+    QuotaExceededError: 22,
+    TimeoutError: 23,
+    InvalidNodeTypeError: 24,
+    DataCloneError: 25
+  };
+  var FallbackDOMException = class extends Error {
+    constructor(message = "", name2 = "Error") {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      super(String(message));
+      Object.defineProperty(this, "name", { value: String(name2), configurable: true, writable: true });
+    }
+    get code() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return legacyCodes[this.name] ?? 0;
+    }
+  };
+  var eventSlots = /* @__PURE__ */ new WeakMap();
+  var FallbackEvent = class {
+    constructor(type2, init) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (arguments.length === 0) throw TypeError("Event: the 'type' argument is required");
+      const options3 = init ?? {};
+      eventSlots.set(this, { target: null, currentTarget: null, canceled: false, stop: false, phase: 0 });
+      Object.defineProperties(this, {
+        type: { value: String(type2), enumerable: true },
+        bubbles: { value: !!options3.bubbles, enumerable: true },
+        cancelable: { value: !!options3.cancelable, enumerable: true },
+        composed: { value: !!options3.composed, enumerable: true },
+        timeStamp: { value: globalThis.performance?.now?.() ?? Date.now(), enumerable: true },
+        isTrusted: { value: false, enumerable: true }
+      });
+    }
+    get target() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return eventSlots.get(this)?.target ?? null;
+    }
+    get srcElement() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return this.target;
+    }
+    get currentTarget() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return eventSlots.get(this)?.currentTarget ?? null;
+    }
+    get eventPhase() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return eventSlots.get(this)?.phase ?? 0;
+    }
+    get defaultPrevented() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return !!eventSlots.get(this)?.canceled;
+    }
+    get returnValue() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return !this.defaultPrevented;
+    }
+    preventDefault() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const own2 = eventSlots.get(this);
+      if (own2 && this.cancelable) own2.canceled = true;
+    }
+    stopPropagation() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    }
+    stopImmediatePropagation() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const own2 = eventSlots.get(this);
+      if (own2) own2.stop = true;
+    }
+    composedPath() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return this.currentTarget ? [this.currentTarget] : [];
+    }
+  };
+  FallbackEvent.NONE = 0;
+  FallbackEvent.CAPTURING_PHASE = 1;
+  FallbackEvent.AT_TARGET = 2;
+  FallbackEvent.BUBBLING_PHASE = 3;
+  var listenerSlots = /* @__PURE__ */ new WeakMap();
+  var listenersOf = (target) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    let own2 = listenerSlots.get(target);
+    if (!own2) listenerSlots.set(target, own2 = []);
+    return own2;
+  };
+  var captureOf = (options3) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof options3 === "boolean" ? options3 : !!options3?.capture};
+  var FallbackEventTarget = class {
+    addEventListener(type2, callback, options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (callback == null) return;
+      const settings = typeof options3 === "object" && options3 !== null ? options3 : {};
+      if (settings.signal?.aborted) return;
+      const own2 = listenersOf(this);
+      type2 = String(type2);
+      const capture2 = captureOf(options3);
+      if (own2.some((e) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return e.type === type2 && e.callback === callback && e.capture === capture2})) return;
+      const entry = { type: type2, callback, capture: capture2, once: !!settings.once, removed: false };
+      own2.push(entry);
+      settings.signal?.addEventListener?.("abort", () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return this.removeEventListener(type2, callback, options3)});
+    }
+    removeEventListener(type2, callback, options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const own2 = listenersOf(this);
+      type2 = String(type2);
+      const capture2 = captureOf(options3);
+      const at = own2.findIndex((e) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return e.type === type2 && e.callback === callback && e.capture === capture2});
+      if (at >= 0) {
+        own2[at].removed = true;
+        own2.splice(at, 1);
+      }
+    }
+    dispatchEvent(event) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const slot2 = eventSlots.get(event);
+      if (!slot2) throw TypeError("dispatchEvent: the argument is not an Event");
+      if (slot2.phase !== 0) throw named3("InvalidStateError", "The event is already being dispatched");
+      Object.assign(slot2, { target: this, currentTarget: this, phase: 2, stop: false });
+      for (const entry of listenersOf(this).slice()) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (entry.removed || entry.type !== event.type) continue;
+        if (entry.once) this.removeEventListener(entry.type, entry.callback, entry.capture);
+        const fn = entry.callback;
+        try {
+          if (typeof fn === "function") fn.call(this, event);
+          else if (typeof fn?.handleEvent === "function") fn.handleEvent(event);
+        } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+          warn(`a ${event.type} listener threw: ${error?.stack ?? error}`);
+        }
+        if (slot2.stop) break;
+      }
+      Object.assign(slot2, { currentTarget: null, phase: 0 });
+      return !slot2.canceled;
+    }
+  };
+  var handlers = /* @__PURE__ */ new WeakMap();
+  function handlerProperty(Class, type2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    Object.defineProperty(Class.prototype, `on${type2}`, {
+      configurable: true,
+      enumerable: true,
+      get() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return handlers.get(this)?.[type2]?.callback ?? null;
+      },
+      set(fn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        let own2 = handlers.get(this);
+        if (!own2) handlers.set(this, own2 = {});
+        const slot2 = own2[type2] ?? (own2[type2] = { callback: null, added: false });
+        slot2.callback = typeof fn === "function" ? fn : null;
+        if (slot2.callback && !slot2.added) {
+          slot2.added = true;
+          this.addEventListener(type2, (event) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return slot2.callback?.call(this, event)});
+        }
+      }
+    });
+  }
+  var native = typeof globalThis.EventTarget === "function" && typeof globalThis.Event === "function";
+  var TargetClass = native ? globalThis.EventTarget : FallbackEventTarget;
+  var EventClass = native ? globalThis.Event : FallbackEvent;
+  var DOMExceptionClass = typeof globalThis.DOMException === "function" ? globalThis.DOMException : FallbackDOMException;
+
+  // src/runtime/gpu-canvas.js
+  var ABANDON_MS = 1e4;
+  var MAX_SCALE = 2;
+  var WEBGL = /* @__PURE__ */ new Set(["webgl", "webgl2", "experimental-webgl"]);
+  var visible = false;
+  var deviceScale = 1;
+  var live = /* @__PURE__ */ new Map();
+  var warn2 = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaWarn?.(message)};
+  var fail = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaCanvasFailed?.(message.slice(0, 2048))};
+  var messageOf3 = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return error instanceof Error ? error.message : String(error)};
+  var nameOf = (props) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof props.ariaLabel === "string" && props.ariaLabel ? `WebGPU canvas ${JSON.stringify(props.ariaLabel)}` : typeof props["data-testid"] === "string" ? `WebGPU canvas ${JSON.stringify(props["data-testid"])}` : "a WebGPU canvas"};
+  var nextTask = (fn) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return scheduler.yield().then(fn)};
+  var pixels2 = (points, scale) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.max(1, Math.round(points * scale))};
+  var _width, _height;
+  var OffscreenCanvas = class extends TargetClass {
+    constructor(width, height) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      super();
+      __privateAdd(this, _width);
+      __privateAdd(this, _height);
+      __privateSet(this, _width, width >>> 0);
+      __privateSet(this, _height, height >>> 0);
+    }
+    get width() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return __privateGet(this, _width);
+    }
+    set width(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      __privateSet(this, _width, value >>> 0);
+    }
+    get height() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return __privateGet(this, _height);
+    }
+    set height(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      __privateSet(this, _height, value >>> 0);
+    }
+    getContext(type2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (WEBGL.has(type2)) warn2(`VIEW_WEBGPU: getContext('${type2}') on an OffscreenCanvas answers null: View has WebGPU: use three/webgpu, or Pixi with preference 'webgpu'`);
+      return null;
+    }
+  };
+  _width = new WeakMap();
+  _height = new WeakMap();
+  function contextCanvas(state2, record2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const canvas = new OffscreenCanvas(record2.width, record2.height);
+    const own2 = (axis, get) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({
+      get,
+      configurable: true,
+      set(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const want = axis === "width" ? state2.pixels[0] : state2.pixels[1], next = Number(value) >>> 0;
+        if (Math.abs(next - want) > 1) {
+          warn2(`VIEW_WEBGPU: ${state2.name} set its ${axis} to ${next} px, its box is ${want} px at scale ${state2.scale}: size the engine from onContext and onResize; the runtime sets the canvas size`);
+          return;
+        }
+        if (record2.state === "settled") record2[axis] = next;
+      }
+    })};
+    Object.defineProperties(canvas, {
+      width: own2("width", () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return record2.width}),
+      height: own2("height", () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return record2.height}),
+      getContext: { configurable: true, value(type2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (WEBGL.has(type2)) warn2(`VIEW_WEBGPU: ${state2.name} asked for getContext('${type2}'), which answers null: View has WebGPU: use three/webgpu, or Pixi with preference 'webgpu'`);
+        return null;
+      } }
+    });
+    return canvas;
+  }
+  function resolveWebGPUCanvas(props, cell) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const { onResize, maxScale } = props;
+    const onContext = props.onContext ?? live.get(cell)?.onContext;
+    if (typeof onContext !== "function") throw Error("VIEW_CANVAS: onContext takes a function (event) => disposer");
+    if (onResize !== void 0 && typeof onResize !== "function") throw Error("VIEW_CANVAS: onResize takes a function (event) => void");
+    if (maxScale !== void 0 && !(typeof maxScale === "number" && maxScale > 0 && maxScale <= 8)) throw Error("VIEW_CANVAS: maxScale takes a scale above 0, up to 8");
+    return { onContext, onResize, maxScale: maxScale ?? MAX_SCALE, name: nameOf(props) };
+  }
+  function canvasKind(props, cell) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const kind = props.context === "webgpu" ? "webgpu" : "2d";
+    cell.canvasKind ?? (cell.canvasKind = kind);
+    if (cell.canvasKind !== kind && !cell.kindWarned) {
+      cell.kindWarned = true;
+      warn2(`VIEW_WEBGPU: ${nameOf(props)} changed its context to ${props.context === void 0 ? "none" : JSON.stringify(props.context)} after it mounted, which does nothing: give the canvas a new key to reopen it`);
+    }
+    return cell.canvasKind;
+  }
+  function commitGpuCanvases(canvases) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const [cell, state2] of live) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!canvases.get(cell)?.gpu) close(cell, state2);}
+    for (const [cell, { gpu: entry }] of canvases) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (!entry) continue;
+      let state2 = live.get(cell);
+      if (!state2) {
+        state2 = { onContext: entry.onContext, name: entry.name, box: null, scale: 1, pixels: [0, 0], record: null, needs: true, resize: false, serial: 0 };
+        live.set(cell, state2);
+      }
+      state2.onResize = entry.onResize;
+      state2.name = entry.name;
+      if (state2.maxScale !== entry.maxScale) {
+        state2.maxScale = entry.maxScale;
+        resized(state2);
+      }
+    }
+    trigger();
+  }
+  function gpuCanvasLayout(cell, width, height, scale) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (typeof scale === "number" && scale > 0) deviceScale = scale;
+    const state2 = live.get(cell);
+    if (!state2 || !Number.isFinite(width) || !Number.isFinite(height)) return;
+    if (state2.box?.width === width && state2.box?.height === height && state2.device === deviceScale) return;
+    state2.box = { width, height };
+    state2.device = deviceScale;
+    resized(state2);
+    trigger();
+  }
+  function resized(state2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (!state2.box) return;
+    state2.scale = Math.min(state2.device ?? deviceScale, state2.maxScale ?? MAX_SCALE);
+    state2.pixels = [pixels2(state2.box.width, state2.scale), pixels2(state2.box.height, state2.scale)];
+    const { record: record2 } = state2;
+    if (record2 && !record2.ended && (record2.sent[0] !== state2.pixels[0] || record2.sent[1] !== state2.pixels[1] || record2.scale !== state2.scale)) state2.resize = true;
+  }
+  var empty2 = (box) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !box || box.width <= 0 || box.height <= 0};
+  function trigger() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (!visible) return;
+    for (const state2 of live.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (state2.needs && !state2.opening && !empty2(state2.box) && (!state2.record || state2.record.free)) {
+        state2.opening = true;
+        nextTask(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;return open2(state2)});
+      } else if (state2.resize && state2.record?.state === "settled" && !state2.record.ended && !empty2(state2.box) && !state2.resizing) {
+        state2.resizing = true;
+        nextTask(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;return deliverResize(state2)});
+      }
+    }
+  }
+  function open2(state2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    state2.opening = false;
+    if (state2.closed || !state2.needs || !visible || empty2(state2.box)) return;
+    state2.needs = false;
+    state2.resize = false;
+    const controller = new AbortController2();
+    const record2 = {
+      serial: ++state2.serial,
+      controller,
+      state: "pending",
+      disposer: null,
+      ended: false,
+      free: false,
+      width: state2.pixels[0],
+      height: state2.pixels[1],
+      sent: [...state2.pixels],
+      scale: state2.scale
+    };
+    state2.record = record2;
+    const canvas = contextCanvas(state2, record2);
+    const event = Object.freeze({ width: state2.box.width, height: state2.box.height, scale: state2.scale, timeStamp: Date.now(), canvas, signal: controller.signal });
+    let result2;
+    try {
+      result2 = state2.onContext(event);
+    } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      failed(state2, record2, error);
+      return;
+    }
+    Promise.resolve(result2).then((disposer) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return settled3(state2, record2, disposer)}, (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return failed(state2, record2, error)});
+  }
+  function settled3(state2, record2, disposer) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (record2.state !== "pending") return;
+    record2.state = "settled";
+    record2.disposer = typeof disposer === "function" ? disposer : null;
+    if (record2.ended) {
+      nextTask(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;return dispose(state2, record2)});
+      return;
+    }
+    resized(state2);
+    trigger();
+  }
+  function failed(state2, record2, error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (record2.state !== "pending") return;
+    record2.state = "failed";
+    if (record2.ended) {
+      record2.free = true;
+      trigger();
+      return;
+    }
+    fail(`VIEW_CANVAS: onContext of ${state2.name} threw: ${messageOf3(error)}; the canvas stays empty until it remounts`);
+  }
+  function deliverResize(state2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    state2.resizing = false;
+    const { record: record2 } = state2;
+    if (!state2.resize || !visible || state2.closed || record2?.state !== "settled" || record2.ended || empty2(state2.box)) return;
+    state2.resize = false;
+    record2.width = state2.pixels[0];
+    record2.height = state2.pixels[1];
+    record2.sent = [...state2.pixels];
+    record2.scale = state2.scale;
+    try {
+      state2.onResize?.(Object.freeze({ width: state2.box.width, height: state2.box.height, scale: state2.scale, timeStamp: Date.now() }));
+    } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      fail(`VIEW_CANVAS: onResize of ${state2.name} threw: ${messageOf3(error)}`);
+    }
+  }
+  function dispose(state2, record2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const { disposer } = record2;
+    record2.disposer = null;
+    record2.free = true;
+    if (disposer) {
+      try {
+        disposer();
+      } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        fail(`VIEW_CANVAS: the disposer of ${state2.name} threw: ${messageOf3(error)}; its context ended anyway`);
+      }
+    }
+    trigger();
+  }
+  function end(state2, why) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const { record: record2 } = state2;
+    if (!record2 || record2.ended) return;
+    record2.ended = true;
+    nextTask(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      record2.controller.abort(new DOMExceptionClass(`the context of ${state2.name} ended: ${why}`, "AbortError"));
+      if (record2.state === "settled") nextTask(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;return dispose(state2, record2)});
+      else if (record2.state === "failed") {
+        record2.free = true;
+        trigger();
+      }
+    });
+    if (record2.state !== "pending") return;
+    pageTimer(ABANDON_MS, "an onContext", () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (record2.state !== "pending" || record2.free || state2.closed) return;
+      record2.free = true;
+      record2.abandoned = true;
+      warn2(`VIEW_WEBGPU: onContext of ${state2.name} was still pending 10 s after its context ended, so the next one opened: pass event.signal to loaders and return when it aborts`);
+      trigger();
+    });
+  }
+  function close(cell, state2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    live.delete(cell);
+    state2.closed = true;
+    state2.needs = false;
+    state2.resize = false;
+    end(state2, "the canvas closed");
+  }
+  function loseGpuCanvases(why = "the device was lost") {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    let ended = 0;
+    for (const state2 of live.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (state2.needs) continue;
+      ended++;
+      end(state2, why);
+      state2.needs = true;
+      state2.resize = false;
+    }
+    trigger();
+    return ended;
+  }
+  function gpuCanvasVisible(shown2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    visible = shown2 === true;
+    trigger();
+  }
+  function resetGpuCanvases() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const [cell, state2] of live) {if(__lx_load(__lx_abort,0))throw __lx_abort;close(cell, state2);}
+    live = /* @__PURE__ */ new Map();
   }
 
   // src/runtime/canvas.js
@@ -8319,7 +8766,7 @@ ${compose(hook, seen)}`;}
     if (reported.has(key)) return;
     if (reported.size < REPORTED) reported.add(key);
     const why = refusal2.kind === "unsupported" ? "valid CSS, not supported" : "invalid";
-    fail(`VIEW_CANVAS: ${what} = ${show5(value)} was ignored (${why}); the previous value stays. ${refusal2.message}`);
+    fail2(`VIEW_CANVAS: ${what} = ${show5(value)} was ignored (${why}); the previous value stays. ${refusal2.message}`);
   }
   function wirePaint(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof value !== "string") return { kind: "invalid", message: `VIEW_COLOR: a color is a string, not ${value === null ? "null" : typeof value}` };
@@ -8507,7 +8954,7 @@ ${compose(hook, seen)}`;}
       }
       return index;
     };
-    const pixels2 = [];
+    const pixels3 = [];
     let pixelBytes = 0;
     const defined = /* @__PURE__ */ new Map();
     let definitions = 0;
@@ -8521,10 +8968,10 @@ ${compose(hook, seen)}`;}
       if (++commands > limits.canvasOps) throw over2(`VIEW_CANVAS: a drawing records at most ${limits.canvasOps} commands`);
     };
     const pushAll = (values) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      const end = length4 + values.length;
-      if (end > limits.canvasValues) throw over2(`VIEW_CANVAS: a drawing records at most ${limits.canvasValues} numbers`);
-      if (end > ops.length) {
-        const grown = new Float64Array(Math.min(limits.canvasValues, Math.max(end, ops.length * 2)));
+      const end2 = length4 + values.length;
+      if (end2 > limits.canvasValues) throw over2(`VIEW_CANVAS: a drawing records at most ${limits.canvasValues} numbers`);
+      if (end2 > ops.length) {
+        const grown = new Float64Array(Math.min(limits.canvasValues, Math.max(end2, ops.length * 2)));
         grown.set(ops.subarray(0, length4));
         ops = grown;
       }
@@ -8839,8 +9286,8 @@ ${compose(hook, seen)}`;}
           crop.set(image2.data.subarray(from, from + w * 4), row * w * 4);
         }
         command();
-        push2(OP.PUT_IMAGE, pixels2.length, Math.trunc(dx) + x, Math.trunc(dy) + y, w, h2);
-        pixels2.push(crop);
+        push2(OP.PUT_IMAGE, pixels3.length, Math.trunc(dx) + x, Math.trunc(dy) + y, w, h2);
+        pixels3.push(crop);
       },
       get strokeStyle() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return shownPaint(state2.stroke);
@@ -9180,7 +9627,7 @@ ${compose(hook, seen)}`;}
       command();
       push2(OP.RESTORE);
     }
-    return Object.freeze({ ops: ops.slice(0, length4), styles: Object.freeze(styles), texts: Object.freeze(texts), pixels: Object.freeze(pixels2), commands, marks, textBytes, relative });
+    return Object.freeze({ ops: ops.slice(0, length4), styles: Object.freeze(styles), texts: Object.freeze(texts), pixels: Object.freeze(pixels3), commands, marks, textBytes, relative });
   }
   var sameDrawing = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (a === b) return true;
@@ -9223,7 +9670,7 @@ ${compose(hook, seen)}`;}
     return taken;
   }
   var canvasOf = (cell, name2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return cell.canvas ?? (cell.canvas = { id: nextCanvas++, name: name2, size: null, shown: null, clock: null, waiting: [], warned: false })};
-  var named3 = (canvas) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return canvas.name === void 0 || /^[#~]/.test(canvas.name.split("/").pop()) ? "a canvas" : `canvas ${JSON.stringify(canvas.name)}`};
+  var named4 = (canvas) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return canvas.name === void 0 || /^[#~]/.test(canvas.name.split("/").pop()) ? "a canvas" : `canvas ${JSON.stringify(canvas.name)}`};
   function replace(canvas, drawing, force = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!force && !drawing.relative && sameDrawing(drawing, canvas.shown)) return;
     enqueue(canvas.id, false, drawing);
@@ -9242,7 +9689,7 @@ ${compose(hook, seen)}`;}
       const key = `limit\0${canvas.id}\0${what}\0${error.message}`;
       if (reported.has(key)) return;
       if (reported.size < REPORTED) reported.add(key);
-      fail(`VIEW_CANVAS: ${what} of ${named3(canvas)} was not shown, the previous picture stays: ${error.message}`);
+      fail2(`VIEW_CANVAS: ${what} of ${named4(canvas)} was not shown, the previous picture stays: ${error.message}`);
     }
   }
   var paintNow = (canvas, paintFn, force = false, what = "paint") => {if(__lx_load(__lx_abort,0))throw __lx_abort;return withinLimits(canvas, what, () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return replace(canvas, recordFor(canvas, paintFn, canvas.size), force)})};
@@ -9259,15 +9706,15 @@ ${compose(hook, seen)}`;}
     sentAnimating = sent3;
     globalThis.__lingxiaCanvasAnimating?.(sent3);
   }
-  var fail = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaCanvasFailed?.(message.slice(0, 2048))};
-  var messageOf3 = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return error instanceof Error ? error.message : String(error)};
+  var fail2 = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaCanvasFailed?.(message.slice(0, 2048))};
+  var messageOf4 = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return error instanceof Error ? error.message : String(error)};
   function canvasCell(props, identity2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (props.ref === void 0) return cellOf(local2(identity2, null, "canvas-element")).cell;
     const cell = canvasSource(props.ref);
     if (!cell) throw Error("VIEW_CANVAS: ref takes the handle useCanvas() returns");
     return cell;
   }
-  function resolveCanvas(props, identity2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function resolveCanvas(props, identity2, gpu) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { paint: paint2, paintFrame, frameRate } = props;
     if (paint2 !== void 0 && typeof paint2 !== "function") throw Error("VIEW_CANVAS: paint takes a function (ctx, size) => void");
     if (paintFrame !== void 0 && typeof paintFrame !== "function") throw Error("VIEW_CANVAS: paintFrame takes a function (ctx, frame) => void");
@@ -9277,7 +9724,7 @@ ${compose(hook, seen)}`;}
     const canvas = canvasOf(cell, props.ref === void 0 ? void 0 : cell.canvas?.name);
     const { candidate } = render;
     const held3 = committed.get(cell);
-    const entry = { paint: paint2, paintFrame, rate: frameRate ?? 0, failed: paintFrame !== void 0 && held3?.paintFrame === paintFrame && held3.failed };
+    const entry = { paint: paint2, paintFrame, rate: frameRate ?? 0, failed: paintFrame !== void 0 && held3?.paintFrame === paintFrame && held3.failed, gpu };
     for (const set of [candidate.canvases, ...render.frames.map((frame) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return frame.canvases})]) {if(__lx_load(__lx_abort,0))throw __lx_abort;set.set(cell, entry);}
     if (paint2) {
       noteEnv("textScale");
@@ -9290,9 +9737,11 @@ ${compose(hook, seen)}`;}
     for (const [cell, entry] of canvases ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (mounted.has(cell)) next.set(cell, entry);}
     for (const [cell] of committed) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!animated(next.get(cell))) cell.canvas.clock = null;}
     committed = next;
+    commitGpuCanvases(next);
     publishAnimating();
   }
-  function canvasLayout(cell, width, height) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function canvasLayout(cell, width, height, scale) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (cell?.canvasKind === "webgpu") return gpuCanvasLayout(cell, width, height, scale);
     const canvas = cell?.canvas;
     if (!canvas || !Number.isFinite(width) || !Number.isFinite(height)) return;
     if (canvas.size?.width === width && canvas.size?.height === height) return;
@@ -9339,12 +9788,12 @@ ${compose(hook, seen)}`;}
           continue;
         }
         entry.failed = stopped = true;
-        fail(`VIEW_CANVAS: paintFrame of ${named3(canvas)} threw and stopped until a render passes a new one: ${messageOf3(error)}`);
+        fail2(`VIEW_CANVAS: paintFrame of ${named4(canvas)} threw and stopped until a render passes a new one: ${messageOf4(error)}`);
         if (entry.paint) {
           try {
             paintNow(canvas, entry.paint);
           } catch (cause) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            fail(`VIEW_CANVAS: paint of ${named3(canvas)} threw: ${messageOf3(cause)}`);
+            fail2(`VIEW_CANVAS: paint of ${named4(canvas)} threw: ${messageOf4(cause)}`);
           }
         }
         continue;
@@ -9365,7 +9814,7 @@ ${compose(hook, seen)}`;}
       try {
         paintNow(canvas, entry.paint, true);
       } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        fail(`VIEW_CANVAS: paint of ${named3(canvas)} threw: ${messageOf3(error)}`);
+        fail2(`VIEW_CANVAS: paint of ${named4(canvas)} threw: ${messageOf4(error)}`);
       }
     }
   }
@@ -9376,6 +9825,7 @@ ${compose(hook, seen)}`;}
     committed = /* @__PURE__ */ new Map();
     reported = /* @__PURE__ */ new Set();
     publishAnimating();
+    resetGpuCanvases();
     for (const [, pending3] of pictures) {if(__lx_load(__lx_abort,0))throw __lx_abort;pending3.reject(Object.assign(Error("VIEW_CANVAS: the page was reset before the picture was ready"), { code: "VIEW_CANVAS" }));}
     pictures.clear();
   }
@@ -9421,7 +9871,7 @@ ${compose(hook, seen)}`;}
       if (committed.has(cell) || render.candidate?.canvases?.has(cell)) return true;
       if (!canvas.warned) {
         canvas.warned = true;
-        globalThis.__lingxiaWarn?.(`VIEW_CANVAS: ${what} on ${named3(canvas)} did nothing: its <canvas> is not on the page`);
+        globalThis.__lingxiaWarn?.(`VIEW_CANVAS: ${what} on ${named4(canvas)} did nothing: its <canvas> is not on the page`);
       }
       return false;
     };
@@ -9449,7 +9899,7 @@ ${compose(hook, seen)}`;}
         if (render.active) throw Error("VIEW_CANVAS: toImage runs in a handler, not in render");
         return toImage(canvas, options3);
       }
-    }, elementMembers(cell, () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return named3(canvas)})));
+    }, elementMembers(cell, () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return named4(canvas)})));
     registerHandle(handle2, cell, "canvas");
     return handle2;
   }
@@ -10154,7 +10604,7 @@ ${compose(hook, seen)}`;}
 
   // src/runtime/webview.js
   var fields2 = ["url", "title", "error", "fullscreen"];
-  var empty2 = Object.freeze({ url: "", title: "", error: null, fullscreen: false });
+  var empty3 = Object.freeze({ url: "", title: "", error: null, fullscreen: false });
   var sessions = /* @__PURE__ */ new WeakMap();
   var readers2 = /* @__PURE__ */ new Map();
   var latest3 = /* @__PURE__ */ new Map();
@@ -10171,7 +10621,7 @@ ${compose(hook, seen)}`;}
   var webSessionName = (handle2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return sessions.get(handle2)};
   var same5 = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.is(a, b) || typeof a === "object" && typeof b === "object" && a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b)};
   function updateStatus(name2, patch) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const prev = latest3.get(name2) ?? empty2;
+    const prev = latest3.get(name2) ?? empty3;
     const session2 = `name:${name2}`;
     const next = Object.freeze({
       url: patch.url !== void 0 ? patch.url : prev.url,
@@ -10200,7 +10650,7 @@ ${compose(hook, seen)}`;}
     for (const each of touched) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (each.startsWith("name:")) {
         const name2 = each.slice(5);
-        const prev = latest3.get(name2) ?? empty2;
+        const prev = latest3.get(name2) ?? empty3;
         const next = Object.freeze({ ...prev, fullscreen: fullscreenSession === each });
         latest3.set(name2, next);
         for (const reader of readers2.get(name2) ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -10221,7 +10671,7 @@ ${compose(hook, seen)}`;}
     if (arguments.length) throw Error("VIEW_WEBVIEW: useWebView takes no arguments");
     const key = hookKey("useWebView"), name2 = siteName(key);
     const session2 = `name:${name2}`;
-    const binding = local2(key, latest3.get(name2) ?? empty2, "webview");
+    const binding = local2(key, latest3.get(name2) ?? empty3, "webview");
     const { cell } = cellOf(binding);
     let reader = cell.webReader;
     if (!reader) {
@@ -10412,15 +10862,15 @@ ${compose(hook, seen)}`;}
       try {
         again = tell(key, current3, next, site);
       } catch (thrown2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        fail2(site, thrown2, "threw");
+        fail3(site, thrown2, "threw");
         return;
       }
-      if (again && typeof again.then === "function") Promise.resolve(again).catch((thrown2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return fail2(site, thrown2, "rejected")});
+      if (again && typeof again.then === "function") Promise.resolve(again).catch((thrown2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return fail3(site, thrown2, "rejected")});
     };
     Promise.resolve(result2).then(settle5, settle5);
     return result2;
   }
-  function fail2(site, thrown2, how) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function fail3(site, thrown2, how) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const error = sited(thrown2);
     reportHandlerFailure(site, error);
     failHandler(`VIEW_HANDLER: scrollEdgeAction of <${site[1]}> ${how}: ${error instanceof Error ? error.message : String(error)}`);
@@ -10852,7 +11302,7 @@ ${compose(hook, seen)}`;}
     if ((tag === "view" || tag === "page") && (author?.display === "flex" || author?.display === "inline-flex") && author.flexDirection === void 0)
       author.flexDirection = "row";
     const clampWarnings = [];
-    const warn3 = typeof globalThis.__lingxiaWarn === "function" ? (name2, message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const warn4 = typeof globalThis.__lingxiaWarn === "function" ? (name2, message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       clampWarnings.push([name2, message]);
       const key = `${identity2 ?? ""}\0${name2}`;
       if (warnedClamp.has(key)) return;
@@ -10860,7 +11310,7 @@ ${compose(hook, seen)}`;}
       globalThis.__lingxiaWarn(message);
     } : void 0;
     const refuse = isolatesRefusals() ? refuseStyle : void 0;
-    const { fields: fields3, typography } = lowerStyle(tag, author, env, inherited2, warn3, refuse);
+    const { fields: fields3, typography } = lowerStyle(tag, author, env, inherited2, warn4, refuse);
     const states2 = {};
     const state2 = (name2, wire, allowed, requirement) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const delta = classes?.[name2];
@@ -11320,9 +11770,9 @@ ${compose(hook, seen)}`;}
         if (onLayout !== void 0 && typeof onLayout !== "function") throw Error("VIEW_PROP: onLayout takes a function");
         const sized2 = tag === "canvas" ? canvasCell(props, identity2) : void 0;
         on("onLayout", (payload2, timeStamp) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          const { width, height, minContentWidth, maxContentWidth, truncated = false } = JSON.parse(payload2);
+          const { width, height, minContentWidth, maxContentWidth, truncated = false, scale } = JSON.parse(payload2);
           const size = { width, height, minContentWidth, maxContentWidth, truncated };
-          if (sized2) canvasLayout(sized2, width, height);
+          if (sized2) canvasLayout(sized2, width, height, scale);
           if (refCell) layoutReached(refCell, size);
           onLayout?.(Object.freeze({ ...size, timeStamp }));
         }, "text");
@@ -11529,8 +11979,8 @@ ${compose(hook, seen)}`;}
           if (typeof props.onSelectionChange !== "function") throw Error("VIEW_INPUT: onSelectionChange takes a function");
           const { onSelectionChange } = props;
           if (!disabled) on("onSelectionChange", (payload2, timeStamp) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            const { start, end, caret, rects, line, lineCount } = JSON.parse(payload2);
-            onSelectionChange(Object.freeze({ start, end, caret, rects, ...line === void 0 ? {} : { line, lineCount }, timeStamp }));
+            const { start, end: end2, caret, rects, line, lineCount } = JSON.parse(payload2);
+            onSelectionChange(Object.freeze({ start, end: end2, caret, rects, ...line === void 0 ? {} : { line, lineCount }, timeStamp }));
           }, "text");
         }
         if (props.onPaste !== void 0) {
@@ -11628,7 +12078,9 @@ ${compose(hook, seen)}`;}
       case "canvas": {
         label(props.ariaLabel, "VIEW_CANVAS", true);
         wire("ariaLabel", props.ariaLabel);
-        wire("canvasDrawing", resolveCanvas(props, identity2));
+        const cell = canvasCell(props, identity2);
+        const gpu = canvasKind(props, cell) === "webgpu" ? resolveWebGPUCanvas(props, cell) : void 0;
+        wire("canvasDrawing", resolveCanvas(props, identity2, gpu));
         break;
       }
       case "vector": {
@@ -11975,7 +12427,7 @@ ${compose(hook, seen)}`;}
     if (!Number.isInteger(index) || index < 0 || index >= points.length) throw Error("VIEW_PROP: the bound snap index is out of range");
     const sent3 = cell === void 0 && snapIndex !== void 0 ? controlledSnap(key, index) : index;
     wire("drag", { axis, points, index: sent3, ...release2 ? { release: release2 } : {} });
-    const close = props[dragClose];
+    const close2 = props[dragClose];
     on("onDragEvent", (payload2, timeStamp) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const event = JSON.parse(payload2);
       if (event.phase === "start") onDragStart?.(Object.freeze({ timeStamp }));
@@ -11985,7 +12437,7 @@ ${compose(hook, seen)}`;}
         else if (snapIndex !== void 0) {
           snapSettled(key, event.index, index, onSnapIndexChange && event.index !== index ? () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onSnapIndexChange(event.index)} : void 0);
         } else if (onSnapIndexChange && event.index !== index) onSnapIndexChange(event.index);
-        if (event.hidden === true) close?.("drag");
+        if (event.hidden === true) close2?.("drag");
       }
     }, "text");
   }
@@ -12515,7 +12967,7 @@ ${compose(hook, seen)}`;}
         anchor: { index: Math.max(0, index - offset), align: "start", seq: index },
         style: { height: ROW * VISIBLE, paddingTop: pad2, paddingBottom: pad2, scrollSnapType: "y" },
         row: (i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          const value = values[i % values.length], copy2 = Math.floor(i / values.length), on = value === selected, live = enabled2(value);
+          const value = values[i % values.length], copy2 = Math.floor(i / values.length), on = value === selected, live2 = enabled2(value);
           const id = copy2 === middle ? `${testId}-${value}` : `${testId}-${value}-${copy2}`;
           return h("button", {
             key: `${copy2}:${value}`,
@@ -12523,7 +12975,7 @@ ${compose(hook, seen)}`;}
             role: "option",
             "aria-selected": on && copy2 === middle,
             "aria-hidden": copy2 !== middle,
-            disabled: !live,
+            disabled: !live2,
             onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
               haptics();
               choose(value);
@@ -12535,7 +12987,7 @@ ${compose(hook, seen)}`;}
               borderRadius: 8,
               scrollSnapAlign: "center",
               backgroundColor: on ? "accent/12" : "transparent",
-              color: on ? "accent" : live ? "text" : "text-faint",
+              color: on ? "accent" : live2 ? "text" : "text-faint",
               fontSize: type.lg,
               fontWeight: on ? 600 : 400,
               fontVariantNumeric: "tabular-nums"
@@ -12791,8 +13243,8 @@ ${compose(hook, seen)}`;}
       id: "lx-picker",
       mode: "auto",
       open: true,
-      onOpenChange: (open2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (!open2) settle4(null);
+      onOpenChange: (open3) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (!open3) settle4(null);
       },
       style: { ...panel.style, position: "absolute", top: 0, left: 0 }
     }, body, footer);
@@ -13129,7 +13581,7 @@ ${compose(hook, seen)}`;}
     }, `keys.${key}`);
   }
   var where = ({ site }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return site ? `${site[0]} of <${site[1]}${typeof site[2] === "string" ? ` data-testid="${site[2]}"` : ""}>` : "A handler"};
-  var messageOf4 = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error)};
+  var messageOf5 = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error)};
   function dispatch2(handle2, value, timeStamp, detail) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     outsideRender("dispatch");
     const entry = page.callbacks.get(handle2);
@@ -13148,7 +13600,7 @@ ${compose(hook, seen)}`;}
       if (result2 && typeof result2.then === "function") Promise.resolve(result2).catch((thrown2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!hasActionEpoch(epoch3) || thrown2?.code === "E_ABORT") return;
         reportHandlerFailure(entry.site, sited(thrown2));
-        const message = `VIEW_HANDLER: ${where(entry)} rejected: ${messageOf4(sited(thrown2))}`;
+        const message = `VIEW_HANDLER: ${where(entry)} rejected: ${messageOf5(sited(thrown2))}`;
         if (entry.isolated) report(message);
         else failHandler(message);
       });
@@ -13601,173 +14053,6 @@ ${compose(hook, seen)}`;}
     wait.resolve(arrived(wait.head ? null : new Uint8Array(buffer), 200, "OK", url, typeOf(source3), buffer.byteLength));
   }
 
-  // src/runtime/events.js
-  var named4 = (name2, message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (typeof globalThis.DOMException === "function") return new globalThis.DOMException(message, name2);
-    const error = Error(message);
-    error.name = name2;
-    return error;
-  };
-  var warn = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaWarn?.(`VIEW_HANDLER: ${message}`)};
-  var legacyCodes = {
-    IndexSizeError: 1,
-    HierarchyRequestError: 3,
-    WrongDocumentError: 4,
-    InvalidCharacterError: 5,
-    NoModificationAllowedError: 7,
-    NotFoundError: 8,
-    NotSupportedError: 9,
-    InvalidStateError: 11,
-    SyntaxError: 12,
-    InvalidModificationError: 13,
-    NamespaceError: 14,
-    InvalidAccessError: 15,
-    TypeMismatchError: 17,
-    SecurityError: 18,
-    NetworkError: 19,
-    AbortError: 20,
-    URLMismatchError: 21,
-    QuotaExceededError: 22,
-    TimeoutError: 23,
-    InvalidNodeTypeError: 24,
-    DataCloneError: 25
-  };
-  var FallbackDOMException = class extends Error {
-    constructor(message = "", name2 = "Error") {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      super(String(message));
-      Object.defineProperty(this, "name", { value: String(name2), configurable: true, writable: true });
-    }
-    get code() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      return legacyCodes[this.name] ?? 0;
-    }
-  };
-  var eventSlots = /* @__PURE__ */ new WeakMap();
-  var FallbackEvent = class {
-    constructor(type2, init) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (arguments.length === 0) throw TypeError("Event: the 'type' argument is required");
-      const options3 = init ?? {};
-      eventSlots.set(this, { target: null, currentTarget: null, canceled: false, stop: false, phase: 0 });
-      Object.defineProperties(this, {
-        type: { value: String(type2), enumerable: true },
-        bubbles: { value: !!options3.bubbles, enumerable: true },
-        cancelable: { value: !!options3.cancelable, enumerable: true },
-        composed: { value: !!options3.composed, enumerable: true },
-        timeStamp: { value: globalThis.performance?.now?.() ?? Date.now(), enumerable: true },
-        isTrusted: { value: false, enumerable: true }
-      });
-    }
-    get target() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      return eventSlots.get(this)?.target ?? null;
-    }
-    get srcElement() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      return this.target;
-    }
-    get currentTarget() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      return eventSlots.get(this)?.currentTarget ?? null;
-    }
-    get eventPhase() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      return eventSlots.get(this)?.phase ?? 0;
-    }
-    get defaultPrevented() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      return !!eventSlots.get(this)?.canceled;
-    }
-    get returnValue() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      return !this.defaultPrevented;
-    }
-    preventDefault() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      const own2 = eventSlots.get(this);
-      if (own2 && this.cancelable) own2.canceled = true;
-    }
-    stopPropagation() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    }
-    stopImmediatePropagation() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      const own2 = eventSlots.get(this);
-      if (own2) own2.stop = true;
-    }
-    composedPath() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      return this.currentTarget ? [this.currentTarget] : [];
-    }
-  };
-  FallbackEvent.NONE = 0;
-  FallbackEvent.CAPTURING_PHASE = 1;
-  FallbackEvent.AT_TARGET = 2;
-  FallbackEvent.BUBBLING_PHASE = 3;
-  var listenerSlots = /* @__PURE__ */ new WeakMap();
-  var listenersOf = (target) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    let own2 = listenerSlots.get(target);
-    if (!own2) listenerSlots.set(target, own2 = []);
-    return own2;
-  };
-  var captureOf = (options3) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof options3 === "boolean" ? options3 : !!options3?.capture};
-  var FallbackEventTarget = class {
-    addEventListener(type2, callback, options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (callback == null) return;
-      const settings = typeof options3 === "object" && options3 !== null ? options3 : {};
-      if (settings.signal?.aborted) return;
-      const own2 = listenersOf(this);
-      type2 = String(type2);
-      const capture2 = captureOf(options3);
-      if (own2.some((e) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return e.type === type2 && e.callback === callback && e.capture === capture2})) return;
-      const entry = { type: type2, callback, capture: capture2, once: !!settings.once, removed: false };
-      own2.push(entry);
-      settings.signal?.addEventListener?.("abort", () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return this.removeEventListener(type2, callback, options3)});
-    }
-    removeEventListener(type2, callback, options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      const own2 = listenersOf(this);
-      type2 = String(type2);
-      const capture2 = captureOf(options3);
-      const at = own2.findIndex((e) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return e.type === type2 && e.callback === callback && e.capture === capture2});
-      if (at >= 0) {
-        own2[at].removed = true;
-        own2.splice(at, 1);
-      }
-    }
-    dispatchEvent(event) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      const slot2 = eventSlots.get(event);
-      if (!slot2) throw TypeError("dispatchEvent: the argument is not an Event");
-      if (slot2.phase !== 0) throw named4("InvalidStateError", "The event is already being dispatched");
-      Object.assign(slot2, { target: this, currentTarget: this, phase: 2, stop: false });
-      for (const entry of listenersOf(this).slice()) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (entry.removed || entry.type !== event.type) continue;
-        if (entry.once) this.removeEventListener(entry.type, entry.callback, entry.capture);
-        const fn = entry.callback;
-        try {
-          if (typeof fn === "function") fn.call(this, event);
-          else if (typeof fn?.handleEvent === "function") fn.handleEvent(event);
-        } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          warn(`a ${event.type} listener threw: ${error?.stack ?? error}`);
-        }
-        if (slot2.stop) break;
-      }
-      Object.assign(slot2, { currentTarget: null, phase: 0 });
-      return !slot2.canceled;
-    }
-  };
-  var handlers = /* @__PURE__ */ new WeakMap();
-  function handlerProperty(Class, type2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    Object.defineProperty(Class.prototype, `on${type2}`, {
-      configurable: true,
-      enumerable: true,
-      get() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        return handlers.get(this)?.[type2]?.callback ?? null;
-      },
-      set(fn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        let own2 = handlers.get(this);
-        if (!own2) handlers.set(this, own2 = {});
-        const slot2 = own2[type2] ?? (own2[type2] = { callback: null, added: false });
-        slot2.callback = typeof fn === "function" ? fn : null;
-        if (slot2.callback && !slot2.added) {
-          slot2.added = true;
-          this.addEventListener(type2, (event) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return slot2.callback?.call(this, event)});
-        }
-      }
-    });
-  }
-  var native = typeof globalThis.EventTarget === "function" && typeof globalThis.Event === "function";
-  var TargetClass = native ? globalThis.EventTarget : FallbackEventTarget;
-  var EventClass = native ? globalThis.Event : FallbackEvent;
-  var DOMExceptionClass = typeof globalThis.DOMException === "function" ? globalThis.DOMException : FallbackDOMException;
-
   // src/runtime/audio-nodes.js
   var AUDIO_NODES = [
     { factory: "createGain", constructor: "GainNode", name: "gain", mixed: true },
@@ -13792,28 +14077,6 @@ ${compose(hook, seen)}`;}
     { factory: "createMediaStreamDestination", constructor: "MediaStreamAudioDestinationNode", name: "media stream destination", mixed: false }
   ];
 
-  // src/runtime/task.js
-  var evaluated = false;
-  var inPageTask = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return evaluated};
-  function setPageTasks(on) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    evaluated = on === true;
-  }
-  var yields = [];
-  var scheduler = Object.freeze({
-    yield() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      return new Promise((resolve) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (!yields.length) globalThis.__lingxiaYield?.();
-        yields.push(resolve);
-      });
-    }
-  });
-  function runYields() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const due2 = yields;
-    yields = [];
-    for (const resolve of due2) {if(__lx_load(__lx_abort,0))throw __lx_abort;resolve();}
-    return due2.length;
-  }
-
   // src/runtime/audio.js
   var named5 = (name2, message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof globalThis.DOMException === "function") return new globalThis.DOMException(message, name2);
@@ -13826,7 +14089,7 @@ ${compose(hook, seen)}`;}
     if (typeof fn !== "function") throw named5("NotSupportedError", "Web Audio is not available in this build");
     return fn;
   };
-  var warn2 = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaWarn?.(`VIEW_AUDIO: ${message}`)};
+  var warn3 = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaWarn?.(`VIEW_AUDIO: ${message}`)};
   var fire = (target, type2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return target.dispatchEvent(new EventClass(type2))};
   var NODE = Object.freeze({ gain: 1, stereoPanner: 2, panner: 3, biquad: 4, source: 5, oscillator: 6, compressor: 7 });
   var REDUCTION = 255;
@@ -14331,7 +14594,7 @@ ${compose(hook, seen)}`;}
   var AudioContext = class extends TargetClass {
     constructor(options3 = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!inPageTask()) {
-        warn2("an AudioContext was made at module scope, where no page owns it; make it in a handler or effect");
+        warn3("an AudioContext was made at module scope, where no page owns it; make it in a handler or effect");
         throw named5("InvalidStateError", "AudioContext: no page task is running; make it in a handler or effect");
       }
       super();
@@ -14371,7 +14634,7 @@ ${compose(hook, seen)}`;}
       return new Promise((resolve, reject) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const entry = { resolve, reject, timer: null };
         entry.timer = globalThis.setTimeout?.(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (own2.resumes.includes(entry)) warn2(`resume() has waited ${PENDING_WARN_MS / 1e3} s while the context is ${own2.state}; it settles when the page shows again or the interruption ends. Don't await it before drawing or input`);
+          if (own2.resumes.includes(entry)) warn3(`resume() has waited ${PENDING_WARN_MS / 1e3} s while the context is ${own2.state}; it settles when the page shows again or the interruption ends. Don't await it before drawing or input`);
         }, PENDING_WARN_MS);
         own2.resumes.push(entry);
       });
@@ -14395,14 +14658,14 @@ ${compose(hook, seen)}`;}
     }
     decodeAudioData(audioData, successCallback, errorCallback) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const own2 = this[KEY];
-      const fail3 = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const fail4 = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (typeof errorCallback === "function") errorCallback(error);
         return Promise.reject(error);
       };
-      if (!(audioData instanceof ArrayBuffer)) return fail3(TypeError("decodeAudioData: the data is not an ArrayBuffer"));
-      if (own2.closed) return fail3(named5("InvalidStateError", "decodeAudioData: the AudioContext is closed"));
+      if (!(audioData instanceof ArrayBuffer)) return fail4(TypeError("decodeAudioData: the data is not an ArrayBuffer"));
+      if (own2.closed) return fail4(named5("InvalidStateError", "decodeAudioData: the AudioContext is closed"));
       const job = host2("Decode")(own2.id, new Uint8Array(audioData));
-      if (!job) return fail3(named5("EncodingError", "decodeAudioData: the data could not be read"));
+      if (!job) return fail4(named5("EncodingError", "decodeAudioData: the data could not be read"));
       return new Promise((resolve, reject) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return own2.decodes.set(job, { resolve, reject, successCallback, errorCallback })});
     }
   };
@@ -14608,6 +14871,8 @@ ${compose(hook, seen)}`;}
       __lingxiaSetNow: setNow,
       __lingxiaPageTasks: setPageTasks,
       __lingxiaRunYields: runYields,
+      __lingxiaGpuCanvasVisible: gpuCanvasVisible,
+      __lingxiaGpuCanvasLose: loseGpuCanvases,
       __lingxiaTakeKeyCommands: takeKeyCommands,
       __lingxiaKeyCommand: keyCommand,
       __lingxiaRunTimers: runTimers,
@@ -14681,6 +14946,7 @@ ${compose(hook, seen)}`;}
     EventTarget: TargetClass,
     DOMException: DOMExceptionClass,
     scheduler,
+    OffscreenCanvas,
     AudioContext,
     AudioNode,
     AudioParam,

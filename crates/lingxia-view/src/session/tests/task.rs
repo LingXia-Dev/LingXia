@@ -54,3 +54,33 @@ fn an_audio_context_needs_a_page_task_and_an_await_keeps_it() {
     page.run_yields().unwrap();
     assert_eq!(text(&mut page), "InvalidStateError running");
 }
+
+#[test]
+fn a_webgpu_canvas_opens_on_a_shown_page_and_a_lost_device_reopens_it() {
+    // onContext, the abort listener and the disposer each run as a page task the host drives.
+    let module = super::source(
+        "let log=[];function render(){const seen=useLocal('');return h('view',{},h('canvas',{context:'webgpu','aria-label':'Game',style:{width:40,height:20},onContext:e=>{log.push('open '+e.width+'x'+e.height+' '+e.canvas.width);e.signal.addEventListener('abort',()=>log.push('abort'));seen.set(log.join(','));return()=>{log.push('dispose');seen.set(log.join(','))}}}),h('text',{'data-testid':'out'},seen.value))}",
+    );
+    let mut page = ViewSession::new(&module).unwrap();
+    let run = |page: &mut ViewSession| {
+        page.report_frame_events().unwrap();
+        while page.take_yield() {
+            page.run_yields().unwrap();
+        }
+        text(page)
+    };
+    run(&mut page);
+    assert_eq!(
+        run(&mut page),
+        "",
+        "a hidden page opens nothing, laid out or not"
+    );
+    page.gpu_canvas_visible(true).unwrap();
+    assert_eq!(run(&mut page), "open 40x20 40");
+    assert_eq!(page.lose_gpu_canvases().unwrap(), 1);
+    assert_eq!(
+        run(&mut page),
+        "open 40x20 40,abort,dispose,open 40x20 40",
+        "one replacement on the shown page"
+    );
+}

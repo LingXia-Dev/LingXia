@@ -107,6 +107,11 @@ pub trait GpuPageAutomation: Send + Sync {
     fn hud(&self, _on: bool) -> GpuFuture<Value> {
         Box::pin(async { Err("E_NOT_SUPPORTED: this GPU page binding has no HUD".to_owned()) })
     }
+    /// End every WebGPU canvas context of the page as a lost device would: `{ ended }`, each
+    /// replacement opening when the page is next about to show.
+    fn lose_device(&self) -> GpuFuture<Value> {
+        Box::pin(async { Err("E_NOT_SUPPORTED: this GPU page binding has no WebGPU".to_owned()) })
+    }
     /// Pin the page's theme and still its motion for a test, or clear (`None`).
     /// Answers as [`Self::environment_facts`].
     fn environment(&self, _pin: Option<TestEnvironment>) -> GpuFuture<Value> {

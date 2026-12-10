@@ -325,14 +325,16 @@ impl ViewSession {
         let Some(retained) = &self.retained else {
             return;
         };
-        // An eighth of a point: a re-render that nudges the size settles.
+        // An eighth of a point: a re-render that nudges the size settles. The device scale
+        // counts too: a WebGPU canvas sizes its pixels from it.
+        let scale = self.viewport.map_or(1.0, |(_, _, scale)| scale);
         let size = |node: &crate::scene::node::NodeSnapshot| {
             let [min, max] = node.intrinsic.unwrap_or_default();
-            let sizes = [node.content_box[2], node.content_box[3], min, max]
+            let sizes = [node.content_box[2], node.content_box[3], min, max, scale]
                 .map(|v| (v * 8.0).round() / 8.0);
             (sizes, node.truncated)
         };
-        let observed: HashMap<&str, ([f32; 4], bool)> = retained
+        let observed: HashMap<&str, ([f32; 5], bool)> = retained
             .nodes
             .iter()
             .filter(|node| node.on_layout.is_some())
@@ -394,8 +396,8 @@ impl ViewSession {
             };
             self.boxes.insert(identity, size);
             let payload = format!(
-                r#"{{"width":{},"height":{},"minContentWidth":{},"maxContentWidth":{},"truncated":{}}}"#,
-                size.0[0], size.0[1], size.0[2], size.0[3], size.1
+                r#"{{"width":{},"height":{},"minContentWidth":{},"maxContentWidth":{},"truncated":{},"scale":{}}}"#,
+                size.0[0], size.0[1], size.0[2], size.0[3], size.1, size.0[4]
             );
             ran |= self.text_event(self.generation, handle, &payload)?;
         }

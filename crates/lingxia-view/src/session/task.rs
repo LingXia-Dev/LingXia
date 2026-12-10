@@ -48,3 +48,25 @@ impl ViewSession {
             })?)
     }
 }
+
+impl ViewSession {
+    /// The page is about to show, or left the screen: a WebGPU canvas opens its context only on
+    /// a page about to show, and its resizes wait for one.
+    pub fn gpu_canvas_visible(&self, visible: bool) -> Result<(), String> {
+        self.eval(if visible {
+            "__lingxiaGpuCanvasVisible(true)"
+        } else {
+            "__lingxiaGpuCanvasVisible(false)"
+        })
+    }
+
+    /// A lost device: every WebGPU canvas context of the page ends, and each canvas opens one
+    /// replacement when the page is next about to show. Answers how many ended.
+    pub fn lose_gpu_canvases(&self) -> Result<u32, String> {
+        self.execute(|| {
+            self.context
+                .eval(Source::from_bytes("__lingxiaGpuCanvasLose()"))
+                .map_err(|e| crate::engine::js_error(&self.context, e))
+        })
+    }
+}
