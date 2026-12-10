@@ -74,8 +74,10 @@ command) therefore never carry a session id.
 - `lingxia dev --background` spawns the owner
   (`lingxia dev …` minus `--background`/`--json`, its own process group,
   output appended to `.lingxia/background/dev-<ms>.log`) and polls for a
-  session of this project registered after the spawn whose runtime answers
-  `echo` with `runtimeConnected`. The owner exiting, the timeout
+  session of this project registered after the spawn that is ready: its
+  runtime is connected and has reported `presented` (the home lxapp's first
+  render lifted the launch face; on a desktop, revealed the window), or has
+  been connected for 60 s without it. The owner exiting, the timeout
   (1800 s) or Ctrl-C ends the wait: the owner's
   process tree is terminated unless it already exited, and the error carries
   the log path and its last 30 non-empty lines.

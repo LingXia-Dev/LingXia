@@ -794,6 +794,19 @@ pub fn splash_visible_for() -> Option<std::time::Duration> {
         .then(since_startup)
 }
 
+static HOME_PRESENTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The home lxapp's first render was handed to the screen: the launch face lifted, or on a
+/// desktop the first window was revealed. Once per process.
+pub fn mark_home_presented() {
+    HOME_PRESENTED.store(true, std::sync::atomic::Ordering::Release);
+}
+
+/// Whether [`mark_home_presented`] has happened in this process.
+pub fn home_presented() -> bool {
+    HOME_PRESENTED.load(std::sync::atomic::Ordering::Acquire)
+}
+
 const SPLASH_HOLD_CAP_MS: u32 = 6_000;
 
 /// How long the splash must stay up before a ready signal may dismiss it.

@@ -127,6 +127,7 @@ fn signal_home_first_ready() {
         None => LaunchHandoff::Reveal,
     };
     platform.lift_launch_face(handoff);
+    lingxia_host_config::mark_home_presented();
 }
 
 /// How waiting for a page's WebView ended.

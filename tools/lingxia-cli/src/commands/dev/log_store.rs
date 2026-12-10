@@ -23,6 +23,10 @@ pub const DEFAULT_LOG_RETENTION_DAYS: u64 = 7;
 pub const KEPT_SESSION_LOGS: usize = 10;
 pub const DEV_DIR_NAME: &str = ".lingxia";
 const WS_PROBE_TIMEOUT: Duration = Duration::from_millis(200);
+/// How long a connected app may take to put its home on screen before its
+/// session counts as ready anyway: a home that never renders must not hold
+/// `--background` for its whole build budget.
+const PRESENT_GRACE_MS: u64 = 60_000;
 /// Read/write budget for an interactive command round trip (e.g. shutdown).
 /// The 200ms probe timeout is only meant for liveness checks; reusing it for a
 /// full hello+command+result exchange makes graceful stop fail on a busy host.
@@ -487,16 +491,21 @@ pub fn session_state(info: &SessionInfo) -> DevSessionState {
     session_state_from_echo(devtools_ws_echo(&info.ws_url, WS_PROBE_TIMEOUT))
 }
 
+/// Ready once the app connected and its home is on screen, so the first command finds the
+/// window a user would see.
 fn session_state_from_echo(echo: Option<(bool, Option<serde_json::Value>)>) -> DevSessionState {
-    let Some((true, data)) = echo else {
-        return DevSessionState::Stale;
+    let Some((true, Some(data))) = echo else {
+        return match echo {
+            Some((true, None)) => DevSessionState::Starting,
+            _ => DevSessionState::Stale,
+        };
     };
-    if data
-        .as_ref()
-        .and_then(|value| value.get("runtimeConnected"))
-        .and_then(serde_json::Value::as_bool)
-        == Some(true)
-    {
+    let flag = |key: &str| data.get(key).and_then(serde_json::Value::as_bool) == Some(true);
+    let connected_ms = data
+        .get("connectedMs")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0);
+    if flag("runtimeConnected") && (flag("presented") || connected_ms >= PRESENT_GRACE_MS) {
         DevSessionState::Ready
     } else {
         DevSessionState::Starting
@@ -1074,13 +1083,24 @@ mod tests {
             ))),
             DevSessionState::Starting
         );
+        let echo = |data: serde_json::Value| session_state_from_echo(Some((true, Some(data))));
         assert_eq!(
-            session_state_from_echo(Some((
-                true,
-                Some(serde_json::json!({
-                    "runtimeConnected": true
-                }))
-            ))),
+            echo(
+                serde_json::json!({ "runtimeConnected": true, "presented": false, "connectedMs": 5_000 })
+            ),
+            DevSessionState::Starting
+        );
+        assert_eq!(
+            echo(
+                serde_json::json!({ "runtimeConnected": true, "presented": true, "connectedMs": 5_000 })
+            ),
+            DevSessionState::Ready
+        );
+        // A home that never renders still lets the start finish after the grace.
+        assert_eq!(
+            echo(
+                serde_json::json!({ "runtimeConnected": true, "presented": false, "connectedMs": PRESENT_GRACE_MS })
+            ),
             DevSessionState::Ready
         );
     }

@@ -246,6 +246,8 @@ pub(crate) struct DevServerState {
     watch_leases: Mutex<std::collections::HashMap<String, WatchLease>>,
     /// The build the connected runtime reported in its hello.
     runtime_build: Mutex<Option<lingxia_control_protocol::dev_session::PeerBuild>>,
+    /// When the runtime connected, and whether it has since put its home on screen.
+    runtime_presence: Mutex<(Option<Instant>, bool)>,
     /// The requirement each served GPU lxapp was last reported refused at, so a rebuild says so once.
     view_refused: Mutex<std::collections::HashMap<String, ViewWire>>,
     /// The session's companion, when one runs.
@@ -357,6 +359,7 @@ impl DevServerState {
             interrupted_test_run: Mutex::new(None),
             watch_leases: Mutex::new(std::collections::HashMap::new()),
             runtime_build: Mutex::new(None),
+            runtime_presence: Mutex::new((None, false)),
             view_refused: Mutex::new(std::collections::HashMap::new()),
             companion: std::sync::OnceLock::new(),
             companion_owners: Mutex::new(std::collections::HashSet::new()),
@@ -970,6 +973,28 @@ impl DevServerState {
         &self,
     ) -> std::sync::MutexGuard<'_, std::collections::HashMap<String, ViewWire>> {
         self.view_refused
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn runtime_connected_now(&self) {
+        *self
+            .runtime_presence
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = (Some(Instant::now()), false);
+    }
+
+    fn mark_runtime_presented(&self) {
+        self.runtime_presence
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .1 = true;
+    }
+
+    /// Since when the runtime has been connected, and whether its home is on screen.
+    fn runtime_presence(&self) -> (Option<Instant>, bool) {
+        *self
+            .runtime_presence
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -2195,6 +2220,7 @@ fn handle_connection(
                 return Ok(());
             }
             state.set_runtime_build(peer_build);
+            state.runtime_connected_now();
             handle_devtool_connection(websocket, writer, state)
         }
         DevSessionRole::Controller => handle_client_connection(websocket, state.as_ref()),
@@ -2572,6 +2598,9 @@ fn route_runtime_message(
 ) -> Result<()> {
     match message {
         DevSessionMessage::EventBatch { events } => {
+            if events.iter().any(DevSessionEvent::is_presented) {
+                state.mark_runtime_presented();
+            }
             if let Some(foreground) = events.iter().rev().find_map(DevSessionEvent::as_app_state) {
                 let came_back = state.set_app_foreground(foreground);
                 if foreground {
@@ -2931,8 +2960,13 @@ fn handle_client_connection(
 
     if method.as_str() == lingxia_control_protocol::methods::ECHO {
         let runtime_connected = state.runtime_sender().is_some();
+        let (connected_at, presented) = state.runtime_presence();
         let mut result = serde_json::json!({
             "runtimeConnected": runtime_connected,
+            "presented": runtime_connected && presented,
+            "connectedMs": connected_at
+                .filter(|_| runtime_connected)
+                .map_or(0, |at| at.elapsed().as_millis() as u64),
         });
         if runtime_connected && let Some(build) = state.runtime_build() {
             result["runtimeBuild"] = serde_json::to_value(build).unwrap_or_default();

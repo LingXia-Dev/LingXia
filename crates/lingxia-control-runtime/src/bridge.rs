@@ -282,6 +282,8 @@ fn bridge_loop(
     // Skipped records are reported at most every few seconds: the report is itself a record.
     let mut skipped_total = 0u64;
     let mut last_lag_report = Instant::now();
+    // `lingxia dev` reports a session ready only once its home is on screen.
+    let mut presented_sent = false;
     for chunk in recent.chunks(128) {
         send_log_batch(websocket, chunk)?;
     }
@@ -319,6 +321,16 @@ fn bridge_loop(
 
         while let Some(response) = dispatcher.answered() {
             send_wire_message(websocket, &DevSessionMessage::Response(response))?;
+        }
+
+        if !presented_sent && lingxia_host_config::home_presented() {
+            send_wire_message(
+                websocket,
+                &DevSessionMessage::EventBatch {
+                    events: vec![DevSessionEvent::presented(unix_ms())],
+                },
+            )?;
+            presented_sent = true;
         }
 
         #[cfg(any(target_os = "android", target_env = "ohos"))]
@@ -377,7 +389,6 @@ fn bridge_loop(
     }
 }
 
-#[cfg(any(target_os = "android", target_env = "ohos"))]
 fn unix_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

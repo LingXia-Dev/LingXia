@@ -705,6 +705,8 @@ pub mod dev_session {
         pub const NETWORK: &str = "network";
         /// The app went to the background or came back (`{"foreground": bool}`).
         pub const APP_STATE: &str = "app_state";
+        /// The home lxapp's first render is on screen; sent once per connection.
+        pub const PRESENTED: &str = "presented";
     }
 
     /// Extract the session auth token from a dev websocket URL's `?token=` query.
@@ -802,6 +804,20 @@ pub mod dev_session {
                 kind: event_kinds::APP_STATE.to_string(),
                 data: serde_json::json!({ "foreground": foreground }),
             }
+        }
+
+        /// The home lxapp's first render reached the screen.
+        pub fn presented(timestamp_ms: u64) -> Self {
+            Self {
+                timestamp_ms,
+                origin: event_kinds::PRESENTED.to_string(),
+                kind: event_kinds::PRESENTED.to_string(),
+                data: serde_json::Value::Null,
+            }
+        }
+
+        pub fn is_presented(&self) -> bool {
+            self.kind == event_kinds::PRESENTED
         }
 
         /// Whether an [`app_state`](Self::app_state) event reports the foreground.
