@@ -1,12 +1,9 @@
 use super::{ProjectFramework, ViewProgress};
-use crate::lxapp::options::BuildOptions;
 use crate::lxapp::project::Project;
 use anyhow::{Context, Result, anyhow};
-use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::{Duration, Instant};
 
 pub(super) fn prepare_view_build_root(
     project_root: &Path,
@@ -45,21 +42,17 @@ pub(super) fn run_vite_build(
     }
 }
 
+/// The build tools a WebView page build runs from the lxapp's own `node_modules`, which
+/// preflight installed.
 pub(super) fn ensure_component_view_tooling(
     project: &Project,
     framework: ProjectFramework,
-    options: &BuildOptions,
     progress: Option<&ViewProgress>,
-    install_duration_hint: Option<Duration>,
-) -> Result<Option<Duration>> {
+) -> Result<()> {
     if let Some(progress) = progress {
         progress.ensuring_tooling();
     }
 
-    let install_duration = match install_duration_hint {
-        Some(duration) => Some(duration),
-        None => ensure_project_tooling(project, options, progress)?,
-    };
     let vite_bin = project_vite_bin(project.root.as_path());
     if !vite_bin.exists() {
         return Err(anyhow!(
@@ -91,158 +84,7 @@ pub(super) fn ensure_component_view_tooling(
         ));
     }
 
-    Ok(install_duration)
-}
-
-pub(super) fn ensure_project_tooling(
-    project: &Project,
-    options: &BuildOptions,
-    progress: Option<&ViewProgress>,
-) -> Result<Option<Duration>> {
-    let package_json = project.root.join("package.json");
-    if !package_json.exists() {
-        return Ok(None);
-    }
-
-    let package_json_value: Value = serde_json::from_str(&fs::read_to_string(&package_json)?)
-        .with_context(|| format!("Failed to parse {}", package_json.display()))?;
-    let has_declared_deps = package_json_value
-        .get("dependencies")
-        .and_then(Value::as_object)
-        .map(|deps| !deps.is_empty())
-        .unwrap_or(false)
-        || package_json_value
-            .get("devDependencies")
-            .and_then(Value::as_object)
-            .map(|deps| !deps.is_empty())
-            .unwrap_or(false);
-    if !has_declared_deps {
-        return Ok(None);
-    }
-
-    let node_modules_dir = project.root.join("node_modules");
-    if node_modules_dir.exists() {
-        ensure_lingxia_workspace_built(&project.root)?;
-        return Ok(None);
-    }
-
-    let use_ci =
-        (options.release || options.package) && project.root.join("package-lock.json").exists();
-    let mut command = Command::new(crate::npm::command());
-    if use_ci {
-        command.arg("ci");
-    } else {
-        command.arg("install");
-    }
-    command.args(["--no-audit", "--no-fund"]);
-
-    let started = Instant::now();
-    if let Some(progress) = progress {
-        progress.installing_project_deps();
-    } else {
-        println!(
-            "  ▸ installing project dependencies with npm {}",
-            if use_ci { "ci" } else { "install" }
-        );
-    }
-    // Capture npm's output: it would interleave with the build spinners and
-    // leave flickering duplicate progress lines. Surfaced only on failure.
-    let output = command
-        .current_dir(&project.root)
-        .output()
-        .with_context(|| {
-            format!(
-                "Failed to install project dependencies in {}",
-                project.root.display()
-            )
-        })?;
-    if !output.status.success() {
-        return Err(anyhow!(
-            "Failed to install project dependencies with npm {}.\n{}\n\
-Tip: npm ci requires package.json and package-lock.json to be in sync. \
-For local debug builds, rerun without --release so LingXia can use npm install.",
-            if use_ci { "ci" } else { "install" },
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
-    }
-    if !node_modules_dir.exists() {
-        return Err(anyhow!(
-            "Project dependency install finished without creating {}",
-            node_modules_dir.display()
-        ));
-    }
-    ensure_lingxia_workspace_built(&project.root)?;
-    Ok(Some(started.elapsed()))
-}
-
-/// Bootstrap the in-repo `@lingxia/*` workspace on a clean checkout: `npm
-/// install` + `npm run build --workspaces` in `packages/` link and build every
-/// member (npm discovers them — no per-package list), producing the `dist` the
-/// view build needs. Kept under `packages/`, not the repo root, so `examples/`
-/// apps still install standalone like a `lingxia new` project. Runs once,
-/// gated on `@lingxia/webview`'s module build (cargo builds only its bridge runtime).
-fn ensure_lingxia_workspace_built(project_root: &Path) -> Result<()> {
-    let Some(repo_root) = find_lingxia_workspace_root(project_root) else {
-        return Ok(());
-    };
-    let packages_dir = repo_root.join("packages");
-    let built = packages_dir
-        .join("lingxia-webview")
-        .join("dist")
-        .join("index.js")
-        .is_file();
-    if built {
-        return Ok(());
-    }
-
-    println!("  ▸ installing LingXia workspace packages");
-    run_workspace_npm(
-        &packages_dir,
-        &["install", "--no-audit", "--no-fund"],
-        "install LingXia workspace packages",
-    )?;
-    println!("  ▸ building LingXia workspace packages");
-    run_workspace_npm(
-        &packages_dir,
-        &["run", "build", "--workspaces", "--if-present"],
-        "build LingXia workspace packages",
-    )
-}
-
-fn run_workspace_npm(packages_dir: &Path, args: &[&str], action: &str) -> Result<()> {
-    // Captured for the same reason as the project install: npm output tramples
-    // the active build spinners.
-    let output = Command::new(crate::npm::command())
-        .args(args)
-        .current_dir(packages_dir)
-        .output()
-        .with_context(|| format!("Failed to {action} in {}", packages_dir.display()))?;
-    if !output.status.success() {
-        return Err(anyhow!(
-            "Failed to {action} (npm {}) in {}\n{}",
-            args.join(" "),
-            packages_dir.display(),
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
-    }
     Ok(())
-}
-
-fn find_lingxia_workspace_root(start_dir: &Path) -> Option<PathBuf> {
-    let mut current = start_dir.canonicalize().ok()?;
-    loop {
-        if current
-            .join("packages")
-            .join("lingxia-webview")
-            .join("package.json")
-            .is_file()
-        {
-            return Some(current);
-        }
-        if !current.pop() {
-            return None;
-        }
-    }
 }
 
 fn project_vite_bin(project_root: &Path) -> PathBuf {
@@ -282,18 +124,6 @@ mod tests {
         }
     }
 
-    fn build_options() -> BuildOptions {
-        BuildOptions {
-            dev_session: false,
-            release: false,
-            package: false,
-            typecheck: false,
-            progress: crate::lxapp::options::ProgressMode::Task,
-            inputs_record: None,
-            messages: None,
-        }
-    }
-
     #[test]
     fn project_vite_bin_points_to_project_node_modules() {
         let temp = tempdir().unwrap();
@@ -308,23 +138,6 @@ mod tests {
     }
 
     #[test]
-    fn finds_lingxia_workspace_root() {
-        let temp = tempdir().unwrap();
-        write_file(
-            temp.path(),
-            "packages/lingxia-webview/package.json",
-            r#"{ "name": "@lingxia/webview" }"#,
-        );
-        let app_dir = temp.path().join("examples/demo");
-        fs::create_dir_all(&app_dir).unwrap();
-
-        assert_eq!(
-            find_lingxia_workspace_root(&app_dir),
-            Some(temp.path().canonicalize().unwrap())
-        );
-    }
-
-    #[test]
     fn react_view_tooling_requires_project_vite_dependency() {
         let temp = tempdir().unwrap();
         write_file(temp.path(), "package.json", r#"{ "name": "demo" }"#);
@@ -333,8 +146,6 @@ mod tests {
         let error = ensure_component_view_tooling(
             &make_project(temp.path(), ProjectFramework::React),
             ProjectFramework::React,
-            &build_options(),
-            None,
             None,
         )
         .unwrap_err()
@@ -358,15 +169,11 @@ mod tests {
             r#"{ "name": "@vitejs/plugin-react" }"#,
         );
 
-        let install_duration = ensure_component_view_tooling(
+        ensure_component_view_tooling(
             &make_project(temp.path(), ProjectFramework::React),
             ProjectFramework::React,
-            &build_options(),
-            None,
             None,
         )
         .unwrap();
-
-        assert_eq!(install_duration, None);
     }
 }

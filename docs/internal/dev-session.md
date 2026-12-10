@@ -84,6 +84,20 @@ command) therefore never carry a session id.
   candidate table, as are a broker that cannot be queried and a session that
   will not die.
 
+## Preflight
+
+Owned by the CLI's `preflight` module; `dev` and `build` run it before any build step.
+For every path bundle and path-configured system lxapp the target platforms build, it
+runs `lingxia:prepare`, then `npm install` in each npm root (the lxapp, or the npm
+workspace listing it) whose `node_modules/.package-lock.json` is missing or older than
+`package.json`/`package-lock.json`, reporting every failed folder in one error. In a
+LingXia source tree, or for a project whose `node_modules/@lingxia/*` links into one, it
+installs `packages/` and builds each workspace member whose `dist` is older than its
+sources, then the members depending on it. A source-tree host build also generates the
+gitignored SDK resources (icons from `design/icons/svg`, strings from `i18n/`) for
+Android, Apple and HarmonyOS when missing or stale. Each root is checked once per
+process, so watcher rebuilds skip it.
+
 ## Session files
 
 All under the project's `.lingxia/`.

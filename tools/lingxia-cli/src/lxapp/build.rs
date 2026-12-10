@@ -45,6 +45,7 @@ fn run_with_context(
     if !dev_session {
         crate::build_prepare::prepare(&project.root)?;
     }
+    crate::preflight::lxapp(&project.root, options.release || options.package)?;
 
     println!();
     println!(
@@ -103,6 +104,7 @@ pub fn check(cwd: &Path, host_problems: Vec<String>, quiet: bool) -> Result<()> 
     let _ts_session = super::ts_worker::keep_alive();
     let project = Project::discover(cwd)?;
     crate::build_prepare::prepare(&project.root)?;
+    crate::preflight::lxapp(&project.root, false)?;
     if !quiet {
         println!();
         println!(
@@ -208,7 +210,6 @@ fn build_output(project: &Project, options: &BuildOptions, reporter: &Reporter) 
         ..options.clone()
     };
     reporter.start_parallel_tasks();
-    let install_duration_hint = view::prepare_tooling(project, options, reporter.view_progress())?;
     let logic_progress = reporter.logic_progress();
     let view_progress = reporter.view_progress();
     let logic_project = project.clone();
@@ -223,12 +224,7 @@ fn build_output(project: &Project, options: &BuildOptions, reporter: &Reporter) 
     });
     let view_handle = std::thread::spawn(move || {
         let started = Instant::now();
-        let report = view::build(
-            &view_project,
-            &view_options,
-            view_progress,
-            install_duration_hint,
-        )?;
+        let report = view::build(&view_project, &view_options, view_progress)?;
         Ok::<_, anyhow::Error>((report, started.elapsed()))
     });
 
@@ -288,7 +284,6 @@ fn build_output(project: &Project, options: &BuildOptions, reporter: &Reporter) 
     reporter.view_summary(
         view_report.page_count,
         view_report.framework.as_str(),
-        view_report.install_duration,
         view_report.prepare_duration,
         view_report.bundle_duration,
         view_report.finalize_duration,
@@ -468,19 +463,12 @@ impl Reporter {
         &self,
         page_count: usize,
         framework: &str,
-        install_duration: Option<Duration>,
         prepare_duration: Duration,
         bundle_duration: Duration,
         finalize_duration: Duration,
         total_duration: Duration,
     ) {
-        let mut parts = Vec::new();
-        if let Some(d) = install_duration
-            && !d.is_zero()
-        {
-            parts.push(format!("deps {}", format_duration(d)));
-        }
-        parts.push(format!("prepare {}", format_duration(prepare_duration)));
+        let mut parts = vec![format!("prepare {}", format_duration(prepare_duration))];
         if !bundle_duration.is_zero() {
             parts.push(format!("bundle {}", format_duration(bundle_duration)));
         }

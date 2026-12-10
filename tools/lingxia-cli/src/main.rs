@@ -26,6 +26,7 @@ mod path_completion;
 mod permission_cache;
 mod pin;
 mod platform;
+mod preflight;
 mod product_i18n;
 mod resolver;
 mod runner_cache;

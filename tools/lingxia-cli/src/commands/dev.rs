@@ -658,6 +658,16 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
         std::slice::from_ref(&platform_type),
         &options.extra_native_features,
     )?;
+    // Held for the session, so the server's own `lingxia:prepare` pass finds each root done.
+    let _preparation = crate::build_prepare::Scope::enter();
+    // An installed app is not rebuilt, so its SDK resources are not needed.
+    crate::preflight::host(
+        &project_root,
+        &config,
+        std::slice::from_ref(&platform_type),
+        false,
+        options.installed.is_none(),
+    )?;
 
     // Inject requested provider crate(s); guard restores on drop after serving
     // stops (ctrlc-driven graceful return).

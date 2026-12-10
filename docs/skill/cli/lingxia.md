@@ -47,6 +47,10 @@ A `lingxia:prepare` script in the lxapp's `package.json` generates build
 inputs. `lingxia build` runs it before dependency installation on every source
 build, and `lingxia dev` once at start; failure stops the build.
 
+Then each lxapp the build compiles gets `npm install` (`npm ci` with `--release`) in its
+folder, or its npm workspace, when `node_modules` is missing or older than `package-lock.json`;
+one error lists every folder whose install failed.
+
 ### Template lifecycles
 
 `create` and `companion` in `lingxia-template.json` are

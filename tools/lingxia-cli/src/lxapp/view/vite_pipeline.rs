@@ -27,40 +27,34 @@ pub fn build(
     project: &Project,
     options: &BuildOptions,
     progress: Option<ViewProgress>,
-    install_duration_hint: Option<Duration>,
 ) -> Result<ViewBuildReport> {
     match project.framework {
         ProjectFramework::React => {
-            let install_duration = super::vite_tooling::ensure_component_view_tooling(
+            super::vite_tooling::ensure_component_view_tooling(
                 project,
                 project.framework,
-                options,
                 progress.as_ref(),
-                install_duration_hint,
             )?;
             fs::create_dir_all(&project.output_dir)?;
             super::vite_assets::copy_static_assets(project, options)?;
 
-            build_component_pages(project, options, install_duration, progress)
+            build_component_pages(project, options, progress)
         }
         ProjectFramework::Html => {
             if super::vite_html::html_pages_require_bundling(project)? {
-                let install_duration = super::vite_tooling::ensure_component_view_tooling(
+                super::vite_tooling::ensure_component_view_tooling(
                     project,
                     ProjectFramework::Html,
-                    options,
                     progress.as_ref(),
-                    install_duration_hint,
                 )?;
                 fs::create_dir_all(&project.output_dir)?;
                 super::vite_assets::copy_static_assets(project, options)?;
 
-                return build_html_pages(project, options, install_duration, progress);
+                return build_html_pages(project, options, progress);
             }
 
             let total = project.pages.len();
             let started = Instant::now();
-            let install_duration = None;
             fs::create_dir_all(&project.output_dir)?;
             super::vite_assets::copy_static_assets(project, options)?;
 
@@ -82,7 +76,6 @@ pub fn build(
             Ok(ViewBuildReport {
                 framework: project.framework,
                 page_count: total,
-                install_duration,
                 prepare_duration: started.elapsed(),
                 bundle_duration: Duration::ZERO,
                 finalize_duration: Duration::ZERO,
@@ -92,35 +85,9 @@ pub fn build(
     }
 }
 
-pub fn prepare_tooling(
-    project: &Project,
-    options: &BuildOptions,
-    progress: Option<ViewProgress>,
-) -> Result<Option<Duration>> {
-    match project.framework {
-        ProjectFramework::React => {
-            super::vite_tooling::ensure_project_tooling(project, options, progress.as_ref())
-        }
-        ProjectFramework::Html => {
-            if super::vite_html::html_pages_require_bundling(project)? {
-                super::vite_tooling::ensure_component_view_tooling(
-                    project,
-                    ProjectFramework::Html,
-                    options,
-                    progress.as_ref(),
-                    None,
-                )
-            } else {
-                Ok(None)
-            }
-        }
-    }
-}
-
 fn build_component_pages(
     project: &Project,
     options: &BuildOptions,
-    install_duration: Option<Duration>,
     progress: Option<ViewProgress>,
 ) -> Result<ViewBuildReport> {
     let build_root =
@@ -217,7 +184,6 @@ fn build_component_pages(
     Ok(ViewBuildReport {
         framework: project.framework,
         page_count: total,
-        install_duration,
         prepare_duration,
         bundle_duration,
         finalize_duration,
@@ -228,7 +194,6 @@ fn build_component_pages(
 fn build_html_pages(
     project: &Project,
     options: &BuildOptions,
-    install_duration: Option<Duration>,
     progress: Option<ViewProgress>,
 ) -> Result<ViewBuildReport> {
     let build_root =
@@ -296,7 +261,6 @@ fn build_html_pages(
     Ok(ViewBuildReport {
         framework: project.framework,
         page_count: total,
-        install_duration,
         prepare_duration,
         bundle_duration,
         finalize_duration,

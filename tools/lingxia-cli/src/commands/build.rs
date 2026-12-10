@@ -397,6 +397,13 @@ Specify one with `--platform <name>` or build all with `--all-platforms`."
         &platforms_to_build,
         &extra_native_features,
     )?;
+    crate::preflight::host(
+        &project_root,
+        &config,
+        &platforms_to_build,
+        release || package,
+        true,
+    )?;
 
     // Inject requested provider crate(s) into the native manifest; guard restores
     // manifest + lockfile on drop (end of fn, after all build phases).
@@ -973,6 +980,7 @@ fn build_standalone_apple_swift_package(
     };
 
     crate::platform::apple::ensure_macos()?;
+    crate::preflight::sdk_resources(project_root, &platforms_to_build)?;
 
     // Inject requested provider crate(s) into the SPM's native crate (e.g. the
     // native). The guard restores manifest + lockfile on drop.

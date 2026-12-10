@@ -29,7 +29,6 @@ use std::time::Duration;
 pub struct ViewBuildReport {
     pub framework: ProjectFramework,
     pub page_count: usize,
-    pub install_duration: Option<Duration>,
     pub prepare_duration: Duration,
     pub bundle_duration: Duration,
     pub finalize_duration: Duration,
@@ -52,11 +51,6 @@ impl ViewProgress {
             "{} checking tooling",
             console::style("View").cyan()
         ));
-    }
-
-    pub fn installing_project_deps(&self) {
-        self.bar
-            .set_message(format!("{} installing deps", console::style("View").cyan()));
     }
 
     pub fn preparing_pages(&self, _page_count: usize, framework: ProjectFramework) {
@@ -87,7 +81,6 @@ pub fn build(
     project: &Project,
     options: &BuildOptions,
     progress: Option<ViewProgress>,
-    install_duration_hint: Option<Duration>,
 ) -> Result<ViewBuildReport> {
     let mut web = project.clone();
     web.pages
@@ -99,14 +92,13 @@ pub fn build(
         ViewBuildReport {
             framework: project.framework,
             page_count: 0,
-            install_duration: None,
             prepare_duration: Duration::ZERO,
             bundle_duration: Duration::ZERO,
             finalize_duration: Duration::ZERO,
             page_inputs: Default::default(),
         }
     } else {
-        vite_pipeline::build(&web, options, progress, install_duration_hint)?
+        vite_pipeline::build(&web, options, progress)?
     };
     if let Some(gpu_record) = &options.inputs_record {
         let record = crate::lxapp::record_beside(gpu_record, "webview");
@@ -145,7 +137,7 @@ pub(crate) fn rebuild_pages(dir: &Path, output: &Path, pages: &[String]) -> Resu
     if project.pages.is_empty() {
         bail!("no WebView page to rebuild among {}", pages.join(", "));
     }
-    let report = vite_pipeline::build(&project, &options, None, None)?;
+    let report = vite_pipeline::build(&project, &options, None)?;
     crate::lxapp::page_config::write(
         &project.root,
         output,
@@ -162,21 +154,6 @@ pub(crate) fn rebuild_pages(dir: &Path, output: &Path, pages: &[String]) -> Resu
     fs::write(&record, serde_json::to_string(&inputs)?)?;
     crate::lxapp::stamp_output_html(output)?;
     Ok(())
-}
-
-pub fn prepare_tooling(
-    project: &Project,
-    options: &BuildOptions,
-    progress: Option<ViewProgress>,
-) -> Result<Option<Duration>> {
-    let mut web = project.clone();
-    web.pages
-        .retain(|page| !crate::lxapp::framework::is_gpu_page(&project.root, page));
-    if web.pages.is_empty() {
-        Ok(None)
-    } else {
-        vite_pipeline::prepare_tooling(&web, options, progress)
-    }
 }
 
 pub(crate) fn page_logic_path(project: &Project, page_path: &str) -> Result<Option<PathBuf>> {
