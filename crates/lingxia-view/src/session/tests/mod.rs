@@ -1,5 +1,7 @@
 mod anchor_center;
 mod animation;
+#[cfg(feature = "audio")]
+mod audio;
 mod canvas;
 mod checked_style;
 mod decoration;

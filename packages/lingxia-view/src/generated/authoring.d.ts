@@ -1429,6 +1429,192 @@ export declare class EventTarget {
   removeEventListener(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }): void;
   dispatchEvent(event: Event): boolean;
 }
+/**
+ * The standard Web Audio `AudioContext`, also a global, for game sound: a graph the host mixes
+ * natively, in time with the frame. Made synchronously inside a page call (a handler, a render)
+ * it follows the page: silent while the page is hidden, playing again when it shows. Made anywhere
+ * else (module scope, a timer, after an `await`) it follows the lxapp. Either way it dies with
+ * the page. Nodes: gain, stereo panner, panner (equal-power; `HRTF` is accepted and
+ * mixed equal-power), biquad filter, dynamics compressor (no lookahead), buffer source and
+ * oscillator. No analyser, delay, convolver, worklet, media element source or
+ * `OfflineAudioContext`. A node connected to an `AudioParam` (an LFO) modulates it sample by
+ * sample on gain, stereo pan and oscillator frequency and detune, once a 128-frame quantum
+ * elsewhere. A page holds 128 MiB of decoded audio; long or cross-page music plays through
+ * `lx.audio` in Logic. Its state is `interrupted` while the page or lxapp is hidden or the system
+ * took the audio; `resume()` then stays pending until it plays again, so never await it before
+ * drawing.
+ */
+export declare class AudioContext extends EventTarget {
+  /** Only `latencyHint`; the rate is the device's. */
+  constructor(options?: { latencyHint?: "interactive" | "balanced" | "playback" | number });
+  readonly sampleRate: number;
+  readonly currentTime: number;
+  readonly baseLatency: number;
+  readonly outputLatency: number;
+  readonly state: AudioContextState;
+  readonly destination: AudioDestinationNode;
+  readonly listener: AudioListener;
+  onstatechange: ((this: AudioContext, event: Event) => void) | null;
+  resume(): Promise<void>;
+  suspend(): Promise<void>;
+  close(): Promise<void>;
+  createGain(): GainNode;
+  createStereoPanner(): StereoPannerNode;
+  createPanner(): PannerNode;
+  createBiquadFilter(): BiquadFilterNode;
+  createDynamicsCompressor(): DynamicsCompressorNode;
+  createBufferSource(): AudioBufferSourceNode;
+  createOscillator(): OscillatorNode;
+  /** One or two channels. */
+  createBuffer(numberOfChannels: number, length: number, sampleRate: number): AudioBuffer;
+  /** wav, ogg (Vorbis), mp3 or flac, decoded off the View worker and resampled to the context's rate; anything else rejects with `EncodingError`. */
+  decodeAudioData(data: ArrayBuffer, success?: (buffer: AudioBuffer) => void, error?: (error: Error) => void): Promise<AudioBuffer>;
+}
+/** The only context kind there is. */
+export type BaseAudioContext = AudioContext;
+export type AudioContextState = "suspended" | "running" | "interrupted" | "closed";
+export declare class AudioNode extends EventTarget {
+  protected constructor();
+  readonly context: AudioContext;
+  readonly numberOfInputs: number;
+  readonly numberOfOutputs: number;
+  channelCount: number;
+  channelCountMode: "max" | "clamped-max" | "explicit";
+  channelInterpretation: "speakers" | "discrete";
+  /** A node or param of the same context; the listener's params take no input. */
+  connect<T extends AudioNode>(destination: T, output?: number, input?: number): T;
+  connect(destination: AudioParam, output?: number): void;
+  disconnect(destination?: AudioNode | AudioParam | number): void;
+}
+export declare class AudioParam {
+  private constructor();
+  value: number;
+  readonly defaultValue: number;
+  readonly minValue: number;
+  readonly maxValue: number;
+  readonly automationRate: "a-rate" | "k-rate";
+  setValueAtTime(value: number, startTime: number): AudioParam;
+  linearRampToValueAtTime(value: number, endTime: number): AudioParam;
+  exponentialRampToValueAtTime(value: number, endTime: number): AudioParam;
+  setTargetAtTime(target: number, startTime: number, timeConstant: number): AudioParam;
+  setValueCurveAtTime(values: Float32Array | readonly number[], startTime: number, duration: number): AudioParam;
+  cancelScheduledValues(cancelTime: number): AudioParam;
+  cancelAndHoldAtTime(cancelTime: number): AudioParam;
+}
+export declare class AudioDestinationNode extends AudioNode {
+  readonly maxChannelCount: number;
+}
+export declare class GainNode extends AudioNode {
+  constructor(context: AudioContext, options?: { gain?: number });
+  readonly gain: AudioParam;
+}
+export declare class StereoPannerNode extends AudioNode {
+  constructor(context: AudioContext, options?: { pan?: number });
+  readonly pan: AudioParam;
+}
+export declare class PannerNode extends AudioNode {
+  constructor(context: AudioContext, options?: Partial<Pick<PannerNode, "panningModel" | "distanceModel" | "refDistance" | "maxDistance" | "rolloffFactor" | "coneInnerAngle" | "coneOuterAngle" | "coneOuterGain">> & { positionX?: number; positionY?: number; positionZ?: number; orientationX?: number; orientationY?: number; orientationZ?: number });
+  /** `HRTF` mixes equal-power. */
+  panningModel: "equalpower" | "HRTF";
+  distanceModel: "linear" | "inverse" | "exponential";
+  refDistance: number;
+  maxDistance: number;
+  rolloffFactor: number;
+  coneInnerAngle: number;
+  coneOuterAngle: number;
+  coneOuterGain: number;
+  readonly positionX: AudioParam;
+  readonly positionY: AudioParam;
+  readonly positionZ: AudioParam;
+  readonly orientationX: AudioParam;
+  readonly orientationY: AudioParam;
+  readonly orientationZ: AudioParam;
+  setPosition(x: number, y: number, z: number): void;
+  setOrientation(x: number, y: number, z: number): void;
+}
+export declare class BiquadFilterNode extends AudioNode {
+  constructor(context: AudioContext, options?: { type?: BiquadFilterType; frequency?: number; detune?: number; Q?: number; gain?: number });
+  type: BiquadFilterType;
+  readonly frequency: AudioParam;
+  readonly detune: AudioParam;
+  readonly Q: AudioParam;
+  readonly gain: AudioParam;
+}
+/** The spec's soft-knee compressor with its makeup gain; no lookahead, so no added latency. */
+export declare class DynamicsCompressorNode extends AudioNode {
+  constructor(context: AudioContext, options?: { threshold?: number; knee?: number; ratio?: number; attack?: number; release?: number });
+  readonly threshold: AudioParam;
+  readonly knee: AudioParam;
+  readonly ratio: AudioParam;
+  readonly attack: AudioParam;
+  readonly release: AudioParam;
+  /** The gain reduction now, in dB (0 or less). */
+  readonly reduction: number;
+}
+export type BiquadFilterType = "lowpass" | "highpass" | "bandpass" | "lowshelf" | "highshelf" | "peaking" | "notch" | "allpass";
+export declare class AudioScheduledSourceNode extends AudioNode {
+  protected constructor();
+  onended: ((this: AudioScheduledSourceNode, event: Event) => void) | null;
+  /** Once per node: make a new source for each play. */
+  start(when?: number): void;
+  stop(when?: number): void;
+}
+export declare class AudioBufferSourceNode extends AudioScheduledSourceNode {
+  constructor(context: AudioContext, options?: { buffer?: AudioBuffer | null; loop?: boolean; loopStart?: number; loopEnd?: number; playbackRate?: number; detune?: number });
+  buffer: AudioBuffer | null;
+  loop: boolean;
+  loopStart: number;
+  loopEnd: number;
+  readonly playbackRate: AudioParam;
+  readonly detune: AudioParam;
+  start(when?: number, offset?: number, duration?: number): void;
+}
+export declare class OscillatorNode extends AudioScheduledSourceNode {
+  constructor(context: AudioContext, options?: { type?: Exclude<OscillatorType, "custom">; frequency?: number; detune?: number });
+  type: OscillatorType;
+  readonly frequency: AudioParam;
+  readonly detune: AudioParam;
+}
+/** `custom` needs `setPeriodicWave`, which View audio lacks. */
+export type OscillatorType = "sine" | "square" | "sawtooth" | "triangle" | "custom";
+/** Held natively; `getChannelData` hands out a copy whose writes a source takes when it gets or starts the buffer. */
+export declare class AudioBuffer {
+  constructor(options: { length: number; numberOfChannels?: number; sampleRate: number });
+  readonly sampleRate: number;
+  readonly length: number;
+  readonly duration: number;
+  readonly numberOfChannels: number;
+  getChannelData(channel: number): Float32Array;
+  copyFromChannel(destination: Float32Array, channel: number, startInChannel?: number): void;
+  copyToChannel(source: Float32Array, channel: number, startInChannel?: number): void;
+}
+export declare class AudioListener {
+  private constructor();
+  readonly positionX: AudioParam;
+  readonly positionY: AudioParam;
+  readonly positionZ: AudioParam;
+  readonly forwardX: AudioParam;
+  readonly forwardY: AudioParam;
+  readonly forwardZ: AudioParam;
+  readonly upX: AudioParam;
+  readonly upY: AudioParam;
+  readonly upZ: AudioParam;
+  setPosition(x: number, y: number, z: number): void;
+  setOrientation(x: number, y: number, z: number, xUp: number, yUp: number, zUp: number): void;
+}
+/**
+ * `navigator.audioSession`, one for the lxapp's View audio; Logic's `lx.audio` players keep their
+ * own focus. `auto`: Web Audio mixes with other apps and obeys the silent switch, and a playing
+ * `<video>` takes the device. `ambient` is the same. `playback` stops other apps' audio and
+ * plays through the silent switch; after another app takes the audio, it asks again when the
+ * page shows.
+ */
+export declare class AudioSession extends EventTarget {
+  private constructor();
+  type: "auto" | "ambient" | "playback";
+  readonly state: "active" | "inactive" | "interrupted";
+  onstatechange: ((this: AudioSession, event: Event) => void) | null;
+}
 /** React's `{ current }`: one per component instance, kept across renders; setting it never renders. */
 export declare function useRef<T>(initial: T): { current: T };
 /** Days a date picker will not choose: `weekdays` as `Weekday`s (1 = Monday … 7 = Sunday), and `dates` as `YYYY-MM-DD`, up to 366. */

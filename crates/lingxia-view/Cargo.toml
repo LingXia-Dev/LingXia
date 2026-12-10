@@ -8,6 +8,8 @@ description = "LingXia GPU View UI runtime, layout engine, and renderer"
 [features]
 default = []
 gpu = ["dep:vello_gpu", "dep:glifo", "dep:wgpu", "dep:pollster", "dep:objc2", "dep:objc2-metal", "dep:ash"]
+# Web Audio for View pages: the mixer and its decoders.
+audio = ["dep:symphonia"]
 # `lingxia dev` builds: a failed event handler fails the page instead of being logged.
 dev = []
 # Dev sessions only: swap a page module in place, keeping its state.
@@ -38,6 +40,7 @@ peniko = { workspace = true }
 vello_cpu = { workspace = true }
 vello_common = { workspace = true }
 vello_gpu = { workspace = true, optional = true, features = ["wgpu", "text", "all_shader_features"] }
+symphonia = { version = "0.5.4", optional = true, default-features = false, features = ["mp3", "ogg", "vorbis", "wav", "pcm", "adpcm", "flac"] }
 # The GPU renderer's glyph runs: synthesized bold and the glyph type it draws.
 glifo = { workspace = true, optional = true, features = ["png"] }
 wgpu = { workspace = true, optional = true, features = ["vulkan", "dx12", "metal", "wgsl"] }

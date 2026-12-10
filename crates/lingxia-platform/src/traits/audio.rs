@@ -124,6 +124,36 @@ pub fn pause_gpu_video(key: &str) -> bool {
     GPU_VIDEO_PAUSER.get().is_some_and(|pauser| pauser(key))
 }
 
+/// A View lxapp's Web Audio (`key` is `view:<app>`) started or stopped sounding. Its
+/// `playback` session holds `exclusive` focus; otherwise it mixes.
+pub fn notify_web_audio(key: &str, exclusive: bool, playing: bool) -> bool {
+    emit_audio_event(
+        serde_json::json!({
+            "event": "webAudio",
+            "key": key,
+            "focus": if exclusive { "exclusive" } else { "mix" },
+            "playing": playing,
+        })
+        .to_string(),
+    )
+}
+
+pub type WebAudioInterrupter = fn(&str, bool) -> bool;
+
+static WEB_AUDIO_INTERRUPTER: std::sync::OnceLock<WebAudioInterrupter> = std::sync::OnceLock::new();
+
+/// Register the in-process Web Audio mixer, which the coordinator interrupts and releases.
+pub fn set_web_audio_interrupter(interrupter: WebAudioInterrupter) {
+    let _ = WEB_AUDIO_INTERRUPTER.set(interrupter);
+}
+
+/// Interrupt (or release) one lxapp's Web Audio.
+pub fn interrupt_web_audio(key: &str, interrupted: bool) -> bool {
+    WEB_AUDIO_INTERRUPTER
+        .get()
+        .is_some_and(|interrupter| interrupter(key, interrupted))
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Focus {
@@ -338,6 +368,9 @@ pub enum AudioCommand {
     /// Pause a native video that lost focus, as if its user paused it.
     #[serde(rename = "video.pause")]
     VideoPause { component_id: String },
+    /// Silence (or release) a View lxapp's Web Audio; handled in process, never sent to a backend.
+    #[serde(rename = "webAudio.interrupt")]
+    WebAudioInterrupt { key: String, interrupted: bool },
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -426,6 +459,13 @@ pub enum AudioEvent {
     /// A native video became audible (`playing`) or stopped being audible.
     #[serde(rename = "video")]
     Video { component_id: String, playing: bool },
+    /// A View lxapp's Web Audio started or stopped sounding.
+    #[serde(rename = "webAudio")]
+    WebAudio {
+        key: String,
+        focus: Focus,
+        playing: bool,
+    },
 }
 
 #[cfg(test)]

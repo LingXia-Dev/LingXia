@@ -59,6 +59,14 @@ impl AudioRuntime {
                 let _ = lingxia_platform::traits::audio::pause_gpu_video(gpu_key);
                 return;
             }
+            if let super::protocol::Command::WebAudioInterrupt {
+                ref key,
+                interrupted,
+            } = command
+            {
+                let _ = lingxia_platform::traits::audio::interrupt_web_audio(key, interrupted);
+                return;
+            }
             if let Err(error) = sink_backend.send(&command) {
                 log::warn!("audio command rejected by the platform: {error}");
             }

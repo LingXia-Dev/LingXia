@@ -986,6 +986,8 @@ public final class GpuFrame {
         public TransitionMetrics transition() { JSONObject o = GpuFrame.readObject(json, "transition", false); return o == null ? null : new TransitionMetrics(o); }
         /** `video`: any?. Raw: the GPU video players' diagnostics (first-frame phases, rebinds, quality switches); its shape follows the video renderer, and no adapter reads it. */
         public Object video() { return GpuFrame.readAny(json, "video", false); }
+        /** `audio`: any? */
+        public Object audio() { return GpuFrame.readAny(json, "audio", false); }
         /** `content`: AutomationContent? */
         public AutomationContent content() { JSONObject o = GpuFrame.readObject(json, "content", false); return o == null ? null : new AutomationContent(o); }
     }

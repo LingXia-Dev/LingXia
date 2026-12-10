@@ -16,6 +16,8 @@ use crate::engine::{RongJS, decode_call};
 use crate::{DisplayList, Frame, Renderer};
 use rong::{JSEngine, Source};
 use std::{cell::Cell, collections::HashMap, sync::Arc, time::Duration};
+#[cfg(feature = "audio")]
+mod audio;
 mod bridge;
 mod canvas;
 mod chrome;
@@ -234,6 +236,9 @@ pub struct ViewSession {
     canvas_measure: canvas::Measure,
     /// `toImage` calls not answered yet, and where the host writes their pictures.
     canvas_pictures: canvas::Pictures,
+    /// The page's `AudioContext`s.
+    #[cfg(feature = "audio")]
+    audio: audio::AudioState,
     canvas_writer: Option<crate::platform::PictureWriter>,
     /// Pictures answered in a frame, told to the page before the next render.
     canvas_answers: Vec<(f64, Result<String, String>)>,
@@ -540,6 +545,8 @@ impl ViewSession {
             words,
             modules,
             fetches,
+            #[cfg(feature = "audio")]
+            audio,
             ..
         } = prepared;
         let (initialized, _) = budget.run(&abort, eval_limit(), eval_limit(), || {
@@ -666,6 +673,8 @@ impl ViewSession {
             canvas_animating,
             canvas_measure,
             canvas_pictures,
+            #[cfg(feature = "audio")]
+            audio,
             canvas_writer: None,
             canvas_answers: Vec::new(),
             canvas_deferred: Vec::new(),

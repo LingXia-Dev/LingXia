@@ -8,6 +8,8 @@ use std::sync::Arc;
 mod adapter;
 #[cfg(all(test, feature = "gpu"))]
 mod attach_tests;
+#[cfg(target_vendor = "apple")]
+mod audio;
 mod dispatch;
 mod fonts;
 mod outlines;
@@ -234,6 +236,8 @@ impl Page {
             outlines::CoreTextOutlines::default(),
         ));
         dispatch::watch_memory_pressure();
+        #[cfg(target_vendor = "apple")]
+        lingxia_view::audio::install_output(audio::open);
         let worker = ViewWorker::shared(worker)?;
         let host = ViewHost::new(AppleAdapter::new(token, shell), worker, logic);
         let _ = host.adapter().host.set(host.downgrade());

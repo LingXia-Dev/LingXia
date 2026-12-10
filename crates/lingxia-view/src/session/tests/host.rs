@@ -9801,3 +9801,26 @@ fn a_page_fetch_asks_the_loader_for_a_fetch_source_and_takes_the_body() {
     platform.settle(&[&host]);
     assert_eq!(last(&host), ["9437184"]);
 }
+
+#[cfg(feature = "audio")]
+#[test]
+fn the_frame_request_lists_the_page_audio_contexts() {
+    let worker = ViewWorker::spawn("test-audio-frame").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source(
+            "function render(){const n=useLocal(0);return h('button',{onClick:()=>{globalThis.made??=new AudioContext();n.set(n.value+1)},style:{height:60}},'tap '+n.value)}",
+        ),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    tap(&host, 20.0, 20.0);
+    platform.settle(&[&host]);
+    run_frames(&platform, &host, 3);
+    let frame = host
+        .automation_request(&serde_json::json!({"op": "frame"}))
+        .unwrap();
+    assert_eq!(frame["audio"]["contexts"][0]["owner"], "page", "{frame}");
+}

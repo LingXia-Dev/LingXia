@@ -1231,7 +1231,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1433"
+      "source": "src/generated/authoring.d.ts:1619"
     },
     {
       "path": "useTimer",
@@ -1386,7 +1386,7 @@
       "summary": "A color the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`).",
       "description": "A color the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`).",
       "text": "`app.${string}`",
-      "source": "src/generated/authoring.d.ts:1498",
+      "source": "src/generated/authoring.d.ts:1684",
       "kind": "type",
       "fields": []
     },
@@ -1400,11 +1400,941 @@
       "fields": []
     },
     {
+      "name": "AudioBuffer",
+      "summary": "Held natively; `getChannelData` hands out a copy whose writes a source takes when it gets or starts the buffer.",
+      "description": "Held natively; `getChannelData` hands out a copy whose writes a source takes when it gets or starts the buffer.",
+      "source": "src/generated/authoring.d.ts:1581",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "sampleRate",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "length",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "duration",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfChannels",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "getChannelData",
+          "type": "(channel: number) => Float32Array",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "copyFromChannel",
+          "type": "(destination: Float32Array, channel: number, startInChannel?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "copyToChannel",
+          "type": "(source: Float32Array, channel: number, startInChannel?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "AudioBufferSourceNode",
+      "summary": "",
+      "description": "",
+      "source": "src/generated/authoring.d.ts:1562",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "buffer",
+          "type": "AudioBuffer | null",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "loop",
+          "type": "boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "loopStart",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "loopEnd",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "playbackRate",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "detune",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "start",
+          "type": "(when?: number, offset?: number, duration?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "onended",
+          "type": "((this: AudioScheduledSourceNode, event: Event) => void) | null",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "stop",
+          "type": "(when?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "context",
+          "type": "AudioContext",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfInputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfOutputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCount",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCountMode",
+          "type": "\"max\" | \"clamped-max\" | \"explicit\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelInterpretation",
+          "type": "\"speakers\" | \"discrete\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "connect",
+          "type": "(destination: T, output?: number, input?: number) => T",
+          "required": true,
+          "summary": "A node or param of the same context; the listener's params take no input.",
+          "description": "A node or param of the same context; the listener's params take no input."
+        },
+        {
+          "name": "connect",
+          "type": "(destination: AudioParam, output?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "disconnect",
+          "type": "(destination?: AudioNode | AudioParam | number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "AudioContext",
+      "summary": "The standard Web Audio `AudioContext`, also a global, for game sound: a graph the host mixes natively, in time with the frame.",
+      "description": "The standard Web Audio `AudioContext`, also a global, for game sound: a graph the host mixes\nnatively, in time with the frame. Made synchronously inside a page call (a handler, a render)\nit follows the page: silent while the page is hidden, playing again when it shows. Made anywhere\nelse (module scope, a timer, after an `await`) it follows the lxapp. Either way it dies with\nthe page. Nodes: gain, stereo panner, panner (equal-power; `HRTF` is accepted and\nmixed equal-power), biquad filter, dynamics compressor (no lookahead), buffer source and\noscillator. No analyser, delay, convolver, worklet, media element source or\n`OfflineAudioContext`. A node connected to an `AudioParam` (an LFO) modulates it sample by\nsample on gain, stereo pan and oscillator frequency and detune, once a 128-frame quantum\nelsewhere. A page holds 128 MiB of decoded audio; long or cross-page music plays through\n`lx.audio` in Logic. Its state is `interrupted` while the page or lxapp is hidden or the system\ntook the audio; `resume()` then stays pending until it plays again, so never await it before\ndrawing.",
+      "source": "src/generated/authoring.d.ts:1447",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "sampleRate",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "currentTime",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "baseLatency",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "outputLatency",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "state",
+          "type": "AudioContextState",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "destination",
+          "type": "AudioDestinationNode",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "listener",
+          "type": "AudioListener",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "onstatechange",
+          "type": "((this: AudioContext, event: Event) => void) | null",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "resume",
+          "type": "() => Promise<void>",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "suspend",
+          "type": "() => Promise<void>",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "close",
+          "type": "() => Promise<void>",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "createGain",
+          "type": "() => GainNode",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "createStereoPanner",
+          "type": "() => StereoPannerNode",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "createPanner",
+          "type": "() => PannerNode",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "createBiquadFilter",
+          "type": "() => BiquadFilterNode",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "createDynamicsCompressor",
+          "type": "() => DynamicsCompressorNode",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "createBufferSource",
+          "type": "() => AudioBufferSourceNode",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "createOscillator",
+          "type": "() => OscillatorNode",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "createBuffer",
+          "type": "(numberOfChannels: number, length: number, sampleRate: number) => AudioBuffer",
+          "required": true,
+          "summary": "One or two channels.",
+          "description": "One or two channels."
+        },
+        {
+          "name": "decodeAudioData",
+          "type": "(data: ArrayBuffer, success?: (buffer: AudioBuffer) => void, error?: (error: Error) => void) => Promise<AudioBuffer>",
+          "required": true,
+          "summary": "wav, ogg (Vorbis), mp3 or flac, decoded off the View worker and resampled to the context's rate; anything else rejects with `EncodingError`.",
+          "description": "wav, ogg (Vorbis), mp3 or flac, decoded off the View worker and resampled to the context's rate; anything else rejects with `EncodingError`."
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "AudioContextState",
+      "summary": "",
+      "description": "",
+      "text": "\"suspended\" | \"running\" | \"interrupted\" | \"closed\"",
+      "source": "src/generated/authoring.d.ts:1475",
+      "kind": "type",
+      "fields": []
+    },
+    {
+      "name": "AudioDestinationNode",
+      "summary": "",
+      "description": "",
+      "source": "src/generated/authoring.d.ts:1504",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "maxChannelCount",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "context",
+          "type": "AudioContext",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfInputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfOutputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCount",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCountMode",
+          "type": "\"max\" | \"clamped-max\" | \"explicit\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelInterpretation",
+          "type": "\"speakers\" | \"discrete\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "connect",
+          "type": "(destination: T, output?: number, input?: number) => T",
+          "required": true,
+          "summary": "A node or param of the same context; the listener's params take no input.",
+          "description": "A node or param of the same context; the listener's params take no input."
+        },
+        {
+          "name": "connect",
+          "type": "(destination: AudioParam, output?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "disconnect",
+          "type": "(destination?: AudioNode | AudioParam | number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "AudioListener",
+      "summary": "",
+      "description": "",
+      "source": "src/generated/authoring.d.ts:1591",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "positionX",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "positionY",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "positionZ",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "forwardX",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "forwardY",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "forwardZ",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "upX",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "upY",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "upZ",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "setPosition",
+          "type": "(x: number, y: number, z: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "setOrientation",
+          "type": "(x: number, y: number, z: number, xUp: number, yUp: number, zUp: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "AudioNode",
+      "summary": "",
+      "description": "",
+      "source": "src/generated/authoring.d.ts:1476",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "context",
+          "type": "AudioContext",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfInputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfOutputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCount",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCountMode",
+          "type": "\"max\" | \"clamped-max\" | \"explicit\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelInterpretation",
+          "type": "\"speakers\" | \"discrete\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "connect",
+          "type": "(destination: T, output?: number, input?: number) => T",
+          "required": true,
+          "summary": "A node or param of the same context; the listener's params take no input.",
+          "description": "A node or param of the same context; the listener's params take no input."
+        },
+        {
+          "name": "connect",
+          "type": "(destination: AudioParam, output?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "disconnect",
+          "type": "(destination?: AudioNode | AudioParam | number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "AudioParam",
+      "summary": "",
+      "description": "",
+      "source": "src/generated/authoring.d.ts:1489",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "value",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "defaultValue",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "minValue",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "maxValue",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "automationRate",
+          "type": "\"a-rate\" | \"k-rate\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "setValueAtTime",
+          "type": "(value: number, startTime: number) => AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "linearRampToValueAtTime",
+          "type": "(value: number, endTime: number) => AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "exponentialRampToValueAtTime",
+          "type": "(value: number, endTime: number) => AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "setTargetAtTime",
+          "type": "(target: number, startTime: number, timeConstant: number) => AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "setValueCurveAtTime",
+          "type": "(values: Float32Array | readonly number[], startTime: number, duration: number) => AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "cancelScheduledValues",
+          "type": "(cancelTime: number) => AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "cancelAndHoldAtTime",
+          "type": "(cancelTime: number) => AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "AudioScheduledSourceNode",
+      "summary": "",
+      "description": "",
+      "source": "src/generated/authoring.d.ts:1555",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "onended",
+          "type": "((this: AudioScheduledSourceNode, event: Event) => void) | null",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "start",
+          "type": "(when?: number) => void",
+          "required": true,
+          "summary": "Once per node: make a new source for each play.",
+          "description": "Once per node: make a new source for each play."
+        },
+        {
+          "name": "stop",
+          "type": "(when?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "context",
+          "type": "AudioContext",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfInputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfOutputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCount",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCountMode",
+          "type": "\"max\" | \"clamped-max\" | \"explicit\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelInterpretation",
+          "type": "\"speakers\" | \"discrete\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "connect",
+          "type": "(destination: T, output?: number, input?: number) => T",
+          "required": true,
+          "summary": "A node or param of the same context; the listener's params take no input.",
+          "description": "A node or param of the same context; the listener's params take no input."
+        },
+        {
+          "name": "connect",
+          "type": "(destination: AudioParam, output?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "disconnect",
+          "type": "(destination?: AudioNode | AudioParam | number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "AudioSession",
+      "summary": "`navigator.audioSession`, one for the lxapp's View audio; Logic's `lx.audio` players keep their own focus. `auto`: Web Audio mixes with other apps and obeys the silent switch, and a playing `<video>` takes the device. `ambient` is the same. `playback` stops other apps' audio and plays through the silent switch; after another app takes the audio, it asks again when the page shows.",
+      "description": "`navigator.audioSession`, one for the lxapp's View audio; Logic's `lx.audio` players keep their\nown focus. `auto`: Web Audio mixes with other apps and obeys the silent switch, and a playing\n`<video>` takes the device. `ambient` is the same. `playback` stops other apps' audio and\nplays through the silent switch; after another app takes the audio, it asks again when the\npage shows.",
+      "source": "src/generated/authoring.d.ts:1612",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "type",
+          "type": "\"auto\" | \"ambient\" | \"playback\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "state",
+          "type": "\"active\" | \"inactive\" | \"interrupted\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "onstatechange",
+          "type": "((this: AudioSession, event: Event) => void) | null",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
       "name": "AutoComplete",
       "summary": "HTML autocomplete tokens for the system autofill and password manager.",
       "description": "HTML autocomplete tokens for the system autofill and password manager.",
       "text": "\"off\" | \"on\" | \"username\" | \"current-password\" | \"new-password\" | \"one-time-code\" | \"email\" | \"tel\" | \"name\" | \"given-name\" | \"family-name\" | \"street-address\" | \"postal-code\" | \"country\" | \"cc-number\" | \"cc-exp\" | \"cc-csc\" | \"bday\"",
-      "source": "src/generated/authoring.d.ts:1446",
+      "source": "src/generated/authoring.d.ts:1632",
       "kind": "type",
       "fields": []
     },
@@ -1418,11 +2348,157 @@
       "fields": []
     },
     {
+      "name": "BaseAudioContext",
+      "summary": "The only context kind there is.",
+      "description": "The only context kind there is.",
+      "text": "AudioContext",
+      "source": "src/generated/authoring.d.ts:1474",
+      "kind": "type",
+      "fields": []
+    },
+    {
       "name": "BindingProps",
       "summary": "How a control holds its value: `bind` a local it writes; `value` with `onChange` to control it; or `defaultValue` to start it and let it keep its own. `onChange` takes the bare value, because the control writes that value back.",
       "description": "How a control holds its value: `bind` a local it writes; `value` with `onChange` to control it;\nor `defaultValue` to start it and let it keep its own. `onChange` takes the bare value, because the\ncontrol writes that value back.",
       "text": "| { bind: Local<T>; value?: never; defaultValue?: never; onChange?: (value: T) => void } | { bind?: never; value?: T; defaultValue?: never; onChange?: (value: T) => void } | { bind?: never; value?: never; defaultValue: T; onChange?: (value: T) => void }",
       "source": "src/generated/authoring.d.ts:324",
+      "kind": "type",
+      "fields": []
+    },
+    {
+      "name": "BiquadFilterNode",
+      "summary": "",
+      "description": "",
+      "source": "src/generated/authoring.d.ts:1535",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "type",
+          "type": "BiquadFilterType",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "frequency",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "detune",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "Q",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "gain",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "context",
+          "type": "AudioContext",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfInputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfOutputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCount",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCountMode",
+          "type": "\"max\" | \"clamped-max\" | \"explicit\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelInterpretation",
+          "type": "\"speakers\" | \"discrete\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "connect",
+          "type": "(destination: T, output?: number, input?: number) => T",
+          "required": true,
+          "summary": "A node or param of the same context; the listener's params take no input.",
+          "description": "A node or param of the same context; the listener's params take no input."
+        },
+        {
+          "name": "connect",
+          "type": "(destination: AudioParam, output?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "disconnect",
+          "type": "(destination?: AudioNode | AudioParam | number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "BiquadFilterType",
+      "summary": "",
+      "description": "",
+      "text": "\"lowpass\" | \"highpass\" | \"bandpass\" | \"lowshelf\" | \"highshelf\" | \"peaking\" | \"notch\" | \"allpass\"",
+      "source": "src/generated/authoring.d.ts:1554",
       "kind": "type",
       "fields": []
     },
@@ -1528,7 +2604,7 @@
       "summary": "A transport failure any call can reject with, as the WebView bridge's `BRIDGE_ERROR` defines it.",
       "description": "A transport failure any call can reject with, as the WebView bridge's `BRIDGE_ERROR` defines it.",
       "text": "\"BRIDGE_NOT_READY\" | \"BRIDGE_PROTOCOL_MISMATCH\" | \"BRIDGE_HANDSHAKE_FAILED\" | \"BRIDGE_MALFORMED_MESSAGE\" | \"BRIDGE_METHOD_NOT_FOUND\" | \"BRIDGE_TOPIC_NOT_FOUND\" | \"BRIDGE_CAPABILITY_DENIED\" | \"BRIDGE_OUTBOX_FULL\" | \"BRIDGE_STREAM_OVERFLOW\" | \"BRIDGE_STREAM_CLOSED\" | \"BRIDGE_MESSAGE_TOO_LARGE\"",
-      "source": "src/generated/authoring.d.ts:1449",
+      "source": "src/generated/authoring.d.ts:1635",
       "kind": "type",
       "fields": []
     },
@@ -2583,7 +3659,7 @@
       "name": "ChoiceOption",
       "summary": "One choice of a `<select>`.",
       "description": "One choice of a `<select>`.",
-      "source": "src/generated/authoring.d.ts:1437",
+      "source": "src/generated/authoring.d.ts:1623",
       "kind": "interface",
       "fields": [
         {
@@ -2739,7 +3815,7 @@
       "summary": "Any CSS color: hex (3, 4, 6 or 8 digits), a named or system color, `transparent`, `currentColor`, a color function, `light-dark()` or `color-mix()`; or a theme role, a role at an alpha percent (`'accent/12'`) or an app color.",
       "description": "Any CSS color: hex (3, 4, 6 or 8 digits), a named or system color, `transparent`,\n`currentColor`, a color function, `light-dark()` or `color-mix()`; or a theme role, a role at an\nalpha percent (`'accent/12'`) or an app color. A role, an app color or a `light-dark()` or\n`color-mix()` of them follows light and dark; a fixed color paints as written in every look.\nWide gamut maps to sRGB. Relative color syntax is not supported.",
       "text": "ColorRole | `${ColorRole}/${number}` | AppColor | NamedColor | SystemColor | \"transparent\" | \"currentColor\" | `#${string}` | `${\"rgb\" | \"rgba\" | \"hsl\" | \"hsla\" | \"hwb\" | \"lab\" | \"lch\" | \"oklab\" | \"oklch\" | \"color\" | \"color-mix\" | \"light-dark\"}(${string})`",
-      "source": "src/generated/authoring.d.ts:1510",
+      "source": "src/generated/authoring.d.ts:1696",
       "kind": "type",
       "fields": []
     },
@@ -2857,7 +3933,7 @@
       "name": "DisabledDays",
       "summary": "Days a date picker will not choose: `weekdays` as `Weekday`s (1 = Monday … 7 = Sunday), and `dates` as `YYYY-MM-DD`, up to 366.",
       "description": "Days a date picker will not choose: `weekdays` as `Weekday`s (1 = Monday … 7 = Sunday), and `dates` as `YYYY-MM-DD`, up to 366.",
-      "source": "src/generated/authoring.d.ts:1435",
+      "source": "src/generated/authoring.d.ts:1621",
       "kind": "interface",
       "fields": [
         {
@@ -2969,6 +4045,141 @@
         {
           "name": "timeStamp",
           "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "DynamicsCompressorNode",
+      "summary": "The spec's soft-knee compressor with its makeup gain; no lookahead, so no added latency.",
+      "description": "The spec's soft-knee compressor with its makeup gain; no lookahead, so no added latency.",
+      "source": "src/generated/authoring.d.ts:1544",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "threshold",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "knee",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "ratio",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "attack",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "release",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "reduction",
+          "type": "number",
+          "required": true,
+          "summary": "The gain reduction now, in dB (0 or less).",
+          "description": "The gain reduction now, in dB (0 or less)."
+        },
+        {
+          "name": "context",
+          "type": "AudioContext",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfInputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfOutputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCount",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCountMode",
+          "type": "\"max\" | \"clamped-max\" | \"explicit\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelInterpretation",
+          "type": "\"speakers\" | \"discrete\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "connect",
+          "type": "(destination: T, output?: number, input?: number) => T",
+          "required": true,
+          "summary": "A node or param of the same context; the listener's params take no input.",
+          "description": "A node or param of the same context; the listener's params take no input."
+        },
+        {
+          "name": "connect",
+          "type": "(destination: AudioParam, output?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "disconnect",
+          "type": "(destination?: AudioNode | AudioParam | number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
           "required": true,
           "summary": "",
           "description": ""
@@ -3263,7 +4474,7 @@
       "name": "Env",
       "summary": "The page's environment (`view.env`): read-only, and a change re-renders the page.",
       "description": "The page's environment (`view.env`): read-only, and a change re-renders the page.",
-      "source": "src/generated/authoring.d.ts:1454",
+      "source": "src/generated/authoring.d.ts:1640",
       "kind": "interface",
       "fields": [
         {
@@ -3466,7 +4677,7 @@
       "summary": "A number of px, a length (`em` and `%` of the parent's size), or an absolute or relative keyword.",
       "description": "A number of px, a length (`em` and `%` of the parent's size), or an absolute or relative keyword.",
       "text": "number | `${number}${\"px\" | \"pt\" | \"em\" | \"rem\" | \"%\"}` | \"xx-small\" | \"x-small\" | \"small\" | \"medium\" | \"large\" | \"x-large\" | \"xx-large\" | \"xxx-large\" | \"smaller\" | \"larger\"",
-      "source": "src/generated/authoring.d.ts:1517",
+      "source": "src/generated/authoring.d.ts:1703",
       "kind": "type",
       "fields": []
     },
@@ -3475,7 +4686,7 @@
       "summary": "1 to 1000, a keyword, or `bolder`/`lighter` than the parent.",
       "description": "1 to 1000, a keyword, or `bolder`/`lighter` than the parent.",
       "text": "number | \"normal\" | \"bold\" | \"bolder\" | \"lighter\"",
-      "source": "src/generated/authoring.d.ts:1515",
+      "source": "src/generated/authoring.d.ts:1701",
       "kind": "type",
       "fields": []
     },
@@ -3638,11 +4849,111 @@
       ]
     },
     {
+      "name": "GainNode",
+      "summary": "",
+      "description": "",
+      "source": "src/generated/authoring.d.ts:1507",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "gain",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "context",
+          "type": "AudioContext",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfInputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfOutputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCount",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCountMode",
+          "type": "\"max\" | \"clamped-max\" | \"explicit\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelInterpretation",
+          "type": "\"speakers\" | \"discrete\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "connect",
+          "type": "(destination: T, output?: number, input?: number) => T",
+          "required": true,
+          "summary": "A node or param of the same context; the listener's params take no input.",
+          "description": "A node or param of the same context; the listener's params take no input."
+        },
+        {
+          "name": "connect",
+          "type": "(destination: AudioParam, output?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "disconnect",
+          "type": "(destination?: AudioNode | AudioParam | number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
       "name": "GenericFamily",
       "summary": "A generic family: `sans-serif`, `serif` and `monospace` are the theme's faces; `system-ui` and `ui-*` the platform's.",
       "description": "A generic family: `sans-serif`, `serif` and `monospace` are the theme's faces; `system-ui` and `ui-*` the platform's.",
       "text": "\"serif\" | \"sans-serif\" | \"monospace\" | \"cursive\" | \"fantasy\" | \"system-ui\" | \"ui-serif\" | \"ui-sans-serif\" | \"ui-monospace\" | \"ui-rounded\" | \"emoji\" | \"math\" | \"fangsong\"",
-      "source": "src/generated/authoring.d.ts:1513",
+      "source": "src/generated/authoring.d.ts:1699",
       "kind": "type",
       "fields": []
     },
@@ -3674,7 +4985,7 @@
       "summary": "A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations.",
       "description": "A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations.",
       "text": "\"selection\" | \"short\" | \"long\"",
-      "source": "src/generated/authoring.d.ts:1451",
+      "source": "src/generated/authoring.d.ts:1637",
       "kind": "type",
       "fields": []
     },
@@ -4352,7 +5663,7 @@
       "summary": "A CSS named color; any case is taken.",
       "description": "A CSS named color; any case is taken.",
       "text": "\"aliceblue\" | \"antiquewhite\" | \"aqua\" | \"aquamarine\" | \"azure\" | \"beige\" | \"bisque\" | \"black\" | \"blanchedalmond\" | \"blue\" | \"blueviolet\" | \"brown\" | \"burlywood\" | \"cadetblue\" | \"chartreuse\" | \"chocolate\" | \"coral\" | \"cornflowerblue\" | \"cornsilk\" | \"crimson\" | \"cyan\" | \"darkblue\" | \"darkcyan\" | \"darkgoldenrod\" | \"darkgray\" | \"darkgreen\" | \"darkgrey\" | \"darkkhaki\" | \"darkmagenta\" | \"darkolivegreen\" | \"darkorange\" | \"darkorchid\" | \"darkred\" | \"darksalmon\" | \"darkseagreen\" | \"darkslateblue\" | \"darkslategray\" | \"darkslategrey\" | \"darkturquoise\" | \"darkviolet\" | \"deeppink\" | \"deepskyblue\" | \"dimgray\" | \"dimgrey\" | \"dodgerblue\" | \"firebrick\" | \"floralwhite\" | \"forestgreen\" | \"fuchsia\" | \"gainsboro\" | \"ghostwhite\" | \"gold\" | \"goldenrod\" | \"gray\" | \"green\" | \"greenyellow\" | \"grey\" | \"honeydew\" | \"hotpink\" | \"indianred\" | \"indigo\" | \"ivory\" | \"khaki\" | \"lavender\" | \"lavenderblush\" | \"lawngreen\" | \"lemonchiffon\" | \"lightblue\" | \"lightcoral\" | \"lightcyan\" | \"lightgoldenrodyellow\" | \"lightgray\" | \"lightgreen\" | \"lightgrey\" | \"lightpink\" | \"lightsalmon\" | \"lightseagreen\" | \"lightskyblue\" | \"lightslategray\" | \"lightslategrey\" | \"lightsteelblue\" | \"lightyellow\" | \"lime\" | \"limegreen\" | \"linen\" | \"magenta\" | \"maroon\" | \"mediumaquamarine\" | \"mediumblue\" | \"mediumorchid\" | \"mediumpurple\" | \"mediumseagreen\" | \"mediumslateblue\" | \"mediumspringgreen\" | \"mediumturquoise\" | \"mediumvioletred\" | \"midnightblue\" | \"mintcream\" | \"mistyrose\" | \"moccasin\" | \"navajowhite\" | \"navy\" | \"oldlace\" | \"olive\" | \"olivedrab\" | \"orange\" | \"orangered\" | \"orchid\" | \"palegoldenrod\" | \"palegreen\" | \"paleturquoise\" | \"palevioletred\" | \"papayawhip\" | \"peachpuff\" | \"peru\" | \"pink\" | \"plum\" | \"powderblue\" | \"purple\" | \"rebeccapurple\" | \"red\" | \"rosybrown\" | \"royalblue\" | \"saddlebrown\" | \"salmon\" | \"sandybrown\" | \"seagreen\" | \"seashell\" | \"sienna\" | \"silver\" | \"skyblue\" | \"slateblue\" | \"slategray\" | \"slategrey\" | \"snow\" | \"springgreen\" | \"steelblue\" | \"tan\" | \"teal\" | \"thistle\" | \"tomato\" | \"turquoise\" | \"violet\" | \"wheat\" | \"white\" | \"whitesmoke\" | \"yellow\" | \"yellowgreen\"",
-      "source": "src/generated/authoring.d.ts:1500",
+      "source": "src/generated/authoring.d.ts:1686",
       "kind": "type",
       "fields": []
     },
@@ -4362,6 +5673,150 @@
       "description": "Whether an overlay shows: `bind` a boolean local it writes, or `open` with `onOpenChange` to follow\nit. A `<dialog>` takes one of the two; a `<popover>` with neither is opened and closed by its invokers.",
       "text": "| { bind: Local<boolean>; open?: never } | { bind?: never; open: boolean }",
       "source": "src/generated/authoring.d.ts:338",
+      "kind": "type",
+      "fields": []
+    },
+    {
+      "name": "OscillatorNode",
+      "summary": "",
+      "description": "",
+      "source": "src/generated/authoring.d.ts:1572",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "type",
+          "type": "OscillatorType",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "frequency",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "detune",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "onended",
+          "type": "((this: AudioScheduledSourceNode, event: Event) => void) | null",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "start",
+          "type": "(when?: number) => void",
+          "required": true,
+          "summary": "Once per node: make a new source for each play.",
+          "description": "Once per node: make a new source for each play."
+        },
+        {
+          "name": "stop",
+          "type": "(when?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "context",
+          "type": "AudioContext",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfInputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfOutputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCount",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCountMode",
+          "type": "\"max\" | \"clamped-max\" | \"explicit\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelInterpretation",
+          "type": "\"speakers\" | \"discrete\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "connect",
+          "type": "(destination: T, output?: number, input?: number) => T",
+          "required": true,
+          "summary": "A node or param of the same context; the listener's params take no input.",
+          "description": "A node or param of the same context; the listener's params take no input."
+        },
+        {
+          "name": "connect",
+          "type": "(destination: AudioParam, output?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "disconnect",
+          "type": "(destination?: AudioNode | AudioParam | number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "OscillatorType",
+      "summary": "`custom` needs `setPeriodicWave`, which View audio lacks.",
+      "description": "`custom` needs `setPeriodicWave`, which View audio lacks.",
+      "text": "\"sine\" | \"square\" | \"sawtooth\" | \"triangle\" | \"custom\"",
+      "source": "src/generated/authoring.d.ts:1579",
       "kind": "type",
       "fields": []
     },
@@ -4472,6 +5927,211 @@
         {
           "name": "actions",
           "type": "ViewActions<A, E>",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "PannerNode",
+      "summary": "",
+      "description": "",
+      "source": "src/generated/authoring.d.ts:1515",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "panningModel",
+          "type": "\"equalpower\" | \"HRTF\"",
+          "required": true,
+          "summary": "`HRTF` mixes equal-power.",
+          "description": "`HRTF` mixes equal-power."
+        },
+        {
+          "name": "distanceModel",
+          "type": "\"linear\" | \"inverse\" | \"exponential\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "refDistance",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "maxDistance",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "rolloffFactor",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "coneInnerAngle",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "coneOuterAngle",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "coneOuterGain",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "positionX",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "positionY",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "positionZ",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "orientationX",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "orientationY",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "orientationZ",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "setPosition",
+          "type": "(x: number, y: number, z: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "setOrientation",
+          "type": "(x: number, y: number, z: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "context",
+          "type": "AudioContext",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfInputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfOutputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCount",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCountMode",
+          "type": "\"max\" | \"clamped-max\" | \"explicit\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelInterpretation",
+          "type": "\"speakers\" | \"discrete\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "connect",
+          "type": "(destination: T, output?: number, input?: number) => T",
+          "required": true,
+          "summary": "A node or param of the same context; the listener's params take no input.",
+          "description": "A node or param of the same context; the listener's params take no input."
+        },
+        {
+          "name": "connect",
+          "type": "(destination: AudioParam, output?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "disconnect",
+          "type": "(destination?: AudioNode | AudioParam | number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
           "required": true,
           "summary": "",
           "description": ""
@@ -5711,6 +7371,106 @@
       ]
     },
     {
+      "name": "StereoPannerNode",
+      "summary": "",
+      "description": "",
+      "source": "src/generated/authoring.d.ts:1511",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "pan",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "context",
+          "type": "AudioContext",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfInputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfOutputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCount",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCountMode",
+          "type": "\"max\" | \"clamped-max\" | \"explicit\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelInterpretation",
+          "type": "\"speakers\" | \"discrete\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "connect",
+          "type": "(destination: T, output?: number, input?: number) => T",
+          "required": true,
+          "summary": "A node or param of the same context; the listener's params take no input.",
+          "description": "A node or param of the same context; the listener's params take no input."
+        },
+        {
+          "name": "connect",
+          "type": "(destination: AudioParam, output?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "disconnect",
+          "type": "(destination?: AudioNode | AudioParam | number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
       "name": "Stream",
       "summary": "Read its items with `for await`; `result` settles with the return value (`null` for none, as a call's), or rejects with the failure.",
       "description": "Read its items with `for await`; `result` settles with the return value (`null` for none, as a call's), or rejects with the failure.",
@@ -5786,7 +7546,7 @@
       "summary": "A CSS system color; each is a theme role (`Canvas` is `canvas`), so it follows light and dark.",
       "description": "A CSS system color; each is a theme role (`Canvas` is `canvas`), so it follows light and dark.",
       "text": "\"Canvas\" | \"CanvasText\" | \"AccentColor\" | \"AccentColorText\" | \"Field\" | \"FieldText\" | \"GrayText\" | \"Highlight\" | \"HighlightText\" | \"LinkText\" | \"VisitedText\" | \"ActiveText\" | \"Mark\" | \"MarkText\" | \"ButtonFace\" | \"ButtonText\" | \"ButtonBorder\" | \"SelectedItem\" | \"SelectedItemText\"",
-      "source": "src/generated/authoring.d.ts:1502",
+      "source": "src/generated/authoring.d.ts:1688",
       "kind": "type",
       "fields": []
     },
@@ -11937,6 +13697,18 @@
       "severity": "error",
       "when": "An animation definition is invalid or over budget, or style.animation was set inline.",
       "fix": "Use animate-* utilities with valid @keyframes in the theme stylesheet and keep definitions within animationBytes."
+    },
+    {
+      "name": "VIEW_AUDIO",
+      "kind": "error",
+      "stages": [
+        "build",
+        "runtime",
+        "native"
+      ],
+      "severity": "error",
+      "when": "Page code used a Web Audio member View audio lacks (createAnalyser, createDelay, createConvolver, audioWorklet, createMediaElementSource, OfflineAudioContext), imported @pixi/sound or howler, imported AudioContext from three or never called THREE.AudioContext.setContext; at run time a page opened a second live AudioContext, a resume() waited 2 s, the device had no audio output, or a source's first sound was measured.",
+      "fix": "Use the supported nodes (gain, stereo panner, panner, biquad filter, dynamics compressor, buffer source, oscillator) on one AudioContext, made once in a handler or effect; play long or cross-page music through lx.audio in Logic; call THREE.AudioContext.setContext(context) on every open; never await resume()."
     },
     {
       "name": "VIEW_BACK",
@@ -20875,9 +22647,22 @@
     "AdjustEvent",
     "AppColor",
     "ArrowChord",
+    "AudioBuffer",
+    "AudioBufferSourceNode",
+    "AudioContext",
+    "AudioContextState",
+    "AudioDestinationNode",
+    "AudioListener",
+    "AudioNode",
+    "AudioParam",
+    "AudioScheduledSourceNode",
+    "AudioSession",
     "AutoComplete",
     "BackgroundGradient",
+    "BaseAudioContext",
     "BindingProps",
+    "BiquadFilterNode",
+    "BiquadFilterType",
     "BleedEdge",
     "BoxShadow",
     "BoxSize",
@@ -20933,6 +22718,7 @@
     "DurationOptions",
     "DurationParts",
     "DurationUnit",
+    "DynamicsCompressorNode",
     "Edges",
     "EditingKeyName",
     "Editor",
@@ -20951,6 +22737,7 @@
     "Fragment",
     "FrameStats",
     "FullscreenChangeEvent",
+    "GainNode",
     "GenericFamily",
     "GradientStop",
     "HapticKind",
@@ -21001,6 +22788,8 @@
     "NamedColor",
     "NumberOptions",
     "OpenProps",
+    "OscillatorNode",
+    "OscillatorType",
     "PackageWords",
     "PageChannel",
     "PageConfig",
@@ -21009,6 +22798,7 @@
     "PageStyle",
     "PageTurnEvent",
     "PageView",
+    "PannerNode",
     "PasteEvent",
     "PastedFile",
     "Path2D",
@@ -21054,6 +22844,7 @@
     "SliderStyle",
     "SpanProps",
     "SpanStyle",
+    "StereoPannerNode",
     "Stream",
     "StreamActionResource",
     "StreamReadResource",

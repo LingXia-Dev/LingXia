@@ -142,6 +142,7 @@ A JS-Logic lxapp that calls Rust routes is still B. B's id rule:
 | Hook order, what each navigation or restart fires | [lxapp/lifecycle.md](./lxapp/lifecycle.md) |
 | GPU View: elements, layout, hooks, events, dialogs, inputs, accessibility, video; look up an element, prop, hook or `VIEW_*` code with `lingxia api` | [lxapp/gpu/authoring.md](./lxapp/gpu/authoring.md) |
 | GPU View: Tailwind classes, theme roles, `theme.json`, transitions, drag and snap | [lxapp/gpu/styling-motion.md](./lxapp/gpu/styling-motion.md) |
+| GPU View: game sound with Web Audio (`AudioContext`, `decodeAudioData`) | [lxapp/gpu/sound.md](./lxapp/gpu/sound.md) |
 | Page state, streams, channels | [lxapp/bridge.md](./lxapp/bridge.md) |
 | WebView pages: React/HTML hooks, host facts, leave guard, text inputs, page chrome CSS | [lxapp/webview/guide.md](./lxapp/webview/guide.md) |
 | Logic runtime: typing, Web globals, product settings, `lx.supports`, errors; look up a member with `lingxia api` | [lxapp/core.md](./lxapp/core.md) |

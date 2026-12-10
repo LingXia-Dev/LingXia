@@ -289,8 +289,8 @@
       if (isFragment(child)) {
         const record2 = readNode(child), props = record2[1];
         if (props.key !== void 0 && typeof props.key !== "string") throw Error("VIEW_KEY: a key is a string or a number");
-        const named5 = props.key === void 0 ? scope2 : grouped(scope2, slot2, props.key);
-        entries(record2[2], props.key === void 0 ? slot2 : "", named5, depth + 1, result2);
+        const named6 = props.key === void 0 ? scope2 : grouped(scope2, slot2, props.key);
+        entries(record2[2], props.key === void 0 ? slot2 : "", named6, depth + 1, result2);
         continue;
       }
       if (!kept(child)) continue;
@@ -756,7 +756,7 @@
 
   // src/runtime/channel.js
   function createChannel(id, send, close, report2, error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    let closed = false, failure2, iterator = false, bytes = 0, settle5;
+    let closed2 = false, failure2, iterator = false, bytes = 0, settle5;
     const queue3 = [], reads = [], listeners = /* @__PURE__ */ new Set(), offs = /* @__PURE__ */ new Set();
     const ended = new Promise((resolve) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       settle5 = resolve;
@@ -769,8 +769,8 @@
       }
     };
     const finish3 = (event, failed, discard2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (closed) return;
-      closed = true;
+      if (closed2) return;
+      closed2 = true;
       failure2 = failed;
       if (discard2) {
         queue3.length = 0;
@@ -786,7 +786,7 @@
     const subscribe = (fn, options3) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (typeof fn !== "function") throw Error("VIEW_CHANNEL: invalid listener");
       const signal = options3?.signal;
-      if (closed || signal?.aborted) return () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (closed2 || signal?.aborted) return () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       };
       if (listeners.size >= 256) throw Error("VIEW_LIMIT: too many channel listeners");
       const off = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -801,7 +801,7 @@
         const buffered = queue3.splice(0);
         bytes = 0;
         for (const item of buffered) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (closed) break;
+          if (closed2) break;
           invoke(fn, item.value);
         }
       }
@@ -811,11 +811,11 @@
       id,
       closed: ended,
       send(payload2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (closed) throw error("BRIDGE_STREAM_CLOSED", "Channel is closed");
+        if (closed2) throw error("BRIDGE_STREAM_CLOSED", "Channel is closed");
         send(payload2);
       },
       close(failed) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (!closed) close(failed);
+        if (!closed2) close(failed);
       },
       onData(fn, options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return subscribe(fn, options3);
@@ -830,7 +830,7 @@
               bytes -= item.bytes;
               return Promise.resolve({ done: false, value: item.value });
             }
-            if (closed) return failure2 ? Promise.reject(failure2) : Promise.resolve({ done: true, value: void 0 });
+            if (closed2) return failure2 ? Promise.reject(failure2) : Promise.resolve({ done: true, value: void 0 });
             if (reads.length >= 256) return Promise.reject(error("VIEW_LIMIT", "Too many pending channel reads"));
             return new Promise((resolve, reject) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return reads.push({ resolve, reject })});
           },
@@ -850,7 +850,7 @@
       /** The transport failed: what is queued is dropped. */
       reject: (cause) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish3(cause, cause, true)},
       push(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (closed) return;
+        if (closed2) return;
         if (reads.length) reads.shift().resolve({ done: false, value });
         else if (iterator || !listeners.size) {
           const size = JSON.stringify(value).length * 2;
@@ -863,7 +863,7 @@
           bytes += size;
         }
         for (const fn of [...listeners]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (closed) break;
+          if (closed2) break;
           invoke(fn, value);
         }
       }
@@ -1291,7 +1291,7 @@
     };
     const serial = ++wireSerial;
     for (const held3 of sentNodes.keys()) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (held3 < wireHeld || !wireHeld) sentNodes.delete(held3);}
-    const from = wireHeld ? sentNodes.get(wireHeld) : void 0, nodes = /* @__PURE__ */ new Map();
+    const from = wireHeld ? sentNodes.get(wireHeld) : void 0, nodes2 = /* @__PURE__ */ new Map();
     let patches = 0;
     const output = [];
     let count = 0, animationBytes = 0, itemKeyBytes = 0, dataBytes = 0;
@@ -1354,7 +1354,7 @@
     const writeNode = (node, parent, depth) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (depth > limits.depth || ++count > limits.nodes) throw Error("VIEW_LIMIT: candidate too large");
       deepest = Math.max(deepest, depth);
-      const { tag, props, identity: identity2, fields: fields3, states: states2, wire, handlers } = node;
+      const { tag, props, identity: identity2, fields: fields3, states: states2, wire, handlers: handlers2 } = node;
       const index = output.length;
       heads.push(index);
       output.push(tags[tag], parent, props.key ?? "", props.testId ?? "", node.text, 0);
@@ -1383,8 +1383,8 @@
         }
         put(key, value);
       }
-      for (let i = 0; i < handlers.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        const handler = handlers[i];
+      for (let i = 0; i < handlers2.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const handler = handlers2[i];
         candidate.callbacks.set(handler[1], handler[2]);
         handled.push([handler[1], handler[2]]);
         output.push(field[handler[0]], handler[1]);
@@ -1456,13 +1456,13 @@
         output.push(WIRE_PATCH, parent, wireHeld, base.offset, changedPairs.length / 2, goneIds.length);
         for (let i = 0; i < changedPairs.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;output.push(changedPairs[i]);}
         for (let i = 0; i < goneIds.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;output.push(goneIds[i]);}
-        nodes.set(identity2, { header, key, testId, text, offset: index, pairs, fields: fields3, own: own2 });
+        nodes2.set(identity2, { header, key, testId, text, offset: index, pairs, fields: fields3, own: own2 });
         patches++;
-      } else nodes.set(identity2, { header, key, testId, text, offset: index, pairs: output.slice(start), fields: fields3, own: own2 });
+      } else nodes2.set(identity2, { header, key, testId, text, offset: index, pairs: output.slice(start), fields: fields3, own: own2 });
     };
     write(tree, -1, 0);
     output.push(WIRE_SERIAL, serial, "", "", "", 0);
-    sentNodes.set(serial, nodes);
+    sentNodes.set(serial, nodes2);
     return output;
   }
   function writeRows(node, window, index, depth, write) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -1804,8 +1804,8 @@
     for (const cell of record2.refs.keys()) {if(__lx_load(__lx_abort,0))throw __lx_abort;render.candidate.refs.set(cell, true);}
     for (const nested of record2.nested) {if(__lx_load(__lx_abort,0))throw __lx_abort;keep(nested);}
   }
-  function enter(scope2, contexts) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const frame = { scope: scope2, contexts, contextReads: /* @__PURE__ */ new Map(), cells: /* @__PURE__ */ new Map(), reads: /* @__PURE__ */ new Set(), env: /* @__PURE__ */ new Set(), fields: /* @__PURE__ */ new Map(), view: false, nested: [], closures: [], canvases: /* @__PURE__ */ new Map(), refs: /* @__PURE__ */ new Map(), handles: handlesIssued(), top: layerMark(), lists: render.lists };
+  function enter(scope2, contexts2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const frame = { scope: scope2, contexts: contexts2, contextReads: /* @__PURE__ */ new Map(), cells: /* @__PURE__ */ new Map(), reads: /* @__PURE__ */ new Set(), env: /* @__PURE__ */ new Set(), fields: /* @__PURE__ */ new Map(), view: false, nested: [], closures: [], canvases: /* @__PURE__ */ new Map(), refs: /* @__PURE__ */ new Map(), handles: handlesIssued(), top: layerMark(), lists: render.lists };
     render.frames.push(frame);
     render.collectors.push(frame.cells);
     return frame;
@@ -3188,7 +3188,7 @@
   var isStep = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Array.isArray(value) && value.length === 3 && Number.isInteger(value[0]) && scales[value[0]] !== void 0 && finite(value[1]) && finite(value[2])};
   var fold = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return isStep(value) && finite(scaleDefaults[value[0]]) ? value[1] * scaleDefaults[value[0]] + value[2] : value};
   var times = (value, factor) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return isStep(value) ? [value[0], value[1] * factor, value[2] * factor] : value * factor};
-  function length2(name2, value, { signed: signed2 = false, max = limits.styleNumber, clamp: clamp2 = max === limits.styleNumber } = {}, warn2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function length2(name2, value, { signed: signed2 = false, max = limits.styleNumber, clamp: clamp2 = max === limits.styleNumber } = {}, warn3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (isStep(value)) {
       if (!signed2 && value[1] < 0 && value[2] <= 0) invalid3(name2, value, "a step that resolves to 0 or more");
       return value;
@@ -3198,16 +3198,16 @@
     if (value > max || value < min) {
       if (!clamp2) invalid3(name2, value, `a number from ${min} to ${max}`);
       const bound = value < min ? min : max;
-      warn2?.(name2, `VIEW_STYLE_VALUE: ${name2} takes a number from ${min} to ${max}; got ${value}; clamped to ${bound}`);
+      warn3?.(name2, `VIEW_STYLE_VALUE: ${name2} takes a number from ${min} to ${max}; got ${value}; clamped to ${bound}`);
       return bound;
     }
     return value;
   }
-  function dimension2(name2, value, env, out, key, warn2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function dimension2(name2, value, env, out, key, warn3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const ch = typeof value === "string" && value.match(/^(\d+(?:\.\d+)?)ch$/);
     if (ch) {
       if (!["width", "minWidth", "maxWidth"].includes(key)) invalid3(name2, value, "points, a percentage or vw/vh; ch sizes widths only");
-      out[`${key}Ch`] = length2(name2, Number(ch[1]), { max: 4096 }, warn2);
+      out[`${key}Ch`] = length2(name2, Number(ch[1]), { max: 4096 }, warn3);
       return;
     }
     const viewport = typeof value === "string" && value.match(/^(\d+(?:\.\d+)?)(vw|vh)$/);
@@ -3215,12 +3215,12 @@
       const insets = env?.insets ?? {}, keyboard = env?.keyboard?.height ?? 0;
       const extent = viewport[2] === "vw" ? env?.viewport?.width - (insets.left ?? 0) - (insets.right ?? 0) : env?.viewport?.height - (insets.top ?? 0) - Math.max(insets.bottom ?? 0, keyboard);
       if (!finite(extent)) invalid3(name2, value, "vw/vh only once the page has a viewport");
-      out[key] = length2(name2, extent * Number(viewport[1]) / 100, void 0, warn2);
-    } else if (percent(value) !== void 0) out[`${key}Percent`] = length2(name2, percent(value), void 0, warn2);
+      out[key] = length2(name2, extent * Number(viewport[1]) / 100, void 0, warn3);
+    } else if (percent(value) !== void 0) out[`${key}Percent`] = length2(name2, percent(value), void 0, warn3);
     else if (value === "auto" && key === "height") out.heightAuto = 1;
     else if (value === "auto" && key === "width") {
     } else if (["fit-content", "max-content", "min-content"].includes(value) && ["width", "height", "minWidth", "minHeight", "maxWidth", "maxHeight"].includes(key)) out[`${key}Keyword`] = value;
-    else out[key] = length2(name2, value, void 0, warn2);
+    else out[key] = length2(name2, value, void 0, warn3);
   }
   var alignment = { "flex-start": "start", "flex-end": "end" };
   var justification = { "flex-start": "start", "flex-end": "end", "space-between": "between", "space-around": "around", "space-evenly": "evenly" };
@@ -3270,15 +3270,15 @@
       fontFamily: font.families.map((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.generic ? entry.name : JSON.stringify(entry.name)}).join(", ")
     };
   }
-  function fontSizeOf(value, parent, warn2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function fontSizeOf(value, parent, warn3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (isStep(value) || typeof value === "number") {
       if (!isStep(value) && finite(value) && value <= 0) invalid3("fontSize", value, "a number above 0");
-      return length2("fontSize", value, void 0, warn2);
+      return length2("fontSize", value, void 0, warn3);
     }
     const size = fontValue("fontSize", value);
     const lowered2 = size.unit === "px" ? size.value : size.unit === "rem" ? size.value * 16 : times(parent, size.unit === "%" ? size.value / 100 : size.value);
     if (!isStep(lowered2) && !(lowered2 > 0)) invalid3("fontSize", value, "a size above 0");
-    return length2("fontSize", lowered2, void 0, warn2);
+    return length2("fontSize", lowered2, void 0, warn3);
   }
   function backdrop(name2, value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === "none") return [0, 1];
@@ -3386,7 +3386,7 @@
   }
   var refusable = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return /^VIEW_(?:STYLE_VALUE|COLOR|FONT|SHADOW|GRADIENT):/.test(error?.message ?? "")};
   var refusedRing = { inner: { width: 2, color: "#ff3b30" } };
-  function lowerStyle(tag, style2, env, inherited2 = { fontSize: 14 }, warn2, refuse) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function lowerStyle(tag, style2, env, inherited2 = { fontSize: 14 }, warn3, refuse) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     admitStyle(tag, style2);
     const out = {};
     const refused3 = /* @__PURE__ */ new Set();
@@ -3413,7 +3413,7 @@
     }
     let fontSize = inherited2.fontSize;
     if (style2.fontSize !== void 0) attempt("fontSize", () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      fontSize = fontSizeOf(style2.fontSize, inherited2.fontSize, warn2);
+      fontSize = fontSizeOf(style2.fontSize, inherited2.fontSize, warn3);
     });
     let fontWeight = inherited2.fontWeight;
     let lineHeight = inherited2.lineHeight;
@@ -3427,10 +3427,10 @@
       const value = style2[name2], entry = style[name2], key = entry.wire;
       switch (entry.lower) {
         case "dimension":
-          dimension2(name2, value, env, out, key, warn2);
+          dimension2(name2, value, env, out, key, warn3);
           break;
         case "margin": {
-          const lowered2 = value === "auto" ? value : length2(name2, value, { signed: true }, warn2);
+          const lowered2 = value === "auto" ? value : length2(name2, value, { signed: true }, warn3);
           for (const side2 of [key].flat()) {if(__lx_load(__lx_abort,0))throw __lx_abort;out[side2] = lowered2;}
           break;
         }
@@ -3438,14 +3438,14 @@
           const pct = percent(value);
           let lowered2 = value;
           if (value !== "anchor(center)") {
-            const clamped = length2(name2, pct !== void 0 ? pct : value, { signed: true }, warn2);
+            const clamped = length2(name2, pct !== void 0 ? pct : value, { signed: true }, warn3);
             lowered2 = pct !== void 0 ? `${clamped}%` : clamped;
           }
           for (const side2 of [key].flat()) {if(__lx_load(__lx_abort,0))throw __lx_abort;out[side2] = lowered2;}
           break;
         }
         case "length": {
-          const lowered2 = length2(name2, value, void 0, warn2);
+          const lowered2 = length2(name2, value, void 0, warn3);
           for (const side2 of [key].flat()) {if(__lx_load(__lx_abort,0))throw __lx_abort;out[side2] = lowered2;}
           break;
         }
@@ -3482,7 +3482,7 @@
           out[key] = value;
           break;
         case "number":
-          out[key] = length2(name2, value, void 0, warn2);
+          out[key] = length2(name2, value, void 0, warn3);
           break;
         case "opacity":
           if (!finite(value) || value < 0 || value > 1) invalid3(name2, value, "a number from 0 to 1");
@@ -3565,7 +3565,7 @@
             break;
           }
           const pct = percent(value);
-          const clamped = length2(name2, pct !== void 0 ? pct : value, void 0, warn2);
+          const clamped = length2(name2, pct !== void 0 ? pct : value, void 0, warn3);
           out[key] = pct !== void 0 ? `${clamped}%` : clamped;
           break;
         }
@@ -3593,12 +3593,12 @@
           else if (typeof value === "string") {
             const height = fontValue(name2, value);
             if (height.unit === "") lineHeight = { multiplier: height.value };
-            else lineHeight = length2(name2, height.unit === "px" ? height.value : height.unit === "rem" ? height.value * 16 : times(fontSize, height.unit === "%" ? height.value / 100 : height.value), void 0, warn2);
+            else lineHeight = length2(name2, height.unit === "px" ? height.value : height.unit === "rem" ? height.value * 16 : times(fontSize, height.unit === "%" ? height.value / 100 : height.value), void 0, warn3);
             if (lineHeight.multiplier !== void 0 && !(lineHeight.multiplier > 0 && lineHeight.multiplier <= limits.lineHeightMultiplier))
               invalid3(name2, value, `a multiplier above 0 up to ${limits.lineHeightMultiplier}`);
           } else if (finite(value) && value > 0 && value <= limits.lineHeightMultiplier) lineHeight = { multiplier: value };
           else if (finite(value) && lineHeightProblem(value)) {
-            warn2?.(name2, `${lineHeightProblem(value)}; clamped to ${limits.lineHeightMultiplier}`);
+            warn3?.(name2, `${lineHeightProblem(value)}; clamped to ${limits.lineHeightMultiplier}`);
             lineHeight = { multiplier: limits.lineHeightMultiplier };
           } else invalid3(name2, value, `normal, a multiplier above 0 up to ${limits.lineHeightMultiplier}, or a length`);
           break;
@@ -3642,7 +3642,7 @@
       if (!isStep(pixels2)) {
         if (!(pixels2 > 0)) invalid3("lineHeight", pixels2, `a height above 0 up to ${limits.styleNumber} points`);
         if (pixels2 > limits.styleNumber) {
-          warn2?.("lineHeight", `VIEW_STYLE_VALUE: lineHeight takes a height above 0 up to ${limits.styleNumber} points; got ${pixels2}; clamped to ${limits.styleNumber}`);
+          warn3?.("lineHeight", `VIEW_STYLE_VALUE: lineHeight takes a height above 0 up to ${limits.styleNumber} points; got ${pixels2}; clamped to ${limits.styleNumber}`);
           pixels2 = limits.styleNumber;
         }
       }
@@ -4456,15 +4456,15 @@
     };
     const invokers = new Map(top.invokers.map((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [entry.identity, entry]}));
     const interests = new Map(top.interests.map((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [entry.identity, entry]}));
-    const named5 = /* @__PURE__ */ new Map();
-    for (const [id, entry] of top.popovers) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (entry.open && entry.anchorId) named5.set(entry.anchorId, [...named5.get(entry.anchorId) ?? [], id]);}
+    const named6 = /* @__PURE__ */ new Map();
+    for (const [id, entry] of top.popovers) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (entry.open && entry.anchorId) named6.set(entry.anchorId, [...named6.get(entry.anchorId) ?? [], id]);}
     const hoverOnly = new Set(top.interests.filter((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.hoverOnly}).map((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.identity}));
     const silent = new Set([...top.popovers].filter(([id, entry]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.open && entry.kind === "hint" && hoverOnly.has(anchors.get(id))}).map(([id]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return id}));
     const walk = (node) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       path.push(node);
       const entries2 = [];
       const names = [];
-      const anchored = named5.size && typeof node.props?.id === "string" ? named5.get(node.props.id) : void 0;
+      const anchored = named6.size && typeof node.props?.id === "string" ? named6.get(node.props.id) : void 0;
       if (anchored !== void 0) for (const id of anchored) {if(__lx_load(__lx_abort,0))throw __lx_abort;names.push(anchorName(id));}
       const interest2 = interests.get(node.identity);
       if (interest2) {
@@ -4512,9 +4512,9 @@
   function escapeOverlay(reason) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return closeTopmost(typeof reason === "string" ? reason : "escape");
   }
-  function requestWake(ms, fire) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function requestWake(ms, fire2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const token2 = nextToken++;
-    wakes.set(token2, fire);
+    wakes.set(token2, fire2);
     timers.push([token2, Math.round(ms)]);
     mark(TIMERS);
   }
@@ -5635,8 +5635,8 @@ ${compose(hook, seen)}`;}
       throw Error('VIEW_PROP: SizeClassScope value must be "compact" or "regular"');
     return h(SizeClassContext.Provider, { value }, children);
   }
-  function scopedSizeClass(contexts = render.contexts, track = true) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const entry = lookup(contexts, SIZE_CLASS_CONTEXT_ID);
+  function scopedSizeClass(contexts2 = render.contexts, track = true) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const entry = lookup(contexts2, SIZE_CLASS_CONTEXT_ID);
     if (!entry) return void 0;
     if (track) noteContext(SIZE_CLASS_CONTEXT_ID, SizeClassContext, entry.value);
     return entry.value;
@@ -6360,9 +6360,9 @@ ${compose(hook, seen)}`;}
     } };
     schedule(owner, turn === null ? wait : Math.max(wait, everyMs));
   }
-  function runTimers(time) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function runTimers(time2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     outsideRender("a timer turn");
-    if (typeof time === "number" && Number.isFinite(time) && time > shown) shown = time;
+    if (typeof time2 === "number" && Number.isFinite(time2) && time2 > shown) shown = time2;
     const target = clock3();
     let runs = 0;
     try {
@@ -7254,9 +7254,9 @@ ${compose(hook, seen)}`;}
   }
   function fullscreenHandler(name2, handler) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     var _a2;
-    const handlers = (_a2 = render.candidate).fullscreenHandlers ?? (_a2.fullscreenHandlers = /* @__PURE__ */ new Map());
-    if (!handlers.has(name2)) handlers.set(name2, []);
-    handlers.get(name2).push(handler);
+    const handlers2 = (_a2 = render.candidate).fullscreenHandlers ?? (_a2.fullscreenHandlers = /* @__PURE__ */ new Map());
+    if (!handlers2.has(name2)) handlers2.set(name2, []);
+    handlers2.get(name2).push(handler);
   }
   function setFullscreen(name2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (fullscreenName === name2) return;
@@ -7356,11 +7356,11 @@ ${compose(hook, seen)}`;}
     const next = Object.freeze({ ...status, fullscreen: fullscreenName === name2, qualities: Object.freeze([...status.qualities ?? []]), error: videoError(status.error) });
     latest2.set(name2, next);
     if (name2 === fullscreenName) syncOrientation();
-    const named5 = readers.get(name2);
-    for (const reader of named5 ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const named6 = readers.get(name2);
+    for (const reader of named6 ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const { key, cell } = cellOf(reader.binding);
       if (page.locals.get(key) !== cell) {
-        named5.delete(reader);
+        named6.delete(reader);
         continue;
       }
       const current3 = reader.binding.value;
@@ -7946,33 +7946,33 @@ ${compose(hook, seen)}`;}
         if (points.length && ux === points[points.length - 2] && uy === points[points.length - 1]) continue;
         points.push(ux, uy);
       }
-      const closed = sub.closed && points.length >= 6;
-      if (closed && points[0] === points[points.length - 2] && points[1] === points[points.length - 1]) points.length -= 2;
-      const pieces = style2.dash.length ? dashed(points, closed, style2.dash, style2.dashOffset) : [{ points, closed }];
+      const closed2 = sub.closed && points.length >= 6;
+      if (closed2 && points[0] === points[points.length - 2] && points[1] === points[points.length - 1]) points.length -= 2;
+      const pieces = style2.dash.length ? dashed(points, closed2, style2.dash, style2.dashOffset) : [{ points, closed: closed2 }];
       for (const piece of pieces) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (inPiece(piece, px, py, hw, style2)) return true;}
     }
     return false;
   }
-  function inPiece({ points, closed }, px, py, hw, style2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function inPiece({ points, closed: closed2 }, px, py, hw, style2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const n = points.length / 2;
     if (n < 2) return false;
     const at = (i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [points[2 * (i % n)], points[2 * (i % n) + 1]]};
-    const segments = closed ? n : n - 1;
+    const segments = closed2 ? n : n - 1;
     for (let i = 0; i < segments; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const [x0, y0] = at(i), [x1, y1] = at(i + 1);
       const length4 = Math.hypot(x1 - x0, y1 - y0);
       if (!length4) continue;
       const [ux, uy] = [(x1 - x0) / length4, (y1 - y0) / length4];
       const along = (px - x0) * ux + (py - y0) * uy, across = Math.abs((px - x0) * -uy + (py - y0) * ux);
-      const before = !closed && i === 0 && style2.cap === 2 ? -hw : 0;
-      const after = !closed && i === segments - 1 && style2.cap === 2 ? length4 + hw : length4;
+      const before = !closed2 && i === 0 && style2.cap === 2 ? -hw : 0;
+      const after = !closed2 && i === segments - 1 && style2.cap === 2 ? length4 + hw : length4;
       if (across <= hw && along >= before && along <= after) return true;
     }
-    if (!closed && style2.cap === 1) for (const i of [0, n - 1]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (!closed2 && style2.cap === 1) for (const i of [0, n - 1]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const [cx2, cy] = at(i);
       if (Math.hypot(px - cx2, py - cy) <= hw) return true;
     }
-    for (let i = closed ? 0 : 1; i < (closed ? n : n - 1); i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (let i = closed2 ? 0 : 1; i < (closed2 ? n : n - 1); i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const [vx, vy] = at(i), [ax, ay] = at(i + n - 1), [bx, by] = at(i + 1);
       if (inJoin(px, py, vx, vy, ax, ay, bx, by, hw, style2)) return true;
     }
@@ -8008,9 +8008,9 @@ ${compose(hook, seen)}`;}
     }
     return inside || edge;
   }
-  function dashed(points, closed, dash, offset) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function dashed(points, closed2, dash, offset) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const total = dash.reduce((sum, v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return sum + v}, 0);
-    if (!total) return [{ points, closed }];
+    if (!total) return [{ points, closed: closed2 }];
     const pieces = [];
     let index = 0, left = 0, on = true;
     let phase = (offset % total + total) % total;
@@ -8020,7 +8020,7 @@ ${compose(hook, seen)}`;}
       on = !on;
     }
     left = dash[index] - phase;
-    const n = points.length / 2, count = closed ? n : n - 1;
+    const n = points.length / 2, count = closed2 ? n : n - 1;
     let piece = on ? [points[0], points[1]] : null;
     for (let i = 0; i < count; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       let [x0, y0] = [points[2 * i], points[2 * i + 1]];
@@ -9308,9 +9308,9 @@ ${compose(hook, seen)}`;}
   var SLACK_MS = 2;
   var DELTA_MS = 100;
   var earliest = (due2, at) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return due2 < 0 ? at : Math.min(due2, at)};
-  function canvasFrame(time, ids2, firstOnly = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function canvasFrame(time2, ids2, firstOnly = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let due2 = -1, stopped = false;
-    if (render.active || typeof time !== "number" || !Number.isFinite(time) || !Array.isArray(ids2) || !ids2.length) return due2;
+    if (render.active || typeof time2 !== "number" || !Number.isFinite(time2) || !Array.isArray(ids2) || !ids2.length) return due2;
     const shown2 = new Set(ids2);
     for (const [cell, entry] of committed) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const canvas = cell.canvas;
@@ -9322,11 +9322,11 @@ ${compose(hook, seen)}`;}
       const { clock: clock5 } = canvas;
       if (clock5 && firstOnly) continue;
       const period = entry.rate ? 1e3 / entry.rate : 0;
-      if (clock5 && period && time < clock5.at + period - SLACK_MS) {
+      if (clock5 && period && time2 < clock5.at + period - SLACK_MS) {
         due2 = earliest(due2, clock5.at + period - SLACK_MS);
         continue;
       }
-      const delta = clock5 ? Math.min(Math.max(time - clock5.at, 0), DELTA_MS) : 0;
+      const delta = clock5 ? Math.min(Math.max(time2 - clock5.at, 0), DELTA_MS) : 0;
       const frame = Object.freeze({ width: canvas.size.width, height: canvas.size.height, timeMs: (clock5?.time ?? 0) + delta, deltaMs: delta });
       try {
         replace(canvas, recordFor(canvas, entry.paintFrame, frame));
@@ -9349,8 +9349,8 @@ ${compose(hook, seen)}`;}
         }
         continue;
       }
-      canvas.clock = { time: frame.timeMs, at: time };
-      if (!firstOnly) due2 = earliest(due2, period ? time + period - SLACK_MS : 0);
+      canvas.clock = { time: frame.timeMs, at: time2 };
+      if (!firstOnly) due2 = earliest(due2, period ? time2 + period - SLACK_MS : 0);
     }
     if (stopped) publishAnimating();
     return due2;
@@ -10172,19 +10172,19 @@ ${compose(hook, seen)}`;}
   var same5 = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.is(a, b) || typeof a === "object" && typeof b === "object" && a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b)};
   function updateStatus(name2, patch) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const prev = latest3.get(name2) ?? empty2;
-    const session = `name:${name2}`;
+    const session2 = `name:${name2}`;
     const next = Object.freeze({
       url: patch.url !== void 0 ? patch.url : prev.url,
       title: patch.title !== void 0 ? patch.title : prev.title,
       error: patch.error !== void 0 ? patch.error ? Object.freeze({ ...patch.error }) : null : prev.error,
-      fullscreen: fullscreenSession === session
+      fullscreen: fullscreenSession === session2
     });
     latest3.set(name2, next);
-    const named5 = readers2.get(name2);
-    for (const reader of named5 ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const named6 = readers2.get(name2);
+    for (const reader of named6 ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const { key, cell } = cellOf(reader.binding);
       if (page.locals.get(key) !== cell) {
-        named5.delete(reader);
+        named6.delete(reader);
         continue;
       }
       const current3 = reader.binding.value;
@@ -10192,10 +10192,10 @@ ${compose(hook, seen)}`;}
       else cell.value = next;
     }
   }
-  function setWebFullscreen(session) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (fullscreenSession === session) return;
-    const touched = [fullscreenSession, session].filter((s) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return s !== null});
-    fullscreenSession = session;
+  function setWebFullscreen(session2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (fullscreenSession === session2) return;
+    const touched = [fullscreenSession, session2].filter((s) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return s !== null});
+    fullscreenSession = session2;
     page.invalidated = true;
     for (const each of touched) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (each.startsWith("name:")) {
@@ -10220,7 +10220,7 @@ ${compose(hook, seen)}`;}
   function useWebView() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (arguments.length) throw Error("VIEW_WEBVIEW: useWebView takes no arguments");
     const key = hookKey("useWebView"), name2 = siteName(key);
-    const session = `name:${name2}`;
+    const session2 = `name:${name2}`;
     const binding = local2(key, latest3.get(name2) ?? empty2, "webview");
     const { cell } = cellOf(binding);
     let reader = cell.webReader;
@@ -10234,17 +10234,17 @@ ${compose(hook, seen)}`;}
     const handle2 = cell.webHandle = {};
     for (const field2 of fields2) {if(__lx_load(__lx_abort,0))throw __lx_abort;Object.defineProperty(handle2, field2, { enumerable: true, get() {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (render.active) reader.read.add(field2);
-      return field2 === "fullscreen" ? fullscreenSession === session : binding.value[field2];
+      return field2 === "fullscreen" ? fullscreenSession === session2 : binding.value[field2];
     } });}
     Object.assign(handle2, {
       requestFullscreen: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         outsideRender("webview command");
-        setWebFullscreen(session);
+        setWebFullscreen(session2);
         return Promise.resolve();
       },
       exitFullscreen: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         outsideRender("webview command");
-        if (fullscreenSession === session) setWebFullscreen(null);
+        if (fullscreenSession === session2) setWebFullscreen(null);
         return Promise.resolve();
       }
     });
@@ -10252,9 +10252,9 @@ ${compose(hook, seen)}`;}
     sessions.set(handle2, name2);
     return handle2;
   }
-  function shownWebInDialog(session) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function shownWebInDialog(session2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     var _a2;
-    ((_a2 = render.candidate).webFullscreenDrawn ?? (_a2.webFullscreenDrawn = /* @__PURE__ */ new Set())).add(session);
+    ((_a2 = render.candidate).webFullscreenDrawn ?? (_a2.webFullscreenDrawn = /* @__PURE__ */ new Set())).add(session2);
   }
   function webFullscreenDrawn() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return fullscreenSession !== null && render.candidate.webFullscreenDrawn?.has(fullscreenSession) === true;
@@ -10268,15 +10268,15 @@ ${compose(hook, seen)}`;}
       render.candidate.webFullscreenDrawn = kept2;
     }
   }
-  function BareWebFullscreen({ session }) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const src = render.candidate.webSources?.get(session) ?? latestSource.get(session);
-    const label2 = latestLabel.get(session) ?? "Full screen web page";
+  function BareWebFullscreen({ session: session2 }) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const src = render.candidate.webSources?.get(session2) ?? latestSource.get(session2);
+    const label2 = latestLabel.get(session2) ?? "Full screen web page";
     if (!src) return null;
     return h("dialog", {
       open: true,
       closedBy: "closerequest",
       onOpenChange: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (fullscreenSession === session) setWebFullscreen(null);
+        if (fullscreenSession === session2) setWebFullscreen(null);
       },
       "aria-label": label2,
       "data-testid": "lx-fullscreen-webview",
@@ -10297,7 +10297,7 @@ ${compose(hook, seen)}`;}
         backgroundColor: "surface"
       }
     }, h("webview", {
-      [bareSessionMark]: session,
+      [bareSessionMark]: session2,
       src,
       "aria-label": label2,
       style: { width: "100%", flexGrow: 1 }
@@ -10313,24 +10313,24 @@ ${compose(hook, seen)}`;}
     const name2 = props.webView === void 0 ? void 0 : webSessionName(props.webView);
     if (props.webView !== void 0 && name2 === void 0)
       throw Error("VIEW_WEBVIEW: webView on <webview> takes the handle useWebView() returns");
-    const session = bareSession ?? (name2 === void 0 ? `el:${identity2}` : `name:${name2}`);
+    const session2 = bareSession ?? (name2 === void 0 ? `el:${identity2}` : `name:${name2}`);
     const candidateSources = (_a2 = render.candidate).webSources ?? (_a2.webSources = /* @__PURE__ */ new Map());
     if (props.src !== void 0) {
-      candidateSources.set(session, props.src);
-      latestSource.set(session, props.src);
+      candidateSources.set(session2, props.src);
+      latestSource.set(session2, props.src);
     }
-    const src = props.src ?? candidateSources.get(session) ?? latestSource.get(session);
+    const src = props.src ?? candidateSources.get(session2) ?? latestSource.get(session2);
     if (src === void 0)
       throw Error("VIEW_WEBVIEW: a <webview> needs src, or a useWebView() handle another <webview> gives one");
-    latestLabel.set(session, props.ariaLabel);
+    latestLabel.set(session2, props.ariaLabel);
     wire("webSrc", src);
-    wire("webSession", session);
+    wire("webSession", session2);
     if (props.handlesDrags) wire("webHandlesDrags", 1);
-    if (parent.inDialog && bareSession === void 0) shownWebInDialog(session);
+    if (parent.inDialog && bareSession === void 0) shownWebInDialog(session2);
     if (props.onFullscreenChange !== void 0) {
-      const handlers = (_b2 = render.candidate).webFullscreenHandlers ?? (_b2.webFullscreenHandlers = /* @__PURE__ */ new Map());
-      if (!handlers.has(session)) handlers.set(session, []);
-      handlers.get(session).push(props.onFullscreenChange);
+      const handlers2 = (_b2 = render.candidate).webFullscreenHandlers ?? (_b2.webFullscreenHandlers = /* @__PURE__ */ new Map());
+      if (!handlers2.has(session2)) handlers2.set(session2, []);
+      handlers2.get(session2).push(props.onFullscreenChange);
     }
     if (bareSession !== void 0) return;
     on("onWebEvent", (payload2, timeStamp) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -10360,8 +10360,8 @@ ${compose(hook, seen)}`;}
             }
             case "fullscreenchange": {
               const next = Boolean(event.fullscreen);
-              if (next) setWebFullscreen(session);
-              else if (fullscreenSession === session) setWebFullscreen(null);
+              if (next) setWebFullscreen(session2);
+              else if (fullscreenSession === session2) setWebFullscreen(null);
               break;
             }
           }
@@ -10518,9 +10518,9 @@ ${compose(hook, seen)}`;}
   function linkTarget(to, props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (props.onClick !== void 0 || props.popoverTarget !== void 0) throw Error("VIEW_PROP: a link takes to, onClick or popoverTarget, not two");
     if (!to || typeof to !== "object" || Array.isArray(to)) throw Error("VIEW_PROP: to is a target object");
-    const named5 = linkKeys.filter((key2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return to[key2] !== void 0 && !(key2 === "page" && to.app !== void 0)});
-    if (named5.length !== 1) throw Error("VIEW_PROP: to names exactly one of page, tab, app, url or back");
-    const [key] = named5;
+    const named6 = linkKeys.filter((key2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return to[key2] !== void 0 && !(key2 === "page" && to.app !== void 0)});
+    if (named6.length !== 1) throw Error("VIEW_PROP: to names exactly one of page, tab, app, url or back");
+    const [key] = named6;
     if (key === "back" ? !Number.isInteger(to.back) || to.back < 1 : typeof to[key] !== "string" || !to[key])
       throw Error(`VIEW_PROP: to.${key} must be ${key === "back" ? "a positive integer" : "a non-empty string"}`);
     return to;
@@ -10852,7 +10852,7 @@ ${compose(hook, seen)}`;}
     if ((tag === "view" || tag === "page") && (author?.display === "flex" || author?.display === "inline-flex") && author.flexDirection === void 0)
       author.flexDirection = "row";
     const clampWarnings = [];
-    const warn2 = typeof globalThis.__lingxiaWarn === "function" ? (name2, message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const warn3 = typeof globalThis.__lingxiaWarn === "function" ? (name2, message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       clampWarnings.push([name2, message]);
       const key = `${identity2 ?? ""}\0${name2}`;
       if (warnedClamp.has(key)) return;
@@ -10860,7 +10860,7 @@ ${compose(hook, seen)}`;}
       globalThis.__lingxiaWarn(message);
     } : void 0;
     const refuse = isolatesRefusals() ? refuseStyle : void 0;
-    const { fields: fields3, typography } = lowerStyle(tag, author, env, inherited2, warn2, refuse);
+    const { fields: fields3, typography } = lowerStyle(tag, author, env, inherited2, warn3, refuse);
     const states2 = {};
     const state2 = (name2, wire, allowed, requirement) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const delta = classes?.[name2];
@@ -11027,7 +11027,7 @@ ${compose(hook, seen)}`;}
             original,
             children,
             parent.contexts,
-            (child, contexts) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return resolveNode(child, scope2, depth + 1, { ...parent, contexts }, site)}
+            (child, contexts2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return resolveNode(child, scope2, depth + 1, { ...parent, contexts: contexts2 }, site)}
           );
         }
         const recalled = recall(scope2, tag, original, children, parent);
@@ -11609,8 +11609,8 @@ ${compose(hook, seen)}`;}
           if (typeof props.onFullscreenChange !== "function") throw Error("VIEW_VIDEO: onFullscreenChange takes a function");
           fullscreenHandler(name2, props.onFullscreenChange);
         }
-        const handlers = videoEvents.filter(([, prop]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return props[prop]});
-        if (name2 !== void 0 || handlers.length) on("onVideoEvent", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const handlers2 = videoEvents.filter(([, prop]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return props[prop]});
+        if (name2 !== void 0 || handlers2.length) on("onVideoEvent", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           const { status, events, timeStamp = Date.now() } = JSON.parse(payload2);
           if (name2 !== void 0) videoStatus(name2, status);
           for (const { type: type2, ...detail } of events) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -11859,11 +11859,11 @@ ${compose(hook, seen)}`;}
         {if(__lx_load(__lx_abort,0))throw __lx_abort;if (breaks(rule, kind, role, props)) throw Error(`VIEW_PROP: ${rule.error}`);}
       if (only && !only.roles.includes(props.role)) throw Error(`VIEW_PROP: ${only.error}`);
     }
-    let named5 = null;
-    for (const name2 in props) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[name2] !== void 0 && propRuleOrder.has(name2)) (named5 ?? (named5 = [])).push(name2);}
-    if (named5 === null) return;
-    if (named5.length > 1) named5.sort((a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return propRuleOrder.get(a) - propRuleOrder.get(b)});
-    for (const name2 of named5) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    let named6 = null;
+    for (const name2 in props) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[name2] !== void 0 && propRuleOrder.has(name2)) (named6 ?? (named6 = [])).push(name2);}
+    if (named6 === null) return;
+    if (named6.length > 1) named6.sort((a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return propRuleOrder.get(a) - propRuleOrder.get(b)});
+    for (const name2 of named6) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const value = props[name2];
       for (const rule of authoringRules.prop[name2])
         {if(__lx_load(__lx_abort,0))throw __lx_abort;if ((!rule.on || rule.on.includes(kind)) && (!("value" in rule) || rule.value === value) && breaks(rule, kind, role, props)) throw Error(`VIEW_PROP: ${rule.error}`);}
@@ -12022,7 +12022,7 @@ ${compose(hook, seen)}`;}
     }
     return rows.size ? { rows, typography: old.typography } : null;
   }
-  function listState(props, identity2, direction, contexts, refCell) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function listState(props, identity2, direction, contexts2, refCell) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const old = page.committed?.lists.get(identity2);
     const rowSource = props.row?.__lxRows, rowEnv = rowSource ? JSON.stringify(envOf(render.view) ?? null) : void 0;
     if (rowSource) {
@@ -12067,7 +12067,7 @@ ${compose(hook, seen)}`;}
       rowSource,
       rowEnv,
       direction,
-      contexts,
+      contexts: contexts2,
       window: old?.window ? { ...old.window, start: Math.min(old.window.start, props.count), end: Math.min(old.window.end, props.count) } : null
     };
   }
@@ -12282,17 +12282,17 @@ ${compose(hook, seen)}`;}
     const date = { year: parts2.year, month: parts2.month, day: parts2.day };
     return parseDate(iso2(date)) && date.year > 0 ? date : null;
   }
-  function timeAllowed(time) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function timeAllowed(time2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { min, max } = picker;
     if (!min && !max) return true;
-    const at = daySeconds(time), low = min ? daySeconds(min) : 0, high = max ? daySeconds(max) : 86399;
+    const at = daySeconds(time2), low = min ? daySeconds(min) : 0, high = max ? daySeconds(max) : 86399;
     return low <= high ? at >= low && at <= high : at >= low || at <= high;
   }
   var hourTimes = (hour) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return picker.minutes.flatMap((minute) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return picker.seconds ? picker.seconds.map((second) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ hour, minute, second })}) : [{ hour, minute }]})};
   function firstAllowed(from) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     for (let offset = 0; offset < 25; offset++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const hour = (from.hour + offset) % 24;
-      const found = hourTimes(hour).find((time) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return (offset > 0 || daySeconds(time) >= daySeconds(from)) && timeAllowed(time)});
+      const found = hourTimes(hour).find((time2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return (offset > 0 || daySeconds(time2) >= daySeconds(from)) && timeAllowed(time2)});
       if (found) return found;
     }
     return null;
@@ -12675,7 +12675,7 @@ ${compose(hook, seen)}`;}
   }
   var pickerAnchor = (env) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return picker && (env?.pointer ?? "coarse") !== "coarse" ? picker.identity : null};
   var sheetStyle = ({ borderRadius, ...rest }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return rest};
-  var clock4 = (time, words3, env) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return clockText(time, words3, env?.hourCycle)};
+  var clock4 = (time2, words3, env) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return clockText(time2, words3, env?.hourCycle)};
   function pickerNode(env) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!picker) return null;
     const words3 = wordsFor(env?.language);
@@ -13711,9 +13711,760 @@ ${compose(hook, seen)}`;}
       return !slot2.canceled;
     }
   };
+  var handlers = /* @__PURE__ */ new WeakMap();
+  function handlerProperty(Class, type2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    Object.defineProperty(Class.prototype, `on${type2}`, {
+      configurable: true,
+      enumerable: true,
+      get() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return handlers.get(this)?.[type2]?.callback ?? null;
+      },
+      set(fn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        let own2 = handlers.get(this);
+        if (!own2) handlers.set(this, own2 = {});
+        const slot2 = own2[type2] ?? (own2[type2] = { callback: null, added: false });
+        slot2.callback = typeof fn === "function" ? fn : null;
+        if (slot2.callback && !slot2.added) {
+          slot2.added = true;
+          this.addEventListener(type2, (event) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return slot2.callback?.call(this, event)});
+        }
+      }
+    });
+  }
   var native = typeof globalThis.EventTarget === "function" && typeof globalThis.Event === "function";
   var TargetClass = native ? globalThis.EventTarget : FallbackEventTarget;
   var EventClass = native ? globalThis.Event : FallbackEvent;
+
+  // src/runtime/audio-nodes.js
+  var AUDIO_NODES = [
+    { factory: "createGain", constructor: "GainNode", name: "gain", mixed: true },
+    { factory: "createStereoPanner", constructor: "StereoPannerNode", name: "stereo panner", mixed: true },
+    { factory: "createPanner", constructor: "PannerNode", name: "panner", mixed: true },
+    { factory: "createBiquadFilter", constructor: "BiquadFilterNode", name: "biquad filter", mixed: true },
+    { factory: "createBufferSource", constructor: "AudioBufferSourceNode", name: "buffer source", mixed: true },
+    { factory: "createOscillator", constructor: "OscillatorNode", name: "oscillator", mixed: true },
+    { factory: "createDynamicsCompressor", constructor: "DynamicsCompressorNode", name: "dynamics compressor", mixed: true },
+    { factory: "createAnalyser", constructor: "AnalyserNode", name: "analyser", mixed: false },
+    { factory: "createDelay", constructor: "DelayNode", name: "delay", mixed: false },
+    { factory: "createConvolver", constructor: "ConvolverNode", name: "convolver", mixed: false },
+    { factory: "createWaveShaper", constructor: "WaveShaperNode", name: "wave shaper", mixed: false },
+    { factory: "createChannelSplitter", constructor: "ChannelSplitterNode", name: "channel splitter", mixed: false },
+    { factory: "createChannelMerger", constructor: "ChannelMergerNode", name: "channel merger", mixed: false },
+    { factory: "createConstantSource", constructor: "ConstantSourceNode", name: "constant source", mixed: false },
+    { factory: "createIIRFilter", constructor: "IIRFilterNode", name: "IIR filter", mixed: false },
+    { factory: "createPeriodicWave", constructor: "PeriodicWave", name: "periodic wave", mixed: false },
+    { factory: "createScriptProcessor", constructor: "ScriptProcessorNode", name: "script processor", mixed: false },
+    { factory: "createMediaElementSource", constructor: "MediaElementAudioSourceNode", name: "media element source", mixed: false },
+    { factory: "createMediaStreamSource", constructor: "MediaStreamAudioSourceNode", name: "media stream source", mixed: false },
+    { factory: "createMediaStreamDestination", constructor: "MediaStreamAudioDestinationNode", name: "media stream destination", mixed: false }
+  ];
+
+  // src/runtime/audio.js
+  var named5 = (name2, message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (typeof globalThis.DOMException === "function") return new globalThis.DOMException(message, name2);
+    const error = Error(message);
+    error.name = name2;
+    return error;
+  };
+  var host2 = (name2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const fn = globalThis[`__lingxiaAudio${name2}`];
+    if (typeof fn !== "function") throw named5("NotSupportedError", "Web Audio is not available in this build");
+    return fn;
+  };
+  var warn2 = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaWarn?.(`VIEW_AUDIO: ${message}`)};
+  var pageDepth = 0;
+  function inPage(fn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    return function(...args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      pageDepth++;
+      try {
+        return fn.apply(this, args);
+      } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        pageDepth--;
+      }
+    };
+  }
+  var fire = (target, type2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return target.dispatchEvent(new EventClass(type2))};
+  var NODE = Object.freeze({ gain: 1, stereoPanner: 2, panner: 3, biquad: 4, source: 5, oscillator: 6, compressor: 7 });
+  var REDUCTION = 255;
+  var DESTINATION = 0;
+  var LISTENER = 1;
+  var FLT_MAX = 34028234663852886e22;
+  var KEY = Symbol("audio");
+  var finite3 = (value, what) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const number2 = Number(value);
+    if (!Number.isFinite(number2)) throw TypeError(`${what}: the value is not a finite number`);
+    return number2;
+  };
+  var time = (value, what) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const number2 = finite3(value, what);
+    if (number2 < 0) throw RangeError(`${what}: the time is negative`);
+    return number2;
+  };
+  var _AudioParam_instances, op_fn;
+  var AudioParam = class {
+    constructor(key, context, node, index, defaultValue, minValue, maxValue, automationRate) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      __privateAdd(this, _AudioParam_instances);
+      if (key !== KEY) throw TypeError("Illegal constructor");
+      Object.defineProperties(this, {
+        [KEY]: { value: { context, node, index } },
+        defaultValue: { value: defaultValue, enumerable: true },
+        minValue: { value: minValue, enumerable: true },
+        maxValue: { value: maxValue, enumerable: true }
+      });
+      this.automationRate = automationRate;
+    }
+    get value() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const { context, node, index } = this[KEY];
+      const value = host2("Value")(context[KEY].id, node, index);
+      return Number.isNaN(value) ? this.defaultValue : value;
+    }
+    set value(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      __privateMethod(this, _AudioParam_instances, op_fn).call(this, 7, 0, finite3(value, "AudioParam.value"), 0);
+    }
+    setValueAtTime(value, startTime) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return __privateMethod(this, _AudioParam_instances, op_fn).call(this, 0, time(startTime, "setValueAtTime"), finite3(value, "setValueAtTime"), 0);
+    }
+    linearRampToValueAtTime(value, endTime) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return __privateMethod(this, _AudioParam_instances, op_fn).call(this, 1, time(endTime, "linearRampToValueAtTime"), finite3(value, "linearRampToValueAtTime"), 0);
+    }
+    exponentialRampToValueAtTime(value, endTime) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const number2 = finite3(value, "exponentialRampToValueAtTime");
+      if (number2 === 0) throw RangeError("exponentialRampToValueAtTime: the value is 0");
+      return __privateMethod(this, _AudioParam_instances, op_fn).call(this, 2, time(endTime, "exponentialRampToValueAtTime"), number2, 0);
+    }
+    setTargetAtTime(target, startTime, timeConstant) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const constant = finite3(timeConstant, "setTargetAtTime");
+      if (constant < 0) throw RangeError("setTargetAtTime: the time constant is negative");
+      return __privateMethod(this, _AudioParam_instances, op_fn).call(this, 3, time(startTime, "setTargetAtTime"), finite3(target, "setTargetAtTime"), constant);
+    }
+    setValueCurveAtTime(values, startTime, duration2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const length4 = values?.length ?? 0;
+      if (length4 < 2) throw named5("InvalidStateError", "setValueCurveAtTime: the curve needs at least two values");
+      const span = finite3(duration2, "setValueCurveAtTime");
+      if (span <= 0) throw RangeError("setValueCurveAtTime: the duration is not positive");
+      const curve = Float32Array.from(values, (v, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finite3(v, `setValueCurveAtTime: values[${i}]`)});
+      const { context, node, index } = this[KEY];
+      const own2 = context[KEY];
+      if (own2.closed) return this;
+      const error = host2("Curve")(own2.id, node, index, time(startTime, "setValueCurveAtTime"), span, new Uint8Array(curve.buffer));
+      if (error) throw named5(error.slice(0, error.indexOf(":")), error.slice(error.indexOf(":") + 2));
+      return this;
+    }
+    cancelScheduledValues(cancelTime) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return __privateMethod(this, _AudioParam_instances, op_fn).call(this, 5, time(cancelTime, "cancelScheduledValues"), 0, 0);
+    }
+    cancelAndHoldAtTime(cancelTime) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return __privateMethod(this, _AudioParam_instances, op_fn).call(this, 6, time(cancelTime, "cancelAndHoldAtTime"), 0, 0);
+    }
+  };
+  _AudioParam_instances = new WeakSet();
+  op_fn = function(op, when, value, extra) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const { context, node, index } = this[KEY];
+    const own2 = context[KEY];
+    if (own2.closed) return this;
+    const error = host2("Param")(own2.id, node, index, op, when, value, extra);
+    if (error) throw named5(error.slice(0, error.indexOf(":")), error.slice(error.indexOf(":") + 2));
+    return this;
+  };
+  var param = (context, node, index, value, min = -FLT_MAX, max = FLT_MAX, rate = "a-rate") => {if(__lx_load(__lx_abort,0))throw __lx_abort;return new AudioParam(KEY, context, node, index, value, min, max, rate)};
+  var buffers = typeof FinalizationRegistry === "function" ? new FinalizationRegistry((id) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    try {
+      host2("BufferFree")(id);
+    } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    }
+  }) : null;
+  var AudioBuffer = class {
+    constructor(options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const { length: length4, numberOfChannels = 1, sampleRate } = options3 ?? {};
+      const channels3 = Number(numberOfChannels) >>> 0, frames = Number(length4) >>> 0, rate = Number(sampleRate);
+      if (channels3 < 1 || channels3 > 2) throw named5("NotSupportedError", `AudioBuffer: ${numberOfChannels} channels; View audio buffers hold 1 or 2`);
+      if (frames < 1) throw named5("NotSupportedError", "AudioBuffer: the length is 0");
+      if (!(rate >= 3e3 && rate <= 768e3)) throw named5("NotSupportedError", `AudioBuffer: sampleRate ${sampleRate} is outside 3000\u2013768000`);
+      const id = options3?.[KEY] ?? host2("Buffer")(channels3, frames, rate);
+      if (!id) throw named5("QuotaExceededError", "AudioBuffer: the page's audio would pass 128 MiB; long or cross-page music plays through lx.audio in Logic");
+      Object.defineProperty(this, KEY, { value: { id, channels: channels3, frames, rate, arrays: [], dirty: false } });
+      buffers?.register(this, id);
+    }
+    get sampleRate() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return this[KEY].rate;
+    }
+    get length() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return this[KEY].frames;
+    }
+    get duration() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return this[KEY].frames / this[KEY].rate;
+    }
+    get numberOfChannels() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return this[KEY].channels;
+    }
+    getChannelData(channel) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      var _a2;
+      const own2 = this[KEY];
+      const at = Number(channel) >>> 0;
+      if (at >= own2.channels) throw named5("IndexSizeError", `getChannelData: channel ${channel} of ${own2.channels}`);
+      own2.dirty = true;
+      return (_a2 = own2.arrays)[at] ?? (_a2[at] = new Float32Array(host2("BufferRead")(own2.id, at)));
+    }
+    copyFromChannel(destination, channel, start = 0) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const data = this.getChannelData(channel);
+      const from = Number(start) >>> 0;
+      if (from < data.length) destination.set(data.subarray(from, from + destination.length));
+    }
+    copyToChannel(source3, channel, start = 0) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const data = this.getChannelData(channel);
+      const from = Number(start) >>> 0;
+      if (from < data.length) data.set(source3.subarray(0, data.length - from), from);
+    }
+  };
+  function acquire(buffer) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const own2 = buffer[KEY];
+    if (!own2.dirty) return own2.id;
+    own2.arrays.forEach((array, channel) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (array) host2("BufferWrite")(own2.id, channel, new Uint8Array(array.buffer, array.byteOffset, array.byteLength));
+    });
+    own2.dirty = false;
+    return own2.id;
+  }
+  var nodes = typeof FinalizationRegistry === "function" ? new FinalizationRegistry(({ own: own2, node }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (!own2.closed) try {
+      host2("Release")(own2.id, node);
+    } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    }
+  }) : null;
+  var contexts = /* @__PURE__ */ new Map();
+  var AudioNode = class _AudioNode extends TargetClass {
+    constructor(key, context, kind, inputs, outputs) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (key !== KEY) throw TypeError("Illegal constructor");
+      super();
+      const own2 = context[KEY];
+      const node = kind === DESTINATION ? DESTINATION : own2.closed ? 0 : host2("Node")(own2.id, kind);
+      if (kind !== DESTINATION && !own2.closed && !node) throw named5("NotSupportedError", "the context holds too many nodes");
+      Object.defineProperties(this, {
+        [KEY]: { value: { node, own: own2 } },
+        context: { value: context, enumerable: true },
+        numberOfInputs: { value: inputs, enumerable: true },
+        numberOfOutputs: { value: outputs, enumerable: true }
+      });
+      this.channelCount = 2;
+      this.channelCountMode = "max";
+      this.channelInterpretation = "speakers";
+      if (node) {
+        own2.nodes.set(node, typeof WeakRef === "function" ? new WeakRef(this) : { deref: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return this} });
+        nodes?.register(this, { own: own2, node });
+      }
+    }
+    connect(destination, output = 0, input = 0) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (destination instanceof AudioParam) {
+        const target = destination[KEY];
+        if (target.context !== this.context) throw named5("InvalidAccessError", "connect: the AudioParam belongs to another AudioContext");
+        if (target.node === LISTENER) throw named5("NotSupportedError", "connect: the AudioListener's params take no input in View audio; automate them");
+        if (Number(output) !== 0) throw named5("IndexSizeError", "connect: View audio nodes have one output");
+        if (this.numberOfOutputs === 0) throw named5("IndexSizeError", "connect: this node has no output");
+        const { own: own3, node: node2 } = this[KEY];
+        if (!own3.closed) host2("Connect")(own3.id, node2, target.node, target.index);
+        return void 0;
+      }
+      if (!(destination instanceof _AudioNode)) throw TypeError("connect: the destination is not an AudioNode");
+      if (destination.context !== this.context) throw named5("InvalidAccessError", "connect: the destination belongs to another AudioContext");
+      if (Number(output) !== 0 || Number(input) !== 0) throw named5("IndexSizeError", "connect: View audio nodes have one input and one output");
+      if (this.numberOfOutputs === 0) throw named5("IndexSizeError", "connect: this node has no output");
+      const { own: own2, node } = this[KEY];
+      if (!own2.closed) host2("Connect")(own2.id, node, destination[KEY].node, -1);
+      return destination;
+    }
+    disconnect(destination) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const { own: own2, node } = this[KEY];
+      if (own2.closed) return;
+      if (destination === void 0 || typeof destination === "number") host2("Disconnect")(own2.id, node, -1, -1);
+      else if (destination instanceof _AudioNode) host2("Disconnect")(own2.id, node, destination[KEY].node, -1);
+      else if (destination instanceof AudioParam) host2("Disconnect")(own2.id, node, destination[KEY].node, destination[KEY].index);
+      else throw TypeError("disconnect: the destination is not an AudioNode or AudioParam");
+    }
+  };
+  var AudioDestinationNode = class extends AudioNode {
+    constructor(key, context) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      super(key, context, DESTINATION, 1, 0);
+    }
+    get maxChannelCount() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return 2;
+    }
+  };
+  var GainNode = class extends AudioNode {
+    constructor(context, options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      super(KEY, contextOf(context), NODE.gain, 1, 1);
+      this.gain = param(context, this[KEY].node, 0, 1);
+      if (options3?.gain !== void 0) this.gain.value = options3.gain;
+    }
+  };
+  var StereoPannerNode = class extends AudioNode {
+    constructor(context, options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      super(KEY, contextOf(context), NODE.stereoPanner, 1, 1);
+      this.pan = param(context, this[KEY].node, 0, 0, -1, 1);
+      if (options3?.pan !== void 0) this.pan.value = options3.pan;
+    }
+  };
+  var DISTANCE = { linear: 0, inverse: 1, exponential: 2 };
+  var _PannerNode_instances, send_fn, number_fn;
+  var PannerNode = class extends AudioNode {
+    constructor(context, options3 = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      super(KEY, contextOf(context), NODE.panner, 1, 1);
+      __privateAdd(this, _PannerNode_instances);
+      const node = this[KEY].node;
+      Object.assign(this[KEY], {
+        panningModel: "equalpower",
+        distanceModel: "inverse",
+        refDistance: 1,
+        maxDistance: 1e4,
+        rolloffFactor: 1,
+        coneInnerAngle: 360,
+        coneOuterAngle: 360,
+        coneOuterGain: 0
+      });
+      ["positionX", "positionY", "positionZ", "orientationX", "orientationY", "orientationZ"].forEach((name2, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        this[name2] = param(context, node, i, i === 3 ? 1 : 0);
+        if (options3[name2] !== void 0) this[name2].value = options3[name2];
+      });
+      for (const name2 of ["panningModel", "distanceModel", "refDistance", "maxDistance", "rolloffFactor", "coneInnerAngle", "coneOuterAngle", "coneOuterGain"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (options3[name2] !== void 0) this[name2] = options3[name2];
+      }
+      __privateMethod(this, _PannerNode_instances, send_fn).call(this);
+    }
+    // HRTF is accepted and mixed equal-power: games ask for it, and it is not worth a log.
+    get panningModel() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return this[KEY].panningModel;
+    }
+    set panningModel(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (value === "equalpower" || value === "HRTF") this[KEY].panningModel = value;
+    }
+    get distanceModel() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return this[KEY].distanceModel;
+    }
+    set distanceModel(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (value in DISTANCE) {
+        this[KEY].distanceModel = value;
+        __privateMethod(this, _PannerNode_instances, send_fn).call(this);
+      }
+    }
+    get refDistance() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return this[KEY].refDistance;
+    }
+    set refDistance(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      __privateMethod(this, _PannerNode_instances, number_fn).call(this, "refDistance", value, (v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return v >= 0});
+    }
+    get maxDistance() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return this[KEY].maxDistance;
+    }
+    set maxDistance(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      __privateMethod(this, _PannerNode_instances, number_fn).call(this, "maxDistance", value, (v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return v > 0});
+    }
+    get rolloffFactor() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return this[KEY].rolloffFactor;
+    }
+    set rolloffFactor(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      __privateMethod(this, _PannerNode_instances, number_fn).call(this, "rolloffFactor", value, (v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return v >= 0});
+    }
+    get coneInnerAngle() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return this[KEY].coneInnerAngle;
+    }
+    set coneInnerAngle(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      __privateMethod(this, _PannerNode_instances, number_fn).call(this, "coneInnerAngle", value, () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return true});
+    }
+    get coneOuterAngle() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return this[KEY].coneOuterAngle;
+    }
+    set coneOuterAngle(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      __privateMethod(this, _PannerNode_instances, number_fn).call(this, "coneOuterAngle", value, () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return true});
+    }
+    get coneOuterGain() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return this[KEY].coneOuterGain;
+    }
+    set coneOuterGain(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const number2 = finite3(value, "coneOuterGain");
+      if (number2 < 0 || number2 > 1) throw named5("InvalidStateError", "coneOuterGain is outside [0, 1]");
+      __privateMethod(this, _PannerNode_instances, number_fn).call(this, "coneOuterGain", number2, () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return true});
+    }
+    setPosition(x, y, z) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const now3 = this.context.currentTime;
+      this.positionX.setValueAtTime(x, now3);
+      this.positionY.setValueAtTime(y, now3);
+      this.positionZ.setValueAtTime(z, now3);
+    }
+    setOrientation(x, y, z) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const now3 = this.context.currentTime;
+      this.orientationX.setValueAtTime(x, now3);
+      this.orientationY.setValueAtTime(y, now3);
+      this.orientationZ.setValueAtTime(z, now3);
+    }
+  };
+  _PannerNode_instances = new WeakSet();
+  send_fn = function() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const own2 = this[KEY];
+    if (own2.own.closed) return;
+    host2("Panner")(own2.own.id, own2.node, JSON.stringify([
+      DISTANCE[own2.distanceModel],
+      own2.refDistance,
+      own2.maxDistance,
+      own2.rolloffFactor,
+      own2.coneInnerAngle,
+      own2.coneOuterAngle,
+      own2.coneOuterGain
+    ]));
+  };
+  number_fn = function(name2, value, valid) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const number2 = finite3(value, name2);
+    if (!valid(number2)) throw RangeError(`${name2}: ${value} is out of range`);
+    this[KEY][name2] = number2;
+    __privateMethod(this, _PannerNode_instances, send_fn).call(this);
+  };
+  var FILTER2 = { lowpass: 0, highpass: 1, bandpass: 2, lowshelf: 3, highshelf: 4, peaking: 5, notch: 6, allpass: 7 };
+  var BiquadFilterNode = class extends AudioNode {
+    constructor(context, options3 = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      super(KEY, contextOf(context), NODE.biquad, 1, 1);
+      const node = this[KEY].node, nyquist = context.sampleRate / 2;
+      this.frequency = param(context, node, 0, 350, 0, nyquist);
+      this.detune = param(context, node, 1, 0, -153600, 153600);
+      this.Q = param(context, node, 2, 1);
+      this.gain = param(context, node, 3, 0, -FLT_MAX, 1541);
+      this[KEY].type = "lowpass";
+      for (const name2 of ["frequency", "detune", "Q", "gain"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (options3[name2] !== void 0) this[name2].value = options3[name2];}
+      if (options3.type !== void 0) this.type = options3.type;
+    }
+    get type() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return this[KEY].type;
+    }
+    set type(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (!(value in FILTER2)) return;
+      this[KEY].type = value;
+      const { own: own2, node } = this[KEY];
+      if (!own2.closed) host2("Set")(own2.id, node, 4, FILTER2[value], 0, 0);
+    }
+  };
+  var pendingSources = /* @__PURE__ */ new WeakSet();
+  var DynamicsCompressorNode = class extends AudioNode {
+    constructor(context, options3 = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      super(KEY, contextOf(context), NODE.compressor, 1, 1);
+      const node = this[KEY].node;
+      this.threshold = param(context, node, 0, -24, -100, 0, "k-rate");
+      this.knee = param(context, node, 1, 30, 0, 40, "k-rate");
+      this.ratio = param(context, node, 2, 12, 1, 20, "k-rate");
+      this.attack = param(context, node, 3, 3e-3, 0, 1, "k-rate");
+      this.release = param(context, node, 4, 0.25, 0, 1, "k-rate");
+      for (const name2 of ["threshold", "knee", "ratio", "attack", "release"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (options3[name2] !== void 0) this[name2].value = options3[name2];}
+    }
+    /** The gain reduction now, in dB. */
+    get reduction() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const { own: own2, node } = this[KEY];
+      return own2.closed ? 0 : host2("Value")(own2.id, node, REDUCTION);
+    }
+  };
+  var AudioScheduledSourceNode = class extends AudioNode {
+    constructor(key, context, kind) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      super(key, context, kind, 0, 1);
+      this[KEY].started = false;
+    }
+    start(when = 0, offset, duration2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const own2 = this[KEY];
+      if (own2.started) throw named5("InvalidStateError", "start: a source starts once; make a new one for each play");
+      const at = time(when, "start");
+      const from = offset === void 0 ? 0 : time(offset, "start: offset");
+      const span = duration2 === void 0 ? -1 : time(duration2, "start: duration");
+      own2.started = true;
+      this.beforeStart?.();
+      if (!own2.own.closed) host2("Start")(own2.own.id, own2.node, at, from, span);
+      pendingSources.add(this);
+      own2.own.playing.add(this);
+    }
+    stop(when = 0) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const own2 = this[KEY];
+      if (!own2.started) throw named5("InvalidStateError", "stop: the source has not started");
+      if (!own2.own.closed) host2("Stop")(own2.own.id, own2.node, time(when, "stop"));
+    }
+  };
+  handlerProperty(AudioScheduledSourceNode, "ended");
+  var _AudioBufferSourceNode_instances, loop_fn;
+  var AudioBufferSourceNode = class extends AudioScheduledSourceNode {
+    constructor(context, options3 = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      super(KEY, contextOf(context), NODE.source);
+      __privateAdd(this, _AudioBufferSourceNode_instances);
+      const node = this[KEY].node;
+      this.playbackRate = param(context, node, 0, 1, -FLT_MAX, FLT_MAX, "k-rate");
+      this.detune = param(context, node, 1, 0, -FLT_MAX, FLT_MAX, "k-rate");
+      Object.assign(this[KEY], { buffer: null, loop: false, loopStart: 0, loopEnd: 0 });
+      if (options3.buffer !== void 0) this.buffer = options3.buffer;
+      for (const name2 of ["loop", "loopStart", "loopEnd"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (options3[name2] !== void 0) this[name2] = options3[name2];}
+      for (const name2 of ["playbackRate", "detune"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (options3[name2] !== void 0) this[name2].value = options3[name2];}
+    }
+    get buffer() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return this[KEY].buffer;
+    }
+    set buffer(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (value !== null && !(value instanceof AudioBuffer)) throw TypeError("buffer: not an AudioBuffer");
+      const own2 = this[KEY];
+      if (own2.buffer && value) throw named5("InvalidStateError", "buffer: a source takes one buffer");
+      own2.buffer = value;
+      if (!own2.own.closed) host2("Set")(own2.own.id, own2.node, 1, value ? acquire(value) : 0, 0, 0);
+    }
+    beforeStart() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const { buffer, own: own2, node } = this[KEY];
+      if (buffer?.[KEY].dirty && !own2.closed) host2("Set")(own2.id, node, 1, acquire(buffer), 0, 0);
+    }
+    get loop() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return this[KEY].loop;
+    }
+    set loop(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      this[KEY].loop = !!value;
+      __privateMethod(this, _AudioBufferSourceNode_instances, loop_fn).call(this);
+    }
+    get loopStart() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return this[KEY].loopStart;
+    }
+    set loopStart(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      this[KEY].loopStart = finite3(value, "loopStart");
+      __privateMethod(this, _AudioBufferSourceNode_instances, loop_fn).call(this);
+    }
+    get loopEnd() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return this[KEY].loopEnd;
+    }
+    set loopEnd(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      this[KEY].loopEnd = finite3(value, "loopEnd");
+      __privateMethod(this, _AudioBufferSourceNode_instances, loop_fn).call(this);
+    }
+  };
+  _AudioBufferSourceNode_instances = new WeakSet();
+  loop_fn = function() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const { own: own2, node, loop, loopStart, loopEnd } = this[KEY];
+    if (!own2.closed) host2("Set")(own2.id, node, 2, loop ? 1 : 0, loopStart, loopEnd);
+  };
+  var WAVE = { sine: 0, square: 1, sawtooth: 2, triangle: 3 };
+  var OscillatorNode = class extends AudioScheduledSourceNode {
+    constructor(context, options3 = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      super(KEY, contextOf(context), NODE.oscillator);
+      const node = this[KEY].node, nyquist = context.sampleRate / 2;
+      this.frequency = param(context, node, 0, 440, -nyquist, nyquist);
+      this.detune = param(context, node, 1, 0, -153600, 153600);
+      this[KEY].type = "sine";
+      for (const name2 of ["frequency", "detune"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (options3[name2] !== void 0) this[name2].value = options3[name2];}
+      if (options3.type !== void 0) this.type = options3.type;
+    }
+    get type() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return this[KEY].type;
+    }
+    set type(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (value === "custom") throw named5("InvalidStateError", "type: 'custom' needs setPeriodicWave, which View audio lacks");
+      if (!(value in WAVE)) return;
+      this[KEY].type = value;
+      const { own: own2, node } = this[KEY];
+      if (!own2.closed) host2("Set")(own2.id, node, 3, WAVE[value], 0, 0);
+    }
+  };
+  var AudioListener = class {
+    constructor(key, context) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (key !== KEY) throw TypeError("Illegal constructor");
+      ["positionX", "positionY", "positionZ", "forwardX", "forwardY", "forwardZ", "upX", "upY", "upZ"].forEach((name2, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.defineProperty(this, name2, { value: param(context, LISTENER, i, i === 5 ? -1 : i === 7 ? 1 : 0), enumerable: true })});
+      Object.defineProperty(this, KEY, { value: context });
+    }
+    setPosition(x, y, z) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const now3 = this[KEY].currentTime;
+      this.positionX.setValueAtTime(x, now3);
+      this.positionY.setValueAtTime(y, now3);
+      this.positionZ.setValueAtTime(z, now3);
+    }
+    setOrientation(x, y, z, ux, uy, uz) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const now3 = this[KEY].currentTime;
+      this.forwardX.setValueAtTime(x, now3);
+      this.forwardY.setValueAtTime(y, now3);
+      this.forwardZ.setValueAtTime(z, now3);
+      this.upX.setValueAtTime(ux, now3);
+      this.upY.setValueAtTime(uy, now3);
+      this.upZ.setValueAtTime(uz, now3);
+    }
+  };
+  function contextOf(context) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (!(context instanceof AudioContext)) throw TypeError("the first argument is not an AudioContext");
+    return context;
+  }
+  var PENDING_WARN_MS = 2e3;
+  var AudioContext = class extends TargetClass {
+    constructor(options3 = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      super();
+      const hint = options3.latencyHint ?? "interactive";
+      const seconds = typeof hint === "number" ? hint : hint === "playback" ? 0.1 : hint === "balanced" ? 0.05 : 0;
+      const opened2 = JSON.parse(host2("Open")(seconds, pageDepth > 0 ? 1 : 0));
+      if (options3.sampleRate !== void 0 && Number(options3.sampleRate) !== opened2.sampleRate) {
+        host2("State")(opened2.id, 3);
+        throw named5("NotSupportedError", `AudioContext: sampleRate is the device's (${opened2.sampleRate}); View audio does not resample the output`);
+      }
+      const own2 = { id: opened2.id, state: opened2.state, closed: false, nodes: /* @__PURE__ */ new Map(), playing: /* @__PURE__ */ new Set(), resumes: [], decodes: /* @__PURE__ */ new Map(), context: this };
+      Object.defineProperties(this, {
+        [KEY]: { value: own2 },
+        sampleRate: { value: opened2.sampleRate, enumerable: true },
+        baseLatency: { value: opened2.baseLatency, enumerable: true }
+      });
+      this.outputLatency = opened2.outputLatency;
+      Object.defineProperties(this, {
+        destination: { value: new AudioDestinationNode(KEY, this), enumerable: true },
+        listener: { value: new AudioListener(KEY, this), enumerable: true }
+      });
+      contexts.set(own2.id, own2);
+    }
+    get currentTime() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const own2 = this[KEY];
+      return own2.closed ? own2.closedAt ?? 0 : host2("Time")(own2.id);
+    }
+    get state() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return this[KEY].state;
+    }
+    resume() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const own2 = this[KEY];
+      if (own2.closed) return Promise.reject(named5("InvalidStateError", "resume: the AudioContext is closed"));
+      const state2 = host2("State")(own2.id, 1);
+      setState(own2, state2);
+      if (state2 === "running") return Promise.resolve();
+      return new Promise((resolve, reject) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const entry = { resolve, reject, timer: null };
+        entry.timer = globalThis.setTimeout?.(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+          if (own2.resumes.includes(entry)) warn2(`resume() has waited ${PENDING_WARN_MS / 1e3} s while the context is ${own2.state}; it settles when the page shows again or the interruption ends. Don't await it before drawing or input`);
+        }, PENDING_WARN_MS);
+        own2.resumes.push(entry);
+      });
+    }
+    suspend() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const own2 = this[KEY];
+      if (own2.closed) return Promise.reject(named5("InvalidStateError", "suspend: the AudioContext is closed"));
+      setState(own2, host2("State")(own2.id, 2));
+      return Promise.resolve();
+    }
+    close() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const own2 = this[KEY];
+      if (own2.closed) return Promise.reject(named5("InvalidStateError", "close: the AudioContext is already closed"));
+      own2.closedAt = this.currentTime;
+      host2("State")(own2.id, 3);
+      closed(own2);
+      return Promise.resolve();
+    }
+    createBuffer(numberOfChannels, length4, sampleRate) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return new AudioBuffer({ numberOfChannels, length: length4, sampleRate });
+    }
+    decodeAudioData(audioData, successCallback, errorCallback) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const own2 = this[KEY];
+      const fail3 = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (typeof errorCallback === "function") errorCallback(error);
+        return Promise.reject(error);
+      };
+      if (!(audioData instanceof ArrayBuffer)) return fail3(TypeError("decodeAudioData: the data is not an ArrayBuffer"));
+      if (own2.closed) return fail3(named5("InvalidStateError", "decodeAudioData: the AudioContext is closed"));
+      const job = host2("Decode")(own2.id, new Uint8Array(audioData));
+      if (!job) return fail3(named5("EncodingError", "decodeAudioData: the data could not be read"));
+      return new Promise((resolve, reject) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return own2.decodes.set(job, { resolve, reject, successCallback, errorCallback })});
+    }
+  };
+  handlerProperty(AudioContext, "statechange");
+  function setState(own2, state2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (own2.state === state2) return;
+    own2.state = state2;
+    if (state2 === "running") {
+      const resumes = own2.resumes.splice(0);
+      for (const entry of resumes) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        globalThis.clearTimeout?.(entry.timer);
+        entry.resolve();
+      }
+    }
+    fire(own2.context, "statechange");
+    session.recheck();
+  }
+  function closed(own2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    own2.closed = true;
+    contexts.delete(own2.id);
+    for (const entry of own2.resumes.splice(0)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      globalThis.clearTimeout?.(entry.timer);
+      entry.reject(named5("InvalidStateError", "resume: the AudioContext closed"));
+    }
+    for (const [, entry] of own2.decodes) {if(__lx_load(__lx_abort,0))throw __lx_abort;entry.reject(named5("InvalidStateError", "decodeAudioData: the AudioContext closed"));}
+    own2.decodes.clear();
+    own2.playing.clear();
+    setState(own2, "closed");
+  }
+  var NODE_CLASSES = { GainNode, StereoPannerNode, PannerNode, BiquadFilterNode, DynamicsCompressorNode, AudioBufferSourceNode, OscillatorNode };
+  for (const { factory, constructor, mixed } of AUDIO_NODES) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (!mixed) continue;
+    const Node = NODE_CLASSES[constructor];
+    Object.defineProperty(AudioContext.prototype, factory, { value() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return new Node(this);
+    }, writable: true, configurable: true });
+  }
+  function audioEvents(list2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const event of Array.isArray(list2) ? list2 : []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (event.decoded !== void 0) {
+        for (const own3 of contexts.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+          const entry = own3.decodes.get(event.decoded);
+          if (!entry) continue;
+          own3.decodes.delete(event.decoded);
+          if (event.error) {
+            const colon = event.error.indexOf(":");
+            const error = named5(event.error.slice(0, colon), event.error.slice(colon + 2));
+            if (typeof entry.errorCallback === "function") entry.errorCallback(error);
+            entry.reject(error);
+          } else {
+            const buffer = new AudioBuffer({ numberOfChannels: event.channels, length: event.length, sampleRate: event.sampleRate, [KEY]: event.buffer });
+            if (typeof entry.successCallback === "function") entry.successCallback(buffer);
+            entry.resolve(buffer);
+          }
+        }
+        continue;
+      }
+      const own2 = contexts.get(event.context);
+      if (!own2) continue;
+      if (event.state) setState(own2, event.state);
+      for (const id of event.ended ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const node = own2.nodes.get(id)?.deref();
+        own2.nodes.delete(id);
+        if (!node) continue;
+        own2.playing.delete(node);
+        try {
+          host2("Release")(own2.id, id);
+        } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        }
+        fire(node, "ended");
+      }
+    }
+    session.recheck();
+  }
+  var SESSION_TYPES = ["auto", "ambient", "playback"];
+  var AudioSession = class extends TargetClass {
+    constructor(key) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (key !== KEY) throw TypeError("Illegal constructor");
+      super();
+      Object.defineProperty(this, KEY, { value: { state: null } });
+    }
+    get type() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      try {
+        return host2("Session")(0, "");
+      } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return "auto";
+      }
+    }
+    set type(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (SESSION_TYPES.includes(value)) host2("Session")(1, value);
+    }
+    get state() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      try {
+        return host2("Session")(2, "");
+      } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return "inactive";
+      }
+    }
+    recheck() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const own2 = this[KEY];
+      const state2 = this.state;
+      if (own2.state !== null && own2.state !== state2) {
+        own2.state = state2;
+        fire(this, "statechange");
+      }
+      own2.state = state2;
+    }
+  };
+  handlerProperty(AudioSession, "statechange");
+  var session = new AudioSession(KEY);
 
   // src/host.js
   globalThis.__lingxiaRegisterCatalogue = registerLanguageCatalogue;
@@ -13743,15 +14494,16 @@ ${compose(hook, seen)}`;}
   }
   var navigator = Object.freeze({
     get userAgent() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      const host2 = globalThis.__lingxiaViewHost;
-      return `LingXia/${host2?.version ?? "0"} (${host2?.platform ?? "unknown"})`;
+      const host3 = globalThis.__lingxiaViewHost;
+      return `LingXia/${host3?.version ?? "0"} (${host3?.platform ?? "unknown"})`;
     },
     get language() {if(__lx_load(__lx_abort,0))throw __lx_abort;
       return envOf(page.committed?.view)?.language || "en";
     },
     get languages() {if(__lx_load(__lx_abort,0))throw __lx_abort;
       return Object.freeze([this.language]);
-    }
+    },
+    audioSession: session
   });
   var WorkerGlobalScope = class {
     constructor() {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -13782,15 +14534,16 @@ ${compose(hook, seen)}`;}
   function publishHost(render2, catalog2, page2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     setActionPage(page2);
     Object.assign(globalThis, {
-      __lingxiaRender: render2,
+      __lingxiaRender: inPage(render2),
       __lingxiaDescribe: describe,
       __lingxiaPrepare: (...args) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return reading(prepare(...args))},
       __lingxiaPrepareWindows: (windows) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return reading(prepareWindows(windows))},
       __lingxiaTakeMovedAnchors: takeMovedAnchors,
-      __lingxiaCommit: commit,
+      __lingxiaCommit: inPage(commit),
       __lingxiaDiscard: discard,
       __lingxiaReset: reset,
-      __lingxiaDispatch: dispatch2,
+      __lingxiaDispatch: inPage(dispatch2),
+      __lingxiaAudioEvents: audioEvents,
       __lingxiaCreateView: createView,
       __lingxiaSyncData: syncData,
       __lingxiaConfigureActions: configureActions,
@@ -13864,7 +14617,34 @@ ${compose(hook, seen)}`;}
       globalThis.performance = performance;
     }
   }
-  var scope = { self: globalThis, WorkerGlobalScope, ...scopeEvents, navigator, location, fetch, Headers, Request, Response, Event: EventClass, EventTarget: TargetClass };
+  var scope = {
+    self: globalThis,
+    WorkerGlobalScope,
+    ...scopeEvents,
+    navigator,
+    location,
+    fetch,
+    Headers,
+    Request,
+    Response,
+    Event: EventClass,
+    EventTarget: TargetClass,
+    AudioContext,
+    AudioNode,
+    AudioParam,
+    AudioBuffer,
+    AudioScheduledSourceNode,
+    AudioBufferSourceNode,
+    OscillatorNode,
+    GainNode,
+    StereoPannerNode,
+    PannerNode,
+    BiquadFilterNode,
+    DynamicsCompressorNode,
+    AudioDestinationNode,
+    AudioListener,
+    AudioSession
+  };
   for (const [name2, value] of Object.entries(scope)) {if(__lx_load(__lx_abort,0))throw __lx_abort;globalThis[name2] ?? (globalThis[name2] = value);}
   var _a, _b;
   if (typeof globalThis.URL === "function") {

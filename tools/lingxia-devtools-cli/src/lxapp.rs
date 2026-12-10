@@ -343,8 +343,9 @@ pub enum PageCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Print a GPU page's presentation counters (frames, queue and eval time, image cache, reveal)
-    /// and its frame pacing (frame time percentiles, dropped, jank, input to present)
+    /// Print a GPU page's presentation counters (frames, queue and eval time, image cache, reveal),
+    /// its frame pacing (frame time percentiles, dropped, jank, input to present) and, under
+    /// `audio`, each AudioContext's owner, state and nodes, and the bytes decoded
     Frame {
         /// Page name or runtime instance id; defaults to current page
         #[arg(long)]

@@ -24,6 +24,7 @@ import { setEnvReads } from './runtime/host-words.js';
 import { performance } from './runtime/web.js';
 import { fetch, fetchDone, Headers, Request, Response, location, createObjectURL, revokeObjectURL } from './runtime/fetch.js';
 import { Event, EventTarget } from './runtime/events.js';
+import { AudioContext, AudioNode, AudioParam, AudioBuffer, AudioScheduledSourceNode, AudioBufferSourceNode, OscillatorNode, GainNode, StereoPannerNode, PannerNode, BiquadFilterNode, DynamicsCompressorNode, AudioDestinationNode, AudioListener, AudioSession, audioEvents, inPage, session as audioSession } from './runtime/audio.js';
 globalThis.__lingxiaRegisterCatalogue = registerLanguageCatalogue;
 
 // An unbound date or time field's own value in the user's clock and language, as a bound one
@@ -59,6 +60,7 @@ const navigator = Object.freeze({
   },
   get language() { return envOf(page.committed?.view)?.language || 'en'; },
   get languages() { return Object.freeze([this.language]); },
+  audioSession,
 });
 
 // Engines tell a worker scope by it: `self instanceof WorkerGlobalScope` holds, as in a worker.
@@ -88,9 +90,9 @@ const scopeEvents = {
 export function publishHost(render, catalog, page) {
   setActionPage(page);
   Object.assign(globalThis, {
-    __lingxiaRender: render, __lingxiaDescribe: describe, __lingxiaPrepare: (...args) => reading(prepare(...args)),
-    __lingxiaPrepareWindows: windows => reading(prepareWindows(windows)), __lingxiaTakeMovedAnchors: takeMovedAnchors, __lingxiaCommit: commit, __lingxiaDiscard: discard,
-    __lingxiaReset: reset, __lingxiaDispatch: dispatch, __lingxiaCreateView: createView, __lingxiaSyncData: syncData,
+    __lingxiaRender: inPage(render), __lingxiaDescribe: describe, __lingxiaPrepare: (...args) => reading(prepare(...args)),
+    __lingxiaPrepareWindows: windows => reading(prepareWindows(windows)), __lingxiaTakeMovedAnchors: takeMovedAnchors, __lingxiaCommit: inPage(commit), __lingxiaDiscard: discard,
+    __lingxiaReset: reset, __lingxiaDispatch: inPage(dispatch), __lingxiaAudioEvents: audioEvents, __lingxiaCreateView: createView, __lingxiaSyncData: syncData,
     __lingxiaConfigureActions: configureActions, __lingxiaTakeViewEvents: takeViewEvents,
     __lingxiaReceiveActionResponse: receiveActionResponse, __lingxiaTakeActionErrors: takeActionErrors, __lingxiaTakeHandlerFailure: takeHandlerFailure, __lingxiaSetLoudFailures: setLoudFailures,
     __lingxiaReleasePress: releasePress, __lingxiaRepeatPress: repeatPress, __lingxiaEndRepeat: endRepeat, __lingxiaRequestLeave: requestLeave,
@@ -132,7 +134,9 @@ else if (globalThis.performance.now !== performance.now) {
 }
 // The Web Worker global scope engines run in: their loaders fetch and test `instanceof` against
 // these.
-const scope = { self: globalThis, WorkerGlobalScope, ...scopeEvents, navigator, location, fetch, Headers, Request, Response, Event, EventTarget };
+const scope = { self: globalThis, WorkerGlobalScope, ...scopeEvents, navigator, location, fetch, Headers, Request, Response, Event, EventTarget, AudioContext, AudioNode,
+  AudioParam, AudioBuffer, AudioScheduledSourceNode, AudioBufferSourceNode, OscillatorNode, GainNode, StereoPannerNode, PannerNode,
+  BiquadFilterNode, DynamicsCompressorNode, AudioDestinationNode, AudioListener, AudioSession };
 for (const [name, value] of Object.entries(scope)) globalThis[name] ??= value;
 // Loaders hand embedded files to fetch as object URLs.
 if (typeof globalThis.URL === 'function') {

@@ -1024,8 +1024,9 @@ pub(crate) fn warm() {
     lingxia_view_android::warm();
 }
 
-/// Connects GPU `<video>` audibility and focus-loss pause to the host audio coordinator. Only
-/// once the coordinator runs: a change reported before it attaches would be latched but lost.
+/// Connects GPU `<video>` audibility and focus-loss pause, and View Web Audio, to the host audio
+/// coordinator. Only once the coordinator runs: a change reported before it attaches would be
+/// latched but lost.
 pub(crate) fn wire_video_audio_focus() {
     #[cfg(any(
         target_os = "android",
@@ -1052,6 +1053,24 @@ pub(crate) fn wire_video_audio_focus() {
 
         video::set_audibility_observer(on_video_audible);
         lingxia_platform::traits::audio::set_gpu_video_pauser(video::pause_for_focus);
+
+        fn on_web_audio(key: &str, focus: &str, playing: bool) {
+            let _ = lingxia_platform::traits::audio::notify_web_audio(
+                key,
+                focus == "exclusive",
+                playing,
+            );
+        }
+        #[cfg(target_os = "android")]
+        use lingxia_view_android::lingxia_view::audio;
+        #[cfg(any(target_os = "ios", target_os = "macos"))]
+        use lingxia_view_apple::lingxia_view::audio;
+        #[cfg(target_env = "ohos")]
+        use lingxia_view_harmony::lingxia_view::audio;
+        #[cfg(windows)]
+        use lingxia_view_windows::lingxia_view::audio;
+        audio::set_focus_observer(on_web_audio);
+        lingxia_platform::traits::audio::set_web_audio_interrupter(audio::interrupt);
     }
 }
 

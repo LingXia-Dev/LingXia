@@ -44,6 +44,8 @@ mod problems;
 mod pump;
 pub use pump::FRAME_GAP;
 mod reveal;
+#[cfg(feature = "audio")]
+mod audio;
 mod snap;
 mod telemetry;
 mod text_menu;
@@ -2635,6 +2637,8 @@ impl<A: PlatformAdapter> Inner<A> {
                     if !wanted.is_empty() {
                         inner.fetches_wanted(wanted);
                     }
+                    #[cfg(feature = "audio")]
+                    inner.audio_after_job(session);
                     result
                 }))
                 .unwrap_or_else(|panic| Err(panics::describe(panic)))
@@ -2851,6 +2855,11 @@ impl<A: PlatformAdapter> Inner<A> {
             };
             if let Ok(session) = app.page(id) {
                 crate::renderer::video_hidden(session.video_scope(), hidden);
+                // A hidden page's own contexts fall silent; shown, they play on.
+                #[cfg(feature = "audio")]
+                if let Err(error) = session.audio_visible(!hidden) {
+                    log::warn!(target: "lingxia_view", "VIEW_AUDIO: {error}");
+                }
             }
         });
     }

@@ -164,6 +164,12 @@ impl ViewSession {
         std::mem::swap(&mut self.isolate, &mut other.isolate);
         // Fetch ids are unique across isolates: one the old isolate started lands on nothing.
         std::mem::swap(&mut self.fetches, &mut other.fetches);
+        #[cfg(feature = "audio")]
+        {
+            // Contexts belong to their isolate; the page's lxapp, visibility and wake stay.
+            std::mem::swap(&mut self.audio, &mut other.audio);
+            audio::carry(&other.audio, &self.audio);
+        }
         std::mem::swap(&mut self.renderer.canvases, &mut other.renderer.canvases);
         // Requests and answers carry the isolate's tokens; the old isolate's die with it.
         std::mem::swap(&mut self.canvas_pictures, &mut other.canvas_pictures);

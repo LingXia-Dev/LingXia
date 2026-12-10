@@ -300,6 +300,8 @@ impl<A: PlatformAdapter> Inner<A> {
             "passes": presenter("passes"),
             "presentUs": presenter("acquireEncodeSubmitPresentUs"),
             "video": crate::renderer::video_stats(),
+            // The page's AudioContexts, their owner and state, decoded bytes and output latency.
+            "audio": main.snapshot.as_ref().and_then(|snapshot| snapshot.counters.get("audio").cloned()),
             "renderer": "gpu",
             // Frame budgets hold for an optimized core only.
             "profile": if cfg!(debug_assertions) { "debug" } else { "release" },

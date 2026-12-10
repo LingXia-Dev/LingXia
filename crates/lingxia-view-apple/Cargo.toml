@@ -14,7 +14,7 @@ hot-swap = ["lingxia-view/hot-swap"]
 jscore-interrupt = ["lingxia-view/jscore-interrupt"]
 
 [dependencies]
-lingxia-view = { workspace = true }
+lingxia-view = { workspace = true, features = ["audio"] }
 log = { workspace = true }
 skrifa = { workspace = true }
 kurbo = { workspace = true }

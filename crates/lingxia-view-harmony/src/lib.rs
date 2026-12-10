@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 mod accessibility;
 mod adapter;
+mod audio;
 mod autofill;
 mod blit;
 mod dispatch;
@@ -495,6 +496,7 @@ impl Page {
     ) -> Result<Self, String> {
         lingxia_view::text::fonts::set_system_fonts(fonts::system_fonts);
         video::install();
+        lingxia_view::audio::install_output(audio::open);
         let worker = ViewWorker::shared(worker)?;
         let host = ViewHost::new(HarmonyAdapter::new(token, shell), worker, logic);
         let _ = host.adapter().host.set(host.downgrade());

@@ -1,5 +1,7 @@
 //! Experimental UI language core. No page-stack or host authority dependencies.
 pub(crate) mod animation;
+#[cfg(feature = "audio")]
+pub mod audio;
 pub mod engine;
 pub(crate) mod error;
 pub mod hls;

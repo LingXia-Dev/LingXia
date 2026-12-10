@@ -18,6 +18,8 @@ use lingxia_view::session::lifecycle::ConnectionTicket;
 use lingxia_view::session::state::StateWrite;
 
 mod adapter;
+#[cfg(target_os = "android")]
+mod audio;
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod buffer_age;
 #[cfg(target_os = "android")]
@@ -304,6 +306,7 @@ pub fn register_natives(env: &mut Env, class: &JClass) -> jni::errors::Result<()
 /// layer under the page.
 #[cfg(target_os = "android")]
 fn install_players(env: &mut Env) {
+    lingxia_view::audio::install_output(audio::open);
     if !player::register(env) {
         adapter::log("GpuVideo is missing: <video> plays nothing");
         return;

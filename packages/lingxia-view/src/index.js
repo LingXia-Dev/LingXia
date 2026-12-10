@@ -15,6 +15,7 @@ export { useCanvas, Path2D, ImageData } from './runtime/canvas.js';
 export { fetch, Headers, Request, Response } from './runtime/fetch.js';
 export { performance } from './runtime/web.js';
 export { EventTarget } from './runtime/events.js';
+export { AudioContext, AudioNode, AudioParam, AudioBuffer, AudioScheduledSourceNode, AudioBufferSourceNode, OscillatorNode, GainNode, StereoPannerNode, PannerNode, BiquadFilterNode, DynamicsCompressorNode, AudioDestinationNode, AudioListener, AudioSession } from './runtime/audio.js';
 export { useNow } from './runtime/clock.js';
 export { useTimer, useEvery } from './runtime/timers.js';
 export { useKeyCommand, keyCaps } from './runtime/key-commands.js';

@@ -874,6 +874,10 @@ impl<A: PlatformAdapter> Inner<A> {
         if single_target {
             counters.insert("presenterSingleTarget".into(), true.into());
         }
+        #[cfg(feature = "audio")]
+        if let Some(audio) = session.audio_stats() {
+            counters.insert("audio".into(), audio);
+        }
         counters.insert("droppedActivations".into(), dropped_activations.into());
         counters.insert("activations".into(), activations.into());
         if let Some(serde_json::Value::Object(extra)) = self.adapter.metrics(&frame) {

@@ -111,6 +111,8 @@ impl ViewApp {
             _ => (build, ran),
         });
         session.set_package_base(self.worker_key.as_deref().and_then(app_package_base))?;
+        #[cfg(feature = "audio")]
+        session.set_audio_app(self.worker_key.as_deref());
         let id = ViewPageId(self.next);
         self.next = next;
         self.pages.insert(id, session);

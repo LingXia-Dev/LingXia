@@ -620,6 +620,7 @@ export interface GpuFrameAutomationFrame {
   transition?: GpuFrameTransitionMetrics | null;
   /** Raw: the GPU video players' diagnostics (first-frame phases, rebinds, quality switches); its shape follows the video renderer, and no adapter reads it. */
   video?: Object | null;
+  audio?: Object | null;
   content?: GpuFrameAutomationContent | null;
 }
 
