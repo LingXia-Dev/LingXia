@@ -95,15 +95,21 @@ fn list_app_windows() -> Result<Vec<WindowInfo>, Error> {
     }
     .map_err(|err| Error::internal(format!("EnumWindows failed: {err}")))?;
 
-    // The main window presents the app's content, whether or not it has focus: the
-    // largest such host, else the focused window.
+    // The main window is the shell's, whether or not it has focus; without a shell, the
+    // largest window presenting content (a parked page parent can be as large), else the
+    // focused one.
+    let primary = lingxia_windows_contract::primary_host_window().map(|id| id as usize);
     let hosts = webview_host_window_ids();
-    let main = (state.windows.iter().enumerate())
-        .filter(|(_, window)| {
-            window.visible && window_handle(&window.id).is_ok_and(|id| hosts.contains(&id))
+    let main = (state.windows.iter())
+        .position(|window| primary.is_some() && window_handle(&window.id).ok() == primary)
+        .or_else(|| {
+            (state.windows.iter().enumerate())
+                .filter(|(_, window)| {
+                    window.visible && window_handle(&window.id).is_ok_and(|id| hosts.contains(&id))
+                })
+                .max_by_key(|(_, window)| u64::from(window.width) * u64::from(window.height))
+                .map(|(index, _)| index)
         })
-        .max_by_key(|(_, window)| u64::from(window.width) * u64::from(window.height))
-        .map(|(index, _)| index)
         .or_else(|| state.windows.iter().position(|window| window.focused));
     if let Some(main) = main {
         state.windows[main].main = true;

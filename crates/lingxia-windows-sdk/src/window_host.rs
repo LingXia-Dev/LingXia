@@ -691,6 +691,10 @@ impl WindowsHostBackend for WindowsHostBackendImpl {
         active_host_window().and_then(active_webtag_key_for_window)
     }
 
+    fn primary_host_window(&self) -> Option<isize> {
+        primary_host_window_handle()
+    }
+
     fn presentation_region(&self, hwnd: isize) -> Option<([i32; 4], [i32; 4])> {
         presentation_region(HWND(hwnd as *mut _))
     }

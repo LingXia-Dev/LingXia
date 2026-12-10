@@ -335,6 +335,11 @@ pub trait WindowsHostBackend: Send + Sync {
         None
     }
 
+    /// The main shell window: the one a user sees as the app, not a parked page parent.
+    fn primary_host_window(&self) -> Option<isize> {
+        None
+    }
+
     /// The main page card of host window `hwnd` in client pixels as `[left, top, width,
     /// height]`, navigation bar included, with its corner radii: what a window overlay covers.
     fn presentation_region(&self, _hwnd: isize) -> Option<([i32; 4], [i32; 4])> {
@@ -1116,6 +1121,12 @@ pub fn active_host_window_webtag_key() -> Option<String> {
     backend()
         .ok()
         .and_then(|backend| backend.active_host_window_webtag_key())
+}
+
+pub fn primary_host_window() -> Option<isize> {
+    backend()
+        .ok()
+        .and_then(|backend| backend.primary_host_window())
 }
 
 pub fn present_webview_as_group_main(webtag: &WebTag, group_key: String) -> StdResult<()> {
