@@ -11549,6 +11549,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
             }
             WindowsAndMessaging::WM_CREATE => {
                 install_lingxia_system_menu(hwnd);
+                watch_host_lifecycle(hwnd);
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WindowsAndMessaging::WM_SYSCOMMAND => {
@@ -11633,12 +11634,19 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                         WPARAM(WindowsAndMessaging::WA_INACTIVE as usize),
                     );
                 }
-                if let Some(webtag_key) = active_webtag_key_for_lifecycle_visibility(hwnd) {
-                    // Activation is an app lifecycle signal, not controller or
-                    // HWND visibility. Mutating WEBTAG_VISIBILITY here made a
-                    // visible inactive WebView look hidden to reconciliation,
-                    // so switching apps could expose stale white host pixels.
-                    dispatch_webtag_lifecycle_visibility(&webtag_key, wparam.0 != 0);
+                // Losing activation is not hiding: an inactive window is still
+                // on screen, so the lxapp stays shown.
+                unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
+            }
+            WindowsAndMessaging::WM_WTSSESSION_CHANGE => {
+                let locked = match wparam.0 as u32 {
+                    WindowsAndMessaging::WTS_SESSION_LOCK => Some(true),
+                    WindowsAndMessaging::WTS_SESSION_UNLOCK => Some(false),
+                    _ => None,
+                };
+                if let Some(locked) = locked {
+                    SESSION_LOCKED.store(locked, std::sync::atomic::Ordering::Release);
+                    dispatch_host_lifecycle_visibility(hwnd);
                 }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
@@ -11954,6 +11962,11 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
             }
             WindowsAndMessaging::WM_DESTROY => {
                 hand_over_primary_window_frame(hwnd);
+                unsafe {
+                    let _ = windows::Win32::System::RemoteDesktop::WTSUnRegisterSessionNotification(
+                        hwnd,
+                    );
+                }
                 #[cfg(feature = "runtime")]
                 crate::dev_service_mark::destroy(hwnd);
                 #[cfg(feature = "shell-chrome")]
@@ -13097,6 +13110,77 @@ fn notify_webtag_visibility(webtag_key: &str, visible: bool) {
         // Enqueue while holding the state lock so concurrent OS callbacks
         // cannot reverse the order in which transitions were accepted.
         enqueue_webtag_lifecycle_visibility(webtag_key, visible);
+    }
+}
+
+/// The session's screen is locked, from the lock and unlock notifications.
+static SESSION_LOCKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A host hides its lxapp while it is minimized, hidden, cloaked (on another
+/// virtual desktop) or behind a locked screen. Minimize and hide arrive as window
+/// messages; lock and cloak are watched here.
+fn watch_host_lifecycle(hwnd: HWND) {
+    unsafe {
+        let _ = windows::Win32::System::RemoteDesktop::WTSRegisterSessionNotification(
+            hwnd,
+            windows::Win32::System::RemoteDesktop::NOTIFY_FOR_THIS_SESSION,
+        );
+    }
+    thread_local! {
+        static CLOAK_HOOK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    if CLOAK_HOOK.with(|hooked| hooked.replace(true)) {
+        return;
+    }
+    // Out of context, so it calls back on this thread's message loop.
+    unsafe {
+        windows::Win32::UI::Accessibility::SetWinEventHook(
+            WindowsAndMessaging::EVENT_OBJECT_CLOAKED,
+            WindowsAndMessaging::EVENT_OBJECT_UNCLOAKED,
+            None,
+            Some(host_cloak_event),
+            windows::Win32::System::Threading::GetCurrentProcessId(),
+            0,
+            WindowsAndMessaging::WINEVENT_OUTOFCONTEXT,
+        );
+    }
+}
+
+unsafe extern "system" fn host_cloak_event(
+    _hook: windows::Win32::UI::Accessibility::HWINEVENTHOOK,
+    _event: u32,
+    hwnd: HWND,
+    object: i32,
+    _child: i32,
+    _thread: u32,
+    _time: u32,
+) {
+    if object == WindowsAndMessaging::OBJID_WINDOW.0 && !hwnd.is_invalid() {
+        dispatch_host_lifecycle_visibility(hwnd);
+    }
+}
+
+fn is_cloaked(hwnd: HWND) -> bool {
+    let mut cloaked = 0u32;
+    unsafe {
+        windows::Win32::Graphics::Dwm::DwmGetWindowAttribute(
+            hwnd,
+            windows::Win32::Graphics::Dwm::DWMWA_CLOAKED,
+            &mut cloaked as *mut u32 as *mut _,
+            std::mem::size_of::<u32>() as u32,
+        )
+    }
+    .is_ok()
+        && cloaked != 0
+}
+
+/// Tell the lxapp shown in `hwnd` whether the user can see it after a lock or cloak change.
+fn dispatch_host_lifecycle_visibility(hwnd: HWND) {
+    if let Some(webtag_key) = active_webtag_key_for_lifecycle_visibility(hwnd) {
+        let seen = !SESSION_LOCKED.load(std::sync::atomic::Ordering::Acquire)
+            && !is_cloaked(hwnd)
+            && !is_minimized(hwnd);
+        dispatch_webtag_lifecycle_visibility(&webtag_key, seen);
     }
 }
 
