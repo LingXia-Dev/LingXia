@@ -91,13 +91,15 @@ impl ViewSession {
         })
     }
 
-    /// A lost device: every WebGPU canvas context of the page ends, and each canvas opens one
-    /// replacement when the page is next about to show. Answers how many ended.
-    pub fn lose_gpu_canvases(&self) -> Result<u32, String> {
-        self.execute(|| {
+    /// `lxdev page lose-device`: every live WebGPU device of the page is lost, every canvas
+    /// context ends, and each canvas opens one replacement when the page is next about to show.
+    /// Answers `{ ended, devices }`: the contexts that ended and the devices lost.
+    pub fn lose_gpu_canvases(&self) -> Result<serde_json::Value, String> {
+        let answer: String = self.execute(|| {
             self.context
                 .eval(Source::from_bytes("__lingxiaGpuCanvasLose()"))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
-        })
+        })?;
+        serde_json::from_str(&answer).map_err(|e| e.to_string())
     }
 }

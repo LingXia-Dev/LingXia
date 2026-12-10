@@ -26,7 +26,8 @@ import { fetch, fetchDone, Headers, Request, Response, location, createObjectURL
 import { Event, EventTarget, DOMException } from './runtime/events.js';
 import { AudioContext, AudioNode, AudioParam, AudioBuffer, AudioScheduledSourceNode, AudioBufferSourceNode, OscillatorNode, GainNode, StereoPannerNode, PannerNode, BiquadFilterNode, DynamicsCompressorNode, AudioDestinationNode, AudioListener, AudioSession, audioEvents, session as audioSession } from './runtime/audio.js';
 import { scheduler, setPageTasks, runYields, longTask } from './runtime/task.js';
-import { OffscreenCanvas, gpuCanvasVisible, loseGpuCanvases } from './runtime/gpu-canvas.js';
+import { OffscreenCanvas, gpuCanvasVisible } from './runtime/gpu-canvas.js';
+import { loseGpu, installTestHook as installWebGPUTestHook } from './runtime/webgpu/index.js';
 globalThis.__lingxiaRegisterCatalogue = registerLanguageCatalogue;
 
 // An unbound date or time field's own value in the user's clock and language, as a bound one
@@ -91,6 +92,7 @@ const scopeEvents = {
 // The native session calls only these globals; module code stays unreachable from the host.
 export function publishHost(render, catalog, page) {
   setActionPage(page);
+  installWebGPUTestHook();
   Object.assign(globalThis, {
     __lingxiaRender: render, __lingxiaDescribe: describe, __lingxiaPrepare: (...args) => reading(prepare(...args)),
     __lingxiaPrepareWindows: windows => reading(prepareWindows(windows)), __lingxiaTakeMovedAnchors: takeMovedAnchors, __lingxiaCommit: commit, __lingxiaDiscard: discard,
@@ -99,7 +101,7 @@ export function publishHost(render, catalog, page) {
     __lingxiaReceiveActionResponse: receiveActionResponse, __lingxiaTakeActionErrors: takeActionErrors, __lingxiaTakeHandlerFailure: takeHandlerFailure, __lingxiaSetLoudFailures: setLoudFailures,
     __lingxiaReleasePress: releasePress, __lingxiaRepeatPress: repeatPress, __lingxiaEndRepeat: endRepeat, __lingxiaRequestLeave: requestLeave,
     __lingxiaEnvReads: envReads, __lingxiaSetNow: setNow, __lingxiaPageTasks: setPageTasks, __lingxiaRunYields: runYields, __lingxiaLongTask: longTask,
-    __lingxiaGpuCanvasVisible: gpuCanvasVisible, __lingxiaGpuCanvasLose: loseGpuCanvases,
+    __lingxiaGpuCanvasVisible: gpuCanvasVisible, __lingxiaGpuCanvasLose: loseGpu,
     __lingxiaTakeKeyCommands: takeKeyCommands, __lingxiaKeyCommand: keyCommand,
     __lingxiaRunTimers: runTimers, __lingxiaTimerDue: timerDue, __lingxiaTimersChanged: timersChanged,
     __lingxiaAutomationAction: automationAction, __lingxiaTakeAutomationResults: takeAutomationResults,

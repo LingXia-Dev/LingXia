@@ -29,6 +29,8 @@ mod fonts;
 mod frame_animation;
 #[cfg(feature = "hot-swap")]
 mod hot_swap;
+#[cfg(feature = "gpu")]
+mod webgpu;
 #[cfg(feature = "hot-swap")]
 pub use hot_swap::Swapped;
 mod images;
@@ -244,6 +246,9 @@ pub struct ViewSession {
     /// The page's `AudioContext`s.
     #[cfg(feature = "audio")]
     audio: audio::AudioState,
+    /// The page's WebGPU devices.
+    #[cfg(feature = "gpu")]
+    webgpu: webgpu::WebGpuState,
     canvas_writer: Option<crate::platform::PictureWriter>,
     /// Pictures answered in a frame, told to the page before the next render.
     canvas_answers: Vec<(f64, Result<String, String>)>,
@@ -555,6 +560,8 @@ impl ViewSession {
             words,
             modules,
             fetches,
+            #[cfg(feature = "gpu")]
+            webgpu,
             task_window,
             yield_wanted,
             #[cfg(feature = "audio")]
@@ -690,6 +697,8 @@ impl ViewSession {
             canvas_pictures,
             #[cfg(feature = "audio")]
             audio,
+            #[cfg(feature = "gpu")]
+            webgpu,
             canvas_writer: None,
             canvas_answers: Vec::new(),
             canvas_deferred: Vec::new(),

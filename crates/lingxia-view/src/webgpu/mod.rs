@@ -1,0 +1,6 @@
+//! WebGPU for View pages: each page device is a wgpu device of its own on the adapter the UI
+//! renderer chose, driven by the page's command stream.
+#[cfg(feature = "gpu")]
+pub mod adapter;
+#[cfg(feature = "gpu")]
+pub(crate) mod names;

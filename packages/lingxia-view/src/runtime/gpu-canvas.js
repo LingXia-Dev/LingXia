@@ -244,6 +244,19 @@ export function loseGpuCanvases(why = 'the device was lost') {
   return ended;
 }
 
+/** A lost page device: every pending `onContext` of the page ends, with one replacement at the next show. */
+export function endPendingGpuContexts(why) {
+  let ended = 0;
+  for (const state of live.values()) {
+    if (state.needs || state.record?.state !== 'pending' || state.record.ended) continue;
+    ended++;
+    end(state, why);
+    state.needs = true; state.resize = false;
+  }
+  trigger();
+  return ended;
+}
+
 /** Native: the page is about to show, or left the screen; contexts stay across hide and show. */
 export function gpuCanvasVisible(shown) {
   visible = shown === true;

@@ -2052,17 +2052,17 @@ impl<A: PlatformAdapter> ViewHost<A> {
 
     /// `{op: "advanceFrames", count, deltaMs}`: on a still page, run `count` canvas frames
     /// `deltaMs` apart, one presented frame each; poll `result` until the last has presented.
-    /// `{op: "loseDevice"}`: end the page's WebGPU canvas contexts as a lost device would; each
-    /// opens one replacement when the page is next about to show. Poll `result` for `{ ended }`.
+    /// `{op: "loseDevice"}`: lose the page's WebGPU devices and end its canvas contexts; each
+    /// canvas opens one replacement when the page is next about to show. Poll `result` for
+    /// `{ ended, devices }`.
     fn lose_device(&self) -> Result<serde_json::Value, String> {
         let call = self.automation_call()?;
         self.inner.work(
             Guard::Page(self.inner.lifecycle.page()),
             |_, session| session.lose_gpu_canvases(),
             move |inner, result| {
-                let result = result
-                    .unwrap_or_else(|| Err("E_PAGE_NOT_READY: the page went away".into()))
-                    .map(|ended| serde_json::json!({ "ended": ended }));
+                let result =
+                    result.unwrap_or_else(|| Err("E_PAGE_NOT_READY: the page went away".into()));
                 if let Some(slot) = inner.main().automation_calls.get_mut(&call) {
                     *slot = Some(result);
                 }

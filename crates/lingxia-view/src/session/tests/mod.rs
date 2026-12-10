@@ -28,6 +28,8 @@ mod surface_lines;
 mod task;
 #[cfg(feature = "gpu")]
 mod video;
+#[cfg(feature = "gpu")]
+mod webgpu;
 mod webview;
 mod wire_patch;
 

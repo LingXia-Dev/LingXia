@@ -22,6 +22,7 @@ import { webFullscreenFallback, webFullscreenDrawn, resolveBareWeb, resetWebView
 import { now, spent } from './profile.js';
 import { commitClock, resetClock } from './clock.js';
 import { resetCanvas, commitCanvases } from './canvas.js';
+import { resetGpuDevices } from './webgpu/device.js';
 import { commitRefs, resetRefs } from './element.js';
 import { resetTimers } from './timers.js';
 import { resetKeyCommands } from './key-commands.js';
@@ -275,7 +276,7 @@ export function reset() {
   for (const resource of page.resources.values()) resource.dispose();
   page.resources.clear();
   resetActions();
-  resetOverlays(); resetPicker(); resetTopLayer(); resetFrameMeasures(); resetReveals(); resetHaptic(); resetEnvReads(); resetVideos(); resetWebViews(); resetSnaps(); resetStyleWarnings(); resetClock(); resetCanvas(); resetRefs(); resetTimers(); resetScrollEdges(); resetKeyCommands(); probes.clear();
+  resetOverlays(); resetPicker(); resetTopLayer(); resetFrameMeasures(); resetReveals(); resetHaptic(); resetEnvReads(); resetVideos(); resetWebViews(); resetSnaps(); resetStyleWarnings(); resetClock(); resetCanvas(); resetGpuDevices(); resetRefs(); resetTimers(); resetScrollEdges(); resetKeyCommands(); probes.clear();
   wireReset();
 }
 

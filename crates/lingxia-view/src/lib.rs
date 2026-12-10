@@ -16,6 +16,7 @@ pub mod semantics;
 pub mod session;
 pub mod text;
 pub mod theme;
+pub mod webgpu;
 
 /// A JSON literal as the structured wire value it stands for.
 #[cfg(test)]

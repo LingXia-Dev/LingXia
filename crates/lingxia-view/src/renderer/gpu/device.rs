@@ -281,6 +281,8 @@ impl Devices {
                 }
             },
         };
+        // Page WebGPU devices open on the adapter the UI device runs on.
+        crate::webgpu::adapter::publish(&self.instance, &adapter);
         self.devices.push(DeviceHandle {
             adapter,
             device,

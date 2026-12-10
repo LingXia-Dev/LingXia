@@ -1,0 +1,144 @@
+// `GPUDevice`: one wgpu device of its own per `requestDevice`, owned by the page. A device that
+// ends (its own `destroy()`, a loss, the runtime's release) takes its whole object table with it.
+import { EventTarget, handlerProperty } from '../events.js';
+import { INTERNAL, GPUSupportedFeatures } from './setlike.js';
+import { GPUSupportedLimits, GPUAdapterInfo } from './gpu.js';
+import { Ids, track } from './ids.js';
+import { invalidState, operationError, string } from './idl.js';
+import { inPageTask, scheduler } from '../task.js';
+import { endPendingGpuContexts } from '../gpu-canvas.js';
+
+const native = name => globalThis[`__lingxiaGpu${name}`];
+const warn = message => globalThis.__lingxiaWarn?.(`VIEW_WEBGPU: ${message}`);
+
+/** Live devices of this page, by native id. */
+const live = new Map();
+// Bumped per device, so a collected wrapper of an ended device frees nothing.
+let generations = 0;
+
+/** What a device keeps besides its wrapper; never references the wrapper. */
+export class DeviceState {
+  constructor(id, features, limits, info) {
+    this.id = id;
+    this.generation = ++generations;
+    this.dead = false;
+    this.features = features;
+    this.limits = limits;
+    this.info = info;
+    this.ids = new Ids();
+    this.lost = new Promise(resolve => { this.resolveLost = resolve; });
+    /** Called with each collected wrapper's id. */
+    this.onCollect = null;
+  }
+  collected(id) {
+    if (this.dead) return;
+    this.onCollect?.(id);
+  }
+}
+
+
+
+export class GPUDeviceLostInfo {
+  #reason; #message;
+  constructor(token, reason, message) {
+    if (token !== INTERNAL) throw TypeError('Illegal constructor');
+    this.#reason = reason; this.#message = message;
+  }
+  get reason() { return this.#reason; }
+  get message() { return this.#message; }
+}
+
+export class GPUQueue {
+  #state;
+  constructor(token, state, label) {
+    if (token !== INTERNAL) throw TypeError('Illegal constructor');
+    this.#state = state;
+    this.label = label;
+  }
+}
+
+const states = new WeakMap();
+/** The native side of `device`, for the binding's own modules. */
+export const stateOf = device => states.get(device);
+
+export class GPUDevice extends EventTarget {
+  #state; #features; #limits; #info; #queue;
+  constructor(token, state, label, queueLabel) {
+    if (token !== INTERNAL) throw TypeError('Illegal constructor');
+    super();
+    this.#state = state;
+    states.set(this, state);
+    this.#features = new GPUSupportedFeatures(INTERNAL, state.features);
+    this.#limits = new GPUSupportedLimits(INTERNAL, state.limits);
+    this.#info = new GPUAdapterInfo(INTERNAL, state.info);
+    this.#queue = new GPUQueue(INTERNAL, state, queueLabel);
+    this.label = label;
+  }
+  get features() { return this.#features; }
+  get limits() { return this.#limits; }
+  get adapterInfo() { return this.#info; }
+  get queue() { return this.#queue; }
+  get lost() { return this.#state.lost; }
+  /** Valid any number of times; resolves `lost` with `'destroyed'`. */
+  destroy() { end(this.#state, 'destroyed', 'the device was destroyed'); }
+}
+handlerProperty(GPUDevice, 'uncapturederror');
+
+/** Ends `state`'s device natively and resolves its `lost`. A loss also ends the page's pending contexts. */
+function end(state, reason, message, collected = false) {
+  if (state.dead) return false;
+  state.dead = true;
+  live.delete(state.id);
+  native('Destroy')?.(state.id);
+  state.resolveLost(new GPUDeviceLostInfo(INTERNAL, reason, message));
+  // A lost page device ends every pending onContext of its page (contract §3c.5).
+  if (reason !== 'destroyed' && !collected) endPendingGpuContexts(`its device was lost: ${message}`);
+  return true;
+}
+
+/** Devices the native side lost on its own (a driver loss), heard at the next call that crosses. */
+export function pollLost() {
+  const answer = native('TakeLost')?.();
+  if (!answer) return;
+  for (const [id, message] of JSON.parse(answer)) {
+    const state = live.get(id);
+    if (state) end(state, 'unknown', message);
+  }
+}
+
+/**
+ * Opens a device: the native call runs now and throws when refused; the device resolves as the
+ * page's next task. With no current page it rejects (contract §3e).
+ */
+export function openDevice({ features, limits, label, queueLabel }) {
+  if (!inPageTask()) {
+    warn('requestDevice() ran with no current page (module top level, or a callback no page owns): request the device in onContext or a handler');
+    throw invalidState('requestDevice() needs a current page: request the device in onContext or a handler');
+  }
+  pollLost();
+  const answer = JSON.parse(native('RequestDevice')(JSON.stringify({ features, limits: Object.fromEntries(limits) })));
+  if (answer.error) {
+    if (answer.warn) warn(answer.message);
+    throw answer.error === 'TypeError' ? TypeError(answer.message) : operationError(answer.message);
+  }
+  const state = new DeviceState(answer.device, answer.features, answer.limits, answer.info);
+  live.set(state.id, state);
+  const device = new GPUDevice(INTERNAL, state, string(label, 'label'), queueLabel);
+  // A collected device wrapper ends its device: nothing can reach it any more.
+  track(device, { collected: () => end(state, 'unknown', 'the GPUDevice was collected', true) }, state.id);
+  return scheduler.yield().then(() => device);
+}
+
+/** Every live device of the page is lost (`lxdev page lose-device`, the runtime's release): how many. */
+export function loseGpuDevices(message) {
+  let count = 0;
+  for (const state of [...live.values()]) if (end(state, 'unknown', message)) count++;
+  return count;
+}
+
+/** The page reset: its devices end without a loss to report. */
+export function resetGpuDevices() {
+  for (const state of [...live.values()]) end(state, 'destroyed', 'the page was reset', true);
+}
+
+export const liveDevices = () => live.size;

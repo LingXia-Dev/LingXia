@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { h, prepare, commit, dispatch, reset } from '../src/internal.js';
 import { runYields } from '../src/runtime/task.js';
 import { runTimers } from '../src/runtime/timers.js';
-import { gpuCanvasVisible, loseGpuCanvases } from '../src/runtime/gpu-canvas.js';
+import { gpuCanvasVisible, loseGpuCanvases, endPendingGpuContexts } from '../src/runtime/gpu-canvas.js';
 import { decode } from './support/wire.mjs';
 
 const render = view => { const out = decode(prepare(view, { env: {} })); commit(); return out; };
@@ -51,6 +51,24 @@ test('onContext opens once the page is about to show and the canvas has a box, a
   const event = state.contexts[0];
   assert.equal(event.canvas.getContext('webgpu'), null, 'phase 0 has no context, silently');
   assert.ok(event.canvas instanceof globalThis.EventTarget || typeof event.canvas.addEventListener === 'function');
+});
+
+test('a lost device ends a pending onContext of its page with one replacement, and leaves a settled one', async t => {
+  const { log, state } = page(t);
+  let finish;
+  state.result = () => new Promise(resolve => { finish = resolve; });
+  gpuCanvasVisible(true);
+  state.layout(10, 10, 1);
+  await tasks();
+  assert.equal(endPendingGpuContexts('its device was lost'), 1);
+  assert.equal(endPendingGpuContexts('again'), 0, 'a second loss queues nothing');
+  await tasks();
+  assert.deepEqual(log, ['open 10x10@1 10x10', 'abort 0']);
+  state.result = null;
+  finish(() => log.push('late dispose 0'));
+  await tasks();
+  assert.deepEqual(log, ['open 10x10@1 10x10', 'abort 0', 'late dispose 0', 'open 10x10@1 10x10']);
+  assert.equal(endPendingGpuContexts('lost'), 0, 'the replacement settled');
 });
 
 test('an empty box opens nothing until it has a size', async t => {

@@ -171,6 +171,9 @@ impl ViewSession {
         std::mem::swap(&mut self.fetches, &mut other.fetches);
         std::mem::swap(&mut self.yield_wanted, &mut other.yield_wanted);
         std::mem::swap(&mut self.task_window, &mut other.task_window);
+        // Devices belong to their isolate: the old one's go with it.
+        #[cfg(feature = "gpu")]
+        std::mem::swap(&mut self.webgpu, &mut other.webgpu);
         #[cfg(feature = "audio")]
         {
             // Contexts belong to their isolate; the page's lxapp, visibility and wake stay.
