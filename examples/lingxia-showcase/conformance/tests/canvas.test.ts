@@ -191,8 +191,6 @@ test('gradients, text, images and state draw as the standard says', {
 
 test('theme colours in a drawing resolve to the page palette in light and in dark', {
   id: 'CANVAS-THEME-001', covers: ['view:canvas', 'view:environment'], start: openDemo('calls'),
-  // Four reads, each a whole-page shot decoded here, which takes seconds on a loaded machine.
-  timeout: 90_000,
 }, async (t) => {
   const view = t.app.view;
   const canvas = view.testId('lab-calls-paints');

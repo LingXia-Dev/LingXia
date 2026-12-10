@@ -29,8 +29,18 @@ export async function decodePng(base64: string, lastRow: (width: number, height:
   const columns = Math.min(width, lastColumn(width) + 1);
   const span = columns * channels;
   const pixels = new Uint8Array(stride * rows);
+  // Rows are unfiltered as `at` reaches them: a None or Sub row reads nothing above it, so a
+  // sample low on the page starts there, not at the top. A byte loop here costs seconds a screen.
+  const done = new Uint8Array(rows);
+  const reach = (y: number) => {
+    // Back to a row that needs nothing above it: the first, a None or Sub one, or one below a done row.
+    let from = y;
+    while (from > 0 && !done[from - 1] && raw[from * (stride + 1)] > 1) from--;
+    for (let row = from; row <= y; row++) if (!done[row]) unfilter(row);
+  };
   // One loop per filter: a per-byte dispatch is what made a phone-sized screenshot slow.
-  for (let y = 0; y < rows; y++) {
+  const unfilter = (y: number) => {
+    done[y] = 1;
     const filter = raw[y * (stride + 1)];
     const src = y * (stride + 1) + 1, out = y * stride, up = out - stride;
     if (filter === 0) for (let i = 0; i < span; i++) pixels[out + i] = raw[src + i];
@@ -45,11 +55,12 @@ export async function decodePng(base64: string, lastRow: (width: number, height:
       const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
       pixels[out + i] = (raw[src + i] + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c)) & 255;
     }
-  }
+  };
   return {
     width, height, at: (x, y) => {
       if (y >= rows) throw new Error(`row ${y} is past the decoded ${rows}`);
       if (x >= columns) throw new Error(`column ${x} is past the decoded ${columns}`);
+      if (!done[y]) reach(y);
       return [...pixels.subarray((y * width + x) * channels, (y * width + x) * channels + 3)];
     },
   };
