@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 mod accessibility;
 mod adapter;
+mod autofill;
 mod dispatch;
 mod fonts;
 mod ime;
@@ -69,6 +70,10 @@ pub trait Shell: Send + Sync + 'static {
     fn write_picture(&self, token: i64, bytes: &[u8], extension: &str) -> Result<String, String> {
         let _ = (token, bytes, extension);
         Err("VIEW_CANVAS: this host keeps no pictures".into())
+    }
+    /// The page's credential fields for the SDK's autofill proxies, a JSON array; see `autofill`.
+    fn autofill_fields(&self, token: i64, fields: &str) {
+        let _ = (token, fields);
     }
     /// Draw press (`ring` false) or focus-ring feedback, or clear it when `shape` is empty:
     /// the node's rounded rect then its clip masks, virtual pixels; `color` is ARGB.
@@ -567,6 +572,21 @@ impl Page {
             host.webview_at(local).is_some() || host.can_scroll_horizontally_at(local, -1)
         })
         .unwrap_or(false)
+    }
+
+    /// Credential field `identity`'s autofill proxy now holds `text` (typed or filled).
+    pub fn autofill_text(&self, identity: &str, text: &str) {
+        ime::proxy_text(self.token, identity, text);
+    }
+
+    /// The return key in credential field `identity`'s autofill proxy.
+    pub fn autofill_submit(&self, identity: &str) {
+        ime::proxy_submit(self.token, identity);
+    }
+
+    /// Credential field `identity`'s autofill proxy lost the keyboard.
+    pub fn autofill_blurred(&self, identity: &str) {
+        ime::proxy_blurred(self.token, identity);
     }
 
     /// A selection handle dragged to a page point (vp): the selection end `which` follows it.

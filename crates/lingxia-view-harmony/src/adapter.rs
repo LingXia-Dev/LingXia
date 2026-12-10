@@ -2,7 +2,7 @@
 //! native window (Vulkan, or GLES when the crash sentinel blocks the Vulkan driver), or
 //! rasterize on the CPU pool and are written into it.
 use crate::xcomponent::Tracked;
-use crate::{Shell, accessibility, dispatch, ime, pages, surface::NativeWindow};
+use crate::{Shell, accessibility, autofill, dispatch, ime, pages, surface::NativeWindow};
 use lingxia_view::DisplayList;
 use lingxia_view::interaction::view::{AccessibilityEffect, Dispatch, Effect};
 use lingxia_view::platform::*;
@@ -756,6 +756,7 @@ impl AccessibilitySink for HarmonyAdapter {
 impl InputMethod for HarmonyAdapter {
     fn reconcile(&self, frame: &FrameSnapshot) {
         ime::reconcile(self.token, frame, *lock(&self.origin));
+        autofill::reconcile(self.token, frame, &*self.shell);
     }
     fn focus(&self, editor: &Dispatch, frame: &FrameSnapshot) {
         let Dispatch::Editor {
@@ -777,6 +778,7 @@ impl InputMethod for HarmonyAdapter {
     }
     fn reset(&self) {
         ime::reset(self.token);
+        autofill::reset(self.token);
     }
     fn edit_text(&self, node: usize, text: Option<&str>, start: i32, end: i32) -> EditOutcome {
         let Some(frame) = self.snapshot() else {

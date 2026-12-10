@@ -76,6 +76,24 @@ interface GpuPictureRequest {
   scale: number;
 }
 
+/** A credential field (`autoComplete` username, current-password, new-password) of a GPU page. The
+ *  page lays an ArkUI input over it: Password Vault fills and saves only those. */
+export interface GpuAutofillField {
+  id: string;
+  /** `username`, `password` or `newPassword`. */
+  kind: string;
+  /** Page virtual pixels: x, y, width, height. */
+  rect: number[];
+  value: string;
+  /** The core's editor focus: the proxy holds the keyboard while it is set. */
+  focused: boolean;
+  secure: boolean;
+  /** The return key: `next`, `go`, `done`, `send`, `search`, ... */
+  enter: string;
+  /** `none`, `sentences`, `words` or `characters`. */
+  capitalize: string;
+}
+
 /** Embedded `<webview>` mount geometry and state for a GPU page, in page virtual pixels. */
 export class GpuWebViewMount {
   webId: string = '';
@@ -109,6 +127,7 @@ export class GpuPageModel {
   focusRing: GpuFeedback | null = null;
   textMenu: GpuFrameTextMenu | null = null;
   handles: GpuSelectionHandles | null = null;
+  autofill: GpuAutofillField[] = [];
   webViews: GpuWebViewMount[] = [];
   /** Web views being pictured. */
   picturing: Set<string> = new Set();
@@ -132,6 +151,9 @@ export class GpuPageModel {
   schemeCoverFor: boolean | null = null;
   /** Whether the window's focus is in its keyboard state; set while the page's component lives. */
   keyboardFocus: (() => boolean) | null = null;
+  /** Moves the window's focus to the proxy of the focused credential field, or off the proxies
+   *  when none is; set by the mounted component. */
+  autofillFocus: ((id: string | null) => void) | null = null;
   /** Shows the page's cursor (a `cursor` wire name; empty leaves it), set by the mounted component. */
   cursor: ((name: string) => void) | null = null;
   /** Where the page shows in its window, device pixels; null while it is hidden. A window
@@ -291,6 +313,12 @@ export class GpuPages {
       case 'selectionHandles':
         page.handles = payload.length > 0 ? JSON.parse(payload) as GpuSelectionHandles : null;
         break;
+      case 'autofill': {
+        page.autofill = JSON.parse(payload) as GpuAutofillField[];
+        const focused = page.autofill.find((field: GpuAutofillField) => field.focused);
+        page.autofillFocus?.(focused?.id ?? null);
+        break;
+      }
       case 'topLayer':
         page.topLayer = payload === 'true';
         break;

@@ -46,6 +46,7 @@ struct Ime {
 enum Fill {
     None,
     Username,
+    CurrentPassword,
     NewPassword,
     OneTimeCode,
 }
@@ -54,10 +55,21 @@ impl Fill {
     fn of(token: Option<&str>) -> Self {
         match token {
             Some("username") => Self::Username,
+            Some("current-password") => Self::CurrentPassword,
             Some("new-password") => Self::NewPassword,
             Some("one-time-code") => Self::OneTimeCode,
             _ => Self::None,
         }
+    }
+}
+
+impl Mirror {
+    /// A credential field: its autofill proxy holds the keyboard, not the IME connection.
+    fn proxied(&self) -> bool {
+        matches!(
+            self.fill,
+            Fill::Username | Fill::CurrentPassword | Fill::NewPassword
+        )
     }
 }
 
@@ -285,13 +297,76 @@ pub(crate) fn reconcile(page: i64, frame: &FrameSnapshot, origin: [f32; 2]) {
 }
 
 fn connect(mirror: Mirror) {
-    let (page, caret) = (mirror.page, mirror.caret());
+    let (page, caret, proxied) = (mirror.page, mirror.caret(), mirror.proxied());
     *MIRROR.lock().unwrap_or_else(|p| p.into_inner()) = Some(mirror);
     pages::with(page, |host| host.caret(true, Some(caret)));
     // A new editor attaches afresh, as ArkUI's own fields do: the IME reads its text config
     // only on attach, and an attachment another input took over no longer delivers keys.
     os::release();
-    os::attach();
+    if !proxied {
+        os::attach();
+    }
+}
+
+/// The autofill proxy of editor `identity` holds `text`: what was typed into it, or what Password
+/// Vault filled. A field other than the focused one takes its text and gives the focus back.
+pub(crate) fn proxy_text(page: i64, identity: &str, text: &str) {
+    if FOCUSING.lock().unwrap_or_else(|p| p.into_inner()).is_some() {
+        let (identity, text) = (identity.to_owned(), text.to_owned());
+        return on_main(move || proxy_text(page, &identity, &text));
+    }
+    let current = mirror(|m| m.page == page && m.identity == identity).unwrap_or(false);
+    if current {
+        let edits = mirror(|m| {
+            (String::from_utf16_lossy(&m.text) != text).then(|| replace_all_edits(m, text))
+        })
+        .flatten();
+        if let Some(edits) = edits {
+            send(edits, false);
+        }
+        return;
+    }
+    let Some(generation) = pages::with(page, |host| host.snapshot())
+        .flatten()
+        .map(|frame| frame.generation.get())
+    else {
+        return;
+    };
+    let back = mirror(|m| (m.page == page).then(|| m.identity.clone())).flatten();
+    let text = text.to_owned();
+    focus(
+        page,
+        identity,
+        generation,
+        Some(Box::new(move |m: &mut Mirror| {
+            if let Some(back) = back {
+                on_main(move || {
+                    let generation = pages::with(page, |host| host.snapshot())
+                        .flatten()
+                        .map(|frame| frame.generation.get());
+                    if let Some(generation) = generation {
+                        focus(page, &back, generation, None);
+                    }
+                });
+            }
+            replace_all_edits(m, &text)
+        })),
+    );
+}
+
+/// The return key in editor `identity`'s autofill proxy.
+pub(crate) fn proxy_submit(page: i64, identity: &str) {
+    if mirror(|m| m.page == page && m.identity == identity).unwrap_or(false) {
+        send(Vec::new(), true);
+    }
+}
+
+/// Editor `identity`'s autofill proxy lost the keyboard (the back key, another app): the editor
+/// blurs as when the IME goes.
+pub(crate) fn proxy_blurred(page: i64, identity: &str) {
+    if mirror(|m| m.page == page && m.identity == identity).unwrap_or(false) {
+        disconnect(page);
+    }
 }
 
 type AfterFocus = Box<dyn FnOnce(&mut Mirror) -> Vec<Value> + Send>;
@@ -533,7 +608,7 @@ mod os {
             Fill::Username => return 10,
             Fill::NewPassword => return 11,
             Fill::OneTimeCode => return 13,
-            Fill::None => {}
+            Fill::CurrentPassword | Fill::None => {}
         }
         if m.secure {
             return if matches!(m.keyboard, Keyboard::Number | Keyboard::Decimal) {

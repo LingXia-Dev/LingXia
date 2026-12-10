@@ -314,6 +314,9 @@ impl Shell for Bridge {
     fn selection_handles(&self, token: i64, handles: &str) {
         arkts(token, "selectionHandles", handles);
     }
+    fn autofill_fields(&self, token: i64, fields: &str) {
+        arkts(token, "autofill", fields);
+    }
     fn host_chrome(&self, token: i64, chrome: &HostChrome) {
         let argb = |[r, g, b, a]: [u8; 4]| u32::from_be_bytes([a, r, g, b]);
         let payload = serde_json::json!({
@@ -903,6 +906,24 @@ pub fn gpu_page_text_menu_action(token: i64, action: i32) -> bool {
     })
     .flatten()
     .unwrap_or(false)
+}
+
+/// A credential field's autofill proxy holds `text`: typed, or filled by Password Vault.
+#[napi]
+pub fn gpu_page_autofill_text(token: i64, identity: String, text: String) {
+    with_page(token, |page| page.autofill_text(&identity, &text));
+}
+
+/// The return key in a credential field's autofill proxy.
+#[napi]
+pub fn gpu_page_autofill_submit(token: i64, identity: String) {
+    with_page(token, |page| page.autofill_submit(&identity));
+}
+
+/// A credential field's autofill proxy lost the keyboard.
+#[napi]
+pub fn gpu_page_autofill_blurred(token: i64, identity: String) {
+    with_page(token, |page| page.autofill_blurred(&identity));
 }
 
 #[napi]
