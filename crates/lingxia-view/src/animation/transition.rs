@@ -404,24 +404,62 @@ struct Instance {
 enum Curve {
     Ease(Easing),
     /// Each numeric channel starts with its own velocity, in units per second.
-    Spring {
-        spring: Spring,
-        velocity: Vec<f64>,
-    },
+    Spring { spring: Spring, velocity: Channels },
+}
+
+/// The numeric channels a spring moves one by one, at most a transform's five: sampled every
+/// frame for every running spring, so they live inline.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Channels {
+    values: [f64; 5],
+    len: usize,
+}
+
+impl Channels {
+    fn new(values: &[f64]) -> Self {
+        let mut channels = Self {
+            values: [0.0; 5],
+            len: values.len(),
+        };
+        channels.values[..values.len()].copy_from_slice(values);
+        channels
+    }
+
+    fn zeros(len: usize) -> Self {
+        Self {
+            values: [0.0; 5],
+            len,
+        }
+    }
+
+    fn map(&self, mut f: impl FnMut(usize, f64) -> f64) -> Self {
+        let mut mapped = *self;
+        for (index, value) in mapped.values[..self.len].iter_mut().enumerate() {
+            *value = f(index, *value);
+        }
+        mapped
+    }
+}
+
+impl std::ops::Deref for Channels {
+    type Target = [f64];
+    fn deref(&self) -> &[f64] {
+        &self.values[..self.len]
+    }
 }
 
 /// The numeric channels a spring moves one by one; colours and shadows move by progress.
-fn channels(value: &Value) -> Option<Vec<f64>> {
+fn channels(value: &Value) -> Option<Channels> {
     match value {
-        Value::Number(v) => Some(vec![*v]),
-        Value::Transform(t) => Some(vec![
+        Value::Number(v) => Some(Channels::new(&[*v])),
+        Value::Transform(t) => Some(Channels::new(&[
             t.translate[0],
             t.translate[1],
             t.rotate,
             t.scale[0],
             t.scale[1],
-        ]),
-        Value::Offset(o) => Some(o.to_vec()),
+        ])),
+        Value::Offset(o) => Some(Channels::new(o)),
         _ => None,
     }
 }
@@ -447,7 +485,7 @@ impl Instance {
         policy: Policy,
         from: Value,
         to: Value,
-        velocity: Option<Vec<f64>>,
+        velocity: Option<Channels>,
     ) -> Result<Self, String> {
         // A faster animator scale must not round a valid duration down to none.
         let duration = definition
@@ -490,14 +528,14 @@ impl Instance {
         let (start, end) = (channels(&from), channels(&to));
         let velocity = match (&start, &end, velocity) {
             (Some(start), Some(_), Some(v)) if v.len() == start.len() => v,
-            (Some(start), Some(_), _) => vec![0.0; start.len()],
-            _ => Vec::new(),
+            (Some(start), Some(_), _) => Channels::zeros(start.len()),
+            _ => Channels::zeros(0),
         };
         let settle = match (&start, &end) {
             (Some(start), Some(end)) => start
                 .iter()
-                .zip(end)
-                .zip(&velocity)
+                .zip(end.iter())
+                .zip(velocity.iter())
                 .map(|((a, b), v)| spring.settle(a - b, *v, limit))
                 .fold(0.0, f64::max),
             _ => spring.settle(1.0, 0.0, limit),
@@ -539,9 +577,9 @@ impl Instance {
             Curve::Spring { spring, velocity } => {
                 match (channels(&self.from), channels(&self.to)) {
                     (Some(from), Some(to)) => {
-                        let moved: Vec<f64> = (0..from.len())
-                            .map(|i| spring.at(from[i], to[i], velocity[i], t).0)
-                            .collect();
+                        // Every channel shares the basis at `t`: one `exp` and `sin_cos`.
+                        let [a, b, ..] = spring.basis(t);
+                        let moved = from.map(|i, from| to[i] + (from - to[i]) * a + velocity[i] * b);
                         Ok(match with_channels(&self.to, &moved) {
                             // Opacity has no overshoot to show.
                             Value::Number(v) => {
@@ -560,7 +598,7 @@ impl Instance {
     }
 
     /// Each channel's velocity now, for a retarget to carry on; `None` for curves.
-    fn velocity(&self, now: Duration) -> Option<Vec<f64>> {
+    fn velocity(&self, now: Duration) -> Option<Channels> {
         let Curve::Spring { spring, velocity } = &self.curve else {
             return None;
         };
@@ -570,11 +608,8 @@ impl Instance {
         }
         let t = elapsed.saturating_sub(self.delay).as_secs_f64();
         let (from, to) = (channels(&self.from)?, channels(&self.to)?);
-        Some(
-            (0..from.len())
-                .map(|i| spring.at(from[i], to[i], velocity[i], t).1)
-                .collect(),
-        )
+        let [_, _, da, db] = spring.basis(t);
+        Some(from.map(|i, from| (from - to[i]) * da + velocity[i] * db))
     }
 
     fn wakeup(&self, now: Duration) -> super::Wakeup {
