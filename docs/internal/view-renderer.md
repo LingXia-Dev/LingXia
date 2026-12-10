@@ -124,8 +124,9 @@ module host, and the chunks every page of the app has required so far (the runti
   same; otherwise the spare is dropped and the page opens on a fresh context. A spare
   serves one page and is never shared: nothing but the chunks' own module code has run in it.
 - The page's console sink is set when it takes the spare.
-- Memory pressure drops it (the platform callback on Android and HarmonyOS, a libdispatch
-  memory-pressure source on iOS and macOS), as does the worker stopping.
+- A discarded page is left to the engine's own collector. Memory pressure collects and drops
+  the spare (the platform callback on Android and HarmonyOS, a libdispatch
+  memory-pressure source on iOS and macOS); a stopping worker drops it too.
 
 ## Host words
 

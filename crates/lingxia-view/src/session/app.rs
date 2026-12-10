@@ -129,11 +129,10 @@ impl ViewApp {
         }
     }
 
-    /// Drops the spare context, as memory runs low.
+    /// Memory runs low: drops the spare context and collects what discarded pages left.
     pub fn release_spare(&mut self) {
-        if self.spare.take().is_some() {
-            self.runtime.run_gc();
-        }
+        self.spare = None;
+        self.runtime.run_gc();
     }
 
     pub fn page(&mut self, id: ViewPageId) -> Result<&mut ViewSession, String> {
@@ -143,13 +142,9 @@ impl ViewApp {
     }
 
     pub fn discard(&mut self, id: ViewPageId) -> bool {
-        let discarded = self.pages.remove(&id).is_some();
-        if discarded {
-            // The page's JS graph is garbage now: the engine's own timers would collect it
-            // later, a page close is the moment to hand it back.
-            self.runtime.run_gc();
-        }
-        discarded
+        // The page's JS graph is garbage now; the engine's own policy collects it. A full
+        // collection here ran in front of the next page's open (40-90 ms on a Pixel 3).
+        self.pages.remove(&id).is_some()
     }
 
     /// Runs the engine's own deferred work due on this thread (JavaScriptCore's timed

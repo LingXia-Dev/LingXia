@@ -276,7 +276,7 @@ impl ViewWorker {
         }
     }
 
-    /// Memory runs low: every app session's worker drops its spare context.
+    /// Memory runs low: every app session's worker drops its spare context and collects.
     pub fn release_spares() {
         for slot in SHARED.lock().unwrap_or_else(|p| p.into_inner()).values() {
             let (queue, ready) = &*slot.queue;
