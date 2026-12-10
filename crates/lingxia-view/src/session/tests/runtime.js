@@ -8167,6 +8167,15 @@ ${compose(hook, seen)}`;}
     for (const resolve of due2) {if(__lx_load(__lx_abort,0))throw __lx_abort;resolve();}
     return due2.length;
   }
+  function longTask(ms) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    globalThis.__lingxiaWarn?.(`VIEW_PERF: a page task ran ${Math.round(ms)} ms, past 1 s: yield with scheduler.yield() or setTimeout between chunks`);
+  }
+  var loading = 0;
+  function contextLoading(delta) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const was = loading > 0;
+    loading = Math.max(0, loading + delta);
+    if (was !== loading > 0) globalThis.__lingxiaTaskWindow?.(loading > 0);
+  }
 
   // src/runtime/events.js
   var named3 = (name2, message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -8484,6 +8493,7 @@ ${compose(hook, seen)}`;}
       scale: state2.scale
     };
     state2.record = record2;
+    contextLoading(1);
     const canvas = contextCanvas(state2, record2);
     const event = Object.freeze({ width: state2.box.width, height: state2.box.height, scale: state2.scale, timeStamp: Date.now(), canvas, signal: controller.signal });
     let result2;
@@ -8495,8 +8505,14 @@ ${compose(hook, seen)}`;}
     }
     Promise.resolve(result2).then((disposer) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return settled3(state2, record2, disposer)}, (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return failed(state2, record2, error)});
   }
+  function unload(record2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (record2.counted) return;
+    record2.counted = true;
+    contextLoading(-1);
+  }
   function settled3(state2, record2, disposer) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (record2.state !== "pending") return;
+    unload(record2);
     record2.state = "settled";
     record2.disposer = typeof disposer === "function" ? disposer : null;
     if (record2.ended) {
@@ -8508,6 +8524,7 @@ ${compose(hook, seen)}`;}
   }
   function failed(state2, record2, error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (record2.state !== "pending") return;
+    unload(record2);
     record2.state = "failed";
     if (record2.ended) {
       record2.free = true;
@@ -8561,6 +8578,7 @@ ${compose(hook, seen)}`;}
       if (record2.state !== "pending" || record2.free || state2.closed) return;
       record2.free = true;
       record2.abandoned = true;
+      unload(record2);
       warn2(`VIEW_WEBGPU: onContext of ${state2.name} was still pending 10 s after its context ended, so the next one opened: pass event.signal to loaders and return when it aborts`);
       trigger();
     });
@@ -8589,7 +8607,10 @@ ${compose(hook, seen)}`;}
     trigger();
   }
   function resetGpuCanvases() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    for (const [cell, state2] of live) {if(__lx_load(__lx_abort,0))throw __lx_abort;close(cell, state2);}
+    for (const [cell, state2] of live) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      close(cell, state2);
+      if (state2.record) unload(state2.record);
+    }
     live = /* @__PURE__ */ new Map();
   }
 
@@ -14871,6 +14892,7 @@ ${compose(hook, seen)}`;}
       __lingxiaSetNow: setNow,
       __lingxiaPageTasks: setPageTasks,
       __lingxiaRunYields: runYields,
+      __lingxiaLongTask: longTask,
       __lingxiaGpuCanvasVisible: gpuCanvasVisible,
       __lingxiaGpuCanvasLose: loseGpuCanvases,
       __lingxiaTakeKeyCommands: takeKeyCommands,

@@ -26,3 +26,16 @@ export function runYields() {
   for (const resolve of due) resolve();
   return due.length;
 }
+
+/** Native, after a page task ran past 1 s. */
+export function longTask(ms) {
+  globalThis.__lingxiaWarn?.(`VIEW_PERF: a page task ran ${Math.round(ms)} ms, past 1 s: yield with scheduler.yield() or setTimeout between chunks`);
+}
+
+// Pending `onContext` calls: while one is, the page's tasks get the longer window to load in.
+let loading = 0;
+export function contextLoading(delta) {
+  const was = loading > 0;
+  loading = Math.max(0, loading + delta);
+  if (was !== loading > 0) globalThis.__lingxiaTaskWindow?.(loading > 0);
+}

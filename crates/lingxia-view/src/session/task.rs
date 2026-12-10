@@ -15,6 +15,37 @@ pub(super) fn install(context: &JSContext, wanted: &Rc<Cell<bool>>) -> Result<()
         .map_err(|e| e.to_string())
 }
 
+/// `__lingxiaTaskWindow(on)`: the page has an `onContext` pending, whose tasks may load longer.
+pub(super) fn install_window(context: &JSContext, window: &Rc<Cell<bool>>) -> Result<(), String> {
+    let window = Rc::clone(window);
+    let set = crate::engine::JSFunc::new(context, move |on: bool| window.set(on))
+        .map_err(|e| e.to_string())?;
+    context
+        .global()
+        .set("__lingxiaTaskWindow", set)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// A task's limit while an `onContext` of its page is pending: 20 s where the plain limit is 3 s,
+/// scaled with it in debug builds and tests.
+pub(super) fn context_limit() -> Duration {
+    use crate::protocol::limits::EVAL_LIMIT_MS;
+    eval_limit() * 20_000 / EVAL_LIMIT_MS as u32
+}
+
+/// A page task that ran past 1 s (a third of the plain limit, scaled with it) is reported
+/// (`VIEW_PERF`).
+pub(super) fn report_long(context: &JSContext, spent: Duration) {
+    if spent <= eval_limit() / 3 {
+        return;
+    }
+    let _ = context.eval::<()>(Source::from_bytes(format!(
+        "__lingxiaLongTask({})",
+        spent.as_millis()
+    )));
+}
+
 /// Marks the end (or, `false`, the start) of a module's evaluation in `context`.
 pub(super) fn mark_module(context: &JSContext, evaluated: bool) -> Result<(), String> {
     context

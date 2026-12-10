@@ -36,3 +36,15 @@ test('the fallback DOMException is an Error told apart by name, with the legacy 
   assert.equal(error.code, 20);
   assert.equal(new FallbackDOMException('x').code, 0);
 });
+
+test('a long task warns with the advice; the long window follows the pending onContext count', async () => {
+  const { longTask, contextLoading } = await import('../src/runtime/task.js');
+  const warnings = [], windows = [];
+  globalThis.__lingxiaWarn = message => warnings.push(message);
+  globalThis.__lingxiaTaskWindow = on => windows.push(on);
+  longTask(1500.4);
+  assert.deepEqual(warnings, ['VIEW_PERF: a page task ran 1500 ms, past 1 s: yield with scheduler.yield() or setTimeout between chunks']);
+  contextLoading(1); contextLoading(1); contextLoading(-1); contextLoading(-1);
+  assert.deepEqual(windows, [true, false], 'told only when the window opens and closes');
+  delete globalThis.__lingxiaWarn; delete globalThis.__lingxiaTaskWindow;
+});

@@ -4,7 +4,7 @@
 import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { readSchema, documented, published, typedTrait, elementStyle, rules, contractsRoot, packageRoot, repositoryRoot, resolveDependency, loadDependency } from './schema.mjs';
+import { readSchema, documented, published, raisedError, typedTrait, elementStyle, rules, contractsRoot, packageRoot, repositoryRoot, resolveDependency, loadDependency } from './schema.mjs';
 
 const ts = (await loadDependency('typescript')).default;
 const { build } = await loadDependency('esbuild');
@@ -553,7 +553,8 @@ const VALID_SEVERITIES = new Set(['error', 'warning', 'recovery']);
 
 export async function errors(schema) {
   // Every code is checked against its sources; preview codes stay off the page.
-  const tableEntries = schema.errors, shown = published(schema).errors;
+  const tableEntries = Object.fromEntries(Object.entries(schema.errors).map(([key, entry]) => [key, raisedError(entry)]));
+  const shown = published(schema).errors;
   if (!tableEntries || typeof tableEntries !== 'object') throw Error('docs.mjs: schema.json is missing the errors map');
   for (const [key, entry] of Object.entries(tableEntries)) {
     if (!Array.isArray(entry.stages) || !entry.stages.length || entry.stages.some(stage => !VALID_STAGES.has(stage)))

@@ -121,12 +121,21 @@ export function documented(schema) {
   return { ...schema, elements };
 }
 
-/** The schema the generated reference describes: props, traits and errors marked `preview: true` are left out until they ship. */
+/**
+ * The schema the generated reference describes. `preview` has two shapes: `true` on a prop,
+ * trait or error leaves the whole entry out until it ships; an object on a published error
+ * holds back only the stages, `when` and `fix` it carries, which `raisedError` merges for sources.
+ */
 export function published(schema) {
-  const keep = entries => Object.fromEntries(Object.entries(entries).filter(([, entry]) => !entry.preview));
+  const keep = entries => Object.fromEntries(Object.entries(entries).filter(([, entry]) => entry.preview !== true));
   const elements = Object.fromEntries(Object.entries(schema.elements).map(([tag, element]) => [tag, { ...element, props: keep(element.props) }]));
-  return { ...schema, elements, errors: keep(schema.errors), rules: { ...schema.rules, trait: keep(schema.rules?.trait ?? {}) } };
+  const errors = Object.fromEntries(Object.entries(keep(schema.errors)).map(([key, { preview, ...entry }]) => [key, entry]));
+  return { ...schema, elements, errors, rules: { ...schema.rules, trait: keep(schema.rules?.trait ?? {}) } };
 }
+
+/** An error as its sources raise it: a published error's preview stages included. */
+export const raisedError = entry => entry.preview && entry.preview !== true
+  ? { ...entry, stages: [...new Set([...entry.stages, ...(entry.preview.stages ?? [])])] } : entry;
 
 /**
  * Whether a trait's rule can be a type union. A union keyed on a handler cannot survive

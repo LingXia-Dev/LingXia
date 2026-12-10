@@ -230,6 +230,8 @@ pub struct ViewSession {
     fetches: fetch::Shared,
     /// Set when the page's `scheduler.yield()` asks for its next task.
     yield_wanted: Rc<Cell<bool>>,
+    /// Set while an `onContext` of the page is pending: its tasks get the longer limit.
+    task_window: Rc<Cell<bool>>,
     /// Set by this page's isolate when it queues a `<canvas>` drawing.
     canvas_due: Arc<std::sync::atomic::AtomicBool>,
     /// Set by this page's isolate when the canvases its committed render animates change.
@@ -354,6 +356,7 @@ const RUNTIME_HOOKS: &[&str] = &[
     "SetNow",
     "PageTasks",
     "RunYields",
+    "LongTask",
     "TakeKeyCommands",
     "KeyCommand",
     "RunTimers",
@@ -552,6 +555,7 @@ impl ViewSession {
             words,
             modules,
             fetches,
+            task_window,
             yield_wanted,
             #[cfg(feature = "audio")]
             audio,
@@ -679,6 +683,7 @@ impl ViewSession {
             package_base: None,
             fetches,
             yield_wanted,
+            task_window,
             canvas_due,
             canvas_animating,
             canvas_measure,
@@ -873,7 +878,12 @@ impl ViewSession {
             (true, false) => frame_budget(),
             (false, _) => eval_budget(),
         };
-        let limit = eval_limit();
+        let limit = if !frame && self.task_window.get() {
+            task::context_limit()
+        } else {
+            eval_limit()
+        };
+        let started = std::time::Instant::now();
         let (result, overrun) = self.budget.run(&self.abort, budget, limit, || {
             crate::engine::refresh_stack(&self.context);
             // One scope for the evaluation and the reads after it: on JavaScriptCore it is one
@@ -899,6 +909,9 @@ impl ViewSession {
             }
             (_, _, result) => result,
         };
+        if !frame && result.is_ok() {
+            task::report_long(&self.context, started.elapsed());
+        }
         if result.is_err() {
             <crate::engine::Active as crate::engine::Engine>::discard_jobs(&self.context);
         }

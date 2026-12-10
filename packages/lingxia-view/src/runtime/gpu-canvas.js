@@ -1,7 +1,7 @@
 // `<canvas context="webgpu">`: the runtime opens a context with `onContext` when the page is about
 // to show and the canvas has a box, resizes it through `onResize`, and ends it on close or loss.
 // Every callback runs as its own next task of the page, never inside render or a handler.
-import { scheduler } from './task.js';
+import { scheduler, contextLoading } from './task.js';
 import { pageTimer } from './timers.js';
 import { EventTarget, DOMException } from './events.js';
 import { AbortController } from './abort.js';
@@ -146,6 +146,7 @@ function open(state) {
   const record = { serial: ++state.serial, controller, state: 'pending', disposer: null, ended: false, free: false,
     width: state.pixels[0], height: state.pixels[1], sent: [...state.pixels], scale: state.scale };
   state.record = record;
+  contextLoading(1);
   const canvas = contextCanvas(state, record);
   const event = Object.freeze({ width: state.box.width, height: state.box.height, scale: state.scale, timeStamp: Date.now(), canvas, signal: controller.signal });
   let result;
@@ -153,8 +154,16 @@ function open(state) {
   Promise.resolve(result).then(disposer => settled(state, record, disposer), error => failed(state, record, error));
 }
 
+// A pending call stops counting toward the long window once it settles or is abandoned.
+function unload(record) {
+  if (record.counted) return;
+  record.counted = true;
+  contextLoading(-1);
+}
+
 function settled(state, record, disposer) {
   if (record.state !== 'pending') return;
+  unload(record);
   record.state = 'settled';
   record.disposer = typeof disposer === 'function' ? disposer : null;
   if (record.ended) { nextTask(() => dispose(state, record)); return; }
@@ -165,6 +174,7 @@ function settled(state, record, disposer) {
 
 function failed(state, record, error) {
   if (record.state !== 'pending') return;
+  unload(record);
   record.state = 'failed';
   // A rejection after abort is the abort itself: never reported.
   if (record.ended) { record.free = true; trigger(); return; }
@@ -208,6 +218,7 @@ function end(state, why) {
   pageTimer(ABANDON_MS, 'an onContext', () => {
     if (record.state !== 'pending' || record.free || state.closed) return;
     record.free = true; record.abandoned = true;
+    unload(record);
     warn(`VIEW_WEBGPU: onContext of ${state.name} was still pending 10 s after its context ended, so the next one opened: pass event.signal to loaders and return when it aborts`);
     trigger();
   });
@@ -239,6 +250,7 @@ export function gpuCanvasVisible(shown) {
 }
 
 export function resetGpuCanvases() {
-  for (const [cell, state] of live) close(cell, state);
+  // A reset page's pending calls no longer load anything that will show.
+  for (const [cell, state] of live) { close(cell, state); if (state.record) unload(state.record); }
   live = new Map();
 }
