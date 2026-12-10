@@ -256,9 +256,12 @@ impl Devices {
             // Timestamps measure sampled redraws; nothing depends on them.
             required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
             required_limits,
-            // `Performance` suballocates from 128 MB (GPU) and 64 MB (host) blocks, mostly
-            // empty for a UI and RAM on an integrated GPU; these grow from 8 MB and 4 MB.
-            memory_hints: wgpu::MemoryHints::MemoryUsage,
+            // Suballocated blocks stay while any resource in them lives, and growing blocks
+            // (`MemoryUsage` reaches 64 MB) take full-window textures in: a page's freed
+            // targets then never return to the system. At 8 MB those get blocks of their own.
+            memory_hints: wgpu::MemoryHints::Manual {
+                suballocated_device_memory_block_size: BLOCK..BLOCK,
+            },
             ..Default::default()
         };
         #[cfg(any(target_os = "android", target_env = "ohos"))]
@@ -283,6 +286,9 @@ impl Devices {
         Some(self.devices.len() - 1)
     }
 }
+
+/// Suballocated memory block size, GPU-local; host-visible blocks are half.
+const BLOCK: u64 = 8 << 20;
 
 /// A Vulkan device that can import video frames' platform buffers (AHardwareBuffer,
 /// OH_NativeBuffer), which wgpu leaves off; `None` elsewhere or when the driver lacks the
