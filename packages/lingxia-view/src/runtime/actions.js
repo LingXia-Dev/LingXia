@@ -40,6 +40,8 @@ export function setLoudFailures(on) { loud = on === true; }
 export function loudFailures() { return loud; }
 export function failHandler(message) { if (loud) handlerFailure ||= message.slice(0, 2048); else report(message); }
 export function takeHandlerFailure() { const result = handlerFailure; handlerFailure = ''; return result; }
+/** Whether a take below has anything to hand over: an idle bridge is one call for the host. */
+export function bridgePending() { return handlerFailure !== '' || requests.length > 0 || actionErrors.length > 0 || automationResults.length > 0; }
 
 /** A handler that threw or rejected also goes to Logic, which reports it to `App.onError`. */
 export function reportHandlerFailure(site, error) {

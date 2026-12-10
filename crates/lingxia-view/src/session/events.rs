@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::Hook as _;
 use crate::interaction::view::ClickInfo;
 
 /// A `ClickEvent`'s fields besides its time, as the page's dispatch takes them: how the control
@@ -405,7 +406,7 @@ impl ViewSession {
         if !pressed {
             return self.execute(|| {
                 self.context
-                    .eval(Source::from_bytes("__lingxiaReleasePress()"))
+                    .hook("__lingxiaReleasePress")
                     .map_err(|e| crate::engine::js_error(&self.context, e))
             });
         }

@@ -324,6 +324,18 @@ pub(crate) fn decode_call(
     ))
 }
 
+/// Calls a runtime global with no arguments: a held function, where evaluating `name()` as
+/// source would parse a new script each time.
+pub(crate) trait Hook {
+    fn hook<R: rong::FromJSValue<JSEngineValue>>(&self, name: &str) -> rong::JSResult<R>;
+}
+
+impl Hook for JSContext {
+    fn hook<R: rong::FromJSValue<JSEngineValue>>(&self, name: &str) -> rong::JSResult<R> {
+        self.global().get::<_, JSFunc>(name)?.call(None, ())
+    }
+}
+
 fn wire_values_exceeded() -> String {
     format!(
         "VIEW_LIMIT: buffer too large: one frame carries at most {} values, nested arrays and objects included; render fewer elements or move bulk data into a <canvas> or <List>",

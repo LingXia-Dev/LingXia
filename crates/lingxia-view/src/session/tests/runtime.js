@@ -4325,6 +4325,9 @@
     timers = [];
     return JSON.stringify(result);
   }
+  function overlayTimersPending() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    return timers.length > 0;
+  }
   function resetOverlays() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     timers = [];
     wakes = /* @__PURE__ */ new Map();
@@ -4434,6 +4437,9 @@
     const result = handlerFailure;
     handlerFailure = "";
     return result;
+  }
+  function bridgePending() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    return handlerFailure !== "" || requests.length > 0 || actionErrors.length > 0 || automationResults.length > 0;
   }
   function reportHandlerFailure(site, error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (requests.length >= 512) return;
@@ -12700,6 +12706,7 @@ ${compose(hook, seen)}`;}
       __lingxiaTakeAutomationResults: takeAutomationResults,
       __lingxiaOverlayTimer: overlayTimer,
       __lingxiaTakeOverlayTimers: takeOverlayTimers,
+      __lingxiaBridgeIdle: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !bridgePending() && !overlayTimersPending() && !hasLocalUpdates()},
       __lingxiaEscape: escapeOverlay,
       __lingxiaPageLeft: pageLeft,
       __lingxiaInterest: interest,

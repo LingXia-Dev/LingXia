@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::Hook as _;
 use crate::interaction::scroll::FIELD_REVEAL_MARGIN;
 use crate::session::state::PatchOp;
 
@@ -1380,7 +1381,7 @@ impl ViewSession {
         }
         let owned: String = self.execute(|| {
             self.context
-                .eval(Source::from_bytes("__lingxiaOwnedOverlays()"))
+                .hook("__lingxiaOwnedOverlays")
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })?;
         let owned: Owned = serde_json::from_str(&owned).map_err(|e| e.to_string())?;

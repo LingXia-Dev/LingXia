@@ -38,6 +38,18 @@ pub(super) fn update<A: PlatformAdapter>(
     session: &mut ViewSession,
     update: StateUpdate,
 ) -> Result<BridgeUpdate, String> {
+    // Most steps find every queue empty: one call says so instead of six takes.
+    if update.outbound.is_empty() && session.bridge_idle()? {
+        return Ok(BridgeUpdate {
+            ready: session.ready_to_render(),
+            changed: update.changed,
+            canvas: session.canvas_due(),
+            acks: update.ack.into_iter().collect(),
+            resync: update.resync,
+            isolate: session.isolate(),
+            ..BridgeUpdate::default()
+        });
+    }
     session.take_handler_failure()?;
     let mut messages = update.outbound;
     messages.extend(session.take_action_requests()?);
@@ -65,6 +77,9 @@ impl<A: PlatformAdapter> Inner<A> {
     /// Logic actions a changed View queued; `None` for standalone pages.
     pub(super) fn drained(&self, session: &mut ViewSession) -> Result<Drained, String> {
         if !self.logic {
+            if session.bridge_idle()? {
+                return Ok(None);
+            }
             session.take_handler_failure()?;
             for error in session.take_action_errors()? {
                 self.adapter.warn(&error);

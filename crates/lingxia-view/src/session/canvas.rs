@@ -2,6 +2,7 @@
 //! drawing made outside render repaints its canvas without a render or a layout.
 use super::*;
 use crate::animation::Wakeup;
+use crate::engine::Hook as _;
 use crate::engine::{JSArray, JSContext, JSTypedArray, JSValue};
 use crate::protocol::{Record, limits};
 use crate::scene::canvas::Drawing;
@@ -969,9 +970,7 @@ fn placed(record: &Record) -> String {
 /// The queue, walked out of the isolate with every count bounded before it sizes anything.
 fn read_queue(context: &JSContext) -> Result<Vec<Queued>, String> {
     let fail = |e: rong::RongJSError| crate::engine::js_error(context, e);
-    let queue: JSArray = context
-        .eval(Source::from_bytes("__lingxiaTakeCanvas()"))
-        .map_err(fail)?;
+    let queue: JSArray = context.hook("__lingxiaTakeCanvas").map_err(fail)?;
     let len = queue.len().map_err(|e| e.to_string())?;
     if len as usize > limits::CANVAS_OPS {
         return Err("VIEW_CANVAS: too many drawings queued for one frame".into());

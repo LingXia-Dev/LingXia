@@ -11,6 +11,7 @@ pub mod metrics;
 pub(crate) mod probe;
 pub mod state;
 
+use crate::engine::Hook as _;
 use crate::engine::{RongJS, decode_call};
 use crate::{DisplayList, Frame, Renderer};
 use rong::{JSEngine, Source};
@@ -427,7 +428,7 @@ impl ViewSession {
         let budget = eval_budget();
         let (taken, _) = self.budget.run(&self.abort, budget, budget, || {
             self.context
-                .eval::<String>(Source::from_bytes("__lingxiaTakeLowered()"))
+                .hook::<String>("__lingxiaTakeLowered")
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         });
         match taken {
@@ -753,7 +754,7 @@ impl ViewSession {
     ) -> Result<Option<crate::session::metrics::ViewPhases>, String> {
         let spans: String = self.execute(|| {
             self.context
-                .eval(Source::from_bytes("__lingxiaEvalSpans()"))
+                .hook("__lingxiaEvalSpans")
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })?;
         if spans.is_empty() {
@@ -798,7 +799,7 @@ impl ViewSession {
         let (thrown, _) = self.budget.run(&self.abort, budget, budget, || {
             crate::engine::refresh_stack(&self.context);
             self.context
-                .eval::<String>(Source::from_bytes("__lingxiaThrown()"))
+                .hook::<String>("__lingxiaThrown")
                 .map_err(|e| e.to_string())
         });
         thrown.ok().filter(|thrown| !thrown.is_empty())

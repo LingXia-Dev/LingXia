@@ -24,6 +24,7 @@ export function requestWake(ms, fire) {
 }
 
 export function takeOverlayTimers() { const result = timers; timers = []; return JSON.stringify(result); }
+export function overlayTimersPending() { return timers.length > 0; }
 
 /** The page went away, and its wakes with it. */
 export function resetOverlays() {

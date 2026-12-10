@@ -1,6 +1,7 @@
 //! Faces a page's theme declared with `@font-face`: the host fetches each file by its lxapp
 //! path and registers it in this page's font collection only.
-use super::{Source, ViewSession};
+use super::ViewSession;
+use crate::engine::Hook as _;
 
 /// One declared face; the file's own metadata picks it by weight and style.
 #[derive(Clone, Debug, PartialEq, serde::Deserialize)]
@@ -14,7 +15,7 @@ impl ViewSession {
     pub fn declared_fonts(&self) -> Result<Vec<FontFace>, String> {
         let json: String = self.execute(|| {
             self.context
-                .eval(Source::from_bytes("__lingxiaFonts()"))
+                .hook("__lingxiaFonts")
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })?;
         serde_json::from_str(&json).map_err(|e| e.to_string())

@@ -2,8 +2,8 @@ import { releasePress, repeatPress, endRepeat } from './runtime/press.js';
 import { render as rendering, page, page as state } from './runtime/state.js';
 import { describe, prepare, prepareWindows, takeMovedAnchors, takeThrown, commit, discard, reset, dispatch, probeListRow } from './runtime/tree.js';
 import { createView, syncData, hasLocalUpdates, envReads, envOf } from './runtime/hooks.js';
-import { configureActions, setActionPage, takeViewEvents, receiveActionResponse, takeActionErrors, takeHandlerFailure, setLoudFailures, requestLeave, automationAction, takeAutomationResults } from './runtime/actions.js';
-import { overlayTimer, takeOverlayTimers, escapeOverlay } from './runtime/overlay.js';
+import { configureActions, setActionPage, takeViewEvents, receiveActionResponse, takeActionErrors, takeHandlerFailure, bridgePending, setLoudFailures, requestLeave, automationAction, takeAutomationResults } from './runtime/actions.js';
+import { overlayTimer, takeOverlayTimers, overlayTimersPending, escapeOverlay } from './runtime/overlay.js';
 import { openPicker, pickerKey, closePicker, takePickerResults, pickerIdentity, hasPicker } from './runtime/picker.js';
 import { takeFonts } from './runtime/fonts.js';
 import { takeReveals } from './runtime/reveal.js';
@@ -59,6 +59,7 @@ export function publishHost(render, catalog, page) {
     __lingxiaRunTimers: runTimers, __lingxiaTimerDue: timerDue, __lingxiaTimersChanged: timersChanged,
     __lingxiaAutomationAction: automationAction, __lingxiaTakeAutomationResults: takeAutomationResults,
     __lingxiaOverlayTimer: overlayTimer, __lingxiaTakeOverlayTimers: takeOverlayTimers,
+    __lingxiaBridgeIdle: () => !bridgePending() && !overlayTimersPending() && !hasLocalUpdates(),
     __lingxiaEscape: escapeOverlay, __lingxiaPageLeft: pageLeft, __lingxiaInterest: interest, __lingxiaDismissHints: dismissHints, __lingxiaCloseAfter: closeAfterExpired, __lingxiaFonts: takeFonts, __lingxiaProbeListRow: probeListRow,
     __lingxiaOpenPicker: openPicker, __lingxiaPickerKey: pickerKey, __lingxiaClosePicker: closePicker,
     __lingxiaTakePickerResults: takePickerResults, __lingxiaPickerIdentity: pickerIdentity,
