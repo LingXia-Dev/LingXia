@@ -73,7 +73,7 @@ fn list_app_windows() -> Result<Vec<WindowInfo>, Error> {
             id: window_id_of(hwnd.0 as usize),
             title,
             focused: hwnd == state.foreground,
-            main: hwnd == state.foreground,
+            main: false,
             visible,
             width,
             height,
@@ -94,6 +94,20 @@ fn list_app_windows() -> Result<Vec<WindowInfo>, Error> {
         )
     }
     .map_err(|err| Error::internal(format!("EnumWindows failed: {err}")))?;
+
+    // The main window presents the app's content, whether or not it has focus: the
+    // largest such host, else the focused window.
+    let hosts = webview_host_window_ids();
+    let main = (state.windows.iter().enumerate())
+        .filter(|(_, window)| {
+            window.visible && window_handle(&window.id).is_ok_and(|id| hosts.contains(&id))
+        })
+        .max_by_key(|(_, window)| u64::from(window.width) * u64::from(window.height))
+        .map(|(index, _)| index)
+        .or_else(|| state.windows.iter().position(|window| window.focused));
+    if let Some(main) = main {
+        state.windows[main].main = true;
+    }
 
     state.windows.sort_by(|a, b| {
         b.focused
