@@ -1,5 +1,4 @@
 use super::*;
-use crate::engine::Hook as _;
 use crate::interaction::view::ClickInfo;
 
 /// A `ClickEvent`'s fields besides its time, as the page's dispatch takes them: how the control
@@ -146,6 +145,49 @@ impl ViewSession {
         self.clock_now()
     }
 
+    /// Runs `__lingxiaDispatch(handle, value, time, detail)` through a held function: `value`
+    /// and `detail` are JSON texts the isolate parses, absent ones undefined.
+    pub(super) fn dispatch_call(
+        &self,
+        handle: u64,
+        value: Option<&str>,
+        time: Option<u64>,
+        detail: Option<&str>,
+    ) -> Result<crate::engine::JSValue, String> {
+        self.execute(|| {
+            let ctx = &self.context;
+            super::prepare::frame_hook(ctx, "__lingxiaDispatchHeld")
+                .and_then(|dispatch| {
+                    dispatch.call(None, (handle as f64, value, time.map(|t| t as f64), detail))
+                })
+                .map_err(|e| crate::engine::js_error(ctx, e))
+        })
+    }
+
+    /// [`Self::dispatch_call`] for a key or paste: 2 when the handler prevented the host's
+    /// own edit, 1 when one ran, 0 when none did.
+    pub(super) fn dispatch_cancelable(
+        &self,
+        handle: u64,
+        payload: &str,
+        time: u64,
+    ) -> Result<i32, String> {
+        let result = self.dispatch_call(handle, Some(payload), Some(time), None)?;
+        if result.is_string() {
+            return Ok(2);
+        }
+        result
+            .to_rust::<bool>()
+            .map(i32::from)
+            .map_err(|e| crate::engine::js_error(&self.context, e))
+    }
+
+    fn dispatch_ran(&self, result: crate::engine::JSValue) -> Result<bool, String> {
+        result
+            .to_rust::<bool>()
+            .map_err(|e| crate::engine::js_error(&self.context, e))
+    }
+
     /// An `onFocus` or `onBlur`: the handler hears whether focus shows.
     pub(super) fn dispatch_focus(
         &mut self,
@@ -155,18 +197,16 @@ impl ViewSession {
     ) -> Result<bool, String> {
         let related = related
             .map(|id| serde_json::to_string(id).map_err(|e| e.to_string()))
-            .transpose()?
-            .unwrap_or_else(|| "undefined".into());
-        let call = format!(
-            "__lingxiaDispatch({handle},{visible},{},{related})",
-            self.event_time()
-        );
+            .transpose()?;
         self.send_loudness()?;
-        let ran: bool = self.execute(|| {
-            self.context
-                .eval(Source::from_bytes(call.as_bytes()))
-                .map_err(|e| crate::engine::js_error(&self.context, e))
-        })?;
+        let visible = if visible { "true" } else { "false" };
+        let result = self.dispatch_call(
+            handle,
+            Some(visible),
+            Some(self.event_time()),
+            related.as_deref(),
+        )?;
+        let ran = self.dispatch_ran(result)?;
         self.take_handler_failure()?;
         Ok(ran)
     }
@@ -179,20 +219,12 @@ impl ViewSession {
     ) -> Result<bool, String> {
         // An unbound control's press changes its own value; its callback hears the new one.
         let pressed = self.uncontrolled.press(handle);
-        let call = match &pressed {
-            Some(value) => format!("__lingxiaDispatch({handle},{value})"),
-            None => format!(
-                "__lingxiaDispatch({handle},undefined,{},{})",
-                self.event_time(),
-                detail.as_deref().unwrap_or("undefined")
-            ),
-        };
         self.send_loudness()?;
-        let ran: bool = self.execute(|| {
-            self.context
-                .eval(Source::from_bytes(call.as_bytes()))
-                .map_err(|e| crate::engine::js_error(&self.context, e))
-        })?;
+        let result = match &pressed {
+            Some(value) => self.dispatch_call(handle, Some(value), None, None)?,
+            None => self.dispatch_call(handle, None, Some(self.event_time()), detail.as_deref())?,
+        };
+        let ran = self.dispatch_ran(result)?;
         self.take_handler_failure()?;
         if pressed.is_some() {
             // The control repaints with its own value whether or not the page re-renders.
@@ -511,13 +543,8 @@ impl ViewSession {
         let encoded = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
         let time = self.event_time();
         self.send_loudness()?;
-        let ran: bool = self.execute(|| {
-            self.context
-                .eval(Source::from_bytes(
-                    format!("__lingxiaDispatch({handle},{encoded},{time})").as_bytes(),
-                ))
-                .map_err(|e| crate::engine::js_error(&self.context, e))
-        })?;
+        let result = self.dispatch_call(handle, Some(&encoded), Some(time), None)?;
+        let ran = self.dispatch_ran(result)?;
         self.take_handler_failure()?;
         Ok(ran)
     }
@@ -546,16 +573,7 @@ impl ViewSession {
         let encoded = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
         let time = self.event_time();
         self.send_loudness()?;
-        let outcome: i32 = self.execute(|| {
-            self.context
-                .eval(Source::from_bytes(
-                    format!(
-                        "(r => r === 'prevented' ? 2 : r ? 1 : 0)(__lingxiaDispatch({handle},{encoded},{time}))"
-                    )
-                    .as_bytes(),
-                ))
-                .map_err(|e| crate::engine::js_error(&self.context, e))
-        })?;
+        let outcome = self.dispatch_cancelable(handle, &encoded, time)?;
         self.take_handler_failure()?;
         if outcome != 1 || self.inputs.focused() != Some(identity) {
             return Ok(outcome != 0);
@@ -812,13 +830,8 @@ impl ViewSession {
     /// runtime hears whether failures are loud, and a handler that threw is reported.
     fn dispatch_payload(&mut self, handle: u64, encoded: &str) -> Result<bool, String> {
         self.send_loudness()?;
-        let ran: bool = self.execute(|| {
-            self.context
-                .eval(Source::from_bytes(
-                    format!("__lingxiaDispatch({handle},{encoded})").as_bytes(),
-                ))
-                .map_err(|e| crate::engine::js_error(&self.context, e))
-        })?;
+        let result = self.dispatch_call(handle, Some(encoded), None, None)?;
+        let ran = self.dispatch_ran(result)?;
         self.take_handler_failure()?;
         Ok(ran)
     }

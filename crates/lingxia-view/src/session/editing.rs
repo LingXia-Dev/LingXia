@@ -467,16 +467,7 @@ impl ViewSession {
             .to_string();
             let encoded = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
             let time = self.event_time();
-            let outcome: i32 = self.execute(|| {
-                self.context
-                    .eval(Source::from_bytes(
-                        format!(
-                            "(r => r === 'prevented' ? 2 : r ? 1 : 0)(__lingxiaDispatch({handle},{encoded},{time}))"
-                        )
-                        .as_bytes(),
-                    ))
-                    .map_err(|e| crate::engine::js_error(&self.context, e))
-            })?;
+            let outcome = self.dispatch_cancelable(handle, &encoded, time)?;
             if outcome == 2 {
                 let mut reply = self.edit_input(token, identity, &[], false)?;
                 if let Some(reply) = &mut reply {

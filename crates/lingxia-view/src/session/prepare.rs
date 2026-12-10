@@ -1,5 +1,4 @@
 use super::*;
-use crate::engine::Hook as _;
 use crate::interaction::scroll::FIELD_REVEAL_MARGIN;
 use crate::session::state::PatchOp;
 
@@ -21,6 +20,10 @@ globalThis.__lingxiaClearViewData = function() {\
 globalThis.__lingxiaWindowsInvoke = function(held, winJson) {\
   if (held > 0) __lingxiaWireAck(held);\
   return __lingxiaPrepareWindows(JSON.parse(winJson));\
+};\
+globalThis.__lingxiaDispatchHeld = function(handle, value, time, detail) {\
+  return __lingxiaDispatch(handle, value === null ? undefined : JSON.parse(value),\
+    time === null ? undefined : time, detail === null ? undefined : JSON.parse(detail));\
 };";
 
 enum FrameInvoke {
@@ -34,7 +37,7 @@ enum FrameInvoke {
     },
 }
 
-fn frame_hook(
+pub(super) fn frame_hook(
     context: &crate::engine::JSContext,
     name: &str,
 ) -> Result<crate::engine::JSFunc, rong::RongJSError> {
