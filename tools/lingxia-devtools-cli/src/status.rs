@@ -49,6 +49,7 @@ fn to_json(sessions: &[project::SessionInfo], probes: &[project::SessionProbe]) 
                     "cli_build": s.build,
                     "cli_current": cli_current(s),
                     "host_build": probe.runtime_build,
+                    "presented": probe.presented,
                     "state": probe.state.as_str(),
                     "runtime_connected": probe.state == project::SessionState::Ready,
                     "stale": probe.state == project::SessionState::Stale,
@@ -229,13 +230,19 @@ fn render(sessions: &[project::SessionInfo], probes: &[project::SessionProbe]) -
         format!("{}\n", line.trim_end())
     };
     let mut out = line(header);
-    for (row, info) in rows.iter().zip(sessions) {
+    for ((row, info), probe) in rows.iter().zip(sessions).zip(probes) {
         out.push_str(&line(row.each_ref().map(String::as_str)));
         if !info.log_file.is_empty() {
             out.push_str(&format!("  log: {}\n", info.log_file));
         }
         if let Some(output) = &info.output {
             out.push_str(&format!("  build: {output} (not dist/)\n"));
+        }
+        if probe.presented == Some(false) {
+            out.push_str(&format!(
+                "  warning: {}\n",
+                lingxia_control_protocol::dev_session::UNPRESENTED_NOTE
+            ));
         }
         if !cli_current(info) {
             out.push_str(&format!(
@@ -319,6 +326,7 @@ mod tests {
         project::SessionProbe {
             state,
             runtime_build: None,
+            presented: None,
         }
     }
 
@@ -329,6 +337,23 @@ mod tests {
             "No running app session. Start one with `lingxia dev`.\n"
         );
         assert_eq!(to_json(&[], &[]), json!({ "sessions": [] }));
+    }
+
+    #[test]
+    fn a_session_ready_without_its_home_on_screen_says_so() {
+        let mut unpresented = probe(project::SessionState::Ready);
+        unpresented.presented = Some(false);
+        let table = render(&[session("aaa111", None)], &[unpresented]);
+        assert!(
+            table.contains(&format!(
+                "  warning: {}",
+                lingxia_control_protocol::dev_session::UNPRESENTED_NOTE
+            )),
+            "{table}"
+        );
+        let mut presented = probe(project::SessionState::Ready);
+        presented.presented = Some(true);
+        assert!(!render(&[session("aaa111", None)], &[presented]).contains("warning:"));
     }
 
     #[test]

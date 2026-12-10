@@ -491,6 +491,18 @@ pub fn session_state(info: &SessionInfo) -> DevSessionState {
     session_state_from_echo(devtools_ws_echo(&info.ws_url, WS_PROBE_TIMEOUT))
 }
 
+/// Whether a connected runtime has put its home on screen; `None` while none is connected.
+pub fn session_presented(info: &SessionInfo) -> Option<bool> {
+    let (true, Some(data)) = devtools_ws_echo(&info.ws_url, WS_PROBE_TIMEOUT)? else {
+        return None;
+    };
+    (data
+        .get("runtimeConnected")
+        .and_then(serde_json::Value::as_bool)
+        == Some(true))
+    .then(|| data.get("presented").and_then(serde_json::Value::as_bool) == Some(true))
+}
+
 /// Ready once the app connected and its home is on screen, so the first command finds the
 /// window a user would see.
 fn session_state_from_echo(echo: Option<(bool, Option<serde_json::Value>)>) -> DevSessionState {

@@ -1032,8 +1032,10 @@ fn report_background_session(
     reused: bool,
 ) -> Result<()> {
     let stop = stop_hint(project_root, session);
+    let presented = log_store::session_presented(session);
     if json {
         let value = serde_json::json!({
+            "presented": presented,
             "session_id": session.session_id,
             "name": session.name,
             "target": session.target,
@@ -1063,6 +1065,13 @@ fn report_background_session(
         println!("  name:   {name}");
     }
     println!("  target: {}", session.target);
+    if presented == Some(false) {
+        println!(
+            "  {} {}",
+            "warning:".yellow().bold(),
+            lingxia_control_protocol::dev_session::UNPRESENTED_NOTE
+        );
+    }
     println!("{LXDEV_HINT}");
     println!("Stop it with `{stop}`.");
     Ok(())

@@ -699,6 +699,9 @@ pub mod dev_session {
         pub const MOCK: &str = "mock";
     }
 
+    /// A session counted ready after its grace without its home on screen.
+    pub const UNPRESENTED_NOTE: &str = "home has not presented after 60 s; the app may be stuck on its launch screen (screen locked, render error)";
+
     pub mod event_kinds {
         pub const LOG: &str = "log";
         /// One live network feed event (`session.network.watch`).
