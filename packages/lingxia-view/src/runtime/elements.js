@@ -256,7 +256,8 @@ const refuseStyle = (name, message) => dropValue(`${message}; ${name} was left o
 export function resetStyleWarnings() { warnedClamp.clear(); resetDropped(); }
 
 function nodeStyle(tag, props, data, extra, inherited, direction, structure, every, sizeClass, identity, modal) {
-  if (typeof props.className === 'string') noteEnv(classEnvFields(props.className));
+  const info = typeof props.className === 'string' ? classInfo(props.className) : undefined;
+  if (info) noteEnv(info.envFields);
   if (usesViewportUnits(props.style) || usesViewportUnits(extra) || usesViewportUnits(every)) {
     noteViewportRead();
     noteEnv(VIEWPORT_FIELDS);
@@ -288,6 +289,7 @@ function nodeStyle(tag, props, data, extra, inherited, direction, structure, eve
     loweredEnv = null;
   }
   if (environment !== loweredEnv) {
+    loweredGeneration++;
     lowered.clear();
     fresh.clear();
     loweredEnv = environment;
@@ -296,9 +298,21 @@ function nodeStyle(tag, props, data, extra, inherited, direction, structure, eve
   // An inherited line height may be a multiplier object; it keys by value, not as "[object Object]".
   // Sibling structure and data-* attributes key it only where its classes read them.
   const className = props.className ?? '';
-  const reads = className ? classNodeReads(className) : 0;
-  const key = `${tag}\u0000${className}\u0000${reads & 2 && data ? JSON.stringify(data) : ''}\u0000${stateOf(props)}\u0000${mixedCheckbox(tag, props)}\u0000${direction}\u0000${sizeClass ?? ''}\u0000${reads & 1 ? (structure ?? []).join(",") : ''}\u0000${inherited.fontSize}\u0000${JSON.stringify(inherited.lineHeight)}\u0000${inherited.fontWeight ?? ''}\u0000${inline}\u0000${extraKey}\u0000${modal ? 1 : 0}`;
-  let style = lowered.get(key);
+  const reads = info ? info.reads : 0;
+  const lineHeight = inherited.lineHeight;
+  // What the classes do not fix: the cascade keys on these after the class string.
+  const rest = `${reads & 2 && data ? JSON.stringify(data) : ''}\u0000${stateOf(props)}\u0000${mixedCheckbox(tag, props)}\u0000${direction}\u0000${sizeClass ?? ''}\u0000${reads & 1 ? (structure ?? []).join(",") : ''}\u0000${inherited.fontSize}\u0000${typeof lineHeight === 'object' && lineHeight !== null ? JSON.stringify(lineHeight) : lineHeight}\u0000${inherited.fontWeight ?? ''}\u0000${inline}\u0000${extraKey}\u0000${modal ? 1 : 0}`;
+  // Nodes with one class string share its lowerings: the long key is built only on a miss.
+  const near = info ?? unclassed;
+  if (near.generation !== loweredGeneration) {
+    near.generation = loweredGeneration;
+    near.styles.clear();
+  }
+  const nearKey = `${tag}\u0000${rest}`;
+  let style = near.styles.get(nearKey);
+  if (style) return warnClamped(style, identity);
+  const key = `${tag}\u0000${className}\u0000${rest}`;
+  style = lowered.get(key);
   if (!style) {
     style = lowerNodeStyle(tag, props, data, extra, inherited, direction, structure, undefined, sizeClass, identity, modal);
     fresh.add(key);
@@ -306,7 +320,14 @@ function nodeStyle(tag, props, data, extra, inherited, direction, structure, eve
     // Shared by every node with these classes: a caller that changes its node's fields copies them.
     Object.freeze(style.fields);
     lowered.set(key, style);
-  } else if (style.clampWarnings?.length && typeof globalThis.__lingxiaWarn === 'function') {
+  } else warnClamped(style, identity);
+  if (near.styles.size >= 256) near.styles.clear();
+  near.styles.set(nearKey, style);
+  return style;
+}
+
+function warnClamped(style, identity) {
+  if (style.clampWarnings?.length && typeof globalThis.__lingxiaWarn === 'function') {
     for (const [name, message] of style.clampWarnings) {
       const warnKey = `${identity ?? ''}\u0000${name}`;
       if (warnedClamp.has(warnKey)) continue;
@@ -315,6 +336,25 @@ function nodeStyle(tag, props, data, extra, inherited, direction, structure, eve
     }
   }
   return style;
+}
+
+// Each class string nodes carry, looked up once per node: what its rules read, and its
+// lowerings by the rest of the cascade key under the current environment.
+const classInfos = new Map();
+let infoClasses = classGeneration, loweredGeneration = 0;
+const unclassed = { generation: -1, styles: new Map() };
+function classInfo(className) {
+  if (infoClasses !== classGeneration) {
+    infoClasses = classGeneration;
+    classInfos.clear();
+  }
+  let info = classInfos.get(className);
+  if (info === undefined) {
+    if (classInfos.size >= 1024) classInfos.clear();
+    info = { envFields: classEnvFields(className), reads: className ? classNodeReads(className) : 0, generation: -1, styles: new Map() };
+    classInfos.set(className, info);
+  }
+  return info;
 }
 
 // The class token that set `key`, for an error that names what the author wrote.

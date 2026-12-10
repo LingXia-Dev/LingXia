@@ -10471,7 +10471,8 @@ ${compose(hook, seen)}`;}
     resetDropped();
   }
   function nodeStyle(tag, props, data, extra, inherited2, direction, structure2, every, sizeClass, identity2, modal) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (typeof props.className === "string") noteEnv(classEnvFields(props.className));
+    const info = typeof props.className === "string" ? classInfo(props.className) : void 0;
+    if (info) noteEnv(info.envFields);
     if (usesViewportUnits(props.style) || usesViewportUnits(extra) || usesViewportUnits(every)) {
       noteViewportRead();
       noteEnv(VIEWPORT_FIELDS);
@@ -10491,22 +10492,39 @@ ${compose(hook, seen)}`;}
       loweredEnv = null;
     }
     if (environment !== loweredEnv) {
+      loweredGeneration++;
       lowered.clear();
       fresh.clear();
       loweredEnv = environment;
       if (seeded?.env === environment) for (const [key2, style3] of seeded.entries) {if(__lx_load(__lx_abort,0))throw __lx_abort;lowered.set(key2, style3);}
     }
     const className = props.className ?? "";
-    const reads = className ? classNodeReads(className) : 0;
-    const key = `${tag}\0${className}\0${reads & 2 && data ? JSON.stringify(data) : ""}\0${stateOf(props)}\0${mixedCheckbox(tag, props)}\0${direction}\0${sizeClass ?? ""}\0${reads & 1 ? (structure2 ?? []).join(",") : ""}\0${inherited2.fontSize}\0${JSON.stringify(inherited2.lineHeight)}\0${inherited2.fontWeight ?? ""}\0${inline2}\0${extraKey}\0${modal ? 1 : 0}`;
-    let style2 = lowered.get(key);
+    const reads = info ? info.reads : 0;
+    const lineHeight = inherited2.lineHeight;
+    const rest = `${reads & 2 && data ? JSON.stringify(data) : ""}\0${stateOf(props)}\0${mixedCheckbox(tag, props)}\0${direction}\0${sizeClass ?? ""}\0${reads & 1 ? (structure2 ?? []).join(",") : ""}\0${inherited2.fontSize}\0${typeof lineHeight === "object" && lineHeight !== null ? JSON.stringify(lineHeight) : lineHeight}\0${inherited2.fontWeight ?? ""}\0${inline2}\0${extraKey}\0${modal ? 1 : 0}`;
+    const near = info ?? unclassed;
+    if (near.generation !== loweredGeneration) {
+      near.generation = loweredGeneration;
+      near.styles.clear();
+    }
+    const nearKey = `${tag}\0${rest}`;
+    let style2 = near.styles.get(nearKey);
+    if (style2) return warnClamped(style2, identity2);
+    const key = `${tag}\0${className}\0${rest}`;
+    style2 = lowered.get(key);
     if (!style2) {
       style2 = lowerNodeStyle(tag, props, data, extra, inherited2, direction, structure2, void 0, sizeClass, identity2, modal);
       fresh.add(key);
       if (lowered.size >= 2048) lowered.delete(lowered.keys().next().value);
       Object.freeze(style2.fields);
       lowered.set(key, style2);
-    } else if (style2.clampWarnings?.length && typeof globalThis.__lingxiaWarn === "function") {
+    } else warnClamped(style2, identity2);
+    if (near.styles.size >= 256) near.styles.clear();
+    near.styles.set(nearKey, style2);
+    return style2;
+  }
+  function warnClamped(style2, identity2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (style2.clampWarnings?.length && typeof globalThis.__lingxiaWarn === "function") {
       for (const [name2, message] of style2.clampWarnings) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const warnKey = `${identity2 ?? ""}\0${name2}`;
         if (warnedClamp.has(warnKey)) continue;
@@ -10515,6 +10533,23 @@ ${compose(hook, seen)}`;}
       }
     }
     return style2;
+  }
+  var classInfos = /* @__PURE__ */ new Map();
+  var infoClasses = classGeneration;
+  var loweredGeneration = 0;
+  var unclassed = { generation: -1, styles: /* @__PURE__ */ new Map() };
+  function classInfo(className) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (infoClasses !== classGeneration) {
+      infoClasses = classGeneration;
+      classInfos.clear();
+    }
+    let info = classInfos.get(className);
+    if (info === void 0) {
+      if (classInfos.size >= 1024) classInfos.clear();
+      info = { envFields: classEnvFields(className), reads: className ? classNodeReads(className) : 0, generation: -1, styles: /* @__PURE__ */ new Map() };
+      classInfos.set(className, info);
+    }
+    return info;
   }
   function authoredClass(className, key, env) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     for (const token2 of className.split(/\s+/).filter(Boolean)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
