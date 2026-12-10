@@ -1351,6 +1351,7 @@ const breaks = (rule, kind, role, props) => (rule.tags && !rule.tags.includes(ki
   || rule.with?.some(name => !present(props[name])) || (rule.not && Object.keys(rule.not).some(name => rule.not[name].includes(props[name])))
   || rule.any?.every(alternative => breaks(alternative, kind, role, props))
   || rule.without?.some(name => present(props[name]));
+const propRuleOrder = new Map(Object.keys(authoringRules.prop).map((name, index) => [name, index]));
 function authoredRules(tag, props, parent) {
   if (typeof tag !== 'string' || !has(elements, tag)) return;
   const kind = tag;
@@ -1366,9 +1367,13 @@ function authoredRules(tag, props, parent) {
       if (breaks(rule, kind, role, props)) throw Error(`VIEW_PROP: ${rule.error}`);
     if (only && !only.roles.includes(props.role)) throw Error(`VIEW_PROP: ${only.error}`);
   }
-  for (const name in authoringRules.prop) {
+  // A node sets a few props and the table names dozens: check the ones it sets, in table order.
+  let named = null;
+  for (const name in props) if (props[name] !== undefined && propRuleOrder.has(name)) (named ??= []).push(name);
+  if (named === null) return;
+  if (named.length > 1) named.sort((a, b) => propRuleOrder.get(a) - propRuleOrder.get(b));
+  for (const name of named) {
     const value = props[name];
-    if (value === undefined) continue;
     for (const rule of authoringRules.prop[name])
       if ((!rule.on || rule.on.includes(kind)) && (!('value' in rule) || rule.value === value) && breaks(rule, kind, role, props)) throw Error(`VIEW_PROP: ${rule.error}`);
   }

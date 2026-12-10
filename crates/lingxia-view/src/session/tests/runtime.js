@@ -11530,6 +11530,7 @@ ${compose(hook, seen)}`;}
   }
   var present = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value !== void 0 && value !== false && !(typeof value === "string" && !value.trim())};
   var breaks = (rule, kind, role, props) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return rule.tags && !rule.tags.includes(kind) || rule.role && !rule.role.includes(role) || rule.with?.some((name2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !present(props[name2])}) || rule.not && Object.keys(rule.not).some((name2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return rule.not[name2].includes(props[name2])}) || rule.any?.every((alternative) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return breaks(alternative, kind, role, props)}) || rule.without?.some((name2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return present(props[name2])})};
+  var propRuleOrder = new Map(Object.keys(authoringRules.prop).map((name2, index) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [name2, index]}));
   function authoredRules(tag, props, parent) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof tag !== "string" || !has(elements, tag)) return;
     const kind = tag;
@@ -11545,9 +11546,12 @@ ${compose(hook, seen)}`;}
         {if(__lx_load(__lx_abort,0))throw __lx_abort;if (breaks(rule, kind, role, props)) throw Error(`VIEW_PROP: ${rule.error}`);}
       if (only && !only.roles.includes(props.role)) throw Error(`VIEW_PROP: ${only.error}`);
     }
-    for (const name2 in authoringRules.prop) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    let named4 = null;
+    for (const name2 in props) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[name2] !== void 0 && propRuleOrder.has(name2)) (named4 ?? (named4 = [])).push(name2);}
+    if (named4 === null) return;
+    if (named4.length > 1) named4.sort((a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return propRuleOrder.get(a) - propRuleOrder.get(b)});
+    for (const name2 of named4) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const value = props[name2];
-      if (value === void 0) continue;
       for (const rule of authoringRules.prop[name2])
         {if(__lx_load(__lx_abort,0))throw __lx_abort;if ((!rule.on || rule.on.includes(kind)) && (!("value" in rule) || rule.value === value) && breaks(rule, kind, role, props)) throw Error(`VIEW_PROP: ${rule.error}`);}
     }
