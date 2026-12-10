@@ -3483,6 +3483,30 @@
     "defaultMessage": "{sectors} sectors · {strokes, plural, =0 {nothing drawn} one {# stroke} other {# strokes}}",
     "description": "The kaleidoscope's sectors and strokes."
   },
+  "lab.demo.input.signIn.title": {
+    "defaultMessage": "Sign in with the password manager",
+    "description": "A View lab demo heading."
+  },
+  "lab.demo.input.signIn.try": {
+    "defaultMessage": "Pick a saved login from the keyboard, or type one and press Go to be offered to save it.",
+    "description": "What to try in a View lab demo."
+  },
+  "lab.label.username": {
+    "defaultMessage": "Username",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.password": {
+    "defaultMessage": "Password",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.signIn": {
+    "defaultMessage": "Sign in",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.readout.signedIn": {
+    "defaultMessage": "Signed in as {user}",
+    "description": "The sign-in demo's state, in words."
+  },
   "lab.readout.keyboards": {
     "defaultMessage": "Number {number} · numeric {numeric} · decimal {decimal}",
     "description": "The keyboards demo's state, in words."

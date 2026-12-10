@@ -2612,6 +2612,24 @@
   "lab.readout.kaleidoscope": {
     "defaultMessage": "{sectors} 个扇区 · {strokes, plural, =0 {尚未绘画} other {# 笔}}"
   },
+  "lab.demo.input.signIn.title": {
+    "defaultMessage": "用密码管理器登录"
+  },
+  "lab.demo.input.signIn.try": {
+    "defaultMessage": "从键盘选一个已存的登录信息，或输入后按“前往”，系统会提示保存。"
+  },
+  "lab.label.username": {
+    "defaultMessage": "用户名"
+  },
+  "lab.label.password": {
+    "defaultMessage": "密码"
+  },
+  "lab.label.signIn": {
+    "defaultMessage": "登录"
+  },
+  "lab.readout.signedIn": {
+    "defaultMessage": "已登录：{user}"
+  },
   "lab.readout.keyboards": {
     "defaultMessage": "数字 {number} · 整数 {numeric} · 小数 {decimal}"
   },

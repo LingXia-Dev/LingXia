@@ -1,5 +1,5 @@
 // Text & input demos of the View catalogue: each is the body of one demo.
-import { Fragment, t as message, useEnv, useId, useLocal } from '@lingxia/view';
+import { Fragment, t as message, useElement, useEnv, useId, useLocal } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
@@ -359,6 +359,28 @@ export const textDemos = {
   linkNotes: LinkNotesDemo,
   linkOff: LinkOffDemo,
 };
+// A sign-in form for the system password manager: it offers a saved login to fill, and submitting
+// the password (or leaving the page) offers to save what was typed.
+export function SignInDemo() {
+  const user = useLocal('');
+  const password = useLocal('');
+  const sent = useLocal('');
+  const secret = useElement();
+  const t = useSay();
+  const field = 'px-3 py-2 rounded-lg border border-line-strong bg-surface text-sm';
+  const submit = () => sent.set(user.value);
+  return (
+    <>
+      <input data-testid="lab-signin-user" bind={user} aria-label={t(labels.username)} autoComplete="username" autoCapitalize="none"
+        spellCheck={false} enterKeyHint="next" onSubmit={() => secret.focus()} placeholder={t(labels.username)} className={field} />
+      <input data-testid="lab-signin-password" ref={secret} bind={password} aria-label={t(labels.password)} type="password" autoComplete="current-password"
+        enterKeyHint="go" onSubmit={submit} placeholder={t(labels.password)} className={field} />
+      <Button data-testid="lab-signin-submit" variant="primary" onClick={submit} label={t(labels.signIn)} />
+      <Readout testId="lab-signin-state" state={`user=${sent.value}`}>{t(readouts.signedIn(sent.value))}</Readout>
+    </>
+  );
+}
+
 export const inputDemos = {
   suggestions: TypeaheadDemo,
   partly: PartlyDemo,
@@ -366,4 +388,5 @@ export const inputDemos = {
   fields: FieldsDemo,
   keyboards: KeyboardsDemo,
   form: FormSemanticsDemo,
+  signIn: SignInDemo,
 };

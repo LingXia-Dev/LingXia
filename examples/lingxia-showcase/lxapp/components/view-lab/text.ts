@@ -82,6 +82,7 @@ export const demos = {
     fields: { testId: 'lab-inputs', title: 'lab.demo.input.fields.title', try: 'lab.demo.input.fields.try' },
     keyboards: { testId: 'lab-keyboards', title: 'lab.demo.input.keyboards.title', try: 'lab.demo.input.keyboards.try' },
     form: { testId: 'lab-form', title: 'lab.demo.input.form.title', try: 'lab.demo.input.form.try' },
+    signIn: { testId: 'lab-signin', title: 'lab.demo.input.signIn.title', try: 'lab.demo.input.signIn.try' },
   },
   gestures: {
     stops: { testId: 'lab-drag', title: 'lab.demo.gestures.stops.title', try: 'lab.demo.gestures.stops.try' },
@@ -232,6 +233,7 @@ export const readouts = {
   select: (plan: string, billing: string): Words => m('lab.readout.select', { plan: plan || 'none', billing }),
   fields: (code: string, amount: string, day: string, time: string): Words =>
     m('lab.readout.fields', { code: code || '-', amount: amount || '-', day: day || '-', time: time || '-' }),
+  signedIn: (user: string): Words => m('lab.readout.signedIn', { user: user || '-' }),
   keyboards: (number: string, numeric: string, decimal: string): Words =>
     m('lab.readout.keyboards', { number: number || '-', numeric: numeric || '-', decimal: decimal || '-' }),
   last: (last: string): Words => m('lab.readout.last', { last }),
@@ -531,6 +533,9 @@ export const labels = {
   cannotRestore: 'lab.label.cannotRestore',
   keepIt: 'lab.label.keepIt',
   otp: 'lab.label.otp',
+  username: 'lab.label.username',
+  password: 'lab.label.password',
+  signIn: 'lab.label.signIn',
   otpHint: 'lab.label.otpHint',
   amount: 'lab.label.amount',
   amountHint: 'lab.label.amountHint',
