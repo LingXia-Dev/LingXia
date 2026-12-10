@@ -183,6 +183,50 @@ fn focus_from_a_submit_moves_to_an_editor_scrolled_out_of_view_and_reveals_it() 
 }
 
 #[test]
+fn a_credential_field_emptied_by_its_native_input_reports_an_empty_value() {
+    use crate::interaction::ime::{Credential, credential_fields};
+    use crate::text::input::Edit;
+    let mut page = ViewSession::new(&super::source(
+        "function render(){const u=useLocal('');return h('view',{},h('input',{key:'u',bind:u,autoFocus:true,autoComplete:'username'}),h('text',{},'['+u.value+']'))}",
+    ))
+    .unwrap();
+    let frame = page.layout(300, 400, 1.0).unwrap();
+    let user = frame.nodes[1].identity.clone();
+    let token = frame.nodes[1].input.as_ref().unwrap().edit_token.unwrap();
+    // What a platform sends for its native input's whole value: select all, then replace.
+    let whole = |text: &str| {
+        [
+            Edit::FinishComposition,
+            Edit::SelectAll,
+            Edit::Replace {
+                text: text.into(),
+                cursor: 1,
+                composing: false,
+            },
+        ]
+    };
+    page.edit_input(token, &user, &whole("A"), false)
+        .unwrap()
+        .unwrap();
+    let frame = page.layout(300, 400, 1.0).unwrap();
+    let fields = credential_fields(&frame.nodes);
+    assert_eq!(fields.len(), 1);
+    assert_eq!(
+        (fields[0].kind, fields[0].value.as_str()),
+        (Credential::Username, "A")
+    );
+    page.edit_input(token, &user, &whole(""), false)
+        .unwrap()
+        .unwrap();
+    let frame = page.layout(300, 400, 1.0).unwrap();
+    assert_eq!(credential_fields(&frame.nodes)[0].value, "");
+    assert_eq!(
+        frame.nodes[2].text, "[]",
+        "and the page's own value is empty too"
+    );
+}
+
+#[test]
 fn a_submit_that_clears_a_focused_textarea_repaints_it_empty() {
     use crate::text::input::Edit;
     let mut page = ViewSession::new(&super::source(

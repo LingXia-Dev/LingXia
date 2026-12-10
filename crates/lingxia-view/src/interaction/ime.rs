@@ -143,6 +143,70 @@ impl ImeConfig {
     }
 }
 
+/// The credential an `autoComplete` token names. System password managers fill and save only
+/// the platform's own text inputs, so each platform lays one over every such field: the
+/// focused field's native input takes the keyboard, the core keeps the text. A platform syncs
+/// what the native input holds back as a whole-value edit, sends its return key as a submit,
+/// and on a submit from a secure field asks the password manager to save.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Credential {
+    Username,
+    Password,
+    NewPassword,
+}
+
+impl Credential {
+    pub fn of(token: Option<&str>) -> Option<Self> {
+        match token? {
+            "username" => Some(Self::Username),
+            "current-password" => Some(Self::Password),
+            "new-password" => Some(Self::NewPassword),
+            _ => None,
+        }
+    }
+}
+
+/// One credential field of a frame, for the platform's native input over it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CredentialField {
+    pub id: String,
+    pub kind: Credential,
+    /// Page logical pixels: x, y, width, height.
+    pub rect: [f32; 4],
+    pub value: String,
+    /// The core's editor focus: the native input holds the keyboard while it is set.
+    pub focused: bool,
+    pub secure: bool,
+    pub enter: ReturnKey,
+    pub capitalize: Capitalize,
+}
+
+/// The enabled credential fields among `nodes`, in tree order.
+pub fn credential_fields(nodes: &[crate::scene::node::NodeSnapshot]) -> Vec<CredentialField> {
+    nodes
+        .iter()
+        .filter_map(|node| {
+            let input = node.input.as_ref().filter(|i| i.enabled)?;
+            let kind = Credential::of(input.ime.auto_complete.as_deref())?;
+            Some(CredentialField {
+                id: node.identity.to_string(),
+                kind,
+                rect: node.bounds,
+                value: input
+                    .edit
+                    .as_ref()
+                    .map_or_else(|| input.value.clone(), |e| e.text.clone()),
+                focused: input.edit_token.is_some(),
+                secure: input.ime.secure,
+                enter: input.ime.return_key,
+                capitalize: input.ime.capitalize,
+            })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -268,5 +332,21 @@ mod tests {
                 .picker
                 .is_none()
         );
+    }
+
+    #[test]
+    fn only_credential_tokens_name_a_credential() {
+        assert_eq!(Credential::of(Some("username")), Some(Credential::Username));
+        assert_eq!(
+            Credential::of(Some("current-password")),
+            Some(Credential::Password)
+        );
+        assert_eq!(
+            Credential::of(Some("new-password")),
+            Some(Credential::NewPassword)
+        );
+        assert_eq!(Credential::of(Some("one-time-code")), None);
+        assert_eq!(Credential::of(Some("email")), None);
+        assert_eq!(Credential::of(None), None);
     }
 }
