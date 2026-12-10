@@ -29,6 +29,9 @@ mod intl;
 #[path = "event_bus.rs"]
 pub(crate) mod event_bus;
 
+#[path = "logic_call.rs"]
+pub(crate) mod logic_call;
+
 #[path = "lx_error.rs"]
 mod lx_error;
 pub use lx_error::lx_error_classes;
@@ -160,6 +163,8 @@ pub(crate) enum ServiceMessage {
     // Create a new AppService (JS runtime) for this LxApp instance
     CreateAppSvc {
         lxapp: Arc<LxApp>,
+        /// The runtime-wide number of the context this creates.
+        context: u64,
     },
     // Terminate AppService for this LxApp instance. ACK returned when cleanup completes.
     TerminateAppSvc {
@@ -214,9 +219,12 @@ pub(crate) enum ServiceMessage {
         tx: oneshot::Sender<Result<String, EvalError>>,
     },
     /// Run `job` in the lxapp's Logic context.
-    RunInLogic {
+    RunInLogic { lxapp: Arc<LxApp>, job: LogicJob },
+    /// Spawn `task` in Logic context `context` of the lxapp; dropped when that context ended.
+    CallInLogic {
         lxapp: Arc<LxApp>,
-        job: LogicJob,
+        context: u64,
+        task: logic_call::LogicTask,
     },
 }
 
@@ -242,6 +250,15 @@ impl WorkerAssignment {
 }
 
 static NEXT_TERMINATION_TOKEN: AtomicU64 = AtomicU64::new(1);
+static NEXT_LOGIC_CONTEXT: AtomicU64 = AtomicU64::new(1);
+
+/// Numbers the context a queued `CreateAppSvc` starts and makes it `lxapp`'s current one,
+/// which ends every older context's functions and leases at once.
+fn begin_logic_context(lxapp: &LxApp) -> u64 {
+    let context = NEXT_LOGIC_CONTEXT.fetch_add(1, Ordering::Relaxed);
+    lxapp.logic_context.store(context, Ordering::SeqCst);
+    context
+}
 
 /// Enum representing different sources of PageInstance service calls
 pub enum PageSvcSource {
@@ -841,6 +858,48 @@ pub(crate) async fn lxapp_service_handler(
     let _ = runtime.run_pending_jobs();
 }
 
+/// App ids whose next Logic context fails to start in its worker, as a failed init does.
+#[cfg(feature = "testing")]
+static LOGIC_START_FAILURES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+#[cfg(feature = "testing")]
+pub(crate) fn fail_next_logic_start(appid: &str) {
+    LOGIC_START_FAILURES
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .push(appid.to_string());
+}
+
+#[cfg(feature = "testing")]
+fn take_logic_start_failure(appid: &str) -> bool {
+    let mut failures = LOGIC_START_FAILURES
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    let found = failures.iter().position(|id| id == appid);
+    found.map(|index| failures.remove(index)).is_some()
+}
+
+/// A Logic context being created; one that never started is not the app's live context, so
+/// its handles and leases are dead.
+struct StartingContext {
+    lxapp: Arc<LxApp>,
+    context: u64,
+    started: bool,
+}
+
+impl Drop for StartingContext {
+    fn drop(&mut self) {
+        if !self.started {
+            let _ = self.lxapp.logic_context.compare_exchange(
+                self.context,
+                0,
+                std::sync::atomic::Ordering::SeqCst,
+                std::sync::atomic::Ordering::SeqCst,
+            );
+        }
+    }
+}
+
 async fn handle_service_message(
     worker_id: usize,
     runtime: JSRuntime,
@@ -848,7 +907,16 @@ async fn handle_service_message(
     current_ctx: &mut Option<JSContext>,
 ) {
     match message {
-        ServiceMessage::CreateAppSvc { lxapp } => {
+        ServiceMessage::CreateAppSvc { lxapp, context } => {
+            let mut starting = StartingContext {
+                lxapp: lxapp.clone(),
+                context,
+                started: false,
+            };
+            #[cfg(feature = "testing")]
+            if take_logic_start_failure(&lxapp.appid) {
+                return;
+            }
             if lxapp
                 .session
                 .while_alive(lxapp.wait_permissions_ready())
@@ -861,6 +929,7 @@ async fn handle_service_message(
 
             // Register LxApp runtime context and bind identity to JSContext
             register_app_ctx(&ctx, &lxapp);
+            logic_call::install(&ctx, context);
 
             // register PageInstance and App
             if let Err(e) = app::init(&ctx) {
@@ -1033,6 +1102,7 @@ async fn handle_service_message(
             }
 
             *current_ctx = Some(ctx.clone());
+            starting.started = true;
         }
         ServiceMessage::TerminateAppSvc { lxapp, ack_tx, .. } => {
             if let Some(ctx) = current_ctx.as_ref() {
@@ -1382,6 +1452,22 @@ async fn handle_service_message(
                 job(ctx.clone());
             }
         }
+        ServiceMessage::CallInLogic {
+            lxapp,
+            context,
+            task,
+        } => {
+            let Some(ctx) = current_ctx.as_ref() else {
+                return;
+            };
+            let same_app = LxApp::from_ctx(ctx)
+                .map(|ctx_app| ctx_app.session.id == lxapp.session.id)
+                .unwrap_or(false);
+            // Off the pump, ungated: a dropped `task` tells its caller the context ended.
+            if same_app {
+                logic_call::spawn_in(ctx, context, task);
+            }
+        }
     }
 }
 
@@ -1425,6 +1511,7 @@ pub(crate) fn create_app_svc(
         lxapp.logic_contexts.send_modify(|count| *count += 1);
         if let Err(e) = sender.send(ServiceMessage::CreateAppSvc {
             lxapp: lxapp.clone(),
+            context: begin_logic_context(&lxapp),
         }) {
             release_logic_context(&lxapp);
             free_workers.lock().unwrap().push_front(worker_id);
@@ -1469,6 +1556,7 @@ fn reactivate_or_reuse_locked(
         lxapp.logic_contexts.send_modify(|count| *count += 1);
         if let Err(e) = sender.send(ServiceMessage::CreateAppSvc {
             lxapp: lxapp.clone(),
+            context: begin_logic_context(lxapp),
         }) {
             release_logic_context(lxapp);
             return Err(e.into());
@@ -1508,6 +1596,7 @@ pub(crate) fn terminate_app_svc(
         let worker_id = assignment.worker_id();
         let token = NEXT_TERMINATION_TOKEN.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
+        lxapp_arc.logic_context.store(0, Ordering::SeqCst);
         // Enqueue and publish Terminating under one lock so a concurrent reopen
         // cannot put CreateAppSvc ahead of this termination.
         sender.send(ServiceMessage::TerminateAppSvc {
@@ -1659,6 +1748,7 @@ pub(crate) fn restart_app_svc(
         sender
             .send(ServiceMessage::CreateAppSvc {
                 lxapp: lxapp.clone(),
+                context: begin_logic_context(&lxapp),
             })
             .map(|()| {
                 assignments.insert(key, WorkerAssignment::Active(assignment.worker_id()));
@@ -1672,6 +1762,7 @@ pub(crate) fn restart_app_svc(
         }) {
             Ok(()) => sender.send(ServiceMessage::CreateAppSvc {
                 lxapp: lxapp.clone(),
+                context: begin_logic_context(&lxapp),
             }),
             Err(e) => Err(e),
         }

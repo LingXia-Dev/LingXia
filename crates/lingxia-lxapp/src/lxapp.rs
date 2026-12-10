@@ -45,6 +45,35 @@ mod display_language;
 pub mod host_appearance;
 pub mod host_contrast;
 mod launch;
+#[cfg(feature = "js-appservice")]
+mod logic_lease;
+#[cfg(feature = "js-appservice")]
+pub use logic_lease::LogicLease;
+#[cfg(not(feature = "js-appservice"))]
+mod logic_lease {
+    #[derive(Default)]
+    pub(crate) struct LeaseBook;
+
+    impl super::LxApp {
+        pub(crate) fn leased(&self) -> bool {
+            false
+        }
+
+        pub(crate) fn launcher_owned(&self) -> bool {
+            false
+        }
+
+        pub(crate) fn after_failed_open(&self) {}
+
+        pub(crate) fn mark_shown(&self) {
+            if let Some(manager) = super::get_lxapps_manager() {
+                manager.cancel_delayed_destroy(&self.appid);
+            }
+            self.presented
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+}
 pub mod localized_text;
 mod messages;
 pub(crate) mod metadata;
@@ -135,6 +164,8 @@ pub use runtime_ops::{
     restart_lxapp, show_lxapp_in_region, terminate_lxapp, uninstall_lxapp,
 };
 pub(crate) use runtime_registry::get_lxapps_manager;
+#[cfg(feature = "testing")]
+pub(crate) use runtime_registry::set_lxapps_manager;
 pub use runtime_registry::{
     PageWebView, await_page_webview, await_page_webview_then, find_page_by_instance_id,
     find_page_by_webtag, get_platform, theme_for, try_get,
@@ -177,6 +208,8 @@ const PAGE_STACK_MAX: usize = 10;
 
 /// Configured worker/stack count override. Must be set before runtime initialization.
 static NUM_WORKERS: OnceLock<usize> = OnceLock::new();
+/// How long a closed session keeps its Logic warm before it is destroyed.
+const WARM_SESSION_TTL: Duration = Duration::from_secs(1800);
 static LXAPP_SOURCE_OVERRIDES: OnceLock<Mutex<HashMap<String, LxAppBundleSource>>> =
     OnceLock::new();
 #[cfg(feature = "dev-bundles")]
@@ -492,7 +525,7 @@ pub struct LxApps {
     lxapp_stack: Mutex<VecDeque<String>>,
 
     /// The host platform: file system access, UI callbacks, etc.
-    platform: Arc<Platform>,
+    pub(crate) platform: Arc<Platform>,
 
     /// Reference to the executor
     /// Handles async task execution for lxapp apps
@@ -510,6 +543,8 @@ pub struct LxApps {
 
 struct PendingDestroy {
     generation: u64,
+    delay: Duration,
+    deadline: Instant,
     cancel: oneshot::Sender<()>,
 }
 
@@ -830,7 +865,7 @@ impl LxApps {
         })
     }
 
-    fn ensure_lxapp_with_session_class(
+    pub(crate) fn ensure_lxapp_with_session_class(
         &self,
         appid: String,
         release_type: Channel,
@@ -1021,10 +1056,25 @@ impl LxApps {
         &self,
         app: &Arc<LxApp>,
     ) -> Result<WorkerTermination, lingxia_error::Error> {
+        self.retire_locked_with_completion_if(app, false, || true)
+            .map(|completion| completion.expect("retired unconditionally"))
+    }
+
+    /// Retires `app` if `still` holds once its presentation lock is held, else leaves it and
+    /// returns `None`. `never_shown`: nothing of it is on screen, so no hide or close handshake.
+    fn retire_locked_with_completion_if(
+        &self,
+        app: &Arc<LxApp>,
+        never_shown: bool,
+        still: impl FnOnce() -> bool,
+    ) -> Result<Option<WorkerTermination>, lingxia_error::Error> {
         let _open = app
             .presentation_open_lock
             .lock()
             .unwrap_or_else(|e| e.into_inner());
+        if !still() {
+            return Ok(None);
+        }
         // Retain before removing from the live map, including on timeout/cancellation.
         self.instances
             .lock()
@@ -1039,12 +1089,14 @@ impl LxApps {
             self.remove_from_stack(&app.appid);
             self.cancel_delayed_destroy(&app.appid);
         }
-        let completion = app.shutdown_with_completion(false)?;
-        app.complete_programmatic_close(app.session_id());
+        let completion = app.shutdown_with_completion(never_shown)?;
+        if !never_shown {
+            app.complete_programmatic_close(app.session_id());
+        }
         if is_current {
             self.lxapps.remove(&app.appid);
         }
-        Ok(completion)
+        Ok(Some(completion))
     }
 
     /// Completely destroy an LxApp (shutdown + removal from manager and stack).
@@ -1138,6 +1190,13 @@ impl LxApps {
 
     /// Schedule a delayed destroy for an app; cancel on reopen.
     pub(crate) fn schedule_delayed_destroy(self: &Arc<Self>, appid: String) {
+        self.schedule_delayed_destroy_after(appid, WARM_SESSION_TTL);
+    }
+
+    /// Schedule the destroy `delay` from now, replacing a pending one. A session leased by
+    /// then is kept; its last lease schedules again.
+    pub(crate) fn schedule_delayed_destroy_after(self: &Arc<Self>, appid: String, delay: Duration) {
+        let deadline = Instant::now() + delay;
         let generation = self.next_destroy_generation.fetch_add(1, Ordering::Relaxed);
         let (cancel, rx) = oneshot::channel();
         {
@@ -1148,13 +1207,18 @@ impl LxApps {
             replace_pending_destroy(
                 &mut pending,
                 appid.clone(),
-                PendingDestroy { generation, cancel },
+                PendingDestroy {
+                    generation,
+                    delay,
+                    deadline,
+                    cancel,
+                },
             );
         }
 
         let mgr_weak = Arc::downgrade(self);
         std::mem::drop(crate::executor::spawn(async move {
-            let sleep = time::sleep(Duration::from_secs(1800));
+            let sleep = time::sleep(delay);
             tokio::pin!(rx);
             tokio::pin!(sleep);
             tokio::select! {
@@ -1170,12 +1234,43 @@ impl LxApps {
                         .unwrap_or_else(|poisoned| poisoned.into_inner());
                     claim_pending_destroy(&mut pending, &appid, generation)
                 };
-                if should_destroy {
-                    info!("Delayed destroy triggered after inactivity").with_appid(appid.clone());
-                    mgr.destroy_lxapp(&appid);
+                if !should_destroy {
+                    return;
                 }
+                let app = mgr.lxapps.get(&appid).map(|app| app.value().clone());
+                // A launcher-started session never shown ends only if, under its locks, it still
+                // is one and nothing leases it.
+                #[cfg(feature = "js-appservice")]
+                if let Some(app) = app.as_ref().filter(|app| app.launcher_owned()) {
+                    if mgr.retire_idle_windowless(app).is_none() && app.leased() {
+                        app.destroy_deferred.store(true, Ordering::SeqCst);
+                    }
+                    return;
+                }
+                if let Some(app) = app.as_ref().filter(|app| app.leased()) {
+                    // Its last lease schedules the destroy again.
+                    app.destroy_deferred.store(true, Ordering::SeqCst);
+                    info!("Delayed destroy deferred: Logic is leased").with_appid(appid.clone());
+                    return;
+                }
+                info!("Delayed destroy triggered after inactivity").with_appid(appid.clone());
+                mgr.destroy_lxapp(&appid);
             }
         }));
+    }
+
+    /// Whether a delayed destroy is pending for `appid`, and after how long it was set.
+    pub(crate) fn pending_destroy_delay(&self, appid: &str) -> Option<Duration> {
+        self.pending_destroy_when(appid).map(|(delay, _)| delay)
+    }
+
+    /// `appid`'s pending destroy: the delay it was set with, and when it fires.
+    pub(crate) fn pending_destroy_when(&self, appid: &str) -> Option<(Duration, Instant)> {
+        self.pending_destroy
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(appid)
+            .map(|pending| (pending.delay, pending.deadline))
     }
 
     /// Cancel any pending delayed destroy for the given app.
@@ -1452,6 +1547,19 @@ pub struct LxApp {
     /// Current runtime session of this app (id + status)
     pub(crate) session: LxAppSession,
     pub(crate) logic_contexts: tokio::sync::watch::Sender<usize>,
+    /// The runtime-wide number of this app's live Logic context, or 0 with none.
+    pub(crate) logic_context: AtomicU64,
+    /// Leases on the live Logic context.
+    pub(crate) logic_leases: Mutex<logic_lease::LeaseBook>,
+    /// The host has shown this session at least once.
+    pub(crate) presented: AtomicBool,
+    /// Nonzero while a `LogicLauncher` started this session and the host has not shown it;
+    /// orders such sessions by start.
+    pub(crate) windowless_start: AtomicU64,
+    /// A delayed destroy came due while a lease held the session; the last lease re-arms it.
+    pub(crate) destroy_deferred: AtomicBool,
+    /// Logic launched with no page; the first open delivers its launch options through `onShow`.
+    pub(crate) windowless_launch: AtomicBool,
     /// Whether `App.onLaunch` of the current Logic context has settled
     /// (returned, resolved or rejected). Reset whenever onLaunch is due again.
     pub(crate) launch_settled: tokio::sync::watch::Sender<bool>,
@@ -2676,6 +2784,12 @@ impl LxApp {
             logic_feature_snapshots: Mutex::new(Default::default()),
             session,
             logic_contexts: tokio::sync::watch::channel(0).0,
+            logic_context: AtomicU64::new(0),
+            logic_leases: Mutex::new(Default::default()),
+            presented: AtomicBool::new(false),
+            windowless_start: AtomicU64::new(0),
+            destroy_deferred: AtomicBool::new(false),
+            windowless_launch: AtomicBool::new(false),
             launch_settled: tokio::sync::watch::channel(false).0,
             launch_gate: Default::default(),
             launch_deadline_ms: Mutex::new(None),
@@ -4897,6 +5011,18 @@ impl LxApp {
     }
 
     pub(crate) fn open(&self, options: LxAppStartupOptions) -> Result<(), lingxia_error::Error> {
+        // A user open outranks Logic a launcher started; freeing a worker waits, so it runs
+        // before the admission permit and the presentation lock, and only for an open the
+        // checks below will not refuse.
+        #[cfg(feature = "js-appservice")]
+        if !self.session.is_retired()
+            && sheet_opener(&options).is_ok()
+            && self
+                .current_open_region()
+                .is_none_or(|current| current == LxAppOpenRegion::from(options.open_mode))
+        {
+            self.make_room_for_logic(options.caller.as_ref().and_then(Weak::upgrade));
+        }
         let _admission = self
             .admission
             .get()
@@ -4935,8 +5061,10 @@ impl LxApp {
         let asked_by_opener = options.opener.is_some();
         let result = self.open_claimed(options, began_opening);
         if result.is_err() {
-            if began_opening {
-                let _ = self.cas_status(LxAppSessionStatus::Opening, LxAppSessionStatus::Closed);
+            if began_opening
+                && self.cas_status(LxAppSessionStatus::Opening, LxAppSessionStatus::Closed)
+            {
+                self.after_failed_open();
             }
             if claimed {
                 // A platform can fail after it has attached the controller (for
@@ -5407,6 +5535,7 @@ impl LxApp {
             if options.open_mode == lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet {
                 options.opener = self.self_weak.get().cloned();
             }
+            options.caller = self.self_weak.get().cloned();
             let app = manager.ensure_lxapp(appid.clone(), options.release_type)?;
             app.open(options)?;
         }
@@ -6475,6 +6604,8 @@ mod delayed_destroy_tests {
             &mut pending,
             "app".to_string(),
             PendingDestroy {
+                delay: WARM_SESSION_TTL,
+                deadline: Instant::now(),
                 generation: 1,
                 cancel: first_cancel,
             },
@@ -6488,6 +6619,8 @@ mod delayed_destroy_tests {
             &mut pending,
             "app".to_string(),
             PendingDestroy {
+                delay: WARM_SESSION_TTL,
+                deadline: Instant::now(),
                 generation: 2,
                 cancel: second_cancel,
             },
@@ -6506,6 +6639,8 @@ mod delayed_destroy_tests {
             &mut pending,
             "app".to_string(),
             PendingDestroy {
+                delay: WARM_SESSION_TTL,
+                deadline: Instant::now(),
                 generation: 2,
                 cancel,
             },

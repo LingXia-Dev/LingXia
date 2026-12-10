@@ -27,12 +27,20 @@ pub(crate) use lxapp_state::LxAppStates;
 #[cfg(feature = "testing")]
 #[doc(hidden)]
 pub mod testing;
+#[cfg(feature = "js-appservice")]
+pub use crate::appservice::{LogicCallError, LogicFunction};
+#[cfg(feature = "js-appservice")]
+pub use crate::lxapp::LogicLease;
 pub use extension::{
     Ext, Extension, ExtensionContext, PlatformChannel, linked_extension_version,
     register_linked_extensions,
 };
 pub(crate) use extension::{release_extension_states, set_host_data_dir};
 pub use lxapp_state::{FromLxApp, LxAppState};
+/// The facade exports it as `lingxia::CancellationToken`, beside `LogicFunction`.
+#[doc(hidden)]
+#[cfg(feature = "js-appservice")]
+pub use tokio_util::sync::CancellationToken;
 pub mod page_state;
 pub use page_state::{PageCallGuard, PageState, clear_page_state, track_page_call};
 #[cfg(all(feature = "automation", feature = "webview"))]
@@ -741,6 +749,9 @@ pub struct HostInvocationContext {
     page: Option<crate::page::PageInstanceId>,
     /// The native extension whose route is called, from the route's registration.
     extension: Option<&'static str>,
+    /// The function a Logic caller passed after its input.
+    #[cfg(feature = "js-appservice")]
+    logic_function: Option<crate::appservice::LogicFunction>,
 }
 
 impl HostInvocationContext {
@@ -776,7 +787,33 @@ impl HostInvocationContext {
             lxapp,
             page,
             extension: None,
+            logic_function: None,
         })
+    }
+
+    /// Carries `function`, which the calling Logic passed after its input, to the route as
+    /// its `LogicFunction` argument. The function stays in `ctx`, the caller's own context.
+    #[doc(hidden)]
+    #[cfg(feature = "js-appservice")]
+    pub fn with_logic_function(
+        mut self,
+        ctx: &rong::JSContext,
+        function: rong::JSFunc,
+    ) -> rong::JSResult<Self> {
+        if !LxApp::from_ctx(ctx).is_ok_and(|app| Arc::ptr_eq(&app, &self.lxapp)) {
+            return Err(rong::HostError::new(
+                rong::error::E_INVALID_STATE,
+                "a function is passed only by the Logic making the call",
+            )
+            .into());
+        }
+        self.logic_function = Some(crate::appservice::LogicFunction::hold(ctx, function)?);
+        Ok(self)
+    }
+
+    #[cfg(feature = "js-appservice")]
+    pub(crate) fn logic_function(&self) -> Option<crate::appservice::LogicFunction> {
+        self.logic_function.clone()
     }
 
     pub(crate) fn for_dispatch(
@@ -794,6 +831,8 @@ impl HostInvocationContext {
             lxapp,
             page: page.map(|page| page.instance_id()),
             extension: None,
+            #[cfg(feature = "js-appservice")]
+            logic_function: None,
         })
     }
 
@@ -2321,6 +2360,25 @@ mod tests {
         fn drop(&mut self) {
             DROPS.fetch_add(1, Ordering::SeqCst);
         }
+    }
+
+    #[cfg(feature = "js-appservice")]
+    #[test]
+    fn a_logic_function_argument_is_the_hosts_own_routes_alone() {
+        let (_root, standard, _control) = same_app_id_with_different_classes();
+        let caller = AuthenticatedCaller::for_lxapp(&standard);
+        let mut invocation =
+            HostInvocationContext::for_dispatch(Arc::clone(&standard), &caller, None)
+                .expect("matching scope");
+        let missing = crate::appservice::LogicFunction::__acquire(&invocation).unwrap_err();
+        assert_eq!(missing.code(), "E_INVALID_ARG");
+        invocation.extension = Some("test.ext");
+        let refused = crate::appservice::LogicFunction::__acquire(&invocation).unwrap_err();
+        assert_eq!(refused.code(), "E_INVALID_STATE");
+        assert!(
+            refused.message().contains("native extension"),
+            "{refused:?}"
+        );
     }
 
     #[tokio::test]

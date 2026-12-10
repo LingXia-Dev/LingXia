@@ -82,7 +82,7 @@ impl Drop for TestSession {
 /// downloaded update takes, then opens with its Logic running.
 #[doc(hidden)]
 pub struct TestStore {
-    manager: crate::lxapp::LxApps,
+    manager: Arc<crate::lxapp::LxApps>,
     root: PathBuf,
 }
 
@@ -102,13 +102,30 @@ impl TestStore {
         let dir = |name: &str| root.join(name).display().to_string();
         let runtime = Platform::new(dir("data"), dir("cache"), "en-US".to_string())
             .map_err(|err| lingxia_error::Error::internal(format!("test platform: {err}")))?;
-        let manager = crate::lxapp::LxApps::for_test(runtime, LxAppWorkers::init(4)?, 4);
+        let manager = Arc::new(crate::lxapp::LxApps::for_test(
+            runtime,
+            LxAppWorkers::init(4)?,
+            4,
+        ));
+        // The first store is the process's runtime, as an app's manager is: lifecycle paths
+        // (an open, a lease drop, low memory) find it there.
+        let _ = crate::lxapp::set_lxapps_manager(manager.clone());
         Ok(Self { manager, root })
     }
 
     /// Installs `package`, an lxapp build's output directory, as a downloaded update and opens
     /// the app. A refused update leaves the installed version open; a refused first install fails.
     pub fn install(&self, package: &Path) -> lingxia_error::Result<Arc<LxApp>> {
+        let appid = self.stage(package)?;
+        let app = self.manager.ensure_lxapp(appid, crate::default_channel())?;
+        app.set_status(LxAppSessionStatus::Opened);
+        app.ensure_app_service_running()?;
+        app.ensure_app_launch_dispatched()?;
+        Ok(app)
+    }
+
+    /// Puts `package` where the next session of its app starts from, without starting one.
+    pub fn stage(&self, package: &Path) -> lingxia_error::Result<String> {
         let manifest = std::fs::read_to_string(package.join("lxapp.json"))?;
         let manifest: serde_json::Value = serde_json::from_str(&manifest)
             .map_err(|err| lingxia_error::Error::invalid_data(err.to_string()))?;
@@ -126,10 +143,75 @@ impl TestStore {
         builder.append_dir_all(".", package)?;
         builder.into_inner()?.finish()?;
         crate::lxapp::metadata::downloaded_upsert(&appid, channel, &version, &archive, None)?;
-        let app = self.manager.ensure_lxapp(appid, channel)?;
-        app.set_status(LxAppSessionStatus::Opened);
+        Ok(appid)
+    }
+
+    /// Starts `package`'s app as a host control surface, as the native bootstrap does; it is
+    /// read in place, as a host-bundled one is.
+    pub fn control_surface(&self, package: &Path) -> lingxia_error::Result<Arc<LxApp>> {
+        let appid = self.stage(package)?;
+        crate::lxapp::register_dev_bundle_source(appid.clone(), package);
+        self.manager.ensure_lxapp_with_session_class(
+            appid,
+            crate::default_channel(),
+            crate::lxapp::AppSessionClass::ControlSurface,
+        )
+    }
+
+    /// When `appid`'s pending destroy fires, if one is pending.
+    pub fn pending_destroy_deadline(&self, appid: &str) -> Option<std::time::Instant> {
+        self.manager
+            .pending_destroy_when(appid)
+            .map(|(_, deadline)| deadline)
+    }
+
+    /// The platform the store's apps run on; the recording fake in tests.
+    pub fn platform(&self) -> Arc<Platform> {
+        self.manager.platform.clone()
+    }
+
+    /// `appid`'s next Logic context fails to start in its worker, as a failed init does.
+    #[cfg(feature = "js-appservice")]
+    pub fn fail_next_logic_start(&self, appid: &str) {
+        crate::appservice::fail_next_logic_start(appid);
+    }
+
+    /// The delay of `appid`'s pending destroy, if one is pending.
+    pub fn pending_destroy(&self, appid: &str) -> Option<std::time::Duration> {
+        self.manager.pending_destroy_delay(appid)
+    }
+
+    /// Opens `appid` as a sheet whose opener is already gone, so the open is refused.
+    pub fn open_refused(&self, appid: &str) -> lingxia_error::Error {
+        let mut options = crate::LxAppStartupOptions::new("");
+        options.opener = Some(std::sync::Weak::new());
+        match crate::lxapp::open_lxapp(appid, options) {
+            Ok(_) => panic!("an open with a dead opener went through"),
+            Err(error) => error,
+        }
+    }
+
+    /// Starts `appid`'s Logic with no page, as the host starts home's at launch.
+    pub fn start_logic(&self, appid: &str) -> lingxia_error::Result<Arc<LxApp>> {
+        let app = self
+            .manager
+            .ensure_lxapp(appid.to_string(), crate::default_channel())?;
         app.ensure_app_service_running()?;
+        app.ensure_app_launch_dispatched()?;
         Ok(app)
+    }
+
+    /// Moves `appid` to opening, as an open does once it holds the presentation lock.
+    pub fn begin_open(&self, appid: &str) -> bool {
+        crate::try_get(appid).is_some_and(|app| {
+            app.cas_status(LxAppSessionStatus::Closed, LxAppSessionStatus::Opening)
+        })
+    }
+
+    /// Ends `appid` for a user open's worker if it may be; whether it did.
+    #[cfg(feature = "js-appservice")]
+    pub fn preempt(&self, appid: &str) -> bool {
+        crate::try_get(appid).is_some_and(|app| self.manager.retire_windowless(&app).is_some())
     }
 
     /// Closes `appid`'s session as the host does when the user leaves it.

@@ -165,9 +165,19 @@ lingxia-platform = { workspace = true, features = ["testing"] }
 name = "test_host"
 required-features = ["testing"]
 
+[[test]]
+name = "logic_call"
+required-features = ["testing", "standard"]
+
+[[test]]
+name = "logic_launcher_scope"
+required-features = ["testing", "standard"]
+
 [dev-dependencies]
 # Tests run the runtime against the recording fake, on every host.
 lingxia-platform = { workspace = true, features = ["fake"] }
 futures = { workspace = true }
 lxapp = { workspace = true, default-features = false, features = ["test-utils"] }
 tempfile = "3"
+# `LogicFunction::hold` from a Logic context, as a first-party extension does.
+rong = { workspace = true }

@@ -69,6 +69,7 @@ repository = "https://github.com/LingXia-Dev/LingXia"
 tokio = { version = "1.0", features = ["rt", "time", "macros", "sync"] }
 futures = "0.3.34"
 futures-core = "0.3.34"
+tokio-util = { version = "0.7", default-features = false }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0.151", features = ["raw_value"] }
 # JSON schemas of lxapp.json and lingxia.yaml; only the `schema` features pull it in.

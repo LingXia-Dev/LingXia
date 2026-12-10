@@ -287,7 +287,7 @@ async fn recreate_waits_for_worker_release_and_joins_pending_termination() {
     );
     replacement.config().logic = Some(LxAppLogicEntry::Enabled(true));
     f.workers.create_app_svc(replacement.clone()).unwrap();
-    let ServiceMessage::CreateAppSvc { lxapp } = f.messages.try_recv().unwrap() else {
+    let ServiceMessage::CreateAppSvc { lxapp, .. } = f.messages.try_recv().unwrap() else {
         panic!("replacement must acquire the released worker");
     };
     assert!(Arc::ptr_eq(&lxapp, &replacement));

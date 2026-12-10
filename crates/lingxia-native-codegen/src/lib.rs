@@ -655,6 +655,8 @@ struct NativeRoute {
     loc: SourceLoc,
     /// Takes an `Ext<T>`, which only a native extension's routes can.
     uses_ext: bool,
+    /// Takes a `LogicFunction`, which only the host's own routes can.
+    takes_function: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1295,6 +1297,10 @@ fn extract_route_info(
         channel_out,
         fn_ident: item_fn.sig.ident.to_string(),
         uses_ext: params.0.iter().any(|param| matches!(param, Param::Ext(_))),
+        takes_function: params
+            .0
+            .iter()
+            .any(|param| matches!(param, Param::LogicFunction)),
         module: Vec::new(),
         cfgs: cfgs(&item_fn.attrs),
         loc,
@@ -2004,6 +2010,13 @@ fn render_rust_module(
     out.push_str("mod __lingxia_native {\n");
     out.push_str("    pub fn install() {\n");
     for r in &manifest.routes {
+        if r.takes_function && extension.is_some() {
+            bail!(
+                "{}: route `{}` takes `LogicFunction`, which only a host's own routes can",
+                r.loc.display(),
+                r.route
+            );
+        }
         if r.uses_ext && extension.is_none() {
             bail!(
                 "{}: route `{}` takes `Ext<T>` but this crate declares no `[package.metadata.lingxia.extension]`",
@@ -2390,7 +2403,7 @@ export interface NativeChannel<In = unknown, Out = In> {
 // The extension host example's e2e fixture (`tests/echo-app/logic.js`) hand-copies this
 // client's calls rather than running it; keep the two in step.
 const LOGIC_DISPATCH_HELPER: &str = r#"interface LogicNativeBridge {
-  invoke<R>(route: string, input?: unknown, pageId?: string): Promise<R>;
+  invoke<R>(route: string, input?: unknown, pageId?: string, run?: (...args: any[]) => unknown): Promise<R>;
   invokeSync<R>(route: string, input?: unknown, pageId?: string): R;
   stream<E, R>(route: string, input?: unknown, options?: NativeCallOptions, pageId?: string): NativeTask<E, R>;
   channel<In, Out>(route: string, input?: unknown, pageId?: string): Promise<NativeChannel<In, Out>>;
@@ -2864,6 +2877,28 @@ fn render_route_method(route: &NativeRoute, target: RenderTarget) -> String {
         .unwrap_or_default();
 
     match target {
+        RenderTarget::Logic if route.takes_function => {
+            let output = rust_to_ts(route.output.as_deref().unwrap_or("void"));
+            let run = "run: (...args: any[]) => unknown";
+            if route.input.is_some() {
+                format!(
+                    "({input_arg}, {run}): Promise<{output}> => __dispatch().invoke<{output}>(\"{}\", input, pageId, run)",
+                    route.route
+                )
+            } else {
+                format!(
+                    "({run}): Promise<{output}> => __dispatch().invoke<{output}>(\"{}\", undefined, pageId, run)",
+                    route.route
+                )
+            }
+        }
+        RenderTarget::View if route.takes_function => {
+            let output = rust_to_ts(route.output.as_deref().unwrap_or("void"));
+            format!(
+                "(): Promise<{output}> => Promise.reject({{ code: \"E_NOT_SUPPORTED\", message: \"{} takes a Logic function; call it from Logic\" }})",
+                route.route
+            )
+        }
         RenderTarget::Logic => match route.kind {
             RouteKind::Call => {
                 let output = rust_to_ts(route.output.as_deref().unwrap_or("void"));
@@ -3271,6 +3306,36 @@ mod tests {
             .to_string();
         assert!(
             err.contains("lib.rs:3: field `mode` of `Stat` has type `Mode`, which codegen cannot map to TypeScript; wrap it in a newtype"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn a_logic_function_route_takes_the_function_after_its_input_in_logic_only() {
+        let manifest = scan_source(
+            r#"
+            #[lingxia::native("agent.provide")]
+            pub async fn provide(tools: Vec<String>, run: lingxia::LogicFunction) {}
+        "#,
+        );
+        let logic = render(&manifest, OutputKind::LogicTypeScript).unwrap();
+        assert!(
+            logic.contains("(input: string[], run: (...args: any[]) => unknown): Promise<void> => __dispatch().invoke<void>(\"agent.provide\", input, pageId, run)"),
+            "{logic}"
+        );
+        let view = render(&manifest, OutputKind::ViewTypeScript).unwrap();
+        assert!(view.contains("E_NOT_SUPPORTED"), "{view}");
+        assert!(render_rust_module(&manifest, None).is_ok());
+        let err = render_rust_module(
+            &manifest,
+            Some(("com.foo.agent", extension::Access::Default)),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            err.contains(
+                "route `agent.provide` takes `LogicFunction`, which only a host's own routes can"
+            ),
             "{err}"
         );
     }

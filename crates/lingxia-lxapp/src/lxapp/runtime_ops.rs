@@ -392,7 +392,7 @@ pub fn dispose_page_instance_by_id(
 /// This function should be called by the platform when the system is under memory pressure.
 pub fn on_low_memory() {
     info!(
-        "on_low_memory: discarding hidden-main tab WebViews and hidden surface pages, then evicting an unused lxapp"
+        "on_low_memory: discarding hidden-main tab WebViews and hidden surface pages, then evicting an unused lxapp or windowless Logic"
     );
     super::page_discard::enforce_page_webview_budget_with_limit(0);
     super::surface_retention::release_retained_surfaces();
@@ -405,6 +405,9 @@ pub fn on_low_memory() {
         for app in apps {
             app.reclaim_hidden_surface_pages();
         }
+        #[cfg(feature = "js-appservice")]
+        manager.evict_for_low_memory();
+        #[cfg(not(feature = "js-appservice"))]
         manager.evict_lru_lxapp();
     }
 }

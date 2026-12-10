@@ -395,7 +395,10 @@ mod store {
             static LOGIC: std::sync::Once = std::sync::Once::new();
             LOGIC.call_once(lingxia_logic::register_logic_runtime);
             install_routes();
-            Self(lxapp::host::testing::TestStore::new().expect("test store"))
+            let store = Self(lxapp::host::testing::TestStore::new().expect("test store"));
+            // As at init: each registered addon gets its launcher once the runtime is up.
+            crate::host_addon::run_install_logic_launchers();
+            store
         }
 
         /// Makes `appid` the host's home app, which reaches its extensions without a registry
@@ -432,6 +435,60 @@ mod store {
         /// Closes the app's session, as leaving it does.
         pub fn close(&self, app: TestApp) -> crate::Result<()> {
             self.0.close(&app.app.appid)
+        }
+
+        /// Puts `package` where its app's next session starts from, without starting one.
+        pub fn stage(&self, package: impl AsRef<std::path::Path>) -> crate::Result<String> {
+            self.0.stage(package.as_ref())
+        }
+
+        /// Starts `package`'s app as a host control surface, as the native bootstrap does.
+        pub fn control_surface(
+            &self,
+            package: impl AsRef<std::path::Path>,
+        ) -> crate::Result<String> {
+            Ok(self.0.control_surface(package.as_ref())?.appid.clone())
+        }
+
+        /// Opens `appid` as a sheet whose opener is already gone, so the open is refused.
+        pub fn open_refused(&self, appid: &str) -> crate::Error {
+            self.0.open_refused(appid)
+        }
+
+        /// Starts `appid`'s Logic with no page, as the host starts home's at launch.
+        pub fn start_logic(&self, appid: &str) -> crate::Result<()> {
+            self.0.start_logic(appid).map(|_| ())
+        }
+
+        /// Moves `appid` to opening, as an open does once it holds the presentation lock.
+        pub fn begin_open(&self, appid: &str) -> bool {
+            self.0.begin_open(appid)
+        }
+
+        /// Ends `appid` for a user open's worker if it may be; whether it did.
+        #[cfg(feature = "standard")]
+        pub fn preempt(&self, appid: &str) -> bool {
+            self.0.preempt(appid)
+        }
+
+        /// When `appid`'s pending destroy fires, if one is pending.
+        pub fn pending_destroy_deadline(&self, appid: &str) -> Option<std::time::Instant> {
+            self.0.pending_destroy_deadline(appid)
+        }
+
+        /// The platform the store's apps run on; the recording fake in tests.
+        pub fn platform(&self) -> std::sync::Arc<lingxia_platform::Platform> {
+            self.0.platform()
+        }
+
+        /// `appid`'s next Logic context fails to start in its worker, as a failed init does.
+        pub fn fail_next_logic_start(&self, appid: &str) {
+            self.0.fail_next_logic_start(appid);
+        }
+
+        /// The delay of `appid`'s pending destroy, if one is pending.
+        pub fn pending_destroy(&self, appid: &str) -> Option<std::time::Duration> {
+            self.0.pending_destroy(appid)
         }
     }
 

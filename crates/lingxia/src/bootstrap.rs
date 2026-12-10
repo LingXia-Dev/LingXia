@@ -433,6 +433,8 @@ pub(crate) fn init_with_platform(
     #[cfg(feature = "devtool")]
     crate::devtool::prepare_bundle_sources(&runtime);
     crate::host_addon::run_install_logic_extensions();
+    #[cfg(feature = "standard")]
+    crate::host_addon::run_install_logic_launchers();
     crate::browser::register_bundled_app();
     crate::browser::register_builtin_runtime();
     crate::applink::install_handler();

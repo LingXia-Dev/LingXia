@@ -38,6 +38,9 @@ pub trait HostAddon: Send + Sync {
     }
     /// Registers JS logic extensions; a build without Logic never calls it.
     fn install_logic_extensions(&self) {}
+    /// Hands the addon the launcher that starts an lxapp's Logic with no page, once, before
+    /// the runtime serves requests; keep it to call later. A build without Logic never calls it.
+    fn install_logic_launcher(&self, _launcher: LogicLauncher) {}
     /// Registers native host APIs before the runtime starts serving requests.
     fn install_host_apis(&self) {}
     /// Assign the privileged resources this native product approves for a
@@ -376,6 +379,50 @@ pub(crate) fn run_install_logic_extensions() {
                 lingxia_automation::register_automation_runtime();
             }))
         };
+    }
+}
+
+/// Starts an lxapp's Logic with no page or window; only host addons get one, from
+/// [`HostAddon::install_logic_launcher`].
+#[derive(Clone)]
+pub struct LogicLauncher {
+    _sealed: (),
+}
+
+#[cfg(feature = "standard")]
+impl LogicLauncher {
+    /// Starts `appid`'s Logic (worker, then `App.onLaunch`) with no page, and returns once
+    /// onLaunch settled, within `deadline`. The lease keeps that Logic alive; once the last
+    /// lease drops, a session the user never opened ends 60 s later. Refuses the home app and
+    /// host control sessions; never-opened sessions share a worker cap (`E_QUOTA`), and a
+    /// user open that finds no free worker ends the oldest of them.
+    pub async fn launch(
+        &self,
+        appid: &str,
+        deadline: std::time::Duration,
+    ) -> crate::Result<crate::host::LogicLease> {
+        unsafe extern "Rust" {
+            #[link_name = "lingxia_lxapp_launch_lxapp_logic_v1"]
+            fn launch_lxapp_logic(
+                appid: String,
+                deadline: std::time::Duration,
+            ) -> std::pin::Pin<
+                Box<
+                    dyn std::future::Future<Output = crate::Result<crate::host::LogicLease>> + Send,
+                >,
+            >;
+        }
+        // SAFETY: the symbol is lingxia-lxapp's, with this exact signature; this facade hands
+        // it only to registered host addons.
+        unsafe { launch_lxapp_logic(appid.to_string(), deadline) }.await
+    }
+}
+
+/// Gives each registered addon its [`LogicLauncher`].
+#[cfg(feature = "standard")]
+pub(crate) fn run_install_logic_launchers() {
+    for addon in snapshot_host_addons() {
+        addon.install_logic_launcher(LogicLauncher { _sealed: () });
     }
 }
 

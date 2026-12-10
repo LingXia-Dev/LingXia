@@ -44,6 +44,7 @@ fn tolerates_missing_worker(message: &ServiceMessage) -> bool {
             | ServiceMessage::CallPageSvcEvent { .. }
             | ServiceMessage::TerminateAppSvc { .. }
             | ServiceMessage::TerminatePage { .. }
+            | ServiceMessage::CallInLogic { .. }
     )
 }
 
@@ -60,7 +61,9 @@ fn app_torn_down(message: &ServiceMessage) -> bool {
         | ServiceMessage::CallPageSvcEvent { lxapp, .. }
         | ServiceMessage::DispatchAppBusEvent { lxapp, .. }
         | ServiceMessage::Eval { lxapp, .. } => lxapp,
-        ServiceMessage::RunInLogic { lxapp, .. } => lxapp,
+        ServiceMessage::RunInLogic { lxapp, .. } | ServiceMessage::CallInLogic { lxapp, .. } => {
+            lxapp
+        }
     };
     lxapp.session.is_cancelled()
         || matches!(
@@ -292,6 +295,7 @@ impl LxAppWorkers {
             ServiceMessage::DispatchAppBusEvent { lxapp, .. } => lxapp.appid.clone(),
             ServiceMessage::Eval { lxapp, .. } => lxapp.appid.clone(),
             ServiceMessage::RunInLogic { lxapp, .. } => lxapp.appid.clone(),
+            ServiceMessage::CallInLogic { lxapp, .. } => lxapp.appid.clone(),
         };
 
         // Resolve target worker strictly from instance mapping (object identity)
@@ -305,7 +309,10 @@ impl LxAppWorkers {
             | ServiceMessage::CallPageSvcEvent { lxapp, .. }
             | ServiceMessage::DispatchAppBusEvent { lxapp, .. }
             | ServiceMessage::Eval { lxapp, .. } => Some(lxapp.as_ref() as *const _ as usize),
-            ServiceMessage::RunInLogic { lxapp, .. } => Some(lxapp.as_ref() as *const _ as usize),
+            ServiceMessage::RunInLogic { lxapp, .. }
+            | ServiceMessage::CallInLogic { lxapp, .. } => {
+                Some(lxapp.as_ref() as *const _ as usize)
+            }
         };
 
         // Logic-disabled lxapps (e.g. the built-in browser) never start a worker,
@@ -321,7 +328,8 @@ impl LxAppWorkers {
             | ServiceMessage::CallPageSvcEvent { lxapp, .. }
             | ServiceMessage::DispatchAppBusEvent { lxapp, .. }
             | ServiceMessage::Eval { lxapp, .. } => lxapp.logic_enabled(),
-            ServiceMessage::RunInLogic { lxapp, .. } => lxapp.logic_enabled(),
+            ServiceMessage::RunInLogic { lxapp, .. }
+            | ServiceMessage::CallInLogic { lxapp, .. } => lxapp.logic_enabled(),
         };
 
         let target_worker_id = match &message {
@@ -399,6 +407,16 @@ impl LxAppWorkers {
             &self.instance_assignments,
             &self.free_workers,
         )
+    }
+
+    /// Whether `lxapp` can start Logic now: it needs none, already has a worker, or one is free.
+    pub(crate) fn has_worker_for(&self, lxapp: &crate::lxapp::LxApp) -> bool {
+        if !lxapp.logic_enabled() || !crate::js_appservice_supported() {
+            return true;
+        }
+        let key = lxapp as *const _ as usize;
+        self.instance_assignments.lock().unwrap().contains_key(&key)
+            || !self.free_workers.lock().unwrap().is_empty()
     }
 
     /// Terminate a lxapp service for a specific instance.
@@ -560,6 +578,22 @@ impl LxAppWorkers {
     ) -> Result<(), lingxia_error::Error> {
         self.sender
             .send(ServiceMessage::RunInLogic { lxapp, job })?;
+        Ok(())
+    }
+
+    /// Queue `task` for Logic context `context` of `lxapp`. With no worker for the instance,
+    /// or another context there by then, the task is dropped unrun.
+    pub(crate) fn call_in_logic(
+        &self,
+        lxapp: Arc<crate::lxapp::LxApp>,
+        context: u64,
+        task: super::js_runtime::logic_call::LogicTask,
+    ) -> Result<(), lingxia_error::Error> {
+        self.sender.send(ServiceMessage::CallInLogic {
+            lxapp,
+            context,
+            task,
+        })?;
         Ok(())
     }
 }

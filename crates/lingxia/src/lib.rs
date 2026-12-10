@@ -33,11 +33,17 @@ pub use lingxia_native_macros::routes;
 pub use lxapp::host::NativeDevtoolsAuthority;
 pub use lxapp::host::NativeHostRuntimeAuthority;
 
+pub use host_addon::LogicLauncher;
 pub use lxapp::host;
+/// Cancels a [`LogicFunction::call`]; clone it to share one cancel among calls.
+#[cfg(feature = "standard")]
+pub use lxapp::host::CancellationToken;
 pub use lxapp::host::{
     ChannelContext, ChannelMessage, Ext, Extension, ExtensionContext, FromLxApp, LxAppState,
     PageState, PlatformChannel, Progress,
 };
+#[cfg(feature = "standard")]
+pub use lxapp::host::{LogicCallError, LogicFunction, LogicLease};
 /// This native extension's id, as its `[package.metadata.lingxia.extension]` declares it; only
 /// inside an extension crate, whose build script sets it. For [`Ext::acquire`] from the
 /// extension's own Rust API:

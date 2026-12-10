@@ -32,7 +32,9 @@ requires in `nativeExtensions`.
 - `links` doubles as the uniqueness check: two crates claiming one id, or two `lingxia` crates
   (the facade is `links = "lingxia"`), fail resolution. The CLI's pre-build `cargo tree` names
   both cases.
-- `build()` refuses a route taking `Ext<T>` in a crate that declares no extension.
+- `build()` refuses a route taking `Ext<T>` in a crate that declares no extension, and one
+  taking `LogicFunction` in a crate that declares one; at run time `LogicFunction` refuses an
+  extension route too.
 - The merged client names every DTO of an extension under its namespace, PascalCased
   (`Options` → `ScannerOptions`; a name already under it is kept), and rewrites every type in
   that crate that names it. The name depends on that extension alone, so linking another

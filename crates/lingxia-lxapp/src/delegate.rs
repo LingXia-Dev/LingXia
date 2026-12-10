@@ -148,6 +148,13 @@ impl LxAppDelegate for LxApp {
 
         let resolved_path = resolved.internal_path();
         let was_already_opened = self.is_opened();
+        self.mark_shown();
+        // Logic launched with no page already ran onLaunch: this open's query or link
+        // reaches it through onShow, as a reopen's does.
+        let replay_launch_options = was_already_opened
+            || self
+                .windowless_launch
+                .swap(false, std::sync::atomic::Ordering::SeqCst);
 
         // An aside opens beside the main and a sheet over it: neither hides
         // the previously active app nor becomes the current one on the
@@ -260,7 +267,7 @@ impl LxAppDelegate for LxApp {
         // Cold AppLink already went out on onLaunch (`scene` consumed). Replay
         // query/scene only on re-entry so a `scene === 8003` handler does not hop twice.
         let options = self.state.lock().unwrap().startup_options.clone();
-        let mut args = if was_already_opened {
+        let mut args = if replay_launch_options {
             options.launch_options_value()
         } else {
             serde_json::json!({})

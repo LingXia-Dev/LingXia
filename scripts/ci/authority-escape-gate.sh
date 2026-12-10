@@ -17,6 +17,8 @@ BASE_EXPECTATIONS=(
   'E0599|let _ = lxapp::LxApp::add_page_script;'
   'E0425|let _ = lingxia::__init_with_native_authority;'
   'E0425|let _ = lingxia::resolve_settings_destination;'
+  'E0425|let _ = lxapp::launch_lxapp_logic;'
+  'E0451|let _ = lingxia::LogicLauncher { _sealed: () };'
 )
 APPLE_EXPECTATION='E0603|let _ = lingxia::apple::resolve_settings_destination_for_host;'
 

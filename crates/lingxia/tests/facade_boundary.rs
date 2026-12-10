@@ -384,6 +384,7 @@ fn authority_escape_fixture_covers_all_feature_unification_paths() {
     .expect("read authority escape fixture");
 
     assert!(manifest.contains("lxapp/test-utils"));
+    assert!(manifest.contains("lingxia/standard"));
     for forbidden in [
         "__init_with_native_authority",
         "NativeHostRuntimeToken",
@@ -396,10 +397,74 @@ fn authority_escape_fixture_covers_all_feature_unification_paths() {
         "LxApp::add_page_script",
         "resolve_settings_destination",
         "apple::resolve_settings_destination_for_host",
+        "lxapp::launch_lxapp_logic",
+        "lingxia::LogicLauncher { _sealed: () }",
     ] {
         assert!(
             source.contains(forbidden),
             "fixture must attempt {forbidden}"
         );
     }
+}
+
+/// Starting another lxapp's Logic is a host addon's alone: the launcher has no public
+/// constructor and reaches the runtime through a private symbol, and no rong type crosses.
+#[test]
+fn logic_launcher_is_handed_to_host_addons_only() {
+    let addon = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/host_addon.rs"))
+        .expect("read lingxia host_addon.rs");
+    let launcher = addon
+        .split("pub struct LogicLauncher {")
+        .nth(1)
+        .and_then(|rest| rest.split("}").next())
+        .expect("LogicLauncher");
+    assert_eq!(launcher.trim(), "_sealed: (),");
+    assert!(addon.contains("pub(crate) fn run_install_logic_launchers()"));
+    assert!(addon.contains("#[link_name = \"lingxia_lxapp_launch_lxapp_logic_v1\"]"));
+    assert!(!addon.contains("rong::"));
+    let lxapp_lib = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../lingxia-lxapp/src/lib.rs"
+    ))
+    .expect("read lingxia-lxapp lib.rs");
+    assert!(!lxapp_lib.contains("launch_lxapp_logic"));
+}
+
+/// The facade's Logic call types carry no rong type, except the hidden constructor
+/// first-party Logic extensions use.
+#[test]
+fn logic_call_surface_carries_no_engine_types_but_the_hidden_constructor() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../lingxia-lxapp/src");
+    let mut exposed = Vec::new();
+    for file in ["appservice/logic_call.rs", "lxapp/logic_lease.rs"] {
+        let source = std::fs::read_to_string(format!("{root}/{file}")).expect("read source");
+        let mut hidden = false;
+        let mut lines = source.lines();
+        while let Some(line) = lines.next() {
+            let line = line.trim();
+            if line == "#[doc(hidden)]" {
+                hidden = true;
+                continue;
+            }
+            if line.starts_with("///") || line.starts_with("#[") {
+                continue;
+            }
+            if line.starts_with("pub fn") || line.starts_with("pub async fn") {
+                let mut signature = line.to_string();
+                while !signature.contains('{') {
+                    signature.push_str(lines.next().expect("signature").trim());
+                }
+                let engine = ["JSContext", "JSFunc", "JSValue", "JSResult", "rong::"]
+                    .iter()
+                    .any(|name| signature.contains(name));
+                if engine && !(hidden && signature.starts_with("pub fn hold(")) {
+                    exposed.push(format!("{file}: {signature}"));
+                }
+            }
+            hidden = false;
+        }
+    }
+    assert!(exposed.is_empty(), "rong types on the facade: {exposed:#?}");
+    let call = std::fs::read_to_string(format!("{root}/appservice/logic_call.rs")).unwrap();
+    assert!(call.contains("#[doc(hidden)]\n    pub fn hold("));
 }

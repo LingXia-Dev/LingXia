@@ -12,6 +12,8 @@ fn main() {
     let _ = lxapp::LxApp::add_page_script;
     let _ = lingxia::__init_with_native_authority;
     let _ = lingxia::resolve_settings_destination;
+    let _ = lxapp::launch_lxapp_logic;
+    let _ = lingxia::LogicLauncher { _sealed: () };
     #[cfg(any(target_os = "ios", target_os = "macos"))]
     let _ = lingxia::apple::resolve_settings_destination_for_host;
 }

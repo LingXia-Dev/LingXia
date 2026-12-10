@@ -316,6 +316,8 @@ pub enum Param {
     Ext(Type),
     /// `Host<A>`; the addon type `A`.
     Host(Type),
+    /// `LogicFunction`: a function the calling Logic passed after its input.
+    LogicFunction,
     /// `Progress<Event>`; an absent generic stays `None`.
     Progress(Option<Type>),
     /// `ChannelContext<In, Out>`; one generic means both directions carry it.
@@ -431,6 +433,7 @@ fn extractor(ty: &Type) -> syn::Result<Option<Param>> {
         "PageState" => Param::PageState(ty.clone()),
         "LxAppState" => Param::LxAppState(ty.clone()),
         "Ext" => Param::Ext(ty.clone()),
+        "LogicFunction" => return logic_function(ty),
         "Host" => match generics(ty)?.as_slice() {
             [addon] => Param::Host(addon.clone()),
             _ => return Ok(None),
@@ -472,6 +475,9 @@ fn misplaced(param: &Param, shape: Shape) -> Option<&'static str> {
         (Param::Ext(_), Shape::Sync) => Some(
             "#[native(..., sync)] cannot take Ext<T>: its first use awaits `activate`; drop `sync`",
         ),
+        (Param::LogicFunction, shape) if shape != Shape::Call => Some(
+            "LogicFunction is for async unary routes: calling it awaits, and only `invoke` passes one",
+        ),
         (Param::Progress(_), shape) if shape != Shape::Stream => {
             Some("`Progress` needs `#[native(..., stream)]`")
         }
@@ -491,9 +497,40 @@ fn name(param: &Param) -> &'static str {
         Param::LxAppState(_) => "LxAppState",
         Param::Ext(_) => "Ext",
         Param::Host(_) => "Host",
+        Param::LogicFunction => "LogicFunction",
         Param::Progress(_) => "Progress",
         Param::Channel { .. } => "ChannelContext",
         Param::Payload(_) => "payload",
+    }
+}
+
+/// `LogicFunction` is matched by its path, which a macro cannot resolve through an import:
+/// `lingxia::LogicFunction` or `lingxia::host::LogicFunction`. A bare name is refused; any
+/// other path is an ordinary input type.
+fn logic_function(ty: &Type) -> syn::Result<Option<Param>> {
+    let Type::Path(path) = ty else {
+        return Ok(None);
+    };
+    let segments: Vec<String> = path
+        .path
+        .segments
+        .iter()
+        .map(|segment| segment.ident.to_string())
+        .collect();
+    match segments
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        ["lingxia", "LogicFunction"] | ["lingxia", "host", "LogicFunction"] => {
+            Ok(Some(Param::LogicFunction))
+        }
+        ["LogicFunction"] => Err(syn::Error::new_spanned(
+            ty,
+            "write `lingxia::LogicFunction`: a route's function argument is matched by its path",
+        )),
+        _ => Ok(None),
     }
 }
 
@@ -626,6 +663,33 @@ mod tests {
         assert_eq!(
             params.payload().map(|ty| ty.to_token_stream().to_string()),
             Some("Query".into())
+        );
+    }
+
+    #[test]
+    fn a_logic_function_is_matched_by_its_lingxia_path() {
+        for ty in ["lingxia::LogicFunction", "::lingxia::host::LogicFunction"] {
+            let params = classify(
+                &parse(&format!("fn f(input: Tools, run: {ty}) {{}}")),
+                Shape::Call,
+            )
+            .expect("classify");
+            assert_eq!(kinds(&params), ["payload", "LogicFunction"], "{ty}");
+        }
+        let own =
+            classify(&parse("fn f(input: my::LogicFunction) {}"), Shape::Call).expect("classify");
+        assert_eq!(kinds(&own), ["payload"]);
+        assert!(
+            error("fn f(run: LogicFunction) {}", Shape::Call)
+                .contains("write `lingxia::LogicFunction`")
+        );
+        assert!(error("fn f(run: lingxia::LogicFunction) {}", Shape::Sync).contains("async unary"));
+        assert!(
+            error(
+                "fn f(a: lingxia::LogicFunction, b: lingxia::LogicFunction) {}",
+                Shape::Call
+            )
+            .contains("takes `LogicFunction` only once")
         );
     }
 

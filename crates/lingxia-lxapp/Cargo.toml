@@ -57,6 +57,7 @@ thiserror = { workspace = true }
 serde = { workspace = true }
 tokio = { workspace = true }
 futures = { workspace = true }
+tokio-util = { workspace = true }
 urlencoding = { workspace = true }
 base64 = { workspace = true }
 language-tags = { workspace = true }

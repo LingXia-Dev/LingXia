@@ -50,6 +50,9 @@ pub struct LxAppStartupOptions {
     /// open runs later, and by then another lxapp may be in front.
     #[serde(skip)]
     pub(crate) opener: Option<std::sync::Weak<LxApp>>,
+    /// The lxapp whose Logic asked for this open; a user open never ends it for a worker.
+    #[serde(skip)]
+    pub(crate) caller: Option<std::sync::Weak<LxApp>>,
 }
 
 impl serde::Serialize for LxAppStartupOptions {

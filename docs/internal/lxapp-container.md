@@ -102,6 +102,36 @@ flowchart LR
   is in front of every lxapp, so dev page commands without a page target it; a test run ends
   every flow before each spec.
 
+- **Logic without a page**: a host addon's `LogicLauncher` (private link symbol, handed only to
+  registered addons) ensures the session, starts its worker and `App.onLaunch` under the
+  admission permit and transition lock, then waits for onLaunch outside both. It refuses home
+  and control-class sessions. A session whose Logic already runs just gets a lease; one that is
+  open or was shown without live Logic is refused `E_INVALID_STATE`. On any later failure
+  (onLaunch timeout, a context that failed in its worker) the launch ends the session it
+  started and waits for its worker before returning.
+- **Launcher-started**: a session the launcher started that the host has not shown since
+  (`windowless_start`; on first present the pending destroy is cancelled before the mark is
+  cleared). Every rule below except leases applies to these alone; home, control surfaces, warm
+  closed apps and the browser tab owner behave as without the launcher. They share a cap of one
+  worker less than the pool.
+- **Preemption**: a user open that needs a worker and finds none free ends launcher-started
+  sessions (unleased first, then oldest start; leased ones go last, they are not exempt) before
+  it takes its admission permit or presentation lock, and only when the open's own refusal checks
+  pass. Never the opening app or the lxapp whose Logic asked for the open. The opener's thread waits
+  up to 2 s in all for a worker to come back. Each victim is re-checked under its transition and
+  presentation locks and retired with no hide. With no such session the open fails `E_QUOTA` as
+  before.
+- **Leases**: a `LogicLease` binds one context and keeps it from the idle timer, and puts it
+  last for preemption; restart, channel switch, quarantine and low memory still end it (once
+  shown, the low-memory LRU evicts a leased app like any other). A timer due while leased is
+  deferred to the last lease's drop (a present clears the deferral). A launcher-started session
+  gets a 60 s destroy when its last lease drops, or when an open fails after that drop; that
+  timer ends it through the same locked re-check.
+- **Low memory** additionally ends one unleased launcher-started session, then evicts exactly as
+  before; a leased launcher-started session goes only when neither found anything.
+- **Open after a windowless launch** sends no second onLaunch; its query and link reach Logic
+  through that open's `onShow`.
+
 ---
 
 ## 5. Native Authority and Network Access Guards

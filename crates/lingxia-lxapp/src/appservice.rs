@@ -15,6 +15,12 @@ pub use js_runtime::{PageSvc, lx_error_classes, register_logic_visibility_observ
 pub(crate) use js_runtime::ServiceMessage;
 #[cfg(feature = "js-appservice")]
 pub(crate) use js_runtime::event_bus;
+#[cfg(all(feature = "testing", feature = "js-appservice"))]
+pub(crate) use js_runtime::fail_next_logic_start;
+#[cfg(feature = "js-appservice")]
+pub(crate) use js_runtime::logic_call::LogicTask;
+#[cfg(feature = "js-appservice")]
+pub use js_runtime::logic_call::{LogicCallError, LogicFunction};
 #[cfg(all(feature = "test-utils", feature = "js-appservice"))]
 pub(crate) use js_runtime::prepare_test_context;
 #[cfg(feature = "js-appservice")]
@@ -47,6 +53,19 @@ impl WorkerTermination {
         Self {
             result: tokio::sync::watch::channel(Some(Ok(()))).1,
         }
+    }
+
+    /// Blocks this thread until the worker is back in the pool or `limit` passes; for a
+    /// synchronous open that must hand the freed worker to a user's app.
+    pub(crate) fn wait_blocking(&self, limit: std::time::Duration) -> bool {
+        let started = std::time::Instant::now();
+        while !self.is_complete() {
+            if started.elapsed() >= limit {
+                return false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        true
     }
 
     pub(crate) async fn wait(mut self) -> Result<(), lingxia_error::Error> {

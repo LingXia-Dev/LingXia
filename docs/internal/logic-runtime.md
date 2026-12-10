@@ -109,7 +109,29 @@ API surface.
 
 ---
 
-## 6. Cross-Cutting Logic Contracts
+## 6. Calls Into Another Lxapp's Logic
+
+- **Context number**: every `CreateAppSvc` carries a runtime-wide context number, set as the app's
+  live context when it is queued; termination, or a create that fails in the worker, sets it to
+  0. Handles and leases bind to that number, not the session, so a restart or cold restart on the
+  same `LxApp` ends them.
+- **`LogicFunction`**: ids only (app, context, generational slot). The JS function stays in a
+  per-context service cleared at shutdown. The documented way in is a host route's argument
+  (`invoke`'s fourth argument), on async unary routes only, named `lingxia::LogicFunction` (a
+  macro matches it by path; a bare name is refused): any other route shape fails to compile, and an extension crate's routes are refused at build and at run time. First-party
+  Logic extensions use the hidden `LogicFunction::hold` in the owning context. Dropping the
+  last clone frees its slot from any thread; after the context ended that is a no-op.
+- **`call`**: queued as `CallInLogic` and spawned with `context_lifecycle::spawn`, never inline
+  on the pump and not gated on `automation`. No worker, or another context there, drops the task
+  and the caller gets `Gone`. Timeout and cancel run on the caller's side and abort the
+  function's `AbortSignal`; a hung function blocks its own worker only. The Logic task still
+  awaits an aborted call, so its rejection is never reported to `App.onError`.
+- Only JSON crosses: args in, the settled value out (`undefined` as `null`; a value with no
+  JSON form is `NotJson`).
+
+---
+
+## 7. Cross-Cutting Logic Contracts
 
 - **Open gate**: page handles buffer `close`/`show`/`hide` calls issued before the page appears on
   screen; cancelling before settlement aborts `opened` and resolves `result` as user-canceled.

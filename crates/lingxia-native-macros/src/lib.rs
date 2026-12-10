@@ -449,6 +449,16 @@ impl Plan {
                     prelude.push(self.bind(&ident, state_ty, open));
                     call_args.push(quote! { #ident });
                 }
+                Param::LogicFunction => {
+                    let ident = format_ident!("__lingxia_logic_function_{index}");
+                    let ty: Type = syn::parse_quote!(::lingxia::host::LogicFunction);
+                    prelude.push(self.bind(
+                        &ident,
+                        &ty,
+                        quote! { <#ty>::__acquire(&__lingxia_invocation) },
+                    ));
+                    call_args.push(quote! { #ident });
+                }
                 Param::Host(addon_ty) => {
                     let ident = format_ident!("__lingxia_host_{index}");
                     let ty = quote! { ::lingxia::Host<#addon_ty> };

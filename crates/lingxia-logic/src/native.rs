@@ -1,7 +1,7 @@
 //! Logic runtime native route dispatch (`globalThis.__lingxiaNative`).
 //!
 //! Backs `.lingxia/native.logic.ts` (`import { native } from '@lingxia/native'` and `page.native`):
-//! - `invoke(route, input?, pageId?)` -> `Promise<R>`
+//! - `invoke(route, input?, pageId?, fn?)` -> `Promise<R>`; `fn` reaches a `LogicFunction` argument
 //! - `invokeSync(route, input?, pageId?)` -> `R` (runs directly on the Logic JS thread)
 //! - `stream(route, input?, options?, pageId?)` -> `NativeTask<E, R>` (async iterable + `result` + `cancel()`)
 //! - `channel(route, input?, pageId?)` -> `Promise<NativeChannel<In, Out>>`
@@ -50,8 +50,13 @@ async fn invoke(
     route: String,
     input: Optional<JSValue>,
     page_id: Optional<String>,
+    function: Optional<JSFunc>,
 ) -> JSResult<JSValue> {
-    let invocation = HostInvocationContext::for_logic_context_with_page(&ctx, page_id.0)?;
+    let mut invocation = HostInvocationContext::for_logic_context_with_page(&ctx, page_id.0)?;
+    // A route's `LogicFunction` argument: the function stays here, the route gets a handle.
+    if let Some(function) = function.0 {
+        invocation = invocation.with_logic_function(&ctx, function)?;
+    }
     let handler = host::lookup_host_for_caller(&route, invocation.caller()).ok_or_else(|| {
         HostError::new(
             rong::error::E_NOT_FOUND,
