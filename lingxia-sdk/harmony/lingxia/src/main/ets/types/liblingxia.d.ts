@@ -108,6 +108,7 @@ declare module 'liblingxia.so' {
     showNavbar: boolean;
     showBackButton: boolean;
     showHomeButton: boolean;
+    appearanceDark: boolean;
   }
 
   /**

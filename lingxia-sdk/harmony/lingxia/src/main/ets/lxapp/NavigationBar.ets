@@ -33,6 +33,7 @@ export interface NavigationBarState {
   capsuleForegroundColor: number;
   capsuleDividerColor: number;
   capsuleInteractionColor: number;
+  appearanceDark: boolean;         // The page's appearance: its pin, else the lxapp's
 }
 
 const DOMAIN = 0x0000;

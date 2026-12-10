@@ -85,6 +85,8 @@ pub struct NavigationBarState {
     pub capsule_foreground_color: u32,
     pub capsule_divider_color: u32,
     pub capsule_interaction_color: u32,
+    /// The page's appearance: its pin, else the lxapp's.
+    pub appearance_dark: bool,
 }
 
 /// NAPI-compatible current LxApp information
@@ -593,6 +595,7 @@ pub fn get_navigation_bar_state(appid: String, path: String) -> Option<Navigatio
             capsule_foreground_color: capsule.foreground_color.argb(),
             capsule_divider_color: capsule.divider_color.argb(),
             capsule_interaction_color: capsule.interaction_color.argb(),
+            appearance_dark: lxapp.page_appearance(&path).is_dark(),
         }
     })
 }

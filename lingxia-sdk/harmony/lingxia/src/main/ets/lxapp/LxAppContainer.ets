@@ -299,6 +299,8 @@ export struct LxAppContainer {
   // Per-page navbar visibility; the navigation bar is static page config, so a
   // small cache avoids an FFI query per layout pass.
   private navbarShownByPath: Map<string, boolean> = new Map();
+  /** Each page's appearance, read once per lxapp scheme. */
+  private appearanceByPath: Map<string, boolean> = new Map();
   // Overflow tabs are created on first pick. Harmony WebView creation is a
   // queued ArkTS call, so navigate can land before the controller exists.
   private pendingWebTag: string = '';
@@ -406,6 +408,7 @@ export struct LxAppContainer {
 
     this.pageConfig = getNavigationBarState(this.appId, this.path);
     this.navbarShownByPath.set(this.path, this.pageConfig?.showNavbar === true);
+    this.followPageAppearance(false);
     hilog.info(DOMAIN, TAG, `Initial navbar state for ${this.appId}:${this.path}: showNavbar=${this.pageConfig?.showNavbar}, showBack=${this.pageConfig?.showBackButton}, showHome=${this.pageConfig?.showHomeButton}, bgColor=0x${this.pageConfig?.navigationBarBackgroundColor?.toString(16)}, textStyle=${this.pageConfig?.navigationBarTextStyle}`);
     this.applyStatusBarContentColor();
 
@@ -706,6 +709,7 @@ export struct LxAppContainer {
       // Use current path from container
       container.pageConfig = getNavigationBarState(appId, container.path);
       container.navbarShownByPath.set(container.path, container.pageConfig?.showNavbar === true);
+      container.followPageAppearance(false);
       // Force UI update by incrementing refresh key
       container.navbarRefreshKey++;
       container.applyStatusBarContentColor();
@@ -739,13 +743,11 @@ export struct LxAppContainer {
     LxAppSurface.applyAppearance(appId, dark);
     const container = LxAppContainer.activeContainers.get(appId);
     if (container) {
-      if (container.appearanceDark !== dark) {
-        container.beginSchemeFade(dark);
-      }
-      container.appearanceDark = dark;
-      LxAppContainer.setAppearanceNow(dark);
-      AsideRegionModel.setDark(dark);
+      container.appearanceByPath.clear();
       container.pageConfig = getNavigationBarState(appId, container.path);
+      container.followPageAppearance(true);
+      LxAppContainer.setAppearanceNow(container.appearanceDark);
+      AsideRegionModel.setDark(container.appearanceDark);
       container.navbarRefreshKey++;
       container.tabBarRefreshKey++;
       container.applyStatusBarContentColor();
@@ -1757,11 +1759,49 @@ export struct LxAppContainer {
   private loadNavbarState(path: string): void {
     this.pageConfig = getNavigationBarState(this.appId, path);
     this.navbarShownByPath.set(path, this.pageConfig?.showNavbar === true);
+    this.followPageAppearance(false);
     this.applyStatusBarContentColor();
     this.barsRedrawn();
     // The web area no longer resizes with navbar visibility, so the surface
     // viewport must be re-reported explicitly on page changes.
     this.reportCurrentPageViewport();
+  }
+
+  /** The chrome takes the current page's appearance: its pin, else the lxapp's. */
+  private followPageAppearance(fade: boolean): void {
+    const dark: boolean = this.pageConfig?.appearanceDark ?? this.appearanceDark;
+    this.appearanceByPath.set(this.path, dark);
+    if (dark === this.appearanceDark) {
+      return;
+    }
+    if (fade) {
+      this.beginSchemeFade(dark);
+    }
+    this.appearanceDark = dark;
+    LxAppContainer.setAppearanceNow(dark);
+    AsideRegionModel.setDark(dark);
+  }
+
+  /** The appearance of the page `webTag` shows, which a page behind the current one keeps. */
+  private pageAppearanceDark(webTag: string): boolean {
+    // Read first, so a scheme change redraws every page.
+    const current: boolean = this.appearanceDark;
+    const path: string = extractWebTag(webTag)?.path ?? '';
+    if (path === '' || path === this.path) {
+      return current;
+    }
+    const known: boolean | undefined = this.appearanceByPath.get(path);
+    if (known !== undefined) {
+      return known;
+    }
+    let dark: boolean = current;
+    try {
+      dark = getNavigationBarState(this.appId, path)?.appearanceDark ?? current;
+    } catch (_error) {
+      // Unknown page (e.g. surface-only tag): it takes the current page's.
+    }
+    this.appearanceByPath.set(path, dark);
+    return dark;
   }
 
   /** Keep status bar glyphs legible against native chrome or custom content. */
@@ -2071,7 +2111,7 @@ export struct LxAppContainer {
         LingXiaWebView({
           webTag: webTag,
           controller: controller,
-          appearanceDark: this.appearanceDark,
+          appearanceDark: this.pageAppearanceDark(webTag),
           renderVisibility: this.getRenderVisibility(webTag),
           renderTranslate: this.getRenderTranslation(webTag),
           renderMargin: this.getRenderMargin(webTag),
@@ -2493,8 +2533,8 @@ export struct LxAppContainer {
         page: page,
         chromeInsets: this.getGpuChromeInsets(page.webTag),
         pageVisible: this.isGpuPageShown(page.webTag),
-        floor: resolveCanvasColor(this.appId, this.appearanceDark),
-        appearanceDark: this.appearanceDark,
+        floor: resolveCanvasColor(this.appId, this.pageAppearanceDark(page.webTag)),
+        appearanceDark: this.pageAppearanceDark(page.webTag),
       })
         .translate(this.getRenderTranslation(page.webTag))
         .visibility(this.getRenderVisibility(page.webTag))
