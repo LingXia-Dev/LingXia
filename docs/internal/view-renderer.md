@@ -492,6 +492,14 @@ placeholder. Both schema limits are ~5% and ~3% of a 2 GB device. On Android the
 image provider calls the facade's image loader, keyed by the page's token; dropping a handle
 drops its future and transport. Bytes never cross JNI.
 
+The LRU also remembers, per worker scope (one app session), which content each `src` last
+decoded from. A page's frame binds the painted sources that index already holds decoded for
+their box before any bytes are fetched, so a page pushed onto one that shows the same images
+opens with them drawn, transition cover included. It is a first-frame hint only: the load
+still runs, rebinds the pixels its bytes decode to, and delivers `onLoad` as usual; a source
+whose content changed shows the old pixels until then. Memory pressure (the hook that drops
+spare contexts) clears the LRU and the index; pages keep what they bind.
+
 ## Platform adapters
 
 The `platform` module defines what a platform supplies: a presenter (prepare on

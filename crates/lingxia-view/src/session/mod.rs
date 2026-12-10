@@ -145,6 +145,8 @@ pub struct ViewSession {
     /// What each plain scroll showed first in the last committed frame.
     anchors: crate::layout::scroll_anchor::Anchors,
     images: HashMap<String, crate::scene::image::Bitmap>,
+    /// Pixels other pages of this app already decoded, by source and box.
+    image_cache: Option<images::ImageCache>,
     image_sources: std::collections::HashSet<String>,
     image_status: HashMap<crate::ImageSource, Result<(), crate::scene::image::ImageError>>,
     image_notified: std::collections::HashSet<(String, crate::ImageSource)>,
@@ -611,6 +613,7 @@ impl ViewSession {
             pinned_rows: HashMap::new(),
             anchors: HashMap::new(),
             images: HashMap::new(),
+            image_cache: None,
             image_sources: Default::default(),
             image_status: Default::default(),
             image_notified: Default::default(),

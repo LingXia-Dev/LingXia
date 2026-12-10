@@ -233,6 +233,56 @@ impl ViewSession {
         self.images.insert(src, bitmap);
         true
     }
+    pub(crate) fn has_image_cache(&self) -> bool {
+        self.image_cache.is_some()
+    }
+
+    pub(crate) fn set_image_cache(&mut self, cache: ImageCache) {
+        self.image_cache = Some(cache);
+    }
+
+    /// Binds the shown sources the cache already holds decoded for their boxes, so a page's
+    /// first frame draws them; their loads still run and report `onLoad` as usual.
+    pub(super) fn bind_cached(
+        &mut self,
+        wanted: &std::collections::HashSet<String>,
+        display: &crate::DisplayList,
+    ) {
+        let Some(cache) = self.image_cache.clone() else {
+            return;
+        };
+        let missing: Vec<&String> = wanted
+            .iter()
+            .filter(|src| !self.images.contains_key(*src) && !is_web_picture(src))
+            .collect();
+        if missing.is_empty() {
+            return;
+        }
+        let buckets = display.image_buckets();
+        let mut retained: usize = self
+            .images
+            .iter()
+            .filter(|(key, _)| !is_web_picture(key))
+            .map(|(_, image)| image.byte_len())
+            .sum();
+        for src in missing {
+            let bucket = buckets
+                .get(src)
+                .copied()
+                .unwrap_or(crate::scene::image::Bucket::FULL);
+            let Some(bitmap) = cache(src, bucket) else {
+                continue;
+            };
+            if retained + bitmap.byte_len() > crate::protocol::limits::VISIBLE_IMAGE_BYTES {
+                continue;
+            }
+            retained += bitmap.byte_len();
+            let [width, height] = bitmap.source_size();
+            self.note_natural(src, [width as f32, height as f32]);
+            self.images.insert(src.clone(), bitmap);
+        }
+    }
+
     pub(super) fn commit_images(&mut self, wanted: std::collections::HashSet<String>) {
         self.images.retain(|src, _| wanted.contains(src));
         self.renderer.natural.retain(|src, _| wanted.contains(src));
@@ -240,6 +290,11 @@ impl ViewSession {
         self.retain_image_lifecycle();
     }
 }
+
+/// Decoded pixels by source and box, shared by the pages of one app session.
+pub(crate) type ImageCache = std::sync::Arc<
+    dyn Fn(&str, crate::scene::image::Bucket) -> Option<crate::scene::image::Bitmap> + Send + Sync,
+>;
 
 fn is_web_picture(src: &str) -> bool {
     src.starts_with("lx-webview-picture://")

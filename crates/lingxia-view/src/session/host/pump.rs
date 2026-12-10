@@ -732,6 +732,14 @@ impl<A: PlatformAdapter> Inner<A> {
         {
             session.set_picture_writer(writer);
         }
+        if !session.has_image_cache()
+            && let Some(scope) = self.worker.key()
+        {
+            let scope: Box<str> = scope.into();
+            session.set_image_cache(std::sync::Arc::new(move |source, bucket| {
+                super::decode::cached(&scope, source, bucket)
+            }));
+        }
         session.set_typed_environment(&value)?;
         session.set_animation_target(Some(request.surface), request.visible, now)?;
         session.set_canvas_still(self.main().host_environment.still());

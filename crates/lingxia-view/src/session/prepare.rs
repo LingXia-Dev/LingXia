@@ -665,6 +665,7 @@ impl ViewSession {
                     .image_sources()
                     .map(std::borrow::Cow::into_owned)
                     .collect();
+                self.bind_cached(&wanted, &display);
                 display.bind_images(&self.images)?;
                 let mut inputs = self.inputs.clone();
                 let old_focus = inputs.focused().map(str::to_owned);
@@ -1060,6 +1061,7 @@ impl ViewSession {
                         .image_sources()
                         .map(std::borrow::Cow::into_owned)
                         .collect();
+                    self.bind_cached(&wanted, &display);
                     display.bind_images(&self.images)?;
                     let input_dirty = inputs.needs_layout(&display);
                     let input_hits = crate::interaction::input_hits::InputHitMap::capture(&display);

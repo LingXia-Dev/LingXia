@@ -71,7 +71,13 @@ impl<A: PlatformAdapter> Inner<A> {
             Ok(bytes) => {
                 let inner = self.clone();
                 let bucket = request.bucket;
+                let key = super::decode::Key::of(&bytes);
                 super::decode::decode(bytes, bucket, move |bitmap| {
+                    if bitmap.is_ok()
+                        && let Some(scope) = inner.worker.key()
+                    {
+                        super::decode::remember(scope, &request.source, key);
+                    }
                     let host = inner.clone();
                     inner
                         .adapter

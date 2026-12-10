@@ -163,6 +163,43 @@ fn cache() -> MutexGuard<'static, Cache> {
     CACHE.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+/// Most sources one worker scope remembers; past it the scope starts over.
+const SOURCES: usize = 4096;
+/// The content each scope's sources last decoded from, so a page's first frame finds pixels
+/// another page of its app already decoded before any bytes are fetched.
+static SOURCE_KEYS: LazyLock<Mutex<SourceKeys>> = LazyLock::new(Default::default);
+/// Content keys by worker scope, then by source.
+type SourceKeys = HashMap<Box<str>, HashMap<Box<str>, Key>>;
+
+fn source_keys() -> MutexGuard<'static, SourceKeys> {
+    SOURCE_KEYS.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// `source`, resolved in `scope` (a worker's app session), decoded from `key`'s bytes.
+pub(super) fn remember(scope: &str, source: &str, key: Key) {
+    let mut scopes = source_keys();
+    let sources = scopes.entry(scope.into()).or_default();
+    if sources.len() >= SOURCES && !sources.contains_key(source) {
+        sources.clear();
+    }
+    sources.insert(source.into(), key);
+}
+
+/// Pixels already decoded for `source` in `scope` that serve `bucket`, if the cache holds them.
+pub(crate) fn cached(scope: &str, source: &str, bucket: Bucket) -> Option<Bitmap> {
+    let key = *source_keys().get(scope)?.get(source)?;
+    cache().get(key, bucket)
+}
+
+/// Memory runs low: drop every decode the cache retains; pages keep what they show.
+pub(crate) fn release() {
+    source_keys().clear();
+    let mut cache = cache();
+    cache.entries.clear();
+    cache.bytes = 0;
+    RETAINED_BYTES.store(0, Ordering::Relaxed);
+}
+
 /// Decode `bytes` for a box in `bucket` on the pool, or reuse pixels already decoded
 /// for that content. `done` runs once, on the pool or on the caller's thread.
 pub(super) fn decode(

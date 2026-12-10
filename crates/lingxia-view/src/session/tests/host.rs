@@ -1252,6 +1252,33 @@ fn a_source_shared_by_two_pages_is_decoded_once() {
 }
 
 #[test]
+fn a_page_draws_in_its_first_frame_what_another_page_of_its_app_decoded() {
+    let worker = ViewWorker::shared("test:first-frame-image").unwrap();
+    let other_app = ViewWorker::shared("test:first-frame-image-other").unwrap();
+    let platform = Platform::new(&[&worker, &other_app]);
+    let first = platform.host(&worker, &source(SHARED_IMAGE), false);
+    first.set_visible(true);
+    platform.settle(&[&first]);
+    let (image, _) = first.adapter().log.lock().unwrap().fetched[0].clone();
+    first.image_loaded(image, Ok(png_of(17)));
+    platform.settle(&[&first]);
+    assert_eq!(loaded_images(&first), 1);
+    let next = platform.host(&worker, &source(SHARED_IMAGE), false);
+    next.set_visible(true);
+    platform.settle(&[&next]);
+    assert_eq!(loaded_images(&next), 1, "the first frame draws the decoded pixels");
+    assert_eq!(
+        next.adapter().log.lock().unwrap().fetched.len(),
+        1,
+        "its load still runs, for onLoad and fresh bytes"
+    );
+    let elsewhere = platform.host(&other_app, &source(SHARED_IMAGE), false);
+    elsewhere.set_visible(true);
+    platform.settle(&[&elsewhere]);
+    assert_eq!(loaded_images(&elsewhere), 0, "another app resolves the source itself");
+}
+
+#[test]
 fn an_image_cancelled_mid_decode_is_never_bound_and_its_pixels_are_reused() {
     let worker = ViewWorker::shared("test:cancel-decode").unwrap();
     let platform = Platform::new(&[&worker]);

@@ -276,8 +276,10 @@ impl ViewWorker {
         }
     }
 
-    /// Memory runs low: every app session's worker drops its spare context and collects.
+    /// Memory runs low: every app session's worker drops its spare context and collects, and
+    /// the process drops the decoded images no page shows.
     pub fn release_spares() {
+        super::decode::release();
         for slot in SHARED.lock().unwrap_or_else(|p| p.into_inner()).values() {
             let (queue, ready) = &*slot.queue;
             let mut queue = queue.lock().unwrap_or_else(|p| p.into_inner());
