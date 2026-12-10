@@ -358,6 +358,10 @@ mod bridge {
         // The app went to the background or memory runs low: kept overlays close.
         #[swift_bridge(swift_name = "gpuOverlayRelease")]
         fn gpu_overlay_release();
+
+        // The system runs low on memory: hidden GPU pages give up their surfaces.
+        #[swift_bridge(swift_name = "gpuMemoryPressure")]
+        fn gpu_memory_pressure();
     }
 
     extern "Swift" {
@@ -547,6 +551,12 @@ fn window_top_inset_px(token: i64, scale: f32) -> f32 {
 fn gpu_overlay_release() {
     #[cfg(feature = "standard")]
     overlay::release();
+}
+
+fn gpu_memory_pressure() {
+    lxapp::release_retained_surfaces();
+    lingxia_view_apple::lingxia_view::renderer::cpu::PageScratch::release_all();
+    lingxia_view_apple::lingxia_view::memory_pressure();
 }
 
 #[allow(clippy::too_many_arguments)]

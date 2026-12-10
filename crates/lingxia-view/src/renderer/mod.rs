@@ -70,6 +70,11 @@ pub(crate) fn video_hidden(scope: u64, hidden: bool) {
     video::set_hidden(scope, hidden);
 }
 
+/// Memory runs low: hidden pages' video decoders close now.
+pub(crate) fn video_release_hidden() {
+    video::release_hidden();
+}
+
 /// The page of video scope `scope` closed.
 pub(crate) fn video_forget(scope: u64) {
     video::forget(scope);

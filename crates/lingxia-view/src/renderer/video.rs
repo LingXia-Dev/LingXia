@@ -1453,6 +1453,30 @@ fn keep_still(key: &str, entry: &mut Entry) {
     ));
 }
 
+/// Memory runs low: hidden pages' decoders close now rather than after [`HIDDEN_IDLE`],
+/// leaving stills; shown again, each reopens at its place.
+pub(crate) fn release_hidden() {
+    let closed: Vec<Entry> = {
+        let mut players = players();
+        let keys: Vec<String> = players
+            .iter()
+            .filter(|(key, entry)| !entry.url.starts_with("lx-webview://") && is_hidden(key))
+            .map(|(key, _)| key.clone())
+            .collect();
+        keys.iter()
+            .filter_map(|key| {
+                let mut entry = players.remove(key)?;
+                silence(key, &mut entry);
+                keep_still(key, &mut entry);
+                Some(entry)
+            })
+            .collect()
+    };
+    if !closed.is_empty() {
+        drop_elsewhere(closed);
+    }
+}
+
 /// Whether `key`'s page has been hidden longer than its decoders are kept.
 fn hidden_long(key: &str) -> bool {
     scope_of(key).is_some_and(|scope| {
@@ -4841,6 +4865,38 @@ mod opener_tests {
             "one sample per poll"
         );
         forget(7_700_099);
+    }
+
+    #[test]
+    fn a_memory_warning_closes_only_hidden_pages_players_and_showing_reopens_them() {
+        let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        let _ = TEST_OPENER.set(counted);
+        let (hidden_scope, shown_scope) = (7_700_011, 7_700_012);
+        let hidden = crate::scene::video::key(hidden_scope, "name:warned");
+        let shown = crate::scene::video::key(shown_scope, "name:front");
+        let (hidden_url, shown_url) = (
+            "https://example.invalid/warned.mp4",
+            "https://example.invalid/front.mp4",
+        );
+        configure(&hidden, file(hidden_url));
+        configure(&shown, file(shown_url));
+        settle();
+        set_hidden(hidden_scope, true);
+        release_hidden();
+        assert!(
+            !players().contains_key(&hidden),
+            "the hidden page's player closed at once"
+        );
+        assert!(
+            players().contains_key(&shown),
+            "the shown page's player stays"
+        );
+        set_hidden(hidden_scope, false);
+        redraw(&hidden);
+        opens();
+        settle();
+        assert_eq!(opened(hidden_url), 2, "showing the page reopens its player");
+        assert_eq!(opened(shown_url), 1);
     }
 
     #[test]

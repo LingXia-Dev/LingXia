@@ -39,3 +39,9 @@ pub use session::app::{ViewApp, ViewPageId, set_app_package_base};
 pub use session::host::{ViewHost, ViewWorker};
 pub use session::image_requests::{ImageRequest, ImageRequests, ImageSource};
 pub use session::metrics::{FrameMetrics, ViewPhases};
+
+/// The system runs low on memory: hidden pages close their video decoders now, each reopening
+/// when its page shows. Call with the platform's memory warning.
+pub fn memory_pressure() {
+    renderer::video_release_hidden();
+}
