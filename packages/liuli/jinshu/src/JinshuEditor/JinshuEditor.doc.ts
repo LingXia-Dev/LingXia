@@ -19,7 +19,7 @@ export const doc: ComponentDoc = {
   anatomy: [
     { part: 'root', required: true, description: 'The editor: any open top search or review bar, the document, then the bottom bar.' },
     { part: 'header', required: false, description: 'Stays in view at the top when open: find and replace, activity, the change bar, and the review queue. Absent at rest so switching from reading shifts nothing.' },
-    { part: 'footer', required: false, description: 'Docked at the bottom of the scroll, which the document scrolls under (above the keyboard on a phone): one centered row of the formatting and insert pill, then quiet utilities, word count and save state; the status wraps under the pill only when both cannot fit. Absent when read-only.' },
+    { part: 'footer', required: false, description: 'Docked at the bottom of the scroll, which the document scrolls under (above the keyboard on a phone): one centered row of the formatting and insert pill, then the quiet utilities `tools` names and the save state; the status wraps under the pill only when both cannot fit. Absent while `readOnly` locks editing.' },
     { part: 'toolbar', required: false, description: 'The floating capsule at the start of the bottom bar: undo and redo (on a live `channel`), quick image and table inserts, block type (`Paragraph ▾`), inline marks, link, equation and `+` insert.' },
     { part: 'saved', required: false, description: 'The quiet save state at the bottom bar\'s end, from `saveStatus`; Save or Retry takes its place while there is something to save.' },
     { part: 'wordCount', required: false, description: 'How long the document is, beside the save state at the bottom bar\'s end: Chinese, Japanese and Korean by character, other text by word. Not shown on a phone.' },
@@ -59,7 +59,7 @@ export const doc: ComponentDoc = {
       { keys: 'Mod+K', effect: 'adds or edits a link' },
       { keys: 'Mod+1 to Mod+4, Mod+0', effect: 'turn the block into a heading of that level, or back into a paragraph' },
       { keys: 'Mod+/', effect: 'opens or closes the `/` menu' },
-      { keys: 'Mod+F', effect: 'opens find and replace' },
+      { keys: 'Mod+F', effect: 'opens find and replace, when `tools` has `find`' },
       { keys: 'Arrows, Home, End on a block\'s grip', effect: 'move the block a place, or to the start or end' },
       { keys: 'Mod+Shift+ArrowUp and ArrowDown', effect: 'move the block being edited or selected one place, the caret kept (Apple keyboards; other platforms use the block menu)' },
       { keys: 'Mod+Shift+C', effect: 'copies the block being edited or selected as Markdown' },
@@ -87,6 +87,9 @@ export const doc: ComponentDoc = {
   guidance: {
     do: [
       'Edit through a live `channel`: the source keeps history, saving, the review and the leave guard\'s state in one place.',
+      'Give it `scrollable` and a bounded height rather than a `<scroll>` around it: it hears its own scroll, so `nav` and the change bar\'s View work with nothing more wired.',
+      'Keep the bottom bar to what the page needs with `tools`; review, agent marks and save state show whenever they occur.',
+      'Use `readOnly` to lock an editor in place; a page that only reads uses `JinshuView`.',
       'Let agents work through the tools the app registers with `createJinshuTools`; the editor shows their changes and requests, and has no AI entry of its own.',
       'Set `onAskAgent` to offer "Ask the agent" in each block\'s menu, and open the app\'s own conversation with those blocks.',
       'Give the source `media.pick` to offer images, video, audio and files; without it, the editor offers none.',
@@ -101,7 +104,6 @@ export const doc: ComponentDoc = {
   examples: [
     { name: 'Draft', title: 'A draft the page holds' },
     { name: 'AskAgent', title: 'Handing blocks to the app\'s agent' },
-    { name: 'ReadOnly', title: 'Read-only' },
   ],
   gaps: [
     {
@@ -126,7 +128,7 @@ export const doc: ComponentDoc = {
       lead: 'Use JinshuEditor to let people, and the app\'s agent, edit a structured document in place.',
       stage: 'bare',
       hero: 'Draft',
-      variants: [{ name: 'AskAgent', title: 'Handing blocks to the app\'s agent' }, { name: 'ReadOnly', title: 'Read-only' }],
+      variants: [{ name: 'AskAgent', title: 'Handing blocks to the app\'s agent' }],
     },
   },
 };

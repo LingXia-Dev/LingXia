@@ -45,6 +45,7 @@ import {
 import { createJinshuSource } from './source/index.ts';
 import { toolsOver } from './testing/agent.mjs';
 import { inlinesToShorthand, shorthandToInlines, toggleMarkAt } from './JinshuEditor/inlineMarkdown.ts';
+import { internals } from './source/internal.ts';
 
 const quizBlock = defineBlock({
   type: 'x-demo-quiz',
@@ -113,7 +114,7 @@ describe('Jinshu Schema & Validation', () => {
   it('rejects duplicate ids, forbidden schemes, and path traversal', () => {
     const badDoc = createDocument({
       blocks: [
-        paragraph([run('bad link', { link: 'javascript:alert(1)' })], 'b_dup'),
+        paragraph([run('bad link', { link: 'javascript:alert(1)' })], { id: 'b_dup' }),
         image('../../etc/passwd', { id: 'b_dup' }),
       ],
     });
@@ -130,19 +131,16 @@ describe('Jinshu Markup Round-Trip', () => {
     const doc = createDocument({
       title: 'Markup Demo',
       blocks: [
-        heading(2, '核心概念', 'b_h1'),
-        paragraph(
-          [
+        heading(2, '核心概念', { id: 'b_h1' }),
+        paragraph([
             run('关注 '),
             run('lx.fs.watch', { bold: true, code: true }),
             run(' 与 '),
             run('零拷贝流', { link: '#b_c1' }),
             run(' (a < b) '),
             inlineMath('E = mc^2'),
-          ],
-          'b_p1',
-        ),
-        callout('warning', [paragraph('不要在 View 中轮询。', 'b_p2')], {
+          ], { id: 'b_p1' }),
+        callout('warning', [paragraph('不要在 View 中轮询。', { id: 'b_p2' })], {
           id: 'b_c1',
           title: [run('常见'), run('陷阱', { bold: true })],
         }),
@@ -152,7 +150,7 @@ describe('Jinshu Markup Round-Trip', () => {
             listItem('普通项', { id: 'b_li1' }),
             listItem('含代码块项', {
               id: 'b_li2',
-              blocks: [codeBlock('ts', 'const s = "```";\nif (a < b && c > d) return;', { id: 'b_code1' })],
+              blocks: [codeBlock('const s = "```";\nif (a < b && c > d) return;', { language: 'ts', id: 'b_code1' })],
             }),
             listItem([], {
               id: 'b_li3',
@@ -161,13 +159,13 @@ describe('Jinshu Markup Round-Trip', () => {
           ],
           { id: 'b_l1' },
         ),
-        codeBlock('ts', '', { id: 'b_empty_code' }),
+        codeBlock('', { language: 'ts', id: 'b_empty_code' }),
         table(['字段', '说明'], [[[run('id', { code: true })], '稳定标识']], { id: 'b_t1' }),
-        columns([[paragraph('左栏', 'b_p4')], [paragraph('右栏', 'b_p5')]], { id: 'b_cols1' }),
-        mathBlock('\\int_0^\\infty e^{-x^2} dx', 'b_m1'),
-        details('展开细节', [paragraph('详情内容', 'b_p3')], { id: 'b_d1' }),
+        columns([[paragraph('左栏', { id: 'b_p4' })], [paragraph('右栏', { id: 'b_p5' })]], { id: 'b_cols1' }),
+        mathBlock('\\int_0^\\infty e^{-x^2} dx', { id: 'b_m1' }),
+        details('展开细节', [paragraph('详情内容', { id: 'b_p3' })], { id: 'b_d1' }),
         fileBlock('./slides.pdf', 'slides.pdf', { id: 'b_f1', mimeType: 'application/pdf' }),
-        divider('b_hr1'),
+        divider({ id: 'b_hr1' }),
       ],
     });
 
@@ -192,9 +190,9 @@ describe('applyOps & Diff & Observations', () => {
   it('applies atomic ops, edit with single-match & lineRange, table-row/table-column, and rolls back on failure', () => {
     const doc = createDocument({
       blocks: [
-        heading(1, 'Intro', 'b_h1'),
-        paragraph('Hello streaming world', 'b_p1'),
-        codeBlock('ts', 'const x = 1;\nconst y = 1;\nconst z = 3;', { id: 'b_c1' }),
+        heading(1, 'Intro', { id: 'b_h1' }),
+        paragraph('Hello streaming world', { id: 'b_p1' }),
+        codeBlock('const x = 1;\nconst y = 1;\nconst z = 3;', { language: 'ts', id: 'b_c1' }),
         table(['Col A', 'Col B'], [['1', '2']], { id: 'b_t1' }),
       ],
     });
@@ -248,9 +246,9 @@ describe('JinshuSource & JinshuTools & Streaming', () => {
     const initial = createDocument({
       title: 'Lesson 1',
       blocks: [
-        heading(1, 'Lesson 1', 'b_h1'),
-        paragraph('Original intro text.', 'b_p1'),
-        paragraph('Second paragraph.', 'b_p2'),
+        heading(1, 'Lesson 1', { id: 'b_h1' }),
+        paragraph('Original intro text.', { id: 'b_p1' }),
+        paragraph('Second paragraph.', { id: 'b_p2' }),
       ],
     });
     const source = createJinshuSource({ key: 'lesson-1', defaultDoc: initial, registry, agentSave: 'confirm' });
@@ -263,7 +261,7 @@ describe('JinshuSource & JinshuTools & Streaming', () => {
     assert.ok(read1.view.includes('jinshu-document-data'));
 
     // 2. Human focuses b_p1 -> Agent direct edit on b_p1 downgrades to suggest
-    source.setFocus(['b_p1']);
+    internals(source).setFocus(['b_p1']);
     const editRes = await tools.call(
       'jinshu_edit',
       {
@@ -280,7 +278,7 @@ describe('JinshuSource & JinshuTools & Streaming', () => {
     assert.equal(plainText(source.getState().doc.blocks[1].runs), 'Original intro text.');
 
     // 3. Human accepts suggestion -> updates doc & records review
-    source.acceptSuggestion(editRes.suggestionId);
+    source.review('accept', editRes.suggestionId);
     assert.equal(plainText(source.getState().doc.blocks[1].runs), 'Updated intro text.');
     const read2 = (await tools.call('jinshu_read', { doc: 'lesson-1', since: 1 })).data;
     assert.equal(read2.reviews.length, 1);
@@ -303,7 +301,7 @@ describe('JinshuSource & JinshuTools & Streaming', () => {
     assert.equal(source.getState().pendingAgentSave?.summary, 'Save polished intro');
 
     // 6. Stream API
-    const stream = source.stream({ at: { end: 'doc' }, origin: agent, mode: 'direct' });
+    const stream = source.agent(agent).stream({ at: { end: 'doc' }, mode: 'direct' });
     stream.push('<p id="b_stream1">Streamed ');
     stream.push('paragraph.</p>');
     const fin = stream.finish();

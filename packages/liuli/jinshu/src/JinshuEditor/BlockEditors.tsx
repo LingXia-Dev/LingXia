@@ -116,7 +116,7 @@ function rebuildContainerBody(blocks: readonly JinshuBlock[], text: string, form
   const oldParas = blocks.filter(isTextChild);
   const existingAtoms = oldParas.flatMap(p => atomsIn(p.runs));
   const newParas: JinshuBlock[] = (parts.length > 0 ? parts : ['']).map((part, idx) =>
-    paragraph(shorthandToInlines(part, format, { existingAtoms }), oldParas[idx]?.id ?? newBlockId('p')),
+    paragraph(shorthandToInlines(part, format, { existingAtoms }), { id: oldParas[idx]?.id ?? newBlockId('p') }),
   );
   // Paragraphs take the slots of the old paragraphs; extra ones follow the last slot; others keep their order.
   const out: JinshuBlock[] = [];
@@ -341,7 +341,7 @@ export function ListBlockEditor({ block, cb }: { readonly block: ListBlock; read
     const { start: _start, ...rest } = block;
     const blocks: JinshuBlock[] = [
       ...(before.length > 0 ? [{ ...block, items: before }] : []),
-      paragraph(runsOf(row.item, text), exitId),
+      paragraph(runsOf(row.item, text), { id: exitId }),
       ...(after.length > 0 ? [{ ...rest, id: newBlockId('l'), items: after }] : []),
     ];
     cb.dispatchOps([{ op: 'replace', id: block.id, blocks, noteWord: { key: '@jinshu.note.listExit' } }], shapeBase());

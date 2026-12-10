@@ -2,15 +2,16 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createDocument, paragraph, heading, plainText } from './schema/index.ts';
-import { createJinshuSource, createJinshuSources, createJinshuTools, bindJinshuPage } from './source/index.ts';
+import { createJinshuSource, createJinshuSources, createJinshuTools } from './source/index.ts';
 import { agentCall, toolsOver } from './testing/agent.mjs';
 
 const lesson = () =>
   createDocument({
     title: 'Week 3',
-    blocks: [heading(1, 'Week 3', 'h'), paragraph('First paragraph.', 'p1'), paragraph('Second paragraph.', 'p2'), paragraph('Third.', 'p3')],
+    blocks: [heading(1, 'Week 3', { id: 'h' }), paragraph('First paragraph.', { id: 'p1' }), paragraph('Second paragraph.', { id: 'p2' }), paragraph('Third.', { id: 'p3' })],
   });
 
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 function fakeChannel() {
   const sent = [];
   const handlers = { data: new Set() };
@@ -96,7 +97,7 @@ describe('Agent tools: results', () => {
     assert.equal(sug.page, 'pages/doc?key=w3');
     assert.ok(sug.data.suggestionId);
     assert.match(sug.summary, /Week 3/);
-    source.rejectSuggestion(sug.data.suggestionId);
+    source.review('reject', sug.data.suggestionId);
     const save = await t.call('jinshu_save', { doc: 'w3', summary: 'Tidy up' });
     assert.equal(save.status, 'pending-review');
     assert.equal(save.page, 'pages/doc?key=w3');
@@ -138,18 +139,18 @@ describe('Agent tools: results', () => {
     assert.equal(plainText(source.getState().doc.blocks[2].runs), 'Second paragraph.');
   });
 
-  it('list takes a query, caps rows at 20 and flags on-screen, dirty and waiting', async () => {
+  it('list takes a query, caps rows at 20 and flags on-screen, save status and waiting', async () => {
     const sources = {};
-    for (let i = 0; i < 25; i++) sources[`d${i}`] = createJinshuSource({ key: `d${i}`, defaultDoc: createDocument({ title: `Doc ${i}`, blocks: [paragraph('x', 'p')] }) });
+    for (let i = 0; i < 25; i++) sources[`d${i}`] = createJinshuSource({ key: `d${i}`, defaultDoc: createDocument({ title: `Doc ${i}`, blocks: [paragraph('x', { id: 'p' })] }) });
     const t = toolsOver(sources);
     const all = await t.call('jinshu_list', {});
     assert.equal(all.data.documents.length, 20);
     assert.equal(all.data.more, true);
-    sources.d7.serve(fakeChannel());
+    sources.d7.serve(undefined, fakeChannel());
     sources.d7.apply({ batchId: 'b', origin: { kind: 'human', id: 'me' }, base: 1, ops: [{ op: 'edit', id: 'p', find: 'x', replace: 'y' }] });
     sources.d7.apply({ batchId: 'c', origin: { kind: 'agent', id: 'a' }, base: 2, mode: 'suggest', ops: [{ op: 'edit', id: 'p', find: 'y', replace: 'z' }] });
     const one = await t.call('jinshu_list', { query: 'Doc 7' });
-    assert.deepEqual(one.data.documents, [{ key: 'd7', title: 'Doc 7', onScreen: true, dirty: true, waiting: 1, page: 'pages/doc?key=d7' }]);
+    assert.deepEqual(one.data.documents, [{ key: 'd7', title: 'Doc 7', onScreen: true, saveStatus: 'dirty', waiting: 1, page: 'pages/doc?key=d7' }]);
   });
 });
 
@@ -171,7 +172,7 @@ describe('Agent tools: jinshu_read waitMs', () => {
     const pending = t.call('jinshu_read', { doc: 'w3', since, waitMs: 20_000 });
     const started = performance.now();
     await Promise.resolve();
-    source.acceptSuggestion(sug.data.suggestionId);
+    source.review('accept', sug.data.suggestionId);
     const res = await pending;
     assert.ok(performance.now() - started < 1000);
     assert.deepEqual(res.data.reviews.map(r => [r.kind, r.accepted]), [['suggestion', true]]);
@@ -201,10 +202,10 @@ describe('Agent tools: jinshu_read waitMs', () => {
     const t = toolsOver({ w3: source });
     await t.call('jinshu_save', { doc: 'w3' });
     const since = source.getState().revision;
-    source.cancelAgentSave();
+    source.answerSaveRequest(false);
     const res = await t.call('jinshu_read', { doc: 'w3', since });
     assert.deepEqual(res.data.reviews.map(r => [r.kind, r.accepted]), [['save', false]]);
-    assert.equal(source.getState().dirty, false);
+    assert.equal(source.getState().saveStatus, 'saved');
   });
 
   it('wakes a waiting read when the person takes back a direct change, and reports it with the batch', async () => {
@@ -214,7 +215,7 @@ describe('Agent tools: jinshu_read waitMs', () => {
     const since = source.getState().revision;
     const pending = t.call('jinshu_read', { doc: 'w3', since, waitMs: 20_000 });
     await Promise.resolve();
-    source.undo(edit.data.batchId);
+    source.undo({ batchId: edit.data.batchId });
     const res = await pending;
     assert.deepEqual(res.data.reviews.map(r => [r.kind, r.batchId, r.blockIds]), [['undone', edit.data.batchId, ['p2']]]);
     source.redo();
@@ -223,14 +224,14 @@ describe('Agent tools: jinshu_read waitMs', () => {
   });
 
   it('reports a save conflict waiting, then how the person settled it; theirs drops the agent\'s unsaved edit', async () => {
-    const theirs = createDocument({ title: 'Week 3', blocks: [paragraph('Stored text.', 'p1')] });
+    const theirs = createDocument({ title: 'Week 3', blocks: [paragraph('Stored text.', { id: 'p1' })] });
     for (const resolution of ['theirs', 'mine', 'copy']) {
       let calls = 0;
       const source = createJinshuSource({
         key: 'w3',
         defaultDoc: lesson(),
         agentSave: 'allow',
-        save: async () => (++calls === 1 ? { ok: false, conflict: true, remoteDoc: theirs, remoteVersion: 'v9' } : { ok: true, version: 'v10' }),
+        save: async () => (++calls === 1 ? { status: 'conflict', remoteDoc: theirs, remoteVersion: 'v9' } : { status: 'saved', version: 'v10' }),
       });
       const t = toolsOver({ w3: source });
       await t.call('jinshu_edit', { doc: 'w3', base: 1, ops: [{ op: 'edit', id: 'p2', find: 'Second', replace: 'Next' }] });
@@ -264,7 +265,7 @@ describe('Shared sources', () => {
       key === 'w3' ? { load: async () => (loads++, { doc: lesson(), version: 'v1' }) } : null,
     );
     const page = await sources.open('w3');
-    const tools = createJinshuTools({ documents: { list: () => [], open: key => sources.open(key), peek: key => sources.peek(key) } });
+    const tools = createJinshuTools({ documents: sources, list: () => [] });
     const edit = tools.find(x => x.name === 'jinshu_edit');
     const res = await edit.run({ doc: 'w3', base: page.getState().revision, ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'Agent' }] }, agentCall());
     assert.equal(res.status, 'ok');
@@ -276,24 +277,27 @@ describe('Shared sources', () => {
   });
 
   it('a page leaving keeps the source and its draft; the next page sees what changed while away', async () => {
-    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
+    const sources = createJinshuSources(key => (key === 'w3' ? { defaultDoc: lesson() } : null));
     const data = {};
     let updates = 0;
-    let unload;
-    const signal = { aborted: false, addEventListener: (_t, fn) => (unload = fn), removeEventListener() {} };
-    const { syncDoc } = bindJinshuPage({ update: recipe => (updates += 1, recipe(data)), signal }, source);
-    assert.equal(data.saveStatus, 'saved');
+    const unload = new AbortController();
+    const visible = { watch: () => () => {} };
+    const page = { update: recipe => (updates += 1, recipe(data)), signal: unload.signal, visible };
+    const source = await sources.bind(page, (d, doc) => void (d.doc = doc)).show('w3');
+    assert.equal(data.doc.status, 'ready');
+    assert.equal(data.doc.saveStatus, 'saved');
     const first = fakeChannel();
-    syncDoc({ doc: 'w3', role: 'editor' }, first);
+    sources.serve({ doc: 'w3', role: 'editor' }, first);
+    await wait(0);
     assert.equal(source.getState().viewers, 1);
     await first.close();
-    unload();
+    unload.abort();
     const seen = updates;
     assert.equal(source.getState().viewers, 0);
     const res = await toolsOver({ w3: source }).call('jinshu_edit', { doc: 'w3', base: 1, ops: [{ op: 'edit', id: 'p2', find: 'Second', replace: 'Later' }] });
     assert.equal(res.status, 'ok');
     const next = fakeChannel();
-    source.serve(next, { doc: 'w3', role: 'editor' });
+    source.serve({ doc: 'w3', role: 'editor' }, next);
     const away = next.sent.find(m => m.t === 'agent-batches');
     assert.equal(away.batches[0].away, true);
     assert.deepEqual(away.batches[0].blockIds, ['p2']);
@@ -305,7 +309,7 @@ describe('Shared sources', () => {
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const t = toolsOver({ w3: source });
     const ch = fakeChannel();
-    source.serve(ch);
+    source.serve(undefined, ch);
     await t.call('jinshu_edit', { doc: 'w3', base: 1, ops: [{ op: 'edit', id: 'p2', find: 'Second', replace: 'Next' }] });
     const writing = source.getState().activities[0];
     assert.equal(writing.kind, 'writing');
@@ -326,7 +330,7 @@ describe('what an agent insert touched', () => {
     const edit = await tools.call('jinshu_edit', { doc: 'w3', base: 1, ops: [{ op: 'insert', at: { after: 'p1' }, markup: '<p>Added.</p>' }] });
     const added = source.getState().doc.blocks[2].id;
     const since = source.getState().revision;
-    source.undo(edit.data.batchId);
+    source.undo({ batchId: edit.data.batchId });
     const read = await tools.call('jinshu_read', { doc: 'w3', since, outline: true });
     const undone = read.data.reviews.find(r => r.kind === 'undone');
     assert.deepEqual(undone.blockIds, [added]);
@@ -340,7 +344,7 @@ describe('what an agent insert touched, nested', () => {
     const edit = await tools.call('jinshu_edit', { doc: 'w3', base: 1, ops: [{ op: 'insert', at: { after: 'p1' }, markup: '<callout tone="info"><p>One.</p><p>Two.</p></callout>' }] });
     const callout = source.getState().doc.blocks[2].id;
     const since = source.getState().revision;
-    source.undo(edit.data.batchId);
+    source.undo({ batchId: edit.data.batchId });
     const read = await tools.call('jinshu_read', { doc: 'w3', since, outline: true });
     assert.deepEqual(read.data.reviews.find(r => r.kind === 'undone').blockIds, [callout]);
   });
@@ -367,7 +371,7 @@ describe('jinshu_undo is scoped to the calling agent', () => {
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const t = toolsOver({ w3: source });
     const edit = await t.call('jinshu_edit', { doc: 'w3', base: 1, ops: [{ op: 'edit', id: 'p2', find: 'Second', replace: 'Next' }] });
-    assert.deepEqual(source.undo(edit.data.batchId).problems, []);
+    assert.deepEqual(source.undo({ batchId: edit.data.batchId }).problems, []);
     assert.equal(plainText(source.getState().doc.blocks[2].runs), 'Second paragraph.');
   });
 
@@ -376,10 +380,7 @@ describe('jinshu_undo is scoped to the calling agent', () => {
     const agent = { kind: 'agent', id: 'shared' };
     const external = { kind: 'external', id: 'shared' };
     source.apply({ batchId: 'e1', origin: external, base: 1, ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'Outside' }] });
-    assert.equal(source.undo('e1', agent).problems[0]?.code, 'NOT_FOUND');
-    assert.deepEqual(source.undo('e1', external).problems, []);
-    assert.equal(source.redo(agent).problems[0]?.code, 'NOT_FOUND');
-    assert.deepEqual(source.redo(external).problems, []);
+    assert.equal(source.agent(agent).undo('e1').problems[0]?.code, 'NOT_FOUND');
     assert.equal(plainText(source.getState().doc.blocks[1].runs), 'Outside paragraph.');
   });
 
@@ -388,8 +389,8 @@ describe('jinshu_undo is scoped to the calling agent', () => {
     const human = { kind: 'human', id: 'local' };
     source.apply({ batchId: 'h1', origin: human, base: 1, ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'Mine' }] });
     source.apply({ batchId: 'a1', origin: { kind: 'agent', id: 'dazi/conv-1' }, base: source.getState().revision, ops: [{ op: 'edit', id: 'p2', find: 'Second', replace: 'Next' }] });
-    source.undo('h1', human);
-    source.undo('a1', human);
+    source.undo({ batchId: 'h1' });
+    source.undo({ batchId: 'a1' });
     assert.deepEqual(source.getState().doc.blocks.map(b => plainText(b.runs)), ['Week 3', 'First paragraph.', 'Second paragraph.', 'Third.']);
   });
 
@@ -397,29 +398,27 @@ describe('jinshu_undo is scoped to the calling agent', () => {
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const human = { kind: 'human', id: 'local' };
     const agent = { kind: 'agent', id: 'dazi/conv-1' };
-    const intruder = { kind: 'agent', id: 'dazi/conv-2' };
     source.apply({ batchId: 'h1', origin: human, base: 1, ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'Mine' }] });
     source.apply({ batchId: 'a1', origin: agent, base: source.getState().revision, ops: [{ op: 'edit', id: 'p2', find: 'Second', replace: 'Next' }] });
-    source.undo('h1', human);
-    source.undo('a1', agent);
-    assert.equal(source.redo(intruder).problems[0]?.code, 'NOT_FOUND');
-    assert.deepEqual(source.redo(human).problems, []);
+    source.undo({ batchId: 'h1' });
+    source.agent(agent).undo('a1');
+    assert.deepEqual(source.redo().problems, []);
     assert.equal(plainText(source.getState().doc.blocks[1].runs), 'Mine paragraph.');
     assert.equal(plainText(source.getState().doc.blocks[2].runs), 'Second paragraph.');
     assert.equal(source.getState().canRedo, false);
-    assert.deepEqual(source.redo(agent).problems, []);
-    assert.equal(plainText(source.getState().doc.blocks[2].runs), 'Next paragraph.');
+    assert.deepEqual(source.redo().problems, [], 'nothing left to redo is not an error');
+    assert.equal(plainText(source.getState().doc.blocks[2].runs), 'Second paragraph.');
   });
 
   it('keeps a redo that fails to apply, so it can be tried again', () => {
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
-    const agent = { kind: 'agent', id: 'dazi/conv-1' };
-    source.apply({ batchId: 'a1', origin: agent, base: 1, ops: [{ op: 'edit', id: 'p2', find: 'Second', replace: 'Next' }] });
-    source.undo('a1', agent);
-    source.apply({ batchId: 'b1', origin: { kind: 'agent', id: 'dazi/conv-2' }, base: source.getState().revision, ops: [{ op: 'delete', id: 'p2' }] });
-    assert.ok(source.redo(agent).problems.some(p => p.severity === 'error'));
-    source.undo('b1');
-    assert.deepEqual(source.redo(agent).problems, []);
+    const agent = { kind: 'agent', id: 'dazi/conv-2' };
+    source.apply({ batchId: 'h1', origin: { kind: 'human', id: 'local' }, base: 1, ops: [{ op: 'edit', id: 'p2', find: 'Second', replace: 'Next' }] });
+    source.undo();
+    source.apply({ batchId: 'b1', origin: agent, base: source.getState().revision, ops: [{ op: 'delete', id: 'p2' }] });
+    assert.ok(source.redo().problems.some(p => p.severity === 'error'));
+    source.agent(agent).undo('b1');
+    assert.deepEqual(source.redo().problems, []);
     assert.equal(plainText(source.getState().doc.blocks[2].runs), 'Next paragraph.');
   });
 });

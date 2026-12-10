@@ -787,6 +787,10 @@
     "defaultMessage": "Save",
     "description": "Toolbar button that saves the draft."
   },
+  "@jinshu.editor.save.conflict": {
+    "defaultMessage": "Not saved: newer version stored",
+    "description": "Save state while a save conflict waits for the person in the review bar."
+  },
   "@jinshu.editor.save.failed": {
     "defaultMessage": "Save failed",
     "description": "Save state."

@@ -2,8 +2,11 @@ import { documentTitle, exportAiSchema, newBlockId, walkBlocks } from '../schema
 import type { JinshuDocument } from '../schema/types.ts';
 import type { FilePolicy, JinshuOp, JinshuRegistry, Origin, Problem } from '../schema/types.ts';
 import { logicText } from '../i18n/logicText.ts';
-import type { AgentAssessment, AgentCall, AgentResult, AgentTool } from './agent.ts';
+import type { JinshuToolAssessment, JinshuToolCall, JinshuToolResult, JinshuTool } from './agent.ts';
 import { anySignal, timeoutSignal } from './signal.ts';
+import { internals } from './internal.ts';
+import { waitingCount } from './page.ts';
+import type { JinshuSources } from './sources.ts';
 import type { JinshuSource } from './types.ts';
 
 export interface JinshuDocumentEntry {
@@ -11,25 +14,19 @@ export interface JinshuDocumentEntry {
   readonly title: string;
 }
 
-/** The app's documents as agents reach them; the tools never depend on a page being open. */
-export interface JinshuDocuments {
+export interface JinshuToolsOptions {
+  /** The app's shared sources, the ones its pages show; the tools never depend on a page being open. */
+  readonly documents: Pick<JinshuSources, 'open' | 'peek'>;
   /** Documents matching `query` (empty: the app's choice of recent ones). */
   list(query: string): readonly JinshuDocumentEntry[] | Promise<readonly JinshuDocumentEntry[]>;
-  /** The shared source for `key`, the one a page showing it uses; `null` when there is none. */
-  open(key: string): JinshuSource | null | Promise<JinshuSource | null>;
   /**
    * Where a person opens the document; results carry it so the agent can offer it. `at` is the
    * top-level block the change landed in: open the page there (`openAt` on the View or Editor).
    */
   pageOf?(key: string, at?: string): string | undefined;
-  /** The source for `key` if already open, so listing never loads a document. */
-  peek?(key: string): JinshuSource | undefined;
-}
-
-export interface JinshuToolsOptions {
-  readonly documents: JinshuDocuments;
-  /** Custom blocks the markup guide teaches. */
+  /** Custom blocks the markup guide teaches the model: the sources' registry. */
   readonly registry?: JinshuRegistry;
+  /** The sources' file policy, which the guide describes. */
   readonly filePolicy?: FilePolicy;
 }
 
@@ -40,7 +37,7 @@ const MARKDOWN_NOTE = 'This document is stored as Markdown: edits may use only w
 const MAX_WAIT_MS = 25_000;
 
 /** The agent behind a call: one origin per conversation, so undo and stop reach only its own edits. */
-function originOf(call: AgentCall): Origin {
+function originOf(call: JinshuToolCall): Origin {
   return {
     kind: 'agent',
     id: `${call.caller.appId}/${call.conversation}`,
@@ -50,11 +47,11 @@ function originOf(call: AgentCall): Origin {
   };
 }
 
-function error(code: string, message: string): AgentResult {
+function error(code: string, message: string): JinshuToolResult {
   return { status: 'error', code, message };
 }
 
-function problemsResult(problems: readonly Problem[]): AgentResult {
+function problemsResult(problems: readonly Problem[]): JinshuToolResult {
   const errors = problems.filter(p => p.severity === 'error');
   const message = errors
     .map(p => `${p.code}${p.id ? ` (${p.id})` : ''}${p.opIndex !== undefined ? ` op ${p.opIndex}` : ''}: ${p.message}${p.current ? `\nCurrent block: ${p.current}` : ''}`)
@@ -65,10 +62,10 @@ function problemsResult(problems: readonly Problem[]): AgentResult {
 const docArg = { type: 'string', description: 'Document key from jinshu_list.' };
 
 /**
- * Jinshu's five agent tools over the app's documents, for `lx.agent.provide` at launch. The caller's
- * identity comes from the call, never from arguments; each tool states its effect per call.
+ * Jinshu's five agent tools over the app's documents, for the host app's agent integration. The
+ * caller's identity comes from the call, never from arguments; each tool states its effect per call.
  */
-export function createJinshuTools(options: JinshuToolsOptions): AgentTool[] {
+export function createJinshuTools(options: JinshuToolsOptions): JinshuTool[] {
   const { documents } = options;
   const exported = exportAiSchema(options.registry, { filePolicy: options.filePolicy });
 
@@ -81,14 +78,14 @@ export function createJinshuTools(options: JinshuToolsOptions): AgentTool[] {
     (source && documentTitle(source.getState().doc)) || logicText(language, '@jinshu.agent.untitled');
   const pageOf = (source: JinshuSource, at?: string) => {
     const top = at ? topLevelOf(source.getState().doc, at) : undefined;
-    return documents.pageOf?.(source.key, top);
+    return options.pageOf?.(source.key, top);
   };
 
-  const list: AgentTool = {
+  const list: JinshuTool = {
     name: 'jinshu_list',
     summary: 'Find Jinshu documents by keyword.',
     description:
-      'Search the app\'s Jinshu documents. Returns at most 20 rows: key, title, page, and whether the document is on screen, has unsaved changes, or has items waiting for the person.',
+      'Search the app\'s Jinshu documents. Returns at most 20 rows: key, title, page, whether the document is on screen, where saving stands (saveStatus: saved, dirty, saving, conflict or failed), and how many items wait for the person.',
     inputSchema: {
       type: 'object',
       properties: { query: { type: 'string', description: 'Words in the title; empty lists recent documents.' } },
@@ -96,16 +93,16 @@ export function createJinshuTools(options: JinshuToolsOptions): AgentTool[] {
     effect: 'read',
     async run(args) {
       const query = typeof args.query === 'string' ? args.query : '';
-      const entries = await documents.list(query);
+      const entries = await options.list(query);
       const rows = entries.slice(0, LIST_LIMIT).map(entry => {
-        const state = documents.peek?.(entry.key)?.getState();
-        const page = documents.pageOf?.(entry.key);
+        const state = documents.peek(entry.key)?.getState();
+        const page = options.pageOf?.(entry.key);
         return {
           key: entry.key,
           title: entry.title,
           onScreen: (state?.viewers ?? 0) > 0,
-          dirty: state?.dirty ?? false,
-          waiting: state ? state.suggestions.length + state.conflicts.length + (state.pendingAgentSave ? 1 : 0) : 0,
+          saveStatus: state?.saveStatus ?? 'saved',
+          waiting: state ? waitingCount(state) : 0,
           ...(page ? { page } : {}),
         };
       });
@@ -113,7 +110,7 @@ export function createJinshuTools(options: JinshuToolsOptions): AgentTool[] {
     },
   };
 
-  const read: AgentTool = {
+  const read: JinshuTool = {
     name: 'jinshu_read',
     summary: 'Read a Jinshu document as markup with block ids.',
     description: `Read a Jinshu document as concise Jinshu Markup with stable block IDs: whole, as an outline, a range, a search, or what changed since a revision. With \`since\` and \`waitMs\` it waits (at most 25 s) until something changes or the person reviews something, then returns at once. The result lists review outcomes after \`since\` (suggestions accepted or rejected, save decisions, Stop, how the person settled a save conflict, where \`theirs\` dropped the unsaved draft, and your direct changes the person undid or redid, by \`batchId\`), the suggestions still waiting, whether a save request or a save conflict waits, and the blocks under the person's caret (\`focusIds\`), and the document's \`format\` (\`json\` or \`markdown\`). A read longer than 32,000 characters returns the outline; ask for a \`range\` or \`search\`.\n\n${exported.markupGuide}`,
@@ -137,11 +134,11 @@ export function createJinshuTools(options: JinshuToolsOptions): AgentTool[] {
     async run(args, call) {
       const source = await openDoc(args);
       if (!source) return notFound(args);
-      const origin = originOf(call);
+      const agent = source.agent(originOf(call));
       const since = typeof args.since === 'number' ? args.since : undefined;
       const waitMs = typeof args.waitMs === 'number' ? Math.min(Math.max(args.waitMs, 0), MAX_WAIT_MS) : 0;
       if (since !== undefined && waitMs > 0) {
-        await source.waitForChange(since, anySignal(call.signal, timeoutSignal(waitMs)));
+        await agent.waitForChange(since, anySignal(call.signal, timeoutSignal(waitMs)));
       }
       const range = args.range as { from?: string; to?: string } | undefined;
       if (since === undefined) {
@@ -149,14 +146,13 @@ export function createJinshuTools(options: JinshuToolsOptions): AgentTool[] {
         const from = range?.from ? blocks.findIndex(b => b.id === range.from) : 0;
         const to = range?.to ? blocks.findIndex(b => b.id === range.to) : blocks.length - 1;
         const blockIds = range && from >= 0 && to >= from ? blocks.slice(from, to + 1).map(b => b.id) : [];
-        source.setActivity({ id: newBlockId('act'), origin, kind: 'reading', blockIds });
+        agent.activity('reading', blockIds);
       }
-      const result = source.forAgent({
+      const result = agent.read({
         since,
         outline: args.outline === true,
         range,
         search: typeof args.search === 'string' ? args.search : undefined,
-        origin,
       });
       const page = pageOf(source);
       const formatNote = result.format === 'markdown' ? { formatNote: MARKDOWN_NOTE } : {};
@@ -164,7 +160,7 @@ export function createJinshuTools(options: JinshuToolsOptions): AgentTool[] {
     },
   };
 
-  const edit: AgentTool = {
+  const edit: JinshuTool = {
     name: 'jinshu_edit',
     summary: 'Edit a Jinshu document by block id, directly or as suggestions.',
     description:
@@ -179,7 +175,7 @@ export function createJinshuTools(options: JinshuToolsOptions): AgentTool[] {
         ops: exported.operationsSchema,
       },
     },
-    async effect(args, call): Promise<AgentAssessment> {
+    async effect(args, call): Promise<JinshuToolAssessment> {
       const source = await openDoc(args);
       const title = titleOf(source, call.language);
       if (args.mode === 'suggest') return { effect: 'read', summary: logicText(call.language, '@jinshu.agent.suggest', { title }) };
@@ -193,10 +189,10 @@ export function createJinshuTools(options: JinshuToolsOptions): AgentTool[] {
       if (typeof args.base !== 'number' || !Number.isInteger(args.base)) {
         return error('INVALID', 'jinshu_edit needs "base": the revision from your last jinshu_read.');
       }
-      const origin = originOf(call);
+      const agent = source.agent(originOf(call));
       const mode = args.mode === 'suggest' ? 'suggest' : 'direct';
       const ops = Array.isArray(args.ops) ? (args.ops as JinshuOp[]) : [];
-      const res = source.apply({ batchId: newBlockId('ag'), origin, base: args.base, mode, ops });
+      const res = agent.apply(ops, { base: args.base, mode });
       if (res.problems.some(p => p.severity === 'error')) return problemsResult(res.problems);
       const touched = source.getState().history.find(h => h.batchId === res.batchId)?.blockIds ?? [];
       const page = pageOf(source, touched[0] ?? opTarget(ops[0]));
@@ -210,12 +206,12 @@ export function createJinshuTools(options: JinshuToolsOptions): AgentTool[] {
         };
       }
       // Lingers briefly so a run of edits keeps a Stop in reach between calls.
-      source.setActivity({ id: newBlockId('act'), origin, kind: 'writing', blockIds: touched });
+      agent.activity('writing', touched);
       return { status: 'ok', data: { revision: res.revision, batchId: res.batchId, problems: res.problems, ...(page ? { page } : {}) } };
     },
   };
 
-  const undo: AgentTool = {
+  const undo: JinshuTool = {
     name: 'jinshu_undo',
     summary: 'Undo your last Jinshu edit, or withdraw your suggestion.',
     description:
@@ -235,16 +231,14 @@ export function createJinshuTools(options: JinshuToolsOptions): AgentTool[] {
     async run(args, call) {
       const source = await openDoc(args);
       if (!source) return notFound(args);
-      const origin = originOf(call);
       const batchId = typeof args.batchId === 'string' ? args.batchId : undefined;
-      const own = batchId && source.getState().suggestions.some(s => s.id === batchId && s.origin.id === origin.id);
-      const res = own ? source.rejectSuggestion(batchId) : source.undo(batchId, origin);
+      const res = source.agent(originOf(call)).undo(batchId);
       if (res.problems.some(p => p.severity === 'error')) return problemsResult(res.problems);
       return { status: 'ok', data: { revision: res.revision } };
     },
   };
 
-  const save: AgentTool = {
+  const save: JinshuTool = {
     name: 'jinshu_save',
     summary: 'Ask to save a Jinshu document.',
     description:
@@ -261,12 +255,12 @@ export function createJinshuTools(options: JinshuToolsOptions): AgentTool[] {
       const source = await openDoc(args);
       const summary = logicText(call.language, '@jinshu.agent.save', { title: titleOf(source, call.language) });
       // `confirm` asks the person in the document, so no consent card; `deny` refuses in `run`.
-      return { effect: source?.agentSave === 'allow' ? 'write' : 'read', summary };
+      return { effect: source && internals(source).agentSave === 'allow' ? 'write' : 'read', summary };
     },
     async run(args, call) {
       const source = await openDoc(args);
       if (!source) return notFound(args);
-      const res = await source.requestSave(originOf(call), typeof args.summary === 'string' ? args.summary : undefined);
+      const res = await source.agent(originOf(call)).requestSave(typeof args.summary === 'string' ? args.summary : undefined);
       if (res.pendingConfirmation) {
         const page = pageOf(source);
         return {

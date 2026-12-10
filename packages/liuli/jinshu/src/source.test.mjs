@@ -2,13 +2,14 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createDocument, heading, paragraph, plainText } from './schema/index.ts';
-import { bindJinshuPage, createJinshuSource } from './source/index.ts';
+import { createJinshuSource, createJinshuSources } from './source/index.ts';
 import { toolsOver } from './testing/agent.mjs';
+import { internals } from './source/internal.ts';
 
 const lesson = () =>
   createDocument({
     title: 'Week 3',
-    blocks: [heading(1, 'Week 3', 'h'), paragraph('First paragraph.', 'p1'), paragraph('Second paragraph.', 'p2')],
+    blocks: [heading(1, 'Week 3', { id: 'h' }), paragraph('First paragraph.', { id: 'p1' }), paragraph('Second paragraph.', { id: 'p2' })],
   });
 
 const HUMAN = { kind: 'human', id: 'editor' };
@@ -41,35 +42,35 @@ describe('changed while away: the editor takes it with undo, a reader is told on
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     await agentEdit(source, 'p1', 'First', 'Away');
     const reader = fakeChannel();
-    source.serve(reader, { doc: 'w3', role: 'reader' });
+    source.serve({ doc: 'w3', role: 'reader' }, reader);
     const [told] = batchesIn(reader);
     assert.equal(told.away, true);
     assert.deepEqual(told.blockIds, ['p1']);
     // Once: the next reader does not hear it again.
     const nextReader = fakeChannel();
-    source.serve(nextReader, { doc: 'w3', role: 'reader' });
+    source.serve({ doc: 'w3', role: 'reader' }, nextReader);
     assert.equal(batchesIn(nextReader).length, 0);
     const editor = fakeChannel();
-    source.serve(editor, { doc: 'w3', role: 'editor' });
+    source.serve({ doc: 'w3', role: 'editor' }, editor);
     const [away] = batchesIn(editor);
     assert.equal(away.away, true);
     assert.deepEqual(away.blockIds, ['p1']);
     // Delivered once: a second editor does not see it again.
     const second = fakeChannel();
-    source.serve(second, { doc: 'w3', role: 'editor' });
+    source.serve({ doc: 'w3', role: 'editor' }, second);
     assert.equal(batchesIn(second).length, 0);
   });
 
   it('a change while only a reader shows the document goes to it live, and waits for an editor, not marked away', async () => {
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const reader = fakeChannel();
-    source.serve(reader, { role: 'reader' });
+    source.serve({ role: 'reader' }, reader);
     await agentEdit(source, 'p2', 'Second', 'Later');
     const [live] = batchesIn(reader);
     assert.deepEqual(live.blockIds, ['p2']);
     assert.equal(live.away, undefined);
     const editor = fakeChannel();
-    source.serve(editor);
+    source.serve(undefined, editor);
     editor.emit({ t: 'open', doc: 'w3', role: 'editor' });
     const [held] = batchesIn(editor);
     assert.deepEqual(held.blockIds, ['p2']);
@@ -79,31 +80,60 @@ describe('changed while away: the editor takes it with undo, a reader is told on
   it('with an editor open, a change goes out live', async () => {
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const editor = fakeChannel();
-    source.serve(editor, { role: 'editor' });
+    source.serve({ role: 'editor' }, editor);
     await agentEdit(source, 'p1', 'First', 'Live');
     assert.equal(batchesIn(editor).length, 1);
     await editor.close();
     await agentEdit(source, 'p2', 'Second', 'Then');
     const next = fakeChannel();
-    source.serve(next, { role: 'editor' });
+    source.serve({ role: 'editor' }, next);
     assert.deepEqual(batchesIn(next).map(b => b.blockIds[0]), ['p2']);
   });
 
   it('a reader is not told of a change undone meanwhile, nor of one an editor showed first', async () => {
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const undone = await agentEdit(source, 'p1', 'First', 'Gone');
-    source.undo(undone.data.batchId);
+    source.undo({ batchId: undone.data.batchId });
     await agentEdit(source, 'p2', 'Second', 'Kept');
     const reader = fakeChannel();
-    source.serve(reader, { role: 'reader' });
+    source.serve({ role: 'reader' }, reader);
     assert.deepEqual(batchesIn(reader).map(b => b.blockIds[0]), ['p2']);
     await reader.close();
 
     await agentEdit(source, 'p2', 'Kept', 'Again');
-    source.serve(fakeChannel(), { role: 'editor' });
+    source.serve({ role: 'editor' }, fakeChannel());
     const late = fakeChannel();
-    source.serve(late, { role: 'reader' });
+    source.serve({ role: 'reader' }, late);
     assert.equal(batchesIn(late).length, 0);
+  });
+});
+
+describe('reading progress through the source', () => {
+  it('a reader gets the kept progress and its observations are kept', async () => {
+    const kept = new Map([['w3', { position: { blockId: 'p1', offset: 0 }, seenSeq: { s0: 3 } }]]);
+    const saves = [];
+    const store = { load: async key => kept.get(key), save: (key, progress) => (kept.set(key, progress), saves.push(key)) };
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson(), progress: store });
+    const reader = fakeChannel();
+    source.serve({ doc: 'w3', role: 'reader' }, reader);
+    await wait(0);
+    assert.deepEqual(reader.sent.find(m => m.t === 'progress').progress.position, { blockId: 'p1', offset: 0 });
+    reader.emit({ t: 'observe', events: [{ kind: 'position', blockId: 'p2', offset: 4, seq: 1, sessionId: 's1' }] });
+    assert.deepEqual(saves, ['w3']);
+    assert.deepEqual(kept.get('w3').position, { blockId: 'p2', offset: 4 });
+    const editor = fakeChannel();
+    source.serve({ doc: 'w3', role: 'editor' }, editor);
+    await wait(0);
+    assert.equal(editor.sent.some(m => m.t === 'progress'), false, 'an editor is not a reader');
+  });
+
+  it('without a store a reader is sent no progress and observations are dropped', async () => {
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
+    const reader = fakeChannel();
+    source.serve({ doc: 'w3', role: 'reader' }, reader);
+    await wait(0);
+    assert.equal(reader.sent.some(m => m.t === 'progress'), false);
+    assert.doesNotThrow(() => reader.emit({ t: 'observe', events: [{ kind: 'position', blockId: 'p2', offset: 0, seq: 1, sessionId: 's1' }] }));
   });
 });
 
@@ -114,9 +144,9 @@ describe("saveMode: 'auto'", () => {
       key: 'w3',
       defaultDoc: lesson(),
       saveMode: 'auto',
-      save: async doc => {
+      save: async ({ doc }) => {
         saves.push(plainText(doc.blocks[1].runs));
-        return { ok: true, version: `v${saves.length + 1}` };
+        return { status: 'saved', version: `v${saves.length + 1}` };
       },
     });
     await agentEdit(source, 'p2', 'Second', 'Agent');
@@ -140,9 +170,9 @@ describe("saveMode: 'auto'", () => {
       saveMode: 'auto',
       save: async () => {
         attempt += 1;
-        if (attempt === 1) return { ok: false, error: 'offline' };
-        if (attempt === 2) return { ok: false, conflict: true, remoteDoc: lesson(), remoteVersion: 'v9' };
-        return { ok: true, version: `v${attempt}` };
+        if (attempt === 1) return { status: 'failed', error: 'offline' };
+        if (attempt === 2) return { status: 'conflict', remoteDoc: lesson(), remoteVersion: 'v9' };
+        return { status: 'saved', version: `v${attempt}` };
       },
     });
     const edit = (find, replace) =>
@@ -176,13 +206,13 @@ describe("saveMode: 'auto' and leaving", () => {
       key: 'w3',
       defaultDoc: lesson(),
       saveMode: 'auto',
-      save: async doc => {
+      save: async ({ doc }) => {
         running += 1;
         most = Math.max(most, running);
         await wait(2000);
         running -= 1;
         saved.push(plainText(doc.blocks[1].runs));
-        return { ok: true, version: `v${saved.length + 1}` };
+        return { status: 'saved', version: `v${saved.length + 1}` };
       },
     });
     edit(source, 'First', 'One');
@@ -193,7 +223,7 @@ describe("saveMode: 'auto' and leaving", () => {
     assert.equal(running, 1, 'the second waits while the first runs');
     await wait(2000);
     assert.deepEqual(saved, ['One paragraph.']);
-    assert.equal(source.getState().dirty, true);
+    assert.notEqual(source.getState().saveStatus, 'saved');
     await wait(3800);
     assert.deepEqual(saved, ['One paragraph.', 'Two paragraph.']);
     assert.equal(most, 1);
@@ -201,19 +231,19 @@ describe("saveMode: 'auto' and leaving", () => {
   });
 
   it('a failed save keeps the draft dirty', async () => {
-    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson(), saveMode: 'auto', save: async () => ({ ok: false, error: 'offline' }) });
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson(), saveMode: 'auto', save: async () => ({ status: 'failed', error: 'offline' }) });
     edit(source, 'First', 'One');
     await wait(1700);
     assert.equal(source.getState().saveStatus, 'failed');
-    assert.equal(source.getState().dirty, true);
+    assert.notEqual(source.getState().saveStatus, 'saved');
     assert.equal(source.getState().saveError, 'offline');
   });
 
   it('an editor closing saves a dirty draft at once, without the pause', async () => {
     let saves = 0;
-    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson(), saveMode: 'auto', save: async () => ({ ok: true, version: `v${++saves + 1}` }) });
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson(), saveMode: 'auto', save: async () => ({ status: 'saved', version: `v${++saves + 1}` }) });
     const editor = fakeChannel();
-    source.serve(editor, { doc: 'w3', role: 'editor' });
+    source.serve({ doc: 'w3', role: 'editor' }, editor);
     edit(source, 'First', 'One');
     await editor.close();
     await wait(0);
@@ -225,17 +255,17 @@ describe("saveMode: 'auto' and leaving", () => {
 
   it('a page hiding asks its editors for their open text, then saves it at once', async () => {
     const saved = [];
-    const source = createJinshuSource({
-      key: 'w3',
+    const sources = createJinshuSources(key => key === 'w3' ? {
       defaultDoc: lesson(),
       saveMode: 'auto',
-      save: async doc => (saved.push(plainText(doc.blocks[1].runs)), { ok: true, version: `v${saved.length + 1}` }),
-    });
+      save: async ({ doc }) => (saved.push(plainText(doc.blocks[1].runs)), { status: 'saved', version: `v${saved.length + 1}` }),
+    } : null);
     const watchers = [];
     const visible = { watch: fn => (watchers.push(fn), fn(true), () => {}) };
-    const { syncDoc } = bindJinshuPage({ update: recipe => recipe({}), visible }, source);
+    const source = await sources.bind({ update: recipe => recipe({}), signal: new AbortController().signal, visible }, () => {}).show('w3');
     const editor = fakeChannel();
-    syncDoc({ doc: 'w3', role: 'editor' }, editor);
+    sources.serve({ doc: 'w3', role: 'editor' }, editor);
+    await wait(0);
     edit(source, 'First', 'One');
     watchers.forEach(fn => fn(false));
     assert.ok(editor.sent.some(m => m.t === 'flush'), 'the editor is asked for its field');
@@ -252,15 +282,15 @@ describe("saveMode: 'auto' and leaving", () => {
 
   it('manual saving: leaving saves nothing', async () => {
     let saves = 0;
-    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson(), save: async () => ({ ok: true, version: `v${++saves + 1}` }) });
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson(), save: async () => ({ status: 'saved', version: `v${++saves + 1}` }) });
     const editor = fakeChannel();
-    source.serve(editor, { doc: 'w3', role: 'editor' });
+    source.serve({ doc: 'w3', role: 'editor' }, editor);
     edit(source, 'First', 'One');
-    source.saveOnLeave();
+    internals(source).saveOnLeave();
     await editor.close();
     await wait(400);
     assert.equal(saves, 0);
-    assert.equal(source.getState().dirty, true);
+    assert.notEqual(source.getState().saveStatus, 'saved');
   });
 });
 
@@ -272,14 +302,14 @@ describe("saveMode: 'auto' and uploads", () => {
       key: 'w3',
       defaultDoc: lesson(),
       saveMode: 'auto',
-      save: async () => ({ ok: true, version: `v${++saves}` }),
+      save: async () => ({ status: 'saved', version: `v${++saves}` }),
       media: {
         pick: async () => ({ file: { path: 'lx://temp/a.png', name: 'a.png', size: 10, type: 'image/png' } }),
         upload: () => new Promise(resolve => (finish = resolve)),
       },
     });
     const ch = fakeChannel();
-    source.serve(ch, { role: 'editor' });
+    source.serve({ role: 'editor' }, ch);
     ch.emit({ t: 'media', action: 'pick', kind: 'image', at: { after: 'p2' } });
     await wait(0);
     await wait(1700);
@@ -299,12 +329,12 @@ describe('one file format per document', () => {
     const source = createJinshuSource({
       key: 'w3',
       load: async () => ({ text: JSON.stringify(lesson()), version: 'v2' }),
-      save: async (doc, base, file) => {
-        files.push(file.text);
-        return { ok: true, version: 'v3' };
+      save: async ({ doc, baseVersion: base, text }) => {
+        files.push(text);
+        return { status: 'saved', version: 'v3' };
       },
     });
-    await source.load();
+    await internals(source).load();
     assert.equal(source.format, 'json');
     assert.equal(source.getState().doc.blocks[1].id, 'p1');
     await source.save();
@@ -315,7 +345,7 @@ describe('one file format per document', () => {
 
   it('json: a file that is not JSON is a problem and keeps the draft', async () => {
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson(), load: async () => ({ text: '{ nope', version: 'v2' }) });
-    await source.load();
+    await internals(source).load();
     assert.equal(source.getState().problems[0].code, 'INVALID');
     assert.equal(source.getState().doc.blocks.length, 3);
   });
@@ -328,9 +358,9 @@ describe('one file format per document', () => {
       format: 'markdown',
       defaultText: MD,
       load: async () => ({ text: stored, version: 'v2' }),
-      save: async (doc, base, file) => {
-        files.push(file.text);
-        return { ok: true, version: 'v3' };
+      save: async ({ doc, baseVersion: base, text }) => {
+        files.push(text);
+        return { status: 'saved', version: 'v3' };
       },
     });
     const state = source.getState();
@@ -349,7 +379,7 @@ describe('one file format per document', () => {
     assert.match(files[0], /Opening \*\*paragraph\*\*\./);
 
     stored = `${MD}\nA new paragraph.\n`;
-    await source.load();
+    await internals(source).load();
     const after = source.getState().doc.blocks;
     assert.equal(after.length, 4);
     assert.equal(after[2].id, ids[2], 'the unchanged list keeps its id');
@@ -358,7 +388,7 @@ describe('one file format per document', () => {
   it('markdown: saving keeps the bytes of blocks that did not change, across saves', async () => {
     const odd = '# Week 3\n\nFirst  *paragraph*.\n\n* one\n* two\n\nLast.\n';
     const files = [];
-    const source = createJinshuSource({ key: 'w3', format: 'markdown', defaultText: odd, save: async (d, b, f) => (files.push(f.text), { ok: true, version: 'v3' }) });
+    const source = createJinshuSource({ key: 'w3', format: 'markdown', defaultText: odd, save: async ({ text }) => (files.push(text), { status: 'saved', version: 'v3' }) });
     const last = () => source.getState().doc.blocks.at(-1).id;
     source.apply({ batchId: 'a', origin: HUMAN, base: 1, ops: [{ op: 'edit', id: last(), find: 'Last', replace: 'End' }] });
     await source.save();
@@ -373,7 +403,7 @@ describe('one file format per document', () => {
     const source = createJinshuSource({ key: 'w3', format: 'markdown', defaultText: md });
     assert.equal(source.file().text, md);
     const ch = fakeChannel();
-    source.serve(ch, { role: 'editor' });
+    source.serve({ role: 'editor' }, ch);
     ch.emit({ t: 'file' });
     assert.deepEqual(ch.sent.at(-1), { t: 'file', revision: source.getState().revision, text: md });
     const json = createJinshuSource({ key: 'j', defaultDoc: lesson() });
@@ -394,7 +424,7 @@ describe('one file format per document', () => {
       },
     });
     const ch = fakeChannel();
-    source.serve(ch, { role: 'editor' });
+    source.serve({ role: 'editor' }, ch);
     assert.equal(ch.sent.find(m => m.t === 'snapshot').policy.format, 'markdown');
     ch.emit({ t: 'media', action: 'pick', kind: 'video' });
     ch.emit({ t: 'media', action: 'pick', kind: 'image' });
@@ -411,7 +441,7 @@ describe('one file format per document', () => {
       key: 'w3',
       format: 'markdown',
       defaultText: MD,
-      save: async () => ({ ok: false, conflict: true, remoteText: '# Theirs\n\nTheir text.\n', remoteVersion: 'v9' }),
+      save: async () => ({ status: 'conflict', remoteText: '# Theirs\n\nTheir text.\n', remoteVersion: 'v9' }),
     });
     source.apply({ batchId: 'e', origin: HUMAN, base: 1, ops: [{ op: 'edit', id: source.getState().doc.blocks[1].id, find: 'First', replace: 'Mine' }] });
     await source.save();
@@ -438,9 +468,9 @@ describe('format problems as words a person reads', () => {
       id: 'doc-1',
       lang: 'zh',
       blocks: [
-        paragraph([{ text: 'a', highlight: 'warning' }, { text: 'b', highlight: 'success' }], 'p'),
+        paragraph([{ text: 'a', highlight: 'warning' }, { text: 'b', highlight: 'success' }], { id: 'p' }),
         audio('https://cdn.example/a.m4a', { id: 'a' }),
-        columns([[paragraph('x', 'c1')], [paragraph('y', 'c2')]], { id: 'cols' }),
+        columns([[paragraph('x', { id: 'c1' })], [paragraph('y', { id: 'c2' })]], { id: 'cols' }),
       ],
     });
     const problems = checkMarkdownProfile(doc);
@@ -460,13 +490,13 @@ describe('format problems as words a person reads', () => {
 });
 
 describe('stale batches', () => {
-  const replaceP1 = (base, text) => ({ t: 'ops', batch: { batchId: `b${text}`, origin: HUMAN, base, mode: 'direct', ops: [{ op: 'replace', id: 'p1', blocks: [paragraph(text, 'p1')] }] } });
-  const insertAfterP1 = base => ({ t: 'ops', batch: { batchId: 'bi', origin: HUMAN, base, mode: 'direct', ops: [{ op: 'insert', at: { after: 'p1' }, blocks: [paragraph('Next', 'n')] }] } });
+  const replaceP1 = (base, text) => ({ t: 'ops', batch: { batchId: `b${text}`, origin: HUMAN, base, mode: 'direct', ops: [{ op: 'replace', id: 'p1', blocks: [paragraph(text, { id: 'p1' })] }] } });
+  const insertAfterP1 = base => ({ t: 'ops', batch: { batchId: 'bi', origin: HUMAN, base, mode: 'direct', ops: [{ op: 'insert', at: { after: 'p1' }, blocks: [paragraph('Next', { id: 'n' })] }] } });
 
   it("an editor's own earlier batch never makes its next one stale", () => {
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const editor = fakeChannel();
-    source.serve(editor, { doc: 'w3', role: 'editor' });
+    source.serve({ doc: 'w3', role: 'editor' }, editor);
     const base = source.getState().revision;
     editor.emit(replaceP1(base, 'Saved'));
     editor.emit(insertAfterP1(base));
@@ -478,8 +508,8 @@ describe('stale batches', () => {
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const one = fakeChannel();
     const two = fakeChannel();
-    source.serve(one, { doc: 'w3', role: 'editor' });
-    source.serve(two, { doc: 'w3', role: 'editor' });
+    source.serve({ doc: 'w3', role: 'editor' }, one);
+    source.serve({ doc: 'w3', role: 'editor' }, two);
     const base = source.getState().revision;
     one.emit(replaceP1(base, 'Mine'));
     two.emit(insertAfterP1(base));
@@ -497,7 +527,7 @@ describe('history replays what happened', () => {
     source.apply({ batchId: 'a1', origin: AGENT, base: rev(), ops: [{ op: 'insert', at: { after: 'p2' }, markup: '<p>Agent line.</p>' }] });
     const added = source.getState().doc.blocks.at(-1).id;
     source.apply({ batchId: 'h2', origin: HUMAN, base: rev(), ops: [{ op: 'edit', id: added, find: 'Agent', replace: 'Kept' }] });
-    const res = source.undo('h1');
+    const res = source.undo({ batchId: 'h1' });
     assert.deepEqual(res.problems, []);
     const blocks = source.getState().doc.blocks;
     assert.equal(blocks.at(-1).id, added);
@@ -530,7 +560,7 @@ describe('an upload finishing never brings back the local file', () => {
       },
     });
     const ch = fakeChannel();
-    source.serve(ch, { role: 'editor' });
+    source.serve({ role: 'editor' }, ch);
     return { source, ch, done: src => finish({ src, width: 4, height: 3 }) };
   };
   const srcs = source => source.getState().doc.blocks.filter(b => b.type === 'image').map(b => b.src);
@@ -573,7 +603,7 @@ describe('an upload finishing never brings back the local file', () => {
     await wait(0);
     done('https://cdn.example/a.png');
     await wait(0);
-    assert.deepEqual(source.undo('e').problems, []);
+    assert.deepEqual(source.undo({ batchId: 'e' }).problems, []);
     assert.deepEqual(srcs(source), ['https://cdn.example/a.png']);
   });
 
@@ -594,11 +624,11 @@ describe('an upload finishing never brings back the local file', () => {
 describe('replacing the draft starts a new history', () => {
   const MD = '# Week 3\n\nFirst **paragraph**.\n\n- one\n- two\n';
   it("undo after 'theirs' does not rewind to the draft it dropped", async () => {
-    const theirs = createDocument({ title: 'Theirs', blocks: [paragraph('Their text.', 'p1')] });
+    const theirs = createDocument({ title: 'Theirs', blocks: [paragraph('Their text.', { id: 'p1' })] });
     const source = createJinshuSource({
       key: 'w3',
       defaultDoc: lesson(),
-      save: async () => ({ ok: false, conflict: true, remoteDoc: theirs, remoteVersion: 'v9' }),
+      save: async () => ({ status: 'conflict', remoteDoc: theirs, remoteVersion: 'v9' }),
     });
     source.apply({ batchId: 'e', origin: HUMAN, base: 1, ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'Mine' }] });
     await source.save();
@@ -611,7 +641,7 @@ describe('replacing the draft starts a new history', () => {
   it('a batch based before a load is stale', async () => {
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson(), load: async () => ({ doc: lesson(), version: 'v2' }) });
     const base = source.getState().revision;
-    await source.load();
+    await internals(source).load();
     const res = source.apply({ batchId: 'x', origin: HUMAN, base, ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'Late' }] });
     assert.equal(res.problems[0]?.code, 'STALE_BLOCK');
   });
@@ -622,7 +652,7 @@ describe('replacing the draft starts a new history', () => {
       key: 'w3',
       format: 'markdown',
       defaultText: MD,
-      save: async () => ({ ok: false, conflict: true, remoteText: remote, remoteVersion: 'v9' }),
+      save: async () => ({ status: 'conflict', remoteText: remote, remoteVersion: 'v9' }),
     });
     source.apply({ batchId: 'e', origin: HUMAN, base: 1, ops: [{ op: 'edit', id: source.getState().doc.blocks[0].id, find: 'First', replace: 'Mine' }] });
     await source.save();
@@ -633,13 +663,13 @@ describe('replacing the draft starts a new history', () => {
   it('markdown: a restored draft keeps the bytes of the file it was based on', async () => {
     const odd = '# Week 3\n\nFirst __paragraph__.\n\n* one\n\nLast.\n';
     const store = new Map();
-    const storage = { get: async k => store.get(k), set: async (k, v) => void store.set(k, v), remove: async k => void store.delete(k) };
+    const storage = { get: async k => store.get(k), set: async (k, v) => void store.set(k, v), delete: async k => void store.delete(k) };
     const first = createJinshuSource({ key: 'w3', format: 'markdown', defaultText: odd, storage });
     const last = first.getState().doc.blocks.at(-1).id;
     first.apply({ batchId: 'a', origin: HUMAN, base: 1, ops: [{ op: 'edit', id: last, find: 'Last', replace: 'End' }] });
     await wait(0);
     const second = createJinshuSource({ key: 'w3', format: 'markdown', storage });
-    assert.equal(await second.restoreDraft(), true);
+    assert.equal(await internals(second).restoreDraft(), true);
     assert.equal(second.file().text, odd.replace('Last.', 'End.'));
     assert.equal(second.getState().canUndo, false);
   });
@@ -650,27 +680,27 @@ describe('save state reaches the page over the channel', () => {
     let finish;
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson(), save: () => new Promise(r => (finish = r)) });
     const ch = fakeChannel();
-    source.serve(ch, { role: 'editor' });
+    source.serve({ role: 'editor' }, ch);
     const states = () => ch.sent.filter(m => m.t === 'save-state');
-    assert.deepEqual(states().at(-1), { t: 'save-state', dirty: false, saveStatus: 'saved' });
+    assert.deepEqual(states().at(-1), { t: 'save-state', saveStatus: 'saved' });
     ch.emit({ t: 'ops', batch: { batchId: 'b', origin: HUMAN, base: 1, ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'New' }] } });
-    assert.deepEqual(states().at(-1), { t: 'save-state', dirty: true, saveStatus: 'dirty' });
+    assert.deepEqual(states().at(-1), { t: 'save-state', saveStatus: 'dirty' });
     ch.emit({ t: 'save', action: 'save', requestId: 'q1' });
     await wait(0);
     assert.equal(states().at(-1).saveStatus, 'saving');
-    finish({ ok: true, version: 'v2' });
+    finish({ status: 'saved', version: 'v2' });
     await wait(0);
-    assert.deepEqual(states().at(-1), { t: 'save-state', dirty: false, saveStatus: 'saved' });
+    assert.deepEqual(states().at(-1), { t: 'save-state', saveStatus: 'saved' });
     assert.deepEqual(ch.sent.find(m => m.t === 'save-result'), { t: 'save-result', requestId: 'q1', ok: true });
     const count = states().length;
-    source.setFocus(['p1']);
+    internals(source).setFocus(['p1']);
     assert.equal(states().length, count, 'unchanged state is not resent');
   });
 
   it('a save that meets a conflict answers not ok', async () => {
-    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson(), save: async () => ({ ok: false, conflict: true, remoteDoc: lesson(), remoteVersion: 'v9' }) });
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson(), save: async () => ({ status: 'conflict', remoteDoc: lesson(), remoteVersion: 'v9' }) });
     const ch = fakeChannel();
-    source.serve(ch, { role: 'editor' });
+    source.serve({ role: 'editor' }, ch);
     ch.emit({ t: 'ops', batch: { batchId: 'b', origin: HUMAN, base: 1, ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'New' }] } });
     ch.emit({ t: 'save', action: 'save', requestId: 'q1' });
     await wait(0);
@@ -686,8 +716,8 @@ describe('focus belongs to each editor', () => {
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const one = fakeChannel();
     const two = fakeChannel();
-    source.serve(one, { role: 'editor' });
-    source.serve(two, { role: 'editor' });
+    source.serve({ role: 'editor' }, one);
+    source.serve({ role: 'editor' }, two);
     one.emit({ t: 'focus', blockIds: ['p1'] });
     two.emit({ t: 'focus', blockIds: ['p2'] });
     two.emit({ t: 'focus', blockIds: [] });
@@ -703,19 +733,19 @@ describe('a draft edited back to what was saved is clean', () => {
   it('undo to the saved content clears dirty; redo makes it dirty again', () => {
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     source.apply({ batchId: 'e', origin: HUMAN, base: 1, ops: [{ op: 'text', target: { blockId: 'p1' }, from: 0, to: 5, insert: [{ text: 'Only' }] }] });
-    assert.equal(source.getState().dirty, true);
+    assert.notEqual(source.getState().saveStatus, 'saved');
     source.undo();
-    assert.equal(source.getState().dirty, false);
+    assert.equal(source.getState().saveStatus, 'saved');
     assert.equal(source.getState().saveStatus, 'saved');
     source.redo();
-    assert.equal(source.getState().dirty, true);
+    assert.notEqual(source.getState().saveStatus, 'saved');
   });
 
   it('retyping the saved text by hand is clean too', () => {
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     source.apply({ batchId: 'a', origin: HUMAN, base: 1, ops: [{ op: 'text', target: { blockId: 'p1' }, from: 0, to: 5, insert: [{ text: 'Only' }] }] });
     source.apply({ batchId: 'b', origin: HUMAN, base: source.getState().revision, ops: [{ op: 'text', target: { blockId: 'p1' }, from: 0, to: 4, insert: [{ text: 'First' }] }] });
-    assert.equal(source.getState().dirty, false);
+    assert.equal(source.getState().saveStatus, 'saved');
   });
 });
 
@@ -723,7 +753,7 @@ describe('concurrent edits: rewrite, undo, redo and nesting see each other', () 
   const AGENT = { kind: 'agent', id: 'bot' };
   let n = 0;
   const batch = (origin, base, ops, mode) => ({ batchId: `cc${++n}`, origin, base, ops, mode });
-  const two = (a = 'Hello world', b = 'x') => createDocument({ blocks: [paragraph(a, 'p'), paragraph(b, 'q')] });
+  const two = (a = 'Hello world', b = 'x') => createDocument({ blocks: [paragraph(a, { id: 'p' }), paragraph(b, { id: 'q' })] });
   const text = (source, id) => {
     let found;
     const walk = blocks => blocks.forEach(b => {
@@ -736,7 +766,7 @@ describe('concurrent edits: rewrite, undo, redo and nesting see each other', () 
   };
 
   it('a rewrite based before a later edit is refused, even on a one-block document', () => {
-    const source = createJinshuSource({ key: 'rw1', defaultDoc: createDocument({ blocks: [paragraph('Draft', 'p')] }) });
+    const source = createJinshuSource({ key: 'rw1', defaultDoc: createDocument({ blocks: [paragraph('Draft', { id: 'p' })] }) });
     const agentBase = source.getState().revision;
     source.apply(batch(HUMAN, agentBase, [{ op: 'text', target: { blockId: 'p' }, from: 5, to: 5, insert: [{ text: ' with my edits' }] }]));
     const res = source.apply(batch(AGENT, agentBase, [{ op: 'rewrite', markup: '<p id="p">Agent version</p>' }]));
@@ -759,7 +789,7 @@ describe('concurrent edits: rewrite, undo, redo and nesting see each other', () 
     source.apply(batch(AGENT, source.getState().revision, [{ op: 'rewrite', markup: '<p id="p">One!</p><p id="q">Two!</p>' }], 'suggest'));
     source.apply(batch(HUMAN, source.getState().revision, [{ op: 'text', target: { blockId: 'q' }, from: 3, to: 3, insert: [{ text: ' mine' }] }]));
     assert.deepEqual(source.getState().suggestions.map(s => s.status), ['stale']);
-    source.acceptAllSuggestions(HUMAN);
+    source.review('accept');
     assert.equal(text(source, 'q'), 'Two mine');
   });
 
@@ -767,7 +797,7 @@ describe('concurrent edits: rewrite, undo, redo and nesting see each other', () 
     const source = createJinshuSource({ key: 'un1', defaultDoc: two() });
     source.apply(batch(HUMAN, source.getState().revision, [{ op: 'text', target: { blockId: 'p' }, from: 0, to: 0, insert: [{ text: 'Well, ' }] }]));
     source.apply(batch(AGENT, source.getState().revision, [{ op: 'edit', id: 'p', find: 'world', replace: 'there' }], 'suggest'));
-    source.undo(undefined, HUMAN);
+    source.undo();
     assert.equal(text(source, 'p'), 'Hello world');
     const pending = (source.getState().suggestions ?? []).filter(s => s.status !== 'stale');
     assert.equal(pending.length, 0);
@@ -776,9 +806,9 @@ describe('concurrent edits: rewrite, undo, redo and nesting see each other', () 
   it('redo over a later change by someone else is refused, not replayed at old positions', () => {
     const source = createJinshuSource({ key: 'un2', defaultDoc: two() });
     source.apply(batch(HUMAN, source.getState().revision, [{ op: 'text', target: { blockId: 'p' }, from: 5, to: 5, insert: [{ text: ', dear' }] }]));
-    source.undo(undefined, HUMAN);
+    source.undo();
     source.apply(batch(AGENT, source.getState().revision, [{ op: 'edit', id: 'p', find: 'Hello world', replace: 'Goodbye' }]));
-    const res = source.redo(HUMAN);
+    const res = source.redo();
     assert.ok(res.problems.some(p => p.code === 'REJECTED'));
     assert.equal(text(source, 'p'), 'Goodbye');
   });
@@ -786,8 +816,8 @@ describe('concurrent edits: rewrite, undo, redo and nesting see each other', () 
   it('an edit inside a list or quote based before a change to its container is refused', () => {
     const doc = createDocument({ blocks: [
       { id: 'l', type: 'list', style: 'bullet', items: [{ id: 'li1', runs: [{ text: 'Buy milk' }] }] },
-      { id: 'qt', type: 'quote', blocks: [paragraph('Quoted text', 'p1')] },
-      paragraph('z', 'z'),
+      { id: 'qt', type: 'quote', blocks: [paragraph('Quoted text', { id: 'p1' })] },
+      paragraph('z', { id: 'z' }),
     ] });
     const source = createJinshuSource({ key: 'nest1', defaultDoc: doc });
     const base = source.getState().revision;
@@ -807,11 +837,11 @@ describe('concurrent edits: rewrite, undo, redo and nesting see each other', () 
   it('an agent edit inside a focused list or quote becomes a suggestion; a block outside the focus does not', () => {
     const doc = createDocument({ blocks: [
       { id: 'l', type: 'list', style: 'bullet', items: [{ id: 'li1', runs: [{ text: 'Buy milk' }] }, { id: 'li2', runs: [{ text: 'x' }] }] },
-      { id: 'qt', type: 'quote', blocks: [paragraph('Quoted', 'p1')] },
-      paragraph('Plain', 'p'),
+      { id: 'qt', type: 'quote', blocks: [paragraph('Quoted', { id: 'p1' })] },
+      paragraph('Plain', { id: 'p' }),
     ] });
     const source = createJinshuSource({ key: 'nest2', defaultDoc: doc });
-    source.setFocus(['l', 'qt']);
+    internals(source).setFocus(['l', 'qt']);
     const edit = (id, find) => source.apply(batch(AGENT, source.getState().revision, [{ op: 'edit', id, find, replace: 'CHANGED' }]));
     assert.ok(edit('li1', 'milk').suggestionId);
     assert.ok(edit('p1', 'Quoted').suggestionId);
@@ -822,7 +852,7 @@ describe('concurrent edits: rewrite, undo, redo and nesting see each other', () 
   it("an editor's own undo is its own change: its next edit based before it is not stale", () => {
     const source = createJinshuSource({ key: 'w3', defaultDoc: two('One', 'Two') });
     const editor = fakeChannel();
-    source.serve(editor, { doc: 'w3', role: 'editor' });
+    source.serve({ doc: 'w3', role: 'editor' }, editor);
     const opened = source.getState().revision;
     editor.emit({ t: 'ops', batch: batch(HUMAN, opened, [{ op: 'text', target: { blockId: 'q' }, from: 3, to: 3, insert: [{ text: '!' }] }]) });
     editor.emit({ t: 'history', action: 'undo' });
@@ -839,13 +869,13 @@ describe('concurrent edits: rewrite, undo, redo and nesting see each other', () 
     source.apply(batch(AGENT, source.getState().revision, [{ op: 'edit', id: 'p', find: 'quick', replace: 'very quick brown' }]));
     const a1 = source.getState().history.at(-1).batchId;
     source.apply(batch(AGENT, source.getState().revision, [{ op: 'mark', target: { blockId: 'p' }, from: 21, to: 24, add: { bold: true } }]));
-    const res = source.undo(a1, HUMAN);
+    const res = source.undo({ batchId: a1 });
     assert.ok(res.problems.some(p => p.code === 'REJECTED'));
     assert.deepEqual(source.getState().doc.blocks[0].runs, [{ text: 'The very quick brown ' }, { text: 'fox', bold: true }]);
   });
 
   it('a read since a revision older than the kept history still shows every block changed since', () => {
-    const source = createJinshuSource({ key: 'since', defaultDoc: createDocument({ blocks: [paragraph('Early', 'p'), paragraph('', 'q'), paragraph('', 'r')] }) });
+    const source = createJinshuSource({ key: 'since', defaultDoc: createDocument({ blocks: [paragraph('Early', { id: 'p' }), paragraph('', { id: 'q' }), paragraph('', { id: 'r' })] }) });
     const since = source.getState().revision;
     source.apply(batch(HUMAN, since, [{ op: 'text', target: { blockId: 'p' }, from: 5, to: 5, insert: [{ text: '!' }] }]));
     for (let i = 0; i < 220; i++) {
@@ -854,7 +884,7 @@ describe('concurrent edits: rewrite, undo, redo and nesting see each other', () 
       source.apply(batch(HUMAN, source.getState().revision, [{ op: 'text', target: { blockId: id }, from: at, to: at, insert: [{ text: 'a' }] }]));
     }
     assert.ok(!source.getState().history.some(h => h.blockIds.includes('p')), 'the first batch left the history');
-    assert.match(source.forAgent({ since }).view, /Early!/);
+    assert.match(source.agent({ kind: 'agent', id: 'reader' }).read({ since }).view, /Early!/);
   });
 
   it('history keeps the latest batches only, and undo still works after the cap', () => {
@@ -867,7 +897,7 @@ describe('concurrent edits: rewrite, undo, redo and nesting see each other', () 
     }
     let undone = 0;
     while (source.getState().canUndo && undone < 400) {
-      source.undo(undefined, HUMAN);
+      source.undo();
       undone++;
     }
     assert.ok(undone >= 100 && undone < 260, `undid ${undone}`);

@@ -4,7 +4,7 @@ import { newReadingState, readVisibility } from './reading.ts';
 import { revealTargetId } from '../nav.ts';
 import { createDocument, heading, inlineAtom, list, listItem, paragraph, run, table } from '../schema/index.ts';
 
-const doc = createDocument({ blocks: [heading(2, 'A', 'h1'), paragraph('One.', 'p1'), heading(2, 'B', 'h2'), paragraph('Two.', 'p2')] });
+const doc = createDocument({ blocks: [heading(2, 'A', { id: 'h1' }), paragraph('One.', { id: 'p1' }), heading(2, 'B', { id: 'h2' }), paragraph('Two.', { id: 'p2' })] });
 
 test('readVisibility: dwell when a block leaves or has gathered a second, with the longest still stretch', () => {
   const state = newReadingState();
@@ -66,7 +66,7 @@ test('revealTargetId: items, rows and blocks are their own target; an atom resol
     blocks: [
       list('bullet', [listItem('Item', { id: 'i1' })], { id: 'l1' }),
       table(['A'], [['1']], { id: 't1' }),
-      paragraph([run('See '), inlineAtom('x-app-ref', { to: 1 }, 'ref', { id: 'a1' })], 'p1'),
+      paragraph([run('See '), inlineAtom('x-app-ref', { to: 1 }, 'ref', { id: 'a1' })], { id: 'p1' }),
     ],
   });
   assert.equal(revealTargetId(linked, 'i1'), 'i1');

@@ -11,7 +11,7 @@ test('the package root gives each component, the nav hook, the provider and extr
     import { Outline } from '@liulidesign/core/Outline';
     import { JinshuDiff, JinshuEditor, JinshuProvider, JinshuView, extractOutline, useJinshuNav } from '@liulidesign/jinshu';
     import { createDocument, heading, paragraph } from '@liulidesign/jinshu/schema';
-    const doc = createDocument({ title: 'W', blocks: [heading(1, 'Limits', 'h'), paragraph('Text.', 'p')] });
+    const doc = createDocument({ title: 'W', blocks: [heading(1, 'Limits', { id: 'h' }), paragraph('Text.', { id: 'p' })] });
     export function render() {
       const nav = useJinshuNav();
       const given = [JinshuDiff, JinshuEditor, JinshuProvider].every(part => typeof part === 'function');

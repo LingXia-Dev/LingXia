@@ -15,7 +15,7 @@ const lastDelta = view => view.got.findLast(m => m.t === 'delta');
 const bigDoc = n =>
   createDocument({
     title: 'Long',
-    blocks: Array.from({ length: n }, (_, i) => (i % 10 === 0 ? heading(2, `Section ${i}`, `h${i}`) : paragraph(`Paragraph ${i} with **bold** and *italic* text.`, `p${i}`))),
+    blocks: Array.from({ length: n }, (_, i) => (i % 10 === 0 ? heading(2, `Section ${i}`, { id: `h${i}` }) : paragraph(`Paragraph ${i} with **bold** and *italic* text.`, { id: `p${i}` }))),
   });
 
 /** A page on a channel that copies each message as the bridge does, and patches its copy as the pages do. */
@@ -46,7 +46,7 @@ function page(source, role = 'editor') {
     closed: new Promise(() => {}),
     emit: msg => [...handlers.data].forEach(fn => fn(msg)),
   };
-  view.close = source.serve(channel, { doc: 'd', role });
+  source.serve({ doc: 'd', role }, channel);
   view.channel = channel;
   return view;
 }
@@ -82,7 +82,7 @@ describe('live document: snapshot once, then deltas', () => {
   it('insert, move, delete and a new title patch to the same document as Logic holds', () => {
     const source = createJinshuSource({ key: 'd', defaultDoc: bigDoc(12) });
     const view = page(source, 'reader');
-    edit(source, [{ op: 'insert', at: { after: 'p1' }, blocks: [paragraph('New one.', 'n1')] }]);
+    edit(source, [{ op: 'insert', at: { after: 'p1' }, blocks: [paragraph('New one.', { id: 'n1' })] }]);
     // The new block, and at most the anchor the batch held while inserting.
     assert.deepEqual(lastDelta(view).blocks.map(b => b.id).filter(id => id !== 'p1'), ['n1']);
     edit(source, [{ op: 'move', id: 'p3', to: { before: 'h0' } }]);
@@ -100,7 +100,7 @@ describe('live document: snapshot once, then deltas', () => {
   it('a change to every block goes as a snapshot, and a refused batch still brings one', () => {
     const source = createJinshuSource({ key: 'd', defaultDoc: bigDoc(4) });
     const view = page(source);
-    edit(source, source.getState().doc.blocks.map(b => ({ op: 'replace', id: b.id, blocks: [paragraph(`Again ${b.id}`, b.id)] })));
+    edit(source, source.getState().doc.blocks.map(b => ({ op: 'replace', id: b.id, blocks: [paragraph(`Again ${b.id}`, { id: b.id })] })));
     assert.equal(view.got.filter(m => m.t === 'delta').length, 0);
     assert.equal(view.got.filter(m => m.t === 'snapshot').length, 2);
     view.channel.emit({ t: 'ops', batch: { batchId: 'bad', origin: HUMAN, base: source.getState().revision, mode: 'direct', ops: [{ op: 'edit', id: 'nope', find: 'a', replace: 'b' }] } });

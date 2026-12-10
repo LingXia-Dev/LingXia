@@ -54,7 +54,7 @@ test('the Markdown document: a library row with its format, saved automatically 
   await wait(1_700);
   // Soft wraps, the table's alignment row and the front matter are as written.
   assert.equal(store.getSavedText(store.NOTES_KEY), FIELD_NOTES_MD.replace('下次试试', '下回试试'));
-  assert.equal(source.getState().dirty, false);
+  assert.equal(source.getState().saveStatus, 'saved');
 });
 
 test('源文件: the file as saving writes it, a JSON one also as Markdown with what it cannot keep', async () => {
@@ -99,7 +99,7 @@ test('从剪贴板导入: a new Markdown document opens in the editor, its warni
   await home.unmount();
 
   const first = await mount(docPage, { params: { doc: key, mode: 'edit' } });
-  assert.equal(first.data.format, 'markdown');
+  assert.equal(first.data.doc.format, 'markdown');
   assert.deepEqual(first.data.importNotes, ['HTML 保留为文字']);
   first.actions.dismissNotes();
   assert.deepEqual(first.data.importNotes, []);
@@ -130,7 +130,7 @@ test('模拟 Agent: each canned task reaches the document only through the regis
   assert.match(typo(), /受权/);
   const [suggestion] = spec.getState().suggestions;
   assert.equal(suggestion.origin.label, '模拟 Agent');
-  spec.acceptSuggestion(suggestion.id, HUMAN);
+  spec.review('accept', suggestion.id);
   assert.match(typo(), /版权方授权/);
 
   // A direct change waits for the consent card; declined, nothing changes.

@@ -789,7 +789,7 @@ function convertQuote(node: MdNode, ctx: ReadContext, where: Where): JinshuBlock
   const alert = first?.type === 'paragraph' && !first.empty ? ALERT_RE.exec(trimMd(first.content.split('\n')[0])) : null;
   if (!alert) {
     const blocks = convertChildren(node.children, ctx, { ...where, inQuote: true });
-    return { id: ctx.id('q'), type: 'quote', blocks: blocks.length ? blocks : [paragraph([], ctx.id('p'))] };
+    return { id: ctx.id('q'), type: 'quote', blocks: blocks.length ? blocks : [paragraph([], { id: ctx.id('p') })] };
   }
   const kind = alert[1].toUpperCase();
   const tone = (Object.keys(CALLOUT_ALERTS) as CalloutTone[]).find(t => CALLOUT_ALERTS[t] === kind);
@@ -812,7 +812,7 @@ function convertQuote(node: MdNode, ctx: ReadContext, where: Where): JinshuBlock
     type: 'callout',
     tone: tone ?? 'info',
     ...(title ? { title } : {}),
-    blocks: body.length ? body : [paragraph([], ctx.id('p'))],
+    blocks: body.length ? body : [paragraph([], { id: ctx.id('p') })],
   };
 }
 
@@ -1101,7 +1101,7 @@ export function markdownToDocument(
       const at = parsed.spans.findIndex(span => span.count > 0);
       if (at >= 0) parsed.spans.splice(at, 1);
     }
-    const blocks = parsed.blocks.length ? parsed.blocks : [paragraph([], 'p-tmp')];
+    const blocks = parsed.blocks.length ? parsed.blocks : [paragraph([], { id: 'p-tmp' })];
     const doc = normalizeDocument(
       {
         version: JINSHU_DOC_VERSION,
@@ -1120,7 +1120,7 @@ export function markdownToDocument(
     return { doc, problems, source: buildSource(String(text ?? ''), parsed, doc) };
   } catch (err) {
     return {
-      doc: normalizeDocument({ version: JINSHU_DOC_VERSION, blocks: [paragraph([], 'p-0')] }, registry),
+      doc: normalizeDocument({ version: JINSHU_DOC_VERSION, blocks: [paragraph([], { id: 'p-0' })] }, registry),
       problems: [{ code: 'FORMAT', severity: 'error', message: `The Markdown could not be read: ${err instanceof Error ? err.message : String(err)}`, subject: { rule: 'unreadable' } }],
       source: { text: String(text ?? ''), segments: [] },
     };

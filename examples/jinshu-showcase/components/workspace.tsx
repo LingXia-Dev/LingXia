@@ -10,9 +10,9 @@ import { Popover } from '@liulidesign/core/Popover';
 import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
 import { Split } from '@liulidesign/core/Split';
 import { TopBar } from '@liulidesign/core/TopBar';
-import type { DiffMode, JinshuDocument, JinshuProgress, Observation, OutlineItem } from '@liulidesign/jinshu/schema';
+import type { DiffMode, JinshuDocument, OutlineItem } from '@liulidesign/jinshu/schema';
 import { JinshuDiff } from '@liulidesign/jinshu/JinshuDiff';
-import { JinshuEditor } from '@liulidesign/jinshu/JinshuEditor';
+import { JinshuEditor, type JinshuEditorSaveStatus } from '@liulidesign/jinshu/JinshuEditor';
 import { Outline } from '@liulidesign/core/Outline';
 import { JinshuView, useJinshuNav, type JinshuChannelAction } from '@liulidesign/jinshu/JinshuView';
 import type { RunLog, ScenarioId, ShownFile } from '../shared/agent';
@@ -25,12 +25,10 @@ export interface WorkspaceProps {
   readonly docKey: string;
   readonly mode: DocMode;
   readonly isCourse: boolean;
-  readonly dirty: boolean;
   readonly waiting: number;
-  readonly saveStatus: 'saved' | 'dirty' | 'saving' | 'failed';
+  readonly saveStatus: JinshuEditorSaveStatus;
   readonly revision: number;
   readonly outline: readonly OutlineItem[];
-  readonly resume?: JinshuProgress;
   readonly savedDoc: JinshuDocument | null;
   readonly draftDoc: JinshuDocument | null;
   readonly runs: readonly RunLog[];
@@ -48,7 +46,6 @@ export interface WorkspaceProps {
   readonly onDismissNotes: () => void;
   readonly syncDoc: JinshuChannelAction;
   readonly onMode: (mode: DocMode) => void;
-  readonly onObserve: (events: readonly Observation[]) => void;
   readonly onRun: (scenario: ScenarioId) => void;
   /** Phone: the system sheet of scenarios. */
   readonly onOpenPage: (page: string) => void;
@@ -82,7 +79,7 @@ export function Workspace(props: WorkspaceProps) {
           items={[
             { value: 'read', label: '阅读' },
             { value: 'edit', label: '编辑' },
-            { value: 'changes', label: '改动', disabled: !props.dirty && props.mode !== 'changes' },
+            { value: 'changes', label: '改动', disabled: props.saveStatus === 'saved' && props.mode !== 'changes' },
           ]}
           data-testid="doc-mode"
         />
@@ -149,7 +146,7 @@ export function Workspace(props: WorkspaceProps) {
       </scroll>
     ) : props.mode === 'changes' ? (
       column(
-        props.dirty && props.savedDoc && props.draftDoc ? (
+        props.saveStatus !== 'saved' && props.savedDoc && props.draftDoc ? (
           <view className="gap-5">
             <view className="flex-row flex-wrap items-center justify-between gap-3">
               <text className="text-footnote text-muted">草稿与上次保存的版本相比</text>
@@ -165,7 +162,7 @@ export function Workspace(props: WorkspaceProps) {
                 ]}
               />
             </view>
-            <JinshuDiff a={props.savedDoc} b={props.draftDoc} mode={diffMode.value} />
+            <JinshuDiff before={props.savedDoc} after={props.draftDoc} mode={diffMode.value} />
           </view>
         ) : (
           <EmptyState title="没有未保存的改动" description="草稿和上次保存的版本一致。编辑或让助手修改后，改动会显示在这里。" className="pt-16" />
@@ -192,9 +189,7 @@ export function Workspace(props: WorkspaceProps) {
           mediaPolicy={props.isCourse ? COURSE_MEDIA : undefined}
           customBlocks={CUSTOM_BLOCKS}
           hasUpdateHighlights
-          resume={props.resume}
           openAt={props.openAt}
-          onObserve={props.onObserve}
           />
         </view>,
         nav.onVisibleChange,

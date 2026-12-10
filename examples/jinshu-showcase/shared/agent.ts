@@ -73,7 +73,7 @@ export interface DocRow {
   /** Saved as the person edits, so there is no unsaved state to show. */
   readonly autoSave: boolean;
   readonly blocks: number;
-  readonly dirty: boolean;
+  readonly saveStatus: 'saved' | 'dirty' | 'saving' | 'conflict' | 'failed';
   readonly suggestions: number;
   readonly saveWaiting: boolean;
   /** An agent changed it since the person last had it open. */

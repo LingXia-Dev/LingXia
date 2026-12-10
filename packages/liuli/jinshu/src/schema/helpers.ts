@@ -143,16 +143,18 @@ export function inlineAtom(
   return { id: options?.id ?? newBlockId('at'), inline, version: options?.version ?? 1, attributes, fallback };
 }
 
-export function paragraph(content: string | readonly Inline[] = [], id = newBlockId('p')): ParagraphBlock {
-  return { id, type: 'paragraph', runs: toInlines(content) };
+// Builders take what a block holds positionally, and everything optional, its id included, in one options object.
+
+export function paragraph(content: string | readonly Inline[] = [], options?: { id?: string }): ParagraphBlock {
+  return { id: options?.id ?? newBlockId('p'), type: 'paragraph', runs: toInlines(content) };
 }
 
-export function heading(level: HeadingLevel, content: string | readonly Inline[], id = newBlockId('h')): HeadingBlock {
-  return { id, type: 'heading', level, runs: toInlines(content) };
+export function heading(level: HeadingLevel, content: string | readonly Inline[], options?: { id?: string }): HeadingBlock {
+  return { id: options?.id ?? newBlockId('h'), type: 'heading', level, runs: toInlines(content) };
 }
 
-export function quote(blocks: readonly JinshuBlock[], id = newBlockId('q')): QuoteBlock {
-  return { id, type: 'quote', blocks };
+export function quote(blocks: readonly JinshuBlock[], options?: { id?: string }): QuoteBlock {
+  return { id: options?.id ?? newBlockId('q'), type: 'quote', blocks };
 }
 
 export function callout(
@@ -220,45 +222,54 @@ export function list(
 }
 
 export function codeBlock(
-  language: string,
   code: string,
-  options?: { filename?: string; highlightLines?: readonly number[]; id?: string },
+  options?: {
+    /** @default 'text' */
+    language?: string;
+    filename?: string;
+    highlightLines?: readonly number[];
+    id?: string;
+  },
 ): CodeBlock {
   return {
     id: options?.id ?? newBlockId('code'),
     type: 'code',
-    language,
+    language: options?.language ?? 'text',
     code,
     ...(options?.filename ? { filename: options.filename } : {}),
     ...(options?.highlightLines && options.highlightLines.length > 0 ? { highlightLines: options.highlightLines } : {}),
   };
 }
 
-export function mathBlock(latex: string, id = newBlockId('m')): MathBlock {
-  return { id, type: 'math', latex };
+export function mathBlock(latex: string, options?: { id?: string }): MathBlock {
+  return { id: options?.id ?? newBlockId('m'), type: 'math', latex };
 }
 
-export function tableRow(cells: readonly (string | readonly Inline[])[], id = newBlockId('r')): TableRow {
-  return { id, cells: cells.map(c => ({ runs: toInlines(c) })) };
+export function tableRow(cells: readonly (string | readonly Inline[])[], options?: { id?: string }): TableRow {
+  return { id: options?.id ?? newBlockId('r'), cells: cells.map(c => ({ runs: toInlines(c) })) };
 }
+
+/** A table row as `table` takes it: its cells, or a `TableRow` that keeps its id. */
+export type TableRowInput = readonly (string | readonly Inline[])[] | TableRow;
+const toRow = (row: TableRowInput): TableRow => (Array.isArray(row) ? tableRow(row as readonly (string | readonly Inline[])[]) : (row as TableRow));
 
 /**
  * Builds a table. `header` becomes `rows[0]` with `headerRow: true`; pass `null` for a table without one.
- * A row given as a `TableRow` keeps its id; a plain cell array gets a fresh one.
+ * A row given as a `TableRow`, the header too, keeps its id; a plain cell array gets a fresh one.
  */
 export function table(
-  header: readonly (string | readonly Inline[])[] | null,
-  rows: readonly (readonly (string | readonly Inline[])[] | TableRow)[],
-  options?: { align?: readonly TableAlign[]; widths?: readonly number[]; id?: string; headerRowId?: string },
+  header: TableRowInput | null,
+  rows: readonly TableRowInput[],
+  options?: { align?: readonly TableAlign[]; widths?: readonly number[]; id?: string },
 ): TableBlock {
-  const body = rows.map(r => (Array.isArray(r) ? tableRow(r as readonly (string | readonly Inline[])[]) : (r as TableRow)));
+  const body = rows.map(toRow);
   return {
     id: options?.id ?? newBlockId('t'),
     type: 'table',
     ...(options?.align ? { align: options.align } : {}),
     ...(options?.widths ? { widths: options.widths } : {}),
     ...(header ? { headerRow: true as const } : {}),
-    rows: header ? [tableRow(header, options?.headerRowId), ...body] : body,
+    rows: header ? [toRow(header), ...body] : body,
   };
 }
 
@@ -284,8 +295,8 @@ export function columns(
   };
 }
 
-export function divider(id = newBlockId('hr')): DividerBlock {
-  return { id, type: 'divider' };
+export function divider(options?: { id?: string }): DividerBlock {
+  return { id: options?.id ?? newBlockId('hr'), type: 'divider' };
 }
 
 export function image(

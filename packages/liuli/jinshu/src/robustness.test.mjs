@@ -15,6 +15,7 @@ import {
 import { createJinshuSource } from './source/index';
 import { inlinesToShorthand, linkAt, markSpanAt, shorthandToInlines, splitAt, toggleMarkAt } from './JinshuEditor/inlineMarkdown';
 import { tokenizeCodeLine } from './internal/codeTokens';
+import { internals } from './source/internal.ts';
 
 const registry = createRegistry([]);
 const human = { kind: 'human', id: 'author', label: '作者' };
@@ -52,14 +53,14 @@ function memoryStorage() {
     map,
     async get(k) { return map.get(k); },
     async set(k, v) { map.set(k, JSON.parse(JSON.stringify(v))); },
-    async remove(k) { map.delete(k); },
+    async delete(k) { map.delete(k); },
   };
 }
 
 const tick = () => new Promise(r => setTimeout(r, 0));
 
 describe('UTF-16 surrogate safety', () => {
-  const doc = createDocument({ blocks: [paragraph('笑😀脸', 'p1')] });
+  const doc = createDocument({ blocks: [paragraph('笑😀脸', { id: 'p1' })] });
 
   it('rejects text, mark and split offsets inside an emoji', () => {
     // '笑' = 1 unit, '😀' = 2 units: offset 2 is inside the pair.
@@ -185,8 +186,8 @@ describe('Fuzz: parsers never throw on malformed input', () => {
     const runs = shorthandToInlines('see [docs](javascript:alert(1)) and [site](https://example.com)');
     assert.ok(!runs.some(r => r.link && /javascript/i.test(r.link)));
     assert.ok(runs.some(r => r.link === 'https://example.com'));
-    const doc = createDocument({ blocks: [paragraph(runs, 'p')] });
-    assert.deepEqual(applyOps(doc, [{ op: 'replace', id: 'p', blocks: [paragraph(runs, 'p')] }], registry).problems.filter(p => p.severity === 'error'), []);
+    const doc = createDocument({ blocks: [paragraph(runs, { id: 'p' })] });
+    assert.deepEqual(applyOps(doc, [{ op: 'replace', id: 'p', blocks: [paragraph(runs, { id: 'p' })] }], registry).problems.filter(p => p.severity === 'error'), []);
   });
 });
 
@@ -195,7 +196,7 @@ describe('Concurrent human + agent edits', () => {
     const source = createJinshuSource({
       key: 'c1',
       registry,
-      defaultDoc: createDocument({ blocks: [paragraph('Alpha', 'a'), paragraph('Beta', 'b')] }),
+      defaultDoc: createDocument({ blocks: [paragraph('Alpha', { id: 'a' }), paragraph('Beta', { id: 'b' })] }),
     });
     const base = source.getState().revision;
     // Human edits block a first.
@@ -213,30 +214,30 @@ describe('Concurrent human + agent edits', () => {
   });
 
   it('refuses to undo a human batch that the agent later overlapped', () => {
-    const source = createJinshuSource({ key: 'c2', registry, defaultDoc: createDocument({ blocks: [paragraph('One', 'a')] }) });
+    const source = createJinshuSource({ key: 'c2', registry, defaultDoc: createDocument({ blocks: [paragraph('One', { id: 'a' })] }) });
     const h = source.apply({ batchId: 'h1', origin: human, base: source.getState().revision, ops: [{ op: 'edit', id: 'a', find: 'One', replace: 'Two' }] });
     source.apply({ batchId: 'g1', origin: agent, base: h.revision, ops: [{ op: 'edit', id: 'a', find: 'Two', replace: 'Three' }] });
-    const res = source.undo('h1', human);
+    const res = source.undo({ batchId: 'h1' });
     assert.equal(res.problems[0]?.code, 'REJECTED');
     assert.equal(plainText(source.getState().doc.blocks[0].runs), 'Three');
   });
 
   it('marks a pending agent suggestion stale when the human edits its block', () => {
-    const source = createJinshuSource({ key: 'c3', registry, defaultDoc: createDocument({ blocks: [paragraph('Draft', 'a')] }) });
+    const source = createJinshuSource({ key: 'c3', registry, defaultDoc: createDocument({ blocks: [paragraph('Draft', { id: 'a' })] }) });
     const r0 = source.getState().revision;
-    const s = source.apply({ batchId: 'g1', origin: agent, base: r0, mode: 'suggest', ops: [{ op: 'replace', id: 'a', blocks: [paragraph('AI version', 'a')] }] });
+    const s = source.apply({ batchId: 'g1', origin: agent, base: r0, mode: 'suggest', ops: [{ op: 'replace', id: 'a', blocks: [paragraph('AI version', { id: 'a' })] }] });
     assert.ok(s.suggestionId);
     source.apply({ batchId: 'h1', origin: human, base: source.getState().revision, ops: [{ op: 'edit', id: 'a', find: 'Draft', replace: 'Mine' }] });
     const sug = source.getState().suggestions.find(x => x.id === s.suggestionId);
     assert.equal(sug?.status, 'stale');
-    assert.equal(source.acceptSuggestion(s.suggestionId).problems[0].code, 'STALE_BLOCK');
+    assert.equal(source.review('accept', s.suggestionId).problems[0].code, 'STALE_BLOCK');
   });
 });
 
 describe('Streaming', () => {
   it('previews the open trailing paragraph as it streams', () => {
-    const source = createJinshuSource({ key: 's1', registry, defaultDoc: createDocument({ blocks: [paragraph('x', 'p0')] }) });
-    const st = source.stream({ at: { end: 'doc' }, origin: agent });
+    const source = createJinshuSource({ key: 's1', registry, defaultDoc: createDocument({ blocks: [paragraph('x', { id: 'p0' })] }) });
+    const st = source.agent(agent).stream({ at: { end: 'doc' } });
     const first = st.push('<p id="s1">hel');
     assert.equal(first.blocks.length, 1, 'half-written paragraph is already visible');
     assert.equal(plainText(first.blocks[0].runs), 'hel');
@@ -249,31 +250,31 @@ describe('Streaming', () => {
   });
 
   it('stops a live stream when the View sends stream-abort, keeping partial output as a suggestion', () => {
-    const source = createJinshuSource({ key: 's2', registry, defaultDoc: createDocument({ blocks: [paragraph('x', 'p0')] }) });
+    const source = createJinshuSource({ key: 's2', registry, defaultDoc: createDocument({ blocks: [paragraph('x', { id: 'p0' })] }) });
     const ch = fakeChannel();
-    source.serve(ch.channel);
-    const st = source.stream({ at: { end: 'doc' }, origin: agent });
+    source.serve(undefined, ch.channel);
+    const st = source.agent(agent).stream({ at: { end: 'doc' } });
     st.push('<p>partial answer</p><p>still typ');
     ch.deliver({ t: 'stream-abort', streamId: st.streamId });
     assert.ok(ch.sent.some(m => m.t === 'stream' && m.status === 'canceled'), 'View is told the stream stopped');
     assert.equal(source.getState().suggestions.length, 1, 'partial output kept for review');
     assert.equal(source.getState().doc.blocks.length, 1, 'nothing was applied directly');
     // A new stream may start after the abort.
-    assert.doesNotThrow(() => source.stream({ at: { end: 'doc' }, origin: agent }).abort());
+    assert.doesNotThrow(() => source.agent(agent).stream({ at: { end: 'doc' } }).abort());
   });
 });
 
 describe('Crash-recovery draft', () => {
   it('persists unsaved edits and restores them into a fresh source', async () => {
     const storage = memoryStorage();
-    const defaultDoc = createDocument({ blocks: [paragraph('Saved text', 'a')] });
+    const defaultDoc = createDocument({ blocks: [paragraph('Saved text', { id: 'a' })] });
     const s1 = createJinshuSource({ key: 'd1', registry, defaultDoc, storage });
     s1.apply({ batchId: 'h1', origin: human, base: s1.getState().revision, ops: [{ op: 'edit', id: 'a', find: 'Saved', replace: 'Unsaved' }] });
     await tick();
     assert.ok(storage.map.has('jinshu:draft:d1'), 'draft written to storage');
 
     const s2 = createJinshuSource({ key: 'd1', registry, defaultDoc, storage });
-    assert.equal(await s2.restoreDraft(), true);
+    assert.equal(await internals(s2).restoreDraft(), true);
     assert.equal(plainText(s2.getState().doc.blocks[0].runs), 'Unsaved text');
 
     await s2.save();
@@ -284,8 +285,8 @@ describe('Crash-recovery draft', () => {
   it('ignores a corrupt draft', async () => {
     const storage = memoryStorage();
     storage.map.set('jinshu:draft:d2', { doc: { nope: true } });
-    const s = createJinshuSource({ key: 'd2', registry, defaultDoc: createDocument({ blocks: [heading(1, 'T', 'h')] }), storage });
-    assert.equal(await s.restoreDraft(), false);
+    const s = createJinshuSource({ key: 'd2', registry, defaultDoc: createDocument({ blocks: [heading(1, 'T', { id: 'h' })] }), storage });
+    assert.equal(await internals(s).restoreDraft(), false);
     assert.equal(plainText(s.getState().doc.blocks[0].runs), 'T');
   });
 });
@@ -322,8 +323,8 @@ describe('Ops for table and container editing', () => {
   });
 
   it('replaces a multi-paragraph callout body', () => {
-    const doc = createDocument({ blocks: [callout('info', [paragraph('one', 'c1'), paragraph('two', 'c2')], { id: 'c' })] });
-    const res = applyOps(doc, [{ op: 'replace', id: 'c', blocks: [{ ...doc.blocks[0], blocks: [paragraph('one!', 'c1'), paragraph('two', 'c2'), paragraph('three', 'c3')] }] }], registry);
+    const doc = createDocument({ blocks: [callout('info', [paragraph('one', { id: 'c1' }), paragraph('two', { id: 'c2' })], { id: 'c' })] });
+    const res = applyOps(doc, [{ op: 'replace', id: 'c', blocks: [{ ...doc.blocks[0], blocks: [paragraph('one!', { id: 'c1' }), paragraph('two', { id: 'c2' }), paragraph('three', { id: 'c3' })] }] }], registry);
     assert.deepEqual(res.problems.filter(p => p.severity === 'error'), []);
     assert.deepEqual(res.doc.blocks[0].blocks.map(b => plainText(b.runs)), ['one!', 'two', 'three']);
   });

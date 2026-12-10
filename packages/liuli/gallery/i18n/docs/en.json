@@ -1327,10 +1327,6 @@
     "text": "Handing blocks to the app's agent",
     "source": "f1de9ac0"
   },
-  "JinshuEditor.examples.ReadOnly": {
-    "text": "Read-only",
-    "source": "fab49a4a"
-  },
   "JinshuEditor.lead": {
     "text": "Use JinshuEditor to let people, and the app's agent, edit a structured document in place.",
     "source": "134fe8d6"

@@ -41,11 +41,11 @@ describe('ops reach into extension blocks', () => {
   });
 
   it('inserts into a column inside an extension block', () => {
-    const cols = columns([{ id: 'c1', blocks: [paragraph('Left.', 'l')] }, { id: 'c2', blocks: [paragraph('Right.', 'r')] }], { id: 'cols' });
+    const cols = columns([{ id: 'c1', blocks: [paragraph('Left.', { id: 'l' })] }, { id: 'c2', blocks: [paragraph('Right.', { id: 'r' })] }], { id: 'cols' });
     const doc = createDocument({
       blocks: [{ id: 'x', type: 'x-acme-panel', version: 1, attributes: {}, fallback: '', blocks: [cols] }],
     });
-    const res = applyOps(doc, [{ op: 'insert', at: { end: 'c2' }, blocks: [paragraph('More.', 'm')] }], registry);
+    const res = applyOps(doc, [{ op: 'insert', at: { end: 'c2' }, blocks: [paragraph('More.', { id: 'm' })] }], registry);
     ok(res);
     assert.deepEqual(res.doc.blocks[0].blocks[0].columns[1].blocks.map(b => b.id), ['r', 'm']);
   });

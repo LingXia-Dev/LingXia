@@ -39,6 +39,7 @@ import {
 import { createJinshuSource } from './source/index.ts';
 import { toolsOver } from './testing/agent.mjs';
 import { atomsIn, inlinesToShorthand, shorthandToInlines } from './JinshuEditor/inlineMarkdown.ts';
+import { internals } from './source/internal.ts';
 
 const quiz = defineBlock({
   type: 'x-demo-quiz',
@@ -98,10 +99,9 @@ export function kitchenSinkDoc() {
     lang: 'zh-CN',
     meta: { course: 42, tags: ['a', 'b'] },
     blocks: [
-      heading(1, [run('Title '), run('it', { italic: true })], 'h1'),
-      heading(2, 'Second', 'h2'),
-      paragraph(
-        [
+      heading(1, [run('Title '), run('it', { italic: true })], { id: 'h1' }),
+      heading(2, 'Second', { id: 'h2' }),
+      paragraph([
           run('  lead & <tag> "q"  '),
           run('b', { bold: true }),
           run('i', { italic: true }),
@@ -120,34 +120,31 @@ export function kitchenSinkDoc() {
           inlineMath('a < b & c'),
           term1,
           run(' tail'),
-        ],
-        'p1',
-      ),
-      quote([paragraph('quoted', 'q1p')], 'q1'),
-      callout('tip', [paragraph('body', 'c1p')], { id: 'c1', title: [run('Ti'), run('tle', { underline: true })] }),
-      callout('danger', [paragraph('untitled', 'c2p')], { id: 'c2' }),
-      details('Summary', [paragraph('hidden', 'd1p')], { id: 'd1', defaultOpen: true }),
-      details('Closed', [paragraph('hidden2', 'd2p')], { id: 'd2' }),
+        ], { id: 'p1' }),
+      quote([paragraph('quoted', { id: 'q1p' })], { id: 'q1' }),
+      callout('tip', [paragraph('body', { id: 'c1p' })], { id: 'c1', title: [run('Ti'), run('tle', { underline: true })] }),
+      callout('danger', [paragraph('untitled', { id: 'c2p' })], { id: 'c2' }),
+      details('Summary', [paragraph('hidden', { id: 'd1p' })], { id: 'd1', defaultOpen: true }),
+      details('Closed', [paragraph('hidden2', { id: 'd2p' })], { id: 'd2' }),
       list('task', [
         listItem('done', { id: 'li1', checked: true }),
         listItem('todo', { id: 'li2' }),
       ], { id: 'l1' }),
       list('ordered', [
-        listItem('three', { id: 'li3', blocks: [codeBlock('ts', 'x()', { id: 'lc1' }), list('bullet', [listItem('deep', { id: 'li4' })], { id: 'l3' })] }),
+        listItem('three', { id: 'li3', blocks: [codeBlock('x()', { language: 'ts', id: 'lc1' }), list('bullet', [listItem('deep', { id: 'li4' })], { id: 'l3' })] }),
         listItem([], { id: 'li5', blocks: [image('./a.png', { alt: '', id: 'limg' })] }),
       ], { id: 'l2', start: 3 }),
-      codeBlock('python', 'def f():\n    return "```"\n', { id: 'code1', filename: 'f.py', highlightLines: [1, 2] }),
-      codeBlock('text', '', { id: 'code2' }),
-      mathBlock('\\frac{a}{b} < 1 & x', 'm1'),
-      table(['H1', [run('H2', { bold: true })]], [tableRow(['a', 'b'], 'r1'), tableRow(['', [run('x', { code: true })]], 'r2')], {
+      codeBlock('def f():\n    return "```"\n', { language: 'python', id: 'code1', filename: 'f.py', highlightLines: [1, 2] }),
+      codeBlock('', { language: 'text', id: 'code2' }),
+      mathBlock('\\frac{a}{b} < 1 & x', { id: 'm1' }),
+      table(tableRow(['H1', [run('H2', { bold: true })]], { id: 'r0' }), [tableRow(['a', 'b'], { id: 'r1' }), tableRow(['', [run('x', { code: true })]], { id: 'r2' })], {
         id: 't1',
         align: ['start', 'center'],
         widths: [2, 1],
-        headerRowId: 'r0',
       }),
-      table(null, [tableRow(['only'], 'r9')], { id: 't2' }),
-      columns([{ id: 'col1', blocks: [paragraph('L', 'cp1')] }, { id: 'col2', blocks: [paragraph('R', 'cp2')] }], { id: 'cols', widths: [1, 2] }),
-      divider('hr1'),
+      table(null, [tableRow(['only'], { id: 'r9' })], { id: 't2' }),
+      columns([{ id: 'col1', blocks: [paragraph('L', { id: 'cp1' })] }, { id: 'col2', blocks: [paragraph('R', { id: 'cp2' })] }], { id: 'cols', widths: [1, 2] }),
+      divider({ id: 'hr1' }),
       image('./img.png', { id: 'img1', alt: 'Alt "x"', width: 480, height: 270, size: 'md', caption: [run('cap '), run('b', { bold: true })] }),
       video('https://cdn.example.com/v.mp4', {
         id: 'v1',
@@ -165,11 +162,11 @@ export function kitchenSinkDoc() {
         cover: './cover.png',
         durationMs: 61001,
         chapters: [{ atMs: 500, title: 'Start' }],
-        transcript: [paragraph('spoken', 'tp1')],
+        transcript: [paragraph('spoken', { id: 'tp1' })],
       }),
       fileBlock('./slides.pdf', 'slides.pdf', { id: 'f1', display: 'inline', mimeType: 'application/pdf', sizeBytes: 123456, pageCount: 12, description: 'Deck' }),
       customBlock('x-demo-quiz', { question: '1+1?', answerIndex: 1 }, '', { id: 'x1', version: 2 }),
-      customBlock('x-demo-aside', { tone: 'calm' }, '[Aside]', { id: 'x2', blocks: [paragraph('aside body', 'x2p')] }),
+      customBlock('x-demo-aside', { tone: 'calm' }, '[Aside]', { id: 'x2', blocks: [paragraph('aside body', { id: 'x2p' })] }),
       customBlock('x-other-note', { n: [1, { k: 'v' }] }, 'Note fallback', { id: 'x3', runs: [run('note '), run('text', { bold: true })] }),
     ],
   });
@@ -188,7 +185,7 @@ describe('Markup is lossless', () => {
   });
 
   it('keeps lang without a title and a non-default version in the <doc> wrapper', () => {
-    const doc = normalizeDocument(createDocument({ lang: 'en', blocks: [paragraph('x', 'p')] }));
+    const doc = normalizeDocument(createDocument({ lang: 'en', blocks: [paragraph('x', { id: 'p' })] }));
     assert.equal(docFromMarkup(toAgentView(doc)).lang, 'en');
   });
 
@@ -210,7 +207,7 @@ describe('Unknown keys and versions', () => {
       blocks: [
         { id: 'p', type: 'paragraph', runs: [{ text: 'a', futureMark: 1 }, { inline: 'x-demo-term', id: 'at', attributes: { key: 'k' }, fallback: 'k', futureAtom: 1 }], futureBlock: true },
         { id: 'l', type: 'list', style: 'bullet', items: [{ id: 'li', runs: [], futureItem: 2 }] },
-        { id: 'c', type: 'columns', columns: [{ id: 'c1', blocks: [paragraph('x', 'cx1')], w: 1 }, { id: 'c2', blocks: [paragraph('y', 'cx2')] }] },
+        { id: 'c', type: 'columns', columns: [{ id: 'c1', blocks: [paragraph('x', { id: 'cx1' })], w: 1 }, { id: 'c2', blocks: [paragraph('y', { id: 'cx2' })] }] },
         { id: 't', type: 'table', rows: [{ id: 'r', cells: [{ runs: [] }], futureRow: 3 }] },
         { id: 'x', type: 'x-a-b', version: 1, attributes: {}, fallback: 'f', futureExt: 4 },
         { id: 'v', type: 'video', src: 'a.mp4', chapters: [{ atMs: 1, title: 't', futureChapter: 5 }] },
@@ -224,14 +221,14 @@ describe('Unknown keys and versions', () => {
   });
 
   it('an edit that writes an unknown key is refused', () => {
-    const doc = createDocument({ blocks: [paragraph('x', 'p')] });
-    const res = applyOps(doc, [{ op: 'replace', id: 'p', blocks: [{ ...paragraph('y', 'p'), color: 'red' }] }]);
+    const doc = createDocument({ blocks: [paragraph('x', { id: 'p' })] });
+    const res = applyOps(doc, [{ op: 'replace', id: 'p', blocks: [{ ...paragraph('y', { id: 'p' }), color: 'red' }] }]);
     assert.equal(res.doc, doc);
     assert.deepEqual(unknownKeys(res.problems), ['color']);
   });
 
   it('a newer document is an error: checkDocument reports VERSION and applyOps refuses every edit', () => {
-    const newer = normalizeDocument({ version: 2, blocks: [paragraph('x', 'p')] });
+    const newer = normalizeDocument({ version: 2, blocks: [paragraph('x', { id: 'p' })] });
     assert.equal(newer.version, 2, 'normalizing does not hide the version');
     assert.deepEqual(errors(checkDocument(newer)).map(p => p.code), ['VERSION']);
     const res = applyOps(newer, [{ op: 'edit', id: 'p', find: 'x', replace: 'y' }]);
@@ -243,7 +240,7 @@ describe('Unknown keys and versions', () => {
     const doc = createDocument({
       blocks: [
         customBlock('x-demo-quiz', { question: 'q' }, '', { id: 'x', version: 3 }),
-        { ...paragraph('', 'p'), runs: [inlineAtom('x-demo-term', { key: 'k' }, 'k', { id: 'at', version: 2 })] },
+        { ...paragraph('', { id: 'p' }), runs: [inlineAtom('x-demo-term', { key: 'k' }, 'k', { id: 'at', version: 2 })] },
       ],
     });
     const found = errors(checkDocument(doc, registry)).filter(p => p.code === 'VERSION');
@@ -260,9 +257,9 @@ describe('Unknown keys and versions', () => {
     assert.ok(errors(problems).some(p => p.code === 'UNKNOWN_FIELD' && p.message.includes('"header"')), 'old header key is unknown');
     assert.ok(errors(problems).some(p => p.code === 'UNKNOWN_FIELD' && p.message.includes('"v"')), 'v is an unknown key, not version');
     const map = new Map([['jinshu:draft:k', { doc: old }]]);
-    const storage = { get: async k => map.get(k), set: async (k, v) => map.set(k, v), remove: async k => map.delete(k) };
-    const source = createJinshuSource({ key: 'k', storage, defaultDoc: createDocument({ blocks: [paragraph('x', 'p')] }) });
-    assert.equal(await source.restoreDraft(), false);
+    const storage = { get: async k => map.get(k), set: async (k, v) => map.set(k, v), delete: async k => map.delete(k) };
+    const source = createJinshuSource({ key: 'k', storage, defaultDoc: createDocument({ blocks: [paragraph('x', { id: 'p' })] }) });
+    assert.equal(await internals(source).restoreDraft(), false);
     assert.equal(map.has('jinshu:draft:k'), false);
   });
 });
@@ -276,10 +273,10 @@ describe('Validation completeness', () => {
   it('checks enums and types from the field table', () => {
     bad({ ...image('a.png', { alt: '' }), id: 'i', size: 'huge' }, 'size');
     bad({ ...fileBlock('a.pdf', 'a'), id: 'f', display: 'popup' }, 'display');
-    bad(paragraph([{ text: 'x', highlight: 'neon' }], 'p'), 'highlight');
-    bad(paragraph([{ text: 'x', script: 'mid' }], 'p'), 'script');
-    bad(paragraph([{ text: 'x', bold: 'yes' }], 'p'), 'bold');
-    bad({ ...heading(1, 'x', 'h'), level: 9 }, 'level');
+    bad(paragraph([{ text: 'x', highlight: 'neon' }], { id: 'p' }), 'highlight');
+    bad(paragraph([{ text: 'x', script: 'mid' }], { id: 'p' }), 'script');
+    bad(paragraph([{ text: 'x', bold: 'yes' }], { id: 'p' }), 'bold');
+    bad({ ...heading(1, 'x', { id: 'h' }), level: 9 }, 'level');
     bad({ ...image('a.png', { alt: '' }), id: 'i', width: -3 }, 'width');
   });
 
@@ -305,9 +302,9 @@ describe('Validation completeness', () => {
   });
 
   it('reports conflicting inline keys as an error and dangling #links as warnings', () => {
-    bad(paragraph([{ text: 'x', math: 'y' }], 'p'), 'conflict');
+    bad(paragraph([{ text: 'x', math: 'y' }], { id: 'p' }), 'conflict');
     assert.equal(inlineKind({ text: 'x', math: 'y' }), undefined);
-    const problems = checkDocument(createDocument({ blocks: [paragraph([run('go', { link: '#nowhere' })], 'p')] }));
+    const problems = checkDocument(createDocument({ blocks: [paragraph([run('go', { link: '#nowhere' })], { id: 'p' })] }));
     assert.ok(problems.some(p => p.severity === 'warning' && p.message.includes('#nowhere')));
     assert.deepEqual(errors(problems), []);
   });
@@ -317,10 +314,10 @@ describe('applyOps is constrained and never throws', () => {
   const base = () =>
     createDocument({
       blocks: [
-        heading(1, 'T', 'h'),
-        paragraph([run('Hello '), run('bold world', { bold: true }), run(' end')], 'p'),
+        heading(1, 'T', { id: 'h' }),
+        paragraph([run('Hello '), run('bold world', { bold: true }), run(' end')], { id: 'p' }),
         image('a.png', { id: 'img', alt: '' }),
-        table(['A', 'B'], [tableRow(['1', '2'], 'r1'), tableRow(['3', '4'], 'r2')], { id: 't', headerRowId: 'r0' }),
+        table(tableRow(['A', 'B'], { id: 'r0' }), [tableRow(['1', '2'], { id: 'r1' }), tableRow(['3', '4'], { id: 'r2' })], { id: 't' }),
         list('task', [listItem('a', { id: 'la' }), listItem('b', { id: 'lb' })], { id: 'l' }),
         customBlock('x-demo-quiz', { question: 'q' }, '', { id: 'x', version: 2 }),
       ],
@@ -398,11 +395,11 @@ describe('applyOps is constrained and never throws', () => {
       blocks: [
         list('bullet', [listItem('a', { id: 'a' }), listItem('b', { id: 'b' })], { id: 'l2' }),
         list('bullet', [listItem([run('one', { bold: true })], { id: 'c' })], { id: 'l1' }),
-        codeBlock('ts', 'a\nb', { id: 'cm' }),
-        codeBlock('ts', 'ab', { id: 'cs' }),
+        codeBlock('a\nb', { language: 'ts', id: 'cm' }),
+        codeBlock('ab', { language: 'ts', id: 'cs' }),
         image('a.png', { id: 'img', alt: '' }),
-        paragraph([run('x', { bold: true })], 'pb'),
-        paragraph('plain', 'pp'),
+        paragraph([run('x', { bold: true })], { id: 'pb' }),
+        paragraph('plain', { id: 'pp' }),
       ],
     });
     const lost = (op, word) => {
@@ -433,7 +430,7 @@ describe('applyOps is constrained and never throws', () => {
 describe('Inline atoms have identity', () => {
   it('gives atoms unique ids and keeps attributes when markup echoes one by id', () => {
     const atom = inlineAtom('x-demo-term', { key: 'GPU' }, 'GPU', { id: 'at_g' });
-    const doc = normalizeDocument(createDocument({ blocks: [paragraph([run('see '), atom], 'p'), paragraph([{ ...atom }], 'q')] }), registry);
+    const doc = normalizeDocument(createDocument({ blocks: [paragraph([run('see '), atom], { id: 'p' }), paragraph([{ ...atom }], { id: 'q' })] }), registry);
     assert.equal(doc.blocks[0].runs[1].id, 'at_g');
     assert.notEqual(doc.blocks[1].runs[0].id, 'at_g', 'a repeated atom id is replaced');
     const res = applyOps(doc, [{ op: 'replace', id: 'p', markup: '<p>now <x-demo-term id="at_g"/></p>' }], registry);
@@ -492,7 +489,7 @@ describe('Editor shorthand round-trips exactly', () => {
         if (rand() < 0.15) marks.link = 'https://x.y/z';
         runs.push(run(pick(words), Object.keys(marks).length ? marks : undefined));
       }
-      const doc = normalizeDocument(createDocument({ blocks: [paragraph(runs, 'p')] }));
+      const doc = normalizeDocument(createDocument({ blocks: [paragraph(runs, { id: 'p' })] }));
       roundTrip(doc.blocks[0].runs);
     }
   });
@@ -500,7 +497,7 @@ describe('Editor shorthand round-trips exactly', () => {
 
 describe('Agent tools', () => {
   it('jinshu_edit without base is a validation error, and operationsSchema is a per-op oneOf', async () => {
-    const source = createJinshuSource({ key: 'd', defaultDoc: createDocument({ blocks: [paragraph('x', 'p')] }) });
+    const source = createJinshuSource({ key: 'd', defaultDoc: createDocument({ blocks: [paragraph('x', { id: 'p' })] }) });
     const res = await toolsOver({ d: source }).call('jinshu_edit', { doc: 'd', ops: [{ op: 'delete', id: 'p' }] });
     assert.equal(res.code, 'INVALID');
     assert.equal(source.getState().revision, 1);

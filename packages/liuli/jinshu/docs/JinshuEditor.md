@@ -5,7 +5,7 @@
 A Jinshu document, edited block by block, with history, saving, and a review of what an agent changed or asks. Status: preview.
 
 ```ts
-import { JinshuProvider, JinshuEditor } from '@liulidesign/jinshu/JinshuEditor';
+import { JinshuEditor } from '@liulidesign/jinshu/JinshuEditor';
 ```
 
 JinshuEditor edits a Jinshu document where it is read: each block keeps the reader's geometry, so moving between reading and editing does not jump. Text blocks edit in place; tables, code, folds, callouts, columns and media have their own editors, and `/` inserts any block. On a live `channel` the source keeps the history, the save state and the review: an agent's change is marked at each block it touched, with a bar to view or undo that batch; its suggestions and save requests wait in one queue; and an agent at work shows a mark the person can stop. A paste from a web page, a word processor or Markdown keeps its headings, lists, links and marks, and in a Markdown document (`format`) the menus offer only what Markdown holds. Source mode edits the whole document as Markdown text and applies only the changed blocks, in one undo step.
@@ -23,12 +23,12 @@ import { JinshuEditor } from '@liulidesign/jinshu/JinshuEditor';
 const draft = createDocument({
   title: 'Limits',
   blocks: [
-    heading(2, 'What a limit says', 'h1'),
-    paragraph('A limit describes where a function heads.', 'p1'),
+    heading(2, 'What a limit says', { id: 'h1' }),
+    paragraph('A limit describes where a function heads.', { id: 'p1' }),
     list('bullet', [listItem('Definition', { id: 'i1' }), listItem('Exercises', { id: 'i2' })], { id: 'l1' }),
-    callout('tip', [paragraph('Sketch the graph before you compute.', 'c1p')], { title: 'Tip', id: 'c1' }),
+    callout('tip', [paragraph('Sketch the graph before you compute.', { id: 'c1p' })], { title: 'Tip', id: 'c1' }),
     table(['Week', 'Topic', 'Due'], [['3', 'Limits', 'Friday'], ['4', 'Continuity', 'Next Friday']], { id: 't1' }),
-    codeBlock('ts', 'const f = (x: number) => x * x;\nf(2);', { id: 'k1', filename: 'square.ts' }),
+    codeBlock('const f = (x: number) => x * x;\nf(2);', { language: 'ts', id: 'k1', filename: 'square.ts' }),
   ],
 });
 
@@ -49,7 +49,7 @@ import { JinshuEditor } from '@liulidesign/jinshu/JinshuEditor';
 
 const notes = createDocument({
   title: 'Meeting notes',
-  blocks: [heading(2, 'Decisions', 'n1'), paragraph('Ship the reader first; the editor follows in May.', 'n2'), paragraph('Open: who owns the migration?', 'n3')],
+  blocks: [heading(2, 'Decisions', { id: 'n1' }), paragraph('Ship the reader first; the editor follows in May.', { id: 'n2' }), paragraph('Open: who owns the migration?', { id: 'n3' })],
 });
 
 /** Each block's menu offers to hand it to the app's agent; the app opens its own conversation with it. */
@@ -71,30 +71,6 @@ export function AskAgent() {
 }
 ```
 
-### Read-only
-
-```tsx
-import { callout, codeBlock, createDocument, heading, list, listItem, paragraph, table } from '@liulidesign/jinshu/schema';
-import { JinshuEditor } from '@liulidesign/jinshu/JinshuEditor';
-
-const draft = createDocument({
-  title: 'Limits',
-  blocks: [
-    heading(2, 'What a limit says', 'h1'),
-    paragraph('A limit describes where a function heads.', 'p1'),
-    list('bullet', [listItem('Definition', { id: 'i1' }), listItem('Exercises', { id: 'i2' })], { id: 'l1' }),
-    callout('tip', [paragraph('Sketch the graph before you compute.', 'c1p')], { title: 'Tip', id: 'c1' }),
-    table(['Week', 'Topic', 'Due'], [['3', 'Limits', 'Friday'], ['4', 'Continuity', 'Next Friday']], { id: 't1' }),
-    codeBlock('ts', 'const f = (x: number) => x * x;\nf(2);', { id: 'k1', filename: 'square.ts' }),
-  ],
-});
-
-/** Read-only: the document with no editing chrome. */
-export function ReadOnly() {
-  return <JinshuEditor doc={draft} readOnly data-testid="read-only" />;
-}
-```
-
 ## Props
 
 | Prop | Type | Default | Description |
@@ -103,7 +79,8 @@ export function ReadOnly() {
 | `docKey` | `string` |  | Which document `channel` serves. |
 | `doc` | `JinshuDocument` |  | The document, held by the page, when there is no `channel`; each edit comes back through `onOps`. |
 | `onOps` | `((ops: readonly AnyJinshuOp[]) => void)` |  | The ops of each edit to `doc`, for the page to apply with `applyOps`. |
-| `readOnly` | `boolean` | `false` | Read-only: hides editing chrome, keeps selection and copy. |
+| `readOnly` | `boolean` | `false` | Locks editing in place: same layout, scroll and selection, editing chrome hidden; for a toggle or a permission that arrives late. A page that only reads uses `JinshuView`. |
+| `tools` | `readonly JinshuEditorTool[]` | `['find', 'history'], with 'source' for a Markdown document` | The utilities in the bottom bar. Review, agent marks and save state always show when they occur. |
 | `toolbar` | `JinshuEditorToolbar` | `'sticky'` | `sticky` pins the bottom formatting bar and any open top search or review bar while scrolling; `static` lets them scroll with the document. |
 | `typewriterMode` | `boolean` | `false` | Typewriter scrolling: while a text block is edited, the caret's line stays at the middle of the scroll. |
 | `focusMode` | `boolean` | `false` | Focus mode: while a block is edited, every other block is dimmed. |
@@ -112,7 +89,8 @@ export function ReadOnly() {
 | `confirmLeave` | `boolean` | `true` | Confirm before leaving (`useConfirmLeave`) while the draft has unsaved changes. |
 | `saveStatus` | `JinshuEditorSaveStatus` |  | Where saving stands; on a live `channel` the source sends it. The toolbar shows it, with Save or Retry; anything but `saved` keeps the leave guard up. |
 | `saveAction` | `(() => void \| Promise<unknown>)` |  | Saves a page-held `doc`: the toolbar's Save and the leave dialog's Save and leave call it. Return a promise to leave only once it resolves; a rejection stays. Without it (and without a `channel`) no Save is offered. |
-| `nav` | `JinshuNavHandle` |  | From `useJinshuNav()`, shared with an `Outline` that lists its headings. Give `nav.onVisibleChange` to the `<scroll>` holding the editor and an agent change's View hides while the change is on screen. |
+| `nav` | `JinshuNavHandle` |  | From `useJinshuNav()`, shared with an `Outline` that lists its headings. Without `scrollable`, give `nav.onVisibleChange` to the `<scroll>` holding the editor; either way an agent change's View hides while the change is on screen. |
+| `scrollable` | `boolean` | `false` | Scrolls itself: give it a bounded height (`grow basis-0 min-h-0` in a column) in place of a `<scroll>` around it. It hears its own scroll, so `nav` needs no `onVisibleChange` given anywhere. |
 | `openAt` | `string` |  | A top-level block to open at, once: where an agent's change landed (a tool result's `page`). |
 | `format` | `JinshuFormat` |  | The document's file format; on a live `channel` the source's. In `markdown` the editor offers only what Markdown holds. |
 | `filePolicy` | `FilePolicy` |  | As on JinshuView. |
@@ -131,7 +109,7 @@ export function ReadOnly() {
 | --- | --- | --- | --- |
 | root | `<view>` | yes | The editor: any open top search or review bar, the document, then the bottom bar. |
 | header | `<view>` | no | Stays in view at the top when open: find and replace, activity, the change bar, and the review queue. Absent at rest so switching from reading shifts nothing. |
-| footer | `<view>` | no | Docked at the bottom of the scroll, which the document scrolls under (above the keyboard on a phone): one centered row of the formatting and insert pill, then quiet utilities, word count and save state; the status wraps under the pill only when both cannot fit. Absent when read-only. |
+| footer | `<view>` | no | Docked at the bottom of the scroll, which the document scrolls under (above the keyboard on a phone): one centered row of the formatting and insert pill, then the quiet utilities `tools` names and the save state; the status wraps under the pill only when both cannot fit. Absent while `readOnly` locks editing. |
 | toolbar | `<view>` | no | The floating capsule at the start of the bottom bar: undo and redo (on a live `channel`), quick image and table inserts, block type (`Paragraph ▾`), inline marks, link, equation and `+` insert. |
 | saved | `<view>` | no | The quiet save state at the bottom bar's end, from `saveStatus`; Save or Retry takes its place while there is something to save. |
 | wordCount | `<text>` | no | How long the document is, beside the save state at the bottom bar's end: Chinese, Japanese and Korean by character, other text by word. Not shown on a phone. |
@@ -176,7 +154,7 @@ export function ReadOnly() {
 - Mod+K: adds or edits a link.
 - Mod+1 to Mod+4, Mod+0: turn the block into a heading of that level, or back into a paragraph.
 - Mod+/: opens or closes the `/` menu.
-- Mod+F: opens find and replace.
+- Mod+F: opens find and replace, when `tools` has `find`.
 - Arrows, Home, End on a block's grip: move the block a place, or to the start or end.
 - Mod+Shift+ArrowUp and ArrowDown: move the block being edited or selected one place, the caret kept (Apple keyboards; other platforms use the block menu).
 - Mod+Shift+C: copies the block being edited or selected as Markdown.
@@ -204,6 +182,9 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 ## Guidance
 
 - Do: Edit through a live `channel`: the source keeps history, saving, the review and the leave guard's state in one place.
+- Do: Give it `scrollable` and a bounded height rather than a `<scroll>` around it: it hears its own scroll, so `nav` and the change bar's View work with nothing more wired.
+- Do: Keep the bottom bar to what the page needs with `tools`; review, agent marks and save state show whenever they occur.
+- Do: Use `readOnly` to lock an editor in place; a page that only reads uses `JinshuView`.
 - Do: Let agents work through the tools the app registers with `createJinshuTools`; the editor shows their changes and requests, and has no AI entry of its own.
 - Do: Set `onAskAgent` to offer "Ask the agent" in each block's menu, and open the app's own conversation with those blocks.
 - Do: Give the source `media.pick` to offer images, video, audio and files; without it, the editor offers none.

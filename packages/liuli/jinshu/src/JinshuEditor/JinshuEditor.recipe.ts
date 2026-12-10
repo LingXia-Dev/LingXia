@@ -1,5 +1,6 @@
 export const jinshuEditorParts = {
   root: 'view',
+  scroll: 'scroll',
   header: 'view',
   footer: 'view',
   footerInner: 'view',
@@ -51,6 +52,10 @@ export const jinshuEditorParts = {
  * in place under their block. Opening the editor shifts nothing at the top of the document.
  */
 export const jinshuEditorRecipe = {
+  /** `scrollable`: the editor's own scroll; the app bounds it. */
+  scroll: {
+    base: 'w-full min-h-0',
+  },
   root: {
     base: 'w-full gap-4',
     // Room for the bottom bar when it rides fixed above a phone's soft keyboard.

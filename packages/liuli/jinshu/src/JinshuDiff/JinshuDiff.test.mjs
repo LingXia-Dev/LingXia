@@ -28,10 +28,10 @@ test('a block both moved and edited: its changed card carries the same moved bad
   const screen = await renderPage(
     linked => `import { JinshuDiff } from ${JSON.stringify(`${linked}/src/JinshuDiff/JinshuDiff`)};
 import { createDocument, paragraph } from ${JSON.stringify(`${linked}/src/schema/index`)};
-const a = createDocument({ blocks: [paragraph('Alpha', 'a'), paragraph('Beta', 'b'), paragraph('Gamma', 'c'), paragraph('Delta', 'd')] });
-const b = createDocument({ blocks: [paragraph('Gamma edited', 'c'), paragraph('Delta', 'd'), paragraph('Alpha', 'a'), paragraph('Beta', 'b')] });
+const a = createDocument({ blocks: [paragraph('Alpha', { id: 'a' }), paragraph('Beta', { id: 'b' }), paragraph('Gamma', { id: 'c' }), paragraph('Delta', { id: 'd' })] });
+const b = createDocument({ blocks: [paragraph('Gamma edited', { id: 'c' }), paragraph('Delta', { id: 'd' }), paragraph('Alpha', { id: 'a' }), paragraph('Beta', { id: 'b' })] });
 export function render() {
-  return <page><JinshuDiff a={a} b={b} mode="inline" /></page>;
+  return <page><JinshuDiff before={a} after={b} mode="inline" /></page>;
 }
 `,
   );

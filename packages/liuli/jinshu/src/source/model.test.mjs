@@ -8,17 +8,17 @@ import { anySignal } from './signal.ts';
 const HUMAN = { kind: 'human', id: 'editor' };
 const AGENT = { kind: 'agent', id: 'helper' };
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-const lesson = () => createDocument({ title: 'W', blocks: [heading(1, 'W', 'h'), paragraph('First.', 'p1'), quote([paragraph('Inner.', 'q1')], 'q')] });
+const lesson = () => createDocument({ title: 'W', blocks: [heading(1, 'W', { id: 'h' }), paragraph('First.', { id: 'p1' }), quote([paragraph('Inner.', { id: 'q1' })], { id: 'q' })] });
 
 describe('the source model', () => {
   it('a range suggestion past math counts it as one place, and keeps the replacement\'s marks', () => {
-    const doc = createDocument({ blocks: [{ ...paragraph('', 'p'), runs: [{ text: 'Area ' }, inlineMath('x^2'), { text: ' is small.' }] }] });
+    const doc = createDocument({ blocks: [{ ...paragraph('', { id: 'p' }), runs: [{ text: 'Area ' }, inlineMath('x^2'), { text: ' is small.' }] }] });
     const source = createJinshuSource({ key: 'r', defaultDoc: doc });
     const res = source.apply({ batchId: 'b', origin: AGENT, base: source.getState().revision, mode: 'suggest', ops: [{ op: 'edit', id: 'p', find: 'small', replace: '<b>large</b>' }] });
     const sug = source.getState().suggestions.find(s => s.id === res.suggestionId);
     assert.equal(sug.kind, 'range');
     assert.deepEqual([sug.from, sug.to], [10, 15]);
-    source.acceptSuggestion(res.suggestionId);
+    source.review('accept', res.suggestionId);
     const runs = source.getState().doc.blocks[0].runs;
     assert.equal(runs[1].math, 'x^2');
     assert.ok(runs.some(run => run.text === 'large' && run.bold), JSON.stringify(runs));
@@ -31,13 +31,13 @@ describe('the source model', () => {
     const source = createJinshuSource({
       key: 's',
       defaultDoc: lesson(),
-      save: async (_doc, base) => {
+      save: async ({ baseVersion: base }) => {
         open += 1;
         most = Math.max(most, open);
         bases.push(base);
         await wait(5);
         open -= 1;
-        return { ok: true, version: `v${bases.length}` };
+        return { status: 'saved', version: `v${bases.length}` };
       },
     });
     source.apply({ batchId: 'a', origin: HUMAN, base: source.getState().revision, ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'One' }] });
@@ -53,22 +53,22 @@ describe('the source model', () => {
     const source = createJinshuSource({ key: 'f', defaultDoc: lesson() });
     const since = source.getState().revision;
     source.apply({ batchId: 'n', origin: HUMAN, base: since, ops: [{ op: 'edit', id: 'q1', find: 'Inner', replace: 'Nested' }] });
-    assert.match(source.forAgent({ since }).view, /Nested/);
+    assert.match(source.agent({ kind: 'agent', id: 'reader' }).read({ since }).view, /Nested/);
   });
 
   it('accepting an insert marks the new block, clears redo, and goes through validateBatch', () => {
     const seen = [];
     const source = createJinshuSource({ key: 'a', defaultDoc: lesson(), validateBatch: (_next, _prev, ctx) => (seen.push(ctx.origin.kind), []) });
     source.apply({ batchId: 'e', origin: HUMAN, base: source.getState().revision, ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'One' }] });
-    source.undo(undefined, HUMAN);
+    source.undo();
     assert.equal(source.getState().canRedo, true);
-    const res = source.apply({ batchId: 'i', origin: AGENT, base: source.getState().revision, mode: 'suggest', ops: [{ op: 'insert', at: { after: 'p1' }, blocks: [paragraph('Added.', 'p9')] }] });
+    const res = source.apply({ batchId: 'i', origin: AGENT, base: source.getState().revision, mode: 'suggest', ops: [{ op: 'insert', at: { after: 'p1' }, blocks: [paragraph('Added.', { id: 'p9' })] }] });
     seen.length = 0;
-    source.acceptSuggestion(res.suggestionId);
+    source.review('accept', res.suggestionId);
     assert.deepEqual(seen, ['human']);
     assert.equal(source.getState().canRedo, false);
-    assert.equal(source.forAgent({ since: source.getState().revision - 1 }).view.includes('Added.'), true);
-    assert.equal(source.forAgent({ since: source.getState().revision - 1 }).view.includes('First.'), false, 'the anchor is not what changed');
+    assert.equal(source.agent({ kind: 'agent', id: 'reader' }).read({ since: source.getState().revision - 1 }).view.includes('Added.'), true);
+    assert.equal(source.agent({ kind: 'agent', id: 'reader' }).read({ since: source.getState().revision - 1 }).view.includes('First.'), false, 'the anchor is not what changed');
   });
 
   it('an upload that returns extra fields still replaces the temporary path', async () => {
@@ -82,7 +82,7 @@ describe('the source model', () => {
     });
     const sent = [];
     const handlers = new Set();
-    source.serve({ send: msg => sent.push(msg), onData: fn => (handlers.add(fn), () => handlers.delete(fn)), closed: new Promise(() => {}) }, { role: 'editor' });
+    source.serve({ role: 'editor' }, { send: msg => sent.push(msg), onData: fn => (handlers.add(fn), () => handlers.delete(fn)), closed: new Promise(() => {}) });
     [...handlers].forEach(fn => fn({ t: 'media', action: 'pick', kind: 'image', at: { after: 'p1' } }));
     await wait(10);
     const image = source.getState().doc.blocks.find(block => block.type === 'image');
@@ -100,7 +100,7 @@ describe('the source model', () => {
       },
     });
     const handlers = new Set();
-    source.serve({ send: () => {}, onData: fn => (handlers.add(fn), () => handlers.delete(fn)), closed: new Promise(() => {}) }, { role: 'editor' });
+    source.serve({ role: 'editor' }, { send: () => {}, onData: fn => (handlers.add(fn), () => handlers.delete(fn)), closed: new Promise(() => {}) });
     const files = [
       { path: 'lx://temp/aa', type: 'image/png', name: 'shot.png', size: 10 },
       { path: 'lx://temp/bb', type: 'application/pdf', name: 'notes.pdf', size: 20 },
@@ -136,8 +136,8 @@ describe('the source model', () => {
 
   it('a second stream is refused through its problems, not thrown', () => {
     const source = createJinshuSource({ key: 't', defaultDoc: lesson() });
-    source.stream({ at: { end: 'doc' }, origin: AGENT });
-    const second = source.stream({ at: { end: 'doc' }, origin: AGENT });
+    source.agent(AGENT).stream({ at: { end: 'doc' } });
+    const second = source.agent(AGENT).stream({ at: { end: 'doc' } });
     assert.equal(second.push('<p>x</p>').problems[0].code, 'REJECTED');
     assert.equal(second.finish().problems[0].code, 'REJECTED');
     assert.equal(plainText(source.getState().doc.blocks[1].runs), 'First.');

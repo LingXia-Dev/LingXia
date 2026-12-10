@@ -13,7 +13,7 @@ export interface JinshuProviderProps {
   readonly children: JSX.Element | null | false;
 }
 
-/** Shares a `syncDoc` channel action with descendant `<JinshuView>` / `<JinshuEditor>` instances. */
+/** Shares a `syncDoc` channel action with every `JinshuView` and `JinshuEditor` inside; a component's own `channel` wins. */
 export function JinshuProvider({ channel, children }: JinshuProviderProps) {
   return <JinshuChannelContext.Provider value={channel}>{children}</JinshuChannelContext.Provider>;
 }

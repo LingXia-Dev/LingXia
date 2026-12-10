@@ -590,6 +590,9 @@
   "@jinshu.editor.save": {
     "defaultMessage": "保存"
   },
+  "@jinshu.editor.save.conflict": {
+    "defaultMessage": "未保存：已有更新的版本"
+  },
   "@jinshu.editor.save.failed": {
     "defaultMessage": "保存失败"
   },

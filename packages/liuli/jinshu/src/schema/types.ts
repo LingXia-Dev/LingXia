@@ -530,7 +530,7 @@ export type OriginKind = 'human' | 'agent' | 'external';
 export interface Origin {
   readonly kind: OriginKind;
   readonly id: string;
-  /** The name the person knows (Codex, Kimi); without it a human origin is the person themselves. */
+  /** The name the person knows; without it a human origin is the person themselves. */
   readonly label?: string;
   /** The agent conversation that made the change, as the host names it. */
   readonly conversation?: string;

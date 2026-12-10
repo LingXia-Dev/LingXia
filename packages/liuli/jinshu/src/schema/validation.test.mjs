@@ -167,7 +167,7 @@ describe('ids that do not fit the pattern, and old faults in untouched blocks', 
   });
 
   it('loading a normalized document re-mints on copies and leaves the caller\'s blocks as they were', () => {
-    const shared = normalizeDocument({ version: 1, blocks: [paragraph('a', 'p1'), paragraph('b', 'p1')] });
+    const shared = normalizeDocument({ version: 1, blocks: [paragraph('a', { id: 'p1' }), paragraph('b', { id: 'p1' })] });
     const loaded = loadDocument(shared);
     assert.notEqual(loaded.blocks[1].id, 'p1');
     assert.deepEqual(shared.blocks.map(b => b.id), ['p1', 'p1']);

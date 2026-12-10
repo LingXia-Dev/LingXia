@@ -5,24 +5,21 @@ import {
   extractOutline,
   markdownToDocument,
   plainText,
-  reduceObservations,
   run,
   type JinshuDocument,
   type JinshuFormat,
   type JinshuProgress,
-  type Observation,
   walkBlocks,
 } from '@liulidesign/jinshu/schema';
 import {
   createJinshuSources,
   createJinshuTools,
-  type AgentCall,
-  type AgentResult,
-  type ChannelParams,
   type JinshuDocumentEntry,
   type JinshuMediaAdapter,
+  type JinshuProgressStore,
   type JinshuSource,
-  type MinimalChannelEndpoint,
+  type JinshuToolCall,
+  type JinshuToolResult,
   type PickResult,
   type SaveFile,
   formatProblemWords,
@@ -134,21 +131,19 @@ export const sources = createJinshuSources(key => {
     agentSave: 'confirm',
     media,
     // Crash recovery: an unsaved draft and its pending suggestions survive a kill.
-    storage: {
-      get: k => lx.storage.get(k),
-      set: (k, value) => lx.storage.set(k, value as never),
-      remove: k => lx.storage.delete(k),
-    },
-    async save(next, _base, file) {
+    storage: lx.storage,
+    // A course remembers where the person stopped; its reader resumes and reports on its own.
+    ...(entry.isCourse ? { progress: readingProgress } : {}),
+    async save({ doc: next, text }) {
       const version = (saved[key]?.version ?? 1) + 1;
       if (conflictNext[key]) {
         conflictNext[key] = false;
         const remoteDoc = colleagueVersion(key);
         saved[key] = { doc: remoteDoc, version };
-        return { ok: false, conflict: true, remoteDoc, remoteVersion: `v${version}` };
+        return { status: 'conflict', remoteDoc, remoteVersion: `v${version}` };
       }
-      saved[key] = { doc: next, version, ...(entry.format === 'markdown' ? { text: file.text } : {}) };
-      return { ok: true, version: `v${version}` };
+      saved[key] = { doc: next, version, ...(entry.format === 'markdown' ? { text } : {}) };
+      return { status: 'saved', version: `v${version}` };
     },
   };
 });
@@ -158,15 +153,12 @@ export const pageOf = (key: string, at?: string) => (at ? `doc?doc=${key}&mode=e
 
 /** The tools a host agent reaches; the app registers them once at launch, never per page. */
 export const agentTools = createJinshuTools({
-  documents: {
-    list: query =>
-      docKeys().map(key => ({ key, title: titleOf(key) }))
-        .filter(row => !query || row.title.includes(query))
-        .map((row): JinshuDocumentEntry => row),
-    open: key => sources.open(key),
-    peek: key => sources.peek(key),
-    pageOf,
-  },
+  documents: sources,
+  list: query =>
+    docKeys().map(key => ({ key, title: titleOf(key) }))
+      .filter(row => !query || row.title.includes(query))
+      .map((row): JinshuDocumentEntry => row),
+  pageOf,
   registry: demoRegistry,
   filePolicy: { default: 'attachment', inline: 'never' },
 });
@@ -228,19 +220,21 @@ const progress: Record<string, JinshuProgress> = {};
 /** The revision each document was at when the person last had it open. */
 const seenRevision: Record<string, number> = {};
 
-export async function loadProgress(key: string): Promise<JinshuProgress | undefined> {
-  if (!progress[key]) {
-    const stored = await lx.storage.get(progressKey(key));
-    if (stored) progress[key] = stored as unknown as JinshuProgress;
-  }
-  return progress[key];
-}
-
-export function observe(key: string, events: readonly Observation[]): void {
-  progress[key] = reduceObservations(progress[key], events);
-  void lx.storage.set(progressKey(key), progress[key] as never);
-  notifyLibrary();
-}
+/** Courses' reading progress: the library shows how far each is read. */
+const readingProgress: JinshuProgressStore = {
+  async load(key) {
+    if (!progress[key]) {
+      const stored = await lx.storage.get(progressKey(key));
+      if (stored) progress[key] = stored as unknown as JinshuProgress;
+    }
+    return progress[key];
+  },
+  save(key, next) {
+    progress[key] = next;
+    void lx.storage.set(progressKey(key), next as never);
+    notifyLibrary();
+  },
+};
 
 export function markSeen(key: string): void {
   const source = sources.peek(key);
@@ -267,7 +261,7 @@ export function libraryRows(): DocRow[] {
       format: formatOf(key),
       autoSave: formatOf(key) === 'markdown',
       blocks: doc.blocks.length,
-      dirty: state?.dirty ?? false,
+      saveStatus: state?.saveStatus ?? 'saved',
       suggestions: state?.suggestions.length ?? 0,
       saveWaiting: state?.pendingAgentSave !== undefined,
       agentChanged: (state?.history ?? []).some(h => h.origin.kind === 'agent' && !h.undone && h.revision > seen),
@@ -298,12 +292,6 @@ export async function openSource(key: string): Promise<JinshuSource | null> {
   return sources.open(key);
 }
 
-/** A page's `syncDoc`: serves the channel of the document the page asked for. */
-export function serveDoc(params: unknown, channel: MinimalChannelEndpoint): void {
-  const opened = params as ChannelParams | undefined;
-  const key = opened?.doc;
-  void sources.open(typeof key === 'string' ? key : LESSON_KEY).then(source => source?.serve(channel, opened));
-}
 
 // ---------------------------------------------------------------------------------------------
 // The agent drill. An outside agent is not part of Jinshu or of this app: in a real host it reaches
@@ -367,7 +355,7 @@ class Run {
     this.set({ calls: this.log.calls.map((c, i) => (i === at ? { ...c, ...call } : c)) });
   }
   /** One tool call, exactly as a host would make it. */
-  async tool(name: string, args: Record<string, unknown>): Promise<AgentResult> {
+  async tool(name: string, args: Record<string, unknown>): Promise<JinshuToolResult> {
     const at = this.push({ name, args: JSON.stringify(args), status: 'running' });
     const result = await hostCall(name, args);
     this.patch(at, {
@@ -397,10 +385,10 @@ const CALL_BASE = { caller: AGENT, conversation: 'drill', agent: '模拟 Agent',
  * What a host does with an agent's call: find the tool the app registered, ask the tool what the call
  * would do, and show the person a consent card for a change before running it.
  */
-async function hostCall(name: string, args: Record<string, unknown>): Promise<AgentResult> {
+async function hostCall(name: string, args: Record<string, unknown>): Promise<JinshuToolResult> {
   const tool = agentTools.find(t => t.name === name);
   if (!tool) return { status: 'error', code: 'NO_TOOL', message: `No tool "${name}".` };
-  const call: AgentCall = { ...CALL_BASE, approved: false, signal: new AbortController().signal };
+  const call: JinshuToolCall = { ...CALL_BASE, approved: false, signal: new AbortController().signal };
   const assessed = typeof tool.effect === 'function' ? await tool.effect(args, call) : { effect: tool.effect, summary: tool.summary };
   if (assessed.effect !== 'read') {
     const yes = await lx.ui.confirm('允许模拟 Agent 修改文档？', { message: assessed.summary, confirmText: '允许', cancelText: '不允许' });
@@ -409,7 +397,7 @@ async function hostCall(name: string, args: Record<string, unknown>): Promise<Ag
   return tool.run(args, { ...call, approved: true });
 }
 
-const failure = (result: AgentResult) =>
+const failure = (result: JinshuToolResult) =>
   result.status === 'error'
     ? result.code === 'DENIED'
       ? '你没有允许，文档没有变。'
@@ -656,7 +644,7 @@ async function drill(scenario: ScenarioId, doc: string, run: Run): Promise<void>
     ];
     const origin = { kind: 'agent', id: 'demo-app-model', name: '应用的模型' } as const;
     const at = run.app('source.stream', "{ at: { end: 'doc' } }");
-    const stream = source.stream({ at: { end: 'doc' }, origin });
+    const stream = source.agent(origin).stream({ at: { end: 'doc' } });
     for (const part of parts) {
       for (let i = 0; i < part.length; i += 6) {
         stream.push(part.slice(i, i + 6));
@@ -673,11 +661,11 @@ async function drill(scenario: ScenarioId, doc: string, run: Run): Promise<void>
   }
 
   // conflict
-  if (!source.getState().dirty) return run.fail('草稿和服务器一致，没有可保存的：先改点什么，再运行。');
+  if (source.getState().saveStatus === 'saved') return run.fail('草稿和服务器一致，没有可保存的：先改点什么，再运行。');
   conflictNext[doc] = true;
   const at = run.app('source.save', '()');
   const result = await source.save();
-  run.appResult(at, result, result.ok ? 'ok' : 'error');
+  run.appResult(at, result, result.status === 'saved' ? 'ok' : 'error');
   const conflicts = source.getState().conflicts.length;
   return run.done(
     conflicts > 0

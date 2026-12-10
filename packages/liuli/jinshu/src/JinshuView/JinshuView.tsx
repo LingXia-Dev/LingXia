@@ -63,11 +63,11 @@ export interface JinshuViewProps {
   readonly docKey?: string;
   /** From `useJinshuNav()`, shared with an `Outline`: pressing a heading scrolls the reader to it. Give `nav.onVisibleChange` to the `<scroll>` holding the reader to follow the heading being read and report dwell and position. */
   readonly nav?: JinshuNavHandle;
-  /** Saved progress: offers to continue at its position and resumes media where it stopped. */
+  /** Saved progress: offers to continue at its position and resumes media where it stopped. On a `channel` whose source has a `progress` store, the source's. */
   readonly resume?: JinshuProgress;
   /** A top-level block to open at, once: where an agent's change landed (a tool result's `page`). */
   readonly openAt?: string;
-  /** What was read and played, in batches: played media ranges and events from custom blocks; dwell per block (while at least half of it, or half the screen, shows and the page is shown) and the reading position once `nav` hears the scroll. Facts only; the app decides what counts as done. */
+  /** What was read and played, in batches: played media ranges and events from custom blocks; dwell per block (while at least half of it, or half the screen, shows and the page is shown) and the reading position once `nav` hears the scroll. Facts only; the app decides what counts as done. On a `channel` whose source has a `progress` store, they go to the source. */
   readonly onObserve?: (events: readonly Observation[]) => void;
   /** Whether files may show inline or only as attachments. */
   readonly filePolicy?: FilePolicy;
@@ -144,6 +144,8 @@ function LiveJinshuView(props: JinshuViewProps & { readonly activeChannel: Jinsh
     highlightedIds: string[];
     activities: AgentActivity[];
     batches: AgentBatch[];
+    /** Set once the source says it keeps progress: from then on the View reports what is read. */
+    progress?: { readonly kept?: JinshuProgress };
   }>({ docTick: 0, highlightedIds: [], activities: [], batches: [] });
   // Held outside the cell, which copies what it is set to: unchanged blocks keep their identity, so they stay memoised.
   const received = useRef<{ doc: JinshuDocument; revision: number } | null>(null);
@@ -176,6 +178,8 @@ function LiveJinshuView(props: JinshuViewProps & { readonly activeChannel: Jinsh
         }
         received.current = { doc: nextDoc, revision: msg.revision };
         snapshot.set({ ...cur, docTick: cur.docTick + 1, filePolicy: msg.t === 'snapshot' ? msg.policy?.filePolicy : cur.filePolicy, highlightedIds: changed });
+      } else if (msg.t === 'progress') {
+        snapshot.set({ ...cur, progress: { kept: msg.progress as JinshuProgress | undefined } });
       } else if (msg.t === 'activity') {
         snapshot.set({ ...cur, activities: msg.activities as AgentActivity[] });
       } else if (msg.t === 'agent-batches') {
@@ -205,6 +209,8 @@ function LiveJinshuView(props: JinshuViewProps & { readonly activeChannel: Jinsh
       filePolicy={props.filePolicy ?? snapshot.value.filePolicy}
       highlightedIds={snapshot.value.highlightedIds}
       agent={agent}
+      resume={props.resume ?? snapshot.value.progress?.kept}
+      onObserve={props.onObserve ?? (snapshot.value.progress ? events => channel.send({ t: 'observe', events }) : undefined)}
     />
   );
 }

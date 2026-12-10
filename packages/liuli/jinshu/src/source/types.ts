@@ -9,6 +9,8 @@ import type {
   JinshuDocument,
   JinshuFormat,
   JinshuOp,
+  JinshuProgress,
+  Observation,
   JinshuRegistry,
   JinshuTemplate,
   OpBatch,
@@ -97,18 +99,33 @@ export interface SaveFile {
   readonly text: string;
 }
 
+/** What `save` is given: the draft, its file in the source's `format`, and the version it was loaded from. */
+export interface JinshuSaveRequest {
+  readonly doc: JinshuDocument;
+  /** The draft serialized in `format`: canonical JSON, or Markdown keeping the bytes of untouched blocks. */
+  readonly text: string;
+  readonly baseVersion: string;
+}
+
 export type SaveResult =
-  | { readonly ok: true; readonly version: string }
-  | ({ readonly ok: false; readonly conflict: true; readonly remoteVersion: string } & (
+  | { readonly status: 'saved'; readonly version: string }
+  | ({ readonly status: 'conflict'; readonly remoteVersion: string } & (
       | { readonly remoteDoc: JinshuDocument }
       | { readonly remoteText: string }
     ))
-  | { readonly ok: false; readonly conflict?: false; readonly error: string };
+  | { readonly status: 'failed'; readonly error: string };
+
+/** Local key-value storage for crash recovery: `lx.storage` fits as it is. */
+/** Reading progress by document key; one store can serve every document. */
+export interface JinshuProgressStore {
+  load(key: string): JinshuProgress | undefined | Promise<JinshuProgress | undefined>;
+  save(key: string, progress: JinshuProgress): unknown;
+}
 
 export interface JinshuDraftStorage {
   get(key: string): Promise<unknown>;
-  set(key: string, value: unknown): Promise<void>;
-  remove(key: string): Promise<void>;
+  set(key: string, value: any): Promise<void>;
+  delete(key: string): Promise<void>;
 }
 
 export interface JinshuSourceOptions extends CheckOptions {
@@ -119,10 +136,14 @@ export interface JinshuSourceOptions extends CheckOptions {
   readonly defaultText?: string;
   readonly defaultVersion?: string;
   readonly load?: () => Promise<LoadResult>;
-  /** `file` is the draft serialized in `format`: canonical JSON, or Markdown. */
-  readonly save?: (doc: JinshuDocument, baseVersion: string, file: SaveFile) => Promise<SaveResult>;
-  /** Optional local key-value storage (such as `lx.storage`) for automatic crash-recovery draft persistence. */
+  readonly save?: (request: JinshuSaveRequest) => Promise<SaveResult>;
+  /** Keeps an unsaved draft across a crash; `lx.storage` as it is. */
   readonly storage?: JinshuDraftStorage;
+  /**
+   * Where a reader's progress is kept. With it, a `JinshuView` on the channel resumes where the person
+   * left off and reports what they read, with no `resume` or `onObserve` wiring in the page.
+   */
+  readonly progress?: JinshuProgressStore;
   readonly filePolicy?: FilePolicy;
   /** `auto` saves 1.5 s after the person stops editing, and at once when they leave (`saveOnLeave`); an agent's edit alone never saves. */
   readonly saveMode?: 'manual' | 'auto';
@@ -135,15 +156,21 @@ export interface JinshuSourceOptions extends CheckOptions {
   readonly guardLargeAgentEdits?: boolean;
 }
 
+/**
+ * Where saving stands: `dirty` has unsaved changes, `conflict` waits for the person to settle a newer
+ * stored version (nothing saves meanwhile), `failed` keeps the draft and retries on the next edit.
+ */
+export type JinshuSaveStatus = 'saved' | 'dirty' | 'saving' | 'conflict' | 'failed';
+
 export interface JinshuSourceState {
   readonly key: string;
+  readonly format: JinshuFormat;
   readonly doc: JinshuDocument;
   readonly revision: number;
   readonly savedRevision: number;
   readonly baseVersion: string;
-  readonly dirty: boolean;
-  readonly saving: boolean;
-  readonly saveStatus: 'saved' | 'dirty' | 'saving' | 'failed';
+  /** Unsaved changes are anything but `saved`. */
+  readonly saveStatus: JinshuSaveStatus;
   readonly saveError?: string;
   readonly problems: readonly Problem[];
   readonly suggestions: readonly Suggestion[];
@@ -258,6 +285,8 @@ export type ChannelMediaAction = 'pick' | 'upload' | 'files';
 export type ChannelMediaKind = 'image' | 'video' | 'audio' | 'file';
 
 export type ChannelClientMessage =
+  /** What a reader read, played and where it stopped; kept through the source's `progress` store. */
+  | { readonly t: 'observe'; readonly events: readonly Observation[] }
   | { readonly t: 'open'; readonly doc: string; readonly have?: number; readonly role?: ChannelRole }
   | { readonly t: 'ops'; readonly batch: OpBatch }
   | { readonly t: 'focus'; readonly blockIds: readonly string[] }
@@ -291,6 +320,8 @@ export type ChannelClientMessage =
 export type StreamStatus = 'streaming' | 'done' | 'canceled';
 
 export type ChannelServerMessage =
+  /** A reader's progress as kept, sent to readers only when the source has a `progress` store. */
+  | { readonly t: 'progress'; readonly progress?: JinshuProgress }
   | { readonly t: 'snapshot'; readonly revision: number; readonly doc: JinshuDocument; readonly policy?: SnapshotPolicy }
   /** After the first snapshot: what changed since the copy sent at `base`, patched by block id. */
   | ({ readonly t: 'delta'; readonly revision: number; readonly base: number } & DocDelta)
@@ -302,7 +333,7 @@ export type ChannelServerMessage =
   | { readonly t: 'history'; readonly entries: readonly HistoryEntry[]; readonly canUndo: boolean; readonly canRedo: boolean }
   | { readonly t: 'save-request'; readonly origin: Origin; readonly summary?: string }
   /** Where saving stands; sent on open and whenever it changes, so a page needs no flags of its own. */
-  | { readonly t: 'save-state'; readonly dirty: boolean; readonly saveStatus: JinshuSourceState['saveStatus']; readonly saveError?: string }
+  | { readonly t: 'save-state'; readonly saveStatus: JinshuSaveStatus; readonly saveError?: string }
   /** The save a `save` message with `requestId` asked for has finished; not ok on a conflict or failure. */
   | { readonly t: 'save-result'; readonly requestId: string; readonly ok: boolean }
   | { readonly t: 'upload-progress'; readonly blockId: string; readonly ratio: number }
@@ -312,57 +343,88 @@ export type ChannelServerMessage =
   | { readonly t: 'flush' }
   | { readonly t: 'reject'; readonly batchId: string; readonly problems: readonly Problem[]; readonly snapshot?: JinshuDocument; readonly revision?: number };
 
-/** The part of Logic's `PageChannel<ChannelServerMessage, ChannelClientMessage>` a source serves. */
-export type MinimalChannelEndpoint = Pick<PageChannel<ChannelServerMessage, ChannelClientMessage>, 'send' | 'onData' | 'closed'>;
+/** A page's channel to a source, as a `syncDoc` action receives it. */
+export type JinshuChannel = PageChannel<ChannelServerMessage, ChannelClientMessage>;
 
+export interface ApplyResult {
+  readonly revision: number;
+  readonly batchId: string;
+  readonly problems: readonly Problem[];
+  /** The batch waits for review as this suggestion instead of landing. */
+  readonly suggestionId?: string;
+}
+
+export interface EditResult {
+  readonly revision: number;
+  readonly problems: readonly Problem[];
+}
+
+/**
+ * One document's draft in Logic. Its methods act as the person or the app; `agent(origin)` acts as
+ * an agent. Pages reach it through `serve`; agent tools through `agent`.
+ */
 export interface JinshuSource {
   readonly key: string;
-  readonly registry: JinshuRegistry;
-  readonly filePolicy?: FilePolicy;
   readonly format: JinshuFormat;
-  readonly agentSave: 'confirm' | 'allow' | 'deny';
   getState(): JinshuSourceState;
-  load(): Promise<JinshuSourceState>;
-  save(): Promise<SaveResult>;
-  /**
-   * The person left the document: its page hid or its editor closed. With `saveMode: 'auto'`, a dirty
-   * draft saves now instead of after the pause, with the text open editors still hold; otherwise nothing.
-   */
-  saveOnLeave(): void;
-  /** The draft as the file `save` would write it now; a Markdown file keeps the bytes of untouched blocks. */
-  file(): SaveFile;
-  /** Restores an unsaved crash-recovery draft from `options.storage` if one exists. */
-  restoreDraft(): Promise<boolean>;
-  apply(batch: OpBatch): { readonly revision: number; readonly batchId: string; readonly problems: readonly Problem[]; readonly suggestionId?: string };
-  undo(batchId?: string, origin?: Origin, options?: {
+  subscribe(listener: (state: JinshuSourceState) => void): () => void;
+  /** Applies a batch atomically with the batch's own origin; a failing op changes nothing. */
+  apply(batch: OpBatch): ApplyResult;
+  /** Undoes the person's last change, or one batch (an agent's included); refused when later edits overlap it, unless `force`. */
+  undo(options?: {
+    readonly batchId?: string;
     /** @default false */
     readonly force?: boolean;
-  }): { readonly revision: number; readonly problems: readonly Problem[] };
-  redo(origin?: Origin): { readonly revision: number; readonly problems: readonly Problem[] };
-  acceptSuggestion(suggestionId: string, humanOrigin?: Origin): { readonly revision: number; readonly problems: readonly Problem[] };
-  rejectSuggestion(suggestionId: string): { readonly revision: number; readonly problems: readonly Problem[] };
-  acceptAllSuggestions(humanOrigin?: Origin): { readonly revision: number; readonly problems: readonly Problem[] };
-  rejectAllSuggestions(): { readonly revision: number; readonly problems: readonly Problem[] };
-  setFocus(blockIds: readonly string[]): void;
-  requestSave(origin: Origin, summary?: string): Promise<{
+  }): EditResult;
+  redo(): EditResult;
+  /** Accepts or rejects one suggestion, or all of them without an id. */
+  review(action: 'accept' | 'reject', suggestionId?: string): EditResult;
+  save(): Promise<SaveResult>;
+  /** Answers an agent's save request: saves, or records the refusal; `null` when none waits. */
+  answerSaveRequest(accept: boolean): Promise<SaveResult | null>;
+  /** Settles a save conflict: `mine` overwrites, `theirs` drops the draft, `copy` keeps it unsaved. */
+  resolveConflict(resolution: ConflictResolution): Promise<SaveResult | null>;
+  /** Loads the stored document again, replacing the draft. */
+  reload(): Promise<JinshuSourceState>;
+  /** The draft as the file `save` would write it now; a Markdown file keeps the bytes of untouched blocks. */
+  file(): SaveFile;
+  /** Acts as `origin`, an agent, for an app's own agent tools or streaming. */
+  agent(origin: Origin): JinshuAgent;
+  /** Stops an agent: aborts its stream, or refuses its edits until it reads again. */
+  stopAgent(originId: string): void;
+  /** Serves a page's channel; `params` are what the page opened it with. */
+  serve(params: ChannelParams | undefined, channel: JinshuChannel): void;
+  close(): void;
+}
+
+/** A source as one agent sees it: every edit carries its origin, and the person reviews what it asks. */
+export interface JinshuAgent {
+  readonly origin: Origin;
+  /** The document as markup with ids, and what the person decided since `since`. */
+  read(options?: Omit<ForAgentOptions, 'origin'>): ForAgentResult;
+  /** Resolves once the revision passes `since` (an edit or a review), or when `signal` aborts. */
+  waitForChange(since: number, signal: AbortSignalLike): Promise<void>;
+  /** Applies ops read at revision `base`; `suggest` waits for review. */
+  apply(ops: readonly AnyJinshuOp[], options: {
+    readonly base: number;
+    /** @default 'direct' */
+    readonly mode?: 'direct' | 'suggest';
+  }): ApplyResult;
+  /** Writes blocks as markup arrives; one stream per document at a time. */
+  stream(options: {
+    readonly at: Position;
+    /** @default 'direct' */
+    readonly mode?: 'direct' | 'suggest';
+  }): JinshuStream;
+  /** Undoes this agent's last batch or `batchId`, or withdraws its pending suggestion with that id. */
+  undo(batchId?: string): EditResult;
+  /** Saves by the source's `agentSave`: at once, after the person confirms, or never. */
+  requestSave(summary?: string): Promise<{
     readonly saved: boolean;
     /** @default false */
     readonly pendingConfirmation?: boolean;
     readonly problems: readonly Problem[];
   }>;
-  confirmAgentSave(): Promise<SaveResult>;
-  cancelAgentSave(): void;
-  resolveConflict(resolution: ConflictResolution): Promise<SaveResult | null>;
-  stream(options: { readonly at: Position; readonly origin: Origin; readonly mode?: 'direct' | 'suggest' }): JinshuStream;
-  forAgent(options?: ForAgentOptions): ForAgentResult;
-  /** Resolves once the revision passes `since` (an edit or a review), or when `signal` aborts. */
-  waitForChange(since: number, signal: AbortSignalLike): Promise<void>;
-  /** Shows what an agent is doing; a mark without a stream clears itself a few seconds after it is set. */
-  setActivity(activity: AgentActivity | null, originId?: string): void;
-  /** Stops an agent: aborts its stream, or refuses its edits until it reads again (`forAgent({ origin })`). */
-  stopAgent(originId: string): void;
-  /** Serves a page's channel; `params` are what it opened with, its `role` included. */
-  serve(channel: MinimalChannelEndpoint, params?: ChannelParams): () => void;
-  subscribe(listener: (state: JinshuSourceState) => void): () => void;
-  close(): void;
+  /** Shows the person that this agent is reading or writing there; it clears itself shortly after, or at once with `null`. */
+  activity(doing: AgentActivityKind | null, blockIds?: readonly string[]): void;
 }

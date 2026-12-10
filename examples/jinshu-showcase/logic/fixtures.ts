@@ -32,8 +32,7 @@ export const lessonDoc: JinshuDocument = createDocument({
   title: '光线入门：日出与黄昏怎么拍',
   lang: 'zh-CN',
   blocks: [
-    paragraph(
-      [
+    paragraph([
         run('同一片海，清晨和傍晚拍出来完全是两种颜色。这一课讲'),
         run('光的方向、色温和曝光', { bold: true }),
         run('，最后有一道'),
@@ -41,9 +40,7 @@ export const lessonDoc: JinshuDocument = createDocument({
         run('检查你是否掌握了'),
         run('黄金时刻', { highlight: 'accent' }),
         run('的要点。'),
-      ],
-      'b_intro',
-    ),
+      ], { id: 'b_intro' }),
     audio('public/media/jinshu-intro.m4a', {
       id: 'b_audio1',
       title: '课程导读',
@@ -53,17 +50,14 @@ export const lessonDoc: JinshuDocument = createDocument({
         { atMs: 3_200, title: '色温' },
         { atMs: 5_600, title: '练习' },
       ],
-      transcript: [paragraph('这一课我们看两件事：光从哪个方向来，以及它是什么颜色。拍完之后，用课后练习检查自己的照片。', 'b_tr1')],
+      transcript: [paragraph('这一课我们看两件事：光从哪个方向来，以及它是什么颜色。拍完之后，用课后练习检查自己的照片。', { id: 'b_tr1' })],
     }),
-    heading(2, '一、光从哪里来', 'b_h_model'),
-    paragraph(
-      [
+    heading(2, '一、光从哪里来', { id: 'b_h_model' }),
+    paragraph([
         run('太阳越低，光线越斜，影子越长，'),
         run('质感', { bold: true }),
         run('越明显。正午的顶光把一切压平，所以风光摄影师总在日出后和日落前的一小时出门。'),
-      ],
-      'b_p_model',
-    ),
+      ], { id: 'b_p_model' }),
     columns(
       [
         [image('public/photos/photo-1.png', { id: 'b_img1', width: 480, height: 360, alt: '清晨的海面，太阳刚出地平线', caption: '日出：冷暖交界' })],
@@ -71,12 +65,12 @@ export const lessonDoc: JinshuDocument = createDocument({
       ],
       { id: 'b_img_cols' },
     ),
-    callout('tip', [paragraph('先看影子在按快门：影子朝向你，是逆光；朝向一侧，是侧光，最容易拍出立体感。', 'b_c_tip_p')], {
+    callout('tip', [paragraph('先看影子在按快门：影子朝向你，是逆光；朝向一侧，是侧光，最容易拍出立体感。', { id: 'b_c_tip_p' })], {
       id: 'b_c_tip',
       title: '一个习惯',
     }),
-    heading(2, '二、色温与曝光', 'b_h_rich'),
-    paragraph([run('色温用开尔文表示。数值越低越暖，越高越冷；相机的白平衡就是告诉它「什么是白」。')], 'b_p_temp'),
+    heading(2, '二、色温与曝光', { id: 'b_h_rich' }),
+    paragraph([run('色温用开尔文表示。数值越低越暖，越高越冷；相机的白平衡就是告诉它「什么是白」。')], { id: 'b_p_temp' }),
     table(
       ['时段', '色温（约）', '适合拍'],
       [
@@ -87,9 +81,9 @@ export const lessonDoc: JinshuDocument = createDocument({
       ],
       { id: 'b_table1', align: ['start', 'end', 'start'] },
     ),
-    paragraph([run('曝光值把光圈 '), inlineMath('N'), run(' 和快门 '), inlineMath('t'), run(' 合成一个数：')], 'b_p_ev'),
-    mathBlock('EV = \\log_2 \\frac{N^2}{t}', 'b_math1'),
-    paragraph([run('光圈 f/8、快门 1/125 秒时，'), inlineMath('EV \\approx 13'), run('，正是晴天的典型值。')], 'b_p_ev2'),
+    paragraph([run('曝光值把光圈 '), inlineMath('N'), run(' 和快门 '), inlineMath('t'), run(' 合成一个数：')], { id: 'b_p_ev' }),
+    mathBlock('EV = \\log_2 \\frac{N^2}{t}', { id: 'b_math1' }),
+    paragraph([run('光圈 f/8、快门 1/125 秒时，'), inlineMath('EV \\approx 13'), run('，正是晴天的典型值。')], { id: 'b_p_ev2' }),
     video('public/media/lesson-clip.mp4', {
       id: 'b_video1',
       caption: '白平衡校准：用色卡找回真实的颜色',
@@ -100,10 +94,10 @@ export const lessonDoc: JinshuDocument = createDocument({
     }),
     details(
       '进阶：为什么用开尔文表示颜色',
-      [quote([paragraph('把一块黑体加热，它会先发红、再发白、最后发蓝。色温就是「和这种光颜色相同的黑体温度」。', 'b_q_p1')], 'b_quote1')],
+      [quote([paragraph('把一块黑体加热，它会先发红、再发白、最后发蓝。色温就是「和这种光颜色相同的黑体温度」。', { id: 'b_q_p1' })], { id: 'b_quote1' })],
       { id: 'b_details1' },
     ),
-    heading(2, '三、出门前', 'b_h_media'),
+    heading(2, '三、出门前', { id: 'b_h_media' }),
     image('public/photos/photo-3.png', { id: 'b_img3', width: 480, height: 360, alt: '黄昏的山丘，天空泛紫', size: 'md', caption: '黄昏：蓝调时刻的过渡' }),
     list(
       'task',
@@ -122,8 +116,8 @@ export const lessonDoc: JinshuDocument = createDocument({
       pageCount: 4,
       description: '可打印，四页',
     }),
-    divider('b_hr1'),
-    heading(2, '四、课后小测', 'b_h_quiz'),
+    divider({ id: 'b_hr1' }),
+    heading(2, '四、课后小测', { id: 'b_h_quiz' }),
     customBlock(
       'x-demo-quiz',
       {
@@ -143,8 +137,8 @@ export const draftDoc: JinshuDocument = createDocument({
   title: '需求草稿：课程离线阅读',
   lang: 'zh-CN',
   blocks: [
-    paragraph('学员在地铁和飞机上打不开课程，是上个月反馈最多的问题。这份草稿说明离线阅读要做到什么、先做哪些。', 'e_p1'),
-    heading(2, '目标', 'e_h1'),
+    paragraph('学员在地铁和飞机上打不开课程，是上个月反馈最多的问题。这份草稿说明离线阅读要做到什么、先做哪些。', { id: 'e_p1' }),
+    heading(2, '目标', { id: 'e_h1' }),
     list(
       'ordered',
       [
@@ -154,13 +148,9 @@ export const draftDoc: JinshuDocument = createDocument({
       ],
       { id: 'e_l1' },
     ),
-    heading(2, '方案', 'e_h2'),
-    paragraph('课程按块下载；视频只下载封面和字幕，正片仍需联网。缓存清单由服务端下发：', 'e_p2'),
-    codeBlock(
-      'json',
-      ['{', '  "course": "light-101",', '  "version": 7,', '  "blocks": 42,', '  "assets": ["photo-1.png", "intro.m4a"],', '  "videoOffline": false', '}'].join('\n'),
-      { id: 'e_code1', filename: 'manifest.json' },
-    ),
+    heading(2, '方案', { id: 'e_h2' }),
+    paragraph('课程按块下载；视频只下载封面和字幕，正片仍需联网。缓存清单由服务端下发：', { id: 'e_p2' }),
+    codeBlock(['{', '  "course": "light-101",', '  "version": 7,', '  "blocks": 42,', '  "assets": ["photo-1.png", "intro.m4a"],', '  "videoOffline": false', '}'].join('\n'), { language: 'json', id: 'e_code1', filename: 'manifest.json' }),
     table(
       ['阶段', '内容', '时间'],
       [
@@ -170,8 +160,8 @@ export const draftDoc: JinshuDocument = createDocument({
       ],
       { id: 'e_table1' },
     ),
-    callout('warning', [paragraph('视频离线涉及版权方受权，第三阶段之前需要法务确认。', 'e_c1_p')], { id: 'e_c1', title: '待确认' }),
-    heading(2, '开放问题', 'e_h3'),
+    callout('warning', [paragraph('视频离线涉及版权方受权，第三阶段之前需要法务确认。', { id: 'e_c1_p' })], { id: 'e_c1', title: '待确认' }),
+    heading(2, '开放问题', { id: 'e_h3' }),
     list(
       'task',
       [
@@ -188,8 +178,8 @@ export const meetingDoc: JinshuDocument = createDocument({
   title: '周会纪要 · 11 月 24 日',
   lang: 'zh-CN',
   blocks: [
-    paragraph([run('参会：', { bold: true }), run('产品、设计、客户端、服务端各一人。主持：林舟。')], 'm_p_who'),
-    heading(2, '本周结论', 'm_h1'),
+    paragraph([run('参会：', { bold: true }), run('产品、设计、客户端、服务端各一人。主持：林舟。')], { id: 'm_p_who' }),
+    heading(2, '本周结论', { id: 'm_h1' }),
     list(
       'bullet',
       [
@@ -199,7 +189,7 @@ export const meetingDoc: JinshuDocument = createDocument({
       ],
       { id: 'm_l1' },
     ),
-    heading(2, '待办', 'm_h2'),
+    heading(2, '待办', { id: 'm_h2' }),
     list(
       'task',
       [
@@ -218,11 +208,11 @@ export const meetingDoc: JinshuDocument = createDocument({
       ],
       { id: 'm_tbl' },
     ),
-    callout('warning', [paragraph('版权结论出来之前，任何宣传材料都不要题「视频离线」。', 'm_c_p')], {
+    callout('warning', [paragraph('版权结论出来之前，任何宣传材料都不要题「视频离线」。', { id: 'm_c_p' })], {
       id: 'm_c1',
       title: '风险',
     }),
-    paragraph('下次周会：12 月 1 日。', 'm_p_next'),
+    paragraph('下次周会：12 月 1 日。', { id: 'm_p_next' }),
   ],
 });
 
@@ -234,21 +224,18 @@ export function longDoc(): JinshuDocument {
   for (let s = 1; s <= 40; s++) {
     const topic = LONG_TOPICS[(s - 1) % LONG_TOPICS.length];
     const round = Math.ceil(s / LONG_TOPICS.length);
-    blocks.push(heading(2, `${s}. ${topic} · 第 ${round} 讲`, `long_h${s}`));
+    blocks.push(heading(2, `${s}. ${topic} · 第 ${round} 讲`, { id: `long_h${s}` }));
     for (let b = 1; b <= 19; b++) {
       const id = `long_${s}_${b}`;
       if (b === 6) {
         blocks.push(list('bullet', [listItem(`${topic}：先观察，再动手`, { id: `${id}_a` }), listItem(`${topic}：每次只改一个变量`, { id: `${id}_b` })], { id }));
       } else if (b === 12) {
-        blocks.push(callout('tip', [paragraph(`练习：用同一场景拍三张，只改变${topic}，对比差别。`, `${id}_p`)], { id }));
+        blocks.push(callout('tip', [paragraph(`练习：用同一场景拍三张，只改变${topic}，对比差别。`, { id: `${id}_p` })], { id }));
       } else if (b === 17) {
-        blocks.push(quote([paragraph(`第 ${s} 讲小结：${topic}没有标准答案，多拍、多看、多比较。`, `${id}_p`)], id));
+        blocks.push(quote([paragraph(`第 ${s} 讲小结：${topic}没有标准答案，多拍、多看、多比较。`, { id: `${id}_p` })], { id }));
       } else {
         blocks.push(
-          paragraph(
-            `第 ${s} 讲第 ${b} 段。关于${topic}，最常见的问题是想得太多、拍得太少。带着一个具体的问题出门，回来对照照片检查答案，比读十篇文章更有用。`,
-            id,
-          ),
+          paragraph(`第 ${s} 讲第 ${b} 段。关于${topic}，最常见的问题是想得太多、拍得太少。带着一个具体的问题出门，回来对照照片检查答案，比读十篇文章更有用。`, { id }),
         );
       }
     }

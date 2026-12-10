@@ -1,6 +1,7 @@
 import type { View } from '@lingxia/view';
-import type { JinshuDocument, JinshuProgress, Observation, OutlineItem } from '@liulidesign/jinshu/schema';
+import type { JinshuDocument, OutlineItem } from '@liulidesign/jinshu/schema';
 import type { JinshuChannelAction } from '@liulidesign/jinshu/JinshuView';
+import type { JinshuPageState } from '@liulidesign/jinshu/source';
 import { Workspace, type DocMode } from '../../components/workspace';
 import type { RunLog, ScenarioId, ShownFile } from '../../shared/agent';
 import type { PageConfig } from '@lingxia/logic';
@@ -10,7 +11,6 @@ export const config = { navigationBar: 'none', title: '文档' } satisfies PageC
 type Actions = {
   syncDoc: JinshuChannelAction;
   setMode(args: { mode: DocMode }): void;
-  observe(args: { events: readonly Observation[] }): void;
   showFile(): Promise<void>;
   copyFile(args: { as: 'file' | 'markdown' }): Promise<void>;
   closeFile(): void;
@@ -21,20 +21,14 @@ type Actions = {
 };
 
 type Data = {
-  docKey: string;
+  doc: JinshuPageState;
   mode: DocMode;
   isCourse: boolean;
-  dirty: boolean;
-  waiting: number;
-  saveStatus: 'saved' | 'dirty' | 'saving' | 'failed';
-  revision: number;
   outline: OutlineItem[];
-  resume?: JinshuProgress;
   savedDoc: JinshuDocument | null;
   draftDoc: JinshuDocument | null;
   runs: RunLog[];
   openAt: string;
-  format: 'json' | 'markdown';
   file: ShownFile | null;
   importNotes: string[];
 };
@@ -42,20 +36,18 @@ type Data = {
 export function render({ data, actions }: View<Actions, Data>) {
   return (
     <Workspace
-      docKey={data.docKey}
+      docKey={data.doc.key}
       mode={data.mode}
       isCourse={data.isCourse}
-      dirty={data.dirty}
-      waiting={data.waiting ?? 0}
-      saveStatus={data.saveStatus}
-      revision={data.revision}
+      waiting={data.doc.waiting}
+      saveStatus={data.doc.saveStatus}
+      revision={data.doc.revision}
       outline={data.outline ?? []}
-      resume={data.resume}
       savedDoc={data.savedDoc}
       draftDoc={data.draftDoc}
       runs={data.runs ?? []}
       openAt={data.openAt || undefined}
-      format={data.format ?? 'json'}
+      format={data.doc.format}
       file={data.file ?? null}
       importNotes={data.importNotes ?? []}
       onShowFile={() => void actions.showFile()}
@@ -64,7 +56,6 @@ export function render({ data, actions }: View<Actions, Data>) {
       onDismissNotes={() => actions.dismissNotes()}
       syncDoc={actions.syncDoc}
       onMode={mode => actions.setMode({ mode })}
-      onObserve={events => actions.observe({ events })}
       onRun={scenario => actions.run({ scenario })}
       onOpenPage={page => void actions.openPage({ page })}
       onBack={() => void actions.back()}

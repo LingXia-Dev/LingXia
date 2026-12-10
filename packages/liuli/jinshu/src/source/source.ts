@@ -31,6 +31,7 @@ import type {
   JinshuDocument,
   JinshuFormat,
   JinshuOp,
+  JinshuProgress,
   NoteWord,
   OpBatch,
   Origin,
@@ -47,13 +48,15 @@ import type {
   ChannelServerMessage,
   ForAgentOptions,
   ForAgentResult,
+  JinshuAgent,
   JinshuMediaAdapter,
+  JinshuSaveStatus,
   JinshuSource,
   JinshuSourceOptions,
   JinshuSourceState,
   JinshuStream,
   LoadResult,
-  MinimalChannelEndpoint,
+  JinshuChannel,
   PickedFile,
   PickResult,
   ReviewRecord,
@@ -64,6 +67,8 @@ import type {
 import { blockFields } from '../schema/fields.ts';
 import { remintedIds } from '../schema/sidecar.ts';
 import { documentDelta } from './delta.ts';
+import { reduceObservations } from '../schema/observe.ts';
+import { attachInternals } from './internal.ts';
 import { timeoutSignal, type AbortSignalLike } from './signal.ts';
 
 interface LogRecord {
@@ -407,7 +412,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   // Agent batches that landed while no page showed the document, for the next reader's notice; it has no undo, so an editor showing them first takes them too.
   let readerAway: AgentBatch[] = [];
   // Channels whose page shows the change bar with undo: the editor's away batches go only to these.
-  const editors = new Set<MinimalChannelEndpoint>();
+  const editors = new Set<JinshuChannel>();
   const stopped = new Set<string>();
   // Bumped by each person's edit; a pending auto save runs only if it is still the latest.
   let autoSaveToken = 0;
@@ -421,7 +426,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   function persistDraft(): void {
     if (!options.storage) return;
     if (revision === savedRevision && suggestions.length === 0) {
-      void options.storage.remove(draftStorageKey).catch(() => {});
+      void options.storage.delete(draftStorageKey).catch(() => {});
       return;
     }
     void options.storage
@@ -452,9 +457,9 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   // An upload only swaps a local src for the stored one, so it makes no base stale; a batch written before it may still hold the local src.
   const landedUploads: { readonly id: string; readonly tempSrc: string; readonly fields: Readonly<Record<string, unknown>> }[] = [];
   const listeners = new Set<(state: JinshuSourceState) => void>();
-  const channels = new Set<MinimalChannelEndpoint>();
+  const channels = new Set<JinshuChannel>();
   // The copy each page holds, by what was last sent to it: later changes go as deltas against it.
-  const sentDocs = new Map<MinimalChannelEndpoint, { readonly doc: JinshuDocument; readonly revision: number }>();
+  const sentDocs = new Map<JinshuChannel, { readonly doc: JinshuDocument; readonly revision: number }>();
   const channelCleanups = new Set<() => void>();
 
   /** A replaced draft starts a new history: undo must not rewind to the document it dropped. */
@@ -494,15 +499,22 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
 
   function getState(): JinshuSourceState {
     const dirty = revision !== savedRevision;
-    const saveStatus = saving ? 'saving' : saveError ? 'failed' : dirty ? 'dirty' : 'saved';
+    const saveStatus: JinshuSaveStatus = saving
+      ? 'saving'
+      : conflicts.length > 0
+        ? 'conflict'
+        : saveError
+          ? 'failed'
+          : dirty
+            ? 'dirty'
+            : 'saved';
     return {
       key: options.key,
+      format,
       doc,
       revision,
       savedRevision,
       baseVersion,
-      dirty,
-      saving,
       saveStatus,
       ...(saveError ? { saveError } : {}),
       problems,
@@ -573,7 +585,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   }
 
   function saveStateMsg(state: JinshuSourceState): Extract<ChannelServerMessage, { t: 'save-state' }> {
-    return { t: 'save-state', dirty: state.dirty, saveStatus: state.saveStatus, ...(state.saveError ? { saveError: state.saveError } : {}) };
+    return { t: 'save-state', saveStatus: state.saveStatus, ...(state.saveError ? { saveError: state.saveError } : {}) };
   }
 
   let sentSaveState = '';
@@ -613,7 +625,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     };
   }
 
-  function sendSnapshot(channel: MinimalChannelEndpoint): void {
+  function sendSnapshot(channel: JinshuChannel): void {
     channel.send({ t: 'snapshot', revision, doc, policy: policy() });
     sentDocs.set(channel, { doc, revision });
   }
@@ -1136,7 +1148,8 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     let at = redoStack.length - 1;
     while (at >= 0 && !sameActor(actor, redoStack[at].by)) at--;
     if (at < 0) {
-      return { revision, problems: [{ code: 'NOT_FOUND', severity: 'error', message: 'Nothing to redo.' }] };
+      // Nothing to redo is not a failure: the button was simply pressed once too often.
+      return { revision, problems: [] };
     }
     const { rec } = redoStack[at];
     const idx = log.indexOf(rec);
@@ -1295,7 +1308,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   }
 
   /** Text still in an editor's field is not in the document: once typing pauses, ask for it. */
-  function scheduleFlush(channel: MinimalChannelEndpoint): void {
+  function scheduleFlush(channel: JinshuChannel): void {
     if (options.saveMode !== 'auto') return;
     const token = ++autoSaveToken;
     after(AUTO_SAVE_MS, () => {
@@ -1383,7 +1396,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     savesQueued += 1;
     const next = saveChain
       .then(() => (waited && savedRevision === revision && saveError === undefined && conflicts.length === 0
-        ? { ok: true as const, version: baseVersion }
+        ? { status: 'saved' as const, version: baseVersion }
         : saveNow()))
       .finally(() => { savesQueued -= 1; });
     saveChain = next.catch(() => undefined);
@@ -1395,7 +1408,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       markSaved(revision, doc);
       saveError = undefined;
       notify();
-      return { ok: true, version: baseVersion };
+      return { status: 'saved', version: baseVersion };
     }
     const savingRevision = revision;
     const savingDoc = doc;
@@ -1404,15 +1417,15 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     notify();
     try {
       const file = serialize(savingDoc);
-      const res = await options.save(savingDoc, baseVersion, file);
+      const res = await options.save({ doc: savingDoc, text: file.text, baseVersion });
       saving = false;
-      if (res.ok) {
+      if (res.status === 'saved') {
         if (format === 'markdown') markdownSource = markdownToDocument(file.text, { registry, previous: savingDoc }).source;
         markSaved(savingRevision, savingDoc);
         baseVersion = res.version;
         conflicts = [];
         pendingAgentSave = undefined;
-      } else if (res.conflict) {
+      } else if (res.status === 'conflict') {
         const remote: { doc?: JinshuDocument; source?: MarkdownSource } = 'remoteDoc' in res ? { doc: res.remoteDoc } : readText(res.remoteText, doc);
         conflictSource = remote.source;
         conflicts = [
@@ -1436,7 +1449,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       saveError = err instanceof Error ? err.message : String(err);
       notify();
       retryAutoSave();
-      return { ok: false, error: saveError };
+      return { status: 'failed', error: saveError };
     }
   }
 
@@ -1477,10 +1490,10 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       }
     }
     const res = await save();
-    if (res.ok) return { saved: true, problems: [] };
+    if (res.status === 'saved') return { saved: true, problems: [] };
     return {
       saved: false,
-      problems: [{ code: 'REJECTED', severity: 'error', message: res.conflict ? 'Version conflict on save.' : res.error }],
+      problems: [{ code: 'REJECTED', severity: 'error', message: res.status === 'conflict' ? 'Version conflict on save.' : res.error }],
     };
   }
 
@@ -1514,7 +1527,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       broadcast({ t: 'conflicts', conflicts });
       pushDocAndMeta();
       notify();
-      return { ok: true, version: baseVersion };
+      return { status: 'saved', version: baseVersion };
     }
     conflictSource = undefined;
     // `theirs` without the stored document can only keep the draft, as `copy` does.
@@ -1547,7 +1560,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       if (!saved.doc || !Array.isArray(saved.doc.blocks)) return false;
       // A stored draft that no longer validates is discarded, not repaired.
       if (checkDocument(saved.doc, registry, options).some(p => p.severity === 'error')) {
-        void options.storage.remove(draftStorageKey).catch(() => {});
+        void options.storage.delete(draftStorageKey).catch(() => {});
         return false;
       }
       doc = normalizeDocument(saved.doc, registry);
@@ -1850,7 +1863,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     }
   }
 
-  function joinAsEditor(channel: MinimalChannelEndpoint): void {
+  function joinAsEditor(channel: JinshuChannel): void {
     if (editors.has(channel)) return;
     editors.add(channel);
     readerAway = [];
@@ -1860,13 +1873,27 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   }
 
   // Once, to the first reader after an absence; a batch undone meanwhile is not news.
-  function joinAsReader(channel: MinimalChannelEndpoint): void {
+  function joinAsReader(channel: JinshuChannel): void {
     const news = readerAway.filter(b => log.some(r => r.batchId === b.batchId && !r.undone));
     readerAway = [];
     if (news.length > 0) channel.send({ t: 'agent-batches', batches: news });
   }
 
-  function serve(channel: MinimalChannelEndpoint, params?: ChannelParams): () => void {
+  let progress: JinshuProgress | undefined;
+  let progressLoad: Promise<void> | undefined;
+  function sendProgress(channel: JinshuChannel): void {
+    const store = options.progress;
+    if (!store) return;
+    progressLoad ??= Promise.resolve(store.load(options.key)).then(
+      stored => void (progress = stored ?? progress),
+      () => {},
+    );
+    void progressLoad.then(() => {
+      if (channels.has(channel)) channel.send({ t: 'progress', progress });
+    });
+  }
+
+  function serve(params: ChannelParams | undefined, channel: JinshuChannel): () => void {
     channels.add(channel);
 
     // Send initial state immediately
@@ -1885,7 +1912,10 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     if (activities.length > 0) channel.send({ t: 'activity', activities });
     channel.send(saveStateMsg(getState()));
     if (params?.role === 'editor') joinAsEditor(channel);
-    else if (params?.role === 'reader') joinAsReader(channel);
+    else if (params?.role === 'reader') {
+      joinAsReader(channel);
+      sendProgress(channel);
+    }
     notify();
 
     const offData = channel.onData(msg => {
@@ -1893,7 +1923,16 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
         case 'open':
           sendSnapshot(channel);
           if (msg.role === 'editor') joinAsEditor(channel);
-          else if (msg.role === 'reader') joinAsReader(channel);
+          else if (msg.role === 'reader') {
+            joinAsReader(channel);
+            sendProgress(channel);
+          }
+          break;
+        case 'observe':
+          if (options.progress && msg.events.length > 0) {
+            progress = reduceObservations(progress, msg.events);
+            void options.progress.save(options.key, progress);
+          }
           break;
         case 'ops': {
           const res = apply(msg.batch, channel);
@@ -1927,7 +1966,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
             void save().then(res => {
               if (requestId === undefined || !channels.has(channel)) return;
               try {
-                channel.send({ t: 'save-result', requestId, ok: res.ok });
+                channel.send({ t: 'save-result', requestId, ok: res.status === 'saved' });
               } catch {
                 // Closed meanwhile.
               }
@@ -1976,44 +2015,53 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     return cleanup;
   }
 
-  return {
+  function agent(origin: Origin): JinshuAgent {
+    return {
+      origin,
+      read: opts => forAgent({ ...opts, origin }),
+      waitForChange,
+      apply: (ops, opts) => apply({ batchId: newBlockId('ag'), origin, base: opts.base, mode: opts.mode ?? 'direct', ops: ops as JinshuOp[] }),
+      stream: opts => stream({ ...opts, origin }),
+      undo(batchId) {
+        const own = batchId !== undefined && suggestions.some(s => s.id === batchId && s.origin.id === origin.id);
+        return own ? rejectSuggestion(batchId) : undo(batchId, origin);
+      },
+      requestSave: summary => requestSave(origin, summary),
+      activity: (doing, blockIds = []) =>
+        doing === null ? setActivity(null, origin.id) : setActivity({ id: newBlockId('act'), origin, kind: doing, blockIds: [...blockIds] }),
+    };
+  }
+
+  const source: JinshuSource = {
     key: options.key,
-    registry,
-    filePolicy: options.filePolicy,
     format,
-    file: () => serialize(doc),
-    agentSave,
     getState,
-    load,
-    save,
-    restoreDraft,
-    apply,
-    undo: (batchId?: string, origin?: Origin, opts?: { readonly force?: boolean }) => undo(batchId, origin, opts?.force ? { force: true } : undefined),
-    redo: (origin?: Origin) => redo(origin),
-    acceptSuggestion,
-    rejectSuggestion,
-    acceptAllSuggestions,
-    rejectAllSuggestions,
-    setFocus(ids) {
-      if (ids.length > 0) focusBy.set(API_FOCUS, [...ids]);
-      else focusBy.delete(API_FOCUS);
-      notify();
-    },
-    requestSave,
-    confirmAgentSave,
-    cancelAgentSave,
-    resolveConflict,
-    stream,
-    forAgent,
-    waitForChange,
-    setActivity,
-    stopAgent,
-    serve,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    saveOnLeave,
+    apply,
+    undo: opts => undo(opts?.batchId, undefined, opts?.force ? { force: true } : undefined),
+    redo: () => redo(),
+    review(action, suggestionId) {
+      if (action === 'accept') return suggestionId ? acceptSuggestion(suggestionId) : acceptAllSuggestions();
+      return suggestionId ? rejectSuggestion(suggestionId) : rejectAllSuggestions();
+    },
+    save,
+    async answerSaveRequest(accept) {
+      if (!pendingAgentSave) return null;
+      if (accept) return confirmAgentSave();
+      cancelAgentSave();
+      return null;
+    },
+    resolveConflict,
+    reload: load,
+    file: () => serialize(doc),
+    agent,
+    stopAgent,
+    serve(params, channel) {
+      serve(params, channel);
+    },
     close() {
       closing = true;
       autoSaveToken += 1;
@@ -2022,4 +2070,18 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       listeners.clear();
     },
   };
+  attachInternals(source, {
+    registry,
+    filePolicy: options.filePolicy,
+    agentSave,
+    restoreDraft,
+    load,
+    saveOnLeave,
+    setFocus(ids) {
+      if (ids.length > 0) focusBy.set(API_FOCUS, [...ids]);
+      else focusBy.delete(API_FOCUS);
+      notify();
+    },
+  });
+  return source;
 }
