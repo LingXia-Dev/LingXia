@@ -1539,8 +1539,13 @@ internal class LxAppPane(
         }
         val left = origin[0] - rootOrigin[0]
         val top = origin[1] - rootOrigin[1]
+        // Only into the surface's hole, as on screen: chrome drawn over the page (a navigation
+        // bar the page extends under) stays on top of it.
+        val under = android.graphics.Paint().apply {
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OVER)
+        }
         if (frame != null) {
-            canvas.drawBitmap(frame, left.toFloat(), top.toFloat(), null)
+            canvas.drawBitmap(frame, left.toFloat(), top.toFloat(), under)
             // This PixelCopy buffer was only read by the synchronous software canvas;
             // it never enters a display list. Do not retain it until the next GC.
             frame.recycle()
@@ -1548,7 +1553,9 @@ internal class LxAppPane(
             // The software draw clears a surface's hole; on screen the window shows through it.
             activity.window.decorView.background?.constantState?.newDrawable()?.mutate()?.let { background ->
                 background.setBounds(left, top, left + source.width, top + source.height)
+                canvas.saveLayer(null, under)
                 background.draw(canvas)
+                canvas.restore()
             }
         }
         snapshot.setHasAlpha(false)
