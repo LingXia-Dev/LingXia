@@ -151,7 +151,10 @@ instance of the page; `setup`'s closure belongs to one instance:
 | One entry (form input, timers, request handles) | `data`, or a `let` in `setup` | The page instance |
 | Every instance of the page (constants, caches) | Module scope | Until the lxapp restarts |
 | What several pages show (session, cart) | `defineStore`, read with `follow` | Until the lxapp restarts, or persisted |
-| Must survive restarts | `lx.storage` (JSON values; key types in `LxStorageSchema`; an unencrypted plain file; credentials and sign-in belong to the host app, on the native side) | Persistent |
+| Must survive restarts | `lx.storage` (JSON values; key types in `LxStorageSchema`, below; an unencrypted plain file; credentials and sign-in belong to the host app, on the native side) | Persistent |
+
+Type `lx.storage` keys in a file that imports `@lingxia/logic` (in a bare `.d.ts` the block replaces the package):
+`import type {} from '@lingxia/logic'; declare module '@lingxia/logic' { interface LxStorageSchema { lastTab: string } }`.
 
 Never keep per-entry state in module scope.
 

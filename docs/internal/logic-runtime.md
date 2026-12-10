@@ -126,3 +126,10 @@ API surface.
   normal completion yields `task.result`, and early `return()` cancels the underlying transfer.
 - **State batching**: GPU pages coalesce writes within one JS task (`0 ms` delay); WebView pages
   coalesce within a `16 ms` window using the captured real timers.
+- **Type extension points**: `Lx` and every registry (`LxAppMessages`, `LxAppMessageTags`,
+  `LxAppPages`, `LxAppTabs`, `LxAppPageTypes`, `LxAppPlugins`, `LxStorageSchema`, `LxRuntimeScope`)
+  are exports of `@lingxia/logic`. Extensions and the CLI's generated `.d.ts` augment them with
+  `declare module '@lingxia/logic'` from a file that imports the package (a script's
+  `declare module` replaces the package, and an augmentation alone does not load it). The
+  registries are declared in `@lingxia/logic/internal/registry` because View's and WebView's own
+  declarations read them and must not depend on the Logic root.

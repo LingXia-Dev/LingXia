@@ -57,6 +57,9 @@ Every hook has a default; implement only what the product needs:
 | `start_services` | after the runtime warms up | the product's long-lived services |
 | `local_control_at_launch` | when the declared agent control starts | the user's saved access choice (default `false`: closed) |
 
+Type what a Logic extension adds to `lx` in a `.d.ts` that imports the package; without the import the block replaces `@lingxia/logic`:
+`import type {} from '@lingxia/logic'; declare module '@lingxia/logic' { interface Lx { readonly acme: AcmeApi } }`.
+
 ## Native routes
 
 `#[lingxia::native("namespace.method")]` exposes a Rust function to Logic and to

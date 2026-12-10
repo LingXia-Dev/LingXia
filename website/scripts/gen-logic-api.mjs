@@ -125,8 +125,8 @@ function collectLxMembers(iface) {
   }
 }
 
-// Collect the merged `Lx` interface. It is declared across several module
-// and `declare global` blocks, so members are gathered by name in first-seen order.
+// Collect the merged `Lx` interface. Its declaration and any `declare module` augmentations
+// each contribute members, so they are gathered by name in first-seen order.
 const members = new Map();
 for (const sourceFile of project.getSourceFiles()) {
   for (const iface of sourceFile.getInterfaces()) {
