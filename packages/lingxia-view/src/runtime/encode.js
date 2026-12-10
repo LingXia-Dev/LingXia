@@ -73,12 +73,15 @@ function same(a, b, depth) {
   return count === 0;
 }
 
-/** Fills `changedPairs` and `goneIds` with how `pairs` (flat `[id, value, ...]`) differs from `before`; false if an id is out of range. */
-function diffPairs(before, output, start) {
+/**
+ * Fills `changedPairs` and `goneIds` with how the pairs of `output` from `start` (flat `[id, value, ...]`)
+ * differ from `before`, whose first `shared` values both hold unchanged; false if an id is out of range.
+ */
+function diffPairs(before, output, start, shared) {
   changedPairs.length = 0; goneIds.length = 0;
   if (++epoch === 0xffffffff) { epoch = 1; seenEpoch.fill(0); keptEpoch.fill(0); }
-  for (let i = 0; i < before.length; i += 2) { const id = before[i]; seenEpoch[id] = epoch; seenAt[id] = i + 1; }
-  for (let i = start; i < output.length; i += 2) {
+  for (let i = shared; i < before.length; i += 2) { const id = before[i]; seenEpoch[id] = epoch; seenAt[id] = i + 1; }
+  for (let i = start + shared; i < output.length; i += 2) {
     const id = output[i];
     if (!(id >= 0 && id < 1024)) return false;
     if (seenEpoch[id] === epoch) {
@@ -88,7 +91,7 @@ function diffPairs(before, output, start) {
     }
     changedPairs.push(id, output[i + 1]);
   }
-  for (let i = 0; i < before.length; i += 2) if (keptEpoch[before[i]] !== epoch) goneIds.push(before[i]);
+  for (let i = shared; i < before.length; i += 2) if (keptEpoch[before[i]] !== epoch) goneIds.push(before[i]);
   return true;
 }
 
@@ -181,6 +184,7 @@ export function encodeTree(tree, windows) {
       }
       output.push(field[key], value);
     }
+    const own = output.length - start;
     const stateEntries = [];
     for (const key in states) {
       const style = states[key], pairs = [];
@@ -245,25 +249,28 @@ export function encodeTree(tree, windows) {
       candidate.lists.set(identity, node.list);
     }
     output[start - 1] = (output.length - start) / 2;
-    if (!node.list) { patch(node, index, start, parent); const children = node.children; for (let i = 0; i < children.length; i++) write(children[i], index, depth + 1); return; }
+    if (!node.list) { patch(node, index, start, own, parent); const children = node.children; for (let i = 0; i < children.length; i++) write(children[i], index, depth + 1); return; }
     writeRows(node, window, index, depth, write);
     // Even overlapping destination rows must resolve against this render's props.
     if (seededAnchor) node.list.cache.clear();
   };
   // `node`, written in full at `index` with its pairs from `start`, goes as a patch of its record in
   // the held buffer when that is no larger; the next buffer patches against what this one holds.
-  const patch = (node, index, start, parent) => {
+  // A class combination's lowered fields are one frozen object: the same one as before writes the same pairs.
+  const patch = (node, index, start, own, parent) => {
     const identity = node.identity, base = slicing ? undefined : from?.get(identity);
     const header = output[index], key = output[index + 2], testId = output[index + 3], text = output[index + 4];
+    const fields = Object.isFrozen(node.fields) ? node.fields : null;
     if (base && base.header === header && base.key === key && base.testId === testId && base.text === text &&
-        diffPairs(base.pairs, output, start) && changedPairs.length + goneIds.length <= output.length - start) {
+        diffPairs(base.pairs, output, start, fields && base.fields === fields && base.own === own ? own : 0) &&
+        changedPairs.length + goneIds.length <= output.length - start) {
       const pairs = changedPairs.length || goneIds.length ? output.slice(start) : base.pairs;
       output.length = index;
       output.push(WIRE_PATCH, parent, wireHeld, base.offset, changedPairs.length / 2, goneIds.length);
       for (let i = 0; i < changedPairs.length; i++) output.push(changedPairs[i]);
       for (let i = 0; i < goneIds.length; i++) output.push(goneIds[i]);
-      nodes.set(identity, { header, key, testId, text, offset: index, pairs });
-    } else if (!slicing) nodes.set(identity, { header, key, testId, text, offset: index, pairs: output.slice(start) });
+      nodes.set(identity, { header, key, testId, text, offset: index, pairs, fields, own });
+    } else if (!slicing) nodes.set(identity, { header, key, testId, text, offset: index, pairs: output.slice(start), fields, own });
   };
   write(tree, -1, 0);
   output.push(WIRE_SERIAL, serial, '', '', '', 0);

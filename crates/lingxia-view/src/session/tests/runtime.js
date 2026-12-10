@@ -1189,7 +1189,7 @@
     for (const key in b) {if(__lx_load(__lx_abort,0))throw __lx_abort;count--;}
     return count === 0;
   }
-  function diffPairs(before, output, start) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function diffPairs(before, output, start, shared2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     changedPairs.length = 0;
     goneIds.length = 0;
     if (++epoch2 === 4294967295) {
@@ -1197,12 +1197,12 @@
       seenEpoch.fill(0);
       keptEpoch.fill(0);
     }
-    for (let i = 0; i < before.length; i += 2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (let i = shared2; i < before.length; i += 2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const id = before[i];
       seenEpoch[id] = epoch2;
       seenAt[id] = i + 1;
     }
-    for (let i = start; i < output.length; i += 2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (let i = start + shared2; i < output.length; i += 2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const id = output[i];
       if (!(id >= 0 && id < 1024)) return false;
       if (seenEpoch[id] === epoch2) {
@@ -1212,7 +1212,7 @@
       }
       changedPairs.push(id, output[i + 1]);
     }
-    for (let i = 0; i < before.length; i += 2) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (keptEpoch[before[i]] !== epoch2) goneIds.push(before[i]);}
+    for (let i = shared2; i < before.length; i += 2) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (keptEpoch[before[i]] !== epoch2) goneIds.push(before[i]);}
     return true;
   }
   function keyChange(list2, keys2, serial) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -1315,6 +1315,7 @@
         }
         output.push(field[key], value);
       }
+      const own2 = output.length - start;
       const stateEntries = [];
       for (const key in states2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const style2 = states2[key], pairs = [];
@@ -1376,7 +1377,7 @@
       }
       output[start - 1] = (output.length - start) / 2;
       if (!node.list) {
-        patch(node, index, start, parent);
+        patch(node, index, start, own2, parent);
         const children = node.children;
         for (let i = 0; i < children.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;write(children[i], index, depth + 1);}
         return;
@@ -1384,17 +1385,18 @@
       writeRows(node, window, index, depth, write);
       if (seededAnchor) node.list.cache.clear();
     };
-    const patch = (node, index, start, parent) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const patch = (node, index, start, own2, parent) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const identity2 = node.identity, base = slicing ? void 0 : from?.get(identity2);
       const header = output[index], key = output[index + 2], testId = output[index + 3], text = output[index + 4];
-      if (base && base.header === header && base.key === key && base.testId === testId && base.text === text && diffPairs(base.pairs, output, start) && changedPairs.length + goneIds.length <= output.length - start) {
+      const fields3 = Object.isFrozen(node.fields) ? node.fields : null;
+      if (base && base.header === header && base.key === key && base.testId === testId && base.text === text && diffPairs(base.pairs, output, start, fields3 && base.fields === fields3 && base.own === own2 ? own2 : 0) && changedPairs.length + goneIds.length <= output.length - start) {
         const pairs = changedPairs.length || goneIds.length ? output.slice(start) : base.pairs;
         output.length = index;
         output.push(WIRE_PATCH, parent, wireHeld, base.offset, changedPairs.length / 2, goneIds.length);
         for (let i = 0; i < changedPairs.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;output.push(changedPairs[i]);}
         for (let i = 0; i < goneIds.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;output.push(goneIds[i]);}
-        nodes.set(identity2, { header, key, testId, text, offset: index, pairs });
-      } else if (!slicing) nodes.set(identity2, { header, key, testId, text, offset: index, pairs: output.slice(start) });
+        nodes.set(identity2, { header, key, testId, text, offset: index, pairs, fields: fields3, own: own2 });
+      } else if (!slicing) nodes.set(identity2, { header, key, testId, text, offset: index, pairs: output.slice(start), fields: fields3, own: own2 });
     };
     write(tree, -1, 0);
     output.push(WIRE_SERIAL, serial, "", "", "", 0);

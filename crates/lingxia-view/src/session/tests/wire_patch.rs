@@ -10,7 +10,7 @@ const CLASSES: &str = "configureClasses([\
 fn page(on: bool) -> ViewSession {
     let body = format!(
         "const on=useLocal({on});return h('view',{{}},h('button',{{onClick(){{on.set(!on.value)}}}},'flip'),\
-         ...Array.from({{length:20}},(_,i)=>h('view',{{key:'k'+i,className:on.value?'b':'a'}})))"
+         ...Array.from({{length:20}},(_,i)=>h('view',{{key:'k'+i,'data-row':String(i),className:on.value?'b':'a'}})))"
     );
     let module = super::source(&format!("function render(){{{body}}}"))
         .replace("__lingxiaPublish(render);", CLASSES);
