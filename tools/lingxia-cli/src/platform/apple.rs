@@ -424,6 +424,18 @@ pub fn ensure_tools() -> Result<()> {
     Ok(())
 }
 
+/// Proc-macros linked for a deployment target come out unloadable once stripped by the Xcode 27
+/// toolchain, and build dependencies never ship. `package."*"` outranks `build-override`.
+fn set_macos_deployment_target(cmd: &mut Command, version: &str) {
+    cmd.env("MACOSX_DEPLOYMENT_TARGET", version);
+    for profile in ["release", "dev"] {
+        for scope in ["build-override", "package.\"*\""] {
+            cmd.arg("--config")
+                .arg(format!("profile.{profile}.{scope}.strip=\"none\""));
+        }
+    }
+}
+
 /// Build Rust static library for iOS/macOS
 ///
 /// iOS requires static libraries (.a), not dynamic libraries (.dylib).
@@ -474,7 +486,7 @@ pub fn build_rust_staticlib(
             } else if target.contains("darwin")
                 && let Some(deploy_ver) = deployment_target
             {
-                cmd.env("MACOSX_DEPLOYMENT_TARGET", deploy_ver);
+                set_macos_deployment_target(cmd, deploy_ver);
                 println!("  {} macOS deployment target: {}", "ℹ".blue(), deploy_ver);
             }
         },
@@ -984,6 +996,38 @@ pub fn ensure_sdk_package_dependency(project_root: &Path, package_dir: &Path) ->
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn a_macos_deployment_target_leaves_build_dependencies_unstripped() {
+        let mut cmd = Command::new("cargo");
+        set_macos_deployment_target(&mut cmd, "12.0");
+
+        let env: Vec<_> = cmd.get_envs().collect();
+        assert_eq!(
+            env,
+            [(
+                std::ffi::OsStr::new("MACOSX_DEPLOYMENT_TARGET"),
+                Some(std::ffi::OsStr::new("12.0"))
+            )]
+        );
+        let args: Vec<_> = cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            args,
+            [
+                "--config",
+                "profile.release.build-override.strip=\"none\"",
+                "--config",
+                "profile.release.package.\"*\".strip=\"none\"",
+                "--config",
+                "profile.dev.build-override.strip=\"none\"",
+                "--config",
+                "profile.dev.package.\"*\".strip=\"none\"",
+            ]
+        );
+    }
 
     #[test]
     fn host_resource_bundle_is_merged_into_resource_root() {
