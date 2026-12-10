@@ -156,6 +156,16 @@ impl Fields {
             .clone()
     }
 
+    /// Take `from`'s decoded `transition` when these fields hold the same one: a class flip
+    /// patches every node of a list, and its transitions would all decode again.
+    pub(crate) fn keep_transition(&self, from: &Self) {
+        if let Some(decoded) = from.decoded.0.transition.get()
+            && self.get(field::TRANSITION) == from.get(field::TRANSITION)
+        {
+            let _ = self.decoded.0.transition.set(decoded.clone());
+        }
+    }
+
     /// The `animation` field checked, as [`crate::animation::checked_bytes`] does.
     pub(crate) fn animation_bytes(&self) -> Option<Result<(usize, Option<String>), String>> {
         let value = self.get(field::ANIMATION)?;

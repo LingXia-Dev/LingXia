@@ -667,7 +667,7 @@ fn patch<'w>(
             ..before.clone()
         }
     } else {
-        finish(
+        let record = finish(
             node,
             tag,
             parent,
@@ -680,7 +680,9 @@ fn patch<'w>(
             records,
             page,
             refusals,
-        )?
+        )?;
+        record.fields.keep_transition(&before.fields);
+        record
     };
     depths.push(depth);
     offsets.insert(start as i64, records.len());
