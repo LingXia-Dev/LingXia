@@ -37,8 +37,9 @@ export class OffscreenCanvas extends EventTarget {
   }
 }
 
-// The canvas one context owns: a write more than 1 px from the box at scale is ignored and
-// reported, and while `onContext` is pending the size stays at the event's.
+// The canvas one context owns: a write within 1 px of the box at scale takes effect at once,
+// pending or not, since engines size their own attachments from it (three floors, Pixi rounds);
+// one further off is ignored and reported.
 function contextCanvas(state, record) {
   const canvas = new OffscreenCanvas(record.width, record.height);
   const own = (axis, get) => ({
@@ -49,7 +50,7 @@ function contextCanvas(state, record) {
         warn(`VIEW_WEBGPU: ${state.name} set its ${axis} to ${next} px, its box is ${want} px at scale ${state.scale}: size the engine from onContext and onResize; the runtime sets the canvas size`);
         return;
       }
-      if (record.state === 'settled') record[axis] = next;
+      record[axis] = next;
     },
   });
   Object.defineProperties(canvas, {

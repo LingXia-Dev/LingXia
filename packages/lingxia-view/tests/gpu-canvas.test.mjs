@@ -128,6 +128,24 @@ test('size writes within 1 px are kept silently; further off is ignored and repo
   assert.match(warnings[0], /^VIEW_WEBGPU: WebGPU canvas "Game" set its height to 52 px, its box is 50 px.*the runtime sets the canvas size/);
 });
 
+test('a size write within 1 px takes effect while onContext is pending', async t => {
+  const { warnings, state } = page(t);
+  let finish;
+  state.result = () => new Promise(resolve => { finish = resolve; });
+  gpuCanvasVisible(true);
+  state.layout(100.25, 50, 2);
+  await tasks();
+  const { canvas } = state.contexts[0];
+  assert.equal(canvas.width, 201, 'the box at scale, rounded');
+  // three sizes its depth buffer to floor(width × pixelRatio): the canvas must follow it.
+  canvas.width = Math.floor(100.25 * 2);
+  assert.equal(canvas.width, 200);
+  assert.deepEqual(warnings, []);
+  finish();
+  await tasks();
+  assert.equal(canvas.width, 200, 'kept after settle');
+});
+
 test('getContext for WebGL answers null and reports it; 2d answers null silently', async t => {
   const { warnings, state } = page(t);
   gpuCanvasVisible(true);

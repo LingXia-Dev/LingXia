@@ -8396,7 +8396,7 @@ ${compose(hook, seen)}`;}
           warn2(`VIEW_WEBGPU: ${state2.name} set its ${axis} to ${next} px, its box is ${want} px at scale ${state2.scale}: size the engine from onContext and onResize; the runtime sets the canvas size`);
           return;
         }
-        if (record2.state === "settled") record2[axis] = next;
+        record2[axis] = next;
       }
     })};
     Object.defineProperties(canvas, {
