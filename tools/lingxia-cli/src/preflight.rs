@@ -589,7 +589,7 @@ impl SdkResources {
                 return false;
             };
             let output = self.icons.join(stem).with_extension(self.icon_ext);
-            stale(&[source.clone()], &[output])
+            stale(std::slice::from_ref(&source), &[output])
         })
     }
 
