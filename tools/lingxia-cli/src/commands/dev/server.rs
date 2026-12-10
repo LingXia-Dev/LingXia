@@ -30,6 +30,8 @@ const COMMAND_TIMEOUT_BUFFER: Duration = Duration::from_secs(5);
 const APP_BACKGROUND_GRACE: Duration = Duration::from_secs(5);
 /// An attach's open: a connected app in front answers at once.
 const ATTACH_OPEN_TIMEOUT: Duration = Duration::from_secs(15);
+/// Closing a replaced or ended listen's lxapp; a frozen app is not waited on longer.
+const APP_CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 const RUNTIME_EVENT_QUEUE_CAPACITY: usize = 64;
 
 /// The attach answer's `reason` when the app was in the background.
@@ -125,6 +127,11 @@ impl DevServerHandle {
     /// Keep `app_id` open in the app; see [`DevServerState::present`].
     pub fn present(&self, app_id: &str) -> Result<()> {
         self.state.present(app_id)
+    }
+
+    /// Closes `app_id` in the app if this session opened it.
+    pub fn close(&self, app_id: &str) {
+        self.state.close_presented(app_id);
     }
 
     /// `--installed`: the app runs the lxapps it last synced, so each embedded one reloads from
@@ -478,7 +485,7 @@ impl DevServerState {
     fn detach_attached(&self, app_id: &str) {
         self.lock_attached().retain(|item| item.app_id != app_id);
         self.publish_attached();
-        self.lock_presented().retain(|item| item.app_id != app_id);
+        self.close_presented(app_id);
         let _ = super::lxapp_manifest::remove_manifest(&self.store(), app_id);
         self.output.remove_app(app_id);
         if let Some(sender) = self.watch_sender() {
@@ -1800,6 +1807,39 @@ impl DevServerState {
         }))
     }
 
+    /// A listen that ends, or that another listen replaces, takes its lxapp with it: a game left
+    /// open under the next one keeps its GPU and audio.
+    fn close_presented(&self, app_id: &str) {
+        let shown = {
+            let mut presented = self.lock_presented();
+            let shown = presented
+                .iter()
+                .any(|item| item.app_id == app_id && item.shown);
+            presented.retain(|item| item.app_id != app_id);
+            shown
+        };
+        if !shown || self.runtime_sender().is_none() {
+            return;
+        }
+        let _guard = self.lock_command_forwarding();
+        if let Err(err) = self.runtime_request(
+            lingxia_control_protocol::methods::lxapp::CLOSE,
+            serde_json::json!({ "appid": app_id }),
+            APP_CLOSE_TIMEOUT,
+        ) {
+            eprintln!("  ✗ close {app_id} failed: {err:#}");
+        }
+    }
+
+    /// Lxapps another listen presented, which a new listen replaces.
+    fn replaced_by(&self, app_id: &str) -> Vec<String> {
+        self.lock_presented()
+            .iter()
+            .filter(|item| item.app_id != app_id)
+            .map(|item| item.app_id.clone())
+            .collect()
+    }
+
     fn open_lxapp(&self, app_id: &str, timeout: Duration) -> Result<()> {
         let _guard = self.lock_command_forwarding();
         let started = Instant::now();
@@ -2776,6 +2816,9 @@ fn handle_lxapp_attach(
         .unwrap_or(true);
     let mut result = serde_json::json!({ "appId": app_id, "opened": false });
     if open {
+        for replaced in state.replaced_by(&app_id) {
+            state.close_presented(&replaced);
+        }
         let connected = state.runtime_sender().is_some();
         match state.present(&app_id) {
             Ok(()) => result["opened"] = serde_json::Value::Bool(connected),
@@ -3471,6 +3514,63 @@ mod tests {
         };
         app_state(&state, true);
         assert_eq!(runtime.join().unwrap(), [lxapp::RESTART, lxapp::OPEN]);
+    }
+
+    #[test]
+    fn a_listen_closes_the_lxapp_it_opened_when_replaced_and_when_it_ends() {
+        use lingxia_control_protocol::methods::lxapp;
+        let state = Arc::new(authenticated_state());
+        let (tx, rx) = mpsc::channel();
+        state.claim_runtime_sender(tx);
+        let runtime = {
+            let state = state.clone();
+            thread::spawn(move || {
+                let mut calls = Vec::new();
+                while let Ok(DevSessionMessage::Request(request)) =
+                    rx.recv_timeout(Duration::from_secs(3))
+                {
+                    calls.push(format!(
+                        "{} {}",
+                        request.method,
+                        request
+                            .params
+                            .as_ref()
+                            .map_or("", |p| p["appid"].as_str().unwrap_or(""))
+                    ));
+                    state
+                        .take_pending_result(&request.id)
+                        .unwrap()
+                        .send(DevSessionMessage::Response(
+                            lingxia_control_protocol::ControlResponse {
+                                id: request.id,
+                                result: Some(serde_json::json!({})),
+                                error: None,
+                            },
+                        ))
+                        .unwrap();
+                }
+                calls
+            })
+        };
+        state.present("pond").unwrap();
+        for replaced in state.replaced_by("lumen") {
+            state.close_presented(&replaced);
+        }
+        state.present("lumen").unwrap();
+        state.detach_attached("lumen");
+        // Pond's own listen ending later closes nothing more.
+        state.detach_attached("pond");
+        assert_eq!(
+            runtime.join().unwrap(),
+            [
+                format!("{} pond", lxapp::RESTART),
+                format!("{} pond", lxapp::OPEN),
+                format!("{} pond", lxapp::CLOSE),
+                format!("{} lumen", lxapp::RESTART),
+                format!("{} lumen", lxapp::OPEN),
+                format!("{} lumen", lxapp::CLOSE),
+            ]
+        );
     }
 
     #[test]

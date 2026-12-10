@@ -228,6 +228,7 @@ fn host_and_attach(request: AttachRequest, port: u16) -> Result<()> {
             }
             std::thread::sleep(Duration::from_millis(150));
         }
+        server.close(&app_id);
         Ok(())
     })();
     drop(registration);
