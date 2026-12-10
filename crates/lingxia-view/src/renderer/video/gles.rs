@@ -386,6 +386,7 @@ unsafe fn wrap(
                 usage: wgpu::TextureUses::RESOURCE,
                 memory_flags: wgpu::hal::MemoryFlags::empty(),
                 view_formats: Vec::new(),
+                texture_binding_view_dimension: Some(wgpu::TextureViewDimension::D2),
             },
             None,
         );
@@ -400,8 +401,10 @@ unsafe fn wrap(
                 format: wgpu::TextureFormat::Rgba8Unorm,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             },
             wgpu::TextureUses::RESOURCE,
+            true,
         )
     }
 }

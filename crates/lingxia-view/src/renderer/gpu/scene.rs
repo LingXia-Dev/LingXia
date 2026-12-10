@@ -1026,6 +1026,7 @@ mod tests {
                     | wgpu::TextureUsages::TEXTURE_BINDING
                     | wgpu::TextureUsages::STORAGE_BINDING,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             });
             let view = texture.create_view(&Default::default());
             let mut bindings = crate::renderer::gpu::images::ImageTextures::default()
@@ -1176,6 +1177,7 @@ mod tests {
                     | wgpu::TextureUsages::TEXTURE_BINDING
                     | wgpu::TextureUsages::STORAGE_BINDING,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             });
             let view = texture.create_view(&Default::default());
             let bindings = crate::renderer::gpu::images::ImageTextures::default().bindings(
@@ -1407,6 +1409,7 @@ mod tests {
                     | wgpu::TextureUsages::TEXTURE_BINDING
                     | wgpu::TextureUsages::STORAGE_BINDING,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             })
         };
         let mut draw = |scenes: Vec<&vello_gpu::Scene>,

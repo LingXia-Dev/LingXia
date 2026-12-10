@@ -149,11 +149,12 @@ napi-sys-ohos = "1.2.0"
 skrifa = "=0.44.0"
 kurbo = "=0.13.1"
 peniko = "=0.6.1"
-vello_cpu = "=0.4.0"
-vello_common = { version = "=0.4.0", default-features = false }
-vello_gpu = { version = "=0.4.0", default-features = false }
-glifo = "=0.5.0"
-wgpu = { version = "=30.0.2", default-features = false }
+vello_cpu = "=0.5.0"
+vello_common = { version = "=0.5.0", default-features = false }
+# Vello GPU 0.5 on wgpu 31 (linebender/vello#2136), until Vello GPU releases on wgpu 31.
+vello_gpu = { package = "lingxia-vello-gpu", version = "=0.5.0", default-features = false }
+glifo = "=0.6.0"
+wgpu = { version = "=31.0.1", default-features = false }
 raw-window-handle = "=0.6.2"
 parley = { version = "=0.12.0", default-features = false }
 taffy = { package = "lingxia-taffy", version = "=0.16.0" }
@@ -272,7 +273,7 @@ opt-level = 2
 opt-level = 2
 [profile.dev.package.vello_common]
 opt-level = 2
-[profile.dev.package.vello_gpu]
+[profile.dev.package.lingxia-vello-gpu]
 opt-level = 2
 [profile.dev.package.parley]
 opt-level = 2

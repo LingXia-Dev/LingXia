@@ -39,7 +39,7 @@ const FAST_VIEW_CRATES: [&str; 26] = [
     "lingxia-view-harmony",
     "lingxia-view-apple",
     "vello_common",
-    "vello_gpu",
+    "lingxia-vello-gpu",
     "glifo",
     "taffy",
     "parley",

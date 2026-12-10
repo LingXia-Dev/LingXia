@@ -3888,8 +3888,10 @@ mod platform {
                         format: wgpu::TextureFormat::Bgra8Unorm,
                         usage: wgpu::TextureUsages::TEXTURE_BINDING,
                         view_formats: &[],
+                        texture_binding_view_dimension: None,
                     },
                     wgpu::TextureUses::RESOURCE,
+                    true,
                 );
                 Ok((
                     texture,
@@ -4090,8 +4092,10 @@ impl MetalPixelBufferImporter {
                     format: wgpu::TextureFormat::Bgra8Unorm,
                     usage: wgpu::TextureUsages::TEXTURE_BINDING,
                     view_formats: &[],
+                    texture_binding_view_dimension: None,
                 },
                 wgpu::TextureUses::RESOURCE,
+                true,
             );
             Ok((
                 texture,
@@ -4199,6 +4203,7 @@ pub unsafe fn import_hardware_buffer(
                 usage: wgpu::TextureUses::RESOURCE,
                 memory_flags: wgpu::hal::MemoryFlags::empty(),
                 view_formats: Vec::new(),
+                texture_binding_view_dimension: Some(wgpu::TextureViewDimension::D2),
             },
             None,
             wgpu::hal::vulkan::TextureMemory::Dedicated(memory),
@@ -4215,8 +4220,10 @@ pub unsafe fn import_hardware_buffer(
                 format: wgpu::TextureFormat::Rgba8Unorm,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             },
             wgpu::TextureUses::RESOURCE,
+            true,
         ))
     }
 }

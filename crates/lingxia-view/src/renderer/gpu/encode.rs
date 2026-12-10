@@ -16,7 +16,10 @@ impl DisplayList {
         image_ids: &HashMap<usize, vello_gpu::ImageSource>,
         glyph_images: &mut HashMap<usize, Arc<vello_gpu::Pixmap>>,
     ) -> Result<(), String> {
-        context.reset_and_resize(self.width, self.height);
+        context.reset_with(vello_common::ResetOptions {
+            size: Some((self.width, self.height)),
+            shrink: false,
+        });
         self.sparse_span(
             cache,
             context,
@@ -91,7 +94,10 @@ impl DisplayList {
         segment: &crate::renderer::gpu::scene::Segment,
         underlay: bool,
     ) -> Result<(), String> {
-        context.reset_and_resize(self.width, self.height);
+        context.reset_with(vello_common::ResetOptions {
+            size: Some((self.width, self.height)),
+            shrink: false,
+        });
         if underlay {
             self.underlay(
                 context,
@@ -163,7 +169,10 @@ impl DisplayList {
         segment: &crate::renderer::gpu::scene::Segment,
         area: [u16; 4],
     ) -> Result<(), String> {
-        context.reset_and_resize(self.width, self.height);
+        context.reset_with(vello_common::ResetOptions {
+            size: Some((self.width, self.height)),
+            shrink: false,
+        });
         let [x0, y0, x1, y1] = area.map(f64::from);
         let bounds = PaintRect::new(x0, y0, x1, y1);
         context.set_transform(Affine::IDENTITY);
@@ -204,7 +213,10 @@ impl DisplayList {
         glyph_images: &mut HashMap<usize, Arc<vello_gpu::Pixmap>>,
         boxes: &[[u16; 4]],
     ) -> Result<(), String> {
-        context.reset_and_resize(self.width, self.height);
+        context.reset_with(vello_common::ResetOptions {
+            size: Some((self.width, self.height)),
+            shrink: false,
+        });
         let (_, paints) = self.composition_span(0..self.commands.len() + 1)?;
         for area in boxes {
             let [x0, y0, x1, y1] = area.map(f64::from);

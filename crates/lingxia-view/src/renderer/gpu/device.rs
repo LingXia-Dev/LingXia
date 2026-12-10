@@ -384,6 +384,7 @@ pub(crate) fn target_view(device: &wgpu::Device, width: u32, height: u32) -> wgp
                 | wgpu::TextureUsages::COPY_SRC
                 | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         })
         .create_view(&wgpu::TextureViewDescriptor::default())
 }

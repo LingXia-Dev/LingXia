@@ -72,6 +72,7 @@ fn gpu_texture_capture_blurs_and_continues_existing_target() {
             format: wgpu::TextureFormat::Rgba8Unorm,
             usage,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         })
     };
     let target = texture(
@@ -330,6 +331,7 @@ fn gpu_saturation_matches_cpu_and_keeps_batched_parameters_independent() {
                 | wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         })
     };
     let source = make_texture(SIZE as u32);

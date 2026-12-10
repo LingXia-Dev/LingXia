@@ -168,7 +168,7 @@ opt-level = 2
 opt-level = 2
 [profile.dev.package.vello_common]
 opt-level = 2
-[profile.dev.package.vello_gpu]
+[profile.dev.package.lingxia-vello-gpu]
 opt-level = 2
 [profile.dev.package.parley]
 opt-level = 2

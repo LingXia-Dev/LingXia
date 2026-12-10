@@ -266,6 +266,7 @@ impl TerminalPipeline {
             format: SURFACE_FORMAT,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[TARGET_FORMAT],
+            texture_binding_view_dimension: None,
         });
         let srgb_view = texture.create_view(&wgpu::TextureViewDescriptor {
             format: Some(TARGET_FORMAT),
@@ -503,6 +504,7 @@ impl TerminalPipeline {
             format: wgpu::TextureFormat::Bgra8Unorm,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let atlas_view = atlas_texture.create_view(&wgpu::TextureViewDescriptor::default());
         let atlas_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -587,6 +589,7 @@ impl TerminalPipeline {
             format,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         self.queue.write_texture(
             texture.as_image_copy(),
@@ -979,6 +982,7 @@ impl GpuSurface {
                 format: SURFACE_FORMAT,
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
                 view_formats: &[TARGET_FORMAT],
+                texture_binding_view_dimension: None,
             });
             let srgb_view = texture.create_view(&wgpu::TextureViewDescriptor {
                 format: Some(TARGET_FORMAT),

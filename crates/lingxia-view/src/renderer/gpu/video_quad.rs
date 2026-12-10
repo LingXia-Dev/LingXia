@@ -559,6 +559,7 @@ fn render(
             | wgpu::TextureUsages::TEXTURE_BINDING
             | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     let size = vello_gpu::RenderSize {
         width: size[0],

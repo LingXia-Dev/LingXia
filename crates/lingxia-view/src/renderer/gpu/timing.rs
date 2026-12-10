@@ -41,6 +41,7 @@ pub(crate) fn start(device: &wgpu::Device) -> bool {
             format: wgpu::TextureFormat::R8Unorm,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         })
         .create_view(&Default::default());
     *ACTIVE.lock().unwrap_or_else(|p| p.into_inner()) = Some(Sample {
