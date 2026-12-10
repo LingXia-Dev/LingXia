@@ -537,6 +537,13 @@ outside the window may never report its new position, and the layer stays
 under the current page, where any reveal, slide or pull-to-refresh exposes it.
 It reports the kept page's insets as they will be when shown.
 
+A covered push or pop (API 29+) stages the incoming page as soon as its view
+exists: attached under the page shown, active, its layer hidden and off screen,
+asking for no reveal and holding no window draw. Its layout, surface and first
+frame then run while the outgoing page is copied for the cover; the navigation
+reveals it as usual. A page still in the window (a kept tab) is not staged, and
+a superseded or failed navigation takes its staged page out again.
+
 ### Apple
 
 `lingxia-view-apple` implements the adapter traits over UIKit/AppKit (`CAMetalLayer` presentation,

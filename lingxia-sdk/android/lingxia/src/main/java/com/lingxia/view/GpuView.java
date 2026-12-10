@@ -500,6 +500,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                 layoutPending = false;
                 if (destroyed || !active) return true;
                 syncVisibility();
+                if (staged) return true;
                 // Keys go to the focused view, so the page now shown takes it from the one it covers.
                 if (!surface.hasFocus() && (webviews == null || !webviews.hasFocusedWebView())) surface.requestFocus();
                 // Shown in the same frame when the target already holds a frame for this layout.
@@ -515,6 +516,18 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     private boolean surfaceRetained = KEEP_SURFACES, revealed = true, holdSurface;
     private static final float OFF_SCREEN = -100_000f;
     public static boolean keepsSurfaces() { return KEEP_SURFACES; }
+    /** Drawing off screen behind the page shown, before anything asked to reveal it. */
+    private boolean staged;
+    /**
+     * Lay out, take a surface and draw the first frame off screen while the page shown stays,
+     * so a navigation's capture of that page overlaps this one's start; a later
+     * {@link #afterCurrentFrame} reveals it. Kept surfaces only: below them a hidden page has none.
+     */
+    public void stage() {
+        if (destroyed || !KEEP_SURFACES) return;
+        staged = true; revealed = false;
+        resume();
+    }
     /** The runtime's retention decision for this page while it is hidden. */
     public void setSurfaceRetained(boolean retained) {
         surfaceRetained = KEEP_SURFACES && retained;
@@ -524,7 +537,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     private final java.util.ArrayList<Runnable> revealWaiters = new java.util.ArrayList<>();
     /** Stay hidden, so the page beneath remains on screen, until the core reveals this page; then run [then]. */
     public void revealOnFirstFrame(Runnable then) {
-        revealed = false; revealWaiters.add(then); updateSurfaceVisibility();
+        staged = false; revealed = false; revealWaiters.add(then); updateSurfaceVisibility();
         // The incoming page is not laid out yet; its environment is sampled after layout.
         if (!destroyed && active) afterLayout();
         else if (!destroyed) nativeReveal(host, hasSurfaceFrame);
@@ -537,7 +550,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     public void afterCurrentFrame(androidx.core.util.Consumer<Boolean> then) {
         if (destroyed) { then.accept(false); return; }
         currentFrameWaiters.add(then);
-        revealed = false; revealWaiters.add(() -> answerCurrentFrame(true)); updateSurfaceVisibility();
+        staged = false; revealed = false; revealWaiters.add(() -> answerCurrentFrame(true)); updateSurfaceVisibility();
         // Its environment is sampled after layout; a page not yet resumed reveals from resume().
         if (active) afterLayout();
         // The core's watchdog reveals a page that never presents still held; answer before a cover could stay up.
@@ -602,10 +615,11 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             surface.setTranslationX(onScreen ? 0f : OFF_SCREEN);
             showLayer(onScreen && shown);
         }
-        setImportantForAccessibility(active ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        boolean reachable = active && !staged;
+        setImportantForAccessibility(reachable ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
             : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        setDescendantFocusability(active ? FOCUS_AFTER_DESCENDANTS : FOCUS_BLOCK_DESCENDANTS);
-        if (!active && surface.hasFocus()) surface.clearFocus();
+        setDescendantFocusability(reachable ? FOCUS_AFTER_DESCENDANTS : FOCUS_BLOCK_DESCENDANTS);
+        if (!reachable && surface.hasFocus()) surface.clearFocus();
         if (ime != null) updateCaretActivity();
     }
     /**
@@ -714,7 +728,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     public void pause() {
         nativeGpuActive(false);
         surface.cancelRefreshGesture(); finishSurfaceRedraws();
-        active = false; frozen = false; factsStale(); updateSurfaceVisibility(); ime.clear(true);
+        active = false; frozen = false; staged = false; factsStale(); updateSurfaceVisibility(); ime.clear(true);
         cancel();
     }
     public void park() {
@@ -1227,7 +1241,8 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     @Override public void surfaceRedrawNeeded(SurfaceHolder holder) { requestFrame(); }
     @Override public void surfaceRedrawNeededAsync(SurfaceHolder holder, Runnable finished) {
         if (destroyed || !active || !holder.getSurface().isValid()) { finished.run(); return; }
-        surfaceRedraws.add(finished);
+        // A staged page's layer is hidden: the window's draw need not wait for its frame.
+        if (staged) finished.run(); else surfaceRedraws.add(finished);
         requestFrame();
     }
     private void finishSurfaceRedraws() {

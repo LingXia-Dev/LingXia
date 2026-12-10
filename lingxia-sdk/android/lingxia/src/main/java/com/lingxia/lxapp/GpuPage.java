@@ -116,6 +116,7 @@ public final class GpuPage extends FrameLayout {
     public void clearPullToRefresh(GpuView.PullToRefresh callback) { content.clearPullToRefresh(callback); }
     @Override public boolean canScrollVertically(int direction) { return content.canScrollVertically(direction); }
     public void resume() { content.resume(); }
+    public void stage() { content.stage(); }
     public void pause() { content.pause(); }
     public void freeze() { content.freeze(); }
     public void capturePreview(androidx.core.util.Consumer<android.graphics.Bitmap> completed) { content.captureFrame(completed); }

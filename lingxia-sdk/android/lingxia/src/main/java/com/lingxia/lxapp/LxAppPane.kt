@@ -100,6 +100,7 @@ internal class LxAppPane(
     fun detach() {
         ++gpuTransitionVersion
         clearGpuTransitionCover()
+        dropStagedIncoming()
         NativeBridge.notifyPageInactive(currentWebView)
         currentWebView?.pause()
         currentWebView = null
@@ -113,6 +114,7 @@ internal class LxAppPane(
         pendingGpuDisposals.toList().forEach { it.run() }
         ++gpuTransitionVersion
         clearGpuTransitionCover()
+        dropStagedIncoming()
         pullToRefreshHelper?.detach()
         // Destroy native components before pausing WebView
         NativeBridge.notifyPageDestroyed(currentWebView)
@@ -302,6 +304,10 @@ internal class LxAppPane(
     internal var gpuOutgoingCover: android.widget.ImageView? = null
     /** The outgoing page's copy in flight and the transitions waiting on it, in arrival order. */
     internal var outgoingCapture: Pair<GpuPage, MutableList<Pair<Long, Runnable>>>? = null
+    /** The container of a covered navigation's incoming page, drawing off screen until the navigation shows it. */
+    internal var stagedIncoming: FrameLayout? = null
+    /** The navigation whose incoming page may still be staged; 0 once it ran. */
+    internal var stagingFor = 0L
     internal val pendingGpuDisposals = mutableSetOf<Runnable>()
 
     internal var lastReportedShellWidthDp: Int = -1
@@ -988,6 +994,7 @@ internal class LxAppPane(
             }
         }
         clearGpuTransitionCover()
+        dropStagedIncoming()
         // The switch did not happen: the page frozen for it stays the current one.
         (currentWebView as? GpuPage)?.resume()
         LxLog.e(TAG, "WebView not available for appId=$appId, page=${webtag ?: "current"} (status=$status)")
@@ -1290,6 +1297,7 @@ internal class LxAppPane(
         val covered = !(animationType == AnimationType.NONE && com.lingxia.view.GpuView.keepsSurfaces())
         val navigate = Runnable {
             if (version != gpuTransitionVersion || activity.isFinishing || activity.destroyed) return@Runnable
+            stagingFor = 0L
             // Frozen before the chrome changes: re-laid out under the next page's bars, the
             // outgoing page would repaint shifted and its last frame would no longer be its own.
             val outgoing = (currentWebView as? GpuPage)?.takeIf { !covered }
@@ -1307,7 +1315,9 @@ internal class LxAppPane(
                 LxLog.e(TAG, "Navigation failed: ${error.message}", error)
             }
         }
+        dropStagedIncoming()
         if (currentWebView is GpuPage && gpuTransitionCover == null && covered) {
+            stageIncoming(webtag, version)
             prepareGpuTransition(version, navigate)
         } else {
             navigate.run()
@@ -1324,6 +1334,7 @@ internal class LxAppPane(
         }
         val version = ++gpuTransitionVersion
         LxLog.d(NAV_TAG, "tab click $index v$version")
+        dropStagedIncoming()
         val dispatch = Runnable {
             if (version != gpuTransitionVersion || activity.isFinishing || activity.destroyed) return@Runnable
             val handled = NativeApi.onLxappEvent(appId, NativeApi.UI_EVENT_TABBAR_CLICK, index.toString())
@@ -1363,6 +1374,46 @@ internal class LxAppPane(
                 webViewContainer.invalidate()
             } else webViewContainer.postOnAnimation(committed)
         }
+    }
+
+    /**
+     * Attach [webtag]'s page hidden behind the one shown while that one is captured for the
+     * cover: its layout, surface and first frame then overlap the capture instead of following it.
+     */
+    internal fun stageIncoming(webtag: String?, version: Long) {
+        if (webtag == null || !com.lingxia.view.GpuView.keepsSurfaces()) return
+        stagingFor = version
+        val stage = stage@{ view: View? ->
+            val page = view as? GpuPage ?: return@stage
+            // Only a page out of the window: a kept one already has its surface.
+            val parent = page.parent as? ViewGroup
+            if (version != stagingFor || version != gpuTransitionVersion || parent?.parent != null || page === currentWebView ||
+                activity.isFinishing || activity.destroyed) return@stage
+            parent?.removeView(page)
+            val container = FrameLayout(activity).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+                addView(page)
+            }
+            // Under the page shown, whose surface hole hides this one's window content.
+            webViewContainer.addView(container, 0)
+            stagedIncoming = container
+            page.visibility = View.VISIBLE
+            page.stage()
+        }
+        NativeApi.awaitPageView(appId, currentSessionId, webtag) { view, _ ->
+            activity.runOnUiThread { stage(view) }
+        }?.let(stage)
+    }
+
+    /** Take a staged page that no navigation showed out of the window again. */
+    internal fun dropStagedIncoming() {
+        val container = stagedIncoming ?: return
+        stagedIncoming = null
+        val page = container.getChildAt(0)
+        if (container.tag == "current_webview_container" || page === currentWebView) return
+        (page as? GpuPage)?.pause()
+        webViewContainer.removeView(container)
     }
 
     fun preserveGpuPageBeforeDisposal(page: GpuPage, release: Runnable) {
@@ -1933,6 +1984,7 @@ internal class LxAppPane(
             // attached wrapper for the same reason.
             val liveContainer = (newWebView.parent as? FrameLayout)
                 ?.takeIf { it.parent === webViewContainer }
+            if (stagedIncoming === liveContainer) stagedIncoming = null else dropStagedIncoming()
 
             if (liveContainer == null && newWebView.parent != null) {
                 (newWebView.parent as? ViewGroup)?.removeView(newWebView)
