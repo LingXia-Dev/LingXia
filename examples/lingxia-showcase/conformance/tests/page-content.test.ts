@@ -21,9 +21,16 @@ const showcasePages = await rawAutomation().lxapp(SHOWCASE_APP_ID).pages();
  * reason instead when that cannot be known.
  */
 async function pageRegion(t: Fixture, shot: Shot, name: string): Promise<{ region: PixelRegion; scale: number } | string> {
-  const window = await t.app.chrome.viewport().catch(() => null);
-  if (!window) return 'the host does not report its window size';
+  const reported = await t.app.chrome.viewport().catch(() => null);
+  if (!reported) return 'the host does not report its window size';
   const page = await t.app.view.viewport();
+  // Windows reports the window in physical pixels, the page in points: bring the window to the
+  // page's points by the page's own pixels per point.
+  const pagePixels = (await t.app.view.screenshot()).width / page.width;
+  const physical = Math.abs(shot.width / reported.width - 1) < 0.01 && pagePixels > 1.05;
+  const window = physical
+    ? { ...reported, width: reported.width / pagePixels, height: reported.height / pagePixels }
+    : reported;
   const scale = shot.width / window.width;
   if (Math.abs(shot.height / scale - window.height) > 2) {
     return `the window shot (${shot.width}x${shot.height}) is not the reported window (${window.width}x${window.height} points)`;

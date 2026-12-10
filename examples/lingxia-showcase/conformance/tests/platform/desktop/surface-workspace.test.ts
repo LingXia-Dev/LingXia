@@ -1895,6 +1895,9 @@ test('docks the footer Chat WebView physically beside the main after resize', {
     ];
     const inputMarker = 'physical-overlay-front';
     await chatTextarea.fill('');
+    // The click is by screen point: a window raised over the host since the footer click (the
+    // terminal running the specs) would take it, and the typing after it.
+    host = await ensureHostForeground(desktop, host);
     await desktop.pointer.click({ at: inputPoint });
     let focusSeen = 'no completed observation';
     await waitForValue(async () => {

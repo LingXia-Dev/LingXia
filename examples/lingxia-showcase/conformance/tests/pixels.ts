@@ -52,7 +52,11 @@ export async function reveal(t: Fixture, locator: ReturnType<Fixture['app']['vie
   for (let attempt = 0; attempt < 12; attempt++) {
     const box = await locator.boundingBox();
     const viewport = await view.viewport();
-    if (box.y >= viewport.top + 8 && box.y + box.height <= viewport.top + viewport.height * within - 8) return;
+    // A short desktop window (a 1080p display at 150%) leaves less than 8 points either side.
+    const room = viewport.height * within - box.height;
+    if (room < 0) throw new Error(`the element is ${box.height} tall, more than the ${Math.round(viewport.height * within)} points it must fit in`);
+    const margin = Math.min(8, room / 2 - 0.5);
+    if (box.y >= viewport.top + margin && box.y + box.height <= viewport.top + viewport.height * within - margin) return;
     const wanted = box.y + box.height / 2 - (viewport.top + viewport.height * within / 2);
     const dy = Math.sign(wanted) * Math.min(Math.abs(wanted), viewport.height / 3);
     // Past the system's edge-swipe zone (16 dp on gesture-navigation phones), on a card's padding.

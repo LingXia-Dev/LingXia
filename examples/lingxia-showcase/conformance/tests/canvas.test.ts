@@ -1,6 +1,7 @@
 import { expect, test } from '@lingxia/test';
 import { openDemo } from './open-demo';
 import { apart, reveal, sample, type Fixture } from './pixels';
+import { decodePng } from './png.js';
 
 // The squares of the "Every drawing call" demo: square `i` of a canvas sits `CELL` points apart
 // in rows of four, each drawn white before its call, with the element's background in between.
@@ -34,13 +35,26 @@ async function probe(t: Fixture, canvas: string, probes: Probe[]) {
   return { box, point };
 }
 
-/** How many red pixels a square has inside `[x0, x1) × [y0, y1)`, sampled every point. */
-async function redIn(t: Fixture, canvas: string, square: number, [x0, x1]: [number, number], [y0, y1]: [number, number]) {
-  const box = await t.app.view.testId(canvas).boundingBox();
-  const points: [number, number][] = [];
-  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++)
-    points.push([box.x + (square % 4) * CELL + x + 0.5, box.y + Math.floor(square / 4) * CELL + y + 0.5]);
-  return (await sample(t, points)).filter(isRed).length;
+/** Counts the red pixels a square of `canvas` has inside `[x0, x1) × [y0, y1)`, every point,
+ * off one screenshot decoded once: a decode per count outruns the test's timeout. */
+async function redCounter(t: Fixture, canvas: string) {
+  const view = t.app.view;
+  const box = await view.testId(canvas).boundingBox();
+  const viewport = await view.viewport();
+  let scale = 1;
+  const shot = await decodePng((await view.screenshot()).base64, width => {
+    scale = width / viewport.width;
+    return Math.round((box.y + box.height - viewport.top + 2) * scale);
+  }, () => Math.round((box.x + box.width - viewport.left + 2) * scale));
+  return (square: number, [x0, x1]: [number, number], [y0, y1]: [number, number]) => {
+    let red = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const px = box.x + (square % 4) * CELL + x + 0.5 - viewport.left;
+      const py = box.y + Math.floor(square / 4) * CELL + y + 0.5 - viewport.top;
+      if (isRed(shot.at(Math.round(px * scale), Math.round(py * scale)))) red++;
+    }
+    return red;
+  };
 }
 
 // What one press of Check reports: each value the context ignored, once.
@@ -154,20 +168,21 @@ test('gradients, text, images and state draw as the standard says', {
       { square: 20, at: [57, 57], is: YELLOW, what: 'a named colour is a colour' },
       { square: 21, at: [57, 38], is: RED, what: 'light-dark() takes its light side in light' },
     ]);
+    const redIn = await redCounter(t, canvas);
     // Text: where its alignment, baseline, direction and maxWidth put it.
-    expect(await redIn(t, canvas, 4, [41, 76], [20, 56]), 'left-aligned text starts at x').toBeGreaterThan(20);
-    expect(await redIn(t, canvas, 4, [0, 37], [0, 76]), 'left-aligned text draws nothing before x').toBe(0);
-    expect(await redIn(t, canvas, 5, [0, 36], [40, 76]), 'rtl start text ends at x, below a top baseline').toBeGreaterThan(20);
-    expect(await redIn(t, canvas, 5, [39, 76], [0, 76]), 'rtl start text draws nothing after x').toBe(0);
-    expect(await redIn(t, canvas, 5, [0, 76], [0, 37]), 'top-baseline text draws nothing above y').toBe(0);
-    expect(await redIn(t, canvas, 17, [5, 35], [20, 56]), 'maxWidth text still draws').toBeGreaterThan(10);
-    expect(await redIn(t, canvas, 17, [38, 76], [0, 76]), 'maxWidth squeezes the text into its width').toBe(0);
-    const stroked = await redIn(t, canvas, 6, [0, 76], [0, 76]);
-    const filled = await redIn(t, canvas, 7, [0, 76], [0, 76]);
+    expect(redIn(4, [41, 76], [20, 56]), 'left-aligned text starts at x').toBeGreaterThan(20);
+    expect(redIn(4, [0, 37], [0, 76]), 'left-aligned text draws nothing before x').toBe(0);
+    expect(redIn(5, [0, 36], [40, 76]), 'rtl start text ends at x, below a top baseline').toBeGreaterThan(20);
+    expect(redIn(5, [39, 76], [0, 76]), 'rtl start text draws nothing after x').toBe(0);
+    expect(redIn(5, [0, 76], [0, 37]), 'top-baseline text draws nothing above y').toBe(0);
+    expect(redIn(17, [5, 35], [20, 56]), 'maxWidth text still draws').toBeGreaterThan(10);
+    expect(redIn(17, [38, 76], [0, 76]), 'maxWidth squeezes the text into its width').toBe(0);
+    const stroked = redIn(6, [0, 76], [0, 76]);
+    const filled = redIn(7, [0, 76], [0, 76]);
     expect(stroked, 'strokeText draws the outline').toBeGreaterThan(20);
     expect(stroked, 'strokeText leaves the glyph hollow').toBeLessThan(filled * 0.6);
-    expect(await redIn(t, canvas, 22, [0, 76], [0, 76]), 'an em font draws at the element\'s size').toBeGreaterThan(100);
-    expect(await redIn(t, canvas, 23, [0, 76], [0, 76]), 'a pt font draws').toBeGreaterThan(100);
+    expect(redIn(22, [0, 76], [0, 76]), 'an em font draws at the element\'s size').toBeGreaterThan(100);
+    expect(redIn(23, [0, 76], [0, 76]), 'a pt font draws').toBeGreaterThan(100);
     await t.attach('canvas-paints.png', await t.app.view.screenshot());
   } finally {
     await t.app.view.environment(null);
@@ -176,6 +191,8 @@ test('gradients, text, images and state draw as the standard says', {
 
 test('theme colours in a drawing resolve to the page palette in light and in dark', {
   id: 'CANVAS-THEME-001', covers: ['view:canvas', 'view:environment'], start: openDemo('calls'),
+  // Four reads, each a whole-page shot decoded here, which takes seconds on a loaded machine.
+  timeout: 90_000,
 }, async (t) => {
   const view = t.app.view;
   const canvas = view.testId('lab-calls-paints');
@@ -276,12 +293,13 @@ test('compositing, Path2D, lines, letter spacing and measured text draw as the s
     const [erased, outside, gap] = await sample(t, [point(0, [38, 38]), point(3, [38, 6]), point(0, [78, 38])]);
     expect(near(erased, gap, 6), `destination-out erases: rgb(${erased}) against rgb(${gap})`).toBe(true);
     expect(near(outside, gap, 6), `source-in clears outside the source: rgb(${outside})`).toBe(true);
-    expect(await redIn(t, canvas, 3, [20, 56], [16, 34]), 'source-in clears the destination outside the source').toBe(0);
+    const redIn = await redCounter(t, canvas);
+    expect(redIn(3, [20, 56], [16, 34]), 'source-in clears the destination outside the source').toBe(0);
     // letterSpacing 20px carries the second H to the square's right edge.
-    expect(await redIn(t, canvas, 7, [52, 76], [20, 56]), 'letterSpacing spaces the letters out').toBeGreaterThan(10);
+    expect(redIn(7, [52, 76], [20, 56]), 'letterSpacing spaces the letters out').toBeGreaterThan(10);
     // The measured ink, centred: as much red each side of the middle, and a margin all round.
-    const [left, right] = [await redIn(t, canvas, 8, [0, 38], [0, 76]), await redIn(t, canvas, 8, [38, 76], [0, 76])];
-    const [top, bottom] = [await redIn(t, canvas, 8, [0, 76], [0, 38]), await redIn(t, canvas, 8, [0, 76], [38, 76])];
+    const [left, right] = [redIn(8, [0, 38], [0, 76]), redIn(8, [38, 76], [0, 76])];
+    const [top, bottom] = [redIn(8, [0, 76], [0, 38]), redIn(8, [0, 76], [38, 76])];
     expect(Math.abs(left - right) / (left + right), `measureText centres the ink across: ${left} | ${right}`).toBeLessThan(0.2);
     expect(Math.abs(top - bottom) / (top + bottom), `measureText centres the ink down: ${top} / ${bottom}`).toBeLessThan(0.25);
     await t.attach('canvas-more.png', await t.app.view.screenshot());
@@ -509,11 +527,17 @@ test('a playing kaleidoscope moves its pattern frame by frame, holds it when pau
   await view.testId('lab-kaleidoscope-clear').click();
   await view.testId('lab-kaleidoscope-play').click();
   await expect(state).toHaveAttribute('data-state', 'sectors=6 strokes=0 playing=true');
-  const box = await canvas.boundingBox();
-  const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+  // A click may scroll the page, and a short window then leaves the canvas above the top:
+  // bring it back and measure it again before each read.
+  const centre = async (): Promise<[number, number]> => {
+    await reveal(t, canvas);
+    const box = await canvas.boundingBox();
+    return [box.x + box.width / 2, box.y + box.height / 2];
+  };
   // A ring of points across one sector, as far from the centre as the pieces go.
-  const ring = [0.2, 0.35, 0.5, 0.65, 0.8].flatMap(f => [40, 70, 100].map(d =>
+  const ringAt = ([cx, cy]: [number, number]) => [0.2, 0.35, 0.5, 0.65, 0.8].flatMap(f => [40, 70, 100].map(d =>
     [cx + d * Math.cos(f * Math.PI / 3), cy + d * Math.sin(f * Math.PI / 3)] as [number, number]));
+  const ring = ringAt(await centre());
   await view.advanceFrames(1, 0);
   const first = await sample(t, ring);
   expect(near((await sample(t, ring))[0], first[0], 8), 'without a step the pattern holds').toBe(true);
@@ -522,7 +546,8 @@ test('a playing kaleidoscope moves its pattern frame by frame, holds it when pau
   expect(moved.some((pixel, i) => apart(first[i], pixel)), 'a second of frames moves the pattern').toBe(true);
   await view.testId('lab-kaleidoscope-play').click();
   await expect(state).toHaveAttribute('data-state', 'sectors=6 strokes=0 playing=false');
-  const paused = await sample(t, ring);
+  const [cx, cy] = await centre();
+  const paused = await sample(t, ringAt([cx, cy]));
   paused.forEach((pixel, i) => expect(near(pixel, moved[i], 8), `paused, point ${i} stays where the last frame left it`).toBe(true));
   // The same point mirrored across the sector's edge and turned by a sector reads the same colour.
   const at = (d: number, angle: number): [number, number] => [cx + d * Math.cos(angle), cy + d * Math.sin(angle)];

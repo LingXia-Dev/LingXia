@@ -278,7 +278,10 @@ test('open a page window with system chrome and with full chrome', {
     // Presenting a window drives exactly one visibility transition, however
     // many times the platform and the opener report it.
     expect(snapshot.showCount).toBe(1);
-    seen.set(chrome, { topInset: snapshot.topInset, window });
+    // The window shows before it takes the requested content size: read its frame once the page
+    // inside is up, not the frame it first appeared with.
+    const sized = (await desktop.windows()).find((candidate) => candidate.id === window.id) ?? window;
+    seen.set(chrome, { topInset: snapshot.topInset, window: sized });
 
     await closeKeyedSurface(app, key);
     await eventually(

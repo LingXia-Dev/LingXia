@@ -33,6 +33,31 @@ while (Date.now() < deadline) {
 }
 if (!ready) throw new Error(`Showcase lxapp and Logic runtime did not become ready: ${String(lastError)}`);
 
+// A desktop host keeps the frame the last run left it in, and specs lay out against it: every run
+// starts from the primary display's work area, up to 1280x860 DIPs, in front, since a covered
+// window holds its presents and screen-point input lands on whatever covers it.
+const platform = (globalThis as { __LINGXIA_AUTOMATION_HOST__?: { control?: { platform?: string } } })
+  .__LINGXIA_AUTOMATION_HOST__?.control?.platform?.toLowerCase();
+if (platform === 'windows' || platform === 'macos') {
+  const root = rawAutomation();
+  const own = await root.lxapps.windows();
+  const id = (own.find((window) => window.main) ?? own[0])?.id;
+  const displays = await root.desktop.displays();
+  const display = displays.find((candidate) => candidate.primary) ?? displays[0];
+  if (id && display) {
+    // Windows' desktop coordinates are physical pixels, macOS's are points.
+    const unit = platform === 'windows' ? display.scale : 1;
+    const area = display.workArea;
+    await root.desktop.window.moveTo({ window: id, to: [area.x, area.y] });
+    await root.desktop.window.resize({
+      window: id,
+      width: Math.min(area.w, Math.round(1280 * unit)),
+      height: Math.min(area.h, Math.round(860 * unit)),
+    });
+    await root.desktop.window.raise({ window: id });
+  }
+}
+
 /** The current page shows its recovery panel: any query on it answers with the failure. */
 async function failed(app: ReturnType<ReturnType<typeof rawAutomation>['lxapp']>): Promise<boolean> {
   return app.page.query({ css: '[data-testid="lx-none"]' }).then(
