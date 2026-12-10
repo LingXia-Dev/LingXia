@@ -285,7 +285,14 @@ pub(crate) fn decode_call(
     let values: JSArray = call(held).map_err(|e| js_error(context, e))?;
     let eval_us = crate::session::metrics::micros(started);
     let started = std::time::Instant::now();
-    let count = values.len().map_err(|e| e.to_string())?;
+    // One string crosses into Rust, not a call per value: on JSVM each value cost about 6 µs.
+    let limit = crate::protocol::limits::WIRE_VALUES as f64;
+    let json: String = wire_json(context)
+        .and_then(|serialize| serialize.call(None, (values, limit, wire_values_exceeded())))
+        .map_err(|e| js_error(context, e))?;
+    let mut buffer: Vec<serde_json::Value> =
+        serde_json::from_str(&json).map_err(|e| format!("VIEW_BUFFER: {e}"))?;
+    let count = buffer.len();
     if allow_empty && count == 0 {
         let timings = crate::session::metrics::ViewTimings {
             eval_us,
@@ -295,16 +302,6 @@ pub(crate) fn decode_call(
         };
         return Ok((Default::default(), timings));
     }
-    let mut budget = crate::protocol::limits::WIRE_VALUES
-        .checked_sub(count as usize)
-        .ok_or_else(wire_values_exceeded)?;
-    let mut buffer = (0..count)
-        .map(|index| {
-            let value = values.get_value(index).map_err(|e| e.to_string())?;
-            js_to_wire_value(value, 0, &mut budget)
-        })
-        .collect::<Result<Vec<_>, String>>()?;
-    drop(values);
     let transfer_us = crate::session::metrics::micros(started);
     let started = std::time::Instant::now();
     let records = match wire {
@@ -334,66 +331,36 @@ fn wire_values_exceeded() -> String {
     )
 }
 
-/// Convert a JS wire value (primitive, array, or plain object) natively into `serde_json::Value`
-/// without a JSON string round-trip. Nested elements spend `budget`, checked before allocating.
-fn js_to_wire_value(
-    value: JSValue,
-    depth: u8,
-    budget: &mut usize,
-) -> Result<serde_json::Value, String> {
-    if depth > 16 {
-        return Err("VIEW_BUFFER: structured value too deep".into());
+/// Bounds and serializes a frame's wire array inside the isolate: every array item and object
+/// key spends the budget before it is read, nesting stops at 16, and a non-finite number (which
+/// JSON would write as `null`) is refused.
+const WIRE_JSON_SCRIPT: &str = r#"globalThis.__lingxiaWireJson = (values, limit, tooLarge) => {
+  let budget = limit;
+  const spend = (n) => { budget -= n; if (budget < 0) throw Error(tooLarge); };
+  const check = (value, depth) => {
+    if (depth > 16) throw Error('VIEW_BUFFER: structured value too deep');
+    if (Array.isArray(value)) {
+      spend(value.length);
+      for (let i = 0; i < value.length; i++) check(value[i], depth + 1);
+    } else if (value !== null && typeof value === 'object') {
+      const keys = Object.keys(value);
+      spend(keys.length);
+      for (const key of keys) check(value[key], depth + 1);
+    } else if (typeof value === 'number' && !Number.isFinite(value)) {
+      throw Error('VIEW_BUFFER: non-finite number');
     }
-    if value.is_number() {
-        let n: f64 = value.to_rust().map_err(|e| e.to_string())?;
-        if n.is_finite() && n.fract() == 0.0 && n.abs() < 9_007_199_254_740_992.0 {
-            return Ok(serde_json::Value::from(n as i64));
-        }
-        return serde_json::Number::from_f64(n)
-            .map(serde_json::Value::Number)
-            .ok_or_else(|| "VIEW_BUFFER: non-finite number".into());
+  };
+  spend(values.length);
+  for (let i = 0; i < values.length; i++) check(values[i], 0);
+  return JSON.stringify(values);
+};"#;
+
+fn wire_json(context: &JSContext) -> Result<JSFunc, rong::RongJSError> {
+    if let Ok(serialize) = context.global().get::<_, JSFunc>("__lingxiaWireJson") {
+        return Ok(serialize);
     }
-    if value.is_string() {
-        return value
-            .to_rust::<String>()
-            .map(serde_json::Value::String)
-            .map_err(|e| e.to_string());
-    }
-    if value.is_boolean() {
-        return value
-            .to_rust::<bool>()
-            .map(serde_json::Value::Bool)
-            .map_err(|e| e.to_string());
-    }
-    if value.is_null() || value.is_undefined() {
-        return Ok(serde_json::Value::Null);
-    }
-    if let Some(obj) = value.into_object() {
-        if let Some(arr) = JSArray::from_object(obj.clone()) {
-            let len = arr.len().map_err(|e| e.to_string())?;
-            *budget = budget
-                .checked_sub(len as usize)
-                .ok_or_else(wire_values_exceeded)?;
-            let mut out = Vec::with_capacity(len as usize);
-            for i in 0..len {
-                let item = arr.get_value(i).map_err(|e| e.to_string())?;
-                out.push(js_to_wire_value(item, depth + 1, budget)?);
-            }
-            return Ok(serde_json::Value::Array(out));
-        }
-        let keys = obj.keys().map_err(|e| e.to_string())?;
-        let mut map = serde_json::Map::new();
-        for key_value in keys {
-            *budget = budget.checked_sub(1).ok_or_else(wire_values_exceeded)?;
-            let key: String = key_value.to_rust().map_err(|e| e.to_string())?;
-            let val: JSValue = obj.get(key.as_str()).map_err(|e| e.to_string())?;
-            if !val.is_undefined() {
-                map.insert(key, js_to_wire_value(val, depth + 1, budget)?);
-            }
-        }
-        return Ok(serde_json::Value::Object(map));
-    }
-    Err("VIEW_BUFFER: unsupported wire value".into())
+    context.eval::<()>(rong::Source::from_bytes(WIRE_JSON_SCRIPT))?;
+    context.global().get::<_, JSFunc>("__lingxiaWireJson")
 }
 
 #[cfg(test)]
