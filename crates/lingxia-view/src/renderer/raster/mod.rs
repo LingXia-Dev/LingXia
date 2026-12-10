@@ -7,6 +7,7 @@ mod canvas;
 mod clip;
 mod color_glyph;
 mod coverage;
+mod emjc;
 mod fill;
 mod glyph;
 mod kept_canvas;

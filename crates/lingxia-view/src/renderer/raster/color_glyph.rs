@@ -79,25 +79,26 @@ pub(crate) fn render(
     bitmap(font, gid, size, offset)
 }
 
-/// An embedded bitmap glyph, scaled to `size`.
-fn bitmap(font: &FontRef, gid: GlyphId, size: f32, offset: [f64; 2]) -> Option<GlyphImage> {
+/// An embedded bitmap's pixels and where they sit.
+struct Strike {
+    pixels: Pixmap,
+    /// The image box's left and bottom, in font units.
+    bearing: [f32; 2],
+    /// The image's offset in it, in strike pixels.
+    inner: [f32; 2],
+    ppem: [f32; 2],
+    bottom_left: bool,
+}
+
+/// `sbix` decoded here, since its system emoji fonts also use `emjc` images and references;
+/// `CBDT` and `EBDT` through skrifa.
+fn strike(font: &FontRef, gid: GlyphId, size: f32) -> Option<Strike> {
+    if let Ok(sbix) = font.sbix() {
+        return sbix_strike(font, &sbix, gid, size);
+    }
     let glyph = font.bitmap_strikes().glyph_for_size(Size::new(size), gid)?;
     let pixels = match glyph.data {
-        skrifa::bitmap::BitmapData::Png(data) => {
-            let decoded = image::load_from_memory_with_format(data, image::ImageFormat::Png)
-                .ok()?
-                .to_rgba8();
-            let (w, h) = decoded.dimensions();
-            let mut pixels = Pixmap::new(u16::try_from(w).ok()?, u16::try_from(h).ok()?);
-            for (out, p) in pixels
-                .data_as_u8_slice_mut()
-                .chunks_exact_mut(4)
-                .zip(decoded.pixels())
-            {
-                out.copy_from_slice(&canvas::premultiply(p.0));
-            }
-            pixels
-        }
+        skrifa::bitmap::BitmapData::Png(data) => png(data)?,
         skrifa::bitmap::BitmapData::Bgra(data) => {
             let (w, h) = (
                 u16::try_from(glyph.width).ok()?,
@@ -115,24 +116,130 @@ fn bitmap(font: &FontRef, gid: GlyphId, size: f32, offset: [f64; 2]) -> Option<G
         }
         skrifa::bitmap::BitmapData::Mask(_) => return None,
     };
+    Some(Strike {
+        pixels,
+        bearing: [glyph.bearing_x, glyph.bearing_y],
+        inner: [glyph.inner_bearing_x, glyph.inner_bearing_y],
+        ppem: [glyph.ppem_x, glyph.ppem_y],
+        bottom_left: matches!(glyph.placement_origin, skrifa::bitmap::Origin::BottomLeft),
+    })
+}
+
+/// The strike of the exact size, else the nearest larger, else the nearest smaller, that has
+/// the glyph; its box is the outline's left bearing and bottom, as CoreText places it.
+fn sbix_strike(
+    font: &FontRef,
+    sbix: &skrifa::raw::tables::sbix::Sbix,
+    gid: GlyphId,
+    size: f32,
+) -> Option<Strike> {
+    let (strike, glyph) = sbix
+        .strikes()
+        .iter()
+        .filter_map(|strike| {
+            let strike = strike.ok()?;
+            let glyph = strike.glyph_data(gid).ok()??;
+            Some((strike, glyph))
+        })
+        .min_by_key(|(strike, _)| {
+            let ppem = strike.ppem();
+            if f32::from(ppem) >= size {
+                (false, ppem)
+            } else {
+                (true, u16::MAX - ppem)
+            }
+        })?;
+    let (data, mirror) = match &glyph.graphic_type().to_be_bytes() {
+        // A reference to another glyph's image in this strike, `flip` mirrored.
+        kind @ (b"dupe" | b"flip") => {
+            let to = u16::from_be_bytes(glyph.data().get(..2)?.try_into().ok()?);
+            let target = strike.glyph_data(GlyphId::new(to.into())).ok()??;
+            (target, kind == b"flip")
+        }
+        _ => (glyph.clone(), false),
+    };
+    let mut pixels = match &data.graphic_type().to_be_bytes() {
+        b"png " => png(data.data())?,
+        b"emjc" => {
+            let (w, h, straight) = super::emjc::decode(data.data())?;
+            let mut pixels = Pixmap::new(w, h);
+            for (out, p) in pixels
+                .data_as_u8_slice_mut()
+                .chunks_exact_mut(4)
+                .zip(straight)
+            {
+                out.copy_from_slice(&canvas::premultiply(p));
+            }
+            pixels
+        }
+        _ => return None,
+    };
+    if mirror {
+        let w = usize::from(pixels.width());
+        for line in pixels.data_as_u8_slice_mut().chunks_exact_mut(w * 4) {
+            for x in 0..w / 2 {
+                for c in 0..4 {
+                    line.swap(x * 4 + c, (w - 1 - x) * 4 + c);
+                }
+            }
+        }
+    }
+    let metrics = font.glyph_metrics(Size::unscaled(), skrifa::instance::LocationRef::default());
+    let ppem = f32::from(strike.ppem());
+    Some(Strike {
+        pixels,
+        bearing: [
+            metrics.left_side_bearing(gid).unwrap_or_default(),
+            metrics.bounds(gid).unwrap_or_default().y_min,
+        ],
+        inner: [
+            f32::from(glyph.origin_offset_x()),
+            f32::from(glyph.origin_offset_y()),
+        ],
+        ppem: [ppem, ppem],
+        bottom_left: true,
+    })
+}
+
+/// A PNG's pixels, premultiplied.
+fn png(data: &[u8]) -> Option<Pixmap> {
+    let decoded = image::load_from_memory_with_format(data, image::ImageFormat::Png)
+        .ok()?
+        .to_rgba8();
+    let (w, h) = decoded.dimensions();
+    let mut pixels = Pixmap::new(u16::try_from(w).ok()?, u16::try_from(h).ok()?);
+    for (out, p) in pixels
+        .data_as_u8_slice_mut()
+        .chunks_exact_mut(4)
+        .zip(decoded.pixels())
+    {
+        out.copy_from_slice(&canvas::premultiply(p.0));
+    }
+    Some(pixels)
+}
+
+/// An embedded bitmap glyph, scaled to `size`.
+fn bitmap(font: &FontRef, gid: GlyphId, size: f32, offset: [f64; 2]) -> Option<GlyphImage> {
+    let Strike {
+        pixels,
+        bearing,
+        inner,
+        ppem,
+        bottom_left,
+    } = strike(font, gid, size)?;
     let upem = f64::from(font.head().ok()?.units_per_em().max(1));
     let units = f64::from(size) / upem;
-    let (sx, sy) = (
-        f64::from(size / glyph.ppem_x),
-        f64::from(size / glyph.ppem_y),
-    );
-    let origin_shift = match glyph.placement_origin {
-        skrifa::bitmap::Origin::TopLeft => 0.0,
-        skrifa::bitmap::Origin::BottomLeft => -f64::from(pixels.height()),
+    let (sx, sy) = (f64::from(size / ppem[0]), f64::from(size / ppem[1]));
+    let origin_shift = if bottom_left {
+        -f64::from(pixels.height())
+    } else {
+        0.0
     };
     let transform = Affine::translate((
-        offset[0] + f64::from(glyph.bearing_x) * units,
-        offset[1] - f64::from(glyph.bearing_y) * units,
+        offset[0] + f64::from(bearing[0]) * units,
+        offset[1] - f64::from(bearing[1]) * units,
     )) * Affine::scale_non_uniform(sx, sy)
-        * Affine::translate((
-            f64::from(glyph.inner_bearing_x),
-            -f64::from(glyph.inner_bearing_y) + origin_shift,
-        ));
+        * Affine::translate((f64::from(inner[0]), -f64::from(inner[1]) + origin_shift));
     let bounds = transform.transform_rect_bbox(Rect::new(
         0.0,
         0.0,
@@ -545,5 +652,43 @@ mod tests {
         });
         assert_eq!(image.rect, IRect::new(11, 11, 13, 13));
         assert_eq!(image.px, [[9; 4], [0; 4], [0; 4], [9; 4]]);
+    }
+
+    /// The test font's 32 px images at 40 ppem sit 4 px right of the origin: red, a blue 8 px
+    /// square at (4,12), the top four rows half-transparent green; U+2B59 mirrors U+2B50.
+    #[test]
+    fn sbix_glyphs_decode_png_emjc_and_references_in_place() {
+        let data = include_bytes!("../../session/tests/sbix.ttf");
+        let font = FontRef::new(data).unwrap();
+        // LZFSE, which `emjc` needs, is decoded by the system on Apple's platforms only.
+        let glyphs: &[(char, usize)] = if cfg!(target_vendor = "apple") {
+            &[
+                ('\u{2B50}', 8),
+                ('\u{2B55}', 8),
+                ('\u{2B58}', 8),
+                ('\u{2B59}', 23),
+            ]
+        } else {
+            &[('\u{2B50}', 8), ('\u{2B59}', 23)]
+        };
+        for &(c, blue) in glyphs {
+            let gid = font.charmap().map(c).unwrap().to_u32();
+            let image = render(&font, gid, 40.0, &[], 0.0, [0.0, 0.0], [0, 0, 0, 255])
+                .unwrap_or_else(|| panic!("{c:?} draws"));
+            assert_eq!(image.rect, IRect::new(4, -32, 36, 0), "{c:?}");
+            let at = |x: usize, y: usize| image.px[y * 32 + x];
+            let near =
+                |got: [u8; 4], want: [u8; 4]| got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 2);
+            assert!(
+                near(at(blue, 16), [0, 0, 255, 255]),
+                "{c:?} blue: {:?}",
+                at(blue, 16)
+            );
+            assert!(near(at(31 - blue, 16), [255, 0, 0, 255]), "{c:?} red");
+            assert!(
+                near(at(16, 1), [0, 128, 0, 128]),
+                "{c:?} premultiplied green"
+            );
+        }
     }
 }
