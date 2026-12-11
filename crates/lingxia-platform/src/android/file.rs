@@ -144,6 +144,41 @@ fn parse_read_ref_result(payload: &str) -> Result<u64, Error> {
         .ok_or_else(|| Error::internal("read_file_reference missing bytes"))
 }
 
+async fn android_file_handle_call(op: &str, args: serde_json::Value) -> Result<String, Error> {
+    let args_json = serde_json::to_string(&args)
+        .map_err(|e| Error::internal(format!("serialize fileHandleCall args failed: {e}")))?;
+    let op = op.to_string();
+    crate::rt::native_call(|callback_id| {
+        file_handle_call_impl(callback_id, &op, &args_json)
+    })
+    .await
+}
+
+fn file_handle_call_impl(callback_id: u64, op: &str, args_json: &str) -> Result<(), Error> {
+    with_env(|env| -> Result<(), Error> {
+        let class = super::get_cached_class(super::CachedClass::LxAppFile)
+            .map_err(|e| Error::internal(e.to_string()))?;
+        let op = env.new_string(op)?;
+        let args_json = env.new_string(args_json)?;
+        let accepted = env
+            .call_static_method(
+                class,
+                jni_str!("fileHandleCall"),
+                jni_sig!("(JLjava/lang/String;Ljava/lang/String;)Z"),
+                &[
+                    JValue::Long(callback_id as i64),
+                    JValue::Object(&JObject::from(op)),
+                    JValue::Object(&JObject::from(args_json)),
+                ],
+            )?
+            .z()?;
+        if !accepted {
+            return Err(Error::internal("failed to launch Android fileHandleCall"));
+        }
+        Ok(())
+    })
+}
+
 impl crate::traits::file_handle::FileHandles for Platform {
     async fn open_file_handle(
         &self,
@@ -153,8 +188,12 @@ impl crate::traits::file_handle::FileHandles for Platform {
         if let Some(result) = crate::system_answer::try_open_file_handle(&req) {
             return result;
         }
-        let _ = req;
-        Err(Error::not_supported("open_file_handle on Android"))
+        let args = serde_json::json!({
+            "filters": crate::file_handle_bridge::filter_extensions(&req.filters),
+            "startIn": crate::file_handle_bridge::start_in_wire(&req.start_in),
+        });
+        let payload = android_file_handle_call("open", args).await?;
+        crate::file_handle_bridge::parse_open_response(&payload)
     }
 
     async fn save_file_handle(
@@ -171,8 +210,17 @@ impl crate::traits::file_handle::FileHandles for Platform {
         if let Some(result) = crate::system_answer::try_save_file_handle(&req) {
             return result;
         }
-        let _ = req;
-        Err(Error::not_supported("save_file_handle on Android"))
+        let cache_dir = crate::traits::host::HostEnv::app_cache_dir(self);
+        let (payload_path, _scratch) =
+            crate::file_handle_bridge::stage_payload(&cache_dir, &req.payload)?;
+        let args = serde_json::json!({
+            "suggestedName": req.suggested_name,
+            "filters": crate::file_handle_bridge::filter_extensions(&req.filters),
+            "startIn": crate::file_handle_bridge::start_in_wire(&req.start_in),
+            "payloadPath": payload_path.to_string_lossy(),
+        });
+        let payload = android_file_handle_call("save", args).await?;
+        crate::file_handle_bridge::parse_save_response(&payload)
     }
 
     async fn stat_file_handle(
@@ -183,7 +231,9 @@ impl crate::traits::file_handle::FileHandles for Platform {
             let path = std::path::PathBuf::from(&grant.0);
             return crate::rt::blocking(move || crate::path_file_handle::stat_path(&path)).await;
         }
-        Err(Error::not_supported("stat_file_handle on Android"))
+        let payload =
+            android_file_handle_call("stat", serde_json::json!({ "grant": grant.0 })).await?;
+        crate::file_handle_bridge::parse_stamp_response(&payload)
     }
 
     async fn read_file_handle(
@@ -198,7 +248,18 @@ impl crate::traits::file_handle::FileHandles for Platform {
             })
             .await;
         }
-        Err(Error::not_supported("read_file_handle on Android"))
+        let cache_dir = crate::traits::host::HostEnv::app_cache_dir(self);
+        let dest = crate::file_handle_bridge::ScratchFile::allocate(&cache_dir, "read")?;
+        let args = serde_json::json!({
+            "grant": grant.0,
+            "destPath": dest.0.to_string_lossy(),
+            "maxBytes": max_bytes,
+        });
+        let payload = android_file_handle_call("read", args).await?;
+        let stamp = crate::file_handle_bridge::parse_stamp_response(&payload)?;
+        let bytes = std::fs::read(&dest.0)
+            .map_err(|e| Error::io(format!("read scratch file failed: {e}")))?;
+        Ok((bytes, stamp))
     }
 
     async fn replace_file_handle(
@@ -211,7 +272,16 @@ impl crate::traits::file_handle::FileHandles for Platform {
             return crate::rt::blocking(move || crate::path_file_handle::replace_path(&path, &data))
                 .await;
         }
-        Err(Error::not_supported("replace_file_handle on Android"))
+        let cache_dir = crate::traits::host::HostEnv::app_cache_dir(self);
+        let src = crate::file_handle_bridge::ScratchFile::allocate(&cache_dir, "write")?;
+        std::fs::write(&src.0, &data)
+            .map_err(|e| Error::io(format!("write scratch file failed: {e}")))?;
+        let args = serde_json::json!({
+            "grant": grant.0,
+            "srcPath": src.0.to_string_lossy(),
+        });
+        let payload = android_file_handle_call("replace", args).await?;
+        crate::file_handle_bridge::parse_stamp_response(&payload)
     }
 }
 
