@@ -1,4 +1,15 @@
-import type { Lx, PageEnvContext, UnhandledFailure } from "./dist/index.js";
+import type {
+  DeviceOrientation,
+  Lx,
+  MessageIn,
+  MessageOut,
+  NavigationBarPatch,
+  NavOutcome,
+  PageEnvContext,
+  PageSurface,
+  SignalOptions,
+  UnhandledFailure,
+} from "./dist/index.js";
 import type { PageApi, PageDefinition } from "@lingxia/logic/page";
 import type { LiveValue } from "./dist/testing/mock.js";
 
@@ -20,14 +31,25 @@ export declare function clearPluginMocks(): void;
 
 type Declared<D> = D extends { readonly __lxPage: infer P } ? P : never;
 type ParamsOf<D> = Declared<D> extends { readonly params: infer P } ? P : never;
+type ResultOf<D> = Declared<D> extends { readonly result: infer R } ? R : never;
+type MessagesOf<D> = Declared<D> extends { readonly messages: infer M } ? M : never;
 type ActionsOf<D> = Declared<D> extends { readonly actions: infer A } ? A : never;
 type DataOf<D> = D extends { readonly data: infer Data } ? Data : never;
 type ApiOf<D> = Declared<D> extends { readonly params: infer P; readonly result: infer R; readonly messages: infer M }
   ? PageApi<DataOf<D>, P, R, M>
   : never;
 
+/** Mock opener handle exposed at `page.opener` when testing a page opened via `lx.nav.open`. */
+export interface MountOpener<Messages = never> {
+  send?(message: MessageOut<Messages>): void;
+  onMessage?(handler: (message: MessageIn<Messages>) => void, options?: SignalOptions): () => void;
+}
+
+/** Mock surface handle exposed at `page.surface` when testing a float, aside, or window page. */
+export type MountSurface = Partial<Omit<PageSurface, "opened" | "result" | "send" | "onMessage">>;
+
 /** How `mount` opens the page. */
-export interface MountOptions<Params> {
+export interface MountOptions<Params, Messages = never> {
   /** What the page is opened with; `onLoad` and `page.params` receive it. */
   params?: Params;
   /**
@@ -54,6 +76,10 @@ export interface MountOptions<Params> {
    * ```
    */
   env?: Partial<PageEnvContext>;
+  /** Mock `page.opener` channel for pages opened by another page. */
+  opener?: MountOpener<Messages>;
+  /** Mock `page.surface` handle for pages presented in an aside, float, or window surface. */
+  surface?: MountSurface;
   /**
    * `'allow'` lets `unmount` resolve with timers the page left running; rare, for a test about
    * something else. They are stopped either way.
@@ -84,6 +110,14 @@ export interface MountedPage<D extends PageDefinition> {
    * ```
    */
   readonly env: LiveValue<PageEnvContext>;
+  /** Whether `page.close()` (or `page.surface.close()`) has closed the page. */
+  readonly closed: boolean;
+  /** Settled opener outcome once the page closes or unmounts, or `null` while still open. */
+  readonly result: NavOutcome<[ResultOf<D>] extends [never] ? unknown : ResultOf<D>> | null;
+  /** Patches passed to `page.navigationBar.update(...)`, in call order. */
+  readonly navigationBar: readonly NavigationBarPatch[];
+  /** Current orientation lock set via `page.orientation.lock(...)`, or `null` when unlocked. */
+  readonly orientation: DeviceOrientation | null;
   /** Run `onShow`; `{ params }` is a tab switch with params, as `lx.nav.go({ tab, params })` hands them over. */
   show(options?: { params?: ParamsOf<D> }): Promise<void>;
   /** Run `onHide`. */
@@ -123,5 +157,5 @@ export interface MountedPage<D extends PageDefinition> {
  */
 export declare function mount<D extends PageDefinition>(
   definition: D,
-  options?: MountOptions<ParamsOf<D>>,
+  options?: MountOptions<ParamsOf<D>, MessagesOf<D>>,
 ): Promise<MountedPage<D>>;

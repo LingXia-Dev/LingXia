@@ -13,11 +13,20 @@ function languageHourCycle(language) {
   }
 }
 
+function readLive(live) {
+  try {
+    return live?.get?.();
+  } catch (error) {
+    if (error && typeof error === "object" && error.code === "E_NOT_SUPPORTED") return undefined;
+    throw error;
+  }
+}
+
 function bound() {
-  const lx = globalThis.lx;
-  const language = lx?.app?.language?.get?.() || "en-US";
-  const timeZone = lx?.device?.timeZone?.get?.() || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  const reported = lx?.device?.hourCycle?.get?.();
+  const lx = typeof __lx_scope__ !== "undefined" ? __lx_scope__ : globalThis.lx;
+  const language = readLive(lx?.app?.language) || "en-US";
+  const timeZone = readLive(lx?.device?.timeZone) || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const reported = readLive(lx?.device?.hourCycle);
   const hourCycle = reported === "h12" || reported === "h23" ? reported : languageHourCycle(language);
   const key = `${language}\u0000${timeZone}\u0000${hourCycle}`;
   let f = cache.get(key);

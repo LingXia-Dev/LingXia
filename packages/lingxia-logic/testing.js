@@ -167,14 +167,24 @@ function manualClock() {
 }
 
 export async function mount(definition, options = {}) {
-  const { params = {}, lx = importedLx, plugins, name = "page", leakedTimers = "fail", unhandled = "fail" } = options;
+  const { params = {}, lx = importedLx, plugins, name = "page", leakedTimers = "fail", unhandled = "fail", opener, surface } = options;
   if (unhandled !== "fail" && unhandled !== "allow") throw new TypeError("mount: unhandled is 'fail' or 'allow'");
   if (options.env !== undefined && (options.env === null || typeof options.env !== "object")) {
     throw new TypeError("mount: env is an object of the fields to change");
   }
+  if (opener !== undefined && (opener === null || typeof opener !== "object")) {
+    throw new TypeError("mount: opener must be an object ({ send?, onMessage? })");
+  }
+  if (surface !== undefined && (surface === null || typeof surface !== "object")) {
+    throw new TypeError("mount: surface must be an object");
+  }
   // A phone: what a page sees unless the test says otherwise.
   const env = liveValue(Object.freeze({ sizeClass: "compact", canDock: false, ...options.env }));
   const failures = [];
+  const navigationBarPatches = [];
+  let currentOrientation = null;
+  let pageClosed = false;
+  let settledResult = null;
   // Page.js runs in this realm, so page data keeps the test's `Object.prototype`,
   // but its globals land on this scope, not on the test's `globalThis`.
   const scope = Object.create(globalThis);
@@ -193,15 +203,26 @@ export async function mount(definition, options = {}) {
       ack();
       return Promise.resolve();
     }
+    _leave() {
+      pageClosed = true;
+      this._settleResult("pageClose");
+    }
   };
   scope.__LX_PAGE_NATIVE__ = {
-    navigationBarUpdate: async () => {},
+    navigationBarUpdate: async (_id, patch) => {
+      navigationBarPatches.push(Object.freeze(structuredClone(patch)));
+    },
     // As the host does: the indicator shows, then onRefresh runs; a failure reaches page.refresh().
     startRefresh() {
       Promise.resolve().then(() => hook("onRefresh")).catch(() => {});
     },
     stopRefresh() {},
-    orientationLock() {},
+    orientationLock(_id, next) {
+      if (next !== undefined && next !== "portrait" && next !== "landscape") {
+        throw new LxError("orientation.lock takes 'portrait' or 'landscape'", { code: "E_INVALID_ARG" });
+      }
+      currentOrientation = next ?? null;
+    },
     videoStream() {
       throw unsupported("page.videoStream");
     },
@@ -273,6 +294,26 @@ export async function mount(definition, options = {}) {
     svc = owner.run(token, () =>
       scope.__LX_CREATE_PAGE__(path, path, instanceId, false, JSON.stringify({ name, params })),
     );
+    svc._bindResult().then((outcome) => {
+      settledResult = Object.freeze(outcome);
+    });
+    if (opener) {
+      svc.opener = Object.freeze({
+        send: typeof opener.send === "function" ? opener.send : () => {},
+        onMessage: typeof opener.onMessage === "function" ? opener.onMessage : () => () => {},
+      });
+    }
+    if (surface) {
+      const userClose = surface.close;
+      svc.surface = Object.freeze({
+        ...surface,
+        async close() {
+          if (typeof userClose === "function") await userClose();
+          pageClosed = true;
+          svc._settleResult("surfaceClosed");
+        },
+      });
+    }
     await hook("onLoad", params);
     await hook("onShow", {});
     await hook("onReady");
@@ -293,6 +334,18 @@ export async function mount(definition, options = {}) {
     actions,
     page: svc.page,
     env,
+    get closed() {
+      return pageClosed;
+    },
+    get result() {
+      return settledResult;
+    },
+    get navigationBar() {
+      return navigationBarPatches.slice();
+    },
+    get orientation() {
+      return currentOrientation;
+    },
     show: (options = {}) => hook("onShow", options),
     refresh: () => hook("onRefresh"),
     advance: (ms) => clock.advance(ms),
@@ -304,6 +357,7 @@ export async function mount(definition, options = {}) {
       if (unmounted) return;
       let leaked;
       try {
+        svc._settleResult("unmount");
         // As the runtime does: the signal aborts just before `onUnload`.
         svc._abortLifetime();
         await hook("onUnload");

@@ -20,6 +20,16 @@ setLx(undefined);
 import { packageText, type PackageWords } from "@lingxia/logic";
 declare const jinshuWords: PackageWords;
 const summary: string = packageText(jinshuWords, "@jinshu.agent.edit", { title: "W3" }, "zh-CN");
+const implicitLang: string = packageText(jinshuWords, "@jinshu.agent.edit", { title: "W3" });
+const noArgs: string = packageText(jinshuWords, "@jinshu.agent.edit");
 void summary;
-// @ts-expect-error Logic has no page language: pass the caller's.
-packageText(jinshuWords, "@jinshu.agent.edit");
+void implicitLang;
+void noArgs;
+// @ts-expect-error language tag must be a string when provided.
+packageText(jinshuWords, "@jinshu.agent.edit", { title: "W3" }, 123);
+
+import { defineStore } from "@lingxia/logic";
+const primitiveStore = defineStore(0);
+// @ts-expect-error store.update requires an object or array store.
+primitiveStore.update(() => {});
+

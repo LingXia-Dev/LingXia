@@ -35,3 +35,31 @@ test("the lxapp's override in that language wins, and a miss falls back to the p
     delete globalThis.__lingxiaAppText;
   }
 });
+
+test("packageText falls back to lx.app.language when language is omitted and handles unmocked E_NOT_SUPPORTED cleanly", () => {
+  globalThis.lx = { app: { language: { get: () => "zh-CN" } } };
+  try {
+    assert.equal(packageText(words, "@jinshu.agent.edit", { title: "W3" }), "编辑W3");
+    assert.equal(packageText(words, "@jinshu.agent.untitled"), "Untitled");
+  } finally {
+    delete globalThis.lx;
+  }
+
+  globalThis.lx = {
+    app: {
+      language: {
+        get() {
+          const err = new Error("lx.app.language.get is not mocked");
+          err.code = "E_NOT_SUPPORTED";
+          throw err;
+        },
+      },
+    },
+  };
+  try {
+    assert.throws(() => packageText(words, "@jinshu.agent.untitled"), /pass the caller's language or configure lx\.app\.language/);
+  } finally {
+    delete globalThis.lx;
+  }
+});
+

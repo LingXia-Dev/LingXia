@@ -32,10 +32,10 @@ export interface PackageWords {
   formatter(tag: string, timeZone?: string): unknown;
 }
 /**
- * A component library's word `key` (`@jinshu.agent.edit`) in `language`, for Logic (an agent tool's
- * summary, a status line): the lxapp's own catalogue entry for the key in that language when it has
- * one, else the package's, else the package's source language.
+ * A component library's word `key` (`@jinshu.agent.edit`) in `language` (defaulting to
+ * `lx.app.language`), for Logic: the lxapp's own catalogue entry for the key in that language when
+ * it has one, else the package's, else the package's source language.
  */
-export declare function packageText(words: PackageWords, key: string, args: Readonly<Record<string, unknown>> | undefined, language: string): string;
+export declare function packageText(words: PackageWords, key: string, args?: Readonly<Record<string, unknown>>, language?: string): string;
 /** Locale-aware formatter bound to `lx.app.language` and the device time zone. */
 export declare const format: Format;

@@ -229,7 +229,21 @@ try {
     globalThis.lx.device.hourCycle = live('h23');
     assert.equal(format.date(instant, 'time'), formatter({ ...us, hourCycle: 'h23' }).date(instant, 'time'));
     assert.doesNotMatch(plain(format.date(instant, 'time')), /PM/);
+
+    // Unmocked E_NOT_SUPPORTED properties fall back cleanly instead of throwing.
+    const notSupported = () => {
+      const err = new Error('not mocked');
+      err.code = 'E_NOT_SUPPORTED';
+      throw err;
+    };
+    globalThis.lx = { app: { language: { get: notSupported } }, device: { timeZone: { get: notSupported }, hourCycle: { get: notSupported } } };
+    assert.equal(typeof format.number(42), 'string');
+
+    // Plugin scope `__lx_scope__` takes precedence over host `globalThis.lx`.
+    globalThis.__lx_scope__ = { app: { language: live('de') }, device: { timeZone: live('Europe/Berlin'), hourCycle: live('h23') } };
+    assert.equal(format.number(1234.5), formatter(de).number(1234.5));
   } finally {
+    delete globalThis.__lx_scope__;
     delete globalThis.lx;
   }
 }
