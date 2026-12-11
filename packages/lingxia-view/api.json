@@ -12053,8 +12053,8 @@
         "native"
       ],
       "severity": "error",
-      "when": "A <link> has no to, onClick, popoverTarget or interestFor, or a block link nests inside another.",
-      "fix": "Give <link> at least one of to, onClick, popoverTarget or interestFor, and do not nest block links."
+      "when": "A <link> has no to, onClick, popoverTarget or interestFor, or a block link nests inside another; or, in an lxapp whose lxapp.json sets \"logic\": false, a literal to names an app, url or declared target, which only Logic can open.",
+      "fix": "Give <link> at least one of to, onClick, popoverTarget or interestFor, and do not nest block links. Without Logic, link to one of the lxapp's pages, tabs or back, or turn Logic on."
     },
     {
       "name": "VIEW_LIST",

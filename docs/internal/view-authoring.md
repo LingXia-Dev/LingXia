@@ -266,6 +266,7 @@ The compiler reports every problem in a page at once, as
 | `VIEW_CLASS_UNKNOWN` | not a Tailwind utility; names the nearest supported utility when one is a few edits away |
 | `VIEW_CLASS_UNSUPPORTED` | Tailwind CSS the native renderer cannot draw (for example skew or 3D transforms, unsupported selectors) |
 | `VIEW_CLASS_ELEMENT` | a supported utility on an element that ignores it, or a state variant on an element that never enters that state |
+| `VIEW_LINK` | a `<link>` with nothing to do; or, in an lxapp whose `lxapp.json` sets `"logic": false`, a literal `to` naming `{ app }`, `{ url }` or `{ declared }`, which only Logic can open (the build reads `lxapp.json`; a target it cannot see is refused when pressed) |
 
 Class analysis follows literals, conditional branches, const aliases and
 imported maps to their defining module, without executing author code.

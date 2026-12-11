@@ -65,6 +65,13 @@ export function sourceLabel(root, file) {
 }
 
 /** The lxapp's own View build settings, from `"lingxia"` in its `package.json`. */
+/** Whether the lxapp at `root` has Logic: only `"logic": false` in its lxapp.json turns it off. */
+export function appLogic(root) {
+  let json;
+  try { json = JSON.parse(readFileSync(join(root, 'lxapp.json'), 'utf8')); } catch { return true; }
+  return json?.logic !== false;
+}
+
 export function appSettings(root) {
   let json;
   try { json = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')); } catch { return { strictClasses: true }; }

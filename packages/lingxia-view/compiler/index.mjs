@@ -21,7 +21,7 @@ import { nearestSupported } from './suggest.mjs';
 import postcss from 'postcss';
 import { loadStylesheet, validateTokens, fontFaces } from './stylesheets.mjs';
 import { checkerOptions, viewTsconfig } from './tsconfig.mjs';
-import { appSettings, authored, packageOf, sourceLabel, peerTokenPackages, viewPackage } from './packages.mjs';
+import { appLogic, appSettings, authored, packageOf, sourceLabel, peerTokenPackages, viewPackage } from './packages.mjs';
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { colorProblem } from '../src/style/color.js';
 import { parseFont, parseFontLonghand } from '../src/style/font.js';
@@ -170,7 +170,17 @@ function fontProblem(name, text) {
   return parsed.kind === 'invalid' || parsed.kind === 'unsupported' ? parsed.message.replace(/^VIEW_FONT: /, `VIEW_FONT: ${name}: `) : undefined;
 }
 
-export function audit(source, filename, { appColors } = {}) {
+// Targets only Logic can open: they need its caller identity (`lx.nav.go` reads them).
+const logicTargets = ['app', 'url', 'declared'];
+// The object literals a `to={…}` expression may evaluate to, through parentheses, casts and branches.
+function literalTargets(node, found = []) {
+  if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isNonNullExpression(node)) literalTargets(node.expression, found);
+  else if (ts.isConditionalExpression(node)) { literalTargets(node.whenTrue, found); literalTargets(node.whenFalse, found); }
+  else if (ts.isObjectLiteralExpression(node)) found.push(node);
+  return found;
+}
+
+export function audit(source, filename, { appColors, logic = true } = {}) {
   const file = parseSource(filename, source);
   const checker = sourceChecker(file);
   const problems = [];
@@ -255,6 +265,16 @@ export function audit(source, filename, { appColors } = {}) {
         if (key === 'translate' && !(prop.initializer && ts.isStringLiteral(prop.initializer) && prop.initializer.text === 'no'))
           report(prop, 'VIEW_PROP: translate is written translate="no"; the build reads it and the page never receives it');
         const expression = prop.initializer && ts.isJsxExpression(prop.initializer) && prop.initializer.expression;
+        // Without Logic nothing can open another lxapp, a URL or a declared surface; a target
+        // the build cannot see is still refused when pressed.
+        if (!logic && key === 'to' && expression) for (const target of literalTargets(expression)) {
+          const named = target.properties.find(entry => (ts.isPropertyAssignment(entry) || ts.isShorthandPropertyAssignment(entry))
+            && logicTargets.includes(entry.name.getText(file).replace(/['"]/g, '')));
+          if (named) {
+            const kind = named.name.getText(file).replace(/['"]/g, '');
+            report(named, `VIEW_LINK: to={{ ${kind} }} needs Logic, and lxapp.json sets "logic": false; link to one of this lxapp's pages ({ page }), tabs ({ tab }) or { back }, or turn Logic on and do it from Logic`);
+          }
+        }
         if (tag === 'vector' && (key === 'paths' || key === 'gradients') && expression) vectorColors(expression);
         const style = key === 'style' && prop.initializer && ts.isJsxExpression(prop.initializer) && prop.initializer.expression;
         if (style && ts.isObjectLiteralExpression(style)) for (const entry of style.properties) {
@@ -667,8 +687,8 @@ const analyses = new Map();
 let analysisHits = 0, analysisMisses = 0;
 // `label` names the file in source positions, `id` in component and closure ids.
 // `dev` builds map the transformed text back to the author's for esbuild's source map.
-function analyze(path, contents, label, id, loader, dev, appColors) {
-  const key = `${dev}\0${[...appColors ?? []]}\0${label}\0${id}\0${path}`;
+function analyze(path, contents, label, id, loader, dev, appColors, logic = true) {
+  const key = `${dev}\0${logic}\0${[...appColors ?? []]}\0${label}\0${id}\0${path}`;
   const cached = analyses.get(key);
   if (cached?.contents === contents) { analysisHits++; return cached; }
   analysisMisses++;
@@ -691,7 +711,7 @@ function analyze(path, contents, label, id, loader, dev, appColors) {
   const transformed = stabilizeClosures(sited, path, id, stages, !loader.endsWith('x'));
   const annotated = identify(transformed, path, id) + (dev ? signHooks(file) : '');
   const analyzed = {
-    contents, file, names, problems: audit(contents, path, { appColors }),
+    contents, file, names, problems: audit(contents, path, { appColors, logic }),
     annotated: dev ? annotated + insertionMapComment(contents, annotated, stages, basename(path)) : annotated,
   };
   analyses.delete(key);
@@ -824,6 +844,9 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
   const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   root = await realpath(resolve(root)); output = resolve(output);
   const { strictClasses } = appSettings(root);
+  // A `logic: false` lxapp: links only Logic could follow are build errors.
+  const logic = appLogic(root);
+  const analyzeFile = (path, contents, label, id, loader, dev, colors) => analyze(path, contents, label, id, loader, dev, colors, logic);
   // Every page's authoring problems are collected, so one build names all of them.
   const inputs = {}, warnings = [], failures = [];
   // A component several pages import is reported once.
@@ -860,7 +883,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     });
     chunk = await buildSharedChunk(root, output, {
       version, dev, appColors: appColors.names, tsconfig, runtime, publicEntry, host, jsx, runtimeRoot,
-      compiledMessages, sharedPackages, analyze, writeAtomic, shimDir: dirname(recordPath),
+      compiledMessages, sharedPackages, analyze: analyzeFile, writeAtomic, shimDir: dirname(recordPath),
     });
     if (dev && chunk.chunkInputs.length) inputs['lx:view'] = chunk.chunkInputs;
     // Pages built against the chunk this one replaced would fail to load; build them too.
@@ -981,7 +1004,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
             }
             const loader = scriptLoader(path);
             const label = relative(root, path).split('\\').join('/');
-            const analyzed = analyze(path, contents, label, sourceLabel(root, path), loader, dev, appColors.names);
+            const analyzed = analyzeFile(path, contents, label, sourceLabel(root, path), loader, dev, appColors.names);
             problems.push(...analyzed.problems);
             sourceFiles.push(analyzed.file);
             for (const name of analyzed.names) candidates.add(name);

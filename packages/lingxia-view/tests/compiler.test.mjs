@@ -271,6 +271,26 @@ test('a link is a run inside text and needs to or onClick; a block that navigate
   });
 });
 
+test('in a logic: false lxapp a literal link only Logic could follow fails the build; one the build cannot see is left to the press', async () => {
+  const logicOff = source => audit(source, 'page.tsx', { logic: false }).join('\n');
+  const needsLogic = /VIEW_LINK: to=\{\{ (app|url|declared) \}\} needs Logic, and lxapp.json sets "logic": false; link to one of this lxapp's pages \(\{ page \}\), tabs \(\{ tab \}\) or \{ back \}, or turn Logic on/;
+  for (const to of ['{ url: "https://example.com" }', '{ app: "other", page: "home" }', '{ declared: "help" }', 'ok ? { page: "a" } : ({ "url": u })'])
+    assert.match(logicOff(`const a = <button to={${to}}>A</button>;`), needsLogic, to);
+  assert.match(logicOff('const a = <text><link to={{ url }}>docs</link></text>;'), /page.tsx:1:\d+: VIEW_LINK: to=\{\{ url \}\}/);
+  for (const to of ['{ page: "detail" }', '{ tab: "dark" }', '{ back: 1 }', 'target'])
+    assert.deepEqual(audit(`const a = <button to={${to}}>A</button>;`, 'page.tsx', { logic: false }), [], to);
+  clean('const a = <button to={{ url: "https://example.com" }}>A</button>;');
+  // The build reads the lxapp's own lxapp.json.
+  const page = `export function render() { return <view><button to={{ url: 'https://example.com' }}><text>Docs</text></button></view>; }`;
+  await project({ 'lxapp.json': '{ "appId": "x", "logic": false }', 'page.tsx': page }, async (root, build) => {
+    const error = await build().catch(error => error);
+    assert.match(error.message, /page.tsx:1:\d+: VIEW_LINK: to=\{\{ url \}\} needs Logic/);
+  });
+  await project({ 'lxapp.json': '{ "appId": "x" }', 'page.tsx': page }, async (root, build) => {
+    await build();
+  });
+});
+
 test('one build reports every page with problems, not only the first', async () => {
   const page = cls => `export function render() { return <view className="${cls}"><text>A</text></view>; }`;
   await project({ 'a.tsx': page('not-a-utility'), 'ok.tsx': page('p-4'), 'b.tsx': page('also-not-one') }, async root => {
