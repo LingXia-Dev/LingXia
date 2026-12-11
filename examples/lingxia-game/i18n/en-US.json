@@ -1,0 +1,214 @@
+{
+  "common.back": {
+    "defaultMessage": "Back",
+    "description": "Button that leaves a game for the game list."
+  },
+  "home.title": {
+    "defaultMessage": "Games",
+    "description": "Title of the game list page."
+  },
+  "home.heading": {
+    "defaultMessage": "Games",
+    "description": "Heading of the game list page."
+  },
+  "home.lead": {
+    "defaultMessage": "Two small games drawn with WebGPU.",
+    "description": "Line under the game list's heading."
+  },
+  "home.pondAbout": {
+    "defaultMessage": "Feed the koi before the pellets sink. One minute a round.",
+    "description": "What the koi pond game is, on its card."
+  },
+  "home.pondPicture": {
+    "defaultMessage": "Koi swimming in a lily pond",
+    "description": "Accessible name of the koi pond card's picture."
+  },
+  "home.coasterAbout": {
+    "defaultMessage": "A summer ride through a theme park, from the front seat or the park's cameras.",
+    "description": "What the rollercoaster is, on its card."
+  },
+  "home.coasterPicture": {
+    "defaultMessage": "A red rollercoaster over green hills",
+    "description": "Accessible name of the rollercoaster card's picture."
+  },
+  "home.rides": {
+    "defaultMessage": "{count, plural, one {Ridden once} other {Ridden # times}}",
+    "description": "How many rides have finished. count = rides."
+  },
+  "pond.title": {
+    "defaultMessage": "Koi Pond",
+    "description": "Name of the koi pond game."
+  },
+  "pond.canvas": {
+    "defaultMessage": "Koi pond: score {score}, {eaten} pellets eaten. Tap the water to drop food, tap a koi to startle it.",
+    "description": "Accessible name of the pond. score = points, eaten = pellets eaten."
+  },
+  "pond.howTo": {
+    "defaultMessage": "Tap the water to drop food. Koi that eat in a row score more. Rounds last {seconds} seconds.",
+    "description": "How to play, before the first tap. seconds = round length."
+  },
+  "pond.left": {
+    "defaultMessage": "{seconds} s",
+    "description": "Seconds left in the round. seconds = whole seconds."
+  },
+  "pond.streak": {
+    "defaultMessage": "Streak ×{streak}",
+    "description": "Points the next pellet scores. streak = current streak, up to 5."
+  },
+  "pond.best": {
+    "defaultMessage": "Best {score}",
+    "description": "The best score so far. score = points."
+  },
+  "pond.newBest": {
+    "defaultMessage": "A new best!",
+    "description": "Shown when the round beat the best score."
+  },
+  "pond.over": {
+    "defaultMessage": "Time's up",
+    "description": "Heading of the end-of-round card."
+  },
+  "pond.summary": {
+    "defaultMessage": "{eaten, plural, one {# pellet eaten} other {# pellets eaten}}",
+    "description": "End-of-round detail. eaten = pellets eaten."
+  },
+  "pond.again": {
+    "defaultMessage": "Play again",
+    "description": "Button that starts another round."
+  },
+  "pond.games": {
+    "defaultMessage": "Back to games",
+    "description": "Button that returns to the game list."
+  },
+  "coaster.title": {
+    "defaultMessage": "Crimson Comet",
+    "description": "Name of the rollercoaster."
+  },
+  "coaster.canvas": {
+    "defaultMessage": "Crimson Comet rollercoaster. Drag to look around.",
+    "description": "Accessible name of the 3D ride."
+  },
+  "coaster.park": {
+    "defaultMessage": "SUNBURST PARK",
+    "description": "Name of the theme park, on a tag over the title."
+  },
+  "coaster.lead": {
+    "defaultMessage": "One summer afternoon, front seat. Up the chain, over the top, and the ground comes to meet you.",
+    "description": "Line under the ride's title."
+  },
+  "coaster.ride": {
+    "defaultMessage": "Ride it",
+    "description": "Button that starts the ride from the front seat."
+  },
+  "coaster.watch": {
+    "defaultMessage": "Watch from the park",
+    "description": "Button that starts the ride seen from the park's cameras."
+  },
+  "coaster.hint": {
+    "defaultMessage": "Sound on. Drag to look around.",
+    "description": "Hint under the start buttons."
+  },
+  "coaster.kmh": {
+    "defaultMessage": "km/h",
+    "description": "Unit after the train's speed."
+  },
+  "coaster.up": {
+    "defaultMessage": "m up",
+    "description": "Unit after the train's height above the ground."
+  },
+  "coaster.cameras": {
+    "defaultMessage": "Cinematic cameras",
+    "description": "Toggle between the front seat and the park's cameras."
+  },
+  "coaster.golden": {
+    "defaultMessage": "Golden hour",
+    "description": "Toggle between early afternoon and golden hour."
+  },
+  "coaster.mute": {
+    "defaultMessage": "Mute",
+    "description": "Toggle that silences the ride."
+  },
+  "coaster.notice.cinema": {
+    "defaultMessage": "Cinematic cameras",
+    "description": "Notice after switching to the park's cameras."
+  },
+  "coaster.notice.seat": {
+    "defaultMessage": "Front seat · drag to look",
+    "description": "Notice after switching to the front seat."
+  },
+  "coaster.notice.soundOn": {
+    "defaultMessage": "Sound on",
+    "description": "Notice after unmuting."
+  },
+  "coaster.notice.soundOff": {
+    "defaultMessage": "Sound off",
+    "description": "Notice after muting."
+  },
+  "coaster.failed": {
+    "defaultMessage": "Sorry, this device could not start the ride. {reason}",
+    "description": "Shown when the ride failed to start. reason = the error."
+  },
+  "coaster.step.gates": {
+    "defaultMessage": "Opening the gates",
+    "description": "Loading step."
+  },
+  "coaster.step.lawns": {
+    "defaultMessage": "Mowing the lawns",
+    "description": "Loading step."
+  },
+  "coaster.step.weld": {
+    "defaultMessage": "Welding the track",
+    "description": "Loading step."
+  },
+  "coaster.step.supports": {
+    "defaultMessage": "Raising the supports",
+    "description": "Loading step."
+  },
+  "coaster.step.palms": {
+    "defaultMessage": "Planting palms",
+    "description": "Loading step."
+  },
+  "coaster.step.grass": {
+    "defaultMessage": "Growing the grass",
+    "description": "Loading step."
+  },
+  "coaster.step.lake": {
+    "defaultMessage": "Filling the lake",
+    "description": "Loading step."
+  },
+  "coaster.step.rides": {
+    "defaultMessage": "Spinning up the rides",
+    "description": "Loading step."
+  },
+  "coaster.step.stands": {
+    "defaultMessage": "Opening the food stands",
+    "description": "Loading step."
+  },
+  "coaster.step.crowd": {
+    "defaultMessage": "Letting the crowd in",
+    "description": "Loading step."
+  },
+  "coaster.step.station": {
+    "defaultMessage": "Building the station",
+    "description": "Loading step."
+  },
+  "coaster.step.tunnel": {
+    "defaultMessage": "Digging the tunnel",
+    "description": "Loading step."
+  },
+  "coaster.step.flags": {
+    "defaultMessage": "Hanging the flags",
+    "description": "Loading step."
+  },
+  "coaster.step.train": {
+    "defaultMessage": "Bringing out the train",
+    "description": "Loading step."
+  },
+  "coaster.step.polish": {
+    "defaultMessage": "Polishing the cars. This last part takes a few seconds",
+    "description": "Loading step."
+  },
+  "coaster.step.ready": {
+    "defaultMessage": "Ready",
+    "description": "Loading finished."
+  }
+}

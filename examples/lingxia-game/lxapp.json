@@ -1,0 +1,8 @@
+{
+  "$schema": "./node_modules/@lingxia/logic/schemas/lxapp.schema.json",
+  "appId": "lingxia-game",
+  "appName": "LingXia Games",
+  "version": "0.1.0",
+  "minRuntime": "0.32.0",
+  "languages": ["en-US", "zh-CN"]
+}

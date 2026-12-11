@@ -1,0 +1,161 @@
+{
+  "common.back": {
+    "defaultMessage": "返回"
+  },
+  "home.title": {
+    "defaultMessage": "游戏"
+  },
+  "home.heading": {
+    "defaultMessage": "游戏"
+  },
+  "home.lead": {
+    "defaultMessage": "两款用 WebGPU 绘制的小游戏。"
+  },
+  "home.pondAbout": {
+    "defaultMessage": "在鱼食沉底前喂饱锦鲤。每局一分钟。"
+  },
+  "home.pondPicture": {
+    "defaultMessage": "锦鲤在荷塘里游动"
+  },
+  "home.coasterAbout": {
+    "defaultMessage": "夏日游乐园里的过山车，坐在前排，或从园中机位观看。"
+  },
+  "home.coasterPicture": {
+    "defaultMessage": "绿色山丘上的红色过山车"
+  },
+  "home.rides": {
+    "defaultMessage": "{count, plural, other {已乘坐 # 次}}"
+  },
+  "pond.title": {
+    "defaultMessage": "锦鲤池"
+  },
+  "pond.canvas": {
+    "defaultMessage": "锦鲤池：{score} 分，已吃掉 {eaten} 粒鱼食。点水面投食，点锦鲤会把它吓跑。"
+  },
+  "pond.howTo": {
+    "defaultMessage": "点水面投下鱼食。锦鲤连续吃到，得分更高。每局 {seconds} 秒。"
+  },
+  "pond.left": {
+    "defaultMessage": "{seconds} 秒"
+  },
+  "pond.streak": {
+    "defaultMessage": "连击 ×{streak}"
+  },
+  "pond.best": {
+    "defaultMessage": "最高 {score}"
+  },
+  "pond.newBest": {
+    "defaultMessage": "新纪录！"
+  },
+  "pond.over": {
+    "defaultMessage": "时间到"
+  },
+  "pond.summary": {
+    "defaultMessage": "{eaten, plural, other {吃掉 # 粒鱼食}}"
+  },
+  "pond.again": {
+    "defaultMessage": "再玩一局"
+  },
+  "pond.games": {
+    "defaultMessage": "返回游戏列表"
+  },
+  "coaster.title": {
+    "defaultMessage": "赤焰彗星"
+  },
+  "coaster.canvas": {
+    "defaultMessage": "赤焰彗星过山车。拖动可环顾四周。"
+  },
+  "coaster.park": {
+    "defaultMessage": "阳光乐园"
+  },
+  "coaster.lead": {
+    "defaultMessage": "一个夏日午后，坐在第一排。爬上链条坡，越过顶点，地面迎面扑来。"
+  },
+  "coaster.ride": {
+    "defaultMessage": "坐上去"
+  },
+  "coaster.watch": {
+    "defaultMessage": "在园中观看"
+  },
+  "coaster.hint": {
+    "defaultMessage": "请打开声音。拖动可环顾四周。"
+  },
+  "coaster.kmh": {
+    "defaultMessage": "公里/时"
+  },
+  "coaster.up": {
+    "defaultMessage": "米高"
+  },
+  "coaster.cameras": {
+    "defaultMessage": "电影机位"
+  },
+  "coaster.golden": {
+    "defaultMessage": "黄金时刻"
+  },
+  "coaster.mute": {
+    "defaultMessage": "静音"
+  },
+  "coaster.notice.cinema": {
+    "defaultMessage": "电影机位"
+  },
+  "coaster.notice.seat": {
+    "defaultMessage": "前排视角 · 拖动环顾"
+  },
+  "coaster.notice.soundOn": {
+    "defaultMessage": "声音已开"
+  },
+  "coaster.notice.soundOff": {
+    "defaultMessage": "声音已关"
+  },
+  "coaster.failed": {
+    "defaultMessage": "抱歉，这台设备无法启动过山车。{reason}"
+  },
+  "coaster.step.gates": {
+    "defaultMessage": "打开园门"
+  },
+  "coaster.step.lawns": {
+    "defaultMessage": "修剪草坪"
+  },
+  "coaster.step.weld": {
+    "defaultMessage": "焊接轨道"
+  },
+  "coaster.step.supports": {
+    "defaultMessage": "竖起支架"
+  },
+  "coaster.step.palms": {
+    "defaultMessage": "种下棕榈"
+  },
+  "coaster.step.grass": {
+    "defaultMessage": "长出青草"
+  },
+  "coaster.step.lake": {
+    "defaultMessage": "注满湖水"
+  },
+  "coaster.step.rides": {
+    "defaultMessage": "启动游乐设施"
+  },
+  "coaster.step.stands": {
+    "defaultMessage": "小吃摊开张"
+  },
+  "coaster.step.crowd": {
+    "defaultMessage": "游客入园"
+  },
+  "coaster.step.station": {
+    "defaultMessage": "建造站台"
+  },
+  "coaster.step.tunnel": {
+    "defaultMessage": "挖掘隧道"
+  },
+  "coaster.step.flags": {
+    "defaultMessage": "挂起彩旗"
+  },
+  "coaster.step.train": {
+    "defaultMessage": "列车出库"
+  },
+  "coaster.step.polish": {
+    "defaultMessage": "擦亮车厢，最后一步要几秒钟"
+  },
+  "coaster.step.ready": {
+    "defaultMessage": "准备就绪"
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "name": "lingxia-game",
+  "version": 1,
+  "accent": { "seed": "#0f766e", "derive": true }
+}
