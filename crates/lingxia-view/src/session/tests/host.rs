@@ -1266,7 +1266,11 @@ fn a_page_draws_in_its_first_frame_what_another_page_of_its_app_decoded() {
     let next = platform.host(&worker, &source(SHARED_IMAGE), false);
     next.set_visible(true);
     platform.settle(&[&next]);
-    assert_eq!(loaded_images(&next), 1, "the first frame draws the decoded pixels");
+    assert_eq!(
+        loaded_images(&next),
+        1,
+        "the first frame draws the decoded pixels"
+    );
     assert_eq!(
         next.adapter().log.lock().unwrap().fetched.len(),
         1,
@@ -1275,7 +1279,11 @@ fn a_page_draws_in_its_first_frame_what_another_page_of_its_app_decoded() {
     let elsewhere = platform.host(&other_app, &source(SHARED_IMAGE), false);
     elsewhere.set_visible(true);
     platform.settle(&[&elsewhere]);
-    assert_eq!(loaded_images(&elsewhere), 0, "another app resolves the source itself");
+    assert_eq!(
+        loaded_images(&elsewhere),
+        0,
+        "another app resolves the source itself"
+    );
 }
 
 #[test]

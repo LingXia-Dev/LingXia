@@ -574,7 +574,9 @@ pub(super) fn install(context: &JSContext, audio: &AudioState) -> Result<(), Str
             {
                 if param >= 0.0 {
                     if let Some(to) = context.slot(to) {
-                        context.batch.push(Command::DisconnectParam(from, to, param as u8));
+                        context
+                            .batch
+                            .push(Command::DisconnectParam(from, to, param as u8));
                     }
                     return;
                 }

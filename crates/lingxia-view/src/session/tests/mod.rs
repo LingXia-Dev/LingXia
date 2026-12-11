@@ -3,6 +3,8 @@ mod animation;
 #[cfg(feature = "audio")]
 mod audio;
 mod canvas;
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+mod canvas_capture;
 mod checked_style;
 mod decoration;
 mod drag;
@@ -11,8 +13,6 @@ mod fetch;
 mod flex_direction;
 #[cfg(feature = "gpu")]
 mod hello_webgpu;
-#[cfg(all(feature = "gpu", target_os = "macos"))]
-mod canvas_capture;
 mod host;
 mod images;
 mod inert;
@@ -24,8 +24,8 @@ mod lowered;
 mod offscreen2d;
 mod popover_room;
 mod refusal;
-mod retransform;
 mod reorder;
+mod retransform;
 mod scroll_edge_extent;
 mod side_style;
 mod spotlight;

@@ -1334,7 +1334,7 @@ ${trace2}`);
       output.push(field[key], value);
     };
     const serial = ++wireSerial;
-    for (const held4 of sentNodes.keys()) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (held4 < wireHeld || !wireHeld) sentNodes.delete(held4);}
+    for (const held5 of sentNodes.keys()) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (held5 < wireHeld || !wireHeld) sentNodes.delete(held5);}
     const from = wireHeld ? sentNodes.get(wireHeld) : void 0, nodes2 = /* @__PURE__ */ new Map();
     let patches = 0;
     const output = [];
@@ -6646,8 +6646,8 @@ ${compose(hook, seen)}`;}
     return request2.length === 4 && !liveEdit(cell) ? request2.slice(0, 3) : request2;
   }
   function layoutReached(cell, size) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const held4 = cell.box;
-    if (held4 && Object.keys(size).every((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return held4[key] === size[key]})) return;
+    const held5 = cell.box;
+    if (held5 && Object.keys(size).every((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return held5[key] === size[key]})) return;
     cell.box = Object.freeze(size);
     if (cell.boxRead) page.updates.set(cell, page.updates.has(cell) ? page.updates.get(cell) : cell.value);
   }
@@ -7025,15 +7025,15 @@ ${compose(hook, seen)}`;}
   var spokenKey = { "/": "Slash", ",": "Comma", ".": "Period" };
   var arrows = { Up: "\u2191", Down: "\u2193" };
   function capsOn(chord, os) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const [, shift, key, held4, arrow] = chord.match(name);
+    const [, shift, key, held5, arrow] = chord.match(name);
     const mac = apple(os);
     if (key === "Enter") return Object.freeze({
       keys: Object.freeze(mac ? ["\u2318", ...shift ? ["\u21E7"] : [], "\u21A9"] : ["Ctrl", ...shift ? ["Shift"] : [], "Enter"]),
       label: [mac ? "Command" : "Control", ...shift ? ["Shift"] : [], mac ? "Return" : "Enter"].join(" ")
     });
-    if (held4 === "Alt")
+    if (held5 === "Alt")
       return Object.freeze({ keys: Object.freeze([mac ? "\u2325" : "Alt", arrows[arrow]]), label: `${mac ? "Option" : "Alt"} ${arrow} Arrow` });
-    const shifted = shift || held4;
+    const shifted = shift || held5;
     return Object.freeze({
       keys: Object.freeze(mac ? ["\u2318", ...shifted ? ["\u21E7"] : [], arrows[arrow] ?? key] : ["Ctrl", ...shifted ? ["Shift"] : [], arrows[arrow] ?? key]),
       label: [mac ? "Command" : "Control", ...shifted ? ["Shift"] : [], arrow ? `${arrow} Arrow` : spokenKey[key] ?? key].join(" ")
@@ -10044,8 +10044,8 @@ ${compose(hook, seen)}`;}
   };
   _free = new WeakMap();
   _next = new WeakMap();
-  var registry = typeof FinalizationRegistry === "function" ? new FinalizationRegistry((held4) => {
-    return held4.owner.collected(held4.id);
+  var registry = typeof FinalizationRegistry === "function" ? new FinalizationRegistry((held5) => {
+    return held5.owner.collected(held5.id);
   }) : null;
   function track(wrapper, owner, id) {
     registry?.register(wrapper, { owner, id });
@@ -10699,9 +10699,26 @@ ${compose(hook, seen)}`;}
   var STATE = Symbol("offscreen2dState");
   var MAX_SIDE = 4096;
   var MAX_PIXELS = 12e6;
+  var REQUIRED_NATIVES = ["Create", "Resize", "Flush", "GetImageData", "Transfer", "Bitmap", "Encode", "Close"];
+  var held3 = /* @__PURE__ */ new Map();
   var dirty = /* @__PURE__ */ new Set();
-  var collected3 = typeof FinalizationRegistry === "function" ? new FinalizationRegistry((id) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaOffscreen2dClose?.(id)}) : null;
+  var waitingEncodes = /* @__PURE__ */ new Map();
+  var collected3 = typeof FinalizationRegistry === "function" ? new FinalizationRegistry((id) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return native4("Close")?.(id)}) : null;
   var named5 = (name2, message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return new DOMExceptionClass(message, name2)};
+  function native4(name2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    let fn = held3.get(name2);
+    if (fn === void 0) {
+      fn = globalThis[`__lingxiaOffscreen2d${name2}`];
+      if (typeof fn === "function") held3.set(name2, fn);
+      else fn = void 0;
+    }
+    return fn;
+  }
+  function requireNative(name2, what) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const fn = native4(name2);
+    if (!fn) throw named5("NotSupportedError", `${what}: 2D OffscreenCanvas native binding is not available`);
+    return fn;
+  }
   function checkLimits(width, height, what) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (width === 0 || height === 0) return;
     if (width > MAX_SIDE || height > MAX_SIDE || width * height > MAX_PIXELS) {
@@ -10709,7 +10726,6 @@ ${compose(hook, seen)}`;}
     }
   }
   function checkNative(raw2, what) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (typeof raw2 !== "string") return {};
     const result2 = JSON.parse(raw2);
     if (result2.error) throw named5(result2.error, `${what}: ${result2.message}`);
     return result2;
@@ -10724,7 +10740,7 @@ ${compose(hook, seen)}`;}
           mark(OFFSCREEN_2D);
         }
       };
-      state2.recorder = createRecorder({ defaultPaint: "#000000", target: this, onCommand });
+      state2.recorder = createRecorder({ defaultPaint: "#000000", target: this, onCommand, cssOnly: true });
       Object.defineProperties(this, {
         [STATE]: { value: state2 },
         canvas: { get: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return canvas}, enumerable: true },
@@ -10755,48 +10771,41 @@ ${compose(hook, seen)}`;}
             }
             if (w * h2 * 4 > limits.canvasPixelBytes) throw RangeError(`getImageData holds at most ${limits.canvasPixelBytes} bytes`);
             flush2DContext(this);
-            const raw2 = globalThis.__lingxiaOffscreen2dGetImageData?.(state2.id, x, y, w, h2);
-            const pixels3 = raw2 instanceof ArrayBuffer ? new Uint8ClampedArray(raw2) : raw2 instanceof Uint8Array ? new Uint8ClampedArray(raw2.buffer, raw2.byteOffset, raw2.byteLength) : new Uint8ClampedArray(w * h2 * 4);
+            const raw2 = requireNative("GetImageData", "getImageData")(state2.id, x, y, w, h2);
+            const pixels3 = raw2 instanceof ArrayBuffer ? new Uint8ClampedArray(raw2) : new Uint8ClampedArray(raw2.buffer, raw2.byteOffset, raw2.byteLength);
             return new ImageData(pixels3, w, h2);
           }
         }
       });
-      if (id) collected3?.register(this, id, this);
+      collected3?.register(this, id, this);
     }
   };
   function create2DContext(canvas, options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (options3 !== void 0 && options3 !== null && typeof options3 !== "object") {
       throw TypeError("getContext('2d'): options must be an object");
     }
+    for (const name2 of REQUIRED_NATIVES) {if(__lx_load(__lx_abort,0))throw __lx_abort;requireNative(name2, "OffscreenCanvas.getContext('2d')");}
     const alpha = options3?.alpha !== void 0 ? Boolean(options3.alpha) : true;
     checkLimits(canvas.width, canvas.height, "OffscreenCanvas.getContext('2d')");
-    let id = 0;
-    if (typeof globalThis.__lingxiaOffscreen2dCreate === "function") {
-      const made5 = checkNative(globalThis.__lingxiaOffscreen2dCreate(canvas.width, canvas.height, alpha), "OffscreenCanvas.getContext('2d')");
-      id = made5.id;
-    }
-    return new OffscreenCanvasRenderingContext2D(INTERNAL3, canvas, id);
+    const made5 = checkNative(native4("Create")(canvas.width, canvas.height, alpha), "OffscreenCanvas.getContext('2d')");
+    return new OffscreenCanvasRenderingContext2D(INTERNAL3, canvas, made5.id);
   }
   function resize2DContext(ctx, width, height) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const state2 = ctx[STATE];
     dirty.delete(ctx);
     state2.recorder.resetAll();
     checkLimits(width, height, "OffscreenCanvas");
-    if (typeof globalThis.__lingxiaOffscreen2dResize === "function") {
-      checkNative(globalThis.__lingxiaOffscreen2dResize(state2.id, width, height), "OffscreenCanvas");
-    }
+    checkNative(requireNative("Resize", "OffscreenCanvas")(state2.id, width, height), "OffscreenCanvas");
   }
   function flush2DContext(ctx) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     dirty.delete(ctx);
     const state2 = ctx[STATE];
     const drawing = state2.recorder.take();
     if (!drawing) return;
-    if (typeof globalThis.__lingxiaOffscreen2dFlush === "function") {
-      checkNative(
-        globalThis.__lingxiaOffscreen2dFlush(state2.id, drawing.ops, drawing.styles, drawing.texts, drawing.pixels),
-        "OffscreenCanvasRenderingContext2D"
-      );
-    }
+    checkNative(
+      requireNative("Flush", "OffscreenCanvasRenderingContext2D")(state2.id, drawing.ops, drawing.styles, drawing.texts, drawing.pixels),
+      "OffscreenCanvasRenderingContext2D"
+    );
   }
   function offscreen2dTaskEnd() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     unmark(OFFSCREEN_2D);
@@ -10806,7 +10815,7 @@ ${compose(hook, seen)}`;}
   function bitmapIdOf2D(ctx) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     flush2DContext(ctx);
     const state2 = ctx[STATE];
-    return globalThis.__lingxiaOffscreen2dBitmap?.(state2.id) ?? 0;
+    return requireNative("Bitmap", "copyExternalImageToTexture")(state2.id);
   }
   function transfer2DToImageBitmap(canvas, ctx) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!canvas.width || !canvas.height) {
@@ -10814,10 +10823,7 @@ ${compose(hook, seen)}`;}
     }
     flush2DContext(ctx);
     const state2 = ctx[STATE];
-    if (typeof globalThis.__lingxiaOffscreen2dTransfer !== "function") {
-      return wrapBitmap(0, canvas.width, canvas.height);
-    }
-    const made5 = checkNative(globalThis.__lingxiaOffscreen2dTransfer(state2.id), "transferToImageBitmap");
+    const made5 = checkNative(requireNative("Transfer", "transferToImageBitmap")(state2.id), "transferToImageBitmap");
     return wrapBitmap(made5.id, made5.width, made5.height);
   }
   function convertToBlob2D(canvas, ctx, options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -10834,16 +10840,28 @@ ${compose(hook, seen)}`;}
       }
       if (ctx) flush2DContext(ctx);
       const id = ctx ? ctx[STATE].id : 0;
-      const encoded = globalThis.__lingxiaOffscreen2dEncode?.(id, canvas.width, canvas.height, type2, quality);
-      if (typeof encoded === "string") throw named5("InvalidStateError", `convertToBlob: ${encoded}`);
-      const bytes = encoded instanceof ArrayBuffer ? new Uint8Array(encoded) : encoded instanceof Uint8Array ? encoded : new Uint8Array(0);
-      return Promise.resolve(new Blob([bytes], { type: type2 }));
+      const queued2 = checkNative(requireNative("Encode", "convertToBlob")(id, canvas.width, canvas.height, type2, quality), "convertToBlob");
+      return new Promise((resolve, reject) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        waitingEncodes.set(queued2.job, { resolve, reject, type: type2 });
+      });
     } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       return Promise.reject(error);
     }
   }
+  function offscreen2dEncoded(job, result2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const entry = waitingEncodes.get(job);
+    if (!entry) return;
+    waitingEncodes.delete(job);
+    if (typeof result2 === "string") {
+      entry.reject(named5("InvalidStateError", `convertToBlob: ${result2}`));
+      return;
+    }
+    const bytes = result2 instanceof ArrayBuffer ? new Uint8Array(result2) : result2;
+    entry.resolve(new Blob([bytes], { type: entry.type }));
+  }
   function resetOffscreen2d() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     dirty.clear();
+    waitingEncodes.clear();
     unmark(OFFSCREEN_2D);
   }
 
@@ -12712,7 +12730,7 @@ ${compose(hook, seen)}`;}
   }
   var gradients = /* @__PURE__ */ new WeakMap();
   var KINDS2 = { linear: 0, radial: 1, conic: 2 };
-  function gradient(kind, geometry2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function gradient(kind, geometry2, cssOnly = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const name2 = `create${kind[0].toUpperCase()}${kind.slice(1)}Gradient`;
     if (geometry2.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof v !== "number" || !Number.isFinite(v)})) throw thrown("TypeError", `${name2} takes finite numbers`);
     if (kind === "radial" && (geometry2[2] < 0 || geometry2[5] < 0)) throw thrown("IndexSizeError", `${name2} takes radii of 0 or more`);
@@ -12724,6 +12742,9 @@ ${compose(hook, seen)}`;}
         if (offset < 0 || offset > 1) throw thrown("IndexSizeError", "addColorStop takes an offset from 0 to 1");
         const wire = wirePaint(color);
         if (typeof wire !== "string") throw thrown("SyntaxError", `addColorStop: ${show5(color)} is not a color the canvas takes. ${wire.message}`);
+        if (cssOnly && !wire.startsWith("#") && wire !== "currentColor") {
+          throw TypeError(`OffscreenCanvasRenderingContext2D: '${color}' is a theme token; OffscreenCanvas takes CSS colors only`);
+        }
         if (data.stops.length >= GRADIENT_STOPS) throw canvasError(`VIEW_CANVAS: a gradient takes at most ${GRADIENT_STOPS} color stops`);
         data.stops.push([offset, wire]);
         data.version++;
@@ -12872,7 +12893,7 @@ ${compose(hook, seen)}`;}
   var LIMIT = Symbol("canvas limit");
   var over2 = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.assign(Error(message), { [LIMIT]: true })};
   var isIdentity = (m) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return m[0] === 1 && m[1] === 0 && m[2] === 0 && m[3] === 1 && m[4] === 0 && m[5] === 0};
-  function createRecorder({ defaultPaint = "currentColor", target = null, onCommand = null } = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function createRecorder({ defaultPaint = "currentColor", target = null, onCommand = null, cssOnly = false } = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let ops = new Float64Array(256), length4 = 0;
     let styles = [], styleIndex = /* @__PURE__ */ new Map();
     let texts = [], textIndex = /* @__PURE__ */ new Map();
@@ -12892,9 +12913,11 @@ ${compose(hook, seen)}`;}
     let defined = /* @__PURE__ */ new Map();
     let definitions = 0;
     let commands = 0, marks = 0, styleBytes = 0, depth = 0, nativeDepth = 0, relative = false;
-    let matrixDirty = false;
+    let matrixDirty = false, clipsDirty = false;
     let state2 = initial(defaultPaint), sent3 = initial(defaultPaint);
     const stack = [];
+    const clips = [];
+    let defaultPath = [], defaultPathMatrix = IDENTITY;
     let pathFrom = { at: 0, matrix: IDENTITY, stack: [] };
     let paths = /* @__PURE__ */ new Map();
     let pathCount = 0;
@@ -12902,7 +12925,30 @@ ${compose(hook, seen)}`;}
       if (++commands > limits.canvasOps) throw over2(`VIEW_CANVAS: a drawing records at most ${limits.canvasOps} commands`);
       onCommand?.();
     };
+    const replayClip = (clip2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      command();
+      push2(OP2.PATH, clip2.ops.length);
+      pushAll(clip2.ops);
+      const index = pathCount++;
+      command();
+      push2(OP2.SET_TRANSFORM, ...clip2.matrix);
+      command();
+      push2(OP2.CLIP_PATH, index, clip2.rule);
+    };
     const ensureMatrix = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (clipsDirty) {
+        clipsDirty = false;
+        let at = 0;
+        for (let i = 0; i < stack.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+          const until = stack[i][2];
+          while (at < until) {if(__lx_load(__lx_abort,0))throw __lx_abort;replayClip(clips[at++]);}
+          command();
+          push2(OP2.SAVE);
+          nativeDepth++;
+        }
+        while (at < clips.length) {if(__lx_load(__lx_abort,0))throw __lx_abort;replayClip(clips[at++]);}
+        matrixDirty = true;
+      }
       if (!matrixDirty) return;
       matrixDirty = false;
       command();
@@ -13089,10 +13135,16 @@ ${compose(hook, seen)}`;}
         push2(code, ...args);
       }
     };
+    const sameMatrix = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return a === b || a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] && a[4] === b[4] && a[5] === b[5]};
     const path = pathMethods((code, ...args) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       ensureMatrix();
       command();
       push2(code, ...args);
+      if (!sameMatrix(defaultPathMatrix, state2.matrix)) {
+        defaultPath.push(OP2.SET_TRANSFORM, ...state2.matrix);
+        defaultPathMatrix = state2.matrix;
+      }
+      defaultPath.push(code, ...args);
     });
     const ruleOf = (rule, what) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (rule !== "nonzero" && rule !== "evenodd") throw thrown("TypeError", `${what} takes "nonzero" or "evenodd"`);
@@ -13134,12 +13186,18 @@ ${compose(hook, seen)}`;}
       if (marks > limits.canvasMarks) throw over2(`VIEW_CANVAS: a drawing adds at most ${limits.canvasMarks} marks`);
       return out;
     };
+    const checkCss = (wire, raw2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (cssOnly && typeof wire === "string" && !wire.startsWith("#") && wire !== "currentColor") {
+        throw TypeError(`OffscreenCanvasRenderingContext2D: '${raw2}' is a theme token; OffscreenCanvas takes CSS colors only`);
+      }
+    };
     const setPaint = (key, what, value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (gradients.has(value) || patterns.has(value)) {
         state2[key] = value;
         return;
       }
       const wire = wirePaint(value);
+      checkCss(wire, value);
       if (typeof wire === "string") state2[key] = wire;
       else ignored(what, value, wire);
     };
@@ -13151,13 +13209,13 @@ ${compose(hook, seen)}`;}
         setPaint("fill", "fillStyle", value);
       },
       createLinearGradient(x0, y0, x1, y1) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        return gradient("linear", [x0, y0, x1, y1]);
+        return gradient("linear", [x0, y0, x1, y1], cssOnly);
       },
       createRadialGradient(x0, y0, r0, x1, y1, r1) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        return gradient("radial", [x0, y0, r0, x1, y1, r1]);
+        return gradient("radial", [x0, y0, r0, x1, y1, r1], cssOnly);
       },
       createConicGradient(startAngle, x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        return gradient("conic", [startAngle, x, y]);
+        return gradient("conic", [startAngle, x, y], cssOnly);
       },
       // The image draws once loaded; until then a fill with the pattern draws nothing.
       createPattern(src, repetition) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -13168,6 +13226,7 @@ ${compose(hook, seen)}`;}
       },
       set shadowColor(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const wire = gradients.has(value) || patterns.has(value) ? { kind: "invalid", message: "VIEW_CANVAS: a shadow takes a color" } : wirePaint(value);
+        checkCss(wire, value);
         if (typeof wire === "string") state2.shadowColor = wire;
         else ignored("shadowColor", value, wire);
       },
@@ -13194,8 +13253,14 @@ ${compose(hook, seen)}`;}
       },
       set filter(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const parsed = parseFilter(value);
-        if (parsed.kind) ignored("filter", value, parsed);
-        else state2.filter = Object.freeze(parsed);
+        if (parsed.kind) {
+          ignored("filter", value, parsed);
+          return;
+        }
+        if (cssOnly) {
+          for (const step2 of parsed.steps) {if(__lx_load(__lx_abort,0))throw __lx_abort;for (const arg of step2.slice(1)) {if(__lx_load(__lx_abort,0))throw __lx_abort;checkCss(arg, value);}}
+        }
+        state2.filter = Object.freeze(parsed);
       },
       createImageData(...args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (args[0] instanceof ImageData) return new ImageData(args[0].width, args[0].height);
@@ -13401,7 +13466,11 @@ ${compose(hook, seen)}`;}
         }
         depth = 0;
         stack.length = 0;
+        clips.length = 0;
         matrixDirty = false;
+        clipsDirty = false;
+        defaultPath = [];
+        defaultPathMatrix = IDENTITY;
         command();
         push2(OP2.RESET);
         state2 = initial(defaultPaint);
@@ -13459,7 +13528,7 @@ ${compose(hook, seen)}`;}
         ensureMatrix();
         depth++;
         nativeDepth++;
-        stack.push([state2, sent3]);
+        stack.push([state2, sent3, clips.length]);
         state2 = { ...state2 };
         sent3 = { ...sent3 };
         command();
@@ -13468,16 +13537,22 @@ ${compose(hook, seen)}`;}
       restore() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!depth) return;
         depth--;
-        const [prevState, prevSent] = stack.pop();
+        const [prevState, prevSent, savedClips] = stack.pop();
         state2 = prevState;
+        clips.length = savedClips;
         if (nativeDepth > 0) {
           nativeDepth--;
-          sent3 = prevSent;
           command();
           push2(OP2.RESTORE);
+          if (prevSent) sent3 = prevSent;
+          else {
+            sent3 = initial(defaultPaint);
+            matrixDirty = true;
+          }
         } else {
           sent3 = initial(defaultPaint);
-          matrixDirty = true;
+          matrixDirty = !isIdentity(state2.matrix);
+          clipsDirty = clips.length > 0;
         }
       },
       translate(x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -13509,6 +13584,8 @@ ${compose(hook, seen)}`;}
       beginPath() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         command();
         push2(OP2.BEGIN_PATH);
+        defaultPath = [];
+        defaultPathMatrix = IDENTITY;
         pathFrom = { at: length4, matrix: state2.matrix, stack: stack.map(([saved2]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return saved2.matrix}) };
       },
       ...path,
@@ -13545,9 +13622,11 @@ ${compose(hook, seen)}`;}
           const index = definePath(shape);
           command();
           push2(OP2.CLIP_PATH, index, rule);
+          clips.push({ ops: pathData(shape).ops.slice(), matrix: state2.matrix, rule });
         } else {
           command();
           push2(OP2.CLIP, rule);
+          clips.push({ ops: defaultPath.slice(), matrix: IDENTITY, rule });
         }
       },
       fillRect(x, y, w, h2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -13620,13 +13699,18 @@ ${compose(hook, seen)}`;}
       sent3 = initial(defaultPaint);
       for (let i = 0; i < stack.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;stack[i][1] = null;}
       matrixDirty = !isIdentity(state2.matrix);
+      clipsDirty = clips.length > 0;
       return out;
     };
     const resetAll = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       depth = 0;
       nativeDepth = 0;
       stack.length = 0;
+      clips.length = 0;
       matrixDirty = false;
+      clipsDirty = false;
+      defaultPath = [];
+      defaultPathMatrix = IDENTITY;
       state2 = initial(defaultPaint);
       sent3 = initial(defaultPaint);
       clearStream();
@@ -13671,9 +13755,9 @@ ${compose(hook, seen)}`;}
     queue2 = queue2.slice(count);
     queuedWork = queue2.reduce((sum, entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return sum + workOf(entry)}, 0);
     if (queue2.length) globalThis.__lingxiaCanvasQueued?.();
-    const ready = held3.filter(([id]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !queue2.some((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry[0] === id})});
+    const ready = held4.filter(([id]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !queue2.some((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry[0] === id})});
     if (ready.length) {
-      held3 = held3.filter((picture) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !ready.includes(picture)});
+      held4 = held4.filter((picture) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !ready.includes(picture)});
       for (const [, send] of ready) {if(__lx_load(__lx_abort,0))throw __lx_abort;send();}
     }
     return taken;
@@ -13732,9 +13816,9 @@ ${compose(hook, seen)}`;}
     const cell = canvasCell(props, identity2);
     const canvas = canvasOf(cell, props.ref === void 0 ? void 0 : cell.canvas?.name);
     const { candidate } = render;
-    const held4 = committed.get(cell);
+    const held5 = committed.get(cell);
     if (gpu2) gpu2.id = canvas.id;
-    const entry = { paint: paint2, paintFrame, rate: frameRate ?? 0, failed: paintFrame !== void 0 && held4?.paintFrame === paintFrame && held4.failed, gpu: gpu2 };
+    const entry = { paint: paint2, paintFrame, rate: frameRate ?? 0, failed: paintFrame !== void 0 && held5?.paintFrame === paintFrame && held5.failed, gpu: gpu2 };
     for (const set of [candidate.canvases, ...render.frames.map((frame) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return frame.canvases})]) {if(__lx_load(__lx_abort,0))throw __lx_abort;set.set(cell, entry);}
     if (paint2) {
       noteEnv("textScale");
@@ -13831,7 +13915,7 @@ ${compose(hook, seen)}`;}
   function resetCanvas() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     queue2 = [];
     queuedWork = 0;
-    held3 = [];
+    held4 = [];
     committed = /* @__PURE__ */ new Map();
     reported2 = /* @__PURE__ */ new Set();
     publishAnimating();
@@ -13840,7 +13924,7 @@ ${compose(hook, seen)}`;}
     pictures.clear();
   }
   var pictures = /* @__PURE__ */ new Map();
-  var held3 = [];
+  var held4 = [];
   var nextPicture = 1;
   var PICTURE_TYPES = { png: 0, jpeg: 1 };
   function canvasPicture(token2, path, error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -13864,7 +13948,7 @@ ${compose(hook, seen)}`;}
       if (ask(token2, canvas.id, scale ?? 0, PICTURE_TYPES[type2], quality) === false)
         canvasPicture(token2, null, "VIEW_CANVAS: toImage: the page is hidden");
     };
-    if (queue2.some((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry[0] === canvas.id})) held3.push([canvas.id, send]);
+    if (queue2.some((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry[0] === canvas.id})) held4.push([canvas.id, send]);
     else send();
     return promise;
   }
@@ -18878,13 +18962,13 @@ ${site}` : ""}`);
   // src/runtime/std-timers.js
   if (hostDriven) {
     for (const name2 of ["setTimeout", "setInterval"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      const native4 = globalThis[name2];
-      if (typeof native4 !== "function") continue;
+      const native5 = globalThis[name2];
+      if (typeof native5 !== "function") continue;
       const wrapped = {
         [name2](handler, timeout, ...args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (typeof handler !== "function") return native4(handler, timeout, ...args);
+          if (typeof handler !== "function") return native5(handler, timeout, ...args);
           const site = creationSite();
-          return native4((...given) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return watchMotion("timer", site, () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return handler(...given)})}, timeout, ...args);
+          return native5((...given) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return watchMotion("timer", site, () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return handler(...given)})}, timeout, ...args);
         }
       }[name2];
       Object.defineProperty(globalThis, name2, { value: wrapped, writable: true, configurable: true, enumerable: false });
@@ -19074,6 +19158,7 @@ ${site}` : ""}`);
       __lingxiaGpuTaskEnd: gpuTaskEnd,
       __lingxiaGpuWake: gpuWake,
       __lingxiaOffscreen2dTaskEnd: offscreen2dTaskEnd,
+      __lingxiaOffscreen2dEncoded: offscreen2dEncoded,
       __lingxiaTakeKeyCommands: takeKeyCommands,
       __lingxiaKeyCommand: keyCommand,
       __lingxiaRunTimers: runTimers,
