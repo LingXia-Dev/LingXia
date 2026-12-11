@@ -28,6 +28,7 @@ mod events;
 mod fetch;
 mod fonts;
 mod frame_animation;
+mod offscreen2d;
 #[cfg(feature = "hot-swap")]
 mod hot_swap;
 #[cfg(feature = "gpu")]
@@ -915,7 +916,8 @@ impl ViewSession {
             self.context.handle_scope(|| {
                 let value = work()?;
                 <crate::engine::Active as crate::engine::Engine>::drain_jobs(&self.context)?;
-                // The task's WebGPU commands cross before it ends.
+                // Any 2D OffscreenCanvas and WebGPU commands cross before the task ends.
+                self.offscreen2d_task_end()?;
                 #[cfg(feature = "gpu")]
                 self.webgpu_task_end()?;
                 Ok(value)

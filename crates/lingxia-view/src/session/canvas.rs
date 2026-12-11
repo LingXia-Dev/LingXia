@@ -77,6 +77,26 @@ pub(super) type Measure = Arc<Mutex<Measurer>>;
 /// A cache this large is dropped whole: a page measuring ever new strings stays bounded.
 const MEASURED: usize = 4096;
 
+impl crate::scene::canvas::Shaper for Measurer {
+    fn shape(
+        &mut self,
+        text: &str,
+        font: &crate::scene::canvas::Font,
+        rtl: bool,
+    ) -> crate::scene::canvas::Shaped {
+        crate::text::shape::shape_canvas(
+            &mut self.fonts,
+            &mut self.contexts,
+            self.locale,
+            &self.faces,
+            &self.theme,
+            text,
+            font,
+            rtl,
+        )
+    }
+}
+
 impl Measurer {
     pub(super) fn new(renderer: &crate::layout::Renderer) -> Self {
         Self {
@@ -964,7 +984,7 @@ impl ViewSession {
 }
 
 /// The picture as PNG, or as JPEG over black as the standard composes a format without alpha.
-fn encode_picture(
+pub(super) fn encode_picture(
     pixels: crate::pixmap::Pixmap,
     jpeg: bool,
     quality: f64,
@@ -1081,7 +1101,7 @@ fn array(value: JSValue) -> Result<JSArray, String> {
 
 /// A drawing's numbers, copied out of its Float64Array once its length is known to fit. Every
 /// engine reads a typed array's bytes in place, so no value is converted one by one.
-fn numbers(value: JSValue) -> Result<Vec<f64>, String> {
+pub(super) fn numbers(value: JSValue) -> Result<Vec<f64>, String> {
     let ops = value
         .into_object()
         .and_then(JSTypedArray::<f64>::from_object)
@@ -1102,7 +1122,7 @@ fn numbers(value: JSValue) -> Result<Vec<f64>, String> {
 }
 
 /// `putImageData`'s buffers, their total bounded before any is copied.
-fn pixel_buffers(value: JSValue, context: &JSContext) -> Result<Vec<Vec<u8>>, String> {
+pub(super) fn pixel_buffers(value: JSValue, context: &JSContext) -> Result<Vec<Vec<u8>>, String> {
     let fail = |e: rong::RongJSError| crate::engine::js_error(context, e);
     let list = array(value)?;
     let len = list.len().map_err(|e| e.to_string())?;
@@ -1131,7 +1151,11 @@ fn pixel_buffers(value: JSValue, context: &JSContext) -> Result<Vec<Vec<u8>>, St
 
 /// A drawing's colour or text table, its count bounded by `bytes` before it is read; the
 /// decoder bounds the bytes.
-fn strings(value: JSValue, context: &JSContext, bytes: usize) -> Result<Vec<String>, String> {
+pub(super) fn strings(
+    value: JSValue,
+    context: &JSContext,
+    bytes: usize,
+) -> Result<Vec<String>, String> {
     let fail = |e: rong::RongJSError| crate::engine::js_error(context, e);
     let styles = array(value)?;
     let len = styles.len().map_err(|e| e.to_string())?;

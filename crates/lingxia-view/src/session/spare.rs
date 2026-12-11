@@ -84,6 +84,7 @@ impl Prepared {
             crate::engine::web::install(&context)?;
             fetch::install(&context, &fetches)?;
             bitmaps::install(&context, &bitmaps, &bitmap_decodes)?;
+            offscreen2d::install(&context, &bitmaps, &canvas_measure)?;
             task::install(&context, &yield_wanted)?;
             task::install_window(&context, &task_window)?;
             #[cfg(feature = "gpu")]

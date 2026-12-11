@@ -66,6 +66,31 @@ impl Store {
             self.bytes -= bitmap.bytes();
         }
     }
+
+    /// Replaces `id`'s pixels in place, checking the budget delta if the byte size changed.
+    pub(crate) fn replace(&mut self, id: u32, bitmap: Bitmap) -> Result<(), String> {
+        let old_bytes = self.bitmaps.get(&id).map_or(0, |b| b.bytes());
+        let new_bytes = bitmap.bytes();
+        let next_total = self.bytes - old_bytes + new_bytes;
+        if next_total > self.budget {
+            return Err(format!(
+                "QuotaExceededError: the page's ImageBitmaps would pass their {} MiB budget; close() bitmaps after upload",
+                self.budget >> 20
+            ));
+        }
+        self.bytes = next_total;
+        self.bitmaps.insert(id, Arc::new(bitmap));
+        Ok(())
+    }
+
+    /// Moves `id`'s pixels to a fresh bitmap id without changing the total byte count.
+    pub(crate) fn transfer(&mut self, id: u32) -> Option<(u32, u32, u32)> {
+        let bitmap = self.bitmaps.remove(&id)?;
+        let (width, height) = (bitmap.width, bitmap.height);
+        self.next += 1;
+        self.bitmaps.insert(self.next, bitmap);
+        Some((self.next, width, height))
+    }
 }
 
 #[derive(Debug)]
@@ -187,7 +212,7 @@ fn fit(side: i64) -> Result<u32, String> {
 }
 
 /// The per-image limit: a side of at most 4096 px and at most 12 megapixels.
-fn check(width: u32, height: u32) -> Result<(), String> {
+pub(crate) fn check(width: u32, height: u32) -> Result<(), String> {
     if width == 0
         || height == 0
         || width > MAX_DIMENSION
