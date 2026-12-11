@@ -680,7 +680,7 @@ impl Platform for MacosPlatform {
         if config.package || config.dmg {
             apple::notarize::maybe_sign_and_notarize(&app_path)?;
         } else {
-            sign_with_stable_identity(&app_path, &bundle_id);
+            sign_dev_app(&app_path, &bundle_id);
         }
 
         let update_zip_path = if config.package {
@@ -768,38 +768,59 @@ impl Platform for MacosPlatform {
 /// The linker's ad-hoc signature is pinned to the binary's cdhash, so macOS
 /// privacy grants (Accessibility, Screen Recording, camera…) reset on every
 /// rebuild. A development certificate makes the designated requirement
-/// "bundle id + certificate", which survives rebuilds.
-fn sign_with_stable_identity(app_path: &Path, bundle_id: &str) {
+/// "bundle id + certificate", which survives rebuilds. Without one the app is
+/// signed ad-hoc. Either way it carries `allow-jit`: without it JavaScriptCore
+/// runs GPU pages interpreted, several times slower than a release build.
+fn sign_dev_app(app_path: &Path, bundle_id: &str) {
     let identity = match std::env::var("LINGXIA_MACOS_DEV_IDENTITY") {
-        Ok(value) if value.trim() == "-" => return,
         Ok(value) if !value.trim().is_empty() => value.trim().to_string(),
-        _ => match development_identity() {
-            Some(identity) => identity,
-            None => {
-                eprintln!(
-                    "  {} No Apple Development certificate in the keychain; macOS privacy grants reset on each rebuild",
-                    "Note:".yellow()
-                );
-                return;
-            }
-        },
+        _ => development_identity().unwrap_or_else(|| {
+            eprintln!(
+                "  {} No Apple Development certificate in the keychain; macOS privacy grants reset on each rebuild",
+                "Note:".yellow()
+            );
+            "-".to_string()
+        }),
     };
-    let output = Command::new("codesign")
-        .args(["--force", "--preserve-metadata=entitlements", "--sign"])
-        .arg(&identity)
-        .args(["--identifier", bundle_id])
-        .arg(app_path)
-        .output();
-    match output {
-        Ok(out) if out.status.success() => {}
-        Ok(out) => eprintln!(
-            "  {} Kept the ad-hoc signature: {}",
-            "Warning:".yellow(),
-            String::from_utf8_lossy(&out.stderr).trim()
-        ),
-        Err(err) => eprintln!("  {} Kept the ad-hoc signature: {err}", "Warning:".yellow()),
+    let entitlements = app_path.with_extension("jit.entitlements");
+    let signed = fs::write(&entitlements, JIT_ENTITLEMENTS)
+        .map_err(|err| err.to_string())
+        .and_then(|()| {
+            let mut codesign = Command::new("codesign");
+            codesign.args(["--force", "--sign"]).arg(&identity);
+            if identity != "-" {
+                codesign.args(["--identifier", bundle_id]);
+            }
+            let out = codesign
+                .arg("--entitlements")
+                .arg(&entitlements)
+                .arg(app_path)
+                .output()
+                .map_err(|err| err.to_string())?;
+            if out.status.success() {
+                Ok(())
+            } else {
+                Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+            }
+        });
+    let _ = fs::remove_file(&entitlements);
+    if let Err(err) = signed {
+        eprintln!(
+            "  {} Kept the linker's signature, so GPU pages run interpreted: {err}",
+            "Warning:".yellow()
+        );
     }
 }
+
+const JIT_ENTITLEMENTS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.cs.allow-jit</key>
+	<true/>
+</dict>
+</plist>
+"#;
 
 /// Picks the same development identity on every build so the signature stays stable.
 fn development_identity() -> Option<String> {
