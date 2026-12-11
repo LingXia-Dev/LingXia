@@ -180,7 +180,14 @@ fn every_hello_webgpu_page_runs() {
     if crate::webgpu::adapter::publish_for_tests().is_none() {
         return;
     }
-    let Some(modules) = built(&["triangle", "three", "three-msaa", "bench", "starter"]) else {
+    let Some(modules) = built(&[
+        "triangle",
+        "three",
+        "three-msaa",
+        "bench",
+        "starter",
+        "label",
+    ]) else {
         return;
     };
 
@@ -259,4 +266,18 @@ fn every_hello_webgpu_page_runs() {
     assert_eq!(page.webgpu_devices(), 1, "the bench's device is live");
     let calls = eval(&page, "String(__lingxiaGpuLastCommands())");
     assert_eq!(calls, "4005", "a bench frame crossed");
+
+    // The label page: a 2D OffscreenCanvas drawn with text and uploaded via three's CanvasTexture
+    // onto a plane over the dark background.
+    let page = run(&modules[5], 10);
+    let (_, centre, corner) = shown(&page).expect("the label's frames reach the compositor");
+    assert!(
+        near(corner[0], 0x1a) && near(corner[1], 0x14) && near(corner[2], 0x14),
+        "the label scene background at a corner: {corner:?}"
+    );
+    let [b, _g, _r, a] = centre;
+    assert!(
+        a == 255 && b > 150,
+        "the CanvasTexture label plane at the centre (BGRA, blue or white glyph): {centre:?}"
+    );
 }

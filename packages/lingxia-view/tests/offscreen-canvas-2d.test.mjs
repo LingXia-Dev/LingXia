@@ -1,0 +1,270 @@
+// 2D OffscreenCanvas: member parity with `<canvas>`, context-type rules, width/height reset,
+// batching and flush points, quota/limit errors, transferToImageBitmap, convertToBlob, and
+// copyExternalImageToTexture integration.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { record, ImageData } from '../src/runtime/canvas.js';
+import { OffscreenCanvas } from '../src/runtime/gpu-canvas.js';
+import { OffscreenCanvasRenderingContext2D, offscreen2dTaskEnd } from '../src/runtime/offscreen-canvas-2d.js';
+import { ImageBitmap } from '../src/runtime/image-bitmap.js';
+import { gpu, resetGpuDevices, gpuTaskEnd } from '../src/runtime/webgpu/index.js';
+import { runYields, setPageTasks } from '../src/runtime/task.js';
+import { runTimers } from '../src/runtime/timers.js';
+import { decode } from './support/webgpu-decode.mjs';
+
+const settle = () => new Promise(resolve => setImmediate(resolve));
+let shownMs = 0;
+async function done(promise) {
+  let state = 'pending', value;
+  promise.then(v => { state = 'ok'; value = v; }, e => { state = 'error'; value = e; });
+  for (let i = 0; i < 100 && state === 'pending'; i++) { gpuTaskEnd(); runYields(); runTimers(shownMs += 16); await settle(); }
+  if (state === 'error') throw value;
+  if (state === 'pending') throw Error('still pending');
+  return value;
+}
+const thrown = run => { try { run(); return 'ok'; } catch (error) { return error.name; } };
+const rejected = promise => promise.then(() => 'ok', error => error.name);
+
+function mockOffscreen2d(t, { budget = 256 * 1024 * 1024 } = {}) {
+  const canvases = new Map(), flushes = [], resizes = [], encodes = [], transfers = [];
+  let nextId = 0, nextBitmap = 100, bytes = 0;
+  const alloc = (w, h) => {
+    const need = w * h * 4;
+    if (bytes + need > budget) return { error: 'QuotaExceededError', message: 'past the 256 MiB budget' };
+    bytes += need;
+    return { bitmapId: ++nextBitmap, bytes: need };
+  };
+  Object.assign(globalThis, {
+    __lingxiaOffscreen2dCreate: (w, h, alpha) => {
+      let bitmapId = 0, size = 0;
+      if (w > 0 && h > 0) {
+        const a = alloc(w, h);
+        if (a.error) return JSON.stringify(a);
+        bitmapId = a.bitmapId; size = a.bytes;
+      }
+      const id = ++nextId;
+      canvases.set(id, { width: w, height: h, alpha, bitmapId, bytes: size });
+      return JSON.stringify({ id });
+    },
+    __lingxiaOffscreen2dResize: (id, w, h) => {
+      const c = canvases.get(id);
+      if (!c) return JSON.stringify({});
+      const need = w * h * 4;
+      if (bytes - c.bytes + need > budget) return JSON.stringify({ error: 'QuotaExceededError', message: 'past the 256 MiB budget' });
+      bytes = bytes - c.bytes + need;
+      c.width = w; c.height = h; c.bytes = need;
+      c.bitmapId = need > 0 ? ++nextBitmap : 0;
+      resizes.push({ id, width: w, height: h });
+      return JSON.stringify({});
+    },
+    __lingxiaOffscreen2dFlush: (id, ops, styles, texts, pixels) => {
+      flushes.push({ id, opsLen: ops.length, styles: [...styles], texts: [...texts], pixels: pixels.length });
+      return JSON.stringify({});
+    },
+    __lingxiaOffscreen2dGetImageData: (id, sx, sy, sw, sh) => new Uint8Array(sw * sh * 4),
+    __lingxiaOffscreen2dTransfer: id => {
+      const c = canvases.get(id);
+      transfers.push(id);
+      const bmpId = c.bitmapId || ++nextBitmap;
+      c.bitmapId = 0;
+      return JSON.stringify({ id: bmpId, width: c.width, height: c.height });
+    },
+    __lingxiaOffscreen2dBitmap: id => canvases.get(id)?.bitmapId ?? 0,
+    __lingxiaOffscreen2dEncode: (id, w, h, type, quality) => {
+      encodes.push({ id, w, h, type, quality });
+      return new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    },
+    __lingxiaOffscreen2dClose: id => {
+      const c = canvases.get(id);
+      if (c) { bytes -= c.bytes; canvases.delete(id); }
+    },
+  });
+  t.after(() => {
+    offscreen2dTaskEnd();
+    for (const k of ['__lingxiaOffscreen2dCreate', '__lingxiaOffscreen2dResize', '__lingxiaOffscreen2dFlush',
+      '__lingxiaOffscreen2dGetImageData', '__lingxiaOffscreen2dTransfer', '__lingxiaOffscreen2dBitmap',
+      '__lingxiaOffscreen2dEncode', '__lingxiaOffscreen2dClose']) delete globalThis[k];
+  });
+  return { canvases, flushes, resizes, encodes, transfers, bytes: () => bytes };
+}
+
+test('OffscreenCanvasRenderingContext2D has the exact <canvas> member set plus canvas, commit and getImageData', t => {
+  mockOffscreen2d(t);
+  let canvasKeys;
+  record(ctx => { canvasKeys = Object.getOwnPropertyNames(ctx).sort(); });
+  const canvas = new OffscreenCanvas(32, 32);
+  const ctx = canvas.getContext('2d');
+  assert.ok(ctx instanceof OffscreenCanvasRenderingContext2D);
+  assert.equal(thrown(() => new OffscreenCanvasRenderingContext2D()), 'TypeError');
+  const offscreenKeys = Object.getOwnPropertyNames(ctx).sort();
+  const expected = [...new Set([...canvasKeys, 'canvas', 'commit', 'getImageData'])].sort();
+  assert.deepEqual(offscreenKeys, expected);
+  assert.equal(ctx.canvas, canvas);
+  assert.equal(ctx.commit(), undefined);
+  assert.equal(ctx.fillStyle, '#000000');
+  assert.equal(ctx.strokeStyle, '#000000');
+});
+
+test('a canvas keeps one context type for life; asking for another returns null', t => {
+  mockOffscreen2d(t);
+  const warnings = [];
+  globalThis.__lingxiaWarn = msg => warnings.push(msg);
+  t.after(() => { delete globalThis.__lingxiaWarn; });
+
+  const c2d = new OffscreenCanvas(16, 16);
+  const ctx2d = c2d.getContext('2d', { alpha: true, willReadFrequently: true });
+  assert.ok(ctx2d instanceof OffscreenCanvasRenderingContext2D);
+  assert.equal(c2d.getContext('2d'), ctx2d, 'same 2D context returned on repeat');
+  assert.equal(c2d.getContext('webgpu'), null, 'webgpu refused after 2d');
+  assert.equal(c2d.getContext('webgl'), null);
+  assert.equal(c2d.getContext('webgl2'), null);
+
+  const cgpu = new OffscreenCanvas(16, 16);
+  const ctxGpu = cgpu.getContext('webgpu');
+  assert.equal(ctxGpu?.constructor.name, 'GPUCanvasContext');
+  assert.equal(cgpu.getContext('webgpu'), ctxGpu, 'same WebGPU context returned on repeat');
+  assert.equal(cgpu.getContext('2d'), null, '2d refused after webgpu');
+  assert.ok(warnings.length >= 1, 'webgl warned');
+});
+
+test('setting width or height resets the bitmap, resets 2D context state, and discards un-flushed ops', t => {
+  const { flushes, resizes } = mockOffscreen2d(t);
+  const canvas = new OffscreenCanvas(20, 10);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ff0000';
+  ctx.translate(5, 7);
+  ctx.save();
+  ctx.fillRect(0, 0, 10, 10);
+  assert.equal(flushes.length, 0, 'draw did not cross natively yet');
+
+  canvas.width = 40;
+  assert.equal(canvas.width, 40);
+  assert.equal(canvas.height, 10);
+  assert.equal(ctx.fillStyle, '#000000', 'fillStyle reset');
+  assert.equal(ctx.getTransform().isIdentity, true, 'transform reset');
+  assert.deepEqual(resizes, [{ id: 1, width: 40, height: 10 }]);
+
+  offscreen2dTaskEnd();
+  assert.equal(flushes.length, 0, 'un-flushed ops before resize were discarded');
+
+  canvas.height = 10; // same height still resets
+  assert.equal(resizes.length, 2);
+});
+
+test('limits (4096 px per side, 12 MP) and 256 MiB quota throw on create and resize', t => {
+  mockOffscreen2d(t, { budget: 1024 });
+  assert.equal(thrown(() => new OffscreenCanvas(4097, 1).getContext('2d')), 'InvalidStateError');
+  assert.equal(thrown(() => new OffscreenCanvas(1, 4097).getContext('2d')), 'InvalidStateError');
+  assert.equal(thrown(() => new OffscreenCanvas(4000, 3001).getContext('2d')), 'InvalidStateError');
+
+  const ok = new OffscreenCanvas(16, 16); // 1024 bytes, fits budget
+  const ctx = ok.getContext('2d');
+  assert.ok(ctx);
+
+  const over = new OffscreenCanvas(1, 1); // +4 bytes > 1024 budget
+  assert.equal(thrown(() => over.getContext('2d')), 'QuotaExceededError');
+
+  // Resizing past budget throws QuotaExceededError and preserves previous width.
+  assert.equal(thrown(() => { ok.width = 17; }), 'QuotaExceededError');
+  assert.equal(ok.width, 16);
+});
+
+test('convertToBlob enforces type, size, and WebGPU rules, and flushes pending draws first', async t => {
+  const { flushes, encodes } = mockOffscreen2d(t);
+  const canvas = new OffscreenCanvas(8, 8);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#00ff00';
+  ctx.fillRect(0, 0, 8, 8);
+  assert.equal(flushes.length, 0);
+
+  const png = await canvas.convertToBlob();
+  assert.equal(flushes.length, 1, 'convertToBlob flushed pending ops');
+  assert.equal(png.type, 'image/png');
+  assert.equal(encodes[0].type, 'image/png');
+
+  const jpg = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.75 });
+  assert.equal(jpg.type, 'image/jpeg');
+  assert.equal(encodes[1].quality, 0.75);
+
+  assert.equal(await rejected(canvas.convertToBlob({ type: 'image/webp' })), 'NotSupportedError');
+  assert.equal(await rejected(canvas.convertToBlob({ type: 'image/bmp' })), 'NotSupportedError');
+
+  const empty = new OffscreenCanvas(0, 8);
+  assert.equal(await rejected(empty.convertToBlob()), 'IndexSizeError');
+
+  const gpuCanvas = new OffscreenCanvas(8, 8);
+  gpuCanvas.getContext('webgpu');
+  assert.equal(await rejected(gpuCanvas.convertToBlob()), 'NotSupportedError');
+});
+
+test('draws batch until task end, getImageData, transferToImageBitmap, or copyExternalImageToTexture', async t => {
+  const { flushes, transfers } = mockOffscreen2d(t);
+  const canvas = new OffscreenCanvas(16, 16);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#112233';
+  ctx.fillRect(0, 0, 4, 4);
+  ctx.fillRect(4, 4, 4, 4);
+  ctx.fillText('hi', 1, 10);
+  assert.equal(flushes.length, 0, 'multiple draws do not cross individually');
+
+  offscreen2dTaskEnd();
+  assert.equal(flushes.length, 1, 'one crossing at task end');
+
+  ctx.fillRect(0, 0, 2, 2);
+  const img = ctx.getImageData(0, 0, 4, 4);
+  assert.ok(img instanceof ImageData);
+  assert.equal(flushes.length, 2, 'getImageData flushed first');
+
+  ctx.fillRect(2, 2, 2, 2);
+  const bmp = canvas.transferToImageBitmap();
+  assert.ok(bmp instanceof ImageBitmap);
+  assert.equal(flushes.length, 3, 'transferToImageBitmap flushed first');
+  assert.deepEqual(transfers, [1]);
+
+  assert.equal(thrown(() => new OffscreenCanvas(0, 4).transferToImageBitmap()), 'InvalidStateError');
+  assert.equal(thrown(() => new OffscreenCanvas(4, 4).transferToImageBitmap()), 'InvalidStateError');
+});
+
+test('copyExternalImageToTexture flushes a 2D OffscreenCanvas and passes its bitmap id', async t => {
+  const { flushes, canvases } = mockOffscreen2d(t);
+  const gpuFlushes = [];
+  Object.assign(globalThis, {
+    __lingxiaGpuAdapter: () => JSON.stringify({ features: ['core-features-and-limits'], limits: {}, info: {} }),
+    __lingxiaGpuRequestDevice: request => JSON.stringify({ device: 1, features: JSON.parse(request).features, limits: {}, info: {} }),
+    __lingxiaGpuDestroy: () => true,
+    __lingxiaGpuTakeLost: () => '',
+    __lingxiaGpuFlush: (id, words, byteLength, arena, arenaLength) => {
+      gpuFlushes.push(...decode(new Uint32Array(words.buffer, 0, byteLength / 4), arena.subarray(0, arenaLength)));
+      return 0;
+    },
+    __lingxiaGpuTake: () => JSON.stringify({ done: [], errors: [] }),
+    __lingxiaGpuPoll: () => 0,
+  });
+  setPageTasks(true);
+  t.after(() => {
+    resetGpuDevices();
+    for (const k of Object.keys(globalThis)) if (k.startsWith('__lingxiaGpu')) delete globalThis[k];
+  });
+
+  const adapter = await done(gpu.requestAdapter());
+  const device = await done(adapter.requestDevice());
+  const tex = device.createTexture({ size: [8, 8], format: 'rgba8unorm', usage: 0x08 | 0x10 });
+
+  const c2d = new OffscreenCanvas(8, 8);
+  const ctx = c2d.getContext('2d');
+  ctx.fillStyle = '#ff0000';
+  ctx.fillRect(0, 0, 8, 8);
+  assert.equal(flushes.length, 0);
+
+  gpuFlushes.length = 0;
+  device.queue.copyExternalImageToTexture({ source: c2d }, { texture: tex }, [8, 8]);
+  assert.equal(flushes.length, 1, 'copyExternalImageToTexture flushed 2D ops first');
+  const copyCmd = gpuFlushes.find(c => c.op === 'copyExternalImageToTexture');
+  assert.equal(copyCmd.bitmap, canvases.get(1).bitmapId);
+
+  // Zero-size and WebGPU canvas rules still hold.
+  assert.equal(thrown(() => device.queue.copyExternalImageToTexture({ source: new OffscreenCanvas(0, 8) }, { texture: tex }, [0, 0])), 'InvalidStateError');
+  const cgpu = new OffscreenCanvas(8, 8);
+  cgpu.getContext('webgpu');
+  assert.equal(thrown(() => device.queue.copyExternalImageToTexture({ source: cgpu }, { texture: tex }, [8, 8])), 'NotSupportedError');
+});
