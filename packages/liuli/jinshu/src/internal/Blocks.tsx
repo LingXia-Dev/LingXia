@@ -882,7 +882,7 @@ export function renderBlock(
           {t.rows.map((row, rIdx) => {
             const isHeader = rIdx === 0 && t.headerRow === true;
             return (
-              <view key={`${t.id}-${row.id}`} id={blockDomId(row.id, ctx)} className={isHeader ? r.table.headerRow : r.table.row}>
+              <view key={`${t.id}-${row.id}`} id={blockDomId(row.id, ctx)} className={isHeader ? cx(r.table.headerRow, ctx.mode === 'view' && r.table.headerPinned) : r.table.row}>
                 {row.cells.map((cell, cIdx) => (
                   <view key={`${row.id}-${cIdx}`} style={tableColumnFlex(t, cIdx)} className={r.table.cell.box}>
                     <text className={isHeader ? r.table.cell.header : r.table.cell.text} style={t.align?.[cIdx] ? { textAlign: t.align[cIdx] } : undefined}>

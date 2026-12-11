@@ -295,12 +295,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Don't: Rebuild the document in the page to change one block; send ops through the source.
 - Don't: Put interactive app content in a block as text; register it as an `x-` block with `customBlocks`.
 
-## Not yet
-
-| Missing | Needs | Meanwhile |
-| --- | --- | --- |
-| A table's header row staying in view while the page scrolls down. | a sticky box that binds to the nearest scroll on its own axis | The header row scrolls with the table; it stays aligned with its columns as the table scrolls sideways. |
-
 ## Limits
 
 - A reader shows an agent's changes but takes none back and reviews nothing: Undo, Stop and the review queue are the editor's. A change made while no page showed the document is told to the first reader to open it, once.

@@ -89,13 +89,7 @@ export const doc: ComponentDoc = {
     { name: 'Loading', title: 'Loading' },
     { name: 'WithOutline', title: 'Beside an Outline of its headings' },
   ],
-  gaps: [
-    {
-      missing: 'A table\'s header row staying in view while the page scrolls down.',
-      needs: 'a sticky box that binds to the nearest scroll on its own axis',
-      today: 'The header row scrolls with the table; it stays aligned with its columns as the table scrolls sideways.',
-    },
-  ],
+  gaps: [],
   limits: [
     'A reader shows an agent\'s changes but takes none back and reviews nothing: Undo, Stop and the review queue are the editor\'s. A change made while no page showed the document is told to the first reader to open it, once.',
     '`openAt` brings the block to the nearest edge of the scroll, not to its top.',

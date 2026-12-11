@@ -105,13 +105,7 @@ export const doc: ComponentDoc = {
     { name: 'Draft', title: 'A draft the page holds' },
     { name: 'AskAgent', title: 'Handing blocks to the app\'s agent' },
   ],
-  gaps: [
-    {
-      missing: 'The shorthand hidden away from the caret, as formatted text alone.',
-      needs: 'inline reveal in the editor',
-      today: 'A text block draws bold, italic, code and links styled while typing, with their shorthand (`**bold**`, `==mark==`, `[text](#id)`) dimmed; the bottom toolbar and, with a mouse or trackpad, a bar beside the selected words format the selection or the word at the caret.',
-    },
-  ],
+  gaps: [],
   limits: [
     'History, saving, the change bar, the review queue and the activity mark need a live `channel`; a page-held `doc` has none of them.',
     '`openAt` brings the block to the nearest edge of the scroll, not to its top.',

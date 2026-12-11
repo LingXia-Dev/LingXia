@@ -677,13 +677,7 @@
           "source": "import { useLocal } from '@lingxia/view';\nimport { createDocument, heading, paragraph } from '@liulidesign/jinshu/schema';\nimport { applyOps } from '@liulidesign/jinshu/schema';\nimport { JinshuEditor } from '@liulidesign/jinshu/JinshuEditor';\n\nconst notes = createDocument({\n  title: 'Meeting notes',\n  blocks: [heading(2, 'Decisions', { id: 'n1' }), paragraph('Ship the reader first; the editor follows in May.', { id: 'n2' }), paragraph('Open: who owns the migration?', { id: 'n3' })],\n});\n\n/** Each block's menu offers to hand it to the app's agent; the app opens its own conversation with it. */\nexport function AskAgent() {\n  const doc = useLocal(notes);\n  const asked = useLocal<string>('');\n  return (\n    <view className=\"gap-3\">\n      <JinshuEditor\n        doc={doc.value}\n        onOps={ops => doc.set(applyOps(doc.value, ops).doc)}\n        onAskAgent={ids => asked.set(ids.join(', '))}\n        confirmLeave={false}\n        data-testid=\"ask-agent\"\n      />\n      {asked.value !== '' && <text className=\"text-footnote text-muted\">{`Handed to the assistant: ${asked.value}`}</text>}\n    </view>\n  );\n}"
         }
       ],
-      "gaps": [
-        {
-          "missing": "The shorthand hidden away from the caret, as formatted text alone.",
-          "needs": "inline reveal in the editor",
-          "today": "A text block draws bold, italic, code and links styled while typing, with their shorthand (`**bold**`, `==mark==`, `[text](#id)`) dimmed; the bottom toolbar and, with a mouse or trackpad, a bar beside the selected words format the selection or the word at the caret."
-        }
-      ],
+      "gaps": [],
       "limits": [
         "History, saving, the change bar, the review queue and the activity mark need a live `channel`; a page-held `doc` has none of them.",
         "`openAt` brings the block to the nearest edge of the scroll, not to its top.",
@@ -1130,13 +1124,7 @@
           "source": "import { useEnv } from '@lingxia/view';\nimport { Outline } from '@liulidesign/core/Outline';\nimport { createDocument, heading, paragraph } from '@liulidesign/jinshu/schema';\nimport { JinshuView, extractOutline, useJinshuNav } from '@liulidesign/jinshu/JinshuView';\n\nconst guide = createDocument({\n  title: 'Onboarding guide',\n  blocks: [\n    heading(2, 'Your first day', { id: 'g1' }),\n    paragraph('Collect your badge at reception and set up your laptop with IT.', { id: 'g1p' }),\n    heading(2, 'Your first week', { id: 'g2' }),\n    paragraph('Meet your team, read the handbook and pick a starter task.', { id: 'g2p' }),\n    heading(3, 'Accounts to request', { id: 'g3' }),\n    paragraph('Email, chat, the code host and the design library.', { id: 'g3p' }),\n    heading(2, 'Your first month', { id: 'g4' }),\n    paragraph('Ship your starter task and book a check-in with your manager.', { id: 'g4p' }),\n  ],\n});\n\n/** Beside an Outline on a wide screen (above it on a phone), sharing one nav handle: pressing a heading scrolls the reader to it, and scrolling the reader moves the tint. */\nexport function WithOutline() {\n  const nav = useJinshuNav();\n  const isSide = useEnv().sizeClass === 'regular';\n  return (\n    <view className={isSide ? 'flex-row items-start gap-6' : 'gap-4'}>\n      <Outline items={extractOutline(guide)} value={nav.state.activeHeadingId} onChange={nav.scrollTo} className={isSide ? 'w-48 shrink-0' : undefined} data-testid=\"guide-outline\" />\n      <scroll onVisibleChange={nav.onVisibleChange} className=\"grow min-w-0 max-h-72\">\n        <JinshuView doc={guide} nav={nav} />\n      </scroll>\n    </view>\n  );\n}"
         }
       ],
-      "gaps": [
-        {
-          "missing": "A table's header row staying in view while the page scrolls down.",
-          "needs": "a sticky box that binds to the nearest scroll on its own axis",
-          "today": "The header row scrolls with the table; it stays aligned with its columns as the table scrolls sideways."
-        }
-      ],
+      "gaps": [],
       "limits": [
         "A reader shows an agent's changes but takes none back and reviews nothing: Undo, Stop and the review queue are the editor's. A change made while no page showed the document is told to the first reader to open it, once.",
         "`openAt` brings the block to the nearest edge of the scroll, not to its top.",

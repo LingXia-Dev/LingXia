@@ -193,12 +193,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Don't: Apply an agent's edit in the page; it goes through the source so the change bar, undo and history see it.
 - Don't: Turn off the leave guard on a page that holds unsaved work.
 
-## Not yet
-
-| Missing | Needs | Meanwhile |
-| --- | --- | --- |
-| The shorthand hidden away from the caret, as formatted text alone. | inline reveal in the editor | A text block draws bold, italic, code and links styled while typing, with their shorthand (`**bold**`, `==mark==`, `[text](#id)`) dimmed; the bottom toolbar and, with a mouse or trackpad, a bar beside the selected words format the selection or the word at the caret. |
-
 ## Limits
 
 - History, saving, the change bar, the review queue and the activity mark need a live `channel`; a page-held `doc` has none of them.
