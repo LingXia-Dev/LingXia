@@ -63,35 +63,41 @@ function synthetic(device: GPUDevice, raw: any) {
   };
 }
 
-/** Runs `frame` for WARMUP + FRAMES animation frames and reports the split of D4. */
+/**
+ * Runs `frame` for WARMUP + FRAMES animation frames and reports the split of D4. Encode is the
+ * binding's JS alone: the crossings a frame's submits make inside it count as crossing.
+ */
 async function measure(name: string, device: GPUDevice, raw: any, frame: () => void, signal: AbortSignal): Promise<Result> {
-  const encode = new Float64Array(FRAMES), cross = new Float64Array(FRAMES), decode = new Float64Array(FRAMES), total = new Float64Array(FRAMES), calls = new Float64Array(FRAMES);
+  const encode = new Float64Array(FRAMES), cross = new Float64Array(FRAMES), decode = new Float64Array(FRAMES), total = new Float64Array(FRAMES), calls = new Float64Array(FRAMES), flushes = new Float64Array(FRAMES);
   let heapStart = { bytes: 0 } as any;
   raw.count(device, true);
   for (let n = 0; n < WARMUP + FRAMES; n++) {
     await new Promise(resolve => requestAnimationFrame(resolve));
     if (signal.aborted) throw Error('the canvas closed');
     if (n === WARMUP) heapStart = raw.heap();
+    raw.counters(device);
     const t0 = performance.now();
     frame();
     const t1 = performance.now();
+    const inFrame = raw.counters(device);
     raw.flush(device);
     const t2 = performance.now();
-    const counted = raw.counters(device);
+    const last = raw.counters(device);
     const at = n - WARMUP;
     if (at < 0) continue;
-    encode[at] = t1 - t0; cross[at] = t2 - t1; total[at] = t2 - t0; decode[at] = counted.decodeMs; calls[at] = counted.commands;
+    encode[at] = t1 - t0 - inFrame.flushMs; cross[at] = inFrame.crossMs + last.crossMs; total[at] = t2 - t0;
+    decode[at] = inFrame.decodeMs + last.decodeMs; calls[at] = inFrame.commands + last.commands; flushes[at] = inFrame.flushes + last.flushes;
   }
   raw.count(device, false);
   const heapEnd = raw.heap();
-  const encodeMs = median(encode), decodeMs = median(decode), totalMs = median(total), perFrame = median(calls);
+  const encodeMs = median(encode), crossMs = median(cross), totalMs = median(total), perFrame = median(calls);
   return {
-    scene: name, engine: heapEnd.engine ?? 'unknown', frames: FRAMES, callsPerFrame: perFrame,
-    encodeMedianMs: round(encodeMs), crossMedianMs: round(median(cross)), decodeMedianMs: round(decodeMs),
+    scene: name, engine: heapEnd.engine ?? 'unknown', frames: FRAMES, callsPerFrame: perFrame, flushesPerFrame: median(flushes),
+    encodeMedianMs: round(encodeMs), crossMedianMs: round(crossMs), decodeMedianMs: round(median(decode)),
     // A replayed scene has no JS of its own: its frame total is the binding's. A running scene's
     // frame total comes from its own frame callback and gives the share its meaning.
     frameJsMedianMs: round(totalMs), frameJsP95Ms: round(quantile(total, 0.95)),
-    bindingMedianMs: round(encodeMs + decodeMs), bindingShare: round((encodeMs + decodeMs) / totalMs),
+    bindingMedianMs: round(encodeMs + crossMs), bindingShare: round((encodeMs + crossMs) / totalMs),
     usPerCall: perFrame ? round((encodeMs * 1000) / perFrame) : 0,
     heapSource: heapEnd.source ?? 'none', heapGrowthBytes: heapEnd.bytes - heapStart.bytes,
   };

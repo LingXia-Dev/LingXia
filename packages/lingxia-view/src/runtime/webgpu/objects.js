@@ -104,6 +104,7 @@ export function flush(state) {
     counting.words += s.length;
     counting.decodeMs += (native('DecodeNanos')?.() ?? 0) / 1e6;
     counting.commands += native('LastCommands')?.() ?? 0;
+    counting.flushMs += performance.now() - t0;
   }
   s.clear();
   if (answer === 0) return;
@@ -257,7 +258,6 @@ export class GPUBuffer extends GPUObjectBase {
       this.#mapState = 'pending';
       this.#pending = id;
       ops.mapAsync(state.stream, idOf(this), id, m, o, s);
-      flush(state);
       return answer.then(result => {
         if (this.#pending !== id) throw abortError('the map was cancelled by unmap()');
         this.#pending = null;
@@ -380,7 +380,6 @@ export class GPUShaderModule extends GPUObjectBase {
       if (state.dead) return new GPUCompilationInfo(INTERNAL, []);
       const { id, answer } = request(state);
       ops.getCompilationInfo(state.stream, idOf(this), id);
-      flush(state);
       return answer.then(result => new GPUCompilationInfo(INTERNAL, result.info ?? []));
     });
   }
@@ -673,7 +672,6 @@ export function createPipelineAsync(state, descriptor, render) {
       throw error;
     }
     const pipeline = made(Class, state, kind, id, labelOf(d));
-    flush(state);
     return answer.then(result => {
       if (result.pipeline) throw new GPUPipelineError(result.pipeline.message, { reason: result.pipeline.reason });
       return pipeline;
@@ -721,7 +719,6 @@ export function popErrorScope(state) {
     state.scopes.pop();
     const { id, answer } = request(state);
     ops.popErrorScope(state.stream, id);
-    flush(state);
     return answer.then(result => {
       if (result.lost) return null;
       if (result.scopeEmpty) throw operationError('popErrorScope with no scope pushed');
@@ -745,19 +742,29 @@ export function writeBuffer(state, buffer, bufferOffset, data, dataOffset = 0, s
   if ((contents * bytesPer) % 4 !== 0) throw operationError(`writeBuffer: ${contents * bytesPer} bytes is not a multiple of 4`);
   state.stream.range(offset, contents);
   ops.writeBuffer(state.stream, id, bufferOffset, data);
+  bound(state);
 }
 
 export function writeTexture(state, destination, data, dataLayout, size) {
   if (!(ArrayBuffer.isView(data) || data instanceof ArrayBuffer || (typeof SharedArrayBuffer === 'function' && data instanceof SharedArrayBuffer)))
     throw typeError('writeTexture: data must be an ArrayBuffer or a view of one');
   ops.writeTexture(state.stream, destination, data, dataLayout, size, state.ctx);
+  bound(state);
 }
 
-/** `queue.submit()`: the command buffers are consumed, and the stream crosses now. */
+/** `queue.submit()`: the command buffers are consumed; the stream crosses at the task's end. */
 export function submit(state, buffers) {
   ops.submit(state.stream, buffers, state.ctx);
   for (let i = 0; i < buffers.length; i++) if (isObject(buffers[i]) && stateOf(buffers[i]) === state) retire(buffers[i]);
-  flush(state);
+  bound(state);
+}
+
+// A task that never yields still crosses: past this many bytes, at a queue op's end.
+const STREAM_CAP = 4 << 20;
+
+function bound(state) {
+  const s = state.stream;
+  if (s.length * 4 + s.arenaLength > STREAM_CAP) flush(state);
 }
 
 export function onSubmittedWorkDone(state) {
@@ -765,7 +772,6 @@ export function onSubmittedWorkDone(state) {
     if (state.dead) return undefined;
     const { id, answer } = request(state);
     ops.onSubmittedWorkDone(state.stream, id);
-    flush(state);
     return answer.then(() => undefined);
   });
 }

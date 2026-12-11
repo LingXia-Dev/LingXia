@@ -128,6 +128,8 @@ handlerProperty(GPUDevice, 'uncapturederror');
 /** Ends `state`'s device natively and resolves its `lost`. A loss also ends the page's pending contexts. */
 function end(state, reason, message, collected = false) {
   if (state.dead) return false;
+  // Work the page queued before destroy() still runs.
+  if (reason === 'destroyed' && !collected) objects.flush(state);
   state.dead = true;
   live.delete(state.id);
   state.stream.clear();

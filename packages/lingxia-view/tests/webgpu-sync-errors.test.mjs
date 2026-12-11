@@ -12,7 +12,8 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 async function done(promise) {
   let state = 'pending', value;
   promise.then(v => { state = 'ok'; value = v; }, e => { state = 'error'; value = e; });
-  for (let i = 0; i < 100 && state === 'pending'; i++) { runYields(); await settle(); }
+  // Each turn ends the task, as native does: what the task queued crosses then.
+  for (let i = 0; i < 100 && state === 'pending'; i++) { gpuTaskEnd(); runYields(); await settle(); }
   if (state === 'error') throw value;
   if (state === 'pending') throw Error('still pending');
   return value;

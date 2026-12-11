@@ -56,6 +56,24 @@ fn a_page_device_opens_on_the_renderers_adapter_and_destroy_ends_it() {
     assert_eq!(page.webgpu_devices(), 0);
 }
 
+/// One task's submits and writes reach the GPU in the order the page made them, though they
+/// cross together at its end.
+#[test]
+fn queue_operations_of_one_task_run_in_order() {
+    let Some(mut page) = page() else { return };
+    let seen = run(
+        &mut page,
+        "const d=await (await gpu.requestAdapter()).requestDevice();\
+         const src=d.createBuffer({size:16,usage:0xc}),first=d.createBuffer({size:16,usage:9}),second=d.createBuffer({size:16,usage:9});\
+         const copy=to=>{const e=d.createCommandEncoder();e.copyBufferToBuffer(src,0,to,0,16);return e.finish()};\
+         d.queue.writeBuffer(src,0,new Uint32Array([1,1,1,1]));d.queue.submit([copy(first)]);\
+         d.queue.writeBuffer(src,0,new Uint32Array([2,2,2,2]));d.queue.submit([copy(second)]);\
+         await Promise.all([first.mapAsync(1),second.mapAsync(1)]);\
+         out.push(new Uint32Array(first.getMappedRange())[3],new Uint32Array(second.getMappedRange())[3]);",
+    );
+    assert_eq!(seen, "1, 2");
+}
+
 #[test]
 fn refused_requests_reject_as_the_spec_says_and_the_cap_is_four() {
     let Some(mut page) = page() else { return };
@@ -116,7 +134,7 @@ const SCENE: &str = "const d=await (await gpu.requestAdapter()).requestDevice();
      const target=raw.create(d,'createTexture',{size:[4,4],format:'bgra8unorm',usage:0x10});";
 
 #[test]
-fn a_frame_crosses_at_submit_and_decodes_natively() {
+fn a_frame_crosses_at_its_task_end_and_decodes_natively() {
     let Some(mut page) = page() else { return };
     let seen = run(
         &mut page,
@@ -124,15 +142,20 @@ fn a_frame_crosses_at_submit_and_decodes_natively() {
             "{SCENE}const e=d.createCommandEncoder();const p=e.beginRenderPass({{colorAttachments:[{{view:target,loadOp:'clear',storeOp:'store'}}]}});\
              p.setPipeline(pipeline);p.setVertexBuffer(0,buffer);p.setIndexBuffer(buffer,'uint16');p.drawIndexed(3);p.end();\
              d.queue.writeBuffer(buffer,0,new Float32Array(4));d.queue.submit([e.finish()]);\
-             out.push(raw.stream(d).length,__lingxiaGpuDecodeNanos()>0);\
-             d.createCommandEncoder();out.push(raw.stream(d).length>0);await 0;globalThis.dev=d;"
+             await 0;out.push(raw.stream(d).length>0);globalThis.dev=d;"
         ),
     );
-    assert_eq!(seen, "0, true, true");
-    // The task that left a command in the stream sent it as it ended.
     assert_eq!(
-        js(&page, "String(__lingxiaWebGPUTest.raw.stream(dev).length)"),
-        "0"
+        seen, "true",
+        "a submit waits for the task's end, awaits included"
+    );
+    // The task that filled the stream sent it as it ended, and native decoded it.
+    assert_eq!(
+        js(
+            &page,
+            "String(__lingxiaWebGPUTest.raw.stream(dev).length+' '+(__lingxiaGpuDecodeNanos()>0))"
+        ),
+        "0 true"
     );
     assert_eq!(page.webgpu_devices(), 1, "nothing was lost");
 }
@@ -377,8 +400,10 @@ fn finalization_registry_callbacks_run_on_this_engine() {
     assert!(freed > 0, "no FinalizationRegistry callback ran in 20 s");
 }
 
-/// The crossing benchmark of plan §2.6 on this machine's engine, the bench page's frame run as
-/// page tasks: 500 draws of 8 calls, flushed at submit, decoded natively with no GPU work.
+/// The crossing benchmark of plan §2.6 on this machine's engine, the bench page's scenes run as
+/// page tasks and decoded natively with no GPU work: 500 draws of 8 calls, and two depth passes
+/// of a few calls with a submit each (the three-triangle trace's shape). Encode is JS alone; the
+/// crossings submits make inside a frame count as crossing.
 /// `cargo test -p lingxia-view --features gpu,audio --release --lib -- --ignored webgpu_crossing_bench --nocapture`
 #[test]
 #[ignore = "a benchmark: run it alone, in release"]
@@ -394,23 +419,32 @@ fn webgpu_crossing_bench() {
          const module=raw.create(d,'createShaderModule',{code:''});\
          const pipeline=raw.create(d,'createRenderPipeline',0,{layout:'auto',vertex:{module,buffers:[{arrayStride:12,attributes:[{format:'float32x3',offset:0,shaderLocation:0}]},{arrayStride:12,attributes:[{format:'float32x3',offset:0,shaderLocation:1}]}]},fragment:{module,targets:[{format:'bgra8unorm'}]}});\
          const view=raw.create(d,'createView',raw.create(d,'createTexture',{size:[64,64],format:'bgra8unorm',usage:0x10}),{});\
+         const depth=raw.create(d,'createView',raw.create(d,'createTexture',{size:[64,64],format:'depth24plus',usage:0x10}),{});\
          raw.flush(d);\
          const pass={colorAttachments:[{view,loadOp:'clear',storeOp:'store',clearValue:{r:0,g:0,b:0,a:1}}]};\
+         const deep=(load)=>({label:'',colorAttachments:[{view,clearValue:{r:0,g:0,b:0,a:1},loadOp:load,storeOp:'store'}],depthStencilAttachment:{view:depth,depthLoadOp:load,depthStoreOp:'store',depthClearValue:1,depthReadOnly:false,stencilClearValue:0,stencilReadOnly:false},maxDrawCount:50000000});\
+         const passes=[deep('clear'),deep('load')],a=new Uint8Array(128),b=new Uint8Array(80);\
          const data=new Float32Array(16),list=[null],N=600;\
-         const total=new Float64Array(N),encode=new Float64Array(N),cross=new Float64Array(N),decode=new Float64Array(N),calls=new Float64Array(N);let heap0;\
-         globalThis.bench={frame(n){const at=n-60;if(at===0){heap0=raw.heap();raw.count(d,true);}\
-           const t0=performance.now();const e=d.createCommandEncoder();const p=e.beginRenderPass(pass);\
+         const scenes={'synthetic-500'(){const e=d.createCommandEncoder();const p=e.beginRenderPass(pass);\
            for(let i=0;i<500;i++){p.setPipeline(pipeline);p.setBindGroup(0,groups[0]);p.setBindGroup(1,groups[1]);p.setVertexBuffer(0,vertices);p.setVertexBuffer(1,normals);p.setIndexBuffer(indices,'uint16');p.drawIndexed(36);data[0]=i;d.queue.writeBuffer(uniforms,i*256,data);}\
-           p.end();list[0]=e.finish();d.queue.submit(list);const t1=performance.now();raw.flush(d);const t2=performance.now();\
-           if(at>=0){const c=raw.counters(d);encode[at]=t1-t0;cross[at]=t2-t1;total[at]=t2-t0;decode[at]=c.decodeMs;calls[at]=c.commands;}},\
-          result(){const q=(a,f)=>{const s=Float64Array.from(a).sort();return s[Math.min(s.length-1,Math.floor(f*s.length))]};const r=x=>Math.round(x*1000)/1000;const h=raw.heap();\
-           const enc=q(encode,.5),dec=q(decode,.5),tot=q(total,.5),per=q(calls,.5);\
-           return JSON.stringify({scene:'synthetic-500',engine:h.engine,callsPerFrame:per,encodeMedianMs:r(enc),crossMedianMs:r(q(cross,.5)),decodeMedianMs:r(dec),frameJsMedianMs:r(tot),frameJsP95Ms:r(q(total,.95)),bindingMedianMs:r(enc+dec),usPerCall:r(enc*1000/per),heapSource:h.source,heapGrowthBytes:h.bytes-heap0.bytes});}};",
+           p.end();list[0]=e.finish();d.queue.submit(list);},\
+          'two-pass'(){for(const desc of passes){const e=d.createCommandEncoder();const p=e.beginRenderPass(desc);d.queue.writeBuffer(uniforms,0,a);d.queue.writeBuffer(uniforms,256,b);\
+           p.setPipeline(pipeline);p.setBindGroup(0,groups[0]);p.setBindGroup(1,groups[1]);p.setVertexBuffer(0,vertices);p.setVertexBuffer(1,normals);p.draw(3);p.end();list[0]=e.finish();d.queue.submit(list);}}};\
+         const q=(a,f)=>{const s=Float64Array.from(a).sort();return s[Math.min(s.length-1,Math.floor(f*s.length))]};const r=x=>Math.round(x*1000)/1000;\
+         globalThis.bench={start(name){this.name=name;this.encode=new Float64Array(N);this.cross=new Float64Array(N);this.decode=new Float64Array(N);this.total=new Float64Array(N);this.calls=new Float64Array(N);this.flushes=new Float64Array(N);raw.count(d,true);},\
+          frame(n){const at=n-60;if(at===0)this.heap0=raw.heap();raw.counters(d);\
+           const t0=performance.now();scenes[this.name]();const t1=performance.now();const c=raw.counters(d);raw.flush(d);const t2=performance.now();const l=raw.counters(d);\
+           if(at>=0){this.encode[at]=t1-t0-c.flushMs;this.cross[at]=c.crossMs+l.crossMs;this.total[at]=t2-t0;this.decode[at]=c.decodeMs+l.decodeMs;this.calls[at]=c.commands+l.commands;this.flushes[at]=c.flushes+l.flushes;}},\
+          result(){const h=raw.heap();const enc=q(this.encode,.5),cr=q(this.cross,.5),tot=q(this.total,.5),per=q(this.calls,.5);\
+           return JSON.stringify({scene:this.name,engine:h.engine,callsPerFrame:per,flushesPerFrame:q(this.flushes,.5),encodeMedianMs:r(enc),crossMedianMs:r(cr),decodeMedianMs:r(q(this.decode,.5)),frameJsMedianMs:r(tot),frameJsP95Ms:r(q(this.total,.95)),bindingMedianMs:r(enc+cr),usPerCall:r(enc*1000/per),heapSource:h.source,heapGrowthBytes:h.bytes-this.heap0.bytes});}};",
     );
-    for n in 0..660 {
-        page.eval(&format!("bench.frame({n})")).unwrap();
+    for scene in ["synthetic-500", "two-pass"] {
+        page.eval(&format!("bench.start('{scene}')")).unwrap();
+        for n in 0..660 {
+            page.eval(&format!("bench.frame({n})")).unwrap();
+        }
+        println!("VIEW_WEBGPU_BENCH {}", js(&page, "bench.result()"));
     }
-    println!("VIEW_WEBGPU_BENCH {}", js(&page, "bench.result()"));
 }
 
 /// A hot swap keeps the canvas showing: the new isolate draws into the ring the old one showed,

@@ -3206,9 +3206,9 @@
     if (!finite(value)) invalid3(name2, value, `a number from ${min} to ${max}`);
     if (value > max || value < min) {
       if (!clamp2) invalid3(name2, value, `a number from ${min} to ${max}`);
-      const bound = value < min ? min : max;
-      warn8?.(name2, `VIEW_STYLE_VALUE: ${name2} takes a number from ${min} to ${max}; got ${value}; clamped to ${bound}`);
-      return bound;
+      const bound2 = value < min ? min : max;
+      warn8?.(name2, `VIEW_STYLE_VALUE: ${name2} takes a number from ${min} to ${max}; got ${value}; clamped to ${bound2}`);
+      return bound2;
     }
     return value;
   }
@@ -4198,8 +4198,8 @@
     if (closedBy === "none" && onCloseRequest !== void 0) throw Error('VIEW_PROP: a <dialog closedBy="none"> takes no close request, so it has no onCloseRequest');
     const opening = !opened.has(identity2);
     if (!(binding ? binding.value : open3) || !admitted(identity2)) return null;
-    const bound = rest.drag !== void 0 && rest.snapBind !== void 0 ? cellOf(rest.snapBind) : void 0;
-    if (opening && bound && typeof bound.cell.value === "number") resting.set(identity2, { ...bound, index: bound.cell.value });
+    const bound2 = rest.drag !== void 0 && rest.snapBind !== void 0 ? cellOf(rest.snapBind) : void 0;
+    if (opening && bound2 && typeof bound2.cell.value === "number") resting.set(identity2, { ...bound2, index: bound2.cell.value });
     const close2 = (reason) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (keptOpen(onCloseRequest, reason)) {
         const kept2 = reason === "drag" && resting.get(identity2);
@@ -6729,7 +6729,7 @@ ${compose(hook, seen)}`;}
     if (typeof value !== "string" || !value.trim() || utf8Bytes(value, 1025) > 1024 || value.includes("\0"))
       throw Error(`${code}: ${required2 ? "aria-label is required" : "invalid aria-label"}`);
   }
-  var finiteWithin = (value, bound) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= bound};
+  var finiteWithin = (value, bound2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= bound2};
   var pathKeys = ["key", "d", "fill", "stroke", "strokeWidth", "strokeDasharray", "strokeDashoffset", "strokeLinecap", "strokeLinejoin", "transform", "vectorEffect", "pathLength"];
   var gradientKeys = ["type", "x1", "y1", "x2", "y2", "cx", "cy", "r", "fx", "fy", "fr", "from", "units", "spread", "stops"];
   var plain2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value && typeof value === "object" && !Array.isArray(value)};
@@ -7049,11 +7049,11 @@ ${compose(hook, seen)}`;}
     render.candidate.resources.set(cell, { resource: cell.keyCommand, definition: { keys: chord, run, enabled: enabled2 } });
   }
   function takeKeyCommands() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const bound = JSON.stringify([...new Set(holders.filter((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.definition.enabled}).map((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.definition.keys}))].sort());
+    const bound2 = JSON.stringify([...new Set(holders.filter((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.definition.enabled}).map((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.definition.keys}))].sort());
     unmark(KEYS);
-    if (bound === sent2) return "null";
-    sent2 = bound;
-    return bound;
+    if (bound2 === sent2) return "null";
+    sent2 = bound2;
+    return bound2;
   }
   var messageOf2 = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error)};
   function keyCommand(keys2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -10558,6 +10558,7 @@ ${compose(hook, seen)}`;}
       counting.words += s.length;
       counting.decodeMs += (native2("DecodeNanos")?.() ?? 0) / 1e6;
       counting.commands += native2("LastCommands")?.() ?? 0;
+      counting.flushMs += performance.now() - t0;
     }
     s.clear();
     if (answer === 0) return;
@@ -10709,7 +10710,6 @@ ${compose(hook, seen)}`;}
         __privateSet(this, _mapState, "pending");
         __privateSet(this, _pending, id);
         mapAsync(state2.stream, idOf(this), id, m, o, s);
-        flush(state2);
         return answer.then((result2) => {
           if (__privateGet(this, _pending) !== id) throw abortError("the map was cancelled by unmap()");
           __privateSet(this, _pending, null);
@@ -10852,7 +10852,6 @@ ${compose(hook, seen)}`;}
         if (state2.dead) return new GPUCompilationInfo(INTERNAL, []);
         const { id, answer } = request(state2);
         getCompilationInfo(state2.stream, idOf(this), id);
-        flush(state2);
         return answer.then((result2) => {
           return new GPUCompilationInfo(INTERNAL, result2.info ?? []);
         });
@@ -11197,7 +11196,6 @@ ${compose(hook, seen)}`;}
         throw error;
       }
       const pipeline = made3(Class, state2, kind, id, labelOf(d));
-      flush(state2);
       return answer.then((result2) => {
         if (result2.pipeline) throw new GPUPipelineError(result2.pipeline.message, { reason: result2.pipeline.reason });
         return pipeline;
@@ -11245,7 +11243,6 @@ ${compose(hook, seen)}`;}
       state2.scopes.pop();
       const { id, answer } = request(state2);
       popErrorScope(state2.stream, id);
-      flush(state2);
       return answer.then((result2) => {
         if (result2.lost) return null;
         if (result2.scopeEmpty) throw operationError("popErrorScope with no scope pushed");
@@ -11272,23 +11269,29 @@ ${compose(hook, seen)}`;}
     if (contents * bytesPer % 4 !== 0) throw operationError(`writeBuffer: ${contents * bytesPer} bytes is not a multiple of 4`);
     state2.stream.range(offset, contents);
     writeBuffer(state2.stream, id, bufferOffset, data);
+    bound(state2);
   }
   function writeTexture2(state2, destination, data, dataLayout, size) {
     if (!(ArrayBuffer.isView(data) || data instanceof ArrayBuffer || typeof SharedArrayBuffer === "function" && data instanceof SharedArrayBuffer))
       throw typeError("writeTexture: data must be an ArrayBuffer or a view of one");
     writeTexture(state2.stream, destination, data, dataLayout, size, state2.ctx);
+    bound(state2);
   }
   function submit2(state2, buffers2) {
     submit(state2.stream, buffers2, state2.ctx);
     for (let i = 0; i < buffers2.length; i++) if (isObject(buffers2[i]) && stateOf(buffers2[i]) === state2) retire(buffers2[i]);
-    flush(state2);
+    bound(state2);
+  }
+  var STREAM_CAP = 4 << 20;
+  function bound(state2) {
+    const s = state2.stream;
+    if (s.length * 4 + s.arenaLength > STREAM_CAP) flush(state2);
   }
   function onSubmittedWorkDone2(state2) {
     return promising(() => {
       if (state2.dead) return void 0;
       const { id, answer } = request(state2);
       onSubmittedWorkDone(state2.stream, id);
-      flush(state2);
       return answer.then(() => {
         return void 0;
       });
@@ -11518,6 +11521,7 @@ ${compose(hook, seen)}`;}
   handlerProperty(GPUDevice, "uncapturederror");
   function end2(state2, reason, message, collected2 = false) {
     if (state2.dead) return false;
+    if (reason === "destroyed" && !collected2) flush(state2);
     state2.dead = true;
     live.delete(state2.id);
     state2.stream.clear();
@@ -15089,8 +15093,8 @@ ${compose(hook, seen)}`;}
         }, "text");
       }
       if (tag === "scroll" && props.snapBind !== void 0) {
-        const cell = props.snapBind, bound = cellOf(cell);
-        if (!bound || render.candidate.locals.get(bound.key) !== bound.cell || !Number.isInteger(cell.value) || cell.value < 0)
+        const cell = props.snapBind, bound2 = cellOf(cell);
+        if (!bound2 || render.candidate.locals.get(bound2.key) !== bound2.cell || !Number.isInteger(cell.value) || cell.value < 0)
           throw Error("VIEW_PROP: snapBind on a <scroll> takes a mounted useLocal cell holding a snap index");
         wire("snapIndex", cell.value);
         on("onSnapChange", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -15826,8 +15830,8 @@ ${compose(hook, seen)}`;}
       {if(__lx_load(__lx_abort,0))throw __lx_abort;if (value !== void 0 && typeof value !== "function") throw Error(`VIEW_PROP: ${name2}`);}
     let index = 0;
     if (cell !== void 0) {
-      const bound = cellOf(cell);
-      if (!bound || render.candidate.locals.get(bound.key) !== bound.cell || typeof cell.value !== "number")
+      const bound2 = cellOf(cell);
+      if (!bound2 || render.candidate.locals.get(bound2.key) !== bound2.cell || typeof cell.value !== "number")
         throw Error("VIEW_PROP: bind on a drag element takes a mounted number useLocal cell");
       index = cell.value;
     } else if (snapIndex !== void 0) index = snapIndex;
@@ -18274,14 +18278,14 @@ ${compose(hook, seen)}`;}
     },
     /**
      * The bench's counters for `device`, from now on: commands, words and flushes that crossed, and
-     * the milliseconds the crossings and native decodes took. `counters(device)` reads and resets.
+     * the milliseconds the crossings, native decodes and whole flushes (counting included) took. `counters(device)` reads and resets.
      */
     count: (device, on = true) => {
-      stateOf2(device).counters = on ? { commands: 0, words: 0, flushes: 0, crossMs: 0, decodeMs: 0 } : null;
+      stateOf2(device).counters = on ? { commands: 0, words: 0, flushes: 0, crossMs: 0, decodeMs: 0, flushMs: 0 } : null;
     },
     counters: (device) => {
       const state2 = stateOf2(device), read3 = state2.counters;
-      if (read3) state2.counters = { commands: 0, words: 0, flushes: 0, crossMs: 0, decodeMs: 0 };
+      if (read3) state2.counters = { commands: 0, words: 0, flushes: 0, crossMs: 0, decodeMs: 0, flushMs: 0 };
       return read3;
     },
     /** How long native took to decode the device's last flush, in ns. */

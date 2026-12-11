@@ -85,6 +85,56 @@ fn a_webgpu_canvas_opens_on_a_shown_page_and_a_lost_device_reopens_it() {
     );
 }
 
+/// A task that submits without yielding past the plain limit finishes in the long window, its
+/// stream crossing as it fills; once onContext settles the plain limit holds again.
+#[test]
+fn a_task_that_submits_without_yielding_keeps_the_long_window() {
+    if crate::webgpu::adapter::publish_for_tests().is_none() {
+        return;
+    }
+    super::one_budget_limit();
+    let spin = crate::session::eval_limit().as_millis() * 2;
+    let module = super::source(&format!(
+        "let finish,d,b;const raw={{count:(...a)=>__lingxiaWebGPUTest.raw.count(...a),counters:d=>__lingxiaWebGPUTest.raw.counters(d),decodeOnly:(...a)=>__lingxiaWebGPUTest.raw.decodeOnly(...a)}};\
+         globalThis.setup=async()=>{{d=await (await __lingxiaWebGPUTest.gpu.requestAdapter()).requestDevice();raw.decodeOnly(d,true);b=d.createBuffer({{size:4096,usage:8}});globalThis.ready=true}};\
+         globalThis.spin=()=>scheduler.yield().then(()=>{{raw.count(d,true);const end=Date.now()+{spin},data=new Uint8Array(4096);while(Date.now()<end){{d.queue.writeBuffer(b,0,data);d.queue.submit([d.createCommandEncoder().finish()])}}}});\
+         globalThis.crossed=()=>{{if(raw.counters(d).flushes<2)throw Error('the stream crossed only at the task end')}};\
+         globalThis.finishContext=()=>finish();\
+         function render(){{return h('view',{{}},h('canvas',{{context:'webgpu','aria-label':'Game',style:{{width:40,height:20}},onContext:()=>new Promise(r=>{{finish=r}})}}),h('text',{{'data-testid':'out'}},'x'))}}"
+    ));
+    let mut page = ViewSession::new(&module).unwrap();
+    page.gpu_canvas_visible(true).unwrap();
+    let pump = |page: &mut ViewSession| -> Result<(), String> {
+        page.report_frame_events()?;
+        while page.take_yield() {
+            page.run_yields()?;
+        }
+        Ok(())
+    };
+    text(&mut page);
+    pump(&mut page).unwrap();
+    page.eval("setup()").unwrap();
+    for _ in 0..2000 {
+        pump(&mut page).unwrap();
+        page.eval("__lingxiaWebGPUTest.raw.poll()").unwrap();
+        if page
+            .eval("if(!globalThis.ready)throw Error('not yet')")
+            .is_ok()
+        {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    page.eval("if(!globalThis.ready)throw Error('no device')")
+        .unwrap();
+    page.eval("spin()").unwrap();
+    pump(&mut page).expect("a submitting task past the plain limit finishes while onContext loads");
+    page.eval("crossed()").unwrap();
+    page.eval("finishContext(); spin()").unwrap();
+    let error = pump(&mut page).expect_err("settled, the plain limit holds again");
+    assert!(error.starts_with("VIEW_TIMEOUT:"), "{error}");
+}
+
 #[test]
 fn a_pending_on_context_gives_its_page_tasks_the_long_window() {
     super::one_budget_limit();

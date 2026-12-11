@@ -64,6 +64,7 @@ test('strings cross as UTF-8; a lone surrogate becomes U+FFFD', () => {
 // A fake native side whose flushes record the commands they carried.
 function native(t) {
   const flushed = [];
+  flushed.crossings = 0;
   let next = 0;
   Object.assign(globalThis, {
     __lingxiaGpuAdapter: () => JSON.stringify({ features: [], limits: {}, info: {} }),
@@ -71,6 +72,7 @@ function native(t) {
     __lingxiaGpuDestroy: () => true,
     __lingxiaGpuTakeLost: () => '',
     __lingxiaGpuFlush: (id, words, byteLength, arena, arenaLength) => {
+      flushed.crossings++;
       flushed.push(...decode(new Uint32Array(words.buffer, 0, byteLength / 4), arena.subarray(0, arenaLength)));
       return 0;
     },
@@ -94,10 +96,11 @@ async function scene(t) {
   const target = raw.create(device, 'createTexture', { size: [4, 4], format: 'bgra8unorm', usage: 0x10 });
   raw.flush(device);
   flushed.length = 0;
+  flushed.crossings = 0;
   return { flushed, device, buffer, group, pipeline, target };
 }
 
-test('the hot path: real classes encode a frame and submit flushes it', async t => {
+test('the hot path: real classes encode a frame, and it crosses when the task ends', async t => {
   const { flushed, device, buffer, group, pipeline, target } = await scene(t);
   assert.ok(pipeline instanceof interfaces.GPURenderPipeline);
   const encoder = device.createCommandEncoder({ label: 'frame' });
@@ -112,8 +115,9 @@ test('the hot path: real classes encode a frame and submit flushes it', async t 
   pass.end();
   device.queue.writeBuffer(buffer, 0, new Float32Array([1, 2, 3, 4]), 1, 2);
   const commands = encoder.finish();
-  assert.equal(flushed.length, 0, 'nothing crosses before submit');
   device.queue.submit([commands]);
+  assert.equal(flushed.length, 0, 'nothing crosses before the task ends');
+  gpuTaskEnd();
   assert.deepEqual(flushed.map(c => c.op), ['createCommandEncoder', 'beginRenderPass', 'setPipeline', 'setBindGroup', 'setBindGroup', 'setVertexBuffer',
     'setIndexBuffer', 'drawIndexed', 'draw', 'end', 'writeBuffer', 'finish', 'submit']);
   const at = name => flushed.find(c => c.op === name);
@@ -124,6 +128,41 @@ test('the hot path: real classes encode a frame and submit flushes it', async t 
   assert.deepEqual(new Float32Array(new Uint8Array(at('writeBuffer').data).buffer), new Float32Array([2, 3]), 'elements 1 and 2');
   assert.equal(at('createCommandEncoder').descriptor.label, 'frame');
   assert.deepEqual(at('beginRenderPass').descriptor.colorAttachments[0].clearValue, { r: 0, g: 0, b: 0, a: 1 });
+});
+
+test('a task\'s queue operations cross once at its end, in the order the page made them', async t => {
+  const { flushed, device, buffer } = await scene(t);
+  const readback = raw.create(device, 'createBuffer', { size: 16, usage: 0x9 });
+  raw.flush(device);
+  flushed.length = 0;
+  flushed.crossings = 0;
+  const copy = () => { const e = device.createCommandEncoder(); e.copyBufferToBuffer(buffer, 0, readback, 0, 16); return e.finish(); };
+  device.queue.submit([copy()]);
+  device.queue.writeBuffer(buffer, 0, new Uint32Array([7, 7, 7, 7]));
+  device.queue.submit([copy()]);
+  readback.mapAsync(1).catch(() => {});
+  assert.equal(flushed.crossings, 0, 'nothing crosses inside the task');
+  gpuTaskEnd();
+  assert.equal(flushed.crossings, 1);
+  assert.deepEqual(flushed.map(c => c.op).filter(op => ['submit', 'writeBuffer', 'mapAsync'].includes(op)), ['submit', 'writeBuffer', 'submit', 'mapAsync']);
+});
+
+test('a task that never yields crosses as its stream fills, and destroy() sends what it queued', async t => {
+  const { flushed, device, buffer } = await scene(t);
+  const big = raw.create(device, 'createBuffer', { size: 1 << 16, usage: 0x8 });
+  const data = new Uint8Array(1 << 16);
+  for (let i = 0; i < 96; i++) {
+    device.queue.writeBuffer(big, 0, data);
+    device.queue.submit([device.createCommandEncoder().finish()]);
+  }
+  assert.equal(flushed.crossings, 1, '6 MiB in one task crosses once past the 4 MiB cap');
+  assert.ok(flushed.filter(c => c.op === 'writeBuffer').length >= 64, 'what passed the cap crossed before the task ended');
+  gpuTaskEnd();
+  flushed.length = 0;
+  device.queue.writeBuffer(buffer, 0, new Uint32Array([1]));
+  device.queue.submit([device.createCommandEncoder().finish()]);
+  device.destroy();
+  assert.deepEqual(flushed.map(c => c.op), ['writeBuffer', 'createCommandEncoder', 'finish', 'submit']);
 });
 
 test('a consumed pass, encoder or command buffer encodes as invalid; its id is reused', async t => {
@@ -234,6 +273,7 @@ test('where native shares memory, a flush crosses as two lengths and the task en
   // Past the first arena: the stream grows into new shared memory and keeps what it held.
   device.queue.writeBuffer(buffer, 0, new Float32Array(16384).fill(2));
   device.queue.submit([device.createCommandEncoder().finish()]);
+  gpuTaskEnd();
   assert.deepEqual(flushed.map(c => c.op), ['createBuffer', 'writeBuffer', 'createCommandEncoder', 'finish', 'submit']);
   assert.equal(flushed[1].data.length, 65536);
   assert.equal(new Float32Array(new Uint8Array(flushed[1].data).buffer)[16383], 2);

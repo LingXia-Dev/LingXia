@@ -229,7 +229,10 @@ impl WebGpu {
         match decoded {
             Ok(_) => {
                 let device = &self.devices[&id];
-                device.exec.poll();
+                // A submit already polls inside wgpu; only a waiting callback needs one per crossing.
+                if device.exec.waiting() {
+                    device.exec.poll();
+                }
                 let news = device.exec.has_news();
                 self.tell();
                 if news { 1.0 } else { 0.0 }
