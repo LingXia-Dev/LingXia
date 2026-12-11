@@ -74,7 +74,7 @@
     "page-runtime.js",
     "api.json",
     "dist",
-    "src"
+    "!dist/**/*.map"
   ],
   "sideEffects": false,
   "scripts": {

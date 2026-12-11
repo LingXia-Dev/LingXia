@@ -122,3 +122,24 @@ test("a page's LxError and Logic's LxError carry the same fields, and isLxError 
     getCurrentDirectory: () => '', getCanonicalFileName: value => value, getNewLine: () => '\n',
   }));
 });
+
+test('compiler declaration surface type-checks and matches runtime exports', async () => {
+  const dtsPath = fileURLToPath(new URL('../compiler/index.d.ts', import.meta.url));
+  const program = ts.createProgram([dtsPath], {
+    strict: true, noEmit: true, skipLibCheck: true, target: ts.ScriptTarget.ES2020,
+    module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
+  });
+  const diagnostics = ts.getPreEmitDiagnostics(program);
+  assert.equal(diagnostics.length, 0, ts.formatDiagnosticsWithColorAndContext(diagnostics, {
+    getCurrentDirectory: () => '', getCanonicalFileName: value => value, getNewLine: () => '\n',
+  }));
+  const runtimeCompiler = await import('../compiler/index.mjs');
+  const checker = program.getTypeChecker();
+  const sourceFile = program.getSourceFile(dtsPath);
+  const symbol = checker.getSymbolAtLocation(sourceFile);
+  const declaredValues = checker.getExportsOfModule(symbol)
+    .filter(exp => exp.flags & (ts.SymbolFlags.Function | ts.SymbolFlags.Variable | ts.SymbolFlags.Alias))
+    .map(exp => exp.getName())
+    .sort();
+  assert.deepEqual(declaredValues, Object.keys(runtimeCompiler).sort());
+});
