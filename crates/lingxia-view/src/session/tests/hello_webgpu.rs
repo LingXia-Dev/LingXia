@@ -16,7 +16,12 @@ fn built(pages: &[&str]) -> Option<Vec<String>> {
         );
         return None;
     }
-    let out = std::env::temp_dir().join(format!("lingxia-hello-webgpu-{}", std::process::id()));
+    static BUILD_ID: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let out = std::env::temp_dir().join(format!(
+        "lingxia-hello-webgpu-{}-{}",
+        std::process::id(),
+        BUILD_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+    ));
     let list: Vec<String> = pages
         .iter()
         .map(|page| format!("pages/{page}/index.tsx"))
@@ -124,6 +129,68 @@ fn has_frame(page: &ViewSession) -> bool {
         .any(|ring| ring.has_new(0))
 }
 
+/// The newest frame of the page's one WebGPU canvas as tightly packed RGBA8 pixels.
+fn shown_rgba(page: &ViewSession) -> Result<(u32, u32, Vec<u8>), String> {
+    let keys = crate::webgpu::ring::keys_of(page.renderer.videos.scope());
+    let key = keys
+        .iter()
+        .find(|key| !key.ends_with(":-1"))
+        .ok_or(format!("no canvas ring among {keys:?}"))?;
+    let ring = crate::webgpu::ring::existing(key).ok_or("the ring went")?;
+    let published = crate::webgpu::adapter::publish_for_tests().ok_or("no adapter")?;
+    let (ui, queue) = pollster::block_on(published.adapter.request_device(&Default::default()))
+        .map_err(|e| e.to_string())?;
+    let (texture, _) = ring
+        .take(&ui, 0)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("no frame to take: {}", ring.describe()))?;
+    let [width, height] = [texture.width(), texture.height()];
+    let row = (width * 4).div_ceil(256) * 256;
+    let buffer = ui.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: u64::from(row * height),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = ui.create_command_encoder(&Default::default());
+    encoder.copy_texture_to_buffer(
+        texture.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(row),
+                rows_per_image: None,
+            },
+        },
+        texture.size(),
+    );
+    queue.submit([encoder.finish()]);
+    buffer.map_async(wgpu::MapMode::Read, .., |_| {});
+    ui.poll(wgpu::PollType::wait_indefinitely())
+        .map_err(|e| e.to_string())?;
+    let bytes = buffer
+        .get_mapped_range(..)
+        .map_err(|e| e.to_string())?
+        .to_vec();
+    let bgra = matches!(
+        texture.format(),
+        wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb
+    );
+    let mut rgba = Vec::with_capacity((width * height * 4) as usize);
+    for y in 0..height {
+        let start = (y * row) as usize;
+        for chunk in bytes[start..start + (width * 4) as usize].chunks_exact(4) {
+            if bgra {
+                rgba.extend_from_slice(&[chunk[2], chunk[1], chunk[0], chunk[3]]);
+            } else {
+                rgba.extend_from_slice(chunk);
+            }
+        }
+    }
+    Ok((width, height, rgba))
+}
+
 /// The newest frame of the page's one WebGPU canvas, as the compositor takes it: its size and its
 /// centre and corner pixels (BGRA).
 fn shown(page: &ViewSession) -> Result<([u32; 2], [u8; 4], [u8; 4]), String> {
@@ -188,6 +255,7 @@ fn every_hello_webgpu_page_runs() {
         "bench",
         "starter",
         "label",
+        "pond",
     ]) else {
         return;
     };
@@ -283,5 +351,174 @@ fn every_hello_webgpu_page_runs() {
     assert!(
         a == 255 && b > 150,
         "the CanvasTexture label plane at the centre (BGRA, blue or white glyph): {centre:?}"
+    );
+
+    // The Pond page: PixiJS 8.23 WebGPU draws koi, lily pads, and a Pixi Text label over water.
+    let page = run(&modules[6], 10);
+    let (w, h, rgba) = shown_rgba(&page).expect("Pond's frames reach the compositor");
+    assert!(w > 0 && h > 0, "Pond produced a non-empty frame: {w}x{h}");
+    let non_water = rgba
+        .chunks_exact(4)
+        .filter(|px| {
+            px[0].abs_diff(0x0e) > 10 || px[1].abs_diff(0x3a) > 10 || px[2].abs_diff(0x4a) > 10
+        })
+        .count();
+    assert!(
+        non_water > 500,
+        "Pond drew fish, pads, and text over the water ({non_water} non-water pixels)"
+    );
+}
+
+#[test]
+fn pond_draws_fish_and_text_and_responds_to_pointer() {
+    if crate::webgpu::adapter::publish_for_tests().is_none() {
+        return;
+    }
+    let Some(modules) = built(&["pond"]) else {
+        return;
+    };
+    let mut page = open(&modules[0]);
+    let mut at = 0u64;
+    let step =
+        |page: &mut ViewSession, at: &mut u64, most: u64, stop: &dyn Fn(&ViewSession) -> bool| {
+            for _ in 0..most {
+                let now = Duration::from_millis(16 * *at);
+                *at += 1;
+                page.prepare_view_animated(640, 960, 2.0, true, None, now, Ok)
+                    .unwrap();
+                page.report_frame_events().unwrap();
+                while page.take_yield() {
+                    page.run_yields().unwrap();
+                }
+                serve(page);
+                page.run_standard_timers().unwrap();
+                page.eval("__lingxiaWebGPUTest.raw.poll()").unwrap();
+                if stop(page) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        };
+    step(&mut page, &mut at, 600, &has_frame);
+    step(&mut page, &mut at, 15, &|_| false);
+
+    let (w, h, rgba) = shown_rgba(&page).expect("Pond produced a frame");
+    assert_eq!((w, h), (640, 960));
+
+    // Save macOS Metal screenshot for inspection.
+    if let Some(home) = std::env::var_os("HOME") {
+        let dir = std::path::PathBuf::from(home).join("github/.lingxia-lanes/agy");
+        if dir.is_dir() {
+            let mut png = Vec::new();
+            image::ImageEncoder::write_image(
+                image::codecs::png::PngEncoder::new(&mut png),
+                &rgba,
+                w,
+                h,
+                image::ExtendedColorType::Rgba8,
+            )
+            .unwrap();
+            let _ = std::fs::write(dir.join("pond-mac.png"), png);
+        }
+    }
+
+    // Check water background colour at top-left corner (#0e3a4a).
+    let corner = &rgba[0..4];
+    assert!(
+        corner[0].abs_diff(0x0e) <= 3
+            && corner[1].abs_diff(0x3a) <= 3
+            && corner[2].abs_diff(0x4a) <= 3
+            && corner[3] == 255,
+        "water background at corner: {corner:?}"
+    );
+
+    // Check Pixi Text label ("POND 0") rendered bright white glyphs in the top band (y 16..100 px).
+    let mut text_white = 0usize;
+    for y in 16..100u32 {
+        for x in 160..480u32 {
+            let i = ((y * w + x) * 4) as usize;
+            if rgba[i] > 180 && rgba[i + 1] > 180 && rgba[i + 2] > 180 {
+                text_white += 1;
+            }
+        }
+    }
+    assert!(
+        text_white > 40,
+        "Pixi Text label rendered white glyphs in the top band ({text_white} px)"
+    );
+
+    // Check pond area has warm koi pixels (r > b + 40) and green lily-pad pixels.
+    let mut koi_pixels = 0usize;
+    let mut pad_pixels = 0usize;
+    for y in 120..900u32 {
+        for x in 20..620u32 {
+            let i = ((y * w + x) * 4) as usize;
+            let [r, g, b, _] = [rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]];
+            if r > b.saturating_add(40) && r > 120 {
+                koi_pixels += 1;
+            }
+            if g > r.saturating_add(20) && g > b.saturating_add(10) {
+                pad_pixels += 1;
+            }
+        }
+    }
+    assert!(koi_pixels > 200, "Pond drew koi sprites ({koi_pixels} px)");
+    assert!(pad_pixels > 500, "Pond drew lily pads ({pad_pixels} px)");
+
+    // Pointer test: tap open water and tap a koi via onPointer -> Pixi EventBoundary.hitTest.
+    let (handle, identity) = page
+        .retained
+        .as_ref()
+        .unwrap()
+        .nodes
+        .iter()
+        .find_map(|node| {
+            (node.test_id == "pond")
+                .then(|| {
+                    node.on_pointer_event
+                        .map(|(h, _)| (h, node.identity.clone()))
+                })
+                .flatten()
+        })
+        .expect("pond canvas has onPointer handler");
+    let tap = |page: &mut ViewSession, x: f64, y: f64| {
+        let payload = serde_json::json!({
+            "phase": "down",
+            "id": 1,
+            "pointerType": "touch",
+            "x": x,
+            "y": y,
+            "width": 320,
+            "height": 480,
+            "timeStamp": 100
+        })
+        .to_string();
+        page.input_report(
+            crate::session::InputKind::Pointer,
+            page.generation(),
+            handle,
+            &identity,
+            &payload,
+        )
+        .unwrap();
+    };
+    // Tap open water first (drops food).
+    tap(&mut page, 160.0, 140.0);
+    // Tap directly on koi #0 near centre (0.50 * 320, 0.55 * 480) to hit-test its Sprite.
+    tap(&mut page, 160.0, 264.0);
+    step(&mut page, &mut at, 10, &|_| false);
+
+    let status = page
+        .retained
+        .as_ref()
+        .unwrap()
+        .nodes
+        .iter()
+        .find(|n| n.test_id == "pond-status")
+        .map(|n| n.text.clone())
+        .unwrap();
+    assert!(
+        status.contains("2 taps"),
+        "both taps reached PondView.tap via EventBoundary: {status:?}"
     );
 }
