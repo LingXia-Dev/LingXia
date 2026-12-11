@@ -964,6 +964,9 @@ impl ViewSession {
                 return Err(thrown);
             }
             self.poisoned.set(true);
+            // A native interrupt leaves the checkpoint budget unspent: what the page left queued
+            // reads the flag at its first checkpoint all the same.
+            let _ = self.context.eval::<()>(Source::from_bytes("__lx_b = 0"));
             // A render that ran out of time names the element it was building.
             let site = self
                 .context

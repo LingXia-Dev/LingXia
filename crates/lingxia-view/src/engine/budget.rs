@@ -472,4 +472,117 @@ mod tests {
         later.thaw(now, deadline, woke);
         assert_eq!(later.started, now + Duration::from_secs(1));
     }
+
+    /// A context booted as a page's is, with its flag, running `body` as its page module.
+    fn booted(body: &str) -> (crate::engine::JSRuntime, crate::engine::JSContext, Abort) {
+        let runtime = crate::engine::RongJS::runtime();
+        let context = runtime.context();
+        crate::engine::script::harden(&context).unwrap();
+        let (abort, view) = Abort::install(&context).unwrap();
+        let modules = crate::engine::script::Modules::boot(&context, view, None, None).unwrap();
+        modules
+            .run_page(&context, &crate::session::tests::page(body))
+            .unwrap();
+        (runtime, context, abort)
+    }
+
+    /// How long `call` runs on after the flag is set 20 ms into it, as the watchdog would.
+    fn stop_after_flag(context: &crate::engine::JSContext, abort: &Abort, call: &str) -> Duration {
+        let flag = abort.clone();
+        let fired = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(20));
+            flag.fire();
+            Instant::now()
+        });
+        let thrown = context.eval::<()>(rong::Source::from_bytes(call.to_owned()));
+        let stopped = Instant::now();
+        assert!(thrown.is_err(), "{call} ran through a set flag");
+        stopped.saturating_duration_since(fired.join().unwrap())
+    }
+
+    #[test]
+    fn a_set_flag_stops_a_spinning_page_within_its_budget_and_every_later_checkpoint_throws() {
+        use crate::session::tests::CHECK;
+        let (_runtime, context, abort) = booted(&format!(
+            "globalThis.spin=()=>{{{CHECK}for(;;){{{CHECK}}}}};globalThis.once=()=>{{{CHECK}return 1}};\
+             globalThis.idle=()=>{{let n=0;for(let i=0;i<5000;i++){{{CHECK}n+=once()}}return n}}"
+        ));
+        assert_eq!(
+            context
+                .eval::<f64>(rong::Source::from_bytes("idle()"))
+                .unwrap(),
+            5000.0,
+            "a clear flag costs nothing a page sees"
+        );
+        let late = stop_after_flag(&context, &abort, "spin()");
+        assert!(
+            late < Duration::from_millis(50),
+            "stopped {late:?} after the flag"
+        );
+        // The emptied budget reads the flag at the very next checkpoint.
+        assert!(
+            context
+                .eval::<f64>(rong::Source::from_bytes("once()"))
+                .is_err()
+        );
+    }
+
+    /// Checkpoint cost and abort latency on this machine's engine: `cargo test --release --lib
+    /// -- --ignored checkpoint_bench --nocapture` (`JSC_useJIT=false` for JavaScriptCore's
+    /// interpreter).
+    #[test]
+    #[ignore]
+    fn checkpoint_bench() {
+        use crate::session::tests::CHECK;
+        const WORK: &str = "class V{constructor(x,y,z){CP this.x=x;this.y=y;this.z=z}\
+            add(v){CP this.x+=v.x;this.y+=v.y;this.z+=v.z;return this}\
+            scale(s){CP this.x*=s;this.y*=s;this.z*=s;return this}\
+            dot(v){CP return this.x*v.x+this.y*v.y+this.z*v.z}\
+            apply(m){CP const e=m.e,x=this.x,y=this.y,z=this.z;const w=1/(e[3]*x+e[7]*y+e[11]*z+e[15]);\
+            this.x=(e[0]*x+e[4]*y+e[8]*z+e[12])*w;this.y=(e[1]*x+e[5]*y+e[9]*z+e[13])*w;this.z=(e[2]*x+e[6]*y+e[10]*z+e[14])*w;return this}}\
+            class M{constructor(){CP this.e=new Float32Array(16);this.e[0]=this.e[5]=this.e[10]=this.e[15]=1}\
+            mul(a,b){CP const ae=a.e,be=b.e,te=this.e;for(let i=0;i<4;i++){CP for(let j=0;j<4;j++){CP\
+            te[i+j*4]=ae[i]*be[j*4]+ae[i+4]*be[j*4+1]+ae[i+8]*be[j*4+2]+ae[i+12]*be[j*4+3]}}return this}}\
+            const get=o=>{CP return o.v};\
+            const objs=[];for(let i=0;i<20000;i++){CP objs.push({world:new M(),local:new M(),v:new V(i,1,2)})}const m=new M();\
+            globalThis.work=()=>{CP let acc=0;for(const o of objs){CP o.world.mul(m,o.local);const p=new V(1,2,3).apply(o.world);\
+            acc+=p.dot(o.v.add(p).scale(0.5))+get(o).x}return acc};\
+            globalThis.spin=()=>{CP for(;;){CP}};const f=()=>{CP};globalThis.calls=()=>{CP for(;;){CP f()}};";
+        let median = |context: &crate::engine::JSContext| {
+            for _ in 0..30 {
+                context
+                    .eval::<f64>(rong::Source::from_bytes("work()"))
+                    .unwrap();
+                crate::engine::compile_between_frames(context, Duration::from_millis(50));
+            }
+            let mut times: Vec<f64> = (0..31)
+                .map(|_| {
+                    let at = Instant::now();
+                    context
+                        .eval::<f64>(rong::Source::from_bytes("work()"))
+                        .unwrap();
+                    at.elapsed().as_secs_f64() * 1e3
+                })
+                .collect();
+            times.sort_by(f64::total_cmp);
+            times[15]
+        };
+        let (_bare_runtime, bare, _) = booted(&WORK.replace("CP", ""));
+        let (_runtime, checked, abort) = booted(&WORK.replace("CP", CHECK));
+        let (none, with) = (median(&bare), median(&checked));
+        let mut late: Vec<f64> = (0..2)
+            .map(|_| {
+                let (_runtime, context, abort) = booted(&WORK.replace("CP", CHECK));
+                stop_after_flag(&context, &abort, "spin()").as_secs_f64() * 1e3
+            })
+            .collect();
+        late.push(stop_after_flag(&checked, &abort, "calls()").as_secs_f64() * 1e3);
+        println!(
+            "VIEW_CHECKPOINT_BENCH {}",
+            serde_json::json!({
+                "workMs": { "none": none, "checked": with, "overhead": with / none - 1.0 },
+                "abortLatencyMs": { "emptyLoop": late[..2], "callLoop": late[2] },
+            })
+        );
+    }
 }

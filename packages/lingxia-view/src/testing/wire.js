@@ -49,9 +49,11 @@ export function installHost(source) {
     __lingxiaViewHost: { viewAbi, contract: viewContract },
     console, setTimeout, clearTimeout, queueMicrotask,
   });
-  const module = { exports: {} }, load = Atomics.load;
+  const module = { exports: {} };
   const require = specifier => { throw Error(`installHost loads a page built without chunks, not ${specifier}`); };
-  runInContext(source, host)(require, module, module.exports, new Uint32Array(1), load);
+  // The checkpoints' countdown, as a host's module boot declares it; no abort ever comes.
+  runInContext('let __lx_b = 1000; const __lx_cp = () => { __lx_b = 1000; return false; };', host);
+  runInContext(source, host)(require, module, module.exports, new Uint32Array(1));
   if (typeof host.__lingxiaRender !== 'function') throw Error('installHost: the module is not a compiled GPU page');
   return host;
 }

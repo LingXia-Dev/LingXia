@@ -15546,7 +15546,7 @@
         "build"
       ],
       "severity": "error",
-      "when": "View code names __lx_abort or __lx_load, the page's abort check, or reads arguments outside a function, which reaches them.",
+      "when": "View code names __lx_abort, __lx_b or __lx_cp, the page's abort check, or reads arguments outside a function, which reaches them.",
       "fix": "Rename the binding; use rest parameters instead of arguments."
     },
     {

@@ -5,12 +5,27 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInContext, runInThisContext } from 'node:vm';
 
-const load = Atomics.load;
+// The realm-global checkpoint budget module boot declares, once per realm; `abort` is the latest flag.
+const BUDGET = `let __lx_b = 0, __lx_cp;
+(set => set)((abort) => { __lx_cp = () => { if (Atomics.load(abort, 0) !== 0) { __lx_b = 0; return true; } __lx_b = 1000; return false; }; __lx_b = 0; })`;
+const budgets = new WeakMap();
+let thisRealm;
+
+/** Declares the checkpoints' budget in `context` (this realm when none) for flag `abort`. */
+export function installCheckpoints(context, abort) {
+  let set = context ? budgets.get(context) : thisRealm;
+  if (!set) {
+    set = context ? runInContext(BUDGET, context) : runInThisContext(BUDGET);
+    if (context) budgets.set(context, set); else thisRealm = set;
+  }
+  set(abort);
+}
 
 export function loadScripts(dist, context, abort = new Uint32Array(1)) {
   const run = (source, filename) => context ? runInContext(source, context, { filename }) : runInThisContext(source, { filename });
+  installCheckpoints(context, abort);
   const cache = new Map();
-  const call = (source, module = { exports: {} }, filename = 'page.js') => { run(source, filename)(require, module, module.exports, abort, load); return module.exports; };
+  const call = (source, module = { exports: {} }, filename = 'page.js') => { run(source, filename)(require, module, module.exports, abort); return module.exports; };
   function require(specifier) {
     if (!specifier.startsWith('lx:view/')) throw Error(`VIEW_MODULE: ${specifier} is not lx:view/*`);
     if (!cache.has(specifier)) {

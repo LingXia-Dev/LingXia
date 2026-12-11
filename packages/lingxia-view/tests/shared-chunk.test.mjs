@@ -263,8 +263,9 @@ const context = vm.createContext({
 });
 const source = readFileSync(join(dist, page), 'utf8');
 const manifest = JSON.parse(source.split('\\n', 1)[0].replace('// LingXia View module; ', ''));
-const abort = new Uint32Array(1), load = Atomics.load, modules = new Map();
-const call = (text, module) => { vm.runInContext(text, context)(require, module, module.exports, abort, load); return module.exports; };
+const abort = new Uint32Array(1), modules = new Map();
+vm.runInContext('let __lx_b = 0; const __lx_cp = () => { __lx_b = 1000; return false; };', context);
+const call = (text, module) => { vm.runInContext(text, context)(require, module, module.exports, abort); return module.exports; };
 function require(specifier) {
   if (!modules.has(specifier)) {
     const module = { exports: {} };

@@ -15,8 +15,11 @@ import { randomInt } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-// `__lx_load` is the host's `Atomics.load`: a plain index read can be hoisted out of a loop by a JIT.
-export const CHECKPOINT = 'if(__lx_load(__lx_abort,0))throw __lx_abort;';
+// `__lx_b` counts down to the host's `__lx_cp`, which reads the flag with `Atomics.load` and refills
+// it: a flag read at every checkpoint cost JIT code twice its time. Both are the host's realm-global
+// `let`s, which no View code can name and no page can reach by eval.
+export const CHECKPOINT = 'if(--__lx_b<0&&__lx_cp())throw __lx_abort;';
+const RESERVED = new Set(['__lx_abort', '__lx_b', '__lx_cp']);
 
 /**
  * The directive that marks a function of the runtime's WebGPU binding as bounded: it never runs
@@ -104,7 +107,7 @@ const isPropertyName = (node, parent) =>
   );
 
 /**
- * Each place `file` names the abort flag, or reads `arguments` where no ordinary function binds it:
+ * Each place `file` names the abort check's bindings, or reads `arguments` where no ordinary function binds it:
  * there it is the wrapper's, and its fourth entry is the flag. Shared with the source audit.
  */
 export function reservedNames(file) {
@@ -112,7 +115,7 @@ export function reservedNames(file) {
   const visit = (node, inFunction, parent) => {
     if (isTypeNode(node)) return;
     if (node.type === 'Identifier' && !isPropertyName(node, parent)) {
-      if (node.name === '__lx_abort' || node.name === '__lx_load') {
+      if (RESERVED.has(node.name)) {
         found.push({ node, message: `VIEW_RESERVED: ${node.name} belongs to the page's abort check; rename this binding` });
       } else if (node.name === 'arguments' && !inFunction) {
         found.push({ node, message: 'VIEW_RESERVED: arguments outside a function reaches the host; use rest parameters' });
@@ -314,20 +317,26 @@ export function insertCheckpoints(code) {
   return { code: out, count, remap: (mappings, prefixLines = 0) => remap(mappings, code, out, ordered, prefixLines) };
 }
 
+const isIdentifier = (node, name) => node?.type === 'Identifier' && node.name === name;
+/** `if(--__lx_b<0&&__lx_cp())throw __lx_abort;` */
 const isCheckpoint = node =>
   node.type === 'IfStatement' &&
   !node.alternate &&
-  node.test.type === 'CallExpression' &&
-  node.test.callee.type === 'Identifier' &&
-  node.test.callee.name === '__lx_load' &&
-  node.test.arguments.length === 2 &&
-  node.test.arguments[0].type === 'Identifier' &&
-  node.test.arguments[0].name === '__lx_abort' &&
-  isNumericLiteral(node.test.arguments[1]) &&
-  node.test.arguments[1].value === 0 &&
+  node.test.type === 'LogicalExpression' &&
+  node.test.operator === '&&' &&
+  node.test.left.type === 'BinaryExpression' &&
+  node.test.left.operator === '<' &&
+  node.test.left.left.type === 'UpdateExpression' &&
+  node.test.left.left.prefix &&
+  node.test.left.left.operator === '--' &&
+  isIdentifier(node.test.left.left.argument, '__lx_b') &&
+  isNumericLiteral(node.test.left.right) &&
+  node.test.left.right.value === 0 &&
+  node.test.right.type === 'CallExpression' &&
+  isIdentifier(node.test.right.callee, '__lx_cp') &&
+  node.test.right.arguments.length === 0 &&
   node.consequent.type === 'ThrowStatement' &&
-  node.consequent.argument?.type === 'Identifier' &&
-  node.consequent.argument.name === '__lx_abort';
+  isIdentifier(node.consequent.argument, '__lx_abort');
 
 /** The checkpoint statements in `code`, which must parse. */
 export function countCheckpoints(code) {

@@ -313,14 +313,14 @@ Every compiled file (page, shared chunk `_view/<id>.js`, catalogue
 JavaScriptCore's C API and JSVM cannot load modules:
 
 ```js
-// LingXia View module; {"viewAbi":6,"contract":"3f2a…","compiler":"…","checkpoints":26,…}
-(function (require, module, exports, __lx_abort, __lx_load) {"use strict"; {/* compatibility check */}
+// LingXia View module; {"viewAbi":7,"contract":"3f2a…","compiler":"…","checkpoints":26,…}
+(function (require, module, exports, __lx_abort) {"use strict"; {/* compatibility check */}
 /* esbuild format:'cjs' output; lx:view/* imports are require("lx:view/…") */
 })
 ```
 
 The host evaluates it, calls the function with `(require, module,
-module.exports, abort, Atomics.load)` and caches each `lx:view/*` chunk's `module.exports`
+module.exports, abort)` and caches each `lx:view/*` chunk's `module.exports`
 per page context. The manifest line declares `viewAbi`, `contract` and the
 compiler version. `contract` is a hash of `schema.json` without its docs and
 diagnostics, generated into the runtime (`viewContract`) and the crate
@@ -330,16 +330,24 @@ inside the wrapper refuses it again before author code runs. Unknown manifest
 keys are refused too. There is no skew between a toolchain and a host: an lxapp
 and the app that renders it are built from the same LingXia version.
 
-- `__lx_abort` is the page's abort flag (`Uint32Array(1)`), read through
-  `__lx_load`, the host's `Atomics.load` captured before guest code runs, so a
-  JIT cannot hoist the read out of a loop. After esbuild
-  (minification included) the compiler splices
-  `if(__lx_load(__lx_abort,0))throw __lx_abort;` at the top of every loop body, the
+- `__lx_abort` is the page's abort flag (`Uint32Array(1)`). Module boot declares
+  the realm-global `let`s `__lx_b`, a countdown, and `__lx_cp`, which reads the flag
+  with the `Atomics.load` captured before guest code runs (a JIT cannot hoist it
+  out of a loop) and refills the countdown to 1000, or empties it for good once
+  the flag is set. After esbuild (minification included) the compiler splices
+  `if(--__lx_b<0&&__lx_cp())throw __lx_abort;` at the top of every loop body, the
   entry of every function body (an arrow expression body becomes a block), the
   first line of every `catch`/`finally` block and every class static block.
   It re-parses the script and fails the build unless it holds exactly
   `checkpoints` of them. Anything that rewrites the script afterwards (a
   release minifier) voids that count, so it must not.
+- The countdown keeps the flag read off nearly every checkpoint: JIT code paid
+  about twice its own time for a read at each. A set flag is seen within 1000
+  checkpoints, microseconds on every engine. No View code can name `__lx_b` or
+  `__lx_cp` (`VIEW_RESERVED`), and with `eval` and `Function` gone none can
+  reach them by name at run time; a lexical global is no property of
+  `globalThis`. A page failed by a native interrupt has its countdown emptied, so
+  work it left queued stops at its first checkpoint.
 - Dev source maps are shifted for the inserted text, so runtime errors still
   name the author's column.
 

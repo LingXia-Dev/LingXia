@@ -87,7 +87,7 @@ mod tests {
         );
         fs::write(
             temp.path().join("home.js"),
-            "(function (require, module, exports, __lx_abort, __lx_load) {})",
+            "(function (require, module, exports, __lx_abort) {})",
         )
         .unwrap();
         write_gpu_manifest(temp.path(), "home.js");
@@ -97,7 +97,7 @@ mod tests {
         );
         fs::write(
             temp.path().join("home.js"),
-            "// LingXia View module; {}\n(function (require, module, exports, __lx_abort, __lx_load) {})",
+            "// LingXia View module; {}\n(function (require, module, exports, __lx_abort) {})",
         )
         .unwrap();
         assert!(is_built_bundle_dir(temp.path()));

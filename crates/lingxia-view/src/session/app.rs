@@ -273,7 +273,7 @@ mod tests {
         crate::session::tests::hard_deadline(|| {
             crate::session::tests::short_limit();
             let mut app = ViewApp::new(2).unwrap();
-            let bad = app.create(&source("function render(){return h('button',{onClick:()=>{const loop=()=>{if(__lx_load(__lx_abort,0))throw __lx_abort;Promise.resolve().then(loop)};loop()}},'run')}"), false).unwrap();
+            let bad = app.create(&source("function render(){return h('button',{onClick:()=>{const loop=()=>{if(--__lx_b<0&&__lx_cp())throw __lx_abort;Promise.resolve().then(loop)};loop()}},'run')}"), false).unwrap();
             let good = app
                 .create(
                     &source("function render(){return h('text',{},'healthy')}"),

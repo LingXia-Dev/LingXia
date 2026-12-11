@@ -70,7 +70,7 @@ test('Web Audio: only a call to a missing member or class fails; feature tests a
 
 test('a compiled entry runs only on a host of its exact View contract, refusing before author code runs', () => {
   const source = viewScript('0.25.1', {}, 'globalThis.didRender = true;');
-  const run = context => runInNewContext(source, context)(() => {}, { exports: {} }, {}, new Uint32Array(1), Atomics.load);
+  const run = context => runInNewContext(source, context)(() => {}, { exports: {} }, {}, new Uint32Array(1));
   for (const host of [undefined, { viewAbi }, { contract: viewContract },
     { viewAbi, contract: '0000000000000000' },
     // A host of the previous ABI refuses these bundles: the wire ids moved.

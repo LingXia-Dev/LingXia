@@ -867,7 +867,7 @@ fn removed_images_cancel_their_transport_and_failures_stop_input() {
         );
         // A timed-out View job poisons the session; the host offers a reload.
         host.load(source(
-        "function render(){return h('button',{onClick:()=>{if(__lx_load(__lx_abort,0))throw __lx_abort;while(true){if(__lx_load(__lx_abort,0))throw __lx_abort;}},style:{height:60}},'spin')}",
+        "function render(){return h('button',{onClick:()=>{if(--__lx_b<0&&__lx_cp())throw __lx_abort;while(true){if(--__lx_b<0&&__lx_cp())throw __lx_abort;}},style:{height:60}},'spin')}",
     ));
         platform.settle(&[&host]);
         tap(&host, 20.0, 20.0);
@@ -986,7 +986,7 @@ fn a_page_discarded_at_the_limit_reloads_when_shown_again() {
         let host = platform.host(
         &worker,
         &source(
-            "function render(){return h('button',{onClick:()=>{if(__lx_load(__lx_abort,0))throw __lx_abort;while(true){if(__lx_load(__lx_abort,0))throw __lx_abort;}},style:{height:60}},'spin')}",
+            "function render(){return h('button',{onClick:()=>{if(--__lx_b<0&&__lx_cp())throw __lx_abort;while(true){if(--__lx_b<0&&__lx_cp())throw __lx_abort;}},style:{height:60}},'spin')}",
         ),
         false,
     );

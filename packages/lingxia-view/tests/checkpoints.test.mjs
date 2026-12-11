@@ -9,9 +9,12 @@ import { moduleManifest, viewScript, wrapScript } from '../compiler/compatibilit
 import { viewAbi, viewContract } from '../src/generated/wire.js';
 import { build } from './support/build.mjs';
 import { audit } from '../compiler/index.mjs';
-import { loadScripts, manifestOf } from './support/script.mjs';
+import { installCheckpoints, loadScripts, manifestOf } from './support/script.mjs';
 
 const C = CHECKPOINT;
+// The host's checkpoint budget, as module boot declares it, around `body` run with the flag `abort`.
+const budgeted = (abort, body, ...names) => new Function('__lx_abort', ...names,
+  `let __lx_b=0;const __lx_cp=()=>{if(Atomics.load(__lx_abort,0)!==0){__lx_b=0;return true}__lx_b=1000;return false};${body}`);
 const host = { viewAbi, contract: viewContract };
 globalThis.__lingxiaViewHost = host;
 
@@ -46,7 +49,7 @@ for (const [name, source, expected] of [
 
 test('a set abort flag stops a loop, a callback and a swallowing catch', () => {
   const abort = new Uint32Array(1);
-  const run = source => new Function('__lx_abort', '__lx_load', insertCheckpoints(source).code)(abort, Atomics.load);
+  const run = source => budgeted(abort, insertCheckpoints(source).code)(abort);
   abort[0] = 1;
   assert.throws(() => run('for(;;);'), error => error === abort);
   assert.throws(() => run('[2,1].sort((a,b)=>a-b)'), error => error === abort);
@@ -69,11 +72,13 @@ test('a View script is a manifest line and a wrapper function', () => {
   assert.deepEqual(manifest, {
     viewAbi, contract: viewContract, compiler: '1.2.3', checkpoints: 1,
   });
-  assert.match(lines[1], /^\(function \(require, module, exports, __lx_abort, __lx_load\) \{"use strict"; \{const host = globalThis\.__lingxiaViewHost/);
+  assert.match(lines[1], /^\(function \(require, module, exports, __lx_abort\) \{"use strict"; \{const host = globalThis\.__lingxiaViewHost/);
   assert.equal(lines[2], `exports.answer = (() => {${C}return 42})();`);
   assert.equal(text.endsWith('})\n'), true);
   const module = { exports: {} };
-  runInNewContext(text, { __lingxiaViewHost: host })(() => {}, module, module.exports, new Uint32Array(1), Atomics.load);
+  const context = createContext({ __lingxiaViewHost: host }), abort = new Uint32Array(1);
+  installCheckpoints(context, abort);
+  runInContext(text, context)(() => {}, module, module.exports, abort);
   assert.equal(module.exports.answer, 42);
 });
 
@@ -151,8 +156,8 @@ test('a pattern built from a template or a concatenation has the property escape
     + 'const d=new RegExp(`^\\\\p{Script=Greek}+$`, "iu");';
   const { code } = insertCheckpoints(source);
   assert.doesNotMatch(code, /\\\\?\\[pP]\{/);
-  assert.match(code, /each=>\{if\(__lx_load/, 'the callback inside the interpolation keeps its checkpoint');
-  const run = text => runInNewContext(`${text};({a,b,c,d})`, { tokens: ['@', '#'], extra: '$', __lx_load: () => 0, __lx_abort: [0] });
+  assert.match(code, /each=>\{if\(--__lx_b/, 'the callback inside the interpolation keeps its checkpoint');
+  const run = text => runInNewContext(`${text};({a,b,c,d})`, { tokens: ['@', '#'], extra: '$', __lx_b: 1e9, __lx_cp: () => false, __lx_abort: [0] });
   const lowered = run(code), authored = run(source);
   const words = ['say @Zoë hi', '(#名前.x)', 'mail a@b', '@_x-', 'no tokens'];
   assert.deepEqual(words.map(text => [...text.matchAll(lowered.a)].map(match => match[2])),
@@ -230,8 +235,9 @@ test('View code cannot reach the abort flag: VIEW_RESERVED names the author line
   // Whatever reaches the bundle another way still fails the build.
   assert.throws(() => insertCheckpoints('var f = () => arguments[3];'), /VIEW_RESERVED: arguments/);
   assert.throws(() => insertCheckpoints('__lx_abort.buffer.transfer()'), /VIEW_RESERVED: __lx_abort/);
-  assert.throws(() => insertCheckpoints('__lx_load = () => 0'), /VIEW_RESERVED: __lx_load/);
-  assert.match(reserved('let __lx_load = () => 0;')[0], /^page\.tsx:1:\d+: VIEW_RESERVED: __lx_load/);
+  assert.throws(() => insertCheckpoints('__lx_b = 1e9'), /VIEW_RESERVED: __lx_b/);
+  assert.throws(() => insertCheckpoints('__lx_cp = () => false'), /VIEW_RESERVED: __lx_cp/);
+  assert.match(reserved('let __lx_b = Infinity;')[0], /^page\.tsx:1:\d+: VIEW_RESERVED: __lx_b/);
   const root = await mkdtemp(join(tmpdir(), 'lx-reserved-'));
   try {
     await writeFile(join(root, 'page.tsx'), 'export function render() {\n  for (;;) __lx_abort[0] = 0;\n  return <text>x</text>;\n}');
@@ -273,11 +279,12 @@ export { u32 };`;
     // The page function's entry and loop are checked; the binding's u32 and the range check it calls are not.
     const module = { exports: {} };
     const abort = new Uint32Array(1);
-    new Function('module', 'exports', '__lx_abort', '__lx_load', code)(module, module.exports, abort, Atomics.load);
+    budgeted(abort, code, 'module', 'exports')(abort, module, module.exports);
     const { page, u32 } = module.exports;
     assert.equal(page([1, 2]), 3);
     abort[0] = 1;
-    assert.throws(() => page([1]), error => error === abort, 'page code still stops');
+    // The flag is read once a budget of checkpoints is spent.
+    assert.throws(() => { for (let i = 0; i < 1000; i++) page([1]); }, error => error === abort, 'page code still stops');
     // The binding's u32 and the range check it calls run through, flag set or not.
     assert.equal(u32(7, 'x'), 7);
     assert.throws(() => u32(-1, 'x'), TypeError);
