@@ -41,6 +41,8 @@ export class DeviceState {
     this.scopes = [];
     /** Buffers mapped now: a destroyed device unmaps them. */
     this.mapped = new Set();
+    /** The bench's counters (`raw.count`), or null. */
+    this.counters = null;
     /** The wrapper, weakly: `uncapturederror` is dispatched on it. */
     this.device = null;
   }

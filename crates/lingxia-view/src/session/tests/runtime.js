@@ -10550,7 +10550,15 @@ ${compose(hook, seen)}`;}
     pending2.delete(state2);
     const s = state2.stream;
     if (s.length === 0) return;
+    const counting = state2.counters, t0 = counting ? performance.now() : 0;
     const answer = state2.dead ? 0 : s.shared ? native2("FlushShared")(state2.id, s.length * 4, s.arenaLength) : native2("Flush")?.(state2.id, s.wordBytes, s.length * 4, s.arena, s.arenaLength) ?? 0;
+    if (counting) {
+      counting.crossMs += performance.now() - t0;
+      counting.flushes++;
+      counting.words += s.length;
+      counting.decodeMs += (native2("DecodeNanos")?.() ?? 0) / 1e6;
+      counting.commands += native2("LastCommands")?.() ?? 0;
+    }
     s.clear();
     if (answer === 0) return;
     state2.onFlushAnswer?.();
@@ -11366,6 +11374,7 @@ ${compose(hook, seen)}`;}
       this.nextRequest = 1;
       this.scopes = [];
       this.mapped = /* @__PURE__ */ new Set();
+      this.counters = null;
       this.device = null;
     }
     /** A wrapper was collected: its id is dropped in stream order, then reused. */
@@ -18262,6 +18271,18 @@ ${compose(hook, seen)}`;}
     /** The bench's mode: the device's flushes decode and run nothing. */
     decodeOnly: (device, on) => {
       return globalThis.__lingxiaGpuDecodeOnly?.(stateOf2(device).id, on !== false);
+    },
+    /**
+     * The bench's counters for `device`, from now on: commands, words and flushes that crossed, and
+     * the milliseconds the crossings and native decodes took. `counters(device)` reads and resets.
+     */
+    count: (device, on = true) => {
+      stateOf2(device).counters = on ? { commands: 0, words: 0, flushes: 0, crossMs: 0, decodeMs: 0 } : null;
+    },
+    counters: (device) => {
+      const state2 = stateOf2(device), read3 = state2.counters;
+      if (read3) state2.counters = { commands: 0, words: 0, flushes: 0, crossMs: 0, decodeMs: 0 };
+      return read3;
     },
     /** How long native took to decode the device's last flush, in ns. */
     decodeNanos: () => {

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { h, prepare, commit, dispatch, reset } from '../src/internal.js';
 import { runYields, setPageTasks } from '../src/runtime/task.js';
 import { gpuCanvasVisible, OffscreenCanvas } from '../src/runtime/gpu-canvas.js';
+import { loseGpu } from '../src/runtime/webgpu/index.js';
 import { gpu, gpuTaskEnd, resetGpuDevices, liveDevices, namespaces, interfaces, exposeWebGPU } from '../src/runtime/webgpu/index.js';
 import { decode as decodeWire } from './support/wire.mjs';
 import { decode } from './support/webgpu-decode.mjs';
@@ -178,4 +179,34 @@ test('the globals: interfaces keep their names, namespaces are frozen constants,
   const d = await device();
   assert.ok(d instanceof globalThis.GPUDevice);
   assert.ok(d.createCommandEncoder().beginRenderPass({ colorAttachments: [] }) instanceof globalThis.GPURenderPassEncoder);
+});
+
+test('five lose-device cycles: each loss ends the context and one replacement rebuilds on one device', async t => {
+  const calls = native(t);
+  globalThis.__lingxiaWarn = () => {};
+  t.after(() => { delete globalThis.__lingxiaWarn; gpuCanvasVisible(false); reset(); });
+  let opened = 0, disposed = 0;
+  const onContext = async event => {
+    const d = await (await gpu.requestAdapter()).requestDevice();
+    const context = event.canvas.getContext('webgpu');
+    context.configure({ device: d, format: 'bgra8unorm' });
+    context.getCurrentTexture();
+    opened++;
+    return () => { disposed++; };
+  };
+  const view = () => h('page', {}, h('canvas', { context: 'webgpu', 'aria-label': 'Game', 'data-testid': 'g', onContext }));
+  const render = () => { const out = decodeWire(prepare(view, { env: {} })); commit(); return out; };
+  dispatch(render().find(node => node.testId === 'g').props.onLayout, JSON.stringify({ width: 10, height: 10, minContentWidth: 0, maxContentWidth: 0, scale: 2 }));
+  gpuCanvasVisible(true);
+  await tasks(12);
+  assert.equal(opened, 1);
+  for (let cycle = 1; cycle <= 5; cycle++) {
+    const answer = JSON.parse(loseGpu());
+    assert.deepEqual(answer, { ended: 1, devices: 1 }, `cycle ${cycle}`);
+    await tasks(16);
+    assert.equal(opened, cycle + 1, `cycle ${cycle}: one replacement`);
+    assert.equal(disposed, cycle, `cycle ${cycle}: the ended context's disposer ran`);
+    assert.equal(liveDevices(), 1, `cycle ${cycle}: one device`);
+  }
+  assert.equal(calls.filter(call => call.startsWith('configure')).length, 6);
 });

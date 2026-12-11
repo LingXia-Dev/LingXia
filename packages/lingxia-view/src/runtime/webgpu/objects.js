@@ -93,9 +93,18 @@ export function flush(state) {
   pending.delete(state);
   const s = state.stream;
   if (s.length === 0) return;
+  // The bench's counters, when on: what crossed, and how long the crossing and decode took.
+  const counting = state.counters, t0 = counting ? performance.now() : 0;
   // Shared memory crosses as two lengths: native reads words and arena where they are.
   const answer = state.dead ? 0 : s.shared ? native('FlushShared')(state.id, s.length * 4, s.arenaLength)
     : native('Flush')?.(state.id, s.wordBytes, s.length * 4, s.arena, s.arenaLength) ?? 0;
+  if (counting) {
+    counting.crossMs += performance.now() - t0;
+    counting.flushes++;
+    counting.words += s.length;
+    counting.decodeMs += (native('DecodeNanos')?.() ?? 0) / 1e6;
+    counting.commands += native('LastCommands')?.() ?? 0;
+  }
   s.clear();
   if (answer === 0) return;
   state.onFlushAnswer?.();

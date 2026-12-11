@@ -2,6 +2,12 @@
   "name": "lingxia-hello-webgpu",
   "version": "0.1.0",
   "private": true,
-  "scripts": { "build": "lingxia build" },
-  "devDependencies": { "@lingxia/view": "file:../../../packages/lingxia-view" }
+  "scripts": {
+    "build": "lingxia build"
+  },
+  "devDependencies": {
+    "@lingxia/view": "file:../../../packages/lingxia-view",
+    "three": "0.187.0",
+    "@types/three": "0.187.0"
+  }
 }

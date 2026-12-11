@@ -270,6 +270,55 @@ fn a_canvas_frame_drawn_in_a_task_reaches_the_compositor() {
     );
 }
 
+/// Five `lxdev page lose-device` cycles, each rebuilding the triangle on a new device: one device
+/// and one ring after each, and the lost device's ring goes with it.
+#[test]
+fn five_lose_device_cycles_each_rebuild_with_one_device_and_one_ring() {
+    let Some(mut page) = page() else { return };
+    let key = crate::webgpu::ring::key(page.renderer.videos.scope(), -1);
+    page.eval("globalThis.canvas=new OffscreenCanvas(8,8)")
+        .unwrap();
+    let mut last = 0;
+    for cycle in 0..5 {
+        let seen = run(
+            &mut page,
+            "const d=await (await gpu.requestAdapter()).requestDevice();\
+             const context=canvas.getContext('webgpu');context.configure({device:d,format:'bgra8unorm'});\
+             const module=d.createShaderModule({code:'@vertex fn v(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{var p=array(vec2f(0,1),vec2f(-1,-1),vec2f(1,-1));return vec4f(p[i],0,1);}\\n@fragment fn f()->@location(0) vec4f{return vec4f(1,0,0,1);}'});\
+             const pipeline=d.createRenderPipeline({layout:'auto',vertex:{module},fragment:{module,targets:[{format:'bgra8unorm'}]}});\
+             const e=d.createCommandEncoder();const p=e.beginRenderPass({colorAttachments:[{view:context.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store'}]});\
+             p.setPipeline(pipeline);p.draw(3);p.end();d.queue.submit([e.finish()]);\
+             await d.queue.onSubmittedWorkDone();globalThis.lost=d.lost.then(info=>info.reason);out.push(__lingxiaWebGPUTest.liveDevices());",
+        );
+        assert_eq!(seen, "1", "cycle {cycle}");
+        assert_eq!(page.webgpu_devices(), 1, "cycle {cycle}");
+        let ring = crate::webgpu::ring::existing(&key).expect("the canvas's ring");
+        // The frame is done once the page device polls past it, as the compositor would see it.
+        for _ in 0..500 {
+            if ring.has_new(last) {
+                break;
+            }
+            page.eval("__lingxiaWebGPUTest.raw.poll()").unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let answer = page.lose_gpu_canvases().unwrap();
+        assert_eq!(answer["devices"], 1, "cycle {cycle}: {answer}");
+        assert_eq!(page.webgpu_devices(), 0, "cycle {cycle}");
+        // D9: the frame on show outlives its device until the replacement's first frame.
+        let ring = crate::webgpu::ring::existing(&key).expect("the ring stays");
+        let published = crate::webgpu::adapter::publish_for_tests().unwrap();
+        let (ui, ui_queue) =
+            pollster::block_on(published.adapter.request_device(&Default::default())).unwrap();
+        let (shown, seq) = ring
+            .take(&ui, 0)
+            .unwrap()
+            .expect("the last frame is still composited");
+        last = seq;
+        assert_eq!(first_pixel(&ui, &ui_queue, &shown)[3], 255, "cycle {cycle}");
+        assert_eq!(run(&mut page, "out.push(await lost)"), "unknown");
+    }
+}
+
 #[test]
 fn errors_reach_their_scope_or_uncapturederror() {
     let Some(mut page) = page() else { return };
@@ -337,7 +386,7 @@ fn webgpu_crossing_bench() {
     let Some(mut page) = page() else { return };
     run(
         &mut page,
-        "const d=await (await gpu.requestAdapter()).requestDevice();const raw=__lingxiaWebGPUTest.raw;raw.decodeOnly?.(d,true);\
+        "const d=await (await gpu.requestAdapter()).requestDevice();const raw=__lingxiaWebGPUTest.raw;raw.decodeOnly(d,true);\
          const buffer=(size,usage)=>raw.create(d,'createBuffer',{size,usage});\
          const uniforms=buffer(500*256,0x48),vertices=buffer(4096,0x28),normals=buffer(4096,0x28),indices=buffer(1024,0x18);\
          const layout=raw.create(d,'createBindGroupLayout',{entries:[{binding:0,visibility:3,buffer:{}}]});\
@@ -348,14 +397,15 @@ fn webgpu_crossing_bench() {
          raw.flush(d);\
          const pass={colorAttachments:[{view,loadOp:'clear',storeOp:'store',clearValue:{r:0,g:0,b:0,a:1}}]};\
          const data=new Float32Array(16),list=[null],N=600;\
-         const total=new Float64Array(N),encode=new Float64Array(N),cross=new Float64Array(N),decode=new Float64Array(N);let heap0;\
-         globalThis.bench={frame(n){const at=n-60;if(at===0)heap0=raw.heap();\
+         const total=new Float64Array(N),encode=new Float64Array(N),cross=new Float64Array(N),decode=new Float64Array(N),calls=new Float64Array(N);let heap0;\
+         globalThis.bench={frame(n){const at=n-60;if(at===0){heap0=raw.heap();raw.count(d,true);}\
            const t0=performance.now();const e=d.createCommandEncoder();const p=e.beginRenderPass(pass);\
            for(let i=0;i<500;i++){p.setPipeline(pipeline);p.setBindGroup(0,groups[0]);p.setBindGroup(1,groups[1]);p.setVertexBuffer(0,vertices);p.setVertexBuffer(1,normals);p.setIndexBuffer(indices,'uint16');p.drawIndexed(36);data[0]=i;d.queue.writeBuffer(uniforms,i*256,data);}\
-           p.end();list[0]=e.finish();const t1=performance.now();d.queue.submit(list);const t2=performance.now();\
-           if(at>=0){encode[at]=t1-t0;cross[at]=t2-t1;total[at]=t2-t0;decode[at]=raw.decodeNanos()/1e6;}},\
-          result(){const q=(a,f)=>{const s=Float64Array.from(a).sort();return Math.round(s[Math.min(s.length-1,Math.floor(f*s.length))]*1000)/1000};const h=raw.heap();\
-           return JSON.stringify({engine:h.engine,medianMs:q(total,.5),p95Ms:q(total,.95),encodeMedianMs:q(encode,.5),crossMedianMs:q(cross,.5),decodeMedianMs:q(decode,.5),heapSource:h.source,heapGrowthBytes:h.bytes-heap0.bytes});}};",
+           p.end();list[0]=e.finish();d.queue.submit(list);const t1=performance.now();raw.flush(d);const t2=performance.now();\
+           if(at>=0){const c=raw.counters(d);encode[at]=t1-t0;cross[at]=t2-t1;total[at]=t2-t0;decode[at]=c.decodeMs;calls[at]=c.commands;}},\
+          result(){const q=(a,f)=>{const s=Float64Array.from(a).sort();return s[Math.min(s.length-1,Math.floor(f*s.length))]};const r=x=>Math.round(x*1000)/1000;const h=raw.heap();\
+           const enc=q(encode,.5),dec=q(decode,.5),tot=q(total,.5),per=q(calls,.5);\
+           return JSON.stringify({scene:'synthetic-500',engine:h.engine,callsPerFrame:per,encodeMedianMs:r(enc),crossMedianMs:r(q(cross,.5)),decodeMedianMs:r(dec),frameJsMedianMs:r(tot),frameJsP95Ms:r(q(total,.95)),bindingMedianMs:r(enc+dec),usPerCall:r(enc*1000/per),heapSource:h.source,heapGrowthBytes:h.bytes-heap0.bytes});}};",
     );
     for n in 0..660 {
         page.eval(&format!("bench.frame({n})")).unwrap();

@@ -1,0 +1,138 @@
+// three.js r187's WebGPU path through the binding, against a native side that decodes every
+// stream and settles requests as a device with no errors would: the fixture's triangle
+// (`MeshBasicNodeMaterial`, with and without MSAA) inits, sizes its buffers from the canvas (D2)
+// and draws a frame into the canvas texture, using nothing the binding lacks.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { dirname } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { build } from 'esbuild';
+import { runYields, setPageTasks } from '../src/runtime/task.js';
+import { gpuTaskEnd, resetGpuDevices, exposeWebGPU, interfaces, namespaces, gpu } from '../src/runtime/webgpu/index.js';
+import { OffscreenCanvas } from '../src/runtime/gpu-canvas.js';
+import { decode } from './support/webgpu-decode.mjs';
+
+const fixture = fileURLToPath(new URL('../../../lingxia-sdk/fixtures/hello-webgpu/shared/three-triangle.ts', import.meta.url));
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+const traceModule = fixture.replace('three-triangle.ts', 'trace.ts');
+const traceFile = fixture.replace('three-triangle.ts', 'traces/three-triangle.json');
+
+async function bundle() {
+  const result = await build({
+    stdin: { contents: `export * from ${JSON.stringify(fixture)}; export * from ${JSON.stringify(traceModule)};`, resolveDir: dirname(fixture), loader: 'ts' },
+    bundle: true, write: false, format: 'esm', target: 'es2020', platform: 'neutral',
+    nodePaths: [fileURLToPath(new URL('../../node_modules', import.meta.url)), fileURLToPath(new URL('../node_modules', import.meta.url))],
+    logLevel: 'silent',
+  });
+  return `data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`;
+}
+
+function native(t) {
+  const commands = [], news = [], warnings = [];
+  let frames = [];
+  const answer = command => {
+    if (!command.request) return null;
+    if (command.op === 'popErrorScope') return { request: command.request, scope: null };
+    if (command.op === 'createRenderPipeline' || command.op === 'createComputePipeline') return { request: command.request, pipeline: null };
+    if (command.op === 'onSubmittedWorkDone') return { request: command.request, work: true };
+    if (command.op === 'mapAsync') return { request: command.request, map: null };
+    return null;
+  };
+  Object.assign(globalThis, {
+    __lingxiaWarn: message => warnings.push(message),
+    __lingxiaGpuAdapter: () => JSON.stringify({ features: ['core-features-and-limits', 'float32-filterable'], limits: {}, info: { vendor: 'apple' } }),
+    __lingxiaGpuPreferredFormat: () => 'bgra8unorm',
+    __lingxiaGpuWgslFeatures: () => '[]',
+    __lingxiaGpuRequestDevice: request => JSON.stringify({ device: 1, features: ['core-features-and-limits', ...JSON.parse(request).features], limits: {}, info: {} }),
+    __lingxiaGpuDestroy: () => true,
+    __lingxiaGpuTakeLost: () => '',
+    __lingxiaGpuFlush: (id, words, byteLength, arena, arenaLength) => {
+      for (const command of decode(new Uint32Array(words.buffer, 0, byteLength / 4), arena.subarray(0, arenaLength))) {
+        commands.push(command);
+        const item = answer(command);
+        if (item) news.push(item);
+      }
+      return news.length ? 1 : 0;
+    },
+    __lingxiaGpuTake: () => JSON.stringify({ done: news.splice(0), errors: [] }),
+    __lingxiaGpuPoll: () => (news.length ? 1 : 0),
+    __lingxiaGpuReadMapped: (id, buffer, offset, size) => new ArrayBuffer(size),
+    __lingxiaGpuConfigure: (device, canvas, json) => commands.push({ op: 'configure', ...JSON.parse(json) }),
+    __lingxiaGpuUnconfigure: () => {},
+    __lingxiaGpuCurrentTexture: (device, canvas, id, width, height) => { frames.push([width, height]); return 0; },
+    __lingxiaGpuPresent: () => commands.push({ op: 'present' }),
+  });
+  const globals = { ...interfaces, ...namespaces, navigator: { gpu, userAgent: 'LingXia/0.32 (Darwin)' } };
+  const saved = Object.keys(globals).map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+  exposeWebGPU();
+  Object.defineProperty(globalThis, 'navigator', { value: globals.navigator, configurable: true, writable: true });
+  // three schedules frames with `requestAnimationFrame`; the test runs them.
+  const callbacks = [];
+  globalThis.requestAnimationFrame = callback => callbacks.push(callback);
+  // View's scope is the worker's: `self` is the global, as three reads it.
+  globalThis.self = globalThis;
+  globalThis.cancelAnimationFrame = () => {};
+  setPageTasks(true);
+  t.after(() => {
+    resetGpuDevices();
+    for (const key of Object.keys(globalThis)) if (key.startsWith('__lingxiaGpu')) delete globalThis[key];
+    for (const [name, descriptor] of saved) if (descriptor) Object.defineProperty(globalThis, name, descriptor); else delete globalThis[name];
+    delete globalThis.__lingxiaWarn; delete globalThis.requestAnimationFrame; delete globalThis.cancelAnimationFrame; delete globalThis.self;
+  });
+  return { commands, warnings, callbacks, frames: () => frames };
+}
+
+// Drives page tasks until `promise` settles; each turn ends as a host task does.
+async function done(promise) {
+  let state = 'pending', value;
+  promise.then(v => { state = 'ok'; value = v; }, e => { state = 'error'; value = e; });
+  for (let i = 0; i < 400 && state === 'pending'; i++) { runYields(); gpuTaskEnd(); await settle(); }
+  if (state === 'error') throw value;
+  if (state === 'pending') throw Error('still pending');
+  return value;
+}
+
+for (const antialias of [false, true]) {
+  test(`three.js draws the fixture's triangle into the canvas${antialias ? ' with MSAA' : ''}`, async t => {
+    const { commands, warnings, callbacks, frames } = native(t);
+    const { threeTriangle, record } = await import(await bundle());
+    // A 100.5 x 60.3 pt box at scale 2: three floors to 201 x 120 px; the canvas takes it (D1).
+    const canvas = new OffscreenCanvas(201, 121);
+    const scene = await done(threeTriangle(canvas, { width: 100.5, height: 60.3, scale: 2 }, antialias));
+    assert.deepEqual([canvas.width, canvas.height], [201, 120], 'setDrawingBufferSize sized the canvas');
+    // One animation frame, as a page task.
+    const frame = callbacks.shift();
+    assert.equal(typeof frame, 'function', 'three asked for a frame');
+    const recording = record('three-triangle');
+    await done(Promise.resolve().then(() => frame(16)));
+    const trace = recording.stop();
+    assert.ok(trace.frame.some(([method]) => method === 'draw'), 'the recorder saw the draw');
+    assert.ok(trace.frame.at(-1)[0] === 'submit' || trace.frame.some(([method]) => method === 'submit'));
+    // The fixture's recorded mix is this frame's (RECORD=1 rewrites it).
+    if (!antialias) {
+      const text = JSON.stringify(trace, null, 1) + '\n';
+      if (process.env.RECORD) writeFileSync(traceFile, text);
+      assert.deepEqual(JSON.parse(readFileSync(traceFile, 'utf8')).frame.map(([method]) => method), trace.frame.map(([method]) => method));
+    }
+    gpuTaskEnd();
+    await done(new Promise(resolve => setTimeout(resolve, 10)));
+    const ops = commands.map(command => command.op);
+    const configure = commands.find(command => command.op === 'configure');
+    assert.equal(configure?.format, 'bgra8unorm');
+    assert.ok(ops.includes('createRenderPipeline'), 'a pipeline for the material');
+    assert.ok(ops.includes('draw') || ops.includes('drawIndexed'), 'the triangle is drawn');
+    assert.ok(ops.includes('submit'));
+    assert.ok(ops.includes('present'), 'the frame presents at the task\'s end');
+    assert.deepEqual(frames().at(-1), [201, 120], 'the canvas texture is the drawing buffer');
+    const attachments = commands.filter(command => command.op === 'createTexture').map(command => command.descriptor);
+    const depth = attachments.find(descriptor => /depth/.test(String(descriptor?.format)));
+    assert.ok(depth, 'three made its depth buffer');
+    if (antialias) assert.ok(attachments.some(descriptor => descriptor?.sampleCount === 4), 'and a 4x colour buffer');
+    assert.deepEqual(warnings.filter(message => /uncaptured/.test(message)), []);
+    scene.resize({ width: 50, height: 30, scale: 2 });
+    assert.deepEqual([canvas.width, canvas.height], [100, 60]);
+    scene.dispose();
+  });
+}

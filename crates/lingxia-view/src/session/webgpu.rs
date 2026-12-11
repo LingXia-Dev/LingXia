@@ -34,6 +34,8 @@ pub(super) struct WebGpu {
     lost: Arc<Mutex<Vec<(u32, String)>>>,
     /// How long the last flush took to decode.
     last_decode: std::time::Duration,
+    /// How many commands the last flush held, for the bench's per-call figures.
+    last_commands: usize,
     /// Devices a failed flush ended, whose loss the page has still to hear.
     lost_heard: Vec<u32>,
     /// The words shared with the page, where the engine shares memory.
@@ -64,6 +66,7 @@ impl WebGpu {
             next: 0,
             lost: Default::default(),
             last_decode: Default::default(),
+            last_commands: 0,
             lost_heard: Vec::new(),
             words: None,
             scope,
@@ -214,6 +217,7 @@ impl WebGpu {
             })
         };
         self.last_decode = started.elapsed();
+        self.last_commands = *decoded.as_ref().unwrap_or(&0);
         match decoded {
             Ok(_) => {
                 let device = &self.devices[&id];
@@ -641,6 +645,13 @@ pub(super) fn install(
                 })
             },
         ),
+    )?;
+    let webgpu = Rc::clone(state);
+    set(
+        "__lingxiaGpuLastCommands",
+        JSFunc::new(context, move || -> f64 {
+            webgpu.borrow().last_commands as f64
+        }),
     )?;
     let webgpu = Rc::clone(state);
     set(

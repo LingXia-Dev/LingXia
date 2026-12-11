@@ -60,6 +60,16 @@ export const raw = Object.freeze({
   poll: pollNow,
   /** The bench's mode: the device's flushes decode and run nothing. */
   decodeOnly: (device, on) => globalThis.__lingxiaGpuDecodeOnly?.(stateOf(device).id, on !== false),
+  /**
+   * The bench's counters for `device`, from now on: commands, words and flushes that crossed, and
+   * the milliseconds the crossings and native decodes took. `counters(device)` reads and resets.
+   */
+  count: (device, on = true) => { stateOf(device).counters = on ? { commands: 0, words: 0, flushes: 0, crossMs: 0, decodeMs: 0 } : null; },
+  counters: device => {
+    const state = stateOf(device), read = state.counters;
+    if (read) state.counters = { commands: 0, words: 0, flushes: 0, crossMs: 0, decodeMs: 0 };
+    return read;
+  },
   /** How long native took to decode the device's last flush, in ns. */
   decodeNanos: () => globalThis.__lingxiaGpuDecodeNanos?.() ?? 0,
   /** `{ engine, source, bytes }`: the heap after a collection, where the engine has a figure. */

@@ -9,6 +9,8 @@ mod drag;
 mod editor_runs;
 mod fetch;
 mod flex_direction;
+#[cfg(feature = "gpu")]
+mod hello_webgpu;
 mod host;
 mod images;
 mod inert;

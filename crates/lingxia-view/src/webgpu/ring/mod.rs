@@ -286,6 +286,17 @@ pub fn forget_device(device: &wgpu::Device) {
     }
 }
 
+/// The keys of page scope `scope`'s rings, for tests.
+#[cfg(test)]
+pub fn keys_of(scope: u64) -> Vec<String> {
+    let prefix = format!("{scope}/");
+    rings()
+        .keys()
+        .filter(|key| key.starts_with(&prefix))
+        .cloned()
+        .collect()
+}
+
 /// Live rings, for stats and tests.
 pub fn live() -> usize {
     rings().len()
@@ -574,6 +585,23 @@ impl Ring {
         self.retire_slots(&mut inner);
         inner.kept = None;
         inner.page_device = None;
+    }
+
+    /// The slots' states and the kept frame, for test messages.
+    #[cfg(test)]
+    pub fn describe(&self) -> String {
+        let inner = self.lock();
+        format!(
+            "{:?} kept {:?} device {} desc {}",
+            inner
+                .slots
+                .iter()
+                .map(|entry| entry.state)
+                .collect::<Vec<_>>(),
+            inner.kept.as_ref().map(|kept| kept.seq),
+            inner.page_device.is_some(),
+            inner.desc.is_some()
+        )
     }
 
     /// Whether a frame of retired slots is still on show, for tests.
