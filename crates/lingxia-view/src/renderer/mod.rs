@@ -19,7 +19,8 @@ pub mod video;
 pub struct DrawStats {
     /// Scene, encode, submit and present µs.
     pub gpu_us: [u64; 4],
-    /// The presenter's counters for the draw: `composite`, `backdropCache`, `passes`.
+    /// The presenter's counters for the draw: `composite`, `backdropCache`, `passes`,
+    /// `videoQuads`.
     pub presenter: Option<serde_json::Value>,
 }
 

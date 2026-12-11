@@ -407,6 +407,9 @@ pub fn prepare(
                 lock(&presenter)?.configure_for_prepare(width, height, transparent)?;
                 continue;
             }
+            if held.redraw_frames(revision, display)? {
+                break (work, held);
+            }
             held.begin_prepare(
                 display,
                 width,
@@ -443,6 +446,7 @@ pub fn prepare(
             serde_json::json!(presenter.pass_timings_us())
         },
         "sceneCacheHit": presenter.scene_cache_hit(),
+        "videoQuads": presenter.drew_quads(),
         "gpuDevices": presenter.context().device_count()?,
         "gpuRenderers": presenter.context().renderer_count()?,
     })))

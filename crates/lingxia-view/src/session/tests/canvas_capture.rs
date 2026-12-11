@@ -103,3 +103,180 @@ fn a_canvas_frame_shows_in_the_presented_frame_and_in_a_capture() {
         "the canvas's green in the presented frame and in its capture"
     );
 }
+
+/// A page shown on a Metal layer, frame by frame.
+struct Shown {
+    page: ViewSession,
+    id: u64,
+    layer: *mut c_void,
+}
+
+impl Shown {
+    fn open(source: &str) -> Option<Self> {
+        crate::webgpu::adapter::publish_for_tests()?;
+        let mut page = ViewSession::new(&super::source(source)).unwrap();
+        page.set_animation_surface(Some(SurfaceTicket::new(1)), Duration::ZERO)
+            .unwrap();
+        page.eval("__lingxiaGpuCanvasVisible(true)").unwrap();
+        let layer = send0(unsafe { objc_getClass(c"CAMetalLayer".as_ptr()) }, c"new");
+        let source = SurfaceSource::Layer(Arc::new(Layer(NonNull::new(layer).unwrap())));
+        let id = surfaces::attach(source, 400, 400, 0).unwrap();
+        Some(Self { page, id, layer })
+    }
+
+    /// Frame `n` at 200×200 pt and scale 2, its animation frames and canvas work run.
+    fn frame(&mut self, n: u64) -> crate::DisplayList {
+        let display = self
+            .page
+            .prepare_view_animated(200, 200, 2.0, true, None, Duration::from_millis(16 * n), Ok)
+            .unwrap();
+        self.page.report_frame_events().unwrap();
+        while self.page.take_yield() {
+            self.page.run_yields().unwrap();
+        }
+        self.page.eval("__lingxiaWebGPUTest.raw.poll()").unwrap();
+        std::thread::sleep(Duration::from_millis(4));
+        display
+    }
+
+    fn draw(&self, revision: u64, display: &crate::DisplayList) -> Arc<render_thread::Drawn> {
+        render_thread::draw(render_thread::SURFACES, self.id, revision, display.clone())
+    }
+
+    /// Presents a drawn `revision`: whether it reached the surface and drew as video quads.
+    fn present(&self, revision: u64, drawn: Arc<render_thread::Drawn>) -> (bool, bool) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        render_thread::present(self.id, revision, drawn, true, move |shown, stats| {
+            let quads = stats
+                .presenter
+                .and_then(|presenter| presenter.get("videoQuads")?.as_bool())
+                .unwrap_or(false);
+            let _ = tx.send((shown, quads));
+        });
+        let (shown, quads) = rx.recv().unwrap();
+        (shown.unwrap(), quads)
+    }
+
+    /// Shows frames until one draws as quads (or, with `quads` false, until the canvas shows):
+    /// the first frames draw whole while the canvas starts and the quad pipelines build.
+    fn settle(&mut self, quads: bool) -> u64 {
+        for revision in 1..600 {
+            let display = self.frame(revision);
+            if !display
+                .commands
+                .iter()
+                .any(|paint| matches!(paint, Paint::Video { .. }))
+            {
+                continue;
+            }
+            let (shown, drew_quads) = self.present(revision, self.draw(revision, &display));
+            if shown && (drew_quads || !quads && self.pixel(40, 30)[0] > 60) {
+                return revision;
+            }
+        }
+        panic!("the canvas never showed");
+    }
+
+    /// The red, green and blue at (`x`, `y`) pt in the frame on screen.
+    fn pixel(&self, x: u32, y: u32) -> [u8; 3] {
+        let (width, _, pixels) = surfaces::readback(self.id).unwrap().expect("a shown frame");
+        let i = ((2 * y * width + 2 * x) * 4) as usize;
+        [pixels[i], pixels[i + 1], pixels[i + 2]]
+    }
+}
+
+impl Drop for Shown {
+    fn drop(&mut self) {
+        surfaces::suspend(self.id);
+        surfaces::detach(self.id);
+        send0(self.layer, c"release");
+    }
+}
+
+/// A 100 pt canvas that clears to the next shade of red each animation frame, with `over`
+/// (children of the page) drawn after it.
+fn shades(over: &str) -> String {
+    format!(
+        "function render(){{return h('view',{{style:{{flexGrow:1,backgroundColor:'#ffffff'}}}},h('canvas',{{context:'webgpu','aria-label':'Shades',style:{{width:100,height:100}},onContext:async e=>{{\
+const gpu=__lingxiaWebGPUTest.gpu;const d=await (await gpu.requestAdapter()).requestDevice();\
+const c=e.canvas.getContext('webgpu');c.configure({{device:d,format:gpu.getPreferredCanvasFormat(),alphaMode:'opaque'}});\
+let n=0;const draw=()=>{{n=(n+1)%8;const en=d.createCommandEncoder();en.beginRenderPass({{colorAttachments:[{{view:c.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store',clearValue:{{r:0.3+n*0.1,g:0,b:0,a:1}}}}]}}).end();d.queue.submit([en.finish()]);requestAnimationFrame(draw)}};\
+requestAnimationFrame(draw)}}}}){over})}}"
+    )
+}
+
+/// Over the canvas: an opaque blue badge at (10, 10), a blurred green one at (10, 60) and a
+/// white square at half alpha at (50, 50).
+const OVER: &str = ",h('view',{style:{position:'absolute',left:10,top:10,width:20,height:20,backgroundColor:'#0000ff'}}),\
+h('view',{style:{position:'absolute',left:10,top:60,width:20,height:20,backgroundColor:'#00ff00',filter:'blur(1px)'}}),\
+h('view',{style:{position:'absolute',left:50,top:50,width:30,height:30,backgroundColor:'rgba(255,255,255,0.5)'}})";
+
+/// The half-alpha white square over a canvas shade of `red`.
+fn veiled(red: u8) -> [u8; 3] {
+    [((u32::from(red) + 255) / 2) as u8, 128, 128]
+}
+
+fn near(a: [u8; 3], b: [u8; 3]) -> bool {
+    a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 3)
+}
+
+#[test]
+fn page_frames_that_change_only_the_canvas_draw_it_as_quads_under_the_paints_above_it() {
+    let Some(mut shown) = Shown::open(&shades(OVER)) else {
+        return;
+    };
+    let mut revision = shown.settle(true);
+    // Each frame on screen holds a newer shade, the paints above it composed over it.
+    let mut seen = std::collections::HashSet::new();
+    for _ in 0..8 {
+        revision += 1;
+        let display = shown.frame(revision);
+        let drawn = shown.draw(revision, &display);
+        assert_eq!(shown.present(revision, drawn), (true, true));
+        let [red, green, blue] = shown.pixel(40, 30);
+        assert!(red > 60 && green == 0 && blue == 0, "{red},{green},{blue}");
+        seen.insert(red);
+        assert_eq!(shown.pixel(20, 20), [0, 0, 255], "the opaque badge");
+        assert!(near(shown.pixel(20, 70), [0, 255, 0]), "the blurred badge");
+        let veil = shown.pixel(65, 65);
+        assert!(near(veil, veiled(red)), "{veil:?} over {red}");
+    }
+    assert!(seen.len() > 1, "the canvas's frames reach the screen");
+    // A frame drawn while the one before waits to present leaves that one's target alone.
+    let (first, second) = (revision + 1, revision + 2);
+    let display = shown.frame(first);
+    let drawn_first = shown.draw(first, &display);
+    let display = shown.frame(second);
+    let drawn_second = shown.draw(second, &display);
+    let (tx, rx) = std::sync::mpsc::channel();
+    render_thread::run(move || {
+        let _ = tx.send(());
+    });
+    rx.recv().unwrap();
+    assert_eq!(shown.present(first, drawn_first), (true, true));
+    assert_eq!(shown.present(second, drawn_second), (true, true));
+    assert_eq!(shown.pixel(20, 20), [0, 0, 255]);
+    assert!(near(shown.pixel(65, 65), veiled(shown.pixel(40, 30)[0])));
+}
+
+#[test]
+fn a_backdrop_over_the_canvas_draws_whole_with_each_canvas_frame() {
+    let over = ",h('view',{style:{position:'absolute',left:50,top:50,width:30,height:30,backgroundColor:'rgba(255,255,255,0.5)',backdropFilter:'blur(4px)'}})";
+    let Some(mut shown) = Shown::open(&shades(over)) else {
+        return;
+    };
+    let mut revision = shown.settle(false);
+    let mut seen = std::collections::HashSet::new();
+    for _ in 0..8 {
+        revision += 1;
+        let display = shown.frame(revision);
+        let drawn = shown.draw(revision, &display);
+        assert_eq!(shown.present(revision, drawn), (true, false));
+        let red = shown.pixel(40, 30)[0];
+        seen.insert(red);
+        // Blurred inside its box, the canvas's one shade stays that shade under the veil.
+        let veil = shown.pixel(65, 65);
+        assert!(near(veil, veiled(red)), "{veil:?} over {red}");
+    }
+    assert!(seen.len() > 1, "the canvas's frames reach the screen");
+}

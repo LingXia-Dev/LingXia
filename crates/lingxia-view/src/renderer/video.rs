@@ -2606,6 +2606,11 @@ pub(crate) fn on_layer(key: &str) -> bool {
     players().get(key).is_some_and(is_layer)
 }
 
+/// The frames player `key` has bound: a texture's pixels change with no image of their own.
+pub(crate) fn frames(key: &str) -> u64 {
+    players().get(key).map_or(0, |entry| entry.frames)
+}
+
 /// The picture size of layer player `key` once its layer shows a frame: the frame clears its box
 /// down to the layer.
 pub(crate) fn layer_size(key: &str) -> Option<[u16; 2]> {

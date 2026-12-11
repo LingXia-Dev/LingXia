@@ -471,6 +471,7 @@ impl PrepareJob {
 }
 
 /// What a target slot holds drawn: a list, into the target or the slot's composited output.
+#[derive(Clone)]
 struct Held {
     list: Arc<crate::DisplayList>,
     composed: bool,
@@ -607,6 +608,8 @@ pub struct Presenter {
     /// Built off the render thread on first need: compiling them would stall a frame.
     video_pipelines: Arc<std::sync::OnceLock<video_quad::Pipelines>>,
     video_pipelines_started: bool,
+    /// The last frame prepared drew its videos as quads over the frame before.
+    drew_quads: bool,
 }
 
 #[cfg(target_vendor = "apple")]
@@ -898,6 +901,7 @@ impl Presenter {
             video_plan: None,
             video_pipelines: Default::default(),
             video_pipelines_started: false,
+            drew_quads: false,
         })
     }
 
@@ -938,6 +942,7 @@ impl Presenter {
             video_plan: None,
             video_pipelines: Default::default(),
             video_pipelines_started: false,
+            drew_quads: false,
         })
     }
 
@@ -993,6 +998,11 @@ impl Presenter {
         height: u32,
         revision: u64,
     ) -> Result<bool, String> {
+        if !self.needs_configure(width, height, display.composites_with_alpha())
+            && self.redraw_frames(revision, display)?
+        {
+            return Ok(true);
+        }
         self.prepare_inner(
             display,
             width,
@@ -1194,9 +1204,15 @@ impl Presenter {
         self.preparation_us = job.preparation_us;
         self.scene_cache_hit = job.scene_cache_hit;
         self.prepared[job.slot] = Some(job.revision);
+        self.drew_quads = false;
         self.drawn[job.slot] = job.drawn;
         self.lists[job.slot] = job.list;
         Ok(true)
+    }
+
+    /// Whether the last frame prepared drew only its videos, as quads over the frame before.
+    pub fn drew_quads(&self) -> bool {
+        self.drew_quads
     }
 
     /// The last composited frame's work, `None` when the frame drew without composition.
@@ -1426,6 +1442,84 @@ impl Presenter {
         }
         self.preparation_us = [plan_us, import_us, crate::renderer::micros(started), 0];
         Ok(Some(true))
+    }
+
+    /// Draws `revision` as quads over the newest frame when `display` differs from it only in
+    /// its players' frames: a page drawing every refresh (a game's canvas) then costs no vello
+    /// render. False, with nothing changed, when it cannot.
+    pub(crate) fn redraw_frames(
+        &mut self,
+        revision: u64,
+        display: &crate::DisplayList,
+    ) -> Result<bool, String> {
+        let Some((kept, previous)) = &self.retained else {
+            return Ok(false);
+        };
+        let kept = *kept;
+        if !display.animated.is_empty() || !display.same_but_frames(previous) {
+            return Ok(false);
+        }
+        let Some(from) = self.prepared.iter().position(|held| *held == Some(kept)) else {
+            return Ok(false);
+        };
+        // A frame still waiting to present keeps its target: a copy of it is drawn over.
+        let slot = if self.presented == Some(kept) {
+            from
+        } else {
+            1 - from
+        };
+        if slot != from && !self.copy_target(from, slot)? {
+            return Ok(false);
+        }
+        let replaced = self.prepared[slot].replace(revision);
+        if let Some(plan) = &mut self.video_plan {
+            plan.relabel(kept, revision, slot);
+        }
+        self.preparation_us = [0; 4];
+        self.scene_cache_hit = false;
+        let drawn = self.redraw_video(revision, display);
+        if matches!(drawn, Ok(Some(_))) {
+            self.drew_quads = true;
+            if slot != from {
+                self.lists[slot] = self.lists[from].clone();
+                self.drawn[slot] = None;
+            }
+        } else {
+            // The copy replaced what the slot held.
+            self.prepared[slot] = if slot == from { replaced } else { None };
+            if slot != from {
+                self.lists[slot] = None;
+                self.drawn[slot] = None;
+            }
+            if let Some(plan) = &mut self.video_plan {
+                plan.relabel(revision, kept, from);
+            }
+        }
+        drawn.map(|drawn| drawn.is_some())
+    }
+
+    /// Copies target slot `from` into slot `to`; false when either holds a composited frame.
+    fn copy_target(&self, from: usize, to: usize) -> Result<bool, String> {
+        if self.composed[from].is_some() || self.composed[to].is_some() {
+            return Ok(false);
+        }
+        let Some(surface) = &self.surface else {
+            return Ok(false);
+        };
+        let (Some(source), Some(target)) = (surface.target(from), surface.target(to)) else {
+            return Ok(false);
+        };
+        let (device, queue) = self.device_queue()?;
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("LingXia frame copy"),
+        });
+        encoder.copy_texture_to_texture(
+            source.texture().as_image_copy(),
+            target.texture().as_image_copy(),
+            source.texture().size(),
+        );
+        queue.submit([encoder.finish()]);
+        Ok(true)
     }
 
     /// Gives a lent frame back, unless a newer one was kept meanwhile.
@@ -1841,6 +1935,32 @@ mod tests {
         kept.run(&after).unwrap();
         assert!(kept.pass_us.is_empty());
         assert_eq!(read(&kept), partial);
+    }
+
+    #[test]
+    fn a_frame_that_changes_only_its_players_frames_keeps_the_last_frames_quads() {
+        let video = |x: f32| crate::scene::paint::Paint::Video {
+            player: "9/webgpu:1".into(),
+            bounds: [x, 40.0, 80.0, 60.0],
+            radius: 0.0,
+            fit: Default::default(),
+            position: [0.5, 0.5],
+        };
+        let mut shown = labelled("Count 1");
+        shown.commands.push(video(10.0));
+        let next = shown.clone();
+        assert!(next.same_but_frames(&shown));
+        assert_ne!(
+            next.damage_since(&shown, false),
+            Some(vec![]),
+            "a whole draw still redraws the player's box"
+        );
+        let mut moved = shown.clone();
+        *moved.commands.last_mut().unwrap() = video(20.0);
+        assert!(!moved.same_but_frames(&shown));
+        let mut covered = shown.clone();
+        covered.commands.extend(labelled("Count 2").commands);
+        assert!(!covered.same_but_frames(&shown));
     }
 
     #[test]

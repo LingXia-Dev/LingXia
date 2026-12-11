@@ -202,6 +202,15 @@ impl Plan {
     pub(crate) fn serves(&self, revision: u64, slot: usize) -> bool {
         self.revision == revision && self.slot == slot && self.epoch == super::video::epoch()
     }
+
+    /// The plan of `from` serves `to` in `slot`, a frame that draws as `from` did but for its
+    /// players' frames.
+    pub(crate) fn relabel(&mut self, from: u64, to: u64, slot: usize) {
+        if self.revision == from {
+            self.revision = to;
+            self.slot = slot;
+        }
+    }
 }
 
 pub(crate) struct Pipelines {

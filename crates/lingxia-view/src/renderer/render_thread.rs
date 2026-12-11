@@ -268,6 +268,7 @@ pub fn present(
                         "composite": m.get("composite"),
                         "backdropCache": m.get("backdropCache"),
                         "passes": m.get("passes"),
+                        "videoQuads": m.get("videoQuads"),
                         "acquireEncodeSubmitPresentUs": timings,
                     })
                 });
