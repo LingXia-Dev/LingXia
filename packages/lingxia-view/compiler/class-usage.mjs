@@ -1,4 +1,19 @@
-import ts from 'typescript';
+import {
+  at,
+  forEachChild,
+  isBooleanLiteral,
+  isFunctionLike,
+  isNullLiteral,
+  isNumericLiteral,
+  isStringLike,
+  isTypeNode,
+  jsxAttrName,
+  jsxTagNameText,
+  nodeText,
+  propKeyName,
+  stringValue,
+  unwrapExpression,
+} from './source.mjs';
 
 // Follow lexical bindings, never identifier spelling: nested components may
 // reuse a name for an unrelated value. This analysis does not execute app code.
@@ -28,91 +43,130 @@ const ELEMENT_CALLBACKS = new Set(['map', 'forEach', 'filter', 'flatMap', 'find'
 // Array methods whose result holds only the array's own elements.
 const SAME_ELEMENTS = new Set(['filter', 'slice', 'sort', 'reverse', 'toSorted', 'toReversed', 'concat', 'flat']);
 
+const literalPieceText = node => isNumericLiteral(node) ? String(node.value) : stringValue(node);
+
 function trace(checker, root, classes, known = NO_KNOWN, calls) {
   const pieces = [], untraced = [];
   const miss = (node, reason, built = false) => untraced.push({ node, reason, built });
   const flow = calls?.flow ?? new Flow(checker, calls);
   const visit = (node, seen, k) => {
-    if (!node) return;
+    if (!node || node.type === 'JSXEmptyExpression') return;
     // A value met again on its own path adds nothing new: a component forwarding to itself.
     if (seen.has(node)) return;
     seen = new Set(seen).add(node);
     const next = (child, nextKnown = k) => visit(child, seen, nextKnown);
     const elsewhere = child => visit(child, seen, NO_KNOWN);
     // `cx` and a template take numbers as class text.
-    if (ts.isStringLiteralLike(node) || ts.isNumericLiteral(node)) return void pieces.push({ text: node.text, node });
-    if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isNonNullExpression(node) || ts.isTypeAssertionExpression(node))
-      return next(node.expression);
-    if (empty(checker, node)) return;
-    if (ts.isConditionalExpression(node)) {
-      const test = k(node.condition);
-      if (test) return next(test.value ? node.whenTrue : node.whenFalse);
-      next(node.whenTrue);
-      return next(node.whenFalse);
+    if (isStringLike(node) || isNumericLiteral(node)) {
+      pieces.push({ text: literalPieceText(node), node });
+      return;
     }
-    if (ts.isBinaryExpression(node)) {
+    if (
+      node.type === 'ParenthesizedExpression' ||
+      node.type === 'TSAsExpression' ||
+      node.type === 'TSSatisfiesExpression' ||
+      node.type === 'TSNonNullExpression' ||
+      node.type === 'TSTypeAssertion' ||
+      node.type === 'TSInstantiationExpression' ||
+      node.type === 'ChainExpression'
+    ) {
+      return next(node.expression);
+    }
+    if (empty(checker, node)) return;
+    if (node.type === 'ConditionalExpression') {
+      const test = k(node.test);
+      if (test) return next(test.value ? node.consequent : node.alternate);
+      next(node.consequent);
+      return next(node.alternate);
+    }
+    if (node.type === 'LogicalExpression') {
       const left = k(node.left);
-      const operator = node.operatorToken.kind;
-      if (operator === ts.SyntaxKind.AmpersandAmpersandToken) return left && !left.value ? undefined : next(node.right);
-      if (left && operator === ts.SyntaxKind.BarBarToken) return next(left.value ? node.left : node.right);
-      if (operator === ts.SyntaxKind.BarBarToken || operator === ts.SyntaxKind.QuestionQuestionToken) {
+      const op = node.operator;
+      if (op === '&&') return left && !left.value ? undefined : next(node.right);
+      if (left && op === '||') return next(left.value ? node.left : node.right);
+      if (op === '||' || op === '??') {
         next(node.left);
         return next(node.right);
       }
-      return miss(node, `${quote(node)} is computed with \`${ts.tokenToString(operator)}\` at run time`, true);
     }
-    if (ts.isIdentifier(node) || ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node) || (ts.isCallExpression(node) && !isCx(checker, node.expression))) {
-      if (!classes && ts.isCallExpression(node)) return;
+    if (node.type === 'BinaryExpression') {
+      return miss(node, `${quote(node)} is computed with \`${node.operator}\` at run time`, true);
+    }
+    if (
+      node.type === 'Identifier' ||
+      node.type === 'MemberExpression' ||
+      (node.type === 'CallExpression' && !isCx(checker, node.callee))
+    ) {
+      if (!classes && node.type === 'CallExpression') return;
       const found = flow.values(node, k);
       if (found.why) return miss(found.at ?? node, found.why, found.built);
       for (const value of found.values) (value.crossed ? elsewhere : next)(value.node);
       return;
     }
     if (!classes) return;
-    if (ts.isTemplateExpression(node)) return template(node, k);
-    if (ts.isCallExpression(node)) {
-      for (const argument of node.arguments) cx(argument, seen, k);
+    if (node.type === 'TemplateLiteral') return template(node, k);
+    if (node.type === 'CallExpression') {
+      for (const argument of node.arguments) {
+        if (argument.type === 'SpreadElement') cx(argument.argument, seen, k);
+        else cx(argument, seen, k);
+      }
       return;
     }
-    if (ts.isObjectLiteralExpression(node) || ts.isArrayLiteralExpression(node)) return miss(node, `${quote(node)} is ${ts.isArrayLiteralExpression(node) ? 'an array' : 'an object'}, not class text`);
-    if (ts.isJsxAttributes(node)) return miss(node, `${quote(node)} is a props object, not class text`);
+    if (node.type === 'ObjectExpression' || node.type === 'ArrayExpression') {
+      return miss(node, `${quote(node)} is ${node.type === 'ArrayExpression' ? 'an array' : 'an object'}, not class text`);
+    }
+    if (node.type === 'JSXOpeningElement') {
+      return miss(node, `${quote(node)} is a props object, not class text`);
+    }
     return miss(node, `${quote(node)} is ${describe(node)}, which the build does not follow`);
   };
 
   // `cx` arguments: class text, arrays of it, and `{ 'class names': condition }` maps, also by name.
   const cx = (node, seen, k) => {
     node = unwrap(node);
-    if (!node || empty(checker, node)) return;
-    if (ts.isArrayLiteralExpression(node)) {
-      for (const element of node.elements)
-        if (ts.isSpreadElement(element)) cx(element.expression, seen, k);
+    if (!node || node.type === 'JSXEmptyExpression' || empty(checker, node)) return;
+    if (node.type === 'ArrayExpression') {
+      for (const element of node.elements) {
+        if (!element) continue;
+        if (element.type === 'SpreadElement') cx(element.argument, seen, k);
         else cx(element, seen, k);
-      return;
-    }
-    if (ts.isObjectLiteralExpression(node)) {
-      for (const property of node.properties) {
-        const on = ts.isPropertyAssignment(property) ? k(property.initializer) : undefined;
-        if (on && !on.value) continue;
-        const name = property.name;
-        if (name && (ts.isStringLiteralLike(name) || ts.isIdentifier(name) || ts.isNumericLiteral(name))) pieces.push({ text: name.text, node: name });
-        else if (name && ts.isComputedPropertyName(name)) visit(name.expression, seen, k);
-        else if (ts.isSpreadAssignment(property)) cx(property.expression, seen, k);
-        else miss(property, `${quote(property)} in a cx map is ${describe(property)}, which the build does not follow`);
       }
       return;
     }
-    if (ts.isConditionalExpression(node)) {
-      const test = k(node.condition);
-      if (test) return cx(test.value ? node.whenTrue : node.whenFalse, seen, k);
-      cx(node.whenTrue, seen, k);
-      return cx(node.whenFalse, seen, k);
+    if (node.type === 'ObjectExpression') {
+      for (const property of node.properties) {
+        if (property.type === 'SpreadElement') {
+          cx(property.argument, seen, k);
+          continue;
+        }
+        if (property.type !== 'Property' || property.method || property.kind !== 'init') {
+          miss(property, `${quote(property)} in a cx map is ${describe(property)}, which the build does not follow`);
+          continue;
+        }
+        const on = !property.shorthand ? k(property.value) : undefined;
+        if (on && !on.value) continue;
+        if (!property.computed) {
+          const keyText = propKeyName(property.key, false);
+          if (keyText !== undefined) pieces.push({ text: keyText, node: property.key });
+          else miss(property, `${quote(property)} in a cx map is ${describe(property)}, which the build does not follow`);
+        } else {
+          visit(property.key, seen, k);
+        }
+      }
+      return;
     }
-    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) return cx(node.right, seen, k);
-    if (ts.isBinaryExpression(node) && [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(node.operatorToken.kind)) {
+    if (node.type === 'ConditionalExpression') {
+      const test = k(node.test);
+      if (test) return cx(test.value ? node.consequent : node.alternate, seen, k);
+      cx(node.consequent, seen, k);
+      return cx(node.alternate, seen, k);
+    }
+    if (node.type === 'LogicalExpression' && node.operator === '&&') return cx(node.right, seen, k);
+    if (node.type === 'LogicalExpression' && (node.operator === '||' || node.operator === '??')) {
       cx(node.left, seen, k);
       return cx(node.right, seen, k);
     }
-    if (ts.isIdentifier(node) || ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
+    if (node.type === 'Identifier' || node.type === 'MemberExpression') {
       // A map or array bound elsewhere is still a cx argument; plain class text goes through `visit`.
       const found = flow.values(node, k);
       if (!found.why && found.values.every(({ node: value }) => isLiteralContainer(unwrap(value)))) {
@@ -125,24 +179,28 @@ function trace(checker, root, classes, known = NO_KNOWN, calls) {
 
   // A template whose holes join words expands to every combination when each hole is a known set.
   const template = (node, k) => {
-    const parts = [node.head, ...node.templateSpans.map(span => span.literal)];
-    const joins = node.templateSpans.map(({ expression }, index) => {
-      const before = parts[index].text, after = parts[index + 1].text;
-      const last = index === node.templateSpans.length - 1;
+    const parts = node.quasis;
+    const partText = part => part.value.cooked ?? part.value.raw;
+    const joins = node.expressions.map((_, index) => {
+      const before = partText(parts[index]), after = partText(parts[index + 1]);
+      const last = index === node.expressions.length - 1;
       return (before && !/\s$/.test(before)) || (!before && index > 0) || (after && !/^\s/.test(after)) || (!after && !last);
     });
     if (joins.some(Boolean)) {
       // Only holes that join words need their values; a hole between words is traced on its own.
-      const sets = node.templateSpans.map(({ expression }, index) => joins[index] ? texts(checker, expression, k, calls) : [' ']);
+      const sets = node.expressions.map((expression, index) => joins[index] ? texts(checker, expression, k, calls) : [' ']);
       const count = sets.reduce((product, set) => product * (set ? set.length : Infinity), 1);
       if (sets.every(Boolean) && count <= MAX_COMBINATIONS) {
-        let combos = [node.head.text];
-        node.templateSpans.forEach((span, index) => { combos = combos.flatMap(prefix => sets[index].map(text => prefix + text + span.literal.text)); });
+        let combos = [partText(parts[0])];
+        node.expressions.forEach((_, index) => {
+          const suffix = partText(parts[index + 1]);
+          combos = combos.flatMap(prefix => sets[index].map(text => prefix + text + suffix));
+        });
         for (const text of new Set(combos)) pieces.push({ text, node });
-        node.templateSpans.forEach(({ expression }, index) => { if (!joins[index]) visit(expression, new Set([node]), k); });
+        node.expressions.forEach((expression, index) => { if (!joins[index]) visit(expression, new Set([node]), k); });
         return;
       }
-      node.templateSpans.forEach(({ expression }, index) => {
+      node.expressions.forEach((expression, index) => {
         if (!joins[index]) return;
         miss(expression, sets[index] && count > MAX_COMBINATIONS
           ? `${quote(node)} expands to ${count} class names (limit ${MAX_COMBINATIONS})`
@@ -150,12 +208,13 @@ function trace(checker, root, classes, known = NO_KNOWN, calls) {
       });
     }
     for (const [index, part] of parts.entries()) {
-      const words = part.text.split(/(\s+)/);
-      if (index > 0 && !/^\s/.test(part.text)) words[0] = '';
-      if (index < parts.length - 1 && !/\s$/.test(part.text)) words[words.length - 1] = '';
+      const raw = partText(part);
+      const words = raw.split(/(\s+)/);
+      if (index > 0 && !/^\s/.test(raw)) words[0] = '';
+      if (index < parts.length - 1 && !/\s$/.test(raw)) words[words.length - 1] = '';
       pieces.push({ text: words.join(''), node: part });
     }
-    node.templateSpans.forEach(({ expression }, index) => { if (!joins[index]) visit(expression, new Set([node]), k); });
+    node.expressions.forEach((expression, index) => { if (!joins[index]) visit(expression, new Set([node]), k); });
   };
 
   try {
@@ -175,13 +234,16 @@ function texts(checker, node, known, calls) {
     node = unwrap(node);
     if (!node || seen.has(node)) return true;
     seen = new Set(seen).add(node);
-    if (ts.isStringLiteralLike(node) || ts.isNumericLiteral(node)) return out.add(node.text), true;
-    if (ts.isConditionalExpression(node)) {
-      const test = k(node.condition);
-      if (test) return walk(test.value ? node.whenTrue : node.whenFalse, seen, k);
-      return walk(node.whenTrue, seen, k) && walk(node.whenFalse, seen, k);
+    if (isStringLike(node) || isNumericLiteral(node)) {
+      out.add(literalPieceText(node));
+      return true;
     }
-    if (ts.isIdentifier(node) || ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node) || ts.isCallExpression(node)) {
+    if (node.type === 'ConditionalExpression') {
+      const test = k(node.test);
+      if (test) return walk(test.value ? node.consequent : node.alternate, seen, k);
+      return walk(node.consequent, seen, k) && walk(node.alternate, seen, k);
+    }
+    if (node.type === 'Identifier' || node.type === 'MemberExpression' || node.type === 'CallExpression') {
       const found = flow.values(node, k);
       return !found.why && found.values.every(value => walk(value.node, seen, value.crossed ? NO_KNOWN : k));
     }
@@ -190,22 +252,23 @@ function texts(checker, node, known, calls) {
   return walk(node, new Set(), known) ? [...out] : undefined;
 }
 
-const isLiteralContainer = node => node && (ts.isObjectLiteralExpression(node) || ts.isArrayLiteralExpression(node));
+const isLiteralContainer = node => Boolean(node && (node.type === 'ObjectExpression' || node.type === 'ArrayExpression'));
 
 function unwrap(node) {
-  while (node && (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isNonNullExpression(node) || ts.isTypeAssertionExpression(node)))
-    node = node.expression;
+  node = unwrapExpression(node);
+  while (node && node.type === 'ChainExpression') node = unwrapExpression(node.expression);
   return node;
 }
 
 /** `undefined`, `null` and `false`: no class at all. */
 function empty(checker, node) {
-  if (node.kind === ts.SyntaxKind.NullKeyword || node.kind === ts.SyntaxKind.FalseKeyword) return true;
-  if (ts.isVoidExpression(node)) return true;
-  if (!ts.isIdentifier(node) || node.text !== 'undefined') return false;
+  if (!node || node.type === 'JSXEmptyExpression') return true;
+  if (isNullLiteral(node) || (isBooleanLiteral(node) && node.value === false)) return true;
+  if (node.type === 'UnaryExpression' && node.operator === 'void') return true;
+  if (node.type !== 'Identifier' || node.name !== 'undefined') return false;
   const symbol = checker.getSymbolAtLocation(node);
   dependOn(symbol);
-  return !symbol || !symbol.valueDeclaration;
+  return !symbol || symbol.declare;
 }
 
 /**
@@ -227,39 +290,42 @@ class Flow {
 
   values(node, known, seen = new Set()) {
     node = unwrap(node);
-    if (seen.has(node)) return { values: [] };
+    if (!node || seen.has(node)) return { values: [] };
     seen = new Set(seen).add(node);
     const { checker } = this;
-    if (ts.isIdentifier(node)) {
+    if (node.type === 'Identifier') {
       if (empty(checker, node)) return { values: [] };
       const symbol = valueSymbol(checker, node);
-      const declaration = symbol?.valueDeclaration;
-      if (declaration && ts.isVariableDeclaration(declaration) && ts.isIdentifier(declaration.name)) {
-        if (!(declaration.parent.flags & ts.NodeFlags.Const)) return { why: `${quote(node)} is a \`${declaration.parent.flags & ts.NodeFlags.Let ? 'let' : 'var'}\` binding, which can be reassigned` };
-        if (!declaration.initializer) return { why: `${quote(node)} is declared without a value` };
-        return { values: [{ node: declaration.initializer }] };
+      if (!symbol) return { why: bindingReason(node, undefined) };
+      if (symbol.kind === 'variable') {
+        if (symbol.varKind !== 'const') return { why: `${quote(node)} is a \`${symbol.varKind}\` binding, which can be reassigned` };
+        if (symbol.initializer) return { values: [{ node: symbol.initializer }] };
+        if (symbol.typeAnnotation?.type === 'TSLiteralType' && (isStringLike(symbol.typeAnnotation.literal) || isNumericLiteral(symbol.typeAnnotation.literal))) {
+          return { values: [{ node: symbol.typeAnnotation.literal }] };
+        }
+        return { why: `${quote(node)} is declared without a value` };
       }
-      if (declaration && ts.isParameter(declaration) && ts.isIdentifier(declaration.name)) return this.parameter(declaration, [], node);
-      if (declaration && ts.isBindingElement(declaration)) return this.binding(declaration, node);
-      return { why: bindingReason(node, symbol, declaration) };
+      if (symbol.kind === 'parameter') return this.parameter(symbol, [], node);
+      if (symbol.kind === 'binding') return this.binding(symbol, node);
+      return { why: bindingReason(node, symbol) };
     }
-    if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
+    if (node.type === 'MemberExpression') {
       const keys = memberKeys(node, known);
-      const owners = this.objects(node.expression, known, seen);
+      const owners = this.objects(node.object, known, seen);
       if (owners.array) return { why: `${quote(node)} is an array element, which the build does not follow` };
-      if (owners.why) return { why: owners.why, at: owners.at ?? node.expression, built: owners.built };
+      if (owners.why) return { why: owners.why, at: owners.at ?? node.object, built: owners.built };
       if (keys !== BY_KEY) return this.members(owners.values, keys, node, seen);
       // A computed key may read any member, so every one is checked: all of a map of class text,
       // or all of a map of maps that is indexed again.
       const all = this.members(owners.values, undefined, node, seen);
-      const indexed = (ts.isElementAccessExpression(node.parent) || ts.isPropertyAccessExpression(node.parent)) && node.parent.expression === node;
-      if (!all.why && (indexed || all.values.every(({ node: value }) => ts.isStringLiteralLike(value) || ts.isNumericLiteral(value)))) return all;
+      const indexed = node.parent?.type === 'MemberExpression' && node.parent.object === node;
+      if (!all.why && (indexed || all.values.every(({ node: value }) => isStringLike(value) || isNumericLiteral(value)))) return all;
       // Otherwise the members its values name, or failing those, the members its type allows.
-      const named = texts(checker, node.argumentExpression, known, this.calls);
-      return this.members(owners.values, named?.length ? named : typeKeys(checker, node.argumentExpression), node, seen);
+      const named = texts(checker, node.property, known, this.calls);
+      return this.members(owners.values, named?.length ? named : typeKeys(checker, node.property), node, seen);
     }
-    if (ts.isCallExpression(node)) {
-      const fn = localFunction(checker, node.expression);
+    if (node.type === 'CallExpression') {
+      const fn = localFunction(checker, node.callee);
       if (!fn) return { why: `${quote(node)} is the result of a call the build does not follow` };
       if (!fn.body) return { why: `${quote(node)} calls a function declared without a body` };
       return { values: returnExpressions(fn).map(value => ({ node: value, crossed: true })) };
@@ -270,22 +336,22 @@ class Flow {
   /** The written objects (object literals, an element's attributes) `node` can be. */
   objects(node, known, seen = new Set()) {
     node = unwrap(node);
-    if (!node) return { values: [] };
-    if (seen.has(node)) return { values: [] };
+    if (!node || seen.has(node)) return { values: [] };
     const outer = seen;
     seen = new Set(seen).add(node);
-    if (ts.isObjectLiteralExpression(node) || ts.isJsxAttributes(node)) return { values: [{ node }] };
-    if (ts.isArrayLiteralExpression(node)) return { why: `${quote(node)} is an array, not an object the build can read`, at: node, array: true };
+    if (node.type === 'ObjectExpression' || node.type === 'JSXOpeningElement') return { values: [{ node }] };
+    if (node.type === 'ArrayExpression') return { why: `${quote(node)} is an array, not an object the build can read`, at: node, array: true };
     if (empty(this.checker, node)) return { values: [] };
-    if (ts.isConditionalExpression(node)) {
-      const test = known(node.condition);
-      if (test) return this.objects(test.value ? node.whenTrue : node.whenFalse, known, seen);
-      return merge([this.objects(node.whenTrue, known, seen), this.objects(node.whenFalse, known, seen)]);
+    if (node.type === 'ConditionalExpression') {
+      const test = known(node.test);
+      if (test) return this.objects(test.value ? node.consequent : node.alternate, known, seen);
+      return merge([this.objects(node.consequent, known, seen), this.objects(node.alternate, known, seen)]);
     }
-    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) return this.objects(node.right, known, seen);
-    if (ts.isBinaryExpression(node) && [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(node.operatorToken.kind))
+    if (node.type === 'LogicalExpression' && node.operator === '&&') return this.objects(node.right, known, seen);
+    if (node.type === 'LogicalExpression' && (node.operator === '||' || node.operator === '??')) {
       return merge([this.objects(node.left, known, seen), this.objects(node.right, known, seen)]);
-    if (ts.isIdentifier(node) || ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node) || ts.isCallExpression(node)) {
+    }
+    if (node.type === 'Identifier' || node.type === 'MemberExpression' || node.type === 'CallExpression') {
       const found = this.values(node, known, outer);
       if (found.why) return found;
       if (found.values.length === 1 && found.values[0].node === node) return { why: `${quote(node)} is not an object the build can read`, at: node };
@@ -300,14 +366,19 @@ class Flow {
     if (!node || seen.has(node)) return { values: [] };
     const outer = seen;
     seen = new Set(seen).add(node);
-    if (ts.isArrayLiteralExpression(node))
-      return merge(node.elements.map(element => ts.isSpreadElement(element) ? this.elements(element.expression, seen) : { values: [{ node: element }] }));
-    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && SAME_ELEMENTS.has(node.expression.name.text)) {
-      const own = this.elements(node.expression.expression, seen);
-      if (node.expression.name.text !== 'concat') return own;
-      return merge([own, ...node.arguments.map(argument => this.elements(argument, seen))]);
+    if (node.type === 'ArrayExpression') {
+      return merge(
+        node.elements
+          .filter(Boolean)
+          .map(element => element.type === 'SpreadElement' ? this.elements(element.argument, seen) : { values: [{ node: element }] }),
+      );
     }
-    if (ts.isIdentifier(node) || ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
+    if (node.type === 'CallExpression' && node.callee.type === 'MemberExpression' && !node.callee.computed && SAME_ELEMENTS.has(node.callee.property.name)) {
+      const own = this.elements(node.callee.object, seen);
+      if (node.callee.property.name !== 'concat') return own;
+      return merge([own, ...node.arguments.map(argument => this.elements(argument.type === 'SpreadElement' ? argument.argument : argument, seen))]);
+    }
+    if (node.type === 'Identifier' || node.type === 'MemberExpression') {
       const found = this.values(node, NO_KNOWN, outer);
       if (found.why) return found;
       if (found.values.length === 1 && found.values[0].node === node) return { why: `${quote(node)} is not an array the build can read`, at: node };
@@ -322,11 +393,13 @@ class Flow {
     if (!node || seen.has(node)) return { values: [] };
     const outer = seen;
     seen = new Set(seen).add(node);
-    if (ts.isArrayLiteralExpression(node)) {
-      if (node.elements.slice(0, index + 1).some(ts.isSpreadElement)) return { why: `${quote(node)} spreads before element ${index}`, at: node };
+    if (node.type === 'ArrayExpression') {
+      if (node.elements.slice(0, index + 1).some(el => el?.type === 'SpreadElement')) {
+        return { why: `${quote(node)} spreads before element ${index}`, at: node };
+      }
       return { values: node.elements[index] ? [{ node: node.elements[index] }] : [] };
     }
-    if (ts.isIdentifier(node) || ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node) || ts.isCallExpression(node)) {
+    if (node.type === 'Identifier' || node.type === 'MemberExpression' || node.type === 'CallExpression') {
       const found = this.values(node, NO_KNOWN, outer);
       if (found.why) return found;
       if (found.values.length === 1 && found.values[0].node === node) return { why: `${quote(node)} is not an array the build can read`, at: node };
@@ -350,14 +423,15 @@ class Flow {
     const out = [];
     const take = key => keys === undefined || keys.includes(key);
     const found = new Set();
-    const properties = ts.isJsxAttributes(owner) ? owner.properties : owner.properties;
+    const properties = owner.type === 'JSXOpeningElement' ? owner.attributes : owner.properties;
     for (const property of [...properties].reverse()) {
-      if (ts.isSpreadAssignment(property) || ts.isJsxSpreadAttribute(property)) {
+      if (property.type === 'SpreadElement' || property.type === 'JSXSpreadAttribute') {
+        const expr = property.argument;
         // A spread may write any key: its own members join the earlier ones.
-        const inner = this.objects(property.expression, NO_KNOWN, seen);
+        const inner = this.objects(expr, NO_KNOWN, seen);
         if (inner.why) {
           // As on an element, an unread spread writes only the keys its type declares, not an index signature's.
-          if (keys && !declares(this.checker, property.expression, keys)) continue;
+          if (keys && !declares(this.checker, expr, keys)) continue;
           return { why: inner.why, built: inner.built };
         }
         const values = this.members(inner.values, keys, property, seen);
@@ -365,27 +439,42 @@ class Flow {
         out.push(...values.values);
         continue;
       }
-      const name = property.name && propertyName(property.name);
-      if (name === undefined) {
-        if (property.name && ts.isComputedPropertyName(property.name)) return { why: `${quote(property.name)} names a member only at run time` };
+      if (property.type === 'JSXAttribute') {
+        const name = jsxAttrName(property);
+        if (!take(name) || found.has(name)) continue;
+        found.add(name);
+        const value = property.value;
+        if (value?.type === 'JSXExpressionContainer') {
+          if (value.expression.type !== 'JSXEmptyExpression') out.push({ node: value.expression });
+        } else if (value) {
+          out.push({ node: value });
+        }
         continue;
       }
-      if (!take(name) || found.has(name)) continue;
-      found.add(name);
-      if (ts.isPropertyAssignment(property)) out.push({ node: property.initializer });
-      else if (ts.isShorthandPropertyAssignment(property)) out.push({ node: property.name });
-      else if (ts.isJsxAttribute(property)) {
-        const value = property.initializer;
-        if (value && ts.isJsxExpression(value)) { if (value.expression) out.push({ node: value.expression }); }
-        else if (value) out.push({ node: value });
-      } else return { why: `${quote(property)} is ${describe(property)}, whose value the build does not follow` };
+      if (property.type === 'Property') {
+        if (property.method || property.kind !== 'init') {
+          const name = propKeyName(property.key, property.computed);
+          if (name !== undefined && !take(name)) continue;
+          return { why: `${quote(property)} is ${describe(property)}, whose value the build does not follow` };
+        }
+        const name = propKeyName(property.key, property.computed);
+        if (name === undefined) {
+          if (property.computed) return { why: `${quote(property.key)} names a member only at run time` };
+          continue;
+        }
+        if (!take(name) || found.has(name)) continue;
+        found.add(name);
+        out.push({ node: property.value });
+        continue;
+      }
+      return { why: `${quote(property)} is ${describe(property)}, whose value the build does not follow` };
     }
     return { values: out };
   }
 
   /** A parameter's values at `path`: the matching argument of every use of its function. */
-  parameter(parameter, path, at) {
-    const key = `${parameter.pos}:${parameter.getSourceFile().fileName}\0${JSON.stringify(path)}`;
+  parameter(paramSymbol, path, at) {
+    const key = `${paramSymbol.node.start}:${paramSymbol.file.fileName}\0${JSON.stringify(path)}`;
     const kept = this.known.get(key);
     if (kept) return replay(kept.reads), kept.result;
     if (this.active.has(key)) {
@@ -395,17 +484,19 @@ class Flow {
     const outer = this.cyclic;
     this.active.add(key);
     this.cyclic = false;
-    const [result, reads] = reading(() => this.arguments(parameter, path, at));
+    const [result, reads] = reading(() => this.arguments(paramSymbol, path, at));
     this.active.delete(key);
     if (!this.cyclic && !result.why) this.known.set(key, { result, reads });
     this.cyclic ||= outer;
     return result;
   }
 
-  arguments(parameter, path, at) {
-    const fn = parameter.parent;
-    const index = fn.parameters.indexOf(parameter);
-    const defaults = parameter.initializer ? [{ node: parameter.initializer }] : [];
+  arguments(paramSymbol, path, at) {
+    const fn = paramSymbol.fn;
+    const index = paramSymbol.paramIndex;
+    const rawParam = fn.params[index];
+    const defaultInit = rawParam?.type === 'AssignmentPattern' ? rawParam.right : paramSymbol.initializer;
+    const defaults = defaultInit ? [{ node: defaultInit }] : [];
     const callback = elementCallback(fn);
     if (callback) {
       if (index !== 0) return { why: `${quote(at)} is the index or array argument of a \`${callback.method}\` callback` };
@@ -419,11 +510,11 @@ class Flow {
     if (uses.escape) return { why: `${quote(at)} is a parameter of a function that is also used as a value (${location(uses.escape)}), so its callers are not known`, at };
     const roots = [...defaults];
     for (const use of uses.sites) {
-      if (ts.isJsxOpeningElement(use) || ts.isJsxSelfClosingElement(use)) {
-        if (index === 0) roots.push({ node: use.attributes, crossed: true });
+      if (use.type === 'JSXOpeningElement') {
+        if (index === 0) roots.push({ node: use, crossed: true });
         continue;
       }
-      const spread = use.arguments.findIndex(ts.isSpreadElement);
+      const spread = use.arguments.findIndex(arg => arg.type === 'SpreadElement');
       if (spread !== -1 && spread <= index) return { why: `${quote(at)} receives a spread argument at ${location(use)}`, at };
       if (use.arguments[index]) roots.push({ node: use.arguments[index], crossed: true });
     }
@@ -431,26 +522,24 @@ class Flow {
   }
 
   /** A destructured binding: its root's values, read along the property path to it. */
-  binding(element, at) {
+  binding(bindingSym, at) {
     const path = [];
-    let node = element, defaults = [];
-    while (ts.isBindingElement(node)) {
-      if (node.initializer) defaults.push({ node: node.initializer });
-      const pattern = node.parent;
-      if (ts.isArrayBindingPattern(pattern)) {
-        if (node.dotDotDotToken) return { why: `${quote(at)} is the rest of an array, which the build does not follow` };
-        path.unshift({ index: pattern.elements.indexOf(node) });
-      } else if (!node.dotDotDotToken) {
-        const key = propertyName(node.propertyName ?? node.name);
-        if (key === undefined) return { why: `${quote(at)} is destructured under a name known only at run time` };
-        path.unshift(key);
-      }
-      node = pattern.parent;
+    for (const step of bindingSym.steps) {
+      if (step.kind === 'restArr') return { why: `${quote(at)} is the rest of an array, which the build does not follow` };
+      if (step.kind === 'computedProp') return { why: `${quote(at)} is destructured under a name known only at run time` };
+      if (step.kind === 'index') path.push({ index: step.index });
+      else if (step.kind === 'prop') path.push(step.key);
+      // `restObj` (`const { id, ...rest } = props`) keeps the root object along the current path.
     }
+    const defaults = (bindingSym.defaults ?? []).map(d => ({ node: d }));
+    const root = bindingSym.root;
     let found;
-    if (ts.isParameter(node)) found = this.parameter(node, path, at);
-    else if (ts.isVariableDeclaration(node) && (node.parent.flags & ts.NodeFlags.Const) && node.initializer) found = this.path([{ node: node.initializer }], path, at);
-    else return { why: `${quote(at)} is destructured from a value the build does not follow` };
+    if (root?.kind === 'parameter') found = this.parameter(root, path, at);
+    else if (root?.kind === 'variable' && root.varKind === 'const' && root.initializer && !root.declare) {
+      found = this.path([{ node: root.initializer }], path, at);
+    } else {
+      return { why: `${quote(at)} is destructured from a value the build does not follow` };
+    }
     return found.why ? found : { values: [...found.values, ...defaults] };
   }
 
@@ -482,8 +571,8 @@ class Flow {
 /** Whether `node`'s type declares any of `keys`; an index signature declares none. */
 function declares(checker, node, keys) {
   opaque();
-  const type = checker.getTypeAtLocation(node);
-  return keys.some(key => type.getProperty(key));
+  const declared = new Set(checker.declaredPropertyNames(node));
+  return keys.some(key => declared.has(key));
 }
 
 function merge(results) {
@@ -493,9 +582,9 @@ function merge(results) {
 
 /** The member names an access reads: a literal key or a known one; `BY_KEY` when the key is computed. */
 function memberKeys(node, known) {
-  if (ts.isPropertyAccessExpression(node)) return [node.name.text];
-  const argument = node.argumentExpression;
-  if (ts.isStringLiteralLike(argument)) return [argument.text];
+  if (!node.computed) return [node.property.name];
+  const argument = node.property;
+  if (isStringLike(argument)) return [stringValue(argument)];
   const key = known(argument);
   if (key && (typeof key.value === 'string' || typeof key.value === 'number')) return [String(key.value)];
   return BY_KEY;
@@ -505,65 +594,54 @@ const BY_KEY = Symbol('by key');
 /** The literal members a key's type allows; undefined for any member. */
 function typeKeys(checker, argument) {
   opaque();
-  const type = checker.getTypeAtLocation(argument);
-  const parts = type.isUnion() ? type.types : [type];
-  return parts.every(part => part.isStringLiteral() || part.isNumberLiteral()) ? parts.map(part => String(part.value)) : undefined;
+  return checker.literalTypeKeys(argument);
 }
 
 /** The array a callback walks, when it is the element callback of an array method. */
 function elementCallback(fn) {
-  if (!(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn))) return undefined;
-  const call = fn.parent;
-  if (!ts.isCallExpression(call) || call.arguments[0] !== fn || !ts.isPropertyAccessExpression(call.expression)) return undefined;
-  const method = call.expression.name.text;
-  return ELEMENT_CALLBACKS.has(method) ? { array: call.expression.expression, method } : undefined;
+  if (!(fn.type === 'ArrowFunctionExpression' || fn.type === 'FunctionExpression')) return undefined;
+  let cur = fn;
+  while (cur.parent?.type === 'ParenthesizedExpression') cur = cur.parent;
+  const call = cur.parent;
+  if (call?.type !== 'CallExpression' || call.arguments[0] !== cur || call.callee.type !== 'MemberExpression' || call.callee.computed) {
+    return undefined;
+  }
+  const method = call.callee.property.name;
+  return ELEMENT_CALLBACKS.has(method) ? { array: call.callee.object, method } : undefined;
 }
 
 /** The function a callee names in this program: a declaration or a const bound to one. */
 function localFunction(checker, callee) {
   callee = unwrap(callee);
-  if (!ts.isIdentifier(callee)) return undefined;
-  const declaration = valueSymbol(checker, callee)?.valueDeclaration;
-  if (!declaration) return undefined;
-  if (ts.isFunctionDeclaration(declaration)) return declaration;
-  if (ts.isVariableDeclaration(declaration) && (declaration.parent.flags & ts.NodeFlags.Const)) {
-    const value = unwrap(declaration.initializer);
-    if (value && (ts.isArrowFunction(value) || ts.isFunctionExpression(value))) return value;
+  if (!callee || (callee.type !== 'Identifier' && callee.type !== 'MemberExpression')) return undefined;
+  const sym = valueSymbol(checker, callee);
+  if (!sym) return undefined;
+  if (sym.kind === 'function' && sym.node?.body) return sym.node;
+  if (sym.kind === 'variable' && sym.varKind === 'const' && sym.initializer) {
+    const value = unwrap(sym.initializer);
+    if (value && (value.type === 'ArrowFunctionExpression' || value.type === 'FunctionExpression')) return value;
   }
   return undefined;
 }
 
 function returnExpressions(fn) {
-  if (!ts.isBlock(fn.body)) return [fn.body];
+  if (fn.body.type !== 'BlockStatement') return [fn.body];
   const out = [];
   const walk = node => {
-    if (ts.isReturnStatement(node)) { if (node.expression) out.push(node.expression); return; }
-    if (ts.isFunctionLike(node)) return;
-    ts.forEachChild(node, walk);
+    if (node.type === 'ReturnStatement') { if (node.argument) out.push(node.argument); return; }
+    if (isFunctionLike(node)) return;
+    forEachChild(node, walk);
   };
-  ts.forEachChild(fn.body, walk);
+  forEachChild(fn.body, walk);
   return out;
 }
 
-/** The binding an identifier reads: through imports, and to the variable a shorthand member names. */
+/** The binding an identifier reads: through imports and re-exports. */
 function valueSymbol(checker, node) {
-  let symbol = ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node
-    ? checker.getShorthandAssignmentValueSymbol(node.parent) : checker.getSymbolAtLocation(node);
+  const symbol = checker.resolveSymbol(node, hop => dependOn(hop));
   if (!symbol) opaque();
-  // Every hop of an import or re-export is a file the answer depends on.
-  for (let hop = symbol, hops = 0; hop && (hop.flags & ts.SymbolFlags.Alias) && hops < 32; hops++) {
-    dependOn(hop);
-    hop = checker.getImmediateAliasedSymbol(hop);
-  }
-  if (symbol && (symbol.flags & ts.SymbolFlags.Alias)) symbol = checker.getAliasedSymbol(symbol);
   dependOn(symbol);
   return symbol;
-}
-
-function propertyName(name) {
-  if (ts.isIdentifier(name) || ts.isStringLiteralLike(name) || ts.isNumericLiteral(name) || ts.isPrivateIdentifier(name)) return name.text;
-  if (ts.isComputedPropertyName(name) && (ts.isStringLiteralLike(name.expression) || ts.isNumericLiteral(name.expression))) return name.expression.text;
-  return undefined;
 }
 
 // What a trace read, so a later build can tell whether its answer still holds: the files whose
@@ -571,7 +649,7 @@ function propertyName(name) {
 let reads = null;
 const newReads = () => ({ files: new Set(), names: new Set(), opaque: false });
 function dependOn(symbol) {
-  if (reads && symbol) for (const declaration of symbol.declarations ?? []) reads.files.add(declaration.getSourceFile());
+  if (reads && symbol?.file) reads.files.add(symbol.file);
 }
 function searched(name) { reads?.names.add(name); }
 // A type can come from any file, so an answer that asked for one is not kept.
@@ -608,15 +686,18 @@ function callIndex(files, checker) {
   const naming = new Map();
   const cache = new Map();
   const target = fn => {
-    const name = ts.isFunctionDeclaration(fn) ? fn.name
-      : ts.isVariableDeclaration(fn.parent) && ts.isIdentifier(fn.parent.name) ? fn.parent.name : undefined;
-    return name && valueSymbol(checker, name);
+    const id = fn.type === 'FunctionDeclaration'
+      ? fn.id
+      : fn.parent?.type === 'VariableDeclarator' && fn.parent.id.type === 'Identifier'
+        ? fn.parent.id
+        : undefined;
+    return id && valueSymbol(checker, id);
   };
   return {
     files: new Set(files),
     filesNaming(name) {
       let found = naming.get(name);
-      if (!found) naming.set(name, found = files.filter((file, at) => indexes[at].byName.has(name)));
+      if (!found) naming.set(name, found = files.filter((_, at) => indexes[at].byName.has(name)));
       return found;
     },
     uses(fn) {
@@ -631,13 +712,13 @@ function callIndex(files, checker) {
       let result;
       if (!symbol) result = { sites: [], escape: fn };
       // A page's `render` is called by the View runtime with the page's View.
-      else if (symbol.name === 'render' && ts.getCombinedModifierFlags(fn.parent && ts.isVariableDeclaration(fn.parent) ? fn.parent : fn) & ts.ModifierFlags.Export)
+      else if (symbol.name === 'render' && symbol.exported) {
         result = { sites: [], escape: fn, runtime: true };
-      else {
+      } else {
         const names = new Set([symbol.name]), symbols = new Set([symbol]), sites = [], counted = new Set();
         // A default export is imported under any name.
         const byDefault = () => { for (const name of defaultNames) names.add(name); };
-        if (ts.getCombinedModifierFlags(fn.parent && ts.isVariableDeclaration(fn.parent) ? fn.parent : fn) & ts.ModifierFlags.Default) byDefault();
+        if (symbol.defaultExport) byDefault();
         let escape;
         for (let grew = true; grew;) {
           grew = false;
@@ -650,12 +731,18 @@ function callIndex(files, checker) {
               if (!symbols.has(resolved)) continue;
               counted.add(reference);
               const use = classifyUse(reference, checker);
-              if (use.alias === 'default' || use.exportDefault) { const before = names.size; byDefault(); grew ||= names.size > before; }
-              else if (use.alias && !names.has(use.alias)) { names.add(use.alias); grew = true; }
+              if (use.alias === 'default' || use.exportDefault) {
+                const before = names.size;
+                byDefault();
+                grew ||= names.size > before;
+              } else if (use.alias && !names.has(use.alias)) {
+                names.add(use.alias);
+                grew = true;
+              }
               if (use.member) {
                 const alias = valueSymbol(checker, use.member);
                 if (alias && !symbols.has(alias)) { symbols.add(alias); grew = true; }
-                if (!names.has(use.member.text)) { names.add(use.member.text); grew = true; }
+                if (!names.has(use.member.name)) { names.add(use.member.name); grew = true; }
               }
               if (use.site) sites.push(use.site);
               if (use.escape) escape ??= use.escape;
@@ -676,20 +763,35 @@ function fileIndex(file) {
   let index = fileIndexes.get(file);
   if (index) return index;
   index = { byName: new Map(), defaultNames: [], classNames: [], spreads: [] };
+  const addName = (name, node) => {
+    const list = index.byName.get(name);
+    if (list) list.push(node);
+    else index.byName.set(name, [node]);
+  };
   const collect = node => {
-    if (ts.isImportClause(node) && node.name) index.defaultNames.push(node.name.text);
-    if (ts.isIdentifier(node)) {
-      const list = index.byName.get(node.text);
-      if (list) list.push(node); else index.byName.set(node.text, [node]);
+    if (isTypeNode(node)) return;
+    if (node.type === 'ImportDefaultSpecifier') index.defaultNames.push(node.local.name);
+    if (node.type === 'Identifier') {
+      addName(node.name, node);
+    } else if (node.type === 'JSXIdentifier') {
+      const p = node.parent;
+      if (p?.type !== 'JSXAttribute' && p?.type !== 'JSXNamespacedName' && p?.type !== 'JSXClosingElement') {
+        addName(node.name, node);
+      }
     }
-    if (ts.isJsxAttribute(node) && node.name.getText(file) === 'className' && node.initializer)
-      index.classNames.push({ expression: ts.isJsxExpression(node.initializer) ? node.initializer.expression : node.initializer, tag: elementKind(node.parent.parent), focusable: takesFocus(node.parent, file) });
-    if (ts.isJsxSpreadAttribute(node)) {
-      const attributes = node.parent.properties;
-      const overridden = attributes.slice(attributes.indexOf(node) + 1).some(prop => ts.isJsxAttribute(prop) && prop.name.getText(file) === 'className');
-      if (!overridden) index.spreads.push({ node, tag: elementKind(node.parent.parent), at: index.classNames.length });
+    if (node.type === 'JSXAttribute' && jsxAttrName(node) === 'className' && node.value) {
+      index.classNames.push({
+        expression: node.value.type === 'JSXExpressionContainer' ? node.value.expression : node.value,
+        tag: elementKind(node.parent),
+        focusable: takesFocus(node.parent),
+      });
     }
-    ts.forEachChild(node, collect);
+    if (node.type === 'JSXSpreadAttribute') {
+      const attributes = node.parent.attributes;
+      const overridden = attributes.slice(attributes.indexOf(node) + 1).some(prop => prop.type === 'JSXAttribute' && jsxAttrName(prop) === 'className');
+      if (!overridden) index.spreads.push({ node, tag: elementKind(node.parent), at: index.classNames.length });
+    }
+    forEachChild(node, collect);
   };
   collect(file);
   fileIndexes.set(file, index);
@@ -698,48 +800,73 @@ function fileIndex(file) {
 
 // An element its props make a keyboard stop: a drag element, or one that hears the pointer and
 // reports a value. A spread may carry either.
-function takesFocus(attributes, file) {
-  const names = new Set(attributes.properties.filter(ts.isJsxAttribute).map(prop => prop.name.getText(file)));
-  return names.has('drag') || names.has('tabIndex') || (names.has('onAdjust') && names.has('aria-valuenow')) || attributes.properties.some(ts.isJsxSpreadAttribute);
+function takesFocus(openingElement) {
+  const attributes = openingElement.attributes;
+  const names = new Set(attributes.filter(prop => prop.type === 'JSXAttribute').map(jsxAttrName));
+  return names.has('drag') || names.has('tabIndex') || (names.has('onAdjust') && names.has('aria-valuenow')) ||
+    attributes.some(prop => prop.type === 'JSXSpreadAttribute');
 }
 
 function classifyUse(reference, checker) {
   let node = reference;
   const parent = node.parent;
-  if (ts.isFunctionDeclaration(parent) && parent.name === node) return {};
-  if (ts.isVariableDeclaration(parent) && parent.name === node) return {};
-  if (ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent) || ts.isImportClause(parent) || ts.isNamespaceImport(parent)) return { alias: parent.name?.text };
-  if (ts.isExportAssignment(parent)) return { exportDefault: true };
-  if (ts.isTypeQueryNode(parent) || ts.isQualifiedName(parent) || ts.isTypeReferenceNode(parent)) return {};
-  if (ts.isPropertyAccessExpression(parent) && parent.name === node) node = parent;
-  const owner = node.parent;
-  if ((ts.isJsxOpeningElement(owner) || ts.isJsxSelfClosingElement(owner)) && owner.tagName === node) return { site: owner };
-  if (ts.isJsxClosingElement(owner)) return {};
-  if (ts.isCallExpression(owner) && owner.expression === node) return { site: owner };
+  if (!parent) return {};
+  if ((parent.type === 'FunctionDeclaration' || parent.type === 'FunctionExpression') && parent.id === node) return {};
+  if (parent.type === 'VariableDeclarator' && parent.id === node) return {};
+  if (parent.type === 'ImportSpecifier' || parent.type === 'ImportDefaultSpecifier' || parent.type === 'ImportNamespaceSpecifier') {
+    return { alias: parent.local?.name };
+  }
+  if (parent.type === 'ExportSpecifier') {
+    return { alias: parent.exported.type === 'Identifier' ? parent.exported.name : parent.exported.value };
+  }
+  if (parent.type === 'ExportDefaultDeclaration' || parent.type === 'TSExportAssignment') return { exportDefault: true };
+  if (parent.type === 'ExportNamedDeclaration') return {};
+  if (isTypeNode(parent)) return {};
+  if ((parent.type === 'MemberExpression' || parent.type === 'JSXMemberExpression') && parent.property === node && !parent.computed) {
+    node = parent;
+  }
+  let owner = node.parent;
+  while (owner?.type === 'ParenthesizedExpression' || owner?.type === 'ChainExpression') {
+    node = owner;
+    owner = node.parent;
+  }
+  if (!owner) return {};
+  if (owner.type === 'JSXOpeningElement' && owner.name === node) return { site: owner };
+  if (owner.type === 'JSXClosingElement') return {};
+  if (owner.type === 'JSXMemberExpression' && owner.object === node) return {};
+  if (owner.type === 'CallExpression' && owner.callee === node) return { site: owner };
   // `Part.displayName = …` reads the function without passing it on.
-  if (ts.isPropertyAccessExpression(owner) && owner.expression === node) return {};
-  if (ts.isTypeOfExpression(owner)) return {};
-  if (ts.isBinaryExpression(owner) && owner.left === node && owner.operatorToken.kind === ts.SyntaxKind.EqualsToken) return {};
+  if (owner.type === 'MemberExpression' && owner.object === node) return {};
+  if (owner.type === 'UnaryExpression' && owner.operator === 'typeof') return {};
+  if (owner.type === 'AssignmentExpression' && owner.operator === '=' && owner.left === node) return {};
   // `Parent.Part = Part`: uses of `Parent.Part` are uses of `Part`.
-  if (ts.isBinaryExpression(owner) && owner.right === node && owner.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(owner.left))
-    return { member: owner.left.name };
+  if (owner.type === 'AssignmentExpression' && owner.operator === '=' && owner.right === node &&
+      owner.left.type === 'MemberExpression' && !owner.left.computed && owner.left.property.type === 'Identifier') {
+    return { member: owner.left.property };
+  }
   // Passed where its type cannot be called (`unknown`, a non-function), it is only held, never called.
-  if (ts.isCallExpression(owner) && owner.arguments.includes(node)) opaque();
-  const contextual = ts.isCallExpression(owner) && owner.arguments.includes(node) ? checker.getContextualType(node) : undefined;
-  if (contextual && !(contextual.flags & ts.TypeFlags.Any) && !contextual.getCallSignatures().length && !contextual.getConstructSignatures().length && !contextual.isUnion()) return {};
+  if (owner.type === 'CallExpression' && owner.arguments.includes(node)) {
+    opaque();
+    if (checker.isNonCallableArgument(owner, node)) return {};
+  }
   return { escape: node };
 }
 
 /** `cx` imported from `@lingxia/view`, under any local name. */
 function isCx(checker, callee) {
-  if (!ts.isIdentifier(callee)) return false;
-  const symbol = checker.getSymbolAtLocation(callee);
-  dependOn(symbol);
-  const declaration = symbol?.declarations?.[0];
-  if (!declaration || !ts.isImportSpecifier(declaration)) return false;
-  const imported = (declaration.propertyName ?? declaration.name).text;
-  const module = declaration.parent.parent.parent.moduleSpecifier;
-  return imported === 'cx' && ts.isStringLiteral(module) && module.text === '@lingxia/view';
+  callee = unwrap(callee);
+  if (!callee) return false;
+  if (callee.type === 'Identifier') {
+    const symbol = checker.getSymbolAtLocation(callee);
+    dependOn(symbol);
+    return Boolean(symbol?.kind === 'import' && symbol.importKind === 'named' && symbol.importedName === 'cx' && symbol.source === '@lingxia/view');
+  }
+  if (callee.type === 'MemberExpression' && !callee.computed && callee.object.type === 'Identifier' && callee.property.name === 'cx') {
+    const symbol = checker.getSymbolAtLocation(callee.object);
+    dependOn(symbol);
+    return Boolean(symbol?.kind === 'import' && symbol.importKind === 'namespace' && symbol.source === '@lingxia/view');
+  }
+  return false;
 }
 
 // Reasons are built on paths that often discard them, so each node's text is read once.
@@ -747,7 +874,7 @@ const quotes = new WeakMap();
 function quote(node) {
   let quoted = quotes.get(node);
   if (quoted === undefined) {
-    const text = node.getText(node.getSourceFile()).replace(/\s+/g, ' ');
+    const text = nodeText(node).replace(/\s+/g, ' ');
     quoted = `\`${text.length > 60 ? `${text.slice(0, 57)}...` : text}\``;
     quotes.set(node, quoted);
   }
@@ -755,29 +882,37 @@ function quote(node) {
 }
 
 function describe(node) {
-  const words = ts.SyntaxKind[node.kind].replace(/(Expression|Literal|Assignment|Keyword|Declaration)$/, ' $1').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().trim();
+  const words = node.type
+    .replace(/^TS/, '')
+    .replace(/(Expression|Literal|Statement|Declaration|Pattern|Element)$/, ' $1')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .trim();
   return `${/^[aeiou]/.test(words) ? 'an' : 'a'} ${words}`;
 }
 
-function bindingReason(node, symbol, declaration) {
+function bindingReason(node, symbol) {
   const name = quote(node);
   if (!symbol) return `${name} cannot be resolved`;
-  declaration ??= symbol.declarations?.[0];
-  if (!declaration) return `${name} has no declaration the build can read`;
-  if (ts.isParameter(declaration)) return `${name} is a parameter; its value comes from each caller`;
-  if (ts.isFunctionDeclaration(declaration) || ts.isClassDeclaration(declaration)) return `${name} is a ${ts.isClassDeclaration(declaration) ? 'class' : 'function'}, not class text`;
-  if (ts.isVariableDeclaration(declaration)) return `${name} is declared without a value`;
-  return `${name} is ${describe(declaration)}, not a constant`;
+  if (symbol.kind === 'parameter') return `${name} is a parameter; its value comes from each caller`;
+  if (symbol.kind === 'function' || symbol.kind === 'class') return `${name} is a ${symbol.kind}, not class text`;
+  if (symbol.kind === 'variable') return `${name} is declared without a value`;
+  if (symbol.kind === 'import') return `${name} is an import, not a local constant`;
+  return `${name} is ${symbol.node ? describe(symbol.node) : 'a binding'}, not a constant`;
 }
 
 /** The intrinsic elements around `element`, innermost first, within the function that builds it;
  * a `.map(item => …)` callback inside JSX is part of that function. */
 export function enclosingTags(element) {
   const tags = [];
-  let node = (ts.isJsxOpeningElement(element) ? element.parent : element).parent;
-  while (node && !ts.isSourceFile(node)) {
-    if (ts.isJsxElement(node)) tags.push(node.openingElement.tagName.getText());
-    if (ts.isFunctionLike(node) && !(ts.isCallExpression(node.parent) && node.parent.arguments.includes(node))) break;
+  let node = (element.type === 'JSXOpeningElement' ? element.parent : element)?.parent;
+  while (node && node.type !== 'Program') {
+    if (node.type === 'JSXElement') tags.push(jsxTagNameText(node.openingElement.name));
+    if (isFunctionLike(node)) {
+      let fnExpr = node;
+      while (fnExpr.parent?.type === 'ParenthesizedExpression') fnExpr = fnExpr.parent;
+      if (!(fnExpr.parent?.type === 'CallExpression' && fnExpr.parent.arguments.includes(fnExpr))) break;
+    }
     node = node.parent;
   }
   return tags;
@@ -785,19 +920,20 @@ export function enclosingTags(element) {
 
 /** The element kind a tag lowers to. */
 export function elementKind(element) {
-  return element.tagName.getText();
+  const opening = element.type === 'JSXElement' ? element.openingElement : element;
+  return jsxTagNameText(opening.name);
 }
 
-function location(node) {
-  const owner = node.getSourceFile();
-  const { line, character } = owner.getLineAndCharacterOfPosition(node.getStart(owner));
-  return `${owner.fileName}:${line + 1}:${character + 1}`;
-}
+const location = node => at(node);
 
 // A literal held under a key that names a disabled look (`disabled`, `offDisabled`).
 function disabledLook(node) {
-  for (let at = node; at && !ts.isSourceFile(at); at = at.parent)
-    if (ts.isPropertyAssignment(at) && /^disabled$|Disabled$/.test(at.name.getText())) return true;
+  for (let cur = node; cur && cur.type !== 'Program'; cur = cur.parent) {
+    if (cur.type === 'Property' && !cur.computed) {
+      const key = propKeyName(cur.key);
+      if (key && /^disabled$|Disabled$/.test(key)) return true;
+    }
+  }
   return false;
 }
 
@@ -808,18 +944,22 @@ function collectClassUsage(file, checker, untraced, calls) {
   const record = (expression, tag, focusable) => {
     const result = answer(expression, calls, () => traceClasses(checker, expression, NO_KNOWN, calls));
     const complete = result.untraced.length === 0;
-    for (const { text, node } of result.pieces) usages.push({ value: text, tag, focusable, location: location(node), complete, disabled: disabledLook(node) });
+    for (const { text, node } of result.pieces) {
+      usages.push({ value: text, tag, focusable, location: location(node), complete, disabled: disabledLook(node) });
+    }
     untraced.push(...result.untraced);
   };
   const spread = ({ node, tag }) => {
+    const expr = node.argument;
     const values = answer(node, calls, () => {
-      const owners = calls.flow.objects(node.expression, NO_KNOWN);
-      return owners.why ? owners : calls.flow.members(owners.values, ['className'], node.expression, new Set());
+      const owners = calls.flow.objects(expr, NO_KNOWN);
+      return owners.why ? owners : calls.flow.members(owners.values, ['className'], expr, new Set());
     });
     // An unread spread carries classes only through a declared `className`, not an index signature.
     if (!values.why) for (const value of values.values) record(value.node, tag, true);
-    else if (declares(checker, node.expression, ['className']))
-      untraced.push({ node: values.at ?? node.expression, reason: `the spread ${quote(node.expression)} may carry a className: ${values.why}`, built: Boolean(values.built) });
+    else if (declares(checker, expr, ['className'])) {
+      untraced.push({ node: values.at ?? expr, reason: `the spread ${quote(expr)} may carry a className: ${values.why}`, built: Boolean(values.built) });
+    }
   };
   try {
     const { classNames, spreads } = fileIndex(file);
@@ -848,8 +988,7 @@ function answer(root, calls, work) {
   return result;
 }
 function holds(kept, calls) {
-  // The default library is one parse shared by every program.
-  for (const file of kept.files) if (!calls.files.has(file) && !file.hasNoDefaultLib) return false;
+  for (const file of kept.files) if (!calls.files.has(file)) return false;
   for (const [name, files] of kept.names) {
     const now = calls.filesNaming(name);
     if (now.length !== files.length || now.some(file => !files.includes(file))) return false;
@@ -868,10 +1007,10 @@ export function collectClassAnalysis(files, checker) {
   const usages = files.flatMap(file => collectClassUsage(file, checker, untraced, calls));
   const seen = new Set(), places = [];
   for (const { node, reason, built = false } of untraced) {
-    const at = location(node), key = `${at}\0${reason}`;
+    const loc = location(node), key = `${loc}\0${reason}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    places.push({ location: at, expression: node.getText(node.getSourceFile()).replace(/\s+/g, ' '), reason, built });
+    places.push({ location: loc, expression: nodeText(node).replace(/\s+/g, ' '), reason, built });
   }
   return { usages, untraced: places };
 }

@@ -1,6 +1,20 @@
-import ts from 'typescript';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve, relative, isAbsolute } from 'node:path';
+import {
+  at,
+  forEachChild,
+  isBooleanLiteral,
+  isFunctionLike,
+  isNullLiteral,
+  isNumericLiteral,
+  isStringLike,
+  isStringLiteral,
+  jsxAttrName,
+  jsxTagNameText,
+  propKeyName,
+  stringValue,
+  unwrapExpression,
+} from './source.mjs';
 import { classPieces, stringLiterals } from './class-usage.mjs';
 import { limits } from '../src/generated/contract.js';
 
@@ -9,69 +23,87 @@ export const literalRows = 50;
 /** Longest side, in pixels, of a bundled image that a phone screen can use. */
 export const imageSide = 2048;
 
-const at = node => {
-  const file = node.getSourceFile();
-  const { line, character } = file.getLineAndCharacterOfPosition(node.getStart(file));
-  return `${file.fileName}:${line + 1}:${character + 1}`;
-};
-const functionLike = node => node && (ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node));
-const tagName = node => (ts.isJsxElement(node) ? node.openingElement : node).tagName;
-const mapper = call => ts.isPropertyAccessExpression(call.expression) && ['map', 'flatMap'].includes(call.expression.name.text);
-const arrayFrom = call => ts.isPropertyAccessExpression(call.expression) && call.expression.name.text === 'from' &&
-  ts.isIdentifier(call.expression.expression) && call.expression.expression.text === 'Array';
+const tagName = node => (node.type === 'JSXElement' ? node.openingElement : node).name;
+const mapper = call =>
+  call.callee.type === 'MemberExpression' &&
+  !call.callee.computed &&
+  ['map', 'flatMap'].includes(call.callee.property.name);
+const arrayFrom = call =>
+  call.callee.type === 'MemberExpression' &&
+  !call.callee.computed &&
+  call.callee.property.name === 'from' &&
+  call.callee.object.type === 'Identifier' &&
+  call.callee.object.name === 'Array';
+
 const yieldsJsx = node => {
   let found = false;
-  const visit = child => { if (found) return; if (ts.isJsxElement(child) || ts.isJsxSelfClosingElement(child)) found = true; else ts.forEachChild(child, visit); };
+  const visit = child => {
+    if (found) return;
+    if (child.type === 'JSXElement') found = true;
+    else forEachChild(child, visit);
+  };
   visit(node);
   return found;
 };
 
 /** How many items an expression statically holds: array literals, `Array.from({ length: N })`, `Array(N)`, const bindings. */
 function staticLength(checker, node, seen = new Set()) {
+  node = unwrapExpression(node);
   if (!node || seen.has(node)) return undefined;
   seen.add(node);
-  while (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) node = node.expression;
-  if (ts.isArrayLiteralExpression(node)) return node.elements.some(ts.isSpreadElement) ? undefined : node.elements.length;
-  if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
-    const [first] = node.arguments ?? [];
-    if (ts.isCallExpression(node) && arrayFrom(node) && first && ts.isObjectLiteralExpression(first)) {
-      const length = first.properties.find(prop => ts.isPropertyAssignment(prop) && prop.name.getText() === 'length');
-      return length && ts.isNumericLiteral(length.initializer) ? Number(length.initializer.text) : undefined;
-    }
-    if (ts.isIdentifier(node.expression) && node.expression.text === 'Array' && first && ts.isNumericLiteral(first)) return Number(first.text);
-    if (ts.isPropertyAccessExpression(node.expression) && ['fill', 'keys'].includes(node.expression.name.text))
-      return staticLength(checker, node.expression.expression, seen);
+  if (node.type === 'ArrayExpression') {
+    return node.elements.some(el => el?.type === 'SpreadElement') ? undefined : node.elements.length;
   }
-  if (ts.isIdentifier(node)) {
-    let symbol = checker.getSymbolAtLocation(node);
-    if (symbol && (symbol.flags & ts.SymbolFlags.Alias)) symbol = checker.getAliasedSymbol(symbol);
-    const declaration = symbol?.valueDeclaration;
-    if (declaration && ts.isVariableDeclaration(declaration) && (declaration.parent.flags & ts.NodeFlags.Const))
-      return staticLength(checker, declaration.initializer, seen);
+  if (node.type === 'CallExpression' || node.type === 'NewExpression') {
+    const [first] = node.arguments ?? [];
+    if (node.type === 'CallExpression' && arrayFrom(node) && first?.type === 'ObjectExpression') {
+      const length = first.properties.find(prop => prop.type === 'Property' && !prop.computed && propKeyName(prop.key) === 'length');
+      return length && isNumericLiteral(length.value) ? length.value.value : undefined;
+    }
+    if (node.callee.type === 'Identifier' && node.callee.name === 'Array' && isNumericLiteral(first)) {
+      return first.value;
+    }
+    if (node.callee.type === 'MemberExpression' && !node.callee.computed && ['fill', 'keys'].includes(node.callee.property.name)) {
+      return staticLength(checker, node.callee.object, seen);
+    }
+  }
+  if (node.type === 'Identifier') {
+    const sym = checker.resolveSymbol(node);
+    if (sym?.kind === 'variable' && sym.varKind === 'const' && sym.initializer) {
+      return staticLength(checker, sym.initializer, seen);
+    }
   }
   return undefined;
 }
 
 /** The function a component tag names, through imports. */
 function component(checker, tag) {
-  let symbol = checker.getSymbolAtLocation(tag);
-  if (symbol && (symbol.flags & ts.SymbolFlags.Alias)) symbol = checker.getAliasedSymbol(symbol);
-  const declaration = symbol?.valueDeclaration;
-  if (functionLike(declaration)) return declaration;
-  if (declaration && ts.isVariableDeclaration(declaration) && functionLike(declaration.initializer)) return declaration.initializer;
+  const sym = checker.resolveSymbol(tag);
+  if (!sym) return undefined;
+  if (sym.kind === 'function' && sym.node?.body) return sym.node;
+  if (sym.kind === 'variable' && sym.initializer) {
+    const init = unwrapExpression(sym.initializer);
+    if (isFunctionLike(init)) return init;
+  }
   return undefined;
 }
 
 /** Callbacks whose JSX is built once per row: `.map`/`Array.from` callbacks, `<List renderItem>`, `<list row>`. */
 function rowCallbacks(files) {
   const rows = new Set();
-  const add = fn => { if (functionLike(fn)) rows.add(fn); };
+  const add = fn => {
+    fn = unwrapExpression(fn);
+    if (isFunctionLike(fn)) rows.add(fn);
+  };
   for (const file of files) {
     const visit = node => {
-      if (ts.isCallExpression(node) && (mapper(node) || arrayFrom(node))) add(node.arguments[arrayFrom(node) ? 1 : 0]);
-      if (ts.isJsxAttribute(node) && ['renderItem', 'row'].includes(node.name.getText()) && node.initializer && ts.isJsxExpression(node.initializer))
-        add(node.initializer.expression);
-      ts.forEachChild(node, visit);
+      if (node.type === 'CallExpression' && (mapper(node) || arrayFrom(node))) {
+        add(node.arguments[arrayFrom(node) ? 1 : 0]);
+      }
+      if (node.type === 'JSXAttribute' && ['renderItem', 'row'].includes(jsxAttrName(node)) && node.value?.type === 'JSXExpressionContainer') {
+        add(node.value.expression);
+      }
+      forEachChild(node, visit);
     };
     visit(file);
   }
@@ -79,88 +111,111 @@ function rowCallbacks(files) {
 }
 
 const UNKNOWN = undefined;
-const unwrap = node => {
-  while (node && (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isNonNullExpression(node))) node = node.expression;
-  return node;
-};
 
 /**
- * The value of `node` under `props` (binding element → literal), as `{ value }`, or undefined when
+ * The value of `node` under `props` (binding symbol → literal), as `{ value }`, or undefined when
  * it is not decided statically. Only literals, known props, const bindings to these, `!`, `&&`,
  * `||`, `?:` and (in)equality with literals are evaluated.
  */
 function evaluate(checker, node, props, seen = new Set()) {
-  node = unwrap(node);
-  if (!node || seen.has(node)) return UNKNOWN;
+  node = unwrapExpression(node);
+  if (!node || node.type === 'JSXEmptyExpression' || seen.has(node)) return UNKNOWN;
   seen.add(node);
-  if (ts.isStringLiteralLike(node)) return { value: node.text };
-  if (ts.isNumericLiteral(node)) return { value: Number(node.text) };
-  if (node.kind === ts.SyntaxKind.TrueKeyword) return { value: true };
-  if (node.kind === ts.SyntaxKind.FalseKeyword) return { value: false };
-  if (node.kind === ts.SyntaxKind.NullKeyword) return { value: null };
-  if (ts.isIdentifier(node)) {
-    if (node.text === 'undefined') return { value: undefined };
-    const declaration = checker.getSymbolAtLocation(node)?.valueDeclaration;
-    if (declaration && props.has(declaration)) return props.get(declaration);
-    if (declaration && ts.isVariableDeclaration(declaration) && ts.isIdentifier(declaration.name) && (declaration.parent.flags & ts.NodeFlags.Const))
-      return evaluate(checker, declaration.initializer, props, seen);
+  if (isStringLike(node)) return { value: stringValue(node) };
+  if (isNumericLiteral(node)) return { value: node.value };
+  if (isBooleanLiteral(node)) return { value: node.value };
+  if (isNullLiteral(node)) return { value: null };
+  if (node.type === 'Identifier') {
+    if (node.name === 'undefined') return { value: undefined };
+    const sym = checker.resolveSymbol(node);
+    if (sym && props.has(sym)) return props.get(sym);
+    if (sym?.kind === 'variable' && sym.varKind === 'const' && sym.initializer) {
+      return evaluate(checker, sym.initializer, props, seen);
+    }
     return UNKNOWN;
   }
-  if (ts.isConditionalExpression(node)) {
-    const test = evaluate(checker, node.condition, props, seen);
-    return test && evaluate(checker, test.value ? node.whenTrue : node.whenFalse, props, seen);
+  if (node.type === 'ConditionalExpression') {
+    const test = evaluate(checker, node.test, props, seen);
+    return test && evaluate(checker, test.value ? node.consequent : node.alternate, props, seen);
   }
-  if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken) {
-    const operand = evaluate(checker, node.operand, props, seen);
+  if (node.type === 'UnaryExpression' && node.operator === '!') {
+    const operand = evaluate(checker, node.argument, props, seen);
     return operand && { value: !operand.value };
   }
-  if (ts.isBinaryExpression(node)) {
-    const kind = node.operatorToken.kind, left = evaluate(checker, node.left, props, seen);
-    if (kind === ts.SyntaxKind.AmpersandAmpersandToken) return left && (left.value ? evaluate(checker, node.right, props, seen) : left);
-    if (kind === ts.SyntaxKind.BarBarToken) return left && (left.value ? left : evaluate(checker, node.right, props, seen));
-    const equality = [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken];
-    if (!equality.includes(kind)) return UNKNOWN;
+  if (node.type === 'LogicalExpression') {
+    const left = evaluate(checker, node.left, props, seen);
+    if (node.operator === '&&') return left && (left.value ? evaluate(checker, node.right, props, seen) : left);
+    if (node.operator === '||') return left && (left.value ? left : evaluate(checker, node.right, props, seen));
+    if (node.operator === '??') return left && (left.value != null ? left : evaluate(checker, node.right, props, seen));
+    return UNKNOWN;
+  }
+  if (node.type === 'BinaryExpression') {
+    const op = node.operator;
+    if (!['===', '!==', '==', '!='].includes(op)) return UNKNOWN;
+    const left = evaluate(checker, node.left, props, seen);
     const right = left && evaluate(checker, node.right, props, seen);
     if (!right) return UNKNOWN;
-    const same = kind === ts.SyntaxKind.EqualsEqualsEqualsToken || kind === ts.SyntaxKind.ExclamationEqualsEqualsToken ? left.value === right.value : left.value == right.value;
-    return { value: kind === ts.SyntaxKind.EqualsEqualsEqualsToken || kind === ts.SyntaxKind.EqualsEqualsToken ? same : !same };
+    const same = op === '===' || op === '!==' ? left.value === right.value : left.value == right.value;
+    return { value: op === '===' || op === '==' ? same : !same };
   }
   return UNKNOWN;
 }
 
 /** The props a component call site fixes: literal or known attributes, destructuring defaults when no spread could set them. */
 function callProps(checker, element, fn, props) {
-  const parameter = fn.parameters[0];
-  if (!parameter || !ts.isObjectBindingPattern(parameter.name)) return new Map();
-  const attributes = (ts.isJsxElement(element) ? element.openingElement : element).attributes.properties;
+  let parameter = fn.params?.[0];
+  if (parameter?.type === 'AssignmentPattern') parameter = parameter.left;
+  if (!parameter || parameter.type !== 'ObjectPattern') return new Map();
+  const attributes = (element.type === 'JSXElement' ? element.openingElement : element).attributes;
   const given = new Map();
   let spread = false;
   for (const attribute of attributes) {
-    if (ts.isJsxSpreadAttribute(attribute)) { spread = true; given.clear(); continue; }
-    const init = attribute.initializer;
-    given.set(attribute.name.getText(), !init ? { value: true } : ts.isStringLiteral(init) ? { value: init.text } : evaluate(checker, init.expression, props));
+    if (attribute.type === 'JSXSpreadAttribute') { spread = true; given.clear(); continue; }
+    const init = attribute.value;
+    given.set(
+      jsxAttrName(attribute),
+      !init
+        ? { value: true }
+        : isStringLiteral(init)
+          ? { value: init.value }
+          : init.type === 'JSXExpressionContainer'
+            ? evaluate(checker, init.expression, props)
+            : UNKNOWN,
+    );
   }
   const fixed = new Map();
-  for (const binding of parameter.name.elements) {
-    if (binding.dotDotDotToken || !ts.isIdentifier(binding.name)) continue;
-    const name = (binding.propertyName ?? binding.name).getText();
-    if (name === 'children') continue;
-    const value = given.has(name) ? given.get(name) : spread ? UNKNOWN
-      : binding.initializer ? evaluate(checker, binding.initializer, new Map()) : { value: undefined };
-    if (value) fixed.set(binding, value);
+  for (const prop of parameter.properties) {
+    if (prop.type === 'RestElement') continue;
+    const name = propKeyName(prop.key, prop.computed);
+    if (!name || name === 'children') continue;
+    const target = prop.value.type === 'AssignmentPattern' ? prop.value.left : prop.value;
+    const defaultInit = prop.value.type === 'AssignmentPattern' ? prop.value.right : null;
+    if (target.type !== 'Identifier') continue;
+    const sym = checker.getSymbolAtLocation(target);
+    if (!sym) continue;
+    const value = given.has(name)
+      ? given.get(name)
+      : spread
+        ? UNKNOWN
+        : defaultInit
+          ? evaluate(checker, defaultInit, new Map())
+          : { value: undefined };
+    if (value) fixed.set(sym, value);
   }
   return fixed;
 }
 
 /** Content the runtime lifts into the top layer: every `<dialog>` and `<popover>`. */
 function topLayer(node) {
-  if (!ts.isJsxElement(node) && !ts.isJsxSelfClosingElement(node)) return false;
-  const tag = tagName(node).getText();
+  if (node.type !== 'JSXElement') return false;
+  const tag = jsxTagNameText(tagName(node));
   return tag === 'dialog' || tag === 'popover';
 }
 
-const terminates = statement => ts.isReturnStatement(statement) || ts.isThrowStatement(statement) ||
-  (ts.isBlock(statement) && statement.statements.length > 0 && terminates(statement.statements.at(-1)));
+const terminates = statement =>
+  statement.type === 'ReturnStatement' ||
+  statement.type === 'ThrowStatement' ||
+  (statement.type === 'BlockStatement' && statement.body.length > 0 && terminates(statement.body.at(-1)));
 
 /**
  * Every row callback and the components it renders, each walked once per set of props its call
@@ -180,55 +235,66 @@ function walkRows(files, checker, visitRow) {
   };
   const walk = (node, props, row) => {
     if (!node || topLayer(node)) return;
-    if (functionLike(node)) return walk(node.body, props, callbacks.has(node));
+    if (isFunctionLike(node)) return walk(node.body, props, callbacks.has(node));
     if (row) visitRow(node, props);
-    if ((ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node)) && /^[A-Z]/.test(tagName(node).getText())) {
+    if (node.type === 'JSXElement' && /^[A-Z]/.test(jsxTagNameText(tagName(node)))) {
       const fn = component(checker, tagName(node));
       if (fn?.body) enqueue(fn, callProps(checker, node, fn, props));
     }
     const known = condition => evaluate(checker, condition, props);
-    if (ts.isConditionalExpression(node)) {
-      const test = known(node.condition);
-      walk(node.condition, props, row);
-      if (!test || test.value) walk(node.whenTrue, props, row);
-      if (!test || !test.value) walk(node.whenFalse, props, row);
+    if (node.type === 'ConditionalExpression') {
+      const test = known(node.test);
+      walk(node.test, props, row);
+      if (!test || test.value) walk(node.consequent, props, row);
+      if (!test || !test.value) walk(node.alternate, props, row);
       return;
     }
-    if (ts.isBinaryExpression(node) && [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken].includes(node.operatorToken.kind)) {
+    if (node.type === 'LogicalExpression' && (node.operator === '&&' || node.operator === '||')) {
       const left = known(node.left);
       walk(node.left, props, row);
-      if (!left || Boolean(left.value) === (node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken)) walk(node.right, props, row);
+      if (!left || Boolean(left.value) === (node.operator === '&&')) walk(node.right, props, row);
       return;
     }
-    if (ts.isIfStatement(node)) {
-      const test = known(node.expression);
-      walk(node.expression, props, row);
-      if (!test || test.value) walk(node.thenStatement, props, row);
-      if (node.elseStatement && (!test || !test.value)) walk(node.elseStatement, props, row);
+    if (node.type === 'IfStatement') {
+      const test = known(node.test);
+      walk(node.test, props, row);
+      if (!test || test.value) walk(node.consequent, props, row);
+      if (node.alternate && (!test || !test.value)) walk(node.alternate, props, row);
       return;
     }
-    if (ts.isBlock(node) || ts.isSourceFile(node)) {
-      for (const statement of node.statements) {
+    if (node.type === 'BlockStatement' || node.type === 'Program') {
+      for (const statement of node.body) {
         walk(statement, props, row);
         // `if (decided) return …`: what follows never runs.
-        if (ts.isIfStatement(statement) && terminates(statement.thenStatement) && known(statement.expression)?.value) return;
+        if (statement.type === 'IfStatement' && terminates(statement.consequent) && known(statement.test)?.value) return;
       }
       return;
     }
-    ts.forEachChild(node, child => { walk(child, props, row); });
+    forEachChild(node, child => { walk(child, props, row); });
   };
   // A callback inside a component is walked with the props that component is called with; one in
   // a component no row reaches, or in no component, starts with every prop unknown.
   const components = new Set();
   for (const file of files) {
     const visit = node => {
-      if ((ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node)) && /^[A-Z]/.test(tagName(node).getText())) components.add(component(checker, tagName(node)));
-      ts.forEachChild(node, visit);
+      if (node.type === 'JSXElement' && /^[A-Z]/.test(jsxTagNameText(tagName(node)))) {
+        const fn = component(checker, tagName(node));
+        if (fn) components.add(fn);
+      }
+      forEachChild(node, visit);
     };
     visit(file);
   }
-  const within = (fn, set) => { for (let up = fn.parent; up; up = up.parent) if (set.has(up)) return true; return false; };
-  const drain = () => { while (queue.length) { const [fn, props] = queue.pop(); walk(fn.body, props, true); } };
+  const within = (fn, set) => {
+    for (let up = fn.parent; up; up = up.parent) if (set.has(up)) return true;
+    return false;
+  };
+  const drain = () => {
+    while (queue.length) {
+      const [fn, props] = queue.pop();
+      walk(fn.body, props, true);
+    }
+  };
   for (const callback of callbacks) if (!within(callback, components)) enqueue(callback, new Map());
   drain();
   for (const callback of callbacks) if (!walked.has(callback) && !within(callback, walked)) enqueue(callback, new Map());
@@ -263,38 +329,51 @@ const mib = bytes => `${(bytes / 1048576).toFixed(1)} MiB`;
 export async function perfWarnings(root, files, checker, rulesByName) {
   const warnings = [], perRow = new Set();
   walkRows(files, checker, (node, props) => {
-    if (!ts.isJsxAttribute(node) || !node.initializer) return;
-    const name = node.name.getText();
-    const expression = ts.isJsxExpression(node.initializer) ? node.initializer.expression : node.initializer;
-    if (name === 'className') for (const piece of classPieces(checker, expression, condition => evaluate(checker, condition, props)))
-      for (const cls of piece.text.split(/\s+/).filter(Boolean))
-        if ((rulesByName.get(cls) ?? []).some(composites))
-          perRow.add(`${at(piece.node)}: VIEW_PERF: ${cls} composites a layer for every row; apply it once to the container, or use a translucent color`);
-    if (name === 'style' && expression && ts.isObjectLiteralExpression(expression))
-      for (const prop of expression.properties)
-        if (ts.isPropertyAssignment(prop) && prop.name.getText().replace(/['"]/g, '') === 'opacity' && ts.isNumericLiteral(prop.initializer) && Number(prop.initializer.text) > 0 && Number(prop.initializer.text) < 1)
+    if (node.type !== 'JSXAttribute' || !node.value) return;
+    const name = jsxAttrName(node);
+    const rawExpr = node.value.type === 'JSXExpressionContainer' ? node.value.expression : node.value;
+    if (!rawExpr || rawExpr.type === 'JSXEmptyExpression') return;
+    if (name === 'className') {
+      for (const piece of classPieces(checker, rawExpr, condition => evaluate(checker, condition, props))) {
+        for (const cls of piece.text.split(/\s+/).filter(Boolean)) {
+          if ((rulesByName.get(cls) ?? []).some(composites)) {
+            perRow.add(`${at(piece.node)}: VIEW_PERF: ${cls} composites a layer for every row; apply it once to the container, or use a translucent color`);
+          }
+        }
+      }
+    }
+    if (name === 'style' && rawExpr.type === 'ObjectExpression') {
+      for (const prop of rawExpr.properties) {
+        if (prop.type === 'Property' && !prop.computed && propKeyName(prop.key) === 'opacity' &&
+            isNumericLiteral(prop.value) && prop.value.value > 0 && prop.value.value < 1) {
           perRow.add(`${at(prop)}: VIEW_PERF: opacity composites a layer for every row; apply it once to the container, or use a translucent color`);
+        }
+      }
+    }
   });
   const images = [];
   for (const file of files) {
     const visit = node => {
-      if (ts.isCallExpression(node) && (mapper(node) || arrayFrom(node))) {
-        const callback = node.arguments[arrayFrom(node) ? 1 : 0];
-        const count = mapper(node) ? staticLength(checker, node.expression.expression) : staticLength(checker, node);
-        if (functionLike(callback) && yieldsJsx(callback) && count > literalRows)
+      if (node.type === 'CallExpression' && (mapper(node) || arrayFrom(node))) {
+        const callback = unwrapExpression(node.arguments[arrayFrom(node) ? 1 : 0]);
+        const count = mapper(node) ? staticLength(checker, node.callee.object) : staticLength(checker, node);
+        if (isFunctionLike(callback) && yieldsJsx(callback) && count > literalRows) {
           warnings.push(`${at(node)}: VIEW_PERF: ${count} rows built at once; above ${literalRows} use <List> so only rows near the viewport exist`);
+        }
       }
-      if (ts.isJsxAttribute(node) && node.initializer && node.name.getText() === 'src' && tagName(node.parent.parent).getText() === 'image') {
-        const expression = ts.isJsxExpression(node.initializer) ? node.initializer.expression : node.initializer;
-        for (const literal of stringLiterals(checker, expression)) images.push(literal);
+      if (node.type === 'JSXAttribute' && node.value && jsxAttrName(node) === 'src' && jsxTagNameText(node.parent.name) === 'image') {
+        const rawExpr = node.value.type === 'JSXExpressionContainer' ? node.value.expression : node.value;
+        if (rawExpr && rawExpr.type !== 'JSXEmptyExpression') {
+          for (const literal of stringLiterals(checker, rawExpr)) images.push(literal);
+        }
       }
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(file);
   }
   warnings.push(...perRow);
   for (const literal of images) {
-    const src = literal.text;
+    const src = stringValue(literal);
     if (!src || /^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('/')) continue;
     const path = resolve(root, src), rel = relative(root, path);
     if (rel.startsWith('..') || isAbsolute(rel)) continue;
@@ -305,8 +384,9 @@ export async function perfWarnings(root, files, checker, rulesByName) {
       continue;
     }
     const pixels = dimensions(await readFile(path));
-    if (pixels && Math.max(...pixels) > imageSide)
+    if (pixels && Math.max(...pixels) > imageSide) {
       warnings.push(`${at(literal)}: VIEW_PERF: ${src} is ${pixels[0]}×${pixels[1]}; every load decodes it, so ship it at most ${imageSide} px on its long side`);
+    }
   }
   return warnings;
 }

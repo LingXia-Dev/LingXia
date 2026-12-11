@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { at, forEachChild, isStringLiteral, jsxAttrName } from './source.mjs';
 
 // What makes each control act; without one it is enabled and focusable but does nothing.
 const acting = {
@@ -10,12 +10,6 @@ const acting = {
 };
 
 const code = 'VIEW_INERT';
-
-const at = node => {
-  const file = node.getSourceFile();
-  const { line, character } = file.getLineAndCharacterOfPosition(node.getStart(file));
-  return `${file.fileName}:${line + 1}:${character + 1}`;
-};
 
 // Marks a control that does nothing on purpose.
 const still = {
@@ -31,14 +25,14 @@ export function inertControlWarnings(files) {
   const warnings = [];
   for (const file of files) {
     const visit = node => {
-      if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && ts.isIdentifier(node.tagName)) {
-        const tag = node.tagName.text;
-        const props = node.attributes.properties;
+      if (node.type === 'JSXOpeningElement' && node.name.type === 'JSXIdentifier') {
+        const tag = node.name.name;
+        const props = node.attributes;
         // A spread may carry the handler.
-        if (acting[tag] && !props.some(ts.isJsxSpreadAttribute)) {
-          const names = new Set(props.map(prop => prop.name.getText(file)));
+        if (acting[tag] && !props.some(prop => prop.type === 'JSXSpreadAttribute')) {
+          const names = new Set(props.map(jsxAttrName));
           // A menu item closes its menu.
-          const menuItem = props.some(prop => prop.name.getText(file) === 'role' && prop.initializer && ts.isStringLiteral(prop.initializer) && prop.initializer.text === 'menuitem');
+          const menuItem = props.some(prop => jsxAttrName(prop) === 'role' && isStringLiteral(prop.value) && prop.value.value === 'menuitem');
           if (!still[tag].some(name => names.has(name)) && !menuItem && !acting[tag].some(name => names.has(name))) {
             const add = tag === 'button' ? 'onClick' : 'onChange or bind';
             const mark = tag === 'button' ? 'disabled or aria-disabled' : tag === 'checkbox' || tag === 'switch' ? 'disabled or readOnly' : 'disabled';
@@ -46,7 +40,7 @@ export function inertControlWarnings(files) {
           }
         }
       }
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(file);
   }

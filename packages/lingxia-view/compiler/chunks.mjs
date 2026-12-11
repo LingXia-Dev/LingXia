@@ -1,25 +1,28 @@
 // Shared per-lxapp View chunk and per-language catalogue emission (`lx:view/<id>`).
 import { build } from 'esbuild';
-import ts from 'typescript';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { viewScript } from './compatibility.mjs';
 import { authored, packageOf, sourceLabel } from './packages.mjs';
-import { scriptModule, scriptLoader } from './source.mjs';
+import { parseSource, scriptModule, scriptLoader } from './source.mjs';
 
 // The View modules a page may import by name. Each resolves to the compiler's own copy (or the
 // shared chunk), so a node one makes is a node the others accept.
 export const viewImport = /^@lingxia\/view(?:\/jsx(?:-dev)?-runtime)?$/;
 export const viewModule = (publicEntry, path) => path === '@lingxia/view' ? publicEntry : join(dirname(publicEntry), `${path.slice('@lingxia/view/'.length)}.js`);
+
 /** A module of re-exports and types only: a copy per page holds no state of its own. */
 function pureReexports(path, contents) {
-  const file = ts.createSourceFile(path, contents, ts.ScriptTarget.ES2020, false);
-  return file.statements.every(node =>
-    (ts.isExportDeclaration(node) && (node.moduleSpecifier || node.isTypeOnly))
-    || (ts.isImportDeclaration(node) && node.importClause?.isTypeOnly)
-    || ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node));
+  const file = parseSource(path, contents);
+  return file.body.every(node =>
+    node.type === 'ExportAllDeclaration' ||
+    (node.type === 'ExportNamedDeclaration' && !node.declaration && (Boolean(node.source) || node.exportKind === 'type' || node.specifiers.every(s => s.exportKind === 'type'))) ||
+    (node.type === 'ExportNamedDeclaration' && Boolean(node.declaration) && (node.declaration.type === 'TSInterfaceDeclaration' || node.declaration.type === 'TSTypeAliasDeclaration')) ||
+    (node.type === 'ImportDeclaration' && (node.importKind === 'type' || (node.specifiers.length > 0 && node.specifiers.every(s => s.importKind === 'type')))) ||
+    node.type === 'TSInterfaceDeclaration' ||
+    node.type === 'TSTypeAliasDeclaration');
 }
 
 // esbuild's load paths and metafile paths can differ in drive-letter case on Windows.

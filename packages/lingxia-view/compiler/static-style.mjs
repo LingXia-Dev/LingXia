@@ -1,18 +1,14 @@
-import ts from 'typescript';
+import { at, forEachChild, isNumericLiteral, isStringLike, jsxAttrName, propKeyName } from './source.mjs';
 
 // Keys that no utility sets: they stay in `style` even with fixed values.
 const styleOnly = new Set(['positionArea', 'animation', 'transition', 'maskImage']);
 
-const at = node => {
-  const file = node.getSourceFile();
-  const { line, character } = file.getLineAndCharacterOfPosition(node.getStart(file));
-  return `${file.fileName}:${line + 1}:${character + 1}`;
-};
-
 const literal = node => {
-  while (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) node = node.expression;
-  if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken) node = node.operand;
-  return ts.isNumericLiteral(node) || ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node);
+  while (node && (node.type === 'ParenthesizedExpression' || node.type === 'TSAsExpression' || node.type === 'TSSatisfiesExpression')) {
+    node = node.expression;
+  }
+  if (node?.type === 'UnaryExpression' && node.operator === '-') node = node.argument;
+  return isNumericLiteral(node) || isStringLike(node);
 };
 
 /**
@@ -23,14 +19,23 @@ export function staticStyleWarnings(files) {
   const warnings = [];
   for (const file of files) {
     const visit = node => {
-      if (ts.isJsxAttribute(node) && node.name.getText() === 'style' && node.initializer && ts.isJsxExpression(node.initializer)) {
-        const object = node.initializer.expression;
-        if (object && ts.isObjectLiteralExpression(object) && object.properties.length &&
-          object.properties.every(prop => ts.isPropertyAssignment(prop) && !ts.isComputedPropertyName(prop.name) &&
-            !styleOnly.has(prop.name.getText().replace(/['"]/g, '')) && literal(prop.initializer)))
+      if (node.type === 'JSXAttribute' && jsxAttrName(node) === 'style' && node.value?.type === 'JSXExpressionContainer') {
+        const object = node.value.expression;
+        if (
+          object?.type === 'ObjectExpression' &&
+          object.properties.length &&
+          object.properties.every(prop =>
+            prop.type === 'Property' &&
+            !prop.computed &&
+            !prop.method &&
+            !prop.shorthand &&
+            !styleOnly.has(propKeyName(prop.key)) &&
+            literal(prop.value))
+        ) {
           warnings.push(`${at(node)}: VIEW_STYLE_STATIC: every value here is fixed; write it as Tailwind classes in className and keep style for computed values`);
+        }
       }
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(file);
   }

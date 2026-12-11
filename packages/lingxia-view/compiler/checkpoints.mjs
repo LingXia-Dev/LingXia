@@ -1,28 +1,39 @@
 // Abort checkpoints spliced into built View code, after esbuild so no minifier rewrites them.
-import ts from 'typescript';
 import rewritePattern from 'regexpu-core';
+import {
+  forEachChild,
+  isFunctionLike,
+  isNumericLiteral,
+  isRegExpLiteral,
+  isStringLike,
+  isStringLiteral,
+  isTypeNode,
+  parseSource,
+  stringValue,
+} from './source.mjs';
 
 // `__lx_load` is the host's `Atomics.load`: a plain index read can be hoisted out of a loop by a JIT.
 export const CHECKPOINT = 'if(__lx_load(__lx_abort,0))throw __lx_abort;';
 
 function parse(code) {
-  const file = ts.createSourceFile('view.js', code, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
-  const problem = file.parseDiagnostics?.[0];
-  if (problem) {
-    const { line, character } = file.getLineAndCharacterOfPosition(problem.start);
-    throw Error(`View compiler: built code does not parse at ${line + 1}:${character + 1}: ${ts.flattenDiagnosticMessageText(problem.messageText, '\n')}`);
-  }
-  return file;
+  return parseSource('view.js', code, { lang: 'js', sourceType: 'commonjs', throwOnError: true });
 }
 
-const isFunction = node => ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node)
-  || ts.isMethodDeclaration(node) || ts.isConstructorDeclaration(node) || ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node);
-const isLoop = node => ts.isForStatement(node) || ts.isForInStatement(node) || ts.isForOfStatement(node)
-  || ts.isWhileStatement(node) || ts.isDoStatement(node);
+const isLoop = node =>
+  node.type === 'ForStatement' ||
+  node.type === 'ForInStatement' ||
+  node.type === 'ForOfStatement' ||
+  node.type === 'WhileStatement' ||
+  node.type === 'DoWhileStatement';
 
-const propertyName = (node, parent) => (ts.isPropertyAccessExpression(parent) || ts.isPropertyAssignment(parent)
-  || ts.isMethodDeclaration(parent) || ts.isPropertyDeclaration(parent) || ts.isGetAccessorDeclaration(parent)
-  || ts.isSetAccessorDeclaration(parent)) && parent.name === node;
+const isPropertyName = (node, parent) =>
+  Boolean(
+    parent && (
+      (parent.type === 'MemberExpression' && parent.property === node && !parent.computed) ||
+      (parent.type === 'Property' && parent.key === node && !parent.computed) ||
+      ((parent.type === 'MethodDefinition' || parent.type === 'PropertyDefinition' || parent.type === 'AccessorProperty') && parent.key === node && !parent.computed)
+    ),
+  );
 
 /**
  * Each place `file` names the abort flag, or reads `arguments` where no ordinary function binds it:
@@ -31,12 +42,16 @@ const propertyName = (node, parent) => (ts.isPropertyAccessExpression(parent) ||
 export function reservedNames(file) {
   const found = [];
   const visit = (node, inFunction, parent) => {
-    if (ts.isIdentifier(node) && !propertyName(node, parent)) {
-      if (node.text === '__lx_abort' || node.text === '__lx_load') found.push({ node, message: `VIEW_RESERVED: ${node.text} belongs to the page's abort check; rename this binding` });
-      else if (node.text === 'arguments' && !inFunction) found.push({ node, message: 'VIEW_RESERVED: arguments outside a function reaches the host; use rest parameters' });
+    if (isTypeNode(node)) return;
+    if (node.type === 'Identifier' && !isPropertyName(node, parent)) {
+      if (node.name === '__lx_abort' || node.name === '__lx_load') {
+        found.push({ node, message: `VIEW_RESERVED: ${node.name} belongs to the page's abort check; rename this binding` });
+      } else if (node.name === 'arguments' && !inFunction) {
+        found.push({ node, message: 'VIEW_RESERVED: arguments outside a function reaches the host; use rest parameters' });
+      }
     }
-    const bindsArguments = isFunction(node) && !ts.isArrowFunction(node);
-    ts.forEachChild(node, child => visit(child, inFunction || bindsArguments, node));
+    const bindsArguments = isFunctionLike(node) && node.type !== 'ArrowFunctionExpression';
+    forEachChild(node, child => visit(child, inFunction || bindsArguments, node));
   };
   visit(file, false, undefined);
   return found;
@@ -93,27 +108,22 @@ const templateText = text => text.replace(/\\|`|\$\{/g, match => `\\${match}`);
  * The fixed pieces of a pattern argument, each with the source range its text is written back
  * to, or `null` when it has none. Run-time operands and interpolations are left in place.
  */
-function patternPieces(node, file) {
-  if (ts.isStringLiteral(node)) {
-    return [{ text: node.text, at: node.getStart(file), end: node.end, write: JSON.stringify }];
+function patternPieces(node) {
+  if (isStringLiteral(node)) {
+    return [{ text: node.value, at: node.start, end: node.end, write: JSON.stringify }];
   }
-  if (ts.isNoSubstitutionTemplateLiteral(node)) {
-    return [{ text: node.text, at: node.getStart(file) + 1, end: node.end - 1, write: templateText }];
-  }
-  if (ts.isTemplateExpression(node)) {
-    // A head opens with a backtick and ends with `${`; a middle opens with `}`; a tail ends with a backtick.
-    const quasis = [node.head, ...node.templateSpans.map(span => span.literal)];
-    if (quasis.some(quasi => quasi.text === undefined)) return null;
-    return quasis.map(quasi => ({
-      text: quasi.text,
-      at: quasi.getStart(file) + 1,
-      end: quasi.end - (ts.isTemplateTail(quasi) ? 1 : 2),
+  if (node.type === 'TemplateLiteral') {
+    if (node.quasis.some(quasi => quasi.value.cooked == null)) return null;
+    return node.quasis.map(quasi => ({
+      text: quasi.value.cooked,
+      at: quasi.start,
+      end: quasi.end,
       write: templateText,
     }));
   }
-  if (ts.isParenthesizedExpression(node)) return patternPieces(node.expression, file);
-  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
-    const left = patternPieces(node.left, file), right = patternPieces(node.right, file);
+  if (node.type === 'ParenthesizedExpression') return patternPieces(node.expression);
+  if (node.type === 'BinaryExpression' && node.operator === '+') {
+    const left = patternPieces(node.left), right = patternPieces(node.right);
     return left || right ? [...(left ?? []), ...(right ?? [])] : null;
   }
   return null;
@@ -123,25 +133,23 @@ function patternPieces(node, file) {
  * The edits that lower a regular expression literal or a `RegExp` built from fixed text, if it
  * needs any; `nested` says whether the node's children still need a visit.
  */
-function loweredRegex(node, file) {
-  if (ts.isRegularExpressionLiteral(node)) {
-    const text = node.text;
-    const close = text.lastIndexOf('/');
-    const lowered = lowerPattern(text.slice(1, close), text.slice(close + 1));
+function loweredRegex(node) {
+  if (isRegExpLiteral(node)) {
+    const lowered = lowerPattern(node.regex.pattern, node.regex.flags);
     if (!lowered) return null;
-    return { edits: [{ at: node.getStart(file), remove: text.length, text: `/${lowered.pattern}/${lowered.flags}` }], nested: false };
+    return { edits: [{ at: node.start, remove: node.end - node.start, text: `/${lowered.pattern}/${lowered.flags}` }], nested: false };
   }
-  if ((ts.isNewExpression(node) || ts.isCallExpression(node)) && ts.isIdentifier(node.expression) && node.expression.text === 'RegExp') {
+  if ((node.type === 'NewExpression' || node.type === 'CallExpression') && node.callee.type === 'Identifier' && node.callee.name === 'RegExp') {
     const [source, flags] = node.arguments ?? [];
-    if (!source || !flags || !ts.isStringLiteralLike(flags)) return null;
-    if (ts.isStringLiteralLike(source)) {
-      const lowered = lowerPattern(source.text, flags.text);
+    if (!source || !flags || !isStringLike(flags)) return null;
+    const flagsText = stringValue(flags);
+    if (isStringLike(source)) {
+      const lowered = lowerPattern(stringValue(source), flagsText);
       if (!lowered) return null;
-      const start = source.getStart(file);
-      return { edits: [{ at: start, remove: flags.end - start, text: `${JSON.stringify(lowered.pattern)},${JSON.stringify(lowered.flags)}` }], nested: false };
+      return { edits: [{ at: source.start, remove: flags.end - source.start, text: `${JSON.stringify(lowered.pattern)},${JSON.stringify(lowered.flags)}` }], nested: false };
     }
-    const pieces = patternPieces(source, file);
-    const lowered = pieces && lowerPatternParts(pieces.map(piece => piece.text), flags.text);
+    const pieces = patternPieces(source);
+    const lowered = pieces && lowerPatternParts(pieces.map(piece => piece.text), flagsText);
     if (!lowered) return null;
     const edits = [];
     for (const [index, piece] of pieces.entries()) {
@@ -163,47 +171,55 @@ export function insertCheckpoints(code) {
   // The source audit names the author's line; this catches what reached the bundle another way.
   const [reserved] = reservedNames(file);
   if (reserved) {
-    const { line, character } = file.getLineAndCharacterOfPosition(reserved.node.getStart(file));
+    const { line, character } = file.getLineAndCharacterOfPosition(reserved.node.start);
     throw Error(`${reserved.message} (built code ${line + 1}:${character + 1})`);
   }
   const inserts = [];
   let count = 0;
   const add = (at, text, remove = 0) => inserts.push({ at, text, remove });
-  const intoBlock = block => { add(block.getStart(file) + 1, CHECKPOINT); count++; };
+  const intoBlock = block => { add(block.start + 1, CHECKPOINT); count++; };
   // A function body's directive prologue stays first.
   const intoBody = body => {
-    let at = body.getStart(file) + 1, prefix = '';
-    for (const statement of body.statements) {
-      if (!ts.isExpressionStatement(statement) || !ts.isStringLiteral(statement.expression)) break;
+    let at = body.start + 1, prefix = '';
+    for (const statement of body.body) {
+      if (statement.type !== 'ExpressionStatement' || !isStringLiteral(statement.expression)) break;
       at = statement.end;
       prefix = code[at - 1] === ';' ? '' : ';';
     }
-    add(at, prefix + CHECKPOINT); count++;
+    add(at, prefix + CHECKPOINT);
+    count++;
   };
   const visit = node => {
-    const regex = loweredRegex(node, file);
+    const regex = loweredRegex(node);
     if (regex) {
       for (const edit of regex.edits) add(edit.at, edit.text, edit.remove);
       if (!regex.nested) return;
     }
     let closer = null;
-    if (isFunction(node) && node.body) {
-      if (ts.isBlock(node.body)) intoBody(node.body);
+    if (isFunctionLike(node) && node.body) {
+      if (node.body.type === 'BlockStatement') intoBody(node.body);
       else {
         // `x=>e` becomes `x=>{…return e}`; a parenthesized object literal keeps its parentheses.
-        add(node.body.getStart(file), `{${CHECKPOINT}return `); count++;
+        add(node.body.start, `{${CHECKPOINT}return `);
+        count++;
         closer = node.body.end;
       }
     } else if (isLoop(node)) {
-      if (ts.isBlock(node.statement)) intoBlock(node.statement);
+      if (node.body.type === 'BlockStatement') intoBlock(node.body);
       else {
-        add(node.statement.getStart(file), `{${CHECKPOINT}`); count++;
-        closer = node.statement.end;
+        add(node.body.start, `{${CHECKPOINT}`);
+        count++;
+        closer = node.body.end;
       }
-    } else if (ts.isCatchClause(node)) intoBlock(node.block);
-    else if (ts.isTryStatement(node) && node.finallyBlock) intoBlock(node.finallyBlock);
-    else if (ts.isClassStaticBlockDeclaration(node)) intoBlock(node.body);
-    ts.forEachChild(node, visit);
+    } else if (node.type === 'CatchClause') {
+      intoBlock(node.body);
+    } else if (node.type === 'TryStatement' && node.finalizer) {
+      intoBlock(node.finalizer);
+    } else if (node.type === 'StaticBlock') {
+      const brace = code.indexOf('{', node.start);
+      if (brace !== -1) { add(brace + 1, CHECKPOINT); count++; }
+    }
+    forEachChild(node, visit);
     if (closer !== null) add(closer, '}');
   };
   visit(file);
@@ -215,16 +231,25 @@ export function insertCheckpoints(code) {
   return { code: out, count, remap: (mappings, prefixLines = 0) => remap(mappings, code, out, ordered, prefixLines) };
 }
 
-const isCheckpoint = node => ts.isIfStatement(node) && !node.elseStatement
-  && ts.isCallExpression(node.expression) && ts.isIdentifier(node.expression.expression) && node.expression.expression.text === '__lx_load'
-  && node.expression.arguments.length === 2 && ts.isIdentifier(node.expression.arguments[0]) && node.expression.arguments[0].text === '__lx_abort'
-  && ts.isNumericLiteral(node.expression.arguments[1]) && node.expression.arguments[1].text === '0'
-  && ts.isThrowStatement(node.thenStatement) && ts.isIdentifier(node.thenStatement.expression) && node.thenStatement.expression.text === '__lx_abort';
+const isCheckpoint = node =>
+  node.type === 'IfStatement' &&
+  !node.alternate &&
+  node.test.type === 'CallExpression' &&
+  node.test.callee.type === 'Identifier' &&
+  node.test.callee.name === '__lx_load' &&
+  node.test.arguments.length === 2 &&
+  node.test.arguments[0].type === 'Identifier' &&
+  node.test.arguments[0].name === '__lx_abort' &&
+  isNumericLiteral(node.test.arguments[1]) &&
+  node.test.arguments[1].value === 0 &&
+  node.consequent.type === 'ThrowStatement' &&
+  node.consequent.argument?.type === 'Identifier' &&
+  node.consequent.argument.name === '__lx_abort';
 
 /** The checkpoint statements in `code`, which must parse. */
 export function countCheckpoints(code) {
   let count = 0;
-  const visit = node => { if (isCheckpoint(node)) count++; ts.forEachChild(node, visit); };
+  const visit = node => { if (isCheckpoint(node)) count++; forEachChild(node, visit); };
   visit(parse(code));
   return count;
 }

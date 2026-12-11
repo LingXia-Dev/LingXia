@@ -1,4 +1,17 @@
-import type ts from 'typescript';
+export interface OxcAstNode {
+  readonly type: string;
+  readonly start: number;
+  readonly end: number;
+}
+
+export interface ParsedSourceFile extends OxcAstNode {
+  readonly type: 'Program';
+  readonly fileName: string;
+  readonly text: string;
+  readonly body: readonly OxcAstNode[];
+  readonly isDeclarationFile: boolean;
+  getLineAndCharacterOfPosition(offset: number): { line: number; character: number };
+}
 
 export interface AuditOptions {
   readonly appColors?: ReadonlySet<string>;
@@ -57,13 +70,13 @@ export function audit(source: string, filename: string, options?: AuditOptions):
 export function annotate(source: string, filename: string, label: string, log?: InsertionStage[]): string;
 
 /** The keyed hook name called at `node`, or `undefined` if none. */
-export function keyedHook(node: ts.Node): string | undefined;
+export function keyedHook(node: OxcAstNode): string | undefined;
 
 /** Wraps keyed hook call sites in `__lxIn(key)` / `__lxOut(...)` frames. */
 export function stampHooks(source: string, filename: string, log?: InsertionStage[]): string;
 
 /** Emits dev hot-swap hook signature assignments (`__lxsig`, `__lxhooks`) for a parsed module. */
-export function signHooks(file: ts.SourceFile): string;
+export function signHooks(file: ParsedSourceFile): string;
 
 /** Stamps top-level components and module contexts with stable `__lxid` and `__lxVolatile` metadata. */
 export function identify(source: string, filename: string, label: string): string;
