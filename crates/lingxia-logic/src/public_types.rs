@@ -682,10 +682,10 @@ rong::js_api! {
         /// Options for `lx.pick.directory`.
         type PickDirectoryOptions = r###"{
     /**
-     * The directory the dialog opens in; the platform's choice when absent.
-     * @platform Android, HarmonyOS phones and tablets: only a directory in lxapp storage, which opens the in-app chooser.
+     * Directory the dialog opens in; the platform's choice when omitted.
+     * @platform Android, HarmonyOS phones and tablets: only a `ManagedPath` in lxapp storage, which opens the in-app chooser.
      */
-    startIn?: string;
+    startIn?: ManagedPath;
     /** Aborting it rejects the call at once; a system picker stays until the person closes it, and what it returns is dropped. When its page unloads, it closes as if the person dismissed it. */
     signal?: AbortSignal;
 }"###;
@@ -733,19 +733,133 @@ rong::js_api! {
     directory: PickedDirectory;
 } | CanceledResult"###;
 
-        /// Options for `lx.pick.file` and `lx.pick.files`.
+        /// Options for `lx.pick.file` (read-only) and `lx.pick.files`.
         type PickFileOptions = r###"{
     /** Optional file filters. Empty or omitted means all file types. */
     filters?: readonly FileDialogFilter[];
-    /**
-     * Initial directory the dialog opens in.
-     *
-     * When this resolves to an app-local directory, LingXia may use its internal
-     * file picker. When omitted, the platform system file picker is used.
-     */
-    startIn?: string;
+    /** Directory the dialog opens in; uses the system default when omitted. */
+    startIn?: ManagedPath;
     /** Aborting it rejects the call at once; a system picker stays until the person closes it, and what it returns is dropped. When its page unloads, it closes as if the person dismissed it. */
     signal?: AbortSignal;
+    /** Omit for read-only picking; pass `'readwrite'` to `lx.pick.file` for an editable `FileHandle`. */
+    mode?: never;
+}"###;
+
+        /// Options for `lx.pick.file` in in-place read-write mode.
+        type PickEditableFileOptions = r###"{
+    /** Grants in-place read and write access, returning a `FileHandle`. */
+    mode: 'readwrite';
+    /** File types offered; all types when omitted. */
+    filters?: readonly FileDialogFilter[];
+    /** Directory the dialog opens in, or a handle whose folder it opens in; the system default when omitted. */
+    startIn?: ManagedPath | FileHandle;
+    /** Aborting rejects at once; a late system-dialog choice is dropped. */
+    signal?: AbortSignal;
+}"###;
+
+        /// Result of `lx.pick.file({ mode: 'readwrite' })`: one editable file handle.
+        type PickEditableFileResult = r###"{
+    /** A file was chosen. */
+    status: 'ok';
+    /** Handle to the chosen file. */
+    file: FileHandle;
+} | CanceledResult"###;
+
+        /// Shared dialog options for `lx.pick.saveFile`.
+        type SaveFileBaseOptions = r###"{
+    /** File name proposed in the dialog, including its extension; the person may change it. */
+    suggestedName: string;
+    /** File types offered; all types when omitted. */
+    filters?: readonly FileDialogFilter[];
+    /** Directory the dialog opens in, or a handle whose folder it opens in; the system default when omitted. */
+    startIn?: ManagedPath | FileHandle;
+    /** Aborting rejects at once; a late system-dialog choice is dropped. */
+    signal?: AbortSignal;
+}"###;
+
+        /// Options for `lx.pick.saveFile`: write `data` from memory, or stream from a managed `from` path.
+        type SaveFileOptions = r###"SaveFileBaseOptions & (
+    | {
+        /** Content written to the new file (up to 16 MiB). @default '' */
+        data?: string | BinaryFileData;
+        /** Omit when providing in-memory `data`. */
+        from?: never;
+      }
+    | {
+        /** Managed `lx://` or picked path streamed into the destination without the 16 MiB JS cap. */
+        from: ManagedPath;
+        /** Omit when streaming from `from`. */
+        data?: never;
+      }
+)"###;
+
+        /// Result of `lx.pick.saveFile`.
+        type SaveFileResult = r###"{
+    /** The file was saved. */
+    status: 'ok';
+    /** Handle to the saved file. */
+    file: FileHandle;
+    /** Version of the file as just written. */
+    version: string;
+} | CanceledResult"###;
+
+        /// Metadata of a `FileHandle` as observed by `stat()`.
+        type FileHandleStats = r###"{
+    /** Current file name. */
+    readonly name: string;
+    /** Current size in bytes. */
+    readonly size: number;
+    /** Last modification time in epoch milliseconds, when the provider reports one. Display only. */
+    readonly modifiedAt?: number;
+    /** Opaque version token: equal values mean the file did not change. Compare, never parse. */
+    readonly version: string;
+    /** False when the file or provider refuses writes. */
+    readonly writable: boolean;
+    /** Display-only folder (desktop) or provider name (mobile); never a usable path. */
+    readonly location?: string;
+}"###;
+
+        /// Complete UTF-8 text of a `FileHandle` paired atomically with its version and writability.
+        type FileHandleTextResult = r###"{
+    /** Complete UTF-8 text of the file. */
+    readonly text: string;
+    /** Version the text was read at. */
+    readonly version: string;
+    /** False when the file or provider refuses writes. */
+    readonly writable: boolean;
+}"###;
+
+        /// Complete raw bytes of a `FileHandle` paired atomically with its version and writability.
+        type FileHandleBytesResult = r###"{
+    /** Complete raw bytes of the file. */
+    readonly bytes: Uint8Array;
+    /** Version the bytes were read at. */
+    readonly version: string;
+    /** False when the file or provider refuses writes. */
+    readonly writable: boolean;
+}"###;
+
+        /// Optimistic concurrency guard for `FileHandle.write`: match `baseVersion`, or pass `overwrite: true` on purpose.
+        type FileHandleWriteOptions = r###"
+    | {
+        /** Version the new content was based on; any other version on disk resolves `'conflict'`. */
+        baseVersion: string;
+        /** Omit when guarding with `baseVersion`. */
+        overwrite?: never;
+      }
+    | {
+        /** Replace the file without checking its current version. */
+        overwrite: true;
+        /** Omit when replacing unconditionally. */
+        baseVersion?: never;
+      }"###;
+
+        /// Result of `FileHandle.write`.
+        type FileHandleWriteResult = r###"{
+    /** `'saved'` when written; `'conflict'` when the file differed from `baseVersion` and was left alone. */
+    readonly outcome: 'saved' | 'conflict';
+    /** New version after writing (`'saved'`), or the version currently on disk (`'conflict'`). */
+    readonly version: string;
 }"###;
 
         /// Result of `lx.pick.file` and `lx.pick.capture`: one file.
@@ -1030,7 +1144,10 @@ rong::js_api! {
         /// - `desktopUnavailable` with `E_INVALID_STATE`
         /// - `pageNotFound` with `E_NOT_FOUND`
         /// - `hostRunRequired` with `E_INVALID_STATE`
-        type LxErrorReason = r###"'noAppForUrl' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'tabAlreadyOpen' | 'stackFull' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'sourceInvalid' | 'sourceNotGranted' | 'videoFormatUnsupported' | 'videoDecodeFailed' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'videoSessionLimit' | 'imageTooLarge' | 'imageFormatUnsupported' | 'imageDecodeFailed' | 'webviewCrashed' | 'webviewUnsupported' | 'messageBacklogFull' | 'storageQuotaExceeded' | 'storageFull' | 'elementNotFound' | 'automationWaitTimedOut' | 'evalTimedOut' | 'webviewNotReady' | 'ambiguousTarget' | 'staleTarget' | 'desktopUnavailable' | 'pageNotFound' | 'hostRunRequired'"###;
+        /// - `accessRevoked` with `E_PERMISSION_DENIED`
+        /// - `fileReadOnly` with `E_PERMISSION_DENIED`
+        /// - `fileTooLarge` with `E_QUOTA`
+        type LxErrorReason = r###"'noAppForUrl' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'tabAlreadyOpen' | 'stackFull' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'sourceInvalid' | 'sourceNotGranted' | 'videoFormatUnsupported' | 'videoDecodeFailed' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'videoSessionLimit' | 'imageTooLarge' | 'imageFormatUnsupported' | 'imageDecodeFailed' | 'webviewCrashed' | 'webviewUnsupported' | 'messageBacklogFull' | 'storageQuotaExceeded' | 'storageFull' | 'elementNotFound' | 'automationWaitTimedOut' | 'evalTimedOut' | 'webviewNotReady' | 'ambiguousTarget' | 'staleTarget' | 'desktopUnavailable' | 'pageNotFound' | 'hostRunRequired' | 'accessRevoked' | 'fileReadOnly' | 'fileTooLarge'"###;
 
         /// The reasons each code may carry, for `LxReasonOf<C>`.
         type LxReasonByCode = r###"{
@@ -1055,9 +1172,9 @@ rong::js_api! {
     /** The reasons an error with this code may carry. */
     E_NOT_SUPPORTED: 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiUnsupported' | 'placementUnsupported' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'videoFormatUnsupported' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'imageFormatUnsupported' | 'webviewUnsupported';
     /** The reasons an error with this code may carry. */
-    E_PERMISSION_DENIED: 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'wifiPermissionDenied' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'sourceNotGranted';
+    E_PERMISSION_DENIED: 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'wifiPermissionDenied' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'sourceNotGranted' | 'accessRevoked' | 'fileReadOnly';
     /** The reasons an error with this code may carry. */
-    E_QUOTA: 'videoSessionLimit' | 'imageTooLarge' | 'messageBacklogFull' | 'storageQuotaExceeded';
+    E_QUOTA: 'videoSessionLimit' | 'imageTooLarge' | 'messageBacklogFull' | 'storageQuotaExceeded' | 'fileTooLarge';
     /** The reasons an error with this code may carry. */
     E_TIMEOUT: 'wifiTimedOut' | 'automationWaitTimedOut' | 'evalTimedOut';
 }"###;

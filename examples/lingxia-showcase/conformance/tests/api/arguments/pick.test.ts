@@ -7,12 +7,40 @@ const fileRows: readonly Row[] = [
   ['filter without extensions', [{ filters: [{}] }], 'E_INVALID_ARG'],
   ['number extensions', [{ filters: [{ extensions: 1 }] }], 'E_INVALID_ARG'],
   ['native startIn path', [{ startIn: '/etc' }], 'E_INVALID_ARG'],
+  ['startIn handle on a read-only pick', [{ startIn: { id: 'missing-handle' } }], 'E_INVALID_ARG'],
   ['aborted signal', [{ signal: ABORTED }], 'E_ABORT'],
 ];
 
 argumentContracts({
-  'pick.file': { refuseOnly: true, rows: fileRows },
-  'pick.files': { refuseOnly: true, rows: fileRows },
+  'pick.file': {
+    refuseOnly: true,
+    rows: [
+      ...fileRows,
+      ['invalid mode', [{ mode: 'write' }], 'E_INVALID_ARG'],
+      ['readwrite with native startIn', [{ mode: 'readwrite', startIn: '/etc' }], 'E_INVALID_ARG'],
+      ['readwrite with unknown startIn handle', [{ mode: 'readwrite', startIn: { id: 'missing-handle' } }], 'E_INVALID_ARG'],
+      ['readwrite with aborted signal', [{ mode: 'readwrite', signal: ABORTED }], 'E_ABORT'],
+    ],
+  },
+  'pick.files': {
+    refuseOnly: true,
+    rows: [
+      ...fileRows,
+      ['mode not allowed', [{ mode: 'readwrite' }], 'E_INVALID_ARG'],
+    ],
+  },
+  'pick.saveFile': {
+    refuseOnly: true,
+    rows: [
+      ['no options', [], 'E_INVALID_ARG'],
+      ['empty suggestedName', [{ suggestedName: '' }], 'E_INVALID_ARG'],
+      ['both data and from', [{ suggestedName: 'a.md', data: 'x', from: 'lx://userdata/a.md' }], 'E_INVALID_ARG'],
+      ['native startIn path', [{ suggestedName: 'a.md', startIn: '/etc' }], 'E_INVALID_ARG'],
+      ['unknown startIn handle', [{ suggestedName: 'a.md', startIn: { id: 'missing-handle' } }], 'E_INVALID_ARG'],
+      ['missing from file', [{ suggestedName: 'a.md', from: 'lx://userdata/does-not-exist-save.md' }], 'E_NOT_FOUND'],
+      ['aborted signal', [{ suggestedName: 'a.md', signal: ABORTED }], 'E_ABORT'],
+    ],
+  },
   'pick.directory': {
     feature: 'pick.directory',
     refuseOnly: true,

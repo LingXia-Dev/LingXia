@@ -109,6 +109,9 @@ pub const REASONS: &[(&str, &str)] = &[
     ("desktopUnavailable", code::INVALID_STATE),
     ("pageNotFound", code::NOT_FOUND),
     ("hostRunRequired", code::INVALID_STATE),
+    ("accessRevoked", code::PERMISSION_DENIED),
+    ("fileReadOnly", code::PERMISSION_DENIED),
+    ("fileTooLarge", code::QUOTA),
 ];
 
 /// The reason a platform gives the person dismissing its UI. Never on the wire: Logic turns it

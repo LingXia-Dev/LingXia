@@ -20,6 +20,11 @@ argumentContracts({
     ['native absolute', ['/etc/hosts'], 'E_INVALID_ARG'],
     ['managed path', [file], 'ok'],
   ],
+  'fs.handle': [
+    ['no id', [], 'E_INVALID_ARG'],
+    ['empty id', [''], 'E_INVALID_ARG'],
+    ['unknown id', ['nonexistent-handle-id'], 'E_NOT_FOUND'],
+  ],
   'fs.stat': [
     ['no path', [], 'E_INVALID_ARG'],
     ['number path', [1], 'E_INVALID_ARG'],

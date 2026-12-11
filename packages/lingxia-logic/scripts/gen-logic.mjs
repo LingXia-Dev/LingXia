@@ -64,14 +64,18 @@ if (!existsSync(binary)) {
   run("cargo", ["install", "rong_typegen", "--git", "https://github.com/LingXia-Dev/Rong.git", "--rev", RONG_REV, "--locked", "--root", installRoot]);
 }
 
-// The prelude declares the correlated `lx.network.download` overloads; drop the
-// placeholder signature emitted from the Rust binding so IDEs never surface `download(url: never)`.
-function dropDownloadPlaceholder(source) {
+// The prelude declares the correlated `lx.network.download` and `lx.pick.file` overloads; drop
+// the placeholder signatures emitted from the Rust bindings so IDEs never surface `never`.
+function dropPreludeOverloadPlaceholders(source) {
   const placeholder = "  download(url: never): never;\n";
   if (source.split(placeholder).length !== 2) {
     throw new Error("gen-logic: expected one `download(url: never): never` placeholder on NetworkApi");
   }
-  return source.replace(placeholder, "");
+  const pickPlaceholder = "  file(options: never): Promise<never>;\n";
+  if (source.split(pickPlaceholder).length !== 2) {
+    throw new Error("gen-logic: expected one `file(options: never): Promise<never>` placeholder on PickApi");
+  }
+  return source.replace(placeholder, "").replace(pickPlaceholder, "");
 }
 
 // A `js_method` cannot declare a type parameter, so `LxFile.json` gets its one here.
@@ -92,8 +96,8 @@ try {
   for (const path of outputs) {
     let source = readFileSync(path, "utf8").replace(UPSTREAM_HINT, REGEN_HINT);
     if (path.endsWith("logic.ts")) {
-      source = dropDownloadPlaceholder(jsonGeneric(dropBindingClasses(source)
-        .replace(/export declare class (DirEntry|LxFile) \{\n  private constructor\(\);/g, 'export interface $1 {')))
+      source = dropPreludeOverloadPlaceholders(jsonGeneric(dropBindingClasses(source)
+        .replace(/export declare class (DirEntry|LxFile|FileHandle) \{\n  private constructor\(\);/g, 'export interface $1 {')))
         + "\n" + featureDeclaration();
     }
     if (path.endsWith("logic-web.d.ts")) source = refineWebProfile(source);

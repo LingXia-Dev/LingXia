@@ -684,6 +684,47 @@ export interface NetworkApi {
   download(url: string | URL, options?: DownloadOptions): DownloadTask<DownloadResult>;
 }
 
+export interface PickApi {
+  /**
+   * Pick one file to read in this session (attach, upload, share or import).
+   *
+   * @example
+   * ```ts
+   * const picked = await lx.pick.file({ filters: [{ extensions: ['json'] }] });
+   * if (picked.status === 'ok') {
+   *   const config = await lx.fs.file(picked.file.path).json();
+   * }
+   * ```
+   *
+   * @throws {E_INVALID_ARG} A `startIn` that is not a path in lxapp storage, or a filter without `extensions`.
+   * @throws {E_ABORT} `signal` aborted.
+   * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+   * @throws {E_IO} The picker failed or returned a file the lxapp cannot read.
+   */
+  file(options?: PickFileOptions): Promise<PickFileResult>;
+
+  /**
+   * Pick one existing file to read and write in place during this launch.
+   *
+   * @example
+   * ```ts
+   * const picked = await lx.pick.file({
+   *   mode: 'readwrite',
+   *   filters: [{ name: 'Markdown', extensions: ['md', 'markdown'] }],
+   * });
+   * if (picked.status === 'ok') {
+   *   const { text, version, writable } = await picked.file.readText();
+   * }
+   * ```
+   *
+   * @throws {E_INVALID_ARG} A `startIn` path outside lxapp storage, an unknown `startIn` handle, or a filter without `extensions`.
+   * @throws {E_ABORT} `signal` aborted.
+   * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+   * @throws {E_IO} The picker failed.
+   */
+  file(options: PickEditableFileOptions): Promise<PickEditableFileResult>;
+}
+
 export interface UiApi {
   /**
    * Show a short message, or a caught failure in the words the View's `errorText` gives its code. A failure is

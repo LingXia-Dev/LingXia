@@ -11,6 +11,7 @@ mod device;
 mod dismissal;
 mod display;
 mod errors;
+mod file_handle;
 mod fs;
 #[cfg(test)]
 mod gc_probe;
