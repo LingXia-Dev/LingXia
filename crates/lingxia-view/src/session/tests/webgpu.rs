@@ -187,6 +187,89 @@ fn a_stream_grows_past_its_first_memory_within_a_task() {
     assert_eq!(seen, "4095");
 }
 
+/// The first pixel of `texture` on `device`, as BGRA or RGBA bytes.
+fn first_pixel(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) -> [u8; 4] {
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: 256,
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&Default::default());
+    encoder.copy_texture_to_buffer(
+        texture.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(256),
+                rows_per_image: None,
+            },
+        },
+        wgpu::Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
+    );
+    queue.submit([encoder.finish()]);
+    buffer.map_async(wgpu::MapMode::Read, .., |_| {});
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    let bytes = buffer.get_mapped_range(..4).unwrap().to_vec();
+    [bytes[0], bytes[1], bytes[2], bytes[3]]
+}
+
+/// A canvas frame crosses to the compositor with no copy: the page draws into a ring slot, the
+/// task's end presents it, and the UI device reads the same memory at the canvas's size.
+#[test]
+fn a_canvas_frame_drawn_in_a_task_reaches_the_compositor() {
+    let Some(mut page) = page() else { return };
+    let seen = run(
+        &mut page,
+        "const d=await (await gpu.requestAdapter()).requestDevice();\
+         const canvas=new OffscreenCanvas(5,3);const context=canvas.getContext('webgpu');\
+         context.configure({device:d,format:gpu.getPreferredCanvasFormat(),alphaMode:'premultiplied',viewFormats:['bgra8unorm-srgb']});\
+         const texture=context.getCurrentTexture();out.push(texture.width+'x'+texture.height,texture===context.getCurrentTexture());\
+         const e=d.createCommandEncoder();\
+         e.beginRenderPass({colorAttachments:[{view:texture.createView({format:'bgra8unorm-srgb'}),loadOp:'clear',storeOp:'store',clearValue:[1,0,0,1]}]}).end();\
+         d.queue.submit([e.finish()]);\
+         d.pushErrorScope('validation');\
+         await d.queue.onSubmittedWorkDone();\
+         const after=d.createCommandEncoder();\
+         after.beginRenderPass({colorAttachments:[{view:texture.createView(),loadOp:'clear',storeOp:'store'}]}).end();\
+         d.queue.submit([after.finish()]);\
+         const expired=await d.popErrorScope();out.push(expired?.constructor.name);\
+         d.pushErrorScope('validation');context.configure({device:d,format:'bgra8unorm',usage:8|16});\
+         out.push((await d.popErrorScope())?.constructor.name);",
+    );
+    assert_eq!(
+        seen, "5x3, true, GPUValidationError, GPUValidationError",
+        "a texture used after its task is expired; STORAGE_BINDING is a validation error"
+    );
+    let key = crate::webgpu::ring::key(page.renderer.videos.scope(), -1);
+    let ring = crate::webgpu::ring::existing(&key).expect("the canvas's ring");
+    for _ in 0..200 {
+        if ring.has_new(0) {
+            break;
+        }
+        page.eval("__lingxiaWebGPUTest.raw.poll()").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    let published = crate::webgpu::adapter::publish_for_tests().unwrap();
+    let (ui, ui_queue) =
+        pollster::block_on(published.adapter.request_device(&Default::default())).unwrap();
+    let (texture, _) = ring.take(&ui, 0).unwrap().expect("a finished frame");
+    assert_eq!([texture.width(), texture.height()], [5, 3]);
+    // Red through the sRGB view, read as BGRA.
+    assert_eq!(first_pixel(&ui, &ui_queue, &texture), [0, 0, 255, 255]);
+    assert_eq!(ring.scale(), 1.0);
+    drop(page);
+    assert!(
+        crate::webgpu::ring::existing(&key).is_none(),
+        "the page's rings close with it"
+    );
+}
+
 #[test]
 fn errors_reach_their_scope_or_uncapturederror() {
     let Some(mut page) = page() else { return };
@@ -278,4 +361,60 @@ fn webgpu_crossing_bench() {
         page.eval(&format!("bench.frame({n})")).unwrap();
     }
     println!("VIEW_WEBGPU_BENCH {}", js(&page, "bench.result()"));
+}
+
+/// A hot swap keeps the canvas showing: the new isolate draws into the ring the old one showed,
+/// keyed by the page's scope, and the old frame stays on show until the new one lands.
+#[cfg(feature = "hot-swap")]
+#[test]
+fn a_hot_swap_keeps_the_canvas_showing() {
+    let Some(mut page) = page() else { return };
+    let scope = page.renderer.videos.scope();
+    let key = crate::webgpu::ring::key(scope, -1);
+    let draw = |page: &mut ViewSession, color: &str| {
+        run(
+            page,
+            &format!(
+                "const d=await (await gpu.requestAdapter()).requestDevice();globalThis.keep=d;\
+                 const context=new OffscreenCanvas(4,4).getContext('webgpu');context.configure({{device:d,format:'bgra8unorm'}});\
+                 const e=d.createCommandEncoder();e.beginRenderPass({{colorAttachments:[{{view:context.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store',clearValue:{color}}}]}}).end();\
+                 d.queue.submit([e.finish()]);await d.queue.onSubmittedWorkDone();"
+            ),
+        )
+    };
+    let settle = |page: &mut ViewSession, ring: &crate::webgpu::ring::Ring, seen: u64| {
+        for _ in 0..500 {
+            if ring.has_new(seen) {
+                return;
+            }
+            page.eval("__lingxiaWebGPUTest.raw.poll()").unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    };
+    assert_eq!(draw(&mut page, "[1,0,0,1]"), "");
+    let ring = crate::webgpu::ring::existing(&key).expect("the canvas's ring");
+    settle(&mut page, &ring, 0);
+    let published = crate::webgpu::adapter::publish_for_tests().unwrap();
+    let (ui, ui_queue) =
+        pollster::block_on(published.adapter.request_device(&Default::default())).unwrap();
+    let (_, seen) = ring.take(&ui, 0).unwrap().unwrap();
+    page.swap_module(&super::source("function render(){return h('view',{})}"))
+        .unwrap();
+    assert_eq!(
+        page.renderer.videos.scope(),
+        scope,
+        "the page keeps its scope"
+    );
+    // The old isolate's device went with it; its frame is still the one on show.
+    let ring = crate::webgpu::ring::existing(&key).expect("the ring stays");
+    let (shown, _) = ring.take(&ui, 0).unwrap().expect("still composited");
+    assert_eq!(first_pixel(&ui, &ui_queue, &shown), [0, 0, 255, 255]);
+    // The new isolate's canvas draws under the page's scope, into the same ring.
+    assert_eq!(draw(&mut page, "[0,1,0,1]"), "");
+    settle(&mut page, &ring, seen);
+    let (shown, _) = ring
+        .take(&ui, seen)
+        .unwrap()
+        .expect("the new isolate's frame");
+    assert_eq!(first_pixel(&ui, &ui_queue, &shown), [0, 255, 0, 255]);
 }

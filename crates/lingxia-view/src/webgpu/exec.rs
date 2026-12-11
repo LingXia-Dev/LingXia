@@ -1606,6 +1606,50 @@ impl Exec {
         )
     }
 
+    /// A canvas configuration as the slots are made: `{ format, usage, viewFormats, alphaMode }`
+    /// from `configure`, the types already checked by the page. Answers the description and
+    /// whether the canvas is opaque.
+    pub fn canvas_config(&self, json: &str) -> Res<(super::ring::SlotDesc, bool)> {
+        let config: serde_json::Value = serde_json::from_str(json)
+            .map_err(|error| GpuError::validation(format!("configure: {error}")))?;
+        let name = config["format"].as_str().unwrap_or_default();
+        let format = texture_format(name)?;
+        let bits = config["usage"].as_u64().unwrap_or(0x10) as u32;
+        // Spec: a canvas texture may be stored to only where its format allows; slots never are.
+        if bits & 0x08 != 0 {
+            return Err(GpuError::validation(
+                "configure: a canvas texture cannot be STORAGE_BINDING here; draw into a texture of your own and copy",
+            ));
+        }
+        let usage = texture_usage(bits)?;
+        let mut view_formats = Vec::new();
+        for view in config["viewFormats"].as_array().into_iter().flatten() {
+            let view_name = view.as_str().unwrap_or_default();
+            let view_format = texture_format(view_name)?;
+            // Views of a canvas texture are its format or its sRGB twin.
+            if view_format != format
+                && view_format.remove_srgb_suffix() != format.remove_srgb_suffix()
+            {
+                return Err(GpuError::validation(format!(
+                    "configure: viewFormats has {view_name}, which is not {name} or its -srgb twin"
+                )));
+            }
+            if view_format != format && !view_formats.contains(&view_format) {
+                view_formats.push(view_format);
+            }
+        }
+        let opaque = config["alphaMode"].as_str() != Some("premultiplied");
+        Ok((
+            super::ring::SlotDesc {
+                size: [0, 0],
+                format,
+                usage,
+                view_formats,
+            },
+            opaque,
+        ))
+    }
+
     /// Marks object `id` invalid without dropping its id (an expired canvas texture).
     pub fn invalidate(&mut self, id: u32, why: &'static str) {
         if self.objects.contains_key(&id) {

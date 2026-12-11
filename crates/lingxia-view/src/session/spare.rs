@@ -56,7 +56,7 @@ impl Prepared {
         let audio = audio::Audio::new();
         let task_window = std::rc::Rc::new(Cell::new(false));
         #[cfg(feature = "gpu")]
-        let webgpu = webgpu::WebGpu::new();
+        let webgpu = webgpu::WebGpu::new(renderer.videos.scope());
         #[cfg(feature = "gpu")]
         let webgpu_pending = std::rc::Rc::new(Cell::new(false));
         let video_scope = renderer.videos.scope();

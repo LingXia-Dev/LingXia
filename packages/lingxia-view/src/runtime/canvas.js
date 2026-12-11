@@ -815,6 +815,8 @@ export function resolveCanvas(props, identity, gpu) {
   const { candidate } = render;
   const held = committed.get(cell);
   // Only a new `paintFrame` restarts one that threw.
+  // A WebGPU canvas's frames reach the compositor under its id.
+  if (gpu) gpu.id = canvas.id;
   const entry = { paint, paintFrame, rate: frameRate ?? 0, failed: paintFrame !== undefined && held?.paintFrame === paintFrame && held.failed, gpu };
   // Every open component records it, so a subtree recalled without running keeps it.
   for (const set of [candidate.canvases, ...render.frames.map(frame => frame.canvases)]) set.set(cell, entry);

@@ -45,7 +45,7 @@ pub(crate) fn video_layout(key: &str, height: f32) {
 /// The page's scene asks player `key` to play `source`.
 pub(crate) fn video_configure(
     key: &str,
-    source: Result<crate::scene::video::Source, crate::scene::video::VideoError>,
+    source: Result<crate::scene::video::Media, crate::scene::video::VideoError>,
 ) {
     video::configure(key, source);
 }

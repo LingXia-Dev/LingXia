@@ -479,6 +479,11 @@ impl ViewSession {
     }
 
     pub fn view_animation_wakeup(&self, now: Duration) -> Result<crate::animation::Wakeup, String> {
+        // A new WebGPU canvas ring shows from the next frame's scene build.
+        #[cfg(feature = "gpu")]
+        if self.animations.visible() && !self.animations.covered() && self.has_new_ring() {
+            return Ok(crate::animation::Wakeup::NextFrame);
+        }
         let next = self
             .animations
             .next_wakeup(now, self.animation_visible.iter().map(|id| &**id))?;
@@ -608,6 +613,12 @@ impl ViewSession {
             return Err("VIEW_VIEWPORT: invalid dimensions".into());
         }
         self.canvas_answer()?;
+        // A WebGPU canvas shows through a player the scene build adds once its ring exists, and a
+        // retained layout would never add it.
+        #[cfg(feature = "gpu")]
+        if self.take_new_ring() {
+            self.retained = None;
+        }
         // Drawings made outside render repaint the canvases this layout already shows.
         if !rebuild && let Some(records) = self.input_records.clone() {
             let settled = self.viewport == Some((width, height, scale));

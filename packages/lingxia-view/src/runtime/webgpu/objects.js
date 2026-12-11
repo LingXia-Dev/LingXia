@@ -77,10 +77,15 @@ export function pendingStream(state) {
   pending.add(state);
 }
 
+// Run after the task's streams crossed: canvases present the textures the task drew.
+const taskEnders = [];
+export const onTaskEnd = run => { taskEnders.push(run); };
+
 /** Native, at the end of a page task that encoded: every stream it filled crosses. */
 export function gpuTaskEnd() {
   for (const state of pending) flush(state);
   pending.clear();
+  for (const run of taskEnders) run();
 }
 
 /** Sends the device's stream to native, if it holds anything, and takes what came back. */

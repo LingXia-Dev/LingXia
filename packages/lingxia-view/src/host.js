@@ -27,7 +27,7 @@ import { Event, EventTarget, DOMException } from './runtime/events.js';
 import { AudioContext, AudioNode, AudioParam, AudioBuffer, AudioScheduledSourceNode, AudioBufferSourceNode, OscillatorNode, GainNode, StereoPannerNode, PannerNode, BiquadFilterNode, DynamicsCompressorNode, AudioDestinationNode, AudioListener, AudioSession, audioEvents, session as audioSession } from './runtime/audio.js';
 import { scheduler, setPageTasks, runYields, longTask } from './runtime/task.js';
 import { OffscreenCanvas, gpuCanvasVisible } from './runtime/gpu-canvas.js';
-import { loseGpu, gpuTaskEnd, installTestHook as installWebGPUTestHook } from './runtime/webgpu/index.js';
+import { gpu, loseGpu, gpuTaskEnd, exposeWebGPU, hasWebGPU, installTestHook as installWebGPUTestHook } from './runtime/webgpu/index.js';
 globalThis.__lingxiaRegisterCatalogue = registerLanguageCatalogue;
 
 // An unbound date or time field's own value in the user's clock and language, as a bound one
@@ -66,6 +66,8 @@ const navigator = Object.freeze({
   get language() { return envOf(page.committed?.view)?.language || 'en'; },
   get languages() { return Object.freeze([this.language]); },
   audioSession,
+  // Only where native has WebGPU: engines test `navigator.gpu` to choose their backend.
+  ...(hasWebGPU() ? { gpu } : {}),
 });
 
 // Engines tell a worker scope by it: `self instanceof WorkerGlobalScope` holds, as in a worker.
@@ -145,6 +147,7 @@ const scope = { self: globalThis, WorkerGlobalScope, ...scopeEvents, navigator, 
   AudioParam, AudioBuffer, AudioScheduledSourceNode, AudioBufferSourceNode, OscillatorNode, GainNode, StereoPannerNode, PannerNode,
   BiquadFilterNode, DynamicsCompressorNode, AudioDestinationNode, AudioListener, AudioSession };
 for (const [name, value] of Object.entries(scope)) globalThis[name] ??= value;
+exposeWebGPU();
 // Loaders hand embedded files to fetch as object URLs.
 if (typeof globalThis.URL === 'function') {
   globalThis.URL.createObjectURL ??= createObjectURL;

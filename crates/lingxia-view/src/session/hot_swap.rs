@@ -176,6 +176,15 @@ impl ViewSession {
         {
             std::mem::swap(&mut self.webgpu, &mut other.webgpu);
             std::mem::swap(&mut self.webgpu_pending, &mut other.webgpu_pending);
+            // Canvas rings are the page's, keyed by its renderer's scope: the new isolate draws
+            // into the rings the old one showed, whose frames stay on show until it does.
+            self.webgpu
+                .borrow_mut()
+                .set_scope(self.renderer.videos.scope());
+            other
+                .webgpu
+                .borrow_mut()
+                .set_scope(other.renderer.videos.scope());
         }
         #[cfg(feature = "audio")]
         {

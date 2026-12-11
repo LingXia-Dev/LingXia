@@ -3196,7 +3196,7 @@
   var isStep = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Array.isArray(value) && value.length === 3 && Number.isInteger(value[0]) && scales[value[0]] !== void 0 && finite(value[1]) && finite(value[2])};
   var fold = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return isStep(value) && finite(scaleDefaults[value[0]]) ? value[1] * scaleDefaults[value[0]] + value[2] : value};
   var times = (value, factor) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return isStep(value) ? [value[0], value[1] * factor, value[2] * factor] : value * factor};
-  function length2(name2, value, { signed: signed2 = false, max = limits.styleNumber, clamp: clamp2 = max === limits.styleNumber } = {}, warn7) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function length2(name2, value, { signed: signed2 = false, max = limits.styleNumber, clamp: clamp2 = max === limits.styleNumber } = {}, warn8) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (isStep(value)) {
       if (!signed2 && value[1] < 0 && value[2] <= 0) invalid3(name2, value, "a step that resolves to 0 or more");
       return value;
@@ -3206,16 +3206,16 @@
     if (value > max || value < min) {
       if (!clamp2) invalid3(name2, value, `a number from ${min} to ${max}`);
       const bound = value < min ? min : max;
-      warn7?.(name2, `VIEW_STYLE_VALUE: ${name2} takes a number from ${min} to ${max}; got ${value}; clamped to ${bound}`);
+      warn8?.(name2, `VIEW_STYLE_VALUE: ${name2} takes a number from ${min} to ${max}; got ${value}; clamped to ${bound}`);
       return bound;
     }
     return value;
   }
-  function dimension2(name2, value, env, out, key, warn7) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function dimension2(name2, value, env, out, key, warn8) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const ch = typeof value === "string" && value.match(/^(\d+(?:\.\d+)?)ch$/);
     if (ch) {
       if (!["width", "minWidth", "maxWidth"].includes(key)) invalid3(name2, value, "points, a percentage or vw/vh; ch sizes widths only");
-      out[`${key}Ch`] = length2(name2, Number(ch[1]), { max: 4096 }, warn7);
+      out[`${key}Ch`] = length2(name2, Number(ch[1]), { max: 4096 }, warn8);
       return;
     }
     const viewport = typeof value === "string" && value.match(/^(\d+(?:\.\d+)?)(vw|vh)$/);
@@ -3223,12 +3223,12 @@
       const insets = env?.insets ?? {}, keyboard = env?.keyboard?.height ?? 0;
       const extent = viewport[2] === "vw" ? env?.viewport?.width - (insets.left ?? 0) - (insets.right ?? 0) : env?.viewport?.height - (insets.top ?? 0) - Math.max(insets.bottom ?? 0, keyboard);
       if (!finite(extent)) invalid3(name2, value, "vw/vh only once the page has a viewport");
-      out[key] = length2(name2, extent * Number(viewport[1]) / 100, void 0, warn7);
-    } else if (percent(value) !== void 0) out[`${key}Percent`] = length2(name2, percent(value), void 0, warn7);
+      out[key] = length2(name2, extent * Number(viewport[1]) / 100, void 0, warn8);
+    } else if (percent(value) !== void 0) out[`${key}Percent`] = length2(name2, percent(value), void 0, warn8);
     else if (value === "auto" && key === "height") out.heightAuto = 1;
     else if (value === "auto" && key === "width") {
     } else if (["fit-content", "max-content", "min-content"].includes(value) && ["width", "height", "minWidth", "minHeight", "maxWidth", "maxHeight"].includes(key)) out[`${key}Keyword`] = value;
-    else out[key] = length2(name2, value, void 0, warn7);
+    else out[key] = length2(name2, value, void 0, warn8);
   }
   var alignment = { "flex-start": "start", "flex-end": "end" };
   var justification = { "flex-start": "start", "flex-end": "end", "space-between": "between", "space-around": "around", "space-evenly": "evenly" };
@@ -3278,15 +3278,15 @@
       fontFamily: font.families.map((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.generic ? entry.name : JSON.stringify(entry.name)}).join(", ")
     };
   }
-  function fontSizeOf(value, parent, warn7) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function fontSizeOf(value, parent, warn8) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (isStep(value) || typeof value === "number") {
       if (!isStep(value) && finite(value) && value <= 0) invalid3("fontSize", value, "a number above 0");
-      return length2("fontSize", value, void 0, warn7);
+      return length2("fontSize", value, void 0, warn8);
     }
     const size = fontValue("fontSize", value);
     const lowered2 = size.unit === "px" ? size.value : size.unit === "rem" ? size.value * 16 : times(parent, size.unit === "%" ? size.value / 100 : size.value);
     if (!isStep(lowered2) && !(lowered2 > 0)) invalid3("fontSize", value, "a size above 0");
-    return length2("fontSize", lowered2, void 0, warn7);
+    return length2("fontSize", lowered2, void 0, warn8);
   }
   function backdrop(name2, value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === "none") return [0, 1];
@@ -3394,7 +3394,7 @@
   }
   var refusable = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return /^VIEW_(?:STYLE_VALUE|COLOR|FONT|SHADOW|GRADIENT):/.test(error?.message ?? "")};
   var refusedRing = { inner: { width: 2, color: "#ff3b30" } };
-  function lowerStyle(tag, style2, env, inherited2 = { fontSize: 14 }, warn7, refuse) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function lowerStyle(tag, style2, env, inherited2 = { fontSize: 14 }, warn8, refuse) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     admitStyle(tag, style2);
     const out = {};
     const refused3 = /* @__PURE__ */ new Set();
@@ -3421,7 +3421,7 @@
     }
     let fontSize = inherited2.fontSize;
     if (style2.fontSize !== void 0) attempt("fontSize", () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      fontSize = fontSizeOf(style2.fontSize, inherited2.fontSize, warn7);
+      fontSize = fontSizeOf(style2.fontSize, inherited2.fontSize, warn8);
     });
     let fontWeight = inherited2.fontWeight;
     let lineHeight = inherited2.lineHeight;
@@ -3435,10 +3435,10 @@
       const value = style2[name2], entry = style[name2], key = entry.wire;
       switch (entry.lower) {
         case "dimension":
-          dimension2(name2, value, env, out, key, warn7);
+          dimension2(name2, value, env, out, key, warn8);
           break;
         case "margin": {
-          const lowered2 = value === "auto" ? value : length2(name2, value, { signed: true }, warn7);
+          const lowered2 = value === "auto" ? value : length2(name2, value, { signed: true }, warn8);
           for (const side2 of [key].flat()) {if(__lx_load(__lx_abort,0))throw __lx_abort;out[side2] = lowered2;}
           break;
         }
@@ -3446,14 +3446,14 @@
           const pct = percent(value);
           let lowered2 = value;
           if (value !== "anchor(center)") {
-            const clamped = length2(name2, pct !== void 0 ? pct : value, { signed: true }, warn7);
+            const clamped = length2(name2, pct !== void 0 ? pct : value, { signed: true }, warn8);
             lowered2 = pct !== void 0 ? `${clamped}%` : clamped;
           }
           for (const side2 of [key].flat()) {if(__lx_load(__lx_abort,0))throw __lx_abort;out[side2] = lowered2;}
           break;
         }
         case "length": {
-          const lowered2 = length2(name2, value, void 0, warn7);
+          const lowered2 = length2(name2, value, void 0, warn8);
           for (const side2 of [key].flat()) {if(__lx_load(__lx_abort,0))throw __lx_abort;out[side2] = lowered2;}
           break;
         }
@@ -3490,7 +3490,7 @@
           out[key] = value;
           break;
         case "number":
-          out[key] = length2(name2, value, void 0, warn7);
+          out[key] = length2(name2, value, void 0, warn8);
           break;
         case "opacity":
           if (!finite(value) || value < 0 || value > 1) invalid3(name2, value, "a number from 0 to 1");
@@ -3573,7 +3573,7 @@
             break;
           }
           const pct = percent(value);
-          const clamped = length2(name2, pct !== void 0 ? pct : value, void 0, warn7);
+          const clamped = length2(name2, pct !== void 0 ? pct : value, void 0, warn8);
           out[key] = pct !== void 0 ? `${clamped}%` : clamped;
           break;
         }
@@ -3601,12 +3601,12 @@
           else if (typeof value === "string") {
             const height = fontValue(name2, value);
             if (height.unit === "") lineHeight = { multiplier: height.value };
-            else lineHeight = length2(name2, height.unit === "px" ? height.value : height.unit === "rem" ? height.value * 16 : times(fontSize, height.unit === "%" ? height.value / 100 : height.value), void 0, warn7);
+            else lineHeight = length2(name2, height.unit === "px" ? height.value : height.unit === "rem" ? height.value * 16 : times(fontSize, height.unit === "%" ? height.value / 100 : height.value), void 0, warn8);
             if (lineHeight.multiplier !== void 0 && !(lineHeight.multiplier > 0 && lineHeight.multiplier <= limits.lineHeightMultiplier))
               invalid3(name2, value, `a multiplier above 0 up to ${limits.lineHeightMultiplier}`);
           } else if (finite(value) && value > 0 && value <= limits.lineHeightMultiplier) lineHeight = { multiplier: value };
           else if (finite(value) && lineHeightProblem(value)) {
-            warn7?.(name2, `${lineHeightProblem(value)}; clamped to ${limits.lineHeightMultiplier}`);
+            warn8?.(name2, `${lineHeightProblem(value)}; clamped to ${limits.lineHeightMultiplier}`);
             lineHeight = { multiplier: limits.lineHeightMultiplier };
           } else invalid3(name2, value, `normal, a multiplier above 0 up to ${limits.lineHeightMultiplier}, or a length`);
           break;
@@ -3650,7 +3650,7 @@
       if (!isStep(pixels3)) {
         if (!(pixels3 > 0)) invalid3("lineHeight", pixels3, `a height above 0 up to ${limits.styleNumber} points`);
         if (pixels3 > limits.styleNumber) {
-          warn7?.("lineHeight", `VIEW_STYLE_VALUE: lineHeight takes a height above 0 up to ${limits.styleNumber} points; got ${pixels3}; clamped to ${limits.styleNumber}`);
+          warn8?.("lineHeight", `VIEW_STYLE_VALUE: lineHeight takes a height above 0 up to ${limits.styleNumber} points; got ${pixels3}; clamped to ${limits.styleNumber}`);
           pixels3 = limits.styleNumber;
         }
       }
@@ -8352,25 +8352,3353 @@ ${compose(hook, seen)}`;}
   var EventClass = native ? globalThis.Event : FallbackEvent;
   var DOMExceptionClass = typeof globalThis.DOMException === "function" ? globalThis.DOMException : FallbackDOMException;
 
+  // src/runtime/webgpu/setlike.js
+  var INTERNAL = Symbol("internal");
+  function setlike(name2) {
+    var _set, _a2;
+    const Class = (_a2 = class {
+      constructor(token2, values) {
+        __privateAdd(this, _set);
+        if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
+        __privateSet(this, _set, new Set(values));
+      }
+      has(value) {
+        return __privateGet(this, _set).has(String(value));
+      }
+      get size() {
+        return __privateGet(this, _set).size;
+      }
+      entries() {
+        return __privateGet(this, _set).entries();
+      }
+      keys() {
+        return __privateGet(this, _set).values();
+      }
+      values() {
+        return __privateGet(this, _set).values();
+      }
+      forEach(callback, thisArg) {
+        if (typeof callback !== "function") throw TypeError(`${name2}.forEach: the callback is not a function`);
+        for (const value of __privateGet(this, _set)) callback.call(thisArg, value, value, this);
+      }
+      [Symbol.iterator]() {
+        return __privateGet(this, _set).values();
+      }
+      get [Symbol.toStringTag]() {
+        return name2;
+      }
+    }, _set = new WeakMap(), _a2);
+    Object.defineProperty(Class, "name", { value: name2 });
+    return Class;
+  }
+  var GPUSupportedFeatures = setlike("GPUSupportedFeatures");
+  var WGSLLanguageFeatures = setlike("WGSLLanguageFeatures");
+
+  // src/runtime/webgpu/idl.js
+  var MAX_SAFE = 2 ** 53 - 1;
+  var FLT_MAX = 34028234663852886e22;
+  var typeError = (message) => {
+    return TypeError(message);
+  };
+  var rangeError = (message) => {
+    return RangeError(message);
+  };
+  var operationError = (message) => {
+    return new DOMExceptionClass(message, "OperationError");
+  };
+  var invalidState = (message) => {
+    return new DOMExceptionClass(message, "InvalidStateError");
+  };
+  var abortError = (message) => {
+    return new DOMExceptionClass(message, "AbortError");
+  };
+  function number2(value, what) {
+    if (typeof value === "bigint" || typeof value === "symbol") throw typeError(`${what}: ${typeof value} is not a number`);
+    return Number(value);
+  }
+  function enforceRange(value, min, max, what) {
+    let x = number2(value, what);
+    if (!Number.isFinite(x)) throw typeError(`${what}: ${x} is not a finite number`);
+    x = Math.trunc(x);
+    if (x < min || x > max) throw typeError(`${what}: ${x} is outside ${min}\u2026${max}`);
+    return x === 0 ? 0 : x;
+  }
+  var u32 = (value, what) => {
+    return typeof value === "number" && value >>> 0 === value ? value : enforceRange(value, 0, 4294967295, what);
+  };
+  var i32 = (value, what) => {
+    return typeof value === "number" && (value | 0) === value ? value : enforceRange(value, -2147483648, 2147483647, what);
+  };
+  var u64 = (value, what) => {
+    return typeof value === "number" && value >>> 0 === value ? value : enforceRange(value, 0, MAX_SAFE, what);
+  };
+  function double(value, what) {
+    const x = typeof value === "number" ? value : number2(value, what);
+    if (!Number.isFinite(x)) throw typeError(`${what}: ${x} is not a finite number`);
+    return x;
+  }
+  function float(value, what) {
+    const x = double(value, what);
+    if (Math.abs(x) > FLT_MAX && !Number.isFinite(Math.fround(x))) throw typeError(`${what}: ${x} is outside the float range`);
+    return x;
+  }
+  var bool = (value) => {
+    return !!value;
+  };
+  function string(value, what) {
+    if (typeof value === "string") return value;
+    if (typeof value === "symbol") throw typeError(`${what}: a Symbol is not a string`);
+    return String(value);
+  }
+  function enumValue(value, values, what) {
+    const s = typeof value === "string" ? value : string(value, what);
+    if (!values.has(s)) throw typeError(`${what}: '${s}' is not a valid value`);
+    return s;
+  }
+  function dictionary(value, what) {
+    if (value === void 0 || value === null) return EMPTY;
+    if (typeof value !== "object" && typeof value !== "function") throw typeError(`${what}: a dictionary must be an object`);
+    return value;
+  }
+  var EMPTY = Object.freeze({});
+  function required(dict, key, what) {
+    const value = dict[key];
+    if (value === void 0) throw typeError(`${what}: '${key}' is required`);
+    return value;
+  }
+  function sequence2(value, convert2, what) {
+    if (value === null || typeof value !== "object" && typeof value !== "function" || typeof value[Symbol.iterator] !== "function")
+      throw typeError(`${what}: a sequence must be iterable`);
+    const out = [];
+    let i = 0;
+    for (const item of value) out.push(convert2(item, `${what}[${i++}]`));
+    return out;
+  }
+  function record(value, convert2, what) {
+    const dict = dictionary(value, what);
+    const out = [];
+    for (const key of Object.keys(dict)) out.push([key, convert2(dict[key], `${what}.${key}`)]);
+    return out;
+  }
+  function promising(run) {
+    try {
+      return Promise.resolve(run());
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  }
+  var GPU_FEATURE_NAMES = /* @__PURE__ */ new Set([
+    "core-features-and-limits",
+    "depth-clip-control",
+    "depth32float-stencil8",
+    "texture-compression-bc",
+    "texture-compression-bc-sliced-3d",
+    "texture-compression-etc2",
+    "texture-compression-astc",
+    "texture-compression-astc-sliced-3d",
+    "timestamp-query",
+    "indirect-first-instance",
+    "shader-f16",
+    "rg11b10ufloat-renderable",
+    "bgra8unorm-storage",
+    "float32-filterable",
+    "float32-blendable",
+    "clip-distances",
+    "dual-source-blending",
+    "subgroups",
+    "texture-formats-tier1",
+    "texture-formats-tier2",
+    "primitive-index",
+    "texture-component-swizzle",
+    "subgroup-size-control",
+    "texture-compression-unaligned",
+    "atomic-vec2u-min-max"
+  ]);
+  var POWER_PREFERENCES = /* @__PURE__ */ new Set(["low-power", "high-performance"]);
+
+  // src/runtime/webgpu/generated/stream.js
+  var stream_exports = {};
+  __export(stream_exports, {
+    DICTS: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return DICTS},
+    ENUMS: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ENUMS},
+    ENUM_INDEX: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ENUM_INDEX},
+    ENUM_NAMES: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ENUM_NAMES},
+    KIND: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return KIND},
+    KINDS: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return KINDS},
+    OP: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return OP},
+    OPS: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return OPS},
+    OP_BITS: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return OP_BITS},
+    T: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return T},
+    UNIONS: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return UNIONS},
+    beginComputePass: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return beginComputePass},
+    beginOcclusionQuery: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return beginOcclusionQuery},
+    beginRenderPass: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return beginRenderPass},
+    clearBuffer: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return clearBuffer},
+    copyBufferToBuffer: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return copyBufferToBuffer},
+    copyBufferToTexture: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return copyBufferToTexture},
+    copyTextureToBuffer: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return copyTextureToBuffer},
+    copyTextureToTexture: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return copyTextureToTexture},
+    createBindGroup: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createBindGroup},
+    createBindGroupLayout: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createBindGroupLayout},
+    createBuffer: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createBuffer},
+    createCommandEncoder: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createCommandEncoder},
+    createComputePipeline: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createComputePipeline},
+    createPipelineLayout: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createPipelineLayout},
+    createQuerySet: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createQuerySet},
+    createRenderBundleEncoder: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createRenderBundleEncoder},
+    createRenderPipeline: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createRenderPipeline},
+    createSampler: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createSampler},
+    createShaderModule: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createShaderModule},
+    createTexture: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createTexture},
+    createView: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createView2},
+    destroy: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return destroy},
+    dispatchWorkgroups: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return dispatchWorkgroups},
+    dispatchWorkgroupsIndirect: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return dispatchWorkgroupsIndirect},
+    draw: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return draw},
+    drawIndexed: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return drawIndexed},
+    drawIndexedIndirect: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return drawIndexedIndirect},
+    drawIndirect: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return drawIndirect},
+    drop: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return drop},
+    end: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return end},
+    endOcclusionQuery: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return endOcclusionQuery},
+    executeBundles: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return executeBundles},
+    finish: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish3},
+    finishBundle: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finishBundle},
+    getBindGroupLayout: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return getBindGroupLayout},
+    getCompilationInfo: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return getCompilationInfo},
+    insertDebugMarker: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return insertDebugMarker},
+    mapAsync: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mapAsync},
+    onSubmittedWorkDone: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onSubmittedWorkDone},
+    popDebugGroup: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return popDebugGroup},
+    popErrorScope: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return popErrorScope},
+    pushDebugGroup: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return pushDebugGroup},
+    pushErrorScope: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return pushErrorScope},
+    resolveQuerySet: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return resolveQuerySet},
+    setBindGroup: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return setBindGroup},
+    setBlendConstant: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return setBlendConstant},
+    setComputePipeline: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return setComputePipeline},
+    setIndexBuffer: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return setIndexBuffer},
+    setPipeline: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return setPipeline},
+    setScissorRect: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return setScissorRect},
+    setStencilReference: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return setStencilReference},
+    setVertexBuffer: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return setVertexBuffer},
+    setViewport: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return setViewport},
+    submit: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return submit},
+    unmap: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return unmap},
+    writeBuffer: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return writeBuffer},
+    writeMapped: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return writeMapped},
+    writeTexture: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return writeTexture}
+  });
+
+  // src/runtime/webgpu/encode-support.js
+  var F64 = new Float64Array(1);
+  var F64W = new Uint32Array(F64.buffer);
+  function enumIndex(table, value, what) {
+    const index = table.get(value);
+    if (index !== void 0) return index;
+    const converted = string(value, what);
+    const again = table.get(converted);
+    if (again === void 0) throw typeError(`${what}: '${converted}' is not a valid value`);
+    return again;
+  }
+  function clampU16(value) {
+    const x = Number(value);
+    if (Number.isNaN(x)) return 0;
+    const clamped = Math.min(Math.max(x, 0), 65535);
+    const floor = Math.floor(clamped), frac = clamped - floor;
+    return frac > 0.5 || frac === 0.5 && floor % 2 === 1 ? floor + 1 : floor;
+  }
+
+  // src/runtime/webgpu/generated/stream.js
+  var OP_BITS = 10;
+  var T = Object.freeze({ "u32": 0, "i32": 1, "u64": 2, "f32": 3, "f64": 4, "bool": 5, "u16c": 6, "str": 7, "bytes": 8, "enum": 9, "id": 10, "anyId": 11, "new": 12, "opt": 13, "list": 14, "record": 15, "dict": 16, "union": 17 });
+  var KINDS = Object.freeze(["buffer", "texture", "textureView", "sampler", "bindGroupLayout", "pipelineLayout", "bindGroup", "shaderModule", "renderPipeline", "computePipeline", "commandEncoder", "renderPassEncoder", "computePassEncoder", "commandBuffer", "renderBundleEncoder", "renderBundle", "querySet"]);
+  var KIND = Object.freeze({ buffer: 0, texture: 1, textureView: 2, sampler: 3, bindGroupLayout: 4, pipelineLayout: 5, bindGroup: 6, shaderModule: 7, renderPipeline: 8, computePipeline: 9, commandEncoder: 10, renderPassEncoder: 11, computePassEncoder: 12, commandBuffer: 13, renderBundleEncoder: 14, renderBundle: 15, querySet: 16 });
+  var UNIONS = Object.freeze(["Extent3D", "Origin3D", "Color", "BindingResource", "Layout"]);
+  var ENUM_NAMES = Object.freeze(["GPUTextureFormat", "GPUTextureDimension", "GPUTextureViewDimension", "GPUTextureAspect", "GPUAddressMode", "GPUFilterMode", "GPUMipmapFilterMode", "GPUCompareFunction", "GPUBufferBindingType", "GPUSamplerBindingType", "GPUTextureSampleType", "GPUStorageTextureAccess", "GPUVertexStepMode", "GPUVertexFormat", "GPUPrimitiveTopology", "GPUIndexFormat", "GPUFrontFace", "GPUCullMode", "GPUStencilOperation", "GPUBlendOperation", "GPUBlendFactor", "GPULoadOp", "GPUStoreOp", "GPUQueryType", "GPUErrorFilter"]);
+  var ENUMS = [
+    ["r8unorm", "r8snorm", "r8uint", "r8sint", "r16unorm", "r16snorm", "r16uint", "r16sint", "r16float", "rg8unorm", "rg8snorm", "rg8uint", "rg8sint", "r32uint", "r32sint", "r32float", "rg16unorm", "rg16snorm", "rg16uint", "rg16sint", "rg16float", "rgba8unorm", "rgba8unorm-srgb", "rgba8snorm", "rgba8uint", "rgba8sint", "bgra8unorm", "bgra8unorm-srgb", "rgb9e5ufloat", "rgb10a2uint", "rgb10a2unorm", "rg11b10ufloat", "rg32uint", "rg32sint", "rg32float", "rgba16unorm", "rgba16snorm", "rgba16uint", "rgba16sint", "rgba16float", "rgba32uint", "rgba32sint", "rgba32float", "stencil8", "depth16unorm", "depth24plus", "depth24plus-stencil8", "depth32float", "depth32float-stencil8", "bc1-rgba-unorm", "bc1-rgba-unorm-srgb", "bc2-rgba-unorm", "bc2-rgba-unorm-srgb", "bc3-rgba-unorm", "bc3-rgba-unorm-srgb", "bc4-r-unorm", "bc4-r-snorm", "bc5-rg-unorm", "bc5-rg-snorm", "bc6h-rgb-ufloat", "bc6h-rgb-float", "bc7-rgba-unorm", "bc7-rgba-unorm-srgb", "etc2-rgb8unorm", "etc2-rgb8unorm-srgb", "etc2-rgb8a1unorm", "etc2-rgb8a1unorm-srgb", "etc2-rgba8unorm", "etc2-rgba8unorm-srgb", "eac-r11unorm", "eac-r11snorm", "eac-rg11unorm", "eac-rg11snorm", "astc-4x4-unorm", "astc-4x4-unorm-srgb", "astc-5x4-unorm", "astc-5x4-unorm-srgb", "astc-5x5-unorm", "astc-5x5-unorm-srgb", "astc-6x5-unorm", "astc-6x5-unorm-srgb", "astc-6x6-unorm", "astc-6x6-unorm-srgb", "astc-8x5-unorm", "astc-8x5-unorm-srgb", "astc-8x6-unorm", "astc-8x6-unorm-srgb", "astc-8x8-unorm", "astc-8x8-unorm-srgb", "astc-10x5-unorm", "astc-10x5-unorm-srgb", "astc-10x6-unorm", "astc-10x6-unorm-srgb", "astc-10x8-unorm", "astc-10x8-unorm-srgb", "astc-10x10-unorm", "astc-10x10-unorm-srgb", "astc-12x10-unorm", "astc-12x10-unorm-srgb", "astc-12x12-unorm", "astc-12x12-unorm-srgb"],
+    ["1d", "2d", "3d"],
+    ["1d", "2d", "2d-array", "cube", "cube-array", "3d"],
+    ["all", "stencil-only", "depth-only"],
+    ["clamp-to-edge", "repeat", "mirror-repeat"],
+    ["nearest", "linear"],
+    ["nearest", "linear"],
+    ["never", "less", "equal", "less-equal", "greater", "not-equal", "greater-equal", "always"],
+    ["uniform", "storage", "read-only-storage"],
+    ["filtering", "non-filtering", "comparison"],
+    ["float", "unfilterable-float", "depth", "sint", "uint"],
+    ["write-only", "read-only", "read-write"],
+    ["vertex", "instance"],
+    ["uint8", "uint8x2", "uint8x4", "sint8", "sint8x2", "sint8x4", "unorm8", "unorm8x2", "unorm8x4", "snorm8", "snorm8x2", "snorm8x4", "uint16", "uint16x2", "uint16x4", "sint16", "sint16x2", "sint16x4", "unorm16", "unorm16x2", "unorm16x4", "snorm16", "snorm16x2", "snorm16x4", "float16", "float16x2", "float16x4", "float32", "float32x2", "float32x3", "float32x4", "uint32", "uint32x2", "uint32x3", "uint32x4", "sint32", "sint32x2", "sint32x3", "sint32x4", "unorm10-10-10-2", "unorm8x4-bgra", "snorm10-10-10-2"],
+    ["point-list", "line-list", "line-strip", "triangle-list", "triangle-strip"],
+    ["uint16", "uint32"],
+    ["ccw", "cw"],
+    ["none", "front", "back"],
+    ["keep", "zero", "replace", "invert", "increment-clamp", "decrement-clamp", "increment-wrap", "decrement-wrap"],
+    ["add", "subtract", "reverse-subtract", "min", "max"],
+    ["zero", "one", "src", "one-minus-src", "src-alpha", "one-minus-src-alpha", "dst", "one-minus-dst", "dst-alpha", "one-minus-dst-alpha", "src-alpha-saturated", "constant", "one-minus-constant", "src1", "one-minus-src1", "src1-alpha", "one-minus-src1-alpha"],
+    ["load", "clear"],
+    ["store", "discard"],
+    ["occlusion", "timestamp"],
+    ["validation", "out-of-memory", "internal"]
+  ];
+  var ENUM_INDEX = ENUMS.map((values) => {
+    return new Map(values.map((value, index) => {
+      return [value, index];
+    }));
+  });
+  var DICTS = [
+    ["GPUExtent3DDict", [["width", [0], 0], ["height", [0], 1, 1], ["depthOrArrayLayers", [0], 1, 1]]],
+    ["GPUOrigin3DDict", [["x", [0], 1, 0], ["y", [0], 1, 0], ["z", [0], 1, 0]]],
+    ["GPUColorDict", [["r", [4], 0], ["g", [4], 0], ["b", [4], 0], ["a", [4], 0]]],
+    ["GPUBindingResourceWire", [["resource", [10, 15, 0], 0], ["offset", [2], 1, 0], ["size", [2], 2]]],
+    ["GPUBufferDescriptor", [["label", [7], 1, ""], ["size", [2], 0], ["usage", [0], 0], ["mappedAtCreation", [5], 1, false]]],
+    ["GPUTextureDescriptor", [["label", [7], 1, ""], ["size", [17, 0, [16, 0]], 0], ["mipLevelCount", [0], 1, 1], ["sampleCount", [0], 1, 1], ["dimension", [9, 1], 1, "2d"], ["format", [9, 0], 0], ["usage", [0], 0], ["viewFormats", [14, [9, 0]], 1, []], ["textureBindingViewDimension", [9, 2], 2]]],
+    ["GPUTextureViewDescriptor", [["label", [7], 1, ""], ["format", [9, 0], 2], ["dimension", [9, 2], 2], ["usage", [0], 1, 0], ["aspect", [9, 3], 1, "all"], ["baseMipLevel", [0], 1, 0], ["mipLevelCount", [0], 2], ["baseArrayLayer", [0], 1, 0], ["arrayLayerCount", [0], 2], ["swizzle", [7], 1, "rgba"]]],
+    ["GPUSamplerDescriptor", [["label", [7], 1, ""], ["addressModeU", [9, 4], 1, "clamp-to-edge"], ["addressModeV", [9, 4], 1, "clamp-to-edge"], ["addressModeW", [9, 4], 1, "clamp-to-edge"], ["magFilter", [9, 5], 1, "nearest"], ["minFilter", [9, 5], 1, "nearest"], ["mipmapFilter", [9, 6], 1, "nearest"], ["lodMinClamp", [3], 1, 0], ["lodMaxClamp", [3], 1, 32], ["compare", [9, 7], 2], ["maxAnisotropy", [6], 1, 1]]],
+    ["GPUBufferBindingLayout", [["type", [9, 8], 1, "uniform"], ["hasDynamicOffset", [5], 1, false], ["minBindingSize", [2], 1, 0]]],
+    ["GPUSamplerBindingLayout", [["type", [9, 9], 1, "filtering"]]],
+    ["GPUTextureBindingLayout", [["sampleType", [9, 10], 1, "float"], ["viewDimension", [9, 2], 1, "2d"], ["multisampled", [5], 1, false]]],
+    ["GPUStorageTextureBindingLayout", [["access", [9, 11], 1, "write-only"], ["format", [9, 0], 0], ["viewDimension", [9, 2], 1, "2d"]]],
+    ["GPUBindGroupLayoutEntry", [["binding", [0], 0], ["visibility", [0], 0], ["buffer", [16, 8], 2], ["sampler", [16, 9], 2], ["texture", [16, 10], 2], ["storageTexture", [16, 11], 2]]],
+    ["GPUBindGroupLayoutDescriptor", [["label", [7], 1, ""], ["entries", [14, [16, 12]], 0]]],
+    ["GPUPipelineLayoutDescriptor", [["label", [7], 1, ""], ["bindGroupLayouts", [14, [10, 16, 1]], 0]]],
+    ["GPUBindGroupEntry", [["binding", [0], 0], ["resource", [17, 3, [16, 3]], 0]]],
+    ["GPUBindGroupDescriptor", [["label", [7], 1, ""], ["layout", [10, 16, 0], 0], ["entries", [14, [16, 15]], 0]]],
+    ["GPUShaderModuleDescriptor", [["label", [7], 1, ""], ["code", [7], 0]]],
+    ["GPUProgrammableStage", [["module", [10, 128, 0], 0], ["entryPoint", [7], 2], ["constants", [15, [4]], 1, {}]]],
+    ["GPUComputePipelineDescriptor", [["label", [7], 1, ""], ["layout", [17, 4, [10, 32, 1]], 0], ["compute", [16, 18], 0]]],
+    ["GPUVertexAttribute", [["format", [9, 13], 0], ["offset", [2], 0], ["shaderLocation", [0], 0]]],
+    ["GPUVertexBufferLayout", [["arrayStride", [2], 0], ["stepMode", [9, 12], 1, "vertex"], ["attributes", [14, [16, 20]], 0]]],
+    ["GPUVertexState", [["module", [10, 128, 0], 0], ["entryPoint", [7], 2], ["constants", [15, [4]], 1, {}], ["buffers", [14, [13, [16, 21]]], 1, []]]],
+    ["GPUPrimitiveState", [["topology", [9, 14], 1, "triangle-list"], ["stripIndexFormat", [9, 15], 2], ["frontFace", [9, 16], 1, "ccw"], ["cullMode", [9, 17], 1, "none"], ["unclippedDepth", [5], 1, false]]],
+    ["GPUStencilFaceState", [["compare", [9, 7], 1, "always"], ["failOp", [9, 18], 1, "keep"], ["depthFailOp", [9, 18], 1, "keep"], ["passOp", [9, 18], 1, "keep"]]],
+    ["GPUDepthStencilState", [["format", [9, 0], 0], ["depthWriteEnabled", [5], 2], ["depthCompare", [9, 7], 2], ["stencilFront", [16, 24], 1, {}], ["stencilBack", [16, 24], 1, {}], ["stencilReadMask", [0], 1, 4294967295], ["stencilWriteMask", [0], 1, 4294967295], ["depthBias", [1], 1, 0], ["depthBiasSlopeScale", [3], 1, 0], ["depthBiasClamp", [3], 1, 0]]],
+    ["GPUMultisampleState", [["count", [0], 1, 1], ["mask", [0], 1, 4294967295], ["alphaToCoverageEnabled", [5], 1, false]]],
+    ["GPUBlendComponent", [["operation", [9, 19], 1, "add"], ["srcFactor", [9, 20], 1, "one"], ["dstFactor", [9, 20], 1, "zero"]]],
+    ["GPUBlendState", [["color", [16, 27], 0], ["alpha", [16, 27], 0]]],
+    ["GPUColorTargetState", [["format", [9, 0], 0], ["blend", [16, 28], 2], ["writeMask", [0], 1, 15]]],
+    ["GPUFragmentState", [["module", [10, 128, 0], 0], ["entryPoint", [7], 2], ["constants", [15, [4]], 1, {}], ["targets", [14, [13, [16, 29]]], 0]]],
+    ["GPURenderPipelineDescriptor", [["label", [7], 1, ""], ["layout", [17, 4, [10, 32, 1]], 0], ["vertex", [16, 22], 0], ["primitive", [16, 23], 1, {}], ["depthStencil", [16, 25], 2], ["multisample", [16, 26], 1, {}], ["fragment", [16, 30], 2]]],
+    ["GPUCommandEncoderDescriptor", [["label", [7], 1, ""]]],
+    ["GPUComputePassDescriptor", [["label", [7], 1, ""]]],
+    ["GPURenderPassColorAttachment", [["view", [10, 6, 0], 0], ["depthSlice", [0], 2], ["resolveTarget", [10, 6, 0], 2], ["clearValue", [17, 2, [16, 2]], 2], ["loadOp", [9, 21], 0], ["storeOp", [9, 22], 0]]],
+    ["GPURenderPassDepthStencilAttachment", [["view", [10, 6, 0], 0], ["depthClearValue", [3], 2], ["depthLoadOp", [9, 21], 2], ["depthStoreOp", [9, 22], 2], ["depthReadOnly", [5], 1, false], ["stencilClearValue", [0], 1, 0], ["stencilLoadOp", [9, 21], 2], ["stencilStoreOp", [9, 22], 2], ["stencilReadOnly", [5], 1, false]]],
+    ["GPURenderPassDescriptor", [["label", [7], 1, ""], ["colorAttachments", [14, [13, [16, 34]]], 0], ["depthStencilAttachment", [16, 35], 2], ["occlusionQuerySet", [10, 65536, 0], 2], ["maxDrawCount", [2], 1, 5e7]]],
+    ["GPUCommandBufferDescriptor", [["label", [7], 1, ""]]],
+    ["GPURenderBundleEncoderDescriptor", [["label", [7], 1, ""], ["colorFormats", [14, [13, [9, 0]]], 0], ["depthStencilFormat", [9, 0], 2], ["sampleCount", [0], 1, 1], ["depthReadOnly", [5], 1, false], ["stencilReadOnly", [5], 1, false]]],
+    ["GPURenderBundleDescriptor", [["label", [7], 1, ""]]],
+    ["GPUQuerySetDescriptor", [["label", [7], 1, ""], ["type", [9, 23], 0], ["count", [0], 0]]],
+    ["GPUTexelCopyBufferLayout", [["offset", [2], 1, 0], ["bytesPerRow", [0], 2], ["rowsPerImage", [0], 2]]],
+    ["GPUTexelCopyBufferInfo", [["offset", [2], 1, 0], ["bytesPerRow", [0], 2], ["rowsPerImage", [0], 2], ["buffer", [10, 1, 0], 0]]],
+    ["GPUTexelCopyTextureInfo", [["texture", [10, 2, 0], 0], ["mipLevel", [0], 1, 0], ["origin", [17, 1, [16, 1]], 1, {}], ["aspect", [9, 3], 1, "all"]]]
+  ];
+  var OPS = [
+    ["createBuffer", [["buffer", [12, 0]], ["descriptor", [16, 4]]]],
+    ["createTexture", [["texture", [12, 1]], ["descriptor", [16, 5]]]],
+    ["createView", [["view", [12, 2]], ["texture", [10, 2, 0]], ["descriptor", [16, 6]]]],
+    ["createSampler", [["sampler", [12, 3]], ["descriptor", [16, 7]]]],
+    ["createBindGroupLayout", [["layout", [12, 4]], ["descriptor", [16, 13]]]],
+    ["createPipelineLayout", [["layout", [12, 5]], ["descriptor", [16, 14]]]],
+    ["createBindGroup", [["group", [12, 6]], ["descriptor", [16, 16]]]],
+    ["createShaderModule", [["module", [12, 7]], ["descriptor", [16, 17]]]],
+    ["createComputePipeline", [["pipeline", [12, 9]], ["request", [0]], ["descriptor", [16, 19]]]],
+    ["createRenderPipeline", [["pipeline", [12, 8]], ["request", [0]], ["descriptor", [16, 31]]]],
+    ["getBindGroupLayout", [["layout", [12, 4]], ["pipeline", [10, 768, 0]], ["index", [0]]]],
+    ["createCommandEncoder", [["encoder", [12, 10]], ["descriptor", [16, 32]]]],
+    ["createRenderBundleEncoder", [["encoder", [12, 14]], ["descriptor", [16, 38]]]],
+    ["createQuerySet", [["set", [12, 16]], ["descriptor", [16, 40]]]],
+    ["destroy", [["object", [10, 65539, 0]]]],
+    ["drop", [["object", [11]]]],
+    ["mapAsync", [["buffer", [10, 1, 0]], ["request", [0]], ["mode", [0]], ["offset", [2]], ["size", [13, [2]]]]],
+    ["writeMapped", [["buffer", [10, 1, 0]], ["offset", [2]], ["data", [8]]]],
+    ["unmap", [["buffer", [10, 1, 0]]]],
+    ["beginRenderPass", [["pass", [12, 11]], ["encoder", [10, 1024, 0]], ["descriptor", [16, 36]]]],
+    ["beginComputePass", [["pass", [12, 12]], ["encoder", [10, 1024, 0]], ["descriptor", [16, 33]]]],
+    ["copyBufferToBuffer", [["encoder", [10, 1024, 0]], ["source", [10, 1, 0]], ["sourceOffset", [2]], ["destination", [10, 1, 0]], ["destinationOffset", [2]], ["size", [13, [2]]]]],
+    ["copyBufferToTexture", [["encoder", [10, 1024, 0]], ["source", [16, 42]], ["destination", [16, 43]], ["size", [17, 0, [16, 0]]]]],
+    ["copyTextureToBuffer", [["encoder", [10, 1024, 0]], ["source", [16, 43]], ["destination", [16, 42]], ["size", [17, 0, [16, 0]]]]],
+    ["copyTextureToTexture", [["encoder", [10, 1024, 0]], ["source", [16, 43]], ["destination", [16, 43]], ["size", [17, 0, [16, 0]]]]],
+    ["clearBuffer", [["encoder", [10, 1024, 0]], ["buffer", [10, 1, 0]], ["offset", [2]], ["size", [13, [2]]]]],
+    ["resolveQuerySet", [["encoder", [10, 1024, 0]], ["set", [10, 65536, 0]], ["first", [0]], ["count", [0]], ["destination", [10, 1, 0]], ["destinationOffset", [2]]]],
+    ["finish", [["buffer", [12, 13]], ["encoder", [10, 1024, 0]], ["descriptor", [16, 37]]]],
+    ["pushDebugGroup", [["encoder", [10, 23552, 0]], ["label", [7]]]],
+    ["popDebugGroup", [["encoder", [10, 23552, 0]]]],
+    ["insertDebugMarker", [["encoder", [10, 23552, 0]], ["label", [7]]]],
+    ["setPipeline", [["pass", [10, 18432, 0]], ["pipeline", [10, 256, 0]]]],
+    ["setBindGroup", [["pass", [10, 22528, 0]], ["index", [0]], ["group", [10, 64, 1]], ["offsets", [14, [0]]]]],
+    ["setVertexBuffer", [["pass", [10, 18432, 0]], ["slot", [0]], ["buffer", [10, 1, 1]], ["offset", [2]], ["size", [13, [2]]]]],
+    ["setIndexBuffer", [["pass", [10, 18432, 0]], ["buffer", [10, 1, 0]], ["format", [9, 15]], ["offset", [2]], ["size", [13, [2]]]]],
+    ["draw", [["pass", [10, 18432, 0]], ["vertexCount", [0]], ["instanceCount", [0]], ["firstVertex", [0]], ["firstInstance", [0]]]],
+    ["drawIndexed", [["pass", [10, 18432, 0]], ["indexCount", [0]], ["instanceCount", [0]], ["firstIndex", [0]], ["baseVertex", [1]], ["firstInstance", [0]]]],
+    ["drawIndirect", [["pass", [10, 18432, 0]], ["buffer", [10, 1, 0]], ["offset", [2]]]],
+    ["drawIndexedIndirect", [["pass", [10, 18432, 0]], ["buffer", [10, 1, 0]], ["offset", [2]]]],
+    ["setViewport", [["pass", [10, 2048, 0]], ["x", [3]], ["y", [3]], ["width", [3]], ["height", [3]], ["minDepth", [3]], ["maxDepth", [3]]]],
+    ["setScissorRect", [["pass", [10, 2048, 0]], ["x", [0]], ["y", [0]], ["width", [0]], ["height", [0]]]],
+    ["setBlendConstant", [["pass", [10, 2048, 0]], ["color", [17, 2, [16, 2]]]]],
+    ["setStencilReference", [["pass", [10, 2048, 0]], ["reference", [0]]]],
+    ["beginOcclusionQuery", [["pass", [10, 2048, 0]], ["index", [0]]]],
+    ["endOcclusionQuery", [["pass", [10, 2048, 0]]]],
+    ["executeBundles", [["pass", [10, 2048, 0]], ["bundles", [14, [10, 32768, 0]]]]],
+    ["setComputePipeline", [["pass", [10, 4096, 0]], ["pipeline", [10, 512, 0]]]],
+    ["dispatchWorkgroups", [["pass", [10, 4096, 0]], ["x", [0]], ["y", [0]], ["z", [0]]]],
+    ["dispatchWorkgroupsIndirect", [["pass", [10, 4096, 0]], ["buffer", [10, 1, 0]], ["offset", [2]]]],
+    ["end", [["pass", [10, 6144, 0]]]],
+    ["finishBundle", [["bundle", [12, 15]], ["encoder", [10, 16384, 0]], ["descriptor", [16, 39]]]],
+    ["submit", [["buffers", [14, [10, 8192, 0]]]]],
+    ["writeBuffer", [["buffer", [10, 1, 0]], ["offset", [2]], ["data", [8]]]],
+    ["writeTexture", [["destination", [16, 43]], ["data", [8]], ["layout", [16, 41]], ["size", [17, 0, [16, 0]]]]],
+    ["onSubmittedWorkDone", [["request", [0]]]],
+    ["pushErrorScope", [["filter", [9, 24]]]],
+    ["popErrorScope", [["request", [0]]]],
+    ["getCompilationInfo", [["module", [10, 128, 0]], ["request", [0]]]]
+  ];
+  var OP = Object.freeze({ createBuffer: 1, createTexture: 2, createView: 3, createSampler: 4, createBindGroupLayout: 5, createPipelineLayout: 6, createBindGroup: 7, createShaderModule: 8, createComputePipeline: 9, createRenderPipeline: 10, getBindGroupLayout: 11, createCommandEncoder: 12, createRenderBundleEncoder: 13, createQuerySet: 14, destroy: 15, drop: 16, mapAsync: 17, writeMapped: 18, unmap: 19, beginRenderPass: 20, beginComputePass: 21, copyBufferToBuffer: 22, copyBufferToTexture: 23, copyTextureToBuffer: 24, copyTextureToTexture: 25, clearBuffer: 26, resolveQuerySet: 27, finish: 28, pushDebugGroup: 29, popDebugGroup: 30, insertDebugMarker: 31, setPipeline: 32, setBindGroup: 33, setVertexBuffer: 34, setIndexBuffer: 35, draw: 36, drawIndexed: 37, drawIndirect: 38, drawIndexedIndirect: 39, setViewport: 40, setScissorRect: 41, setBlendConstant: 42, setStencilReference: 43, beginOcclusionQuery: 44, endOcclusionQuery: 45, executeBundles: 46, setComputePipeline: 47, dispatchWorkgroups: 48, dispatchWorkgroupsIndirect: 49, end: 50, finishBundle: 51, submit: 52, writeBuffer: 53, writeTexture: 54, onSubmittedWorkDone: 55, pushErrorScope: 56, popErrorScope: 57, getCompilationInfo: 58 });
+  var TY0 = [16, 4];
+  var TY1 = [16, 5];
+  var TY2 = [16, 6];
+  var TY3 = [16, 7];
+  var TY4 = [16, 13];
+  var TY5 = [16, 14];
+  var TY6 = [16, 16];
+  var TY7 = [16, 17];
+  var TY8 = [16, 19];
+  var TY9 = [16, 31];
+  var TY10 = [16, 32];
+  var TY11 = [16, 38];
+  var TY12 = [16, 40];
+  var TY13 = [16, 36];
+  var TY14 = [16, 33];
+  var TY15 = [16, 42];
+  var TY16 = [16, 43];
+  var TY17 = [17, 0, [16, 0]];
+  var TY18 = [16, 37];
+  var TY19 = [17, 2, [16, 2]];
+  var TY20 = [14, [10, 32768, 0]];
+  var TY21 = [16, 39];
+  var TY22 = [14, [10, 8192, 0]];
+  var TY23 = [16, 41];
+  function createBuffer(s, buffer, descriptor, ctx) {
+    const MOST2 = 3, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = buffer;
+      s.length = n;
+      s.value(TY0, descriptor, "createBuffer: descriptor", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 1);
+  }
+  function createTexture(s, texture, descriptor, ctx) {
+    const MOST2 = 3, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = texture;
+      s.length = n;
+      s.value(TY1, descriptor, "createTexture: descriptor", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 2);
+  }
+  function createView2(s, view2, texture, descriptor, ctx) {
+    const MOST2 = 4, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = view2;
+      a[n++] = texture;
+      s.length = n;
+      s.value(TY2, descriptor, "createView: descriptor", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 3);
+  }
+  function createSampler(s, sampler, descriptor, ctx) {
+    const MOST2 = 3, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = sampler;
+      s.length = n;
+      s.value(TY3, descriptor, "createSampler: descriptor", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 4);
+  }
+  function createBindGroupLayout(s, layout, descriptor, ctx) {
+    const MOST2 = 3, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = layout;
+      s.length = n;
+      s.value(TY4, descriptor, "createBindGroupLayout: descriptor", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 5);
+  }
+  function createPipelineLayout(s, layout, descriptor, ctx) {
+    const MOST2 = 3, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = layout;
+      s.length = n;
+      s.value(TY5, descriptor, "createPipelineLayout: descriptor", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 6);
+  }
+  function createBindGroup(s, group, descriptor, ctx) {
+    const MOST2 = 3, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = group;
+      s.length = n;
+      s.value(TY6, descriptor, "createBindGroup: descriptor", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 7);
+  }
+  function createShaderModule(s, module, descriptor, ctx) {
+    const MOST2 = 3, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = module;
+      s.length = n;
+      s.value(TY7, descriptor, "createShaderModule: descriptor", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 8);
+  }
+  function createComputePipeline(s, pipeline, request2, descriptor, ctx) {
+    const MOST2 = 4, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = pipeline;
+      a[n++] = typeof request2 === "number" && request2 >>> 0 === request2 ? request2 : u32(request2, "createComputePipeline: request");
+      s.length = n;
+      s.value(TY8, descriptor, "createComputePipeline: descriptor", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 9);
+  }
+  function createRenderPipeline(s, pipeline, request2, descriptor, ctx) {
+    const MOST2 = 4, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = pipeline;
+      a[n++] = typeof request2 === "number" && request2 >>> 0 === request2 ? request2 : u32(request2, "createRenderPipeline: request");
+      s.length = n;
+      s.value(TY9, descriptor, "createRenderPipeline: descriptor", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 10);
+  }
+  function getBindGroupLayout(s, layout, pipeline, index) {
+    const MOST2 = 4, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = layout;
+    a[n++] = pipeline;
+    a[n++] = typeof index === "number" && index >>> 0 === index ? index : u32(index, "getBindGroupLayout: index");
+    a[start] = 11 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function createCommandEncoder(s, encoder, descriptor, ctx) {
+    const MOST2 = 3, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = encoder;
+      s.length = n;
+      s.value(TY10, descriptor, "createCommandEncoder: descriptor", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 12);
+  }
+  function createRenderBundleEncoder(s, encoder, descriptor, ctx) {
+    const MOST2 = 3, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = encoder;
+      s.length = n;
+      s.value(TY11, descriptor, "createRenderBundleEncoder: descriptor", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 13);
+  }
+  function createQuerySet(s, set, descriptor, ctx) {
+    const MOST2 = 3, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = set;
+      s.length = n;
+      s.value(TY12, descriptor, "createQuerySet: descriptor", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 14);
+  }
+  function destroy(s, object) {
+    const MOST2 = 2, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = object;
+    a[start] = 15 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function drop(s, object) {
+    const MOST2 = 2, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = object;
+    a[start] = 16 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function mapAsync(s, buffer, request2, mode, offset, size) {
+    const MOST2 = 9, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = buffer;
+    a[n++] = typeof request2 === "number" && request2 >>> 0 === request2 ? request2 : u32(request2, "mapAsync: request");
+    a[n++] = typeof mode === "number" && mode >>> 0 === mode ? mode : u32(mode, "mapAsync: mode");
+    {
+      const v = typeof offset === "number" && offset >>> 0 === offset ? offset : u64(offset, "mapAsync: offset");
+      a[n++] = v >>> 0;
+      a[n++] = v / 4294967296 >>> 0;
+    }
+    if (size === void 0) a[n++] = 0;
+    else {
+      a[n++] = 1;
+      {
+        const v = typeof size === "number" && size >>> 0 === size ? size : u64(size, "mapAsync: size");
+        a[n++] = v >>> 0;
+        a[n++] = v / 4294967296 >>> 0;
+      }
+    }
+    a[start] = 17 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function writeMapped(s, buffer, offset, data) {
+    const MOST2 = 6, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = buffer;
+      {
+        const v = typeof offset === "number" && offset >>> 0 === offset ? offset : u64(offset, "writeMapped: offset");
+        a[n++] = v >>> 0;
+        a[n++] = v / 4294967296 >>> 0;
+      }
+      s.length = n;
+      s.bytes(data, "writeMapped: data");
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 18);
+  }
+  function unmap(s, buffer) {
+    const MOST2 = 2, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = buffer;
+    a[start] = 19 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function beginRenderPass(s, pass, encoder, descriptor, ctx) {
+    const MOST2 = 4, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = pass;
+      a[n++] = encoder;
+      s.length = n;
+      s.value(TY13, descriptor, "beginRenderPass: descriptor", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 20);
+  }
+  function beginComputePass(s, pass, encoder, descriptor, ctx) {
+    const MOST2 = 4, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = pass;
+      a[n++] = encoder;
+      s.length = n;
+      s.value(TY14, descriptor, "beginComputePass: descriptor", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 21);
+  }
+  function copyBufferToBuffer(s, encoder, source3, sourceOffset, destination, destinationOffset, size) {
+    const MOST2 = 11, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = encoder;
+    a[n++] = source3;
+    {
+      const v = typeof sourceOffset === "number" && sourceOffset >>> 0 === sourceOffset ? sourceOffset : u64(sourceOffset, "copyBufferToBuffer: sourceOffset");
+      a[n++] = v >>> 0;
+      a[n++] = v / 4294967296 >>> 0;
+    }
+    a[n++] = destination;
+    {
+      const v = typeof destinationOffset === "number" && destinationOffset >>> 0 === destinationOffset ? destinationOffset : u64(destinationOffset, "copyBufferToBuffer: destinationOffset");
+      a[n++] = v >>> 0;
+      a[n++] = v / 4294967296 >>> 0;
+    }
+    if (size === void 0) a[n++] = 0;
+    else {
+      a[n++] = 1;
+      {
+        const v = typeof size === "number" && size >>> 0 === size ? size : u64(size, "copyBufferToBuffer: size");
+        a[n++] = v >>> 0;
+        a[n++] = v / 4294967296 >>> 0;
+      }
+    }
+    a[start] = 22 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function copyBufferToTexture(s, encoder, source3, destination, size, ctx) {
+    const MOST2 = 5, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = encoder;
+      s.length = n;
+      s.value(TY15, source3, "copyBufferToTexture: source", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+      s.length = n;
+      s.value(TY16, destination, "copyBufferToTexture: destination", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+      s.length = n;
+      s.value(TY17, size, "copyBufferToTexture: size", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 23);
+  }
+  function copyTextureToBuffer(s, encoder, source3, destination, size, ctx) {
+    const MOST2 = 5, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = encoder;
+      s.length = n;
+      s.value(TY16, source3, "copyTextureToBuffer: source", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+      s.length = n;
+      s.value(TY15, destination, "copyTextureToBuffer: destination", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+      s.length = n;
+      s.value(TY17, size, "copyTextureToBuffer: size", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 24);
+  }
+  function copyTextureToTexture(s, encoder, source3, destination, size, ctx) {
+    const MOST2 = 5, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = encoder;
+      s.length = n;
+      s.value(TY16, source3, "copyTextureToTexture: source", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+      s.length = n;
+      s.value(TY16, destination, "copyTextureToTexture: destination", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+      s.length = n;
+      s.value(TY17, size, "copyTextureToTexture: size", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 25);
+  }
+  function clearBuffer(s, encoder, buffer, offset, size) {
+    const MOST2 = 8, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = encoder;
+    a[n++] = buffer;
+    {
+      const v = typeof offset === "number" && offset >>> 0 === offset ? offset : u64(offset, "clearBuffer: offset");
+      a[n++] = v >>> 0;
+      a[n++] = v / 4294967296 >>> 0;
+    }
+    if (size === void 0) a[n++] = 0;
+    else {
+      a[n++] = 1;
+      {
+        const v = typeof size === "number" && size >>> 0 === size ? size : u64(size, "clearBuffer: size");
+        a[n++] = v >>> 0;
+        a[n++] = v / 4294967296 >>> 0;
+      }
+    }
+    a[start] = 26 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function resolveQuerySet(s, encoder, set, first, count, destination, destinationOffset) {
+    const MOST2 = 8, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = encoder;
+    a[n++] = set;
+    a[n++] = typeof first === "number" && first >>> 0 === first ? first : u32(first, "resolveQuerySet: first");
+    a[n++] = typeof count === "number" && count >>> 0 === count ? count : u32(count, "resolveQuerySet: count");
+    a[n++] = destination;
+    {
+      const v = typeof destinationOffset === "number" && destinationOffset >>> 0 === destinationOffset ? destinationOffset : u64(destinationOffset, "resolveQuerySet: destinationOffset");
+      a[n++] = v >>> 0;
+      a[n++] = v / 4294967296 >>> 0;
+    }
+    a[start] = 27 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function finish3(s, buffer, encoder, descriptor, ctx) {
+    const MOST2 = 4, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = buffer;
+      a[n++] = encoder;
+      s.length = n;
+      s.value(TY18, descriptor, "finish: descriptor", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 28);
+  }
+  function pushDebugGroup(s, encoder, label2) {
+    const MOST2 = 4, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = encoder;
+      s.length = n;
+      s.str(string(label2, "pushDebugGroup: label"));
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 29);
+  }
+  function popDebugGroup(s, encoder) {
+    const MOST2 = 2, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = encoder;
+    a[start] = 30 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function insertDebugMarker(s, encoder, label2) {
+    const MOST2 = 4, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = encoder;
+      s.length = n;
+      s.str(string(label2, "insertDebugMarker: label"));
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 31);
+  }
+  function setPipeline(s, pass, pipeline) {
+    const MOST2 = 3, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = pass;
+    a[n++] = pipeline;
+    a[start] = 32 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function setBindGroup(s, pass, index, group, offsets) {
+    const MOST2 = 5, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = pass;
+      a[n++] = typeof index === "number" && index >>> 0 === index ? index : u32(index, "setBindGroup: index");
+      a[n++] = group;
+      {
+        const list2 = offsets, count = list2.length >>> 0;
+        s.length = n;
+        s.reserve(count + MOST2);
+        a = s.words;
+        a[n++] = count;
+        for (let i = 0; i < count; i++) a[n++] = u32(list2[i], "setBindGroup: offsets");
+      }
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 33);
+  }
+  function setVertexBuffer(s, pass, slot2, buffer, offset, size) {
+    const MOST2 = 9, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = pass;
+    a[n++] = typeof slot2 === "number" && slot2 >>> 0 === slot2 ? slot2 : u32(slot2, "setVertexBuffer: slot");
+    a[n++] = buffer;
+    {
+      const v = typeof offset === "number" && offset >>> 0 === offset ? offset : u64(offset, "setVertexBuffer: offset");
+      a[n++] = v >>> 0;
+      a[n++] = v / 4294967296 >>> 0;
+    }
+    if (size === void 0) a[n++] = 0;
+    else {
+      a[n++] = 1;
+      {
+        const v = typeof size === "number" && size >>> 0 === size ? size : u64(size, "setVertexBuffer: size");
+        a[n++] = v >>> 0;
+        a[n++] = v / 4294967296 >>> 0;
+      }
+    }
+    a[start] = 34 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function setIndexBuffer(s, pass, buffer, format, offset, size) {
+    const MOST2 = 9, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = pass;
+    a[n++] = buffer;
+    a[n++] = enumIndex(ENUM_INDEX[15], format, "setIndexBuffer: format");
+    {
+      const v = typeof offset === "number" && offset >>> 0 === offset ? offset : u64(offset, "setIndexBuffer: offset");
+      a[n++] = v >>> 0;
+      a[n++] = v / 4294967296 >>> 0;
+    }
+    if (size === void 0) a[n++] = 0;
+    else {
+      a[n++] = 1;
+      {
+        const v = typeof size === "number" && size >>> 0 === size ? size : u64(size, "setIndexBuffer: size");
+        a[n++] = v >>> 0;
+        a[n++] = v / 4294967296 >>> 0;
+      }
+    }
+    a[start] = 35 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function draw(s, pass, vertexCount, instanceCount, firstVertex, firstInstance) {
+    const MOST2 = 6, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = pass;
+    a[n++] = typeof vertexCount === "number" && vertexCount >>> 0 === vertexCount ? vertexCount : u32(vertexCount, "draw: vertexCount");
+    a[n++] = typeof instanceCount === "number" && instanceCount >>> 0 === instanceCount ? instanceCount : u32(instanceCount, "draw: instanceCount");
+    a[n++] = typeof firstVertex === "number" && firstVertex >>> 0 === firstVertex ? firstVertex : u32(firstVertex, "draw: firstVertex");
+    a[n++] = typeof firstInstance === "number" && firstInstance >>> 0 === firstInstance ? firstInstance : u32(firstInstance, "draw: firstInstance");
+    a[start] = 36 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function drawIndexed(s, pass, indexCount, instanceCount, firstIndex, baseVertex, firstInstance) {
+    const MOST2 = 7, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = pass;
+    a[n++] = typeof indexCount === "number" && indexCount >>> 0 === indexCount ? indexCount : u32(indexCount, "drawIndexed: indexCount");
+    a[n++] = typeof instanceCount === "number" && instanceCount >>> 0 === instanceCount ? instanceCount : u32(instanceCount, "drawIndexed: instanceCount");
+    a[n++] = typeof firstIndex === "number" && firstIndex >>> 0 === firstIndex ? firstIndex : u32(firstIndex, "drawIndexed: firstIndex");
+    a[n++] = typeof baseVertex === "number" && (baseVertex | 0) === baseVertex ? baseVertex : i32(baseVertex, "drawIndexed: baseVertex");
+    a[n++] = typeof firstInstance === "number" && firstInstance >>> 0 === firstInstance ? firstInstance : u32(firstInstance, "drawIndexed: firstInstance");
+    a[start] = 37 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function drawIndirect(s, pass, buffer, offset) {
+    const MOST2 = 5, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = pass;
+    a[n++] = buffer;
+    {
+      const v = typeof offset === "number" && offset >>> 0 === offset ? offset : u64(offset, "drawIndirect: offset");
+      a[n++] = v >>> 0;
+      a[n++] = v / 4294967296 >>> 0;
+    }
+    a[start] = 38 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function drawIndexedIndirect(s, pass, buffer, offset) {
+    const MOST2 = 5, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = pass;
+    a[n++] = buffer;
+    {
+      const v = typeof offset === "number" && offset >>> 0 === offset ? offset : u64(offset, "drawIndexedIndirect: offset");
+      a[n++] = v >>> 0;
+      a[n++] = v / 4294967296 >>> 0;
+    }
+    a[start] = 39 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function setViewport(s, pass, x, y, width, height, minDepth, maxDepth) {
+    const MOST2 = 8, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = pass;
+    s.f32[n++] = float(x, "setViewport: x");
+    s.f32[n++] = float(y, "setViewport: y");
+    s.f32[n++] = float(width, "setViewport: width");
+    s.f32[n++] = float(height, "setViewport: height");
+    s.f32[n++] = float(minDepth, "setViewport: minDepth");
+    s.f32[n++] = float(maxDepth, "setViewport: maxDepth");
+    a[start] = 40 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function setScissorRect(s, pass, x, y, width, height) {
+    const MOST2 = 6, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = pass;
+    a[n++] = typeof x === "number" && x >>> 0 === x ? x : u32(x, "setScissorRect: x");
+    a[n++] = typeof y === "number" && y >>> 0 === y ? y : u32(y, "setScissorRect: y");
+    a[n++] = typeof width === "number" && width >>> 0 === width ? width : u32(width, "setScissorRect: width");
+    a[n++] = typeof height === "number" && height >>> 0 === height ? height : u32(height, "setScissorRect: height");
+    a[start] = 41 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function setBlendConstant(s, pass, color, ctx) {
+    const MOST2 = 3, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = pass;
+      s.length = n;
+      s.value(TY19, color, "setBlendConstant: color", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 42);
+  }
+  function setStencilReference(s, pass, reference) {
+    const MOST2 = 3, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = pass;
+    a[n++] = typeof reference === "number" && reference >>> 0 === reference ? reference : u32(reference, "setStencilReference: reference");
+    a[start] = 43 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function beginOcclusionQuery(s, pass, index) {
+    const MOST2 = 3, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = pass;
+    a[n++] = typeof index === "number" && index >>> 0 === index ? index : u32(index, "beginOcclusionQuery: index");
+    a[start] = 44 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function endOcclusionQuery(s, pass) {
+    const MOST2 = 2, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = pass;
+    a[start] = 45 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function executeBundles(s, pass, bundles, ctx) {
+    const MOST2 = 3, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = pass;
+      s.length = n;
+      s.value(TY20, bundles, "executeBundles: bundles", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 46);
+  }
+  function setComputePipeline(s, pass, pipeline) {
+    const MOST2 = 3, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = pass;
+    a[n++] = pipeline;
+    a[start] = 47 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function dispatchWorkgroups(s, pass, x, y, z) {
+    const MOST2 = 5, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = pass;
+    a[n++] = typeof x === "number" && x >>> 0 === x ? x : u32(x, "dispatchWorkgroups: x");
+    a[n++] = typeof y === "number" && y >>> 0 === y ? y : u32(y, "dispatchWorkgroups: y");
+    a[n++] = typeof z === "number" && z >>> 0 === z ? z : u32(z, "dispatchWorkgroups: z");
+    a[start] = 48 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function dispatchWorkgroupsIndirect(s, pass, buffer, offset) {
+    const MOST2 = 5, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = pass;
+    a[n++] = buffer;
+    {
+      const v = typeof offset === "number" && offset >>> 0 === offset ? offset : u64(offset, "dispatchWorkgroupsIndirect: offset");
+      a[n++] = v >>> 0;
+      a[n++] = v / 4294967296 >>> 0;
+    }
+    a[start] = 49 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function end(s, pass) {
+    const MOST2 = 2, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = pass;
+    a[start] = 50 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function finishBundle(s, bundle, encoder, descriptor, ctx) {
+    const MOST2 = 4, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = bundle;
+      a[n++] = encoder;
+      s.length = n;
+      s.value(TY21, descriptor, "finishBundle: descriptor", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 51);
+  }
+  function submit(s, buffers2, ctx) {
+    const MOST2 = 2, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      s.length = n;
+      s.value(TY22, buffers2, "submit: buffers", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 52);
+  }
+  function writeBuffer(s, buffer, offset, data) {
+    const MOST2 = 6, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = buffer;
+      {
+        const v = typeof offset === "number" && offset >>> 0 === offset ? offset : u64(offset, "writeBuffer: offset");
+        a[n++] = v >>> 0;
+        a[n++] = v / 4294967296 >>> 0;
+      }
+      s.length = n;
+      s.bytes(data, "writeBuffer: data");
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 53);
+  }
+  function writeTexture(s, destination, data, layout, size, ctx) {
+    const MOST2 = 6, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      s.length = n;
+      s.value(TY16, destination, "writeTexture: destination", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+      s.length = n;
+      s.bytes(data, "writeTexture: data");
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+      s.length = n;
+      s.value(TY23, layout, "writeTexture: layout", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+      s.length = n;
+      s.value(TY17, size, "writeTexture: size", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 54);
+  }
+  function onSubmittedWorkDone(s, request2) {
+    const MOST2 = 2, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = typeof request2 === "number" && request2 >>> 0 === request2 ? request2 : u32(request2, "onSubmittedWorkDone: request");
+    a[start] = 55 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function pushErrorScope(s, filter) {
+    const MOST2 = 2, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = enumIndex(ENUM_INDEX[24], filter, "pushErrorScope: filter");
+    a[start] = 56 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function popErrorScope(s, request2) {
+    const MOST2 = 2, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = typeof request2 === "number" && request2 >>> 0 === request2 ? request2 : u32(request2, "popErrorScope: request");
+    a[start] = 57 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+  function getCompilationInfo(s, module, request2) {
+    const MOST2 = 3, start = s.length;
+    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    const a = s.words;
+    let n = start + 1;
+    a[n++] = module;
+    a[n++] = typeof request2 === "number" && request2 >>> 0 === request2 ? request2 : u32(request2, "getCompilationInfo: request");
+    a[start] = 58 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
+  }
+
+  // src/runtime/webgpu/native.js
+  var held2 = /* @__PURE__ */ new Map();
+  var shared2;
+  function native2(name2) {
+    let fn = held2.get(name2);
+    if (fn === void 0) {
+      fn = globalThis[`__lingxiaGpu${name2}`];
+      if (fn !== void 0) held2.set(name2, fn);
+    }
+    return fn;
+  }
+  function words2() {
+    if (shared2 === void 0) shared2 = globalThis.__lingxiaGpuWords instanceof Uint32Array ? globalThis.__lingxiaGpuWords : null;
+    return shared2;
+  }
+  var PENDING = 1;
+  var newsBit = (id) => {
+    return 1 << (id & 31);
+  };
+  function resetNatives() {
+    held2.clear();
+    shared2 = void 0;
+  }
+
+  // src/runtime/webgpu/gpu.js
+  var warn2 = (message) => {
+    return globalThis.__lingxiaWarn?.(`VIEW_WEBGPU: ${message}`);
+  };
+  var nextTask = () => {
+    return scheduler.yield();
+  };
+  var ADAPTER_WAIT_MS = 3e3;
+  var ADAPTER_POLL_MS = 16;
+  var LIMIT_NAMES = Object.freeze([
+    "maxTextureDimension1D",
+    "maxTextureDimension2D",
+    "maxTextureDimension3D",
+    "maxTextureArrayLayers",
+    "maxBindGroups",
+    "maxBindGroupsPlusVertexBuffers",
+    "maxImmediateSize",
+    "maxBindingsPerBindGroup",
+    "maxDynamicUniformBuffersPerPipelineLayout",
+    "maxDynamicStorageBuffersPerPipelineLayout",
+    "maxSampledTexturesPerShaderStage",
+    "maxSamplersPerShaderStage",
+    "maxStorageBuffersPerShaderStage",
+    "maxStorageBuffersInVertexStage",
+    "maxStorageBuffersInFragmentStage",
+    "maxStorageTexturesPerShaderStage",
+    "maxStorageTexturesInVertexStage",
+    "maxStorageTexturesInFragmentStage",
+    "maxUniformBuffersPerShaderStage",
+    "maxUniformBufferBindingSize",
+    "maxStorageBufferBindingSize",
+    "minUniformBufferOffsetAlignment",
+    "minStorageBufferOffsetAlignment",
+    "maxVertexBuffers",
+    "maxBufferSize",
+    "maxVertexAttributes",
+    "maxVertexBufferArrayStride",
+    "maxInterStageShaderVariables",
+    "maxColorAttachments",
+    "maxColorAttachmentBytesPerSample",
+    "maxComputeWorkgroupStorageSize",
+    "maxComputeInvocationsPerWorkgroup",
+    "maxComputeWorkgroupSizeX",
+    "maxComputeWorkgroupSizeY",
+    "maxComputeWorkgroupSizeZ",
+    "maxComputeWorkgroupsPerDimension"
+  ]);
+  var limitValues = /* @__PURE__ */ new WeakMap();
+  var GPUSupportedLimits = class {
+    constructor(token2, values) {
+      if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
+      limitValues.set(this, Object.freeze({ ...values }));
+    }
+  };
+  for (const name2 of LIMIT_NAMES) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    Object.defineProperty(GPUSupportedLimits.prototype, name2, {
+      enumerable: true,
+      configurable: true,
+      get() {
+        return limitValues.get(this)?.[name2] ?? 0;
+      }
+    });
+  }
+  var infoValues = /* @__PURE__ */ new WeakMap();
+  var GPUAdapterInfo = class {
+    constructor(token2, info) {
+      if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
+      infoValues.set(this, Object.freeze({ vendor: "", architecture: "", device: "", description: "", subgroupMinSize: 0, subgroupMaxSize: 0, isFallbackAdapter: false, ...info }));
+    }
+  };
+  for (const name2 of ["vendor", "architecture", "device", "description", "subgroupMinSize", "subgroupMaxSize", "isFallbackAdapter"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    Object.defineProperty(GPUAdapterInfo.prototype, name2, { enumerable: true, configurable: true, get() {
+      return infoValues.get(this)?.[name2];
+    } });
+  }
+  var _features, _limits, _info, _consumed, _featureLevel;
+  var GPUAdapter = class {
+    constructor(token2, described, featureLevel) {
+      __privateAdd(this, _features);
+      __privateAdd(this, _limits);
+      __privateAdd(this, _info);
+      __privateAdd(this, _consumed, false);
+      __privateAdd(this, _featureLevel);
+      if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
+      __privateSet(this, _features, new GPUSupportedFeatures(INTERNAL, described.features));
+      __privateSet(this, _limits, new GPUSupportedLimits(INTERNAL, described.limits));
+      __privateSet(this, _info, new GPUAdapterInfo(INTERNAL, described.info));
+      __privateSet(this, _featureLevel, featureLevel);
+    }
+    get features() {
+      return __privateGet(this, _features);
+    }
+    get limits() {
+      return __privateGet(this, _limits);
+    }
+    get info() {
+      return __privateGet(this, _info);
+    }
+    requestDevice(descriptor) {
+      return promising(() => {
+        const desc = dictionary(descriptor, "GPUAdapter.requestDevice");
+        const label2 = desc.label === void 0 ? "" : string(desc.label, "GPUDeviceDescriptor.label");
+        const features = desc.requiredFeatures === void 0 ? [] : sequence2(desc.requiredFeatures, (value, what) => {
+          return enumValue(value, GPU_FEATURE_NAMES, what);
+        }, "GPUDeviceDescriptor.requiredFeatures");
+        const limits2 = desc.requiredLimits === void 0 ? [] : record(desc.requiredLimits, (value, what) => {
+          return value === void 0 ? void 0 : u64(value, what);
+        }, "GPUDeviceDescriptor.requiredLimits");
+        const queue3 = dictionary(desc.defaultQueue, "GPUDeviceDescriptor.defaultQueue");
+        const queueLabel = queue3.label === void 0 ? "" : string(queue3.label, "GPUQueueDescriptor.label");
+        if (__privateGet(this, _consumed)) throw operationError("this GPUAdapter already opened a device: request a new adapter");
+        if (__privateGet(this, _featureLevel) === "core" && __privateGet(this, _features).has("core-features-and-limits") && !features.includes("core-features-and-limits"))
+          features.push("core-features-and-limits");
+        const opened2 = openDevice({ features, limits: limits2.filter(([, value]) => {
+          return value !== void 0;
+        }), label: label2, queueLabel });
+        __privateSet(this, _consumed, true);
+        return opened2;
+      });
+    }
+  };
+  _features = new WeakMap();
+  _limits = new WeakMap();
+  _info = new WeakMap();
+  _consumed = new WeakMap();
+  _featureLevel = new WeakMap();
+  var _wgsl;
+  var GPU = class {
+    constructor(token2) {
+      __privateAdd(this, _wgsl, null);
+      if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
+    }
+    requestAdapter(options3) {
+      return promising(() => {
+        const opts = dictionary(options3, "GPU.requestAdapter");
+        const featureLevel = opts.featureLevel === void 0 ? "core" : string(opts.featureLevel, "GPURequestAdapterOptions.featureLevel");
+        if (opts.powerPreference !== void 0) enumValue(opts.powerPreference, POWER_PREFERENCES, "GPURequestAdapterOptions.powerPreference");
+        const fallback = bool(opts.forceFallbackAdapter);
+        bool(opts.xrCompatible);
+        return adapterFor(featureLevel, fallback);
+      });
+    }
+    getPreferredCanvasFormat() {
+      return native2("PreferredFormat")?.() || "bgra8unorm";
+    }
+    get wgslLanguageFeatures() {
+      __privateGet(this, _wgsl) ?? __privateSet(this, _wgsl, new WGSLLanguageFeatures(INTERNAL, JSON.parse(native2("WgslFeatures")?.() || "[]")));
+      return __privateGet(this, _wgsl);
+    }
+  };
+  _wgsl = new WeakMap();
+  async function adapterFor(featureLevel, fallback) {
+    await nextTask();
+    if (featureLevel !== "core" && featureLevel !== "compatibility") return null;
+    if (fallback) return null;
+    const started = Date.now();
+    for (; ; ) {
+      const answer = native2("Adapter")?.();
+      if (answer === void 0 || answer === "null") {
+        if (answer === "null") warn2(native2("AdapterWhy")?.() || "this device has no WebGPU adapter: the View renders on the CPU");
+        return null;
+      }
+      if (answer) return new GPUAdapter(INTERNAL, JSON.parse(answer), featureLevel);
+      if (Date.now() - started > ADAPTER_WAIT_MS) {
+        warn2("the GPU renderer did not open within 3 s, so requestAdapter() resolved null");
+        return null;
+      }
+      await new Promise((resolve) => {
+        return setTimeout(resolve, ADAPTER_POLL_MS);
+      });
+    }
+  }
+  var gpu = new GPU(INTERNAL);
+
+  // src/runtime/webgpu/ids.js
+  var _free, _next;
+  var Ids = class {
+    constructor() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      __privateAdd(this, _free, []);
+      __privateAdd(this, _next, 1);
+    }
+    alloc() {
+      return __privateGet(this, _free).length ? __privateGet(this, _free).pop() : __privateWrapper(this, _next)._++;
+    }
+    release(id) {
+      __privateGet(this, _free).push(id);
+    }
+    /** Ids handed out and not released. */
+    get live() {
+      return __privateGet(this, _next) - 1 - __privateGet(this, _free).length;
+    }
+  };
+  _free = new WeakMap();
+  _next = new WeakMap();
+  var registry = typeof FinalizationRegistry === "function" ? new FinalizationRegistry((held4) => {
+    return held4.owner.collected(held4.id);
+  }) : null;
+  function track(wrapper, owner, id) {
+    registry?.register(wrapper, { owner, id });
+  }
+
+  // src/runtime/webgpu/encode.js
+  var FOREIGN = 4294967295;
+  var WORDS = 4096;
+  var ARENA = 16384;
+  var ELEMENT_TYPES = [
+    "Uint8Array",
+    "Int8Array",
+    "Uint8ClampedArray",
+    "Uint16Array",
+    "Int16Array",
+    "Uint32Array",
+    "Int32Array",
+    "Float32Array",
+    "Float64Array",
+    "BigInt64Array",
+    "BigUint64Array",
+    "Float16Array"
+  ].filter((name2) => {
+    return typeof globalThis[name2] === "function";
+  });
+  var byteViews = /* @__PURE__ */ new WeakMap();
+  var isArray = Array.isArray;
+  var Stream = class {
+    /**
+     * `alloc(which, bytes)` answers memory native shares (0 words, 1 arena), or nothing: then the
+     * stream keeps its own and passes it at each flush.
+     */
+    constructor(onFirst, alloc) {
+      this.onFirst = onFirst;
+      this.alloc = alloc;
+      this.shared = false;
+      this.length = 0;
+      this.arenaLength = 0;
+      this.arenaMark = 0;
+      this.path = [];
+      this.rangeStart = 0;
+      this.rangeCount = -1;
+      const words4 = alloc?.(0, WORDS * 4), arena2 = words4 && alloc?.(1, ARENA);
+      this.shared = !!(words4 && arena2);
+      this._words(this.shared ? new Uint32Array(words4) : new Uint32Array(WORDS));
+      this._arena(this.shared ? new Uint8Array(arena2) : new Uint8Array(ARENA));
+    }
+    // Memory of `bytes` for `which`: shared with native when the stream is, else its own.
+    _memory(which, bytes) {
+      if (this.shared) {
+        const memory = this.alloc(which, bytes);
+        if (memory) return memory;
+        throw Error("VIEW_WEBGPU: native shared no memory for a growing stream");
+      }
+      return new ArrayBuffer(bytes);
+    }
+    _words(words4) {
+      this.words = words4;
+      this.f32 = new Float32Array(words4.buffer);
+      this.wordBytes = new Uint8Array(words4.buffer);
+    }
+    _arena(arena2) {
+      this.arena = arena2;
+      this.views = {};
+      for (const name2 of ELEMENT_TYPES) this.views[name2] = new globalThis[name2](arena2.buffer, 0, arena2.byteLength / globalThis[name2].BYTES_PER_ELEMENT >>> 0);
+    }
+    /** Room for `k` more words past `length`. */
+    reserve(k) {
+      const need = this.length + k;
+      if (need <= this.words.length) return;
+      let size = this.words.length * 2;
+      while (size < need) size *= 2;
+      const words4 = new Uint32Array(this._memory(0, size * 4));
+      words4.set(this.words.subarray(0, this.length));
+      this._words(words4);
+    }
+    begin(most) {
+      this.reserve(most);
+      this.arenaMark = this.arenaLength;
+      this.path.length = 0;
+      return this.length;
+    }
+    end(start, n, code) {
+      this.words[start] = code | n - start << OP_BITS;
+      this.length = n;
+      if (start === 0) this.onFirst?.();
+    }
+    rollback(start) {
+      this.length = start;
+      this.arenaLength = this.arenaMark;
+    }
+    /** Empties the stream after its words crossed. */
+    clear() {
+      this.length = 0;
+      this.arenaLength = 0;
+    }
+    _arenaReserve(bytes) {
+      const offset = this.arenaLength + 7 & ~7;
+      const need = offset + bytes;
+      if (need > this.arena.length) {
+        let size = this.arena.length * 2;
+        while (size < need) size *= 2;
+        const arena2 = new Uint8Array(this._memory(1, size));
+        arena2.set(this.arena.subarray(0, this.arenaLength));
+        this._arena(arena2);
+      }
+      this.arenaLength = need;
+      return offset;
+    }
+    _span(offset, length4) {
+      this.reserve(2);
+      this.words[this.length++] = offset;
+      this.words[this.length++] = length4;
+    }
+    /** A string as UTF-8 in the arena: two words, offset and byte length. */
+    str(text) {
+      const count = text.length;
+      if (count === 0) {
+        this._span(0, 0);
+        return;
+      }
+      const offset = this._arenaReserve(count * 3);
+      const arena2 = this.arena;
+      let at = offset;
+      for (let i = 0; i < count; i++) {
+        let c = text.charCodeAt(i);
+        if (c < 128) {
+          arena2[at++] = c;
+          continue;
+        }
+        if (c < 2048) {
+          arena2[at++] = 192 | c >> 6;
+          arena2[at++] = 128 | c & 63;
+          continue;
+        }
+        if (c >= 55296 && c < 57344) {
+          const next = i + 1 < count ? text.charCodeAt(i + 1) : 0;
+          if (c < 56320 && next >= 56320 && next < 57344) {
+            c = 65536 + (c - 55296 << 10) + (next - 56320);
+            i++;
+            arena2[at++] = 240 | c >> 18;
+            arena2[at++] = 128 | c >> 12 & 63;
+            arena2[at++] = 128 | c >> 6 & 63;
+            arena2[at++] = 128 | c & 63;
+            continue;
+          }
+          c = 65533;
+        }
+        arena2[at++] = 224 | c >> 12;
+        arena2[at++] = 128 | c >> 6 & 63;
+        arena2[at++] = 128 | c & 63;
+      }
+      this.arenaLength = at;
+      this._span(offset, at - offset);
+    }
+    /** The element range of the next `bytes()`, in the source's own elements. */
+    range(start, count) {
+      this.rangeStart = start;
+      this.rangeCount = count;
+    }
+    /** Copies a buffer source (or the range set by `range()`) into the arena: two words. */
+    bytes(data, what) {
+      const start = this.rangeStart, count = this.rangeCount;
+      this.rangeStart = 0;
+      this.rangeCount = -1;
+      let source3, from, length4;
+      if (ArrayBuffer.isView(data)) {
+        if (data instanceof DataView) {
+          source3 = this._byteView(data.buffer);
+          from = data.byteOffset + start;
+          length4 = count < 0 ? data.byteLength - start : count;
+        } else {
+          const elements2 = count < 0 ? data.length - start : count;
+          const size = data.BYTES_PER_ELEMENT;
+          const offset2 = this._arenaReserve(elements2 * size);
+          const view2 = this.views[data.constructor.name] ?? this.views.Uint8Array;
+          if (view2 === this.views.Uint8Array && size !== 1) {
+            this.arena.set(new Uint8Array(data.buffer, data.byteOffset + start * size, elements2 * size), offset2);
+          } else if (start === 0 && elements2 === data.length) {
+            view2.set(data, offset2 / size);
+          } else if (elements2 <= 64) {
+            for (let i = 0, at = offset2 / size; i < elements2; i++) view2[at + i] = data[start + i];
+          } else {
+            view2.set(data.subarray(start, start + elements2), offset2 / size);
+          }
+          this._span(offset2, elements2 * size);
+          return;
+        }
+      } else if (data instanceof ArrayBuffer || typeof SharedArrayBuffer === "function" && data instanceof SharedArrayBuffer) {
+        source3 = this._byteView(data);
+        from = start;
+        length4 = count < 0 ? data.byteLength - start : count;
+      } else {
+        throw typeError(`${what}: expected an ArrayBuffer or a view of one`);
+      }
+      const offset = this._arenaReserve(length4);
+      if (length4 <= 64) for (let i = 0; i < length4; i++) this.arena[offset + i] = source3[from + i];
+      else this.arena.set(source3.subarray(from, from + length4), offset);
+      this._span(offset, length4);
+    }
+    _byteView(buffer) {
+      let view2 = byteViews.get(buffer);
+      if (!view2 || view2.byteLength !== buffer.byteLength) byteViews.set(buffer, view2 = new Uint8Array(buffer));
+      return view2;
+    }
+    _word(value) {
+      this.reserve(1);
+      this.words[this.length++] = value;
+    }
+    /** Where the value being converted sits, for an error message. */
+    where(what) {
+      return this.path.length ? `${what}.${this.path.join(".")}` : what;
+    }
+    /**
+     * Converts `v` to the table type `type` and writes it: the walker for dictionaries, unions and
+     * lists. `ctx.resolve(object, mask, nullable)` answers an object's id.
+     */
+    value(type2, v, what, ctx) {
+      switch (type2[0]) {
+        case T.u32:
+          this._word(u32(v, this.where(what)));
+          return;
+        case T.u16c:
+          this._word(clampU16(v));
+          return;
+        case T.i32:
+          this._word(i32(v, this.where(what)));
+          return;
+        case T.bool:
+          this._word(v ? 1 : 0);
+          return;
+        case T.f32:
+          this.reserve(1);
+          this.f32[this.length++] = float(v, this.where(what));
+          return;
+        case T.u64: {
+          const x = u64(v, this.where(what));
+          this.reserve(2);
+          this.words[this.length++] = x >>> 0;
+          this.words[this.length++] = x / 4294967296 >>> 0;
+          return;
+        }
+        case T.f64:
+          F64[0] = double(v, this.where(what));
+          this.reserve(2);
+          this.words[this.length++] = F64W[0];
+          this.words[this.length++] = F64W[1];
+          return;
+        case T.enum:
+          this._word(enumIndex(ENUM_INDEX[type2[1]], v, this.where(what)));
+          return;
+        case T.str:
+          this.str(string(v, this.where(what)));
+          return;
+        case T.id:
+          this._word(ctx.resolve(v, type2[1], type2[2] === 1, this.where(what)));
+          return;
+        case T.opt:
+          if (v === void 0) {
+            this._word(0);
+            return;
+          }
+          this._word(1);
+          this.value(type2[1], v, what, ctx);
+          return;
+        case T.list: {
+          const items = isArray(v) ? v : this._sequence(v, what);
+          const count = items.length;
+          this._word(count);
+          for (let i = 0; i < count; i++) {
+            this.path.push(i);
+            this.value(type2[1], items[i], what, ctx);
+            this.path.pop();
+          }
+          return;
+        }
+        case T.record: {
+          if (v === null || typeof v !== "object") {
+            if (v === void 0) {
+              this._word(0);
+              return;
+            }
+            throw typeError(`${this.where(what)}: a record must be an object`);
+          }
+          const keys2 = Object.keys(v);
+          this._word(keys2.length);
+          for (const key of keys2) {
+            this.str(key);
+            this.path.push(key);
+            this.value(type2[1], v[key], what, ctx);
+            this.path.pop();
+          }
+          return;
+        }
+        case T.dict: {
+          if (v === null || v === void 0) v = EMPTY2;
+          else if (typeof v !== "object" && typeof v !== "function") throw typeError(`${this.where(what)}: a dictionary must be an object`);
+          const members = DICTS[type2[1]][1];
+          for (let i = 0; i < members.length; i++) {
+            const member = members[i];
+            const name2 = member[0], mode = member[2];
+            let x = v[name2];
+            this.path.push(name2);
+            if (x === void 0) {
+              if (mode === 0) throw typeError(`${this.where(what)} is required`);
+              if (mode === 2) {
+                this._word(0);
+                this.path.pop();
+                continue;
+              }
+              x = member[3];
+            } else if (mode === 2) this._word(1);
+            this.value(member[1], x, what, ctx);
+            this.path.pop();
+          }
+          return;
+        }
+        case T.union:
+          this._union(UNIONS[type2[1]], type2[2], v, what, ctx);
+          return;
+      }
+      throw typeError(`${this.where(what)}: type ${type2[0]} cannot be written here`);
+    }
+    _sequence(v, what) {
+      if (v === null || typeof v !== "object" && typeof v !== "function" || typeof v[Symbol.iterator] !== "function")
+        throw typeError(`${this.where(what)}: a sequence must be iterable`);
+      return Array.from(v);
+    }
+    // Unions arrive in either IDL form and cross in one.
+    _union(name2, wire, v, what, ctx) {
+      const sequence3 = v !== null && typeof v === "object" && (isArray(v) || typeof v[Symbol.iterator] === "function");
+      switch (name2) {
+        case "Extent3D": {
+          if (!sequence3) {
+            this.value(wire, v, what, ctx);
+            return;
+          }
+          const items = isArray(v) ? v : Array.from(v);
+          if (items.length < 1 || items.length > 3) throw typeError(`${this.where(what)}: a GPUExtent3D sequence holds 1 to 3 values, not ${items.length}`);
+          this._word(u32(items[0], this.where(what)));
+          this._word(items.length > 1 ? u32(items[1], this.where(what)) : 1);
+          this._word(items.length > 2 ? u32(items[2], this.where(what)) : 1);
+          return;
+        }
+        case "Origin3D": {
+          if (!sequence3) {
+            this.value(wire, v, what, ctx);
+            return;
+          }
+          const items = isArray(v) ? v : Array.from(v);
+          if (items.length > 3) throw typeError(`${this.where(what)}: a GPUOrigin3D sequence holds at most 3 values, not ${items.length}`);
+          for (let i = 0; i < 3; i++) this._word(i < items.length ? u32(items[i], this.where(what)) : 0);
+          return;
+        }
+        case "Color": {
+          if (!sequence3) {
+            this.value(wire, v, what, ctx);
+            return;
+          }
+          const items = isArray(v) ? v : Array.from(v);
+          if (items.length !== 4) throw typeError(`${this.where(what)}: a GPUColor sequence holds 4 values, not ${items.length}`);
+          for (let i = 0; i < 4; i++) this.value(F64_TYPE, items[i], what, ctx);
+          return;
+        }
+        case "BindingResource": {
+          if (ctx.isObject(v)) {
+            this._word(ctx.resolve(v, BINDABLE, false, this.where(what)));
+            this._word(0);
+            this._word(0);
+            this._word(0);
+            return;
+          }
+          if (v === null || typeof v !== "object") throw typeError(`${this.where(what)}: a binding resource is a GPUSampler, GPUTextureView, GPUTexture, GPUBuffer or GPUBufferBinding`);
+          if (v.buffer === void 0) throw typeError(`${this.where(what)}.buffer is required`);
+          this.path.push("buffer");
+          this._word(ctx.resolve(v.buffer, BUFFER, false, this.where(what)));
+          this.path.pop();
+          this.value(U64_TYPE, v.offset === void 0 ? 0 : v.offset, what, ctx);
+          this.value(OPT_U64_TYPE, v.size, what, ctx);
+          return;
+        }
+        case "Layout": {
+          if (v === "auto") {
+            this._word(0);
+            return;
+          }
+          if (typeof v === "string") throw typeError(`${this.where(what)}: '${v}' is neither a GPUPipelineLayout nor 'auto'`);
+          this.value(wire, v, what, ctx);
+          return;
+        }
+      }
+      throw typeError(`${this.where(what)}: unknown union ${name2}`);
+    }
+  };
+  var EMPTY2 = Object.freeze({});
+  var F64_TYPE = [T.f64];
+  var U64_TYPE = [T.u64];
+  var OPT_U64_TYPE = [T.opt, [T.u64]];
+  var BINDABLE = 1 << KIND.sampler | 1 << KIND.textureView | 1 << KIND.texture | 1 << KIND.buffer;
+  var BUFFER = 1 << KIND.buffer;
+
+  // src/runtime/webgpu/errors.js
+  var _message;
+  var _GPUError = class _GPUError {
+    constructor(message) {
+      __privateAdd(this, _message);
+      if (new.target === _GPUError) throw TypeError("Illegal constructor");
+      __privateSet(this, _message, String(message));
+    }
+    get message() {
+      return __privateGet(this, _message);
+    }
+  };
+  _message = new WeakMap();
+  var GPUError = _GPUError;
+  var GPUValidationError = class extends GPUError {
+    constructor(message) {
+      super(message);
+    }
+  };
+  var GPUOutOfMemoryError = class extends GPUError {
+    constructor(message) {
+      super(message);
+    }
+  };
+  var GPUInternalError = class extends GPUError {
+    constructor(message) {
+      super(message);
+    }
+  };
+  function gpuError({ kind, message }) {
+    if (kind === "out-of-memory") return new GPUOutOfMemoryError(message);
+    if (kind === "internal") return new GPUInternalError(message);
+    return new GPUValidationError(message);
+  }
+  var REASONS = /* @__PURE__ */ new Set(["validation", "internal"]);
+  var _reason;
+  var GPUPipelineError = class extends DOMExceptionClass {
+    constructor(message = "", options3) {
+      super(String(message), "GPUPipelineError");
+      __privateAdd(this, _reason);
+      const reason = options3?.reason;
+      if (!REASONS.has(reason)) throw TypeError(`GPUPipelineError: reason must be 'validation' or 'internal'`);
+      __privateSet(this, _reason, reason);
+    }
+    get reason() {
+      return __privateGet(this, _reason);
+    }
+  };
+  _reason = new WeakMap();
+  var _error;
+  var GPUUncapturedErrorEvent = class extends EventClass {
+    constructor(type2, init) {
+      super(type2, init);
+      __privateAdd(this, _error);
+      if (!(init?.error instanceof GPUError)) throw TypeError("GPUUncapturedErrorEvent: error is required");
+      __privateSet(this, _error, init.error);
+    }
+    get error() {
+      return __privateGet(this, _error);
+    }
+  };
+  _error = new WeakMap();
+  var _m;
+  var GPUCompilationMessage = class {
+    constructor(token2, message) {
+      __privateAdd(this, _m);
+      if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
+      __privateSet(this, _m, message);
+    }
+    get message() {
+      return __privateGet(this, _m).message;
+    }
+    get type() {
+      return __privateGet(this, _m).type;
+    }
+    get lineNum() {
+      return __privateGet(this, _m).lineNum;
+    }
+    get linePos() {
+      return __privateGet(this, _m).linePos;
+    }
+    get offset() {
+      return __privateGet(this, _m).offset;
+    }
+    get length() {
+      return __privateGet(this, _m).length;
+    }
+  };
+  _m = new WeakMap();
+  var _messages;
+  var GPUCompilationInfo = class {
+    constructor(token2, messages) {
+      __privateAdd(this, _messages);
+      if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
+      __privateSet(this, _messages, Object.freeze(messages.map((message) => {
+        return new GPUCompilationMessage(INTERNAL, message);
+      })));
+    }
+    get messages() {
+      return __privateGet(this, _messages);
+    }
+  };
+  _messages = new WeakMap();
+  var errorInterfaces = { GPUError, GPUValidationError, GPUOutOfMemoryError, GPUInternalError, GPUPipelineError, GPUUncapturedErrorEvent, GPUCompilationInfo, GPUCompilationMessage };
+
+  // src/runtime/webgpu/objects.js
+  var warn3 = (message) => {
+    return globalThis.__lingxiaWarn?.(`VIEW_WEBGPU: ${message}`);
+  };
+  var EMPTY3 = Object.freeze([]);
+  var scratch = [];
+  var ID = Symbol("id");
+  var KIND_OF = Symbol("kind");
+  var STATE = Symbol("state");
+  var LABEL = Symbol("label");
+  var GPUObjectBase = class {
+    constructor(token2, state2, kind, id, label2) {
+      if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
+      this[STATE] = state2;
+      this[KIND_OF] = kind;
+      this[ID] = id;
+      this[LABEL] = label2;
+    }
+    get label() {
+      return this[LABEL];
+    }
+    set label(value) {
+      this[LABEL] = string(value, "label");
+    }
+    /** An argument's id: a TypeError for anything but an object of the kinds in `mask`. */
+    static ref(o, mask, nullable, state2, what) {
+      if (o === null || o === void 0) {
+        if (nullable) return 0;
+        throw typeError(`${what}: a GPU object is required`);
+      }
+      if (typeof o !== "object" || !(ID in o)) throw typeError(`${what}: not a WebGPU object`);
+      if ((1 << o[KIND_OF] & mask) === 0) throw typeError(`${what}: a ${o.constructor.name} is the wrong kind of object here`);
+      return o[STATE] === state2 ? o[ID] : FOREIGN;
+    }
+    static isObject(o) {
+      return o !== null && typeof o === "object" && ID in o;
+    }
+    static idOf(o) {
+      return o[ID];
+    }
+    static stateOf(o) {
+      return o[STATE];
+    }
+    /** A consumed encoder or command buffer: its id went back, and any later use is invalid. */
+    static retire(o) {
+      const id = o[ID];
+      if (id === FOREIGN) return;
+      o[ID] = FOREIGN;
+      o[STATE].ids.release(id);
+    }
+  };
+  var { ref, isObject, idOf, stateOf, retire } = GPUObjectBase;
+  function deviceContext(state2) {
+    return {
+      resolve: (o, mask, nullable, what) => {
+        return ref(o, mask, nullable, state2, what);
+      },
+      isObject
+    };
+  }
+  var pending2 = /* @__PURE__ */ new Set();
+  var awaiting = /* @__PURE__ */ new Set();
+  var pollTimer = null;
+  function pendingStream(state2) {
+    if (!pending2.size) {
+      const shared3 = words2();
+      if (shared3) shared3[0] |= PENDING;
+      else native2("Pending")?.();
+    }
+    pending2.add(state2);
+  }
+  var taskEnders = [];
+  var onTaskEnd = (run) => {
+    taskEnders.push(run);
+  };
+  function gpuTaskEnd() {
+    for (const state2 of pending2) flush(state2);
+    pending2.clear();
+    for (const run of taskEnders) run();
+  }
+  function flush(state2) {
+    pending2.delete(state2);
+    const s = state2.stream;
+    if (s.length === 0) return;
+    const answer = state2.dead ? 0 : s.shared ? native2("FlushShared")(state2.id, s.length * 4, s.arenaLength) : native2("Flush")?.(state2.id, s.wordBytes, s.length * 4, s.arena, s.arenaLength) ?? 0;
+    s.clear();
+    if (answer === 0) return;
+    state2.onFlushAnswer?.();
+    if (!state2.dead) {
+      awaiting.add(state2);
+      schedulePoll();
+    }
+  }
+  function news(state2) {
+    deliver(state2);
+    if (!state2.requests.size) awaiting.delete(state2);
+  }
+  function deliver(state2) {
+    state2.onFlushAnswer?.();
+    if (state2.dead) return;
+    const shared3 = words2();
+    if (shared3 && !(shared3[1] & newsBit(state2.id))) return;
+    const answer = native2("Take")?.(state2.id);
+    if (!answer) return;
+    const { done, errors } = JSON.parse(answer);
+    for (const item of done) settle4(state2, item);
+    for (const error of errors) uncaptured(state2, error);
+  }
+  function settle4(state2, item) {
+    const waiter = state2.requests.get(item.request);
+    if (!waiter) return;
+    state2.requests.delete(item.request);
+    if (!state2.requests.size) awaiting.delete(state2);
+    waiter(item);
+  }
+  function request(state2) {
+    const id = state2.nextRequest++;
+    const answer = new Promise((resolve) => {
+      return state2.requests.set(id, resolve);
+    });
+    awaiting.add(state2);
+    schedulePoll();
+    return { id, answer };
+  }
+  function pollDevices() {
+    native2("Poll")?.();
+  }
+  function schedulePoll() {
+    if (pollTimer !== null || typeof setTimeout !== "function") return;
+    pollTimer = setTimeout(() => {
+      pollTimer = null;
+      if (!awaiting.size) return;
+      pollDevices();
+      for (const state2 of [...awaiting]) if (!state2.dead) news(state2);
+      if (awaiting.size) schedulePoll();
+    }, 4);
+  }
+  function pollNow() {
+    pollDevices();
+    for (const state2 of [...awaiting]) if (!state2.dead) news(state2);
+  }
+  var reported = 0;
+  function uncaptured(state2, error) {
+    const object = gpuError(error);
+    const device = state2.device?.deref?.() ?? state2.device;
+    if (reported < 32) {
+      reported++;
+      warn3(`uncaptured ${error.kind} error: ${error.message}`);
+    }
+    device?.dispatchEvent?.(new GPUUncapturedErrorEvent("uncapturederror", { error: object, cancelable: true }));
+  }
+  function deviceEnded(state2) {
+    awaiting.delete(state2);
+    pending2.delete(state2);
+    const waiters = [...state2.requests.values()];
+    state2.requests.clear();
+    for (const waiter of waiters) waiter({ lost: true });
+    for (const buffer of [...state2.mapped]) buffer.unmap();
+  }
+  function made3(Class, state2, kind, id, label2, ...extra) {
+    const object = new Class(INTERNAL, state2, kind, id, label2, ...extra);
+    track(object, state2, id);
+    return object;
+  }
+  function create(state2, encode) {
+    const id = state2.ids.alloc();
+    try {
+      encode(id);
+    } catch (error) {
+      state2.ids.release(id);
+      throw error;
+    }
+    return id;
+  }
+  function kindClass(name2) {
+    const Class = class extends GPUObjectBase {
+    };
+    Object.defineProperty(Class, "name", { value: name2 });
+    return Class;
+  }
+  var labelOf = (descriptor) => {
+    return descriptor !== null && typeof descriptor === "object" && descriptor.label !== void 0 ? string(descriptor.label, "label") : "";
+  };
+  var MAP_WRITE = 2;
+  var B = (kind) => {
+    return 1 << KIND[kind];
+  };
+  var BUFFER2 = B("buffer");
+  var TEXTURE = B("texture");
+  var RENDER_PIPELINE = B("renderPipeline");
+  var COMPUTE_PIPELINE = B("computePipeline");
+  var BIND_GROUP = B("bindGroup");
+  var QUERY_SET = B("querySet");
+  var RENDER_BUNDLE = B("renderBundle");
+  var _size, _usage, _mapState, _pending, _mapping;
+  var GPUBuffer = class extends GPUObjectBase {
+    constructor(token2, state2, kind, id, label2, size, usage, block) {
+      super(token2, state2, kind, id, label2);
+      __privateAdd(this, _size);
+      __privateAdd(this, _usage);
+      __privateAdd(this, _mapState, "unmapped");
+      __privateAdd(this, _pending, null);
+      __privateAdd(this, _mapping, null);
+      __privateSet(this, _size, size);
+      __privateSet(this, _usage, usage);
+      if (block) {
+        __privateSet(this, _mapState, "mapped");
+        __privateSet(this, _mapping, { mode: MAP_WRITE, start: 0, end: size, views: [], block });
+        state2.mapped.add(this);
+      }
+    }
+    get size() {
+      return __privateGet(this, _size);
+    }
+    get usage() {
+      return __privateGet(this, _usage);
+    }
+    get mapState() {
+      return __privateGet(this, _mapState);
+    }
+    mapAsync(mode, offset = 0, size = void 0) {
+      return promising(() => {
+        const state2 = stateOf(this);
+        const m = u32(mode, "mapAsync: mode"), o = u64(offset, "mapAsync: offset");
+        const s = size === void 0 ? void 0 : u64(size, "mapAsync: size");
+        if (__privateGet(this, _mapState) !== "unmapped") {
+          if (!state2.dead) mapAsync(state2.stream, idOf(this), 0, m, o, s);
+          throw operationError(`mapAsync on a buffer that is ${__privateGet(this, _mapState)}`);
+        }
+        if (state2.dead) return Promise.reject(abortError("the device is lost"));
+        const { id, answer } = request(state2);
+        const rangeSize = s ?? Math.max(0, __privateGet(this, _size) - o);
+        __privateSet(this, _mapState, "pending");
+        __privateSet(this, _pending, id);
+        mapAsync(state2.stream, idOf(this), id, m, o, s);
+        flush(state2);
+        return answer.then((result2) => {
+          if (__privateGet(this, _pending) !== id) throw abortError("the map was cancelled by unmap()");
+          __privateSet(this, _pending, null);
+          if (result2.lost) {
+            __privateSet(this, _mapState, "unmapped");
+            throw abortError("the device is lost");
+          }
+          if (result2.map) {
+            __privateSet(this, _mapState, "unmapped");
+            throw operationError(`mapAsync failed: ${result2.map}`);
+          }
+          __privateSet(this, _mapState, "mapped");
+          __privateSet(this, _mapping, { mode: m, start: o, end: o + rangeSize, views: [], block: null });
+          state2.mapped.add(this);
+        });
+      });
+    }
+    getMappedRange(offset = 0, size = void 0) {
+      const o = u64(offset, "getMappedRange: offset");
+      const mapping = __privateGet(this, _mapping);
+      if (!mapping) throw operationError(`getMappedRange on a buffer that is ${__privateGet(this, _mapState)}`);
+      const rangeSize = size === void 0 ? Math.max(0, __privateGet(this, _size) - o) : u64(size, "getMappedRange: size");
+      if (o % 8 !== 0) throw operationError(`getMappedRange: offset ${o} is not a multiple of 8`);
+      if (rangeSize % 4 !== 0) throw operationError(`getMappedRange: size ${rangeSize} is not a multiple of 4`);
+      if (o < mapping.start || o + rangeSize > mapping.end) throw operationError(`getMappedRange: ${o}+${rangeSize} is outside the mapped ${mapping.start}\u2026${mapping.end}`);
+      for (const view2 of mapping.views) {
+        if (o < view2.offset + view2.size && view2.offset < o + rangeSize) throw operationError(`getMappedRange: ${o}+${rangeSize} overlaps a range already handed out`);
+      }
+      let data;
+      const state2 = stateOf(this);
+      if (mapping.block) data = o === 0 && rangeSize === mapping.block.byteLength ? mapping.block : mapping.block.slice(o, o + rangeSize);
+      else if (state2.dead) data = new ArrayBuffer(rangeSize);
+      else {
+        flush(state2);
+        data = native2("ReadMapped")?.(state2.id, idOf(this), o, rangeSize) ?? new ArrayBuffer(rangeSize);
+      }
+      mapping.views.push({ offset: o, size: rangeSize, data });
+      return data;
+    }
+    unmap() {
+      const state2 = stateOf(this);
+      if (__privateGet(this, _pending) !== null) {
+        const id = __privateGet(this, _pending);
+        __privateSet(this, _pending, null);
+        __privateSet(this, _mapState, "unmapped");
+        settle4(state2, { request: id, map: "AbortError" });
+        if (!state2.dead) unmap(state2.stream, idOf(this));
+        return;
+      }
+      const mapping = __privateGet(this, _mapping);
+      if (!mapping) return;
+      __privateSet(this, _mapping, null);
+      __privateSet(this, _mapState, "unmapped");
+      state2.mapped.delete(this);
+      for (const view2 of mapping.views) {
+        if (!state2.dead && mapping.mode === MAP_WRITE) writeMapped(state2.stream, idOf(this), view2.offset, view2.data);
+        try {
+          view2.data.transfer?.(0);
+        } catch {
+        }
+      }
+      if (!state2.dead) unmap(state2.stream, idOf(this));
+    }
+    destroy() {
+      this.unmap();
+      const state2 = stateOf(this);
+      if (!state2.dead) destroy(state2.stream, idOf(this));
+    }
+  };
+  _size = new WeakMap();
+  _usage = new WeakMap();
+  _mapState = new WeakMap();
+  _pending = new WeakMap();
+  _mapping = new WeakMap();
+  var TEXTURE_ATTRIBUTES = ["width", "height", "depthOrArrayLayers", "mipLevelCount", "sampleCount", "dimension", "format", "usage", "textureBindingViewDimension"];
+  var _attributes;
+  var GPUTexture = class extends GPUObjectBase {
+    constructor(token2, state2, kind, id, label2, attributes) {
+      super(token2, state2, kind, id, label2);
+      __privateAdd(this, _attributes);
+      __privateSet(this, _attributes, attributes);
+    }
+    createView(descriptor) {
+      const state2 = stateOf(this), d = dictionary(descriptor, "createView");
+      if (d.format !== void 0) checkFormat(state2, d.format, "createView: format");
+      if (d.swizzle !== void 0 && !/^[rgba01]{4}$/.test(string(d.swizzle, "createView: swizzle"))) throw typeError(`createView: swizzle '${d.swizzle}' is not four of rgba01`);
+      const id = create(state2, (id2) => {
+        return createView2(state2.stream, id2, idOf(this), d, state2.ctx);
+      });
+      return made3(GPUTextureView, state2, KIND.textureView, id, labelOf(d));
+    }
+    destroy() {
+      const state2 = stateOf(this);
+      if (!state2.dead) destroy(state2.stream, idOf(this));
+    }
+    /** The attributes the spec reads back, for the binding's own modules. */
+    static attributes(texture) {
+      return __privateGet(texture, _attributes);
+    }
+  };
+  _attributes = new WeakMap();
+  for (const name2 of TEXTURE_ATTRIBUTES) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    Object.defineProperty(GPUTexture.prototype, name2, { enumerable: true, configurable: true, get() {
+      return GPUTexture.attributes(this)[name2];
+    } });
+  }
+  var _type, _count;
+  var GPUQuerySet = class extends GPUObjectBase {
+    constructor(token2, state2, kind, id, label2, type2, count) {
+      super(token2, state2, kind, id, label2);
+      __privateAdd(this, _type);
+      __privateAdd(this, _count);
+      __privateSet(this, _type, type2);
+      __privateSet(this, _count, count);
+    }
+    get type() {
+      return __privateGet(this, _type);
+    }
+    get count() {
+      return __privateGet(this, _count);
+    }
+    destroy() {
+      const state2 = stateOf(this);
+      if (!state2.dead) destroy(state2.stream, idOf(this));
+    }
+  };
+  _type = new WeakMap();
+  _count = new WeakMap();
+  var GPUTextureView = kindClass("GPUTextureView");
+  var GPUSampler = kindClass("GPUSampler");
+  var GPUBindGroupLayout = kindClass("GPUBindGroupLayout");
+  var GPUPipelineLayout = kindClass("GPUPipelineLayout");
+  var GPUBindGroup = kindClass("GPUBindGroup");
+  var GPUCommandBuffer = kindClass("GPUCommandBuffer");
+  var GPURenderBundle = kindClass("GPURenderBundle");
+  var GPUShaderModule = class extends GPUObjectBase {
+    getCompilationInfo() {
+      return promising(() => {
+        const state2 = stateOf(this);
+        if (state2.dead) return new GPUCompilationInfo(INTERNAL, []);
+        const { id, answer } = request(state2);
+        getCompilationInfo(state2.stream, idOf(this), id);
+        flush(state2);
+        return answer.then((result2) => {
+          return new GPUCompilationInfo(INTERNAL, result2.info ?? []);
+        });
+      });
+    }
+  };
+  function getBindGroupLayout2(pipeline, index) {
+    const state2 = stateOf(pipeline);
+    const i = u32(index, "getBindGroupLayout: index");
+    const id = create(state2, (id2) => {
+      return getBindGroupLayout(state2.stream, id2, idOf(pipeline), i);
+    });
+    return made3(GPUBindGroupLayout, state2, KIND.bindGroupLayout, id, "");
+  }
+  var GPURenderPipeline = class extends GPUObjectBase {
+    getBindGroupLayout(index) {
+      return getBindGroupLayout2(this, index);
+    }
+  };
+  var GPUComputePipeline = class extends GPUObjectBase {
+    getBindGroupLayout(index) {
+      return getBindGroupLayout2(this, index);
+    }
+  };
+  var debugMarkers = {
+    pushDebugGroup(label2) {
+      const state2 = stateOf(this);
+      pushDebugGroup(state2.stream, idOf(this), string(label2, "pushDebugGroup: groupLabel"));
+    },
+    popDebugGroup() {
+      popDebugGroup(stateOf(this).stream, idOf(this));
+    },
+    insertDebugMarker(label2) {
+      const state2 = stateOf(this);
+      insertDebugMarker(state2.stream, idOf(this), string(label2, "insertDebugMarker: markerLabel"));
+    }
+  };
+  var GPUCommandEncoder = class extends GPUObjectBase {
+    beginRenderPass(descriptor) {
+      const state2 = stateOf(this);
+      const id = create(state2, (id2) => {
+        return beginRenderPass(state2.stream, id2, idOf(this), descriptor, state2.ctx);
+      });
+      return new GPURenderPassEncoder(INTERNAL, state2, KIND.renderPassEncoder, id, labelOf(descriptor));
+    }
+    beginComputePass(descriptor) {
+      const state2 = stateOf(this);
+      const id = create(state2, (id2) => {
+        return beginComputePass(state2.stream, id2, idOf(this), descriptor, state2.ctx);
+      });
+      return new GPUComputePassEncoder(INTERNAL, state2, KIND.computePassEncoder, id, labelOf(descriptor));
+    }
+    copyBufferToBuffer(source3, a, b, c, d) {
+      const state2 = stateOf(this);
+      const src = ref(source3, BUFFER2, false, state2, "copyBufferToBuffer: source");
+      if (isObject(a)) {
+        const dst2 = ref(a, BUFFER2, false, state2, "copyBufferToBuffer: destination");
+        copyBufferToBuffer(state2.stream, idOf(this), src, 0, dst2, 0, b);
+        return;
+      }
+      const dst = ref(b, BUFFER2, false, state2, "copyBufferToBuffer: destination");
+      copyBufferToBuffer(state2.stream, idOf(this), src, a, dst, c, d);
+    }
+    copyBufferToTexture(source3, destination, size) {
+      const state2 = stateOf(this);
+      copyBufferToTexture(state2.stream, idOf(this), source3, destination, size, state2.ctx);
+    }
+    copyTextureToBuffer(source3, destination, size) {
+      const state2 = stateOf(this);
+      copyTextureToBuffer(state2.stream, idOf(this), source3, destination, size, state2.ctx);
+    }
+    copyTextureToTexture(source3, destination, size) {
+      const state2 = stateOf(this);
+      copyTextureToTexture(state2.stream, idOf(this), source3, destination, size, state2.ctx);
+    }
+    clearBuffer(buffer, offset = 0, size = void 0) {
+      const state2 = stateOf(this);
+      clearBuffer(state2.stream, idOf(this), ref(buffer, BUFFER2, false, state2, "clearBuffer: buffer"), offset, size);
+    }
+    resolveQuerySet(querySet, firstQuery, queryCount, destination, destinationOffset) {
+      const state2 = stateOf(this);
+      resolveQuerySet(
+        state2.stream,
+        idOf(this),
+        ref(querySet, QUERY_SET, false, state2, "resolveQuerySet: querySet"),
+        firstQuery,
+        queryCount,
+        ref(destination, BUFFER2, false, state2, "resolveQuerySet: destination"),
+        destinationOffset
+      );
+    }
+    finish(descriptor) {
+      const state2 = stateOf(this);
+      const id = create(state2, (id2) => {
+        return finish3(state2.stream, id2, idOf(this), descriptor, state2.ctx);
+      });
+      retire(this);
+      return new GPUCommandBuffer(INTERNAL, state2, KIND.commandBuffer, id, labelOf(descriptor));
+    }
+  };
+  Object.assign(GPUCommandEncoder.prototype, debugMarkers);
+  function setBindGroup2(index, group, offsets, start, length4) {
+    const state2 = stateOf(this);
+    const groupId = ref(group, BIND_GROUP, true, state2, "setBindGroup: bindGroup");
+    if (offsets === void 0) {
+      setBindGroup(state2.stream, idOf(this), index, groupId, EMPTY3);
+      return;
+    }
+    if (offsets instanceof Uint32Array) {
+      const from = u64(start, "setBindGroup: dynamicOffsetsDataStart"), count = u32(length4, "setBindGroup: dynamicOffsetsDataLength");
+      if (from + count > offsets.length) throw rangeError(`setBindGroup: offsets ${from}\u2026${from + count} run past the ${offsets.length} given`);
+      scratch.length = count;
+      for (let i = 0; i < count; i++) scratch[i] = offsets[from + i];
+      setBindGroup(state2.stream, idOf(this), index, groupId, scratch);
+      return;
+    }
+    setBindGroup(state2.stream, idOf(this), index, groupId, Array.isArray(offsets) ? offsets : sequenceOf(offsets));
+  }
+  var renderCommands = {
+    setPipeline(pipeline) {
+      const state2 = stateOf(this);
+      setPipeline(state2.stream, idOf(this), ref(pipeline, RENDER_PIPELINE, false, state2, "setPipeline: pipeline"));
+    },
+    setBindGroup: setBindGroup2,
+    setVertexBuffer(slot2, buffer, offset = 0, size = void 0) {
+      const state2 = stateOf(this);
+      setVertexBuffer(state2.stream, idOf(this), slot2, ref(buffer, BUFFER2, true, state2, "setVertexBuffer: buffer"), offset, size);
+    },
+    setIndexBuffer(buffer, format, offset = 0, size = void 0) {
+      const state2 = stateOf(this);
+      setIndexBuffer(state2.stream, idOf(this), ref(buffer, BUFFER2, false, state2, "setIndexBuffer: buffer"), format, offset, size);
+    },
+    draw(vertexCount, instanceCount = 1, firstVertex = 0, firstInstance = 0) {
+      draw(stateOf(this).stream, idOf(this), vertexCount, instanceCount, firstVertex, firstInstance);
+    },
+    drawIndexed(indexCount, instanceCount = 1, firstIndex = 0, baseVertex = 0, firstInstance = 0) {
+      drawIndexed(stateOf(this).stream, idOf(this), indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
+    },
+    drawIndirect(indirectBuffer, indirectOffset) {
+      const state2 = stateOf(this);
+      drawIndirect(state2.stream, idOf(this), ref(indirectBuffer, BUFFER2, false, state2, "drawIndirect: indirectBuffer"), indirectOffset);
+    },
+    drawIndexedIndirect(indirectBuffer, indirectOffset) {
+      const state2 = stateOf(this);
+      drawIndexedIndirect(state2.stream, idOf(this), ref(indirectBuffer, BUFFER2, false, state2, "drawIndexedIndirect: indirectBuffer"), indirectOffset);
+    }
+  };
+  var GPURenderPassEncoder = class extends GPUObjectBase {
+    setViewport(x, y, width, height, minDepth, maxDepth) {
+      setViewport(stateOf(this).stream, idOf(this), x, y, width, height, minDepth, maxDepth);
+    }
+    setScissorRect(x, y, width, height) {
+      setScissorRect(stateOf(this).stream, idOf(this), x, y, width, height);
+    }
+    setBlendConstant(color) {
+      const state2 = stateOf(this);
+      setBlendConstant(state2.stream, idOf(this), color, state2.ctx);
+    }
+    setStencilReference(reference) {
+      setStencilReference(stateOf(this).stream, idOf(this), reference);
+    }
+    beginOcclusionQuery(queryIndex) {
+      beginOcclusionQuery(stateOf(this).stream, idOf(this), queryIndex);
+    }
+    endOcclusionQuery() {
+      endOcclusionQuery(stateOf(this).stream, idOf(this));
+    }
+    executeBundles(bundles) {
+      const state2 = stateOf(this);
+      executeBundles(state2.stream, idOf(this), bundles, state2.ctx);
+    }
+    end() {
+      end(stateOf(this).stream, idOf(this));
+      retire(this);
+    }
+  };
+  Object.assign(GPURenderPassEncoder.prototype, renderCommands, debugMarkers);
+  var GPUComputePassEncoder = class extends GPUObjectBase {
+    setPipeline(pipeline) {
+      const state2 = stateOf(this);
+      setComputePipeline(state2.stream, idOf(this), ref(pipeline, COMPUTE_PIPELINE, false, state2, "setPipeline: pipeline"));
+    }
+    dispatchWorkgroups(x, y = 1, z = 1) {
+      dispatchWorkgroups(stateOf(this).stream, idOf(this), x, y, z);
+    }
+    dispatchWorkgroupsIndirect(indirectBuffer, indirectOffset) {
+      const state2 = stateOf(this);
+      dispatchWorkgroupsIndirect(state2.stream, idOf(this), ref(indirectBuffer, BUFFER2, false, state2, "dispatchWorkgroupsIndirect: indirectBuffer"), indirectOffset);
+    }
+    end() {
+      end(stateOf(this).stream, idOf(this));
+      retire(this);
+    }
+  };
+  Object.assign(GPUComputePassEncoder.prototype, { setBindGroup: setBindGroup2 }, debugMarkers);
+  var GPURenderBundleEncoder = class extends GPUObjectBase {
+    finish(descriptor) {
+      const state2 = stateOf(this);
+      const id = create(state2, (id2) => {
+        return finishBundle(state2.stream, id2, idOf(this), descriptor, state2.ctx);
+      });
+      retire(this);
+      return made3(GPURenderBundle, state2, KIND.renderBundle, id, labelOf(descriptor));
+    }
+  };
+  Object.assign(GPURenderBundleEncoder.prototype, renderCommands, debugMarkers);
+  function sequenceOf(value) {
+    if (value === null || typeof value !== "object" || typeof value[Symbol.iterator] !== "function") throw typeError("setBindGroup: dynamicOffsets must be a sequence");
+    return Array.from(value);
+  }
+  var TIER1 = /* @__PURE__ */ new Set(["r16unorm", "r16snorm", "rg16unorm", "rg16snorm", "rgba16unorm", "rgba16snorm"]);
+  function formatFeature(format) {
+    if (format.startsWith("bc")) return "texture-compression-bc";
+    if (format.startsWith("etc2") || format.startsWith("eac")) return "texture-compression-etc2";
+    if (format.startsWith("astc")) return "texture-compression-astc";
+    if (format === "depth32float-stencil8") return "depth32float-stencil8";
+    if (TIER1.has(format)) return "texture-formats-tier1";
+    return null;
+  }
+  function checkFormat(state2, format, what) {
+    const name2 = string(format, what);
+    const feature = formatFeature(name2);
+    if (feature && !state2.features.includes(feature)) throw typeError(`${what}: '${name2}' needs the ${feature} feature, which this device does not have`);
+  }
+  function extentOf(size, what) {
+    if (size !== null && typeof size === "object" && typeof size[Symbol.iterator] === "function") {
+      const items = Array.from(size);
+      return { width: u32(items[0] ?? 0, what), height: items.length > 1 ? u32(items[1], what) : 1, depthOrArrayLayers: items.length > 2 ? u32(items[2], what) : 1 };
+    }
+    const d = dictionary(size, what);
+    return { width: u32(required(d, "width", what), what), height: d.height === void 0 ? 1 : u32(d.height, what), depthOrArrayLayers: d.depthOrArrayLayers === void 0 ? 1 : u32(d.depthOrArrayLayers, what) };
+  }
+  function createBuffer2(state2, descriptor) {
+    const d = dictionary(descriptor, "createBuffer");
+    const size = u64(required(d, "size", "createBuffer"), "createBuffer: size");
+    const usage = u32(required(d, "usage", "createBuffer"), "createBuffer: usage");
+    const mapped = !!d.mappedAtCreation;
+    if (mapped && size % 4 !== 0) throw rangeError(`createBuffer: size ${size} mapped at creation is not a multiple of 4`);
+    const block = mapped ? new ArrayBuffer(size) : null;
+    const id = create(state2, (id2) => {
+      return createBuffer(state2.stream, id2, d, state2.ctx);
+    });
+    return made3(GPUBuffer, state2, KIND.buffer, id, labelOf(d), size, usage, block);
+  }
+  function createTexture2(state2, descriptor) {
+    const d = dictionary(descriptor, "createTexture");
+    const format = required(d, "format", "createTexture");
+    checkFormat(state2, format, "createTexture: format");
+    if (d.viewFormats !== void 0 && d.viewFormats !== null && typeof d.viewFormats[Symbol.iterator] === "function")
+      for (const viewFormat of d.viewFormats) checkFormat(state2, viewFormat, "createTexture: viewFormats");
+    const id = create(state2, (id2) => {
+      return createTexture(state2.stream, id2, d, state2.ctx);
+    });
+    const size = extentOf(d.size, "createTexture: size");
+    const dimension3 = d.dimension === void 0 ? "2d" : String(d.dimension);
+    return made3(GPUTexture, state2, KIND.texture, id, labelOf(d), Object.freeze({
+      ...size,
+      mipLevelCount: d.mipLevelCount === void 0 ? 1 : u32(d.mipLevelCount, "mipLevelCount"),
+      sampleCount: d.sampleCount === void 0 ? 1 : u32(d.sampleCount, "sampleCount"),
+      dimension: dimension3,
+      format: String(format),
+      usage: u32(d.usage, "usage"),
+      textureBindingViewDimension: d.textureBindingViewDimension ?? (dimension3 === "2d" ? size.depthOrArrayLayers === 1 ? "2d" : "2d-array" : dimension3)
+    }));
+  }
+  function adoptTexture(state2, id, label2, attributes) {
+    return new GPUTexture(INTERNAL, state2, KIND.texture, id, label2, Object.freeze(attributes));
+  }
+  function simple(Class, kind, op) {
+    return (state2, descriptor) => {
+      const d = dictionary(descriptor, op);
+      const id = create(state2, (id2) => {
+        return stream_exports[op](state2.stream, id2, d, state2.ctx);
+      });
+      return made3(Class, state2, kind, id, labelOf(d));
+    };
+  }
+  var createSampler2 = simple(GPUSampler, KIND.sampler, "createSampler");
+  var createPipelineLayout2 = simple(GPUPipelineLayout, KIND.pipelineLayout, "createPipelineLayout");
+  var createBindGroup2 = simple(GPUBindGroup, KIND.bindGroup, "createBindGroup");
+  var createShaderModule2 = simple(GPUShaderModule, KIND.shaderModule, "createShaderModule");
+  function createBindGroupLayout2(state2, descriptor) {
+    const d = dictionary(descriptor, "createBindGroupLayout");
+    if (Array.isArray(d.entries)) {
+      for (const entry of d.entries) if (entry?.storageTexture?.format !== void 0) checkFormat(state2, entry.storageTexture.format, "createBindGroupLayout: storageTexture.format");
+    }
+    const id = create(state2, (id2) => {
+      return createBindGroupLayout(state2.stream, id2, d, state2.ctx);
+    });
+    return made3(GPUBindGroupLayout, state2, KIND.bindGroupLayout, id, labelOf(d));
+  }
+  var SRC1 = /* @__PURE__ */ new Set(["src1", "one-minus-src1", "src1-alpha", "one-minus-src1-alpha"]);
+  function checkRenderPipeline(state2, d) {
+    const targets = d.fragment?.targets;
+    if (targets !== void 0 && targets !== null && typeof targets[Symbol.iterator] === "function") {
+      for (const target of targets) {
+        if (!target) continue;
+        if (target.format !== void 0) checkFormat(state2, target.format, "createRenderPipeline: fragment.targets.format");
+        for (const component2 of [target.blend?.color, target.blend?.alpha]) {
+          for (const factor of [component2?.srcFactor, component2?.dstFactor]) {
+            if (SRC1.has(factor) && !state2.features.includes("dual-source-blending")) throw typeError(`createRenderPipeline: blend factor '${factor}' needs the dual-source-blending feature`);
+          }
+        }
+      }
+    }
+    if (d.depthStencil?.format !== void 0) checkFormat(state2, d.depthStencil.format, "createRenderPipeline: depthStencil.format");
+  }
+  function createRenderPipeline2(state2, descriptor) {
+    const d = dictionary(descriptor, "createRenderPipeline");
+    checkRenderPipeline(state2, d);
+    const id = create(state2, (id2) => {
+      return createRenderPipeline(state2.stream, id2, 0, d, state2.ctx);
+    });
+    return made3(GPURenderPipeline, state2, KIND.renderPipeline, id, labelOf(d));
+  }
+  function createComputePipeline2(state2, descriptor) {
+    const d = dictionary(descriptor, "createComputePipeline");
+    const id = create(state2, (id2) => {
+      return createComputePipeline(state2.stream, id2, 0, d, state2.ctx);
+    });
+    return made3(GPUComputePipeline, state2, KIND.computePipeline, id, labelOf(d));
+  }
+  function createPipelineAsync(state2, descriptor, render2) {
+    return promising(() => {
+      const op = render2 ? "createRenderPipeline" : "createComputePipeline";
+      const d = dictionary(descriptor, `${op}Async`);
+      if (render2) checkRenderPipeline(state2, d);
+      const Class = render2 ? GPURenderPipeline : GPUComputePipeline, kind = render2 ? KIND.renderPipeline : KIND.computePipeline;
+      if (state2.dead) {
+        const id2 = create(state2, () => {
+        });
+        return made3(Class, state2, kind, id2, labelOf(d));
+      }
+      const { id: request_, answer } = request(state2);
+      let id;
+      try {
+        id = create(state2, (id2) => {
+          return stream_exports[op](state2.stream, id2, request_, d, state2.ctx);
+        });
+      } catch (error) {
+        settle4(state2, { request: request_ });
+        throw error;
+      }
+      const pipeline = made3(Class, state2, kind, id, labelOf(d));
+      flush(state2);
+      return answer.then((result2) => {
+        if (result2.pipeline) throw new GPUPipelineError(result2.pipeline.message, { reason: result2.pipeline.reason });
+        return pipeline;
+      });
+    });
+  }
+  function createCommandEncoder2(state2, descriptor) {
+    const id = create(state2, (id2) => {
+      return createCommandEncoder(state2.stream, id2, descriptor, state2.ctx);
+    });
+    return new GPUCommandEncoder(INTERNAL, state2, KIND.commandEncoder, id, labelOf(descriptor));
+  }
+  function createRenderBundleEncoder2(state2, descriptor) {
+    const d = dictionary(descriptor, "createRenderBundleEncoder");
+    if (d.colorFormats !== void 0 && d.colorFormats !== null && typeof d.colorFormats[Symbol.iterator] === "function") {
+      for (const format of d.colorFormats) if (format !== null && format !== void 0) checkFormat(state2, format, "createRenderBundleEncoder: colorFormats");
+    }
+    if (d.depthStencilFormat !== void 0) checkFormat(state2, d.depthStencilFormat, "createRenderBundleEncoder: depthStencilFormat");
+    const id = create(state2, (id2) => {
+      return createRenderBundleEncoder(state2.stream, id2, d, state2.ctx);
+    });
+    return new GPURenderBundleEncoder(INTERNAL, state2, KIND.renderBundleEncoder, id, labelOf(d));
+  }
+  var QUERY_TYPES = /* @__PURE__ */ new Set(["occlusion", "timestamp"]);
+  function createQuerySet2(state2, descriptor) {
+    const d = dictionary(descriptor, "createQuerySet");
+    const type2 = enumValue(required(d, "type", "createQuerySet"), QUERY_TYPES, "createQuerySet: type");
+    if (type2 === "timestamp" && !state2.features.includes("timestamp-query")) throw typeError("createQuerySet: timestamp queries need the timestamp-query feature");
+    const count = u32(required(d, "count", "createQuerySet"), "createQuerySet: count");
+    const id = create(state2, (id2) => {
+      return createQuerySet(state2.stream, id2, d, state2.ctx);
+    });
+    return made3(GPUQuerySet, state2, KIND.querySet, id, labelOf(d), type2, count);
+  }
+  var FILTERS = /* @__PURE__ */ new Set(["validation", "out-of-memory", "internal"]);
+  function pushErrorScope2(state2, filter) {
+    const name2 = enumValue(filter, FILTERS, "pushErrorScope: filter");
+    state2.scopes.push(name2);
+    if (!state2.dead) pushErrorScope(state2.stream, name2);
+  }
+  function popErrorScope2(state2) {
+    return promising(() => {
+      if (state2.dead) return null;
+      if (!state2.scopes.length) throw operationError("popErrorScope with no scope pushed");
+      state2.scopes.pop();
+      const { id, answer } = request(state2);
+      popErrorScope(state2.stream, id);
+      flush(state2);
+      return answer.then((result2) => {
+        if (result2.lost) return null;
+        if (result2.scopeEmpty) throw operationError("popErrorScope with no scope pushed");
+        return result2.scope ? gpuError(result2.scope) : null;
+      });
+    });
+  }
+  function writeBuffer2(state2, buffer, bufferOffset, data, dataOffset = 0, size = void 0) {
+    const id = ref(buffer, BUFFER2, false, state2, "writeBuffer: buffer");
+    let elements2, bytesPer;
+    if (ArrayBuffer.isView(data) && !(data instanceof DataView)) {
+      elements2 = data.length;
+      bytesPer = data.BYTES_PER_ELEMENT;
+    } else if (data instanceof DataView) {
+      elements2 = data.byteLength;
+      bytesPer = 1;
+    } else if (data instanceof ArrayBuffer || typeof SharedArrayBuffer === "function" && data instanceof SharedArrayBuffer) {
+      elements2 = data.byteLength;
+      bytesPer = 1;
+    } else throw typeError("writeBuffer: data must be an ArrayBuffer or a view of one");
+    const offset = u64(dataOffset, "writeBuffer: dataOffset");
+    const contents = size === void 0 ? elements2 - offset : u64(size, "writeBuffer: size");
+    if (contents < 0 || offset + contents > elements2) throw operationError(`writeBuffer: ${contents} elements from ${offset} run past the ${elements2} given`);
+    if (contents * bytesPer % 4 !== 0) throw operationError(`writeBuffer: ${contents * bytesPer} bytes is not a multiple of 4`);
+    state2.stream.range(offset, contents);
+    writeBuffer(state2.stream, id, bufferOffset, data);
+  }
+  function writeTexture2(state2, destination, data, dataLayout, size) {
+    if (!(ArrayBuffer.isView(data) || data instanceof ArrayBuffer || typeof SharedArrayBuffer === "function" && data instanceof SharedArrayBuffer))
+      throw typeError("writeTexture: data must be an ArrayBuffer or a view of one");
+    writeTexture(state2.stream, destination, data, dataLayout, size, state2.ctx);
+  }
+  function submit2(state2, buffers2) {
+    submit(state2.stream, buffers2, state2.ctx);
+    for (let i = 0; i < buffers2.length; i++) if (isObject(buffers2[i]) && stateOf(buffers2[i]) === state2) retire(buffers2[i]);
+    flush(state2);
+  }
+  function onSubmittedWorkDone2(state2) {
+    return promising(() => {
+      if (state2.dead) return void 0;
+      const { id, answer } = request(state2);
+      onSubmittedWorkDone(state2.stream, id);
+      flush(state2);
+      return answer.then(() => {
+        return void 0;
+      });
+    });
+  }
+  var CLASSES = {
+    [KIND.buffer]: GPUBuffer,
+    [KIND.texture]: GPUTexture,
+    [KIND.textureView]: GPUTextureView,
+    [KIND.sampler]: GPUSampler,
+    [KIND.bindGroupLayout]: GPUBindGroupLayout,
+    [KIND.pipelineLayout]: GPUPipelineLayout,
+    [KIND.bindGroup]: GPUBindGroup,
+    [KIND.shaderModule]: GPUShaderModule,
+    [KIND.renderPipeline]: GPURenderPipeline,
+    [KIND.computePipeline]: GPUComputePipeline,
+    [KIND.querySet]: GPUQuerySet,
+    [KIND.renderBundle]: GPURenderBundle
+  };
+  function rawCreate(state2, name2, ...args) {
+    const op = OPS[OP[name2] - 1];
+    if (!op || op[1][0]?.[1]?.[0] !== T.new) throw typeError(`${name2} creates no object`);
+    const kind = op[1][0][1][1];
+    const ids2 = args.map((arg) => {
+      return isObject(arg) ? ref(arg, ~0, false, state2, name2) : arg;
+    });
+    const id = create(state2, (id2) => {
+      return stream_exports[name2](state2.stream, id2, ...ids2, state2.ctx);
+    });
+    const descriptor = args.at(-1);
+    if (kind === KIND.buffer) return made3(GPUBuffer, state2, kind, id, labelOf(descriptor), descriptor.size, descriptor.usage, descriptor.mappedAtCreation ? new ArrayBuffer(descriptor.size) : null);
+    if (kind === KIND.texture) return made3(GPUTexture, state2, kind, id, labelOf(descriptor), Object.freeze({ ...extentOf(descriptor.size, name2), format: descriptor.format }));
+    return made3(CLASSES[kind] ?? GPUObjectBase, state2, kind, id, labelOf(dictionary(descriptor, name2)));
+  }
+  var objectInterfaces = {
+    GPUBuffer,
+    GPUTexture,
+    GPUTextureView,
+    GPUSampler,
+    GPUBindGroupLayout,
+    GPUPipelineLayout,
+    GPUBindGroup,
+    GPUShaderModule,
+    GPURenderPipeline,
+    GPUComputePipeline,
+    GPUCommandEncoder,
+    GPURenderPassEncoder,
+    GPUComputePassEncoder,
+    GPUCommandBuffer,
+    GPURenderBundleEncoder,
+    GPURenderBundle,
+    GPUQuerySet
+  };
+
+  // src/runtime/webgpu/device.js
+  var warn4 = (message) => {
+    return globalThis.__lingxiaWarn?.(`VIEW_WEBGPU: ${message}`);
+  };
+  var live = /* @__PURE__ */ new Map();
+  var generations = 0;
+  var DeviceState = class {
+    constructor(id, features, limits2, info) {
+      this.id = id;
+      this.generation = ++generations;
+      this.dead = false;
+      this.features = features;
+      this.limits = limits2;
+      this.info = info;
+      this.ids = new Ids();
+      this.lost = new Promise((resolve) => {
+        this.resolveLost = resolve;
+      });
+      this.stream = new Stream(() => {
+        return pendingStream(this);
+      }, (which, bytes) => {
+        return native2("Shared")?.(id, which, bytes);
+      });
+      this.ctx = deviceContext(this);
+      this.onFlushAnswer = () => {
+        return pollLost();
+      };
+      this.requests = /* @__PURE__ */ new Map();
+      this.nextRequest = 1;
+      this.scopes = [];
+      this.mapped = /* @__PURE__ */ new Set();
+      this.device = null;
+    }
+    /** A wrapper was collected: its id is dropped in stream order, then reused. */
+    collected(id) {
+      if (this.dead) return;
+      drop(this.stream, id);
+      this.ids.release(id);
+    }
+  };
+  var _reason2, _message2;
+  var GPUDeviceLostInfo = class {
+    constructor(token2, reason, message) {
+      __privateAdd(this, _reason2);
+      __privateAdd(this, _message2);
+      if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
+      __privateSet(this, _reason2, reason);
+      __privateSet(this, _message2, message);
+    }
+    get reason() {
+      return __privateGet(this, _reason2);
+    }
+    get message() {
+      return __privateGet(this, _message2);
+    }
+  };
+  _reason2 = new WeakMap();
+  _message2 = new WeakMap();
+  var STATE2 = Symbol("state");
+  var GPUQueue = class {
+    constructor(token2, state2, label2) {
+      if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
+      this[STATE2] = state2;
+      this.label = label2;
+    }
+    submit(commandBuffers) {
+      submit2(this[STATE2], commandBuffers);
+    }
+    writeBuffer(buffer, bufferOffset, data, dataOffset, size) {
+      writeBuffer2(this[STATE2], buffer, bufferOffset, data, dataOffset, size);
+    }
+    writeTexture(destination, data, dataLayout, size) {
+      writeTexture2(this[STATE2], destination, data, dataLayout, size);
+    }
+    onSubmittedWorkDone() {
+      return onSubmittedWorkDone2(this[STATE2]);
+    }
+  };
+  var states2 = /* @__PURE__ */ new WeakMap();
+  var stateOf2 = (device) => {
+    return states2.get(device);
+  };
+  var _features2, _limits2, _info2, _queue;
+  var GPUDevice = class extends TargetClass {
+    constructor(token2, state2, label2, queueLabel) {
+      if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
+      super();
+      __privateAdd(this, _features2);
+      __privateAdd(this, _limits2);
+      __privateAdd(this, _info2);
+      __privateAdd(this, _queue);
+      this[STATE2] = state2;
+      states2.set(this, state2);
+      __privateSet(this, _features2, new GPUSupportedFeatures(INTERNAL, state2.features));
+      __privateSet(this, _limits2, new GPUSupportedLimits(INTERNAL, state2.limits));
+      __privateSet(this, _info2, new GPUAdapterInfo(INTERNAL, state2.info));
+      __privateSet(this, _queue, new GPUQueue(INTERNAL, state2, queueLabel));
+      this.label = label2;
+    }
+    get features() {
+      return __privateGet(this, _features2);
+    }
+    get limits() {
+      return __privateGet(this, _limits2);
+    }
+    get adapterInfo() {
+      return __privateGet(this, _info2);
+    }
+    get queue() {
+      return __privateGet(this, _queue);
+    }
+    get lost() {
+      return this[STATE2].lost;
+    }
+    createBuffer(descriptor) {
+      return createBuffer2(this[STATE2], descriptor);
+    }
+    createTexture(descriptor) {
+      return createTexture2(this[STATE2], descriptor);
+    }
+    createSampler(descriptor) {
+      return createSampler2(this[STATE2], descriptor);
+    }
+    createBindGroupLayout(descriptor) {
+      return createBindGroupLayout2(this[STATE2], descriptor);
+    }
+    createPipelineLayout(descriptor) {
+      return createPipelineLayout2(this[STATE2], descriptor);
+    }
+    createBindGroup(descriptor) {
+      return createBindGroup2(this[STATE2], descriptor);
+    }
+    createShaderModule(descriptor) {
+      return createShaderModule2(this[STATE2], descriptor);
+    }
+    createComputePipeline(descriptor) {
+      return createComputePipeline2(this[STATE2], descriptor);
+    }
+    createRenderPipeline(descriptor) {
+      return createRenderPipeline2(this[STATE2], descriptor);
+    }
+    createComputePipelineAsync(descriptor) {
+      return createPipelineAsync(this[STATE2], descriptor, false);
+    }
+    createRenderPipelineAsync(descriptor) {
+      return createPipelineAsync(this[STATE2], descriptor, true);
+    }
+    createCommandEncoder(descriptor) {
+      return createCommandEncoder2(this[STATE2], descriptor);
+    }
+    createRenderBundleEncoder(descriptor) {
+      return createRenderBundleEncoder2(this[STATE2], descriptor);
+    }
+    createQuerySet(descriptor) {
+      return createQuerySet2(this[STATE2], descriptor);
+    }
+    pushErrorScope(filter) {
+      pushErrorScope2(this[STATE2], filter);
+    }
+    popErrorScope() {
+      return popErrorScope2(this[STATE2]);
+    }
+    /** Valid any number of times; resolves `lost` with `'destroyed'`. */
+    destroy() {
+      end2(this[STATE2], "destroyed", "the device was destroyed");
+    }
+  };
+  _features2 = new WeakMap();
+  _limits2 = new WeakMap();
+  _info2 = new WeakMap();
+  _queue = new WeakMap();
+  handlerProperty(GPUDevice, "uncapturederror");
+  function end2(state2, reason, message, collected2 = false) {
+    if (state2.dead) return false;
+    state2.dead = true;
+    live.delete(state2.id);
+    state2.stream.clear();
+    deviceEnded(state2);
+    native2("Destroy")?.(state2.id);
+    state2.resolveLost(new GPUDeviceLostInfo(INTERNAL, reason, message));
+    if (reason !== "destroyed" && !collected2) endPendingGpuContexts(`its device was lost: ${message}`);
+    return true;
+  }
+  function pollLost() {
+    const shared3 = words2();
+    if (shared3 && shared3[1] === 0) return;
+    const answer = native2("TakeLost")?.();
+    if (!answer) return;
+    for (const [id, message] of JSON.parse(answer)) {
+      const state2 = live.get(id);
+      if (state2) end2(state2, "unknown", message);
+    }
+  }
+  function openDevice({ features, limits: limits2, label: label2, queueLabel }) {
+    if (!inPageTask()) {
+      warn4("requestDevice() ran with no current page (module top level, or a callback no page owns): request the device in onContext or a handler");
+      throw invalidState("requestDevice() needs a current page: request the device in onContext or a handler");
+    }
+    pollLost();
+    const answer = JSON.parse(native2("RequestDevice")(JSON.stringify({ features, limits: Object.fromEntries(limits2) })));
+    if (answer.error) {
+      if (answer.warn) warn4(answer.message);
+      throw answer.error === "TypeError" ? TypeError(answer.message) : operationError(answer.message);
+    }
+    const state2 = new DeviceState(answer.device, answer.features, answer.limits, answer.info);
+    live.set(state2.id, state2);
+    const device = new GPUDevice(INTERNAL, state2, string(label2, "label"), queueLabel);
+    state2.device = typeof WeakRef === "function" ? new WeakRef(device) : device;
+    track(device, { collected: () => {
+      return end2(state2, "unknown", "the GPUDevice was collected", true);
+    } }, state2.id);
+    return scheduler.yield().then(() => {
+      return device;
+    });
+  }
+  function loseGpuDevices(message) {
+    let count = 0;
+    for (const state2 of [...live.values()]) if (end2(state2, "unknown", message)) count++;
+    return count;
+  }
+  function resetGpuDevices() {
+    for (const state2 of [...live.values()]) end2(state2, "destroyed", "the page was reset", true);
+    resetNatives();
+  }
+  var liveDevices = () => {
+    return live.size;
+  };
+
+  // src/runtime/webgpu/canvas.js
+  var CANVAS_FORMATS = /* @__PURE__ */ new Set(["bgra8unorm", "rgba8unorm", "rgba16float"]);
+  var ALPHA_MODES = /* @__PURE__ */ new Set(["opaque", "premultiplied"]);
+  var COLOR_SPACES = /* @__PURE__ */ new Set(["srgb", "display-p3"]);
+  var TONE_MAPPINGS = /* @__PURE__ */ new Set(["standard", "extended"]);
+  var TEXTURE_FORMATS = ENUM_INDEX[0];
+  var RENDER_ATTACHMENT = 16;
+  var TRANSIENT_ATTACHMENT = 32;
+  var warn5 = (message) => {
+    return globalThis.__lingxiaWarn?.(`VIEW_WEBGPU: ${message}`);
+  };
+  var contextToken = INTERNAL;
+  var presenting = /* @__PURE__ */ new Set();
+  onTaskEnd(() => {
+    for (const context of presenting) context.present();
+    presenting.clear();
+  });
+  var _canvas, _source, _config, _current, _id, _GPUCanvasContext_instances, expire_fn;
+  var GPUCanvasContext = class {
+    /**
+     * `source` answers the canvas's drawing-buffer size and its scale: `{ id, size(), scale() }`,
+     * `id` the `<canvas>` id its frames show under.
+     */
+    constructor(token2, canvas, source3) {
+      __privateAdd(this, _GPUCanvasContext_instances);
+      __privateAdd(this, _canvas);
+      __privateAdd(this, _source);
+      __privateAdd(this, _config, null);
+      __privateAdd(this, _current, null);
+      __privateAdd(this, _id);
+      if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
+      __privateSet(this, _canvas, canvas);
+      __privateSet(this, _source, source3);
+      __privateSet(this, _id, source3.id);
+    }
+    get canvas() {
+      return __privateGet(this, _canvas);
+    }
+    configure(configuration) {
+      const d = dictionary(configuration, "configure");
+      const device = required(d, "device", "configure");
+      if (!(device instanceof GPUDevice)) throw typeError("configure: device must be a GPUDevice");
+      const state2 = stateOf2(device);
+      const format = enumValue(required(d, "format", "configure"), TEXTURE_FORMATS, "configure: format");
+      checkFormat(state2, format, "configure: format");
+      if (!CANVAS_FORMATS.has(format)) throw typeError(`configure: ${format} is not a canvas format; use bgra8unorm, rgba8unorm or rgba16float`);
+      const usage = d.usage === void 0 ? RENDER_ATTACHMENT : u32(d.usage, "configure: usage");
+      if (usage & TRANSIENT_ATTACHMENT) throw typeError("configure: a canvas texture cannot be TRANSIENT_ATTACHMENT");
+      const viewFormats = d.viewFormats === void 0 ? [] : Array.from(d.viewFormats, (value, i) => {
+        const name2 = enumValue(value, TEXTURE_FORMATS, `configure: viewFormats[${i}]`);
+        checkFormat(state2, name2, `configure: viewFormats[${i}]`);
+        return name2;
+      });
+      const alphaMode = d.alphaMode === void 0 ? "opaque" : enumValue(d.alphaMode, ALPHA_MODES, "configure: alphaMode");
+      const colorSpace = d.colorSpace === void 0 ? "srgb" : enumValue(d.colorSpace, COLOR_SPACES, "configure: colorSpace");
+      const toneMapping = dictionary(d.toneMapping, "configure: toneMapping");
+      const mode = toneMapping.mode === void 0 ? "standard" : enumValue(toneMapping.mode, TONE_MAPPINGS, "configure: toneMapping.mode");
+      if (colorSpace !== "srgb") warn5("a canvas colorSpace other than srgb draws as srgb");
+      if (mode !== "standard") warn5("toneMapping extended draws as standard");
+      __privateMethod(this, _GPUCanvasContext_instances, expire_fn).call(this);
+      __privateSet(this, _config, Object.freeze({ device, format, usage, viewFormats: Object.freeze(viewFormats), colorSpace, toneMapping: Object.freeze({ mode }), alphaMode }));
+      if (state2.dead) return;
+      flush(state2);
+      native2("Configure")?.(state2.id, __privateGet(this, _id), JSON.stringify({ format, usage, viewFormats, alphaMode }));
+    }
+    unconfigure() {
+      __privateMethod(this, _GPUCanvasContext_instances, expire_fn).call(this);
+      if (!__privateGet(this, _config)) return;
+      __privateSet(this, _config, null);
+      native2("Unconfigure")?.(__privateGet(this, _id));
+    }
+    getConfiguration() {
+      const config = __privateGet(this, _config);
+      return config && { ...config, viewFormats: [...config.viewFormats], toneMapping: { ...config.toneMapping } };
+    }
+    /** The device this context is configured with, for the runtime's anti-leak rule. */
+    get device() {
+      return __privateGet(this, _config)?.device ?? null;
+    }
+    getCurrentTexture() {
+      if (!__privateGet(this, _config)) throw invalidState("getCurrentTexture before configure");
+      if (__privateGet(this, _current)) return __privateGet(this, _current).texture;
+      const { device, format, usage } = __privateGet(this, _config);
+      const state2 = stateOf2(device);
+      const [width, height] = __privateGet(this, _source).size();
+      const id = state2.ids.alloc();
+      flush(state2);
+      const slot2 = state2.dead ? -1 : native2("CurrentTexture")?.(state2.id, __privateGet(this, _id), id, width, height, __privateGet(this, _source).scale()) ?? -1;
+      const texture = adoptTexture(state2, id, "", { width, height, depthOrArrayLayers: 1, mipLevelCount: 1, sampleCount: 1, dimension: "2d", format, usage, textureBindingViewDimension: "2d" });
+      __privateSet(this, _current, { texture, slot: slot2, state: state2, id });
+      presenting.add(this);
+      pendingStream(state2);
+      return texture;
+    }
+    /** The task ended: the texture it drew presents and expires. */
+    present() {
+      const current3 = __privateGet(this, _current);
+      if (!current3) return;
+      __privateSet(this, _current, null);
+      if (!current3.state.dead) native2("Present")?.(current3.state.id, __privateGet(this, _id), current3.id, current3.slot);
+    }
+  };
+  _canvas = new WeakMap();
+  _source = new WeakMap();
+  _config = new WeakMap();
+  _current = new WeakMap();
+  _id = new WeakMap();
+  _GPUCanvasContext_instances = new WeakSet();
+  expire_fn = function() {
+    if (__privateGet(this, _current)) this.present();
+    presenting.delete(this);
+  };
+  function unconfigureCanvas(context) {
+    context.unconfigure();
+  }
+
   // src/runtime/gpu-canvas.js
   var ABANDON_MS = 1e4;
   var MAX_SCALE = 2;
   var WEBGL = /* @__PURE__ */ new Set(["webgl", "webgl2", "experimental-webgl"]);
   var visible = false;
   var deviceScale = 1;
-  var live = /* @__PURE__ */ new Map();
-  var warn2 = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaWarn?.(message)};
+  var live2 = /* @__PURE__ */ new Map();
+  var warn6 = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaWarn?.(message)};
   var fail = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaCanvasFailed?.(message.slice(0, 2048))};
   var messageOf3 = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return error instanceof Error ? error.message : String(error)};
   var nameOf = (props) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof props.ariaLabel === "string" && props.ariaLabel ? `WebGPU canvas ${JSON.stringify(props.ariaLabel)}` : typeof props["data-testid"] === "string" ? `WebGPU canvas ${JSON.stringify(props["data-testid"])}` : "a WebGPU canvas"};
-  var nextTask = (fn) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return scheduler.yield().then(fn)};
+  var nextTask2 = (fn) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return scheduler.yield().then(fn)};
   var pixels2 = (points, scale) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.max(1, Math.round(points * scale))};
-  var _width, _height;
+  var headless = 0;
+  var _width, _height, _context;
   var OffscreenCanvas = class extends TargetClass {
     constructor(width, height) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       super();
       __privateAdd(this, _width);
       __privateAdd(this, _height);
+      __privateAdd(this, _context, null);
       __privateSet(this, _width, width >>> 0);
       __privateSet(this, _height, height >>> 0);
     }
@@ -8387,12 +11715,14 @@ ${compose(hook, seen)}`;}
       __privateSet(this, _height, value >>> 0);
     }
     getContext(type2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (WEBGL.has(type2)) warn2(`VIEW_WEBGPU: getContext('${type2}') on an OffscreenCanvas answers null: View has WebGPU: use three/webgpu, or Pixi with preference 'webgpu'`);
+      if (type2 === "webgpu") return __privateGet(this, _context) ?? __privateSet(this, _context, new GPUCanvasContext(contextToken, this, { id: -++headless, size: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [__privateGet(this, _width), __privateGet(this, _height)]}, scale: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return 1} }));
+      if (WEBGL.has(type2)) warn6(`VIEW_WEBGPU: getContext('${type2}') on an OffscreenCanvas answers null: View has WebGPU: use three/webgpu, or Pixi with preference 'webgpu'`);
       return null;
     }
   };
   _width = new WeakMap();
   _height = new WeakMap();
+  _context = new WeakMap();
   function contextCanvas(state2, record3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const canvas = new OffscreenCanvas(record3.width, record3.height);
     const own2 = (axis, get) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({
@@ -8401,7 +11731,7 @@ ${compose(hook, seen)}`;}
       set(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const want = axis === "width" ? state2.pixels[0] : state2.pixels[1], next = Number(value) >>> 0;
         if (Math.abs(next - want) > 1) {
-          warn2(`VIEW_WEBGPU: ${state2.name} set its ${axis} to ${next} px, its box is ${want} px at scale ${state2.scale}: size the engine from onContext and onResize; the runtime sets the canvas size`);
+          warn6(`VIEW_WEBGPU: ${state2.name} set its ${axis} to ${next} px, its box is ${want} px at scale ${state2.scale}: size the engine from onContext and onResize; the runtime sets the canvas size`);
           return;
         }
         record3[axis] = next;
@@ -8411,7 +11741,12 @@ ${compose(hook, seen)}`;}
       width: own2("width", () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return record3.width}),
       height: own2("height", () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return record3.height}),
       getContext: { configurable: true, value(type2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (WEBGL.has(type2)) warn2(`VIEW_WEBGPU: ${state2.name} asked for getContext('${type2}'), which answers null: View has WebGPU: use three/webgpu, or Pixi with preference 'webgpu'`);
+        if (type2 === "webgpu") return record3.context ?? (record3.context = new GPUCanvasContext(contextToken, canvas, {
+          id: state2.id,
+          size: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [record3.width, record3.height]},
+          scale: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return record3.scale}
+        }));
+        if (WEBGL.has(type2)) warn6(`VIEW_WEBGPU: ${state2.name} asked for getContext('${type2}'), which answers null: View has WebGPU: use three/webgpu, or Pixi with preference 'webgpu'`);
         return null;
       } }
     });
@@ -8419,7 +11754,7 @@ ${compose(hook, seen)}`;}
   }
   function resolveWebGPUCanvas(props, cell) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { onResize, maxScale } = props;
-    const onContext = props.onContext ?? live.get(cell)?.onContext;
+    const onContext = props.onContext ?? live2.get(cell)?.onContext;
     if (typeof onContext !== "function") throw Error("VIEW_CANVAS: onContext takes a function (event) => disposer");
     if (onResize !== void 0 && typeof onResize !== "function") throw Error("VIEW_CANVAS: onResize takes a function (event) => void");
     if (maxScale !== void 0 && !(typeof maxScale === "number" && maxScale > 0 && maxScale <= 8)) throw Error("VIEW_CANVAS: maxScale takes a scale above 0, up to 8");
@@ -8430,21 +11765,22 @@ ${compose(hook, seen)}`;}
     cell.canvasKind ?? (cell.canvasKind = kind);
     if (cell.canvasKind !== kind && !cell.kindWarned) {
       cell.kindWarned = true;
-      warn2(`VIEW_WEBGPU: ${nameOf(props)} changed its context to ${props.context === void 0 ? "none" : JSON.stringify(props.context)} after it mounted, which does nothing: give the canvas a new key to reopen it`);
+      warn6(`VIEW_WEBGPU: ${nameOf(props)} changed its context to ${props.context === void 0 ? "none" : JSON.stringify(props.context)} after it mounted, which does nothing: give the canvas a new key to reopen it`);
     }
     return cell.canvasKind;
   }
   function commitGpuCanvases(canvases) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    for (const [cell, state2] of live) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!canvases.get(cell)?.gpu) close(cell, state2);}
+    for (const [cell, state2] of live2) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!canvases.get(cell)?.gpu) close(cell, state2);}
     for (const [cell, { gpu: entry }] of canvases) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!entry) continue;
-      let state2 = live.get(cell);
+      let state2 = live2.get(cell);
       if (!state2) {
         state2 = { onContext: entry.onContext, name: entry.name, box: null, scale: 1, pixels: [0, 0], record: null, needs: true, resize: false, serial: 0 };
-        live.set(cell, state2);
+        live2.set(cell, state2);
       }
       state2.onResize = entry.onResize;
       state2.name = entry.name;
+      state2.id = entry.id;
       if (state2.maxScale !== entry.maxScale) {
         state2.maxScale = entry.maxScale;
         resized(state2);
@@ -8454,7 +11790,7 @@ ${compose(hook, seen)}`;}
   }
   function gpuCanvasLayout(cell, width, height, scale) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof scale === "number" && scale > 0) deviceScale = scale;
-    const state2 = live.get(cell);
+    const state2 = live2.get(cell);
     if (!state2 || !Number.isFinite(width) || !Number.isFinite(height)) return;
     if (state2.box?.width === width && state2.box?.height === height && state2.device === deviceScale) return;
     state2.box = { width, height };
@@ -8472,13 +11808,13 @@ ${compose(hook, seen)}`;}
   var empty2 = (box) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !box || box.width <= 0 || box.height <= 0};
   function trigger() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!visible) return;
-    for (const state2 of live.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const state2 of live2.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (state2.needs && !state2.opening && !empty2(state2.box) && (!state2.record || state2.record.free)) {
         state2.opening = true;
-        nextTask(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;return open2(state2)});
+        nextTask2(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;return open2(state2)});
       } else if (state2.resize && state2.record?.state === "settled" && !state2.record.ended && !empty2(state2.box) && !state2.resizing) {
         state2.resizing = true;
-        nextTask(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;return deliverResize(state2)});
+        nextTask2(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;return deliverResize(state2)});
       }
     }
   }
@@ -8524,7 +11860,7 @@ ${compose(hook, seen)}`;}
     record3.state = "settled";
     record3.disposer = typeof disposer === "function" ? disposer : null;
     if (record3.ended) {
-      nextTask(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;return dispose(state2, record3)});
+      nextTask2(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;return dispose(state2, record3)});
       return;
     }
     resized(state2);
@@ -8536,6 +11872,7 @@ ${compose(hook, seen)}`;}
     record3.state = "failed";
     if (record3.ended) {
       record3.free = true;
+      releaseDevice(record3);
       trigger();
       return;
     }
@@ -8567,17 +11904,34 @@ ${compose(hook, seen)}`;}
         fail(`VIEW_CANVAS: the disposer of ${state2.name} threw: ${messageOf3(error)}; its context ended anyway`);
       }
     }
+    releaseDevice(record3);
     trigger();
   }
-  function end(state2, why) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function releaseDevice(record3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const device = record3.context?.device ?? record3.device;
+    if (record3.context) unconfigureCanvas(record3.context);
+    record3.device = null;
+    if (!device) return;
+    for (const other of live2.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const { record: theirs } = other;
+      if (theirs && theirs !== record3 && !theirs.ended && theirs.context?.device === device) return;
+    }
+    device.destroy();
+  }
+  function end3(state2, why) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { record: record3 } = state2;
     if (!record3 || record3.ended) return;
     record3.ended = true;
-    nextTask(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (record3.context) {
+      record3.device = record3.context.device;
+      unconfigureCanvas(record3.context);
+    }
+    nextTask2(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       record3.controller.abort(new DOMExceptionClass(`the context of ${state2.name} ended: ${why}`, "AbortError"));
-      if (record3.state === "settled") nextTask(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;return dispose(state2, record3)});
+      if (record3.state === "settled") nextTask2(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;return dispose(state2, record3)});
       else if (record3.state === "failed") {
         record3.free = true;
+        releaseDevice(record3);
         trigger();
       }
     });
@@ -8587,23 +11941,24 @@ ${compose(hook, seen)}`;}
       record3.free = true;
       record3.abandoned = true;
       unload(record3);
-      warn2(`VIEW_WEBGPU: onContext of ${state2.name} was still pending 10 s after its context ended, so the next one opened: pass event.signal to loaders and return when it aborts`);
+      warn6(`VIEW_WEBGPU: onContext of ${state2.name} was still pending 10 s after its context ended, so the next one opened: pass event.signal to loaders and return when it aborts`);
       trigger();
     });
   }
   function close(cell, state2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    live.delete(cell);
+    live2.delete(cell);
+    if (state2.id !== void 0) globalThis.__lingxiaGpuCanvasClosed?.(state2.id);
     state2.closed = true;
     state2.needs = false;
     state2.resize = false;
-    end(state2, "the canvas closed");
+    end3(state2, "the canvas closed");
   }
   function loseGpuCanvases(why = "the device was lost") {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let ended = 0;
-    for (const state2 of live.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const state2 of live2.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (state2.needs) continue;
       ended++;
-      end(state2, why);
+      end3(state2, why);
       state2.needs = true;
       state2.resize = false;
     }
@@ -8612,10 +11967,10 @@ ${compose(hook, seen)}`;}
   }
   function endPendingGpuContexts(why) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let ended = 0;
-    for (const state2 of live.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const state2 of live2.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (state2.needs || state2.record?.state !== "pending" || state2.record.ended) continue;
       ended++;
-      end(state2, why);
+      end3(state2, why);
       state2.needs = true;
       state2.resize = false;
     }
@@ -8627,15 +11982,15 @@ ${compose(hook, seen)}`;}
     trigger();
   }
   function resetGpuCanvases() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    for (const [cell, state2] of live) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const [cell, state2] of live2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       close(cell, state2);
       if (state2.record) unload(state2.record);
     }
-    live = /* @__PURE__ */ new Map();
+    live2 = /* @__PURE__ */ new Map();
   }
 
   // src/runtime/canvas.js
-  var OP = Object.freeze({
+  var OP2 = Object.freeze({
     SAVE: 0,
     RESTORE: 1,
     TRANSFORM: 2,
@@ -8800,12 +12155,12 @@ ${compose(hook, seen)}`;}
     }
   };
   var canvasError = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return thrown("Error", message)};
-  var reported = /* @__PURE__ */ new Set();
+  var reported2 = /* @__PURE__ */ new Set();
   var REPORTED = 256;
   function ignored(what, value, refusal2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const key = `${what}\0${typeof value === "string" ? value : show5(value)}`;
-    if (reported.has(key)) return;
-    if (reported.size < REPORTED) reported.add(key);
+    if (reported2.has(key)) return;
+    if (reported2.size < REPORTED) reported2.add(key);
     const why = refusal2.kind === "unsupported" ? "valid CSS, not supported" : "invalid";
     fail2(`VIEW_CANVAS: ${what} = ${show5(value)} was ignored (${why}); the previous value stays. ${refusal2.message}`);
   }
@@ -8826,13 +12181,13 @@ ${compose(hook, seen)}`;}
     return `rgba(${r}, ${g}, ${b}, ${Number(alpha.toFixed(3))})`;
   }
   var gradients = /* @__PURE__ */ new WeakMap();
-  var KINDS = { linear: 0, radial: 1, conic: 2 };
+  var KINDS2 = { linear: 0, radial: 1, conic: 2 };
   function gradient(kind, geometry2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const name2 = `create${kind[0].toUpperCase()}${kind.slice(1)}Gradient`;
     if (geometry2.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof v !== "number" || !Number.isFinite(v)})) throw thrown("TypeError", `${name2} takes finite numbers`);
     if (kind === "radial" && (geometry2[2] < 0 || geometry2[5] < 0)) throw thrown("IndexSizeError", `${name2} takes radii of 0 or more`);
     if (geometry2.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.abs(v) > COORD})) throw canvasError(`VIEW_CANVAS: a gradient's numbers are within \xB1${COORD}`);
-    const data = { kind: KINDS[kind], geometry: geometry2, stops: [], version: 0 };
+    const data = { kind: KINDS2[kind], geometry: geometry2, stops: [], version: 0 };
     const object = Object.freeze({
       addColorStop(offset, color) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (typeof offset !== "number" || !Number.isFinite(offset)) throw thrown("TypeError", "addColorStop takes a finite offset");
@@ -8944,7 +12299,7 @@ ${compose(hook, seen)}`;}
     const outer = recordingCanvas;
     recordingCanvas = canvas.id;
     try {
-      return record(paintFn, arg);
+      return record2(paintFn, arg);
     } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
       recordingCanvas = outer;
     }
@@ -8980,7 +12335,7 @@ ${compose(hook, seen)}`;}
   }
   var LIMIT = Symbol("canvas limit");
   var over2 = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.assign(Error(message), { [LIMIT]: true })};
-  function record(paintFn, ...args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function record2(paintFn, ...args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let ops = new Float64Array(256), length4 = 0;
     const styles = [], styleIndex = /* @__PURE__ */ new Map();
     const texts = [], textIndex = /* @__PURE__ */ new Map();
@@ -9036,7 +12391,7 @@ ${compose(hook, seen)}`;}
       const data = patterns.get(value), known = patternsSent.get(value);
       if (known?.version === data.version) return known.index;
       command();
-      push2(OP.PATTERN, textOf2(data.src), data.repeat, ...data.matrix);
+      push2(OP2.PATTERN, textOf2(data.src), data.repeat, ...data.matrix);
       const index = patternCount++;
       patternsSent.set(value, { index, version: data.version });
       return index;
@@ -9045,7 +12400,7 @@ ${compose(hook, seen)}`;}
       const data = gradients.get(value), known = defined.get(value);
       if (known?.version === data.version) return known.index;
       const stops = data.stops.map(([offset, color], at) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [offset, at, color]}).sort((a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return a[0] - b[0] || a[1] - b[1]});
-      const values = [OP.GRADIENT, data.kind, ...data.geometry, stops.length];
+      const values = [OP2.GRADIENT, data.kind, ...data.geometry, stops.length];
       for (const [offset, , color] of stops) {if(__lx_load(__lx_abort,0))throw __lx_abort;values.push(offset, ...color.startsWith("#") ? [1, packed(color)] : [0, style2(color)]);}
       command();
       pushAll(values);
@@ -9061,22 +12416,22 @@ ${compose(hook, seen)}`;}
     const syncEffects = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (state2.alpha !== sent3.alpha) {
         command();
-        push2(OP.ALPHA, sent3.alpha = state2.alpha);
+        push2(OP2.ALPHA, sent3.alpha = state2.alpha);
       }
       if (state2.composite !== sent3.composite) {
         command();
-        push2(OP.COMPOSITE, sent3.composite = state2.composite);
+        push2(OP2.COMPOSITE, sent3.composite = state2.composite);
       }
       if (state2.shadowColor !== sent3.shadowColor) {
-        ink(state2.shadowColor, OP.SHADOW_STYLE, -1, OP.SHADOW_RGBA, -1);
+        ink(state2.shadowColor, OP2.SHADOW_STYLE, -1, OP2.SHADOW_RGBA, -1);
         sent3.shadowColor = state2.shadowColor;
       }
       if (state2.shadowBlur !== sent3.shadowBlur || state2.shadowX !== sent3.shadowX || state2.shadowY !== sent3.shadowY) {
         command();
-        push2(OP.SHADOW, sent3.shadowBlur = state2.shadowBlur, sent3.shadowX = state2.shadowX, sent3.shadowY = state2.shadowY);
+        push2(OP2.SHADOW, sent3.shadowBlur = state2.shadowBlur, sent3.shadowX = state2.shadowX, sent3.shadowY = state2.shadowY);
       }
       if (state2.filter !== sent3.filter) {
-        const values = [OP.FILTER, state2.filter.steps.length];
+        const values = [OP2.FILTER, state2.filter.steps.length];
         for (const [kind, ...args2] of state2.filter.steps) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           values.push(kind);
           for (const arg of args2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -9093,7 +12448,7 @@ ${compose(hook, seen)}`;}
       const data = pathData(path2), known = paths.get(path2);
       if (known?.version === data.version) return known.index;
       command();
-      push2(OP.PATH, data.ops.length);
+      push2(OP2.PATH, data.ops.length);
       pushAll(data.ops);
       const index = pathCount++;
       paths.set(path2, { index, version: data.version });
@@ -9103,29 +12458,29 @@ ${compose(hook, seen)}`;}
       if (state2.font !== sent3.font) {
         const { size, unit, weight, style: slant, angle: angle2, family: family2 } = state2.font;
         command();
-        push2(OP.FONT, size, unit, weight, slant, angle2, textOf2(family2));
+        push2(OP2.FONT, size, unit, weight, slant, angle2, textOf2(family2));
         sent3.font = state2.font;
         relative || (relative = state2.font.relative);
       }
       const style3 = textStyleOf(state2);
       if (style3.join() !== sent3.textStyle) {
         command();
-        push2(OP.TEXT_STYLE, ...style3);
+        push2(OP2.TEXT_STYLE, ...style3);
         sent3.textStyle = style3.join();
         relative || (relative = style3[1] !== 0 || style3[3] !== 0);
       }
       if (state2.align !== sent3.align) {
         command();
-        push2(OP.TEXT_ALIGN, sent3.align = state2.align);
+        push2(OP2.TEXT_ALIGN, sent3.align = state2.align);
       }
       if (state2.baseline !== sent3.baseline) {
         command();
-        push2(OP.TEXT_BASELINE, sent3.baseline = state2.baseline);
+        push2(OP2.TEXT_BASELINE, sent3.baseline = state2.baseline);
       }
       const rtl = state2.direction === 1 ? 1 : 0;
       if (rtl !== sent3.rtl) {
         command();
-        push2(OP.DIRECTION, sent3.rtl = rtl);
+        push2(OP2.DIRECTION, sent3.rtl = rtl);
       }
     };
     const text = (code, value, x, y, maxWidth) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -9133,7 +12488,7 @@ ${compose(hook, seen)}`;}
       if (maxWidth !== void 0 && maxWidth <= 0) return;
       const shown2 = String(value).replace(/[\t\n\f\r]/g, " ");
       if (!shown2.length) return;
-      sync(code === OP.STROKE_TEXT);
+      sync(code === OP2.STROKE_TEXT);
       syncText();
       command();
       push2(code, textOf2(shown2), x, y, ...maxWidth === void 0 ? [0] : [1, maxWidth]);
@@ -9142,36 +12497,36 @@ ${compose(hook, seen)}`;}
       syncEffects();
       if (!stroking) {
         if (state2.fill !== sent3.fill || version(state2.fill) !== sent3.fillVersion) {
-          ink(state2.fill, OP.FILL_STYLE, OP.FILL_GRADIENT, OP.FILL_RGBA, OP.FILL_PATTERN);
+          ink(state2.fill, OP2.FILL_STYLE, OP2.FILL_GRADIENT, OP2.FILL_RGBA, OP2.FILL_PATTERN);
           sent3.fill = state2.fill;
           sent3.fillVersion = version(state2.fill);
         }
         return;
       }
       if (state2.stroke !== sent3.stroke || version(state2.stroke) !== sent3.strokeVersion) {
-        ink(state2.stroke, OP.STROKE_STYLE, OP.STROKE_GRADIENT, OP.STROKE_RGBA, OP.STROKE_PATTERN);
+        ink(state2.stroke, OP2.STROKE_STYLE, OP2.STROKE_GRADIENT, OP2.STROKE_RGBA, OP2.STROKE_PATTERN);
         sent3.stroke = state2.stroke;
         sent3.strokeVersion = version(state2.stroke);
       }
       if (state2.width !== sent3.width) {
         command();
-        push2(OP.LINE_WIDTH, sent3.width = state2.width);
+        push2(OP2.LINE_WIDTH, sent3.width = state2.width);
       }
       if (state2.cap !== sent3.cap) {
         command();
-        push2(OP.LINE_CAP, sent3.cap = state2.cap);
+        push2(OP2.LINE_CAP, sent3.cap = state2.cap);
       }
       if (state2.join !== sent3.join) {
         command();
-        push2(OP.LINE_JOIN, sent3.join = state2.join);
+        push2(OP2.LINE_JOIN, sent3.join = state2.join);
       }
       if (state2.miter !== sent3.miter) {
         command();
-        push2(OP.MITER_LIMIT, sent3.miter = state2.miter);
+        push2(OP2.MITER_LIMIT, sent3.miter = state2.miter);
       }
       if (state2.dash !== sent3.dash || state2.dashOffset !== sent3.dashOffset) {
         command();
-        push2(OP.LINE_DASH, state2.dashOffset, state2.dash.length);
+        push2(OP2.LINE_DASH, state2.dashOffset, state2.dash.length);
         pushAll(state2.dash);
         sent3.dash = state2.dash;
         sent3.dashOffset = state2.dashOffset;
@@ -9204,7 +12559,7 @@ ${compose(hook, seen)}`;}
     };
     const transform = (code, matrix) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!all2(matrix)) return;
-      const next = code === OP.SET_TRANSFORM ? matrix : times2(state2.matrix, matrix);
+      const next = code === OP2.SET_TRANSFORM ? matrix : times2(state2.matrix, matrix);
       if (next.slice(0, 4).some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.abs(v) > SCALE}) || Math.abs(next[4]) > COORD || Math.abs(next[5]) > COORD)
         throw canvasError(`VIEW_CANVAS: a transform scales past ${SCALE} or moves past ${COORD}`);
       command();
@@ -9327,7 +12682,7 @@ ${compose(hook, seen)}`;}
           crop.set(image2.data.subarray(from, from + w * 4), row * w * 4);
         }
         command();
-        push2(OP.PUT_IMAGE, pixels3.length, Math.trunc(dx) + x, Math.trunc(dy) + y, w, h2);
+        push2(OP2.PUT_IMAGE, pixels3.length, Math.trunc(dx) + x, Math.trunc(dy) + y, w, h2);
         pixels3.push(crop);
       },
       get strokeStyle() {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -9481,18 +12836,18 @@ ${compose(hook, seen)}`;}
         if (values.length < 4) return;
         sync(true);
         command();
-        push2(OP.LINES, values.length / 2);
+        push2(OP2.LINES, values.length / 2);
         pushAll(values);
       },
       reset() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         while (depth) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           depth--;
           command();
-          push2(OP.RESTORE);
+          push2(OP2.RESTORE);
         }
         stack.length = 0;
         command();
-        push2(OP.RESET);
+        push2(OP2.RESET);
         state2 = initial();
         sent3 = initial();
         pathFrom = { at: length4, matrix: IDENTITY, stack: [] };
@@ -9508,16 +12863,16 @@ ${compose(hook, seen)}`;}
         const smoothing = state2.smooth ? 1 + state2.quality : 0;
         if (smoothing !== sent3.smoothing) {
           command();
-          push2(OP.SMOOTHING, sent3.smoothing = smoothing);
+          push2(OP2.SMOOTHING, sent3.smoothing = smoothing);
         }
         command();
-        push2(OP.DRAW_IMAGE, textOf2(src), args2.length === 2 ? 0 : args2.length === 4 ? 1 : 2, ...args2);
+        push2(OP2.DRAW_IMAGE, textOf2(src), args2.length === 2 ? 0 : args2.length === 4 ? 1 : 2, ...args2);
       },
       fillText(value, x, y, maxWidth) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        text(OP.FILL_TEXT, value, x, y, maxWidth);
+        text(OP2.FILL_TEXT, value, x, y, maxWidth);
       },
       strokeText(value, x, y, maxWidth) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        text(OP.STROKE_TEXT, value, x, y, maxWidth);
+        text(OP2.STROKE_TEXT, value, x, y, maxWidth);
       },
       get miterLimit() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return state2.miter;
@@ -9549,44 +12904,44 @@ ${compose(hook, seen)}`;}
         state2 = { ...state2 };
         sent3 = { ...sent3 };
         command();
-        push2(OP.SAVE);
+        push2(OP2.SAVE);
       },
       restore() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!depth) return;
         depth--;
         [state2, sent3] = stack.pop();
         command();
-        push2(OP.RESTORE);
+        push2(OP2.RESTORE);
       },
       translate(x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        transform(OP.TRANSFORM, [1, 0, 0, 1, x, y]);
+        transform(OP2.TRANSFORM, [1, 0, 0, 1, x, y]);
       },
       scale(x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        transform(OP.TRANSFORM, [x, 0, 0, y, 0, 0]);
+        transform(OP2.TRANSFORM, [x, 0, 0, y, 0, 0]);
       },
       rotate(angle2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (finite2(angle2)) transform(OP.TRANSFORM, [Math.cos(angle2), Math.sin(angle2), -Math.sin(angle2), Math.cos(angle2), 0, 0]);
+        if (finite2(angle2)) transform(OP2.TRANSFORM, [Math.cos(angle2), Math.sin(angle2), -Math.sin(angle2), Math.cos(angle2), 0, 0]);
       },
       transform(a, b, c, d, e, f) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        transform(OP.TRANSFORM, [a, b, c, d, e, f]);
+        transform(OP2.TRANSFORM, [a, b, c, d, e, f]);
       },
       setTransform(a = {}, b, c, d, e, f) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (typeof a !== "object" || a === null) {
-          transform(OP.SET_TRANSFORM, [a, b, c, d, e, f]);
+          transform(OP2.SET_TRANSFORM, [a, b, c, d, e, f]);
           return;
         }
-        transform(OP.SET_TRANSFORM, matrixInit(a));
+        transform(OP2.SET_TRANSFORM, matrixInit(a));
       },
       getTransform() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const [a, b, c, d, e, f] = state2.matrix;
         return Object.freeze({ a, b, c, d, e, f, m11: a, m12: b, m21: c, m22: d, m41: e, m42: f, is2D: true, isIdentity: a === 1 && b === 0 && c === 0 && d === 1 && e === 0 && f === 0 });
       },
       resetTransform() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        transform(OP.SET_TRANSFORM, [...IDENTITY]);
+        transform(OP2.SET_TRANSFORM, [...IDENTITY]);
       },
       beginPath() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         command();
-        push2(OP.BEGIN_PATH);
+        push2(OP2.BEGIN_PATH);
         pathFrom = { at: length4, matrix: state2.matrix, stack: stack.map(([saved2]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return saved2.matrix}) };
       },
       ...path,
@@ -9597,10 +12952,10 @@ ${compose(hook, seen)}`;}
         if (shape) {
           const index = definePath(shape);
           command();
-          push2(OP.FILL_PATH, index, rule);
+          push2(OP2.FILL_PATH, index, rule);
         } else {
           command();
-          push2(OP.FILL, rule);
+          push2(OP2.FILL, rule);
         }
       },
       stroke(shape) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -9609,10 +12964,10 @@ ${compose(hook, seen)}`;}
         if (shape) {
           const index = definePath(shape);
           command();
-          push2(OP.STROKE_PATH, index);
+          push2(OP2.STROKE_PATH, index);
         } else {
           command();
-          push2(OP.STROKE);
+          push2(OP2.STROKE);
         }
       },
       clip(...args2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -9621,27 +12976,27 @@ ${compose(hook, seen)}`;}
         if (shape) {
           const index = definePath(shape);
           command();
-          push2(OP.CLIP_PATH, index, rule);
+          push2(OP2.CLIP_PATH, index, rule);
         } else {
           command();
-          push2(OP.CLIP, rule);
+          push2(OP2.CLIP, rule);
         }
       },
       fillRect(x, y, w, h2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (all2([x, y, w, h2])) {
           sync(false);
-          op(OP.FILL_RECT, x, y, w, h2);
+          op(OP2.FILL_RECT, x, y, w, h2);
         }
       },
       strokeRect(x, y, w, h2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (all2([x, y, w, h2])) {
           sync(true);
-          op(OP.STROKE_RECT, x, y, w, h2);
+          op(OP2.STROKE_RECT, x, y, w, h2);
         }
       },
       // Neither alpha nor color applies: it erases to transparent, within the transform and clips.
       clearRect(x, y, w, h2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        op(OP.CLEAR_RECT, x, y, w, h2);
+        op(OP2.CLEAR_RECT, x, y, w, h2);
       },
       points(xy, radius) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (typeof radius !== "number" || !Number.isFinite(radius) || radius <= 0 || radius > RADIUS2)
@@ -9650,7 +13005,7 @@ ${compose(hook, seen)}`;}
         if (!values.length) return;
         sync(false);
         command();
-        push2(OP.POINTS, radius, values.length / 2);
+        push2(OP2.POINTS, radius, values.length / 2);
         pushAll(values);
       },
       rects(xywh) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -9658,7 +13013,7 @@ ${compose(hook, seen)}`;}
         if (!values.length) return;
         sync(false);
         command();
-        push2(OP.RECTS, values.length / 4);
+        push2(OP2.RECTS, values.length / 4);
         pushAll(values);
       }
     });
@@ -9666,7 +13021,7 @@ ${compose(hook, seen)}`;}
     while (depth) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       depth--;
       command();
-      push2(OP.RESTORE);
+      push2(OP2.RESTORE);
     }
     return Object.freeze({ ops: ops.slice(0, length4), styles: Object.freeze(styles), texts: Object.freeze(texts), pixels: Object.freeze(pixels3), commands, marks, textBytes, relative });
   }
@@ -9703,9 +13058,9 @@ ${compose(hook, seen)}`;}
     queue2 = queue2.slice(count);
     queuedWork = queue2.reduce((sum, entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return sum + workOf(entry)}, 0);
     if (queue2.length) globalThis.__lingxiaCanvasQueued?.();
-    const ready = held2.filter(([id]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !queue2.some((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry[0] === id})});
+    const ready = held3.filter(([id]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !queue2.some((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry[0] === id})});
     if (ready.length) {
-      held2 = held2.filter((picture) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !ready.includes(picture)});
+      held3 = held3.filter((picture) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !ready.includes(picture)});
       for (const [, send] of ready) {if(__lx_load(__lx_abort,0))throw __lx_abort;send();}
     }
     return taken;
@@ -9728,8 +13083,8 @@ ${compose(hook, seen)}`;}
     } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!error?.[LIMIT]) throw error;
       const key = `limit\0${canvas.id}\0${what}\0${error.message}`;
-      if (reported.has(key)) return;
-      if (reported.size < REPORTED) reported.add(key);
+      if (reported2.has(key)) return;
+      if (reported2.size < REPORTED) reported2.add(key);
       fail2(`VIEW_CANVAS: ${what} of ${named4(canvas)} was not shown, the previous picture stays: ${error.message}`);
     }
   }
@@ -9765,6 +13120,7 @@ ${compose(hook, seen)}`;}
     const canvas = canvasOf(cell, props.ref === void 0 ? void 0 : cell.canvas?.name);
     const { candidate } = render;
     const held4 = committed.get(cell);
+    if (gpu2) gpu2.id = canvas.id;
     const entry = { paint: paint2, paintFrame, rate: frameRate ?? 0, failed: paintFrame !== void 0 && held4?.paintFrame === paintFrame && held4.failed, gpu: gpu2 };
     for (const set of [candidate.canvases, ...render.frames.map((frame) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return frame.canvases})]) {if(__lx_load(__lx_abort,0))throw __lx_abort;set.set(cell, entry);}
     if (paint2) {
@@ -9862,16 +13218,16 @@ ${compose(hook, seen)}`;}
   function resetCanvas() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     queue2 = [];
     queuedWork = 0;
-    held2 = [];
+    held3 = [];
     committed = /* @__PURE__ */ new Map();
-    reported = /* @__PURE__ */ new Set();
+    reported2 = /* @__PURE__ */ new Set();
     publishAnimating();
     resetGpuCanvases();
     for (const [, pending4] of pictures) {if(__lx_load(__lx_abort,0))throw __lx_abort;pending4.reject(Object.assign(Error("VIEW_CANVAS: the page was reset before the picture was ready"), { code: "VIEW_CANVAS" }));}
     pictures.clear();
   }
   var pictures = /* @__PURE__ */ new Map();
-  var held2 = [];
+  var held3 = [];
   var nextPicture = 1;
   var PICTURE_TYPES = { png: 0, jpeg: 1 };
   function canvasPicture(token2, path, error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -9895,7 +13251,7 @@ ${compose(hook, seen)}`;}
       if (ask(token2, canvas.id, scale ?? 0, PICTURE_TYPES[type2], quality) === false)
         canvasPicture(token2, null, "VIEW_CANVAS: toImage: the page is hidden");
     };
-    if (queue2.some((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry[0] === canvas.id})) held2.push([canvas.id, send]);
+    if (queue2.some((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry[0] === canvas.id})) held3.push([canvas.id, send]);
     else send();
     return promise;
   }
@@ -10000,7 +13356,7 @@ ${compose(hook, seen)}`;}
 
   // src/generated/words.js
   var source2 = "en";
-  var words2 = {
+  var words3 = {
     "ar": {
       "@view.cancel": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u0625\u0644\u063A\u0627\u0621"},
       "@view.clear": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u0645\u0633\u062D"},
@@ -10432,8 +13788,8 @@ ${compose(hook, seen)}`;}
   function word(key, language) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const own2 = lxappText(key, language);
     if (own2 !== void 0) return own2;
-    const tag = narrowTag(language, Object.keys(words2), source2);
-    const text = (words2[tag][key] ?? words2[source2][key])({}, null);
+    const tag = narrowTag(language, Object.keys(words3), source2);
+    const text = (words3[tag][key] ?? words3[source2][key])({}, null);
     return isPseudoEnXA(language) ? pseudoText(text) : text;
   }
 
@@ -11230,7 +14586,7 @@ ${compose(hook, seen)}`;}
     const className = props.className ?? "";
     const reads = info ? info.reads : 0;
     const lineHeight = inherited2.lineHeight;
-    const dataPart = reads & 2 && data ? JSON.stringify(data) : "", state2 = stateOf(props), mixed = mixedCheckbox(tag, props);
+    const dataPart = reads & 2 && data ? JSON.stringify(data) : "", state2 = stateOf3(props), mixed = mixedCheckbox(tag, props);
     const sized2 = sizeClass ?? "", structural = reads & 1 ? structure(sibling, flat).join(",") : "", fontSize = inherited2.fontSize;
     const height = typeof lineHeight === "object" && lineHeight !== null ? JSON.stringify(lineHeight) : lineHeight;
     const weight = inherited2.fontWeight ?? "", dialog2 = modal ? 1 : 0;
@@ -11310,7 +14666,7 @@ ${compose(hook, seen)}`;}
   var disabledField = { color: "text-muted", backgroundColor: "surface-sunken", borderColor: "line" };
   var videoBacking = { backgroundColor: "#000000" };
   var disabledStyle = (props) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return props.disabled === true || props.ariaDisabled === true};
-  var stateOf = (props) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return disabledStyle(props) ? "disabled" : props.readOnly === true ? "readOnly" : ""};
+  var stateOf3 = (props) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return disabledStyle(props) ? "disabled" : props.readOnly === true ? "readOnly" : ""};
   var mixedCheckbox = (tag, props) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return tag === "checkbox" && props.indeterminate === true};
   function flatStyleKey(style2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (style2 === null || typeof style2 !== "object" || Array.isArray(style2)) return null;
@@ -11343,7 +14699,7 @@ ${compose(hook, seen)}`;}
     if ((tag === "view" || tag === "page") && (author?.display === "flex" || author?.display === "inline-flex") && author.flexDirection === void 0)
       author.flexDirection = "row";
     const clampWarnings = [];
-    const warn7 = typeof globalThis.__lingxiaWarn === "function" ? (name2, message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const warn8 = typeof globalThis.__lingxiaWarn === "function" ? (name2, message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       clampWarnings.push([name2, message]);
       const key = `${identity2 ?? ""}\0${name2}`;
       if (warnedClamp.has(key)) return;
@@ -11351,7 +14707,7 @@ ${compose(hook, seen)}`;}
       globalThis.__lingxiaWarn(message);
     } : void 0;
     const refuse = isolatesRefusals() ? refuseStyle : void 0;
-    const { fields: fields3, typography } = lowerStyle(tag, author, env, inherited2, warn7, refuse);
+    const { fields: fields3, typography } = lowerStyle(tag, author, env, inherited2, warn8, refuse);
     const states3 = {};
     const state2 = (name2, wire, allowed, requirement) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const delta = classes?.[name2];
@@ -12566,7 +15922,7 @@ ${compose(hook, seen)}`;}
   }
 
   // src/runtime/frames.js
-  var pending2 = [];
+  var pending3 = [];
   var waiting2 = /* @__PURE__ */ new Map();
   var nextToken2 = 1;
   var LONGEST_MS = 6e4;
@@ -12575,13 +15931,13 @@ ${compose(hook, seen)}`;}
       return Promise.reject(new RangeError(`VIEW_PROP: measureFrames takes 1\u2013${LONGEST_MS} ms`));
     }
     const token2 = nextToken2++;
-    pending2.push([token2, Math.round(ms)]);
+    pending3.push([token2, Math.round(ms)]);
     mark(MEASURES);
     return new Promise((resolve) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return waiting2.set(token2, resolve)});
   }
   function takeFrameMeasures() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const result2 = pending2;
-    pending2 = [];
+    const result2 = pending3;
+    pending3 = [];
     unmark(MEASURES);
     return JSON.stringify(result2);
   }
@@ -12593,7 +15949,7 @@ ${compose(hook, seen)}`;}
     return true;
   }
   function resetFrameMeasures() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    pending2 = [];
+    pending3 = [];
     waiting2 = /* @__PURE__ */ new Map();
   }
 
@@ -12793,7 +16149,7 @@ ${compose(hook, seen)}`;}
   var hourAllowed = (hour) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return hourTimes(hour).some(timeAllowed)};
   var hasPicker = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return picker !== null};
   var pickerIdentity = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return picker?.identity ?? null};
-  function settle4(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function settle5(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!picker) return;
     results.push({ identity: picker.identity, value });
     mark(PICKER);
@@ -12848,13 +16204,13 @@ ${compose(hook, seen)}`;}
   function pickerKey(key, rtl = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!picker) return false;
     if (key === "Escape") {
-      settle4(null);
+      settle5(null);
       return true;
     }
     if (picker.kind === "select") return selectKey(key);
     if (picker.kind === "date") {
       if (key === "Enter") {
-        if (dayAllowed(picker.focus)) settle4(iso2(picker.focus));
+        if (dayAllowed(picker.focus)) settle5(iso2(picker.focus));
         return true;
       }
       if (/^[0-9]$/.test(key)) {
@@ -12878,7 +16234,7 @@ ${compose(hook, seen)}`;}
       return true;
     }
     if (key === "Enter") {
-      if (timeAllowed(picker.value)) settle4(timeIso(picker.value));
+      if (timeAllowed(picker.value)) settle5(timeIso(picker.value));
       return true;
     }
     if (/^[0-9]$/.test(key)) {
@@ -12950,7 +16306,7 @@ ${compose(hook, seen)}`;}
           disabled: !enabled2,
           onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (!enabled2) return;
-            if (titled) settle4(id);
+            if (titled) settle5(id);
             else picker.pick = picker.focus = date;
           },
           style: {
@@ -13175,8 +16531,8 @@ ${compose(hook, seen)}`;}
     const touch2 = (env?.pointer ?? "coarse") === "coarse";
     const body = picker.kind === "date" ? dateBody(words4, env, !touch2) : picker.kind === "time" ? timeBody(words4, env) : selectBody(touch2, words4);
     const unpicked = picker.kind === "date" ? picker.pick === null || !dayAllowed(picker.pick) : picker.kind === "time" && !timeAllowed(picker.value);
-    const commit2 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return unpicked ? void 0 : picker.kind === "date" ? settle4(iso2(picker.pick)) : picker.kind === "time" ? settle4(timeIso(picker.value)) : picker.pick >= 0 ? settleSelect(picker.pick) : settle4(null)};
-    const cancel = (style2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h("button", { "data-testid": "lx-picker-cancel", onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return settle4(null)}, style: style2 }, words4.cancel)};
+    const commit2 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return unpicked ? void 0 : picker.kind === "date" ? settle5(iso2(picker.pick)) : picker.kind === "time" ? settle5(timeIso(picker.value)) : picker.pick >= 0 ? settleSelect(picker.pick) : settle5(null)};
+    const cancel = (style2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h("button", { "data-testid": "lx-picker-cancel", onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return settle5(null)}, style: style2 }, words4.cancel)};
     const done = (style2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h("button", {
       "data-testid": "lx-picker-done",
       onClick: commit2,
@@ -13201,7 +16557,7 @@ ${compose(hook, seen)}`;}
       done({ ...text, color: "accent", fontWeight: 600 })
     );
     const button = { paddingTop: 8, paddingBottom: 8, paddingLeft: 14, paddingRight: 14, borderRadius: 8, fontSize: type.base };
-    const clearButton = (style2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h("button", { "data-testid": "lx-picker-clear", onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return settle4("")}, style: style2 }, words4.clear)};
+    const clearButton = (style2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h("button", { "data-testid": "lx-picker-clear", onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return settle5("")}, style: style2 }, words4.clear)};
     const currentDay = picker.kind === "date" ? today() : null;
     const todayAllowed = currentDay !== null && dayAllowed(currentDay);
     const todayButton = (style2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h("button", {
@@ -13210,7 +16566,7 @@ ${compose(hook, seen)}`;}
       onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!todayAllowed) return;
         if (touch2) picker.pick = picker.focus = currentDay;
-        else settle4(iso2(currentDay));
+        else settle5(iso2(currentDay));
       },
       style: todayAllowed ? style2 : { ...style2, color: "text-faint" }
     }, words4.today)};
@@ -13264,7 +16620,7 @@ ${compose(hook, seen)}`;}
       ...panel,
       open: true,
       closedBy: "any",
-      onOpenChange: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return settle4(null)},
+      onOpenChange: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return settle5(null)},
       // Edge to edge and flush with the bottom; the content clears the home indicator.
       style: {
         ...sheetStyle(panel.style),
@@ -13285,7 +16641,7 @@ ${compose(hook, seen)}`;}
       mode: "auto",
       open: true,
       onOpenChange: (open3) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (!open3) settle4(null);
+        if (!open3) settle5(null);
       },
       style: { ...panel.style, position: "absolute", top: 0, left: 0 }
     }, body, footer);
@@ -13294,3208 +16650,6 @@ ${compose(hook, seen)}`;}
     picker = null;
     results = [];
   }
-
-  // src/runtime/webgpu/setlike.js
-  var INTERNAL = Symbol("internal");
-  function setlike(name2) {
-    var _set, _a2;
-    const Class = (_a2 = class {
-      constructor(token2, values) {
-        __privateAdd(this, _set);
-        if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
-        __privateSet(this, _set, new Set(values));
-      }
-      has(value) {
-        return __privateGet(this, _set).has(String(value));
-      }
-      get size() {
-        return __privateGet(this, _set).size;
-      }
-      entries() {
-        return __privateGet(this, _set).entries();
-      }
-      keys() {
-        return __privateGet(this, _set).values();
-      }
-      values() {
-        return __privateGet(this, _set).values();
-      }
-      forEach(callback, thisArg) {
-        if (typeof callback !== "function") throw TypeError(`${name2}.forEach: the callback is not a function`);
-        for (const value of __privateGet(this, _set)) callback.call(thisArg, value, value, this);
-      }
-      [Symbol.iterator]() {
-        return __privateGet(this, _set).values();
-      }
-      get [Symbol.toStringTag]() {
-        return name2;
-      }
-    }, _set = new WeakMap(), _a2);
-    Object.defineProperty(Class, "name", { value: name2 });
-    return Class;
-  }
-  var GPUSupportedFeatures = setlike("GPUSupportedFeatures");
-  var WGSLLanguageFeatures = setlike("WGSLLanguageFeatures");
-
-  // src/runtime/webgpu/idl.js
-  var MAX_SAFE = 2 ** 53 - 1;
-  var FLT_MAX = 34028234663852886e22;
-  var typeError = (message) => {
-    return TypeError(message);
-  };
-  var rangeError = (message) => {
-    return RangeError(message);
-  };
-  var operationError = (message) => {
-    return new DOMExceptionClass(message, "OperationError");
-  };
-  var invalidState = (message) => {
-    return new DOMExceptionClass(message, "InvalidStateError");
-  };
-  var abortError = (message) => {
-    return new DOMExceptionClass(message, "AbortError");
-  };
-  function number2(value, what) {
-    if (typeof value === "bigint" || typeof value === "symbol") throw typeError(`${what}: ${typeof value} is not a number`);
-    return Number(value);
-  }
-  function enforceRange(value, min, max, what) {
-    let x = number2(value, what);
-    if (!Number.isFinite(x)) throw typeError(`${what}: ${x} is not a finite number`);
-    x = Math.trunc(x);
-    if (x < min || x > max) throw typeError(`${what}: ${x} is outside ${min}\u2026${max}`);
-    return x === 0 ? 0 : x;
-  }
-  var u32 = (value, what) => {
-    return typeof value === "number" && value >>> 0 === value ? value : enforceRange(value, 0, 4294967295, what);
-  };
-  var i32 = (value, what) => {
-    return typeof value === "number" && (value | 0) === value ? value : enforceRange(value, -2147483648, 2147483647, what);
-  };
-  var u64 = (value, what) => {
-    return typeof value === "number" && value >>> 0 === value ? value : enforceRange(value, 0, MAX_SAFE, what);
-  };
-  function double(value, what) {
-    const x = typeof value === "number" ? value : number2(value, what);
-    if (!Number.isFinite(x)) throw typeError(`${what}: ${x} is not a finite number`);
-    return x;
-  }
-  function float(value, what) {
-    const x = double(value, what);
-    if (Math.abs(x) > FLT_MAX && !Number.isFinite(Math.fround(x))) throw typeError(`${what}: ${x} is outside the float range`);
-    return x;
-  }
-  var bool = (value) => {
-    return !!value;
-  };
-  function string(value, what) {
-    if (typeof value === "string") return value;
-    if (typeof value === "symbol") throw typeError(`${what}: a Symbol is not a string`);
-    return String(value);
-  }
-  function enumValue(value, values, what) {
-    const s = typeof value === "string" ? value : string(value, what);
-    if (!values.has(s)) throw typeError(`${what}: '${s}' is not a valid value`);
-    return s;
-  }
-  function dictionary(value, what) {
-    if (value === void 0 || value === null) return EMPTY;
-    if (typeof value !== "object" && typeof value !== "function") throw typeError(`${what}: a dictionary must be an object`);
-    return value;
-  }
-  var EMPTY = Object.freeze({});
-  function required(dict, key, what) {
-    const value = dict[key];
-    if (value === void 0) throw typeError(`${what}: '${key}' is required`);
-    return value;
-  }
-  function sequence2(value, convert2, what) {
-    if (value === null || typeof value !== "object" && typeof value !== "function" || typeof value[Symbol.iterator] !== "function")
-      throw typeError(`${what}: a sequence must be iterable`);
-    const out = [];
-    let i = 0;
-    for (const item of value) out.push(convert2(item, `${what}[${i++}]`));
-    return out;
-  }
-  function record2(value, convert2, what) {
-    const dict = dictionary(value, what);
-    const out = [];
-    for (const key of Object.keys(dict)) out.push([key, convert2(dict[key], `${what}.${key}`)]);
-    return out;
-  }
-  function promising(run) {
-    try {
-      return Promise.resolve(run());
-    } catch (error) {
-      return Promise.reject(error);
-    }
-  }
-  var GPU_FEATURE_NAMES = /* @__PURE__ */ new Set([
-    "core-features-and-limits",
-    "depth-clip-control",
-    "depth32float-stencil8",
-    "texture-compression-bc",
-    "texture-compression-bc-sliced-3d",
-    "texture-compression-etc2",
-    "texture-compression-astc",
-    "texture-compression-astc-sliced-3d",
-    "timestamp-query",
-    "indirect-first-instance",
-    "shader-f16",
-    "rg11b10ufloat-renderable",
-    "bgra8unorm-storage",
-    "float32-filterable",
-    "float32-blendable",
-    "clip-distances",
-    "dual-source-blending",
-    "subgroups",
-    "texture-formats-tier1",
-    "texture-formats-tier2",
-    "primitive-index",
-    "texture-component-swizzle",
-    "subgroup-size-control",
-    "texture-compression-unaligned",
-    "atomic-vec2u-min-max"
-  ]);
-  var POWER_PREFERENCES = /* @__PURE__ */ new Set(["low-power", "high-performance"]);
-
-  // src/runtime/webgpu/native.js
-  var held3 = /* @__PURE__ */ new Map();
-  var shared2;
-  function native2(name2) {
-    let fn = held3.get(name2);
-    if (fn === void 0) {
-      fn = globalThis[`__lingxiaGpu${name2}`];
-      if (fn !== void 0) held3.set(name2, fn);
-    }
-    return fn;
-  }
-  function words3() {
-    if (shared2 === void 0) shared2 = globalThis.__lingxiaGpuWords instanceof Uint32Array ? globalThis.__lingxiaGpuWords : null;
-    return shared2;
-  }
-  var PENDING = 1;
-  var newsBit = (id) => {
-    return 1 << (id & 31);
-  };
-  function resetNatives() {
-    held3.clear();
-    shared2 = void 0;
-  }
-
-  // src/runtime/webgpu/gpu.js
-  var warn3 = (message) => {
-    return globalThis.__lingxiaWarn?.(`VIEW_WEBGPU: ${message}`);
-  };
-  var nextTask2 = () => {
-    return scheduler.yield();
-  };
-  var ADAPTER_WAIT_MS = 3e3;
-  var ADAPTER_POLL_MS = 16;
-  var LIMIT_NAMES = Object.freeze([
-    "maxTextureDimension1D",
-    "maxTextureDimension2D",
-    "maxTextureDimension3D",
-    "maxTextureArrayLayers",
-    "maxBindGroups",
-    "maxBindGroupsPlusVertexBuffers",
-    "maxImmediateSize",
-    "maxBindingsPerBindGroup",
-    "maxDynamicUniformBuffersPerPipelineLayout",
-    "maxDynamicStorageBuffersPerPipelineLayout",
-    "maxSampledTexturesPerShaderStage",
-    "maxSamplersPerShaderStage",
-    "maxStorageBuffersPerShaderStage",
-    "maxStorageBuffersInVertexStage",
-    "maxStorageBuffersInFragmentStage",
-    "maxStorageTexturesPerShaderStage",
-    "maxStorageTexturesInVertexStage",
-    "maxStorageTexturesInFragmentStage",
-    "maxUniformBuffersPerShaderStage",
-    "maxUniformBufferBindingSize",
-    "maxStorageBufferBindingSize",
-    "minUniformBufferOffsetAlignment",
-    "minStorageBufferOffsetAlignment",
-    "maxVertexBuffers",
-    "maxBufferSize",
-    "maxVertexAttributes",
-    "maxVertexBufferArrayStride",
-    "maxInterStageShaderVariables",
-    "maxColorAttachments",
-    "maxColorAttachmentBytesPerSample",
-    "maxComputeWorkgroupStorageSize",
-    "maxComputeInvocationsPerWorkgroup",
-    "maxComputeWorkgroupSizeX",
-    "maxComputeWorkgroupSizeY",
-    "maxComputeWorkgroupSizeZ",
-    "maxComputeWorkgroupsPerDimension"
-  ]);
-  var limitValues = /* @__PURE__ */ new WeakMap();
-  var GPUSupportedLimits = class {
-    constructor(token2, values) {
-      if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
-      limitValues.set(this, Object.freeze({ ...values }));
-    }
-  };
-  for (const name2 of LIMIT_NAMES) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    Object.defineProperty(GPUSupportedLimits.prototype, name2, {
-      enumerable: true,
-      configurable: true,
-      get() {
-        return limitValues.get(this)?.[name2] ?? 0;
-      }
-    });
-  }
-  var infoValues = /* @__PURE__ */ new WeakMap();
-  var GPUAdapterInfo = class {
-    constructor(token2, info) {
-      if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
-      infoValues.set(this, Object.freeze({ vendor: "", architecture: "", device: "", description: "", subgroupMinSize: 0, subgroupMaxSize: 0, isFallbackAdapter: false, ...info }));
-    }
-  };
-  for (const name2 of ["vendor", "architecture", "device", "description", "subgroupMinSize", "subgroupMaxSize", "isFallbackAdapter"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    Object.defineProperty(GPUAdapterInfo.prototype, name2, { enumerable: true, configurable: true, get() {
-      return infoValues.get(this)?.[name2];
-    } });
-  }
-  var _features, _limits, _info, _consumed, _featureLevel;
-  var GPUAdapter = class {
-    constructor(token2, described, featureLevel) {
-      __privateAdd(this, _features);
-      __privateAdd(this, _limits);
-      __privateAdd(this, _info);
-      __privateAdd(this, _consumed, false);
-      __privateAdd(this, _featureLevel);
-      if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
-      __privateSet(this, _features, new GPUSupportedFeatures(INTERNAL, described.features));
-      __privateSet(this, _limits, new GPUSupportedLimits(INTERNAL, described.limits));
-      __privateSet(this, _info, new GPUAdapterInfo(INTERNAL, described.info));
-      __privateSet(this, _featureLevel, featureLevel);
-    }
-    get features() {
-      return __privateGet(this, _features);
-    }
-    get limits() {
-      return __privateGet(this, _limits);
-    }
-    get info() {
-      return __privateGet(this, _info);
-    }
-    requestDevice(descriptor) {
-      return promising(() => {
-        const desc = dictionary(descriptor, "GPUAdapter.requestDevice");
-        const label2 = desc.label === void 0 ? "" : string(desc.label, "GPUDeviceDescriptor.label");
-        const features = desc.requiredFeatures === void 0 ? [] : sequence2(desc.requiredFeatures, (value, what) => {
-          return enumValue(value, GPU_FEATURE_NAMES, what);
-        }, "GPUDeviceDescriptor.requiredFeatures");
-        const limits2 = desc.requiredLimits === void 0 ? [] : record2(desc.requiredLimits, (value, what) => {
-          return value === void 0 ? void 0 : u64(value, what);
-        }, "GPUDeviceDescriptor.requiredLimits");
-        const queue3 = dictionary(desc.defaultQueue, "GPUDeviceDescriptor.defaultQueue");
-        const queueLabel = queue3.label === void 0 ? "" : string(queue3.label, "GPUQueueDescriptor.label");
-        if (__privateGet(this, _consumed)) throw operationError("this GPUAdapter already opened a device: request a new adapter");
-        if (__privateGet(this, _featureLevel) === "core" && __privateGet(this, _features).has("core-features-and-limits") && !features.includes("core-features-and-limits"))
-          features.push("core-features-and-limits");
-        const opened2 = openDevice({ features, limits: limits2.filter(([, value]) => {
-          return value !== void 0;
-        }), label: label2, queueLabel });
-        __privateSet(this, _consumed, true);
-        return opened2;
-      });
-    }
-  };
-  _features = new WeakMap();
-  _limits = new WeakMap();
-  _info = new WeakMap();
-  _consumed = new WeakMap();
-  _featureLevel = new WeakMap();
-  var _wgsl;
-  var GPU = class {
-    constructor(token2) {
-      __privateAdd(this, _wgsl, null);
-      if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
-    }
-    requestAdapter(options3) {
-      return promising(() => {
-        const opts = dictionary(options3, "GPU.requestAdapter");
-        const featureLevel = opts.featureLevel === void 0 ? "core" : string(opts.featureLevel, "GPURequestAdapterOptions.featureLevel");
-        if (opts.powerPreference !== void 0) enumValue(opts.powerPreference, POWER_PREFERENCES, "GPURequestAdapterOptions.powerPreference");
-        const fallback = bool(opts.forceFallbackAdapter);
-        bool(opts.xrCompatible);
-        return adapterFor(featureLevel, fallback);
-      });
-    }
-    getPreferredCanvasFormat() {
-      return native2("PreferredFormat")?.() || "bgra8unorm";
-    }
-    get wgslLanguageFeatures() {
-      __privateGet(this, _wgsl) ?? __privateSet(this, _wgsl, new WGSLLanguageFeatures(INTERNAL, JSON.parse(native2("WgslFeatures")?.() || "[]")));
-      return __privateGet(this, _wgsl);
-    }
-  };
-  _wgsl = new WeakMap();
-  async function adapterFor(featureLevel, fallback) {
-    await nextTask2();
-    if (featureLevel !== "core" && featureLevel !== "compatibility") return null;
-    if (fallback) return null;
-    const started = Date.now();
-    for (; ; ) {
-      const answer = native2("Adapter")?.();
-      if (answer === void 0 || answer === "null") {
-        if (answer === "null") warn3(native2("AdapterWhy")?.() || "this device has no WebGPU adapter: the View renders on the CPU");
-        return null;
-      }
-      if (answer) return new GPUAdapter(INTERNAL, JSON.parse(answer), featureLevel);
-      if (Date.now() - started > ADAPTER_WAIT_MS) {
-        warn3("the GPU renderer did not open within 3 s, so requestAdapter() resolved null");
-        return null;
-      }
-      await new Promise((resolve) => {
-        return setTimeout(resolve, ADAPTER_POLL_MS);
-      });
-    }
-  }
-  var gpu = new GPU(INTERNAL);
-
-  // src/runtime/webgpu/ids.js
-  var _free, _next;
-  var Ids = class {
-    constructor() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      __privateAdd(this, _free, []);
-      __privateAdd(this, _next, 1);
-    }
-    alloc() {
-      return __privateGet(this, _free).length ? __privateGet(this, _free).pop() : __privateWrapper(this, _next)._++;
-    }
-    release(id) {
-      __privateGet(this, _free).push(id);
-    }
-    /** Ids handed out and not released. */
-    get live() {
-      return __privateGet(this, _next) - 1 - __privateGet(this, _free).length;
-    }
-  };
-  _free = new WeakMap();
-  _next = new WeakMap();
-  var registry = typeof FinalizationRegistry === "function" ? new FinalizationRegistry((held4) => {
-    return held4.owner.collected(held4.id);
-  }) : null;
-  function track(wrapper, owner, id) {
-    registry?.register(wrapper, { owner, id });
-  }
-
-  // src/runtime/webgpu/generated/stream.js
-  var stream_exports = {};
-  __export(stream_exports, {
-    DICTS: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return DICTS},
-    ENUMS: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ENUMS},
-    ENUM_INDEX: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ENUM_INDEX},
-    ENUM_NAMES: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ENUM_NAMES},
-    KIND: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return KIND},
-    KINDS: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return KINDS2},
-    OP: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return OP2},
-    OPS: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return OPS},
-    OP_BITS: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return OP_BITS},
-    T: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return T},
-    UNIONS: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return UNIONS},
-    beginComputePass: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return beginComputePass},
-    beginOcclusionQuery: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return beginOcclusionQuery},
-    beginRenderPass: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return beginRenderPass},
-    clearBuffer: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return clearBuffer},
-    copyBufferToBuffer: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return copyBufferToBuffer},
-    copyBufferToTexture: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return copyBufferToTexture},
-    copyTextureToBuffer: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return copyTextureToBuffer},
-    copyTextureToTexture: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return copyTextureToTexture},
-    createBindGroup: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createBindGroup},
-    createBindGroupLayout: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createBindGroupLayout},
-    createBuffer: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createBuffer},
-    createCommandEncoder: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createCommandEncoder},
-    createComputePipeline: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createComputePipeline},
-    createPipelineLayout: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createPipelineLayout},
-    createQuerySet: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createQuerySet},
-    createRenderBundleEncoder: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createRenderBundleEncoder},
-    createRenderPipeline: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createRenderPipeline},
-    createSampler: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createSampler},
-    createShaderModule: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createShaderModule},
-    createTexture: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createTexture},
-    createView: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createView2},
-    destroy: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return destroy},
-    dispatchWorkgroups: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return dispatchWorkgroups},
-    dispatchWorkgroupsIndirect: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return dispatchWorkgroupsIndirect},
-    draw: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return draw},
-    drawIndexed: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return drawIndexed},
-    drawIndexedIndirect: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return drawIndexedIndirect},
-    drawIndirect: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return drawIndirect},
-    drop: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return drop},
-    end: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return end2},
-    endOcclusionQuery: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return endOcclusionQuery},
-    executeBundles: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return executeBundles},
-    finish: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish3},
-    finishBundle: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finishBundle},
-    getBindGroupLayout: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return getBindGroupLayout},
-    getCompilationInfo: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return getCompilationInfo},
-    insertDebugMarker: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return insertDebugMarker},
-    mapAsync: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mapAsync},
-    onSubmittedWorkDone: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onSubmittedWorkDone},
-    popDebugGroup: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return popDebugGroup},
-    popErrorScope: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return popErrorScope},
-    pushDebugGroup: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return pushDebugGroup},
-    pushErrorScope: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return pushErrorScope},
-    resolveQuerySet: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return resolveQuerySet},
-    setBindGroup: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return setBindGroup},
-    setBlendConstant: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return setBlendConstant},
-    setComputePipeline: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return setComputePipeline},
-    setIndexBuffer: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return setIndexBuffer},
-    setPipeline: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return setPipeline},
-    setScissorRect: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return setScissorRect},
-    setStencilReference: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return setStencilReference},
-    setVertexBuffer: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return setVertexBuffer},
-    setViewport: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return setViewport},
-    submit: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return submit},
-    unmap: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return unmap},
-    writeBuffer: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return writeBuffer},
-    writeMapped: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return writeMapped},
-    writeTexture: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return writeTexture}
-  });
-
-  // src/runtime/webgpu/encode-support.js
-  var F64 = new Float64Array(1);
-  var F64W = new Uint32Array(F64.buffer);
-  function enumIndex(table, value, what) {
-    const index = table.get(value);
-    if (index !== void 0) return index;
-    const converted = string(value, what);
-    const again = table.get(converted);
-    if (again === void 0) throw typeError(`${what}: '${converted}' is not a valid value`);
-    return again;
-  }
-  function clampU16(value) {
-    const x = Number(value);
-    if (Number.isNaN(x)) return 0;
-    const clamped = Math.min(Math.max(x, 0), 65535);
-    const floor = Math.floor(clamped), frac = clamped - floor;
-    return frac > 0.5 || frac === 0.5 && floor % 2 === 1 ? floor + 1 : floor;
-  }
-
-  // src/runtime/webgpu/generated/stream.js
-  var OP_BITS = 10;
-  var T = Object.freeze({ "u32": 0, "i32": 1, "u64": 2, "f32": 3, "f64": 4, "bool": 5, "u16c": 6, "str": 7, "bytes": 8, "enum": 9, "id": 10, "anyId": 11, "new": 12, "opt": 13, "list": 14, "record": 15, "dict": 16, "union": 17 });
-  var KINDS2 = Object.freeze(["buffer", "texture", "textureView", "sampler", "bindGroupLayout", "pipelineLayout", "bindGroup", "shaderModule", "renderPipeline", "computePipeline", "commandEncoder", "renderPassEncoder", "computePassEncoder", "commandBuffer", "renderBundleEncoder", "renderBundle", "querySet"]);
-  var KIND = Object.freeze({ buffer: 0, texture: 1, textureView: 2, sampler: 3, bindGroupLayout: 4, pipelineLayout: 5, bindGroup: 6, shaderModule: 7, renderPipeline: 8, computePipeline: 9, commandEncoder: 10, renderPassEncoder: 11, computePassEncoder: 12, commandBuffer: 13, renderBundleEncoder: 14, renderBundle: 15, querySet: 16 });
-  var UNIONS = Object.freeze(["Extent3D", "Origin3D", "Color", "BindingResource", "Layout"]);
-  var ENUM_NAMES = Object.freeze(["GPUTextureFormat", "GPUTextureDimension", "GPUTextureViewDimension", "GPUTextureAspect", "GPUAddressMode", "GPUFilterMode", "GPUMipmapFilterMode", "GPUCompareFunction", "GPUBufferBindingType", "GPUSamplerBindingType", "GPUTextureSampleType", "GPUStorageTextureAccess", "GPUVertexStepMode", "GPUVertexFormat", "GPUPrimitiveTopology", "GPUIndexFormat", "GPUFrontFace", "GPUCullMode", "GPUStencilOperation", "GPUBlendOperation", "GPUBlendFactor", "GPULoadOp", "GPUStoreOp", "GPUQueryType", "GPUErrorFilter"]);
-  var ENUMS = [
-    ["r8unorm", "r8snorm", "r8uint", "r8sint", "r16unorm", "r16snorm", "r16uint", "r16sint", "r16float", "rg8unorm", "rg8snorm", "rg8uint", "rg8sint", "r32uint", "r32sint", "r32float", "rg16unorm", "rg16snorm", "rg16uint", "rg16sint", "rg16float", "rgba8unorm", "rgba8unorm-srgb", "rgba8snorm", "rgba8uint", "rgba8sint", "bgra8unorm", "bgra8unorm-srgb", "rgb9e5ufloat", "rgb10a2uint", "rgb10a2unorm", "rg11b10ufloat", "rg32uint", "rg32sint", "rg32float", "rgba16unorm", "rgba16snorm", "rgba16uint", "rgba16sint", "rgba16float", "rgba32uint", "rgba32sint", "rgba32float", "stencil8", "depth16unorm", "depth24plus", "depth24plus-stencil8", "depth32float", "depth32float-stencil8", "bc1-rgba-unorm", "bc1-rgba-unorm-srgb", "bc2-rgba-unorm", "bc2-rgba-unorm-srgb", "bc3-rgba-unorm", "bc3-rgba-unorm-srgb", "bc4-r-unorm", "bc4-r-snorm", "bc5-rg-unorm", "bc5-rg-snorm", "bc6h-rgb-ufloat", "bc6h-rgb-float", "bc7-rgba-unorm", "bc7-rgba-unorm-srgb", "etc2-rgb8unorm", "etc2-rgb8unorm-srgb", "etc2-rgb8a1unorm", "etc2-rgb8a1unorm-srgb", "etc2-rgba8unorm", "etc2-rgba8unorm-srgb", "eac-r11unorm", "eac-r11snorm", "eac-rg11unorm", "eac-rg11snorm", "astc-4x4-unorm", "astc-4x4-unorm-srgb", "astc-5x4-unorm", "astc-5x4-unorm-srgb", "astc-5x5-unorm", "astc-5x5-unorm-srgb", "astc-6x5-unorm", "astc-6x5-unorm-srgb", "astc-6x6-unorm", "astc-6x6-unorm-srgb", "astc-8x5-unorm", "astc-8x5-unorm-srgb", "astc-8x6-unorm", "astc-8x6-unorm-srgb", "astc-8x8-unorm", "astc-8x8-unorm-srgb", "astc-10x5-unorm", "astc-10x5-unorm-srgb", "astc-10x6-unorm", "astc-10x6-unorm-srgb", "astc-10x8-unorm", "astc-10x8-unorm-srgb", "astc-10x10-unorm", "astc-10x10-unorm-srgb", "astc-12x10-unorm", "astc-12x10-unorm-srgb", "astc-12x12-unorm", "astc-12x12-unorm-srgb"],
-    ["1d", "2d", "3d"],
-    ["1d", "2d", "2d-array", "cube", "cube-array", "3d"],
-    ["all", "stencil-only", "depth-only"],
-    ["clamp-to-edge", "repeat", "mirror-repeat"],
-    ["nearest", "linear"],
-    ["nearest", "linear"],
-    ["never", "less", "equal", "less-equal", "greater", "not-equal", "greater-equal", "always"],
-    ["uniform", "storage", "read-only-storage"],
-    ["filtering", "non-filtering", "comparison"],
-    ["float", "unfilterable-float", "depth", "sint", "uint"],
-    ["write-only", "read-only", "read-write"],
-    ["vertex", "instance"],
-    ["uint8", "uint8x2", "uint8x4", "sint8", "sint8x2", "sint8x4", "unorm8", "unorm8x2", "unorm8x4", "snorm8", "snorm8x2", "snorm8x4", "uint16", "uint16x2", "uint16x4", "sint16", "sint16x2", "sint16x4", "unorm16", "unorm16x2", "unorm16x4", "snorm16", "snorm16x2", "snorm16x4", "float16", "float16x2", "float16x4", "float32", "float32x2", "float32x3", "float32x4", "uint32", "uint32x2", "uint32x3", "uint32x4", "sint32", "sint32x2", "sint32x3", "sint32x4", "unorm10-10-10-2", "unorm8x4-bgra", "snorm10-10-10-2"],
-    ["point-list", "line-list", "line-strip", "triangle-list", "triangle-strip"],
-    ["uint16", "uint32"],
-    ["ccw", "cw"],
-    ["none", "front", "back"],
-    ["keep", "zero", "replace", "invert", "increment-clamp", "decrement-clamp", "increment-wrap", "decrement-wrap"],
-    ["add", "subtract", "reverse-subtract", "min", "max"],
-    ["zero", "one", "src", "one-minus-src", "src-alpha", "one-minus-src-alpha", "dst", "one-minus-dst", "dst-alpha", "one-minus-dst-alpha", "src-alpha-saturated", "constant", "one-minus-constant", "src1", "one-minus-src1", "src1-alpha", "one-minus-src1-alpha"],
-    ["load", "clear"],
-    ["store", "discard"],
-    ["occlusion", "timestamp"],
-    ["validation", "out-of-memory", "internal"]
-  ];
-  var ENUM_INDEX = ENUMS.map((values) => {
-    return new Map(values.map((value, index) => {
-      return [value, index];
-    }));
-  });
-  var DICTS = [
-    ["GPUExtent3DDict", [["width", [0], 0], ["height", [0], 1, 1], ["depthOrArrayLayers", [0], 1, 1]]],
-    ["GPUOrigin3DDict", [["x", [0], 1, 0], ["y", [0], 1, 0], ["z", [0], 1, 0]]],
-    ["GPUColorDict", [["r", [4], 0], ["g", [4], 0], ["b", [4], 0], ["a", [4], 0]]],
-    ["GPUBindingResourceWire", [["resource", [10, 15, 0], 0], ["offset", [2], 1, 0], ["size", [2], 2]]],
-    ["GPUBufferDescriptor", [["label", [7], 1, ""], ["size", [2], 0], ["usage", [0], 0], ["mappedAtCreation", [5], 1, false]]],
-    ["GPUTextureDescriptor", [["label", [7], 1, ""], ["size", [17, 0, [16, 0]], 0], ["mipLevelCount", [0], 1, 1], ["sampleCount", [0], 1, 1], ["dimension", [9, 1], 1, "2d"], ["format", [9, 0], 0], ["usage", [0], 0], ["viewFormats", [14, [9, 0]], 1, []], ["textureBindingViewDimension", [9, 2], 2]]],
-    ["GPUTextureViewDescriptor", [["label", [7], 1, ""], ["format", [9, 0], 2], ["dimension", [9, 2], 2], ["usage", [0], 1, 0], ["aspect", [9, 3], 1, "all"], ["baseMipLevel", [0], 1, 0], ["mipLevelCount", [0], 2], ["baseArrayLayer", [0], 1, 0], ["arrayLayerCount", [0], 2], ["swizzle", [7], 1, "rgba"]]],
-    ["GPUSamplerDescriptor", [["label", [7], 1, ""], ["addressModeU", [9, 4], 1, "clamp-to-edge"], ["addressModeV", [9, 4], 1, "clamp-to-edge"], ["addressModeW", [9, 4], 1, "clamp-to-edge"], ["magFilter", [9, 5], 1, "nearest"], ["minFilter", [9, 5], 1, "nearest"], ["mipmapFilter", [9, 6], 1, "nearest"], ["lodMinClamp", [3], 1, 0], ["lodMaxClamp", [3], 1, 32], ["compare", [9, 7], 2], ["maxAnisotropy", [6], 1, 1]]],
-    ["GPUBufferBindingLayout", [["type", [9, 8], 1, "uniform"], ["hasDynamicOffset", [5], 1, false], ["minBindingSize", [2], 1, 0]]],
-    ["GPUSamplerBindingLayout", [["type", [9, 9], 1, "filtering"]]],
-    ["GPUTextureBindingLayout", [["sampleType", [9, 10], 1, "float"], ["viewDimension", [9, 2], 1, "2d"], ["multisampled", [5], 1, false]]],
-    ["GPUStorageTextureBindingLayout", [["access", [9, 11], 1, "write-only"], ["format", [9, 0], 0], ["viewDimension", [9, 2], 1, "2d"]]],
-    ["GPUBindGroupLayoutEntry", [["binding", [0], 0], ["visibility", [0], 0], ["buffer", [16, 8], 2], ["sampler", [16, 9], 2], ["texture", [16, 10], 2], ["storageTexture", [16, 11], 2]]],
-    ["GPUBindGroupLayoutDescriptor", [["label", [7], 1, ""], ["entries", [14, [16, 12]], 0]]],
-    ["GPUPipelineLayoutDescriptor", [["label", [7], 1, ""], ["bindGroupLayouts", [14, [10, 16, 1]], 0]]],
-    ["GPUBindGroupEntry", [["binding", [0], 0], ["resource", [17, 3, [16, 3]], 0]]],
-    ["GPUBindGroupDescriptor", [["label", [7], 1, ""], ["layout", [10, 16, 0], 0], ["entries", [14, [16, 15]], 0]]],
-    ["GPUShaderModuleDescriptor", [["label", [7], 1, ""], ["code", [7], 0]]],
-    ["GPUProgrammableStage", [["module", [10, 128, 0], 0], ["entryPoint", [7], 2], ["constants", [15, [4]], 1, {}]]],
-    ["GPUComputePipelineDescriptor", [["label", [7], 1, ""], ["layout", [17, 4, [10, 32, 1]], 0], ["compute", [16, 18], 0]]],
-    ["GPUVertexAttribute", [["format", [9, 13], 0], ["offset", [2], 0], ["shaderLocation", [0], 0]]],
-    ["GPUVertexBufferLayout", [["arrayStride", [2], 0], ["stepMode", [9, 12], 1, "vertex"], ["attributes", [14, [16, 20]], 0]]],
-    ["GPUVertexState", [["module", [10, 128, 0], 0], ["entryPoint", [7], 2], ["constants", [15, [4]], 1, {}], ["buffers", [14, [13, [16, 21]]], 1, []]]],
-    ["GPUPrimitiveState", [["topology", [9, 14], 1, "triangle-list"], ["stripIndexFormat", [9, 15], 2], ["frontFace", [9, 16], 1, "ccw"], ["cullMode", [9, 17], 1, "none"], ["unclippedDepth", [5], 1, false]]],
-    ["GPUStencilFaceState", [["compare", [9, 7], 1, "always"], ["failOp", [9, 18], 1, "keep"], ["depthFailOp", [9, 18], 1, "keep"], ["passOp", [9, 18], 1, "keep"]]],
-    ["GPUDepthStencilState", [["format", [9, 0], 0], ["depthWriteEnabled", [5], 2], ["depthCompare", [9, 7], 2], ["stencilFront", [16, 24], 1, {}], ["stencilBack", [16, 24], 1, {}], ["stencilReadMask", [0], 1, 4294967295], ["stencilWriteMask", [0], 1, 4294967295], ["depthBias", [1], 1, 0], ["depthBiasSlopeScale", [3], 1, 0], ["depthBiasClamp", [3], 1, 0]]],
-    ["GPUMultisampleState", [["count", [0], 1, 1], ["mask", [0], 1, 4294967295], ["alphaToCoverageEnabled", [5], 1, false]]],
-    ["GPUBlendComponent", [["operation", [9, 19], 1, "add"], ["srcFactor", [9, 20], 1, "one"], ["dstFactor", [9, 20], 1, "zero"]]],
-    ["GPUBlendState", [["color", [16, 27], 0], ["alpha", [16, 27], 0]]],
-    ["GPUColorTargetState", [["format", [9, 0], 0], ["blend", [16, 28], 2], ["writeMask", [0], 1, 15]]],
-    ["GPUFragmentState", [["module", [10, 128, 0], 0], ["entryPoint", [7], 2], ["constants", [15, [4]], 1, {}], ["targets", [14, [13, [16, 29]]], 0]]],
-    ["GPURenderPipelineDescriptor", [["label", [7], 1, ""], ["layout", [17, 4, [10, 32, 1]], 0], ["vertex", [16, 22], 0], ["primitive", [16, 23], 1, {}], ["depthStencil", [16, 25], 2], ["multisample", [16, 26], 1, {}], ["fragment", [16, 30], 2]]],
-    ["GPUCommandEncoderDescriptor", [["label", [7], 1, ""]]],
-    ["GPUComputePassDescriptor", [["label", [7], 1, ""]]],
-    ["GPURenderPassColorAttachment", [["view", [10, 6, 0], 0], ["depthSlice", [0], 2], ["resolveTarget", [10, 6, 0], 2], ["clearValue", [17, 2, [16, 2]], 2], ["loadOp", [9, 21], 0], ["storeOp", [9, 22], 0]]],
-    ["GPURenderPassDepthStencilAttachment", [["view", [10, 6, 0], 0], ["depthClearValue", [3], 2], ["depthLoadOp", [9, 21], 2], ["depthStoreOp", [9, 22], 2], ["depthReadOnly", [5], 1, false], ["stencilClearValue", [0], 1, 0], ["stencilLoadOp", [9, 21], 2], ["stencilStoreOp", [9, 22], 2], ["stencilReadOnly", [5], 1, false]]],
-    ["GPURenderPassDescriptor", [["label", [7], 1, ""], ["colorAttachments", [14, [13, [16, 34]]], 0], ["depthStencilAttachment", [16, 35], 2], ["occlusionQuerySet", [10, 65536, 0], 2], ["maxDrawCount", [2], 1, 5e7]]],
-    ["GPUCommandBufferDescriptor", [["label", [7], 1, ""]]],
-    ["GPURenderBundleEncoderDescriptor", [["label", [7], 1, ""], ["colorFormats", [14, [13, [9, 0]]], 0], ["depthStencilFormat", [9, 0], 2], ["sampleCount", [0], 1, 1], ["depthReadOnly", [5], 1, false], ["stencilReadOnly", [5], 1, false]]],
-    ["GPURenderBundleDescriptor", [["label", [7], 1, ""]]],
-    ["GPUQuerySetDescriptor", [["label", [7], 1, ""], ["type", [9, 23], 0], ["count", [0], 0]]],
-    ["GPUTexelCopyBufferLayout", [["offset", [2], 1, 0], ["bytesPerRow", [0], 2], ["rowsPerImage", [0], 2]]],
-    ["GPUTexelCopyBufferInfo", [["offset", [2], 1, 0], ["bytesPerRow", [0], 2], ["rowsPerImage", [0], 2], ["buffer", [10, 1, 0], 0]]],
-    ["GPUTexelCopyTextureInfo", [["texture", [10, 2, 0], 0], ["mipLevel", [0], 1, 0], ["origin", [17, 1, [16, 1]], 1, {}], ["aspect", [9, 3], 1, "all"]]]
-  ];
-  var OPS = [
-    ["createBuffer", [["buffer", [12, 0]], ["descriptor", [16, 4]]]],
-    ["createTexture", [["texture", [12, 1]], ["descriptor", [16, 5]]]],
-    ["createView", [["view", [12, 2]], ["texture", [10, 2, 0]], ["descriptor", [16, 6]]]],
-    ["createSampler", [["sampler", [12, 3]], ["descriptor", [16, 7]]]],
-    ["createBindGroupLayout", [["layout", [12, 4]], ["descriptor", [16, 13]]]],
-    ["createPipelineLayout", [["layout", [12, 5]], ["descriptor", [16, 14]]]],
-    ["createBindGroup", [["group", [12, 6]], ["descriptor", [16, 16]]]],
-    ["createShaderModule", [["module", [12, 7]], ["descriptor", [16, 17]]]],
-    ["createComputePipeline", [["pipeline", [12, 9]], ["request", [0]], ["descriptor", [16, 19]]]],
-    ["createRenderPipeline", [["pipeline", [12, 8]], ["request", [0]], ["descriptor", [16, 31]]]],
-    ["getBindGroupLayout", [["layout", [12, 4]], ["pipeline", [10, 768, 0]], ["index", [0]]]],
-    ["createCommandEncoder", [["encoder", [12, 10]], ["descriptor", [16, 32]]]],
-    ["createRenderBundleEncoder", [["encoder", [12, 14]], ["descriptor", [16, 38]]]],
-    ["createQuerySet", [["set", [12, 16]], ["descriptor", [16, 40]]]],
-    ["destroy", [["object", [10, 65539, 0]]]],
-    ["drop", [["object", [11]]]],
-    ["mapAsync", [["buffer", [10, 1, 0]], ["request", [0]], ["mode", [0]], ["offset", [2]], ["size", [13, [2]]]]],
-    ["writeMapped", [["buffer", [10, 1, 0]], ["offset", [2]], ["data", [8]]]],
-    ["unmap", [["buffer", [10, 1, 0]]]],
-    ["beginRenderPass", [["pass", [12, 11]], ["encoder", [10, 1024, 0]], ["descriptor", [16, 36]]]],
-    ["beginComputePass", [["pass", [12, 12]], ["encoder", [10, 1024, 0]], ["descriptor", [16, 33]]]],
-    ["copyBufferToBuffer", [["encoder", [10, 1024, 0]], ["source", [10, 1, 0]], ["sourceOffset", [2]], ["destination", [10, 1, 0]], ["destinationOffset", [2]], ["size", [13, [2]]]]],
-    ["copyBufferToTexture", [["encoder", [10, 1024, 0]], ["source", [16, 42]], ["destination", [16, 43]], ["size", [17, 0, [16, 0]]]]],
-    ["copyTextureToBuffer", [["encoder", [10, 1024, 0]], ["source", [16, 43]], ["destination", [16, 42]], ["size", [17, 0, [16, 0]]]]],
-    ["copyTextureToTexture", [["encoder", [10, 1024, 0]], ["source", [16, 43]], ["destination", [16, 43]], ["size", [17, 0, [16, 0]]]]],
-    ["clearBuffer", [["encoder", [10, 1024, 0]], ["buffer", [10, 1, 0]], ["offset", [2]], ["size", [13, [2]]]]],
-    ["resolveQuerySet", [["encoder", [10, 1024, 0]], ["set", [10, 65536, 0]], ["first", [0]], ["count", [0]], ["destination", [10, 1, 0]], ["destinationOffset", [2]]]],
-    ["finish", [["buffer", [12, 13]], ["encoder", [10, 1024, 0]], ["descriptor", [16, 37]]]],
-    ["pushDebugGroup", [["encoder", [10, 23552, 0]], ["label", [7]]]],
-    ["popDebugGroup", [["encoder", [10, 23552, 0]]]],
-    ["insertDebugMarker", [["encoder", [10, 23552, 0]], ["label", [7]]]],
-    ["setPipeline", [["pass", [10, 18432, 0]], ["pipeline", [10, 256, 0]]]],
-    ["setBindGroup", [["pass", [10, 22528, 0]], ["index", [0]], ["group", [10, 64, 1]], ["offsets", [14, [0]]]]],
-    ["setVertexBuffer", [["pass", [10, 18432, 0]], ["slot", [0]], ["buffer", [10, 1, 1]], ["offset", [2]], ["size", [13, [2]]]]],
-    ["setIndexBuffer", [["pass", [10, 18432, 0]], ["buffer", [10, 1, 0]], ["format", [9, 15]], ["offset", [2]], ["size", [13, [2]]]]],
-    ["draw", [["pass", [10, 18432, 0]], ["vertexCount", [0]], ["instanceCount", [0]], ["firstVertex", [0]], ["firstInstance", [0]]]],
-    ["drawIndexed", [["pass", [10, 18432, 0]], ["indexCount", [0]], ["instanceCount", [0]], ["firstIndex", [0]], ["baseVertex", [1]], ["firstInstance", [0]]]],
-    ["drawIndirect", [["pass", [10, 18432, 0]], ["buffer", [10, 1, 0]], ["offset", [2]]]],
-    ["drawIndexedIndirect", [["pass", [10, 18432, 0]], ["buffer", [10, 1, 0]], ["offset", [2]]]],
-    ["setViewport", [["pass", [10, 2048, 0]], ["x", [3]], ["y", [3]], ["width", [3]], ["height", [3]], ["minDepth", [3]], ["maxDepth", [3]]]],
-    ["setScissorRect", [["pass", [10, 2048, 0]], ["x", [0]], ["y", [0]], ["width", [0]], ["height", [0]]]],
-    ["setBlendConstant", [["pass", [10, 2048, 0]], ["color", [17, 2, [16, 2]]]]],
-    ["setStencilReference", [["pass", [10, 2048, 0]], ["reference", [0]]]],
-    ["beginOcclusionQuery", [["pass", [10, 2048, 0]], ["index", [0]]]],
-    ["endOcclusionQuery", [["pass", [10, 2048, 0]]]],
-    ["executeBundles", [["pass", [10, 2048, 0]], ["bundles", [14, [10, 32768, 0]]]]],
-    ["setComputePipeline", [["pass", [10, 4096, 0]], ["pipeline", [10, 512, 0]]]],
-    ["dispatchWorkgroups", [["pass", [10, 4096, 0]], ["x", [0]], ["y", [0]], ["z", [0]]]],
-    ["dispatchWorkgroupsIndirect", [["pass", [10, 4096, 0]], ["buffer", [10, 1, 0]], ["offset", [2]]]],
-    ["end", [["pass", [10, 6144, 0]]]],
-    ["finishBundle", [["bundle", [12, 15]], ["encoder", [10, 16384, 0]], ["descriptor", [16, 39]]]],
-    ["submit", [["buffers", [14, [10, 8192, 0]]]]],
-    ["writeBuffer", [["buffer", [10, 1, 0]], ["offset", [2]], ["data", [8]]]],
-    ["writeTexture", [["destination", [16, 43]], ["data", [8]], ["layout", [16, 41]], ["size", [17, 0, [16, 0]]]]],
-    ["onSubmittedWorkDone", [["request", [0]]]],
-    ["pushErrorScope", [["filter", [9, 24]]]],
-    ["popErrorScope", [["request", [0]]]],
-    ["getCompilationInfo", [["module", [10, 128, 0]], ["request", [0]]]]
-  ];
-  var OP2 = Object.freeze({ createBuffer: 1, createTexture: 2, createView: 3, createSampler: 4, createBindGroupLayout: 5, createPipelineLayout: 6, createBindGroup: 7, createShaderModule: 8, createComputePipeline: 9, createRenderPipeline: 10, getBindGroupLayout: 11, createCommandEncoder: 12, createRenderBundleEncoder: 13, createQuerySet: 14, destroy: 15, drop: 16, mapAsync: 17, writeMapped: 18, unmap: 19, beginRenderPass: 20, beginComputePass: 21, copyBufferToBuffer: 22, copyBufferToTexture: 23, copyTextureToBuffer: 24, copyTextureToTexture: 25, clearBuffer: 26, resolveQuerySet: 27, finish: 28, pushDebugGroup: 29, popDebugGroup: 30, insertDebugMarker: 31, setPipeline: 32, setBindGroup: 33, setVertexBuffer: 34, setIndexBuffer: 35, draw: 36, drawIndexed: 37, drawIndirect: 38, drawIndexedIndirect: 39, setViewport: 40, setScissorRect: 41, setBlendConstant: 42, setStencilReference: 43, beginOcclusionQuery: 44, endOcclusionQuery: 45, executeBundles: 46, setComputePipeline: 47, dispatchWorkgroups: 48, dispatchWorkgroupsIndirect: 49, end: 50, finishBundle: 51, submit: 52, writeBuffer: 53, writeTexture: 54, onSubmittedWorkDone: 55, pushErrorScope: 56, popErrorScope: 57, getCompilationInfo: 58 });
-  var TY0 = [16, 4];
-  var TY1 = [16, 5];
-  var TY2 = [16, 6];
-  var TY3 = [16, 7];
-  var TY4 = [16, 13];
-  var TY5 = [16, 14];
-  var TY6 = [16, 16];
-  var TY7 = [16, 17];
-  var TY8 = [16, 19];
-  var TY9 = [16, 31];
-  var TY10 = [16, 32];
-  var TY11 = [16, 38];
-  var TY12 = [16, 40];
-  var TY13 = [16, 36];
-  var TY14 = [16, 33];
-  var TY15 = [16, 42];
-  var TY16 = [16, 43];
-  var TY17 = [17, 0, [16, 0]];
-  var TY18 = [16, 37];
-  var TY19 = [17, 2, [16, 2]];
-  var TY20 = [14, [10, 32768, 0]];
-  var TY21 = [16, 39];
-  var TY22 = [14, [10, 8192, 0]];
-  var TY23 = [16, 41];
-  function createBuffer(s, buffer, descriptor, ctx) {
-    const MOST2 = 3, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = buffer;
-      s.length = n;
-      s.value(TY0, descriptor, "createBuffer: descriptor", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 1);
-  }
-  function createTexture(s, texture, descriptor, ctx) {
-    const MOST2 = 3, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = texture;
-      s.length = n;
-      s.value(TY1, descriptor, "createTexture: descriptor", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 2);
-  }
-  function createView2(s, view2, texture, descriptor, ctx) {
-    const MOST2 = 4, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = view2;
-      a[n++] = texture;
-      s.length = n;
-      s.value(TY2, descriptor, "createView: descriptor", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 3);
-  }
-  function createSampler(s, sampler, descriptor, ctx) {
-    const MOST2 = 3, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = sampler;
-      s.length = n;
-      s.value(TY3, descriptor, "createSampler: descriptor", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 4);
-  }
-  function createBindGroupLayout(s, layout, descriptor, ctx) {
-    const MOST2 = 3, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = layout;
-      s.length = n;
-      s.value(TY4, descriptor, "createBindGroupLayout: descriptor", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 5);
-  }
-  function createPipelineLayout(s, layout, descriptor, ctx) {
-    const MOST2 = 3, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = layout;
-      s.length = n;
-      s.value(TY5, descriptor, "createPipelineLayout: descriptor", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 6);
-  }
-  function createBindGroup(s, group, descriptor, ctx) {
-    const MOST2 = 3, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = group;
-      s.length = n;
-      s.value(TY6, descriptor, "createBindGroup: descriptor", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 7);
-  }
-  function createShaderModule(s, module, descriptor, ctx) {
-    const MOST2 = 3, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = module;
-      s.length = n;
-      s.value(TY7, descriptor, "createShaderModule: descriptor", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 8);
-  }
-  function createComputePipeline(s, pipeline, request2, descriptor, ctx) {
-    const MOST2 = 4, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = pipeline;
-      a[n++] = typeof request2 === "number" && request2 >>> 0 === request2 ? request2 : u32(request2, "createComputePipeline: request");
-      s.length = n;
-      s.value(TY8, descriptor, "createComputePipeline: descriptor", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 9);
-  }
-  function createRenderPipeline(s, pipeline, request2, descriptor, ctx) {
-    const MOST2 = 4, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = pipeline;
-      a[n++] = typeof request2 === "number" && request2 >>> 0 === request2 ? request2 : u32(request2, "createRenderPipeline: request");
-      s.length = n;
-      s.value(TY9, descriptor, "createRenderPipeline: descriptor", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 10);
-  }
-  function getBindGroupLayout(s, layout, pipeline, index) {
-    const MOST2 = 4, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = layout;
-    a[n++] = pipeline;
-    a[n++] = typeof index === "number" && index >>> 0 === index ? index : u32(index, "getBindGroupLayout: index");
-    a[start] = 11 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function createCommandEncoder(s, encoder, descriptor, ctx) {
-    const MOST2 = 3, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = encoder;
-      s.length = n;
-      s.value(TY10, descriptor, "createCommandEncoder: descriptor", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 12);
-  }
-  function createRenderBundleEncoder(s, encoder, descriptor, ctx) {
-    const MOST2 = 3, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = encoder;
-      s.length = n;
-      s.value(TY11, descriptor, "createRenderBundleEncoder: descriptor", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 13);
-  }
-  function createQuerySet(s, set, descriptor, ctx) {
-    const MOST2 = 3, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = set;
-      s.length = n;
-      s.value(TY12, descriptor, "createQuerySet: descriptor", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 14);
-  }
-  function destroy(s, object) {
-    const MOST2 = 2, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = object;
-    a[start] = 15 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function drop(s, object) {
-    const MOST2 = 2, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = object;
-    a[start] = 16 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function mapAsync(s, buffer, request2, mode, offset, size) {
-    const MOST2 = 9, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = buffer;
-    a[n++] = typeof request2 === "number" && request2 >>> 0 === request2 ? request2 : u32(request2, "mapAsync: request");
-    a[n++] = typeof mode === "number" && mode >>> 0 === mode ? mode : u32(mode, "mapAsync: mode");
-    {
-      const v = typeof offset === "number" && offset >>> 0 === offset ? offset : u64(offset, "mapAsync: offset");
-      a[n++] = v >>> 0;
-      a[n++] = v / 4294967296 >>> 0;
-    }
-    if (size === void 0) a[n++] = 0;
-    else {
-      a[n++] = 1;
-      {
-        const v = typeof size === "number" && size >>> 0 === size ? size : u64(size, "mapAsync: size");
-        a[n++] = v >>> 0;
-        a[n++] = v / 4294967296 >>> 0;
-      }
-    }
-    a[start] = 17 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function writeMapped(s, buffer, offset, data) {
-    const MOST2 = 6, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = buffer;
-      {
-        const v = typeof offset === "number" && offset >>> 0 === offset ? offset : u64(offset, "writeMapped: offset");
-        a[n++] = v >>> 0;
-        a[n++] = v / 4294967296 >>> 0;
-      }
-      s.length = n;
-      s.bytes(data, "writeMapped: data");
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 18);
-  }
-  function unmap(s, buffer) {
-    const MOST2 = 2, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = buffer;
-    a[start] = 19 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function beginRenderPass(s, pass, encoder, descriptor, ctx) {
-    const MOST2 = 4, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = pass;
-      a[n++] = encoder;
-      s.length = n;
-      s.value(TY13, descriptor, "beginRenderPass: descriptor", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 20);
-  }
-  function beginComputePass(s, pass, encoder, descriptor, ctx) {
-    const MOST2 = 4, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = pass;
-      a[n++] = encoder;
-      s.length = n;
-      s.value(TY14, descriptor, "beginComputePass: descriptor", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 21);
-  }
-  function copyBufferToBuffer(s, encoder, source3, sourceOffset, destination, destinationOffset, size) {
-    const MOST2 = 11, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = encoder;
-    a[n++] = source3;
-    {
-      const v = typeof sourceOffset === "number" && sourceOffset >>> 0 === sourceOffset ? sourceOffset : u64(sourceOffset, "copyBufferToBuffer: sourceOffset");
-      a[n++] = v >>> 0;
-      a[n++] = v / 4294967296 >>> 0;
-    }
-    a[n++] = destination;
-    {
-      const v = typeof destinationOffset === "number" && destinationOffset >>> 0 === destinationOffset ? destinationOffset : u64(destinationOffset, "copyBufferToBuffer: destinationOffset");
-      a[n++] = v >>> 0;
-      a[n++] = v / 4294967296 >>> 0;
-    }
-    if (size === void 0) a[n++] = 0;
-    else {
-      a[n++] = 1;
-      {
-        const v = typeof size === "number" && size >>> 0 === size ? size : u64(size, "copyBufferToBuffer: size");
-        a[n++] = v >>> 0;
-        a[n++] = v / 4294967296 >>> 0;
-      }
-    }
-    a[start] = 22 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function copyBufferToTexture(s, encoder, source3, destination, size, ctx) {
-    const MOST2 = 5, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = encoder;
-      s.length = n;
-      s.value(TY15, source3, "copyBufferToTexture: source", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-      s.length = n;
-      s.value(TY16, destination, "copyBufferToTexture: destination", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-      s.length = n;
-      s.value(TY17, size, "copyBufferToTexture: size", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 23);
-  }
-  function copyTextureToBuffer(s, encoder, source3, destination, size, ctx) {
-    const MOST2 = 5, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = encoder;
-      s.length = n;
-      s.value(TY16, source3, "copyTextureToBuffer: source", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-      s.length = n;
-      s.value(TY15, destination, "copyTextureToBuffer: destination", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-      s.length = n;
-      s.value(TY17, size, "copyTextureToBuffer: size", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 24);
-  }
-  function copyTextureToTexture(s, encoder, source3, destination, size, ctx) {
-    const MOST2 = 5, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = encoder;
-      s.length = n;
-      s.value(TY16, source3, "copyTextureToTexture: source", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-      s.length = n;
-      s.value(TY16, destination, "copyTextureToTexture: destination", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-      s.length = n;
-      s.value(TY17, size, "copyTextureToTexture: size", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 25);
-  }
-  function clearBuffer(s, encoder, buffer, offset, size) {
-    const MOST2 = 8, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = encoder;
-    a[n++] = buffer;
-    {
-      const v = typeof offset === "number" && offset >>> 0 === offset ? offset : u64(offset, "clearBuffer: offset");
-      a[n++] = v >>> 0;
-      a[n++] = v / 4294967296 >>> 0;
-    }
-    if (size === void 0) a[n++] = 0;
-    else {
-      a[n++] = 1;
-      {
-        const v = typeof size === "number" && size >>> 0 === size ? size : u64(size, "clearBuffer: size");
-        a[n++] = v >>> 0;
-        a[n++] = v / 4294967296 >>> 0;
-      }
-    }
-    a[start] = 26 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function resolveQuerySet(s, encoder, set, first, count, destination, destinationOffset) {
-    const MOST2 = 8, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = encoder;
-    a[n++] = set;
-    a[n++] = typeof first === "number" && first >>> 0 === first ? first : u32(first, "resolveQuerySet: first");
-    a[n++] = typeof count === "number" && count >>> 0 === count ? count : u32(count, "resolveQuerySet: count");
-    a[n++] = destination;
-    {
-      const v = typeof destinationOffset === "number" && destinationOffset >>> 0 === destinationOffset ? destinationOffset : u64(destinationOffset, "resolveQuerySet: destinationOffset");
-      a[n++] = v >>> 0;
-      a[n++] = v / 4294967296 >>> 0;
-    }
-    a[start] = 27 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function finish3(s, buffer, encoder, descriptor, ctx) {
-    const MOST2 = 4, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = buffer;
-      a[n++] = encoder;
-      s.length = n;
-      s.value(TY18, descriptor, "finish: descriptor", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 28);
-  }
-  function pushDebugGroup(s, encoder, label2) {
-    const MOST2 = 4, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = encoder;
-      s.length = n;
-      s.str(string(label2, "pushDebugGroup: label"));
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 29);
-  }
-  function popDebugGroup(s, encoder) {
-    const MOST2 = 2, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = encoder;
-    a[start] = 30 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function insertDebugMarker(s, encoder, label2) {
-    const MOST2 = 4, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = encoder;
-      s.length = n;
-      s.str(string(label2, "insertDebugMarker: label"));
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 31);
-  }
-  function setPipeline(s, pass, pipeline) {
-    const MOST2 = 3, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = pass;
-    a[n++] = pipeline;
-    a[start] = 32 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function setBindGroup(s, pass, index, group, offsets) {
-    const MOST2 = 5, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = pass;
-      a[n++] = typeof index === "number" && index >>> 0 === index ? index : u32(index, "setBindGroup: index");
-      a[n++] = group;
-      {
-        const list2 = offsets, count = list2.length >>> 0;
-        s.length = n;
-        s.reserve(count + MOST2);
-        a = s.words;
-        a[n++] = count;
-        for (let i = 0; i < count; i++) a[n++] = u32(list2[i], "setBindGroup: offsets");
-      }
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 33);
-  }
-  function setVertexBuffer(s, pass, slot2, buffer, offset, size) {
-    const MOST2 = 9, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = pass;
-    a[n++] = typeof slot2 === "number" && slot2 >>> 0 === slot2 ? slot2 : u32(slot2, "setVertexBuffer: slot");
-    a[n++] = buffer;
-    {
-      const v = typeof offset === "number" && offset >>> 0 === offset ? offset : u64(offset, "setVertexBuffer: offset");
-      a[n++] = v >>> 0;
-      a[n++] = v / 4294967296 >>> 0;
-    }
-    if (size === void 0) a[n++] = 0;
-    else {
-      a[n++] = 1;
-      {
-        const v = typeof size === "number" && size >>> 0 === size ? size : u64(size, "setVertexBuffer: size");
-        a[n++] = v >>> 0;
-        a[n++] = v / 4294967296 >>> 0;
-      }
-    }
-    a[start] = 34 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function setIndexBuffer(s, pass, buffer, format, offset, size) {
-    const MOST2 = 9, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = pass;
-    a[n++] = buffer;
-    a[n++] = enumIndex(ENUM_INDEX[15], format, "setIndexBuffer: format");
-    {
-      const v = typeof offset === "number" && offset >>> 0 === offset ? offset : u64(offset, "setIndexBuffer: offset");
-      a[n++] = v >>> 0;
-      a[n++] = v / 4294967296 >>> 0;
-    }
-    if (size === void 0) a[n++] = 0;
-    else {
-      a[n++] = 1;
-      {
-        const v = typeof size === "number" && size >>> 0 === size ? size : u64(size, "setIndexBuffer: size");
-        a[n++] = v >>> 0;
-        a[n++] = v / 4294967296 >>> 0;
-      }
-    }
-    a[start] = 35 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function draw(s, pass, vertexCount, instanceCount, firstVertex, firstInstance) {
-    const MOST2 = 6, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = pass;
-    a[n++] = typeof vertexCount === "number" && vertexCount >>> 0 === vertexCount ? vertexCount : u32(vertexCount, "draw: vertexCount");
-    a[n++] = typeof instanceCount === "number" && instanceCount >>> 0 === instanceCount ? instanceCount : u32(instanceCount, "draw: instanceCount");
-    a[n++] = typeof firstVertex === "number" && firstVertex >>> 0 === firstVertex ? firstVertex : u32(firstVertex, "draw: firstVertex");
-    a[n++] = typeof firstInstance === "number" && firstInstance >>> 0 === firstInstance ? firstInstance : u32(firstInstance, "draw: firstInstance");
-    a[start] = 36 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function drawIndexed(s, pass, indexCount, instanceCount, firstIndex, baseVertex, firstInstance) {
-    const MOST2 = 7, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = pass;
-    a[n++] = typeof indexCount === "number" && indexCount >>> 0 === indexCount ? indexCount : u32(indexCount, "drawIndexed: indexCount");
-    a[n++] = typeof instanceCount === "number" && instanceCount >>> 0 === instanceCount ? instanceCount : u32(instanceCount, "drawIndexed: instanceCount");
-    a[n++] = typeof firstIndex === "number" && firstIndex >>> 0 === firstIndex ? firstIndex : u32(firstIndex, "drawIndexed: firstIndex");
-    a[n++] = typeof baseVertex === "number" && (baseVertex | 0) === baseVertex ? baseVertex : i32(baseVertex, "drawIndexed: baseVertex");
-    a[n++] = typeof firstInstance === "number" && firstInstance >>> 0 === firstInstance ? firstInstance : u32(firstInstance, "drawIndexed: firstInstance");
-    a[start] = 37 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function drawIndirect(s, pass, buffer, offset) {
-    const MOST2 = 5, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = pass;
-    a[n++] = buffer;
-    {
-      const v = typeof offset === "number" && offset >>> 0 === offset ? offset : u64(offset, "drawIndirect: offset");
-      a[n++] = v >>> 0;
-      a[n++] = v / 4294967296 >>> 0;
-    }
-    a[start] = 38 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function drawIndexedIndirect(s, pass, buffer, offset) {
-    const MOST2 = 5, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = pass;
-    a[n++] = buffer;
-    {
-      const v = typeof offset === "number" && offset >>> 0 === offset ? offset : u64(offset, "drawIndexedIndirect: offset");
-      a[n++] = v >>> 0;
-      a[n++] = v / 4294967296 >>> 0;
-    }
-    a[start] = 39 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function setViewport(s, pass, x, y, width, height, minDepth, maxDepth) {
-    const MOST2 = 8, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = pass;
-    s.f32[n++] = float(x, "setViewport: x");
-    s.f32[n++] = float(y, "setViewport: y");
-    s.f32[n++] = float(width, "setViewport: width");
-    s.f32[n++] = float(height, "setViewport: height");
-    s.f32[n++] = float(minDepth, "setViewport: minDepth");
-    s.f32[n++] = float(maxDepth, "setViewport: maxDepth");
-    a[start] = 40 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function setScissorRect(s, pass, x, y, width, height) {
-    const MOST2 = 6, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = pass;
-    a[n++] = typeof x === "number" && x >>> 0 === x ? x : u32(x, "setScissorRect: x");
-    a[n++] = typeof y === "number" && y >>> 0 === y ? y : u32(y, "setScissorRect: y");
-    a[n++] = typeof width === "number" && width >>> 0 === width ? width : u32(width, "setScissorRect: width");
-    a[n++] = typeof height === "number" && height >>> 0 === height ? height : u32(height, "setScissorRect: height");
-    a[start] = 41 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function setBlendConstant(s, pass, color, ctx) {
-    const MOST2 = 3, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = pass;
-      s.length = n;
-      s.value(TY19, color, "setBlendConstant: color", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 42);
-  }
-  function setStencilReference(s, pass, reference) {
-    const MOST2 = 3, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = pass;
-    a[n++] = typeof reference === "number" && reference >>> 0 === reference ? reference : u32(reference, "setStencilReference: reference");
-    a[start] = 43 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function beginOcclusionQuery(s, pass, index) {
-    const MOST2 = 3, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = pass;
-    a[n++] = typeof index === "number" && index >>> 0 === index ? index : u32(index, "beginOcclusionQuery: index");
-    a[start] = 44 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function endOcclusionQuery(s, pass) {
-    const MOST2 = 2, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = pass;
-    a[start] = 45 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function executeBundles(s, pass, bundles, ctx) {
-    const MOST2 = 3, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = pass;
-      s.length = n;
-      s.value(TY20, bundles, "executeBundles: bundles", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 46);
-  }
-  function setComputePipeline(s, pass, pipeline) {
-    const MOST2 = 3, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = pass;
-    a[n++] = pipeline;
-    a[start] = 47 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function dispatchWorkgroups(s, pass, x, y, z) {
-    const MOST2 = 5, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = pass;
-    a[n++] = typeof x === "number" && x >>> 0 === x ? x : u32(x, "dispatchWorkgroups: x");
-    a[n++] = typeof y === "number" && y >>> 0 === y ? y : u32(y, "dispatchWorkgroups: y");
-    a[n++] = typeof z === "number" && z >>> 0 === z ? z : u32(z, "dispatchWorkgroups: z");
-    a[start] = 48 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function dispatchWorkgroupsIndirect(s, pass, buffer, offset) {
-    const MOST2 = 5, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = pass;
-    a[n++] = buffer;
-    {
-      const v = typeof offset === "number" && offset >>> 0 === offset ? offset : u64(offset, "dispatchWorkgroupsIndirect: offset");
-      a[n++] = v >>> 0;
-      a[n++] = v / 4294967296 >>> 0;
-    }
-    a[start] = 49 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function end2(s, pass) {
-    const MOST2 = 2, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = pass;
-    a[start] = 50 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function finishBundle(s, bundle, encoder, descriptor, ctx) {
-    const MOST2 = 4, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = bundle;
-      a[n++] = encoder;
-      s.length = n;
-      s.value(TY21, descriptor, "finishBundle: descriptor", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 51);
-  }
-  function submit(s, buffers2, ctx) {
-    const MOST2 = 2, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      s.length = n;
-      s.value(TY22, buffers2, "submit: buffers", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 52);
-  }
-  function writeBuffer(s, buffer, offset, data) {
-    const MOST2 = 6, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = buffer;
-      {
-        const v = typeof offset === "number" && offset >>> 0 === offset ? offset : u64(offset, "writeBuffer: offset");
-        a[n++] = v >>> 0;
-        a[n++] = v / 4294967296 >>> 0;
-      }
-      s.length = n;
-      s.bytes(data, "writeBuffer: data");
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 53);
-  }
-  function writeTexture(s, destination, data, layout, size, ctx) {
-    const MOST2 = 6, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      s.length = n;
-      s.value(TY16, destination, "writeTexture: destination", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-      s.length = n;
-      s.bytes(data, "writeTexture: data");
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-      s.length = n;
-      s.value(TY23, layout, "writeTexture: layout", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-      s.length = n;
-      s.value(TY17, size, "writeTexture: size", ctx);
-      n = s.length;
-      s.reserve(MOST2);
-      a = s.words;
-    } catch (error) {
-      s.rollback(start);
-      throw error;
-    }
-    s.end(start, n, 54);
-  }
-  function onSubmittedWorkDone(s, request2) {
-    const MOST2 = 2, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = typeof request2 === "number" && request2 >>> 0 === request2 ? request2 : u32(request2, "onSubmittedWorkDone: request");
-    a[start] = 55 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function pushErrorScope(s, filter) {
-    const MOST2 = 2, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = enumIndex(ENUM_INDEX[24], filter, "pushErrorScope: filter");
-    a[start] = 56 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function popErrorScope(s, request2) {
-    const MOST2 = 2, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = typeof request2 === "number" && request2 >>> 0 === request2 ? request2 : u32(request2, "popErrorScope: request");
-    a[start] = 57 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-  function getCompilationInfo(s, module, request2) {
-    const MOST2 = 3, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
-    const a = s.words;
-    let n = start + 1;
-    a[n++] = module;
-    a[n++] = typeof request2 === "number" && request2 >>> 0 === request2 ? request2 : u32(request2, "getCompilationInfo: request");
-    a[start] = 58 | n - start << 10;
-    s.length = n;
-    if (start === 0) s.onFirst?.();
-  }
-
-  // src/runtime/webgpu/encode.js
-  var FOREIGN = 4294967295;
-  var WORDS = 4096;
-  var ARENA = 16384;
-  var ELEMENT_TYPES = [
-    "Uint8Array",
-    "Int8Array",
-    "Uint8ClampedArray",
-    "Uint16Array",
-    "Int16Array",
-    "Uint32Array",
-    "Int32Array",
-    "Float32Array",
-    "Float64Array",
-    "BigInt64Array",
-    "BigUint64Array",
-    "Float16Array"
-  ].filter((name2) => {
-    return typeof globalThis[name2] === "function";
-  });
-  var byteViews = /* @__PURE__ */ new WeakMap();
-  var isArray = Array.isArray;
-  var Stream = class {
-    /**
-     * `alloc(which, bytes)` answers memory native shares (0 words, 1 arena), or nothing: then the
-     * stream keeps its own and passes it at each flush.
-     */
-    constructor(onFirst, alloc) {
-      this.onFirst = onFirst;
-      this.alloc = alloc;
-      this.shared = false;
-      this.length = 0;
-      this.arenaLength = 0;
-      this.arenaMark = 0;
-      this.path = [];
-      this.rangeStart = 0;
-      this.rangeCount = -1;
-      const words4 = alloc?.(0, WORDS * 4), arena2 = words4 && alloc?.(1, ARENA);
-      this.shared = !!(words4 && arena2);
-      this._words(this.shared ? new Uint32Array(words4) : new Uint32Array(WORDS));
-      this._arena(this.shared ? new Uint8Array(arena2) : new Uint8Array(ARENA));
-    }
-    // Memory of `bytes` for `which`: shared with native when the stream is, else its own.
-    _memory(which, bytes) {
-      if (this.shared) {
-        const memory = this.alloc(which, bytes);
-        if (memory) return memory;
-        throw Error("VIEW_WEBGPU: native shared no memory for a growing stream");
-      }
-      return new ArrayBuffer(bytes);
-    }
-    _words(words4) {
-      this.words = words4;
-      this.f32 = new Float32Array(words4.buffer);
-      this.wordBytes = new Uint8Array(words4.buffer);
-    }
-    _arena(arena2) {
-      this.arena = arena2;
-      this.views = {};
-      for (const name2 of ELEMENT_TYPES) this.views[name2] = new globalThis[name2](arena2.buffer, 0, arena2.byteLength / globalThis[name2].BYTES_PER_ELEMENT >>> 0);
-    }
-    /** Room for `k` more words past `length`. */
-    reserve(k) {
-      const need = this.length + k;
-      if (need <= this.words.length) return;
-      let size = this.words.length * 2;
-      while (size < need) size *= 2;
-      const words4 = new Uint32Array(this._memory(0, size * 4));
-      words4.set(this.words.subarray(0, this.length));
-      this._words(words4);
-    }
-    begin(most) {
-      this.reserve(most);
-      this.arenaMark = this.arenaLength;
-      this.path.length = 0;
-      return this.length;
-    }
-    end(start, n, code) {
-      this.words[start] = code | n - start << OP_BITS;
-      this.length = n;
-      if (start === 0) this.onFirst?.();
-    }
-    rollback(start) {
-      this.length = start;
-      this.arenaLength = this.arenaMark;
-    }
-    /** Empties the stream after its words crossed. */
-    clear() {
-      this.length = 0;
-      this.arenaLength = 0;
-    }
-    _arenaReserve(bytes) {
-      const offset = this.arenaLength + 7 & ~7;
-      const need = offset + bytes;
-      if (need > this.arena.length) {
-        let size = this.arena.length * 2;
-        while (size < need) size *= 2;
-        const arena2 = new Uint8Array(this._memory(1, size));
-        arena2.set(this.arena.subarray(0, this.arenaLength));
-        this._arena(arena2);
-      }
-      this.arenaLength = need;
-      return offset;
-    }
-    _span(offset, length4) {
-      this.reserve(2);
-      this.words[this.length++] = offset;
-      this.words[this.length++] = length4;
-    }
-    /** A string as UTF-8 in the arena: two words, offset and byte length. */
-    str(text) {
-      const count = text.length;
-      if (count === 0) {
-        this._span(0, 0);
-        return;
-      }
-      const offset = this._arenaReserve(count * 3);
-      const arena2 = this.arena;
-      let at = offset;
-      for (let i = 0; i < count; i++) {
-        let c = text.charCodeAt(i);
-        if (c < 128) {
-          arena2[at++] = c;
-          continue;
-        }
-        if (c < 2048) {
-          arena2[at++] = 192 | c >> 6;
-          arena2[at++] = 128 | c & 63;
-          continue;
-        }
-        if (c >= 55296 && c < 57344) {
-          const next = i + 1 < count ? text.charCodeAt(i + 1) : 0;
-          if (c < 56320 && next >= 56320 && next < 57344) {
-            c = 65536 + (c - 55296 << 10) + (next - 56320);
-            i++;
-            arena2[at++] = 240 | c >> 18;
-            arena2[at++] = 128 | c >> 12 & 63;
-            arena2[at++] = 128 | c >> 6 & 63;
-            arena2[at++] = 128 | c & 63;
-            continue;
-          }
-          c = 65533;
-        }
-        arena2[at++] = 224 | c >> 12;
-        arena2[at++] = 128 | c >> 6 & 63;
-        arena2[at++] = 128 | c & 63;
-      }
-      this.arenaLength = at;
-      this._span(offset, at - offset);
-    }
-    /** The element range of the next `bytes()`, in the source's own elements. */
-    range(start, count) {
-      this.rangeStart = start;
-      this.rangeCount = count;
-    }
-    /** Copies a buffer source (or the range set by `range()`) into the arena: two words. */
-    bytes(data, what) {
-      const start = this.rangeStart, count = this.rangeCount;
-      this.rangeStart = 0;
-      this.rangeCount = -1;
-      let source3, from, length4;
-      if (ArrayBuffer.isView(data)) {
-        if (data instanceof DataView) {
-          source3 = this._byteView(data.buffer);
-          from = data.byteOffset + start;
-          length4 = count < 0 ? data.byteLength - start : count;
-        } else {
-          const elements2 = count < 0 ? data.length - start : count;
-          const size = data.BYTES_PER_ELEMENT;
-          const offset2 = this._arenaReserve(elements2 * size);
-          const view2 = this.views[data.constructor.name] ?? this.views.Uint8Array;
-          if (view2 === this.views.Uint8Array && size !== 1) {
-            this.arena.set(new Uint8Array(data.buffer, data.byteOffset + start * size, elements2 * size), offset2);
-          } else if (start === 0 && elements2 === data.length) {
-            view2.set(data, offset2 / size);
-          } else if (elements2 <= 64) {
-            for (let i = 0, at = offset2 / size; i < elements2; i++) view2[at + i] = data[start + i];
-          } else {
-            view2.set(data.subarray(start, start + elements2), offset2 / size);
-          }
-          this._span(offset2, elements2 * size);
-          return;
-        }
-      } else if (data instanceof ArrayBuffer || typeof SharedArrayBuffer === "function" && data instanceof SharedArrayBuffer) {
-        source3 = this._byteView(data);
-        from = start;
-        length4 = count < 0 ? data.byteLength - start : count;
-      } else {
-        throw typeError(`${what}: expected an ArrayBuffer or a view of one`);
-      }
-      const offset = this._arenaReserve(length4);
-      if (length4 <= 64) for (let i = 0; i < length4; i++) this.arena[offset + i] = source3[from + i];
-      else this.arena.set(source3.subarray(from, from + length4), offset);
-      this._span(offset, length4);
-    }
-    _byteView(buffer) {
-      let view2 = byteViews.get(buffer);
-      if (!view2 || view2.byteLength !== buffer.byteLength) byteViews.set(buffer, view2 = new Uint8Array(buffer));
-      return view2;
-    }
-    _word(value) {
-      this.reserve(1);
-      this.words[this.length++] = value;
-    }
-    /** Where the value being converted sits, for an error message. */
-    where(what) {
-      return this.path.length ? `${what}.${this.path.join(".")}` : what;
-    }
-    /**
-     * Converts `v` to the table type `type` and writes it: the walker for dictionaries, unions and
-     * lists. `ctx.resolve(object, mask, nullable)` answers an object's id.
-     */
-    value(type2, v, what, ctx) {
-      switch (type2[0]) {
-        case T.u32:
-          this._word(u32(v, this.where(what)));
-          return;
-        case T.u16c:
-          this._word(clampU16(v));
-          return;
-        case T.i32:
-          this._word(i32(v, this.where(what)));
-          return;
-        case T.bool:
-          this._word(v ? 1 : 0);
-          return;
-        case T.f32:
-          this.reserve(1);
-          this.f32[this.length++] = float(v, this.where(what));
-          return;
-        case T.u64: {
-          const x = u64(v, this.where(what));
-          this.reserve(2);
-          this.words[this.length++] = x >>> 0;
-          this.words[this.length++] = x / 4294967296 >>> 0;
-          return;
-        }
-        case T.f64:
-          F64[0] = double(v, this.where(what));
-          this.reserve(2);
-          this.words[this.length++] = F64W[0];
-          this.words[this.length++] = F64W[1];
-          return;
-        case T.enum:
-          this._word(enumIndex(ENUM_INDEX[type2[1]], v, this.where(what)));
-          return;
-        case T.str:
-          this.str(string(v, this.where(what)));
-          return;
-        case T.id:
-          this._word(ctx.resolve(v, type2[1], type2[2] === 1, this.where(what)));
-          return;
-        case T.opt:
-          if (v === void 0) {
-            this._word(0);
-            return;
-          }
-          this._word(1);
-          this.value(type2[1], v, what, ctx);
-          return;
-        case T.list: {
-          const items = isArray(v) ? v : this._sequence(v, what);
-          const count = items.length;
-          this._word(count);
-          for (let i = 0; i < count; i++) {
-            this.path.push(i);
-            this.value(type2[1], items[i], what, ctx);
-            this.path.pop();
-          }
-          return;
-        }
-        case T.record: {
-          if (v === null || typeof v !== "object") {
-            if (v === void 0) {
-              this._word(0);
-              return;
-            }
-            throw typeError(`${this.where(what)}: a record must be an object`);
-          }
-          const keys2 = Object.keys(v);
-          this._word(keys2.length);
-          for (const key of keys2) {
-            this.str(key);
-            this.path.push(key);
-            this.value(type2[1], v[key], what, ctx);
-            this.path.pop();
-          }
-          return;
-        }
-        case T.dict: {
-          if (v === null || v === void 0) v = EMPTY2;
-          else if (typeof v !== "object" && typeof v !== "function") throw typeError(`${this.where(what)}: a dictionary must be an object`);
-          const members = DICTS[type2[1]][1];
-          for (let i = 0; i < members.length; i++) {
-            const member = members[i];
-            const name2 = member[0], mode = member[2];
-            let x = v[name2];
-            this.path.push(name2);
-            if (x === void 0) {
-              if (mode === 0) throw typeError(`${this.where(what)} is required`);
-              if (mode === 2) {
-                this._word(0);
-                this.path.pop();
-                continue;
-              }
-              x = member[3];
-            } else if (mode === 2) this._word(1);
-            this.value(member[1], x, what, ctx);
-            this.path.pop();
-          }
-          return;
-        }
-        case T.union:
-          this._union(UNIONS[type2[1]], type2[2], v, what, ctx);
-          return;
-      }
-      throw typeError(`${this.where(what)}: type ${type2[0]} cannot be written here`);
-    }
-    _sequence(v, what) {
-      if (v === null || typeof v !== "object" && typeof v !== "function" || typeof v[Symbol.iterator] !== "function")
-        throw typeError(`${this.where(what)}: a sequence must be iterable`);
-      return Array.from(v);
-    }
-    // Unions arrive in either IDL form and cross in one.
-    _union(name2, wire, v, what, ctx) {
-      const sequence3 = v !== null && typeof v === "object" && (isArray(v) || typeof v[Symbol.iterator] === "function");
-      switch (name2) {
-        case "Extent3D": {
-          if (!sequence3) {
-            this.value(wire, v, what, ctx);
-            return;
-          }
-          const items = isArray(v) ? v : Array.from(v);
-          if (items.length < 1 || items.length > 3) throw typeError(`${this.where(what)}: a GPUExtent3D sequence holds 1 to 3 values, not ${items.length}`);
-          this._word(u32(items[0], this.where(what)));
-          this._word(items.length > 1 ? u32(items[1], this.where(what)) : 1);
-          this._word(items.length > 2 ? u32(items[2], this.where(what)) : 1);
-          return;
-        }
-        case "Origin3D": {
-          if (!sequence3) {
-            this.value(wire, v, what, ctx);
-            return;
-          }
-          const items = isArray(v) ? v : Array.from(v);
-          if (items.length > 3) throw typeError(`${this.where(what)}: a GPUOrigin3D sequence holds at most 3 values, not ${items.length}`);
-          for (let i = 0; i < 3; i++) this._word(i < items.length ? u32(items[i], this.where(what)) : 0);
-          return;
-        }
-        case "Color": {
-          if (!sequence3) {
-            this.value(wire, v, what, ctx);
-            return;
-          }
-          const items = isArray(v) ? v : Array.from(v);
-          if (items.length !== 4) throw typeError(`${this.where(what)}: a GPUColor sequence holds 4 values, not ${items.length}`);
-          for (let i = 0; i < 4; i++) this.value(F64_TYPE, items[i], what, ctx);
-          return;
-        }
-        case "BindingResource": {
-          if (ctx.isObject(v)) {
-            this._word(ctx.resolve(v, BINDABLE, false, this.where(what)));
-            this._word(0);
-            this._word(0);
-            this._word(0);
-            return;
-          }
-          if (v === null || typeof v !== "object") throw typeError(`${this.where(what)}: a binding resource is a GPUSampler, GPUTextureView, GPUTexture, GPUBuffer or GPUBufferBinding`);
-          if (v.buffer === void 0) throw typeError(`${this.where(what)}.buffer is required`);
-          this.path.push("buffer");
-          this._word(ctx.resolve(v.buffer, BUFFER, false, this.where(what)));
-          this.path.pop();
-          this.value(U64_TYPE, v.offset === void 0 ? 0 : v.offset, what, ctx);
-          this.value(OPT_U64_TYPE, v.size, what, ctx);
-          return;
-        }
-        case "Layout": {
-          if (v === "auto") {
-            this._word(0);
-            return;
-          }
-          if (typeof v === "string") throw typeError(`${this.where(what)}: '${v}' is neither a GPUPipelineLayout nor 'auto'`);
-          this.value(wire, v, what, ctx);
-          return;
-        }
-      }
-      throw typeError(`${this.where(what)}: unknown union ${name2}`);
-    }
-  };
-  var EMPTY2 = Object.freeze({});
-  var F64_TYPE = [T.f64];
-  var U64_TYPE = [T.u64];
-  var OPT_U64_TYPE = [T.opt, [T.u64]];
-  var BINDABLE = 1 << KIND.sampler | 1 << KIND.textureView | 1 << KIND.texture | 1 << KIND.buffer;
-  var BUFFER = 1 << KIND.buffer;
-
-  // src/runtime/webgpu/errors.js
-  var _message;
-  var _GPUError = class _GPUError {
-    constructor(message) {
-      __privateAdd(this, _message);
-      if (new.target === _GPUError) throw TypeError("Illegal constructor");
-      __privateSet(this, _message, String(message));
-    }
-    get message() {
-      return __privateGet(this, _message);
-    }
-  };
-  _message = new WeakMap();
-  var GPUError = _GPUError;
-  var GPUValidationError = class extends GPUError {
-    constructor(message) {
-      super(message);
-    }
-  };
-  var GPUOutOfMemoryError = class extends GPUError {
-    constructor(message) {
-      super(message);
-    }
-  };
-  var GPUInternalError = class extends GPUError {
-    constructor(message) {
-      super(message);
-    }
-  };
-  function gpuError({ kind, message }) {
-    if (kind === "out-of-memory") return new GPUOutOfMemoryError(message);
-    if (kind === "internal") return new GPUInternalError(message);
-    return new GPUValidationError(message);
-  }
-  var REASONS = /* @__PURE__ */ new Set(["validation", "internal"]);
-  var _reason;
-  var GPUPipelineError = class extends DOMExceptionClass {
-    constructor(message = "", options3) {
-      super(String(message), "GPUPipelineError");
-      __privateAdd(this, _reason);
-      const reason = options3?.reason;
-      if (!REASONS.has(reason)) throw TypeError(`GPUPipelineError: reason must be 'validation' or 'internal'`);
-      __privateSet(this, _reason, reason);
-    }
-    get reason() {
-      return __privateGet(this, _reason);
-    }
-  };
-  _reason = new WeakMap();
-  var _error;
-  var GPUUncapturedErrorEvent = class extends EventClass {
-    constructor(type2, init) {
-      super(type2, init);
-      __privateAdd(this, _error);
-      if (!(init?.error instanceof GPUError)) throw TypeError("GPUUncapturedErrorEvent: error is required");
-      __privateSet(this, _error, init.error);
-    }
-    get error() {
-      return __privateGet(this, _error);
-    }
-  };
-  _error = new WeakMap();
-  var _m;
-  var GPUCompilationMessage = class {
-    constructor(token2, message) {
-      __privateAdd(this, _m);
-      if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
-      __privateSet(this, _m, message);
-    }
-    get message() {
-      return __privateGet(this, _m).message;
-    }
-    get type() {
-      return __privateGet(this, _m).type;
-    }
-    get lineNum() {
-      return __privateGet(this, _m).lineNum;
-    }
-    get linePos() {
-      return __privateGet(this, _m).linePos;
-    }
-    get offset() {
-      return __privateGet(this, _m).offset;
-    }
-    get length() {
-      return __privateGet(this, _m).length;
-    }
-  };
-  _m = new WeakMap();
-  var _messages;
-  var GPUCompilationInfo = class {
-    constructor(token2, messages) {
-      __privateAdd(this, _messages);
-      if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
-      __privateSet(this, _messages, Object.freeze(messages.map((message) => {
-        return new GPUCompilationMessage(INTERNAL, message);
-      })));
-    }
-    get messages() {
-      return __privateGet(this, _messages);
-    }
-  };
-  _messages = new WeakMap();
-  var errorInterfaces = { GPUError, GPUValidationError, GPUOutOfMemoryError, GPUInternalError, GPUPipelineError, GPUUncapturedErrorEvent, GPUCompilationInfo, GPUCompilationMessage };
-
-  // src/runtime/webgpu/objects.js
-  var warn4 = (message) => {
-    return globalThis.__lingxiaWarn?.(`VIEW_WEBGPU: ${message}`);
-  };
-  var EMPTY3 = Object.freeze([]);
-  var scratch = [];
-  var ID = Symbol("id");
-  var KIND_OF = Symbol("kind");
-  var STATE = Symbol("state");
-  var LABEL = Symbol("label");
-  var GPUObjectBase = class {
-    constructor(token2, state2, kind, id, label2) {
-      if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
-      this[STATE] = state2;
-      this[KIND_OF] = kind;
-      this[ID] = id;
-      this[LABEL] = label2;
-    }
-    get label() {
-      return this[LABEL];
-    }
-    set label(value) {
-      this[LABEL] = string(value, "label");
-    }
-    /** An argument's id: a TypeError for anything but an object of the kinds in `mask`. */
-    static ref(o, mask, nullable, state2, what) {
-      if (o === null || o === void 0) {
-        if (nullable) return 0;
-        throw typeError(`${what}: a GPU object is required`);
-      }
-      if (typeof o !== "object" || !(ID in o)) throw typeError(`${what}: not a WebGPU object`);
-      if ((1 << o[KIND_OF] & mask) === 0) throw typeError(`${what}: a ${o.constructor.name} is the wrong kind of object here`);
-      return o[STATE] === state2 ? o[ID] : FOREIGN;
-    }
-    static isObject(o) {
-      return o !== null && typeof o === "object" && ID in o;
-    }
-    static idOf(o) {
-      return o[ID];
-    }
-    static stateOf(o) {
-      return o[STATE];
-    }
-    /** A consumed encoder or command buffer: its id went back, and any later use is invalid. */
-    static retire(o) {
-      const id = o[ID];
-      if (id === FOREIGN) return;
-      o[ID] = FOREIGN;
-      o[STATE].ids.release(id);
-    }
-  };
-  var { ref, isObject, idOf, stateOf: stateOf2, retire } = GPUObjectBase;
-  function deviceContext(state2) {
-    return {
-      resolve: (o, mask, nullable, what) => {
-        return ref(o, mask, nullable, state2, what);
-      },
-      isObject
-    };
-  }
-  var pending3 = /* @__PURE__ */ new Set();
-  var awaiting = /* @__PURE__ */ new Set();
-  var pollTimer = null;
-  function pendingStream(state2) {
-    if (!pending3.size) {
-      const shared3 = words3();
-      if (shared3) shared3[0] |= PENDING;
-      else native2("Pending")?.();
-    }
-    pending3.add(state2);
-  }
-  function gpuTaskEnd() {
-    for (const state2 of pending3) flush(state2);
-    pending3.clear();
-  }
-  function flush(state2) {
-    pending3.delete(state2);
-    const s = state2.stream;
-    if (s.length === 0) return;
-    const answer = state2.dead ? 0 : s.shared ? native2("FlushShared")(state2.id, s.length * 4, s.arenaLength) : native2("Flush")?.(state2.id, s.wordBytes, s.length * 4, s.arena, s.arenaLength) ?? 0;
-    s.clear();
-    if (answer === 0) return;
-    state2.onFlushAnswer?.();
-    if (!state2.dead) {
-      awaiting.add(state2);
-      schedulePoll();
-    }
-  }
-  function news(state2) {
-    deliver(state2);
-    if (!state2.requests.size) awaiting.delete(state2);
-  }
-  function deliver(state2) {
-    state2.onFlushAnswer?.();
-    if (state2.dead) return;
-    const shared3 = words3();
-    if (shared3 && !(shared3[1] & newsBit(state2.id))) return;
-    const answer = native2("Take")?.(state2.id);
-    if (!answer) return;
-    const { done, errors } = JSON.parse(answer);
-    for (const item of done) settle5(state2, item);
-    for (const error of errors) uncaptured(state2, error);
-  }
-  function settle5(state2, item) {
-    const waiter = state2.requests.get(item.request);
-    if (!waiter) return;
-    state2.requests.delete(item.request);
-    if (!state2.requests.size) awaiting.delete(state2);
-    waiter(item);
-  }
-  function request(state2) {
-    const id = state2.nextRequest++;
-    const answer = new Promise((resolve) => {
-      return state2.requests.set(id, resolve);
-    });
-    awaiting.add(state2);
-    schedulePoll();
-    return { id, answer };
-  }
-  function pollDevices() {
-    native2("Poll")?.();
-  }
-  function schedulePoll() {
-    if (pollTimer !== null || typeof setTimeout !== "function") return;
-    pollTimer = setTimeout(() => {
-      pollTimer = null;
-      if (!awaiting.size) return;
-      pollDevices();
-      for (const state2 of [...awaiting]) if (!state2.dead) news(state2);
-      if (awaiting.size) schedulePoll();
-    }, 4);
-  }
-  function pollNow() {
-    pollDevices();
-    for (const state2 of [...awaiting]) if (!state2.dead) news(state2);
-  }
-  var reported2 = 0;
-  function uncaptured(state2, error) {
-    const object = gpuError(error);
-    const device = state2.device?.deref?.() ?? state2.device;
-    if (reported2 < 32) {
-      reported2++;
-      warn4(`uncaptured ${error.kind} error: ${error.message}`);
-    }
-    device?.dispatchEvent?.(new GPUUncapturedErrorEvent("uncapturederror", { error: object, cancelable: true }));
-  }
-  function deviceEnded(state2) {
-    awaiting.delete(state2);
-    pending3.delete(state2);
-    const waiters = [...state2.requests.values()];
-    state2.requests.clear();
-    for (const waiter of waiters) waiter({ lost: true });
-    for (const buffer of [...state2.mapped]) buffer.unmap();
-  }
-  function made3(Class, state2, kind, id, label2, ...extra) {
-    const object = new Class(INTERNAL, state2, kind, id, label2, ...extra);
-    track(object, state2, id);
-    return object;
-  }
-  function create(state2, encode) {
-    const id = state2.ids.alloc();
-    try {
-      encode(id);
-    } catch (error) {
-      state2.ids.release(id);
-      throw error;
-    }
-    return id;
-  }
-  function kindClass(name2) {
-    const Class = class extends GPUObjectBase {
-    };
-    Object.defineProperty(Class, "name", { value: name2 });
-    return Class;
-  }
-  var labelOf = (descriptor) => {
-    return descriptor !== null && typeof descriptor === "object" && descriptor.label !== void 0 ? string(descriptor.label, "label") : "";
-  };
-  var MAP_WRITE = 2;
-  var B = (kind) => {
-    return 1 << KIND[kind];
-  };
-  var BUFFER2 = B("buffer");
-  var TEXTURE = B("texture");
-  var RENDER_PIPELINE = B("renderPipeline");
-  var COMPUTE_PIPELINE = B("computePipeline");
-  var BIND_GROUP = B("bindGroup");
-  var QUERY_SET = B("querySet");
-  var RENDER_BUNDLE = B("renderBundle");
-  var _size, _usage, _mapState, _pending, _mapping;
-  var GPUBuffer = class extends GPUObjectBase {
-    constructor(token2, state2, kind, id, label2, size, usage, block) {
-      super(token2, state2, kind, id, label2);
-      __privateAdd(this, _size);
-      __privateAdd(this, _usage);
-      __privateAdd(this, _mapState, "unmapped");
-      __privateAdd(this, _pending, null);
-      __privateAdd(this, _mapping, null);
-      __privateSet(this, _size, size);
-      __privateSet(this, _usage, usage);
-      if (block) {
-        __privateSet(this, _mapState, "mapped");
-        __privateSet(this, _mapping, { mode: MAP_WRITE, start: 0, end: size, views: [], block });
-        state2.mapped.add(this);
-      }
-    }
-    get size() {
-      return __privateGet(this, _size);
-    }
-    get usage() {
-      return __privateGet(this, _usage);
-    }
-    get mapState() {
-      return __privateGet(this, _mapState);
-    }
-    mapAsync(mode, offset = 0, size = void 0) {
-      return promising(() => {
-        const state2 = stateOf2(this);
-        const m = u32(mode, "mapAsync: mode"), o = u64(offset, "mapAsync: offset");
-        const s = size === void 0 ? void 0 : u64(size, "mapAsync: size");
-        if (__privateGet(this, _mapState) !== "unmapped") {
-          if (!state2.dead) mapAsync(state2.stream, idOf(this), 0, m, o, s);
-          throw operationError(`mapAsync on a buffer that is ${__privateGet(this, _mapState)}`);
-        }
-        if (state2.dead) return Promise.reject(abortError("the device is lost"));
-        const { id, answer } = request(state2);
-        const rangeSize = s ?? Math.max(0, __privateGet(this, _size) - o);
-        __privateSet(this, _mapState, "pending");
-        __privateSet(this, _pending, id);
-        mapAsync(state2.stream, idOf(this), id, m, o, s);
-        flush(state2);
-        return answer.then((result2) => {
-          if (__privateGet(this, _pending) !== id) throw abortError("the map was cancelled by unmap()");
-          __privateSet(this, _pending, null);
-          if (result2.lost) {
-            __privateSet(this, _mapState, "unmapped");
-            throw abortError("the device is lost");
-          }
-          if (result2.map) {
-            __privateSet(this, _mapState, "unmapped");
-            throw operationError(`mapAsync failed: ${result2.map}`);
-          }
-          __privateSet(this, _mapState, "mapped");
-          __privateSet(this, _mapping, { mode: m, start: o, end: o + rangeSize, views: [], block: null });
-          state2.mapped.add(this);
-        });
-      });
-    }
-    getMappedRange(offset = 0, size = void 0) {
-      const o = u64(offset, "getMappedRange: offset");
-      const mapping = __privateGet(this, _mapping);
-      if (!mapping) throw operationError(`getMappedRange on a buffer that is ${__privateGet(this, _mapState)}`);
-      const rangeSize = size === void 0 ? Math.max(0, __privateGet(this, _size) - o) : u64(size, "getMappedRange: size");
-      if (o % 8 !== 0) throw operationError(`getMappedRange: offset ${o} is not a multiple of 8`);
-      if (rangeSize % 4 !== 0) throw operationError(`getMappedRange: size ${rangeSize} is not a multiple of 4`);
-      if (o < mapping.start || o + rangeSize > mapping.end) throw operationError(`getMappedRange: ${o}+${rangeSize} is outside the mapped ${mapping.start}\u2026${mapping.end}`);
-      for (const view2 of mapping.views) {
-        if (o < view2.offset + view2.size && view2.offset < o + rangeSize) throw operationError(`getMappedRange: ${o}+${rangeSize} overlaps a range already handed out`);
-      }
-      let data;
-      const state2 = stateOf2(this);
-      if (mapping.block) data = o === 0 && rangeSize === mapping.block.byteLength ? mapping.block : mapping.block.slice(o, o + rangeSize);
-      else if (state2.dead) data = new ArrayBuffer(rangeSize);
-      else {
-        flush(state2);
-        data = native2("ReadMapped")?.(state2.id, idOf(this), o, rangeSize) ?? new ArrayBuffer(rangeSize);
-      }
-      mapping.views.push({ offset: o, size: rangeSize, data });
-      return data;
-    }
-    unmap() {
-      const state2 = stateOf2(this);
-      if (__privateGet(this, _pending) !== null) {
-        const id = __privateGet(this, _pending);
-        __privateSet(this, _pending, null);
-        __privateSet(this, _mapState, "unmapped");
-        settle5(state2, { request: id, map: "AbortError" });
-        if (!state2.dead) unmap(state2.stream, idOf(this));
-        return;
-      }
-      const mapping = __privateGet(this, _mapping);
-      if (!mapping) return;
-      __privateSet(this, _mapping, null);
-      __privateSet(this, _mapState, "unmapped");
-      state2.mapped.delete(this);
-      for (const view2 of mapping.views) {
-        if (!state2.dead && mapping.mode === MAP_WRITE) writeMapped(state2.stream, idOf(this), view2.offset, view2.data);
-        try {
-          view2.data.transfer?.(0);
-        } catch {
-        }
-      }
-      if (!state2.dead) unmap(state2.stream, idOf(this));
-    }
-    destroy() {
-      this.unmap();
-      const state2 = stateOf2(this);
-      if (!state2.dead) destroy(state2.stream, idOf(this));
-    }
-  };
-  _size = new WeakMap();
-  _usage = new WeakMap();
-  _mapState = new WeakMap();
-  _pending = new WeakMap();
-  _mapping = new WeakMap();
-  var TEXTURE_ATTRIBUTES = ["width", "height", "depthOrArrayLayers", "mipLevelCount", "sampleCount", "dimension", "format", "usage", "textureBindingViewDimension"];
-  var _attributes;
-  var GPUTexture = class extends GPUObjectBase {
-    constructor(token2, state2, kind, id, label2, attributes) {
-      super(token2, state2, kind, id, label2);
-      __privateAdd(this, _attributes);
-      __privateSet(this, _attributes, attributes);
-    }
-    createView(descriptor) {
-      const state2 = stateOf2(this), d = dictionary(descriptor, "createView");
-      if (d.format !== void 0) checkFormat(state2, d.format, "createView: format");
-      if (d.swizzle !== void 0 && !/^[rgba01]{4}$/.test(string(d.swizzle, "createView: swizzle"))) throw typeError(`createView: swizzle '${d.swizzle}' is not four of rgba01`);
-      const id = create(state2, (id2) => {
-        return createView2(state2.stream, id2, idOf(this), d, state2.ctx);
-      });
-      return made3(GPUTextureView, state2, KIND.textureView, id, labelOf(d));
-    }
-    destroy() {
-      const state2 = stateOf2(this);
-      if (!state2.dead) destroy(state2.stream, idOf(this));
-    }
-    /** The attributes the spec reads back, for the binding's own modules. */
-    static attributes(texture) {
-      return __privateGet(texture, _attributes);
-    }
-  };
-  _attributes = new WeakMap();
-  for (const name2 of TEXTURE_ATTRIBUTES) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    Object.defineProperty(GPUTexture.prototype, name2, { enumerable: true, configurable: true, get() {
-      return GPUTexture.attributes(this)[name2];
-    } });
-  }
-  var _type, _count;
-  var GPUQuerySet = class extends GPUObjectBase {
-    constructor(token2, state2, kind, id, label2, type2, count) {
-      super(token2, state2, kind, id, label2);
-      __privateAdd(this, _type);
-      __privateAdd(this, _count);
-      __privateSet(this, _type, type2);
-      __privateSet(this, _count, count);
-    }
-    get type() {
-      return __privateGet(this, _type);
-    }
-    get count() {
-      return __privateGet(this, _count);
-    }
-    destroy() {
-      const state2 = stateOf2(this);
-      if (!state2.dead) destroy(state2.stream, idOf(this));
-    }
-  };
-  _type = new WeakMap();
-  _count = new WeakMap();
-  var GPUTextureView = kindClass("GPUTextureView");
-  var GPUSampler = kindClass("GPUSampler");
-  var GPUBindGroupLayout = kindClass("GPUBindGroupLayout");
-  var GPUPipelineLayout = kindClass("GPUPipelineLayout");
-  var GPUBindGroup = kindClass("GPUBindGroup");
-  var GPUCommandBuffer = kindClass("GPUCommandBuffer");
-  var GPURenderBundle = kindClass("GPURenderBundle");
-  var GPUShaderModule = class extends GPUObjectBase {
-    getCompilationInfo() {
-      return promising(() => {
-        const state2 = stateOf2(this);
-        if (state2.dead) return new GPUCompilationInfo(INTERNAL, []);
-        const { id, answer } = request(state2);
-        getCompilationInfo(state2.stream, idOf(this), id);
-        flush(state2);
-        return answer.then((result2) => {
-          return new GPUCompilationInfo(INTERNAL, result2.info ?? []);
-        });
-      });
-    }
-  };
-  function getBindGroupLayout2(pipeline, index) {
-    const state2 = stateOf2(pipeline);
-    const i = u32(index, "getBindGroupLayout: index");
-    const id = create(state2, (id2) => {
-      return getBindGroupLayout(state2.stream, id2, idOf(pipeline), i);
-    });
-    return made3(GPUBindGroupLayout, state2, KIND.bindGroupLayout, id, "");
-  }
-  var GPURenderPipeline = class extends GPUObjectBase {
-    getBindGroupLayout(index) {
-      return getBindGroupLayout2(this, index);
-    }
-  };
-  var GPUComputePipeline = class extends GPUObjectBase {
-    getBindGroupLayout(index) {
-      return getBindGroupLayout2(this, index);
-    }
-  };
-  var debugMarkers = {
-    pushDebugGroup(label2) {
-      const state2 = stateOf2(this);
-      pushDebugGroup(state2.stream, idOf(this), string(label2, "pushDebugGroup: groupLabel"));
-    },
-    popDebugGroup() {
-      popDebugGroup(stateOf2(this).stream, idOf(this));
-    },
-    insertDebugMarker(label2) {
-      const state2 = stateOf2(this);
-      insertDebugMarker(state2.stream, idOf(this), string(label2, "insertDebugMarker: markerLabel"));
-    }
-  };
-  var GPUCommandEncoder = class extends GPUObjectBase {
-    beginRenderPass(descriptor) {
-      const state2 = stateOf2(this);
-      const id = create(state2, (id2) => {
-        return beginRenderPass(state2.stream, id2, idOf(this), descriptor, state2.ctx);
-      });
-      return new GPURenderPassEncoder(INTERNAL, state2, KIND.renderPassEncoder, id, labelOf(descriptor));
-    }
-    beginComputePass(descriptor) {
-      const state2 = stateOf2(this);
-      const id = create(state2, (id2) => {
-        return beginComputePass(state2.stream, id2, idOf(this), descriptor, state2.ctx);
-      });
-      return new GPUComputePassEncoder(INTERNAL, state2, KIND.computePassEncoder, id, labelOf(descriptor));
-    }
-    copyBufferToBuffer(source3, a, b, c, d) {
-      const state2 = stateOf2(this);
-      const src = ref(source3, BUFFER2, false, state2, "copyBufferToBuffer: source");
-      if (isObject(a)) {
-        const dst2 = ref(a, BUFFER2, false, state2, "copyBufferToBuffer: destination");
-        copyBufferToBuffer(state2.stream, idOf(this), src, 0, dst2, 0, b);
-        return;
-      }
-      const dst = ref(b, BUFFER2, false, state2, "copyBufferToBuffer: destination");
-      copyBufferToBuffer(state2.stream, idOf(this), src, a, dst, c, d);
-    }
-    copyBufferToTexture(source3, destination, size) {
-      const state2 = stateOf2(this);
-      copyBufferToTexture(state2.stream, idOf(this), source3, destination, size, state2.ctx);
-    }
-    copyTextureToBuffer(source3, destination, size) {
-      const state2 = stateOf2(this);
-      copyTextureToBuffer(state2.stream, idOf(this), source3, destination, size, state2.ctx);
-    }
-    copyTextureToTexture(source3, destination, size) {
-      const state2 = stateOf2(this);
-      copyTextureToTexture(state2.stream, idOf(this), source3, destination, size, state2.ctx);
-    }
-    clearBuffer(buffer, offset = 0, size = void 0) {
-      const state2 = stateOf2(this);
-      clearBuffer(state2.stream, idOf(this), ref(buffer, BUFFER2, false, state2, "clearBuffer: buffer"), offset, size);
-    }
-    resolveQuerySet(querySet, firstQuery, queryCount, destination, destinationOffset) {
-      const state2 = stateOf2(this);
-      resolveQuerySet(
-        state2.stream,
-        idOf(this),
-        ref(querySet, QUERY_SET, false, state2, "resolveQuerySet: querySet"),
-        firstQuery,
-        queryCount,
-        ref(destination, BUFFER2, false, state2, "resolveQuerySet: destination"),
-        destinationOffset
-      );
-    }
-    finish(descriptor) {
-      const state2 = stateOf2(this);
-      const id = create(state2, (id2) => {
-        return finish3(state2.stream, id2, idOf(this), descriptor, state2.ctx);
-      });
-      retire(this);
-      return new GPUCommandBuffer(INTERNAL, state2, KIND.commandBuffer, id, labelOf(descriptor));
-    }
-  };
-  Object.assign(GPUCommandEncoder.prototype, debugMarkers);
-  function setBindGroup2(index, group, offsets, start, length4) {
-    const state2 = stateOf2(this);
-    const groupId = ref(group, BIND_GROUP, true, state2, "setBindGroup: bindGroup");
-    if (offsets === void 0) {
-      setBindGroup(state2.stream, idOf(this), index, groupId, EMPTY3);
-      return;
-    }
-    if (offsets instanceof Uint32Array) {
-      const from = u64(start, "setBindGroup: dynamicOffsetsDataStart"), count = u32(length4, "setBindGroup: dynamicOffsetsDataLength");
-      if (from + count > offsets.length) throw rangeError(`setBindGroup: offsets ${from}\u2026${from + count} run past the ${offsets.length} given`);
-      scratch.length = count;
-      for (let i = 0; i < count; i++) scratch[i] = offsets[from + i];
-      setBindGroup(state2.stream, idOf(this), index, groupId, scratch);
-      return;
-    }
-    setBindGroup(state2.stream, idOf(this), index, groupId, Array.isArray(offsets) ? offsets : sequenceOf(offsets));
-  }
-  var renderCommands = {
-    setPipeline(pipeline) {
-      const state2 = stateOf2(this);
-      setPipeline(state2.stream, idOf(this), ref(pipeline, RENDER_PIPELINE, false, state2, "setPipeline: pipeline"));
-    },
-    setBindGroup: setBindGroup2,
-    setVertexBuffer(slot2, buffer, offset = 0, size = void 0) {
-      const state2 = stateOf2(this);
-      setVertexBuffer(state2.stream, idOf(this), slot2, ref(buffer, BUFFER2, true, state2, "setVertexBuffer: buffer"), offset, size);
-    },
-    setIndexBuffer(buffer, format, offset = 0, size = void 0) {
-      const state2 = stateOf2(this);
-      setIndexBuffer(state2.stream, idOf(this), ref(buffer, BUFFER2, false, state2, "setIndexBuffer: buffer"), format, offset, size);
-    },
-    draw(vertexCount, instanceCount = 1, firstVertex = 0, firstInstance = 0) {
-      draw(stateOf2(this).stream, idOf(this), vertexCount, instanceCount, firstVertex, firstInstance);
-    },
-    drawIndexed(indexCount, instanceCount = 1, firstIndex = 0, baseVertex = 0, firstInstance = 0) {
-      drawIndexed(stateOf2(this).stream, idOf(this), indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
-    },
-    drawIndirect(indirectBuffer, indirectOffset) {
-      const state2 = stateOf2(this);
-      drawIndirect(state2.stream, idOf(this), ref(indirectBuffer, BUFFER2, false, state2, "drawIndirect: indirectBuffer"), indirectOffset);
-    },
-    drawIndexedIndirect(indirectBuffer, indirectOffset) {
-      const state2 = stateOf2(this);
-      drawIndexedIndirect(state2.stream, idOf(this), ref(indirectBuffer, BUFFER2, false, state2, "drawIndexedIndirect: indirectBuffer"), indirectOffset);
-    }
-  };
-  var GPURenderPassEncoder = class extends GPUObjectBase {
-    setViewport(x, y, width, height, minDepth, maxDepth) {
-      setViewport(stateOf2(this).stream, idOf(this), x, y, width, height, minDepth, maxDepth);
-    }
-    setScissorRect(x, y, width, height) {
-      setScissorRect(stateOf2(this).stream, idOf(this), x, y, width, height);
-    }
-    setBlendConstant(color) {
-      const state2 = stateOf2(this);
-      setBlendConstant(state2.stream, idOf(this), color, state2.ctx);
-    }
-    setStencilReference(reference) {
-      setStencilReference(stateOf2(this).stream, idOf(this), reference);
-    }
-    beginOcclusionQuery(queryIndex) {
-      beginOcclusionQuery(stateOf2(this).stream, idOf(this), queryIndex);
-    }
-    endOcclusionQuery() {
-      endOcclusionQuery(stateOf2(this).stream, idOf(this));
-    }
-    executeBundles(bundles) {
-      const state2 = stateOf2(this);
-      executeBundles(state2.stream, idOf(this), bundles, state2.ctx);
-    }
-    end() {
-      end2(stateOf2(this).stream, idOf(this));
-      retire(this);
-    }
-  };
-  Object.assign(GPURenderPassEncoder.prototype, renderCommands, debugMarkers);
-  var GPUComputePassEncoder = class extends GPUObjectBase {
-    setPipeline(pipeline) {
-      const state2 = stateOf2(this);
-      setComputePipeline(state2.stream, idOf(this), ref(pipeline, COMPUTE_PIPELINE, false, state2, "setPipeline: pipeline"));
-    }
-    dispatchWorkgroups(x, y = 1, z = 1) {
-      dispatchWorkgroups(stateOf2(this).stream, idOf(this), x, y, z);
-    }
-    dispatchWorkgroupsIndirect(indirectBuffer, indirectOffset) {
-      const state2 = stateOf2(this);
-      dispatchWorkgroupsIndirect(state2.stream, idOf(this), ref(indirectBuffer, BUFFER2, false, state2, "dispatchWorkgroupsIndirect: indirectBuffer"), indirectOffset);
-    }
-    end() {
-      end2(stateOf2(this).stream, idOf(this));
-      retire(this);
-    }
-  };
-  Object.assign(GPUComputePassEncoder.prototype, { setBindGroup: setBindGroup2 }, debugMarkers);
-  var GPURenderBundleEncoder = class extends GPUObjectBase {
-    finish(descriptor) {
-      const state2 = stateOf2(this);
-      const id = create(state2, (id2) => {
-        return finishBundle(state2.stream, id2, idOf(this), descriptor, state2.ctx);
-      });
-      retire(this);
-      return made3(GPURenderBundle, state2, KIND.renderBundle, id, labelOf(descriptor));
-    }
-  };
-  Object.assign(GPURenderBundleEncoder.prototype, renderCommands, debugMarkers);
-  function sequenceOf(value) {
-    if (value === null || typeof value !== "object" || typeof value[Symbol.iterator] !== "function") throw typeError("setBindGroup: dynamicOffsets must be a sequence");
-    return Array.from(value);
-  }
-  var TIER1 = /* @__PURE__ */ new Set(["r16unorm", "r16snorm", "rg16unorm", "rg16snorm", "rgba16unorm", "rgba16snorm"]);
-  function formatFeature(format) {
-    if (format.startsWith("bc")) return "texture-compression-bc";
-    if (format.startsWith("etc2") || format.startsWith("eac")) return "texture-compression-etc2";
-    if (format.startsWith("astc")) return "texture-compression-astc";
-    if (format === "depth32float-stencil8") return "depth32float-stencil8";
-    if (TIER1.has(format)) return "texture-formats-tier1";
-    return null;
-  }
-  function checkFormat(state2, format, what) {
-    const name2 = string(format, what);
-    const feature = formatFeature(name2);
-    if (feature && !state2.features.includes(feature)) throw typeError(`${what}: '${name2}' needs the ${feature} feature, which this device does not have`);
-  }
-  function extentOf(size, what) {
-    if (size !== null && typeof size === "object" && typeof size[Symbol.iterator] === "function") {
-      const items = Array.from(size);
-      return { width: u32(items[0] ?? 0, what), height: items.length > 1 ? u32(items[1], what) : 1, depthOrArrayLayers: items.length > 2 ? u32(items[2], what) : 1 };
-    }
-    const d = dictionary(size, what);
-    return { width: u32(required(d, "width", what), what), height: d.height === void 0 ? 1 : u32(d.height, what), depthOrArrayLayers: d.depthOrArrayLayers === void 0 ? 1 : u32(d.depthOrArrayLayers, what) };
-  }
-  function createBuffer2(state2, descriptor) {
-    const d = dictionary(descriptor, "createBuffer");
-    const size = u64(required(d, "size", "createBuffer"), "createBuffer: size");
-    const usage = u32(required(d, "usage", "createBuffer"), "createBuffer: usage");
-    const mapped = !!d.mappedAtCreation;
-    if (mapped && size % 4 !== 0) throw rangeError(`createBuffer: size ${size} mapped at creation is not a multiple of 4`);
-    const block = mapped ? new ArrayBuffer(size) : null;
-    const id = create(state2, (id2) => {
-      return createBuffer(state2.stream, id2, d, state2.ctx);
-    });
-    return made3(GPUBuffer, state2, KIND.buffer, id, labelOf(d), size, usage, block);
-  }
-  function createTexture2(state2, descriptor) {
-    const d = dictionary(descriptor, "createTexture");
-    const format = required(d, "format", "createTexture");
-    checkFormat(state2, format, "createTexture: format");
-    if (d.viewFormats !== void 0 && d.viewFormats !== null && typeof d.viewFormats[Symbol.iterator] === "function")
-      for (const viewFormat of d.viewFormats) checkFormat(state2, viewFormat, "createTexture: viewFormats");
-    const id = create(state2, (id2) => {
-      return createTexture(state2.stream, id2, d, state2.ctx);
-    });
-    const size = extentOf(d.size, "createTexture: size");
-    const dimension3 = d.dimension === void 0 ? "2d" : String(d.dimension);
-    return made3(GPUTexture, state2, KIND.texture, id, labelOf(d), Object.freeze({
-      ...size,
-      mipLevelCount: d.mipLevelCount === void 0 ? 1 : u32(d.mipLevelCount, "mipLevelCount"),
-      sampleCount: d.sampleCount === void 0 ? 1 : u32(d.sampleCount, "sampleCount"),
-      dimension: dimension3,
-      format: String(format),
-      usage: u32(d.usage, "usage"),
-      textureBindingViewDimension: d.textureBindingViewDimension ?? (dimension3 === "2d" ? size.depthOrArrayLayers === 1 ? "2d" : "2d-array" : dimension3)
-    }));
-  }
-  function simple(Class, kind, op) {
-    return (state2, descriptor) => {
-      const d = dictionary(descriptor, op);
-      const id = create(state2, (id2) => {
-        return stream_exports[op](state2.stream, id2, d, state2.ctx);
-      });
-      return made3(Class, state2, kind, id, labelOf(d));
-    };
-  }
-  var createSampler2 = simple(GPUSampler, KIND.sampler, "createSampler");
-  var createPipelineLayout2 = simple(GPUPipelineLayout, KIND.pipelineLayout, "createPipelineLayout");
-  var createBindGroup2 = simple(GPUBindGroup, KIND.bindGroup, "createBindGroup");
-  var createShaderModule2 = simple(GPUShaderModule, KIND.shaderModule, "createShaderModule");
-  function createBindGroupLayout2(state2, descriptor) {
-    const d = dictionary(descriptor, "createBindGroupLayout");
-    if (Array.isArray(d.entries)) {
-      for (const entry of d.entries) if (entry?.storageTexture?.format !== void 0) checkFormat(state2, entry.storageTexture.format, "createBindGroupLayout: storageTexture.format");
-    }
-    const id = create(state2, (id2) => {
-      return createBindGroupLayout(state2.stream, id2, d, state2.ctx);
-    });
-    return made3(GPUBindGroupLayout, state2, KIND.bindGroupLayout, id, labelOf(d));
-  }
-  var SRC1 = /* @__PURE__ */ new Set(["src1", "one-minus-src1", "src1-alpha", "one-minus-src1-alpha"]);
-  function checkRenderPipeline(state2, d) {
-    const targets = d.fragment?.targets;
-    if (targets !== void 0 && targets !== null && typeof targets[Symbol.iterator] === "function") {
-      for (const target of targets) {
-        if (!target) continue;
-        if (target.format !== void 0) checkFormat(state2, target.format, "createRenderPipeline: fragment.targets.format");
-        for (const component2 of [target.blend?.color, target.blend?.alpha]) {
-          for (const factor of [component2?.srcFactor, component2?.dstFactor]) {
-            if (SRC1.has(factor) && !state2.features.includes("dual-source-blending")) throw typeError(`createRenderPipeline: blend factor '${factor}' needs the dual-source-blending feature`);
-          }
-        }
-      }
-    }
-    if (d.depthStencil?.format !== void 0) checkFormat(state2, d.depthStencil.format, "createRenderPipeline: depthStencil.format");
-  }
-  function createRenderPipeline2(state2, descriptor) {
-    const d = dictionary(descriptor, "createRenderPipeline");
-    checkRenderPipeline(state2, d);
-    const id = create(state2, (id2) => {
-      return createRenderPipeline(state2.stream, id2, 0, d, state2.ctx);
-    });
-    return made3(GPURenderPipeline, state2, KIND.renderPipeline, id, labelOf(d));
-  }
-  function createComputePipeline2(state2, descriptor) {
-    const d = dictionary(descriptor, "createComputePipeline");
-    const id = create(state2, (id2) => {
-      return createComputePipeline(state2.stream, id2, 0, d, state2.ctx);
-    });
-    return made3(GPUComputePipeline, state2, KIND.computePipeline, id, labelOf(d));
-  }
-  function createPipelineAsync(state2, descriptor, render2) {
-    return promising(() => {
-      const op = render2 ? "createRenderPipeline" : "createComputePipeline";
-      const d = dictionary(descriptor, `${op}Async`);
-      if (render2) checkRenderPipeline(state2, d);
-      const Class = render2 ? GPURenderPipeline : GPUComputePipeline, kind = render2 ? KIND.renderPipeline : KIND.computePipeline;
-      if (state2.dead) {
-        const id2 = create(state2, () => {
-        });
-        return made3(Class, state2, kind, id2, labelOf(d));
-      }
-      const { id: request_, answer } = request(state2);
-      let id;
-      try {
-        id = create(state2, (id2) => {
-          return stream_exports[op](state2.stream, id2, request_, d, state2.ctx);
-        });
-      } catch (error) {
-        settle5(state2, { request: request_ });
-        throw error;
-      }
-      const pipeline = made3(Class, state2, kind, id, labelOf(d));
-      flush(state2);
-      return answer.then((result2) => {
-        if (result2.pipeline) throw new GPUPipelineError(result2.pipeline.message, { reason: result2.pipeline.reason });
-        return pipeline;
-      });
-    });
-  }
-  function createCommandEncoder2(state2, descriptor) {
-    const id = create(state2, (id2) => {
-      return createCommandEncoder(state2.stream, id2, descriptor, state2.ctx);
-    });
-    return new GPUCommandEncoder(INTERNAL, state2, KIND.commandEncoder, id, labelOf(descriptor));
-  }
-  function createRenderBundleEncoder2(state2, descriptor) {
-    const d = dictionary(descriptor, "createRenderBundleEncoder");
-    if (d.colorFormats !== void 0 && d.colorFormats !== null && typeof d.colorFormats[Symbol.iterator] === "function") {
-      for (const format of d.colorFormats) if (format !== null && format !== void 0) checkFormat(state2, format, "createRenderBundleEncoder: colorFormats");
-    }
-    if (d.depthStencilFormat !== void 0) checkFormat(state2, d.depthStencilFormat, "createRenderBundleEncoder: depthStencilFormat");
-    const id = create(state2, (id2) => {
-      return createRenderBundleEncoder(state2.stream, id2, d, state2.ctx);
-    });
-    return new GPURenderBundleEncoder(INTERNAL, state2, KIND.renderBundleEncoder, id, labelOf(d));
-  }
-  var QUERY_TYPES = /* @__PURE__ */ new Set(["occlusion", "timestamp"]);
-  function createQuerySet2(state2, descriptor) {
-    const d = dictionary(descriptor, "createQuerySet");
-    const type2 = enumValue(required(d, "type", "createQuerySet"), QUERY_TYPES, "createQuerySet: type");
-    if (type2 === "timestamp" && !state2.features.includes("timestamp-query")) throw typeError("createQuerySet: timestamp queries need the timestamp-query feature");
-    const count = u32(required(d, "count", "createQuerySet"), "createQuerySet: count");
-    const id = create(state2, (id2) => {
-      return createQuerySet(state2.stream, id2, d, state2.ctx);
-    });
-    return made3(GPUQuerySet, state2, KIND.querySet, id, labelOf(d), type2, count);
-  }
-  var FILTERS = /* @__PURE__ */ new Set(["validation", "out-of-memory", "internal"]);
-  function pushErrorScope2(state2, filter) {
-    const name2 = enumValue(filter, FILTERS, "pushErrorScope: filter");
-    state2.scopes.push(name2);
-    if (!state2.dead) pushErrorScope(state2.stream, name2);
-  }
-  function popErrorScope2(state2) {
-    return promising(() => {
-      if (state2.dead) return null;
-      if (!state2.scopes.length) throw operationError("popErrorScope with no scope pushed");
-      state2.scopes.pop();
-      const { id, answer } = request(state2);
-      popErrorScope(state2.stream, id);
-      flush(state2);
-      return answer.then((result2) => {
-        if (result2.lost) return null;
-        if (result2.scopeEmpty) throw operationError("popErrorScope with no scope pushed");
-        return result2.scope ? gpuError(result2.scope) : null;
-      });
-    });
-  }
-  function writeBuffer2(state2, buffer, bufferOffset, data, dataOffset = 0, size = void 0) {
-    const id = ref(buffer, BUFFER2, false, state2, "writeBuffer: buffer");
-    let elements2, bytesPer;
-    if (ArrayBuffer.isView(data) && !(data instanceof DataView)) {
-      elements2 = data.length;
-      bytesPer = data.BYTES_PER_ELEMENT;
-    } else if (data instanceof DataView) {
-      elements2 = data.byteLength;
-      bytesPer = 1;
-    } else if (data instanceof ArrayBuffer || typeof SharedArrayBuffer === "function" && data instanceof SharedArrayBuffer) {
-      elements2 = data.byteLength;
-      bytesPer = 1;
-    } else throw typeError("writeBuffer: data must be an ArrayBuffer or a view of one");
-    const offset = u64(dataOffset, "writeBuffer: dataOffset");
-    const contents = size === void 0 ? elements2 - offset : u64(size, "writeBuffer: size");
-    if (contents < 0 || offset + contents > elements2) throw operationError(`writeBuffer: ${contents} elements from ${offset} run past the ${elements2} given`);
-    if (contents * bytesPer % 4 !== 0) throw operationError(`writeBuffer: ${contents * bytesPer} bytes is not a multiple of 4`);
-    state2.stream.range(offset, contents);
-    writeBuffer(state2.stream, id, bufferOffset, data);
-  }
-  function writeTexture2(state2, destination, data, dataLayout, size) {
-    if (!(ArrayBuffer.isView(data) || data instanceof ArrayBuffer || typeof SharedArrayBuffer === "function" && data instanceof SharedArrayBuffer))
-      throw typeError("writeTexture: data must be an ArrayBuffer or a view of one");
-    writeTexture(state2.stream, destination, data, dataLayout, size, state2.ctx);
-  }
-  function submit2(state2, buffers2) {
-    submit(state2.stream, buffers2, state2.ctx);
-    for (let i = 0; i < buffers2.length; i++) if (isObject(buffers2[i]) && stateOf2(buffers2[i]) === state2) retire(buffers2[i]);
-    flush(state2);
-  }
-  function onSubmittedWorkDone2(state2) {
-    return promising(() => {
-      if (state2.dead) return void 0;
-      const { id, answer } = request(state2);
-      onSubmittedWorkDone(state2.stream, id);
-      flush(state2);
-      return answer.then(() => {
-        return void 0;
-      });
-    });
-  }
-  var CLASSES = {
-    [KIND.buffer]: GPUBuffer,
-    [KIND.texture]: GPUTexture,
-    [KIND.textureView]: GPUTextureView,
-    [KIND.sampler]: GPUSampler,
-    [KIND.bindGroupLayout]: GPUBindGroupLayout,
-    [KIND.pipelineLayout]: GPUPipelineLayout,
-    [KIND.bindGroup]: GPUBindGroup,
-    [KIND.shaderModule]: GPUShaderModule,
-    [KIND.renderPipeline]: GPURenderPipeline,
-    [KIND.computePipeline]: GPUComputePipeline,
-    [KIND.querySet]: GPUQuerySet,
-    [KIND.renderBundle]: GPURenderBundle
-  };
-  function rawCreate(state2, name2, ...args) {
-    const op = OPS[OP2[name2] - 1];
-    if (!op || op[1][0]?.[1]?.[0] !== T.new) throw typeError(`${name2} creates no object`);
-    const kind = op[1][0][1][1];
-    const ids2 = args.map((arg) => {
-      return isObject(arg) ? ref(arg, ~0, false, state2, name2) : arg;
-    });
-    const id = create(state2, (id2) => {
-      return stream_exports[name2](state2.stream, id2, ...ids2, state2.ctx);
-    });
-    const descriptor = args.at(-1);
-    if (kind === KIND.buffer) return made3(GPUBuffer, state2, kind, id, labelOf(descriptor), descriptor.size, descriptor.usage, descriptor.mappedAtCreation ? new ArrayBuffer(descriptor.size) : null);
-    if (kind === KIND.texture) return made3(GPUTexture, state2, kind, id, labelOf(descriptor), Object.freeze({ ...extentOf(descriptor.size, name2), format: descriptor.format }));
-    return made3(CLASSES[kind] ?? GPUObjectBase, state2, kind, id, labelOf(dictionary(descriptor, name2)));
-  }
-  var objectInterfaces = {
-    GPUBuffer,
-    GPUTexture,
-    GPUTextureView,
-    GPUSampler,
-    GPUBindGroupLayout,
-    GPUPipelineLayout,
-    GPUBindGroup,
-    GPUShaderModule,
-    GPURenderPipeline,
-    GPUComputePipeline,
-    GPUCommandEncoder,
-    GPURenderPassEncoder,
-    GPUComputePassEncoder,
-    GPUCommandBuffer,
-    GPURenderBundleEncoder,
-    GPURenderBundle,
-    GPUQuerySet
-  };
-
-  // src/runtime/webgpu/device.js
-  var warn5 = (message) => {
-    return globalThis.__lingxiaWarn?.(`VIEW_WEBGPU: ${message}`);
-  };
-  var live2 = /* @__PURE__ */ new Map();
-  var generations = 0;
-  var DeviceState = class {
-    constructor(id, features, limits2, info) {
-      this.id = id;
-      this.generation = ++generations;
-      this.dead = false;
-      this.features = features;
-      this.limits = limits2;
-      this.info = info;
-      this.ids = new Ids();
-      this.lost = new Promise((resolve) => {
-        this.resolveLost = resolve;
-      });
-      this.stream = new Stream(() => {
-        return pendingStream(this);
-      }, (which, bytes) => {
-        return native2("Shared")?.(id, which, bytes);
-      });
-      this.ctx = deviceContext(this);
-      this.onFlushAnswer = () => {
-        return pollLost();
-      };
-      this.requests = /* @__PURE__ */ new Map();
-      this.nextRequest = 1;
-      this.scopes = [];
-      this.mapped = /* @__PURE__ */ new Set();
-      this.device = null;
-    }
-    /** A wrapper was collected: its id is dropped in stream order, then reused. */
-    collected(id) {
-      if (this.dead) return;
-      drop(this.stream, id);
-      this.ids.release(id);
-    }
-  };
-  var _reason2, _message2;
-  var GPUDeviceLostInfo = class {
-    constructor(token2, reason, message) {
-      __privateAdd(this, _reason2);
-      __privateAdd(this, _message2);
-      if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
-      __privateSet(this, _reason2, reason);
-      __privateSet(this, _message2, message);
-    }
-    get reason() {
-      return __privateGet(this, _reason2);
-    }
-    get message() {
-      return __privateGet(this, _message2);
-    }
-  };
-  _reason2 = new WeakMap();
-  _message2 = new WeakMap();
-  var STATE2 = Symbol("state");
-  var GPUQueue = class {
-    constructor(token2, state2, label2) {
-      if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
-      this[STATE2] = state2;
-      this.label = label2;
-    }
-    submit(commandBuffers) {
-      submit2(this[STATE2], commandBuffers);
-    }
-    writeBuffer(buffer, bufferOffset, data, dataOffset, size) {
-      writeBuffer2(this[STATE2], buffer, bufferOffset, data, dataOffset, size);
-    }
-    writeTexture(destination, data, dataLayout, size) {
-      writeTexture2(this[STATE2], destination, data, dataLayout, size);
-    }
-    onSubmittedWorkDone() {
-      return onSubmittedWorkDone2(this[STATE2]);
-    }
-  };
-  var states2 = /* @__PURE__ */ new WeakMap();
-  var stateOf3 = (device) => {
-    return states2.get(device);
-  };
-  var _features2, _limits2, _info2, _queue;
-  var GPUDevice = class extends TargetClass {
-    constructor(token2, state2, label2, queueLabel) {
-      if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
-      super();
-      __privateAdd(this, _features2);
-      __privateAdd(this, _limits2);
-      __privateAdd(this, _info2);
-      __privateAdd(this, _queue);
-      this[STATE2] = state2;
-      states2.set(this, state2);
-      __privateSet(this, _features2, new GPUSupportedFeatures(INTERNAL, state2.features));
-      __privateSet(this, _limits2, new GPUSupportedLimits(INTERNAL, state2.limits));
-      __privateSet(this, _info2, new GPUAdapterInfo(INTERNAL, state2.info));
-      __privateSet(this, _queue, new GPUQueue(INTERNAL, state2, queueLabel));
-      this.label = label2;
-    }
-    get features() {
-      return __privateGet(this, _features2);
-    }
-    get limits() {
-      return __privateGet(this, _limits2);
-    }
-    get adapterInfo() {
-      return __privateGet(this, _info2);
-    }
-    get queue() {
-      return __privateGet(this, _queue);
-    }
-    get lost() {
-      return this[STATE2].lost;
-    }
-    createBuffer(descriptor) {
-      return createBuffer2(this[STATE2], descriptor);
-    }
-    createTexture(descriptor) {
-      return createTexture2(this[STATE2], descriptor);
-    }
-    createSampler(descriptor) {
-      return createSampler2(this[STATE2], descriptor);
-    }
-    createBindGroupLayout(descriptor) {
-      return createBindGroupLayout2(this[STATE2], descriptor);
-    }
-    createPipelineLayout(descriptor) {
-      return createPipelineLayout2(this[STATE2], descriptor);
-    }
-    createBindGroup(descriptor) {
-      return createBindGroup2(this[STATE2], descriptor);
-    }
-    createShaderModule(descriptor) {
-      return createShaderModule2(this[STATE2], descriptor);
-    }
-    createComputePipeline(descriptor) {
-      return createComputePipeline2(this[STATE2], descriptor);
-    }
-    createRenderPipeline(descriptor) {
-      return createRenderPipeline2(this[STATE2], descriptor);
-    }
-    createComputePipelineAsync(descriptor) {
-      return createPipelineAsync(this[STATE2], descriptor, false);
-    }
-    createRenderPipelineAsync(descriptor) {
-      return createPipelineAsync(this[STATE2], descriptor, true);
-    }
-    createCommandEncoder(descriptor) {
-      return createCommandEncoder2(this[STATE2], descriptor);
-    }
-    createRenderBundleEncoder(descriptor) {
-      return createRenderBundleEncoder2(this[STATE2], descriptor);
-    }
-    createQuerySet(descriptor) {
-      return createQuerySet2(this[STATE2], descriptor);
-    }
-    pushErrorScope(filter) {
-      pushErrorScope2(this[STATE2], filter);
-    }
-    popErrorScope() {
-      return popErrorScope2(this[STATE2]);
-    }
-    /** Valid any number of times; resolves `lost` with `'destroyed'`. */
-    destroy() {
-      end3(this[STATE2], "destroyed", "the device was destroyed");
-    }
-  };
-  _features2 = new WeakMap();
-  _limits2 = new WeakMap();
-  _info2 = new WeakMap();
-  _queue = new WeakMap();
-  handlerProperty(GPUDevice, "uncapturederror");
-  function end3(state2, reason, message, collected2 = false) {
-    if (state2.dead) return false;
-    state2.dead = true;
-    live2.delete(state2.id);
-    state2.stream.clear();
-    deviceEnded(state2);
-    native2("Destroy")?.(state2.id);
-    state2.resolveLost(new GPUDeviceLostInfo(INTERNAL, reason, message));
-    if (reason !== "destroyed" && !collected2) endPendingGpuContexts(`its device was lost: ${message}`);
-    return true;
-  }
-  function pollLost() {
-    const shared3 = words3();
-    if (shared3 && shared3[1] === 0) return;
-    const answer = native2("TakeLost")?.();
-    if (!answer) return;
-    for (const [id, message] of JSON.parse(answer)) {
-      const state2 = live2.get(id);
-      if (state2) end3(state2, "unknown", message);
-    }
-  }
-  function openDevice({ features, limits: limits2, label: label2, queueLabel }) {
-    if (!inPageTask()) {
-      warn5("requestDevice() ran with no current page (module top level, or a callback no page owns): request the device in onContext or a handler");
-      throw invalidState("requestDevice() needs a current page: request the device in onContext or a handler");
-    }
-    pollLost();
-    const answer = JSON.parse(native2("RequestDevice")(JSON.stringify({ features, limits: Object.fromEntries(limits2) })));
-    if (answer.error) {
-      if (answer.warn) warn5(answer.message);
-      throw answer.error === "TypeError" ? TypeError(answer.message) : operationError(answer.message);
-    }
-    const state2 = new DeviceState(answer.device, answer.features, answer.limits, answer.info);
-    live2.set(state2.id, state2);
-    const device = new GPUDevice(INTERNAL, state2, string(label2, "label"), queueLabel);
-    state2.device = typeof WeakRef === "function" ? new WeakRef(device) : device;
-    track(device, { collected: () => {
-      return end3(state2, "unknown", "the GPUDevice was collected", true);
-    } }, state2.id);
-    return scheduler.yield().then(() => {
-      return device;
-    });
-  }
-  function loseGpuDevices(message) {
-    let count = 0;
-    for (const state2 of [...live2.values()]) if (end3(state2, "unknown", message)) count++;
-    return count;
-  }
-  function resetGpuDevices() {
-    for (const state2 of [...live2.values()]) end3(state2, "destroyed", "the page was reset", true);
-    resetNatives();
-  }
-  var liveDevices = () => {
-    return live2.size;
-  };
 
   // src/runtime/tree.js
   function List({ items, getKey, renderItem, getItemHeight, ...props }) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -17333,7 +17487,7 @@ ${compose(hook, seen)}`;}
     if (typeof fn !== "function") throw named5("NotSupportedError", "Web Audio is not available in this build");
     return fn;
   };
-  var warn6 = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaWarn?.(`VIEW_AUDIO: ${message}`)};
+  var warn7 = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaWarn?.(`VIEW_AUDIO: ${message}`)};
   var fire = (target, type2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return target.dispatchEvent(new EventClass(type2))};
   var NODE = Object.freeze({ gain: 1, stereoPanner: 2, panner: 3, biquad: 4, source: 5, oscillator: 6, compressor: 7 });
   var REDUCTION = 255;
@@ -17838,7 +17992,7 @@ ${compose(hook, seen)}`;}
   var AudioContext = class extends TargetClass {
     constructor(options3 = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!inPageTask()) {
-        warn6("an AudioContext was made at module scope, where no page owns it; make it in a handler or effect");
+        warn7("an AudioContext was made at module scope, where no page owns it; make it in a handler or effect");
         throw named5("InvalidStateError", "AudioContext: no page task is running; make it in a handler or effect");
       }
       super();
@@ -17878,7 +18032,7 @@ ${compose(hook, seen)}`;}
       return new Promise((resolve, reject) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const entry = { resolve, reject, timer: null };
         entry.timer = globalThis.setTimeout?.(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (own2.resumes.includes(entry)) warn6(`resume() has waited ${PENDING_WARN_MS / 1e3} s while the context is ${own2.state}; it settles when the page shows again or the interruption ends. Don't await it before drawing or input`);
+          if (own2.resumes.includes(entry)) warn7(`resume() has waited ${PENDING_WARN_MS / 1e3} s while the context is ${own2.state}; it settles when the page shows again or the interruption ends. Don't await it before drawing or input`);
         }, PENDING_WARN_MS);
         own2.resumes.push(entry);
       });
@@ -18022,7 +18176,27 @@ ${compose(hook, seen)}`;}
   var session = new AudioSession(KEY);
 
   // src/runtime/webgpu/index.js
-  var interfaces = { GPU, GPUAdapter, GPUAdapterInfo, GPUSupportedLimits, GPUSupportedFeatures, WGSLLanguageFeatures, GPUDevice, GPUQueue, GPUDeviceLostInfo, ...objectInterfaces, ...errorInterfaces };
+  var interfaces = { GPU, GPUAdapter, GPUAdapterInfo, GPUSupportedLimits, GPUSupportedFeatures, WGSLLanguageFeatures, GPUDevice, GPUQueue, GPUDeviceLostInfo, GPUCanvasContext, ...objectInterfaces, ...errorInterfaces };
+  for (const [name2, Class] of Object.entries(interfaces)) {if(__lx_load(__lx_abort,0))throw __lx_abort;Object.defineProperty(Class, "name", { value: name2, configurable: true });}
+  var flags = (entries2) => {
+    return Object.freeze(Object.setPrototypeOf(entries2, null));
+  };
+  var namespaces = Object.freeze({
+    GPUBufferUsage: flags({ MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 }),
+    GPUTextureUsage: flags({ COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16, TRANSIENT_ATTACHMENT: 32 }),
+    GPUShaderStage: flags({ VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 }),
+    GPUMapMode: flags({ READ: 1, WRITE: 2 }),
+    GPUColorWrite: flags({ RED: 1, GREEN: 2, BLUE: 4, ALPHA: 8, ALL: 15 })
+  });
+  var hasWebGPU = () => {
+    return typeof globalThis.__lingxiaGpuAdapter === "function";
+  };
+  function exposeWebGPU() {
+    if (!hasWebGPU()) return;
+    for (const [name2, value] of Object.entries({ ...interfaces, ...namespaces })) {
+      if (!(name2 in globalThis)) Object.defineProperty(globalThis, name2, { value, writable: true, configurable: true });
+    }
+  }
   function loseGpu(why = "lxdev page lose-device") {
     const ended = loseGpuCanvases("the device was lost");
     const devices = loseGpuDevices(why);
@@ -18030,22 +18204,22 @@ ${compose(hook, seen)}`;}
   }
   var raw = Object.freeze({
     create: (device, name2, ...args) => {
-      return rawCreate(stateOf3(device), name2, ...args);
+      return rawCreate(stateOf2(device), name2, ...args);
     },
     flush: (device) => {
-      return flush(stateOf3(device));
+      return flush(stateOf2(device));
     },
     stream: (device) => {
-      return stateOf3(device).stream;
+      return stateOf2(device).stream;
     },
     id: (device) => {
-      return stateOf3(device).id;
+      return stateOf2(device).id;
     },
     /** Polls natively and delivers what settled, as the 4 ms timer would. */
     poll: pollNow,
     /** The bench's mode: the device's flushes decode and run nothing. */
     decodeOnly: (device, on) => {
-      return globalThis.__lingxiaGpuDecodeOnly?.(stateOf3(device).id, on !== false);
+      return globalThis.__lingxiaGpuDecodeOnly?.(stateOf2(device).id, on !== false);
     },
     /** How long native took to decode the device's last flush, in ns. */
     decodeNanos: () => {
@@ -18101,7 +18275,9 @@ ${compose(hook, seen)}`;}
     get languages() {if(__lx_load(__lx_abort,0))throw __lx_abort;
       return Object.freeze([this.language]);
     },
-    audioSession: session
+    audioSession: session,
+    // Only where native has WebGPU: engines test `navigator.gpu` to choose their backend.
+    ...hasWebGPU() ? { gpu } : {}
   });
   var WorkerGlobalScope = class {
     constructor() {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -18254,6 +18430,7 @@ ${compose(hook, seen)}`;}
     AudioSession
   };
   for (const [name2, value] of Object.entries(scope)) {if(__lx_load(__lx_abort,0))throw __lx_abort;globalThis[name2] ?? (globalThis[name2] = value);}
+  exposeWebGPU();
   var _a, _b;
   if (typeof globalThis.URL === "function") {
     (_a = globalThis.URL).createObjectURL ?? (_a.createObjectURL = createObjectURL);

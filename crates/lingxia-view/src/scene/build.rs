@@ -778,6 +778,26 @@ impl Renderer {
                     origin: [content[0], content[1]],
                     bounds: content,
                 });
+                // A WebGPU canvas's frames: the ring its page draws into, shown through a player
+                // at the canvas's own scale from the top-left (D1).
+                #[cfg(feature = "gpu")]
+                {
+                    let key = crate::webgpu::ring::key(self.videos.scope(), id as i64);
+                    if let Some(ring) = crate::webgpu::ring::existing(&key) {
+                        crate::renderer::video_configure(
+                            &key,
+                            Ok(crate::scene::video::Media::Canvas(key.clone())),
+                        );
+                        let milli = (ring.scale() * 1000.0).round().clamp(1.0, 65535.0) as u16;
+                        commands.push(Paint::Video {
+                            player: key,
+                            bounds: content,
+                            radius: 0.0,
+                            fit: crate::scene::image::Fit::Pixels(milli),
+                            position: [0.0, 0.0],
+                        });
+                    }
+                }
             }
             let range = if record.tag == tag::SLIDER {
                 let mut range = crate::SliderSnapshot::from_record(record)?;
@@ -1406,14 +1426,16 @@ impl Renderer {
                         .into_iter()
                         .map(|(label, src)| self.videos.url(&src).map(|url| (label, url)))
                         .collect::<Result<Vec<_>, _>>()
-                        .map(|variants| crate::scene::video::Source {
-                            variants,
-                            settings: crate::scene::video::Settings {
-                                paused: flag(field::VIDEO_PAUSED),
-                                muted: flag(field::VIDEO_MUTED),
-                                looped: flag(field::VIDEO_LOOP),
-                                ..Default::default()
-                            },
+                        .map(|variants| {
+                            crate::scene::video::Media::Url(crate::scene::video::Source {
+                                variants,
+                                settings: crate::scene::video::Settings {
+                                    paused: flag(field::VIDEO_PAUSED),
+                                    muted: flag(field::VIDEO_MUTED),
+                                    looped: flag(field::VIDEO_LOOP),
+                                    ..Default::default()
+                                },
+                            })
                         });
                     crate::renderer::video_layout(&key, control_bounds[3]);
                     crate::renderer::video_configure(&key, source);
@@ -1494,10 +1516,12 @@ impl Renderer {
                         .unwrap_or(inner_radius);
                     crate::renderer::video_configure(
                         &key,
-                        Ok(crate::scene::video::Source {
-                            variants: vec![(String::new(), format!("lx-webview://{key}"))],
-                            settings: Default::default(),
-                        }),
+                        Ok(crate::scene::video::Media::Url(
+                            crate::scene::video::Source {
+                                variants: vec![(String::new(), format!("lx-webview://{key}"))],
+                                settings: Default::default(),
+                            },
+                        )),
                     );
                     // The capture at its own size, top-left, clipped by the box: one taken at
                     // another size (a sheet opening or closing) is never scaled.

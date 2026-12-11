@@ -49,7 +49,10 @@ test('onContext opens once the page is about to show and the canvas has a box, a
   await tasks();
   assert.equal(log.length, 1, 'a context per canvas, not per render');
   const event = state.contexts[0];
-  assert.equal(event.canvas.getContext('webgpu'), null, 'phase 0 has no context, silently');
+  const context = event.canvas.getContext('webgpu');
+  assert.equal(context?.constructor.name, 'GPUCanvasContext');
+  assert.equal(event.canvas.getContext('webgpu'), context, 'one context per canvas');
+  assert.equal(context.canvas, event.canvas);
   assert.ok(event.canvas instanceof globalThis.EventTarget || typeof event.canvas.addEventListener === 'function');
 });
 

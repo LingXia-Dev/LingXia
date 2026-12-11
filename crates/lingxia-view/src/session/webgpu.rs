@@ -26,7 +26,6 @@ pub(super) struct Device {
     stream: [Option<rong::SharedBytes>; 2],
 }
 
-#[derive(Default)]
 pub(super) struct WebGpu {
     devices: HashMap<u32, Device>,
     next: u32,
@@ -39,13 +38,37 @@ pub(super) struct WebGpu {
     lost_heard: Vec<u32>,
     /// The words shared with the page, where the engine shares memory.
     words: Option<rong::SharedBytes>,
+    /// The page's video scope: its canvases' rings are keyed under it.
+    scope: u64,
+    /// A canvas's ring was made since the page last built its scene, which adds its player.
+    new_ring: bool,
+}
+
+impl Drop for WebGpu {
+    fn drop(&mut self) {
+        // The devices go first, keeping the frames they showed (an isolate swapped out leaves
+        // them for the new one); then the rings of this scope go, the page's when it closed.
+        for device in self.devices.values() {
+            crate::webgpu::ring::forget_device(&device.exec.device);
+        }
+        crate::webgpu::ring::forget_scope(self.scope);
+    }
 }
 
 pub(super) type WebGpuState = Rc<RefCell<WebGpu>>;
 
 impl WebGpu {
-    pub(super) fn new() -> WebGpuState {
-        Rc::new(RefCell::new(WebGpu::default()))
+    pub(super) fn new(scope: u64) -> WebGpuState {
+        Rc::new(RefCell::new(WebGpu {
+            devices: HashMap::new(),
+            next: 0,
+            lost: Default::default(),
+            last_decode: Default::default(),
+            lost_heard: Vec::new(),
+            words: None,
+            scope,
+            new_ring: false,
+        }))
     }
 
     fn request(&mut self, request: &str) -> serde_json::Value {
@@ -145,10 +168,12 @@ impl WebGpu {
         })
     }
 
-    /// Ends device `id`: wgpu destroys it and every object of its table goes with it.
+    /// Ends device `id`: wgpu destroys it and every object of its table goes with it, and the
+    /// canvas rings it drew into.
     fn destroy(&mut self, id: u32) -> bool {
         match self.devices.remove(&id) {
             Some(entry) => {
+                crate::webgpu::ring::forget_device(&entry.exec.device);
                 entry.exec.device.destroy();
                 true
             }
@@ -307,6 +332,119 @@ impl WebGpu {
             words.u32_at(2).store(waiting, Relaxed);
         }
         (u32::from(news != 0) | if waiting > 0 { 2 } else { 0 }) as f64
+    }
+
+    /// `configure` of canvas `canvas` with device `id`: the ring takes the configuration; one
+    /// the device cannot draw is a validation error on it.
+    fn configure(&mut self, id: u32, canvas: i64, json: &str) {
+        let key = crate::webgpu::ring::key(self.scope, canvas);
+        let fresh = crate::webgpu::ring::existing(&key).is_none();
+        let Some(device) = self.devices.get_mut(&id) else {
+            return;
+        };
+        let mut made = false;
+        match device.exec.canvas_config(json) {
+            Ok((desc, opaque)) => match crate::webgpu::ring::ring(&key) {
+                Some(ring) => {
+                    ring.configure(desc, opaque);
+                    made = fresh;
+                }
+                None => device
+                    .exec
+                    .report(crate::webgpu::exec::GpuError::validation(
+                        "configure: this platform has no WebGPU canvas yet",
+                    )),
+            },
+            Err(error) => device.exec.report(error),
+        }
+        self.new_ring |= made;
+        self.tell();
+    }
+
+    fn unconfigure(&self, canvas: i64) {
+        let key = crate::webgpu::ring::key(self.scope, canvas);
+        if let Some(ring) = crate::webgpu::ring::existing(&key) {
+            ring.unconfigure();
+        }
+    }
+
+    /// `getCurrentTexture`: a slot of canvas `canvas`'s ring at `size`, adopted by device `id` as
+    /// texture `texture`. Answers the slot, or -1 when there is none (the texture is invalid,
+    /// with a validation error saying why).
+    fn current_texture(
+        &mut self,
+        id: u32,
+        canvas: i64,
+        texture: u32,
+        size: [u32; 2],
+        scale: f32,
+    ) -> f64 {
+        let key = crate::webgpu::ring::key(self.scope, canvas);
+        let Some(device) = self.devices.get_mut(&id) else {
+            return -1.0;
+        };
+        let acquired = crate::webgpu::ring::existing(&key)
+            .ok_or_else(|| {
+                crate::webgpu::ring::RingError::Failed("the canvas is not configured".into())
+            })
+            .and_then(|ring| ring.acquire(&device.exec.device, size, scale));
+        let slot = match acquired {
+            Ok((slot, wrap)) => {
+                crate::webgpu::ring::clear_slot(&wrap, &device.exec.device, &device.exec.queue);
+                if device.exec.adopt_texture(texture, wrap) {
+                    slot as f64
+                } else {
+                    -1.0
+                }
+            }
+            Err(error) => {
+                device
+                    .exec
+                    .adopt_invalid(texture, "a canvas texture with no slot");
+                device
+                    .exec
+                    .report(crate::webgpu::exec::GpuError::validation(format!(
+                        "getCurrentTexture: {error}"
+                    )));
+                -1.0
+            }
+        };
+        self.tell();
+        slot
+    }
+
+    /// The task that took texture `texture` of canvas `canvas` ended: the texture expires and its
+    /// slot shows once the queue has done the task's work.
+    fn present(&mut self, id: u32, canvas: i64, texture: u32, slot: i64) {
+        let key = crate::webgpu::ring::key(self.scope, canvas);
+        let Some(device) = self.devices.get_mut(&id) else {
+            return;
+        };
+        device
+            .exec
+            .invalidate(texture, "a canvas texture used after its task ended");
+        let Some(ring) = crate::webgpu::ring::existing(&key) else {
+            return;
+        };
+        if slot < 0 {
+            return;
+        }
+        if let Err(error) = ring.present(slot as usize, &device.exec.queue) {
+            ring.abandon(slot as usize);
+            device
+                .exec
+                .report(crate::webgpu::exec::GpuError::validation(format!(
+                    "present: {error}"
+                )));
+            self.tell();
+        }
+    }
+
+    /// The page scope this isolate's canvases are keyed under: its renderer's, also after a hot
+    /// swap moved the isolate.
+    #[cfg_attr(not(feature = "hot-swap"), allow(dead_code))]
+    pub(super) fn set_scope(&mut self, scope: u64) {
+        self.scope = scope;
     }
 
     /// What device `id` settled, as JSON; its news bit clears.
@@ -511,6 +649,59 @@ pub(super) fn install(
             webgpu.borrow().last_decode.as_nanos() as f64
         }),
     )?;
+    let webgpu = Rc::clone(state);
+    set(
+        "__lingxiaGpuConfigure",
+        JSFunc::new(context, move |id: f64, canvas: f64, json: String| {
+            webgpu
+                .borrow_mut()
+                .configure(id as u32, canvas as i64, &json)
+        }),
+    )?;
+    let webgpu = Rc::clone(state);
+    set(
+        "__lingxiaGpuUnconfigure",
+        JSFunc::new(context, move |canvas: f64| {
+            webgpu.borrow().unconfigure(canvas as i64)
+        }),
+    )?;
+    let webgpu = Rc::clone(state);
+    set(
+        "__lingxiaGpuCanvasClosed",
+        JSFunc::new(context, move |canvas: f64| {
+            // The canvas left the page: its ring, and the frame it kept on show, go.
+            let key = crate::webgpu::ring::key(webgpu.borrow().scope, canvas as i64);
+            crate::webgpu::ring::forget(&key);
+        }),
+    )?;
+    let webgpu = Rc::clone(state);
+    set(
+        "__lingxiaGpuCurrentTexture",
+        JSFunc::new(
+            context,
+            move |id: f64, canvas: f64, texture: f64, width: f64, height: f64, scale: f64| -> f64 {
+                webgpu.borrow_mut().current_texture(
+                    id as u32,
+                    canvas as i64,
+                    texture as u32,
+                    [width as u32, height as u32],
+                    scale as f32,
+                )
+            },
+        ),
+    )?;
+    let webgpu = Rc::clone(state);
+    set(
+        "__lingxiaGpuPresent",
+        JSFunc::new(
+            context,
+            move |id: f64, canvas: f64, texture: f64, slot: f64| {
+                webgpu
+                    .borrow_mut()
+                    .present(id as u32, canvas as i64, texture as u32, slot as i64)
+            },
+        ),
+    )?;
     let pending = Rc::clone(pending);
     set(
         "__lingxiaGpuPending",
@@ -622,5 +813,15 @@ impl super::ViewSession {
     /// The page's live WebGPU devices.
     pub fn webgpu_devices(&self) -> usize {
         self.webgpu.borrow().live()
+    }
+
+    /// Whether a canvas's ring was made since the last call.
+    pub(super) fn take_new_ring(&self) -> bool {
+        std::mem::take(&mut self.webgpu.borrow_mut().new_ring)
+    }
+
+    /// Whether a canvas's ring waits for the scene build that shows it.
+    pub(super) fn has_new_ring(&self) -> bool {
+        self.webgpu.borrow().new_ring
     }
 }

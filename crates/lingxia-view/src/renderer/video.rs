@@ -4,7 +4,7 @@
 //! the frame clears. Players nothing drew for 2 s stop and close on the opener thread.
 use crate::scene::image::Fit;
 use crate::scene::paint::Paint;
-use crate::scene::video::{Settings, Source, Status, VideoError, VideoOp};
+use crate::scene::video::{Media, Settings, Source, Status, VideoError, VideoOp};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex, MutexGuard, mpsc};
@@ -354,6 +354,39 @@ pub(crate) fn open_nothing_real() {
     let _ = TEST_OPENER.set(|_| Ok(Box::new(Blank)));
 }
 
+/// A WebGPU canvas's player: never closed idle, hidden or parked, so its last frame stays on
+/// show; the canvas's ring holds no decoder to save.
+fn is_canvas(entry: &Entry) -> bool {
+    entry.canvas
+}
+
+/// The player of a WebGPU canvas's ring.
+fn open_canvas(ring: &str) -> Result<Box<dyn Player>, String> {
+    #[cfg(feature = "gpu")]
+    return crate::webgpu::ring::open_player(ring);
+    #[cfg(not(feature = "gpu"))]
+    Err(format!(
+        "VIDEO_UNSUPPORTED: no WebGPU canvas {ring} without the gpu feature"
+    ))
+}
+
+/// Whether `key` plays a WebGPU canvas's frames.
+fn plays_canvas(key: &str) -> bool {
+    matches!(sources().get(key), Some(Ok(Media::Canvas(_))))
+}
+
+/// The keys of page scope `scope`'s sources, each with whether it plays a canvas, for tests.
+#[cfg(test)]
+pub(crate) fn sources_of_scope(scope: u64) -> Vec<(String, bool)> {
+    let mut keys: Vec<(String, bool)> = sources()
+        .iter()
+        .filter(|(key, _)| scope_of(key) == Some(scope))
+        .map(|(key, media)| (key.clone(), matches!(media, Ok(Media::Canvas(_)))))
+        .collect();
+    keys.sort();
+    keys
+}
+
 fn open(source: &str) -> Result<Box<dyn Player>, String> {
     #[cfg(test)]
     if (source.starts_with("https://example.invalid/") || TEST_OPENS_ALL.load(Ordering::SeqCst))
@@ -380,7 +413,7 @@ enum State {
 }
 
 /// What each page's last scene asked of its players, by key.
-static SOURCES: LazyLock<Mutex<HashMap<String, Result<Source, VideoError>>>> =
+static SOURCES: LazyLock<Mutex<HashMap<String, Result<Media, VideoError>>>> =
     LazyLock::new(Default::default);
 
 /// Closing a player can block on its decoder, so it ends off the caller's thread; when no
@@ -411,20 +444,24 @@ fn cancel_switch(entry: &mut Entry) {
     }
 }
 
-fn sources() -> MutexGuard<'static, HashMap<String, Result<Source, VideoError>>> {
+fn sources() -> MutexGuard<'static, HashMap<String, Result<Media, VideoError>>> {
     SOURCES.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 /// A scene asks `key` to play `source`: a new URL reopens the player, which keeps showing its
 /// last frame until the new one's first.
-pub(crate) fn configure(key: &str, source: Result<Source, VideoError>) {
+pub(crate) fn configure(key: &str, source: Result<Media, VideoError>) {
     let mut sources = sources();
     let previous = sources.get(key).cloned();
     if previous.as_ref() == Some(&source) {
         return;
     }
-    let url =
-        |source: &Result<Source, VideoError>| source.as_ref().ok().map(|s| s.variants.clone());
+    // What the player opens; a change of props alone keeps it.
+    let url = |source: &Result<Media, VideoError>| match source {
+        Ok(Media::Url(source)) => Some(Ok(source.variants.clone())),
+        Ok(Media::Canvas(ring)) => Some(Err(ring.clone())),
+        Err(_) => None,
+    };
     let reopen = previous
         .as_ref()
         .is_some_and(|previous| url(previous) != url(&source));
@@ -514,8 +551,12 @@ fn ms(duration: std::time::Duration) -> f64 {
     (duration.as_secs_f64() * 10_000.0).round() / 10.0
 }
 
+/// Player `key`'s URL source; `None` for a canvas, which has no URL, quality or props.
 fn source_of(key: &str) -> Option<Source> {
-    sources().get(key)?.as_ref().ok().cloned()
+    match sources().get(key)? {
+        Ok(Media::Url(source)) => Some(source.clone()),
+        _ => None,
+    }
 }
 
 /// Why a player open was asked, as the open log line names it.
@@ -673,11 +714,7 @@ fn log_open(key: &str, reason: Reason, delay: Duration, count: u64) {
 }
 
 fn settings_of(key: &str) -> Option<Settings> {
-    sources()
-        .get(key)?
-        .as_ref()
-        .ok()
-        .map(|s| s.settings.clone())
+    source_of(key).map(|source| source.settings)
 }
 
 /// A play that shows no picture in this long fails as a network error, so the page can retry or
@@ -1195,6 +1232,8 @@ struct Entry {
     auto_decided: bool,
     /// Not opened yet: auto picks its file by the box, which no draw has laid out.
     box_wait: bool,
+    /// Plays a WebGPU canvas's ring, not a URL.
+    canvas: bool,
     switch: Option<Switch>,
     /// When the last frame was imported.
     #[cfg_attr(not(feature = "gpu"), allow(dead_code))]
@@ -1230,6 +1269,7 @@ impl Entry {
             auto: None,
             auto_decided: false,
             box_wait: false,
+            canvas: false,
             switch: None,
             imported: None,
             resume: false,
@@ -1359,6 +1399,7 @@ static OPENER: LazyLock<Mutex<mpsc::Sender<(Instant, Job)>>> = LazyLock::new(|| 
                             // A frame still drawn keeps its player, hidden or not: closing it
                             // would only reopen it at the next draw.
                             !entry.url.starts_with("lx-webview://")
+                                && !is_canvas(entry)
                                 && entry.drawn.elapsed() > IDLE
                                 && (!is_hidden(key) || hidden_long(key))
                         })
@@ -1460,7 +1501,9 @@ pub(crate) fn release_hidden() {
         let mut players = players();
         let keys: Vec<String> = players
             .iter()
-            .filter(|(key, entry)| !entry.url.starts_with("lx-webview://") && is_hidden(key))
+            .filter(|(key, entry)| {
+                !entry.url.starts_with("lx-webview://") && !is_canvas(entry) && is_hidden(key)
+            })
             .map(|(key, _)| key.clone())
             .collect();
         keys.iter()
@@ -1630,7 +1673,11 @@ fn open_player(key: &str) {
     let quality = players().get(key).and_then(wanted);
     let mut url = String::new();
     let mut state = match source {
-        Some(Ok(source)) => {
+        Some(Ok(Media::Canvas(ring))) => match open_canvas(&ring) {
+            Ok(player) => State::Ready(player),
+            Err(error) => State::Failed(VideoError::from_message(&error)),
+        },
+        Some(Ok(Media::Url(source))) => {
             url = source.url(quality.as_deref()).to_owned();
             let starts_paused = is_hidden(key)
                 || stills()
@@ -2054,6 +2101,7 @@ fn out_of_view(
             || scope_of(key) != Some(scope)
             || drawn.binary_search(&key.as_str()).is_ok()
             || entry.url.starts_with("lx-webview://")
+            || is_canvas(entry)
         {
             continue;
         }
@@ -2271,6 +2319,7 @@ fn touch<'a>(players: &'a mut HashMap<String, Entry>, key: &str) -> Option<&'a m
         };
         let mut entry = Entry::new(state, url, now);
         entry.box_wait = box_wait;
+        entry.canvas = plays_canvas(key);
         entry.phases[0] = CONFIGURED
             .lock()
             .unwrap_or_else(|p| p.into_inner())
@@ -4769,12 +4818,12 @@ mod opener_tests {
         BY_URL.lock().unwrap().get(url).copied().unwrap_or(0)
     }
 
-    fn file(url: &str) -> Result<Source, VideoError> {
+    fn file(url: &str) -> Result<Media, VideoError> {
         files(&[("", url)])
     }
 
-    fn files(variants: &[(&str, &str)]) -> Result<Source, VideoError> {
-        Ok(Source {
+    fn files(variants: &[(&str, &str)]) -> Result<Media, VideoError> {
+        Ok(Media::Url(Source {
             variants: variants
                 .iter()
                 .map(|(label, url)| (label.to_string(), url.to_string()))
@@ -4786,7 +4835,7 @@ mod opener_tests {
                 rate: 1.0,
                 volume: 1.0,
             },
-        })
+        }))
     }
 
     /// Opens so far, once the opener has run what was asked (past one backoff step).

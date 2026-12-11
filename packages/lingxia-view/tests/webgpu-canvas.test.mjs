@@ -1,0 +1,181 @@
+// `GPUCanvasContext` against a fake native side: B9 and B10 of the synchronous-error table, one
+// texture per task presented at its end, the anti-leak rule, and the globals a page sees.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { h, prepare, commit, dispatch, reset } from '../src/internal.js';
+import { runYields, setPageTasks } from '../src/runtime/task.js';
+import { gpuCanvasVisible, OffscreenCanvas } from '../src/runtime/gpu-canvas.js';
+import { gpu, gpuTaskEnd, resetGpuDevices, liveDevices, namespaces, interfaces, exposeWebGPU } from '../src/runtime/webgpu/index.js';
+import { decode as decodeWire } from './support/wire.mjs';
+import { decode } from './support/webgpu-decode.mjs';
+
+const settle = () => new Promise(resolve => setImmediate(resolve));
+const task = async () => { runYields(); await settle(); };
+const tasks = async (n = 4) => { for (let i = 0; i < n; i++) await task(); };
+async function done(promise) {
+  let state = 'pending', value;
+  promise.then(v => { state = 'ok'; value = v; }, e => { state = 'error'; value = e; });
+  for (let i = 0; i < 100 && state === 'pending'; i++) await task();
+  if (state === 'error') throw value;
+  if (state === 'pending') throw Error('still pending');
+  return value;
+}
+const thrown = run => { try { run(); return 'ok'; } catch (error) { return error.name; } };
+
+// The native side: what the canvas asked of it, in order.
+function native(t) {
+  const calls = [];
+  let next = 1;
+  Object.assign(globalThis, {
+    __lingxiaGpuAdapter: () => JSON.stringify({ features: ['core-features-and-limits'], limits: {}, info: {} }),
+    __lingxiaGpuPreferredFormat: () => 'bgra8unorm',
+    __lingxiaGpuRequestDevice: () => JSON.stringify({ device: next++, features: [], limits: {}, info: {} }),
+    __lingxiaGpuDestroy: id => { calls.push(`destroy ${id}`); return true; },
+    __lingxiaGpuTakeLost: () => '',
+    __lingxiaGpuFlush: (id, words, byteLength, arena, arenaLength) => {
+      for (const command of decode(new Uint32Array(words.buffer, 0, byteLength / 4), arena.subarray(0, arenaLength))) calls.push(`${command.op}`);
+      return 0;
+    },
+    __lingxiaGpuTake: () => JSON.stringify({ done: [], errors: [] }),
+    __lingxiaGpuPoll: () => 0,
+    __lingxiaGpuConfigure: (device, canvas, json) => { calls.push(`configure ${device} ${canvas} ${json}`); },
+    __lingxiaGpuUnconfigure: canvas => { calls.push(`unconfigure ${canvas}`); },
+    __lingxiaGpuCurrentTexture: (device, canvas, id, width, height, scale) => { calls.push(`current ${canvas} ${width}x${height}@${scale}`); return 0; },
+    __lingxiaGpuPresent: (device, canvas, id, slot) => { calls.push(`present ${canvas} ${slot}`); },
+    __lingxiaGpuCanvasClosed: canvas => { calls.push(`closed ${canvas}`); },
+  });
+  setPageTasks(true);
+  t.after(() => { resetGpuDevices(); for (const key of Object.keys(globalThis)) if (key.startsWith('__lingxiaGpu')) delete globalThis[key]; });
+  return calls;
+}
+
+async function device() {
+  const adapter = await done(gpu.requestAdapter());
+  return done(adapter.requestDevice());
+}
+
+test('B9 configure takes only the canvas formats, no TRANSIENT_ATTACHMENT, no format the device lacks', async t => {
+  native(t);
+  const d = await device();
+  const context = new OffscreenCanvas(4, 4).getContext('webgpu');
+  assert.equal(thrown(() => context.configure({ device: d, format: 'rgba8unorm-srgb' })), 'TypeError');
+  assert.equal(thrown(() => context.configure({ device: d, format: 'r8unorm' })), 'TypeError');
+  assert.equal(thrown(() => context.configure({ device: d, format: 'bgra8unorm', usage: 0x10 | 0x20 })), 'TypeError');
+  assert.equal(thrown(() => context.configure({ device: d, format: 'bgra8unorm', viewFormats: ['bc1-rgba-unorm'] })), 'TypeError');
+  assert.equal(thrown(() => context.configure({ device: d, format: 'not-a-format' })), 'TypeError');
+  assert.equal(thrown(() => context.configure({ format: 'bgra8unorm' })), 'TypeError');
+  assert.equal(context.getConfiguration(), null, 'a configure that threw configures nothing');
+  for (const format of ['bgra8unorm', 'rgba8unorm', 'rgba16float']) assert.equal(thrown(() => context.configure({ device: d, format })), 'ok');
+});
+
+test('B10 getCurrentTexture before configure or after unconfigure is an InvalidStateError', async t => {
+  native(t);
+  const d = await device();
+  const context = new OffscreenCanvas(4, 4).getContext('webgpu');
+  assert.equal(thrown(() => context.getCurrentTexture()), 'InvalidStateError');
+  context.configure({ device: d, format: 'bgra8unorm' });
+  assert.equal(thrown(() => context.getCurrentTexture()), 'ok');
+  context.unconfigure();
+  assert.equal(thrown(() => context.getCurrentTexture()), 'InvalidStateError');
+});
+
+test('a task draws one texture at the canvas size, presented once at its end', async t => {
+  const calls = native(t);
+  const d = await device();
+  const canvas = new OffscreenCanvas(6, 3);
+  const context = canvas.getContext('webgpu');
+  context.configure({ device: d, format: 'bgra8unorm', alphaMode: 'premultiplied', viewFormats: ['bgra8unorm-srgb'] });
+  assert.deepEqual(context.getConfiguration().viewFormats, ['bgra8unorm-srgb']);
+  assert.equal(context.getConfiguration().alphaMode, 'premultiplied');
+  assert.match(calls.at(-1), /^configure 1 -\d+ \{"format":"bgra8unorm","usage":16,"viewFormats":\["bgra8unorm-srgb"\],"alphaMode":"premultiplied"\}$/);
+  const texture = context.getCurrentTexture();
+  assert.equal(context.getCurrentTexture(), texture, 'the same texture within a task');
+  assert.deepEqual([texture.width, texture.height, texture.format, texture.usage], [6, 3, 'bgra8unorm', 16]);
+  const encoder = d.createCommandEncoder();
+  encoder.beginRenderPass({ colorAttachments: [{ view: texture.createView(), loadOp: 'clear', storeOp: 'store' }] }).end();
+  d.queue.submit([encoder.finish()]);
+  gpuTaskEnd();
+  const tail = calls.slice(calls.findIndex(call => call.startsWith('current')));
+  assert.equal(tail.filter(call => call.startsWith('present')).length, 1);
+  assert.ok(tail.indexOf('submit') < tail.findIndex(call => call.startsWith('present')), 'the task\'s commands cross before it presents');
+  canvas.width = 8;
+  assert.notEqual(context.getCurrentTexture(), texture, 'a new task, a new texture');
+  assert.equal(context.getCurrentTexture().width, 8, 'at the canvas\'s size now');
+  gpuTaskEnd();
+  gpuTaskEnd();
+  assert.equal(calls.filter(call => call.startsWith('present')).length, 2, 'a task that takes no texture presents nothing');
+});
+
+test('the anti-leak rule: an ended context destroys its device once its disposer ran, unless another canvas draws with it', async t => {
+  const calls = native(t);
+  globalThis.__lingxiaWarn = () => {};
+  t.after(() => { delete globalThis.__lingxiaWarn; gpuCanvasVisible(false); reset(); });
+  const contexts = [];
+  let shown = true;
+  const onContext = async event => {
+    const adapter = await gpu.requestAdapter();
+    const d = await adapter.requestDevice();
+    event.canvas.getContext('webgpu').configure({ device: d, format: 'bgra8unorm' });
+    contexts.push(d);
+    return () => {};
+  };
+  const view = () => h('page', {}, shown ? h('canvas', { context: 'webgpu', 'aria-label': 'Game', 'data-testid': 'g', onContext }) : h('view', {}));
+  const render = () => { const out = decodeWire(prepare(view, { env: {} })); commit(); return out; };
+  dispatch(render().find(node => node.testId === 'g').props.onLayout, JSON.stringify({ width: 10, height: 10, minContentWidth: 0, maxContentWidth: 0, scale: 2 }));
+  gpuCanvasVisible(true);
+  await tasks(12);
+  assert.equal(contexts.length, 1);
+  assert.equal(liveDevices(), 1);
+  shown = false;
+  render();
+  await tasks(6);
+  assert.equal(liveDevices(), 0, 'the canvas closed and nothing else drew with its device');
+  assert.ok(calls.includes('destroy 1'));
+  assert.ok(calls.some(call => call.startsWith('unconfigure')));
+  assert.ok(calls.some(call => call.startsWith('closed ')), 'the closed canvas\'s ring goes, its kept frame with it');
+});
+
+test('a canvas closed while onContext is pending leaves no device', async t => {
+  native(t);
+  globalThis.__lingxiaWarn = () => {};
+  t.after(() => { delete globalThis.__lingxiaWarn; gpuCanvasVisible(false); reset(); });
+  let shown = true, finish;
+  const onContext = async event => {
+    const d = await (await gpu.requestAdapter()).requestDevice();
+    await new Promise(resolve => { finish = resolve; });
+    event.canvas.getContext('webgpu').configure({ device: d, format: 'bgra8unorm' });
+    return () => {};
+  };
+  const view = () => h('page', {}, shown ? h('canvas', { context: 'webgpu', 'aria-label': 'Game', 'data-testid': 'g', onContext }) : h('view', {}));
+  const render = () => { const out = decodeWire(prepare(view, { env: {} })); commit(); return out; };
+  dispatch(render().find(node => node.testId === 'g').props.onLayout, JSON.stringify({ width: 10, height: 10, minContentWidth: 0, maxContentWidth: 0, scale: 2 }));
+  gpuCanvasVisible(true);
+  await tasks(12);
+  assert.equal(liveDevices(), 1);
+  shown = false;
+  render();
+  await tasks(4);
+  finish();
+  await tasks(6);
+  assert.equal(liveDevices(), 0, 'the late configure is released at settle');
+});
+
+test('the globals: interfaces keep their names, namespaces are frozen constants, none without native WebGPU', async t => {
+  assert.equal(interfaces.GPUOutOfMemoryError.name, 'GPUOutOfMemoryError');
+  assert.equal(interfaces.GPUCanvasContext.name, 'GPUCanvasContext');
+  assert.ok(Object.isFrozen(namespaces.GPUBufferUsage));
+  assert.equal(namespaces.GPUTextureUsage.RENDER_ATTACHMENT, 16);
+  assert.equal(namespaces.GPUShaderStage.COMPUTE, 4);
+  assert.equal(namespaces.GPUColorWrite.ALL, 15);
+  delete globalThis.GPUBufferUsage;
+  exposeWebGPU();
+  assert.equal(globalThis.GPUBufferUsage, undefined, 'no native binding, no globals');
+  native(t);
+  exposeWebGPU();
+  t.after(() => { for (const name of [...Object.keys(interfaces), ...Object.keys(namespaces)]) if (name !== 'EventTarget') delete globalThis[name]; });
+  assert.equal(globalThis.GPUBufferUsage.MAP_READ, 1);
+  assert.equal(thrown(() => new globalThis.GPUDevice()), 'TypeError', 'interfaces have no constructor');
+  const d = await device();
+  assert.ok(d instanceof globalThis.GPUDevice);
+  assert.ok(d.createCommandEncoder().beginRenderPass({ colorAttachments: [] }) instanceof globalThis.GPURenderPassEncoder);
+});

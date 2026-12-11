@@ -426,6 +426,11 @@ pub enum Fit {
     /// taken at another box size shows unscaled until one at the new size lands.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     Natural,
+    /// At its own size from the top-left, this many thousandths of a pixel per unit, clipped by
+    /// the box: a WebGPU canvas's buffer at its canvas's scale, a pixel per device pixel when that
+    /// is the device's (D1), never scaled to the box.
+    #[cfg_attr(not(feature = "gpu"), allow(dead_code))]
+    Pixels(u16),
 }
 
 /// Image rectangle aligned at `position` box fractions; the caller clips to the node bounds.
@@ -462,6 +467,11 @@ pub fn placement_at(
         // own size, cropped by a smaller box, never scaled.
         Fit::Natural if texels > 0.0 => (iw / f64::from(texels), ih / f64::from(texels)),
         Fit::Natural => return Err("VIEW_IMAGE: invalid image geometry".into()),
+        Fit::Pixels(milli) if milli > 0 => {
+            let per = f64::from(milli) / 1000.0;
+            (iw / per, ih / per)
+        }
+        Fit::Pixels(_) => return Err("VIEW_IMAGE: invalid image geometry".into()),
         _ => {
             let scale = if fit == Fit::Cover {
                 (width / iw).max(height / ih)
@@ -521,6 +531,34 @@ mod tests {
             [10.0, 20.0, 100.0, 200.0]
         );
         assert!(placement_at([300, 600], [0.0; 4], Fit::Natural, [0.0, 0.0], 0.0).is_err());
+    }
+
+    /// D1: a WebGPU canvas's buffer shows a pixel per device pixel from the box's top-left, an
+    /// edge pixel cropped or left when the engine's own rounding is a pixel off, never scaled.
+    #[test]
+    fn a_gpu_canvas_shows_its_buffer_one_to_one_from_the_top_left() {
+        // A 100.5 x 50.3 pt box at scale 2: three floors to 201 x 100 px, Pixi rounds to 201 x 101.
+        let bounds = [10.0, 20.0, 100.5, 50.3];
+        for (size, shown) in [([201, 100], [100.5, 50.0]), ([201, 101], [100.5, 50.5])] {
+            assert_eq!(
+                placement_at(size, bounds, Fit::Pixels(2000), [0.0, 0.0], 3.0).unwrap(),
+                [10.0, 20.0, shown[0], shown[1]],
+                "its own scale, not the display's; the box clips what is over"
+            );
+        }
+        // `maxScale` 2 on a 3x screen: 1.5 device pixels a buffer pixel, still from the top-left.
+        assert_eq!(
+            placement_at(
+                [200, 100],
+                [0.0, 0.0, 100.0, 50.0],
+                Fit::Pixels(2000),
+                [0.5, 0.5],
+                3.0
+            )
+            .unwrap(),
+            [0.0, 0.0, 100.0, 50.0]
+        );
+        assert!(placement_at([2, 2], [0.0; 4], Fit::Pixels(0), [0.0, 0.0], 1.0).is_err());
     }
 
     #[test]

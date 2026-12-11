@@ -1,14 +1,40 @@
-// The WebGPU binding of View pages. Until the canvas ring lands, `navigator.gpu` and the `GPU*`
-// globals stay off: dev builds reach the binding through `__lingxiaWebGPUTest`.
+// The WebGPU binding of View pages: `navigator.gpu`, the `GPU*` interfaces and flag namespaces as
+// globals, where the native side has WebGPU.
 import { gpu, GPU, GPUAdapter, GPUAdapterInfo, GPUSupportedLimits } from './gpu.js';
 import { GPUDevice, GPUQueue, GPUDeviceLostInfo, loseGpuDevices, resetGpuDevices, liveDevices, pollLost, gpuTaskEnd, stateOf } from './device.js';
 import { objectInterfaces, rawCreate, flush, pollNow } from './objects.js';
 import { errorInterfaces } from './errors.js';
 import { GPUSupportedFeatures, WGSLLanguageFeatures } from './setlike.js';
 import { loseGpuCanvases } from '../gpu-canvas.js';
+import { GPUCanvasContext } from './canvas.js';
 
 export { gpu };
-export const interfaces = { GPU, GPUAdapter, GPUAdapterInfo, GPUSupportedLimits, GPUSupportedFeatures, WGSLLanguageFeatures, GPUDevice, GPUQueue, GPUDeviceLostInfo, ...objectInterfaces, ...errorInterfaces };
+export const interfaces = { GPU, GPUAdapter, GPUAdapterInfo, GPUSupportedLimits, GPUSupportedFeatures, WGSLLanguageFeatures, GPUDevice, GPUQueue, GPUDeviceLostInfo, GPUCanvasContext, ...objectInterfaces, ...errorInterfaces };
+// Engines read `error.constructor.name` (three tells GPUOutOfMemoryError so), and release builds
+// minify: every interface keeps its WebIDL name.
+for (const [name, Class] of Object.entries(interfaces)) Object.defineProperty(Class, 'name', { value: name, configurable: true });
+
+const flags = entries => Object.freeze(Object.setPrototypeOf(entries, null));
+/** The flag namespaces (spec §3.x): plain constants, as globals. */
+export const namespaces = Object.freeze({
+  GPUBufferUsage: flags({ MAP_READ: 0x1, MAP_WRITE: 0x2, COPY_SRC: 0x4, COPY_DST: 0x8, INDEX: 0x10, VERTEX: 0x20, UNIFORM: 0x40, STORAGE: 0x80, INDIRECT: 0x100, QUERY_RESOLVE: 0x200 }),
+  GPUTextureUsage: flags({ COPY_SRC: 0x1, COPY_DST: 0x2, TEXTURE_BINDING: 0x4, STORAGE_BINDING: 0x8, RENDER_ATTACHMENT: 0x10, TRANSIENT_ATTACHMENT: 0x20 }),
+  GPUShaderStage: flags({ VERTEX: 0x1, FRAGMENT: 0x2, COMPUTE: 0x4 }),
+  GPUMapMode: flags({ READ: 0x1, WRITE: 0x2 }),
+  GPUColorWrite: flags({ RED: 0x1, GREEN: 0x2, BLUE: 0x4, ALPHA: 0x8, ALL: 0xf }),
+});
+
+/** Whether this process has WebGPU: the native binding is installed (the `gpu` feature). */
+export const hasWebGPU = () => typeof globalThis.__lingxiaGpuAdapter === 'function';
+
+/** The globals a page sees, where it has WebGPU; none where it has not, so engines fall back. */
+export function exposeWebGPU() {
+  if (!hasWebGPU()) return;
+  for (const [name, value] of Object.entries({ ...interfaces, ...namespaces })) {
+    if (!(name in globalThis)) Object.defineProperty(globalThis, name, { value, writable: true, configurable: true });
+  }
+}
+
 /**
  * `lxdev page lose-device`: every live device of the page is lost, which ends the contexts
  * configured to them and every pending one; then every remaining context ends as a loss.
@@ -22,8 +48,8 @@ export function loseGpu(why = 'lxdev page lose-device') {
 export { resetGpuDevices, liveDevices, pollLost, gpuTaskEnd };
 
 /**
- * What tests and the bench drive the binding through until `navigator.gpu` lands: setup objects
- * made by their raw create op, and a device's stream sent at once.
+ * What tests and the bench drive the binding through: setup objects made by their raw create op,
+ * and a device's stream sent at once.
  */
 export const raw = Object.freeze({
   create: (device, name, ...args) => rawCreate(stateOf(device), name, ...args),
@@ -40,7 +66,7 @@ export const raw = Object.freeze({
   heap: () => JSON.parse(globalThis.__lingxiaGpuHeap?.() ?? '{"bytes":0}'),
 });
 
-/** The dev-build hook commits 1–3 are driven through. */
+/** The dev-build hook tests drive the binding through. */
 export function installTestHook() {
   if (globalThis.__lingxiaGpuTest !== true || globalThis.__lingxiaWebGPUTest) return;
   Object.defineProperty(globalThis, '__lingxiaWebGPUTest', { value: Object.freeze({ gpu, interfaces, liveDevices, raw }), configurable: true });

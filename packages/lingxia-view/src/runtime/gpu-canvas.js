@@ -5,6 +5,7 @@ import { scheduler, contextLoading } from './task.js';
 import { pageTimer } from './timers.js';
 import { EventTarget, DOMException } from './events.js';
 import { AbortController } from './abort.js';
+import { GPUCanvasContext, contextToken, unconfigureCanvas } from './webgpu/canvas.js';
 
 const ABANDON_MS = 10000, MAX_SCALE = 2, WEBGL = new Set(['webgl', 'webgl2', 'experimental-webgl']);
 
@@ -20,9 +21,11 @@ const nameOf = props => typeof props.ariaLabel === 'string' && props.ariaLabel ?
 const nextTask = fn => scheduler.yield().then(fn);
 const pixels = (points, scale) => Math.max(1, Math.round(points * scale));
 
+let headless = 0;
+
 /** View's `OffscreenCanvas`: the canvas `onContext` receives; the runtime keeps its size. */
 export class OffscreenCanvas extends EventTarget {
-  #width; #height;
+  #width; #height; #context = null;
   constructor(width, height) {
     super();
     this.#width = width >>> 0; this.#height = height >>> 0;
@@ -32,6 +35,8 @@ export class OffscreenCanvas extends EventTarget {
   get height() { return this.#height; }
   set height(value) { this.#height = value >>> 0; }
   getContext(type) {
+    // A canvas no element shows: its frames are drawn and never composited.
+    if (type === 'webgpu') return this.#context ??= new GPUCanvasContext(contextToken, this, { id: -(++headless), size: () => [this.#width, this.#height], scale: () => 1 });
     if (WEBGL.has(type)) warn(`VIEW_WEBGPU: getContext('${type}') on an OffscreenCanvas answers null: View has WebGPU: use three/webgpu, or Pixi with preference 'webgpu'`);
     return null;
   }
@@ -57,6 +62,10 @@ function contextCanvas(state, record) {
     width: own('width', () => record.width),
     height: own('height', () => record.height),
     getContext: { configurable: true, value(type) {
+      // One context per canvas; its texture follows `width` and `height`, shown at `scale`.
+      if (type === 'webgpu') return record.context ??= new GPUCanvasContext(contextToken, canvas, {
+        id: state.id, size: () => [record.width, record.height], scale: () => record.scale,
+      });
       if (WEBGL.has(type)) warn(`VIEW_WEBGPU: ${state.name} asked for getContext('${type}'), which answers null: View has WebGPU: use three/webgpu, or Pixi with preference 'webgpu'`);
       return null;
     } },
@@ -97,7 +106,7 @@ export function commitGpuCanvases(canvases) {
       state = { onContext: entry.onContext, name: entry.name, box: null, scale: 1, pixels: [0, 0], record: null, needs: true, resize: false, serial: 0 };
       live.set(cell, state);
     }
-    state.onResize = entry.onResize; state.name = entry.name;
+    state.onResize = entry.onResize; state.name = entry.name; state.id = entry.id;
     if (state.maxScale !== entry.maxScale) { state.maxScale = entry.maxScale; resized(state); }
   }
   trigger();
@@ -178,7 +187,7 @@ function failed(state, record, error) {
   unload(record);
   record.state = 'failed';
   // A rejection after abort is the abort itself: never reported.
-  if (record.ended) { record.free = true; trigger(); return; }
+  if (record.ended) { record.free = true; releaseDevice(record); trigger(); return; }
   fail(`VIEW_CANVAS: onContext of ${state.name} threw: ${messageOf(error)}; the canvas stays empty until it remounts`);
 }
 
@@ -201,7 +210,22 @@ function dispose(state, record) {
   if (disposer) {
     try { disposer(); } catch (error) { fail(`VIEW_CANVAS: the disposer of ${state.name} threw: ${messageOf(error)}; its context ended anyway`); }
   }
+  releaseDevice(record);
   trigger();
+}
+
+// Anti-leak rule: an ended context's device is destroyed unless another live canvas draws with
+// it, so a page that forgets `device.destroy()` never runs into the cap of four.
+function releaseDevice(record) {
+  const device = record.context?.device ?? record.device;
+  if (record.context) unconfigureCanvas(record.context);
+  record.device = null;
+  if (!device) return;
+  for (const other of live.values()) {
+    const { record: theirs } = other;
+    if (theirs && theirs !== record && !theirs.ended && theirs.context?.device === device) return;
+  }
+  device.destroy();
 }
 
 // The context ends: `signal` aborts as one next task, the disposer runs as another (or at settle).
@@ -209,10 +233,12 @@ function end(state, why) {
   const { record } = state;
   if (!record || record.ended) return;
   record.ended = true;
+  // Its frames stop with it; the device it drew with goes once its disposer ran (anti-leak).
+  if (record.context) { record.device = record.context.device; unconfigureCanvas(record.context); }
   nextTask(() => {
     record.controller.abort(new DOMException(`the context of ${state.name} ended: ${why}`, 'AbortError'));
     if (record.state === 'settled') nextTask(() => dispose(state, record));
-    else if (record.state === 'failed') { record.free = true; trigger(); }
+    else if (record.state === 'failed') { record.free = true; releaseDevice(record); trigger(); }
   });
   if (record.state !== 'pending') return;
   // A pending call still unsettled after 10 s of shown time is abandoned: the replacement opens.
@@ -227,6 +253,8 @@ function end(state, why) {
 
 function close(cell, state) {
   live.delete(cell);
+  // Its frames leave the screen with it, the one kept on show included.
+  if (state.id !== undefined) globalThis.__lingxiaGpuCanvasClosed?.(state.id);
   state.closed = true; state.needs = false; state.resize = false;
   end(state, 'the canvas closed');
 }
