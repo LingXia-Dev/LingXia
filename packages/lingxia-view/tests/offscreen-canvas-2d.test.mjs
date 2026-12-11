@@ -3,7 +3,7 @@
 // copyExternalImageToTexture integration.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { record, ImageData } from '../src/runtime/canvas.js';
+import { record, createRecorder, OP, ImageData } from '../src/runtime/canvas.js';
 import { OffscreenCanvas } from '../src/runtime/gpu-canvas.js';
 import { OffscreenCanvasRenderingContext2D, offscreen2dTaskEnd, offscreen2dEncoded, resetOffscreen2dNatives } from '../src/runtime/offscreen-canvas-2d.js';
 import { ImageBitmap } from '../src/runtime/image-bitmap.js';
@@ -146,6 +146,31 @@ test('a two-task draw flushes twice to the same canvas id', t => {
   assert.equal(canvases.size, 1);
   assert.equal(flushes.length, 2);
   assert.deepEqual(flushes.map(f => f.id), [1, 1]);
+});
+
+test('the recorder stream after take() re-emits an active clip, and drops it after restore()', () => {
+  const rec = createRecorder({ defaultPaint: '#000000' });
+  rec.ctx.save();
+  rec.ctx.beginPath();
+  rec.ctx.rect(0, 0, 10, 10);
+  rec.ctx.clip();
+  const batch1 = rec.take();
+  assert.ok(batch1.ops.includes(OP.CLIP));
+
+  // Next batch while still clipped must re-emit SAVE + PATH + CLIP_PATH before FILL_RECT.
+  rec.ctx.fillRect(0, 0, 20, 20);
+  const batch2 = rec.take();
+  assert.ok(batch2.ops.includes(OP.SAVE), 're-emits SAVE for open save stack');
+  assert.ok(batch2.ops.includes(OP.PATH), 're-emits clip path');
+  assert.ok(batch2.ops.includes(OP.CLIP_PATH), 're-emits CLIP_PATH');
+  assert.ok(batch2.ops.includes(OP.FILL_RECT));
+
+  // After restore(), the next batch has no active clip.
+  rec.ctx.restore();
+  rec.ctx.fillRect(0, 0, 20, 20);
+  const batch3 = rec.take();
+  assert.ok(!batch3.ops.includes(OP.CLIP_PATH), 'no clip after restore');
+  assert.ok(batch3.ops.includes(OP.FILL_RECT));
 });
 
 test('a canvas keeps one context type for life; asking for another returns null', t => {

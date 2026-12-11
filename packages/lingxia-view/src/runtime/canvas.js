@@ -277,9 +277,13 @@ export function createRecorder({ defaultPaint = 'currentColor', target = null, o
   let defined = new Map();
   let definitions = 0;
   let commands = 0, marks = 0, styleBytes = 0, depth = 0, nativeDepth = 0, relative = false;
-  let matrixDirty = false;
+  let matrixDirty = false, clipsDirty = false;
   let state = initial(defaultPaint), sent = initial(defaultPaint);
   const stack = [];
+  // Active clips across flushes, each `{ ops, matrix, rule }`; stack entries record `clips.length`.
+  const clips = [];
+  // Default path ops in canvas space, for replaying `clip()` across flushes.
+  let defaultPath = [], defaultPathMatrix = IDENTITY;
   // Where the current default path starts in the stream, for the isPointIn* hit tests.
   let pathFrom = { at: 0, matrix: IDENTITY, stack: [] };
   // Path2Ds this stream defined, by object: the index and version it was sent at.
@@ -289,7 +293,25 @@ export function createRecorder({ defaultPaint = 'currentColor', target = null, o
     if (++commands > limits.canvasOps) throw over(`VIEW_CANVAS: a drawing records at most ${limits.canvasOps} commands`);
     onCommand?.();
   };
+  const replayClip = clip => {
+    command(); push(OP.PATH, clip.ops.length); pushAll(clip.ops);
+    const index = pathCount++;
+    command(); push(OP.SET_TRANSFORM, ...clip.matrix);
+    command(); push(OP.CLIP_PATH, index, clip.rule);
+  };
   const ensureMatrix = () => {
+    if (clipsDirty) {
+      clipsDirty = false;
+      // Re-establish the save/restore stack and its clips before emitting the next draw.
+      let at = 0;
+      for (let i = 0; i < stack.length; i++) {
+        const until = stack[i][2];
+        while (at < until) replayClip(clips[at++]);
+        command(); push(OP.SAVE); nativeDepth++;
+      }
+      while (at < clips.length) replayClip(clips[at++]);
+      matrixDirty = true;
+    }
     if (!matrixDirty) return;
     matrixDirty = false;
     command(); push(OP.SET_TRANSFORM, ...state.matrix);
@@ -432,7 +454,15 @@ export function createRecorder({ defaultPaint = 'currentColor', target = null, o
   };
   const all = values => { for (let i = 0; i < values.length; i++) if (!finite(values[i])) return false; return true; };
   const op = (code, ...args) => { if (all(args)) { ensureMatrix(); command(); push(code, ...args); } };
-  const path = pathMethods((code, ...args) => { ensureMatrix(); command(); push(code, ...args); });
+  const sameMatrix = (a, b) => a === b || (a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] && a[4] === b[4] && a[5] === b[5]);
+  const path = pathMethods((code, ...args) => {
+    ensureMatrix(); command(); push(code, ...args);
+    if (!sameMatrix(defaultPathMatrix, state.matrix)) {
+      defaultPath.push(OP.SET_TRANSFORM, ...state.matrix);
+      defaultPathMatrix = state.matrix;
+    }
+    defaultPath.push(code, ...args);
+  });
   const ruleOf = (rule, what) => {
     if (rule !== 'nonzero' && rule !== 'evenodd') throw thrown('TypeError', `${what} takes "nonzero" or "evenodd"`);
     return rule === 'evenodd' ? 1 : 0;
@@ -615,7 +645,8 @@ export function createRecorder({ defaultPaint = 'currentColor', target = null, o
     },
     reset() {
       while (nativeDepth) { nativeDepth--; command(); push(OP.RESTORE); }
-      depth = 0; stack.length = 0; matrixDirty = false;
+      depth = 0; stack.length = 0; clips.length = 0; matrixDirty = false; clipsDirty = false;
+      defaultPath = []; defaultPathMatrix = IDENTITY;
       command(); push(OP.RESET);
       state = initial(defaultPaint); sent = initial(defaultPaint);
       pathFrom = { at: length, matrix: IDENTITY, stack: [] };
@@ -655,21 +686,25 @@ export function createRecorder({ defaultPaint = 'currentColor', target = null, o
       if (depth >= SAVE_DEPTH) throw canvasError(`VIEW_CANVAS: save nests at most ${SAVE_DEPTH} deep`);
       ensureMatrix();
       depth++; nativeDepth++;
-      stack.push([state, sent]); state = { ...state }; sent = { ...sent };
+      stack.push([state, sent, clips.length]); state = { ...state }; sent = { ...sent };
       command(); push(OP.SAVE);
     },
     restore() {
       // An unmatched restore does nothing, as on the web.
       if (!depth) return;
       depth--;
-      const [prevState, prevSent] = stack.pop();
+      const [prevState, prevSent, savedClips] = stack.pop();
       state = prevState;
+      clips.length = savedClips;
       if (nativeDepth > 0) {
-        nativeDepth--; sent = prevSent;
+        nativeDepth--;
         command(); push(OP.RESTORE);
+        if (prevSent) sent = prevSent;
+        else { sent = initial(defaultPaint); matrixDirty = true; }
       } else {
         sent = initial(defaultPaint);
-        matrixDirty = true;
+        matrixDirty = !isIdentity(state.matrix);
+        clipsDirty = clips.length > 0;
       }
     },
     translate(x, y) { transform(OP.TRANSFORM, [1, 0, 0, 1, x, y]); },
@@ -688,6 +723,7 @@ export function createRecorder({ defaultPaint = 'currentColor', target = null, o
     resetTransform() { transform(OP.SET_TRANSFORM, [...IDENTITY]); },
     beginPath() {
       command(); push(OP.BEGIN_PATH);
+      defaultPath = []; defaultPathMatrix = IDENTITY;
       pathFrom = { at: length, matrix: state.matrix, stack: stack.map(([saved]) => saved.matrix) };
     },
     ...path,
@@ -708,8 +744,13 @@ export function createRecorder({ defaultPaint = 'currentColor', target = null, o
       const shape = args[0] instanceof Path2D ? args.shift() : null;
       const rule = ruleOf(args[0] ?? 'nonzero', 'clip');
       ensureMatrix();
-      if (shape) { const index = definePath(shape); command(); push(OP.CLIP_PATH, index, rule); }
-      else { command(); push(OP.CLIP, rule); }
+      if (shape) {
+        const index = definePath(shape); command(); push(OP.CLIP_PATH, index, rule);
+        clips.push({ ops: pathData(shape).ops.slice(), matrix: state.matrix, rule });
+      } else {
+        command(); push(OP.CLIP, rule);
+        clips.push({ ops: defaultPath.slice(), matrix: IDENTITY, rule });
+      }
     },
     fillRect(x, y, w, h) { if (all([x, y, w, h])) { sync(false); op(OP.FILL_RECT, x, y, w, h); } },
     strokeRect(x, y, w, h) { if (all([x, y, w, h])) { sync(true); op(OP.STROKE_RECT, x, y, w, h); } },
@@ -748,10 +789,13 @@ export function createRecorder({ defaultPaint = 'currentColor', target = null, o
     sent = initial(defaultPaint);
     for (let i = 0; i < stack.length; i++) stack[i][1] = null;
     matrixDirty = !isIdentity(state.matrix);
+    clipsDirty = clips.length > 0;
     return out;
   };
   const resetAll = () => {
-    depth = 0; nativeDepth = 0; stack.length = 0; matrixDirty = false;
+    depth = 0; nativeDepth = 0; stack.length = 0; clips.length = 0;
+    matrixDirty = false; clipsDirty = false;
+    defaultPath = []; defaultPathMatrix = IDENTITY;
     state = initial(defaultPaint); sent = initial(defaultPaint);
     clearStream();
   };

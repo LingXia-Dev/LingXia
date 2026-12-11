@@ -387,6 +387,85 @@ fn offscreen2d_close_frees_image_bitmap_bytes_and_rejects_theme_tokens() {
     );
 }
 
+#[test]
+fn offscreen2d_clip_survives_flush_and_restore_unclips() {
+    let page = ViewSession::new(&source(EMPTY_PAGE)).unwrap();
+
+    // 1. clip -> getImageData (flush) -> fillRect stays clipped.
+    let clipped = eval_str(
+        &page,
+        r#"(function(){
+            const c = new OffscreenCanvas(32, 32);
+            const ctx = c.getContext('2d');
+            ctx.beginPath();
+            ctx.rect(0, 0, 16, 16);
+            ctx.clip();
+            ctx.getImageData(0, 0, 1, 1); // forces a flush between clip() and fillRect()
+            ctx.fillStyle = '#ff0000';
+            ctx.fillRect(0, 0, 32, 32);
+            return JSON.stringify({
+                inside: Array.from(ctx.getImageData(4, 4, 1, 1).data),
+                outside: Array.from(ctx.getImageData(24, 24, 1, 1).data),
+            });
+        })()"#,
+    );
+    let parsed: serde_json::Value = serde_json::from_str(&clipped).unwrap();
+    assert_eq!(parsed["inside"], serde_json::json!([255, 0, 0, 255]));
+    assert_eq!(parsed["outside"], serde_json::json!([0, 0, 0, 0]));
+
+    // 2. save -> clip -> flush -> restore -> fillRect is unclipped.
+    let unclipped = eval_str(
+        &page,
+        r#"(function(){
+            const c = new OffscreenCanvas(32, 32);
+            const ctx = c.getContext('2d');
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(0, 0, 16, 16);
+            ctx.clip();
+            ctx.getImageData(0, 0, 1, 1); // forces a flush while clip is on the save stack
+            ctx.restore();
+            ctx.fillStyle = '#00ff00';
+            ctx.fillRect(0, 0, 32, 32);
+            return JSON.stringify({
+                inside: Array.from(ctx.getImageData(4, 4, 1, 1).data),
+                outside: Array.from(ctx.getImageData(24, 24, 1, 1).data),
+            });
+        })()"#,
+    );
+    let parsed: serde_json::Value = serde_json::from_str(&unclipped).unwrap();
+    assert_eq!(parsed["inside"], serde_json::json!([0, 255, 0, 255]));
+    assert_eq!(parsed["outside"], serde_json::json!([0, 255, 0, 255]));
+
+    // 3. save -> clip -> flush -> fillRect (clipped) -> restore -> fillRect (unclipped).
+    let both = eval_str(
+        &page,
+        r#"(function(){
+            const c = new OffscreenCanvas(32, 32);
+            const ctx = c.getContext('2d');
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(0, 0, 16, 16);
+            ctx.clip();
+            ctx.getImageData(0, 0, 1, 1);
+            ctx.fillStyle = '#ff0000';
+            ctx.fillRect(0, 0, 32, 32);
+            ctx.restore();
+            ctx.fillStyle = '#0000ff';
+            ctx.fillRect(16, 16, 16, 16);
+            return JSON.stringify({
+                red: Array.from(ctx.getImageData(4, 4, 1, 1).data),
+                untouched: Array.from(ctx.getImageData(24, 4, 1, 1).data),
+                blue: Array.from(ctx.getImageData(24, 24, 1, 1).data),
+            });
+        })()"#,
+    );
+    let parsed: serde_json::Value = serde_json::from_str(&both).unwrap();
+    assert_eq!(parsed["red"], serde_json::json!([255, 0, 0, 255]));
+    assert_eq!(parsed["untouched"], serde_json::json!([0, 0, 0, 0]));
+    assert_eq!(parsed["blue"], serde_json::json!([0, 0, 255, 255]));
+}
+
 /// macOS Metal pixel test: draws text and a rect into a 2D OffscreenCanvas, uploads it to a WebGPU
 /// texture with `copyExternalImageToTexture`, samples it in a render pass, and verifies the pixels
 /// (plus snapshot isolation when the canvas is overwritten after upload).
