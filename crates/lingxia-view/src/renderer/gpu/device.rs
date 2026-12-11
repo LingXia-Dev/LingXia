@@ -236,8 +236,16 @@ impl Devices {
         let adapter =
             wgpu::util::initialize_adapter_from_env_or_default(&self.instance, compatible)
                 .await
-                .ok()?;
-        self.open(adapter).await
+                .ok();
+        let opened = match adapter {
+            Some(adapter) => self.open(adapter).await,
+            None => None,
+        };
+        // With no device the View draws on the CPU, so pages get no WebGPU adapter.
+        if opened.is_none() {
+            crate::webgpu::adapter::publish_cpu();
+        }
+        opened
     }
 
     /// Opens a device on `adapter`; None when it falls short of the renderer's limits.

@@ -551,7 +551,10 @@ pub(super) fn install(
             match adapter::published() {
                 Ok(Some(published)) => adapter::describe(&published).to_string(),
                 Ok(None) => String::new(),
-                Err(_) => "null".into(),
+                Err(why) => {
+                    trace(format_args!("requestAdapter: null: {why}"));
+                    "null".into()
+                }
             }
         }),
     )?;

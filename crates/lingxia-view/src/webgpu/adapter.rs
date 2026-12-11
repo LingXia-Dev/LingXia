@@ -12,7 +12,7 @@ enum State {
     /// The renderer has not opened a device yet.
     Waiting,
     Open(Published),
-    /// The renderer draws on the CPU, or on a backend pages cannot use yet.
+    /// The renderer draws on the CPU or on GLES: WebGPU is Metal and Vulkan only.
     None(String),
 }
 
@@ -24,16 +24,24 @@ pub fn publish(instance: &wgpu::Instance, adapter: &wgpu::Adapter) {
     if matches!(*state, State::Open(_)) {
         return;
     }
-    // GLES page devices need an Instance and EGL context of their own (phase 4).
     *state = match adapter.get_info().backend {
         wgpu::Backend::Metal | wgpu::Backend::Vulkan => State::Open(Published {
             instance: instance.clone(),
             adapter: adapter.clone(),
         }),
-        backend => State::None(format!(
-            "this device renders on {backend:?}, where View has no WebGPU yet"
-        )),
+        wgpu::Backend::Gl => State::None(needs("GLES")),
+        backend => State::None(needs(&format!("{backend:?}"))),
     };
+}
+
+/// Why `requestAdapter()` resolves null where the View renders on `backend`.
+fn needs(backend: &str) -> String {
+    format!("WebGPU needs Vulkan or Metal; this device runs View on {backend}")
+}
+
+/// The renderer draws on the CPU: `requestAdapter()` resolves null.
+pub fn publish_cpu() {
+    publish_none(&needs("the CPU"));
 }
 
 /// The renderer draws on the CPU: `requestAdapter()` resolves null.

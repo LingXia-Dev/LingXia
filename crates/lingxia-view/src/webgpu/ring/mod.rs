@@ -40,11 +40,9 @@ impl std::fmt::Display for RingError {
 /// The platform memory behind a WebGPU canvas's ring: one image both devices wrap, no copy.
 ///
 /// Threads: `alloc`, `wrap_page`, `end_frame` and `release_page` run on the View worker, the page
-/// device's thread. On GLES the page device has its own `wgpu::Instance` and EGL context, and these
-/// run inside that device's `AdapterContext` lock, which makes the context current, so GL names and
-/// `EGLImage` bindings are made and deleted there. `wrap_ui` runs on the render thread that owns the
-/// UI device. `Slot` is `Send + Sync`: it crosses from the worker to the render thread inside the
-/// compositor's frame.
+/// device's thread. `wrap_ui` runs on the render thread that owns the UI device. Metal and Vulkan
+/// only: a View on GLES or the CPU gives pages no WebGPU adapter. `Slot` is `Send + Sync`: it
+/// crosses from the worker to the render thread inside the compositor's frame.
 pub trait RingMemory: Send + Sync + 'static {
     /// One slot's platform memory (`MTLTexture`, `AHardwareBuffer`, `OH_NativeBuffer`).
     ///
@@ -53,15 +51,15 @@ pub trait RingMemory: Send + Sync + 'static {
     /// a resize or a lost page device. What `wrap_page` made is released by `release_page`, never
     /// by drop.
     type Slot: Send + Sync + 'static;
-    /// What `wrap_page` made beyond the texture (GLES: the GL texture and `EGLImage`; Vulkan: the
-    /// slot's own texture when the page draws into one of another format).
+    /// What `wrap_page` made beyond the texture (Vulkan: the slot's own texture when the page
+    /// draws into one of another format).
     type PageBinding: Clone + Send + 'static;
 
     /// A new slot. View worker.
     fn alloc(&self, device: &wgpu::Device, desc: &SlotDesc) -> Result<Self::Slot, RingError>;
 
     /// The slot as a texture of the page device with `desc.usage` and `desc.view_formats`; resident
-    /// for the ring's life. View worker, page context current on GLES.
+    /// for the ring's life. View worker.
     fn wrap_page(
         &self,
         slot: &Self::Slot,
@@ -80,7 +78,7 @@ pub trait RingMemory: Send + Sync + 'static {
     /// After the page's last write to the slot in a frame, with `page` its page texture; what it
     /// submits runs before the frame counts as done. View worker.
     /// Metal: nothing. Vulkan: the copy into the slot if the page draws elsewhere, then a
-    /// transition to the sampled layout the UI import assumes. GLES: may flush or place a fence.
+    /// transition to the sampled layout the UI import assumes.
     fn end_frame(
         &self,
         slot: &Self::Slot,
@@ -90,8 +88,7 @@ pub trait RingMemory: Send + Sync + 'static {
         queue: &wgpu::Queue,
     ) -> Result<(), RingError>;
 
-    /// Releases what `wrap_page` made, after the page texture is dropped. View worker, page context
-    /// current on GLES. Called for every successful `wrap_page`, also when the device is lost.
+    /// Releases what `wrap_page` made, after the page texture is dropped. View worker. Called for every successful `wrap_page`, also when the device is lost.
     fn release_page(&self, slot: &Self::Slot, device: &wgpu::Device, binding: Self::PageBinding);
 }
 
