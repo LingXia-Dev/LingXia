@@ -7961,8 +7961,7 @@ dependencies = [
 [[package]]
 name = "wgpu-hal"
 version = "31.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "97ba5a341557bbb85a670e1f710ea500d069013d4add5b23eea7548a3755e2db"
+source = "git+https://github.com/LingXia-Dev/wgpu?rev=34fd648add937b0fe0ad2c4b3db7710f13729704#34fd648add937b0fe0ad2c4b3db7710f13729704"
 dependencies = [
  "android_system_properties",
  "arrayvec",

@@ -223,6 +223,8 @@ rong_typegen = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "dca853f
 rong_url = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "dca853f71d98d5aff03189d625b4af53878bbc5e" }
 rong_worker = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "dca853f71d98d5aff03189d625b4af53878bbc5e" }
 portable-pty = { git = "https://github.com/LingXia-Dev/wezterm.git", rev = "59d0fb89c54a77c12afe2561dc6969d8dc55fc4f", package = "portable-pty" }
+# wgpu-hal 31.0.1 + skip the Metal render ICB probe that hangs Intel Mac GPUs ~6 s (https://github.com/gfx-rs/wgpu/pull/11386); remove once a wgpu release includes it.
+wgpu-hal = { git = "https://github.com/LingXia-Dev/wgpu", rev = "34fd648add937b0fe0ad2c4b3db7710f13729704" }
 
 # Full debug info made every crate variant several times larger; line tables keep backtraces.
 [profile.dev]
