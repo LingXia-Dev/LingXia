@@ -173,6 +173,23 @@ fn a_module_that_brings_its_own_runtime_starts_afresh_in_a_new_isolate() {
 }
 
 #[test]
+fn a_module_in_a_new_isolate_marks_what_it_queues_where_the_page_reads() {
+    let mut page = session(&module("Count"));
+    let bundled = super::source(
+        "function render(){const n=useLocal(0);return h('view',{},h('button',{'data-testid':'b',onClick(){n.set(n.value+1)}},'Bundled '+n.value))}\nenableHotSwap();",
+    );
+    assert_eq!(page.swap_module(&bundled).unwrap(), Swapped::Fresh);
+    assert_eq!(text(&mut page), "Bundled 0");
+    assert!(!page.has_local_updates());
+    press(&mut page, "b");
+    assert!(
+        page.has_local_updates(),
+        "the new isolate's press is marked in the words the page reads"
+    );
+    assert_eq!(text(&mut page), "Bundled 1");
+}
+
+#[test]
 fn a_swapped_module_drives_the_pages_own_players() {
     let mut page = session(&module("Count"));
     page.swap_module(&module("Total")).unwrap();

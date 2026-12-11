@@ -187,8 +187,10 @@ impl ViewSession {
         );
         self.loud_sent.set(None);
         other.loud_sent.set(None);
-        // The buffers each isolate referenced are its own.
+        // The buffers each isolate referenced are its own, and so are the words it marks when
+        // it queues something for a take.
         self.wire.swap(&other.wire);
+        std::mem::swap(&mut self.words, &mut other.words);
         // Each keeps resolving against its own page's scales.
         let _ = self.wire.borrow_mut().set_scales(self.scales.clone());
         let _ = other.wire.borrow_mut().set_scales(other.scales.clone());
