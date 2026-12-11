@@ -1420,18 +1420,18 @@ extension LxApp {
 
     nonisolated static func chooseFile(
         title: RustStr,
-        default_path defaultPath: RustStr,
+        start_in startIn: RustStr,
         multiple: Bool,
         filters_json filtersJson: RustStr,
         callback_id callbackId: UInt64
     ) -> Bool {
         let titleString = title.toString()
-        let defaultPathString = defaultPath.toString()
+        let startInString = startIn.toString()
         let filtersJsonString = filtersJson.toString()
         return executeOnMain {
             LxAppFile.chooseFile(
                 title: titleString,
-                defaultPath: defaultPathString,
+                startIn: startInString,
                 multiple: multiple,
                 filtersJson: filtersJsonString,
                 callbackId: callbackId
@@ -1441,16 +1441,32 @@ extension LxApp {
 
     nonisolated static func chooseDirectory(
         title: RustStr,
-        default_path defaultPath: RustStr,
+        start_in startIn: RustStr,
         callback_id callbackId: UInt64
     ) -> Bool {
         let titleString = title.toString()
-        let defaultPathString = defaultPath.toString()
+        let startInString = startIn.toString()
         return executeOnMain {
             LxAppFile.chooseDirectory(
                 title: titleString,
-                defaultPath: defaultPathString,
+                startIn: startInString,
                 callbackId: callbackId
+            )
+        }
+    }
+
+    nonisolated static func fileHandleCall(
+        callback_id callbackId: UInt64,
+        op: RustStr,
+        args_json argsJson: RustStr
+    ) -> Bool {
+        let opString = op.toString()
+        let argsString = argsJson.toString()
+        return executeOnMain {
+            LxAppFile.fileHandleCall(
+                callbackId: callbackId,
+                op: opString,
+                argsJson: argsString
             )
         }
     }

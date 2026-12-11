@@ -271,7 +271,8 @@ enum DevServiceMarkWindow {
     }
 
     private static func hostsMark(_ window: NSWindow) -> Bool {
-        guard window.parent == nil else { return false }
+        // A sheet's host is its `sheetParent`, not `parent`: a chip of its own would cover its buttons.
+        guard window.parent == nil, window.sheetParent == nil, !window.isSheet else { return false }
         guard window.isVisible else { return false }
         guard window.level == .normal else { return false }
         guard (window.contentView as? ChipView) == nil else { return false }
@@ -281,7 +282,7 @@ enum DevServiceMarkWindow {
 
     private static func root(of window: NSWindow) -> NSWindow {
         var current = window
-        while let parent = current.parent {
+        while let parent = current.parent ?? current.sheetParent {
             current = parent
         }
         return current

@@ -230,6 +230,11 @@ export interface PageApi<Data, Params, Result, Messages = never, Follow = {}> {
    */
   readonly visible: Live<boolean>;
   /**
+   * True while this page is visible and its window holds the person's input focus. `watch` delivers
+   * the current value at once and stops when the page unloads.
+   */
+  readonly focused: Live<boolean>;
+  /**
    * Run `fn` once after `ms`, shown or not; `cancel()` on the result stops it. Stops when the page
    * unloads, and does not start after. A throw or rejection is reported as an unhandled failure.
    */

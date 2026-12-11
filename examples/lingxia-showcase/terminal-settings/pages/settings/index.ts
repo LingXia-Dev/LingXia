@@ -1,10 +1,11 @@
-import { definePage, isLxError, lx, type DownloadTask, type TransferProgress } from '@lingxia/logic';
+import { definePage, lx, type DownloadTask, type TransferProgress } from '@lingxia/logic';
 import type {
   ConptyStatus,
   ControlSurfaceTerminalApi,
   TerminalFontSettings,
   TerminalSettingsPatch,
   TerminalSettingsSnapshot,
+  TerminalSettingsWriteResult,
 } from '@lingxia/logic/internal/terminal-settings';
 import { mergeSchemes, type SchemeEntry } from './schemes.ts';
 
@@ -49,10 +50,6 @@ function terminal() {
   return lx.control.terminal as ControlSurfaceTerminalApi;
 }
 
-function isRevisionOutdated(error: unknown): boolean {
-  return isLxError(error, 'E_INVALID_STATE') && error.reason === 'revisionOutdated';
-}
-
 const MAX_FONT_OPTIONS = 64;
 
 function fontFamilies(fonts: readonly { family: string; monospace: boolean }[], current: string): string[] {
@@ -85,20 +82,22 @@ export default definePage({
     }
 
     /** A field-level write; another writer moving the revision only means trying once more on top of it. */
-    async function write(attempt: (revision: number) => Promise<TerminalSettingsSnapshot>): Promise<void> {
+    async function write(attempt: (baseRevision: number) => Promise<TerminalSettingsWriteResult>): Promise<void> {
       return serial(async () => {
         const revision = page.data.snapshot?.revision ?? (await terminal().settings.get()).revision;
-        try {
-          show(await attempt(revision));
-        } catch (error) {
-          if (!isRevisionOutdated(error)) throw error;
-          show(await attempt((await terminal().settings.get()).revision));
+        const first = await attempt(revision);
+        show(first.snapshot);
+        if (first.outcome === 'saved') return;
+        const retry = await attempt(first.snapshot.revision);
+        show(retry.snapshot);
+        if (retry.outcome !== 'saved') {
+          throw new Error('terminal settings changed while saving');
         }
       });
     }
 
     function patch(value: TerminalSettingsPatch) {
-      return write((ifRevision) => terminal().settings.update({ ...value, ifRevision }));
+      return write((baseRevision) => terminal().settings.update({ ...value, baseRevision }));
     }
 
     async function refreshSchemes() {
@@ -153,14 +152,14 @@ export default definePage({
               if (listed) listed.installed = true;
             });
           }
-          await write((ifRevision) => terminal().settings.update({ theme: { [slot]: name }, ifRevision }));
+          await write((baseRevision) => terminal().settings.update({ theme: { [slot]: name }, baseRevision }));
         },
         async setFont(font: Partial<Omit<TerminalFontSettings, 'family'>> & { family?: string }): Promise<void> {
           const { family, ...rest } = font;
           await patch({ font: family === undefined ? rest : { ...rest, family: [family] } });
         },
         async resetAll(): Promise<void> {
-          await write((ifRevision) => terminal().settings.reset({ ifRevision }));
+          await write((baseRevision) => terminal().settings.reset({ baseRevision }));
         },
         /** Picks a scheme file and imports it; the new scheme joins the list, chosen or not. */
         async importScheme(): Promise<ImportOutcome> {

@@ -779,6 +779,9 @@ mod bridge {
         #[swift_bridge(swift_name = "onAppHide")]
         fn on_app_hide(lxappid: &str);
 
+        #[swift_bridge(swift_name = "onAppFocusChange")]
+        fn on_app_focus_change(lxappid: &str, focused: bool);
+
         #[swift_bridge(swift_name = "onHostForegroundChanged")]
         fn on_host_foreground_changed(foreground: bool, grace_token: u64);
 
@@ -2931,6 +2934,13 @@ pub fn on_app_hide(lxappid: &str) {
         }
         .to_json_string();
         let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnHide, Some(args));
+    }
+}
+
+/// Notify that the macOS host window presenting this app gained or lost input focus.
+pub fn on_app_focus_change(lxappid: &str, focused: bool) {
+    if let Some(lxapp) = lxapp::try_get(lxappid) {
+        lxapp.set_host_window_focused(focused);
     }
 }
 

@@ -167,8 +167,8 @@ function canListDirectory(path: string): boolean {
   }
 }
 
-function resolveChooserRoot(defaultPath: string): string | null {
-  const trimmed = trimSlashes(defaultPath).trim();
+function resolveChooserRoot(startIn: string): string | null {
+  const trimmed = trimSlashes(startIn).trim();
   if (!trimmed) {
     return null;
   }
@@ -677,6 +677,6 @@ export struct LocalFileChooserOverlay {
   }
 }
 
-export function resolveLocalFileChooserRoot(defaultPath: string): string | null {
-  return resolveChooserRoot(defaultPath);
+export function resolveLocalFileChooserRoot(startIn: string): string | null {
+  return resolveChooserRoot(startIn);
 }

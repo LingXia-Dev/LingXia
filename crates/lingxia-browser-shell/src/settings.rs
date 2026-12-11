@@ -80,7 +80,7 @@ async fn choose_download_directory(
             &*app_for_picker.platform,
             PickDirectory {
                 title: Some("Choose Download Folder".to_string()),
-                default_path: Some(current_dir),
+                start_in: Some(current_dir),
                 owner: app_for_picker.dialog_owner(),
             },
         )

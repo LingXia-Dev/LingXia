@@ -1088,7 +1088,7 @@ async fn import_html_bookmarks(
                     extensions: vec!["html".to_string(), "htm".to_string()],
                 }],
                 title: Some(title),
-                default_path: None,
+                start_in: None,
                 owner: app_for_picker.dialog_owner(),
             },
         )

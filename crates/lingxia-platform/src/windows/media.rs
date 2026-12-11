@@ -127,7 +127,7 @@ async fn pick_media_files(request: PickMediaRequest) -> Result<String, Error> {
             multiple: request.max_count > 1,
         },
         title: Some(title),
-        default_path: None,
+        start_in: None,
         filters,
         owner: request.owner,
     })

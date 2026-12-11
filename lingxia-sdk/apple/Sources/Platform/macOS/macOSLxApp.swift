@@ -137,6 +137,63 @@ class macOSLxApp: ObservableObject {
             }
             lifecycleObservers.append(observer)
         }
+        for name in [NSWindow.didBecomeKeyNotification,
+                     NSWindow.didResignKeyNotification,
+                     NSApplication.didBecomeActiveNotification,
+                     NSApplication.didResignActiveNotification] {
+            let observer = NotificationCenter.default.addObserver(
+                forName: name,
+                object: nil,
+                queue: .main
+            ) { _ in
+                Task { @MainActor in
+                    syncFocus()
+                }
+            }
+            lifecycleObservers.append(observer)
+        }
+    }
+
+    /// Lxapps whose window last reported holding input focus.
+    @MainActor
+    private static var focusedAppIds: Set<String> = []
+
+    @MainActor
+    private static var keyWindowAppIds: Set<String> {
+        guard NSApp.isActive, let key = NSApp.keyWindow, key.canBecomeMain, !(key is NSPanel) else {
+            return []
+        }
+        return appIds(presentedIn: key)
+    }
+
+    @MainActor
+    private static func appIds(presentedIn window: NSWindow) -> Set<String> {
+        if let shell = window.windowController as? LxAppShell {
+            return shell.presentedAppIds
+        }
+        var ids: Set<String> = []
+        var pending: [NSViewController] = window.contentViewController.map { [$0] } ?? []
+        while let controller = pending.popLast() {
+            if let lxapp = controller as? macOSLxAppViewController {
+                ids.insert(lxapp.appId)
+            }
+            pending.append(contentsOf: controller.children)
+        }
+        return ids
+    }
+
+    /// Also called when a window changes which lxapps it shows.
+    @MainActor
+    static func syncFocus() {
+        let focused = keyWindowAppIds
+        guard focused != focusedAppIds else { return }
+        for appId in focusedAppIds.subtracting(focused) {
+            lingxia.onAppFocusChange(appId, false)
+        }
+        for appId in focused.subtracting(focusedAppIds) {
+            lingxia.onAppFocusChange(appId, true)
+        }
+        focusedAppIds = focused
     }
 
     /// The menu bar item and panels stay on screen whatever the app does, so they don't

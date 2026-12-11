@@ -19,10 +19,10 @@
   "type-summary": [],
   "namespace-example": [],
   "spelling": [],
-  "tag-vocabulary": [],
   "readonly-array-return": [],
   "supports-root": [],
   "live-shape": [],
   "handle-return": [],
-  "sync-void": []
+  "sync-void": [],
+  "tag-vocabulary": []
 }

@@ -59,6 +59,8 @@ import type {
   JinshuChannel,
   PickedFile,
   PickResult,
+  RefreshOutcome,
+  VersionResult,
   ReviewRecord,
   SaveFile,
   SaveResult,
@@ -418,6 +420,11 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   let autoSaveToken = 0;
   // An auto save came due while it could not run (an upload, a save in flight); retried once it can.
   let autoSaveDue = false;
+  let readOnly = false;
+  let missing = false;
+  // `saveError` came from checking the stored version; the next good check clears it.
+  let checkFailed = false;
+  let lastSavedText: string | undefined;
   /** A flush was asked of an editor; its batch saves at once, the pause already waited for. */
   let flushAsked = false;
   let closing = false;
@@ -517,6 +524,10 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       baseVersion,
       saveStatus,
       ...(saveError ? { saveError } : {}),
+      ...(readOnly ? { readOnly: true } : {}),
+      ...(missing ? { missing: true } : {}),
+      ...(options.saveAs ? { canSaveAs: true } : {}),
+      ...(options.label ? { label: options.label } : {}),
       problems,
       suggestions,
       conflicts,
@@ -585,7 +596,13 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   }
 
   function saveStateMsg(state: JinshuSourceState): Extract<ChannelServerMessage, { t: 'save-state' }> {
-    return { t: 'save-state', saveStatus: state.saveStatus, ...(state.saveError ? { saveError: state.saveError } : {}) };
+    return {
+      t: 'save-state',
+      saveStatus: state.saveStatus,
+      ...(state.saveError ? { saveError: state.saveError } : {}),
+      ...(missing ? { missing: true } : {}),
+      ...(checkFailed && state.saveError ? { checkFailed: true } : {}),
+    };
   }
 
   let sentSaveState = '';
@@ -622,7 +639,20 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       takesFiles: Boolean(options.media?.pick && options.media.upload),
       format,
       ...(options.saveMode === 'auto' ? { autoSave: true } : {}),
+      ...(readOnly ? { readOnly: true } : {}),
+      ...(options.saveAs ? { canSaveAs: true } : {}),
+      ...(options.label ? { label: options.label } : {}),
     };
+  }
+
+  function pushPolicy(): void {
+    for (const ch of channels) {
+      try {
+        sendSnapshot(ch);
+      } catch {
+        // Closed meanwhile.
+      }
+    }
   }
 
   function sendSnapshot(channel: JinshuChannel): void {
@@ -763,6 +793,13 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   }
 
   function apply(batch: OpBatch, from?: object): { revision: number; batchId: string; problems: Problem[]; suggestionId?: string } {
+    if (readOnly) {
+      return {
+        revision,
+        batchId: batch.batchId,
+        problems: [{ code: 'REJECTED', severity: 'error', message: 'The stored file is read-only; save a copy to edit it.' }],
+      };
+    }
     batch = withLandedUploads(batch);
     if (batch.origin.kind === 'agent' && stopped.has(batch.origin.id)) {
       return {
@@ -1300,7 +1337,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
 
   /** With `saveMode: 'auto'`, saves once the person has not edited for a moment. */
   function scheduleAutoSave(): void {
-    if (options.saveMode !== 'auto') return;
+    if (!autoSaves()) return;
     const token = ++autoSaveToken;
     after(AUTO_SAVE_MS, () => {
       if (token === autoSaveToken) autoSave();
@@ -1309,7 +1346,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
 
   /** Text still in an editor's field is not in the document: once typing pauses, ask for it. */
   function scheduleFlush(channel: JinshuChannel): void {
-    if (options.saveMode !== 'auto') return;
+    if (!autoSaves()) return;
     const token = ++autoSaveToken;
     after(AUTO_SAVE_MS, () => {
       if (token !== autoSaveToken) return;
@@ -1325,8 +1362,13 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     });
   }
 
+  // A missing or read-only file fails every write: auto-save waits until that changes.
+  function autoSaves(): boolean {
+    return options.saveMode === 'auto' && !missing && !readOnly;
+  }
+
   function autoSave(): void {
-    if (conflicts.length > 0 || revision === savedRevision) return;
+    if (!autoSaves() || conflicts.length > 0 || revision === savedRevision) return;
     if (activeUploads > 0 || saving) {
       autoSaveDue = true;
       return;
@@ -1358,9 +1400,14 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   }
 
   function retryAutoSave(): void {
-    if (!autoSaveDue) return;
+    if (!autoSaveDue || !autoSaves()) return;
     autoSaveDue = false;
     scheduleAutoSave();
+  }
+
+  function stopAutoSave(): void {
+    autoSaveToken += 1;
+    autoSaveDue = false;
   }
 
   async function load(): Promise<JinshuSourceState> {
@@ -1375,6 +1422,10 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     doc = read.doc;
     markdownSource = read.source;
     baseVersion = res.version;
+    readOnly = Boolean(res.readOnly);
+    missing = false;
+    checkFailed = false;
+    lastSavedText = 'text' in res ? res.text : serialize(read.doc).text;
     revision += 1;
     markSaved(revision, doc);
     startHistory();
@@ -1385,6 +1436,134 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     pushDocAndMeta();
     notify();
     return getState();
+  }
+
+  function markMissing(): void {
+    missing = true;
+    checkFailed = false;
+    saveError = 'The file was moved or deleted.';
+    stopAutoSave();
+  }
+
+  /** The stored file is there again, or the draft went elsewhere: auto-save may run again. */
+  function clearMissing(): void {
+    if (!missing) return;
+    missing = false;
+    saveError = undefined;
+    if (revision !== savedRevision) scheduleAutoSave();
+  }
+
+  function checkFailedWith(err: unknown): RefreshOutcome {
+    saveError = err instanceof Error ? err.message : String(err);
+    checkFailed = true;
+    notify();
+    return 'failed';
+  }
+
+  // On the save chain: a save in flight lands first, and none starts while the stored file is compared.
+  function refresh(): Promise<RefreshOutcome> {
+    const next = saveChain.then(refreshNow, refreshNow);
+    saveChain = next.catch(() => undefined);
+    return next;
+  }
+
+  async function refreshNow(): Promise<RefreshOutcome> {
+    if (!options.getVersion) return 'current';
+    let probe: VersionResult;
+    try {
+      probe = await options.getVersion();
+    } catch (err) {
+      return checkFailedWith(err);
+    }
+    if (probe.missing) {
+      markMissing();
+      notify();
+      return 'missing';
+    }
+    if (checkFailed) {
+      checkFailed = false;
+      saveError = undefined;
+    }
+    clearMissing();
+    setReadOnly(Boolean(probe.readOnly));
+
+    if (probe.version === baseVersion || !options.load) {
+      notify();
+      return 'current';
+    }
+
+    let loaded: LoadResult;
+    try {
+      loaded = await options.load();
+    } catch (err) {
+      return checkFailedWith(err);
+    }
+    setReadOnly(Boolean(loaded.readOnly));
+
+    const remoteText = 'text' in loaded ? loaded.text : serialize(loaded.doc).text;
+    if (lastSavedText !== undefined && remoteText === lastSavedText) {
+      baseVersion = loaded.version;
+      notify();
+      return 'current';
+    }
+
+    const unsaved = getState().saveStatus !== 'saved' || suggestions.length > 0;
+    if (!unsaved) {
+      const read = readStored(loaded, doc);
+      if (!read.doc) {
+        problems = read.problems;
+        notify();
+        return 'failed';
+      }
+      doc = read.doc;
+      markdownSource = read.source;
+      baseVersion = loaded.version;
+      lastSavedText = remoteText;
+      revision += 1;
+      markSaved(revision, doc);
+      startHistory();
+      problems = [...read.problems, ...checkDocument(doc, registry, options)];
+      conflicts = [];
+      conflictSource = undefined;
+      pushDocAndMeta();
+      broadcast({ t: 'reloaded' });
+      notify();
+      return 'reloaded';
+    }
+
+    const remote = readStored(loaded, doc);
+    conflictSource = remote.source;
+    conflicts = [
+      {
+        id: newBlockId('conf'),
+        kind: 'version',
+        remoteDoc: remote.doc,
+        remoteVersion: loaded.version,
+        message: `Remote version "${loaded.version}" is newer than base "${baseVersion}".`,
+      },
+    ];
+    broadcast({ t: 'conflicts', conflicts });
+    notify();
+    return 'conflict';
+  }
+
+  function setReadOnly(next: boolean): void {
+    if (next === readOnly) return;
+    readOnly = next;
+    if (readOnly) stopAutoSave();
+    pushPolicy();
+  }
+
+  async function saveAs(): Promise<{ readonly saved: boolean }> {
+    if (!options.saveAs) return { saved: false };
+    const result = await options.saveAs({ doc, text: serialize(doc).text });
+    if (result.saved) {
+      clearMissing();
+      saveError = undefined;
+      checkFailed = false;
+      notify();
+    }
+    return result;
   }
 
   // One save at a time: a manual, agent and auto save that overlap would each send the same base
@@ -1414,6 +1593,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     const savingDoc = doc;
     saving = true;
     saveError = undefined;
+    checkFailed = false;
     notify();
     try {
       const file = serialize(savingDoc);
@@ -1423,6 +1603,8 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
         if (format === 'markdown') markdownSource = markdownToDocument(file.text, { registry, previous: savingDoc }).source;
         markSaved(savingRevision, savingDoc);
         baseVersion = res.version;
+        lastSavedText = file.text;
+        missing = false;
         conflicts = [];
         pendingAgentSave = undefined;
       } else if (res.status === 'conflict') {
@@ -1439,18 +1621,27 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
         ];
         broadcast({ t: 'conflicts', conflicts });
       } else {
-        saveError = res.error;
+        saveFailed(res.error, res);
       }
       notify();
       retryAutoSave();
       return res;
     } catch (err) {
       saving = false;
-      saveError = err instanceof Error ? err.message : String(err);
+      const error = err instanceof Error ? err.message : String(err);
+      saveFailed(error, err);
       notify();
       retryAutoSave();
-      return { status: 'failed', error: saveError };
+      return { status: 'failed', error };
     }
+  }
+
+  function saveFailed(error: string, cause: unknown): void {
+    const { code, reason } = (cause && typeof cause === 'object' ? cause : {}) as { code?: unknown; reason?: unknown };
+    if (code === 'E_NOT_FOUND' || reason === 'accessRevoked') return markMissing();
+    saveError = error;
+    // A write can fail because the file is gone or changed; checking now says which, before the next edit.
+    if (options.getVersion) void refresh();
   }
 
   async function requestSave(
@@ -1513,11 +1704,40 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     const versionConflict = conflicts.find(c => c.kind === 'version');
     if (!versionConflict) return null;
 
+    if (resolution === 'copy') {
+      if (!options.saveAs) return null;
+      const savedCopy = await options.saveAs({ doc, text: serialize(doc).text });
+      if (!savedCopy.saved) return null;
+      if (versionConflict.remoteDoc) {
+        doc = loadDocument(versionConflict.remoteDoc, registry);
+        markdownSource = conflictSource;
+        conflictSource = undefined;
+        baseVersion = versionConflict.remoteVersion ?? baseVersion;
+        lastSavedText = serialize(doc).text;
+        revision += 1;
+        reviewLog.push({ revision, kind: 'conflict', resolution: 'copy' });
+        markSaved(revision, doc);
+        startHistory();
+        conflicts = [];
+        broadcast({ t: 'conflicts', conflicts });
+        pushDocAndMeta();
+        notify();
+        return { status: 'saved', version: baseVersion };
+      }
+      conflictSource = undefined;
+      reviewLog.push({ revision: bumpForReview(), kind: 'conflict', resolution: 'copy' });
+      conflicts = [];
+      broadcast({ t: 'conflicts', conflicts });
+      notify();
+      return null;
+    }
+
     if (resolution === 'theirs' && versionConflict.remoteDoc) {
       doc = loadDocument(versionConflict.remoteDoc, registry);
       markdownSource = conflictSource;
       conflictSource = undefined;
       baseVersion = versionConflict.remoteVersion ?? baseVersion;
+      lastSavedText = serialize(doc).text;
       revision += 1;
       // An agent's unsaved changes are gone with the draft; it reads that here rather than building on them.
       reviewLog.push({ revision, kind: 'conflict', resolution: 'theirs' });
@@ -1529,20 +1749,15 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       notify();
       return { status: 'saved', version: baseVersion };
     }
-    conflictSource = undefined;
-    // `theirs` without the stored document can only keep the draft, as `copy` does.
-    reviewLog.push({ revision: bumpForReview(), kind: 'conflict', resolution: resolution === 'mine' ? 'mine' : 'copy' });
     if (resolution === 'mine') {
+      conflictSource = undefined;
+      reviewLog.push({ revision: bumpForReview(), kind: 'conflict', resolution: 'mine' });
       baseVersion = versionConflict.remoteVersion ?? baseVersion;
       conflicts = [];
       broadcast({ t: 'conflicts', conflicts });
       notify();
       return save();
     }
-    // 'copy': clear conflict and keep local draft dirty for save-as
-    conflicts = [];
-    broadcast({ t: 'conflicts', conflicts });
-    notify();
     return null;
   }
 
@@ -1972,6 +2187,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
               }
             });
           }
+          else if (msg.action === 'save-as') void saveAs();
           else if (msg.action === 'confirm-agent-save') void confirmAgentSave();
           else if (msg.action === 'cancel-agent-save') cancelAgentSave();
           else if (msg.action === 'resolve-conflict' && msg.resolution) void resolveConflict(msg.resolution);
@@ -2048,6 +2264,8 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       return suggestionId ? rejectSuggestion(suggestionId) : rejectAllSuggestions();
     },
     save,
+    saveAs,
+    refresh,
     async answerSaveRequest(accept) {
       if (!pendingAgentSave) return null;
       if (accept) return confirmAgentSave();

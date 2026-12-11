@@ -356,6 +356,18 @@
   "@jinshu.editor.edit.source": {
     "defaultMessage": "编辑 {type}"
   },
+  "@jinshu.editor.file.checkFailed": {
+    "defaultMessage": "无法检查文件是否有改动"
+  },
+  "@jinshu.editor.file.missing": {
+    "defaultMessage": "此文件已被移动或删除，已停止保存；另存一份以保留你的修改。"
+  },
+  "@jinshu.editor.file.reloaded": {
+    "defaultMessage": "已从磁盘重新载入"
+  },
+  "@jinshu.editor.file.saveFailed": {
+    "defaultMessage": "无法保存你的修改"
+  },
   "@jinshu.editor.find.close": {
     "defaultMessage": "关闭查找"
   },
@@ -542,6 +554,9 @@
   "@jinshu.editor.queue.conflict": {
     "defaultMessage": "服务端已有更新的版本"
   },
+  "@jinshu.editor.queue.conflict.file": {
+    "defaultMessage": "{name} 已在此编辑器之外被修改，你的修改尚未保存。"
+  },
   "@jinshu.editor.queue.count": {
     "defaultMessage": "{count} 项待你处理"
   },
@@ -596,6 +611,9 @@
   "@jinshu.editor.save.failed": {
     "defaultMessage": "保存失败"
   },
+  "@jinshu.editor.save.readOnly": {
+    "defaultMessage": "只读"
+  },
   "@jinshu.editor.save.retry": {
     "defaultMessage": "重试保存"
   },
@@ -607,6 +625,9 @@
   },
   "@jinshu.editor.save.unsaved": {
     "defaultMessage": "未保存"
+  },
+  "@jinshu.editor.saveAs": {
+    "defaultMessage": "另存为…"
   },
   "@jinshu.editor.seed.calloutBody": {
     "defaultMessage": "补充说明"

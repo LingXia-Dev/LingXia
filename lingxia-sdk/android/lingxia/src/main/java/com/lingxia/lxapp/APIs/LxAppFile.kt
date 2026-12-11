@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.net.Uri
 import android.os.Build
@@ -35,6 +36,8 @@ internal object LxAppFile {
     private const val TAG = "LingXia.LxAppFile"
     /** Business code 6000: surfaces to JS as E_NOT_SUPPORTED. */
     private const val ERR_FEATURE_NOT_SUPPORTED = "6000"
+    /** "Changed mid-read twice in a row" is the contract's failure. */
+    private const val FILE_HANDLE_READ_ATTEMPTS = 2
     private val WPS_PACKAGES = listOf(
         "cn.wps.moffice_eng",
         "cn.wps.moffice_i18n",
@@ -135,7 +138,7 @@ internal object LxAppFile {
     fun chooseFile(
         multiple: Boolean,
         title: String?,
-        defaultPath: String?,
+        startIn: String?,
         filtersJson: String?,
         callbackId: Long
     ): Boolean {
@@ -147,7 +150,7 @@ internal object LxAppFile {
         }
 
         if (!multiple) {
-            val chooserRoot = resolveLocalChooserRoot(defaultPath)
+            val chooserRoot = resolveLocalChooserRoot(startIn)
             if (chooserRoot != null) {
                 return launchLocalFileChooser(
                     activity = activity,
@@ -189,8 +192,8 @@ internal object LxAppFile {
         return launched
     }
 
-    private fun resolveLocalChooserRoot(defaultPath: String?): File? {
-        val value = defaultPath?.trim().orEmpty()
+    private fun resolveLocalChooserRoot(startIn: String?): File? {
+        val value = startIn?.trim().orEmpty()
         if (value.isEmpty()) {
             return null
         }
@@ -245,7 +248,7 @@ internal object LxAppFile {
     @JvmStatic
     fun chooseDirectory(
         title: String?,
-        defaultPath: String?,
+        startIn: String?,
         callbackId: Long
     ): Boolean {
         val activity = LxApp.getCurrentActivity()
@@ -255,7 +258,7 @@ internal object LxAppFile {
             return false
         }
 
-        val chooserRoot = resolveLocalChooserRoot(defaultPath)
+        val chooserRoot = resolveLocalChooserRoot(startIn)
         if (chooserRoot != null) {
             return launchLocalFileChooser(
                 activity = activity,
@@ -490,6 +493,418 @@ internal object LxAppFile {
             LxLog.w(TAG, "parseExtensions failed: ${error.message}")
             emptySet()
         }
+    }
+
+    @JvmStatic
+    fun fileHandleCall(
+        callbackId: Long,
+        op: String,
+        argsJson: String,
+    ): Boolean {
+        val args = try {
+            JSONObject(argsJson)
+        } catch (e: Throwable) {
+            emitHandleError(callbackId, "E_INVALID_ARG", null, "invalid argsJson: ${e.message}")
+            return true
+        }
+        return when (op) {
+            "open" -> openEditableHandle(callbackId, args)
+            "save" -> saveEditableHandle(callbackId, args)
+            "stat", "read", "replace" -> {
+                val context = Lingxia.applicationContext()
+                if (context == null) {
+                    emitHandleError(callbackId, "E_IO", null, "applicationContext unavailable")
+                    return true
+                }
+                Thread {
+                    handleSafIO(context, callbackId, op, args)
+                }.start()
+                true
+            }
+            else -> {
+                emitHandleError(callbackId, "E_NOT_SUPPORTED", null, "unknown op $op")
+                true
+            }
+        }
+    }
+
+    /** The picked document, or null after reporting a cancel or a failed picker. */
+    private fun pickedUri(callbackId: Long, result: HostFileDialogResult): Uri? = when (result) {
+        is HostFileDialogResult.Selected -> result.paths.firstOrNull()?.let(Uri::parse)
+            ?: null.also { emitHandleError(callbackId, "E_IO", null, "picker returned no document") }
+        HostFileDialogResult.Canceled -> null.also {
+            NativeApi.onCallback(callbackId, true, JSONObject().put("canceled", true).toString())
+        }
+        HostFileDialogResult.Failed -> null.also { emitHandleError(callbackId, "E_IO", null, "document picker failed") }
+    }
+
+    private fun emitHandleError(callbackId: Long, code: String, reason: String?, message: String) {
+        val err = JSONObject().put("code", code).put("message", message)
+        if (reason != null) err.put("reason", reason)
+        NativeApi.onCallback(callbackId, true, JSONObject().put("error", err).toString())
+    }
+
+    private fun openEditableHandle(callbackId: Long, args: JSONObject): Boolean {
+        val activity = LxApp.getCurrentActivity() as? LxAppActivity
+        if (activity == null) {
+            emitHandleError(callbackId, "E_IO", null, "no active activity")
+            return true
+        }
+        val filtersJson = args.optJSONArray("filters")?.toString()
+        val startIn = args.optString("startIn", "")
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            type = "*/*"
+            val mimeTypes = parseMimeTypes(filtersJson)
+            if (mimeTypes.isNotEmpty()) {
+                type = mimeTypes.first()
+                if (mimeTypes.size > 1 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes.toTypedArray())
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && startIn.startsWith("content://")) {
+                putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse(startIn))
+            }
+        }
+        val launched = activity.openHostFileDialog(intent) { result ->
+            val uri = pickedUri(callbackId, result) ?: return@openHostFileDialog
+            val name = runCatching { querySafMeta(activity, uri).name }
+                .getOrElse { uri.lastPathSegment ?: "file" }
+            val payload = JSONObject()
+                .put("canceled", false)
+                .put("grant", uri.toString())
+                .put("name", name)
+            activity.contentResolver.getType(uri)?.let { payload.put("mimeType", it) }
+            NativeApi.onCallback(callbackId, true, payload.toString())
+        }
+        if (!launched) {
+            emitHandleError(callbackId, "E_IO", null, "failed to launch document open picker")
+        }
+        return launched
+    }
+
+    private fun saveEditableHandle(callbackId: Long, args: JSONObject): Boolean {
+        val activity = LxApp.getCurrentActivity() as? LxAppActivity
+        if (activity == null) {
+            emitHandleError(callbackId, "E_IO", null, "no active activity")
+            return true
+        }
+        val suggestedName = args.optString("suggestedName", "untitled")
+        val payloadPath = args.optString("payloadPath", "")
+        val startIn = args.optString("startIn", "")
+        val ext = suggestedName.substringAfterLast('.', "").lowercase(Locale.US)
+        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            type = mime
+            putExtra(Intent.EXTRA_TITLE, suggestedName)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && startIn.startsWith("content://")) {
+                putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse(startIn))
+            }
+        }
+        val launched = activity.openHostFileDialog(intent) { result ->
+            val uri = pickedUri(callbackId, result) ?: return@openHostFileDialog
+            Thread {
+                // An abort while the dialog was open deleted the staged payload: drop the late choice.
+                val payload = File(payloadPath)
+                if (!payload.isFile) {
+                    try {
+                        DocumentsContract.deleteDocument(activity.contentResolver, uri)
+                    } catch (_: Throwable) {}
+                    NativeApi.onCallback(callbackId, true, JSONObject().put("canceled", true).toString())
+                    return@Thread
+                }
+                try {
+                    writeSafFromFile(activity, uri, payload)
+                    val stamp = buildSafStamp(activity, uri, null)
+                    val meta = querySafMeta(activity, uri)
+                    val reply = JSONObject()
+                        .put("canceled", false)
+                        .put("grant", uri.toString())
+                        .put("name", meta.name)
+                        .put("stamp", stamp)
+                    activity.contentResolver.getType(uri)?.let { reply.put("mimeType", it) }
+                    NativeApi.onCallback(callbackId, true, reply.toString())
+                } catch (e: Throwable) {
+                    try {
+                        DocumentsContract.deleteDocument(activity.contentResolver, uri)
+                    } catch (_: Throwable) {}
+                    emitHandleError(callbackId, "E_IO", null, e.message ?: "save write failed")
+                }
+            }.start()
+        }
+        if (!launched) {
+            emitHandleError(callbackId, "E_IO", null, "failed to launch document create picker")
+        }
+        return launched
+    }
+
+    private data class SafMeta(
+        val name: String,
+        val size: Long,
+        val lastModifiedMs: Long?,
+        val writable: Boolean,
+    )
+
+    /**
+     * Works for editable handles and read-only picked references alike: null projection, because
+     * non-document providers reject unknown columns. A missing row means the file is gone.
+     */
+    private fun querySafMeta(context: Context, uri: Uri): SafMeta {
+        var name = uri.lastPathSegment ?: "file"
+        var size = 0L
+        var lastMod: Long? = null
+        var supportsWrite = true
+        val cursor = context.contentResolver.query(uri, null, null, null, null)
+            ?: throw java.io.FileNotFoundException("No metadata for URI: $uri")
+        cursor.use {
+            if (!it.moveToFirst()) throw java.io.FileNotFoundException("No such document: $uri")
+            val nameIdx = it.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (nameIdx >= 0 && !it.isNull(nameIdx)) name = it.getString(nameIdx)
+            val sizeIdx = it.getColumnIndex(OpenableColumns.SIZE)
+            if (sizeIdx >= 0 && !it.isNull(sizeIdx)) size = it.getLong(sizeIdx)
+            val modIdx = it.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+            val mediaModIdx = it.getColumnIndex(android.provider.MediaStore.MediaColumns.DATE_MODIFIED)
+            if (modIdx >= 0 && !it.isNull(modIdx)) {
+                val v = it.getLong(modIdx)
+                if (v > 0L) lastMod = v
+            } else if (mediaModIdx >= 0 && !it.isNull(mediaModIdx)) {
+                // MediaStore reports seconds.
+                val v = it.getLong(mediaModIdx)
+                if (v > 0L) lastMod = v * 1000L
+            }
+            val flagsIdx = it.getColumnIndex(DocumentsContract.Document.COLUMN_FLAGS)
+            if (flagsIdx >= 0 && !it.isNull(flagsIdx)) {
+                supportsWrite = (it.getInt(flagsIdx) and DocumentsContract.Document.FLAG_SUPPORTS_WRITE) != 0
+            }
+        }
+        // A read-only pick holds no write grant even when the provider supports writing.
+        val writeGranted = context.checkUriPermission(
+            uri,
+            android.os.Process.myPid(),
+            android.os.Process.myUid(),
+            Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        return SafMeta(name, size, lastMod, supportsWrite && writeGranted)
+    }
+
+    private fun sha256Hex(bytes: ByteArray): String =
+        bytes.joinToString("") { "%02x".format(it) }
+
+    private fun streamDigestHex(context: Context, uri: Uri): String {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        val input = context.contentResolver.openInputStream(uri)
+            ?: throw java.io.FileNotFoundException("Cannot open URI: $uri")
+        input.use { stream ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = stream.read(buf)
+                if (n < 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return sha256Hex(md.digest())
+    }
+
+    private fun buildSafStamp(context: Context, uri: Uri, precomputedDigest: String?): JSONObject =
+        safStamp(context, uri, querySafMeta(context, uri), precomputedDigest)
+
+    private fun safStamp(context: Context, uri: Uri, meta: SafMeta, precomputedDigest: String?): JSONObject {
+        val stamp = JSONObject()
+            .put("name", meta.name)
+            .put("size", meta.size)
+            .put("writable", meta.writable)
+        if (meta.lastModifiedMs != null) {
+            stamp.put("modifiedNs", (meta.lastModifiedMs * 1_000_000L).toString())
+        } else {
+            val digest = precomputedDigest ?: streamDigestHex(context, uri)
+            stamp.put("digest", digest)
+        }
+        uri.authority?.let { stamp.put("location", it) }
+        return stamp
+    }
+
+    /** Opens [src] before truncating the target, so a missing source never empties it. */
+    private fun writeSafFromFile(context: Context, uri: Uri, src: File) {
+        val input = try {
+            src.inputStream()
+        } catch (e: java.io.FileNotFoundException) {
+            throw java.io.IOException("staged content is gone: ${src.path}", e)
+        }
+        input.use { inp ->
+            val pfd = context.contentResolver.openFileDescriptor(uri, "rwt")
+                ?: throw java.io.FileNotFoundException("Cannot open URI for write: $uri")
+            pfd.use { fd ->
+                java.io.FileOutputStream(fd.fileDescriptor).use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = inp.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                    }
+                    out.flush()
+                    fd.fileDescriptor.sync()
+                }
+            }
+        }
+    }
+
+    /** Copies [uri] into [dest] with its SHA-256; null when it exceeds [maxBytes]. */
+    private fun copySafToFile(context: Context, uri: Uri, dest: File, maxBytes: Long): Pair<Long, String>? {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        val input = context.contentResolver.openInputStream(uri)
+            ?: throw java.io.FileNotFoundException("Cannot open URI: $uri")
+        var total = 0L
+        input.use { stream ->
+            dest.outputStream().use { out ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = stream.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total > maxBytes) return null
+                    md.update(buf, 0, n)
+                    out.write(buf, 0, n)
+                }
+                out.flush()
+            }
+        }
+        return Pair(total, sha256Hex(md.digest()))
+    }
+
+    private fun handleSafIO(context: Context, callbackId: Long, op: String, args: JSONObject) {
+        val grant = args.optString("grant", "")
+        val uri = Uri.parse(grant)
+        try {
+            when (op) {
+                "stat" -> {
+                    val stamp = buildSafStamp(context, uri, null)
+                    NativeApi.onCallback(callbackId, true, JSONObject().put("stamp", stamp).toString())
+                }
+                "read" -> {
+                    val dest = File(args.optString("destPath", ""))
+                    val maxBytes = args.optLong("maxBytes", 16L * 1024L * 1024L)
+                    dest.parentFile?.mkdirs()
+                    // A read that raced a writer must not be paired with the writer's version.
+                    repeat(FILE_HANDLE_READ_ATTEMPTS) {
+                        val before = querySafMeta(context, uri)
+                        val copied = copySafToFile(context, uri, dest, maxBytes)
+                        if (copied == null) {
+                            dest.delete()
+                            emitHandleError(callbackId, "E_QUOTA", "fileTooLarge", "file exceeds $maxBytes byte limit")
+                            return
+                        }
+                        val after = querySafMeta(context, uri)
+                        val (total, digest) = copied
+                        if (before.lastModifiedMs == after.lastModifiedMs && before.size == after.size) {
+                            val stamp = safStamp(context, uri, after, digest)
+                            stamp.put("size", total)
+                            NativeApi.onCallback(callbackId, true, JSONObject().put("stamp", stamp).toString())
+                            return
+                        }
+                    }
+                    dest.delete()
+                    emitHandleError(callbackId, "E_IO", null, "file changed while reading twice in a row")
+                }
+                "replace" -> {
+                    val meta = querySafMeta(context, uri)
+                    if (!meta.writable) {
+                        emitHandleError(callbackId, "E_PERMISSION_DENIED", "fileReadOnly", "file is read-only")
+                        return
+                    }
+                    val src = File(args.optString("srcPath", ""))
+                    writeSafFromFile(context, uri, src)
+                    val stamp = buildSafStamp(context, uri, null)
+                    NativeApi.onCallback(callbackId, true, JSONObject().put("stamp", stamp).toString())
+                }
+            }
+        } catch (e: java.io.FileNotFoundException) {
+            emitHandleError(callbackId, "E_NOT_FOUND", null, e.message ?: "file not found")
+        } catch (e: SecurityException) {
+            emitHandleError(callbackId, "E_PERMISSION_DENIED", "accessRevoked", e.message ?: "access revoked")
+        } catch (e: Throwable) {
+            emitHandleError(callbackId, "E_IO", null, e.message ?: "SAF operation failed")
+        }
+    }
+
+    @JvmStatic
+    fun readFileReference(
+        reference: String,
+        destPath: String,
+        maxBytes: Long,
+        callbackId: Long,
+    ): Boolean {
+        val context = Lingxia.applicationContext()
+        if (context == null) {
+            NativeApi.onCallback(callbackId, false, "1000")
+            return false
+        }
+        Thread {
+            try {
+                val uri = Uri.parse(reference)
+                val dest = File(destPath)
+                dest.parentFile?.mkdirs()
+                val input = context.contentResolver.openInputStream(uri)
+                    ?: throw java.io.FileNotFoundException("Cannot open URI: $reference")
+                var total = 0L
+                input.use { stream ->
+                    dest.outputStream().use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = stream.read(buf)
+                            if (read < 0) break
+                            total += read
+                            if (maxBytes >= 0L && total > maxBytes) {
+                                out.close()
+                                dest.delete()
+                                val err = JSONObject().put(
+                                    "error",
+                                    JSONObject()
+                                        .put("code", "E_QUOTA")
+                                        .put("message", "file exceeds the $maxBytes byte limit")
+                                )
+                                NativeApi.onCallback(callbackId, true, err.toString())
+                                return@Thread
+                            }
+                            out.write(buf, 0, read)
+                        }
+                        out.flush()
+                    }
+                }
+                val ok = JSONObject().put("bytes", total)
+                NativeApi.onCallback(callbackId, true, ok.toString())
+            } catch (e: java.io.FileNotFoundException) {
+                File(destPath).delete()
+                val err = JSONObject().put(
+                    "error",
+                    JSONObject()
+                        .put("code", "E_NOT_FOUND")
+                        .put("message", e.message ?: "file not found")
+                )
+                NativeApi.onCallback(callbackId, true, err.toString())
+            } catch (e: SecurityException) {
+                File(destPath).delete()
+                val err = JSONObject().put(
+                    "error",
+                    JSONObject()
+                        .put("code", "E_PERMISSION_DENIED")
+                        .put("message", e.message ?: "permission denied")
+                )
+                NativeApi.onCallback(callbackId, true, err.toString())
+            } catch (e: Throwable) {
+                File(destPath).delete()
+                val err = JSONObject().put(
+                    "error",
+                    JSONObject()
+                        .put("code", "E_IO")
+                        .put("message", e.message ?: "failed to read file reference")
+                )
+                NativeApi.onCallback(callbackId, true, err.toString())
+            }
+        }.start()
+        return true
     }
 
     private fun resolveWpsPackage(context: Context): String? {

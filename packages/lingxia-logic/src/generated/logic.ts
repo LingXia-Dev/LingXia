@@ -687,6 +687,47 @@ export interface NetworkApi {
   download(url: string | URL, options?: DownloadOptions): DownloadTask<DownloadResult>;
 }
 
+export interface PickApi {
+  /**
+   * Pick one file to read in this session (attach, upload, share or import).
+   *
+   * @example
+   * ```ts
+   * const picked = await lx.pick.file({ filters: [{ extensions: ['json'] }] });
+   * if (picked.status === 'ok') {
+   *   const config = await lx.fs.file(picked.file.path).json();
+   * }
+   * ```
+   *
+   * @throws {E_INVALID_ARG} A `startIn` that is not a path in lxapp storage, or a filter without `extensions`.
+   * @throws {E_ABORT} `signal` aborted.
+   * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+   * @throws {E_IO} The picker failed or returned a file the lxapp cannot read.
+   */
+  file(options?: PickFileOptions): Promise<PickFileResult>;
+
+  /**
+   * Pick one existing file to read and write in place during this launch.
+   *
+   * @example
+   * ```ts
+   * const picked = await lx.pick.file({
+   *   mode: 'readwrite',
+   *   filters: [{ name: 'Markdown', extensions: ['md', 'markdown'] }],
+   * });
+   * if (picked.status === 'ok') {
+   *   const { text, version, writable } = await picked.file.readText();
+   * }
+   * ```
+   *
+   * @throws {E_INVALID_ARG} A `startIn` path outside lxapp storage, an unknown `startIn` handle, or a filter without `extensions`.
+   * @throws {E_ABORT} `signal` aborted.
+   * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+   * @throws {E_IO} The picker failed.
+   */
+  file(options: PickEditableFileOptions): Promise<PickEditableFileResult>;
+}
+
 export interface UiApi {
   /**
    * Show a short message, or a caught failure in the words the View's `errorText` gives its code. A failure is
@@ -2042,6 +2083,65 @@ export type FileDialogFilter = {
     extensions: readonly string[];
 };
 
+/** Complete raw bytes of a `FileHandle` paired atomically with its version and writability. */
+export type FileHandleBytesResult = {
+    /** Complete raw bytes of the file. */
+    readonly bytes: Uint8Array;
+    /** Version the bytes were read at. */
+    readonly version: string;
+    /** False when the file or provider refuses writes. */
+    readonly writable: boolean;
+};
+
+/** Metadata of a `FileHandle` as observed by `stat()`. */
+export type FileHandleStats = {
+    /** Current file name. */
+    readonly name: string;
+    /** Current size in bytes. */
+    readonly size: number;
+    /** Last modification time in epoch milliseconds, when the provider reports one. Display only. */
+    readonly modifiedAt?: number;
+    /** Opaque version token: equal values mean the file did not change. Compare, never parse. */
+    readonly version: string;
+    /** False when the file or provider refuses writes. */
+    readonly writable: boolean;
+    /** Display-only folder (desktop) or provider name (mobile); never a usable path. */
+    readonly location?: string;
+};
+
+/** Complete UTF-8 text of a `FileHandle` paired atomically with its version and writability. */
+export type FileHandleTextResult = {
+    /** Complete UTF-8 text of the file. */
+    readonly text: string;
+    /** Version the text was read at. */
+    readonly version: string;
+    /** False when the file or provider refuses writes. */
+    readonly writable: boolean;
+};
+
+/** Optimistic concurrency guard for `FileHandle.write`: match `baseVersion`, or pass `overwrite: true` on purpose. */
+export type FileHandleWriteOptions = 
+    | {
+        /** Version the new content was based on; any other version on disk resolves `'conflict'`. */
+        baseVersion: string;
+        /** Omit when guarding with `baseVersion`. */
+        overwrite?: never;
+      }
+    | {
+        /** Replace the file without checking its current version. */
+        overwrite: true;
+        /** Omit when replacing unconditionally. */
+        baseVersion?: never;
+      };
+
+/** Result of `FileHandle.write`. */
+export type FileHandleWriteResult = {
+    /** `'saved'` when written; `'conflict'` when the file differed from `baseVersion` and was left alone. */
+    readonly outcome: 'saved' | 'conflict';
+    /** New version after writing (`'saved'`), or the version currently on disk (`'conflict'`). */
+    readonly version: string;
+};
+
 /** Where `lx.fs.copy` puts the copy. */
 export type FsCopyOptions = {
     /** The destination file path. */
@@ -2271,7 +2371,6 @@ export type LxAppReleaseType = 'release' | 'draft';
  * - `notControlApp` with `E_PERMISSION_DENIED`
  * - `tabAlreadyOpen` with `E_INVALID_STATE`
  * - `stackFull` with `E_INVALID_STATE`
- * - `revisionOutdated` with `E_INVALID_STATE`
  * - `appClosed` with `E_INVALID_STATE`
  * - `pageUnloaded` with `E_INVALID_STATE`
  * - `tabBarNotDeclared` with `E_INVALID_STATE`
@@ -2306,8 +2405,11 @@ export type LxAppReleaseType = 'release' | 'draft';
  * - `desktopUnavailable` with `E_INVALID_STATE`
  * - `pageNotFound` with `E_NOT_FOUND`
  * - `hostRunRequired` with `E_INVALID_STATE`
+ * - `accessRevoked` with `E_PERMISSION_DENIED`
+ * - `fileReadOnly` with `E_PERMISSION_DENIED`
+ * - `fileTooLarge` with `E_QUOTA`
  */
-export type LxErrorReason = 'noAppForUrl' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'sourceInvalid' | 'sourceNotGranted' | 'videoFormatUnsupported' | 'videoDecodeFailed' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'videoSessionLimit' | 'imageTooLarge' | 'imageFormatUnsupported' | 'imageDecodeFailed' | 'webviewCrashed' | 'webviewUnsupported' | 'messageBacklogFull' | 'storageQuotaExceeded' | 'storageFull' | 'elementNotFound' | 'automationWaitTimedOut' | 'evalTimedOut' | 'webviewNotReady' | 'ambiguousTarget' | 'staleTarget' | 'desktopUnavailable' | 'pageNotFound' | 'hostRunRequired';
+export type LxErrorReason = 'noAppForUrl' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'tabAlreadyOpen' | 'stackFull' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'sourceInvalid' | 'sourceNotGranted' | 'videoFormatUnsupported' | 'videoDecodeFailed' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'videoSessionLimit' | 'imageTooLarge' | 'imageFormatUnsupported' | 'imageDecodeFailed' | 'webviewCrashed' | 'webviewUnsupported' | 'messageBacklogFull' | 'storageQuotaExceeded' | 'storageFull' | 'elementNotFound' | 'automationWaitTimedOut' | 'evalTimedOut' | 'webviewNotReady' | 'ambiguousTarget' | 'staleTarget' | 'desktopUnavailable' | 'pageNotFound' | 'hostRunRequired' | 'accessRevoked' | 'fileReadOnly' | 'fileTooLarge';
 
 /** The reasons each code may carry, for `LxReasonOf<C>`. */
 export type LxReasonByCode = {
@@ -2322,7 +2424,7 @@ export type LxReasonByCode = {
     /** The reasons an error with this code may carry. */
     E_INVALID_DATA: 'videoDecodeFailed' | 'imageDecodeFailed';
     /** The reasons an error with this code may carry. */
-    E_INVALID_STATE: 'locationServicesDisabled' | 'wifiDisabled' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'webviewCrashed' | 'webviewNotReady' | 'desktopUnavailable' | 'hostRunRequired';
+    E_INVALID_STATE: 'locationServicesDisabled' | 'wifiDisabled' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'tabAlreadyOpen' | 'stackFull' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'webviewCrashed' | 'webviewNotReady' | 'desktopUnavailable' | 'hostRunRequired';
     /** The reasons an error with this code may carry. */
     E_IO: 'storageFull';
     /** The reasons an error with this code may carry. */
@@ -2332,9 +2434,9 @@ export type LxReasonByCode = {
     /** The reasons an error with this code may carry. */
     E_NOT_SUPPORTED: 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiUnsupported' | 'placementUnsupported' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'videoFormatUnsupported' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'imageFormatUnsupported' | 'webviewUnsupported';
     /** The reasons an error with this code may carry. */
-    E_PERMISSION_DENIED: 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'wifiPermissionDenied' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'sourceNotGranted';
+    E_PERMISSION_DENIED: 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'wifiPermissionDenied' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'sourceNotGranted' | 'accessRevoked' | 'fileReadOnly';
     /** The reasons an error with this code may carry. */
-    E_QUOTA: 'videoSessionLimit' | 'imageTooLarge' | 'messageBacklogFull' | 'storageQuotaExceeded';
+    E_QUOTA: 'videoSessionLimit' | 'imageTooLarge' | 'messageBacklogFull' | 'storageQuotaExceeded' | 'fileTooLarge';
     /** The reasons an error with this code may carry. */
     E_TIMEOUT: 'wifiTimedOut' | 'automationWaitTimedOut' | 'evalTimedOut';
 };
@@ -2720,10 +2822,10 @@ export type PickCodeResult = {
 /** Options for `lx.pick.directory`. */
 export type PickDirectoryOptions = {
     /**
-     * The directory the dialog opens in; the platform's choice when absent.
-     * @platform Android, HarmonyOS phones and tablets: only a directory in lxapp storage, which opens the in-app chooser.
+     * Directory the dialog opens in; the platform's choice when omitted.
+     * @platform Android, HarmonyOS phones and tablets: only a `ManagedPath` in lxapp storage, which opens the in-app chooser.
      */
-    defaultPath?: string;
+    startIn?: ManagedPath;
     /** Aborting it rejects the call at once; a system picker stays until the person closes it, and what it returns is dropped. When its page unloads, it closes as if the person dismissed it. */
     signal?: AbortSignal;
 };
@@ -2736,19 +2838,36 @@ export type PickDirectoryResult = {
     directory: PickedDirectory;
 } | CanceledResult;
 
-/** Options for `lx.pick.file` and `lx.pick.files`. */
+/** Options for `lx.pick.file` in in-place read-write mode. */
+export type PickEditableFileOptions = {
+    /** Grants in-place read and write access, returning a `FileHandle`. */
+    mode: 'readwrite';
+    /** File types offered; all types when omitted. */
+    filters?: readonly FileDialogFilter[];
+    /** Directory the dialog opens in, or a handle whose folder it opens in; the system default when omitted. */
+    startIn?: ManagedPath | FileHandle;
+    /** Aborting rejects at once; a late system-dialog choice is dropped. */
+    signal?: AbortSignal;
+};
+
+/** Result of `lx.pick.file({ mode: 'readwrite' })`: one editable file handle. */
+export type PickEditableFileResult = {
+    /** A file was chosen. */
+    status: 'ok';
+    /** Handle to the chosen file. */
+    file: FileHandle;
+} | CanceledResult;
+
+/** Options for `lx.pick.file` (read-only) and `lx.pick.files`. */
 export type PickFileOptions = {
     /** Optional file filters. Empty or omitted means all file types. */
     filters?: readonly FileDialogFilter[];
-    /**
-     * Initial directory the dialog opens in.
-     *
-     * When this resolves to an app-local directory, LingXia may use its internal
-     * file picker. When omitted, the platform system file picker is used.
-     */
-    defaultPath?: string;
+    /** Directory the dialog opens in; uses the system default when omitted. */
+    startIn?: ManagedPath;
     /** Aborting it rejects the call at once; a system picker stays until the person closes it, and what it returns is dropped. When its page unloads, it closes as if the person dismissed it. */
     signal?: AbortSignal;
+    /** Omit for read-only picking; pass `'readwrite'` to `lx.pick.file` for an editable `FileHandle`. */
+    mode?: never;
 };
 
 /** Result of `lx.pick.file` and `lx.pick.capture`: one file. */
@@ -2972,6 +3091,44 @@ export type RouteTarget = {
     app?: never;
     appLink?: never;
 };
+
+/** Shared dialog options for `lx.pick.saveFile`. */
+export type SaveFileBaseOptions = {
+    /** File name proposed in the dialog, including its extension; the person may change it. */
+    suggestedName: string;
+    /** File types offered; all types when omitted. */
+    filters?: readonly FileDialogFilter[];
+    /** Directory the dialog opens in, or a handle whose folder it opens in; the system default when omitted. */
+    startIn?: ManagedPath | FileHandle;
+    /** Aborting rejects at once; a late system-dialog choice is dropped. */
+    signal?: AbortSignal;
+};
+
+/** Options for `lx.pick.saveFile`: write `data` from memory, or stream from a managed `from` path. */
+export type SaveFileOptions = SaveFileBaseOptions & (
+    | {
+        /** Content written to the new file (up to 16 MiB). @default '' */
+        data?: string | BinaryFileData;
+        /** Omit when providing in-memory `data`. */
+        from?: never;
+      }
+    | {
+        /** Managed `lx://` or picked path streamed into the destination without the 16 MiB JS cap. */
+        from: ManagedPath;
+        /** Omit when streaming from `from`. */
+        data?: never;
+      }
+);
+
+/** Result of `lx.pick.saveFile`. */
+export type SaveFileResult = {
+    /** The file was saved. */
+    status: 'ok';
+    /** Handle to the saved file. */
+    file: FileHandle;
+    /** Version of the file as just written. */
+    version: string;
+} | CanceledResult;
 
 /** Options for `lx.control.screenshot`. */
 export type ScreenshotOptions = {
@@ -4118,6 +4275,54 @@ export interface WifiInfo {
   frequency?: number;
 }
 
+/**
+ * A person's file granted for in-place reading and writing in this launch. Holds no open descriptor
+ * between calls, and never caches a mutable `version` on the object itself.
+ */
+export interface FileHandle {
+  /** Opaque handle id; never a path or URI. Valid for this launch. */
+  readonly id: string;
+  /** File name when the handle was created; `stat()` reports the current name. */
+  readonly name: string;
+  /** MIME type reported by the provider or derived from `name`'s extension. */
+  readonly type: string;
+  /**
+   * Query current metadata without reading content: the check to run when the window regains focus.
+   * @throws {E_NOT_FOUND} The file is gone.
+   * @throws {E_PERMISSION_DENIED} `reason` `'accessRevoked'`: the OS revoked access.
+   * @throws {E_IO} The provider failed.
+   */
+  stat(): Promise<FileHandleStats>;
+  /**
+   * Read the whole file as strict UTF-8 text (up to 16 MiB), paired atomically with its version and writability.
+   * @throws {E_INVALID_DATA} The file is not UTF-8.
+   * @throws {E_QUOTA} The file exceeds 16 MiB: `reason` `'fileTooLarge'`.
+   * @throws {E_NOT_FOUND} The file is gone.
+   * @throws {E_PERMISSION_DENIED} `reason` `'accessRevoked'`: the OS revoked access.
+   * @throws {E_IO} Reading failed, or another program modified the file mid-read twice in a row.
+   */
+  readText(): Promise<FileHandleTextResult>;
+  /**
+   * Read the whole file as bytes (up to 16 MiB), paired atomically with its version and writability.
+   * @throws {E_QUOTA} The file exceeds 16 MiB: `reason` `'fileTooLarge'`.
+   * @throws {E_NOT_FOUND} The file is gone.
+   * @throws {E_PERMISSION_DENIED} `reason` `'accessRevoked'`: the OS revoked access.
+   * @throws {E_IO} Reading failed, or another program modified the file mid-read twice in a row.
+   */
+  readBytes(): Promise<FileHandleBytesResult>;
+  /**
+   * Replace the whole file. With `baseVersion`, a file whose current version differs from
+   * `baseVersion` is left untouched and the call resolves `{ outcome: 'conflict', version }`; with
+   * `{ overwrite: true }`, replaces unconditionally. Conflict protection is best-effort: checking
+   * the version and replacing the file are separate OS operations, not an atomic transaction.
+   * @throws {E_PERMISSION_DENIED} `reason` `'fileReadOnly'` or `'accessRevoked'`.
+   * @throws {E_NOT_FOUND} The file is gone.
+   * @throws {E_QUOTA} `data` exceeds 16 MiB: `reason` `'fileTooLarge'`.
+   * @throws {E_IO} The write failed, another program locks the file, or the device is full (`reason` `'storageFull'`, `data` a `StorageFullErrorData`).
+   */
+  write(data: string | BinaryFileData, options: FileHandleWriteOptions): Promise<FileHandleWriteResult>;
+}
+
 /** A lazy reference to a managed path from `lx.fs.file`; nothing is read until a method runs. */
 export interface LxFile {
   /** The path supplied to `lx.fs.file`. */
@@ -4311,6 +4516,12 @@ export interface FileSystemApi {
    * does not require the path to exist.
    */
   file(path: ManagedPath): LxFile;
+  /**
+   * Return the `FileHandle` registered under `id` without accessing the underlying file.
+   * @throws {E_INVALID_ARG} An empty `id`.
+   * @throws {E_NOT_FOUND} No handle with `id` is registered for this lxapp.
+   */
+  handle(id: string): Promise<FileHandle>;
   /**
    * Test whether a managed path currently exists. Never rejects: a path it may
    * not read, or one outside lxapp storage, is `false`.
@@ -4676,23 +4887,8 @@ export interface PermissionApi {
 
 export interface PickApi {
   /**
-   * Picks one file. Resolves `{ status: 'canceled' }` only when the user
-   * dismisses the picker, otherwise `{ status: 'ok', file }`.
-   * @example
-   * ```ts
-   * const picked = await lx.pick.file({ filters: [{ extensions: ['pdf'] }] });
-   * if (picked.status === 'ok') await attach(picked.file.path);
-   * ```
-   * @throws {E_INVALID_ARG} A `defaultPath` outside lxapp storage, or a filter without `extensions`.
-   * @throws {E_ABORT} `signal` aborted.
-   * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
-   * @throws {E_IO} The picker failed or returned a file the lxapp cannot read.
-   */
-  file(options?: PickFileOptions): Promise<PickFileResult>;
-  /**
-   * Picks one or more files. Resolves `{ status: 'canceled' }` only when the
-   * user dismisses the picker, otherwise `{ status: 'ok', files }`.
-   * @throws {E_INVALID_ARG} A `defaultPath` outside lxapp storage, or a filter without `extensions`.
+   * Pick one or more files to read in this session.
+   * @throws {E_INVALID_ARG} A `startIn` that is not a path in lxapp storage, or a filter without `extensions`.
    * @throws {E_ABORT} `signal` aborted.
    * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
    * @throws {E_IO} The picker failed or returned a file the lxapp cannot read.
@@ -4703,13 +4899,32 @@ export interface PickApi {
    * The picked `path` is a read-only root that `lx.fs` reads and `lx.fs.copy`
    * take as `<path>/<relative>`, each segment percent-encoded; nothing outside
    * it resolves, including through a symlink.
-   * @platform Android, HarmonyOS phones and tablets: no system folder picker, so only a `defaultPath` in lxapp storage works.
+   * @platform Android, HarmonyOS phones and tablets: no system folder picker, so only a `startIn` path in lxapp storage works.
    * @supports pick.directory
-   * @throws {E_NOT_SUPPORTED} No system folder picker and `defaultPath` is not in lxapp storage.
+   * @throws {E_INVALID_ARG} A `startIn` that is not a path in lxapp storage.
+   * @throws {E_NOT_SUPPORTED} No system folder picker and `startIn` is not a path in lxapp storage.
    * @throws {E_ABORT} `signal` aborted.
    * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
    */
   directory(options?: PickDirectoryOptions): Promise<PickDirectoryResult>;
+  /**
+   * Ask the person where to save a file, write its initial content there, and return a handle to
+   * the saved file with the written `version`. The OS prompts before replacing an existing file.
+   * @example
+   * ```ts
+   * const saved = await lx.pick.saveFile({
+   * suggestedName: 'notes.md',
+   * data: '# Notes\n',
+   * });
+   * ```
+   * @throws {E_INVALID_ARG} An empty `suggestedName`, an unreadable `from` path, a `startIn` path outside lxapp storage, an unknown `startIn` handle, or a filter without `extensions`.
+   * @throws {E_NOT_FOUND} `from` does not exist.
+   * @throws {E_QUOTA} `data` exceeds 16 MiB: `reason` `'fileTooLarge'`.
+   * @throws {E_ABORT} `signal` aborted.
+   * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+   * @throws {E_IO} The picker or write failed, or the device is full (`reason` `'storageFull'`, `data` a `StorageFullErrorData`).
+   */
+  saveFile(options: SaveFileOptions): Promise<SaveFileResult>;
   /**
    * Lets the person get pictures and videos from where they choose: the library, the camera, or
    * either, asked first in a host-drawn sheet. Library items are copied to temp on mobile; desktop

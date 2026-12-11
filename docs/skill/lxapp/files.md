@@ -137,8 +137,27 @@ const videos = r.files.filter(f => f.type.startsWith('video/'))
 - A `pick.directory` `path` is a read-only root: read a child as
   `` `${path}/${relative}` `` (percent-encode each segment); `lx.fs.file`
   throws on a missing child, so check `exists` first. On Android and HarmonyOS
-  phones it needs a `defaultPath` in lxapp storage, else `E_NOT_SUPPORTED`:
+  phones it needs a `startIn` in lxapp storage, else `E_NOT_SUPPORTED`:
   fall back to `pick.files`.
+
+## Editing a file in place
+
+`lx.pick.file({ mode: 'readwrite' })` returns a `FileHandle`; `lx.pick.saveFile({ suggestedName, data | from })`
+creates one. A handle is valid for this launch; keep `handle.id` and get it back with `lx.fs.handle(id)`.
+
+```ts
+const r = await lx.pick.file({ mode: 'readwrite', filters: [{ extensions: ['md'] }] })
+if (r.status === 'canceled') return
+let { text, version } = await r.file.readText()
+const w = await r.file.write(edited, { baseVersion: version })
+if (w.outcome === 'conflict') { /* changed elsewhere: reload, or write { overwrite: true } */ }
+```
+
+- `version` is opaque: compare, never parse. Write against the version you read; `overwrite: true` only on purpose.
+- `stat()` reads no content: call it when `page.focused` turns `true` to notice outside edits.
+- `E_NOT_FOUND`: the file is gone; `E_PERMISSION_DENIED` `accessRevoked`: access is lost; `writable: false`: offer `saveFile` instead.
+- `startIn` takes a `FileHandle` (opens beside it) on the `readwrite` and `saveFile` forms, a managed path elsewhere.
+- Jinshu: `{ key, ...fileSourceOptions(handle, { saveAs }) }` makes a document source that auto-saves, reports conflicts and has `refresh()`; `saveAs` (e.g. via `saveFile`) enables save-as.
 
 ## Media outputs
 

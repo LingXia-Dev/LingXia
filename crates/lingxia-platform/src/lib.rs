@@ -47,6 +47,9 @@ pub mod control_session;
 #[cfg(any(target_os = "android", target_env = "ohos"))]
 mod declared_panel;
 pub mod extension_channel;
+#[cfg(any(target_os = "ios", target_os = "android", target_env = "ohos"))]
+pub(crate) mod file_handle_bridge;
+pub mod path_file_handle;
 #[cfg(any(target_os = "windows", test))]
 mod extension_modules;
 pub(crate) mod rt;

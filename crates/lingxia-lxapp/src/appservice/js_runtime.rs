@@ -297,6 +297,20 @@ async fn handle_app_service_event(
     args: Option<String>,
 ) -> Option<String> {
     // Before the App lookup: an lxapp without `App({})` still owns Logic resources.
+    if event == AppServiceEvent::OnFocusChange {
+        let focused = args.as_deref() != Some("false");
+        if let Ok(setter) = ctx.global().get::<_, rong::JSFunc>("__lxSetHostFocus") {
+            let _ = setter.call::<_, JSValue>(None, (focused,));
+        }
+        return None;
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    if matches!(event, AppServiceEvent::OnShow | AppServiceEvent::OnHide)
+        && let Ok(setter) = ctx.global().get::<_, rong::JSFunc>("__lxSetHostFocus")
+    {
+        let focused = event == AppServiceEvent::OnShow;
+        let _ = setter.call::<_, JSValue>(None, (focused,));
+    }
     if let Some(observer) = LOGIC_VISIBILITY_OBSERVER.get() {
         match event {
             AppServiceEvent::OnShow => observer(ctx, true),

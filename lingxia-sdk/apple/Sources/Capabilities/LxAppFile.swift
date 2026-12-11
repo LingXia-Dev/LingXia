@@ -85,10 +85,83 @@ enum LxAppFile {
         heldDirectoryURLs[url.path] = url
     }
 
+    private static var fileHandleCoordinator: IOSFileHandlePickerCoordinator?
+
+    @discardableResult
+    static func fileHandleCall(
+        callbackId: UInt64,
+        op: String,
+        argsJson: String
+    ) -> Bool {
+        guard let argsData = argsJson.data(using: .utf8),
+              let args = (try? JSONSerialization.jsonObject(with: argsData)) as? [String: Any] else {
+            emitFileHandleError(callbackId, code: "E_INVALID_ARG", reason: nil, message: "invalid argsJson")
+            return true
+        }
+        switch op {
+        case "open":
+            guard let presenter = LxApp.topViewController() else {
+                emitFileHandleError(callbackId, code: "E_IO", reason: nil, message: "no presenter")
+                return true
+            }
+            let filters = args["filters"] as? [String] ?? []
+            let startIn = args["startIn"] as? String ?? ""
+            let contentTypes = filters.compactMap { ext -> UTType? in
+                let clean = ext.trimmingCharacters(in: CharacterSet(charactersIn: ". ")).lowercased()
+                return clean.isEmpty ? nil : UTType(filenameExtension: clean)
+            }
+            let coord = IOSFileHandlePickerCoordinator(
+                mode: .open(contentTypes: contentTypes, startIn: startIn),
+                callbackId: callbackId
+            )
+            fileHandleCoordinator = coord
+            return coord.present(from: presenter)
+        case "save":
+            guard let presenter = LxApp.topViewController() else {
+                emitFileHandleError(callbackId, code: "E_IO", reason: nil, message: "no presenter")
+                return true
+            }
+            let suggestedName = (args["suggestedName"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "untitled"
+            let payloadPath = args["payloadPath"] as? String ?? ""
+            let startIn = args["startIn"] as? String ?? ""
+            let coord = IOSFileHandlePickerCoordinator(
+                mode: .save(suggestedName: suggestedName, payloadPath: payloadPath, startIn: startIn),
+                callbackId: callbackId
+            )
+            fileHandleCoordinator = coord
+            return coord.present(from: presenter)
+        case "stat", "read", "replace":
+            let grant = args["grant"] as? String ?? ""
+            let destPath = args["destPath"] as? String ?? ""
+            let srcPath = args["srcPath"] as? String ?? ""
+            let maxBytes = (args["maxBytes"] as? NSNumber)?.uint64Value ?? (16 * 1024 * 1024)
+            DispatchQueue.global(qos: .userInitiated).async {
+                handleFileHandleIO(
+                    callbackId: callbackId,
+                    op: op,
+                    grant: grant,
+                    destPath: destPath,
+                    srcPath: srcPath,
+                    maxBytes: maxBytes
+                )
+            }
+            return true
+        default:
+            emitFileHandleError(callbackId, code: "E_NOT_SUPPORTED", reason: nil, message: "unknown op \(op)")
+            return true
+        }
+    }
+
+    fileprivate static func clearFileHandleCoordinator(_ coordinator: IOSFileHandlePickerCoordinator) {
+        if fileHandleCoordinator === coordinator {
+            fileHandleCoordinator = nil
+        }
+    }
+
     @discardableResult
     static func chooseFile(
         title: String,
-        defaultPath: String,
+        startIn: String,
         multiple: Bool,
         filtersJson: String,
         callbackId: UInt64
@@ -99,7 +172,7 @@ enum LxAppFile {
         }
 
         let filterSpec = IOSLocalFileFilterSpec(filtersJson: filtersJson)
-        if !multiple, let rootURL = resolveLocalChooserRoot(defaultPath) {
+        if !multiple, let rootURL = resolveLocalChooserRoot(startIn) {
             let coordinator = IOSLocalFileChooserCoordinator(
                 mode: .file(filterSpec: filterSpec),
                 rootURL: rootURL,
@@ -120,13 +193,13 @@ enum LxAppFile {
             callbackId: callbackId
         )
         pickerCoordinator = coordinator
-        return coordinator.present(from: presenter, title: title, defaultPath: defaultPath)
+        return coordinator.present(from: presenter, title: title, startIn: startIn)
     }
 
     @discardableResult
     static func chooseDirectory(
         title: String,
-        defaultPath: String,
+        startIn: String,
         callbackId: UInt64
     ) -> Bool {
         guard let presenter = LxApp.topViewController() else {
@@ -134,7 +207,7 @@ enum LxAppFile {
             return false
         }
 
-        if let rootURL = resolveLocalChooserRoot(defaultPath) {
+        if let rootURL = resolveLocalChooserRoot(startIn) {
             let coordinator = IOSLocalFileChooserCoordinator(
                 mode: .directory,
                 rootURL: rootURL,
@@ -152,7 +225,7 @@ enum LxAppFile {
             callbackId: callbackId
         )
         pickerCoordinator = coordinator
-        return coordinator.present(from: presenter, title: title, defaultPath: defaultPath)
+        return coordinator.present(from: presenter, title: title, startIn: startIn)
     }
 
     fileprivate static func clearPickerCoordinator(_ coordinator: IOSDocumentPickerCoordinator? = nil) {
@@ -280,7 +353,7 @@ private final class IOSDocumentPickerCoordinator: NSObject, UIDocumentPickerDele
         self.callbackId = callbackId
     }
 
-    func present(from presenter: UIViewController, title: String, defaultPath: String) -> Bool {
+    func present(from presenter: UIViewController, title: String, startIn: String) -> Bool {
         let controller: UIDocumentPickerViewController
         switch mode {
         case .file(let multiple, let contentTypes):
@@ -299,7 +372,7 @@ private final class IOSDocumentPickerCoordinator: NSObject, UIDocumentPickerDele
 
         controller.delegate = self
         controller.modalPresentationStyle = .formSheet
-        applyDefaultPath(defaultPath, to: controller)
+        applyStartIn(startIn, to: controller)
         picker = controller
         presenter.present(controller, animated: true)
         let _ = title
@@ -345,8 +418,8 @@ private final class IOSDocumentPickerCoordinator: NSObject, UIDocumentPickerDele
         let _ = onCallback(callbackId, true, json)
     }
 
-    private func applyDefaultPath(_ defaultPath: String, to controller: UIDocumentPickerViewController) {
-        let trimmed = defaultPath.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func applyStartIn(_ startIn: String, to controller: UIDocumentPickerViewController) {
+        let trimmed = startIn.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             return
         }
@@ -813,8 +886,8 @@ private func parseDocumentContentTypes(_ filtersJson: String) -> [UTType] {
     return contentTypes.isEmpty ? allFileContentTypes() : Array(Set(contentTypes))
 }
 
-private func resolveLocalChooserRoot(_ defaultPath: String) -> URL? {
-    let trimmed = defaultPath.trimmingCharacters(in: .whitespacesAndNewlines)
+private func resolveLocalChooserRoot(_ startIn: String) -> URL? {
+    let trimmed = startIn.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else {
         return nil
     }
@@ -825,6 +898,354 @@ private func resolveLocalChooserRoot(_ defaultPath: String) -> URL? {
         return nil
     }
     return isDirectory.boolValue ? candidate : candidate.deletingLastPathComponent()
+}
+
+private func emitFileHandleJson(_ callbackId: UInt64, _ payload: [String: Any]) {
+    if let data = try? JSONSerialization.data(withJSONObject: payload, options: []),
+       let json = String(data: data, encoding: .utf8) {
+        let _ = onCallback(callbackId, true, json)
+    } else {
+        let _ = onCallback(callbackId, false, "1000")
+    }
+}
+
+private func emitFileHandleError(_ callbackId: UInt64, code: String, reason: String?, message: String) {
+    var err: [String: Any] = ["code": code, "message": message]
+    if let reason {
+        err["reason"] = reason
+    }
+    emitFileHandleJson(callbackId, ["error": err])
+}
+
+private enum GrantResolution {
+    case resolved(URL, isBookmark: Bool)
+    case missing
+    case revoked
+}
+
+private func resolveBookmarkGrant(_ grant: String) -> GrantResolution {
+    guard grant.hasPrefix("bookmark:") else {
+        return .resolved(URL(fileURLWithPath: grant), isBookmark: false)
+    }
+    let b64 = String(grant.dropFirst("bookmark:".count))
+    guard let data = Data(base64Encoded: b64) else { return .revoked }
+    var stale = false
+    do {
+        let url = try URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale)
+        // Deleting in Files moves the item to Recently Deleted, where the bookmark still resolves.
+        if url.pathComponents.contains(".Trash") {
+            return .missing
+        }
+        return .resolved(url, isBookmark: true)
+    } catch let err as NSError {
+        if err.domain == NSCocoaErrorDomain,
+           err.code == NSFileNoSuchFileError || err.code == NSFileReadNoSuchFileError {
+            return .missing
+        }
+        return .revoked
+    }
+}
+
+private func notFoundError() -> NSError {
+    NSError(domain: NSCocoaErrorDomain, code: NSFileNoSuchFileError, userInfo: [NSLocalizedDescriptionKey: "file not found"])
+}
+
+private func makeBookmarkGrant(for url: URL) throws -> String {
+    let data = try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+    return "bookmark:" + data.base64EncodedString()
+}
+
+private func buildIOSStamp(for url: URL) throws -> [String: Any] {
+    let keys: Set<URLResourceKey> = [.nameKey, .fileSizeKey, .contentModificationDateKey, .isWritableKey, .localizedNameKey]
+    // URL caches resource values; a stale cache would hide a concurrent change.
+    var url = url
+    url.removeAllCachedResourceValues()
+    let values = try url.resourceValues(forKeys: keys)
+    var stamp: [String: Any] = [
+        "name": values.name ?? url.lastPathComponent,
+        "size": values.fileSize ?? 0,
+        "writable": values.isWritable ?? true,
+    ]
+    if let date = values.contentModificationDate {
+        let ns = Int64(date.timeIntervalSince1970 * 1_000_000_000.0)
+        stamp["modifiedNs"] = String(ns)
+    }
+    let parent = url.deletingLastPathComponent().lastPathComponent
+    if !parent.isEmpty {
+        stamp["location"] = parent
+    }
+    return stamp
+}
+
+private func classifyIOSError(_ error: NSError) -> (String, String?) {
+    if error.domain == NSCocoaErrorDomain {
+        switch error.code {
+        case NSFileReadNoSuchFileError, NSFileNoSuchFileError:
+            return ("E_NOT_FOUND", nil)
+        case NSFileReadNoPermissionError:
+            return ("E_PERMISSION_DENIED", "accessRevoked")
+        case NSFileWriteNoPermissionError:
+            return ("E_PERMISSION_DENIED", "fileReadOnly")
+        case NSFileWriteOutOfSpaceError:
+            return ("E_IO", "storageFull")
+        default:
+            break
+        }
+    }
+    return ("E_IO", nil)
+}
+
+/// Two attempts: "changed mid-read twice in a row" is the contract's failure.
+private let fileHandleReadAttempts = 2
+
+private func sameVersion(_ a: [String: Any], _ b: [String: Any]) -> Bool {
+    (a["size"] as? Int) == (b["size"] as? Int) && (a["modifiedNs"] as? String) == (b["modifiedNs"] as? String)
+}
+
+private func handleFileHandleIO(
+    callbackId: UInt64,
+    op: String,
+    grant: String,
+    destPath: String,
+    srcPath: String,
+    maxBytes: UInt64
+) {
+    let url: URL
+    let isBookmark: Bool
+    switch resolveBookmarkGrant(grant) {
+    case .missing:
+        emitFileHandleError(callbackId, code: "E_NOT_FOUND", reason: nil, message: "file not found")
+        return
+    case .revoked:
+        emitFileHandleError(callbackId, code: "E_PERMISSION_DENIED", reason: "accessRevoked", message: "access to the file was revoked")
+        return
+    case .resolved(let resolved, let bookmark):
+        url = resolved
+        isBookmark = bookmark
+    }
+    let accessed = url.startAccessingSecurityScopedResource()
+    defer {
+        if accessed {
+            url.stopAccessingSecurityScopedResource()
+        }
+    }
+    if !FileManager.default.fileExists(atPath: url.path) {
+        // Without granted access the sandbox hides an existing file, so absence proves nothing.
+        if accessed || !isBookmark {
+            emitFileHandleError(callbackId, code: "E_NOT_FOUND", reason: nil, message: "file not found")
+        } else {
+            emitFileHandleError(callbackId, code: "E_PERMISSION_DENIED", reason: "accessRevoked", message: "access to the file was revoked")
+        }
+        return
+    }
+
+    let coordinator = NSFileCoordinator(filePresenter: nil)
+    var coordError: NSError?
+    var innerError: NSError?
+    var resultStamp: [String: Any]?
+    var tooLarge = false
+    var torn = false
+
+    switch op {
+    case "stat":
+        coordinator.coordinate(readingItemAt: url, options: [], error: &coordError) { readURL in
+            do {
+                resultStamp = try buildIOSStamp(for: readURL)
+            } catch let err as NSError {
+                innerError = err
+            }
+        }
+    case "read":
+        coordinator.coordinate(readingItemAt: url, options: [], error: &coordError) { readURL in
+            do {
+                // A writer outside file coordination can still change the file mid-read.
+                for _ in 0..<fileHandleReadAttempts {
+                    let before = try buildIOSStamp(for: readURL)
+                    let size = (before["size"] as? Int) ?? 0
+                    if UInt64(max(size, 0)) > maxBytes {
+                        tooLarge = true
+                        return
+                    }
+                    let data = try Data(contentsOf: readURL)
+                    if UInt64(data.count) > maxBytes {
+                        tooLarge = true
+                        return
+                    }
+                    let after = try buildIOSStamp(for: readURL)
+                    if sameVersion(before, after), data.count == (after["size"] as? Int) {
+                        try data.write(to: URL(fileURLWithPath: destPath), options: .atomic)
+                        resultStamp = after
+                        return
+                    }
+                }
+                torn = true
+            } catch let err as NSError {
+                innerError = err
+            }
+        }
+    case "replace":
+        coordinator.coordinate(writingItemAt: url, options: .forReplacing, error: &coordError) { writeURL in
+            do {
+                guard FileManager.default.fileExists(atPath: writeURL.path) else {
+                    innerError = notFoundError()
+                    return
+                }
+                let data = try Data(contentsOf: URL(fileURLWithPath: srcPath))
+                try data.write(to: writeURL, options: .atomic)
+                resultStamp = try buildIOSStamp(for: writeURL)
+            } catch let err as NSError {
+                innerError = err
+            }
+        }
+    default:
+        emitFileHandleError(callbackId, code: "E_NOT_SUPPORTED", reason: nil, message: "unknown op")
+        return
+    }
+
+    if tooLarge {
+        emitFileHandleError(callbackId, code: "E_QUOTA", reason: "fileTooLarge", message: "file exceeds \(maxBytes) byte limit")
+        return
+    }
+    if torn {
+        emitFileHandleError(callbackId, code: "E_IO", reason: nil, message: "file changed while reading twice in a row")
+        return
+    }
+    if let err = innerError ?? coordError {
+        let (code, reason) = classifyIOSError(err)
+        emitFileHandleError(callbackId, code: code, reason: reason, message: err.localizedDescription)
+        return
+    }
+    if let stamp = resultStamp {
+        emitFileHandleJson(callbackId, ["stamp": stamp])
+    } else {
+        emitFileHandleError(callbackId, code: "E_IO", reason: nil, message: "missing file stamp")
+    }
+}
+
+@MainActor
+private final class IOSFileHandlePickerCoordinator: NSObject, UIDocumentPickerDelegate {
+    enum Mode {
+        case open(contentTypes: [UTType], startIn: String)
+        case save(suggestedName: String, payloadPath: String, startIn: String)
+    }
+
+    private let mode: Mode
+    private let callbackId: UInt64
+    private var stagedTempURL: URL?
+    private var didFinish = false
+
+    init(mode: Mode, callbackId: UInt64) {
+        self.mode = mode
+        self.callbackId = callbackId
+    }
+
+    func present(from presenter: UIViewController) -> Bool {
+        let controller: UIDocumentPickerViewController
+        let startIn: String
+        switch mode {
+        case .open(let contentTypes, let start):
+            startIn = start
+            controller = UIDocumentPickerViewController(
+                forOpeningContentTypes: contentTypes.isEmpty ? allFileContentTypes() : contentTypes,
+                asCopy: false
+            )
+            controller.allowsMultipleSelection = false
+        case .save(let suggestedName, let payloadPath, let start):
+            startIn = start
+            let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("lx-save-stage-\(UUID().uuidString)", isDirectory: true)
+            let safeName = suggestedName.isEmpty ? "untitled" : suggestedName
+            let stagedURL = tempDir.appendingPathComponent(safeName)
+            do {
+                try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+                if !payloadPath.isEmpty {
+                    try FileManager.default.copyItem(at: URL(fileURLWithPath: payloadPath), to: stagedURL)
+                } else {
+                    try Data().write(to: stagedURL)
+                }
+                stagedTempURL = tempDir
+            } catch {
+                emitFileHandleError(callbackId, code: "E_IO", reason: nil, message: error.localizedDescription)
+                finish()
+                return true
+            }
+            controller = UIDocumentPickerViewController(forExporting: [stagedURL], asCopy: false)
+        }
+
+        if !startIn.isEmpty, case .resolved(let startURL, let isBookmark) = resolveBookmarkGrant(startIn) {
+            // A bookmark is always a file handle; checking it on disk would need its scoped access.
+            if isBookmark {
+                controller.directoryURL = startURL.deletingLastPathComponent()
+            } else {
+                var isDir: ObjCBool = false
+                if FileManager.default.fileExists(atPath: startURL.path, isDirectory: &isDir) {
+                    controller.directoryURL = isDir.boolValue ? startURL : startURL.deletingLastPathComponent()
+                }
+            }
+        }
+        controller.delegate = self
+        controller.modalPresentationStyle = .formSheet
+        presenter.present(controller, animated: true)
+        return true
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        guard !didFinish else { return }
+        emitFileHandleJson(callbackId, ["canceled": true])
+        finish()
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard !didFinish else { return }
+        guard let url = urls.first else {
+            emitFileHandleJson(callbackId, ["canceled": true])
+            finish()
+            return
+        }
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer {
+            if accessed {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+        do {
+            let grant = try makeBookmarkGrant(for: url)
+            let name = url.lastPathComponent
+            let mimeType = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType
+            switch mode {
+            case .open:
+                var payload: [String: Any] = [
+                    "canceled": false,
+                    "grant": grant,
+                    "name": name,
+                ]
+                if let mimeType { payload["mimeType"] = mimeType }
+                emitFileHandleJson(callbackId, payload)
+            case .save:
+                let stamp = try buildIOSStamp(for: url)
+                var payload: [String: Any] = [
+                    "canceled": false,
+                    "grant": grant,
+                    "name": name,
+                    "stamp": stamp,
+                ]
+                if let mimeType { payload["mimeType"] = mimeType }
+                emitFileHandleJson(callbackId, payload)
+            }
+        } catch let err as NSError {
+            let (code, reason) = classifyIOSError(err)
+            emitFileHandleError(callbackId, code: code, reason: reason, message: err.localizedDescription)
+        }
+        finish()
+    }
+
+    private func finish() {
+        didFinish = true
+        if let tempDir = stagedTempURL {
+            try? FileManager.default.removeItem(at: tempDir)
+            stagedTempURL = nil
+        }
+        LxAppFile.clearFileHandleCoordinator(self)
+    }
 }
 
 @MainActor
@@ -954,9 +1375,19 @@ enum LxAppFile {
     }
 
     @discardableResult
+    static func fileHandleCall(
+        callbackId: UInt64,
+        op: String,
+        argsJson: String
+    ) -> Bool {
+        let _ = (callbackId, op, argsJson)
+        return false
+    }
+
+    @discardableResult
     static func chooseFile(
         title: String,
-        defaultPath: String,
+        startIn: String,
         multiple: Bool,
         filtersJson: String,
         callbackId: UInt64
@@ -969,7 +1400,7 @@ enum LxAppFile {
         if !title.isEmpty {
             panel.title = title
         }
-        applyDefaultPath(defaultPath, to: panel)
+        applyStartIn(startIn, to: panel)
         let contentTypes = parseDocumentContentTypesForMac(filtersJson)
         if !contentTypes.isEmpty, !(contentTypes.count == 1 && contentTypes.first == .item) {
             panel.allowedContentTypes = contentTypes
@@ -1000,7 +1431,7 @@ enum LxAppFile {
     @discardableResult
     static func chooseDirectory(
         title: String,
-        defaultPath: String,
+        startIn: String,
         callbackId: UInt64
     ) -> Bool {
         let panel = NSOpenPanel()
@@ -1011,7 +1442,7 @@ enum LxAppFile {
         if !title.isEmpty {
             panel.title = title
         }
-        applyDefaultPath(defaultPath, to: panel)
+        applyStartIn(startIn, to: panel)
 
         guard panel.runModal() == .OK else {
             let _ = onCallback(callbackId, true, "{\"canceled\":true,\"paths\":[]}")
@@ -1035,8 +1466,8 @@ enum LxAppFile {
         return true
     }
 
-    private static func applyDefaultPath(_ defaultPath: String, to panel: NSOpenPanel) {
-        let trimmed = defaultPath.trimmingCharacters(in: .whitespacesAndNewlines)
+    private static func applyStartIn(_ startIn: String, to panel: NSOpenPanel) {
+        let trimmed = startIn.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             return
         }

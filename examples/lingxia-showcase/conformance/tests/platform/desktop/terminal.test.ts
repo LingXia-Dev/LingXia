@@ -274,7 +274,7 @@ test('applies a chosen color scheme to native chrome at once', {
       await settingsApp.logic.eval({ timeout: 20_000 }, async ({ lx }, config) => {
         const { settings } = lx.control.terminal as ControlSurfaceTerminalApi;
         const current = await settings.get();
-        await settings.update({ ...(config as object), ifRevision: current.revision });
+        await settings.update({ ...(config as object), baseRevision: current.revision });
       }, initial.config as unknown as JsonValue);
     }
     await closeHandles(app, '__terminalThemeAutomationHandles');

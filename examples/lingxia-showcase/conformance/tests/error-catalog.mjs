@@ -20,7 +20,7 @@ export const families = [
       'wifiPermissionDenied', 'wifiDisabled',
       'wifiNetworkNotFound', 'placementUnsupported', 'appOpenInOtherRole', 'rootSurfaceLocked', 'surfaceClosed',
       'appUnderMaintenance',
-      'appSuspended', 'notControlApp', 'tabAlreadyOpen', 'stackFull', 'revisionOutdated', 'appClosed', 'pageUnloaded',
+      'appSuspended', 'notControlApp', 'tabAlreadyOpen', 'stackFull', 'appClosed', 'pageUnloaded',
       'tabBarNotDeclared', 'directoryNotEmpty', 'appIncompatible', 'audioFormatUnsupported',
       'audioOutputUnsupported', 'audioDisposed', 'audioInterrupted', 'audioNotLoaded',
       'sourceInvalid', 'sourceNotGranted', 'videoFormatUnsupported', 'videoDecodeFailed', 'videoDecoderMissing', 'videoPlayerMissing', 'videoSessionLimit',
@@ -29,7 +29,7 @@ export const families = [
       'storageFull',
       'elementNotFound', 'automationWaitTimedOut',
       'evalTimedOut', 'webviewNotReady', 'ambiguousTarget', 'staleTarget', 'desktopUnavailable',
-      'pageNotFound', 'hostRunRequired'],
+      'pageNotFound', 'hostRunRequired', 'accessRevoked', 'fileReadOnly', 'fileTooLarge'],
     remaining: 'The table maps business codes to reasons; placement, takedown, package-compatibility, audio and most business failures are not induced on a device here.',
   },
   {

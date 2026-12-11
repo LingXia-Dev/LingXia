@@ -128,6 +128,7 @@ export const facts = new Map([
   ['canRedo', 'the editor has a step to redo'],
   ['hasMore', 'the source has rows beyond those loaded'],
   ['hasMedia', 'the message carries a picture or video'],
+  ['canSaveAs', 'the source supplies a saveAs handler'],
 ]);
 
 // Parameters named `kind`, which otherwise names only a data discriminant.

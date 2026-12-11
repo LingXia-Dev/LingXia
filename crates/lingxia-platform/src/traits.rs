@@ -15,6 +15,7 @@ pub mod clipboard;
 pub mod connectivity;
 pub mod device;
 pub mod file;
+pub mod file_handle;
 pub mod gesture;
 pub mod host;
 pub mod keyboard;
@@ -42,6 +43,7 @@ pub mod prelude {
     pub use super::clipboard::Clipboard;
     pub use super::connectivity::Connectivity;
     pub use super::file::Files;
+    pub use super::file_handle::FileHandles;
     pub use super::host::{
         Absent, Automation, DesktopAutomation, DesktopChrome, HandheldDevice, Host, HostEnv,
         Notifications, PageChrome, Presenter, SelfInstall,

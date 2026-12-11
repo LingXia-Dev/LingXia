@@ -345,14 +345,17 @@ mod bridge {
         #[swift_bridge(swift_name = "LxApp.chooseFile")]
         fn pick_file(
             title: &str,
-            default_path: &str,
+            start_in: &str,
             multiple: bool,
             filters_json: &str,
             callback_id: u64,
         ) -> bool;
 
         #[swift_bridge(swift_name = "LxApp.chooseDirectory")]
-        fn pick_directory(title: &str, default_path: &str, callback_id: u64) -> bool;
+        fn pick_directory(title: &str, start_in: &str, callback_id: u64) -> bool;
+
+        #[swift_bridge(swift_name = "LxApp.fileHandleCall")]
+        fn file_handle_call(callback_id: u64, op: &str, args_json: &str) -> bool;
 
         #[swift_bridge(swift_name = "LxApp.revealInFileManager")]
         fn reveal_in_file_manager(path: &str) -> bool;
@@ -514,7 +517,7 @@ pub use bridge::{
     extract_video_thumbnail, get_image_info, get_video_info, scan_code,
 };
 #[cfg(target_os = "ios")]
-pub use bridge::{pick_directory, pick_file};
+pub use bridge::{file_handle_call, pick_directory, pick_file};
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub use bridge::{audio_attach, audio_capabilities, audio_send};

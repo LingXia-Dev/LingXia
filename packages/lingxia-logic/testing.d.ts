@@ -88,6 +88,8 @@ export interface MountedPage<D extends PageDefinition> {
   show(options?: { params?: ParamsOf<D> }): Promise<void>;
   /** Run `onHide`. */
   hide(): Promise<void>;
+  /** Change the host window's focus state for `page.focused` watchers. */
+  setFocused(focused: boolean): void;
   /** Pull to refresh: run `onRefresh` as a pull does; rejects with what it throws. */
   refresh(): Promise<void>;
   /**

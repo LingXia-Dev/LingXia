@@ -22,15 +22,15 @@ type ChangeListeners = Rc<RefCell<Vec<Option<JSFunc>>>>;
 #[derive(FromJSObject)]
 #[ts_skip]
 struct RevisionOptions {
-    #[js_name = "ifRevision"]
-    if_revision: u64,
+    #[js_name = "baseRevision"]
+    base_revision: u64,
 }
 
 #[derive(FromJSObject)]
 #[ts_skip]
 struct ResetOptions {
-    #[js_name = "ifRevision"]
-    if_revision: u64,
+    #[js_name = "baseRevision"]
+    base_revision: u64,
     scope: Option<String>,
 }
 
@@ -189,20 +189,24 @@ fn config_error(error: ConfigError) -> RongJSError {
     HostError::new(code, message).into()
 }
 
-fn mutation_error(error: MutationError) -> RongJSError {
-    match error {
-        MutationError::Config(error) => config_error(error),
-        MutationError::RevisionConflict { expected, actual } => HostError::new(
-            rong::error::E_INVALID_STATE,
-            "terminal settings changed since they were read",
-        )
-        .with_reason("revisionOutdated")
-        .with_data(rong::err_data!({
-            expectedRevision: (expected),
-            actualRevision: (actual)
-        }))
-        .into(),
-    }
+fn mutation_outcome(
+    ctx: &JSContext,
+    result: Result<lingxia_terminal_config::runtime::MutationResult, MutationError>,
+    data_dir: &Path,
+    system_is_dark: bool,
+) -> JSResult<JSValue> {
+    let outcome = match result {
+        Ok(_) => "saved",
+        Err(MutationError::RevisionConflict { .. }) => "conflict",
+        Err(MutationError::Config(error)) => return Err(config_error(error)),
+    };
+    to_js(
+        ctx,
+        &serde_json::json!({
+            "outcome": outcome,
+            "snapshot": snapshot_value(data_dir, system_is_dark),
+        }),
+    )
 }
 
 fn snapshot_value(data_dir: &Path, system_is_dark: bool) -> serde_json::Value {
@@ -272,16 +276,15 @@ async fn settings_update(ctx: JSContext, patch: JSValue) -> JSResult<JSValue> {
     let mut patch = object_json(&patch, "terminal settings patch")?;
     // The revision rides in the patch; the stored settings never see it.
     if let Some(fields) = patch.as_object_mut() {
-        fields.remove("ifRevision");
+        fields.remove("baseRevision");
     }
-    lingxia_terminal_config::runtime::apply_config_if_revision(
+    let result = lingxia_terminal_config::runtime::apply_config_at_base_revision(
         &data_dir,
         &patch,
-        options.if_revision,
+        options.base_revision,
         system_is_dark,
-    )
-    .map_err(mutation_error)?;
-    to_js(&ctx, &snapshot_value(&data_dir, system_is_dark))
+    );
+    mutation_outcome(&ctx, result, &data_dir, system_is_dark)
 }
 
 async fn settings_reset(ctx: JSContext, options: JSValue) -> JSResult<JSValue> {
@@ -289,14 +292,13 @@ async fn settings_reset(ctx: JSContext, options: JSValue) -> JSResult<JSValue> {
     let options = options
         .to_rust::<ResetOptions>()
         .map_err(|error| error.at_argument(1))?;
-    lingxia_terminal_config::runtime::reset_config_if_revision(
+    let result = lingxia_terminal_config::runtime::reset_config_at_base_revision(
         &data_dir,
         options.scope.as_deref(),
-        options.if_revision,
+        options.base_revision,
         system_is_dark,
-    )
-    .map_err(mutation_error)?;
-    to_js(&ctx, &snapshot_value(&data_dir, system_is_dark))
+    );
+    mutation_outcome(&ctx, result, &data_dir, system_is_dark)
 }
 
 async fn schemes_list(ctx: JSContext) -> JSResult<JSValue> {
@@ -339,7 +341,7 @@ async fn schemes_import_file(
                 .collect(),
         }],
         title: None,
-        default_path: None,
+        start_in: None,
         owner: app.dialog_owner(),
     };
     let picker = app.clone();

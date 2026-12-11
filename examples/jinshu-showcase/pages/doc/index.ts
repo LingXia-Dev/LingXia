@@ -2,6 +2,7 @@ import { definePage, lx, type } from '@lingxia/logic';
 import { extractOutline, type JinshuDocument, type OutlineItem } from '@liulidesign/jinshu/schema';
 import { emptyJinshuPageState } from '@liulidesign/jinshu/source';
 import {
+  ensureLocalFileRegistered,
   getSavedDoc,
   isCourse,
   LESSON_KEY,
@@ -76,6 +77,7 @@ export default definePage({
         });
         // Each page shows the runs started from it; another document's page starts clean.
         unwatchRuns = watchRuns(runs => thisPage.update(d => void (d.runs = runs.filter(r => r.doc === key))));
+        await ensureLocalFileRegistered(key).catch(() => undefined);
         await shown.show(key);
         markSeen(key);
       },

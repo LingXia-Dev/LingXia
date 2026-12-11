@@ -4,6 +4,69 @@
 //! page stack operations, and view-call convenience APIs.
 
 use super::*;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+/// Host-window focus as last observed and as last reported to Logic. While a native modal picker
+/// is open nothing is reported, so the picker's own focus bounce never reaches `page.focused`.
+pub(crate) struct HostFocus {
+    pickers: AtomicUsize,
+    observed: AtomicBool,
+    reported: AtomicBool,
+}
+
+impl HostFocus {
+    pub(crate) fn new() -> Self {
+        Self {
+            pickers: AtomicUsize::new(0),
+            observed: AtomicBool::new(true),
+            reported: AtomicBool::new(true),
+        }
+    }
+
+    fn begin_picker(&self) {
+        self.pickers.fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// The change to report when the last picker closes, so focus moved meanwhile is not lost.
+    fn end_picker(&self) -> Option<bool> {
+        let prev = self
+            .pickers
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+                Some(n.saturating_sub(1))
+            });
+        if prev != Ok(1) {
+            return None;
+        }
+        self.report(self.observed.load(Ordering::Acquire))
+    }
+
+    /// The change to report now, if any.
+    fn observe(&self, focused: bool) -> Option<bool> {
+        self.observed.store(focused, Ordering::Release);
+        if self.pickers.load(Ordering::Acquire) > 0 {
+            return None;
+        }
+        self.report(focused)
+    }
+
+    fn report(&self, focused: bool) -> Option<bool> {
+        (self.reported.swap(focused, Ordering::AcqRel) != focused).then_some(focused)
+    }
+}
+
+/// RAII guard returned by [`LxApp::begin_modal_picker`]; focus changes while it lives are
+/// reported when the last guard drops.
+pub struct ModalPickerGuard {
+    lxapp: Arc<LxApp>,
+}
+
+impl Drop for ModalPickerGuard {
+    fn drop(&mut self) {
+        if let Some(focused) = self.lxapp.host_focus.end_picker() {
+            self.lxapp.notify_host_focus(focused);
+        }
+    }
+}
 
 fn navigation_operation(nav_type: crate::page::NavigationType) -> &'static str {
     match nav_type {
@@ -1288,6 +1351,26 @@ impl LxApp {
         self.notify_app_service(event, payload_json, false)
     }
 
+    /// Holds back host-window focus reports while a native modal picker is open.
+    pub fn begin_modal_picker(&self) -> ModalPickerGuard {
+        self.host_focus.begin_picker();
+        ModalPickerGuard {
+            lxapp: self.clone_arc(),
+        }
+    }
+
+    /// Updates whether the host window presenting this app holds OS input focus.
+    pub fn set_host_window_focused(&self, focused: bool) {
+        if let Some(focused) = self.host_focus.observe(focused) {
+            self.notify_host_focus(focused);
+        }
+    }
+
+    fn notify_host_focus(&self, focused: bool) {
+        let payload = if focused { "true" } else { "false" }.to_string();
+        let _ = self.appservice_notify(AppServiceEvent::OnFocusChange, Some(payload));
+    }
+
     /// `reveal`: the show a closing main sends the lxapp it leaves in front.
     pub(crate) fn notify_app_service(
         &self,
@@ -1695,6 +1778,43 @@ fn leave_outcome(position: Option<usize>, depth: usize, pinned: bool, closed: bo
             Leave::Refused("only the top page can close itself; a page under it cannot yet")
         }
         Some(_) => Leave::Back,
+    }
+}
+
+#[cfg(test)]
+mod host_focus_tests {
+    use super::HostFocus;
+    use std::sync::atomic::Ordering;
+
+    #[test]
+    fn focus_lost_during_a_picker_is_reported_when_it_closes() {
+        let focus = HostFocus::new();
+        focus.begin_picker();
+        assert_eq!(focus.observe(false), None);
+        assert_eq!(focus.end_picker(), Some(false));
+        assert!(!focus.reported.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn focus_regained_during_a_picker_is_reported_when_it_closes() {
+        let focus = HostFocus::new();
+        assert_eq!(focus.observe(false), Some(false));
+        focus.begin_picker();
+        assert_eq!(focus.observe(true), None);
+        assert_eq!(focus.end_picker(), Some(true));
+        assert!(focus.reported.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn a_pickers_own_focus_bounce_reports_nothing() {
+        let focus = HostFocus::new();
+        focus.begin_picker();
+        focus.begin_picker();
+        assert_eq!(focus.observe(false), None);
+        assert_eq!(focus.observe(true), None);
+        assert_eq!(focus.end_picker(), None);
+        assert_eq!(focus.observe(false), None, "one picker is still open");
+        assert_eq!(focus.end_picker(), Some(false));
     }
 }
 

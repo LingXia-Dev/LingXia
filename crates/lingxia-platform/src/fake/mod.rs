@@ -25,6 +25,10 @@ use crate::traits::clipboard::{
 };
 use crate::traits::device::{NativeDevice, NativeHardware};
 use crate::traits::file::{Files, OpenFile, PickDirectory, PickFiles, PickedFiles, PickedPath};
+use crate::traits::file_handle::{
+    FileHandleGrant, FileHandleStamp, FileHandles, OpenFileHandle, OpenedFileHandle,
+    SaveFileHandle, SavePayload,
+};
 use crate::traits::gesture::{
     AppGestureRequest, AppGestureResult, ChromeElement, FlingDirection, GestureInput,
     GestureTarget, HostCapability, NativeGesture, PullRefreshIndicator, WindowFrame,
@@ -153,12 +157,71 @@ impl Call {
     }
 }
 
+/// An in-memory file entry for [`FakePlatform`]'s [`FileHandles`] implementation.
+#[derive(Debug, Clone)]
+pub struct FakeFileHandleEntry {
+    pub name: String,
+    pub mime_type: Option<String>,
+    pub bytes: Vec<u8>,
+    pub modified_ns: Option<i128>,
+    pub file_id: Option<String>,
+    pub writable: bool,
+    pub location: Option<String>,
+    pub revoked: bool,
+}
+
+impl FakeFileHandleEntry {
+    pub fn new(name: impl Into<String>, bytes: Vec<u8>) -> Self {
+        Self {
+            name: name.into(),
+            mime_type: Some("text/markdown".to_string()),
+            bytes,
+            modified_ns: Some(1_700_000_000_000_000_000),
+            file_id: Some("1:1".to_string()),
+            writable: true,
+            location: Some("/fake/docs".to_string()),
+            revoked: false,
+        }
+    }
+
+    fn to_stamp(&self) -> FileHandleStamp {
+        let digest = if self.modified_ns.is_none() {
+            Some(fake_digest_hex(&self.bytes))
+        } else {
+            None
+        };
+        FileHandleStamp {
+            name: self.name.clone(),
+            size: self.bytes.len() as u64,
+            modified_ns: self.modified_ns,
+            file_id: self.file_id.clone(),
+            digest,
+            writable: self.writable,
+            location: self.location.clone(),
+        }
+    }
+}
+
+fn fake_digest_hex(bytes: &[u8]) -> String {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for &b in bytes {
+        hash ^= b as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("{hash:016x}")
+}
+
 #[derive(Default)]
 struct State {
     calls: Vec<Call>,
     failures: HashMap<&'static str, Error>,
     assets: HashMap<String, Vec<u8>>,
     secure: HashMap<String, Vec<u8>>,
+    file_references: HashMap<String, Vec<u8>>,
+    file_handles: HashMap<String, FakeFileHandleEntry>,
+    next_open_handle: Option<String>,
+    next_save_handle: Option<String>,
+    file_handle_reads: usize,
     dark: bool,
 }
 
@@ -255,6 +318,38 @@ impl FakePlatform {
             },
             pseudo_console: false,
         })
+    }
+
+    /// Registers bytes for a simulated platform file reference (`content://`, `datashare://`).
+    pub fn register_file_reference(&self, reference: impl Into<String>, bytes: Vec<u8>) {
+        self.state()
+            .file_references
+            .insert(reference.into(), bytes);
+    }
+
+    /// Registers a simulated external file handle entry under `grant`.
+    pub fn insert_file_handle(&self, grant: impl Into<String>, entry: FakeFileHandleEntry) {
+        self.state().file_handles.insert(grant.into(), entry);
+    }
+
+    /// Removes a simulated external file handle entry (simulating deletion on disk).
+    pub fn remove_file_handle(&self, grant: &str) {
+        self.state().file_handles.remove(grant);
+    }
+
+    /// Scripts the grant returned by the next `open_file_handle` call.
+    pub fn set_next_open_file_handle(&self, grant: Option<String>) {
+        self.state().next_open_handle = grant;
+    }
+
+    /// Scripts the grant created/updated by the next `save_file_handle` call.
+    pub fn set_next_save_file_handle(&self, grant: Option<String>) {
+        self.state().next_save_handle = grant;
+    }
+
+    /// Number of `read_file_handle` calls executed on this fake.
+    pub fn file_handle_read_count(&self) -> usize {
+        self.state().file_handle_reads
     }
 
     /// Answer `capabilities()` with `caps`; the gated calls follow it.
@@ -739,6 +834,162 @@ impl Files for FakePlatform {
     ) -> impl Future<Output = Result<crate::traits::UserChoice<PickedPath>, Error>> + Send {
         let result = self.gated("pick_directory", self.caps.pickers.directory);
         async move { result.map(|()| crate::traits::UserChoice::Dismissed) }
+    }
+
+    fn read_file_reference(
+        &self,
+        reference: &str,
+        dest: &std::path::Path,
+        max_bytes: Option<u64>,
+    ) -> impl Future<Output = Result<u64, Error>> + Send {
+        let result = self.other("read_file_reference").and_then(|()| {
+            let bytes = self
+                .state()
+                .file_references
+                .get(reference)
+                .cloned()
+                .ok_or_else(|| Error::not_found(format!("platform file reference not found: {reference}")))?;
+            if let Some(limit) = max_bytes
+                && bytes.len() as u64 > limit
+            {
+                return Err(Error::new(
+                    lingxia_error::code::QUOTA,
+                    format!("file exceeds the {limit} byte limit"),
+                ));
+            }
+            if let Some(parent) = dest.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|err| Error::io(format!("create scratch dir failed: {err}")))?;
+            }
+            std::fs::write(dest, &bytes)
+                .map_err(|err| Error::io(format!("write scratch file failed: {err}")))?;
+            Ok(bytes.len() as u64)
+        });
+        async move { result }
+    }
+}
+
+impl FileHandles for FakePlatform {
+    fn open_file_handle(
+        &self,
+        _req: OpenFileHandle,
+    ) -> impl Future<Output = Result<crate::traits::UserChoice<OpenedFileHandle>, Error>> + Send {
+        let result = self.other("open_file_handle").and_then(|()| {
+            let mut state = self.state();
+            let Some(grant) = state.next_open_handle.take() else {
+                return Ok(crate::traits::UserChoice::Dismissed);
+            };
+            let entry = state
+                .file_handles
+                .get(&grant)
+                .ok_or_else(|| Error::not_found(format!("fake file handle not found: {grant}")))?;
+            Ok(crate::traits::UserChoice::Chosen(OpenedFileHandle {
+                grant: FileHandleGrant(grant),
+                name: entry.name.clone(),
+                mime_type: entry.mime_type.clone(),
+            }))
+        });
+        async move { result }
+    }
+
+    fn save_file_handle(
+        &self,
+        req: SaveFileHandle,
+    ) -> impl Future<
+        Output = Result<crate::traits::UserChoice<(OpenedFileHandle, FileHandleStamp)>, Error>,
+    > + Send {
+        let result = self.other("save_file_handle").and_then(|()| {
+            let mut state = self.state();
+            let Some(grant) = state.next_save_handle.take() else {
+                return Ok(crate::traits::UserChoice::Dismissed);
+            };
+            let bytes = match req.payload {
+                SavePayload::Bytes(b) => b,
+                SavePayload::StreamFrom(path) => std::fs::read(&path)
+                    .map_err(|err| Error::io(format!("read save source failed: {err}")))?,
+            };
+            let entry = FakeFileHandleEntry::new(req.suggested_name, bytes);
+            let stamp = entry.to_stamp();
+            let opened = OpenedFileHandle {
+                grant: FileHandleGrant(grant.clone()),
+                name: entry.name.clone(),
+                mime_type: entry.mime_type.clone(),
+            };
+            state.file_handles.insert(grant, entry);
+            Ok(crate::traits::UserChoice::Chosen((opened, stamp)))
+        });
+        async move { result }
+    }
+
+    fn stat_file_handle(
+        &self,
+        grant: &FileHandleGrant,
+    ) -> impl Future<Output = Result<FileHandleStamp, Error>> + Send {
+        let result = self.other("stat_file_handle").and_then(|()| {
+            let state = self.state();
+            let entry = state
+                .file_handles
+                .get(&grant.0)
+                .ok_or_else(|| Error::not_found(format!("file not found: {}", grant.0)))?;
+            if entry.revoked {
+                return Err(Error::permission_denied("access revoked").with_reason("accessRevoked"));
+            }
+            Ok(entry.to_stamp())
+        });
+        async move { result }
+    }
+
+    fn read_file_handle(
+        &self,
+        grant: &FileHandleGrant,
+        max_bytes: u64,
+    ) -> impl Future<Output = Result<(Vec<u8>, FileHandleStamp), Error>> + Send {
+        let result = self.other("read_file_handle").and_then(|()| {
+            let mut state = self.state();
+            state.file_handle_reads += 1;
+            let entry = state
+                .file_handles
+                .get(&grant.0)
+                .ok_or_else(|| Error::not_found(format!("file not found: {}", grant.0)))?;
+            if entry.revoked {
+                return Err(Error::permission_denied("access revoked").with_reason("accessRevoked"));
+            }
+            if entry.bytes.len() as u64 > max_bytes {
+                return Err(Error::new(
+                    lingxia_error::code::QUOTA,
+                    format!("file exceeds {max_bytes} byte limit"),
+                )
+                .with_reason("fileTooLarge"));
+            }
+            Ok((entry.bytes.clone(), entry.to_stamp()))
+        });
+        async move { result }
+    }
+
+    fn replace_file_handle(
+        &self,
+        grant: &FileHandleGrant,
+        data: Vec<u8>,
+    ) -> impl Future<Output = Result<FileHandleStamp, Error>> + Send {
+        let result = self.other("replace_file_handle").and_then(|()| {
+            let mut state = self.state();
+            let entry = state
+                .file_handles
+                .get_mut(&grant.0)
+                .ok_or_else(|| Error::not_found(format!("file not found: {}", grant.0)))?;
+            if entry.revoked {
+                return Err(Error::permission_denied("access revoked").with_reason("accessRevoked"));
+            }
+            if !entry.writable {
+                return Err(Error::permission_denied("file is read-only").with_reason("fileReadOnly"));
+            }
+            entry.bytes = data;
+            if let Some(ns) = entry.modified_ns.as_mut() {
+                *ns += 1_000_000;
+            }
+            Ok(entry.to_stamp())
+        });
+        async move { result }
     }
 }
 
@@ -1346,7 +1597,7 @@ mod tests {
             assert_eq!(absent(fake.set_tray_badge("1")), !caps.badge.tray);
             let request = PickDirectory {
                 title: None,
-                default_path: None,
+                start_in: None,
                 owner: None,
             };
             let picked = tokio::runtime::Builder::new_current_thread()

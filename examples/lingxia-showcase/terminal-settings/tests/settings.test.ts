@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LxError } from '@lingxia/logic';
 import type {
   TerminalColorSchemeDetails,
   TerminalSettingsPatch,
   TerminalSettingsSnapshot,
+  TerminalSettingsWriteResult,
 } from '@lingxia/logic/internal/terminal-settings';
 import { createLxMock, mount } from '@lingxia/logic/testing';
 import settingsPage from '../pages/settings/index.ts';
@@ -42,32 +42,35 @@ function fakeTerminal(options: { appearance?: 'light' | 'dark'; conflicts?: numb
     },
     warnings: [],
   };
-  const outdated = () => new LxError('revision moved', { code: 'E_INVALID_STATE', reason: 'revisionOutdated' });
-  const check = (ifRevision: number) => {
+  const check = (baseRevision: number): boolean => {
     if (conflicts > 0) {
       conflicts -= 1;
       snapshot = { ...snapshot, revision: snapshot.revision + 1 };
-      throw outdated();
+      return false;
     }
-    if (ifRevision !== snapshot.revision) throw outdated();
+    return baseRevision === snapshot.revision;
   };
   const terminal = {
     settings: {
       get: async () => structuredClone(snapshot),
-      async update({ ifRevision, ...patch }: TerminalSettingsPatch & { ifRevision: number }) {
-        check(ifRevision);
+      async update({ baseRevision, ...patch }: TerminalSettingsPatch & { baseRevision: number }): Promise<TerminalSettingsWriteResult> {
+        if (!check(baseRevision)) {
+          return { outcome: 'conflict', snapshot: structuredClone(snapshot) };
+        }
         calls.update.push(patch);
         const value = {
           font: { ...snapshot.value.font, ...patch.font },
           theme: { ...snapshot.value.theme, ...patch.theme },
         };
         snapshot = { ...snapshot, revision: snapshot.revision + 1, value };
-        return structuredClone(snapshot);
+        return { outcome: 'saved', snapshot: structuredClone(snapshot) };
       },
-      async reset({ ifRevision }: { ifRevision: number }) {
-        check(ifRevision);
+      async reset({ baseRevision }: { baseRevision: number }): Promise<TerminalSettingsWriteResult> {
+        if (!check(baseRevision)) {
+          return { outcome: 'conflict', snapshot: structuredClone(snapshot) };
+        }
         snapshot = { ...snapshot, revision: snapshot.revision + 1, value: structuredClone(defaults), overrides: {} };
-        return structuredClone(snapshot);
+        return { outcome: 'saved', snapshot: structuredClone(snapshot) };
       },
       onChange: () => () => {},
     },
@@ -160,7 +163,7 @@ test('a second conflict in a row is reported, not retried forever', async () => 
   const host = fakeTerminal({ conflicts: 2 });
   const page = await open(host);
   try {
-    await assert.rejects(page.actions.setFont({ size: 20 }), (error: LxError) => error.reason === 'revisionOutdated');
+    await assert.rejects(page.actions.setFont({ size: 20 }), /terminal settings changed while saving/);
   } finally {
     await page.unmount();
   }

@@ -501,18 +501,35 @@ class NativeBridge {
       callbackId: string,
       multiple: string,
       title: string,
-      defaultPath: string,
+      startIn: string,
       filtersJson: string
     ): boolean => {
-      return LxAppFile.chooseFile(callbackId, multiple, title, defaultPath, filtersJson);
+      return LxAppFile.chooseFile(callbackId, multiple, title, startIn, filtersJson);
     });
 
     this.register('chooseDirectory', (
       callbackId: string,
       title: string,
-      defaultPath: string
+      startIn: string
     ): boolean => {
-      return LxAppFile.chooseDirectory(callbackId, title, defaultPath);
+      return LxAppFile.chooseDirectory(callbackId, title, startIn);
+    });
+
+    this.register('readFileReference', (
+      callbackId: string,
+      reference: string,
+      destPath: string,
+      maxBytes: string
+    ): boolean => {
+      return LxAppFile.readFileReference(callbackId, reference, destPath, maxBytes);
+    });
+
+    this.register('fileHandleCall', (
+      callbackId: string,
+      op: string,
+      argsJson: string
+    ): boolean => {
+      return LxAppFile.fileHandleCall(callbackId, op, argsJson);
     });
 
     this.register('share', (

@@ -1,5 +1,16 @@
 (function () {
   const pageDefinitions = new Map();
+  let hostWindowFocused = true;
+  const hostFocusListeners = new Set();
+  Object.defineProperty(globalThis, "__lxSetHostFocus", {
+    value: (focused) => {
+      const next = Boolean(focused);
+      if (hostWindowFocused === next) return;
+      hostWindowFocused = next;
+      for (const listener of [...hostFocusListeners]) listener(next);
+    },
+    configurable: true,
+  });
   // A page used at the wrong time fails as any `lx` call does: an LxError a caller branches on.
   function invalidState(message, reason) {
     const LxError = globalThis[Symbol.for("lingxia.LxError")];
@@ -416,12 +427,26 @@
     // Page timers run on the page's clock: the runtime's timers, or a test's own through `mount`.
     // `page.visible`: on screen as setup runs when a navigation is bringing the page in.
     let shown = identity.visible !== false;
+    let isFocused = shown && hostWindowFocused;
     const resumers = new Set();
     const visibleWatchers = new Set();
+    const focusedWatchers = new Set();
+    function syncFocused() {
+      const next = shown && hostWindowFocused;
+      if (isFocused === next) return;
+      isFocused = next;
+      for (const watcher of [...focusedWatchers]) watcher(next);
+    }
+    const onHostFocus = () => syncFocused();
+    hostFocusListeners.add(onHostFocus);
+    lifetime.signal.addEventListener("abort", () => {
+      hostFocusListeners.delete(onHostFocus);
+    }, { once: true });
     function setShown(value) {
       if (shown === value) return;
       shown = value;
       for (const watcher of [...visibleWatchers]) watcher(value);
+      syncFocused();
     }
     const visible = Object.freeze({
       get() {
@@ -443,6 +468,29 @@
         lifetime.signal.addEventListener("abort", stop, { once: true });
         if (signal) signal.addEventListener("abort", stop, { once: true });
         callback(shown);
+        return stop;
+      },
+    });
+    const focused = Object.freeze({
+      get() {
+        return isFocused;
+      },
+      watch(callback, options) {
+        if (typeof callback !== "function") {
+          throw new TypeError("page.focused.watch takes a callback");
+        }
+        const signal = subscriptionSignal(options);
+        if (lifetime.signal.aborted || (signal && signal.aborted)) return () => {};
+        const watcher = (value) => callback(value);
+        const stop = () => {
+          if (!focusedWatchers.delete(watcher)) return;
+          lifetime.signal.removeEventListener("abort", stop);
+          if (signal) signal.removeEventListener("abort", stop);
+        };
+        focusedWatchers.add(watcher);
+        lifetime.signal.addEventListener("abort", stop, { once: true });
+        if (signal) signal.addEventListener("abort", stop, { once: true });
+        callback(isFocused);
         return stop;
       },
     });
@@ -681,6 +729,7 @@
       orientation,
       env,
       visible,
+      focused,
       after: timers.after,
       every: timers.every,
       get native() {

@@ -13,9 +13,9 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{
-    FOS_ALLOWMULTISELECT, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST,
-    FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, IShellItem, SHCreateItemFromParsingName,
-    SIGDN_FILESYSPATH,
+    FOS_ALLOWMULTISELECT, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT,
+    FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, FileOpenDialog, FileSaveDialog, IFileOpenDialog,
+    IFileSaveDialog, IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GA_ROOT, GetAncestor, IsWindowVisible};
 use windows::core::{HSTRING, PCWSTR};
@@ -33,9 +33,16 @@ pub(crate) struct DialogFilter {
 pub(crate) struct OpenDialog {
     pub kind: DialogKind,
     pub title: Option<String>,
-    pub default_path: Option<String>,
+    pub start_in: Option<String>,
     pub filters: Vec<DialogFilter>,
     /// Key of the WebView whose window owns the dialog.
+    pub owner: Option<String>,
+}
+
+pub(crate) struct SaveDialog {
+    pub suggested_name: String,
+    pub start_in: Option<String>,
+    pub filters: Vec<DialogFilter>,
     pub owner: Option<String>,
 }
 
@@ -55,6 +62,106 @@ pub(crate) async fn show(dialog: OpenDialog) -> Result<Option<Vec<PathBuf>>, Err
         .map_err(|err| Error::internal(format!("failed to start file dialog: {err}")))?;
     rx.await
         .map_err(|_| Error::internal("file dialog thread exited".to_string()))?
+}
+
+pub(crate) async fn show_save(dialog: SaveDialog) -> Result<Option<PathBuf>, Error> {
+    let owner = owner_window(dialog.owner.as_deref()).map(|hwnd| hwnd.0 as isize);
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    std::thread::Builder::new()
+        .name("lx-save-dialog".to_string())
+        .spawn(move || {
+            let owner = owner.map(|raw| HWND(raw as *mut _));
+            let _ = tx.send(show_save_on_sta(&dialog, owner));
+        })
+        .map_err(|err| Error::internal(format!("failed to start save dialog: {err}")))?;
+    rx.await
+        .map_err(|_| Error::internal("save dialog thread exited".to_string()))?
+}
+
+fn show_save_on_sta(dialog: &SaveDialog, owner: Option<HWND>) -> Result<Option<PathBuf>, Error> {
+    let initialized =
+        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) }.is_ok();
+    let result = run_save(dialog, owner)
+        .map_err(|err| Error::internal(format!("system save dialog failed: {}", err.message())));
+    if initialized {
+        unsafe { CoUninitialize() };
+    }
+    result
+}
+
+fn run_save(dialog: &SaveDialog, owner: Option<HWND>) -> windows::core::Result<Option<PathBuf>> {
+    unsafe {
+        let picker: IFileSaveDialog =
+            CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?;
+        let options =
+            picker.GetOptions()? | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_OVERWRITEPROMPT;
+        picker.SetOptions(options)?;
+
+        if !dialog.suggested_name.is_empty() {
+            picker.SetFileName(&HSTRING::from(dialog.suggested_name.as_str()))?;
+        }
+
+        if let Some(path) = &dialog.start_in {
+            match SHCreateItemFromParsingName::<_, _, IShellItem>(
+                &HSTRING::from(path.replace('/', "\\")),
+                None,
+            ) {
+                Ok(folder) => picker.SetFolder(&folder)?,
+                Err(err) => log::warn!("save dialog startIn {path} ignored: {err}"),
+            }
+        }
+
+        let specs: Vec<(HSTRING, HSTRING)> = dialog
+            .filters
+            .iter()
+            .filter(|filter| !filter.extensions.is_empty())
+            .map(|filter| {
+                let pattern = filter
+                    .extensions
+                    .iter()
+                    .map(|ext| format!("*.{ext}"))
+                    .collect::<Vec<_>>()
+                    .join(";");
+                (HSTRING::from(filter.name.as_str()), HSTRING::from(pattern))
+            })
+            .collect();
+        if !specs.is_empty() {
+            let raw: Vec<COMDLG_FILTERSPEC> = specs
+                .iter()
+                .map(|(name, pattern)| COMDLG_FILTERSPEC {
+                    pszName: PCWSTR(name.as_ptr()),
+                    pszSpec: PCWSTR(pattern.as_ptr()),
+                })
+                .collect();
+            picker.SetFileTypes(&raw)?;
+        }
+
+        // Without it a name typed with no extension ("notes") is saved bare.
+        let default_extension = dialog
+            .filters
+            .iter()
+            .flat_map(|filter| filter.extensions.iter())
+            .map(|ext| ext.trim_start_matches('.'))
+            .find(|ext| !ext.is_empty())
+            .or_else(|| {
+                std::path::Path::new(&dialog.suggested_name)
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+            });
+        if let Some(ext) = default_extension {
+            picker.SetDefaultExtension(&HSTRING::from(ext))?;
+        }
+
+        if let Err(err) = picker.Show(owner) {
+            if err.code() == ERROR_CANCELLED.to_hresult() {
+                return Ok(None);
+            }
+            return Err(err);
+        }
+
+        let item = picker.GetResult()?;
+        Ok(Some(item_path(&item)?))
+    }
 }
 
 fn owner_window(owner: Option<&str>) -> Option<HWND> {
@@ -98,7 +205,7 @@ fn run(dialog: &OpenDialog, owner: Option<HWND>) -> windows::core::Result<Option
         }
 
         // A default folder that does not resolve is only a hint; open anyway.
-        if let Some(path) = &dialog.default_path {
+        if let Some(path) = &dialog.start_in {
             match SHCreateItemFromParsingName::<_, _, IShellItem>(
                 &HSTRING::from(path.replace('/', "\\")),
                 None,

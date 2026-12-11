@@ -11,6 +11,7 @@ pub enum AppServiceEvent {
     OnLaunch,
     OnShow,
     OnHide,
+    OnFocusChange,
     OnUserCaptureScreen,
 }
 
@@ -51,6 +52,7 @@ impl AppServiceEvent {
             AppServiceEvent::OnLaunch => "onLaunch",
             AppServiceEvent::OnShow => "onShow",
             AppServiceEvent::OnHide => "onHide",
+            AppServiceEvent::OnFocusChange => "onFocusChange",
             AppServiceEvent::OnUserCaptureScreen => "onScreenshot",
         }
     }
@@ -60,6 +62,7 @@ impl AppServiceEvent {
             "onLaunch" => Some(AppServiceEvent::OnLaunch),
             "onShow" => Some(AppServiceEvent::OnShow),
             "onHide" => Some(AppServiceEvent::OnHide),
+            "onFocusChange" => Some(AppServiceEvent::OnFocusChange),
             "onScreenshot" => Some(AppServiceEvent::OnUserCaptureScreen),
             _ => None,
         }

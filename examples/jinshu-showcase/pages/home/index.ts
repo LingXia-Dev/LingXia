@@ -1,6 +1,6 @@
 import { definePage, lx } from '@lingxia/logic';
 import { extractOutline, type JinshuDocument } from '@liulidesign/jinshu/schema';
-import { docKeys, importMarkdown, libraryRows, sources, watchLibrary, type DocRow } from '../../logic/store';
+import { docKeys, importMarkdown, libraryRows, registerLocalFile, sources, watchLibrary, type DocRow } from '../../logic/store';
 
 export default definePage({
   data: {
@@ -38,6 +38,26 @@ export default definePage({
       actions: {
         async open({ doc, mode }: { doc: string; mode?: 'read' | 'edit' }) {
           await lx.nav.go({ page: 'doc', params: mode ? { doc, mode } : { doc } });
+        },
+        /** Pick an existing local Markdown file to edit in place. */
+        async openLocalFile() {
+          const picked = await lx.pick.file({
+            mode: 'readwrite',
+            filters: [{ name: 'Markdown', extensions: ['md', 'markdown'] }],
+          });
+          if (picked.status !== 'ok') return;
+          const key = registerLocalFile(picked.file);
+          await lx.nav.go({ page: 'doc', params: { doc: key, mode: 'edit' } });
+        },
+        /** Create a new local Markdown file via the system save picker. */
+        async newLocalFile() {
+          const saved = await lx.pick.saveFile({
+            suggestedName: 'untitled.md',
+            data: '# Untitled\n',
+          });
+          if (saved.status !== 'ok') return;
+          const key = registerLocalFile(saved.file);
+          await lx.nav.go({ page: 'doc', params: { doc: key, mode: 'edit' } });
         },
         /** A new Markdown document from the clipboard, opened in the editor. */
         async importClipboard() {

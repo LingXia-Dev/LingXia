@@ -38,6 +38,7 @@ host_stub!(clipboard_write(kind: RustStr, payload: RustStr) -> *mut RustString);
 host_stub!(clipboard_read(kind: RustStr, image_output_path: RustStr) -> *mut RustString);
 host_stub!(clipboard_clear() -> *mut RustString);
 host_stub!(clipboard_types() -> *mut RustString);
+host_stub!(file_handle_call(callback_id: u64, op: RustStr, args_json: RustStr) -> bool);
 host_stub!(open_url(owner_appid: RustStr, owner_session_id: u64, url: RustStr, target: i32) -> bool);
 host_stub!(take_opened_url_tab_id() -> *mut RustString);
 host_stub!(review_document(file_path: RustStr, mime_type: RustStr, show_menu: bool) -> bool);
