@@ -11,6 +11,8 @@ mod fetch;
 mod flex_direction;
 #[cfg(feature = "gpu")]
 mod hello_webgpu;
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+mod canvas_capture;
 mod host;
 mod images;
 mod inert;
