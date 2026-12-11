@@ -106,108 +106,116 @@ function trimMaterial() {
 }
 
 /** All static parts of a car, merged by material. */
-function carParts(front) {
+/** A car's shell, its seats and its finish, each a task of its own through `stage(label, fn)`. */
+async function carParts(front, stage) {
+  const car = front ? 'train front car' : 'train rear car';
   const parts = { body: [], blue: [], seat: [], piping: [], pad: [], chrome: [], chassis: [], wheel: [], floor: [] };
   const add = (name, g) => parts[name].push(g);
 
-  // side walls
-  const wall = (side) => {
-    const profile = [
-      [0.73, 0.22], [0.80, 0.205], [0.865, 0.235], [0.895, 0.32], [0.905, 0.46], [0.898, 0.6], [0.875, 0.7],
-      [0.835, 0.752], [0.79, 0.772], [0.745, 0.752], [0.725, 0.70], [0.715, 0.55], [0.718, 0.35],
-    ];
-    const shape = (k, dy) => profile.map(([x, y]) => [side * (0.8 + (x - 0.8) * k), 0.48 + (y - 0.48) * k + dy]);
-    const secs = [
-      { z: -1.04, points: shape(0.82, -0.02) }, { z: -0.99, points: shape(1, 0) }, { z: -0.55, points: shape(1, 0) },
-      { z: -0.05, points: shape(0.96, -0.05) }, { z: 0.45, points: shape(1, 0.015) }, { z: 1.08, points: shape(1, 0.03) },
-      { z: 1.16, points: shape(0.8, 0.01) },
-    ];
-    return loft(secs);
-  };
-  add('body', wall(1));
-  add('body', wall(-1));
-  // back panel and front bulkhead
-  add('body', rounded(1.62, 0.56, 0.1, 0.05, 0, 0.47, 1.13));
-  if (front) {
-    const nose = [
-      [-1.0, 0.895, 0.2, 0.74], [-1.12, 0.885, 0.2, 0.705], [-1.27, 0.835, 0.2, 0.645], [-1.42, 0.73, 0.21, 0.565],
-      [-1.54, 0.57, 0.23, 0.49], [-1.63, 0.36, 0.26, 0.42], [-1.665, 0.12, 0.3, 0.37],
-    ].map(([z, w, lo, hi]) => ({ z, points: superellipse(0, (lo + hi) / 2, w, (hi - lo) / 2, 3.4, 40) }));
-    add('body', loft(nose));
-    // headlamp and a chrome bumper
-    add('chrome', new THREE.SphereGeometry(0.075, 20, 14).scale(1, 0.72, 0.6).translate(0, 0.37, -1.655));
-    add('chrome', rod([-0.55, 0.25, -1.5], [0.55, 0.25, -1.5], 0.032));
-  } else {
-    add('body', rounded(1.62, 0.44, 0.12, 0.05, 0, 0.4, -0.99));
-  }
-  add('floor', rounded(1.5, 0.07, 2.14, 0.02, 0, 0.225, 0.06));
-  add('chrome', rod([-0.7, 0.268, -0.82], [0.7, 0.268, -0.82], 0.012));
-  // chassis, axles, coupler
-  add('chassis', rounded(0.42, 0.15, 2.0, 0.04, 0, 0.12, 0.05));
-  add('chassis', rod([0, 0.12, 1.0], [0, 0.12, 1.45], 0.055));
-  for (const z of [-0.74, 0.82]) {
-    add('chassis', rounded(1.34, 0.08, 0.2, 0.03, 0, 0.16, z));
-    for (const side of [-1, 1]) {
-      const rail = side * (RIDE.gauge / 2);
-      for (const dz of [-0.14, 0.14]) {
-        const run = new THREE.CylinderGeometry(0.115, 0.115, 0.09, 24).rotateZ(Math.PI / 2).translate(rail, 0.195, z + dz);
-        add('wheel', run);
-        add('chrome', new THREE.CylinderGeometry(0.045, 0.045, 0.105, 14).rotateZ(Math.PI / 2).translate(rail, 0.195, z + dz));
-      }
-      add('wheel', new THREE.CylinderGeometry(0.075, 0.075, 0.07, 20).translate(rail + side * 0.158, 0.0, z));
-      add('wheel', new THREE.CylinderGeometry(0.062, 0.062, 0.07, 18).rotateZ(Math.PI / 2).translate(rail, -0.142, z));
-      // yoke that wraps the rail
-      add('chassis', rounded(0.05, 0.42, 0.13, 0.015, rail + side * 0.25, 0.03, z));
-      add('chassis', rounded(0.2, 0.04, 0.1, 0.012, rail + side * 0.16, -0.19, z));
-      add('blue', rounded(0.17, 0.09, 0.54, 0.04, rail + side * 0.16, 0.265, z));
+  await stage(`${car} shell`, () => {
+    // side walls
+    const wall = (side) => {
+      const profile = [
+        [0.73, 0.22], [0.80, 0.205], [0.865, 0.235], [0.895, 0.32], [0.905, 0.46], [0.898, 0.6], [0.875, 0.7],
+        [0.835, 0.752], [0.79, 0.772], [0.745, 0.752], [0.725, 0.70], [0.715, 0.55], [0.718, 0.35],
+      ];
+      const shape = (k, dy) => profile.map(([x, y]) => [side * (0.8 + (x - 0.8) * k), 0.48 + (y - 0.48) * k + dy]);
+      const secs = [
+        { z: -1.04, points: shape(0.82, -0.02) }, { z: -0.99, points: shape(1, 0) }, { z: -0.55, points: shape(1, 0) },
+        { z: -0.05, points: shape(0.96, -0.05) }, { z: 0.45, points: shape(1, 0.015) }, { z: 1.08, points: shape(1, 0.03) },
+        { z: 1.16, points: shape(0.8, 0.01) },
+      ];
+      return loft(secs);
+    };
+    add('body', wall(1));
+    add('body', wall(-1));
+    // back panel and front bulkhead
+    add('body', rounded(1.62, 0.56, 0.1, 0.05, 0, 0.47, 1.13));
+    if (front) {
+      const nose = [
+        [-1.0, 0.895, 0.2, 0.74], [-1.12, 0.885, 0.2, 0.705], [-1.27, 0.835, 0.2, 0.645], [-1.42, 0.73, 0.21, 0.565],
+        [-1.54, 0.57, 0.23, 0.49], [-1.63, 0.36, 0.26, 0.42], [-1.665, 0.12, 0.3, 0.37],
+      ].map(([z, w, lo, hi]) => ({ z, points: superellipse(0, (lo + hi) / 2, w, (hi - lo) / 2, 3.4, 40) }));
+      add('body', loft(nose));
+      // headlamp and a chrome bumper
+      add('chrome', new THREE.SphereGeometry(0.075, 20, 14).scale(1, 0.72, 0.6).translate(0, 0.37, -1.655));
+      add('chrome', rod([-0.55, 0.25, -1.5], [0.55, 0.25, -1.5], 0.032));
+    } else {
+      add('body', rounded(1.62, 0.44, 0.12, 0.05, 0, 0.4, -0.99));
     }
-  }
-  // seats and lap bars
-  for (let r = 0; r < ROWS.length; r++) {
-    const z = ROWS[r];
-    for (let s = 0; s < SIDES.length; s++) {
-      const x = SIDES[s];
-      add('seat', rounded(0.5, 0.11, 0.46, 0.05, x, 0.585, z + 0.01));
-      add('chassis', rounded(0.34, 0.3, 0.3, 0.04, x, 0.4, z + 0.08));
-      const own = front && r === 0 && s === 0;      // your own backrest is its own mesh, hidden in first person
-      if (!own) {
-        add('seat', rounded(0.5, 0.76, 0.11, 0.055, x, 0.99, z + 0.27, 0.13));
-        add('seat', rounded(0.3, 0.22, 0.11, 0.055, x, 1.42, z + 0.33, 0.08));
-        add('piping', rod([x - 0.2, 1.355, z + 0.3], [x + 0.2, 1.355, z + 0.3], 0.018));
-        for (const side of [-1, 1]) add('seat', rounded(0.07, 0.5, 0.16, 0.035, x + side * 0.235, 0.95, z + 0.235, 0.13));
-      }
-      add('seat', rounded(0.07, 0.14, 0.4, 0.035, x - 0.24, 0.64, z + 0.03));
-      add('seat', rounded(0.07, 0.14, 0.4, 0.035, x + 0.24, 0.64, z + 0.03));
-      // padded roller with a red vinyl top, the grab bar, and the arm down to its pivot
-      const ry = 0.905, rz = z - 0.265;
-      add('pad', new THREE.CylinderGeometry(0.088, 0.088, 0.44, 28).rotateZ(Math.PI / 2).translate(x, ry, rz));
-      add('pad', new THREE.SphereGeometry(0.088, 24, 12).scale(0.5, 1, 1).translate(x - 0.22, ry, rz));
-      add('pad', new THREE.SphereGeometry(0.088, 24, 12).scale(0.5, 1, 1).translate(x + 0.22, ry, rz));
-      add('piping', new THREE.CylinderGeometry(0.0905, 0.0905, 0.2, 28, 1, true, -0.2, 2.2).rotateZ(Math.PI / 2).translate(x, ry, rz));
-      for (const dx of [-0.11, 0.11]) add('chrome', new THREE.TorusGeometry(0.0895, 0.005, 8, 32).rotateY(Math.PI / 2).translate(x + dx, ry, rz));
-      add('chrome', rod([x - 0.215, 1.03, z - 0.33], [x + 0.215, 1.03, z - 0.33], 0.019, 16));
+    add('floor', rounded(1.5, 0.07, 2.14, 0.02, 0, 0.225, 0.06));
+    add('chrome', rod([-0.7, 0.268, -0.82], [0.7, 0.268, -0.82], 0.012));
+    // chassis, axles, coupler
+    add('chassis', rounded(0.42, 0.15, 2.0, 0.04, 0, 0.12, 0.05));
+    add('chassis', rod([0, 0.12, 1.0], [0, 0.12, 1.45], 0.055));
+    for (const z of [-0.74, 0.82]) {
+      add('chassis', rounded(1.34, 0.08, 0.2, 0.03, 0, 0.16, z));
       for (const side of [-1, 1]) {
-        add('chrome', rod([x + side * 0.215, 1.03, z - 0.33], [x + side * 0.238, 0.935, z - 0.285], 0.017));
+        const rail = side * (RIDE.gauge / 2);
+        for (const dz of [-0.14, 0.14]) {
+          const run = new THREE.CylinderGeometry(0.115, 0.115, 0.09, 24).rotateZ(Math.PI / 2).translate(rail, 0.195, z + dz);
+          add('wheel', run);
+          add('chrome', new THREE.CylinderGeometry(0.045, 0.045, 0.105, 14).rotateZ(Math.PI / 2).translate(rail, 0.195, z + dz));
+        }
+        add('wheel', new THREE.CylinderGeometry(0.075, 0.075, 0.07, 20).translate(rail + side * 0.158, 0.0, z));
+        add('wheel', new THREE.CylinderGeometry(0.062, 0.062, 0.07, 18).rotateZ(Math.PI / 2).translate(rail, -0.142, z));
+        // yoke that wraps the rail
+        add('chassis', rounded(0.05, 0.42, 0.13, 0.015, rail + side * 0.25, 0.03, z));
+        add('chassis', rounded(0.2, 0.04, 0.1, 0.012, rail + side * 0.16, -0.19, z));
+        add('blue', rounded(0.17, 0.09, 0.54, 0.04, rail + side * 0.16, 0.265, z));
       }
-      add('chassis', rod([x, ry - 0.07, rz - 0.04], [x, 0.58, z - 0.47], 0.034));
-      add('chassis', rod([x, 0.58, z - 0.47], [x, 0.27, z - 0.5], 0.04));
-      add('chassis', rounded(0.14, 0.09, 0.14, 0.03, x, 0.29, z - 0.5));
     }
-  }
-  const trim = [];
-  for (const [name, list] of Object.entries(parts)) {
-    if (name === 'body' || !list.length) continue;
-    const [colour, rough, metal] = FINISH[name];
-    trim.push(paint(merge(list), colour, { rough, metal }));
-  }
-  return { body: merge(parts.body), trim: bake(trim) };
+  });
+  // seats and lap bars
+  await stage(`${car} seats`, () => {
+    for (let r = 0; r < ROWS.length; r++) {
+      const z = ROWS[r];
+      for (let s = 0; s < SIDES.length; s++) {
+        const x = SIDES[s];
+        add('seat', rounded(0.5, 0.11, 0.46, 0.05, x, 0.585, z + 0.01));
+        add('chassis', rounded(0.34, 0.3, 0.3, 0.04, x, 0.4, z + 0.08));
+        const own = front && r === 0 && s === 0;      // your own backrest is its own mesh, hidden in first person
+        if (!own) {
+          add('seat', rounded(0.5, 0.76, 0.11, 0.055, x, 0.99, z + 0.27, 0.13));
+          add('seat', rounded(0.3, 0.22, 0.11, 0.055, x, 1.42, z + 0.33, 0.08));
+          add('piping', rod([x - 0.2, 1.355, z + 0.3], [x + 0.2, 1.355, z + 0.3], 0.018));
+          for (const side of [-1, 1]) add('seat', rounded(0.07, 0.5, 0.16, 0.035, x + side * 0.235, 0.95, z + 0.235, 0.13));
+        }
+        add('seat', rounded(0.07, 0.14, 0.4, 0.035, x - 0.24, 0.64, z + 0.03));
+        add('seat', rounded(0.07, 0.14, 0.4, 0.035, x + 0.24, 0.64, z + 0.03));
+        // padded roller with a red vinyl top, the grab bar, and the arm down to its pivot
+        const ry = 0.905, rz = z - 0.265;
+        add('pad', new THREE.CylinderGeometry(0.088, 0.088, 0.44, 28).rotateZ(Math.PI / 2).translate(x, ry, rz));
+        add('pad', new THREE.SphereGeometry(0.088, 24, 12).scale(0.5, 1, 1).translate(x - 0.22, ry, rz));
+        add('pad', new THREE.SphereGeometry(0.088, 24, 12).scale(0.5, 1, 1).translate(x + 0.22, ry, rz));
+        add('piping', new THREE.CylinderGeometry(0.0905, 0.0905, 0.2, 28, 1, true, -0.2, 2.2).rotateZ(Math.PI / 2).translate(x, ry, rz));
+        for (const dx of [-0.11, 0.11]) add('chrome', new THREE.TorusGeometry(0.0895, 0.005, 8, 32).rotateY(Math.PI / 2).translate(x + dx, ry, rz));
+        add('chrome', rod([x - 0.215, 1.03, z - 0.33], [x + 0.215, 1.03, z - 0.33], 0.019, 16));
+        for (const side of [-1, 1]) {
+          add('chrome', rod([x + side * 0.215, 1.03, z - 0.33], [x + side * 0.238, 0.935, z - 0.285], 0.017));
+        }
+        add('chassis', rod([x, ry - 0.07, rz - 0.04], [x, 0.58, z - 0.47], 0.034));
+        add('chassis', rod([x, 0.58, z - 0.47], [x, 0.27, z - 0.5], 0.04));
+        add('chassis', rounded(0.14, 0.09, 0.14, 0.03, x, 0.29, z - 0.5));
+      }
+    }
+  });
+  return stage(`${car} finish`, () => {
+    const trim = [];
+    for (const [name, list] of Object.entries(parts)) {
+      if (name === 'body' || !list.length) continue;
+      const [colour, rough, metal] = FINISH[name];
+      trim.push(paint(merge(list), colour, { rough, metal }));
+    }
+    return { body: merge(parts.body), trim: bake(trim) };
+  });
 }
 
 /** `stage(label, fn)` runs each part as a task of its own. */
 export async function createTrain({ scene, ride, stage }) {
   const body = bodyMaterial(), trim = trimMaterial();
-  const frontParts = await stage('train front car', () => carParts(true));
-  const rearParts = await stage('train rear car', () => carParts(false));
+  const frontParts = await carParts(true, stage);
+  const rearParts = await carParts(false, stage);
   const cars = [];
   const train = new THREE.Group();
   train.name = 'train';

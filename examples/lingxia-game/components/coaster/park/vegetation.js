@@ -50,12 +50,28 @@ export function createVegetation({ scene, map, track, camera, updates }) {
     track.frame(s, f);
     rail.push([f.pos.x, f.pos.y, f.pos.z, s]);
   }
+  // Rail samples bucketed in 8 m columns: a test only looks at the columns its reach can touch.
+  const CELL = 8;
+  const columns = new Map();
+  for (const sample of rail) {
+    const k = `${Math.floor(sample[0] / CELL)},${Math.floor(sample[2] / CELL)}`;
+    let list = columns.get(k);
+    if (!list) columns.set(k, (list = []));
+    list.push(sample);
+  }
   const clearOfTrack = (x, z, radius, height, margin = 1.35) => {
     const top = heightAt(x, z) + height;
     const reach = radius + margin;
-    for (const [px, py, pz] of rail) {
-      const dx = px - x, dz = pz - z;
-      if (dx * dx + dz * dz < reach * reach && py - 1.2 < top) return false;
+    const span = Math.ceil(reach / CELL), cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
+    for (let i = cx - span; i <= cx + span; i++) {
+      for (let j = cz - span; j <= cz + span; j++) {
+        const list = columns.get(`${i},${j}`);
+        if (!list) continue;
+        for (const [px, py, pz] of list) {
+          const dx = px - x, dz = pz - z;
+          if (dx * dx + dz * dz < reach * reach && py - 1.2 < top) return false;
+        }
+      }
     }
     return true;
   };
