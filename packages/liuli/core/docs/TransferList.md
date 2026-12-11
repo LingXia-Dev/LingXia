@@ -32,12 +32,7 @@ const people: TransferListItem[] = [
 /** Who works on a project: check people on either side and move them across; each pane searches on its own. */
 export function Members() {
   const members = useLocal<readonly string[]>(['chen', 'gus']);
-  return (
-    <view className="gap-2">
-      <TransferList label="Project members" targetLabel="On the project" items={people} bind={members} hasSearch data-testid="members" />
-      <text className="text-footnote text-muted" data-testid="said">{`On the project: ${members.value.join(', ')}`}</text>
-    </view>
-  );
+  return <TransferList label="Project members" targetLabel="On the project" items={people} bind={members} hasSearch data-testid="members" />;
 }
 ```
 
@@ -100,8 +95,7 @@ export function Columns() {
 
 ## What an app may override
 
-- `className`: classes merged after the recipe's, so they win.
-- The recipe, `transferListRecipe` from `@liulidesign/core/TransferList/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
+- `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-callout`, `--radius-container`.
 - Color roles it paints with, set by the theme pack: `line`, `surface`, `text`, `text-muted`.
 

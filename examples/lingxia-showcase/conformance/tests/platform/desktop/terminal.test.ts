@@ -6,6 +6,7 @@ import type {
   TerminalWorkspaceSnapshot,
 } from '@lingxia/logic/automation';
 import type { ControlSurfaceTerminalApi } from '@lingxia/logic/internal/terminal-settings';
+import { closeKeyedTerminals } from './only.js';
 
 const SETTINGS_APP_ID = 'app.lingxia.terminal-settings';
 
@@ -15,6 +16,7 @@ test.configure({
     ? undefined
     : 'macOS and Windows only',
 });
+test.afterEach((t) => closeKeyedTerminals(t.automation.lxapp(SHOWCASE_APP_ID)));
 
 function leaves(tree: TerminalPaneTree | undefined): TerminalPaneSnapshot[] {
   if (!tree) return [];
@@ -181,7 +183,7 @@ test('applies a chosen color scheme to native chrome at once', {
   // Opening a bundled lxapp aside has to reach the host and come back, so it
   // is slower than the native surface above and pays a cold start on CI.
   await app.logic.eval({ timeout: 60_000 }, async ({ lx }, settingsAppId) => {
-    const settings = lx.control.workspace.open({ app: settingsAppId }, { placement: 'aside', edge: 'right' });
+    const settings = lx.control.workspace.open({ app: settingsAppId }, { placement: 'aside', edge: 'end' });
     await settings.opened;
     const held = globalThis as unknown as Record<string, Record<string, unknown>>;
     held.__terminalThemeAutomationHandles.settings = settings;

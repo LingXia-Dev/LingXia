@@ -66,7 +66,8 @@ host app needs the `webview` capability in `lingxia.yaml`.
 
 - Navigation stays inside the lxapp's `trustedDomains` over https; anything else is canceled and
   reported to `onBlocked({ url })`.
-- `onLoad({ url, title })` fires when a document has loaded; `onError`'s `event.error.code` is a `WEBVIEW_*` code.
+- `onLoad({ url, title })` fires when a document has loaded; `onError`'s `event.error` is an `LxError`
+  (`E_NETWORK`, `E_PERMISSION_DENIED` with reason `sourceNotGranted` for a host outside `trustedDomains`, …).
 - The web page talks to the View with `window.lingxia.postMessage(data)`, which arrives at
   `onMessage({ data, origin })`.
 - Its `prefers-color-scheme` follows the page's appearance.

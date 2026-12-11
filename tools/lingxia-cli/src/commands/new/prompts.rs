@@ -344,7 +344,9 @@ fn normalize_platforms(input: Vec<String>) -> Result<Vec<Platform>> {
     let mut platforms = Vec::new();
     for raw in input {
         let Some(platform) = Platform::from_str(&raw) else {
-            return Err(anyhow!("Unknown platform: {}", raw));
+            return Err(anyhow!(
+                "unknown platform '{raw}'; expected android, ios, macos, harmony, windows or all"
+            ));
         };
         if !platforms.contains(&platform) {
             platforms.push(platform);

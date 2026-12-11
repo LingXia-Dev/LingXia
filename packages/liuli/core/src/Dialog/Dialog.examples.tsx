@@ -99,7 +99,7 @@ export function Form() {
         open={open.value}
         onOpenChange={next => open.set(next)}
         label="Rename notebook"
-        dismissOn="close-request"
+        closedBy="closerequest"
         data-testid="rename-dialog"
         actions={<Button label="Save" variant="primary" disabled={name.value.trim() === ''} onClick={() => open.set(false)} data-testid="save" />}
       >
@@ -389,7 +389,7 @@ export function Required() {
         onOpenChange={next => open.set(next)}
         label="Leave this notebook?"
         description="You lose access to its notes until someone invites you again."
-        dismissOn="none"
+        closedBy="none"
         data-testid="leave"
         actions={
           <>
@@ -456,7 +456,7 @@ export function Full() {
         onOpenChange={next => open.set(next)}
         label="New note"
         size="full"
-        dismissOn="close-request"
+        closedBy="closerequest"
         data-testid="full-dialog"
         actions={
           <>

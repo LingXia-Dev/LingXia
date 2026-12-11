@@ -538,13 +538,13 @@ export function useChannel(
 export type LeaveReason = "back" | "home";
 
 export interface LeaveGuard {
-  /** The request being asked, until `answer` is called. */
+  /** The leave being asked, until `leave()` or `stay()` answers it. */
   readonly leaving: LeaveReason | null;
-  /** How many requests reached this guard. */
-  readonly requests: number;
   readonly error: LxError | null;
-  /** `true` lets the user leave, `false` keeps the page. */
-  answer(leave: boolean): void;
+  /** Lets the waiting leave go on. */
+  leave(): void;
+  /** Keeps the page: the waiting leave is dropped. */
+  stay(): void;
   /** Asks to leave as the user's back or home would: every guard is asked first. */
   request(reason: LeaveReason): void;
 }
@@ -552,14 +552,13 @@ export interface LeaveGuard {
 type LeaveWindow = Window & { __lingxiaDispatchLeaveRequest?: (reason: LeaveReason) => void };
 
 /**
- * While `enabled` (by default), Back and Home ask before leaving: `leaving` names which, and
- * `answer(true)` leaves. Nested guards answer newest first.
+ * While `enabled` (by default), Back and Home ask before leaving: `leaving` names which, `leave()`
+ * lets it go on and `stay()` keeps the page. Nested guards answer newest first.
  */
 export function useConfirmLeave(options?: { enabled?: boolean }): LeaveGuard {
   const enabled = options?.enabled ?? true;
   const [state, update] = useResourceState({
     leaving: null as LeaveReason | null,
-    requests: 0,
     error: null as LxError | null,
   });
   const resolver = React.useRef<((leave: boolean) => void) | undefined>(undefined);
@@ -581,7 +580,7 @@ export function useConfirmLeave(options?: { enabled?: boolean }): LeaveGuard {
       ({ reason }) =>
         new Promise<boolean>((resolve) => {
           resolver.current = resolve;
-          update((prev) => ({ leaving: reason, requests: prev.requests + 1 }));
+          update({ leaving: reason });
         }),
     );
     return () => {
@@ -596,5 +595,7 @@ export function useConfirmLeave(options?: { enabled?: boolean }): LeaveGuard {
     dispatch(reason);
   }, []);
 
-  return { ...state, answer, request };
+  const leave = React.useCallback(() => answer(true), [answer]);
+  const stay = React.useCallback(() => answer(false), [answer]);
+  return { ...state, leave, stay, request };
 }

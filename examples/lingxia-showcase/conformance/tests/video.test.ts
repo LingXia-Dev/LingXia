@@ -109,7 +109,7 @@ test('a quality switch keeps the position and the frames moving', { id: 'VIDEO-Q
   const off = Math.abs(after - expected);
   expect(Math.min(off, 8 - off)).toBeLessThan(0.75);
   await expect.poll(async () => seconds(await state.textContent()), { timeout: 3_000 }).not.toBe(after);
-  await view.testId('video-quality-logic-360p').click();
+  await view.testId('video-quality-360p').click();
   await expect(state).toContainText('360p · 360p', { timeout: 5_000 });
 });
 

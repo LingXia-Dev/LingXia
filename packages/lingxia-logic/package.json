@@ -48,10 +48,6 @@
     "./internal/registry": {
       "types": "./dist/internal/registry.d.ts"
     },
-    "./internal/catalogue": {
-      "types": "./dist/internal/catalogue.d.ts",
-      "default": "./dist/internal/catalogue.js"
-    },
     "./globals": {
       "types": "./dist/logic-globals.d.ts"
     },

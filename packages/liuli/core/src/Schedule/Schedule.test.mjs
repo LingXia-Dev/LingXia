@@ -37,6 +37,11 @@ test('Week: now is a line across today only; a tap on empty time starts an event
   assert.equal(lines.length, 1);
   // 2:15 pm is five and a quarter hours of nine down.
   assert.equal(parseFloat(lines[0].props.insetTop), (5.25 / 9) * 100);
+  // The line lies under the 2 pm focus block, so it never crosses its title; the dot sits over it.
+  const wednesday = screen.getByTestId('team-day-2026-03-04').children;
+  const focus = wednesday.indexOf(event(screen, 'focus'));
+  assert.ok(wednesday.indexOf(lines[0]) < focus);
+  assert.ok(wednesday.findIndex(node => node.props.background === 'danger' && node.props.height !== 2) > focus);
   screen.pointer(screen.getByTestId('team-day-2026-03-05'), { phase: 'up', x: 20, y: 200, width: 40, height: 432 });
   assert.equal(said(screen), 'New event at 2026-03-05T13:00');
   screen.press(event(screen, 'lunch'));

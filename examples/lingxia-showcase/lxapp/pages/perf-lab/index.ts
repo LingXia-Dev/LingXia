@@ -18,10 +18,10 @@ interface PerfData {
 export interface DriveRequest { scene: PerfScene; ms: number; count: number }
 interface BenchRequest { writes: number; requests: number; calls: number }
 /**
- * `setDataUs`: Logic time of one unawaited `setData` of a 20-field record, µs.
+ * `updateUs`: Logic time of one unawaited `page.update` of a 20-field record, µs.
  * `requestsSkipped`: why no `ui.*` requests ran (mobile shows toasts natively, not in the View).
  */
-interface BenchResult { setDataUs: number; requestsSkipped?: string }
+interface BenchResult { updateUs: number; requestsSkipped?: string }
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 const initialData: PerfData = { running: '', tick: 0, phase: false, rows: [] };
@@ -59,10 +59,10 @@ export default definePage({
         const record = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`field${i}`, `value ${i}`]));
         const started = Date.now();
         for (let i = 0; i < calls; i++) page.update(d => { d.record = { ...record, field0: i }; });
-        const setDataUs = ((Date.now() - started) * 1000) / Math.max(1, calls);
+        const updateUs = ((Date.now() - started) * 1000) / Math.max(1, calls);
         await page.flush();
         page.update(d => { d.record = null; });
-        return viewUi ? { setDataUs } : { setDataUs, requestsSkipped: `${os} answers ui.* natively, not in the View` };
+        return viewUi ? { updateUs } : { updateUs, requestsSkipped: `${os} answers ui.* natively, not in the View` };
       },
       async run({ scene, ms, count }: DriveRequest) {
         const until = Date.now() + ms;

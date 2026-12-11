@@ -23,7 +23,7 @@ export default definePage({
         shareCurrentPage() {
           return share({ title: lx.app.t('share.title'), page: { params: { from: 'share-demo' } } });
         },
-        async chooseImage() {
+        async pickImage() {
           const result = await lx.pick.media({ limit: 1, kinds: ['image'] });
           page.set(result.status === 'canceled' ? { status: 'noImage' } : { status: 'image', selectedImagePath: result.files[0].path });
         },
@@ -32,7 +32,7 @@ export default definePage({
           if (!path) return lx.ui.toast(lx.app.t('share.chooseImageFirst'));
           await share({ title: lx.app.t('share.imageTitle'), files: [path] });
         },
-        async chooseFile() {
+        async pickFile() {
           const result = await lx.pick.file();
           page.set(result.status === 'canceled'
             ? { status: 'fileCanceled', selectedFilePath: '' }

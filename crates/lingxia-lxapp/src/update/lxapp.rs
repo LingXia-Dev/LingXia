@@ -12,19 +12,22 @@ fn emit_update_ready_event(target_appid: &str, channel: Channel, version: &str) 
     let _ = publish_app_event(target_appid, "UpdateReady", Some(payload.to_string()));
 }
 
+/// An `LxFailure` whose `data` names the update that failed.
 fn emit_update_failed_event(
     target_appid: &str,
     channel: Channel,
     pkg: &UpdatePackageInfo,
-    error: &str,
+    error: UpdateError,
 ) {
-    let payload = serde_json::json!({
-        "version": pkg.version,
-        "channel": channel.as_str(),
-        "minRuntime": pkg.min_runtime,
-        "currentRuntimeVersion": crate::SDK_RUNTIME_VERSION,
-        "error": error,
+    let error = lingxia_error::Error::from(error);
+    let mut payload = serde_json::json!({
+        "code": error.code(),
+        "message": error.message(),
+        "data": { "version": pkg.version, "channel": channel.as_str() },
     });
+    if let Some(reason) = error.reason() {
+        payload["reason"] = reason.into();
+    }
     let _ = publish_app_event(target_appid, "UpdateFailed", Some(payload.to_string()));
 }
 
@@ -174,7 +177,7 @@ impl LxAppUpdateHost for BoundLxAppUpdateHost {
     fn emit_update_failed(
         &self,
         update: &UpdatePackageInfo,
-        error: &str,
+        error: UpdateError,
     ) -> Result<(), UpdateError> {
         emit_update_failed_event(&self.target_appid, self.release_type, update, error);
         Ok(())

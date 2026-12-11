@@ -86,8 +86,7 @@ export function CardLoading() {
 ## What an app may override
 
 - `className`: Size and placement: `h-32`, `size-10`, `w-2/3`.
-- `className` on SkeletonGroup: classes merged after the recipe's, so they win.
-- The recipe, `skeletonRecipe` from `@liulidesign/core/Skeleton/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
+- `className` on SkeletonGroup: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`, `--text-callout`, `--text-title`, `--text-display`, `--radius-control`, `--animate-skeleton-glint`.
 - Color roles it paints with, set by the theme pack: `text`.
 

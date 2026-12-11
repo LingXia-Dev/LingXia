@@ -519,8 +519,8 @@
     "defaultMessage": "lx.clipboard reads and writes the system clipboard. Write never toasts.",
     "description": "Text on the clipboard page."
   },
-  "clipboard.peekTypesWithoutThe": {
-    "defaultMessage": "Peek types without the payload, read every representation, or clear.",
+  "clipboard.peekKindsWithoutThe": {
+    "defaultMessage": "Peek kinds without the payload, read every representation, or clear.",
     "description": "Text on the clipboard page."
   },
   "clipboard.read": {
@@ -559,8 +559,8 @@
     "defaultMessage": "Not peeked",
     "description": "Clipboard status line, set by Logic."
   },
-  "clipboard.state.peekedTypes": {
-    "defaultMessage": "Peeked types",
+  "clipboard.state.peekedKinds": {
+    "defaultMessage": "Peeked kinds",
     "description": "Clipboard status line, set by Logic."
   },
   "clipboard.state.readCanceled": {
@@ -571,9 +571,9 @@
     "defaultMessage": "Read text",
     "description": "Clipboard status line, set by Logic."
   },
-  "clipboard.state.readTypes": {
-    "defaultMessage": "Read {types}",
-    "description": "Clipboard status after reading every representation; types = their MIME types."
+  "clipboard.state.readKinds": {
+    "defaultMessage": "Read {kinds}",
+    "description": "Clipboard status after reading every representation; kinds = their item kinds."
   },
   "clipboard.state.ready": {
     "defaultMessage": "Ready",
@@ -611,13 +611,13 @@
     "defaultMessage": "Text to copy",
     "description": "Text on the clipboard page."
   },
-  "clipboard.types": {
-    "defaultMessage": "Types",
+  "clipboard.kinds": {
+    "defaultMessage": "Kinds",
     "description": "Text on the clipboard page."
   },
-  "clipboard.typesLine": {
-    "defaultMessage": "types: {types}",
-    "description": "Line listing the clipboard's types."
+  "clipboard.kindsLine": {
+    "defaultMessage": "kinds: {kinds}",
+    "description": "Line listing the clipboard's item kinds."
   },
   "clipboard.working": {
     "defaultMessage": "Working...",
@@ -1420,7 +1420,7 @@
     "description": "A View lab demo heading."
   },
   "lab.demo.appearance.theme.try": {
-    "defaultMessage": "Switch the system theme: the colours follow and the page does not run again. Tap \"Read the theme\" and it runs once per switch.",
+    "defaultMessage": "Switch the system theme: the colors follow and the page does not run again. Tap \"Read the theme\" and it runs once per switch.",
     "description": "What to try in a View lab demo."
   },
   "lab.demo.controls.blockLink.title": {
@@ -1484,7 +1484,7 @@
     "description": "A View lab demo heading."
   },
   "lab.demo.drawing.calls.try": {
-    "defaultMessage": "Each square draws one call of the canvas context. Repaint redraws only the small canvas and Append adds to it, and the page does not render again; switch between light and dark and the theme colours change without a redraw.",
+    "defaultMessage": "Each square draws one call of the canvas context. Repaint redraws only the small canvas and Append adds to it, and the page does not render again; switch between light and dark and the theme colors change without a redraw.",
     "description": "What to try in a View lab demo."
   },
   "lab.demo.drawing.card.title": {
@@ -1508,7 +1508,7 @@
     "description": "A View lab demo heading."
   },
   "lab.demo.drawing.kaleidoscope.try": {
-    "defaultMessage": "Play sets the pattern moving: coloured pieces drift, turn and grow in half a sector, and paintFrame mirrors them into every sector once a screen frame, while the page does not render. Strokes are a second canvas on top, so a frame never redraws them. Draw with a finger; More sectors adds mirrors.",
+    "defaultMessage": "Play sets the pattern moving: colored pieces drift, turn and grow in half a sector, and paintFrame mirrors them into every sector once a screen frame, while the page does not render. Strokes are a second canvas on top, so a frame never redraws them. Draw with a finger; More sectors adds mirrors.",
     "description": "What to try in a View lab demo."
   },
   "lab.demo.drawing.live.title": {
@@ -1524,7 +1524,7 @@
     "description": "A View lab demo heading."
   },
   "lab.demo.drawing.rings.try": {
-    "defaultMessage": "A ring with a gap, a ring whose gap is filled, one drawn inside the box, and a ring in the page's colour that parts two circles. With a keyboard, Tab to the button and the switch: their rings show only then.",
+    "defaultMessage": "A ring with a gap, a ring whose gap is filled, one drawn inside the box, and a ring in the page's color that parts two circles. With a keyboard, Tab to the button and the switch: their rings show only then.",
     "description": "What to try in a View lab demo."
   },
   "lab.demo.drawing.scatter.title": {
@@ -1692,7 +1692,7 @@
     "description": "A View lab demo heading."
   },
   "lab.demo.layout.position.try": {
-    "defaultMessage": "Odd rows are tinted and the last is bold, with no code. The empty box is grey because it holds nothing.",
+    "defaultMessage": "Odd rows are tinted and the last is bold, with no code. The empty box is gray because it holds nothing.",
     "description": "What to try in a View lab demo."
   },
   "lab.demo.layout.section.title": {
@@ -2076,7 +2076,7 @@
     "description": "A View lab demo heading."
   },
   "lab.demo.text.underlines.try": {
-    "defaultMessage": "A dotted line under a term, a dashed one under a link, and a strike, each in a colour of its own.",
+    "defaultMessage": "A dotted line under a term, a dashed one under a link, and a strike, each in a color of its own.",
     "description": "What to try in a View lab demo."
   },
   "lab.demo.web.webDrags.title": {
@@ -2429,10 +2429,6 @@
   },
   "lab.label.envOutline": {
     "defaultMessage": "The outline marks the capsule; this header keeps clear of it.",
-    "description": "A label inside a View lab demo."
-  },
-  "lab.label.envRenderer": {
-    "defaultMessage": "Renderer",
     "description": "A label inside a View lab demo."
   },
   "lab.label.envSafe": {
@@ -3032,7 +3028,7 @@
     "description": "A label inside a View lab demo."
   },
   "lab.label.webSchemeFrame": {
-    "defaultMessage": "Page that follows the colour scheme",
+    "defaultMessage": "Page that follows the color scheme",
     "description": "A label inside a View lab demo."
   },
   "lab.label.webScrollFrame": {
@@ -3399,8 +3395,8 @@
     "defaultMessage": "Password field",
     "description": "Something a View lab group does not show yet."
   },
-  "lab.missing.input.placeholderColour": {
-    "defaultMessage": "Placeholder colour",
+  "lab.missing.input.placeholderColor": {
+    "defaultMessage": "Placeholder color",
     "description": "Something a View lab group does not show yet."
   },
   "lab.missing.motion.springs": {
@@ -3683,10 +3679,6 @@
     "defaultMessage": "Type something",
     "description": "Placeholder of the draft field."
   },
-  "leave.requests": {
-    "defaultMessage": "leave requests: {count}",
-    "description": "How many times leaving was asked for."
-  },
   "leave.save": {
     "defaultMessage": "Save",
     "description": "Saves the draft."
@@ -3835,8 +3827,8 @@
     "defaultMessage": "Compressing... {progress}%",
     "description": "Text on the media page."
   },
-  "media.compressionCancelled": {
-    "defaultMessage": "Compression cancelled",
+  "media.compressionCanceled": {
+    "defaultMessage": "Compression canceled",
     "description": "Text Logic shows natively (toast, dialog, sheet)."
   },
   "media.container": {
@@ -4620,15 +4612,15 @@
     "description": "Title of shared text and pages."
   },
   "stream.asyncGeneratorStreamingText": {
-    "defaultMessage": "Async generator streaming — text & chart artifacts via LingXia bridge.",
+    "defaultMessage": "Async generator streaming — text and chart artifacts from a Logic action.",
     "description": "Text on the stream page."
   },
   "stream.clear": {
     "defaultMessage": "Clear",
     "description": "Text on the stream page."
   },
-  "stream.hint.bridge": {
-    "defaultMessage": "How does the bridge protocol work?",
+  "stream.hint.action": {
+    "defaultMessage": "How does a streaming action work?",
     "description": "A suggested message."
   },
   "stream.hint.data": {
@@ -4787,10 +4779,6 @@
     "defaultMessage": "Register this app as a login / startup item",
     "description": "Launch-at-startup description."
   },
-  "system.bannerControlOnly": {
-    "defaultMessage": "Desktop banner is Control-app / desktop only",
-    "description": "Text Logic shows natively (toast, dialog, sheet)."
-  },
   "system.bannerDetail": {
     "defaultMessage": "Toast and Prompt show a native card at the window top-right",
     "description": "Desktop banner description."
@@ -4924,11 +4912,11 @@
     "description": "Text Logic shows natively (toast, dialog, sheet)."
   },
   "system.notifyPage": {
-    "defaultMessage": "Tap opens this page the way navigateTo does",
+    "defaultMessage": "Tap opens this page the way lx.nav.go does",
     "description": "Text Logic shows natively (toast, dialog, sheet)."
   },
-  "system.pageIsNavigatetoRoute": {
-    "defaultMessage": "page is navigateTo. route is a host-registered native location. Neither needs a product URL.",
+  "system.targetKinds": {
+    "defaultMessage": "page opens a page, as lx.nav.go does. route is a host-registered native location. Neither needs a product URL.",
     "description": "Text on the system page."
   },
   "system.permission": {
@@ -5081,7 +5069,7 @@
   },
   "title.leaveGuard": {
     "defaultMessage": "Leave guard",
-    "description": "Navigation bar title of the leaveGuard page."
+    "description": "Navigation bar title of the leave-guard page."
   },
   "title.location": {
     "defaultMessage": "Location",
@@ -5533,7 +5521,7 @@
   },
   "ui.openOutsideTheStack": {
     "defaultMessage": "Open outside the stack",
-    "description": "Section on the navigation demo: lx.nav.go with a placement."
+    "description": "Section on the navigation demo: lx.nav.open with a placement."
   },
   "ui.openSurface": {
     "defaultMessage": "Open",
@@ -5551,16 +5539,16 @@
     "defaultMessage": "Center",
     "description": "A surface edge, position or chrome."
   },
+  "ui.option.end": {
+    "defaultMessage": "End",
+    "description": "A surface edge, position or chrome."
+  },
   "ui.option.full": {
     "defaultMessage": "Full",
     "description": "A surface edge, position or chrome."
   },
-  "ui.option.left": {
-    "defaultMessage": "Left",
-    "description": "A surface edge, position or chrome."
-  },
-  "ui.option.right": {
-    "defaultMessage": "Right",
+  "ui.option.start": {
+    "defaultMessage": "Start",
     "description": "A surface edge, position or chrome."
   },
   "ui.option.system": {
@@ -5607,8 +5595,8 @@
     "defaultMessage": "Remove Badge",
     "description": "Text on the ui page."
   },
-  "ui.replaceThisPageRedirectto": {
-    "defaultMessage": "Replace this page (redirectTo)",
+  "ui.replaceThisPage": {
+    "defaultMessage": "Replace this page (replace: true)",
     "description": "Text on the ui page."
   },
   "ui.reset": {
@@ -5751,8 +5739,8 @@
     "defaultMessage": "This instance",
     "description": "Text on the ui page."
   },
-  "ui.thisSetdata": {
-    "defaultMessage": "this.setData",
+  "ui.pageUpdate": {
+    "defaultMessage": "page.update",
     "description": "Text on the ui page."
   },
   "ui.title": {
@@ -5843,10 +5831,6 @@
     "defaultMessage": "HLS test",
     "description": "Text on the video page."
   },
-  "video.npFromLogic": {
-    "defaultMessage": "360p from Logic",
-    "description": "Text on the video page."
-  },
   "video.overlayRow": {
     "defaultMessage": "Row {id} · overlay above video",
     "description": "A list row drawn over the video."
@@ -5855,10 +5839,6 @@
     "defaultMessage": "Pause",
     "description": "Text Logic shows natively (toast, dialog, sheet)."
   },
-  "video.pauseFromLogic": {
-    "defaultMessage": "Pause from Logic",
-    "description": "Text on the video page."
-  },
   "video.paused": {
     "defaultMessage": "paused",
     "description": "Hero player state."
@@ -5866,10 +5846,6 @@
   "video.play": {
     "defaultMessage": "Play",
     "description": "Text Logic shows natively (toast, dialog, sheet)."
-  },
-  "video.playFromLogic": {
-    "defaultMessage": "Play from Logic",
-    "description": "Text on the video page."
   },
   "video.playing": {
     "defaultMessage": "playing",
@@ -6114,5 +6090,45 @@
   "adaptive.openLiveNotes": {
     "defaultMessage": "Open live notes",
     "description": "Opens the companion pane on a phone."
+  },
+  "wifi.listening": {
+    "defaultMessage": "Listening: {state}",
+    "description": "Whether the WiFi change listener runs; state = On or Off."
+  },
+  "wifi.eventSecure": {
+    "defaultMessage": "Secure: {value}",
+    "description": "A WiFi event line; value = Yes, No or --."
+  },
+  "location.north": {
+    "defaultMessage": "N",
+    "description": "Hemisphere before a latitude."
+  },
+  "location.south": {
+    "defaultMessage": "S",
+    "description": "Hemisphere before a latitude."
+  },
+  "location.east": {
+    "defaultMessage": "E",
+    "description": "Hemisphere before a longitude."
+  },
+  "location.west": {
+    "defaultMessage": "W",
+    "description": "Hemisphere before a longitude."
+  },
+  "media.videoNumber": {
+    "defaultMessage": "Video {n}",
+    "description": "Title of a picked video."
+  },
+  "media.imageNumber": {
+    "defaultMessage": "Image {n}",
+    "description": "Caption of a picked image."
+  },
+  "file.none": {
+    "defaultMessage": "None",
+    "description": "No file picked yet."
+  },
+  "file.unknownType": {
+    "defaultMessage": "Unknown",
+    "description": "The picked file's type could not be told."
   }
 }

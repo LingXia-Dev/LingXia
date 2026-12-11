@@ -278,8 +278,7 @@ export function InSentence() {
 
 ## What an app may override
 
-- `className`: classes merged after the recipe's, so they win.
-- The recipe, `codeRecipe` from `@liulidesign/core/Code/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
+- `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--radius-control`.
 - Color roles it paints with, set by the theme pack: `accent`, `accent-soft`, `chart-4`, `chart-5`, `chart-7`, `danger`, `danger-soft`, `focus`, `line`, `success`, `success-soft`, `text`, `text-muted`.
 

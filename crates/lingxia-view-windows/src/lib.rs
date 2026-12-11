@@ -21,10 +21,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
 mod adapter;
 mod clipboard;
 mod composition;
+mod cursors;
 mod dispatch;
 mod environment;
+mod file_drop;
 mod fonts;
 mod ime;
+mod keys;
 mod overlay;
 mod pull;
 mod recovery;
@@ -33,6 +36,7 @@ mod surface;
 mod text_menu;
 mod touch;
 mod touchpad;
+mod transfer;
 mod uia;
 mod video;
 mod view;
@@ -119,6 +123,18 @@ pub trait Shell: Send + Sync + 'static {
         let _ = (token, bytes, extension);
         Err("VIEW_CANVAS: this host keeps no pictures".into())
     }
+    /// Any thread: copies a pasted or dropped file into the page's app temp storage; answers
+    /// the frame contract's `HostFile` JSON.
+    fn import_file(
+        &self,
+        token: i64,
+        source: FileSource<'_>,
+        name: &str,
+        mime: &str,
+    ) -> Result<String, String> {
+        let _ = (token, source, name, mime);
+        Err("VIEW_INPUT: this host keeps no files".into())
+    }
     /// Reconcile the page's embedded `<webview>` mounts; on the page's thread.
     fn sync_webviews(&self, token: i64, mounts: &[lingxia_view::scene::webview::WebViewMount]);
     /// Capture each web view for `ViewHost::webview_picture`.
@@ -131,6 +147,12 @@ pub trait Shell: Send + Sync + 'static {
     fn can_pull_refresh(&self, token: i64) -> bool;
     /// A step of a pull to refresh, for the host's indicator; a release refreshes the page.
     fn pull_refresh(&self, token: i64, pull: Pull);
+}
+
+/// A pasted or dropped file for [`Shell::import_file`]: a file on disk, or a picture's bytes.
+pub enum FileSource<'a> {
+    Path(&'a std::path::Path),
+    Bytes(&'a [u8]),
 }
 
 /// Synchronously scales `hwnd`'s DirectComposition visual from any thread (such as the host UI
@@ -541,6 +563,7 @@ impl Page {
             }),
         });
         view::register(hwnd, &page);
+        file_drop::register(hwnd);
         PAGES
             .lock()
             .unwrap_or_else(|p| p.into_inner())

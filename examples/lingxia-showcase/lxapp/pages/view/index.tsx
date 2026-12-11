@@ -9,7 +9,7 @@ import type { View } from './$types';
 export function render(view: View) {
   const { data } = view;
   const t = useSay();
-  if (data.spec === 'video') return <LabPage title={t('title.view')} testId="view-spec-video"><SpecVideo packaged={data.packagedMedia} /></LabPage>;
+  if (data.spec === 'video') return <LabPage title={t('title.view')} data-testid="view-spec-video"><SpecVideo packaged={data.packagedMedia} /></LabPage>;
   const chosen = groups.find(group => group.id === data.group)?.id as GroupId | undefined;
   return chosen ? <Group id={chosen} view={view} /> : <Index />;
 }

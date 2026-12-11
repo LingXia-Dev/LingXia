@@ -5,25 +5,25 @@ const SAMPLE_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8
 /** What the last call did; the View words it as `clipboard.state.<name>`. */
 type Status =
   | 'ready' | 'wroteText' | 'wroteEmptyString' | 'readCanceled' | 'noTextOnClipboard' | 'foundEmptyString' | 'readText'
-  | 'wroteTypedTextItem' | 'wroteSamplePng' | 'imagePickerCanceled' | 'wroteChosenImage' | 'clipboardEmpty' | 'readTypes'
-  | 'peekedTypes' | 'cleared';
+  | 'wroteTypedTextItem' | 'wroteSamplePng' | 'imagePickerCanceled' | 'wroteChosenImage' | 'clipboardEmpty' | 'readKinds'
+  | 'peekedKinds' | 'cleared';
 
 export default definePage({
   data: {
     status: 'ready' as Status,
-    /** The item types of a full read, for the `readTypes` status. */
-    readTypes: '',
-    /** What `types` last reported; `null` until the first peek. */
-    types: null as string[] | null,
+    /** The item kinds of a full read, for the `readKinds` status. */
+    readKinds: '',
+    /** What `kinds()` last reported; `null` until the first peek. */
+    kinds: null as string[] | null,
     readTextValue: '',
     imagePath: '',
   },
   setup(page) {
     const peek = async () => {
-      const types = await lx.clipboard.kinds();
-      page.set({ types });
+      const kinds = await lx.clipboard.kinds();
+      page.set({ kinds });
     };
-    // After a read that got nothing (dismissed, empty or denied), `types` never prompts, so it
+    // After a read that got nothing (dismissed, empty or denied), `kinds()` never prompts, so it
     // tells "the person said no" apart from "nothing to paste"; failing it changes nothing shown.
     const peekAfterEmptyRead = () => peek().catch(() => {});
     const peekAfterFailedRead = async (error: unknown): Promise<never> => {
@@ -62,7 +62,7 @@ export default definePage({
           await peek();
           page.set({ status: 'wroteSamplePng' });
         },
-        async chooseAndWriteImage() {
+        async pickAndWriteImage() {
           const picked = await lx.pick.media({ limit: 1, kinds: ['image'] });
           if (picked.status === 'canceled') {
             page.set({ status: 'imagePickerCanceled' });
@@ -84,16 +84,16 @@ export default definePage({
           const text = result.items.find(item => item.kind === 'text');
           const image = result.items.find(item => item.kind === 'image');
           page.set({
-            status: 'readTypes',
-            readTypes: result.items.map(item => item.kind).join(', '),
+            status: 'readKinds',
+            readKinds: result.items.map(item => item.kind).join(', '),
             readTextValue: text?.kind === 'text' ? text.text : '',
             imagePath: image?.kind === 'image' ? image.path : '',
           });
           await peek();
         },
-        async peekTypes() {
+        async peekKinds() {
           await peek();
-          page.set({ status: 'peekedTypes' });
+          page.set({ status: 'peekedKinds' });
         },
         async clearClipboard() {
           await lx.clipboard.clear();

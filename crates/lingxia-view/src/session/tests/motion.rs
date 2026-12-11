@@ -73,8 +73,7 @@ fn a_pressed_switch_paints_its_track_not_a_box() {
     );
     let [x, y, w, h] = switch.bounds;
     let identity = switch.identity.clone();
-    let layer =
-        crate::interaction::chrome::FeedbackStyle::press_layer(&page.renderer.palette, false);
+    let layer = crate::interaction::chrome::FeedbackStyle::press_layer(&page.renderer.palette);
     let layers = |display: &crate::scene::display::DisplayList| -> Vec<[f32; 4]> {
         display
             .commands
@@ -245,9 +244,9 @@ fn environments_default_reduced_motion_off_and_reject_bad_values() {
 }
 
 #[test]
-fn the_animator_duration_scale_defaults_to_one_and_zero_reduces_motion() {
+fn the_motion_scale_defaults_to_one_and_zero_reduces_motion() {
     let module = super::source(
-        "function render(){const env=useEnv();return h('text',{},env.animatorDurationScale+'|'+env.reducedMotion)}",
+        "function render(){const env=useEnv();return h('text',{},env.motionScale+'|'+env.reducedMotion)}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     let mut environment = json!({"appearance":"light","insets":{"top":0,"right":0,"bottom":0,"left":0},"keyboard":{"height":0},"os":"android","language":"en","canDock":false});
@@ -256,12 +255,12 @@ fn the_animator_duration_scale_defaults_to_one_and_zero_reduces_motion() {
             .map(|()| page.layout(100, 50, 1.0).unwrap().nodes[0].text.clone())
     };
     assert_eq!(shown(&environment).unwrap(), "1|false");
-    environment["animatorDurationScale"] = json!(0.5);
+    environment["motionScale"] = json!(0.5);
     assert_eq!(shown(&environment).unwrap(), "0.5|false");
-    environment["animatorDurationScale"] = json!(0);
+    environment["motionScale"] = json!(0);
     assert_eq!(shown(&environment).unwrap(), "0|true");
     for bad in [json!(-1), json!(10.5), json!("1")] {
-        environment["animatorDurationScale"] = bad;
+        environment["motionScale"] = bad;
         assert!(shown(&environment).is_err());
     }
 }

@@ -214,3 +214,23 @@ test('info: an info button beside the checkbox, not inside its press target, nam
   assert.equal(inside(box, tip[0]), false);
   assert.equal(box.parent, tip[0].parent, 'beside the checkbox');
 });
+
+test('WithInfo: with a description, the info button follows a label that fits on one line, and holds the row\'s end when the label wraps', async () => {
+  const screen = await renderExample('Checkbox/Checkbox', 'WithInfo');
+  const fill = () => screen.getByTestId('backup').parent;
+  const line = () => fill().parent.children[1];
+  const label = () => screen.queryAll(node => node.tag === 'text' && textOf(node) === 'Back up originals')[0];
+  const size = (width, maxContentWidth = width) => ({ width, height: 22, minContentWidth: 40, maxContentWidth });
+  const lay = labelWidth => {
+    screen.layout(fill().parent, size(300));
+    screen.layout(fill(), size(264));
+    screen.layout(label().parent, size(232));
+    screen.layout(label(), size(232, labelWidth));
+    screen.layout(line(), size(32));
+  };
+  lay(130);
+  // Past the box and its gap (32), the label (130) and the row's gap (4).
+  assert.equal(line().props.insetInlineStart, 166);
+  lay(250);
+  assert.equal(line().props.insetInlineStart, undefined, 'wrapping, it keeps the row\'s end');
+});

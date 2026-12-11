@@ -1,5 +1,5 @@
 import { useEnv, useLocal } from '@lingxia/view';
-import { Held } from '@liulidesign/core/internal/example';
+import { Held } from '../example';
 import { numberFormat } from '../format';
 import { BarChart } from './BarChart';
 

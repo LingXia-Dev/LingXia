@@ -168,8 +168,9 @@ export function exportAiSchema(
   }));
 
   const markupLines = [
-    'Jinshu Markup (strict XML subset, lowercase tags, double-quoted attributes, explicit closing tags).',
+    'Jinshu Markup (strict XML subset, lowercase tags, double-quoted attribute values, explicit closing tags; a bare flag such as defaultOpen means true).',
     'An attribute has the same name and unit as the JSON field (durationMs="125400", width="480"); lists are comma lists (widths="2,1").',
+    'Where HTML has a name, markup uses it: <mark tone> is the highlight mark, <a href> the link mark, <track> a video subtitle, <col> a column, <li> a list item.',
     'Blocks (attributes in brackets are optional):',
     ...BLOCK_MARKUP_ORDER.map(type => `  ${blockMarkupLine(type, allowInlineFile)}`),
     '  <x-scope-name id [version] [fallback]><attributes>{JSON}</attributes>inline or block content</x-scope-name> for custom blocks.',
@@ -207,10 +208,10 @@ const BLOCK_BODY: Partial<Record<BuiltinBlockType, string>> = {
   quote: 'blocks',
   callout: '<title>inline</title> blocks',
   details: '<summary>inline</summary> blocks',
-  list: '<li id [checked="true"]>inline, or <p>inline</p> + child blocks</li>',
+  list: '<li id [checked]>inline, or <p>inline</p> + child blocks</li>',
   code: 'a ``` fence line, the code, the same fence line (longer fence if the code has ```)',
   math: 'LaTeX',
-  table: '<tr id><th|td>inline</th|td></tr> (headerRow="true": the first row is the header)',
+  table: '<tr id><th|td>inline</th|td></tr> (headerRow: the first row is the header)',
   columns: '<col id>blocks</col>',
   image: '<caption>inline</caption>',
   video: '<caption>inline</caption> <chapter atMs>title</chapter> <track [src] lang label>[WebVTT text]</track>',
@@ -331,7 +332,7 @@ function buildOperationsSchema(): Record<string, unknown> {
           rowId: { type: 'string', description: 'Row to delete/move, or the id for the inserted row.' },
           before: { type: 'string', description: 'Anchor row id.' },
           after: { type: 'string', description: 'Anchor row id.' },
-          cells: { type: 'array', items: { type: 'array' }, description: 'Inline[] per cell for insert.' },
+          cells: { type: 'array', items: { type: 'object', properties: { runs: { type: 'array' } }, required: ['runs'] }, description: 'One { runs: Inline[] } per cell for insert.' },
         }, 'Insert, delete or move a table row by row id.'),
         opSchema('table-column', ['id', 'action', 'index'], {
           id: { type: 'string' },

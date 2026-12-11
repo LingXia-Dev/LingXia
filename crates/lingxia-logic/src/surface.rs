@@ -284,14 +284,46 @@ fn workspace_open_declared(
     })
 }
 
-/// Open the host's declared terminal surface (`lx.control.terminal.open`).
-pub(crate) fn open_terminal(ctx: JSContext, options: Optional<JSValue>) -> JSResult<Promise> {
-    let (_invocation, options) =
-        authorization::require_before_decode(&ctx, LogicRoute::TerminalOpen, || Ok(options))?;
+/// `lx.control.terminal.open(options)`: the host's declared terminal. The handle comes back at
+/// once; `opened` settles once the terminal shows.
+pub(crate) fn open_terminal(ctx: JSContext, options: Optional<JSValue>) -> JSResult<JSObject> {
+    let (invocation, options) =
+        authorization::require_before_decode(&ctx, LogicRoute::TerminalOpen, || {
+            options
+                .0
+                .filter(|value| !value.is_undefined() && !value.is_null())
+                .map(|value| shell_object_argument(value, TERMINAL_API))
+                .transpose()
+        })?;
+    let options = options.unwrap_or_else(|| JSObject::new(&ctx));
+    reject_unknown_options(&options, &["key", "placement", "edge"], TERMINAL_API)?;
+    let key = read_surface_key(&options)?;
+    // Checked here so a bad argument throws; what the host decides rejects `opened`.
+    read_optional_managed_role(&options)?;
+    read_validated_edge(&options)?;
+    let placement = read_optional_string(&options, "placement")?;
+    let spec = JSObject::new(&ctx);
+    spec.set("surface", TERMINAL)?;
+    if let Some(key) = key.as_deref() {
+        spec.set("key", key)?;
+    }
+    copy_options(&options, &spec, &["placement", "edge"])?;
     let task_ctx = ctx.clone();
-    Promise::from_future(&ctx, None, async move {
-        open_declared_by_id(task_ctx, "terminal", options).await
-    })
+    let task_key = key.clone();
+    let opening = Promise::from_future(&ctx, None, async move {
+        let (handle, kind) =
+            open_declared_surface_spec(&task_ctx, &spec, Some(&invocation)).await?;
+        finish_handle(&task_ctx, &handle, kind, None, task_key, None)
+    })?;
+    // The backing's placement wins once it binds.
+    let mut handle = surface_handle::Spec::new(
+        "declared",
+        placement.as_deref().map_or("main", str::trim),
+        TERMINAL_API,
+    );
+    handle.key = key.as_deref();
+    handle.declared = Some(TERMINAL);
+    surface_handle::opening(&ctx, handle, opening)
 }
 
 fn workspace_list(ctx: JSContext) -> JSResult<rong::JSArray> {
@@ -522,6 +554,9 @@ const PAGE_API: &str = "lx.nav.open({ page })";
 const URL_API: &str = "lx.nav.open({ url })";
 const APP_API: &str = "lx.control.workspace.open";
 const DECLARED_API: &str = "lx.control.workspace.openDeclared";
+const TERMINAL_API: &str = "lx.control.terminal.open";
+/// The declaration id of the host terminal.
+const TERMINAL: &str = "terminal";
 const MOVE_API: &str = "lx.control.workspace.move";
 const SHEET_API: &str = "lx.nav.open({ app })";
 const LOOKUP_API: &str = "lx.control.workspace.get";
@@ -843,7 +878,10 @@ pub(crate) fn open_url(
     let mut spec = surface_handle::Spec::new("tab", &realized, URL_API);
     spec.key = key.as_deref();
     if aside && !compact_aside_opens_browser(&lxapp) {
-        let edge = read_validated_edge(&options)?.unwrap_or_else(|| "right".to_string());
+        // The host takes `start` and `end` to a side when it docks the aside.
+        read_validated_edge(&options)?;
+        let edge = read_optional_string(&options, "edge")?
+            .map_or_else(|| "end".to_string(), |edge| edge.trim().to_string());
         let _ = parse_size(&options, SurfaceKind::Overlay)?;
         let host_options = JSValue::from_rust(
             ctx,
@@ -913,10 +951,10 @@ pub(crate) async fn open_declared(
     }
     let id = shell_string_argument(id, "lx.control.workspace.openDeclared id")?;
     let spec = JSObject::new(&ctx);
-    spec.set("surface", id)?;
+    spec.set("surface", id.as_str())?;
     let (handle, kind) = open_declared_surface_spec(&ctx, &spec, None).await?;
     let handle = finish_handle(&ctx, &handle, kind, None, None, None)?;
-    opened_declared_handle(&ctx, &handle, kind, None)
+    opened_declared_handle(&ctx, &handle, kind, id.trim(), None)
 }
 
 /// The handle an open of a declaration resolves to: an lxapp's own when it shows one.
@@ -924,23 +962,14 @@ fn opened_declared_handle(
     ctx: &JSContext,
     backing: &JSObject,
     kind: &str,
+    declared: &str,
     key: Option<&str>,
 ) -> JSResult<JSObject> {
     let app_id = match kind {
         "app" => Some(backing.borrow::<JSSurface>()?.id.borrow().clone()),
         _ => None,
     };
-    declared_handle(ctx, backing, kind, app_id.as_deref(), key)
-}
-
-/// Open a declared surface by its known Rust string id (used by `lx.control.terminal.open`).
-pub(crate) async fn open_declared_by_id(
-    ctx: JSContext,
-    id: &str,
-    options: Optional<JSValue>,
-) -> JSResult<JSObject> {
-    let id_val = JSValue::from_rust(&ctx, id);
-    open_declared(ctx, id_val, options).await
+    declared_handle(ctx, backing, kind, declared, app_id.as_deref(), key)
 }
 
 /// A declaration `lingxia.yaml` marks `guests: true`.
@@ -1104,12 +1133,14 @@ fn declared_handle(
     ctx: &JSContext,
     backing: &JSObject,
     kind: &str,
+    declared: &str,
     app_id: Option<&str>,
     key: Option<&str>,
 ) -> JSResult<JSObject> {
     let mut spec = surface_handle::Spec::new(kind, "main", DECLARED_API);
     spec.app = app_id;
     spec.key = key;
+    spec.declared = Some(declared);
     surface_handle::wrap(ctx, spec, backing, None)
 }
 
@@ -1162,7 +1193,7 @@ fn surface_declared(ctx: JSContext, id: JSValue, key: Option<JSValue>) -> JSResu
     };
     let handle = managed_surface_handle(&ctx, lxapp, surface_id, Some(role))?;
     let handle = finish_handle(&ctx, &handle, "declared", None, key.clone(), None)?;
-    Ok(declared_handle(&ctx, &handle, "declared", None, key.as_deref())?.into_js_value())
+    Ok(declared_handle(&ctx, &handle, "declared", &id, None, key.as_deref())?.into_js_value())
 }
 
 /// The lxapp a `lingxia.yaml` declaration shows.
@@ -1199,7 +1230,7 @@ async fn open_declared_with_placement(
     reject_unknown_options(&options, &["key", "placement", "edge"], DECLARED_API)?;
     let key = read_surface_key(&options)?;
     let spec = JSObject::new(&ctx);
-    spec.set("surface", id)?;
+    spec.set("surface", id.as_str())?;
     if let Some(key) = key.as_deref() {
         spec.set("key", key)?;
     }
@@ -1208,7 +1239,7 @@ async fn open_declared_with_placement(
     copy_options(&options, &spec, &["placement", "edge"])?;
     let (handle, kind) = open_declared_surface_spec(&ctx, &spec, Some(&invocation)).await?;
     let handle = finish_handle(&ctx, &handle, kind, None, key.clone(), None)?;
-    opened_declared_handle(&ctx, &handle, kind, key.as_deref())
+    opened_declared_handle(&ctx, &handle, kind, id.trim(), key.as_deref())
 }
 
 /// Resolves a `placement` option against what the host can realize. A single
@@ -1302,9 +1333,6 @@ fn reject_unknown_options(options: &JSObject, allowed: &[&str], api: &str) -> JS
         // A key that belongs to a different content source gets the same
         // guidance it would have got there, rather than a bare "unknown".
         let detail = match (api, key.as_str()) {
-            (_, "path") => {
-                "path is not supported; pass the configured page name in page".to_string()
-            }
             (PAGE_API, "edge") => {
                 "edge is not supported for page surfaces; use position with placement: 'float'"
                     .to_string()
@@ -1655,7 +1683,6 @@ async fn open_app_spec(
     };
     let target = crate::navigator::NavigateToAppOptions {
         appid: app_id.clone(),
-        path: read_optional_string(spec, "path")?,
         page: read_optional_string(spec, "page")?,
         query,
         channel: read_optional_string(spec, "channel")?,
@@ -1943,17 +1970,34 @@ fn read_optional_managed_role(spec: &JSObject) -> JSResult<Option<lingxia_surfac
     }
 }
 
+/// `edge` as the shell docks it: `start` and `end` take a side by the display language's
+/// direction, so an aside mirrors under a right-to-left language.
 fn read_validated_edge(spec: &JSObject) -> JSResult<Option<String>> {
-    let edge = read_optional_string(spec, "edge")?;
-    if let Some(edge) = edge.as_deref()
-        && !matches!(edge.trim(), "left" | "right" | "top" | "bottom")
-    {
-        return Err(surface_error(
-            SurfaceErrorCode::InvalidArg,
-            format!("edge must be left, right, top, or bottom; got {edge}"),
-        ));
+    let Some(edge) = read_optional_string(spec, "edge")? else {
+        return Ok(None);
+    };
+    let side = match edge.trim() {
+        "start" => inline_side(false),
+        "end" => inline_side(true),
+        "top" => "top",
+        "bottom" => "bottom",
+        other => {
+            return Err(surface_error(
+                SurfaceErrorCode::InvalidArg,
+                format!("edge must be start, end, top, or bottom; got {other}"),
+            ));
+        }
+    };
+    Ok(Some(side.to_string()))
+}
+
+/// The physical side of the inline start, or of the end, in the display language's direction.
+fn inline_side(end: bool) -> &'static str {
+    if end != lxapp::display_right_to_left() {
+        "right"
+    } else {
+        "left"
     }
-    Ok(edge.map(|edge| edge.trim().to_string()))
 }
 
 /// Backs `lx.nav.open({ page }, { placement })`: resolves the page name to a path and maps `placement`
@@ -3502,12 +3546,6 @@ pub(crate) fn parse_surface_interaction(
         }) {
         "tapOutside" => lxapp::lingxia_surface::FloatDismiss::TapOutside,
         "none" => lxapp::lingxia_surface::FloatDismiss::Manual,
-        "tap_outside" => {
-            return Err(surface_error(
-                SurfaceErrorCode::InvalidArg,
-                "interaction.dismiss 'tap_outside' was renamed to 'tapOutside'",
-            ));
-        }
         other => {
             return Err(surface_error(
                 SurfaceErrorCode::InvalidArg,
@@ -3598,6 +3636,7 @@ fn parse_surface_kind(obj: &JSObject) -> JSResult<SurfaceKind> {
     }
 }
 
+/// A float's `position`; `start` and `end` take a side by the display language's direction.
 pub(crate) fn parse_position(obj: &JSObject, kind: SurfaceKind) -> JSResult<SurfacePosition> {
     let Some(value) = get_property(obj, "position") else {
         return Ok(SurfacePosition::Center);
@@ -3614,9 +3653,12 @@ pub(crate) fn parse_position(obj: &JSObject, kind: SurfaceKind) -> JSResult<Surf
     match raw.trim().to_ascii_lowercase().as_str() {
         "center" => Ok(SurfacePosition::Center),
         "bottom" => Ok(SurfacePosition::Bottom),
-        "left" => Ok(SurfacePosition::Left),
-        "right" => Ok(SurfacePosition::Right),
         "top" => Ok(SurfacePosition::Top),
+        side @ ("start" | "end") => Ok(if inline_side(side == "end") == "right" {
+            SurfacePosition::Right
+        } else {
+            SurfacePosition::Left
+        }),
         _ => Err(surface_error(
             SurfaceErrorCode::InvalidArg,
             format!("unsupported position: {raw}"),

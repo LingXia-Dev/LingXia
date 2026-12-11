@@ -30,7 +30,7 @@ function flags(row: DocRow): { readonly label: string; readonly tone: 'neutral' 
     ...(row.suggestions > 0 ? [{ label: `${row.suggestions} 条建议`, tone: 'info' as const }] : []),
     ...(row.saveWaiting ? [{ label: '待确认保存', tone: 'info' as const }] : []),
     // An auto-saved document has no unsaved state worth flagging; its description says it saves itself.
-    ...(!row.autoSave && row.dirty ? [{ label: '未保存', tone: 'warning' as const }] : []),
+    ...(!row.autoSave && row.saveStatus !== 'saved' ? [{ label: '未保存', tone: 'warning' as const }] : []),
   ];
 }
 

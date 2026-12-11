@@ -2,7 +2,7 @@ import { useLocal } from '@lingxia/view';
 import { unused } from '../example';
 import { Tokenizer, type TokenizerProps } from './Tokenizer';
 
-const isAddress = (text: string) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) ? undefined : `"${text}" is not an email address.`);
+const isAddress = (text: string) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) ? undefined : `“${text}” is not an email address.`);
 
 /** Who an invitation goes to: type or paste addresses, separated by commas; one that is not an address stays to be fixed. */
 export function Recipients() {
@@ -65,7 +65,7 @@ export function StateDisabled() {
 
 /** The home tile. */
 export function Specimen() {
-  return <Tokenizer value={['ferries']} onChange={unused} label="Tags" labelHidden placeholder="Add" className="w-40" />;
+  return <Tokenizer value={['ferries']} onChange={unused} label="Tags" labelHidden placeholder="Add" className="w-36" />;
 }
 
 /** The playground's props that are not plain values. */

@@ -15,16 +15,8 @@ import {
 
 type Mode = 'Pictures' | 'Videos' | 'ScanCode' | 'ImageInfo' | 'VideoTools' | 'SaveToAlbum';
 
-const MODES: Record<string, Mode> = {
-  pictures: 'Pictures',
-  videos: 'Videos',
-  scancode: 'ScanCode',
-  imageinfo: 'ImageInfo',
-  videotools: 'VideoTools',
-  videoinfo: 'VideoTools',
-  videothumbnail: 'VideoTools',
-  savetoalbum: 'SaveToAlbum',
-};
+const MODES: readonly Mode[] = ['Pictures', 'Videos', 'ScanCode', 'ImageInfo', 'VideoTools', 'SaveToAlbum'];
+const isMode = (value: unknown): value is Mode => MODES.includes(value as Mode);
 
 /** One picked item; a video also carries its display size. */
 interface Picked { path: string; kind: MediaKind; width?: number; height?: number }
@@ -51,7 +43,7 @@ export default definePage({
 
     return {
       onLoad({ type }) {
-        page.set({ mode: MODES[String(type ?? '').toLowerCase()] ?? 'Pictures' });
+        page.set({ mode: isMode(type) ? type : 'Pictures' });
       },
       onHide: stop,
       actions: {

@@ -45,7 +45,8 @@ export const scheduleParts = {
 /**
  * Hours down the start, days across: an event is a soft tint of its hue with a firm bar at its start,
  * placed by its time, side by side with those it overlaps. Today's number is filled; now is a line
- * across today. A month is weeks of day cells, each listing its first events and how many more.
+ * across today under the events, with a dot over them at its start. A month is weeks of day cells,
+ * each listing its first events and how many more.
  */
 export const scheduleRecipe = {
   root: {
@@ -118,7 +119,7 @@ export const scheduleRecipe = {
   },
   now: {
     base: 'absolute start-0 end-0 h-0.5 bg-danger -translate-y-1/2',
-    dot: 'absolute -start-1 -top-1 size-2.5 rounded-full bg-danger',
+    dot: 'absolute -start-1 size-2.5 rounded-full bg-danger -translate-y-1/2',
   },
   weekdays: {
     base: 'flex-row self-stretch',
@@ -135,7 +136,7 @@ export const scheduleRecipe = {
   },
   cellDay: {
     base: 'self-center min-w-6 h-6 px-1 rounded-full items-center justify-center',
-    pressable: 'hover:bg-text/6 active:bg-text/10 focus-visible:ring-2 focus-visible:ring-focus',
+    pressable: 'hover:bg-text/5 active:bg-text/8 focus-visible:ring-2 focus-visible:ring-focus',
     today: 'bg-accent-solid',
   },
   cellNumber: {

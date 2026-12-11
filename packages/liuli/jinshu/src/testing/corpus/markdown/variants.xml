@@ -18,8 +18,8 @@ second line
 <callout id="c-1uhqj6r" tone="danger">
   <p id="p-10f6xv0">Careful.</p>
 </callout>
-<table id="t-gnp2nz" align="start,end" headerRow="true">
-  <tr id="r-jty2nh"><th>a</th><th>b</th></tr>
-  <tr id="r-13v1rbh"><td>1</td><td>2</td></tr>
+<table id="t-1ccx48r" align="start,end" headerRow="true">
+  <tr id="r-24mo9b"><th>a</th><th>b</th></tr>
+  <tr id="r-igpxnz"><td>1</td><td>2</td></tr>
 </table>
 <math id="m-yjp67r">e^{i\pi} + 1 = 0</math>

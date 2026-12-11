@@ -134,8 +134,8 @@ at least 15m).
 - Without `checkInterval` the host app and the Control app are checked once per
   process; with it (for always-on devices), after each interval too. A
   downloaded Control app update still applies only on `lx.app.update.apply()` or
-  the next cold start; until then `lx.app.update.ready` holds it, and a re-check
-  of the same download does not change it. Without a `ready.watch` subscriber,
+  the next cold start; until then `lx.app.update.pending` holds it, and a re-check
+  of the same download does not change it. Without a `pending.watch` subscriber,
   LingXia asks once per version whether to restart; lxapp.json
   `"update": { "prompt": false }` turns that off.
 - Minting keys and publishing: [Distribution](../cli/distribution.md#update-signing-keys).
@@ -173,8 +173,9 @@ stay with the build env. Read the build env with `lx.host.info.buildEnv` (JS) or
 - `devtools` (default `false`) — devtools hooks; `lingxia dev` enables it
   transiently. A `lingxia build --release` refuses it.
 - `fastView` (default `false`) — release builds compile the GPU View's per-frame
-  crates for speed: smoother pages for about 1.6 MB more library. Don't hand-write
-  `[profile.release.package.*]` lists.
+  crates for speed: smoother pages for about 1.6 MB more library. Debug builds
+  always optimise the View's hot crates. Don't hand-write `[profile.*.package.*]`
+  lists; a crate the host manifest does tune keeps its setting.
 
 Browser, terminal, and proxy runtime features come from `capabilities`.
 
@@ -313,7 +314,7 @@ Each entry starts with exactly one content key, which is also its identity:
 | `launch` | bool | Open on start; at most one `main`. Omit for a tray-launched app. |
 | `page` | string | Page name from `lxapp.json`, never a path. Omitted → initial page. |
 | `query` | object | Page parameters: string, number, boolean, or null. |
-| `edge` | `left`\|`right`\|`top`\|`bottom` | Aside side; default `right`, terminal `bottom` (`top`/`bottom` only). |
+| `edge` | `start`\|`end`\|`top`\|`bottom` | Aside side; `start`/`end` follow the display language (`end` is the right in a left-to-right one). Default `end`, terminal `bottom` (`top`/`bottom` only). |
 | `size` | object | Aside size hint, e.g. `{ width: 320 }`. |
 | `tray` | object | `{ icon?, label?, action?, exclusive?, size? }`; `action` is `toggle` or `activate`. |
 | `platforms` | string[] | Availability filter, a subset of `app.platforms`. Omitted = all; never empty. |
@@ -347,9 +348,9 @@ surfaces:
       icon: icons/tray.svg
       label: My App
       action: activate
-  - lxapp: assistant     # right-docked companion lxapp
+  - lxapp: assistant     # companion lxapp docked at the inline end
     role: aside
-    edge: right
+    edge: end
     size: { width: 320 }
   - native: terminal     # built-in terminal (needs capabilities.terminal)
     role: aside
@@ -362,7 +363,7 @@ surfaces:
 
 The Control app declares desktop sidebar entries with
 `lx.control.sidebarActions.replace([...])` on every Logic launch (`lingxia api lx.control.sidebarActions`);
-icons follow tab-bar [`iconPath`](../lxapp/guide.md#icons) rules, and pins are the user's.
+icons follow tab-bar [`icon`](../lxapp/guide.md#icons) rules, and pins are the user's.
 `lx.control.appDisplay.update({ name, icon })` sets the name and icon the sidebar, switcher and pins
 show; call it on every launch. A live lxapp has one handle, its `AppSurface`:
 `lx.control.workspace.open({ app }, { placement })`, `lx.control.workspace.get({ app })` and

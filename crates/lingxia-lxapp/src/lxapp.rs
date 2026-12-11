@@ -122,11 +122,11 @@ pub use display_language::{
     add_display_language_effective_listener, begin_display_language_test_run,
     clear_active_display_language_session_override, clear_display_language_session_override,
     display_language, display_language_preferences, display_language_state,
-    display_language_state_update, end_display_language_test_run, initialize_display_language,
-    install_display_language_session_override, observe_display_language_state,
-    refresh_display_language_system, set_display_language_preference,
-    set_display_language_preference_in, subscribe_display_language_effective,
-    subscribe_display_language_state,
+    display_language_state_update, display_right_to_left, end_display_language_test_run,
+    initialize_display_language, install_display_language_session_override,
+    observe_display_language_state, refresh_display_language_system,
+    set_display_language_preference, set_display_language_preference_in,
+    subscribe_display_language_effective, subscribe_display_language_state,
 };
 pub use host_appearance::{
     HostAppearanceState, HostAppearanceUpdate, host_appearance_dark, host_appearance_state,
@@ -2142,7 +2142,7 @@ impl LxApp {
     }
 
     /// lxapp.json `update.prompt`: whether LingXia asks the user to restart into a ready
-    /// update when the lxapp subscribes no `lx.app.update.ready.watch`.
+    /// update when the lxapp subscribes no `lx.app.update.pending.watch`.
     pub fn update_prompt_enabled(&self) -> bool {
         self.config().update_prompt()
     }
@@ -7607,8 +7607,8 @@ mod manifest_reload_tests {
               ],
               "tabBar": {
                 "items": [
-                  {"page": "home", "text": "Home"},
-                  {"page": "api", "text": "API"}
+                  {"page": "home", "label": "Home"},
+                  {"page": "api", "label": "API"}
                 ]
               }
             }"#,
@@ -7696,8 +7696,8 @@ mod manifest_reload_tests {
               ],
               "tabBar": {
                 "items": [
-                  {"page": "home", "text": "Home"},
-                  {"page": "api", "text": "API"}
+                  {"page": "home", "label": "Home"},
+                  {"page": "api", "label": "API"}
                 ]
               }
             }"#,
@@ -7773,7 +7773,7 @@ mod manifest_reload_tests {
                 {"name": "api", "path": "pages/api/index.js"},
                 {"name": "detail", "path": "pages/detail/index.js"}
               ],
-              "tabBar": {"items": [{"page": "home", "text": "Home"}, {"page": "api", "text": "API"}]}
+              "tabBar": {"items": [{"page": "home", "label": "Home"}, {"page": "api", "label": "API"}]}
             }"#
             .replace("RENDERER", renderer),
         );
@@ -8016,8 +8016,8 @@ mod manifest_reload_tests {
               ],
               "tabBar": {
                 "items": [
-                  {"page": "home", "text": "Home"},
-                  {"page": "settings", "text": "Settings"}
+                  {"page": "home", "label": "Home"},
+                  {"page": "settings", "label": "Settings"}
                 ]
               }
             }"#,
@@ -8054,8 +8054,8 @@ mod manifest_reload_tests {
               ],
               "tabBar": {
                 "items": [
-                  {"page": "home", "text": "Home"},
-                  {"page": "settings", "text": "Settings2"}
+                  {"page": "home", "label": "Home"},
+                  {"page": "settings", "label": "Settings2"}
                 ]
               }
             }"#,

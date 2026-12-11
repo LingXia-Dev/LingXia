@@ -163,11 +163,6 @@ fn nav_target(value: &JSValue) -> Result<NavTarget, lingxia_error::Error> {
         .keys_as::<String>()
         .map_err(|e| invalid(e.to_string()))?
     {
-        if key == "path" {
-            return Err(invalid(
-                "path is not supported; pass the configured page name in page",
-            ));
-        }
         if !TARGET_KEYS.contains(&key.as_str()) {
             return Err(invalid(format!("unknown target key '{key}'")));
         }
@@ -211,7 +206,6 @@ fn nav_target(value: &JSValue) -> Result<NavTarget, lingxia_error::Error> {
     if let Some(app) = input.app {
         return Ok(NavTarget::App(NavigateToAppOptions {
             appid: non_empty("app", app)?,
-            path: None,
             page: input.page.map(|page| non_empty("page", page)).transpose()?,
             query: input.params,
             channel: input.channel,

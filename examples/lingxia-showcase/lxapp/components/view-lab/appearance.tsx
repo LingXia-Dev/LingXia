@@ -18,7 +18,7 @@ export function ThemeDemo() {
   const theme = reads.value ? env.appearance : null;
   return (
     <>
-      <Readout testId="lab-appearance-runs" state={`runs=${runs} theme=${theme ?? 'unread'}`}>{t(readouts.theme(runs, theme))}</Readout>
+      <Readout data-testid="lab-appearance-runs" state={`runs=${runs} theme=${theme ?? 'unread'}`}>{t(readouts.theme(runs, theme))}</Readout>
       <view className="flex-row">
         <Button data-testid="lab-appearance-toggle" size="sm" variant="secondary" onClick={() => reads.set(!reads.value)} label={t(reads.value ? labels.stopTheme : labels.readTheme)} />
       </view>
@@ -73,7 +73,7 @@ export function InsetsDemo() {
   const t = useSay();
   return (
     <>
-      <Readout testId="lab-insets-state" state={`top=${safeArea.top} bottom=${safeArea.bottom} keyboard=${keyboard.height}`}>
+      <Readout data-testid="lab-insets-state" state={`top=${safeArea.top} bottom=${safeArea.bottom} keyboard=${keyboard.height}`}>
         {t(readouts.insets(Math.round(safeArea.top), Math.round(safeArea.bottom), Math.round(keyboard.height)))}
       </Readout>
       <input data-testid="lab-insets-field" aria-label={t(labels.keyboardField)} placeholder={t(labels.tapForKeyboard)}

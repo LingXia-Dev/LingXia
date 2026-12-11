@@ -93,7 +93,7 @@ export function Sizes() {
 
 /** A specimen for the gallery. */
 export function Specimen() {
-  return <view className="w-72"><Price /></view>;
+  return <view className="w-56 max-w-full"><Price /></view>;
 }
 
 export function playground() {

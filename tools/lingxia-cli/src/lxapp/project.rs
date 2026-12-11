@@ -324,7 +324,7 @@ fn validate_page_chrome_manifest(manifest: &Value) -> Result<()> {
             .ok_or_else(|| anyhow!("tabBar.items[{index}]: expected an object"))?;
         reject_unknown_fields(
             item,
-            &["page", "text", "iconPath", "showOn"],
+            &["page", "label", "icon", "showOn"],
             &format!("tabBar.items[{index}]"),
         )?;
         let page = item
@@ -345,14 +345,14 @@ fn validate_page_chrome_manifest(manifest: &Value) -> Result<()> {
                 "tabBar.items[{index}].page: '{page}' is not a page{hint}"
             ));
         }
-        if let Some(text) = item.get("text") {
-            validate_localized_text(text)
-                .map_err(|reason| anyhow!("tabBar.items[{index}].text: {reason}"))?;
+        if let Some(label) = item.get("label") {
+            validate_localized_text(label)
+                .map_err(|reason| anyhow!("tabBar.items[{index}].label: {reason}"))?;
         }
-        if let Some(value) = item.get("iconPath")
+        if let Some(value) = item.get("icon")
             && !value.is_string()
         {
-            return Err(anyhow!("tabBar.items[{index}].iconPath: expected a string"));
+            return Err(anyhow!("tabBar.items[{index}].icon: expected a string"));
         }
     }
     Ok(())

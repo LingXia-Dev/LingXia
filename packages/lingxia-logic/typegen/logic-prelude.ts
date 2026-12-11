@@ -519,7 +519,7 @@ export interface LxAppApi {
 /** `lx.app.update`: this lxapp's downloaded update and the restart onto it. */
 export interface LxAppUpdateApi {
   /** The downloaded update waiting for `apply()`, or `null`: read it and follow it. */
-  readonly ready: Live<UpdateReadyInfo | null>;
+  readonly pending: Live<AppUpdateInfo | null>;
 }
 
 /**

@@ -325,7 +325,7 @@ test('an expandable sheet the page closes itself reopens halfway', async () => {
   assert.equal(drag(sheet(screen, 'reply')).index, 1);
 });
 
-test('Required: with dismissOn none the sheet has no off-screen point and only its buttons close it', async () => {
+test('Required: with closedBy none the sheet has no off-screen point and only its buttons close it', async () => {
   const screen = await renderExample('Dialog/Dialog', 'Required');
   screen.press(screen.getByTestId('leave-open'));
   assert.deepEqual(drag(sheet(screen, 'leave')).points, [0]);

@@ -43,6 +43,8 @@ export interface FieldSpec {
   readonly nonEmpty?: boolean;
   /** Optional strings normally drop `''`; this keeps it (alt="" marks a decorative image). @default false */
   readonly keepEmpty?: boolean;
+  /** A BCP 47 language tag, stored in its canonical case (`en-US`). @default false */
+  readonly languageTag?: boolean;
   /** URL-like string checked by `validateSrc` or `validateLink`. */
   readonly url?: 'src' | 'link';
   /** Content or identity: cannot be set through `update` (use replace / text ops). @default false */
@@ -129,7 +131,7 @@ export const BLOCK_FIELDS: Readonly<Record<BuiltinBlockType, readonly FieldSpec[
     caption,
     chapters,
     { name: 'subtitles', type: 'subtitles' },
-    { name: 'seek', type: 'string', enum: ['any', 'played-only', 'none'] },
+    { name: 'seek', type: 'string', enum: ['played-only', 'none'] },
     { name: 'maxRate', type: 'number', positive: true },
   ],
   audio: [
@@ -158,7 +160,7 @@ export const BLOCK_FIELDS: Readonly<Record<BuiltinBlockType, readonly FieldSpec[
 export const EXTENSION_BLOCK_FIELDS: readonly FieldSpec[] = [
   id,
   type,
-  { name: 'version', type: 'integer', min: 1, required: true, default: 1 },
+  { name: 'version', type: 'integer', min: 1, required: true, default: 1, structural: true },
   { name: 'attributes', type: 'object', required: true },
   { name: 'fallback', type: 'string' },
   { name: 'runs', type: 'inlines', structural: true },
@@ -176,6 +178,8 @@ export const COLUMN_FIELDS: readonly FieldSpec[] = [id, blocks];
 
 export const TABLE_ROW_FIELDS: readonly FieldSpec[] = [id, { name: 'cells', type: 'cells', required: true, structural: true }];
 
+export const TABLE_CELL_FIELDS: readonly FieldSpec[] = [runs];
+
 export const CHAPTER_FIELDS: readonly FieldSpec[] = [
   { name: 'atMs', type: 'integer', min: 0, required: true },
   { name: 'title', type: 'string', required: true, markup: 'content' },
@@ -183,7 +187,7 @@ export const CHAPTER_FIELDS: readonly FieldSpec[] = [
 
 export const SUBTITLE_FIELDS: readonly FieldSpec[] = [
   { name: 'src', type: 'string', nonEmpty: true, url: 'src' },
-  { name: 'lang', type: 'string', required: true, nonEmpty: true },
+  { name: 'lang', type: 'string', required: true, nonEmpty: true, languageTag: true },
   { name: 'label', type: 'string', required: true },
   { name: 'vtt', type: 'string', nonEmpty: true, markup: 'content' },
 ];
@@ -192,7 +196,7 @@ export const DOC_FIELDS: readonly FieldSpec[] = [
   { name: 'version', type: 'integer', min: 1, required: true, default: 1 },
   { name: 'id', type: 'string' },
   { name: 'title', type: 'string' },
-  { name: 'lang', type: 'string' },
+  { name: 'lang', type: 'string', languageTag: true },
   { name: 'meta', type: 'object' },
   { name: 'blocks', type: 'blocks', required: true, structural: true },
 ];

@@ -709,35 +709,30 @@ pub(crate) fn menu_action(host: &Host, action: lingxia_view::session::host::Menu
             if has_on_paste {
                 let text = crate::clipboard::text().unwrap_or_default();
                 let html = crate::clipboard::html();
-                if text.is_empty() && html.is_none() {
+                // A secure editor takes text alone.
+                let sources = if secure {
+                    Vec::new()
+                } else {
+                    crate::clipboard::files(!text.is_empty())
+                };
+                if sources.is_empty() {
+                    if !text.is_empty() || html.is_some() {
+                        paste(host, &text, html.as_deref(), Vec::new(), false);
+                    }
                     return true;
                 }
-                let adapter = host.adapter();
-                let Some(payload) = adapter.ime.mirror(|m| {
-                    m.in_flight += 1;
-                    let mut payload = json!({
-                        "op": "paste",
-                        "identity": m.identity,
-                        "token": m.token,
-                        "text": text,
-                        "plain": false,
+                let editor = ime.mirror(|m| (m.identity.clone(), m.token));
+                let flavours = (text.clone(), html.clone());
+                // The copies are made off the page thread; the page hears the paste once they
+                // exist, if the same editor still has focus.
+                let started =
+                    crate::transfer::copy(host.adapter(), sources, move |host, files, omitted| {
+                        if host.adapter().ime.mirror(|m| (m.identity.clone(), m.token)) == editor {
+                            paste(host, &text, html.as_deref(), files, omitted);
+                        }
                     });
-                    if let Some(html) = &html {
-                        payload["html"] = json!(html);
-                    }
-                    payload
-                }) else {
-                    return true;
-                };
-                if let Some((_, weak)) = host_of(adapter) {
-                    let dispatcher = adapter.dispatcher;
-                    host.input(payload.to_string(), move |reply| {
-                        dispatcher.post(Box::new(move || {
-                            if let Some(host) = weak.upgrade() {
-                                answered(&host, reply);
-                            }
-                        }));
-                    });
+                if !started {
+                    paste(host, &flavours.0, flavours.1.as_deref(), Vec::new(), true);
                 }
                 return true;
             }
@@ -757,6 +752,28 @@ pub(crate) fn menu_action(host: &Host, action: lingxia_view::session::host::Menu
         MenuAction::Undo => edit(host, |_| Some(vec![json!({"op": "undo"})])),
         MenuAction::Redo => edit(host, |_| Some(vec![json!({"op": "redo"})])),
     }
+}
+
+/// Sends a paste to the connected editor; the core inserts its text unless the page cancels.
+fn paste(host: &Host, text: &str, html: Option<&str>, files: Vec<Value>, files_omitted: bool) {
+    let adapter = host.adapter();
+    let Some(request) = adapter.ime.mirror(|m| {
+        m.in_flight += 1;
+        crate::transfer::paste_request(&m.identity, m.token, text, html, files, files_omitted)
+    }) else {
+        return;
+    };
+    let Some((_, weak)) = host_of(adapter) else {
+        return;
+    };
+    let dispatcher = adapter.dispatcher;
+    host.input(request.to_string(), move |reply| {
+        dispatcher.post(Box::new(move || {
+            if let Some(host) = weak.upgrade() {
+                answered(&host, reply);
+            }
+        }));
+    });
 }
 
 /// Page thread: the input method's composition changed (`result` committed text, `composing`

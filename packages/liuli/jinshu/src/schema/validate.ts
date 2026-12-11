@@ -7,6 +7,7 @@ import {
   INLINE_FIELDS,
   LIST_ITEM_FIELDS,
   SUBTITLE_FIELDS,
+  TABLE_CELL_FIELDS,
   TABLE_ROW_FIELDS,
   blockFields,
   fieldNames,
@@ -56,6 +57,43 @@ function own(obj: Rec, key: string): boolean {
 // Field values
 // ============================================================================
 
+/** The tag in canonical case (`en-us` → `en-US`), or `undefined` when it is not a BCP 47 tag. */
+export function canonicalLanguageTag(tag: string): string | undefined {
+  try {
+    return Intl.getCanonicalLocales(tag)[0];
+  } catch {
+    return undefined;
+  }
+}
+
+/** The path of the first value JSON cannot carry as it is (a bigint, a function, a non-finite number, a class instance, a cycle). */
+function notJsonAt(value: unknown, path: string, seen: Set<object> = new Set()): string | undefined {
+  switch (typeof value) {
+    case 'string':
+    case 'boolean':
+    case 'undefined':
+      return undefined;
+    case 'number':
+      return Number.isFinite(value) ? undefined : path;
+    case 'object': {
+      if (value === null) return undefined;
+      if (seen.has(value)) return path;
+      // Plain in any realm: a document can arrive from another JS context with its own Object.prototype.
+      const proto = Object.getPrototypeOf(value);
+      if (!Array.isArray(value) && proto !== null && Object.getPrototypeOf(proto) !== null) return path;
+      seen.add(value);
+      for (const [key, child] of Object.entries(value)) {
+        const at = notJsonAt(child, Array.isArray(value) ? `${path}[${key}]` : `${path}.${key}`, seen);
+        if (at) return at;
+      }
+      seen.delete(value);
+      return undefined;
+    }
+    default:
+      return path;
+  }
+}
+
 /**
  * Checks one field value against its spec (type, enum, bounds, URL). Returns an error message or `null`.
  * Structured fields (inlines, blocks, rows, …) only get their array shape checked here.
@@ -71,6 +109,7 @@ export function checkFieldValue(value: unknown, spec: FieldSpec, options?: Check
       if (typeof value !== 'string') return `${name} must be a string`;
       if (spec.nonEmpty && value.trim().length === 0) return `${name} must be a non-empty string`;
       if (!inEnum(value)) return `${name} "${value}" must be one of ${enumText()}`;
+      if (spec.languageTag && canonicalLanguageTag(value) === undefined) return `${name} "${value}" must be a BCP 47 language tag such as "en" or "zh-CN"`;
       if (spec.url === 'src') {
         const err = validateSrc(value, options);
         return err ? `${name}: ${err}` : null;
@@ -91,8 +130,11 @@ export function checkFieldValue(value: unknown, spec: FieldSpec, options?: Check
       return typeof value === 'boolean' ? null : `${name} must be a boolean`;
     case 'true':
       return value === true ? null : `${name} must be true or omitted`;
-    case 'object':
-      return isRecord(value) ? null : `${name} must be an object`;
+    case 'object': {
+      if (!isRecord(value)) return `${name} must be an object`;
+      const at = notJsonAt(value, name);
+      return at ? `${at} is not a JSON value` : null;
+    }
     case 'number-list':
     case 'integer-list':
     case 'enum-list': {
@@ -130,6 +172,7 @@ function normalizeRecord(raw: Rec, fields: readonly FieldSpec[], recurse: Recurs
     let v = raw[f.name];
     if (v === undefined) continue;
     v = recurse(f, v);
+    if (f.languageTag && typeof v === 'string') v = canonicalLanguageTag(v) ?? v;
     if (!f.required) {
       if (f.default !== undefined && deepEqual(v, f.default)) continue;
       if (f.type === 'true' && v === false) continue;
@@ -239,8 +282,12 @@ function normalizeBlock(block: JinshuBlock, registry: JinshuRegistry): JinshuBlo
   let fields: readonly FieldSpec[];
   if (isBuiltinBlockType(blockType)) {
     fields = BLOCK_FIELDS[blockType];
-    if (blockType === 'code') raw = { ...raw, code: normalizeText(raw.code) };
+    if (blockType === 'code') raw = { ...raw, code: normalizeText(raw.code), highlightLines: sortedUnique(raw.highlightLines) };
     if (blockType === 'math') raw = { ...raw, latex: normalizeText(raw.latex) };
+    if (blockType === 'list') raw = normalizeListStyle(raw);
+    if ((blockType === 'video' || blockType === 'audio') && Array.isArray(raw.chapters)) {
+      raw = { ...raw, chapters: [...raw.chapters].sort((a, b) => chapterAt(a) - chapterAt(b)) };
+    }
   } else if (typeof blockType === 'string' && blockType.startsWith('x-')) {
     fields = EXTENSION_BLOCK_FIELDS;
     raw = { ...raw };
@@ -253,6 +300,27 @@ function normalizeBlock(block: JinshuBlock, registry: JinshuRegistry): JinshuBlo
   }
   const inHeading = blockType === 'heading';
   return normalizeRecord(raw, fields, (spec, v) => normalizeField(spec, v, registry, inHeading)) as unknown as JinshuBlock;
+}
+
+function sortedUnique(v: unknown): unknown {
+  if (!Array.isArray(v) || !v.every(n => typeof n === 'number')) return v;
+  return [...new Set(v as number[])].sort((a, b) => a - b);
+}
+
+const chapterAt = (c: unknown): number => (isRecord(c) && typeof c.atMs === 'number' ? c.atMs : 0);
+
+/** `checked` means something only in a task list and `start` only in an ordered one; elsewhere they go. */
+function normalizeListStyle(raw: Rec): Rec {
+  const out = { ...raw };
+  if (raw.style !== 'ordered') delete out.start;
+  if (raw.style !== 'task' && Array.isArray(raw.items)) {
+    out.items = raw.items.map(item => {
+      if (!isRecord(item) || !own(item, 'checked')) return item;
+      const { checked: _checked, ...rest } = item;
+      return rest;
+    });
+  }
+  return out;
 }
 
 function normalizeField(spec: FieldSpec, v: unknown, registry: JinshuRegistry, inHeading = false): unknown {
@@ -271,7 +339,7 @@ function normalizeField(spec: FieldSpec, v: unknown, registry: JinshuRegistry, i
     case 'rows':
       return v.map(sub(TABLE_ROW_FIELDS));
     case 'cells':
-      return v.map(cell => normalizeInlines(cell as Inline[]));
+      return v.map(sub(TABLE_CELL_FIELDS));
     case 'chapters':
       return v.map(sub(CHAPTER_FIELDS));
     case 'subtitles':
@@ -308,7 +376,7 @@ function visitRecord(raw: Rec, fields: readonly FieldSpec[], visitor: Visitor): 
     const v = raw[f.name];
     if (!Array.isArray(v)) continue;
     if (f.type === 'inlines') visitor.inlines?.(v);
-    else if (f.type === 'cells') for (const cell of v) { if (Array.isArray(cell)) visitor.inlines?.(cell); }
+    else if (f.type === 'cells') for (const cell of v) { if (isRecord(cell)) visitRecord(cell, TABLE_CELL_FIELDS, visitor); }
     else if (f.type === 'blocks') visitBlocks(v, visitor);
     else {
       const nested = nestedFieldsFor(f);
@@ -595,6 +663,7 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
     return problems;
   }
   checkFields(doc as unknown as Rec, DOC_FIELDS, 'document', undefined);
+  if (problems.length > 0 && isRecord(doc.meta) && notJsonAt(doc.meta, 'meta')) return problems;
 
   function registerId(id: unknown, label: string): void {
     if (typeof id !== 'string' || !ID_RE.test(id)) {
@@ -804,7 +873,14 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
           } else if (row.cells.length !== cols) {
             error(`Table row "${String(row.id)}" has ${row.cells.length} cells, expected ${cols}.`, id);
           }
-          for (const cell of row.cells) checkInlines(cell, id);
+          for (const cell of row.cells) {
+            if (!isRecord(cell)) {
+              error(`Table row "${String(row.id)}": a cell must be an object { runs }.`, id);
+              continue;
+            }
+            checkFields(cell, TABLE_CELL_FIELDS, 'table cell', id);
+            if (Array.isArray(cell.runs)) checkInlines(cell.runs, id);
+          }
         });
         if (cols > 0) {
           if (Array.isArray(block.widths) && block.widths.length !== cols) error('Table widths length must match column count.', id);
@@ -837,20 +913,28 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
         if (block.alt === undefined) {
           warn('Image is missing alt text for accessibility (use alt="" for decorative images).', id);
         }
+        if ((block.width === undefined) !== (block.height === undefined)) {
+          error('Image width and height go together: they reserve the image\'s shape before it loads.', id);
+        }
         if (Array.isArray(block.caption)) checkInlines(block.caption, id);
         break;
-      case 'video':
+      case 'video': {
         if (Array.isArray(block.caption)) checkInlines(block.caption, id);
-        checkNested(block.chapters, CHAPTER_FIELDS, 'video chapter', id);
+        checkChapters(block, 'video', id);
         checkNested(block.subtitles, SUBTITLE_FIELDS, 'video subtitle', id);
+        const tracks = new Set<string>();
         for (const track of Array.isArray(block.subtitles) ? block.subtitles : []) {
           if (!isRecord(track)) continue;
           if (track.src === undefined && track.vtt === undefined) error('A video subtitle needs src or vtt.', id);
           if (typeof track.vtt === 'string' && !/^\uFEFF?WEBVTT(?:[ \t\n]|$)/.test(track.vtt)) error('A video subtitle\'s vtt must be WebVTT text, starting "WEBVTT".', id);
+          const key = `${String(canonicalLanguageTag(String(track.lang)) ?? track.lang)}\u0000${String(track.label)}`;
+          if (tracks.has(key)) error(`Two video subtitles have lang "${String(track.lang)}" and label "${String(track.label)}"; a person could not tell them apart.`, id);
+          tracks.add(key);
         }
         break;
+      }
       case 'audio':
-        checkNested(block.chapters, CHAPTER_FIELDS, 'audio chapter', id);
+        checkChapters(block, 'audio', id);
         if (Array.isArray(block.transcript)) {
           for (const child of block.transcript) checkBlock(child, { ...context, inTranscript: true });
         }
@@ -860,6 +944,17 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
       default:
         checkExtension(block as unknown as ExtensionBlock, id, context);
         break;
+    }
+  }
+
+  function checkChapters(block: Rec, kind: 'video' | 'audio', id: string | undefined): void {
+    checkNested(block.chapters, CHAPTER_FIELDS, `${kind} chapter`, id);
+    if (!Array.isArray(block.chapters)) return;
+    const times = block.chapters.map(c => (isRecord(c) && typeof c.atMs === 'number' ? c.atMs : undefined)).filter((t): t is number => t !== undefined);
+    if (new Set(times).size !== times.length) error(`Two ${kind} chapters start at the same atMs.`, id);
+    const duration = block.durationMs;
+    if (typeof duration === 'number' && times.some(t => t >= duration)) {
+      warn(`A ${kind} chapter starts at or after durationMs (${duration}).`, id);
     }
   }
 
@@ -907,7 +1002,13 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
     } finally {
       sink = null;
     }
-    const made = { registry, src: options?.allowedSrcSchemes, apps: options?.allowedLxApps, entries, bytes: JSON.stringify(block)?.length ?? 0 };
+    let bytes = 0;
+    try {
+      bytes = JSON.stringify(block)?.length ?? 0;
+    } catch {
+      // Not JSON: the field checks above already name the value.
+    }
+    const made = { registry, src: options?.allowedSrcSchemes, apps: options?.allowedLxApps, entries, bytes };
     if (isRecord(block)) topChecks.set(block, made);
     return made;
   };

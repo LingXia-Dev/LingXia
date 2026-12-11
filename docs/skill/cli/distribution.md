@@ -199,9 +199,9 @@ Xiaomi needs none; credentials from the matching `lingxia account login`).
 
 - Partner Center: create the app and complete an initial submission with age
   ratings. Associate an Entra application and grant it the Manager role.
-- `lingxia account login msstore`: Tenant ID, Client ID, Client Secret. Login saves
-  credentials; submit/status verify access. CI uses `LINGXIA_MSSTORE_TENANT`,
-  `LINGXIA_MSSTORE_CLIENT_ID`, and `LINGXIA_MSSTORE_CLIENT_SECRET` together.
+- `lingxia account login windows`: Tenant ID, Client ID, Client Secret. Login saves
+  credentials; submit/status verify access. CI uses `LINGXIA_WINDOWS_TENANT`,
+  `LINGXIA_WINDOWS_CLIENT_ID`, and `LINGXIA_WINDOWS_CLIENT_SECRET` together.
 - Copy Partner Center's Product identity: Package/Identity/Name →
   `windows.store.identityName` (the MSIX Identity Name only; NSIS, update feeds
   and the taskbar keep `windows.appId`), Package/Identity/Publisher →

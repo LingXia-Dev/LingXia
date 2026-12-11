@@ -85,7 +85,7 @@ export function FullScreenWithActions() {
 | `closeLabel` | `string` |  | The close button's name in the expanded header: "Close map". |
 | `open` | `boolean` |  | Whether the expanded sheet or dialog is open; unset, the expand and close buttons own it. |
 | `onOpenChange` | `((open: boolean) => void)` |  |  |
-| `dismissOn` | `DialogDismissOn` | `'any'` | Which requests close the expanded sheet or dialog (`'any'` includes a backdrop tap). |
+| `closedBy` | `DialogClosedBy` | `'any'` | Which requests close the expanded sheet or dialog (`'any'` includes a backdrop tap). |
 | `actions` | `Child` |  | Footer inside the expanded sheet or dialog, such as a confirmation bar under a map. |
 | `src` | `string` |  | Address or packaged path of the document. Optional when another `<webview>` already gave the same `webView` a source. |
 | `webView` | `WebView` |  | Shared `useWebView` handle; when omitted, `WebView` creates its own so expanding still keeps one live document. |
@@ -112,7 +112,6 @@ export function FullScreenWithActions() {
 ## What an app may override
 
 - `className`: Classes for the inline frame, such as its height or aspect ratio.
-- The recipe, `webViewRecipe` from `@liulidesign/core/WebView/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-title`, `--shadow-modal`, `--radius-container`, `--radius-dialog`.
 - Color roles it paints with, set by the theme pack: `canvas`, `focus`, `line`, `media`, `on-media`, `surface`, `surface-overlay`, `text`, `text-muted`.
 
@@ -121,7 +120,7 @@ export function FullScreenWithActions() {
 - Pattern: none.
 - Name: label.
 - Description: none.
-- Escape: Closes the expanded sheet or full-screen dialog when `dismissOn` is `any` or `close-request`.
+- Escape: Closes the expanded sheet or full-screen dialog when `closedBy` is `any` or `closerequest`.
 - Both the inline `<webview>` and the expanded dialog are named by `label`; while expanded, the page behind is inert to assistive tech.
 
 | Contrast | Pair | Minimum | Light | Dark |

@@ -69,7 +69,7 @@ export function MeasureDemo() {
       <view ref={target} data-testid="lab-box-target" className={`h-16 rounded-lg bg-accent-soft border border-accent ${wide.value ? 'w-full' : 'w-1/2'}`} />
       <view className="flex-row items-center gap-3">
         <Button data-testid="lab-box-toggle" size="sm" variant="secondary" onClick={() => wide.set(!wide.value)} label={t(wide.value ? labels.narrower : labels.wider)} />
-        <Readout testId="lab-box-state" state={`box=${target.box ? `${Math.round(target.box.width)}x${Math.round(target.box.height)}` : 'none'}`}>{t(readouts.box(size))}</Readout>
+        <Readout data-testid="lab-box-state" state={`box=${target.box ? `${Math.round(target.box.width)}x${Math.round(target.box.height)}` : 'none'}`}>{t(readouts.box(size))}</Readout>
       </view>
     </>
   );

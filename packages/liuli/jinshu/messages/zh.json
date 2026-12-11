@@ -590,6 +590,9 @@
   "@jinshu.editor.save": {
     "defaultMessage": "保存"
   },
+  "@jinshu.editor.save.conflict": {
+    "defaultMessage": "未保存：已有更新的版本"
+  },
   "@jinshu.editor.save.failed": {
     "defaultMessage": "保存失败"
   },
@@ -756,7 +759,7 @@
     "defaultMessage": "{mark, select, bold {粗体} italic {斜体} underline {下划线} strike {删除线} highlight {高亮} script {上标和下标} code {行内代码} link {链接} math {行内公式} atom {行内组件} other {{mark}}}"
   },
   "@jinshu.format.rule": {
-    "defaultMessage": "{rule, select, titleMarks {标题格式已去掉} frontMatterLine {前言中的分隔线} cellBreak {表格中的换行} cellCodePipe {表格代码中的竖线} inlineMath {部分行内公式} inlineInexact {部分文字格式} codeLanguage {带空格的代码语言名} imageLine {多行的图片描述或地址} listStart {过大的列表编号} checkedItem {非待办列表中的勾选} tableHeader {没有表头的表格} inlineImage {文中图片保留为文字} linkAsText {链接保留为文字} linkTitle {链接标题已去掉} emptyAlt {空的图片描述已去掉} blockInList {列表项中的块保留为文字} headingInQuote {引用中的标题改为正文} headingLevel {五、六级标题改为四级} codeInfo {代码块的附加信息已去掉} rawHtml {HTML 保留为文字} alertType {未知提示类型改为备注} calloutTitle {提示标题改为第一行} listDepth {过深的列表改为正文} tableCells {多出的表格单元格已去掉} unreadable {文件无法读取} other {{rule}}}"
+    "defaultMessage": "{rule, select, titleMarks {标题格式已去掉} frontMatterLine {前言中的分隔线} cellBreak {表格中的换行} cellCodePipe {表格代码中的竖线} inlineMath {部分行内公式} inlineInexact {部分文字格式} codeLanguage {带空格的代码语言名} imageLine {多行的图片描述或地址} listStart {过大的列表编号} tableHeader {没有表头的表格} inlineImage {文中图片保留为文字} linkAsText {链接保留为文字} linkTitle {链接标题已去掉} emptyAlt {空的图片描述已去掉} blockInList {列表项中的块保留为文字} headingInQuote {引用中的标题改为正文} headingLevel {五、六级标题改为四级} codeInfo {代码块的附加信息已去掉} rawHtml {HTML 保留为文字} alertType {未知提示类型改为备注} calloutTitle {提示标题改为第一行} listDepth {过深的列表改为正文} tableCells {多出的表格单元格已去掉} unreadable {文件无法读取} other {{rule}}}"
   },
   "@jinshu.format.separator": {
     "defaultMessage": "、"

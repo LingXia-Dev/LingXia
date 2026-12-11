@@ -296,7 +296,6 @@ export function Term() {
 ## What an app may override
 
 - `panelClassName`: Classes for the panel.
-- The recipe, `popoverRecipe` from `@liulidesign/core/Popover/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-body`, `--shadow-raised`, `--radius-container`, `--radius-checkbox`.
 - Color roles it paints with, set by the theme pack: `focus`, `line`, `surface-overlay`, `text`.
 

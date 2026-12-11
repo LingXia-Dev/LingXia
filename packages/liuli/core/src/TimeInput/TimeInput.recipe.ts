@@ -21,6 +21,8 @@ export const timeInputRecipe = {
   },
   icon: {
     base: 'size-4 shrink-0 text-muted',
+    /** Grays with the value, so a disabled field reads as one piece. */
+    disabled: 'text-faint',
   },
   /** `hasClear`: TextInput's clear button, at the box's end. */
   clear: {

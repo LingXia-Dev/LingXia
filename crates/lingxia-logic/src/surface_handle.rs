@@ -25,6 +25,8 @@ pub(crate) struct Spec<'a> {
     pub(crate) scope: Option<&'a str>,
     /// Another lxapp's id: every open of it hands back one handle.
     pub(crate) app: Option<&'a str>,
+    /// A declaration's id: every open of it, or of its `key`, hands back one handle.
+    pub(crate) declared: Option<&'a str>,
     /// The page's own view of its surface, `page.surface`.
     pub(crate) page_side: bool,
 }
@@ -38,6 +40,7 @@ impl<'a> Spec<'a> {
             key: None,
             scope: None,
             app: None,
+            declared: None,
             page_side: false,
         }
     }
@@ -55,6 +58,12 @@ impl<'a> Spec<'a> {
         }
         if let Some(app) = self.app {
             spec.set("identity", format!("app:{app}"))?;
+        } else if let Some(declared) = self.declared {
+            let identity = match self.key {
+                Some(key) => format!("declared:{declared}:{key}"),
+                None => format!("declared:{declared}"),
+            };
+            spec.set("identity", identity)?;
         }
         if self.page_side {
             spec.set("side", "page")?;

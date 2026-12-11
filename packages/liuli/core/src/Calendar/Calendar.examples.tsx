@@ -1,4 +1,4 @@
-import { useLocal } from '@lingxia/view';
+import { cx, useLocal } from '@lingxia/view';
 import { unused } from '../example';
 import { Calendar, type CalendarRange } from './Calendar';
 
@@ -46,10 +46,23 @@ export function MondayFirst() {
 
 /** The home tile. */
 export function Specimen() {
-  // A month at half size does not fit a tile: its head and first weeks, fading out where the tile cuts them.
+  // A whole month is too tall for a tile: its title and first two weeks, drawn small with the chosen day filled.
   return (
-    <view className="w-32.5 h-22 overflow-hidden mask-b-from-50%">
-      <Calendar label="Calendar" value="2026-11-05" onChange={unused} today={today} className="w-65 scale-50 ltr:origin-top-left rtl:origin-top-right" />
+    <view className="w-36 gap-1.5">
+      <text className="px-1 text-footnote font-semibold text-text">November 2026</text>
+      <view className="gap-0.5">
+        {[[1, 2, 3, 4, 5, 6, 7], [8, 9, 10, 11, 12, 13, 14]].map(week => (
+          <view key={week[0]} className="flex-row">
+            {week.map(day => (
+              <view key={day} className="grow basis-0 items-center">
+                <view className={cx('size-5 items-center justify-center rounded-full', day === 5 && 'bg-accent-solid')}>
+                  <text className={cx('text-caption tabular-nums', day === 5 ? 'font-semibold text-on-accent-solid' : 'text-text')}>{day}</text>
+                </view>
+              </view>
+            ))}
+          </view>
+        ))}
+      </view>
     </view>
   );
 }

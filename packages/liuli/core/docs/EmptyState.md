@@ -58,7 +58,7 @@ export function NoResults() {
       {say => (
         <EmptyState
           title="No matching notes"
-          description={`Nothing matches "${query.value}". Check the spelling, or search all folders.`}
+          description={`Nothing matches “${query.value}”. Check the spelling, or search all folders.`}
           media={<vector aria-hidden paths={search} viewBox={[0, 0, 24, 24]} className="size-full" />}
           actions={
             <>
@@ -116,8 +116,7 @@ export function InCard() {
 
 ## What an app may override
 
-- `className`: classes merged after the recipe's, so they win.
-- The recipe, `emptyStateRecipe` from `@liulidesign/core/EmptyState/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
+- `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-body`, `--text-callout`.
 - Color roles it paints with, set by the theme pack: `text`, `text-faint`, `text-muted`.
 

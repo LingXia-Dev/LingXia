@@ -6,18 +6,18 @@ import type { View } from './$types';
 export function render({ data, actions }: View) {
   const shareText = useAction(actions.shareText);
   const shareCurrentPage = useAction(actions.shareCurrentPage);
-  const chooseImage = useAction(actions.chooseImage);
+  const pickImage = useAction(actions.pickImage);
   const shareSelectedImage = useAction(actions.shareSelectedImage);
-  const chooseFile = useAction(actions.chooseFile);
+  const pickFile = useAction(actions.pickFile);
   const shareSelectedFile = useAction(actions.shareSelectedFile);
-  const calls = { shareText, shareCurrentPage, chooseImage, shareSelectedImage, chooseFile, shareSelectedFile };
+  const calls = { shareText, shareCurrentPage, pickImage, shareSelectedImage, pickFile, shareSelectedFile };
   // The status line reports the call made last, so an older failure does not outlive a later success.
   const last = useLocal<keyof typeof calls | null>(null);
   const busy = Object.values(calls).some(call => call.pending);
   const lastCall = last.value && calls[last.value];
-  const picking = last.value === 'chooseImage' || last.value === 'chooseFile';
+  const picking = last.value === 'pickImage' || last.value === 'pickFile';
   const failure = lastCall?.error
-    ? errorText(lastCall.error, picking ? t(last.value === 'chooseImage' ? 'media.pickFailed' : 'file.pickFailed') : t('share.failed'))
+    ? errorText(lastCall.error, picking ? t(last.value === 'pickImage' ? 'media.pickFailed' : 'file.pickFailed') : t('share.failed'))
     : null;
   const status = failure ?? (lastCall?.pending && !picking ? t('share.state.opening') : t(`share.state.${data.status}`));
   const press = (name: keyof typeof calls) => {
@@ -44,14 +44,14 @@ export function render({ data, actions }: View) {
           <Section title={t('share.image')} description={t('share.chooseOrCaptureAn')}>
             {path(data.selectedImagePath)}
             <view className="grid gap-3 grid-cols-2">
-              <Button data-testid="share-choose-image" disabled={busy} onClick={() => press('chooseImage')} label={t('share.chooseImage')} />
+              <Button data-testid="share-choose-image" disabled={busy} onClick={() => press('pickImage')} label={t('share.chooseImage')} />
               <Button variant="primary" data-testid="share-image" disabled={busy} onClick={() => press('shareSelectedImage')} label={t('share.shareImage')} />
             </view>
           </Section>
           <Section title={t('share.file')} description={t('share.pickAnImagePdf')}>
             {path(data.selectedFilePath)}
             <view className="grid gap-3 grid-cols-2">
-              <Button data-testid="share-choose-file" disabled={busy} onClick={() => press('chooseFile')} label={t('share.chooseFile')} />
+              <Button data-testid="share-choose-file" disabled={busy} onClick={() => press('pickFile')} label={t('share.chooseFile')} />
               <Button variant="primary" data-testid="share-file" disabled={busy} onClick={() => press('shareSelectedFile')} label={t('share.shareFile')} />
             </view>
           </Section>

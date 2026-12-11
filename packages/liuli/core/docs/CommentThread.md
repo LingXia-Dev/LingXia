@@ -24,7 +24,7 @@ const now = '2026-03-04T14:15';
 const ana: CommentAuthor = { name: 'Ana Lima', hue: 2 };
 const opening: CommentData[] = [
   { id: 'c1', author: ana, at: '2026-03-04T09:40', text: 'The headline wraps to three lines on a phone. Can we shorten it to fit on two?' },
-  { id: 'c2', author: kai, at: '2026-03-04T11:05', text: 'Trying "Plan the week together" in the next draft.', edited: true },
+  { id: 'c2', author: kai, at: '2026-03-04T11:05', text: 'Trying “Plan the week together” in the next draft.', edited: true },
   { id: 'c3', author: lee, at: '2026-03-04T14:02', text: 'Works for me; keep the subtitle as it is.' },
 ];
 
@@ -60,7 +60,7 @@ import { CommentThread, type CommentData } from '@liulidesign/core/CommentThread
 const now = '2026-03-04T14:15';
 const opening: CommentData[] = [
   { id: 'c1', author: ana, at: '2026-03-04T09:40', text: 'The headline wraps to three lines on a phone. Can we shorten it to fit on two?' },
-  { id: 'c2', author: kai, at: '2026-03-04T11:05', text: 'Trying "Plan the week together" in the next draft.', edited: true },
+  { id: 'c2', author: kai, at: '2026-03-04T11:05', text: 'Trying “Plan the week together” in the next draft.', edited: true },
   { id: 'c3', author: lee, at: '2026-03-04T14:02', text: 'Works for me; keep the subtitle as it is.' },
 ];
 
@@ -182,9 +182,8 @@ export function Pins() {
 
 ## What an app may override
 
-- `className`: classes merged after the recipe's, so they win.
-- `className` on CommentLayer: classes merged after the recipe's, so they win.
-- The recipe, `commentThreadRecipe` from `@liulidesign/core/CommentThread/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
+- `className`: classes merged after the component's own, so they win.
+- `className` on CommentLayer: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`, `--shadow-raised`, `--radius-container`.
 - Color roles it paints with, set by the theme pack: `accent-solid`, `focus`, `line`, `success`, `surface`, `surface-sunken`, `text`, `text-muted`.
 

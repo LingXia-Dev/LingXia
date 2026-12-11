@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { createDocument, diffDocuments, exportAiSchema, paragraph } from './index.ts';
 
-const doc = (...pairs) => createDocument({ blocks: pairs.map(([id, text]) => paragraph(text, id)) });
+const doc = (...pairs) => createDocument({ blocks: pairs.map(([id, text]) => paragraph(text, { id })) });
 
 describe('diffDocuments moves', () => {
   it('one block moving up is the only move', () => {
@@ -50,7 +50,7 @@ describe('jinshu_edit update attributes schema', () => {
 describe('applyOps returns its ops with the ids it minted', () => {
   it('applying them again gives the same document', async () => {
     const { applyOps, table } = await import('./index.ts');
-    const base = createDocument({ title: 'T', blocks: [paragraph('One', 'p1'), table(null, [['a']], { id: 't' })] });
+    const base = createDocument({ title: 'T', blocks: [paragraph('One', { id: 'p1' }), table(null, [['a']], { id: 't' })] });
     const cases = [
       [{ op: 'insert', at: { end: 'doc' }, markup: '<p>New</p><list><li>x</li></list>' }],
       [{ op: 'replace', id: 'p1', blocks: [{ type: 'paragraph', runs: [{ text: 'A' }] }, { type: 'quote', blocks: [{ type: 'paragraph', runs: [] }] }] }],

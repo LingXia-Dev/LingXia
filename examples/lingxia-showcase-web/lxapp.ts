@@ -47,8 +47,8 @@ export default defineApp({
       applyMoreActions(tag);
     });
 
-    lx.app.update.onFailed((info) => {
-      console.warn('Update failed', info);
+    lx.app.update.onError((failure) => {
+      console.warn('Update failed', failure);
     });
   },
 

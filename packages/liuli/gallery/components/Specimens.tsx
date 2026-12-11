@@ -1,6 +1,6 @@
 import { MessageBubble } from '@liulidesign/core/MessageBubble';
 import { Button } from '@liulidesign/core/Button';
-import { unused } from '@liulidesign/core/internal/example';
+import { unused } from '../../core/src/example';
 import { Stat } from '@liulidesign/charts/Stat';
 import { Item, ItemList } from '@liulidesign/core/Item';
 import { Progress } from '@liulidesign/core/Progress';
@@ -131,10 +131,13 @@ export function DashboardSpecimen() {
 }
 
 export function ConversationSpecimen() {
+  // Two bubbles one above the other are taller than a tile: the reply rises beside the question, as a quick answer does.
   return (
-    <view className="w-full gap-1 rounded-container border border-line bg-surface p-3">
+    <view className="w-full rounded-container border border-line bg-surface p-2">
       <MessageBubble text="Lunch?" />
-      <MessageBubble side="end" text="Yes!" />
+      <view className="-mt-3">
+        <MessageBubble side="end" text="Yes!" />
+      </view>
     </view>
   );
 }

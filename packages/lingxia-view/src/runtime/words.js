@@ -16,13 +16,12 @@ export function word(key, language) {
 
 // Codes a person can act on get their own word; the rest read as a plain failure.
 const ERROR_WORDS = {
-  E_NETWORK: 'network', WEBVIEW_NETWORK: 'network', IMAGE_NETWORK: 'network',
+  E_NETWORK: 'network',
   E_TIMEOUT: 'timeout',
-  E_PERMISSION_DENIED: 'permission', WEBVIEW_NOT_GRANTED: 'permission',
+  E_PERMISSION_DENIED: 'permission',
   E_NOT_SUPPORTED: 'unsupported',
-  WEBVIEW_UNSUPPORTED: 'unsupported', IMAGE_FORMAT: 'unsupported',
-  E_NOT_FOUND: 'notFound', IMAGE_NOT_FOUND: 'notFound',
-  E_QUOTA: 'limit', IMAGE_TOO_LARGE: 'limit',
+  E_NOT_FOUND: 'notFound',
+  E_QUOTA: 'limit',
 };
 
 /** A failure as text for the person, by its `code`; `fallback` when no code-specific word applies; `null` for no error or `E_ABORT`, a cancel. */

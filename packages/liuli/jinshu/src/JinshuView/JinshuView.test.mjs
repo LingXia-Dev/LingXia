@@ -49,7 +49,7 @@ test('openAt: the block where a change landed scrolls into view on its first lay
   const screen = await renderPage(
     linked => `import { JinshuView } from ${JSON.stringify(`${linked}/src/JinshuView/JinshuView`)};
 import { createDocument, paragraph } from ${JSON.stringify(`${linked}/src/schema/index`)};
-const doc = createDocument({ title: 'T', blocks: [paragraph('One.', 'a'), paragraph('Two.', 'b')] });
+const doc = createDocument({ title: 'T', blocks: [paragraph('One.', { id: 'a' }), paragraph('Two.', { id: 'b' })] });
 export function render() {
   return <page><JinshuView doc={doc} openAt="b" /></page>;
 }
@@ -67,7 +67,7 @@ test('onLinkClick: a pressed link gives its address, and its block in details', 
     linked => `import { useLocal } from '@lingxia/view';
 import { JinshuView } from ${JSON.stringify(`${linked}/src/JinshuView/JinshuView`)};
 import { createDocument, paragraph, run } from ${JSON.stringify(`${linked}/src/schema/index`)};
-const doc = createDocument({ title: 'T', blocks: [paragraph([run('Read '), run('the guide', { link: 'https://guide.example/a' })], 'a')] });
+const doc = createDocument({ title: 'T', blocks: [paragraph([run('Read '), run('the guide', { link: 'https://guide.example/a' })], { id: 'a' })] });
 export function render() {
   const heard = useLocal('');
   return <page><JinshuView doc={doc} onLinkClick={(href, { blockId }) => heard.set(href + ' ' + blockId)} /><text data-testid="heard">{heard.value}</text></page>;
@@ -87,8 +87,8 @@ import { JinshuEditor } from ${JSON.stringify(`${linked}/src/JinshuEditor/Jinshu
 import { JinshuDiff } from ${JSON.stringify(`${linked}/src/JinshuDiff/JinshuDiff`)};
 import { useJinshuNav } from ${JSON.stringify(`${linked}/src/JinshuView/JinshuView`)};
 import { createDocument, heading, paragraph, table } from ${JSON.stringify(`${linked}/src/schema/index`)};
-const a = createDocument({ title: 'T', blocks: [heading(2, 'H', 'h'), paragraph('One.', 'p'), table(['A'], [['1']], { id: 't' })] });
-const b = createDocument({ title: 'T', blocks: [heading(2, 'H', 'h'), paragraph('Two.', 'p')] });
+const a = createDocument({ title: 'T', blocks: [heading(2, 'H', { id: 'h' }), paragraph('One.', { id: 'p' }), table(['A'], [['1']], { id: 't' })] });
+const b = createDocument({ title: 'T', blocks: [heading(2, 'H', { id: 'h' }), paragraph('Two.', { id: 'p' })] });
 export function render() {
   const nav = useJinshuNav();
   return <page>
@@ -97,8 +97,8 @@ export function render() {
     <JinshuView doc={a} />
     <JinshuEditor doc={a} onOps={() => {}} confirmLeave={false} />
     <JinshuEditor doc={a} onOps={() => {}} confirmLeave={false} />
-    <JinshuDiff a={a} b={b} />
-    <JinshuDiff a={a} b={b} />
+    <JinshuDiff before={a} after={b} />
+    <JinshuDiff before={a} after={b} />
   </page>;
 }
 `,
@@ -135,7 +135,7 @@ test('Reading: the scroll reports through the nav; dwell, position and the outli
   const { renderPage } = await import('../testing/harness.mjs');
   const screen = await renderPage(
     linked => `${pageImports(linked)}
-const doc = createDocument({ blocks: [heading(2, 'First', 'h1'), paragraph('One.', 'p1'), heading(2, 'Second', 'h2'), paragraph('Two.', 'p2')] });
+const doc = createDocument({ blocks: [heading(2, 'First', { id: 'h1' }), paragraph('One.', { id: 'p1' }), heading(2, 'Second', { id: 'h2' }), paragraph('Two.', { id: 'p2' })] });
 export function render() {
   const nav = useJinshuNav();
   const log = useLocal('');
@@ -169,7 +169,7 @@ test('Reading: dwell counts a block from when half of it shows, and not the time
   const { renderPage } = await import('../testing/harness.mjs');
   const screen = await renderPage(
     linked => `${pageImports(linked)}
-const doc = createDocument({ blocks: [heading(2, 'First', 'h1'), paragraph('One.', 'p1'), heading(2, 'Second', 'h2')] });
+const doc = createDocument({ blocks: [heading(2, 'First', { id: 'h1' }), paragraph('One.', { id: 'p1' }), heading(2, 'Second', { id: 'h2' })] });
 export function render() {
   const nav = useJinshuNav();
   const log = useLocal('');
@@ -202,7 +202,7 @@ test('In-page links scroll without a nav, opening the fold that holds a list ite
   const screen = await renderPage(
     linked => `${pageImports(linked)}
 const doc = createDocument({ blocks: [
-  paragraph([run('See '), run('the item', { link: '#i1' })], 'p1'),
+  paragraph([run('See '), run('the item', { link: '#i1' })], { id: 'p1' }),
   details('More', [list('bullet', [listItem('Hidden item', { id: 'i1' })], { id: 'l1' })], { id: 'd1' }),
 ] });
 export function render() {
@@ -256,7 +256,7 @@ export function render() {
   screen.video(screen.queryAll(node => node.tag === 'video')[0], { ...status, currentTime: 2 });
   assert.equal(textOf(screen.getByTestId('c-video-v1-captions')), 'Hello there.', 'the track that carries its text');
 
-  const loose = await renderPage(page({ seek: 'any', maxRate: 3 }, { seek: 'played-only', maxRate: 1.5 }));
+  const loose = await renderPage(page({ maxRate: 3 }, { seek: 'played-only', maxRate: 1.5 }));
   assert.equal(open(loose, 'Later'), false, 'a document cannot loosen the app\'s rule');
   loose.press(loose.getByTestId('c-video-v1-controls-settings'));
   assert.equal(loose.queryAll(node => node.testId === 'c-video-v1-controls-rate-2').length, 0);
@@ -277,14 +277,14 @@ export function render() {
   return <page><Reader /></page>;
 }
 `,
-    { ...(env ? { env } : {}), channels: { syncDoc: (channel, params) => source.serve(channel, params) } },
+    { ...(env ? { env } : {}), channels: { syncDoc: (channel, params) => source.serve(params, channel) } },
   );
   await screen.settle();
   return screen;
 };
 const liveDoc = async () => {
   const { createDocument, heading, paragraph } = await import('../schema/index.ts');
-  return createDocument({ title: 'Week 3', blocks: [heading(1, 'Week 3', 'h'), paragraph('First paragraph.', 'p1'), paragraph('Second paragraph.', 'p2')] });
+  return createDocument({ title: 'Week 3', blocks: [heading(1, 'Week 3', { id: 'h' }), paragraph('First paragraph.', { id: 'p1' }), paragraph('Second paragraph.', { id: 'p2' })] });
 };
 const sourceOf = async () => {
   const { createJinshuSource } = await import('../source/index.ts');
@@ -340,7 +340,7 @@ test('agent change undone elsewhere: the reader drops its bar', async () => {
   const res = await agentEditOn(source, 'p2', 'Second', 'Agent');
   await screen.settle();
   assert.ok(has(screen, 'Codex changed 1 block'));
-  source.undo(res.data.batchId);
+  source.undo({ batchId: res.data.batchId });
   await screen.settle();
   assert.ok(!has(screen, 'Codex changed 1 block'));
   assert.ok(has(screen, 'Second paragraph.'));
@@ -353,7 +353,7 @@ test('agent writing: a mark names the agent above the block, with no Stop in a r
   await screen.settle();
   assert.ok(has(screen, 'Codex is writing…'));
   assert.ok(!has(screen, 'Stop'));
-  source.setActivity(null, source.getState().activities[0].origin.id);
+  source.agent(source.getState().activities[0].origin).activity(null);
   await screen.settle();
   assert.ok(!has(screen, 'Codex is writing…'));
 });
@@ -372,7 +372,7 @@ test('hasAgentFeedback={false}: the change lands with no bar or mark', async () 
 // An 800-block document read with `scrollable`, as the engine's List builds it.
 const longPage = (linked, extra = '') => `${pageImports(linked)}
 const blocks = [];
-for (let i = 0; i < 800; i++) blocks.push(i % 10 === 0 ? heading(2, 'Section ' + i, 'b' + i) : paragraph('Paragraph ' + i + '.', 'b' + i));
+for (let i = 0; i < 800; i++) blocks.push(i % 10 === 0 ? heading(2, 'Section ' + i, { id: 'b' + i }) : paragraph('Paragraph ' + i + '.', { id: 'b' + i }));
 blocks[701] = video('https://example.com/v.mp4', { durationMs: 10_000, id: 'b701' });
 const doc = createDocument({ title: 'Long', blocks });
 export function render() {
@@ -429,7 +429,7 @@ test('scrollable: openAt and a jump without a nav anchor the list at the block r
     linked => `import { JinshuView } from ${JSON.stringify(`${linked}/src/JinshuView/JinshuView`)};
 import { createDocument, paragraph } from ${JSON.stringify(`${linked}/src/schema/index`)};
 const blocks = [];
-for (let i = 0; i < 300; i++) blocks.push(paragraph('Paragraph ' + i + '.', 'b' + i));
+for (let i = 0; i < 300; i++) blocks.push(paragraph('Paragraph ' + i + '.', { id: 'b' + i }));
 const doc = createDocument({ title: 'Long', blocks });
 export function render() {
   return <page><JinshuView doc={doc} openAt="b250" scrollable resume={{ position: { blockId: 'b120', offset: 0 }, blocks: {}, media: {} }} className="grow basis-0 min-h-0" data-testid="r" /></page>;
@@ -437,7 +437,7 @@ export function render() {
 `,
   );
   const anchor = () => wired(screen.getByTestId('r-list').props.listAnchor);
-  assert.deepEqual([anchor().index, anchor().seq], [251, 0], 'opens at b250');
+  assert.deepEqual({ ...anchor() }, { index: 251, align: 'start' }, 'opens at b250');
   screen.press(screen.getByTestId('r-resume'));
-  assert.deepEqual([anchor().index, anchor().seq], [121, 1], 'Continue goes to b120');
+  assert.equal(anchor().index, 121, 'Continue goes to b120');
 });

@@ -1,4 +1,4 @@
-use crate::commands::rust::cargo_version_line;
+use crate::cargo::cargo_version_line;
 use crate::config::{HOST_CONFIG_FILE, LingXiaConfig, has_host_config};
 use crate::platform::detector::PlatformType;
 use crate::platform::doctor::{CheckResult, CheckStatus, command_version_line};
@@ -255,21 +255,6 @@ fn resolve_target_platforms(requested: Vec<String>) -> Result<Vec<PlatformType>>
 fn parse_requested_platforms(requested: Vec<String>) -> Result<Vec<PlatformType>> {
     let mut parsed = Vec::new();
     for item in requested {
-        if item.eq_ignore_ascii_case("all") {
-            for platform in [
-                PlatformType::Android,
-                PlatformType::Ios,
-                PlatformType::MacOs,
-                PlatformType::Harmony,
-                PlatformType::Windows,
-            ] {
-                if !parsed.contains(&platform) {
-                    parsed.push(platform);
-                }
-            }
-            continue;
-        }
-
         let platform: PlatformType = item.parse()?;
         if !parsed.contains(&platform) {
             parsed.push(platform);
@@ -341,16 +326,14 @@ fn rust_target_check(platform: &PlatformType) -> Option<CheckResult> {
     };
     let dir = crate::commands::project_upgrade::find_project_root()
         .or_else(|| env::current_dir().ok())?;
-    Some(
-        match crate::commands::rust::missing_rust_target(&dir, target) {
-            Some(toolchain) => CheckResult::fail(
-                "Rust target",
-                format!("{target} is not installed for toolchain {toolchain}"),
-                Some(format!("Run `rustup target add {target}`.")),
-            ),
-            None => CheckResult::pass("Rust target", target.to_string()),
-        },
-    )
+    Some(match crate::cargo::missing_rust_target(&dir, target) {
+        Some(toolchain) => CheckResult::fail(
+            "Rust target",
+            format!("{target} is not installed for toolchain {toolchain}"),
+            Some(format!("Run `rustup target add {target}`.")),
+        ),
+        None => CheckResult::pass("Rust target", target.to_string()),
+    })
 }
 
 fn print_check(check: &CheckResult) {

@@ -106,8 +106,7 @@ export function Bullets() {
 
 ## What an app may override
 
-- `className`: classes merged after the recipe's, so they win.
-- The recipe, `gaugeChartRecipe` from `@liulidesign/charts/GaugeChart/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
+- `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-callout`, `--text-title`, `--text-display`, `--radius-segment`.
 - Color roles it paints with, set by the theme pack: `surface-sunken`, `text`, `text-muted`.
 

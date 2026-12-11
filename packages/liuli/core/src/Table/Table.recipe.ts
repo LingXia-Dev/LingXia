@@ -80,7 +80,7 @@ export const tableRecipe = {
   },
   /** The button at a row's start that shows its details or its own rows; a row with none keeps its room. */
   disclosure: {
-    base: 'w-6 self-stretch shrink-0 items-center justify-center rounded-control hover:bg-text/4 active:bg-text/7 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
+    base: 'w-6 self-stretch shrink-0 items-center justify-center rounded-control hover:bg-text/5 active:bg-text/8 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
     slot: 'w-6 shrink-0',
   },
   chevron: {
@@ -129,7 +129,7 @@ export const tableRecipe = {
   },
   /** A heading that orders the rows: its words and a mark, the whole heading height pressable, padded into the row's inset. */
   sortHeading: {
-    base: 'flex-row items-center gap-1 self-stretch -mx-1 px-1 rounded-control hover:bg-text/4 active:bg-text/7 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
+    base: 'flex-row items-center gap-1 self-stretch -mx-1 px-1 rounded-control hover:bg-text/5 active:bg-text/8 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
     align: { start: 'justify-start', end: 'justify-end' } satisfies Record<TableAlign, string>,
   },
   sortMark: {
@@ -175,7 +175,7 @@ export const tableRecipe = {
     base: 'grid items-center gap-x-3 self-stretch text-start',
     density: { comfortable: 'min-h-11 py-2', compact: 'min-h-9 py-1.5' } satisfies Record<Density, string>,
     pressable: 'transition-colors duration-fast ease-standard',
-    idle: 'hover:bg-text/4 active:bg-text/7 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
+    idle: 'hover:bg-text/5 active:bg-text/8 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
     selected: 'bg-accent-soft hover:bg-accent/16 active:bg-accent/20 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
   },
   /** `layout="scroll"`: the columns scroll sideways inside the table's border. */
@@ -250,13 +250,13 @@ export const tableRecipe = {
     /** At accessibility text sizes, under the name bar, as the loaded figure goes. */
     figureUnder: 'self-start w-16',
     /** The bone's shape; its size is the small checkbox's own box, so the two match at every text size. */
-    box: 'rounded-checkbox',
+    box: 'rounded-[calc(var(--radius-checkbox)*0.8)]',
   },
   /** No rows: the line, and under it a quieter hint. */
   empty: {
     base: 'items-center gap-0.5 px-4 py-6',
     label: 'text-body text-muted text-center',
-    hint: 'text-footnote text-faint text-center',
+    hint: 'text-footnote text-muted text-center',
   },
   /** The row after the last while more load: a spinner and words, or what failed and a retry. */
   moreRow: {

@@ -76,8 +76,8 @@ export interface Screen {
   scrollEdge(node: WireNode, edge: "start" | "end", at?: boolean, reason?: "scroll" | "layout"): void;
   /** A `<scroll>`/`<List>`'s `onVisibleChange` with these children on screen, in order: an element by `id`, a `List` row by `index`. */
   visible(node: WireNode, items: ReadonlyArray<{ id?: string; index?: number; ratio: number; top: number }>): void;
-  /** `<image>` `onLoad`, or `onError` with an `ImageError` of `code` (`IMAGE_NETWORK` unless given). */
-  image(node: WireNode, outcome: "load" | "error", code?: "IMAGE_SOURCE" | "IMAGE_NOT_FOUND" | "IMAGE_NETWORK" | "IMAGE_TOO_LARGE" | "IMAGE_FORMAT" | "IMAGE_DECODE"): void;
+  /** `<image>` `onLoad`, or `onError` with an `ImageError` of `code` (`E_NETWORK` unless given), with the reason the host gives that code. */
+  image(node: WireNode, outcome: "load" | "error", code?: "E_INVALID_ARG" | "E_NOT_FOUND" | "E_NETWORK" | "E_QUOTA" | "E_NOT_SUPPORTED" | "E_INVALID_DATA"): void;
   /** A snapping `<scroll>` coming to rest on snap point `index`. */
   snap(node: WireNode, index: number): void;
   /** A key the editor's `keys` lists, at `selection` (default: the end); unless its handler calls `preventDefault()`, Backspace deletes, Enter submits or breaks the line and Shift+Enter breaks it, as `onChange` and `onSubmit`. */

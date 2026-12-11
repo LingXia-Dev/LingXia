@@ -17,9 +17,9 @@ async function wellFormed(t: Fixture): Promise<{ capsule: string; safeTop: numbe
   expect(['standard', 'high']).toContain(await state(t, 'lab-env-contrast'));
   expect(['light', 'dark']).toContain(await state(t, 'lab-env-appearance'));
   expect(['reduce', 'full']).toContain(await state(t, 'lab-env-reduced-motion'));
-  const scale = Number(await state(t, 'lab-env-duration-scale'));
-  expect(scale >= 0 && scale <= 10, `animator duration scale ${scale}`).toBe(true);
-  if (scale === 0) expect(await state(t, 'lab-env-reduced-motion'), 'a zero duration scale reduces motion').toBe('reduce');
+  const scale = Number(await state(t, 'lab-env-motion-scale'));
+  expect(scale >= 0 && scale <= 10, `motion scale ${scale}`).toBe(true);
+  if (scale === 0) expect(await state(t, 'lab-env-reduced-motion'), 'a zero motion scale reduces motion').toBe('reduce');
   const [vw, vh] = (await state(t, 'lab-env-viewport')).split(',').map(Number);
   const page = await t.app.view.testId('view-screen').boundingBox().catch(() => null);
   expect(vw > 0 && vh > 0, `viewport ${vw}x${vh}`).toBe(true);
@@ -28,7 +28,6 @@ async function wellFormed(t: Fixture): Promise<{ capsule: string; safeTop: numbe
   expect(['fine', 'coarse']).toContain(await state(t, 'lab-env-pointer'));
   expect(['ltr', 'rtl']).toContain(await state(t, 'lab-env-direction'));
   expect(['h12', 'h23']).toContain(await state(t, 'lab-env-hour-cycle'));
-  expect(['gpu', 'driver']).toContain(await state(t, 'lab-env-renderer'));
   const capsule = await state(t, 'lab-env-capsule');
   expect(capsule, 'none, or x,y,width,height').toMatch(/^(none|-?[\d.]+,-?[\d.]+,[\d.]+,[\d.]+)$/);
   return { capsule, safeTop: Number(await state(t, 'lab-env-safe-top')) };

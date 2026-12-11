@@ -6,6 +6,7 @@ import {
   useEnv,
   useEvery,
   useId,
+  useList,
   useLocal,
   useRef,
   type Child,
@@ -31,7 +32,7 @@ import type {
   Observation,
 } from '../schema/types';
 import type { InlineAtomRenderer } from '../internal/InlineRuns';
-import { blockElementId, scrollToInPage, setNavReader, type JinshuNavHandle } from '../nav';
+import { blockElementId, scrollToInPage, setNavJump, setNavReader, type JinshuNavHandle } from '../nav';
 import { newReadingState, readVisibility, SHOWN_TICK_MS, type ReadingState } from '../internal/reading';
 import { useJinshuChannelContext, type JinshuChannelAction } from '../channel';
 import { jinshuText } from '../i18n/text';
@@ -62,11 +63,11 @@ export interface JinshuViewProps {
   readonly docKey?: string;
   /** From `useJinshuNav()`, shared with an `Outline`: pressing a heading scrolls the reader to it. Give `nav.onVisibleChange` to the `<scroll>` holding the reader to follow the heading being read and report dwell and position. */
   readonly nav?: JinshuNavHandle;
-  /** Saved progress: offers to continue at its position and resumes media where it stopped. */
+  /** Saved progress: offers to continue at its position and resumes media where it stopped. On a `channel` whose source has a `progress` store, the source's. */
   readonly resume?: JinshuProgress;
   /** A top-level block to open at, once: where an agent's change landed (a tool result's `page`). */
   readonly openAt?: string;
-  /** What was read and played, in batches: played media ranges and events from custom blocks; dwell per block (while at least half of it, or half the screen, shows and the page is shown) and the reading position once `nav` hears the scroll. Facts only; the app decides what counts as done. */
+  /** What was read and played, in batches: played media ranges and events from custom blocks; dwell per block (while at least half of it, or half the screen, shows and the page is shown) and the reading position once `nav` hears the scroll. Facts only; the app decides what counts as done. On a `channel` whose source has a `progress` store, they go to the source. */
   readonly onObserve?: (events: readonly Observation[]) => void;
   /** Whether files may show inline or only as attachments. */
   readonly filePolicy?: FilePolicy;
@@ -110,17 +111,17 @@ export interface JinshuViewProps {
 
 
 // What a reader keeps outside render state, for as long as `anchor` (one of its cells) lives.
-const lives = new WeakMap<object, { readonly reading: ReadingState; readonly players: Map<string, Video>; shownTicks: number; jump?: ListJump }>();
+const lives = new WeakMap<object, { readonly reading: ReadingState; readonly players: Map<string, Video>; shownTicks: number; opened?: ListOpen }>();
 function liveOf(anchor: object) {
   let live = lives.get(anchor);
   if (!live) lives.set(anchor, (live = { reading: newReadingState(), players: new Map(), shownTicks: 0 }));
   return live;
 }
 
-/** Where a scrollable reader's list was sent, by the jump that sent it. */
-interface ListJump {
-  readonly key: string;
-  readonly anchor?: { readonly index: number; readonly align: 'start'; readonly seq: number };
+/** Where a scrollable reader's list opens, by the `openAt` that put it there. */
+interface ListOpen {
+  readonly key: string | undefined;
+  readonly anchor?: { readonly index: number; readonly align: 'start' };
 }
 
 // The row before the blocks: title and resume. Not a block id, which never holds `#`.
@@ -143,6 +144,8 @@ function LiveJinshuView(props: JinshuViewProps & { readonly activeChannel: Jinsh
     highlightedIds: string[];
     activities: AgentActivity[];
     batches: AgentBatch[];
+    /** Set once the source says it keeps progress: from then on the View reports what is read. */
+    progress?: { readonly kept?: JinshuProgress };
   }>({ docTick: 0, highlightedIds: [], activities: [], batches: [] });
   // Held outside the cell, which copies what it is set to: unchanged blocks keep their identity, so they stay memoised.
   const received = useRef<{ doc: JinshuDocument; revision: number } | null>(null);
@@ -175,6 +178,8 @@ function LiveJinshuView(props: JinshuViewProps & { readonly activeChannel: Jinsh
         }
         received.current = { doc: nextDoc, revision: msg.revision };
         snapshot.set({ ...cur, docTick: cur.docTick + 1, filePolicy: msg.t === 'snapshot' ? msg.policy?.filePolicy : cur.filePolicy, highlightedIds: changed });
+      } else if (msg.t === 'progress') {
+        snapshot.set({ ...cur, progress: { kept: msg.progress as JinshuProgress | undefined } });
       } else if (msg.t === 'activity') {
         snapshot.set({ ...cur, activities: msg.activities as AgentActivity[] });
       } else if (msg.t === 'agent-batches') {
@@ -204,6 +209,8 @@ function LiveJinshuView(props: JinshuViewProps & { readonly activeChannel: Jinsh
       filePolicy={props.filePolicy ?? snapshot.value.filePolicy}
       highlightedIds={snapshot.value.highlightedIds}
       agent={agent}
+      resume={props.resume ?? snapshot.value.progress?.kept}
+      onObserve={props.onObserve ?? (snapshot.value.progress ? events => channel.send({ t: 'observe', events }) : undefined)}
     />
   );
 }
@@ -262,8 +269,7 @@ function ControlledJinshuView({
   const openedAt = useLocal('');
   // Without a nav, an in-page link's target, so a fold holding it opens.
   const ownTarget = useLocal<string | null>(null);
-  // Counts the jumps made without a nav, so a scrollable reader's list goes there again.
-  const ownJumps = useLocal(0);
+  const list = useList();
   // Where View is in the latest batch's changed blocks.
   const changeCursor = useLocal({ batch: '', at: 0 });
   const live = liveOf(obsSeq);
@@ -320,11 +326,21 @@ function ControlledJinshuView({
   }
 
   const target = nav ? nav.state.targetBlockId : ownTarget.value;
+  // A scrollable reader's row holding a block: the title row comes first.
+  const rowOf = (id: string) => {
+    const top = topLevelOf(id, doc);
+    return top ? doc.blocks.findIndex(b => b.id === top) + 1 : 0;
+  };
+  const jump = (id: string) => {
+    const row = rowOf(id);
+    if (row > 0) list.scrollToIndex(row);
+  };
+  if (nav && scrollable) setNavJump(nav, jump);
   const scrollToTarget = (id: string) => {
     const resolved = scrollToInPage(doc, id, scope, nav);
     if (resolved && !nav) {
       ownTarget.set(resolved);
-      if (scrollable) ownJumps.set(ownJumps.value + 1);
+      if (scrollable) jump(resolved);
     }
   };
 
@@ -528,15 +544,11 @@ function ControlledJinshuView({
   );
 
   if (scrollable) {
-    // A jump (nav, link, resume, View), else `openAt`, goes to the row holding its block. Its index is kept from
-    // the jump, so blocks a live update adds or removes above do not pull the reader back.
-    const seq = nav ? nav.state.seq : ownJumps.value;
-    const jumpTo = seq > 0 ? target : openAt;
-    const key = `${seq} ${jumpTo ?? ''}`;
-    if (live.jump?.key !== key) {
-      const top = jumpTo ? topLevelOf(jumpTo, doc) : null;
-      const index = top ? doc.blocks.findIndex(b => b.id === top) : -1;
-      live.jump = { key, anchor: index >= 0 ? { index: index + 1, align: 'start', seq } : live.jump?.anchor };
+    // `openAt` opens the list at the row holding its block; a jump (nav, link, resume, View) moves it from its
+    // handler. The index is kept from `openAt`, so blocks a live update adds or removes above do not pull the reader back.
+    if (!live.opened || live.opened.key !== openAt) {
+      const row = openAt ? rowOf(openAt) : 0;
+      live.opened = { key: openAt, anchor: row > 0 ? { index: row, align: 'start' } : live.opened?.anchor };
     }
     const measure = contentWidth === 'full' ? r.rows.wide : r.rows.measure;
     const indexOf = new Map(doc.blocks.map((b, idx) => [b.id, idx]));
@@ -559,7 +571,8 @@ function ControlledJinshuView({
               </view>
             );
           }}
-          anchor={live.jump.anchor}
+          ref={list}
+          anchor={live.opened.anchor}
           onVisibleChange={nav ? nav.onVisibleChange : onShown}
           data-testid={testId && `${testId}-list`}
           className={r.rows.list}

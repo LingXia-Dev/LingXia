@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import ts from 'typescript';
-import { LX_CATALOGUE_KINDS } from '@lingxia/logic/internal/catalogue';
+import api from '@lingxia/logic/api.json' with { type: 'json' };
 
 const root = path.resolve(import.meta.dirname, '../..');
 const tablesDir = path.join(root, 'tests/api/arguments');
@@ -88,9 +88,10 @@ function tableKeys() {
   return keys;
 }
 
-const functions = Object.entries(LX_CATALOGUE_KINDS)
-  .filter(([, kind]) => kind === 'sync' || kind === 'async')
-  .map(([api]) => api)
+const functions = api.members
+  .filter((member) => member.entry === 'global' && member.path.startsWith('lx.')
+    && member.kind !== 'namespace' && member.kind !== 'property')
+  .map((member) => member.path)
   .sort();
 const withArguments = functions.filter(takesArguments);
 const tables = tableKeys();

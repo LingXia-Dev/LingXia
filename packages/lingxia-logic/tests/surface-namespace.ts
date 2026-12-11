@@ -80,11 +80,12 @@ async function floatTakesPercentageSize(): Promise<void> {
 
 // The Control app places lxapps and declared surfaces through lx.control.workspace.
 async function workspaceAndTerminal(): Promise<boolean> {
-  const terminal: DeclaredSurface = await lx.control.terminal.open({
+  const terminal: DeclaredSurface = lx.control.terminal.open({
     key: "project-a",
     placement: "aside",
     edge: "bottom",
   });
+  await terminal.opened;
   // A declaration may show an lxapp, which resolves to its AppSurface.
   const opened = await lx.control.workspace.openDeclared("terminal", {
     key: "project-b",
@@ -97,7 +98,7 @@ async function workspaceAndTerminal(): Promise<boolean> {
   const declared: DeclaredSurface = opened;
   const app: AppSurface = lx.control.workspace.open(
     { app: "com.example.agent", page: "chat", params: { thread: 7 }, channel: "draft" },
-    { placement: "aside", edge: "right" },
+    { placement: "aside", edge: "end" },
   );
   await app.opened;
   const lookedUpApp = lx.control.workspace.get({ app: "com.example.agent" });

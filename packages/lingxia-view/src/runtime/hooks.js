@@ -174,7 +174,7 @@ const authorViews = new WeakMap();
 export function authorView(view) {
   if (!view || typeof view !== 'object') return view;
   let author = authorViews.get(view);
-  if (!author) authorViews.set(view, author = Object.freeze({ data: view.data, actions: view.actions, channels: view.channels }));
+  if (!author) authorViews.set(view, author = Object.freeze({ data: view.data, actions: view.actions }));
   return author;
 }
 
@@ -346,13 +346,13 @@ export function useChannel(action, settings) {
 export function useConfirmLeave(settings) {
   const key = hookKey('useConfirmLeave');
   const { enabled = true } = options(settings, ['enabled'], 'VIEW_LEAVE', '{ enabled? }');
-  const resource = own(key, { leaving: null, requests: 0, error: null }, 'leave', leaveGuards.resource, { enabled });
+  const resource = own(key, { leaving: null, error: null }, 'leave', leaveGuards.resource, { enabled });
   if (views.has(resource)) return views.get(resource);
   const out = Object.freeze({
     get leaving() { return resource.state.leaving; },
-    get requests() { return resource.state.requests; },
     get error() { return resource.state.error; },
-    answer: guard('leave mutation', resource.answer), request: guard('leave mutation', resource.request),
+    leave: guard('leave mutation', resource.leave), stay: guard('leave mutation', resource.stay),
+    request: guard('leave mutation', resource.request),
   });
   views.set(resource, out);
   return out;

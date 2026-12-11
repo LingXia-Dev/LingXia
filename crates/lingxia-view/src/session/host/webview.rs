@@ -3,7 +3,7 @@
 use super::{Guard, Inner, ViewHost};
 use crate::platform::PlatformAdapter;
 use crate::protocol::limits::{WEB_MESSAGE_BYTES, WEB_MESSAGE_QUEUE};
-use crate::scene::webview::{WebViewInbound, WebViewMount, mount_of};
+use crate::scene::webview::{WebViewFailure, WebViewInbound, WebViewMount, mount_of};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -31,13 +31,9 @@ impl Mailbox {
             if self.queued.len() >= WEB_MESSAGE_QUEUE {
                 self.queued.pop_front();
                 if self.lifecycle.len() < WEB_MESSAGE_QUEUE {
-                    self.lifecycle.push(serde_json::json!({
-                        "type": "error",
-                        "code": "WEBVIEW_MESSAGE_DROPPED",
-                        "message": format!(
-                            "queued message limit ({WEB_MESSAGE_QUEUE}) exceeded; oldest message dropped"
-                        ),
-                    }));
+                    self.lifecycle.push(WebViewFailure::MessageDropped.event(format!(
+                        "queued message limit ({WEB_MESSAGE_QUEUE}) exceeded; oldest message dropped"
+                    )));
                 }
             }
             self.queued.push_back(message);
@@ -391,14 +387,10 @@ impl<A: PlatformAdapter> Inner<A> {
                         }));
                     flush_now = true;
                 }
-                WebViewInbound::Error { code, message } => {
+                WebViewInbound::Error { failure, message } => {
                     let mailbox = main.webviews.mailboxes.entry(web_id).or_default();
                     if mailbox.lifecycle.len() < WEB_MESSAGE_QUEUE * 2 {
-                        mailbox.lifecycle.push(serde_json::json!({
-                            "type": "error",
-                            "code": code,
-                            "message": message,
-                        }));
+                        mailbox.lifecycle.push(failure.event(message));
                     }
                     flush_now = true;
                 }

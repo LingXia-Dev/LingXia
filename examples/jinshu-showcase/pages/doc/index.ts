@@ -1,17 +1,14 @@
 import { definePage, lx, type } from '@lingxia/logic';
-import { documentTitle, extractOutline, type JinshuDocument, type JinshuProgress, type Observation, type OutlineItem } from '@liulidesign/jinshu/schema';
-import type { MinimalChannelEndpoint } from '@liulidesign/jinshu/source';
+import { extractOutline, type JinshuDocument, type OutlineItem } from '@liulidesign/jinshu/schema';
+import { emptyJinshuPageState } from '@liulidesign/jinshu/source';
 import {
   getSavedDoc,
   isCourse,
   LESSON_KEY,
   markSeen,
-  loadProgress,
-  observe,
   openAgentPage,
-  openSource,
   runScenario,
-  serveDoc,
+  sources,
   sourceFile,
   takeImportNotes,
   watchRuns,
@@ -35,25 +32,17 @@ export default definePage({
   // Strings: an agent's tool result opens this page too, so `onLoad` checks `mode` itself.
   params: type<{ doc?: string; mode?: string; at?: string }>(),
   data: {
-    /** Empty until onLoad: nothing connects to a document before the page knows which, and how. */
-    docKey: '',
-    title: '',
+    /** The document as the chrome shows it; empty until onLoad says which one. */
+    doc: emptyJinshuPageState(),
     isCourse: false,
     mode: 'read' as DocMode,
-    dirty: false,
-    /** Suggestions, a save request and conflicts waiting for the person. */
-    waiting: 0,
-    saveStatus: 'saved' as 'saved' | 'dirty' | 'saving' | 'failed',
-    revision: 0,
     outline: [] as OutlineItem[],
-    resume: undefined as JinshuProgress | undefined,
     // Sent only while the page shows them: a long document is large.
     savedDoc: null as JinshuDocument | null,
     draftDoc: null as JinshuDocument | null,
     runs: [] as RunLog[],
     /** The block to open at: where an agent's change landed. */
     openAt: '',
-    format: 'json' as 'json' | 'markdown',
     /** The file as `save` would write it, while the person looks at it. */
     file: null as ShownFile | null,
     /** What a just-imported Markdown text could not keep, shown once. */
@@ -62,34 +51,17 @@ export default definePage({
   setup(thisPage) {
     let key = LESSON_KEY;
     let mode: DocMode = 'read';
-    let unsub = () => {};
     let unwatchRuns = () => {};
-
-    const show = async () => {
-      const source = await openSource(key);
-      if (!source) return;
-      const sync = () => {
-        const s = source.getState();
-        thisPage.update(d => {
-          d.docKey = key;
-          d.title = documentTitle(s.doc);
-          d.isCourse = isCourse(key);
-          d.format = source.format;
-          d.mode = mode;
-          d.dirty = s.dirty;
-          d.waiting = s.suggestions.length + (s.pendingAgentSave ? 1 : 0) + s.conflicts.length;
-          d.saveStatus = s.saveStatus;
-          d.revision = s.revision;
-          d.outline = extractOutline(s.doc);
-          d.savedDoc = mode === 'changes' ? getSavedDoc(key) : null;
-          d.draftDoc = mode === 'changes' ? s.doc : null;
-        });
-      };
-      sync();
-      unsub = source.subscribe(sync);
-      return sync;
-    };
-    let resync: (() => void) | undefined;
+    // The chrome follows the document while the page shows it; hiding or leaving saves an auto-saving draft.
+    const shown = sources.bind(thisPage, (d, doc, state) => {
+      d.doc = doc;
+      d.isCourse = isCourse(doc.key);
+      d.mode = mode;
+      d.outline = state ? extractOutline(state.doc) : [];
+      // Sent only while the page shows them: a long document is large.
+      d.savedDoc = state && mode === 'changes' ? getSavedDoc(doc.key) : null;
+      d.draftDoc = state && mode === 'changes' ? state.doc : null;
+    });
 
     return {
       async onLoad(query) {
@@ -104,24 +76,19 @@ export default definePage({
         });
         // Each page shows the runs started from it; another document's page starts clean.
         unwatchRuns = watchRuns(runs => thisPage.update(d => void (d.runs = runs.filter(r => r.doc === key))));
-        const resume = isCourse(key) ? await loadProgress(key) : undefined;
-        thisPage.update(d => void (d.resume = resume));
-        resync = await show();
+        await shown.show(key);
         markSeen(key);
       },
       onUnload() {
-        // The page stops listening; the source and its draft stay for other pages and the agent.
+        // The binding stops with the page; the source and its draft stay for other pages and the agent.
         markSeen(key);
-        unsub();
         unwatchRuns();
       },
       actions: {
-        syncDoc(params: unknown, channel: MinimalChannelEndpoint) {
-          serveDoc(params, channel);
-        },
+        syncDoc: sources.serve,
         setMode({ mode: next }: { mode: DocMode }) {
           mode = next;
-          resync?.();
+          shown.refresh();
         },
         async showFile() {
           const file = await sourceFile(key);
@@ -138,9 +105,6 @@ export default definePage({
         },
         dismissNotes() {
           thisPage.update(d => void (d.importNotes = []));
-        },
-        observe({ events }: { events: readonly Observation[] }) {
-          observe(key, events);
         },
         run({ scenario }: { scenario: ScenarioId }) {
           void runScenario(scenario, key);

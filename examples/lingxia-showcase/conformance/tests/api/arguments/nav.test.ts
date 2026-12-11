@@ -121,7 +121,7 @@ argumentContracts({
       ['main for a page', [{ page: 'home' }, { placement: 'main' }], 'E_INVALID_ARG'],
       ['surface option without placement', [{ page: 'home' }, { key: 'k' }], 'E_INVALID_ARG'],
       ['plain http', [{ url: 'http://example.com' }], 'E_INVALID_ARG'],
-      ['edge without aside', [{ url: 'https://example.com' }, { edge: 'left' }], 'E_INVALID_ARG'],
+      ['edge without aside', [{ url: 'https://example.com' }, { edge: 'start' }], 'E_INVALID_ARG'],
       ['window for a url', [{ url: 'https://example.com' }, { placement: 'window' }], 'E_INVALID_ARG'],
       ['undeclared page', [{ page: 'nosuchpage' }], 'E_NOT_FOUND'],
       ['options not object', [{ page: 'home' }, 'x'], 'E_INVALID_ARG'],

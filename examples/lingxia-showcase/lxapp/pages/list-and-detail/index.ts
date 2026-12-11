@@ -1,6 +1,7 @@
-import { definePage } from '@lingxia/logic';
+import { definePage, type } from '@lingxia/logic';
 
 export default definePage({
+  params: type<{ id?: string }>(),
   data: {
     selectedId: null as string | null,
     items: [
@@ -11,11 +12,9 @@ export default definePage({
   },
   setup(page) {
     return {
-      onLoad(options) {
+      onLoad({ id }) {
         // A deep link `?id=7` opens straight onto that detail; ListDetail handles the back path.
-        if (typeof options?.id === 'string' && options.id.length > 0) {
-          page.update(d => { d.selectedId = options.id as string; });
-        }
+        if (id) page.update(d => { d.selectedId = id; });
       },
       actions: {
         selectItem(payload?: { id: string | null }) {

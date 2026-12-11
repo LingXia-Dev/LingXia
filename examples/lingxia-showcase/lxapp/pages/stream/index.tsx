@@ -1,4 +1,4 @@
-import { cx, t, List, useLocal, useRead, useAction, type ReadonlyData, type Stream } from '@lingxia/view';
+import { cx, t, List, useList, useLocal, useRead, useRef, useAction, type ReadonlyData, type Stream } from '@lingxia/view';
 import { Chart } from '../../components/chart';
 import type { ChartData } from '../../shared/stream-types';
 import { Banner } from '@liulidesign/core/Banner';
@@ -6,7 +6,7 @@ import { EmptyState } from '@liulidesign/core/EmptyState';
 import { Icon } from '@liulidesign/core/Icon';
 import type { View } from './$types';
 
-const hints = ['stream.hint.streaming', 'stream.hint.data', 'stream.hint.bridge'] as const;
+const hints = ['stream.hint.streaming', 'stream.hint.data', 'stream.hint.action'] as const;
 
 function Bubble({ id, content, user, chart }: { id: string; content: string; user: boolean; chart?: ReadonlyData<ChartData> | null }) {
   return (
@@ -46,12 +46,14 @@ export function render({ data, actions }: View) {
   const draft = useLocal('');
   const tokens = useLocal('');
   const artifact = useLocal<ChartData | null>(null);
-  const tailRevision = useLocal(0);
+  const list = useList();
+  const tail = useRef(0);
   const stream = useAction(actions.onSend, {
     onData(chunk) {
       if (chunk.type === 'token') tokens.set(tokens.value + chunk.token);
       else artifact.set(chunk.chart);
-      tailRevision.set(tailRevision.value + 1);
+      // The growing reply keeps its end in view.
+      list.scrollToIndex(tail.current, { align: 'end' });
     },
   });
   const conversation = useRead(actions.onConversation);
@@ -67,8 +69,9 @@ export function render({ data, actions }: View) {
   const messages = data.messages;
   const keys = messages.map(message => `stream-message-${message.id}`);
   if (pending) keys.push('stream-live');
-  // Repeat the tail anchor only when conversation content changes, not on user scrolling.
-  const anchor = { index: Math.max(0, keys.length - 1), align: 'end' as const, seq: tailRevision.value + messages.length };
+  tail.current = Math.max(0, keys.length - 1);
+  // A new message moves the list to it; scrolling by the reader does not.
+  const anchor = { index: tail.current, align: 'end' as const };
   const empty = !messages.length && !pending;
   return (
     <page
@@ -109,6 +112,7 @@ export function render({ data, actions }: View) {
           className="grow basis-0 min-h-0 pt-3 pb-4"
           items={keys}
           getKey={key => key}
+          ref={list}
           anchor={anchor}
           renderItem={(_, index) =>
             index < messages.length ? (

@@ -63,7 +63,7 @@ export const barChartRecipe = {
   },
   slot: {
     base: 'grow basis-0 min-w-0 items-center rounded-[calc(var(--radius-sm)*0.66667)]',
-    pressable: 'hover:bg-text/4 focus-visible:bg-text/7',
+    pressable: 'hover:bg-text/5 focus-visible:bg-text/8',
   },
   /** A box as tall as the plot less the figure's line, moved down to the bar's free end on the bars' timing. */
   mover: {
@@ -93,7 +93,7 @@ export const barChartRecipe = {
   lying: {
     lines: 'gap-1 -mx-1.5',
     line: 'items-stretch gap-1.5 px-1.5 py-1.5 rounded-[calc(var(--radius-sm)*0.66667)]',
-    pressable: 'hover:bg-text/4 focus-visible:bg-text/7',
+    pressable: 'hover:bg-text/5 focus-visible:bg-text/8',
     head: 'flex-row items-baseline gap-3',
     name: 'grow basis-0 min-w-0 truncate text-start text-footnote text-text',
     selected: 'font-medium',

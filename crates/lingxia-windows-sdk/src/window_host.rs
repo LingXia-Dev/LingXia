@@ -6039,6 +6039,12 @@ fn handle_window_position_changed(hwnd: HWND, lparam: LPARAM) {
     let flags = unsafe { (*pos).flags };
     let moved = flags.0 & WindowsAndMessaging::SWP_NOMOVE.0 == 0;
     let sized = flags.0 & WindowsAndMessaging::SWP_NOSIZE.0 == 0;
+    // A hidden host shown again (tray reopen) brings no WM_SIZE: the layout pass is what
+    // marks its page visible again, and with it the lxapp's onShow.
+    let shown = flags.0 & WindowsAndMessaging::SWP_SHOWWINDOW.0 != 0;
+    if shown && !sized {
+        sync_window_layout(hwnd);
+    }
     if sized {
         // This pass runs before `WM_SIZE`: laid out against the previous width's sidebar, the
         // page reports a viewport whose size class the hysteresis band then holds.
@@ -7267,16 +7273,17 @@ fn panel_position_for_id(panel_id: &str) -> WindowsPanelPosition {
     if let Some(position) = panel_position_override(panel_id) {
         return position;
     }
-    lingxia_host_config::app_config()
+    // A panel the config does not name docks where an aside does by default.
+    let edge = lingxia_host_config::app_config()
         .and_then(|config| config.panels.as_ref().cloned())
         .and_then(|panels| panels.items.into_iter().find(|item| item.id == panel_id))
-        .map(|item| match item.position {
-            lingxia_host_config::PanelPosition::Left => WindowsPanelPosition::Left,
-            lingxia_host_config::PanelPosition::Right => WindowsPanelPosition::Right,
-            lingxia_host_config::PanelPosition::Top => WindowsPanelPosition::Top,
-            lingxia_host_config::PanelPosition::Bottom => WindowsPanelPosition::Bottom,
-        })
-        .unwrap_or(WindowsPanelPosition::Right)
+        .map_or(lingxia_host_config::PanelEdge::End, |item| item.edge);
+    match edge.position(lxapp::display_right_to_left()) {
+        lingxia_host_config::PanelPosition::Left => WindowsPanelPosition::Left,
+        lingxia_host_config::PanelPosition::Right => WindowsPanelPosition::Right,
+        lingxia_host_config::PanelPosition::Top => WindowsPanelPosition::Top,
+        lingxia_host_config::PanelPosition::Bottom => WindowsPanelPosition::Bottom,
+    }
 }
 
 #[cfg(not(feature = "shell-chrome"))]
@@ -9920,7 +9927,9 @@ fn report_shell_surface_width(hwnd: HWND) {
     // a real resize clears the boundary. Leaving the graph unseeded until then
     // costs nothing — the class falls back to Expanded, which is where a
     // desktop window lands anyway.
-    if !is_window_visible(hwnd) {
+    // A minimized window keeps its workspace size; its empty client area
+    // would re-run the main reconcile against a host it cannot see.
+    if !is_window_visible(hwnd) || is_minimized(hwnd) {
         return;
     }
     let mut client = RECT::default();
@@ -11655,11 +11664,12 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WindowsAndMessaging::WM_SIZE => {
-                if (wparam.0 as u32 == WindowsAndMessaging::SIZE_MINIMIZED
-                    || !is_window_visible(hwnd))
-                    && let Some(webtag_key) = active_webtag_key_for_visibility(hwnd)
+                if wparam.0 as u32 == WindowsAndMessaging::SIZE_MINIMIZED
+                    || !is_window_visible(hwnd)
                 {
-                    notify_webtag_visibility(&webtag_key, false);
+                    for webtag_key in shown_webtag_keys_in_host(hwnd) {
+                        notify_webtag_visibility(&webtag_key, false);
+                    }
                 }
                 // Keep the adaptive surface graph's size class tracking the
                 // real window width (see `update_surface_width`).
@@ -13180,12 +13190,45 @@ fn is_cloaked(hwnd: HWND) -> bool {
 
 /// Tell the lxapp shown in `hwnd` whether the user can see it after a lock or cloak change.
 fn dispatch_host_lifecycle_visibility(hwnd: HWND) {
-    if let Some(webtag_key) = active_webtag_key_for_lifecycle_visibility(hwnd) {
-        let seen = !SESSION_LOCKED.load(std::sync::atomic::Ordering::Acquire)
-            && !is_cloaked(hwnd)
-            && !is_minimized(hwnd);
+    let seen = !SESSION_LOCKED.load(std::sync::atomic::Ordering::Acquire)
+        && !is_cloaked(hwnd)
+        && !is_minimized(hwnd);
+    for webtag_key in shown_webtag_keys_in_host(hwnd) {
         dispatch_webtag_lifecycle_visibility(&webtag_key, seen);
     }
+}
+
+/// Every page shown in `hwnd`: its main, and the asides, panels and overlays it
+/// owns. A page presented in another host, even from a parent parked here, is
+/// not among them.
+fn shown_webtag_keys_in_host(hwnd: HWND) -> Vec<String> {
+    let mut keys: Vec<String> = WEBTAG_WINDOWS
+        .get()
+        .and_then(|windows| windows.lock().ok())
+        .map(|windows| {
+            windows
+                .iter()
+                .filter(|(_, window)| {
+                    let window = hwnd_from_handle(**window);
+                    window == hwnd
+                        || unsafe {
+                            WindowsAndMessaging::GetAncestor(
+                                window,
+                                WindowsAndMessaging::GA_ROOTOWNER,
+                            )
+                        } == hwnd
+                })
+                .map(|(key, _)| key.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+    if let Some(active) = active_webtag_key_for_visibility(hwnd)
+        && !keys.contains(&active)
+    {
+        keys.push(active);
+    }
+    keys.retain(|key| webtag_is_visible(key));
+    keys
 }
 
 fn dispatch_webtag_lifecycle_visibility(webtag_key: &str, visible: bool) {
@@ -13241,10 +13284,6 @@ fn active_webtag_key_for_visibility(hwnd: HWND) -> Option<String> {
     // A controller can be presented in a shared host while its original
     // parent is parked. Hiding that parent must not hide the presented page.
     same_window_generation(presented_on, hwnd_handle(hwnd)).then_some(key)
-}
-
-fn active_webtag_key_for_lifecycle_visibility(hwnd: HWND) -> Option<String> {
-    active_webtag_key_for_visibility(hwnd).filter(|key| webtag_is_visible(key))
 }
 
 fn is_window_visible(hwnd: HWND) -> bool {
@@ -13363,18 +13402,12 @@ mod tests {
         );
         let visibility = super::WEBTAG_VISIBILITY.get_or_init(Default::default);
         visibility.lock().unwrap().insert(key.to_string(), false);
-        assert_eq!(
-            super::active_webtag_key_for_lifecycle_visibility(presented),
-            None
-        );
+        assert!(super::shown_webtag_keys_in_host(presented).is_empty());
         visibility.lock().unwrap().insert(key.to_string(), true);
+        assert!(super::shown_webtag_keys_in_host(parked).is_empty());
         assert_eq!(
-            super::active_webtag_key_for_lifecycle_visibility(parked),
-            None
-        );
-        assert_eq!(
-            super::active_webtag_key_for_lifecycle_visibility(presented).as_deref(),
-            Some(key)
+            super::shown_webtag_keys_in_host(presented),
+            vec![key.to_string()]
         );
         visibility.lock().unwrap().remove(key);
 

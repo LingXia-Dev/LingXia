@@ -15,21 +15,30 @@ const forms = {
 
 const defaultData = {
   rows: [
-    { key: 'light-lesson', title: '光线入门', kind: '课程', format: 'json', autoSave: false, blocks: 30, dirty: true, suggestions: 1, saveWaiting: false, agentChanged: true, readRatio: 0.4 },
-    { key: 'field-notes', title: '外拍手记', kind: '笔记', format: 'markdown', autoSave: true, blocks: 16, dirty: true, suggestions: 0, saveWaiting: false, agentChanged: false },
-    { key: 'weekly-notes', title: '周会纪要', kind: '会议纪要', format: 'json', autoSave: false, blocks: 9, dirty: false, suggestions: 0, saveWaiting: false, agentChanged: false },
+    { key: 'light-lesson', title: '光线入门', kind: '课程', format: 'json', autoSave: false, blocks: 30, saveStatus: 'dirty', suggestions: 1, saveWaiting: false, agentChanged: true, readRatio: 0.4 },
+    { key: 'field-notes', title: '外拍手记', kind: '笔记', format: 'markdown', autoSave: true, blocks: 16, saveStatus: 'dirty', suggestions: 0, saveWaiting: false, agentChanged: false },
+    { key: 'weekly-notes', title: '周会纪要', kind: '会议纪要', format: 'json', autoSave: false, blocks: 9, saveStatus: 'saved', suggestions: 0, saveWaiting: false, agentChanged: false },
   ],
   sections: { 'light-lesson': ['一、光从哪里来', '二、色温与曝光'] },
-  docKey: 'light-lesson',
+  doc: {
+    key: 'light-lesson',
+    status: 'ready',
+    title: '光线入门',
+    revision: 1,
+    format: 'json',
+    saveStatus: 'saved',
+    waiting: 1,
+    suggestions: 1,
+    conflicts: 0,
+    problems: 0,
+    canUndo: false,
+    canRedo: false,
+  },
   mode: 'read',
   isCourse: true,
-  dirty: false,
-  saveStatus: 'saved',
-  revision: 1,
   outline: [],
   savedDoc: null,
   draftDoc: null,
-  waiting: 1,
   runs: [
     {
       id: 'r1',
@@ -163,9 +172,9 @@ test('doc: one document\'s file never shows over another; the dialog belongs to 
   screen.click(screen.getByTestId('file-shown-markdown'));
   assert.ok(screen.getByTestId('file-dialog'));
   // The page is reused for another document while the old file is still in its data.
-  screen.rerender({ data: { docKey: 'field-notes', format: 'markdown' } });
+  screen.rerender({ data: { doc: { ...defaultData.doc, key: 'field-notes', format: 'markdown' } } });
   assert.equal(screen.queryByTestId('file-dialog'), null, 'the lesson\'s file is not shown over field-notes');
-  screen.rerender({ data: { docKey: 'light-lesson', format: 'json', file: { ...lesson } } });
+  screen.rerender({ data: { doc: defaultData.doc, file: { ...lesson } } });
   assert.ok(screen.getByText('保存时写入的 JSON。'), 'back on the lesson, the dialog starts on its own file');
 });
 

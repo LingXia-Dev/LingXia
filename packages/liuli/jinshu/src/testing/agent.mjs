@@ -1,6 +1,6 @@
 import { createJinshuTools } from '../source/index.ts';
 
-/** An `AgentCall` as a host would fill it in. */
+/** A `JinshuToolCall` as a host would fill it in. */
 export function agentCall(overrides = {}) {
   return {
     caller: { appId: 'dazi', name: 'Dazi' },
@@ -16,14 +16,11 @@ export function agentCall(overrides = {}) {
 /** Tools over fixed sources, called the way the host calls them: assess, then run. */
 export function toolsOver(sources, options = {}) {
   const tools = createJinshuTools({
-    documents: {
-      list: query => Object.entries(sources)
-        .filter(([, s]) => (s.getState().doc.title ?? '').includes(query))
-        .map(([key, s]) => ({ key, title: s.getState().doc.title ?? '' })),
-      open: key => sources[key] ?? null,
-      peek: key => sources[key],
-      pageOf: key => `pages/doc?key=${key}`,
-    },
+    documents: { open: async key => sources[key] ?? null, peek: key => sources[key] },
+    list: query => Object.entries(sources)
+      .filter(([, s]) => (s.getState().doc.title ?? '').includes(query))
+      .map(([key, s]) => ({ key, title: s.getState().doc.title ?? '' })),
+    pageOf: key => `pages/doc?key=${key}`,
     ...options,
   });
   return {

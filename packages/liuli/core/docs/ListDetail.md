@@ -170,10 +170,9 @@ export function Workspace() {
 
 ## What an app may override
 
-- `className`: classes merged after the recipe's, so they win.
-- `className` on ListDetailList: classes merged after the recipe's, so they win.
-- `className` on ListDetailDetail: classes merged after the recipe's, so they win.
-- The recipe, `listDetailRecipe` from `@liulidesign/core/ListDetail/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
+- `className`: classes merged after the component's own, so they win.
+- `className` on ListDetailList: classes merged after the component's own, so they win.
+- `className` on ListDetailDetail: classes merged after the component's own, so they win.
 - It reads no Liuli scale token.
 - Color roles it paints with, set by the theme pack: `accent`, `canvas`, `line`, `line-strong`.
 

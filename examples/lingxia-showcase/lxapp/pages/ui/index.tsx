@@ -1,3 +1,4 @@
+import type { SurfaceEdge, SurfaceFloatPosition } from '@lingxia/logic';
 import { cx, errorText, t, useAction, useLocal, type Child, type LinkTarget } from '@lingxia/view';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
@@ -26,7 +27,7 @@ export function render({ data, actions }: View) {
 /** The demo page frame, carrying the instance tag the lifecycle specs read. */
 function UiPage({ data, error, children }: { data: View['data']; error?: Failure; children: Child }) {
   return (
-    <page title={navTitle(data.navTitle)} data-testid="ui-page" data-instance-tag={String(data.instanceTag)} className="bg-canvas text-text">
+    <page title={navTitle(data.navTitle)} data-testid="ui-page" data-instance-tag={data.instanceTag} className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
         <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
           <Banner error={error} data-testid="ui-chrome-error" />
@@ -38,7 +39,7 @@ function UiPage({ data, error, children }: { data: View['data']; error?: Failure
 }
 
 /** A labeled value that opens a Logic picker. */
-function Choice({ testId, label, value, onClick }: { testId: string; label: string; value: string; onClick: () => unknown }) {
+function Choice({ 'data-testid': testId, label, value, onClick }: { 'data-testid': string; label: string; value: string; onClick: () => unknown }) {
   return (
     <view className="gap-1.5">
       <text className="text-sm font-medium">{label}</text>
@@ -67,17 +68,17 @@ function Dialogs({ data, actions }: Pane) {
   const modalCancel = useLocal(true);
   const cancelText = useLocal(t('common.cancel'));
   const confirmText = useLocal(t('common.ok'));
-  const showToast = () =>
-    actions.showToast({
+  const toast = () =>
+    actions.toast({
       message: toastTitle.value,
       durationMs: parseInt(toastDuration.value, 10) || 2000,
       modal: toastModal.value,
     });
-  const showModal = () =>
-    actions.showModal({
+  const dialog = () =>
+    actions.dialog({
       title: modalTitle.value,
-      content: modalContent.value,
-      showCancel: modalCancel.value,
+      message: modalContent.value,
+      hasCancel: modalCancel.value,
       cancelText: cancelText.value,
       confirmText: confirmText.value,
     });
@@ -86,26 +87,26 @@ function Dialogs({ data, actions }: Pane) {
       {type === 'toast' && (
         <Section title={t('ui.toastParameters')}>
           <TextInput data-testid="toast-title" label={t('ui.message')} bind={toastTitle} placeholder={t('ui.enterToastMessage')} />
-          <Choice testId="toast-style" label={t('ui.style')} value={t(TOAST_WORD[data.toastStyle])} onClick={actions.chooseToastStyle} />
+          <Choice data-testid="toast-style" label={t('ui.style')} value={t(TOAST_WORD[data.toastStyle])} onClick={actions.selectToastStyle} />
           <TextInput data-testid="toast-duration" label={t('ui.durationMs')} bind={toastDuration} type="number" />
           <Choice
-            testId="toast-position"
+            data-testid="toast-position"
             label={t('ui.position')}
             value={t(TOAST_WORD[data.toastPosition])}
-            onClick={actions.chooseToastPosition}
+            onClick={actions.selectToastPosition}
           />
           <checkbox data-testid="toast-modal" bind={toastModal} className="text-sm">
             {t('ui.toastModal')}
           </checkbox>
           <view className="grid gap-3 grid-cols-2">
-            <Button variant="primary" data-testid="toast-show" onClick={showToast} label={t('ui.showToast')} />
-            <Button data-testid="toast-hide" clickAction={actions.hideToast} label={t('ui.hideToast')} />
+            <Button variant="primary" data-testid="toast-show" onClick={toast} label={t('ui.showToast')} />
+            <Button data-testid="toast-hide" clickAction={actions.dismissToast} label={t('ui.hideToast')} />
           </view>
         </Section>
       )}
       {type === 'actionsheet' && (
         <Section title={t('ui.actionSheet')}>
-          <Button variant="primary" data-testid="actionsheet-show" clickAction={actions.showDemoActionSheet} label={t('ui.showActionSheet')} />
+          <Button variant="primary" data-testid="actionsheet-show" clickAction={actions.actionSheet} label={t('ui.showActionSheet')} />
           {!!data.actionSheetResult && (
             <text data-testid="actionsheet-result" className="text-xs font-mono break-all whitespace-pre-wrap">
               {JSON.stringify(data.actionSheetResult, null, 2)}
@@ -131,7 +132,7 @@ function Dialogs({ data, actions }: Pane) {
           </checkbox>
           <TextInput data-testid="modal-cancel-text" label={t('ui.cancelButtonText')} bind={cancelText} placeholder={t('ui.cancelButtonText2')} />
           <TextInput data-testid="modal-confirm-text" label={t('ui.confirmButtonText')} bind={confirmText} placeholder={t('ui.confirmButtonText2')} />
-          <Button variant="primary" data-testid="modal-show" onClick={showModal} label={t('ui.showModal')} />
+          <Button variant="primary" data-testid="modal-show" onClick={dialog} label={t('ui.showModal')} />
         </Section>
       )}
       {type === 'modal' && !!data.modalResult && (
@@ -139,7 +140,7 @@ function Dialogs({ data, actions }: Pane) {
           <text data-testid="modal-result" className="text-xs font-mono text-muted break-all whitespace-pre-wrap">
             {JSON.stringify(data.modalResult, null, 2)}
           </text>
-          <Button variant="ghost" data-testid="modal-clear" clickAction={actions.clearModalResult} label={t('ui.clearResult')} />
+          <Button variant="ghost" data-testid="modal-clear" clickAction={actions.clearDialogResult} label={t('ui.clearResult')} />
         </Section>
       )}
     </UiPage>
@@ -186,7 +187,7 @@ function Navbar({ data, actions }: Pane) {
     <UiPage data={data} error={home.error ?? reset.error}>
       <Section title={t('ui.navigationbarApis')}>
         <TextInput data-testid="navbar-title-input" label={t('ui.title')} bind={title} placeholder={t('ui.enterTitle')} />
-        <Button variant="primary" data-testid="navbar-set-title" onClick={() => title.value && actions.setNavigationBarTitle(title.value)} label={t('ui.setTitle')} />
+        <Button variant="primary" data-testid="navbar-set-title" onClick={() => title.value && actions.setPageTitle(title.value)} label={t('ui.setTitle')} />
         <view className="grid gap-2 grid-cols-3">
           <Button
             size="sm"
@@ -247,7 +248,7 @@ function Tabbar({ data, actions }: Pane) {
 }
 
 // A row that navigates: `to` for a plain jump, `onClick` when Logic has to decide.
-function NavLink({ testId, label, description, to, onClick }: { testId: string; label: string; description?: string; to?: LinkTarget; onClick?: () => unknown }) {
+function NavLink({ 'data-testid': testId, label, description, to, onClick }: { 'data-testid': string; label: string; description?: string; to?: LinkTarget; onClick?: () => unknown }) {
   return (
     <button
       data-testid={testId}
@@ -287,23 +288,23 @@ function Counter({ id, label, value, hint, onClick }: { id: string; label: strin
 function Navigation({ data, actions }: Pane) {
   const count = useLocal(0);
   const popup = useLocal(false);
-  const push = useAction(actions.demoNavigateTo);
+  const push = useAction(actions.goToNavigationDemo);
   const events = data.events;
   return (
-    <page data-testid="ui-page" title={navTitle(data.navTitle)} data-instance-tag={String(data.instanceTag)} className="bg-canvas text-text">
+    <page data-testid="ui-page" title={navTitle(data.navTitle)} data-instance-tag={data.instanceTag} className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
         <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
           <Banner error={push.error} fallback={t('ui.stackFull')} data-testid="ui-chrome-error" />
           <Card padding="none" className="divide-y divide-line">
             <NavLink
-              testId="ui-navigate-to"
+              data-testid="ui-navigate-to"
               label={t('ui.pushThisPageAgain')}
               description={t('ui.eachEntryCreatesA')}
               onClick={push.run}
             />
-            <NavLink testId="ui-navigate-back" label={t('ui.backToPreviousPage')} to={{ back: 1 }} />
-            <NavLink testId="ui-redirect-to" label={t('ui.replaceThisPageRedirectto')} to={{ page: 'ui', params: { type: 'navigation' }, replace: true }} />
-            <NavLink testId="ui-switch-tab" label={t('ui.jumpToTabPage')} to={{ tab: 'home' }} />
+            <NavLink data-testid="ui-navigate-back" label={t('ui.backToPreviousPage')} to={{ back: 1 }} />
+            <NavLink data-testid="ui-redirect-to" label={t('ui.replaceThisPage')} to={{ page: 'ui', params: { type: 'navigation' }, replace: true }} />
+            <NavLink data-testid="ui-switch-tab" label={t('ui.jumpToTabPage')} to={{ tab: 'home' }} />
           </Card>
           <Section title={t('ui.logicInstance')} description={t('ui.pushThisPageAgain2')}>
             <MetadataList label={t('ui.logicInstance')} data-testid="lifecycle" items={[
@@ -321,7 +322,7 @@ function Navigation({ data, actions }: Pane) {
                 id="logic"
                 label={t('ui.logic1')}
                 value={data.logicCounter}
-                hint={t('ui.thisSetdata')}
+                hint={t('ui.pageUpdate')}
                 onClick={actions.bumpLogicCounter}
               />
               <Counter id="view" label={t('ui.view1')} value={count.value} hint={t('ui.uselocal')} onClick={() => count.set(count.value + 1)} />
@@ -389,7 +390,8 @@ const TOAST_WORD = {
   top: 'ui.toast.top', center: 'ui.toast.center', bottom: 'ui.toast.bottom',
 } as const;
 const OPTION_WORD = {
-  left: 'ui.option.left', right: 'ui.option.right', top: 'ui.option.top', bottom: 'ui.option.bottom',
+  start: 'ui.option.start', end: 'ui.option.end',
+  top: 'ui.option.top', bottom: 'ui.option.bottom',
   center: 'ui.option.center', system: 'ui.option.system', full: 'ui.option.full',
 } as const;
 const titled = <T extends keyof typeof OPTION_WORD>(values: readonly T[]) => values.map(value => ({ value, label: t(OPTION_WORD[value]) }));
@@ -408,14 +410,14 @@ function parseSize(raw: string, label: string): number | `${number}%` | undefine
 
 function Options<T extends string>({
   label,
-  testId,
+  'data-testid': testId,
   value,
   onSelect,
   options,
   disabled,
 }: {
   label: string;
-  testId: string;
+  'data-testid': string;
   value: T;
   onSelect: (value: T) => void;
   options: readonly { value: T; label: string }[];
@@ -441,15 +443,15 @@ function Options<T extends string>({
   );
 }
 
-/** Opens a page, a web page or another lxapp outside the main stack with `lx.nav.go`'s `placement`. */
+/** Opens a page, a web page or another lxapp outside the main stack with `lx.nav.open`'s `placement`. */
 function Placement({ data, actions }: Pane) {
   const content = useLocal<Content>('web');
   const chosen = useLocal<Placement>('aside');
   const places = placementOptions(content.value);
   // A content that cannot go where the last one went takes its first placement.
   const kind = places.find(place => place.value === chosen.value)?.value ?? places[0].value;
-  const edge = useLocal<'left' | 'right' | 'top' | 'bottom'>('right');
-  const position = useLocal<'center' | 'top' | 'bottom' | 'left' | 'right'>('center');
+  const edge = useLocal<SurfaceEdge>('end');
+  const position = useLocal<SurfaceFloatPosition>('center');
   const chrome = useLocal<'system' | 'full'>('full');
   const width = useLocal('');
   const height = useLocal('');
@@ -479,13 +481,13 @@ function Placement({ data, actions }: Pane) {
   return (
       <Section title={t('ui.openOutsideTheStack')}
         description={`${contentOptions().find(item => item.value === content.value)?.hint} ${places.find(item => item.value === kind)?.hint}`}>
-        <Options label={t('ui.content')} testId="surface-content" value={content.value} onSelect={content.set} options={contentOptions()} disabled={active} />
-        <Options label={t('ui.placement')} testId="surface-placement" value={kind} onSelect={chosen.set} options={places} disabled={active} />
-        {kind === 'aside' && <Options label={t('ui.edge')} testId="surface-edge" value={edge.value} onSelect={edge.set} options={titled(['left', 'right', 'top', 'bottom'])} />}
+        <Options label={t('ui.content')} data-testid="surface-content" value={content.value} onSelect={content.set} options={contentOptions()} disabled={active} />
+        <Options label={t('ui.placement')} data-testid="surface-placement" value={kind} onSelect={chosen.set} options={places} disabled={active} />
+        {kind === 'aside' && <Options label={t('ui.edge')} data-testid="surface-edge" value={edge.value} onSelect={edge.set} options={titled(['start', 'end', 'top', 'bottom'])} />}
         {kind === 'float' && (
-          <Options label={t('ui.position')} testId="surface-position" value={position.value} onSelect={position.set} options={titled(['center', 'top', 'bottom', 'left', 'right'])} />
+          <Options label={t('ui.position')} data-testid="surface-position" value={position.value} onSelect={position.set} options={titled(['center', 'top', 'bottom', 'start', 'end'])} />
         )}
-        {kind === 'window' && <Options label={t('ui.chrome')} testId="surface-chrome" value={chrome.value} onSelect={chrome.set} options={titled(['system', 'full'])} />}
+        {kind === 'window' && <Options label={t('ui.chrome')} data-testid="surface-chrome" value={chrome.value} onSelect={chrome.set} options={titled(['system', 'full'])} />}
         <view className="grid gap-2 grid-cols-2">
           <TextInput data-testid="surface-width" label={t('ui.widthPxOr')} bind={width} placeholder={t('ui.widthPxOr2')} />
           <TextInput data-testid="surface-height" label={t('ui.heightPxOr')} bind={height} placeholder={t('ui.heightPxOr2')} />

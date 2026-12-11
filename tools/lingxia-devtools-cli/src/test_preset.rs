@@ -4,7 +4,7 @@
 //! ```json
 //! { "$schema": "…/lxdev.schema.json",
 //!   "test": {
-//!     "entry": "tests/", "outputDir": "test-results", "openapi": ["api.yaml"],
+//!     "entry": "tests/", "outputRoot": "test-results", "openapi": ["api.yaml"],
 //!     "presets": { "ci": ["--tag", "unit,routed", "--profile", "empty"] } } }
 //! ```
 //!
@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 
 pub const PRESET_FILE: &str = "lxdev.json";
 const FILE_KEYS: [&str; 2] = ["$schema", "test"];
-const TEST_KEYS: [&str; 6] = ["presets", "entry", "setup", "outputDir", "openapi", "tags"];
+const TEST_KEYS: [&str; 6] = ["presets", "entry", "setup", "outputRoot", "openapi", "tags"];
 
 /// Flags a preset may not contain, and why.
 const FORBIDDEN: [(&str, &str); 3] = [
@@ -42,7 +42,7 @@ const FORBIDDEN: [(&str, &str); 3] = [
 pub struct Presets {
     pub path: PathBuf,
     pub presets: BTreeMap<String, Vec<String>>,
-    /// `test.entry|setup|outputDir|openapi|tags`: `(flag, values)`, with `None`
+    /// `test.entry|setup|outputRoot|openapi|tags`: `(flag, values)`, with `None`
     /// for the entry.
     pub defaults: Vec<(Option<&'static str>, Vec<String>)>,
 }
@@ -73,7 +73,7 @@ impl Presets {
 pub const DEFAULT_OUTPUT_ROOT: &str = "test-results";
 
 impl Presets {
-    /// `test.outputDir`, else `test-results`, beside `lxdev.json`.
+    /// `test.outputRoot`, else `test-results`, beside `lxdev.json`.
     fn results_root(&self) -> PathBuf {
         let base = self.path.parent().unwrap_or(Path::new("."));
         let configured = self.defaults.iter().find_map(|(flag, values)| {
@@ -251,7 +251,7 @@ pub fn parse(text: &str, path: &Path) -> Result<Presets> {
                 ("setup", Some("--setup"), true),
                 // The results root (runs in <run-id>/ under it), like the
                 // default test-results; `--output-dir` is one run's directory.
-                ("outputDir", Some("--output-root"), false),
+                ("outputRoot", Some("--output-root"), false),
                 ("openapi", Some("--openapi"), true),
                 ("tags", Some("--tag"), true),
             ] {
@@ -1136,7 +1136,7 @@ mod tests {
             r#"{ "test": {
                 "entry": "tests/",
                 "setup": "tests/setup.ts",
-                "outputDir": "results",
+                "outputRoot": "results",
                 "openapi": ["api.yaml"],
                 "tags": "unit",
                 "presets": { "smoke": ["tests/smoke.test.ts", "--tag", "smoke"] }
@@ -1384,7 +1384,7 @@ mod tests {
 
     #[test]
     fn the_results_root_is_beside_lxdev_json_from_any_subdirectory() {
-        let configured = project(r#"{ "test": { "outputDir": "out/runs" } }"#);
+        let configured = project(r#"{ "test": { "outputRoot": "out/runs" } }"#);
         let sub = configured.path().join("tests/pages");
         assert_eq!(results_root(&sub), configured.path().join("out/runs"));
         let default = project(r#"{ "test": {} }"#);

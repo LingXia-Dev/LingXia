@@ -26,7 +26,7 @@ Styles each element accepts are in [styles.md](styles.md).
 | `"aria-required"` | `boolean` | A field that must be filled in. |
 | `"aria-describedby"` | `string` | Ids of elements (1..8, space-separated) whose text is read after the name, as a hint or error. |
 | `tabIndex` | `-1` | `-1` makes a non-interactive element programmatically focusable without entering the Tab order. |
-| `ref` | `ElementHandle` | A `useElement()` handle to attach: its `focus()`, `reveal()` and `box` then reach this element; an `<input>` or `<textarea>` also takes `useEditor()`. One handle per element; a component forwards its caller's with `ref={props.ref ?? own}`. |
+| `ref` | `ElementHandle` | A `useElement()` handle to attach: its `focus()`, `reveal()` and `box` then reach this element; an `<input>` or `<textarea>` also takes `useEditor()`, a `<List>` `useList()`. One handle per element; a component forwards its caller's with `ref={props.ref ?? own}`. |
 
 `style` takes the element's own style subset; `className` takes complete Tailwind utilities.
 
@@ -207,7 +207,8 @@ A component from `@lingxia/view`, rendered as the `list` element.
 | `renderItem` | `(item: T, index: number) => JSX.Element` | yes | Renders the row for an item. |
 | `getItemHeight` | `(item: T, index: number) => number` |  | The height of an item's row, when rows differ; rows are measured otherwise. |
 | `bleed` | `BleedEdge` |  | On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. |
-| `anchor` | `"end" \| { index: number; align: "start" \| "end"; seq?: number; durationMs?: number }` |  | `"end"` starts at the last row; `{ index, align, seq }` scrolls there, again whenever `seq` changes. |
+| `anchor` | `"end" \| { index: number; align: "start" \| "end" }` |  | Where the list opens and rests: `"end"` at its last row, following rows added there; `{ index, align }` with that row at the top or bottom. A new value moves it again; `useList().scrollToIndex` moves it from a handler. |
+| `ref` | `ElementHandle \| ListHandle` |  | The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. |
 | `scrollEdgeAction` | `(event: ScrollEdgeEvent) => void \| Promise<unknown>` |  | Edges as state: called once on mount with both edges, then when the scroll reaches or leaves either. When the content's extent changes (rows added, removed or resized) and the scroll is still at an edge, that edge is reported again, at most once a frame, with `reason: "layout"`; an unchanged extent reports nothing, so a load that brings no rows cannot loop. A handler may return a Promise: while it is pending, its edge is not reported again, and when it settles the edge is reported once if the extent changed meanwhile and the scroll is still there. |
 | `onVisibleChange` | `(event: VisibleChangeEvent) => void` |  | Called with the children on screen (an element with an `id`, or a `List` row by its key) when that set, a child's ratio by a quarter step, or the current child changes, and once with exact values when the scroll comes to rest. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
@@ -236,7 +237,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `ref` | `ElementHandle \| Editor` |  | The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, and an `<input>` or `<textarea>` also `useEditor()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. |
+| `ref` | `ElementHandle \| Editor` |  | The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. |
 | `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `aria-valuenow` | `number` |  | The value of a `progressbar`, a `spinbutton` or an `onAdjust` element, between `aria-valuemin` and `aria-valuemax`; leave it out while a progressbar's amount is unknown. On an `onAdjust` element it is the value arrows and a screen reader step. |
 | `aria-valuemin` | `number` |  | The lowest value; 0 unless set. |
@@ -276,7 +277,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `ref` | `ElementHandle \| Editor` |  | The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, and an `<input>` or `<textarea>` also `useEditor()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. |
+| `ref` | `ElementHandle \| Editor` |  | The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. |
 | `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `aria-activedescendant` | `string` |  | The id of the option the editor's keys point at while focus stays in the text; a screen reader hears that option as it changes. |
 | `aria-controls` | `string` |  | On a `role="combobox"` or an editor whose keys move through a list: the ids (1..8, space-separated) of the list it opens. Assistive tech and automation read them; an id that names no element is left out. |
@@ -512,5 +513,5 @@ Children: none. `multiPointer`, `pointerHold` need `onPointer`: the build refuse
 | `paint` | `(ctx: CanvasContext, size: CanvasSize) => void` |  | Records the picture: on each render, a resize and a text-size change, once laid out; an identical recording changes nothing. |
 | `paintFrame` | `(ctx: CanvasContext, frame: CanvasFrame) => void` |  | Records a whole picture each presented frame while the page is shown and the canvas is on screen; removing it keeps the last frame. |
 | `frameRate` | `number` |  | The most frames a second `paintFrame` runs at; default the display's rate. |
-| `ref` | `Canvas` |  | The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, and an `<input>` or `<textarea>` also `useEditor()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. |
+| `ref` | `Canvas` |  | The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. |
 | `aria-label` | `string` | yes | The accessible name, spoken in place of its text. |

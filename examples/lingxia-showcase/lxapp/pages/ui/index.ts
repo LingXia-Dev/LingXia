@@ -195,10 +195,10 @@ export default definePage({
           syncAppearance();
         },
         // Push this page again: each entry is its own instance, up to the stack cap.
-        demoNavigateTo() {
+        goToNavigationDemo() {
           return lx.nav.go({ page: 'ui', params: { type: 'navigation' } });
         },
-        showToast({ message, durationMs, modal }: { message: string; durationMs: number; modal: boolean }) {
+        toast({ message, durationMs, modal }: { message: string; durationMs: number; modal: boolean }) {
           const style = page.data.toastStyle;
           lastToast = lx.ui.toast(message || 'Hello Toast!', {
             ...(style === 'loading' ? { loading: true } : { tone: style }),
@@ -207,19 +207,19 @@ export default definePage({
             modal,
           });
         },
-        hideToast() {
+        dismissToast() {
           lastToast?.dismiss();
         },
-        async chooseToastStyle() {
+        async selectToastStyle() {
           const style = await pick(TOAST_STYLES);
           if (style) page.set({ toastStyle: style });
         },
-        async chooseToastPosition() {
+        async selectToastPosition() {
           const position = await pick(TOAST_POSITIONS);
           if (position) page.set({ toastPosition: position });
         },
         // Mixed-language options show that the native sheet lays out both scripts.
-        async showDemoActionSheet() {
+        async actionSheet() {
           page.set({ actionSheetResult: null });
           const items = ['View Details', '查看日志', 'Send Email', '删除'];
           const result = await lx.ui.actionSheet({ items: items.map((label, index) => ({ id: String(index), label })) });
@@ -227,15 +227,15 @@ export default definePage({
           if (result.status === 'canceled') lx.ui.toast(lx.app.t('ui.dismissed'));
           else lx.ui.toast(`Selected: ${items[Number(result.id)]}`, { tone: 'success' });
         },
-        async showModal({ title, content, showCancel, cancelText, confirmText }: { title: string; content: string; showCancel: boolean; cancelText: string; confirmText: string }) {
-          const message = content || lx.app.t('ui.modalContent');
+        async dialog({ title, message: asked, hasCancel, cancelText, confirmText }: { title: string; message: string; hasCancel: boolean; cancelText: string; confirmText: string }) {
+          const message = asked || lx.app.t('ui.modalContent');
           const confirm = confirmText || lx.app.t('common.ok');
-          const confirmed = showCancel
+          const confirmed = hasCancel
             ? await lx.ui.confirm(title, { message, confirmText: confirm, cancelText: cancelText || lx.app.t('common.cancel') })
             : (await lx.ui.alert(title, { message, confirmText: confirm }), true);
           page.set({ modalResult: { status: confirmed ? 'ok' : 'canceled' } });
         },
-        clearModalResult() {
+        clearDialogResult() {
           page.set({ modalResult: null });
         },
         async openSurfaceDemo(cfg: DemoSurfaceConfig) {
@@ -266,7 +266,7 @@ export default definePage({
           if (surface?.kind === 'page') await surface.close();
         },
         // A GPU page's title is its View's `<page title>`, so it travels as page data.
-        setNavigationBarTitle(title: string) {
+        setPageTitle(title: string) {
           page.set({ navTitle: title });
         },
         setHomeButton(homeButton: NavigationBarPatch['homeButton']) {

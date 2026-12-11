@@ -179,7 +179,7 @@
       "type": "object",
       "properties": {
         "prompt": {
-          "description": "Whether LingXia asks the user to restart into a ready update when the lxapp registers\nno `lx.app.update.ready.watch`. `false` leaves the update for the next start.",
+          "description": "Whether LingXia asks the user to restart into a ready update when the lxapp registers\nno `lx.app.update.pending.watch`. `false` leaves the update for the next start.",
           "type": "boolean",
           "default": true
         }
@@ -245,13 +245,24 @@
     "TabBarItem": {
       "type": "object",
       "properties": {
-        "iconPath": {
+        "icon": {
           "description": "One icon per item, drawn as a template: the host tints it for both\nstates and marks the active tab with its own indicator, so an item\nnever ships a second piece of artwork.",
           "type": [
             "string",
             "null"
           ],
           "default": null
+        },
+        "label": {
+          "description": "The label as declared: a string, or a catalogue key. Readers use\n[`Self::text`], which is this resolved for the current language.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LocalizedText"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "page": {
           "description": "Configured page name from `pages[]`. The join key with the catalog;\nsame token `lx.nav.go({ tab })` takes.",
@@ -266,17 +277,6 @@
           "items": {
             "$ref": "#/$defs/HostClass"
           }
-        },
-        "text": {
-          "description": "The label as declared: a string, or a catalogue key. Readers use\n[`Self::text`], which is this resolved for the current language.",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/LocalizedText"
-            },
-            {
-              "type": "null"
-            }
-          ]
         }
       },
       "additionalProperties": false,

@@ -15,7 +15,7 @@ function Notes() {
     archived.set([...archived.value, note]);
     toast.show({
       id: 'archived',
-      message: `"${note}" archived`,
+      message: `“${note}” archived`,
       action: { label: 'Undo', onClick: () => archived.set(archived.value.filter(other => other !== note)) },
     });
   };
@@ -99,7 +99,7 @@ export function Faces() {
           <ToastFace message="Note moved to Travel" onDismiss={() => say('Dismissed')} />
           <ToastFace message="Changes saved" tone="success" onDismiss={() => say('Dismissed')} />
           <ToastFace message="Exporting 24 notes" loading onDismiss={() => say('Dismissed')} />
-          <ToastFace message={'"Q3 plan" archived'} action={{ label: 'Undo', onClick: () => say('Undid the archive') }} onDismiss={() => say('Dismissed')} />
+          <ToastFace message={'“Q3 plan” archived'} action={{ label: 'Undo', onClick: () => say('Undid the archive') }} onDismiss={() => say('Dismissed')} />
           <ToastFace message="Could not save the note" tone="danger" action={{ label: 'Retry', onClick: () => say('Retried') }} onDismiss={() => say('Dismissed')} />
         </view>
       )}

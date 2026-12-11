@@ -879,7 +879,7 @@ fn channel_bridge_opens_delivers_and_sends_on_the_bound_endpoint() {
     use serde_json::json;
     let module = source(
         &(String::from(
-            "let channel;function render({channels}){const value=useLocal('');return h('view',{},h('button',{onClick:async()=>{channel=await channels.open('ticker');channel.onData(v=>{value.set(v);channel.send({symbol:'MSFT'})})}},'Connect'),h('text',{},value.value),h('button',{onClick:()=>channel.close()},'Close'))}",
+            "let feed;function render(view){const value=useLocal('');feed=useChannel(view.actions.ticker,{onData:v=>{value.set(v);feed.send({symbol:'MSFT'})}});return h('view',{},h('text',{},value.value),h('button',{onClick:()=>feed.close()},'Close'))}",
         ) + "\nglobalThis.__lingxiaActionCatalog={__names:['ticker'],__modes:{ticker:'call'}};"),
     );
     let mut page = ViewSession::new_with_logic(&module, true).unwrap();
@@ -888,9 +888,7 @@ fn channel_bridge_opens_delivers_and_sends_on_the_bound_endpoint() {
         &json!({"v":2,"kind":"state.snapshot","rev":0,"state":{}}),
     ))
     .unwrap();
-    let frame = page.layout(300, 500, 1.0).unwrap();
-    page.click(page.generation(), frame.nodes[1].on_click.unwrap())
-        .unwrap();
+    page.layout(300, 500, 1.0).unwrap();
     let request: serde_json::Value = page.take_action_requests().unwrap()[0].frame();
     assert_eq!(request["kind"], "ch.open");
     page.receive_frame(&json!({"v":2,"kind":"ch.ack","id":request["id"],"ok":true}))
@@ -902,8 +900,8 @@ fn channel_bridge_opens_delivers_and_sends_on_the_bound_endpoint() {
         json!({"v":2,"kind":"ch.data","id":request["id"],"payload":{"symbol":"MSFT"}})
     );
     let frame = page.layout(300, 500, 1.0).unwrap();
-    assert_eq!(frame.nodes[2].text, "first tick");
-    page.click(page.generation(), frame.nodes[3].on_click.unwrap())
+    assert_eq!(frame.nodes[1].text, "first tick");
+    page.click(page.generation(), frame.nodes[2].on_click.unwrap())
         .unwrap();
     let closed: serde_json::Value = page.take_action_requests().unwrap()[0].frame();
     assert_eq!(closed["kind"], "ch.close");
@@ -1840,7 +1838,7 @@ fn action_response_runs_async_continuation_on_view_worker() {
 fn leave_request_updates_view_and_waits_for_explicit_confirmation() {
     use serde_json::{Value, json};
     let source = source(
-        "function render(){const guard=useConfirmLeave({enabled:true});return h('button',{onClick:()=>guard.answer(true)},guard.leaving??'editing')}",
+        "function render(){const guard=useConfirmLeave({enabled:true});return h('button',{onClick:()=>guard.leave()},guard.leaving??'editing')}",
     );
     let mut session = ViewSession::new(&source).unwrap();
     session

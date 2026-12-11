@@ -138,7 +138,7 @@ enum SurfaceSwitcherBridge {
                       ownerAppId,
                       surface.id,
                       capability,
-                      surface.edge?.rawValue ?? "right"
+                      surface.declaredEdge?.rawValue ?? LxAppUIConfig.DeclaredEdge.end.rawValue
                   )
             else { return false }
         }

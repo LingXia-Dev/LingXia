@@ -6,18 +6,18 @@ import { JinshuEditor } from './JinshuEditor';
 const draft = createDocument({
   title: 'Limits',
   blocks: [
-    heading(2, 'What a limit says', 'h1'),
-    paragraph('A limit describes where a function heads.', 'p1'),
+    heading(2, 'What a limit says', { id: 'h1' }),
+    paragraph('A limit describes where a function heads.', { id: 'p1' }),
     list('bullet', [listItem('Definition', { id: 'i1' }), listItem('Exercises', { id: 'i2' })], { id: 'l1' }),
-    callout('tip', [paragraph('Sketch the graph before you compute.', 'c1p')], { title: 'Tip', id: 'c1' }),
+    callout('tip', [paragraph('Sketch the graph before you compute.', { id: 'c1p' })], { title: 'Tip', id: 'c1' }),
     table(['Week', 'Topic', 'Due'], [['3', 'Limits', 'Friday'], ['4', 'Continuity', 'Next Friday']], { id: 't1' }),
-    codeBlock('ts', 'const f = (x: number) => x * x;\nf(2);', { id: 'k1', filename: 'square.ts' }),
+    codeBlock('const f = (x: number) => x * x;\nf(2);', { language: 'ts', id: 'k1', filename: 'square.ts' }),
   ],
 });
 
 const notes = createDocument({
   title: 'Meeting notes',
-  blocks: [heading(2, 'Decisions', 'n1'), paragraph('Ship the reader first; the editor follows in May.', 'n2'), paragraph('Open: who owns the migration?', 'n3')],
+  blocks: [heading(2, 'Decisions', { id: 'n1' }), paragraph('Ship the reader first; the editor follows in May.', { id: 'n2' }), paragraph('Open: who owns the migration?', { id: 'n3' })],
 });
 
 /** The editor on a document the page holds: each edit comes back as ops the page applies. */
@@ -44,15 +44,10 @@ export function AskAgent() {
   );
 }
 
-/** Read-only: the document with no editing chrome. */
-export function ReadOnly() {
-  return <JinshuEditor doc={draft} readOnly data-testid="read-only" />;
-}
-
 /** The home tile. */
 export function Specimen() {
   return (
-    <view className="w-40 gap-1.5 rounded-control border border-line bg-surface p-2.5">
+    <view className="w-36 gap-1.5 rounded-control border border-line bg-surface p-2.5">
       <text className="text-footnote font-semibold text-text">Limits</text>
       <view className="flex-row items-center gap-1.5">
         <view className="w-0.75 h-4 rounded-full bg-accent" />

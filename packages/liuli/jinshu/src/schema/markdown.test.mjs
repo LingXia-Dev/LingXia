@@ -66,7 +66,7 @@ function markdownForm(doc) {
       case 'list':
         return { ...b, items: b.items.map(item) };
       case 'table':
-        return { ...b, rows: b.rows.map(r => ({ ...r, cells: r.cells.map(runs) })) };
+        return { ...b, rows: b.rows.map(r => ({ ...r, cells: r.cells.map(c => ({ ...c, runs: runs(c.runs) })) })) };
       case 'image': {
         if (b.alt !== '') return b;
         const { alt: _alt, ...rest } = b;
@@ -80,7 +80,7 @@ function markdownForm(doc) {
   // Markdown has no title: it is written as a leading heading and read back as one.
   const title = d.title?.replace(/\s+/g, ' ').trim();
   const { title: _t, ...rest } = d;
-  return normalizeDocument({ ...rest, blocks: blocks([...(title ? [heading(1, title, 'h-title')] : []), ...d.blocks], true) });
+  return normalizeDocument({ ...rest, blocks: blocks([...(title ? [heading(1, title, { id: 'h-title' })] : []), ...d.blocks], true) });
 }
 
 /** doc → text → doc keeps the document as Markdown can say it, ids included, and the text is stable. */
@@ -100,17 +100,17 @@ describe('Markdown blocks, both directions', () => {
     const doc = createDocument({
       title: 'Week 3',
       blocks: [
-        heading(2, 'Limits', 'h1'),
-        paragraph([run('A '), run('limit', { bold: true }), run(' is '), run('where', { italic: true }), run(' '), inlineMath('f(x)'), run(' goes.')], 'p1'),
-        quote([paragraph('Quoted', 'p2')], 'q1'),
-        callout('warning', [paragraph('Careful', 'p3')], { id: 'c1' }),
+        heading(2, 'Limits', { id: 'h1' }),
+        paragraph([run('A '), run('limit', { bold: true }), run(' is '), run('where', { italic: true }), run(' '), inlineMath('f(x)'), run(' goes.')], { id: 'p1' }),
+        quote([paragraph('Quoted', { id: 'p2' })], { id: 'q1' }),
+        callout('warning', [paragraph('Careful', { id: 'p3' })], { id: 'c1' }),
         list('bullet', [listItem('one', { id: 'i1', blocks: [list('bullet', [listItem('deep', { id: 'i2' })], { id: 'l2' })] }), listItem('two', { id: 'i3' })], { id: 'l1' }),
         list('ordered', [listItem('first', { id: 'i4' }), listItem('second', { id: 'i5' })], { start: 3, id: 'l3' }),
         list('task', [listItem('todo', { id: 'i6', checked: false }), listItem('done', { id: 'i7', checked: true })], { id: 'l4' }),
-        codeBlock('js', 'let a = 1;\n', { id: 'k1' }),
-        mathBlock('\\int_0^1 x\\,dx', 'm1'),
-        table(['x', 'f(x)'], [tableRow(['1', '2'], 'r2')], { id: 't1', headerRowId: 'r1', align: ['start', 'end'] }),
-        divider('d1'),
+        codeBlock('let a = 1;\n', { language: 'js', id: 'k1' }),
+        mathBlock('\\int_0^1 x\\,dx', { id: 'm1' }),
+        table(tableRow(['x', 'f(x)'], { id: 'r1' }), [tableRow(['1', '2'], { id: 'r2' })], { id: 't1', align: ['start', 'end'] }),
+        divider({ id: 'd1' }),
         image('img/graph.png', { alt: 'A graph', id: 'g1' }),
       ],
     });
@@ -207,15 +207,15 @@ describe('Markdown blocks, both directions', () => {
         list('bullet', [listItem('b', { id: 'b' })], { id: 'l2' }),
         list('ordered', [listItem('c', { id: 'c' })], { start: 0, id: 'l3' }),
         list('ordered', [listItem('d', { id: 'd' })], { start: 7, id: 'l4' }),
-        paragraph([], 'e'),
-        list('task', [listItem([], { id: 'f', checked: false }), listItem([], { id: 'g', blocks: [paragraph('x', 'h')] , checked: true})], { id: 'l5' }),
-        paragraph([run('line'), { break: true }, { break: true }, run('after')], 'i'),
+        paragraph([], { id: 'e' }),
+        list('task', [listItem([], { id: 'f', checked: false }), listItem([], { id: 'g', blocks: [paragraph('x', { id: 'h' })] , checked: true})], { id: 'l5' }),
+        paragraph([run('line'), { break: true }, { break: true }, run('after')], { id: 'i' }),
       ],
     }));
   });
 
   it('writes an empty document as an empty file and reads one back', () => {
-    const empty = createDocument({ blocks: [paragraph([], 'only')] });
+    const empty = createDocument({ blocks: [paragraph([], { id: 'only' })] });
     assert.equal(write(empty), '');
     assert.deepEqual(read('', empty).doc, normalizeDocument(empty));
   });
@@ -228,22 +228,22 @@ describe('Markdown marks, both directions', () => {
       run('c', { code: true }), run(' '), run('l', { link: 'https://x.example' }), run(' '), inlineMath('x'),
       { break: true }, run('bi', { bold: true, italic: true }), run('b', { bold: true }),
     ];
-    const text = roundTrip(createDocument({ blocks: [paragraph(runs, 'p')] }));
+    const text = roundTrip(createDocument({ blocks: [paragraph(runs, { id: 'p' })] }));
     assert.equal(text, md(['**b** *i* ~~s~~ `c` [l](https://x.example) $x$\\', '***bi*b**']));
   });
 
   it('writes a plain URL bare and reads bare URLs as links', () => {
-    const text = roundTrip(createDocument({ blocks: [paragraph([run('see '), run('https://x.example/a', { link: 'https://x.example/a' }), run(' now')], 'p')] }));
+    const text = roundTrip(createDocument({ blocks: [paragraph([run('see '), run('https://x.example/a', { link: 'https://x.example/a' }), run(' now')], { id: 'p' })] }));
     assert.equal(text, md(['see https://x.example/a now']));
   });
 
   it('keeps Chinese text with marks, quotes beside a mark included', () => {
-    assert.equal(roundTrip(createDocument({ blocks: [paragraph([run('加粗', { bold: true }), run('文字')], 'p')] })), md(['**加粗**文字']));
+    assert.equal(roundTrip(createDocument({ blocks: [paragraph([run('加粗', { bold: true }), run('文字')], { id: 'p' })] })), md(['**加粗**文字']));
     assert.deepEqual(read('**加粗**文字\n').doc.blocks[0].runs, [{ text: '加粗', bold: true }, { text: '文字' }]);
   });
 
   // The text is written as it is; only a mark that could not close beside Latin text takes one entity.
-  const plainly = (runs, want) => assert.equal(roundTrip(createDocument({ blocks: [paragraph(runs, 'p')] })), md([want]));
+  const plainly = (runs, want) => assert.equal(roundTrip(createDocument({ blocks: [paragraph(runs, { id: 'p' })] })), md([want]));
   it('writes CJK text beside a mark that starts or ends with punctuation plainly', () => {
     plainly([run('这是'), run('“引号”', { bold: true }), run('测试')], '这是**“引号”**测试');
     plainly([run('“加粗”', { bold: true }), run('文字')], '**“加粗”**文字');
@@ -273,7 +273,7 @@ describe('Markdown marks, both directions', () => {
 });
 
 describe('Markdown escaping is minimal and exact', () => {
-  const textOf = s => write(createDocument({ blocks: [paragraph(s, 'p')] }));
+  const textOf = s => write(createDocument({ blocks: [paragraph(s, { id: 'p' })] }));
   const cases = [
     ['3*4*5', '3\\*4\\*5'],
     ['a_b_c', 'a_b_c'],
@@ -298,7 +298,7 @@ describe('Markdown escaping is minimal and exact', () => {
   for (const [text, want] of cases) {
     it(`${JSON.stringify(text)} → ${JSON.stringify(want)}`, () => {
       assert.equal(textOf(text), `${want}\n`);
-      roundTrip(createDocument({ blocks: [paragraph(text, 'p')] }));
+      roundTrip(createDocument({ blocks: [paragraph(text, { id: 'p' })] }));
     });
   }
 
@@ -306,9 +306,9 @@ describe('Markdown escaping is minimal and exact', () => {
     const doc = createDocument({
       blocks: [
         table(
-          [[run('名称')], [run('值', { bold: true })]],
-          [tableRow([[run('a|b')], [run('x|y', { code: true })]], 'r2'), tableRow([[run('中文', { italic: true }), run('说明')], []], 'r3')],
-          { id: 't', headerRowId: 'r1' },
+          tableRow([[run('名称')], [run('值', { bold: true })]], { id: 'r1' }),
+          [tableRow([[run('a|b')], [run('x|y', { code: true })]], { id: 'r2' }), tableRow([[run('中文', { italic: true }), run('说明')], []], { id: 'r3' })],
+          { id: 't' },
         ),
       ],
     });
@@ -317,12 +317,12 @@ describe('Markdown escaping is minimal and exact', () => {
   });
 
   it('chooses a code span fence longer than the backticks inside', () => {
-    const text = roundTrip(createDocument({ blocks: [paragraph([run('a ` b', { code: true }), run(' and '), run('`x`', { code: true })], 'p')] }));
+    const text = roundTrip(createDocument({ blocks: [paragraph([run('a ` b', { code: true }), run(' and '), run('`x`', { code: true })], { id: 'p' })] }));
     assert.equal(text, md(['``a ` b`` and `` `x` ``']));
   });
 
   it('chooses a fence longer than the backticks in a code block', () => {
-    const text = roundTrip(createDocument({ blocks: [codeBlock('md', '```js\nx\n```', { id: 'k' })] }));
+    const text = roundTrip(createDocument({ blocks: [codeBlock('```js\nx\n```', { language: 'md', id: 'k' })] }));
     assert.equal(text, md(['````md', '```js', 'x', '```', '````']));
   });
 
@@ -367,9 +367,9 @@ describe('Markdown round trip holds for any document in the profile', () => {
     };
     const itemChild = depth => {
       const r = rand();
-      if (r < 0.4) return paragraph(runs(), id('p'));
+      if (r < 0.4) return paragraph(runs(), { id: id('p') });
       if (r < 0.6 && depth < 5) return randomList(depth + 1);
-      if (r < 0.8) return codeBlock(pick(['text', 'js']), pick(['a', '', 'x\n\ny', '```']), { id: id('k') });
+      if (r < 0.8) return codeBlock(pick(['a', '', 'x\n\ny', '```']), { language: pick(['text', 'js']), id: id('k') });
       return image(pick(['a.png', 'https://i.example/b c.png']), { alt: pick([undefined, 'alt', '[x]*y*']), id: id('g') });
     };
     const randomList = depth => {
@@ -383,19 +383,21 @@ describe('Markdown round trip holds for any document in the profile', () => {
     };
     const block = (depth, inQuote) => {
       const r = rand();
-      if (r < 0.25) return paragraph(runs(), id('p'));
-      if (r < 0.35 && !inQuote) return heading(1 + Math.floor(rand() * 4), runs({ breaks: false }), id('h'));
-      if (r < 0.42 && depth < 2) return quote([block(depth + 1, true), ...(rand() < 0.5 ? [block(depth + 1, true)] : [])], id('q'));
+      if (r < 0.25) return paragraph(runs(), { id: id('p') });
+      if (r < 0.35 && !inQuote) return heading(1 + Math.floor(rand() * 4), runs({ breaks: false }), { id: id('h') });
+      if (r < 0.42 && depth < 2) return quote([block(depth + 1, true), ...(rand() < 0.5 ? [block(depth + 1, true)] : [])], { id: id('q') });
       if (r < 0.48 && depth < 2) return callout(pick(['info', 'tip', 'warning', 'danger']), [block(depth + 1, false)], { id: id('c') });
       if (r < 0.62) return randomList(1);
-      if (r < 0.7) return codeBlock(pick(['text', 'js', 'c++']), pick(['x', 'a\n\n  b', '```\ny', '', 'tab\tx']), { id: id('k') });
-      if (r < 0.76) return mathBlock(pick(['x', 'a\\\\\nb', '$$', '']), id('m'));
+      if (r < 0.7) return codeBlock(pick(['x', 'a\n\n  b', '```\ny', '', 'tab\tx']), { language: pick(['text', 'js', 'c++']), id: id('k') });
+      if (r < 0.76) return mathBlock(pick(['x', 'a\\\\\nb', '$$', '']), { id: id('m') });
       if (r < 0.86) {
         const cols = 1 + Math.floor(rand() * 3);
         const cells = () => Array.from({ length: cols }, () => runs({ breaks: false, cell: true }));
-        return table(cells(), [tableRow(cells(), id('r'))], { id: id('t'), headerRowId: id('r'), ...(rand() < 0.5 ? { align: Array.from({ length: cols }, () => pick(['start', 'center', 'end'])) } : {}) });
+        const header = cells();
+        const body = [tableRow(cells(), { id: id('r') })];
+        return table(tableRow(header, { id: id('r') }), body, { id: id('t'), ...(rand() < 0.5 ? { align: Array.from({ length: cols }, () => pick(['start', 'center', 'end'])) } : {}) });
       }
-      if (r < 0.92) return divider(id('d'));
+      if (r < 0.92) return divider({ id: id('d') });
       return image('img/x.png', { alt: pick([undefined, 'a picture']), id: id('g') });
     };
     for (let doc = 0; doc < 300; doc++) {
@@ -409,7 +411,7 @@ describe('Markdown round trip holds for any document in the profile', () => {
 
 describe('Markdown ids', () => {
   const base = createDocument({
-    blocks: [paragraph('first', 'p-a'), paragraph('second', 'p-b'), list('bullet', [listItem('x', { id: 'li-x' }), listItem('y', { id: 'li-y' })], { id: 'l-1' }), paragraph('third', 'p-c')],
+    blocks: [paragraph('first', { id: 'p-a' }), paragraph('second', { id: 'p-b' }), list('bullet', [listItem('x', { id: 'li-x' }), listItem('y', { id: 'li-y' })], { id: 'l-1' }), paragraph('third', { id: 'p-c' })],
   });
   const text = write(base);
 
@@ -434,12 +436,12 @@ describe('Markdown ids', () => {
   });
 
   it('reads a leading # line as a heading, marks kept, whatever the previous document had', () => {
-    const withHeading = normalizeDocument(createDocument({ blocks: [heading(1, 'Intro', 'h-1'), paragraph('x', 'p-1')] }));
+    const withHeading = normalizeDocument(createDocument({ blocks: [heading(1, 'Intro', { id: 'h-1' }), paragraph('x', { id: 'p-1' })] }));
     const out = write(withHeading);
     assert.equal(out, md(['# Intro', '', 'x']));
     assert.equal(read(out).doc.title, undefined);
     assert.deepEqual(read(out, withHeading).doc, withHeading);
-    const titled = normalizeDocument(createDocument({ title: 'Intro', blocks: [paragraph('x', 'p-1')] }));
+    const titled = normalizeDocument(createDocument({ title: 'Intro', blocks: [paragraph('x', { id: 'p-1' })] }));
     assert.deepEqual(read(out, titled).doc.blocks.map(b => b.type), ['heading', 'paragraph'], 'reading depends on the bytes alone');
     assert.deepEqual(read('# *Some* title\n').doc.blocks[0].runs, [{ text: 'Some', italic: true }, { text: ' title' }]);
   });
@@ -456,12 +458,12 @@ describe('Markdown ids', () => {
   it('round-trips exactly: Markdown → doc → Markdown, and a document in the Markdown profile → Markdown → doc', () => {
     const text = md(['# *Plan* for `Q3`', '', 'Intro.', '', '## Goals', '', '- one', '- two']);
     assert.equal(write(read(text).doc), text);
-    const doc = normalizeDocument(createDocument({ blocks: [heading(1, [run('Plan', { italic: true }), run(' for '), run('Q3', { code: true })], 'h-1'), paragraph('Intro.', 'p-1')] }));
+    const doc = normalizeDocument(createDocument({ blocks: [heading(1, [run('Plan', { italic: true }), run(' for '), run('Q3', { code: true })], { id: 'h-1' }), paragraph('Intro.', { id: 'p-1' })] }));
     assert.deepEqual(read(write(doc), doc).doc, doc);
   });
 
   it('writes a title as the leading heading, and says Markdown cannot hold it', () => {
-    const { text, problems } = documentToMarkdown(createDocument({ title: 'Notes', blocks: [paragraph('x', 'p')] }));
+    const { text, problems } = documentToMarkdown(createDocument({ title: 'Notes', blocks: [paragraph('x', { id: 'p' })] }));
     assert.equal(text, md(['# Notes', '', 'x']));
     assert.deepEqual(problems.map(p => [p.code, p.subject?.field]), [['FORMAT', 'title']]);
   });
@@ -493,12 +495,12 @@ describe('Markdown says what it could not keep', () => {
     const doc = createDocument({
       lang: 'en',
       blocks: [
-        paragraph([run('u', { underline: true }), run('h', { highlight: 'warning' })], 'p'),
-        details('More', [paragraph('x', 'p2')], { id: 'd' }),
+        paragraph([run('u', { underline: true }), run('h', { highlight: 'warning' })], { id: 'p' }),
+        details('More', [paragraph('x', { id: 'p2' })], { id: 'd' }),
         image('a.png', { alt: '', caption: 'c', id: 'g' }),
-        codeBlock('js', 'x', { filename: 'a.js', id: 'k' }),
+        codeBlock('x', { language: 'js', filename: 'a.js', id: 'k' }),
         table(null, [['a']], { id: 't' }),
-        callout('tip', [paragraph('y', 'p3')], { title: 'Title', id: 'c' }),
+        callout('tip', [paragraph('y', { id: 'p3' })], { title: 'Title', id: 'c' }),
       ],
     });
     const errors = formatErrors(checkDocument(doc, undefined, { format: 'markdown' }));
@@ -508,8 +510,8 @@ describe('Markdown says what it could not keep', () => {
     }
     assert.ok(!/alt/.test(text), 'an empty alt is the same as none');
     assert.deepEqual(formatErrors(checkDocument(doc)), [], 'JSON holds all of it');
-    const ok = createDocument({ blocks: [paragraph('x', 'p')] });
-    const res = applyOps(ok, [{ op: 'replace', id: 'p', blocks: [paragraph([run('x', { underline: true })], 'p')] }], undefined, { format: 'markdown' });
+    const ok = createDocument({ blocks: [paragraph('x', { id: 'p' })] });
+    const res = applyOps(ok, [{ op: 'replace', id: 'p', blocks: [paragraph([run('x', { underline: true })], { id: 'p' })] }], undefined, { format: 'markdown' });
     assert.ok(res.problems.some(p => p.code === 'FORMAT' && p.severity === 'error'));
     assert.equal(res.doc, ok, 'the edit is refused');
   });
@@ -517,9 +519,9 @@ describe('Markdown says what it could not keep', () => {
   it('documentToMarkdown degrades what it cannot hold and lists each loss', () => {
     const doc = createDocument({
       blocks: [
-        details('Summary', [paragraph('body', 'p1')], { id: 'd' }),
+        details('Summary', [paragraph('body', { id: 'p1' })], { id: 'd' }),
         video('https://v.example/a.mp4', { id: 'v' }),
-        paragraph([run('under', { underline: true }), run(' x')], 'p2'),
+        paragraph([run('under', { underline: true }), run(' x')], { id: 'p2' }),
       ],
     });
     const out = documentToMarkdown(doc);
@@ -564,7 +566,7 @@ describe('Pasting Markdown', () => {
 
 describe('Markdown leaves what it does not need to say', () => {
   it('does not write empty paragraphs or spaces at line edges', () => {
-    const doc = createDocument({ blocks: [paragraph([], 'a'), paragraph(' padded ', 'b'), paragraph([run('x '), { break: true }, run(' y')], 'c'), quote([paragraph([], 'd')], 'q')] });
+    const doc = createDocument({ blocks: [paragraph([], { id: 'a' }), paragraph(' padded ', { id: 'b' }), paragraph([run('x '), { break: true }, run(' y')], { id: 'c' }), quote([paragraph([], { id: 'd' })], { id: 'q' })] });
     assert.equal(write(doc), md(['padded', '', 'x\\', 'y', '', '>']));
     assert.deepEqual(checkDocument(doc, undefined, { format: 'markdown' }).filter(p => p.code === 'FORMAT'), []);
     roundTrip(doc);
@@ -664,7 +666,7 @@ describe('Markdown keeps the bytes of what did not change', () => {
     const d = structuredClone(doc);
     const [moved] = d.blocks.splice(0, 1);
     d.blocks.push(moved);
-    d.blocks.splice(1, 0, paragraph('New', 'p-new'), list('bullet', [listItem('x', { id: 'i-new' })], { id: 'l-new' }));
+    d.blocks.splice(1, 0, paragraph('New', { id: 'p-new' }), list('bullet', [listItem('x', { id: 'i-new' })], { id: 'l-new' }));
     const out = documentToMarkdown(d, { source }).text;
     assert.ok(out.includes('<div align="center">\n  raw html\n</div>'), 'untouched blocks keep their bytes');
     const strip = x => JSON.stringify(x, (k, v) => (k === 'id' ? undefined : v));

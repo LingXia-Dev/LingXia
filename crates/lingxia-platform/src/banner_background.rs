@@ -6,11 +6,6 @@ impl DesktopBannerBackground {
         if value.is_empty() || value.eq_ignore_ascii_case("auto") {
             return Ok(Self::System);
         }
-        if value.eq_ignore_ascii_case("system") {
-            return Err(
-                "banner background 'system' was renamed to 'auto' (auto, light, dark, or #RGB/#RRGGBB/#RRGGBBAA)".into(),
-            );
-        }
         if value.eq_ignore_ascii_case("light") {
             return Ok(Self::Light);
         }

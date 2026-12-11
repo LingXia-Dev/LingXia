@@ -1,4 +1,4 @@
-import { cx, useContext, useId, type Child, type Local, type ElementHandle } from '@lingxia/view';
+import { cx, useContext, useElement, useId, type Child, type Local, type ElementHandle } from '@lingxia/view';
 import { useControlSize } from '../density';
 import { type FieldOwnProps } from '../Field/Field';
 import { FormFields } from '../internal/formFields';
@@ -55,6 +55,9 @@ export type CheckboxProps = FieldOwnProps & CheckboxBinding & {
  * control: a tap anywhere on them toggles it. It is named by the label and described by the help
  * text and status.
  */
+/** The info row's `gap-1`. */
+const infoGap = 4;
+
 export function Checkbox(props: CheckboxProps) {
   const {
     label, labelHidden = false, description, status, required = false, hasRequiredMark: ownRequiredMark, optionalLabel: ownOptionalLabel, info,
@@ -80,6 +83,19 @@ export function Checkbox(props: CheckboxProps) {
   const isMixed = indeterminate && !checked;
   const state = checked ? 'on' : isMixed ? 'mixed' : 'off';
   const help = disabled && disabledMessage ? disabledMessage : description;
+  // With a description the checkbox takes the row and the info button holds the row's end, so a long
+  // label wraps before it. A label that fits on one line with the button after it has the button
+  // brought back to the label's end, as a lone label's is.
+  const infoRow = useElement();
+  const infoFill = useElement();
+  const textColumn = useElement();
+  const labelBox = useElement();
+  const infoLine = useElement();
+  const [rowBox, fillBox, textBox, labelSize, lineBox] = hasInfo && help !== undefined && endContent === undefined
+    ? [infoRow.box, infoFill.box, textColumn.box, labelBox.box, infoLine.box] : [];
+  const lead = fillBox && textBox ? fillBox.width - textBox.width : 0;
+  const atLabel = rowBox && labelSize && lineBox && lead + labelSize.maxContentWidth + infoGap + lineBox.width <= rowBox.width + 0.5
+    ? lead + labelSize.maxContentWidth + infoGap : undefined;
   const semantics = {
     'aria-label': label,
     'aria-describedby': describedBy(endContent !== undefined && endId, hasOptional && optionalId, help !== undefined && helpId, hasMessage(shownStatus) && statusId),
@@ -87,13 +103,13 @@ export function Checkbox(props: CheckboxProps) {
     'aria-required': required || undefined,
   };
   const labelOnly = (
-    <text className={cx(r.label.base, endContent !== undefined && !hasOptional && r.label.beside, r.label.size[size], disabled && r.label.disabled, labelHidden && r.label.hidden)}>
+    <text ref={hasOptional ? undefined : labelBox} className={cx(r.label.base, endContent !== undefined && !hasOptional && r.label.beside, r.label.size[size], disabled && r.label.disabled, labelHidden && r.label.hidden)}>
       {label}
       {required && hasRequiredMark && <span className={fieldRecipe.required.base}>{' *'}</span>}
     </text>
   );
   const labelText = !hasOptional ? labelOnly : (
-    <view className={cx(fieldRecipe.labelRow.base, endContent !== undefined && r.label.beside)}>
+    <view ref={labelBox} className={cx(fieldRecipe.labelRow.base, endContent !== undefined && r.label.beside)}>
       {labelOnly}
       <text id={optionalId} className={cx(fieldRecipe.optional.base, fieldRecipe.optional.size[size])}>{optionalLabel}</text>
     </view>
@@ -108,7 +124,7 @@ export function Checkbox(props: CheckboxProps) {
         </view>
       </view>
       {startContent !== undefined && <view aria-hidden className={cx(r.start.base, disabled && r.start.disabled)}>{startContent}</view>}
-      <view className={r.text.base}>
+      <view ref={textColumn} className={r.text.base}>
         {endContent === undefined ? labelText : (
           <view className={r.top.base}>
             {labelText}
@@ -164,9 +180,9 @@ export function Checkbox(props: CheckboxProps) {
         help === undefined ? (
           <view className={cx(r.infoRow.base, r.infoRow.single)}>{box}<InfoTip label={info.label} content={info.content} size="sm" className={r.info.base} /></view>
         ) : (
-          <view className={cx(r.infoRow.base, r.infoRow.described)}>
-            <view className={r.infoFill.base}>{box}</view>
-            <view className={r.infoLine.base}>
+          <view ref={infoRow} className={cx(r.infoRow.base, r.infoRow.described)}>
+            <view ref={infoFill} className={r.infoFill.base}>{box}</view>
+            <view ref={infoLine} className={cx(r.infoLine.base, atLabel !== undefined && r.infoLine.atLabel)} style={atLabel !== undefined ? { insetInlineStart: atLabel } : undefined}>
               <text aria-hidden className={cx(r.ghost.base, r.label.size[size])}>{'\u200B'}</text>
               <InfoTip label={info.label} content={info.content} size="sm" className={cx(r.info.base, r.info.onLine)} />
             </view>

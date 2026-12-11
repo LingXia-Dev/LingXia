@@ -3753,6 +3753,27 @@ fn the_automation_frame_reports_the_page_clear_of_bars_and_its_canvas() {
 }
 
 #[test]
+fn the_automation_frame_reports_the_canvas_before_any_frame_presents() {
+    let worker = ViewWorker::spawn("test-automation-content-early").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source("function render(){return h('text',null,'Hi')}"),
+        false,
+    );
+    // Never shown: nothing presents, yet the host already paints the page's canvas.
+    platform.settle(&[&host]);
+    host.request_frame();
+    platform.settle(&[&host]);
+    let frame = host
+        .automation_request(&serde_json::json!({"op": "frame"}))
+        .unwrap();
+    assert_eq!(frame["frames"], 0, "{frame}");
+    let canvas = frame["content"]["canvas"].as_str().unwrap();
+    assert!(canvas.len() == 7 && canvas.starts_with('#'), "{frame}");
+}
+
+#[test]
 fn automation_requests_query_and_act_through_the_core_driver() {
     let worker = ViewWorker::spawn("test-automation-request").unwrap();
     let platform = Platform::new(&[&worker]);
@@ -4211,12 +4232,12 @@ fn the_frame_says_how_to_draw_press_and_focus_feedback_for_its_theme() {
     platform.settle(&[&host]);
     let snapshot: serde_json::Value =
         serde_json::from_str(host.snapshot().unwrap().json()).unwrap();
-    let feedback = |dark| FeedbackStyle::for_palette(&crate::theme::Palette::builtin(dark), dark);
+    let feedback = |dark| FeedbackStyle::for_palette(&crate::theme::Palette::builtin(dark));
     assert_eq!(
         snapshot["feedback"],
         serde_json::to_value(feedback(false)).unwrap()
     );
-    assert_eq!(snapshot["feedback"]["pressOverlay"], 0x2217_2033u32);
+    assert_eq!(snapshot["feedback"]["pressOverlay"], 0x1417_2033u32);
     assert_eq!(snapshot["feedback"]["selectionHandle"], 0xFF36_5CDDu32);
     assert_eq!(snapshot["feedback"]["noticeBackground"], 0xFFFF_FFFFu32);
     assert_ne!(dark_notice(), feedback(false).notice_text);
@@ -5012,7 +5033,7 @@ fn a_surface_refusing_every_frame_stops_the_frame_loop_until_the_platform_redraw
 
 fn dark_notice() -> u32 {
     let dark = crate::theme::Palette::builtin(true);
-    crate::interaction::chrome::FeedbackStyle::for_palette(&dark, true).notice_text
+    crate::interaction::chrome::FeedbackStyle::for_palette(&dark).notice_text
 }
 
 #[test]
@@ -7916,7 +7937,7 @@ fn webview_host_coalesces_messages_caps_fifo_queue_and_reconciles_fullscreen_wit
                onLoad:e=>log.set(log.value+'L:'+e.title+';'),\
                onMessage:e=>log.set(log.value+'M:'+e.data+';'),\
                onBlocked:e=>log.set(log.value+'B:'+e.url+';'),\
-               onError:e=>log.set(log.value+'E:'+e.error.code+';'),\
+               onError:e=>log.set(log.value+'E:'+e.error.reason+';'),\
                onFullscreenChange:e=>log.set(log.value+'F:'+e.fullscreen+';'),\
                style:{width:120,height:80}\
              }),\
@@ -7945,7 +7966,7 @@ fn webview_host_coalesces_messages_caps_fifo_queue_and_reconciles_fullscreen_wit
     assert_eq!(mounts[0].web_id, "wv-1");
     assert_eq!(mounts[0].bounds, [0.0, 0.0, 120.0, 80.0]);
 
-    // Queued messages keep FIFO order up to 64 and report WEBVIEW_MESSAGE_DROPPED on overflow;
+    // Queued messages keep FIFO order up to 64 and report messageBacklogFull on overflow;
     // coalesced ones sent after them within one frame keep only the latest ("c"), delivered last.
     for i in 0..65 {
         host.webview_event(
@@ -7975,13 +7996,10 @@ fn webview_host_coalesces_messages_caps_fifo_queue_and_reconciles_fullscreen_wit
     );
     platform.settle(&[&host]);
     let text = press_log(&host);
-    // 0 was dropped, 1..=64 delivered in order, then coalesced "c", then WEBVIEW_MESSAGE_DROPPED!
+    // 0 was dropped, 1..=64 delivered in order, then coalesced "c", then messageBacklogFull!
     assert!(!text.contains("M:0;"), "oldest queued dropped: {text}");
     assert!(text.starts_with("M:1;M:2;"), "FIFO preserved: {text}");
-    assert!(
-        text.contains("M:64;M:c;E:WEBVIEW_MESSAGE_DROPPED;"),
-        "{text}"
-    );
+    assert!(text.contains("M:64;M:c;E:messageBacklogFull;"), "{text}");
 
     // Web-initiated HTML5 fullscreen opens the bare full-window dialog fallback, and close_request
     // (Back / Escape) exits it and tells native WebView to exit fullscreen!

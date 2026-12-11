@@ -1,4 +1,4 @@
-import { List, useEnv, useLocal } from '@lingxia/view';
+import { List, useEnv, useList, useLocal } from '@lingxia/view';
 
 // The interactive renderer lab: tabs, editors, controls, a keyed grid and a virtual list.
 export function render() {
@@ -23,7 +23,7 @@ export function render() {
   const longNote = useLocal(false);
   const faded = useLocal(true);
   const compact = env.viewport.height < 480;
-  const anchor = useLocal<{ index: number; align: 'start' | 'end'; seq: number } | null>(null);
+  const discover = useList();
   const ink = dark.value ? '#F1F5FF' : '#18243A';
   const muted = dark.value ? '#A8B5CF' : '#63718A';
   const surface = dark.value ? '#202D45' : '#FFFFFF';
@@ -35,7 +35,6 @@ export function render() {
     const term = value.trim().toLowerCase();
     appliedQuery.set(term);
     results.set(term ? Array.from({ length: 1000 }, (_, index) => index).filter(index => `moment ${String(index + 1).padStart(3, '0')}`.includes(term)) : null);
-    anchor.set(null);
     latest.set(false);
   };
 
@@ -145,13 +144,13 @@ export function render() {
             {query.value && <button data-testid="clear-search" onClick={() => { query.set(''); applySearch(''); }} style={{ backgroundColor: surface, color: accent, padding: 12 }}>Clear</button>}
           </view>
           {!compact && <view className="flex-row" style={{ gap: 10 }}>
-            <button data-testid="discover-first" disabled={!(resultCount > 0)} onClick={() => anchor.set({ index: 0, align: 'start', seq: (anchor.value?.seq ?? 0) + 1 })} style={{ flexGrow: 1, flexBasis: 0, backgroundColor: surface, color: ink }}>First moment</button>
-            <button data-testid="discover-last" disabled={!(resultCount > 0)} onClick={() => anchor.set({ index: resultCount - 1, align: 'end', seq: (anchor.value?.seq ?? 0) + 1 })} style={{ flexGrow: 1, flexBasis: 0, backgroundColor: surface, color: ink }}>Latest moment</button>
+            <button data-testid="discover-first" disabled={!(resultCount > 0)} onClick={() => discover.scrollToIndex(0)} style={{ flexGrow: 1, flexBasis: 0, backgroundColor: surface, color: ink }}>First moment</button>
+            <button data-testid="discover-last" disabled={!(resultCount > 0)} onClick={() => discover.scrollToIndex(resultCount - 1, { align: 'end' })} style={{ flexGrow: 1, flexBasis: 0, backgroundColor: surface, color: ink }}>Latest moment</button>
           </view>}
           <text data-testid="discover-status" style={{ fontSize: 13, color: muted }}>{appliedQuery.value ? `${resultCount} ${resultCount === 1 ? 'moment' : 'moments'} found for "${appliedQuery.value}"` : latest.value ? 'You are up to date.' : 'More small moments below.'}</text>
           {resultCount === 0 && <text data-testid="search-empty" style={{ padding: 20, color: muted, fontSize: 16 }}>No moments found. Try another number.</text>}
           <List key="discover" data-testid="discover-list" items={Array.from({ length: resultCount }, (_, index) => results.value?.[index] ?? index)}
-            getKey={moment => `discovery-${moment}`} anchor={anchor.value ?? undefined} scrollEdgeAction={edge => { if (edge.at) latest.set(edge.edge === 'end'); }}
+            getKey={moment => `discovery-${moment}`} ref={discover} scrollEdgeAction={edge => { if (edge.at) latest.set(edge.edge === 'end'); }}
             style={{ flexGrow: 1, flexBasis: 0, gap: 14, padding: 12, backgroundColor: surface, borderRadius: 22 }}
             renderItem={moment => <MomentCard index={moment} ink={ink} muted={muted} background={background} onHello={() => greet(1)} />} />
         </view>

@@ -153,12 +153,12 @@ rong::js_api! {
 /// as the View's `errorText`, for `lx.ui.toast(e)` and `lx.ui.alert(e)`.
 fn error_word(code: &str) -> Option<&'static str> {
     Some(match code {
-        "E_NETWORK" | "WEBVIEW_NETWORK" | "IMAGE_NETWORK" => "network",
+        "E_NETWORK" => "network",
         "E_TIMEOUT" => "timeout",
-        "E_PERMISSION_DENIED" | "WEBVIEW_NOT_GRANTED" => "permission",
-        "E_NOT_SUPPORTED" | "WEBVIEW_UNSUPPORTED" | "IMAGE_FORMAT" => "unsupported",
-        "E_NOT_FOUND" | "IMAGE_NOT_FOUND" => "notFound",
-        "E_QUOTA" | "IMAGE_TOO_LARGE" => "limit",
+        "E_PERMISSION_DENIED" => "permission",
+        "E_NOT_SUPPORTED" => "unsupported",
+        "E_NOT_FOUND" => "notFound",
+        "E_QUOTA" => "limit",
         _ => return None,
     })
 }
@@ -205,9 +205,10 @@ mod tests {
         let view = include_str!("../../../packages/lingxia-view/src/runtime/words.js");
         for (code, word) in [
             ("E_NETWORK", "network"),
-            ("WEBVIEW_NOT_GRANTED", "permission"),
+            ("E_TIMEOUT", "timeout"),
+            ("E_PERMISSION_DENIED", "permission"),
             ("E_NOT_SUPPORTED", "unsupported"),
-            ("IMAGE_NOT_FOUND", "notFound"),
+            ("E_NOT_FOUND", "notFound"),
             ("E_QUOTA", "limit"),
         ] {
             assert_eq!(super::error_word(code), Some(word));

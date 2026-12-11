@@ -97,6 +97,7 @@ export function LogStream({ items, label, hasTimestamps = true, hasToolbar = tru
   const lower = needle.toLowerCase();
   const shown = held.filter(entry => levels.value.includes(entry.level) && (lower === '' || ansiText(entry.text).toLowerCase().includes(lower)));
   const scroll = useFollowLatest(shown, entry => entry.id);
+  const atTop = useLocal(true);
   const waiting = items.length - held.length;
   const clock = hasTimestamps ? clockOf(env.language, env.timeZone) : null;
   const timeOf = (time: number) => `${clock!.format(time)}.${String(((time % 1000) + 1000) % 1000).padStart(3, '0')}`;
@@ -161,10 +162,14 @@ export function LogStream({ items, label, hasTimestamps = true, hasToolbar = tru
             aria-label={label}
             items={shown}
             getKey={entry => entry.id}
+            ref={scroll.ref}
             anchor={scroll.anchor}
-            scrollEdgeAction={scroll.scrollEdgeAction}
+            scrollEdgeAction={event => {
+              if (event.edge === 'start') atTop.set(event.at);
+              return scroll.scrollEdgeAction(event);
+            }}
             renderItem={row}
-            className={r.list.base}
+            className={cx(r.list.base, !atTop.value && r.list.more)}
             data-testid={sub('list')}
           />
         )}

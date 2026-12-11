@@ -1,17 +1,18 @@
 //! Shared types and helpers for `lingxia store` backends.
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, anyhow};
 use std::path::{Path, PathBuf};
 
 use crate::config::AppEnv;
 
-/// The store target selected by `--platform`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The store target selected by `--platform`; one spelling each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub enum StorePlatform {
     Windows,
     Ios,
     Macos,
     Harmony,
+    #[value(name = "googleplay")]
     GooglePlay,
     Xiaomi,
     Oppo,
@@ -20,20 +21,26 @@ pub enum StorePlatform {
 
 impl StorePlatform {
     pub fn parse(s: &str) -> Result<Self> {
-        Ok(match s.to_ascii_lowercase().as_str() {
-            "windows" | "msstore" => Self::Windows,
-            "ios" => Self::Ios,
-            "macos" => Self::Macos,
-            "harmony" => Self::Harmony,
-            "googleplay" | "google-play" | "play" => Self::GooglePlay,
-            "xiaomi" => Self::Xiaomi,
-            "oppo" => Self::Oppo,
-            "honor" => Self::Honor,
-            other => bail!(
-                "unsupported `--platform {other}` for store (expected: windows, ios, macos, \
+        <Self as clap::ValueEnum>::from_str(s, false).map_err(|_| {
+            anyhow!(
+                "unsupported `--platform {s}` for store (expected: windows, ios, macos, \
                  harmony, googleplay, xiaomi, oppo, honor)"
-            ),
+            )
         })
+    }
+
+    /// Its one name: `--platform`, `account login|logout|forget`, and the credential channel.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Windows => "windows",
+            Self::Ios => "ios",
+            Self::Macos => "macos",
+            Self::Harmony => "harmony",
+            Self::GooglePlay => "googleplay",
+            Self::Xiaomi => "xiaomi",
+            Self::Oppo => "oppo",
+            Self::Honor => "honor",
+        }
     }
 
     pub fn store_name(self) -> &'static str {
@@ -121,11 +128,16 @@ mod tests {
     #[test]
     fn parse_platforms() {
         assert_eq!(
-            StorePlatform::parse("Windows").unwrap(),
+            StorePlatform::parse("windows").unwrap(),
             StorePlatform::Windows
         );
-        assert_eq!(StorePlatform::parse("ios").unwrap(), StorePlatform::Ios);
-        assert!(StorePlatform::parse("android").is_err());
+        assert_eq!(
+            StorePlatform::parse("googleplay").unwrap(),
+            StorePlatform::GooglePlay
+        );
+        for other in ["android", "Windows"] {
+            assert!(StorePlatform::parse(other).is_err(), "{other}");
+        }
     }
 
     #[test]

@@ -182,6 +182,7 @@ export function RadarChart<Row extends ChartRecord<Row>>({
           label={legendLabel ?? label}
           items={all.map(series => ({ key: series.field, label: series.label, color: series.color, hidden: hiddenSeries.includes(series.field) }))}
           pressedState="shown"
+          className={r.legend.base}
           onItemClick={onHiddenSeriesChange && (field => onHiddenSeriesChange(hiddenSeries.includes(field) ? hiddenSeries.filter(each => each !== field) : [...hiddenSeries, field]))}
           data-testid={testId === undefined ? undefined : `${testId}-legend`}
         />

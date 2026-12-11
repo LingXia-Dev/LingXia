@@ -36,3 +36,10 @@ test('Clearable: a clear button named "Clear Remind me at" empties the field, an
   screen.press(clear);
   assert.equal(screen.queryAll(node => node.testId === 'clearable-clear').length, 0, 'gone once empty');
 });
+
+test('StateDisabled: the clock mark grays with the value', async () => {
+  const screen = await renderExample('TimeInput/TimeInput', 'StateDisabled');
+  const marks = screen.queryAll(node => node.tag === 'vector');
+  assert.equal(marks.length, 1);
+  assert.equal(marks[0].props.color, 'text-faint');
+});

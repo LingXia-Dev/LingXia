@@ -3,8 +3,8 @@ import { rawAutomation } from '@lingxia/test/runner';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 import { waitForCurrentPageVisible } from '@lingxia/test/showcase/helpers/page.js';
 import { bindFixture, eventually } from '@lingxia/test/showcase/helpers/poll.js';
-import { LX_CATALOGUE_KINDS } from '@lingxia/logic/internal/catalogue';
-import { LX_RETURNED_OBJECT_SURFACES, LX_RUNTIME_SURFACES } from './manifest.js';
+import { LX_RETURNED_OBJECT_SURFACES, LX_RUNTIME_SURFACES } from '@lingxia/test/runner';
+import api from '@lingxia/logic/api.json';
 
 /** A host that did not build a driver throws on the getter rather than
  *  answering undefined; that is absence, not a broken shape. */
@@ -114,7 +114,9 @@ test('every catalogue member exists on this host', {
   app: SHOWCASE_APP_ID,
 }, async (t) => {
   const { app } = bindFixture(t, 'SHAPE-CATALOGUE');
-  const paths = Object.keys(LX_CATALOGUE_KINDS);
+  const paths = api.members
+    .filter((member) => member.entry === 'global' && member.path.startsWith('lx.'))
+    .map((member) => member.path);
   const missing = await app.logic.eval(({ lx }, paths) => paths.filter((path) => {
     let value: unknown = { lx };
     for (const key of path.split('.')) {

@@ -352,8 +352,9 @@ impl<A: PlatformAdapter> Inner<A> {
             // The bar-snapshot generation the presented frame draws under its top layer; 0 when none.
             "chromeSnapshot": main.snapshot.as_ref().map_or(0, |snapshot| snapshot.metrics.chrome_snapshot),
             // The page clear of system bars and host chrome, in page points, and the floor it
-            // paints when empty: a window shot of a blank page is that colour there.
-            "content": main.presented_environment.as_ref().zip(main.chrome).map(|(environment, chrome)| {
+            // paints when empty: a window shot of a blank page is that colour there. Before a
+            // frame presents (or after a surface change) the host already shows that canvas.
+            "content": main.presented_environment.as_ref().or(main.environment.as_ref()).zip(main.chrome).map(|(environment, chrome)| {
                 let insets = &environment.value.insets;
                 let scale = f64::from(environment.scale).max(f64::MIN_POSITIVE);
                 let [r, g, b, _] = chrome.canvas;

@@ -880,10 +880,8 @@ impl<A: PlatformAdapter> Inner<A> {
             counters.extend(extra);
         }
         let generation = session.generation();
-        let feedback = crate::interaction::chrome::FeedbackStyle::for_palette(
-            &session.renderer.palette,
-            session.renderer.dark,
-        );
+        let feedback =
+            crate::interaction::chrome::FeedbackStyle::for_palette(&session.renderer.palette);
         let snapshot = Arc::new(FrameSnapshot {
             metrics: session.frame_metrics().clone(),
             data_revision: session.state.revision(),

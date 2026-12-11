@@ -6,7 +6,8 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
-const core = resolve(process.argv[2] ?? resolve(dirname(fileURLToPath(import.meta.url)), '..'));
+const liuliCore = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const core = resolve(process.argv[2] ?? liuliCore);
 const src = join(core, 'src');
 const pkgName = (() => {
   try {
@@ -47,6 +48,10 @@ const physical = /^(?:[a-z-]+:)*-?(?:pl|pr|ml|mr|left|right|border-l|border-r|ro
 // Raw steps of the pack's ramps and raw timings; a recipe uses Liuli's names, so a pack moves every component together.
 const rawStep = /^(?:[a-z-]+:)*(?:text-(?:xs|sm|base|lg|xl|[2-9]xl)|rounded(?:-(?:s|e|t|b|ss|se|es|ee))?-(?:sm|md|lg|xl|[23]xl)|duration-\d+|ease-(?:in|out|in-out|linear))$/;
 const translucentInk = /^(?:[a-z-]+:)*text-[a-z][a-z0-9-]*\/\d+$/;
+// The neutral state washes: hover text/5 and pressed text/8 over nothing, or over a resting neutral fill of
+// text/6 or text/8, that fill +4 and +8; keyboard focus washes as pressed. Any other strength is ad hoc.
+const stateWash = /^(hover|active|focus-visible):bg-text\/(\d+)$/;
+const washSteps = { hover: [5, 10, 12], active: [8, 14, 16], 'focus-visible': [8] };
 // The names every icon set answers to; an icon asked for by another name would have nothing to draw.
 const iconNames = new Set(Object.keys(JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../icons/icons.json'), 'utf8')).icons));
 const iconProps = new Set(['startIcon', 'endIcon']);
@@ -134,7 +139,10 @@ for (const path of files) {
       const spec = node.moduleSpecifier.text;
       if (spec.startsWith('@lingxia/view/') && !(role === 'test' && spec === '@lingxia/view/testing/wire'))
         report(node, 'import', `${spec} is not public to components; import from @lingxia/view`);
-      if (spec.startsWith('.') && relative(core, resolve(dirname(path), spec)).startsWith('..'))
+      // Unshipped files of another Liuli package may use core's doc, example and test helpers.
+      const target = spec.startsWith('.') ? resolve(dirname(path), spec) : null;
+      const devHelper = target && ['test', 'examples', 'doc'].includes(role) && !relative(liuliCore, target).startsWith('..');
+      if (target && relative(core, target).startsWith('..') && !devHelper)
         report(node, 'import', `${spec} reaches outside the package`);
     }
     if (role !== 'test') {
@@ -179,6 +187,9 @@ for (const path of files) {
       if (/(^|:)dark:/.test(token.text) || token.text.startsWith('dark:')) report(token.node, 'class', `${token.text}: colors follow the theme; no dark: in Liuli`);
       if (role === 'recipe' && physical.test(token.text)) report(token.node, 'rtl', `${token.text} is a physical side; use the logical form (ps-, me-, start-, text-start)`);
       if (role === 'recipe' && rawStep.test(token.text)) report(token.node, 'token', `${token.text} is a raw step; use Liuli's name (text-body, rounded-control, duration-fast, ease-standard)`);
+      const wash = role === 'recipe' && stateWash.exec(token.text);
+      if (wash && !washSteps[wash[1]].includes(Number(wash[2])))
+        report(token.node, 'token', `${token.text}: a state wash is ${wash[1]}:bg-text/${washSteps[wash[1]][0]}, or over a text/6 or text/8 fill ${washSteps[wash[1]].slice(1).join(' or ') || 'the same'}`);
       // An ink with alpha lays each path of an icon on its own, so its crossings draw darker; a disabled ink is an opaque role.
       if (role === 'recipe' && translucentInk.test(token.text) && (/(^|:)disabled:/.test(token.text) || token.node.parent.name?.getText() === 'disabled'))
         report(token.node, 'disabled-ink', `${token.text}: a disabled text color has no alpha; use text-faint or text-muted`);

@@ -25,7 +25,8 @@ use std::env;
 
 use crate::config::{AppEnv, LingXiaConfig};
 use crate::resolver::{self, AppleChannel, AppleNeed, AscMaterial};
-use backend::{StorePlatform, SubmitOptions, find_artifact};
+pub use backend::StorePlatform;
+use backend::{SubmitOptions, find_artifact};
 use creds::{resolve_googleplay, resolve_honor, resolve_msstore, resolve_oppo, resolve_xiaomi};
 
 #[derive(Subcommand)]

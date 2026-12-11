@@ -3112,18 +3112,18 @@ extension LxAppShell {
         return viewController
     }
 
-    /// The band along the content area's trailing edge that takes a dragged
+    /// The band along the content area's inline end that takes a dragged
     /// sidebar group: the live lxapp main moves into the side panel there.
     private func installMainAsideDropZone(in parent: NSView) {
-        let zone = MainAsideDropZoneView(edge: "right")
+        let zone = MainAsideDropZoneView(edge: "end")
         zone.onDrop = { payload, edge in demoteMainLxappToAside(payload.appId, edge) }
         parent.addSubview(zone, positioned: .above, relativeTo: nil)
         NSLayoutConstraint.activate([
-            zone.trailingAnchor.constraint(equalTo: parent.trailingAnchor),
             zone.topAnchor.constraint(equalTo: parent.topAnchor),
             zone.bottomAnchor.constraint(equalTo: parent.bottomAnchor),
             zone.widthAnchor.constraint(equalToConstant: 96),
         ])
+        zone.pinToInlineEnd()
     }
 
     /// The core made `appId` an aside while its main controller still exists:

@@ -38,6 +38,7 @@ import type {
   ListBlock,
   Problem,
   TableAlign,
+  TableCell,
 } from './types.ts';
 import { JINSHU_DOC_VERSION } from './types.ts';
 import { checkDocument, normalizeDocument, normalizeInlines } from './validate.ts';
@@ -711,7 +712,7 @@ function lowerForItem(block: JinshuBlock, ctx: ReadContext, line: number): Jinsh
       return block.rows.map(row => ({
         id: ctx.id('p'),
         type: 'paragraph',
-        runs: row.cells.flatMap((cell, i) => (i === 0 ? [...cell] : [{ text: ' | ' }, ...cell])),
+        runs: row.cells.flatMap((cell, i) => (i === 0 ? [...cell.runs] : [{ text: ' | ' }, ...cell.runs])),
       }));
     default:
       return [];
@@ -788,7 +789,7 @@ function convertQuote(node: MdNode, ctx: ReadContext, where: Where): JinshuBlock
   const alert = first?.type === 'paragraph' && !first.empty ? ALERT_RE.exec(trimMd(first.content.split('\n')[0])) : null;
   if (!alert) {
     const blocks = convertChildren(node.children, ctx, { ...where, inQuote: true });
-    return { id: ctx.id('q'), type: 'quote', blocks: blocks.length ? blocks : [paragraph([], ctx.id('p'))] };
+    return { id: ctx.id('q'), type: 'quote', blocks: blocks.length ? blocks : [paragraph([], { id: ctx.id('p') })] };
   }
   const kind = alert[1].toUpperCase();
   const tone = (Object.keys(CALLOUT_ALERTS) as CalloutTone[]).find(t => CALLOUT_ALERTS[t] === kind);
@@ -811,7 +812,7 @@ function convertQuote(node: MdNode, ctx: ReadContext, where: Where): JinshuBlock
     type: 'callout',
     tone: tone ?? 'info',
     ...(title ? { title } : {}),
-    blocks: body.length ? body : [paragraph([], ctx.id('p'))],
+    blocks: body.length ? body : [paragraph([], { id: ctx.id('p') })],
   };
 }
 
@@ -866,7 +867,7 @@ function convertTable(node: MdNode, ctx: ReadContext): JinshuBlock {
   let extra = false;
   const rows = node.rows!.map(raw => {
     if (raw.length > cols) extra = true;
-    const cells = Array.from({ length: cols }, (_, i) => asText(inlineNodes(cellSource(raw[i] ?? ''), ctx, node.line), ctx, node.line));
+    const cells = Array.from({ length: cols }, (_, i) => ({ runs: asText(inlineNodes(cellSource(raw[i] ?? ''), ctx, node.line), ctx, node.line) }));
     return { id: ctx.id('r'), cells };
   });
   if (extra) ctx.warn('Table cells beyond the header\'s columns are dropped.', 'table-cells', node.line);
@@ -1100,7 +1101,7 @@ export function markdownToDocument(
       const at = parsed.spans.findIndex(span => span.count > 0);
       if (at >= 0) parsed.spans.splice(at, 1);
     }
-    const blocks = parsed.blocks.length ? parsed.blocks : [paragraph([], 'p-tmp')];
+    const blocks = parsed.blocks.length ? parsed.blocks : [paragraph([], { id: 'p-tmp' })];
     const doc = normalizeDocument(
       {
         version: JINSHU_DOC_VERSION,
@@ -1119,7 +1120,7 @@ export function markdownToDocument(
     return { doc, problems, source: buildSource(String(text ?? ''), parsed, doc) };
   } catch (err) {
     return {
-      doc: normalizeDocument({ version: JINSHU_DOC_VERSION, blocks: [paragraph([], 'p-0')] }, registry),
+      doc: normalizeDocument({ version: JINSHU_DOC_VERSION, blocks: [paragraph([], { id: 'p-0' })] }, registry),
       problems: [{ code: 'FORMAT', severity: 'error', message: `The Markdown could not be read: ${err instanceof Error ? err.message : String(err)}`, subject: { rule: 'unreadable' } }],
       source: { text: String(text ?? ''), segments: [] },
     };
@@ -1247,7 +1248,7 @@ function writeBlock(block: JinshuBlock, state: WriteState, alternate: boolean): 
     }
     case 'table': {
       const cols = block.rows[0]?.cells.length ?? 0;
-      const row = (cells: readonly (readonly Inline[])[]) => `| ${cells.map(c => inline(c, 'cell', state, block.id)).join(' | ')} |`;
+      const row = (cells: readonly TableCell[]) => `| ${cells.map(c => inline(c.runs, 'cell', state, block.id)).join(' | ')} |`;
       const delim = Array.from({ length: cols }, (_, i) => {
         const a = block.align?.[i];
         return a === 'start' ? ':--' : a === 'center' ? ':-:' : a === 'end' ? '--:' : '---';

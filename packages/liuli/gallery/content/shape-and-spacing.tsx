@@ -1,6 +1,6 @@
 import { t, type MessageKey } from '@lingxia/view';
 import { DensityProvider } from '@liulidesign/core/density';
-import { Held, Said } from '@liulidesign/core/internal/example';
+import { Held, Said } from '../../core/src/example';
 import { Item, ItemList } from '@liulidesign/core/Item';
 import { Select } from '@liulidesign/core/Select';
 import { TextInput } from '@liulidesign/core/TextInput';

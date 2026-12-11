@@ -1,4 +1,4 @@
-use crate::commands::rust::cargo_version_line;
+use crate::cargo::cargo_version_line;
 use crate::platform::doctor::command_version_line;
 use sysinfo::System;
 

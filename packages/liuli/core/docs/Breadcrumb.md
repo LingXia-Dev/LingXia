@@ -113,7 +113,7 @@ export function Narrow() {
           data-testid="narrow"
         />
       </view>
-      <button onClick={() => isWide.set(!isWide.value)} data-testid="narrow-room" className="px-3 py-1.5 rounded-control bg-text/6 active:bg-text/10">
+      <button onClick={() => isWide.set(!isWide.value)} data-testid="narrow-room" className="px-3 py-1.5 rounded-control bg-text/6 active:bg-text/14">
         <text className="text-footnote text-text">{isWide.value ? 'Narrow column' : 'Full width'}</text>
       </button>
     </view>
@@ -186,8 +186,7 @@ export function Siblings() {
 
 ## What an app may override
 
-- `className`: classes merged after the recipe's, so they win.
-- The recipe, `breadcrumbRecipe` from `@liulidesign/core/Breadcrumb/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
+- `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--radius-control`.
 - Color roles it paints with, set by the theme pack: `focus`, `text`, `text-faint`, `text-muted`.
 

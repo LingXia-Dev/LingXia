@@ -209,17 +209,17 @@ test('reject an empty badge, or one that is neither a string nor a number', {
 
 test('answer update.check with an update or null instead of throwing', {
   id: 'HOSTAPP-UPDATE-001',
-  covers: ['lx.control.update.check', 'lx.app.update.ready.get', 'lx.app.update.ready.watch', 'lx.app.update.onFailed'],
+  covers: ['lx.control.update.check', 'lx.app.update.pending.get', 'lx.app.update.pending.watch', 'lx.app.update.onError'],
   app: SHOWCASE_APP_ID,
 }, async (t) => {
   const { app } = bindFixture(t, 'HOSTAPP-UPDATE-001');
 
   const result = await app.logic.eval(async ({ lx }) => {
     const decision = await lx.control.update.check();
-    const held = lx.app.update.ready.get();
+    const held = lx.app.update.pending.get();
     const seen: unknown[] = [];
-    const ready = lx.app.update.ready.watch((update) => { seen.push(update); });
-    const failed = lx.app.update.onFailed(() => {});
+    const ready = lx.app.update.pending.watch((update) => { seen.push(update); });
+    const failed = lx.app.update.onError(() => {});
     ready();
     failed();
     // Unsubscribing twice must stay inert.

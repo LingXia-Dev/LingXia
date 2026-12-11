@@ -16,12 +16,9 @@ export function render() {
           <text className="text-sm text-muted text-center line-clamp-3">{t('leave.intro')}</text>
           <Section title={t('leave.draft')}>
             <TextInput data-testid="leave-draft" label={t('leave.draft')} labelHidden bind={draft} placeholder={t('leave.placeholder')} />
-            <view className="flex-row items-center justify-between gap-2">
-              <text data-testid="leave-status" className="text-xs text-muted">
-                {dirty ? t('leave.unsaved') : t('leave.saved')}
-              </text>
-              <text data-testid="leave-requests" className="text-xs text-muted">{t('leave.requests', { count: guard.requests })}</text>
-            </view>
+            <text data-testid="leave-status" className="text-xs text-muted">
+              {dirty ? t('leave.unsaved') : t('leave.saved')}
+            </text>
             <Button variant="primary" data-testid="leave-save" label={t('leave.save')} disabled={!dirty} onClick={() => saved.set(draft.value)} />
           </Section>
           {guard.leaving && (
@@ -30,8 +27,8 @@ export function render() {
                 {t('leave.confirmBody')}
               </text>
               <view className="grid gap-2 grid-cols-2">
-                <Button variant="secondary" data-testid="leave-keep" label={t('leave.keep')} onClick={() => guard.answer(false)} />
-                <Button variant="destructive" data-testid="leave-discard" label={t('leave.discard')} onClick={() => guard.answer(true)} />
+                <Button variant="secondary" data-testid="leave-keep" label={t('leave.keep')} onClick={guard.stay} />
+                <Button variant="destructive" data-testid="leave-discard" label={t('leave.discard')} onClick={guard.leave} />
               </view>
             </Section>
           )}

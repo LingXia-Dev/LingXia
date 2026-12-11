@@ -69,7 +69,7 @@ export function render() {
   };
 
   const onError = (ev: WebViewErrorEvent) => {
-    lastErr.set(ev.error.code);
+    lastErr.set(ev.error.reason ?? ev.error.code);
   };
 
   return (

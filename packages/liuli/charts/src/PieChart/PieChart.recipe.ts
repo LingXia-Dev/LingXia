@@ -7,6 +7,7 @@ export const pieChartParts = {
   center: 'view',
   centerLabel: 'text',
   centerValue: 'text',
+  legend: 'ChartLegend',
   reading: 'view',
 } as const;
 
@@ -39,6 +40,10 @@ export const pieChartRecipe = {
     base: 'text-callout font-semibold text-text tabular-nums',
     // The figure laid out unseen at its own width, to tell whether the words fit in the hole.
     ghost: 'absolute top-0 start-0 opacity-0 whitespace-nowrap',
+  },
+  /** Under the ring and as wide as a phone's list at most, so a part's name stays near its figures on a wide frame. */
+  legend: {
+    base: 'self-center w-full max-w-80',
   },
   reading: {
     base: 'sr-only',

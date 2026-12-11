@@ -16,7 +16,7 @@ pub(crate) fn load_image(
     done: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static,
 ) -> ImageLoad {
     let Some(page) = page_of(token) else {
-        done(Err("IMAGE_SOURCE: page closed".into()));
+        done(Err("E_INVALID_ARG: page closed".into()));
         return ImageLoad { _cancel: None };
     };
     let (cancel, cancelled) = oneshot::channel::<()>();
@@ -37,15 +37,15 @@ pub(crate) fn load_image(
     }
 }
 
-/// The `IMAGE_*: message` a page's `onError` hears for a failed load.
+/// The `E_*: message` a page's `onError` hears for a failed load.
 fn image_failure(error: &lingxia_error::Error) -> String {
     use lingxia_error::code;
     let image = match error.code() {
-        code::NOT_FOUND => "IMAGE_NOT_FOUND",
-        code::NETWORK | code::TIMEOUT => "IMAGE_NETWORK",
-        // Only a body past the fetch's byte bound is invalid data here.
-        code::QUOTA | code::INVALID_DATA => "IMAGE_TOO_LARGE",
-        _ => "IMAGE_SOURCE",
+        code::NOT_FOUND => code::NOT_FOUND,
+        code::NETWORK | code::TIMEOUT => code::NETWORK,
+        // Only a body past the fetch's byte bound is invalid data here: too large.
+        code::QUOTA | code::INVALID_DATA => code::QUOTA,
+        _ => code::INVALID_ARG,
     };
     format!("{image}: {}", error.message())
 }

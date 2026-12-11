@@ -122,7 +122,6 @@ impl MacosPlatform {
         deployment_target: &str,
     ) -> Result<PathBuf> {
         let rust_target = Self::rust_target(arch);
-        let is_release = matches!(config.profile, BuildProfile::Release);
         let profile_dir = config.profile.as_str();
         let cargo_target_dir = resolve_cargo_target_dir(project_root);
 
@@ -144,14 +143,7 @@ impl MacosPlatform {
 
         let rust_lib_dir = project_root.join(&rust_lib_name);
 
-        apple::build_rust_staticlib(
-            project_root,
-            &rust_lib_dir,
-            rust_target,
-            is_release,
-            Some(deployment_target),
-            &config.native_features,
-        )
+        apple::build_rust_staticlib(config, &rust_lib_dir, rust_target, Some(deployment_target))
     }
 
     /// Build Swift Package for macOS

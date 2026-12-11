@@ -31,5 +31,5 @@ export function Delivery() {
 }
 
 export function Specimen() {
-  return <BoxplotChart rows={deliveries} x="courier" y="days" label="Days to deliver by courier" size="sm" />;
+  return <BoxplotChart rows={deliveries} x="courier" y="days" label="Days to deliver by courier" size="xs" className="w-28 self-center" />;
 }

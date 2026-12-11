@@ -5,7 +5,9 @@ import { renderExample } from '../testing/harness.mjs';
 
 const desk = { env: { sizeClass: 'regular', viewport: { width: 1100, height: 900 } } };
 const zh = { env: { language: 'zh-CN' } };
-const said = screen => textOf(screen.getByTestId('said'));
+const values = ['ana', 'ben', 'chen', 'dara', 'eli', 'fay', 'gus', 'hana'];
+// The project's members as the target pane lists them, top to bottom.
+const onProject = screen => screen.queryAll(node => values.some(value => node.testId === `members-target-${value}`)).map(node => node.testId.slice('members-target-'.length));
 const count = (screen, side) => textOf(screen.getByTestId(`members-${side}-count`));
 const tick = (screen, side, value, on = true) => screen.toggle(screen.getByTestId(`members-${side}-${value}`), on);
 const move = (screen, which) => screen.getByTestId(`members-${which}`);
@@ -21,7 +23,7 @@ test('Members: checked items move across in the items\' order, the arrow says ho
   assert.equal(count(screen, 'source'), '2 of 6 checked');
   assert.equal(move(screen, 'add').props.ariaLabel, 'Move 2 items to On the project');
   screen.press(move(screen, 'add'));
-  assert.equal(said(screen), 'On the project: ana, chen, dara, gus');
+  assert.deepEqual(onProject(screen), ['ana', 'chen', 'dara', 'gus']);
   assert.ok(has(screen, 'target', 'ana') && !has(screen, 'source', 'ana'));
   assert.equal(count(screen, 'source'), '4 items');
 });
@@ -29,6 +31,8 @@ test('Members: checked items move across in the items\' order, the arrow says ho
 test('Members: a check a search hides is kept, "Select all" reaches only what is shown, and both move', async () => {
   const screen = await renderExample('TransferList/TransferList', 'Members');
   tick(screen, 'source', 'ana');
+  const search = screen.getByTestId('members-source-search');
+  assert.deepEqual([search.props.ariaLabel, search.props.placeholder], ['Search Available', 'Search'], 'named by its pane, a placeholder saying what it is');
   screen.type(screen.getByTestId('members-source-search'), 'OK');
   assert.ok(has(screen, 'source', 'ben') && !has(screen, 'source', 'ana'), 'the search narrows by label, case ignored');
   tick(screen, 'source', 'all');
@@ -36,7 +40,7 @@ test('Members: a check a search hides is kept, "Select all" reaches only what is
   screen.type(screen.getByTestId('members-source-search'), 'zebra');
   assert.ok(screen.getByText('No matches'));
   screen.press(move(screen, 'add'));
-  assert.equal(said(screen), 'On the project: ana, ben, chen, gus');
+  assert.deepEqual(onProject(screen), ['ana', 'ben', 'chen', 'gus']);
 });
 
 test('Members: a disabled item stays on its side through "Select all" and a move', async () => {
@@ -44,7 +48,7 @@ test('Members: a disabled item stays on its side through "Select all" and a move
   tick(screen, 'target', 'all');
   assert.equal(move(screen, 'remove').props.ariaLabel, 'Move 1 item to Available');
   screen.press(move(screen, 'remove'));
-  assert.equal(said(screen), 'On the project: gus');
+  assert.deepEqual(onProject(screen), ['gus']);
 });
 
 test('the panes sit side by side on a wide screen with arrows across, stacked on a phone with arrows down and up; words follow the page language', async () => {

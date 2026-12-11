@@ -28,6 +28,9 @@ export function bridgeError(code, message, data, reason) {
 
 export { isLxError } from '@lingxia/logic/error';
 
+/** A host's `{ code, reason?, message }` failure as the frozen `LxError` shape an element's `onError` hears. */
+export const hostFailure = ({ code, reason, message }) => Object.freeze(reason ? { code, reason, message } : { code, message });
+
 const GRAMMAR = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/;
 const FRAMEWORK = new Set(LX_ERROR_CODES);
 /** Upper snake case: any code a failure may carry, `BRIDGE_` and `VIEW_` included. */

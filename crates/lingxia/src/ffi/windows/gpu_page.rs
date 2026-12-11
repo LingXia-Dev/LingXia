@@ -5,7 +5,7 @@ use crate::gpu_page::{self, AutomationReply, Creation, NativeFactory, NativePage
 use lingxia_view_windows::lingxia_view::scene::webview::WebViewMount;
 use lingxia_view_windows::lingxia_view::session::host::{Failure, LogicPort, StaleMark};
 use lingxia_view_windows::lingxia_view::session::lifecycle::ConnectionTicket;
-use lingxia_view_windows::{Dispatcher, Page, Scheme, Shell};
+use lingxia_view_windows::{Dispatcher, FileSource, Page, Scheme, Shell};
 use lingxia_webview::WebTag;
 use lingxia_webview::platform::windows::{
     ParentRetirement, ParkOutcome, WindowsNativeContent, WindowsPreferredColorScheme,
@@ -474,6 +474,19 @@ impl Shell for Bridge {
     }
     fn write_picture(&self, token: i64, bytes: &[u8], extension: &str) -> Result<String, String> {
         gpu_page::write_picture(token, bytes, extension)
+    }
+    fn import_file(
+        &self,
+        token: i64,
+        source: FileSource<'_>,
+        name: &str,
+        mime: &str,
+    ) -> Result<String, String> {
+        let source = match source {
+            FileSource::Path(path) => lxapp::GpuFileSource::Path(path),
+            FileSource::Bytes(bytes) => lxapp::GpuFileSource::Bytes(bytes),
+        };
+        gpu_page::import_file(token, source, name, mime)
     }
     fn sync_webviews(&self, token: i64, mounts: &[WebViewMount]) {
         gpu_page::webviews::sync_webviews(token, mounts, embedded::deliver, embedded::place);

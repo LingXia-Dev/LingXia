@@ -80,6 +80,13 @@ test('read, revise, reset, and preview terminal settings inside the bundled sett
   // the case's own budget; the cleanup hook is only the safety net for a body
   // that failed earlier, and it must stay inside the short defer budget.
   defer(async () => {
+    // The handle, not the lxapp close, takes its main out of the switcher.
+    await app.logic.eval({ timeout: 5_000 }, async (_, key) => {
+      const surfaces = globalThis as unknown as Record<string, AppSurface | undefined>;
+      const surface = surfaces[key];
+      delete surfaces[key];
+      if (surface?.alive) await surface.close();
+    }, surfaceKey).catch(() => undefined);
     await manager.close({ app: TERMINAL_APP_ID }).catch(() => undefined);
   });
 

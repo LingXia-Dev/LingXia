@@ -31,7 +31,7 @@ export function Answer() {
 export function Specimen() {
   return (
     <CitationGroup sources={sources.slice(0, 1)} onOpen={unused}>
-      <text className="text-body">Boats leave at 09:30 and 14:10<Citation source="ferry" />, about 40 minutes across<Citation source="ferry" />.</text>
+      <text className="w-36 text-footnote text-text">Boats leave at 09:30<Citation source="ferry" />, about 40 minutes across.</text>
     </CitationGroup>
   );
 }

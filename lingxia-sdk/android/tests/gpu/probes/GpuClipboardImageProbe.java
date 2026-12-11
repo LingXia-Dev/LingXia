@@ -15,7 +15,7 @@ public final class GpuClipboardImageProbe {
    GpuApiProbe.click("clipboard-choose-image");GpuUiProbe.clickNative("Album");Thread.sleep(700);
    AccessibilityNodeInfo image=GpuMediaImageProbe.firstPhoto(a.getRootInActiveWindow());GpuUiProbe.check(image!=null,"album fixture");GpuUiProbe.check(image.performAction(AccessibilityNodeInfo.ACTION_CLICK),"select fixture");image.recycle();GpuUiProbe.clickNative("Done");
    GpuUiProbe.waitText("clipboard-status","Wrote chosen image");GpuApiProbe.click("clipboard-read-all");GpuUiProbe.waitText("clipboard-status","Read image");
-   GpuUiProbe.contains("clipboard-types-value","image");
+   GpuUiProbe.contains("clipboard-kinds-value","image");
    image=GpuApiProbe.node("clipboard-image");image.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.getId());image.recycle();Thread.sleep(700);
    image=GpuApiProbe.node("clipboard-image");android.graphics.Rect box=new android.graphics.Rect();image.getBoundsInScreen(box);image.recycle();
    GpuUiProbe.check(box.width()>300&&Math.abs(box.width()-box.height())<3,"square image preview");

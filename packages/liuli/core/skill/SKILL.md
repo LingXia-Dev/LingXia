@@ -43,6 +43,8 @@ Liuli parts are TSX source compiled with your GPU pages: import each from its ow
 - Type and spacing are steps: `text-footnote`, `text-body`, `text-title`, `gap-3`, `p-4`.
 - Fonts come only from the theme's type steps and weights (`font-medium`, `font-mono`), never a px size or a named family; canvas text is sized in em with a generic family (`0.875em sans-serif`).
 - Restyle a part through its `className` with the same roles and steps; it is merged last and wins.
+- A raw `<button>` that must look like a Button takes `className={buttonClasses({ variant, size })}`;
+  other parts' classes are private, so never copy them.
 
 ## 3. Look a part up, do not guess its props
 

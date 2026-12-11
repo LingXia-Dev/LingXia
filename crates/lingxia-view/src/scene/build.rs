@@ -74,8 +74,7 @@ impl Renderer {
     ) -> Result<RetainedLayout, String> {
         let colors: Vec<&str> = styles.iter().map(|style| style.color.as_str()).collect();
         let palette = self.palette.clone();
-        let press_layer =
-            crate::interaction::chrome::FeedbackStyle::press_layer(&palette, self.dark);
+        let press_layer = crate::interaction::chrome::FeedbackStyle::press_layer(&palette);
         let pressed_identity = self.pressed.clone();
         let focused_identity = self.focused.clone();
         let editing_identity = self.editing.clone();

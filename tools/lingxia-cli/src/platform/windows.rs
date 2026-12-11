@@ -2,6 +2,7 @@ use super::{
     BuildArtifacts, BuildConfig, Device, DeviceType, InstallConfig, Platform, RunConfig,
     resolve_cargo_target_dir, resolve_lingxia_target_dir,
 };
+use crate::cargo::{Artifact, HostBuild};
 use crate::config::{HOST_CONFIG_FILE, LingXiaConfig};
 #[cfg(not(target_os = "windows"))]
 use crate::platform::detector::PlatformType;
@@ -69,46 +70,29 @@ impl Platform for WindowsPlatform {
             windows_dir.display()
         );
 
-        let mut command = Command::new("cargo");
-        command
-            .current_dir(&windows_dir)
-            .env("CARGO_TARGET_DIR", &cargo_target_dir)
-            .env("LINGXIA_WINDOWS_ASSET_DIR", &assets_dir)
-            .args(["build"]);
-        crate::pin::overrides::apply(&mut command, &config.project_root)?;
-        if let Some(app) = config.lingxia_config.as_ref().and_then(|c| c.app.as_ref()) {
-            command
-                .env("LINGXIA_PRODUCT_NAME", &app.product_name)
-                .env(
-                    "LINGXIA_PRODUCT_NAME_TRANSLATIONS",
-                    windows_name_translations(&app.product_names)?,
-                )
-                .env("LINGXIA_PRODUCT_VERSION", &app.product_version);
-        }
+        let app = config.lingxia_config.as_ref().and_then(|c| c.app.as_ref());
+        let name_translations = app
+            .map(|app| windows_name_translations(&app.product_names))
+            .transpose()?;
         // The exe's CompanyName is the publisher; left unset rather than guessed.
-        match config
+        let publisher = config
             .lingxia_config
             .as_ref()
             .and_then(|c| c.windows.as_ref())
-            .and_then(|w| w.publisher_name())
-        {
-            Some(publisher) => command.env("LINGXIA_PUBLISHER_NAME", publisher),
-            None => command.env_remove("LINGXIA_PUBLISHER_NAME"),
-        };
-
-        crate::commands::rust::apply_cargo_profile(&mut command, config.profile);
-        let features = crate::native_features::cargo_features(&config.native_features, "windows");
-        if !features.is_empty() {
-            command.arg("--features").arg(features.join(","));
-        }
-
-        crate::commands::rust::check_build_graph(&command)?;
-        let status = command
-            .status()
-            .context("Failed to execute cargo build for Windows host app")?;
-        if !status.success() {
-            return Err(anyhow!("Windows cargo build failed"));
-        }
+            .and_then(|w| w.publisher_name());
+        let manifest = windows_dir.join("Cargo.toml");
+        HostBuild::new(config, "windows", &manifest, None, Artifact::Bin).run(|cmd| {
+            cmd.env("LINGXIA_WINDOWS_ASSET_DIR", &assets_dir);
+            if let (Some(app), Some(translations)) = (app, &name_translations) {
+                cmd.env("LINGXIA_PRODUCT_NAME", &app.product_name)
+                    .env("LINGXIA_PRODUCT_NAME_TRANSLATIONS", translations)
+                    .env("LINGXIA_PRODUCT_VERSION", &app.product_version);
+            }
+            match publisher {
+                Some(publisher) => cmd.env("LINGXIA_PUBLISHER_NAME", publisher),
+                None => cmd.env_remove("LINGXIA_PUBLISHER_NAME"),
+            };
+        })?;
 
         let exe_name = resolve_windows_executable_name(config, &windows_dir)?;
         let exe_path = cargo_target_dir

@@ -54,6 +54,7 @@ export const doc: ComponentDoc = {
       'Write the label as a verb phrase that names the outcome.',
       'Pass a Logic action to clickAction so the button shows progress by itself.',
       'Confirm destructive actions that cannot be undone with a Dialog.',
+      'To make a raw `<button>` (a `popoverTarget` invoker) look like a Button, give it `className={buttonClasses({ variant, size })}`: the options are the contract, the returned classes are not.',
       'At large text, set buttons side by side in a row that wraps (`flex-wrap`): a button keeps its label on one line and wraps it only when it alone is wider than the row.',
     ],
     dont: [

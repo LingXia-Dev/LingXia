@@ -60,6 +60,8 @@ pub(crate) struct WindowSurfaceController {
 struct NativeSurfaceDeclaration {
     surface: lingxia_surface::Surface,
     presentation: lingxia_surface::SurfacePresentation,
+    /// The aside edge as declared (`start`, `end`, …), resolved each time it docks.
+    declared_edge: Option<String>,
 }
 
 type ManagedSurfaceLock = futures::lock::Mutex<()>;
@@ -905,6 +907,7 @@ impl WindowSurfaceController {
             NativeSurfaceDeclaration {
                 presentation: lingxia_surface::SurfacePresentation::for_content(&surface.content),
                 surface,
+                declared_edge: Some(edge.to_string()),
             },
         );
     }
@@ -1023,6 +1026,7 @@ impl WindowSurfaceController {
                         NativeSurfaceDeclaration {
                             surface: surface.clone(),
                             presentation: presentation.clone(),
+                            declared_edge: None,
                         },
                     );
                 }
@@ -1049,6 +1053,7 @@ impl WindowSurfaceController {
                 NativeSurfaceDeclaration {
                     surface: surface.clone(),
                     presentation: presentation.clone(),
+                    declared_edge: None,
                 },
             );
         }
@@ -1393,6 +1398,11 @@ fn instantiate_native_declaration(
 ) {
     let mut surface = declaration.surface;
     let mut presentation = declaration.presentation;
+    if surface.role == lingxia_surface::Role::Aside
+        && let Some(edge) = declaration.declared_edge.as_deref()
+    {
+        surface.placement.edge = Some(edge_from_name(edge));
+    }
     if let Some(instance_key) = instance_key {
         surface.id = format!(
             "native:{capability}:{}",
@@ -1428,14 +1438,27 @@ fn instantiate_native_declaration(
     (surface, presentation)
 }
 
-/// A dock edge from its API spelling; anything else is the trailing edge.
+/// A dock edge from its name; `start` and the default `end` follow the display
+/// language's direction.
 fn edge_from_name(edge: &str) -> lingxia_surface::Edge {
     use lingxia_surface::Edge;
     match edge {
-        "left" | "leading" => Edge::Left,
+        "left" => Edge::Left,
+        "right" => Edge::Right,
+        "start" if display_right_to_left() => Edge::Right,
+        "start" => Edge::Left,
         "top" => Edge::Top,
         "bottom" => Edge::Bottom,
-        _ => Edge::Right,
+        _ => inline_end_edge(),
+    }
+}
+
+/// Where an aside docks by default: after the main in the display language's direction.
+fn inline_end_edge() -> lingxia_surface::Edge {
+    if display_right_to_left() {
+        lingxia_surface::Edge::Left
+    } else {
+        lingxia_surface::Edge::Right
     }
 }
 
@@ -1728,10 +1751,7 @@ fn execute_surface_menu_intent(
         lingxia_shell::SurfaceMenuAction::Switcher { action } => match action {
             lingxia_shell::SurfaceMenuBuiltinAction::MoveToAside => {
                 item.closable
-                    && manager.demote_main_to_aside(
-                        &intent.surface_id,
-                        Some(lingxia_surface::Edge::Right),
-                    )
+                    && manager.demote_main_to_aside(&intent.surface_id, Some(inline_end_edge()))
             }
             lingxia_shell::SurfaceMenuBuiltinAction::Rename => intent
                 .value
@@ -3760,7 +3780,7 @@ impl LxApp {
     /// Snapshot the core's `LayoutPresentationPlan` for this app's window — the
     /// stable, renderable contract the derived layout returns (the
     /// same plan the skin reconciler binds via `present_layout`).
-    /// The edge the side panel docks at now (`right` while it is empty), so
+    /// The edge the side panel docks at now (the inline end while it is empty), so
     /// an aside opened into it joins it there.
     pub fn side_panel_edge(&self) -> &'static str {
         match self.side_panel_dock_edge() {
@@ -3772,7 +3792,7 @@ impl LxApp {
     }
 
     fn side_panel_dock_edge(&self) -> lingxia_surface::Edge {
-        use lingxia_surface::{Edge, SlotKind};
+        use lingxia_surface::SlotKind;
         self.surface_derived_layout()
             .and_then(|plan| {
                 plan.aside_slots
@@ -3780,7 +3800,7 @@ impl LxApp {
                     .find(|slot| slot.kind == SlotKind::Panel && !slot.children.is_empty())
                     .and_then(|slot| slot.edge)
             })
-            .unwrap_or(Edge::Right)
+            .unwrap_or_else(inline_end_edge)
     }
 
     /// A window too small to dock a side panel: a URL aside opens in the
@@ -4157,8 +4177,8 @@ fn surface_edge_name(edge: lingxia_surface::Edge) -> &'static str {
 
 fn parse_surface_edge(edge: &str) -> Result<lingxia_surface::Edge, lingxia_error::Error> {
     match edge.trim() {
-        "left" | "leading" => Ok(lingxia_surface::Edge::Left),
-        "right" | "trailing" => Ok(lingxia_surface::Edge::Right),
+        "left" => Ok(lingxia_surface::Edge::Left),
+        "right" => Ok(lingxia_surface::Edge::Right),
         "top" => Ok(lingxia_surface::Edge::Top),
         "bottom" => Ok(lingxia_surface::Edge::Bottom),
         other => Err(lingxia_error::Error::invalid_arg(format!(
@@ -4734,6 +4754,7 @@ mod tests {
         let declaration = NativeSurfaceDeclaration {
             presentation: lingxia_surface::SurfacePresentation::for_content(&surface.content),
             surface,
+            declared_edge: Some("bottom".to_string()),
         };
 
         let (default_surface, _) =

@@ -1,4 +1,3 @@
-/// <reference types="@lingxia/logic/internal/catalogue" preserve="true" />
 /// <reference types="@lingxia/logic/globals" preserve="true" />
 import type { Lx } from "@lingxia/logic";
 import type { JsonData, PageApi, PageDefinition, PluginFlowResult } from "@lingxia/logic/page";

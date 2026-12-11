@@ -10,7 +10,7 @@ use lingxia_view_harmony::lingxia_view;
 use lingxia_view_windows::lingxia_view;
 
 use super::{Token, page_of};
-use lingxia_view::scene::webview::{WebViewInbound, WebViewMount};
+use lingxia_view::scene::webview::{WebViewFailure, WebViewInbound, WebViewMount};
 use lxapp::{EmbeddedDocumentOptions, EmbeddedErrorCode, OpenEmbeddedError};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -211,7 +211,7 @@ async fn reconcile_one(
                 token,
                 web_id,
                 WebViewInbound::Error {
-                    code: err.code.as_str().to_owned(),
+                    failure: failure(err.code),
                     message: err.message,
                 },
             );
@@ -302,7 +302,7 @@ async fn reconcile_one(
                 token,
                 id_err.clone(),
                 WebViewInbound::Error {
-                    code: code.as_str().to_owned(),
+                    failure: failure(code),
                     message,
                 },
             );
@@ -357,7 +357,7 @@ async fn reconcile_one(
                                 token,
                                 web_id,
                                 WebViewInbound::Error {
-                                    code: err.code.as_str().to_owned(),
+                                    failure: failure(err.code),
                                     message: err.message,
                                 },
                             );
@@ -374,13 +374,22 @@ async fn reconcile_one(
             if !still_current {
                 return;
             }
-            let (code, message) = match error {
-                OpenEmbeddedError::Source(err) => (err.code.as_str().to_owned(), err.message),
-                OpenEmbeddedError::Runtime(err) => ("WEBVIEW_NETWORK".to_owned(), err.to_string()),
+            let (failure, message) = match error {
+                OpenEmbeddedError::Source(err) => (failure(err.code), err.message),
+                OpenEmbeddedError::Runtime(err) => (WebViewFailure::Network, err.to_string()),
             };
             deliver(token, web_id.clone(), WebViewInbound::Ready(false));
-            deliver(token, web_id, WebViewInbound::Error { code, message });
+            deliver(token, web_id, WebViewInbound::Error { failure, message });
         }
+    }
+}
+
+fn failure(code: EmbeddedErrorCode) -> WebViewFailure {
+    match code {
+        EmbeddedErrorCode::Source => WebViewFailure::Source,
+        EmbeddedErrorCode::NotGranted => WebViewFailure::NotGranted,
+        EmbeddedErrorCode::Network => WebViewFailure::Network,
+        EmbeddedErrorCode::Crashed => WebViewFailure::Crashed,
     }
 }
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Fail a breaking change or a public lx API change that ships without a note.
 //
-// `packages/lingxia-logic/src/internal/catalogue.ts` is not a hand-kept list:
-// 51 compile-time assertions tie it to the real types, so a public API cannot
-// be added or removed without touching it. That makes it an exact signal —
+// `packages/lingxia-test/src/catalogue.ts` is not a hand-kept list: compile-time
+// assertions tie it to the real types, so a public API cannot be added or
+// removed without touching it. That makes it an exact signal —
 // nobody has to remember to declare "this is public".
 //
 // A public API refactor may span several commits and carry one note for the
@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 import process from 'node:process';
 import { readCommits } from '../release/changelog.mjs';
 
-export const PUBLIC_SURFACE = 'packages/lingxia-logic/src/internal/catalogue.ts';
+export const PUBLIC_SURFACE = 'packages/lingxia-test/src/catalogue.ts';
 
 /**
  * The commit both refs share. `base..HEAD` is only the PR's own commits when

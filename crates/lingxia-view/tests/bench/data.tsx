@@ -47,7 +47,7 @@ export function render({ data }: View<Record<string, never>, { tick?: number }>)
         <Counts />
         <text className="text-xs text-muted tabular-nums">{`Logic ticks seen: ${tick}`}</text>
         <List className="h-96 rounded-lg border border-line" items={rows} getKey={i => String(i)}
-          anchor={{ index: step % rows.length, align: 'start', seq: step }}
+          anchor={{ index: step % rows.length, align: 'start' }}
           renderItem={i => (
             <view className="flex-row items-center gap-3 px-3 py-2 border-b border-line">
               <view className="w-10 h-10 rounded-full bg-accent" />

@@ -83,8 +83,8 @@ export interface Props extends DataAttributes {
   tabIndex?: -1;
   /**
    * A `useElement()` handle to attach: its `focus()`, `reveal()` and `box` then reach this element; an
-   * `<input>` or `<textarea>` also takes `useEditor()`. One handle per element; a component forwards its
-   * caller's with `ref={props.ref ?? own}`.
+   * `<input>` or `<textarea>` also takes `useEditor()`, a `<List>` `useList()`. One handle per element;
+   * a component forwards its caller's with `ref={props.ref ?? own}`.
    */
   ref?: ElementHandle;
 }
@@ -145,7 +145,6 @@ export interface Channel<T = unknown, S = unknown> extends AsyncIterable<Readonl
   /** Settles once, when either side ends the channel; `error` is set when it ended in failure. Never rejects. */
   readonly closed: Promise<{ readonly error?: LxError }>;
 }
-export interface Channels { open<T = unknown, S = unknown>(topic: string, params?: unknown): Promise<Channel<T, S>>; }
 
 /** The Logic side of a channel, as `@lingxia/logic` names it: sends `T` to the View and receives `S`. */
 export interface PageChannel<T = unknown, S = unknown> {
@@ -188,7 +187,7 @@ export type ViewActions<A, E = LxError> = { readonly [K in keyof A]:
   : A[K] };
 /** What a page's `render` and `useView()` get: its Logic `data` and `actions`. The environment is `useEnv()`'s. */
 export interface PageView<A = Readonly<Record<string, (payload?: unknown) => Promise<unknown>>>, D = Record<string, unknown>, E = LxError> {
-  readonly data: ReadonlyData<D>; readonly actions: ViewActions<A, E>; readonly channels: Channels;
+  readonly data: ReadonlyData<D>; readonly actions: ViewActions<A, E>;
 }
 /**
  * The View of a page. A page takes it typed from its Logic, `import type { View } from './$types'`;
@@ -259,6 +258,20 @@ export interface Editor extends ElementMembers {
 }
 /** A handle to the `<input>` or `<textarea>` `ref` attaches it to; each handle attaches to one editor. */
 export declare function useEditor(): Editor;
+/** `<List>`'s own handle, attached with `ref`. */
+export interface ListHandle extends ElementMembers {
+  /**
+   * Scrolls row `index` to the list's top (`align` `start`, the default) or bottom (`end`) with the
+   * frame of the render the handler causes, counting that render's rows: past the last row it goes to
+   * the last; an empty list stays. Over `durationMs` it glides; without, it jumps. It moves the list as
+   * a new `anchor` value does, and holds until the next one; `{ align: 'end' }` on the last row keeps
+   * the list at its end when its height changes.
+   */
+  scrollToIndex(index: number, options?: { align?: 'start' | 'end'; durationMs?: number }): void;
+  readonly [handleKind]: "list";
+}
+/** A handle to the `<List>` `ref` attaches it to; each handle attaches to one list. */
+export declare function useList(): ListHandle;
 
 /** A cell of component-local state: `useLocal`'s result, and what an element's `bind` takes. */
 export interface Local<T> {
@@ -504,18 +517,22 @@ export type VideoError = LxError<VideoErrorCode, never> & { readonly reason?: Vi
 export type VideoErrorCode = "E_INVALID_ARG" | "E_PERMISSION_DENIED" | "E_NETWORK" | "E_NOT_FOUND" | "E_NOT_SUPPORTED" | "E_INVALID_DATA" | "E_QUOTA";
 /** `sourceInvalid` (E_INVALID_ARG), `sourceNotGranted` (E_PERMISSION_DENIED), `videoSessionLimit` (E_QUOTA), `videoDecodeFailed` (E_INVALID_DATA); the rest are E_NOT_SUPPORTED. */
 export type VideoErrorReason = "sourceInvalid" | "sourceNotGranted" | "videoFormatUnsupported" | "videoDecodeFailed" | "videoDecoderMissing" | "videoPlayerMissing" | "videoSessionLimit";
-/** Why an `<image>` failed. */
-export type ImageErrorCode = "IMAGE_SOURCE" | "IMAGE_NOT_FOUND" | "IMAGE_NETWORK" | "IMAGE_TOO_LARGE" | "IMAGE_FORMAT" | "IMAGE_DECODE";
-/** Why an `<image>` did not load; `IMAGE_FORMAT` names the formats it takes. A changed `retryKey` loads it again. */
-export interface ImageError { readonly code: ImageErrorCode; readonly message: string }
+/** Why an `<image>` did not load: a framework `code` with its `reason`. A changed `retryKey` loads it again. */
+export type ImageError = LxError<ImageErrorCode, never> & { readonly reason?: ImageErrorReason };
+/** The framework error codes an `<image>`'s `ImageError` carries. */
+export type ImageErrorCode = "E_INVALID_ARG" | "E_NOT_FOUND" | "E_NETWORK" | "E_QUOTA" | "E_NOT_SUPPORTED" | "E_INVALID_DATA";
+/** `sourceInvalid` (E_INVALID_ARG: refused or unresolvable), `imageTooLarge` (E_QUOTA), `imageFormatUnsupported` (E_NOT_SUPPORTED; `message` names the formats it takes), `imageDecodeFailed` (E_INVALID_DATA). */
+export type ImageErrorReason = "sourceInvalid" | "imageTooLarge" | "imageFormatUnsupported" | "imageDecodeFailed";
 /** An `<image>`'s picture loaded. */
 export interface ImageLoadEvent extends TimeStamped {}
 /** An `<image>`'s picture failed to load: `error` says why. */
 export interface ImageErrorEvent extends TimeStamped { readonly error: ImageError }
-/** Why a `<webview>` failed. */
-export type WebViewErrorCode = "WEBVIEW_SOURCE" | "WEBVIEW_NOT_GRANTED" | "WEBVIEW_NETWORK" | "WEBVIEW_CRASHED" | "WEBVIEW_UNSUPPORTED" | "WEBVIEW_MESSAGE_DROPPED";
-/** Why a `<webview>` did not load or stopped; `message` says what to do. */
-export interface WebViewError { readonly code: WebViewErrorCode; readonly message: string }
+/** Why a `<webview>` did not load or stopped: a framework `code` with its `reason`; `message` says what to do. */
+export type WebViewError = LxError<WebViewErrorCode, never> & { readonly reason?: WebViewErrorReason };
+/** The framework error codes a `<webview>`'s `WebViewError` carries. */
+export type WebViewErrorCode = "E_INVALID_ARG" | "E_PERMISSION_DENIED" | "E_NETWORK" | "E_INVALID_STATE" | "E_NOT_SUPPORTED" | "E_QUOTA";
+/** `sourceInvalid` (E_INVALID_ARG), `sourceNotGranted` (E_PERMISSION_DENIED: a host outside the granted domains), `webviewCrashed` (E_INVALID_STATE), `webviewUnsupported` (E_NOT_SUPPORTED), `messageBacklogFull` (E_QUOTA: past the queued-message limit, the oldest dropped). */
+export type WebViewErrorReason = "sourceInvalid" | "sourceNotGranted" | "webviewCrashed" | "webviewUnsupported" | "messageBacklogFull";
 /** A `<webview>` page failed to load or stopped: `error` says why, as `webView.error` then holds. */
 export interface WebViewErrorEvent extends TimeStamped { readonly error: WebViewError }
 /** A top-level document finished loading; an in-page navigation reports too. */
@@ -936,12 +953,17 @@ export declare function copy(text: string): Promise<void>;
 export type LeaveReason = "back" | "home";
 /** A `useConfirmLeave` guard: which leave is waiting for an answer, and the calls that answer it. */
 export interface LeaveGuard {
-  readonly leaving: LeaveReason | null; readonly requests: number; readonly error: LxError | null;
-  answer(leave: boolean): void; request(reason: LeaveReason): void;
+  readonly leaving: LeaveReason | null; readonly error: LxError | null;
+  /** Lets the waiting leave go on. */
+  leave(): void;
+  /** Keeps the page: the waiting leave is dropped. */
+  stay(): void;
+  /** Asks as Back or Home would, from the page's own control. */
+  request(reason: LeaveReason): void;
 }
 /**
- * While `enabled` (by default), Back and Home ask before leaving: `leaving` names which, and
- * `answer(true)` leaves. Nested guards answer newest first.
+ * While `enabled` (by default), Back and Home ask before leaving: `leaving` names which, `leave()`
+ * lets it go on and `stay()` keeps the page. Nested guards answer newest first.
  */
 export declare function useConfirmLeave(options?: { enabled?: boolean }): LeaveGuard;
 
@@ -1003,10 +1025,17 @@ export interface Percentiles { readonly p50: number; readonly p95: number; reado
 export interface FrameStats {
   readonly windowMs: number; readonly frames: number; readonly samples: number;
   readonly refreshMs: number | null; readonly frameTimeMs: Percentiles | null; readonly fps: number | null;
-  readonly dropped: number; readonly jank: number; readonly late: number;
+  readonly dropped: number; readonly jank: number;
+  /** Frames shown after the display refresh they were meant for. */
+  readonly late: number;
   readonly cpuMs: Percentiles | null; readonly queueMs: Percentiles | null; readonly gpuMs: Percentiles | null;
   readonly inputToPresent: { readonly count: number; readonly lastMs: number | null; readonly ms: Percentiles | null };
-  readonly firstPresentMs: number | null; readonly firstPresentReason: string | null; readonly reveals: number;
+  /** The latest reveal's wait for a frame, whenever it was; `null` before the first. */
+  readonly firstPresentMs: number | null;
+  /** How the latest reveal showed: `frame` drew a new one, `current` showed the frame already on its surface. */
+  readonly firstPresentReason: 'frame' | 'current' | null;
+  /** Times this page was revealed since it loaded, not only in the window. */
+  readonly reveals: number;
   /** Each reveal's wait for a frame, over the window. */
   readonly revealMs: Percentiles | null;
   /** Renders and `paintFrame` runs that overran the JavaScript budget. */
@@ -1020,7 +1049,7 @@ export type ClassValue = string | number | false | null | undefined | readonly C
 export declare function cx(...values: ClassValue[]): string;
 
 /** A long list that builds only the rows on screen: `items`, `getKey` and `renderItem`. */
-export declare function List<T>(props: DataListProps<T>): JSX.Element;
+export declare function List<T>(props: ListProps<T>): JSX.Element;
 /** One shadow of `boxShadow`, as CSS `box-shadow` takes it. */
 export interface BoxShadow { offsetX?: number; offsetY?: number; blur?: number; spread?: number; color?: Color }
 /** Strokes around the box (`outer`, after an `offset` gap) and inside its border (`inner`); they never take layout space. */
@@ -1333,7 +1362,7 @@ export interface Env {
   /** The system asks for increased contrast; the palette resolves its high-contrast variant. */
   readonly highContrast: boolean;
   /** The platform's animation duration multiplier (0..10, default 1); 0 also sets `reducedMotion`. */
-  readonly animatorDurationScale: number;
+  readonly motionScale: number;
   /** 12- or 24-hour clock: the user's system setting, else the custom of the system language. */
   readonly hourCycle: "h12" | "h23";
   /** The device's time zone, an IANA name such as `Europe/Berlin` (`UTC` until the host reports one); pass it as `timeZone` to `dateParts` and `fromDateParts`. */
@@ -1344,8 +1373,6 @@ export interface Env {
   readonly direction: "ltr" | "rtl";
   /** Whether the window can dock a `placement: 'aside'` beside the main; false until the host reports it. */
   readonly canDock: boolean;
-  /** `fallback: "driver"` when this device's GPU driver failed and pages render on the CPU. */
-  readonly renderer?: Readonly<{ fallback: "driver" | null }>;
   /** How much the system's text size grows body text: 1 at the default size, 2 when it is twice as large, after the lxapp's `maxTextScale`. Sizes already follow it; read it only for a layout that must change shape, such as fewer columns. */
   readonly textScale: number;
 }
@@ -2207,19 +2234,20 @@ export type ScrollProps = Omit<Props, "style" | "children" | "role"> & { role?: 
 export type ListStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Overscroll;
 /** The roles a `<list>` takes; `lingxia api role` says where the others go. */
 export type ListRole = "list" | "grid" | "listbox" | "menu" | "group" | "tree";
-export type ListProps = Omit<Props, "style" | "children" | "role"> & { role?: ListRole; style?: ListStyle; children?: never;
+type ListElementProps = Omit<Props, "style" | "children" | "role" | "ref"> & { role?: ListRole; style?: ListStyle; children?: never;
   /** On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. */ bleed?: BleedEdge;
   /** How many rows the list has. */ count: number;
   /** Renders the row at an index; only rows near the screen are rendered. */ row: (index: number) => JSX.Element;
   /** The height of the row at an index, when rows differ; rows are measured otherwise. */ height?: (index: number) => number;
-  /** `"end"` starts at the last row; `{ index, align, seq }` scrolls there, again whenever `seq` changes. */ anchor?: "end" | { index: number; align: "start" | "end"; seq?: number; durationMs?: number };
+  /** Where the list opens and rests: `"end"` at its last row, following rows added there; `{ index, align }` with that row at the top or bottom. A new value moves it again; `useList().scrollToIndex` moves it from a handler. */ anchor?: "end" | { index: number; align: "start" | "end" };
+  /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: ElementHandle | ListHandle;
   /** A stable key per row, so state and position follow an item when rows move. */ itemKeys?: readonly string[];
   /** Edges as state: called once on mount with both edges, then when the scroll reaches or leaves either. When the content's extent changes (rows added, removed or resized) and the scroll is still at an edge, that edge is reported again, at most once a frame, with `reason: "layout"`; an unchanged extent reports nothing, so a load that brings no rows cannot loop. A handler may return a Promise: while it is pending, its edge is not reported again, and when it settles the edge is reported once if the extent changed meanwhile and the scroll is still there. */ scrollEdgeAction?: (event: ScrollEdgeEvent) => void | Promise<unknown>;
   /** Called with the children on screen (an element with an `id`, or a `List` row by its key) when that set, a child's ratio by a quarter step, or the current child changes, and once with exact values when the scroll comes to rest. */ onVisibleChange?: (event: VisibleChangeEvent) => void;
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
   /** Makes its children (each keyed by its data) reorderable along its main axis: a long press lifts one on touch, a `reorderHandle` lifts it with any pointer, and it follows the pointer while the others move aside and an edge of the scroll around them scrolls. Called on drop with the child's place `fromIndex` and the place `toIndex` it was dropped at; reorder the data to match. On a `<List>` they are item indices: a dragged row scrolls the list past rows not yet built. */ onReorder?: (event: ReorderEvent) => void;
 };
-export interface DataListProps<T> extends Omit<ListProps, "count" | "row" | "height" | "itemKeys"> {
+export interface ListProps<T> extends Omit<ListElementProps, "count" | "row" | "height" | "itemKeys"> {
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: LayoutEvent) => void;
   /** The items, one row each; only rows near the screen are rendered. */ items: readonly T[];
   /** A stable, short key for an item, so state and position follow it when items move. */ getKey: (item: T, index: number) => string;
@@ -2245,7 +2273,7 @@ export type InputRole = "combobox" | "spinbutton";
 export type InputProps = Omit<Props, "style" | "children" | "role" | "ref"> & { role?: InputRole; style?: InputStyle; 
   /** As `<textarea>`'s; only on `type` text, search, email and tel (a mask or a display form replaces the text runs would describe). A line break draws as one space; its offsets still count it. */
   children?: RunChild;
-  /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, and an `<input>` or `<textarea>` also `useEditor()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: ElementHandle | Editor;
+  /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: ElementHandle | Editor;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: LayoutEvent) => void;
   /** The value of a `progressbar`, a `spinbutton` or an `onAdjust` element, between `aria-valuemin` and `aria-valuemax`; leave it out while a progressbar's amount is unknown. On an `onAdjust` element it is the value arrows and a screen reader step. */ "aria-valuenow"?: number;
   /** The lowest value; 0 unless set. */ "aria-valuemin"?: number;
@@ -2283,7 +2311,7 @@ export type TextareaRole = never;
 export type TextareaProps = Omit<Props, "style" | "children" | "role" | "ref"> & { role?: TextareaRole; style?: TextareaStyle; 
   /** Styled runs over the value: strings and `<span>`s whose text, in order, is exactly `value`. They change how the value is drawn, never what it is: events, offsets and undo stay in `value`. Needs `value` or `bind`; derive them in render from the same value, since runs from an older value throw `VIEW_PROP`. No `<link>`: a tap in an editor places the caret. A `<span shorthand>` run hides away from the caret. */
   children?: RunChild;
-  /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, and an `<input>` or `<textarea>` also `useEditor()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: ElementHandle | Editor;
+  /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: ElementHandle | Editor;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: LayoutEvent) => void;
   /** The id of the option the editor's keys point at while focus stays in the text; a screen reader hears that option as it changes. */ "aria-activedescendant"?: string;
   /** On a `role="combobox"` or an editor whose keys move through a list: the ids (1..8, space-separated) of the list it opens. Assistive tech and automation read them; an id that names no element is left out. */ "aria-controls"?: string;
@@ -2488,7 +2516,7 @@ export type CanvasProps = Omit<Props, "style" | "children" | "role" | "ref"> & {
   /** Records the picture: on each render, a resize and a text-size change, once laid out; an identical recording changes nothing. */ paint?: (ctx: CanvasContext, size: CanvasSize) => void;
   /** Records a whole picture each presented frame while the page is shown and the canvas is on screen; removing it keeps the last frame. */ paintFrame?: (ctx: CanvasContext, frame: CanvasFrame) => void;
   /** The most frames a second `paintFrame` runs at; default the display's rate. */ frameRate?: number;
-  /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, and an `<input>` or `<textarea>` also `useEditor()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: Canvas;
+  /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: Canvas;
   /** The accessible name, spoken in place of its text. */ "aria-label": string;
 };
 

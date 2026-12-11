@@ -12,8 +12,8 @@ import { bindFixture, eventually } from '../helpers/poll.js';
 
 async function openLeaveGuard(app: TestApp): Promise<TestView> {
   await app.nav.reset({ page: 'api' });
-  await app.nav.go({ page: 'leaveGuard' });
-  const view = (await app.page({ name: 'leaveGuard' }, { timeout: 30_000 })).view;
+  await app.nav.go({ page: 'leave-guard' });
+  const view = (await app.page({ name: 'leave-guard' }, { timeout: 30_000 })).view;
   await view.testId('leave-status').waitFor({ state: 'visible', timeout: 30_000 });
   return view;
 }
@@ -44,22 +44,20 @@ test('a guarded page asks on user back, and leaves only once the user discards',
 
   await t.step('user back stays and asks', async () => {
     const landed = await app.nav.press('back');
-    expect(landed.name).toBe('leaveGuard');
+    expect(landed.name).toBe('leave-guard');
     await view.testId('leave-confirm').waitFor({ state: 'visible', timeout: 10_000 });
-    await waitForElementText(t, view, '[data-testid="leave-requests"]', (text) => text.endsWith(': 1'));
   });
 
   await t.step('keep editing keeps the page and the draft', async () => {
     await view.testId('leave-keep').click();
     await view.testId('leave-confirm').waitFor({ state: 'detached', timeout: 10_000 });
-    expect((await app.nav.current()).name).toBe('leaveGuard');
+    expect((await app.nav.current()).name).toBe('leave-guard');
     await waitForElementText(t, view, '[data-testid="leave-status"]', (text) => text === 'Unsaved changes');
   });
 
   await t.step('asking again, then discarding, leaves the page', async () => {
     await app.nav.press('back');
     await view.testId('leave-confirm').waitFor({ state: 'visible', timeout: 10_000 });
-    await waitForElementText(t, view, '[data-testid="leave-requests"]', (text) => text.endsWith(': 2'));
     await view.testId('leave-discard').click();
     const back = await waitForCurrentPage(app, 'api', 30_000);
     expect(back.name).toBe('api');
@@ -76,12 +74,13 @@ test('home asks too, and a confirmed home goes home', {
   await makeDirty(t, view);
 
   const held = await app.nav.press('home');
-  expect(held.name).toBe('leaveGuard');
+  expect(held.name).toBe('leave-guard');
   await view.testId('leave-confirm').waitFor({ state: 'visible', timeout: 10_000 });
 
-  await t.step('a second press while asking does not ask twice', async () => {
-    await app.nav.press('back');
-    await waitForElementText(t, view, '[data-testid="leave-requests"]', (text) => text.endsWith(': 1'));
+  // The answer below still goes home: the back pressed meanwhile asked nothing of its own.
+  await t.step('a second press while asking keeps the first ask', async () => {
+    expect((await app.nav.press('back')).name).toBe('leave-guard');
+    await view.testId('leave-confirm').waitFor({ state: 'visible', timeout: 10_000 });
   });
 
   await view.testId('leave-discard').click();
@@ -127,7 +126,7 @@ test('tab labels and titles named by catalogue key follow the display language',
   timeout: 60_000,
 }, async (t) => {
   const { app } = bindFixture(t, 'UI-LOCALIZED-CHROME-001');
-  // lxapp.json declares every tab's text and every page's navigationBar.title
+  // lxapp.json declares every tab's label and every page's navigationBar.title
   // as a language map ({ "en-US": …, "zh-CN": … }); no Logic rewrites them,
   // so what the host shows here is the declaration resolved for the language.
   const todoIndex = await tabIndex(app, ['ToDo', '待办']);
@@ -149,7 +148,7 @@ test('tab labels and titles named by catalogue key follow the display language',
         timeoutMs: 10_000,
       });
       await eventually(title, (text) => text === heading, {
-        describe: `the leaveGuard title in ${language}`,
+        describe: `the leave-guard title in ${language}`,
         timeoutMs: 10_000,
       });
     }

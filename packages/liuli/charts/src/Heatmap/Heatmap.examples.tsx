@@ -31,5 +31,5 @@ export function Calendar() {
 }
 
 export function Specimen() {
-  return <Heatmap rows={visits.filter(each => Number(each.hour) <= 16)} x="hour" y="weekday" valueField="visits" label="Visits by hour and weekday" legendPlacement="none" size="xs" />;
+  return <Heatmap rows={visits.filter(each => weekdays.indexOf(each.weekday) < 3 && Number(each.hour) <= 14)} x="hour" y="weekday" valueField="visits" label="Visits by hour and weekday" legendPlacement="none" size="xs" className="w-32" />;
 }

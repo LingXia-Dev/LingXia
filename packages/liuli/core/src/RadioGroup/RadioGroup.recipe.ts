@@ -29,10 +29,10 @@ export const radioGroupRecipe = {
     base: 'flex-row items-start gap-3 text-start',
     variant: {
       /** A row: keyboard focus rings it, with room past the circle and text. */
-      list: '-mx-2 px-2 py-1.5 rounded-control transition-colors duration-fast ease-standard hover:bg-text/4 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
+      list: '-mx-2 px-2 py-1.5 rounded-control transition-colors duration-fast ease-standard hover:bg-text/5 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
       /** A taller row between hairlines, flush with the label above so the marks line up; the focus ring sits inside so the rules stay whole. */
-      divided: 'py-3 transition-colors duration-fast ease-standard hover:bg-text/4 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
-      card: 'p-4 rounded-container border bg-surface transition-colors duration-fast ease-standard hover:bg-text/3 active:bg-text/6 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
+      divided: 'py-3 transition-colors duration-fast ease-standard hover:bg-text/5 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
+      card: 'p-4 rounded-container border bg-surface transition-colors duration-fast ease-standard hover:bg-text/5 active:bg-text/8 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
     } satisfies Record<RadioGroupVariant, string>,
     /** A card's edge carries the choice: the accent ring, beside the filled circle. */
     card: {

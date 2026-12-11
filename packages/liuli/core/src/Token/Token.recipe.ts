@@ -50,7 +50,7 @@ export const tokenRecipe = {
     size: { sm: 'h-6 gap-1', md: 'h-8 gap-1.5' } satisfies Record<TokenSize, string>,
   },
   remove: {
-    base: 'items-center justify-center rounded-full text-muted disabled:text-faint hover:bg-text/10 hover:text-text active:bg-text/16 focus-visible:ring-2 focus-visible:ring-focus',
+    base: 'items-center justify-center rounded-full text-muted disabled:text-faint hover:bg-text/5 hover:text-text active:bg-text/8 focus-visible:ring-2 focus-visible:ring-focus',
     size: { sm: 'size-6', md: 'size-8' } satisfies Record<TokenSize, string>,
   },
   removeIcon: {

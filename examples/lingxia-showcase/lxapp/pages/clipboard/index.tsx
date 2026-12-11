@@ -9,11 +9,11 @@ export function render({ data, actions }: View) {
   const readText = useAction(actions.readText);
   const writeTypedText = useAction(actions.writeTypedText);
   const writeSampleImage = useAction(actions.writeSampleImage);
-  const chooseAndWriteImage = useAction(actions.chooseAndWriteImage);
-  const peekTypes = useAction(actions.peekTypes);
+  const pickAndWriteImage = useAction(actions.pickAndWriteImage);
+  const peekKinds = useAction(actions.peekKinds);
   const readAll = useAction(actions.readAll);
   const clearClipboard = useAction(actions.clearClipboard);
-  const calls = { writeText, readText, writeTypedText, writeSampleImage, chooseAndWriteImage, peekTypes, readAll, clearClipboard };
+  const calls = { writeText, readText, writeTypedText, writeSampleImage, pickAndWriteImage, peekKinds, readAll, clearClipboard };
   // The status line reports the call made last, so an older failure does not outlive a later success.
   const last = useLocal<keyof typeof calls | null>(null);
   const busy = Object.values(calls).some(call => call.pending);
@@ -24,9 +24,9 @@ export function render({ data, actions }: View) {
     else calls[name].run();
   };
   const status = failure || (busy ? t('clipboard.working')
-    : data.status === 'readTypes' ? t('clipboard.state.readTypes', { types: data.readTypes })
+    : data.status === 'readKinds' ? t('clipboard.state.readKinds', { kinds: data.readKinds })
       : t(`clipboard.state.${data.status}`));
-  const types = data.types === null ? t('clipboard.state.notPeeked') : data.types.join(', ') || t('clipboard.state.empty');
+  const kinds = data.kinds === null ? t('clipboard.state.notPeeked') : data.kinds.join(', ') || t('clipboard.state.empty');
   return (
     <page title={t('title.clipboard')} className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
@@ -36,7 +36,7 @@ export function render({ data, actions }: View) {
             <text data-testid="clipboard-status" className={cx('text-sm', { 'text-danger': failure })}>
               {status}
             </text>
-            <text data-testid="clipboard-types-value" className="text-xs text-muted">{t('clipboard.typesLine', { types })}</text>
+            <text data-testid="clipboard-kinds-value" className="text-xs text-muted">{t('clipboard.kindsLine', { kinds })}</text>
           </Section>
           <Section title={t('clipboard.text')} description={t('clipboard.writetextReadtextAnEmpty')}>
             <textarea
@@ -58,30 +58,30 @@ export function render({ data, actions }: View) {
             />
             {!!data.readTextValue && (
               <text data-testid="clipboard-read-value" className="px-3 py-2 rounded-lg bg-surface-sunken text-xs text-muted break-all">
-                {String(data.readTextValue)}
+                {data.readTextValue}
               </text>
             )}
           </Section>
           <Section title={t('clipboard.image')} description={t('clipboard.writeA11')}>
             <view className="grid gap-3 grid-cols-2">
               <Button variant="primary" data-testid="clipboard-write-sample-image" disabled={busy} onClick={() => press('writeSampleImage')} label={t('clipboard.writeSamplePng')} />
-              <Button data-testid="clipboard-choose-image" disabled={busy} onClick={() => press('chooseAndWriteImage')} label={t('clipboard.chooseImage')} />
+              <Button data-testid="clipboard-choose-image" disabled={busy} onClick={() => press('pickAndWriteImage')} label={t('clipboard.chooseImage')} />
             </view>
             {!!data.imagePath && (
               <view className="items-center gap-2">
                 <image
                   data-testid="clipboard-image"
-                  src={String(data.imagePath)}
+                  src={data.imagePath}
                   alt={t('clipboard.imageAlt')}
                   className="w-40 h-40 rounded border border-line object-contain"
                 />
-                <text className="text-xs text-muted break-all">{String(data.imagePath)}</text>
+                <text className="text-xs text-muted break-all">{data.imagePath}</text>
               </view>
             )}
           </Section>
-          <Section title={t('clipboard.inspect')} description={t('clipboard.peekTypesWithoutThe')}>
+          <Section title={t('clipboard.inspect')} description={t('clipboard.peekKindsWithoutThe')}>
             <view className="grid gap-3 grid-cols-3">
-              <Button data-testid="clipboard-types" disabled={busy} onClick={() => press('peekTypes')} label={t('clipboard.types')} />
+              <Button data-testid="clipboard-kinds" disabled={busy} onClick={() => press('peekKinds')} label={t('clipboard.kinds')} />
               <Button variant="primary" data-testid="clipboard-read-all" disabled={busy} onClick={() => press('readAll')} label={t('clipboard.read')} />
               <Button variant="destructive" data-testid="clipboard-clear" disabled={busy} onClick={() => press('clearClipboard')} label={t('clipboard.clear')} />
             </view>

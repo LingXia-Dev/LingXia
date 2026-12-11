@@ -20,7 +20,7 @@ test('stableCallbacks: the same functions on every render, each calling the late
 test('selectCost: one per paragraph, heading or code block, nested ones included', () => {
   assert.equal(selectCost(paragraph('a')), 1);
   assert.equal(selectCost(heading(2, 'h')), 1);
-  assert.equal(selectCost(codeBlock('ts', 'x')), 1);
+  assert.equal(selectCost(codeBlock('x', { language: 'ts' })), 1);
   assert.equal(selectCost(list('bullet', [listItem('a'), listItem('b')])), 0);
   assert.equal(selectCost(callout('info', [paragraph('a'), paragraph('b')])), 2);
 });

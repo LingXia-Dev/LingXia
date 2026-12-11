@@ -166,9 +166,9 @@ impl ProjectType {
 
     pub(super) fn from_str(s: &str) -> Option<Self> {
         match s.to_lowercase().as_str() {
-            "native-app" | "native" => Some(ProjectType::NativeApp),
-            "lxapp" | "miniapp" => Some(ProjectType::LxApp),
-            "lxplugin" | "plugin" => Some(ProjectType::LxPlugin),
+            "native-app" => Some(ProjectType::NativeApp),
+            "lxapp" => Some(ProjectType::LxApp),
+            "lxplugin" => Some(ProjectType::LxPlugin),
             _ => None,
         }
     }
@@ -195,14 +195,14 @@ impl Platform {
     }
 
     pub(super) fn from_str(s: &str) -> Option<Self> {
-        match s.to_lowercase().as_str() {
-            "android" => Some(Platform::Android),
-            "ios" => Some(Platform::Ios),
-            "macos" => Some(Platform::Macos),
-            "harmony" | "harmonyos" => Some(Platform::Harmony),
-            "windows" | "win" => Some(Platform::Windows),
-            _ => None,
-        }
+        use crate::platform::detector::PlatformType;
+        Some(match s.parse::<PlatformType>().ok()? {
+            PlatformType::Android => Platform::Android,
+            PlatformType::Ios => Platform::Ios,
+            PlatformType::MacOs => Platform::Macos,
+            PlatformType::Harmony => Platform::Harmony,
+            PlatformType::Windows => Platform::Windows,
+        })
     }
 }
 

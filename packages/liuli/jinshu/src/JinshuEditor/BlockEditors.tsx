@@ -116,7 +116,7 @@ function rebuildContainerBody(blocks: readonly JinshuBlock[], text: string, form
   const oldParas = blocks.filter(isTextChild);
   const existingAtoms = oldParas.flatMap(p => atomsIn(p.runs));
   const newParas: JinshuBlock[] = (parts.length > 0 ? parts : ['']).map((part, idx) =>
-    paragraph(shorthandToInlines(part, format, { existingAtoms }), oldParas[idx]?.id ?? newBlockId('p')),
+    paragraph(shorthandToInlines(part, format, { existingAtoms }), { id: oldParas[idx]?.id ?? newBlockId('p') }),
   );
   // Paragraphs take the slots of the old paragraphs; extra ones follow the last slot; others keep their order.
   const out: JinshuBlock[] = [];
@@ -341,7 +341,7 @@ export function ListBlockEditor({ block, cb }: { readonly block: ListBlock; read
     const { start: _start, ...rest } = block;
     const blocks: JinshuBlock[] = [
       ...(before.length > 0 ? [{ ...block, items: before }] : []),
-      paragraph(runsOf(row.item, text), exitId),
+      paragraph(runsOf(row.item, text), { id: exitId }),
       ...(after.length > 0 ? [{ ...rest, id: newBlockId('l'), items: after }] : []),
     ];
     cb.dispatchOps([{ op: 'replace', id: block.id, blocks, noteWord: { key: '@jinshu.note.listExit' } }], shapeBase());
@@ -969,7 +969,7 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
   const touch = env.pointer === 'coarse';
   const chrome = touch || hovered.value || pos !== null || selection !== null;
 
-  const cellRuns = (row: number, col: number) => rowAt(row)?.cells[col] ?? [];
+  const cellRuns = (row: number, col: number): readonly Inline[] => rowAt(row)?.cells[col]?.runs ?? [];
   const cellText = (row: number, col: number) => inlinesToShorthand(cellRuns(row, col), cb.format);
 
   const focusCell = (row: number, col: number) => {
@@ -985,7 +985,7 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
     const target = rowAt(row);
     if (!target) return;
     const runs = shorthandToInlines(text, cb.format, { existingAtoms: atomsIn(cellRuns(row, col)) });
-    const rows = block.rows.map(r => (r.id === target.id ? { ...r, cells: r.cells.map((c, i) => (i === col ? runs : c)) } : r));
+    const rows = block.rows.map(r => (r.id === target.id ? { ...r, cells: r.cells.map((c, i) => (i === col ? { ...c, runs } : c)) } : r));
     cb.dispatchOps([{ op: 'replace', id: block.id, blocks: [{ ...block, rows }], noteWord: { key: row === -1 ? '@jinshu.note.tableHeader' : '@jinshu.note.tableCell' } }]);
   };
 

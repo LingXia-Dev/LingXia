@@ -63,7 +63,7 @@ fn image_outcomes_follow_committed_identity_and_retry_without_idle_loops() {
             .find(|n| n.test_id == "status")
             .unwrap()
             .text,
-        "failed IMAGE_NOT_FOUND true"
+        "failed E_NOT_FOUND true"
     );
     assert!(!page.dispatch_image_events(page.generation()).unwrap());
     page.eval("globalThis.retry='1'").unwrap();

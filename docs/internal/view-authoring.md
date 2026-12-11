@@ -49,7 +49,7 @@ The `@lingxia/view` package:
 | Style | class cascade and author-style lowering |
 | `@lingxia/view` | the public entry |
 | `@lingxia/view/jsx-runtime`, `jsx-dev-runtime` | the automatic JSX runtime and the `JSX` types |
-| `@lingxia/view/internal` | the host protocol for the native session and tests; pages never import it |
+| `src/internal.js` | the host protocol the native session bundles and the package tests import; not an export |
 
 The compiler injects only the JSX factory into a page and emits classic `h` calls, whatever
 tsconfig a file sits under. Authors type-check with `jsxImportSource: "@lingxia/view"`, whose
@@ -211,6 +211,13 @@ cannot state.
   call on an unattached handle does nothing (dev builds warn once). The
   element's id is the author's `id`, else one derived from the handle's site.
   Members throw `VIEW_RENDER` in render.
+- A `useList` handle's `scrollToIndex` is a request the list takes as it resolves (`listState`).
+  The wire anchor is whichever changed last, the `anchor` prop or a request (a request wins a tie);
+  a request goes out as `{ index, align, seq, durationMs? }` with a page-wide `seq`, so native sees a
+  repeat as a change and still holds `{ index: last, align: 'end' }` at the end. A request whose row
+  the list later loses drops off the wire. A mounting list takes only a request made while the handle
+  was detached. `<List>` refuses `seq` and `durationMs`
+  on its prop; the internal list element (the picker) still takes the wire form.
 - A `<canvas>` cell is its `ref` handle's or a local one. `paint` runs when its
   component renders (a recalled subtree keeps its canvases through the memo frame)
   and from the element's layout event; `pad.draw`/`append` throw in render and, once the element

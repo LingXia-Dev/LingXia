@@ -900,7 +900,7 @@ fn generated_windows_ui_json_rewrites_app_ui_icons_to_png() {
 
 #[test]
 fn surfaces_end_to_end_maps_terminal_when_explicitly_declared() {
-    // Mirrors the migrated showcase: main lxapp + aside lxapp (right) + native
+    // Mirrors the migrated showcase: main lxapp + aside lxapp (end) + native
     // terminal (bottom). Loading must map `surfaces:` into the internal ui;
     // capabilities.terminal only enables the runtime, it does not inject UI.
     let temp = TempDir::new().unwrap();
@@ -927,7 +927,7 @@ surfaces:
       action: activate
   - lxapp: chat
     role: aside
-    edge: right
+    edge: end
   - native: terminal
     role: aside
     edge: bottom
@@ -969,11 +969,11 @@ surfaces:
     assert_eq!(surfaces[0]["id"], "home");
     assert_eq!(surfaces[0]["role"], "main");
     assert_eq!(surfaces[0]["content"]["appId"], "home");
-    // aside right -> role aside / edge right
+    // aside end -> role aside / edge end
     assert_eq!(surfaces[1]["id"], "chat");
     assert_eq!(surfaces[1]["role"], "aside");
     assert_eq!(surfaces[1]["attachTo"], "home");
-    assert_eq!(surfaces[1]["edge"], "right");
+    assert_eq!(surfaces[1]["edge"], "end");
     // native terminal -> terminal surface, bottom, with size
     assert_eq!(surfaces[2]["id"], "terminal");
     assert_eq!(surfaces[2]["edge"], "bottom");
@@ -1071,7 +1071,7 @@ fn generated_ui_json_prunes_surfaces_for_target_platform() {
                 "id": "windowsSide",
                 "role": "aside",
                 "attachTo": "main",
-                "edge": "right",
+                "edge": "end",
                 "platforms": ["windows"],
                 "content": { "kind": "lxapp", "appId": "win-side" }
             }],

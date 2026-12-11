@@ -522,7 +522,7 @@ export interface LxAppApi {
 /** `lx.app.update`: this lxapp's downloaded update and the restart onto it. */
 export interface LxAppUpdateApi {
   /** The downloaded update waiting for `apply()`, or `null`: read it and follow it. */
-  readonly ready: Live<UpdateReadyInfo | null>;
+  readonly pending: Live<AppUpdateInfo | null>;
 }
 
 /**
@@ -1086,6 +1086,14 @@ export type AppTarget = {
     channel?: LxAppReleaseType;
     /** Install this version first if it is newer than the installed one; older versions are refused. */
     version?: string;
+};
+
+/** What `lx.app.update.pending` holds, and an `onError` failure's `data`: the bundle. */
+export type AppUpdateInfo = {
+    /** The downloaded bundle's version. */
+    version?: string;
+    /** The channel it came from. */
+    channel?: "release" | "draft" | (string & {});
 };
 
 /**
@@ -2281,6 +2289,11 @@ export type LxAppReleaseType = 'release' | 'draft';
  * - `videoDecoderMissing` with `E_NOT_SUPPORTED`
  * - `videoPlayerMissing` with `E_NOT_SUPPORTED`
  * - `videoSessionLimit` with `E_QUOTA`
+ * - `imageTooLarge` with `E_QUOTA`
+ * - `imageFormatUnsupported` with `E_NOT_SUPPORTED`
+ * - `imageDecodeFailed` with `E_INVALID_DATA`
+ * - `webviewCrashed` with `E_INVALID_STATE`
+ * - `webviewUnsupported` with `E_NOT_SUPPORTED`
  * - `messageBacklogFull` with `E_QUOTA`
  * - `storageQuotaExceeded` with `E_QUOTA`
  * - `storageFull` with `E_IO`
@@ -2294,7 +2307,7 @@ export type LxAppReleaseType = 'release' | 'draft';
  * - `pageNotFound` with `E_NOT_FOUND`
  * - `hostRunRequired` with `E_INVALID_STATE`
  */
-export type LxErrorReason = 'noAppForUrl' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'sourceInvalid' | 'sourceNotGranted' | 'videoFormatUnsupported' | 'videoDecodeFailed' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'videoSessionLimit' | 'messageBacklogFull' | 'storageQuotaExceeded' | 'storageFull' | 'elementNotFound' | 'automationWaitTimedOut' | 'evalTimedOut' | 'webviewNotReady' | 'ambiguousTarget' | 'staleTarget' | 'desktopUnavailable' | 'pageNotFound' | 'hostRunRequired';
+export type LxErrorReason = 'noAppForUrl' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'sourceInvalid' | 'sourceNotGranted' | 'videoFormatUnsupported' | 'videoDecodeFailed' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'videoSessionLimit' | 'imageTooLarge' | 'imageFormatUnsupported' | 'imageDecodeFailed' | 'webviewCrashed' | 'webviewUnsupported' | 'messageBacklogFull' | 'storageQuotaExceeded' | 'storageFull' | 'elementNotFound' | 'automationWaitTimedOut' | 'evalTimedOut' | 'webviewNotReady' | 'ambiguousTarget' | 'staleTarget' | 'desktopUnavailable' | 'pageNotFound' | 'hostRunRequired';
 
 /** The reasons each code may carry, for `LxReasonOf<C>`. */
 export type LxReasonByCode = {
@@ -2307,9 +2320,9 @@ export type LxReasonByCode = {
     /** The reasons an error with this code may carry. */
     E_INVALID_ARG: 'sourceInvalid' | 'ambiguousTarget';
     /** The reasons an error with this code may carry. */
-    E_INVALID_DATA: 'videoDecodeFailed';
+    E_INVALID_DATA: 'videoDecodeFailed' | 'imageDecodeFailed';
     /** The reasons an error with this code may carry. */
-    E_INVALID_STATE: 'locationServicesDisabled' | 'wifiDisabled' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'webviewNotReady' | 'desktopUnavailable' | 'hostRunRequired';
+    E_INVALID_STATE: 'locationServicesDisabled' | 'wifiDisabled' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'webviewCrashed' | 'webviewNotReady' | 'desktopUnavailable' | 'hostRunRequired';
     /** The reasons an error with this code may carry. */
     E_IO: 'storageFull';
     /** The reasons an error with this code may carry. */
@@ -2317,11 +2330,11 @@ export type LxReasonByCode = {
     /** The reasons an error with this code may carry. */
     E_NOT_FOUND: 'noAppForUrl' | 'wifiNetworkNotFound' | 'elementNotFound' | 'staleTarget' | 'pageNotFound';
     /** The reasons an error with this code may carry. */
-    E_NOT_SUPPORTED: 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiUnsupported' | 'placementUnsupported' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'videoFormatUnsupported' | 'videoDecoderMissing' | 'videoPlayerMissing';
+    E_NOT_SUPPORTED: 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiUnsupported' | 'placementUnsupported' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'videoFormatUnsupported' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'imageFormatUnsupported' | 'webviewUnsupported';
     /** The reasons an error with this code may carry. */
     E_PERMISSION_DENIED: 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'wifiPermissionDenied' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'sourceNotGranted';
     /** The reasons an error with this code may carry. */
-    E_QUOTA: 'videoSessionLimit' | 'messageBacklogFull' | 'storageQuotaExceeded';
+    E_QUOTA: 'videoSessionLimit' | 'imageTooLarge' | 'messageBacklogFull' | 'storageQuotaExceeded';
     /** The reasons an error with this code may carry. */
     E_TIMEOUT: 'wifiTimedOut' | 'automationWaitTimedOut' | 'evalTimedOut';
 };
@@ -3344,12 +3357,17 @@ export type SurfaceClosedEvent = {
 /**
  * Preferred docking side for an aside when the Host has room for a docked
  * layout. `aside` selects the companion region; `edge` selects a side within
- * it. Compact Hosts may reproject the same aside as a full-screen overlay.
+ * it. `start` and `end` follow the display language: `end` is the right in a
+ * left-to-right language and the left in a right-to-left one (the default is
+ * `end`). Compact Hosts may reproject the same aside as a full-screen overlay.
  */
-export type SurfaceEdge = 'left' | 'right' | 'top' | 'bottom';
+export type SurfaceEdge = 'start' | 'end' | 'top' | 'bottom';
 
-/** Where a float popup anchors (default `center`). */
-export type SurfaceFloatPosition = 'center' | 'top' | 'bottom' | 'left' | 'right';
+/**
+ * Where a float popup anchors (default `center`). `start` and `end` follow the display
+ * language, as `SurfaceEdge` does.
+ */
+export type SurfaceFloatPosition = 'center' | 'top' | 'bottom' | 'start' | 'end';
 
 /** Native interaction supplied by the host around page content. */
 export type SurfaceInteraction = {
@@ -3497,10 +3515,17 @@ export type TabSurface = (SurfaceBase & {
 export type TerminalApi = {
     /**
      * Open the host terminal surface where its declaration places it, unless `placement` says otherwise.
+     * The handle comes back at once; `opened` settles once the terminal shows.
+     * @example
+     * ```ts
+     * const terminal = lx.control.terminal.open({ placement: 'aside' });
+     * await terminal.opened;
+     * ```
      * @supports control.terminal
-     * @throws {E_NOT_FOUND} The host does not declare a terminal surface.
+     * @throws {E_INVALID_ARG} An unknown option, or an invalid `key` or `placement`.
+     * @throws {E_NOT_FOUND} On `opened`: the host does not declare a terminal surface.
      */
-    open(options?: OpenDeclaredOptions): Promise<DeclaredSurface>;
+    open(options?: OpenDeclaredOptions): DeclaredSurface;
 };
 
 /** The toast `lx.ui.toast` returned. */
@@ -3622,20 +3647,6 @@ export type UnhandledFailureSource = {
     api: string;
 };
 
-/** What `lx.app.update.onFailed` receives. */
-export type UpdateFailedInfo = UpdateReadyInfo & {
-    /** What went wrong, for a log line. */
-    error?: string;
-};
-
-/** What `lx.app.update.ready` holds: the downloaded bundle. */
-export type UpdateReadyInfo = {
-    /** The downloaded bundle's version. */
-    version?: string;
-    /** The channel it came from. */
-    channel?: "release" | "draft" | (string & {});
-};
-
 /**
  * Upload options. The file streams from disk, so the size ceiling is
  * the remote's, not memory.
@@ -3715,25 +3726,11 @@ export type UploadOptions = {
 }
 );
 
-/** The server's answer to `lx.network.upload`; any HTTP status resolves. */
-export type UploadResult = {
-    /** HTTP status code. */
-    readonly status: number;
-    /** Whether `status` is 2xx. */
-    readonly ok: boolean;
-    /** Response headers, names lowercased. */
-    readonly headers: Readonly<Record<string, string>>;
-    /** The response body decoded as UTF-8. */
-    text(): Promise<string>;
-    /**
-     * The response body parsed as JSON; `json<T>()` names the parsed shape, unchecked.
-     * @throws {E_INVALID_DATA} The body is not valid JSON.
-     */
-    json<T = unknown>(): Promise<T>;
-};
-
-/** Handle returned by `lx.network.upload`; progress counts request body bytes. */
-export type UploadTask = CancelableTask<TransferProgress, UploadResult>;
+/**
+ * Handle returned by `lx.network.upload`; progress counts request body bytes. `result` is
+ * the server's answer as a `Response`: any HTTP status resolves.
+ */
+export type UploadTask = CancelableTask<TransferProgress, Response>;
 
 /** A web page, opened in the in-app browser. `lx.openExternal` hands a URL to the system. */
 export type UrlTarget = {
@@ -4468,14 +4465,14 @@ export interface LxAppApi {
 }
 
 export interface LxAppUpdateApi {
-  /** Restarts this lxapp on the update `ready` holds. */
+  /** Restarts this lxapp on the update `pending` holds. */
   apply(): void;
-  readonly ready: Live<UpdateReadyInfo | null>;
+  readonly pending: Live<AppUpdateInfo | null>;
   /**
-   * Calls `callback` each time downloading an update fails from now on. Returns the
-   * unsubscribe fn.
+   * Calls `callback` with an `LxFailure` each time downloading or checking an update fails from
+   * now on; its `data` names the update. Returns the unsubscribe fn.
    */
-  onFailed(callback: (info: UpdateFailedInfo) => unknown, options?: SignalOptions): () => void;
+  onError(callback: (failure: LxFailure<LxErrorCode, AppUpdateInfo>) => unknown, options?: SignalOptions): () => void;
 }
 
 export interface MediaApi {

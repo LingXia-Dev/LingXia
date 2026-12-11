@@ -1,5 +1,5 @@
 import { useLocal } from '@lingxia/view';
-import { Held } from '@liulidesign/core/internal/example';
+import { Held } from '../example';
 import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
 import { PieChart } from './PieChart';
 

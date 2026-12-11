@@ -4,6 +4,7 @@
   "description": "The showcase browser's system pages (GPU View + Rust Logic)",
   "type": "module",
   "scripts": {
+    "prepare": "lingxia-prepare",
     "build": "lingxia build",
     "typecheck": "lingxia check"
   },

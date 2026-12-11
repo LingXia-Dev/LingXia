@@ -31,6 +31,10 @@ import { enterScope } from './hot-swap.js';
 // Candidate transactions: prepare renders and encodes without touching the
 // committed page; commit adopts the candidate, discard drops it.
 export function List({ items, getKey, renderItem, getItemHeight, ...props }) {
+  // `seq` and `durationMs` are the wire anchor's own; a page moves the list with scrollToIndex.
+  const { anchor } = props;
+  if (anchor !== undefined && anchor !== 'end' && (!anchor || typeof anchor !== 'object' || Object.keys(anchor).some(key => key !== 'index' && key !== 'align')))
+    throw Error('VIEW_LIST: anchor is "end" or { index, align }; scroll from a handler with useList().scrollToIndex');
   if (!isFrozen(items) && items.length && !isFrozen(items[0]) && typeof globalThis.__lingxiaWarn === 'function') warnUnfrozen(props, renderItem);
   const itemKeys = keysOf(items, getKey);
   const row = index => renderItem(items[index], index);

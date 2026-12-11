@@ -581,6 +581,7 @@ pub struct PanelsConfig {
     pub items: Vec<PanelItem>,
 }
 
+/// A physical dock side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PanelPosition {
@@ -590,13 +591,34 @@ pub enum PanelPosition {
     Bottom,
 }
 
+/// A declared dock edge; `start` and `end` follow the display language's direction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PanelEdge {
+    Start,
+    End,
+    Top,
+    Bottom,
+}
+
+impl PanelEdge {
+    /// The physical side to dock at now, for the current display direction.
+    pub fn position(self, right_to_left: bool) -> PanelPosition {
+        match (self, right_to_left) {
+            (Self::Start, false) | (Self::End, true) => PanelPosition::Left,
+            (Self::Start, true) | (Self::End, false) => PanelPosition::Right,
+            (Self::Top, _) => PanelPosition::Top,
+            (Self::Bottom, _) => PanelPosition::Bottom,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct PanelItem {
     pub id: String,
     pub label: String,
     pub icon: String,
-    #[serde(default = "default_panel_position")]
-    pub position: PanelPosition,
+    pub edge: PanelEdge,
     pub content: PanelContent,
 }
 
@@ -631,10 +653,6 @@ pub struct PanelContent {
     pub page: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query: Option<serde_json::Value>,
-}
-
-fn default_panel_position() -> PanelPosition {
-    PanelPosition::Right
 }
 
 impl AppConfig {
@@ -1195,7 +1213,6 @@ fn validate_panels(panels: Option<&PanelsConfig>) -> Result<(), AppContextError>
     };
 
     let mut ids = HashSet::new();
-    let mut positions = HashSet::new();
     let mut app_ids = HashSet::new();
 
     for item in &panels.items {
@@ -1222,12 +1239,6 @@ fn validate_panels(panels: Option<&PanelsConfig>) -> Result<(), AppContextError>
                 item.id
             )));
         }
-        if !positions.insert(item.position) {
-            return Err(AppContextError::InvalidConfig(format!(
-                "only one panel is supported at position '{}'",
-                panel_position_name(item.position)
-            )));
-        }
         if item.content.kind == PanelContentKind::LxApp
             && !app_ids.insert(item.content.app_id.clone())
         {
@@ -1239,15 +1250,6 @@ fn validate_panels(panels: Option<&PanelsConfig>) -> Result<(), AppContextError>
     }
 
     Ok(())
-}
-
-fn panel_position_name(position: PanelPosition) -> &'static str {
-    match position {
-        PanelPosition::Left => "left",
-        PanelPosition::Right => "right",
-        PanelPosition::Top => "top",
-        PanelPosition::Bottom => "bottom",
-    }
 }
 
 /// Browser chrome preferences, independent of capability grants.
@@ -1319,9 +1321,18 @@ mod runner_identity_tests {
 #[cfg(test)]
 mod tests {
     use super::{
-        AppConfig, AppContextError, CampaignHandoff, SettingsDestination, ThemeConfig,
-        set_app_config,
+        AppConfig, AppContextError, CampaignHandoff, PanelEdge, PanelPosition, SettingsDestination,
+        ThemeConfig, set_app_config,
     };
+
+    #[test]
+    fn panel_start_and_end_follow_the_display_direction() {
+        assert_eq!(PanelEdge::Start.position(false), PanelPosition::Left);
+        assert_eq!(PanelEdge::End.position(false), PanelPosition::Right);
+        assert_eq!(PanelEdge::Start.position(true), PanelPosition::Right);
+        assert_eq!(PanelEdge::End.position(true), PanelPosition::Left);
+        assert_eq!(PanelEdge::Top.position(true), PanelPosition::Top);
+    }
     use std::collections::BTreeMap;
 
     fn test_config(product_name: &str) -> AppConfig {

@@ -7,10 +7,10 @@ const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.string
 const paths = screen => screen.queryAll(node => node.tag === 'vector' && node.props.vectorSource !== undefined).flatMap(node => wire(node.props.vectorSource).paths);
 const laid = async name => {
   const screen = await renderExample('SankeyChart/SankeyChart', name);
-  // The ghost that measures the last column's longest name, then the plot; each layout draws again, so each is found afresh.
-  const ghost = () => screen.queryAll(each => each.props.onLayout !== undefined && each.children.every(child => child.tag === 'text'))[0];
-  screen.layout(ghost(), { width: 90, height: 16 });
-  screen.layout(screen.queryAll(each => each.props.onLayout !== undefined && each !== ghost())[0], { width: 320, height: 256 });
+  // The ghosts that measure the first and last columns' longest names, then the plot; each layout draws again, so each is found afresh.
+  const ghosts = () => screen.queryAll(each => each.props.onLayout !== undefined && each.children.every(child => child.tag === 'text'));
+  for (const at of [0, 1]) screen.layout(ghosts()[at], { width: 90, height: 16 });
+  screen.layout(screen.queryAll(each => each.props.onLayout !== undefined && !ghosts().includes(each))[0], { width: 320, height: 256 });
   return screen;
 };
 const bar = (screen, name) => {
@@ -21,10 +21,10 @@ const bar = (screen, name) => {
 test('Visits: sources at the start, the pages in the middle, the ends together at the end; a bar is as tall as what passes through it', async () => {
   const screen = await laid('Visits');
   const [search, home, left, signed] = ['Search', 'Home page', 'Left', 'Signed up'].map(name => bar(screen, name));
-  assert.equal(search.x, 0);
-  assert.ok(home.x > 100 && home.x < 220);
+  // The sources stand after the gutter their names take, the ends before theirs: no name lies on a band.
+  assert.equal(search.x, 90 + 6);
+  assert.ok(home.x > 120 && home.x < 200);
   assert.equal(left.x, signed.x);
-  // The ends stand before the gutter their names take.
   assert.equal(left.x, 320 - 96 - 10);
   // Home page carries 8,100, Search 6,800: the bars keep that ratio.
   assert.ok(Math.abs((home.bottom - home.top) / (search.bottom - search.top) - 8100 / 6800) < 0.01);
@@ -40,7 +40,7 @@ test('Visits: each stage is read with its amount and its flows; the summary name
 test('Visits: a tap on a stage keeps its flows full and steps the rest back; a second tap lets it go', async () => {
   const screen = await laid('Visits');
   const email = bar(screen, 'Email');
-  const tap = y => screen.pointer(screen.getByTestId('visits-plot'), { phase: 'up', x: 2, y, width: 320, height: 256 });
+  const tap = y => screen.pointer(screen.getByTestId('visits-plot'), { phase: 'up', x: email.x + 2, y, width: 320, height: 256 });
   tap((email.top + email.bottom) / 2);
   assert.equal(paths(screen).find(path => path.key === 'Email-flows').fill, 'chart-5/50');
   assert.equal(paths(screen).find(path => path.key === 'Search-flows-back').fill, 'chart-1/10');

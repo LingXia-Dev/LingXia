@@ -31,9 +31,9 @@ test('Recipients: a refused entry stays in the editor with the reason as the fie
   screen.key(editor(), 'Enter');
   assert.deepEqual(tokens(screen, 'invite'), ['mira@harbor.co', 'sam@pier.co']);
   assert.equal(editor().props.inputValue, 'ana');
-  assert.ok(screen.getByText('"ana" is not an email address.'));
+  assert.ok(screen.getByText('“ana” is not an email address.'));
   screen.type(editor(), 'ana@lima.co');
-  assert.equal(screen.queryAll(node => textOf(node) === '"ana" is not an email address.').length, 0, 'typing clears the reason');
+  assert.equal(screen.queryAll(node => textOf(node) === '“ana” is not an email address.').length, 0, 'typing clears the reason');
   screen.blur(editor());
   assert.deepEqual(tokens(screen, 'invite'), ['mira@harbor.co', 'sam@pier.co', 'ana@lima.co']);
 });

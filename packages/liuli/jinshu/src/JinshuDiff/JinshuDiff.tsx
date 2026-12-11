@@ -10,10 +10,10 @@ import { jinshuDiffRecipe as r } from './JinshuDiff.recipe';
 
 export interface JinshuDiffProps {
   /** The earlier document. */
-  readonly a?: JinshuDocument;
+  readonly before?: JinshuDocument;
   /** The later document. */
-  readonly b?: JinshuDocument;
-  /** A diff computed in Logic with `diffDocuments`, in place of `a` and `b`; for a long document. */
+  readonly after?: JinshuDocument;
+  /** A diff computed in Logic with `diffDocuments`, in place of `before` and `after`; for a long document. */
   readonly diff?: DocumentDiff;
   /** `smart` shows words for a light edit and the whole block for a heavy one; `inline` always words; `block` always whole blocks. @default 'smart' */
   readonly mode?: DiffMode;
@@ -58,12 +58,12 @@ function blockTypeLabel(block: JinshuBlock): string {
 /**
  * Reusable read-only diff viewer for draft vs saved, AI suggestions, and version conflicts.
  */
-export function JinshuDiff({ a, b, diff: precomputed, mode = 'smart', className, 'data-testid': testId }: JinshuDiffProps) {
+export function JinshuDiff({ before, after, diff: precomputed, mode = 'smart', className, 'data-testid': testId }: JinshuDiffProps) {
   const scope = useId();
   const expandedGroups = useLocal<Record<string, boolean>>({});
   const activeChange = useLocal(0);
 
-  const computed = precomputed ?? (a && b ? diffDocuments(a, b, { mode }) : null);
+  const computed = precomputed ?? (before && after ? diffDocuments(before, after, { mode }) : null);
   if (!computed) {
     return <text className={r.empty.base}>{jinshuText('@jinshu.diff.noData')}</text>;
   }

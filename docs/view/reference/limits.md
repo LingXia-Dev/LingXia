@@ -42,7 +42,7 @@ Page-wide bounds the runtime and the native decoder both enforce. Exceeding one 
 | `topLayer` | 16 | Dialogs and popovers open at once; a further one stays closed (`VIEW_BUDGET`) and fires no `onOpenChange`. |
 | `dragSnapPoints` | 8 | Snap points one `drag` element declares in `dragSnapPoints`. |
 | `webMessageBytes` | 65536 (64 KiB) | One `window.lingxia.postMessage` payload of a `<webview>` page, as UTF-8 JSON; past it the call throws in the web page. |
-| `webMessageQueue` | 64 | Queued (`{ queue: true }`) messages of one `<webview>` waiting for `onMessage`; past it the oldest is dropped and `onError` reports `WEBVIEW_MESSAGE_DROPPED` once. |
+| `webMessageQueue` | 64 | Queued (`{ queue: true }`) messages of one `<webview>` waiting for `onMessage`; past it the oldest is dropped and `onError` reports `E_QUOTA` (`messageBacklogFull`) once. |
 | `styleNumber` | 16384 | Largest length in px a style takes (sizes, spacing, insets, translations, line heights; negative where the style allows it); past it the render fails with `VIEW_STYLE_VALUE`. |
 | `lineHeightMultiplier` | 4 | Largest unitless `lineHeight`, a multiple of the font size; a larger number is almost always meant as px, so it fails (build and render) and names `"<n>px"` or a `leading-*` class. |
 | `timerMs` | 600000 | Longest `useTimer` `after` or `useEvery` interval, in milliseconds (ten minutes); a longer wait is a deadline: keep the time and read `useNow`, or wait in Logic. |

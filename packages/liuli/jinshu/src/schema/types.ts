@@ -77,9 +77,14 @@ export interface ListItem {
   readonly blocks?: readonly JinshuBlock[];
 }
 
+/** One table cell: an object, so a cell can gain fields (a span, say) without the format changing shape. */
+export interface TableCell {
+  readonly runs: readonly Inline[];
+}
+
 export interface TableRow {
   readonly id: string;
-  readonly cells: readonly (readonly Inline[])[];
+  readonly cells: readonly TableCell[];
 }
 
 export interface ColumnItem {
@@ -198,8 +203,8 @@ export interface VideoBlock extends BlockBase {
   readonly caption?: readonly Inline[];
   readonly chapters?: readonly MediaChapter[];
   readonly subtitles?: readonly VideoSubtitle[];
-  /** Tightens the reader's `mediaPolicy.seek` for this video; it never loosens it. */
-  readonly seek?: MediaSeek;
+  /** Tightens the reader's `mediaPolicy.seek` for this video; it never loosens it, so `any` is never written. */
+  readonly seek?: Exclude<MediaSeek, 'any'>;
   /** Tightens the reader's `mediaPolicy.maxRate` for this video. */
   readonly maxRate?: number;
 }
@@ -312,7 +317,7 @@ export type BlockInput = DistributiveOmit<JinshuBlock, 'id' | 'fallback' | 'vers
   readonly id?: string;
   readonly fallback?: string;
   readonly version?: number;
-  readonly rows?: readonly { readonly id?: string; readonly cells: readonly (readonly Inline[])[] }[];
+  readonly rows?: readonly { readonly id?: string; readonly cells: readonly TableCell[] }[];
   readonly blocks?: readonly BlockInput[];
   readonly transcript?: readonly BlockInput[];
   readonly items?: readonly {
@@ -379,7 +384,7 @@ export type JinshuOp = OpCommon & (
       readonly rowId?: string;
       readonly before?: string;
       readonly after?: string;
-      readonly cells?: readonly (readonly Inline[])[];
+      readonly cells?: readonly TableCell[];
     }
   | {
       readonly op: 'table-column';
@@ -461,7 +466,6 @@ export type FormatRule =
   | 'code-language'
   | 'image-line'
   | 'list-start'
-  | 'checked-item'
   | 'table-header'
   // Reading: what a Markdown file said that the document keeps differently.
   | 'inline-image'
@@ -526,7 +530,7 @@ export type OriginKind = 'human' | 'agent' | 'external';
 export interface Origin {
   readonly kind: OriginKind;
   readonly id: string;
-  /** The name the person knows (Codex, Kimi); without it a human origin is the person themselves. */
+  /** The name the person knows; without it a human origin is the person themselves. */
   readonly label?: string;
   /** The agent conversation that made the change, as the host names it. */
   readonly conversation?: string;

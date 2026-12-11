@@ -33,7 +33,7 @@ export function NoResults() {
       {say => (
         <EmptyState
           title="No matching notes"
-          description={`Nothing matches "${query.value}". Check the spelling, or search all folders.`}
+          description={`Nothing matches “${query.value}”. Check the spelling, or search all folders.`}
           media={<vector aria-hidden paths={search} viewBox={[0, 0, 24, 24]} className="size-full" />}
           actions={
             <>

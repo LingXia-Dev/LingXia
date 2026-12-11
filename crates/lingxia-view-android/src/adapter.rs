@@ -801,7 +801,7 @@ impl ImageProvider for AndroidAdapter {
             if let Some(host) = host.upgrade() {
                 host.image_loaded(
                     id,
-                    Err("IMAGE_SOURCE: no image loader for this page".into()),
+                    Err("E_INVALID_ARG: no image loader for this page".into()),
                 );
             }
             return;
@@ -1326,7 +1326,7 @@ impl HostEvents for AndroidAdapter {
                 host.webview_event(
                     mount.web_id.clone(),
                     lingxia_view::WebViewInbound::Error {
-                        code: "WEBVIEW_UNSUPPORTED".into(),
+                        failure: lingxia_view::WebViewFailure::Unsupported,
                         message: "GPU composition is unavailable on this device".into(),
                     },
                 );

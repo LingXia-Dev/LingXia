@@ -136,7 +136,7 @@ fn panel_item_from_surface(
     surface: &serde_json::Value,
     activator: Option<&serde_json::Value>,
 ) -> Option<lingxia_host_config::PanelItem> {
-    use lingxia_host_config::{PanelContent, PanelContentKind, PanelItem};
+    use lingxia_host_config::{PanelContent, PanelContentKind, PanelEdge, PanelItem};
 
     if surface_id.is_empty()
         || surface.get("role").and_then(serde_json::Value::as_str) != Some("aside")
@@ -178,10 +178,13 @@ fn panel_item_from_surface(
         .and_then(serde_json::Value::as_str)
         .unwrap_or_default()
         .to_string();
-    let position = surface
-        .get("edge")
-        .and_then(serde_json::Value::as_str)
-        .and_then(panel_position_from_edge)?;
+    let edge = match surface.get("edge").and_then(serde_json::Value::as_str)? {
+        "start" => PanelEdge::Start,
+        "end" => PanelEdge::End,
+        "top" => PanelEdge::Top,
+        "bottom" => PanelEdge::Bottom,
+        _ => return None,
+    };
     let path = content
         .get("path")
         .and_then(serde_json::Value::as_str)
@@ -200,7 +203,7 @@ fn panel_item_from_surface(
         id: surface_id.to_string(),
         label,
         icon,
-        position,
+        edge,
         content: PanelContent {
             kind: content_kind,
             app_id: app_id.unwrap_or_default().to_string(),
@@ -209,16 +212,6 @@ fn panel_item_from_surface(
             query,
         },
     })
-}
-
-fn panel_position_from_edge(edge: &str) -> Option<lingxia_host_config::PanelPosition> {
-    match edge.trim() {
-        "left" => Some(lingxia_host_config::PanelPosition::Left),
-        "top" => Some(lingxia_host_config::PanelPosition::Top),
-        "bottom" => Some(lingxia_host_config::PanelPosition::Bottom),
-        "right" => Some(lingxia_host_config::PanelPosition::Right),
-        _ => None,
-    }
 }
 
 pub(crate) fn teardown_runner_display_language_session() {
@@ -542,7 +535,7 @@ pub(crate) fn init_with_platform(
 #[cfg(test)]
 mod tests {
     use super::{guest_surfaces_from_ui_config, panels_from_ui_config, seed_display_language};
-    use lingxia_host_config::PanelPosition;
+    use lingxia_host_config::PanelEdge;
 
     #[test]
     fn seeds_saved_display_language_before_runtime_init() {
@@ -609,7 +602,7 @@ mod tests {
                 "id": "assistant",
                 "role": "aside",
                 "attachTo": "main",
-                "edge": "right",
+                "edge": "end",
                 "content": {
                     "kind": "lxapp",
                     "appId": "lingxia-chat",
@@ -632,7 +625,7 @@ mod tests {
         assert_eq!(panels.items[0].id, "assistant");
         assert_eq!(panels.items[0].label, "AI Chat");
         assert_eq!(panels.items[0].icon, "icons/chat.pdf");
-        assert_eq!(panels.items[0].position, PanelPosition::Right);
+        assert_eq!(panels.items[0].edge, PanelEdge::End);
         assert_eq!(panels.items[0].content.app_id, "lingxia-chat");
         assert_eq!(panels.items[0].content.page.as_deref(), Some("chat"));
         assert_eq!(
@@ -647,7 +640,7 @@ mod tests {
             "surfaces": [{
                 "id": "assistant",
                 "role": "aside",
-                "edge": "right",
+                "edge": "end",
                 "content": { "kind": "lxapp", "appId": "lingxia-chat" }
             }, {
                 "id": "terminal",
@@ -687,7 +680,7 @@ mod tests {
         assert_eq!(panels.items.len(), 1);
         assert_eq!(panels.items[0].id, "terminal");
         assert_eq!(panels.items[0].label, "Terminal");
-        assert_eq!(panels.items[0].position, PanelPosition::Bottom);
+        assert_eq!(panels.items[0].edge, PanelEdge::Bottom);
         assert_eq!(
             panels.items[0].content.kind,
             lingxia_host_config::PanelContentKind::Terminal
@@ -701,7 +694,7 @@ mod tests {
             "surfaces": [{
                 "id": "lingxia-chat",
                 "role": "aside",
-                "edge": "right",
+                "edge": "end",
                 "content": { "kind": "lxapp", "appId": "lingxia-chat" }
             }, {
                 "id": "terminal",
@@ -728,11 +721,11 @@ mod tests {
         assert_eq!(panels.items.len(), 2);
         assert_eq!(panels.items[0].id, "lingxia-chat");
         assert_eq!(panels.items[0].icon, "icons/chat-8f2cc4f0240a.png");
-        assert_eq!(panels.items[0].position, PanelPosition::Right);
+        assert_eq!(panels.items[0].edge, PanelEdge::End);
         assert_eq!(panels.items[0].content.app_id, "lingxia-chat");
         assert_eq!(panels.items[1].id, "terminal");
         assert_eq!(panels.items[1].icon, "icons/terminal-00c8810c398d.png");
-        assert_eq!(panels.items[1].position, PanelPosition::Bottom);
+        assert_eq!(panels.items[1].edge, PanelEdge::Bottom);
         assert_eq!(
             panels.items[1].content.kind,
             lingxia_host_config::PanelContentKind::Terminal
@@ -759,6 +752,6 @@ mod tests {
         let panels = panels_from_ui_config(&ui).expect("panel config");
         assert_eq!(panels.items.len(), 1);
         assert_eq!(panels.items[0].id, "logs");
-        assert_eq!(panels.items[0].position, PanelPosition::Top);
+        assert_eq!(panels.items[0].edge, PanelEdge::Top);
     }
 }

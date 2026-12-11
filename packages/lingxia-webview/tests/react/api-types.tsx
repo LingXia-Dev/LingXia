@@ -131,7 +131,8 @@ export function Channels() {
 export function Leaving() {
   const guard = useConfirmLeave();
   const leaving: LeaveReason | null = guard.leaving;
-  guard.answer(false);
+  guard.stay();
+  guard.leave();
   useConfirmLeave({ enabled: false });
   useBackHandler(() => undefined);
   useBackHandler(() => undefined, { enabled: false });

@@ -161,10 +161,11 @@ function exampleSources(name) {
   return sources;
 }
 
-// What an app can change about a component without forking it, read from the recipe so it cannot drift.
+// What an app can change about a component without forking it, read from the recipe so it cannot drift: a
+// token's utility, or the token itself inside an arbitrary value (`rounded-[calc(var(--radius-checkbox)*0.8)]`).
 const scaleTokens = [...readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', 'tokens.css'), 'utf8').matchAll(/^\s*--(spacing|text|shadow|radius|animate)-([a-z0-9-]+):/gm)]
   .filter(([, , name]) => !name.includes('--'))
-  .map(([, kind, name]) => ({ token: `--${kind}-${name}`, pattern: new RegExp(`(?:^|[\\s:])${{ spacing: '(?:min-h|h|w|size|min-w)', text: 'text', shadow: 'shadow', radius: 'rounded(?:-[a-z]{1,2})?', animate: 'animate' }[kind]}-${name}(?![a-z0-9-])`) }));
+  .map(([, kind, name]) => ({ token: `--${kind}-${name}`, pattern: new RegExp(`(?:^|[\\s:])${{ spacing: '(?:min-h|h|w|size|min-w)', text: 'text', shadow: 'shadow', radius: 'rounded(?:-[a-z]{1,2})?', animate: 'animate' }[kind]}-${name}(?![a-z0-9-])|var\\(--${kind}-${name}\\)`) }));
 const roleNames = Object.keys((await palette()).roles.light).sort((a, b) => b.length - a.length);
 const rolePattern = new RegExp(`(?:bg|text|border(?:-[a-z])?|ring|inset-ring|divide|decoration|fill|stroke)-(${roleNames.map(name => name.replace(/-/g, '\\-')).join('|')})(?![a-z-])`, 'g');
 
@@ -302,9 +303,8 @@ function reference(doc, entry) {
   for (const part of doc.anatomy) lines.push(`| ${part.part} | \`<${entry.parts[part.part] ?? '?'}>\` | ${part.required ? 'yes' : 'no'} | ${cell(part.description)} |`);
   const t = entry.theming;
   lines.push('', '## What an app may override', '');
-  if (t.classProps.length) for (const prop of t.classProps) lines.push(`- \`${prop.name}\`${prop.on ? ` on ${prop.on}` : ''}: ${prop.description || 'classes merged after the recipe\'s, so they win.'}`);
+  if (t.classProps.length) for (const prop of t.classProps) lines.push(`- \`${prop.name}\`${prop.on ? ` on ${prop.on}` : ''}: ${prop.description || 'classes merged after the component\'s own, so they win.'}`);
   else lines.push('- No class props: it takes its look from its props, the tokens and the roles below.');
-  lines.push(`- The recipe, \`${doc.recipe.map}\` from \`${entry.import}/recipe\`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.`);
   lines.push(t.tokens.length ? `- Scale tokens it reads, set in the app's stylesheet under \`@theme\`: ${t.tokens.map(token => `\`${token}\``).join(', ')}.` : '- It reads no Liuli scale token.');
   lines.push(t.roles.length ? `- Color roles it paints with, set by the theme pack: ${t.roles.map(role => `\`${role}\``).join(', ')}.` : '- It paints with no color role of its own.');
   lines.push('', '## Accessibility', '');

@@ -50,7 +50,7 @@ that directory.
 
 | Import | Exports | What it is |
 | --- | --- | --- |
-| `@liulidesign/core/Button` | Button | Runs an action when pressed, with variants, sizes and a loading state |
+| `@liulidesign/core/Button` | buttonClasses, Button | Runs an action when pressed, with variants, sizes and a loading state |
 | `@liulidesign/core/ToggleButton` | ToggleButton | A button that turns one option on or off and stays down while on |
 | `@liulidesign/core/IconButton` | IconButton | A button that shows only an icon, with a name that is always read |
 | `@liulidesign/core/ButtonGroup` | ButtonGroup, ButtonGroupDivider, ButtonGroupSpacer | Buttons that belong together, apart or joined edge to edge, as one keyboard stop |
@@ -138,9 +138,9 @@ that directory.
 | `@liulidesign/core/AudioPlayer` | AudioPlayer | Draws an lx.audio player: artwork, the scrubber, the transport, speed, repeat, chapters and the list |
 <!-- components:end -->
 
-Each component also exports its class recipe at `@liulidesign/core/<Name>/recipe`, for styling a raw
-primitive to match. Its reference (props, anatomy, accessibility, examples, what an app may
-override) is `docs/<Name>.md`; `catalog.json` holds the same for agents and tools.
+A component's classes are not part of the contract; to make a raw `<button>` look like a Button, use
+`buttonClasses({ variant, size })`. Each component's reference (props, anatomy, accessibility,
+examples, what an app may override) is `docs/<Name>.md`; `catalog.json` holds the same for agents and tools.
 
 Beside the components:
 
@@ -151,8 +151,8 @@ Beside the components:
 | `@liulidesign/core/gestures` | `useGesture` (tap, double tap, hold, pan, swipe, step), `usePanZoom` (pinch, pan and wheel zoom with limits), `zone`, `zoomAbout`: see `docs/gestures.md` |
 | `@liulidesign/core/Icon/set` | The icon set provider, to swap the built-in icons for your own |
 
-`@liulidesign/core/internal/*` builds Liuli's own docs and tests: it is unsupported and absent from the
-published package. To test your own screens, render them with `@lingxia/view/testing` (by role and name);
+`@liulidesign/core/internal/*` is shared with Liuli's other packages and unsupported: never import it.
+To test your own screens, render them with `@lingxia/view/testing` (by role and name);
 Liuli's own tests assert wire props through the unstable `@lingxia/view/testing/wire`.
 
 ## Words

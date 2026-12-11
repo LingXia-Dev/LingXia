@@ -82,6 +82,8 @@ export const kebab = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$|^[A-Z0-9_]+$/;
 export const copiedLiterals = new Map([
   ['VectorGradient.units', "SVG's gradientUnits values"],
   ['VideoErrorReason', 'the camelCase ids of the lx error registry, shared with Logic'],
+  ['ImageErrorReason', 'the camelCase ids of the lx error registry, shared with Logic'],
+  ['WebViewErrorReason', 'the camelCase ids of the lx error registry, shared with Logic'],
   ['SystemColor', "CSS's system color keywords"],
   ['NamedColor', "CSS's named colors"],
   ['Color', "CSS's color keywords, currentColor and transparent, beside the roles"],
@@ -94,12 +96,14 @@ export const statusDomains = new Map([
   ['AvatarProps.status', "a person's presence (online, away, busy, offline)"],
   ['MessageBubbleProps.status', "a sent message's delivery (sending, sent, failed)"],
   ['MessageToolCallState.status', "an agent tool call's approval and run (waiting for approval, running, denied)"],
-  ['AgentResult.status', 'the result an agent tool returns to the model (ok, pending-review, error)'],
+  ['JinshuToolResult.status', 'the result an agent tool returns to the model (ok, pending-review, error)'],
   ['BlockSuggestion.status', 'whether a suggestion still applies to the document (stale)'],
-  ['JinshuEditorProps.saveStatus', "a document's save state (dirty, saving, saved)"],
-  ['JinshuPageFlags.saveStatus', "a document's save state (dirty, saving, saved)"],
-  ['JinshuSourceState.saveStatus', "a document's save state (dirty, saving, saved)"],
-  ['ChannelServerMessage.saveStatus', "a document's save state (dirty, saving, saved)"],
+  ['JinshuEditorProps.saveStatus', "a document's save state (saved, dirty, saving, conflict, failed)"],
+  ['JinshuPageState.saveStatus', "a document's save state (saved, dirty, saving, conflict, failed)"],
+  ['JinshuPageState.status', "whether a page's document is there to show (loading, ready, missing, failed)"],
+  ['JinshuSourceState.saveStatus', "a document's save state (saved, dirty, saving, conflict, failed)"],
+  ['SaveResult.status', "how one save ended (saved, conflict, failed)"],
+  ['ChannelServerMessage.saveStatus', "a document's save state (saved, dirty, saving, conflict, failed)"],
 ]);
 
 // The shared vocabularies: by the union's name or the prop's.

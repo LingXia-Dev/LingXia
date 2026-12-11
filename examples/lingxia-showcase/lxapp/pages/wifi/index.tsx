@@ -10,16 +10,14 @@ import type { PageConfig } from '@lingxia/logic';
 
 export const config = { orientation: 'landscape' } satisfies PageConfig;
 
-type Wifi = { ssid?: string; bssid?: string; secure?: boolean; signalStrength?: number; frequency?: number; connected?: boolean; state?: string };
-type WifiEvent = Wifi & { id: string; time: string };
 const shown = (value: unknown) => (value === undefined || value === null || value === '' ? '--' : String(value));
 const percent = (value?: number) => (typeof value === 'number' ? `${value}%` : '--');
 
 export function render({ data, actions }: View) {
   const ssid = useLocal('');
   const password = useLocal('');
-  const scan = useAction(actions.getWifiList);
-  const current = useAction(actions.getConnectedWifi);
+  const scan = useAction(actions.listWifi);
+  const current = useAction(actions.currentWifi);
   const connect = useAction(actions.connectWifi);
   const calls = { scan, current, connect };
   const failed = { scan: t('wifi.scanFailed'), current: t('wifi.readFailed'), connect: t('wifi.connectFailed') };
@@ -30,10 +28,10 @@ export function render({ data, actions }: View) {
     : error ? errorText(error, failed[last.value!])
       : data.status === 'found' ? t('wifi.state.found', { count: data.wifiList?.length ?? 0 })
         : data.status === 'connected' ? t('wifi.connected') : t(`wifi.state.${data.status}`);
-  const listening = !!data.wifiListenerEnabled;
-  const networks = (data.wifiList ?? []) as Wifi[];
-  const connected = data.connectedWifi as Wifi | null;
-  const events = (data.wifiConnectedEvents ?? []) as WifiEvent[];
+  const listening = data.wifiListenerEnabled;
+  const networks = data.wifiList ?? [];
+  const connected = data.connectedWifi;
+  const events = data.wifiConnectedEvents;
   return (
     <page title={t('title.wifi')} className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
@@ -54,7 +52,7 @@ export function render({ data, actions }: View) {
               <MetadataList label={t('wifi.connectedWifi')} data-testid="wifi-connected" items={[
                 { id: 'SSID', label: "SSID", value: shown(connected.ssid) },
                 { id: 'BSSID', label: "BSSID", value: shown(connected.bssid) },
-                { id: 'secure', label: t('wifi.secure'), value: shown(connected.secure ? 'Yes' : 'No') },
+                { id: 'secure', label: t('wifi.secure'), value: connected.secure ? t('common.yes') : t('common.no') },
                 { id: 'signal', label: t('wifi.signal'), value: percent(connected.signalStrength) },
                 { id: 'frequency', label: t('wifi.frequency'), value: shown(connected.frequency === undefined ? undefined : `${connected.frequency} MHz`) },
               ]} />
@@ -65,15 +63,15 @@ export function render({ data, actions }: View) {
             description={t('wifi.listenToWifiConnection')}
             action={
               <view className="flex-row gap-2">
-                <Button variant="primary" size="sm" data-testid="wifi-listener-on" disabled={listening} clickAction={actions.onWifiConnected} label={t('wifi.on')} />
-                <Button size="sm" data-testid="wifi-listener-off" disabled={!listening} clickAction={actions.offWifiConnected} label={t('wifi.off')} />
+                <Button variant="primary" size="sm" data-testid="wifi-listener-on" disabled={listening} clickAction={actions.watchWifi} label={t('wifi.on')} />
+                <Button size="sm" data-testid="wifi-listener-off" disabled={!listening} clickAction={actions.unwatchWifi} label={t('wifi.off')} />
               </view>
             }
           >
             <view className="flex-row items-center justify-between">
-              <text data-testid="wifi-listener-status" className="text-xs text-muted">{`Listening: ${listening ? 'On' : 'Off'}`}</text>
+              <text data-testid="wifi-listener-status" className="text-xs text-muted">{t('wifi.listening', { state: listening ? t('wifi.on') : t('wifi.off') })}</text>
               {events.length > 0 && (
-                <Button variant="ghost" size="sm" data-testid="wifi-clear-events" clickAction={actions.clearWifiConnectedEvents} label={t('wifi.clear')} />
+                <Button variant="ghost" size="sm" data-testid="wifi-clear-events" clickAction={actions.clearWifiEvents} label={t('wifi.clear')} />
               )}
             </view>
             {!events.length ? (
@@ -92,7 +90,7 @@ export function render({ data, actions }: View) {
                     <text className="text-[11px] text-muted">
                       {t('wifi.eventState', { state: event.connected ? t('wifi.connected') : t('wifi.disconnected') })}
                     </text>
-                    <text className="text-[11px] text-muted">{`Secure: ${event.secure === undefined ? '--' : event.secure ? 'Yes' : 'No'}`}</text>
+                    <text className="text-[11px] text-muted">{t('wifi.eventSecure', { value: event.secure === undefined ? '--' : event.secure ? t('common.yes') : t('common.no') })}</text>
                   </view>
                 ))}
               </view>

@@ -86,7 +86,7 @@ export const groups: Group[] = [
       entry('api-wifi', 'api.wifi', { page: 'wifi' }),
       entry('api-share', 'api.share', { page: 'share' }, 'api.shareDetail'),
       entry('api-clipboard', 'api.clipboard', { page: 'clipboard' }, 'api.clipboardDetail'),
-      entry('api-leaveguard', 'api.leaveguard', { page: 'leaveGuard' }, 'api.leaveguardDetail'),
+      entry('api-leaveguard', 'api.leaveguard', { page: 'leave-guard' }, 'api.leaveguardDetail'),
     ],
   },
   {
@@ -96,10 +96,10 @@ export const groups: Group[] = [
       media('Pictures', 'Pictures', 'api.mediaPictures'),
       media('Videos', 'Videos', 'api.mediaVideos'),
       entry('api-audio', 'api.mediaAudio', { page: 'audio' }, 'api.mediaAudioDetail'),
-      media('ScanCode', 'scanCode', 'api.mediaScanCode'),
-      media('ImageInfo', 'imageInfo', 'api.mediaImageInfo'),
-      media('VideoTools', 'videoTools', 'api.mediaVideoTools'),
-      media('SaveToAlbum', 'saveToAlbum', 'api.mediaSaveToAlbum'),
+      media('ScanCode', 'ScanCode', 'api.mediaScanCode'),
+      media('ImageInfo', 'ImageInfo', 'api.mediaImageInfo'),
+      media('VideoTools', 'VideoTools', 'api.mediaVideoTools'),
+      media('SaveToAlbum', 'SaveToAlbum', 'api.mediaSaveToAlbum'),
     ],
   },
   {
@@ -107,7 +107,7 @@ export const groups: Group[] = [
     label: 'api.group.file',
     entries: [
       entry('api-file', 'api.file', { page: 'file', params: { section: 'openFile' } }),
-      entry('api-choose-file', 'api.chooseFile', { page: 'file', params: { section: 'chooseFile' } }),
+      entry('api-choose-file', 'api.chooseFile', { page: 'file', params: { section: 'pickFile' } }),
     ],
   },
 ];

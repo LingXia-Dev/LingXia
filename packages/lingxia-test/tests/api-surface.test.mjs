@@ -314,7 +314,8 @@ test("each entry exports only its own job", async () => {
   assert.throws(() => [...main.pages], /filled in by `lxdev test`/);
   const runner = await import("@lingxia/test/runner");
   assert.deepEqual(Object.keys(runner).sort(), [
-    "DEFAULT_ACTION_TIMEOUT_MS", "DEFAULT_TEST_TIMEOUT_MS", "PACKAGE_NAME", "PUBLIC_CAPABILITIES", "VERSION",
+    "DEFAULT_ACTION_TIMEOUT_MS", "DEFAULT_TEST_TIMEOUT_MS", "LX_REQUIRED_RUNTIME_SHAPE_NAMES",
+    "LX_RETURNED_OBJECT_SURFACES", "LX_RUNTIME_SURFACES", "PACKAGE_NAME", "PUBLIC_CAPABILITIES", "VERSION",
     "list", "rawAutomation", "renderJUnit", "reset", "run", "skipTestFiles", "trackPublicSurface",
   ]);
   assert.deepEqual(Object.keys(await import("@lingxia/test/report")), []);

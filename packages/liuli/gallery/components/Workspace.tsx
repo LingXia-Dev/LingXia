@@ -58,7 +58,7 @@ export function Workspace({ page, onSelect }: WorkspaceProps) {
               <text className="text-title font-semibold tracking-tight text-text">Liuli</text>
               <text className="text-body text-muted">琉璃</text>
             </view>
-            <text className="text-footnote text-faint">{`${version} · ${statusText(packageStatus)}`}</text>
+            <text className="text-footnote text-muted">{`${version} · ${statusText(packageStatus)}`}</text>
           </view>
           <NavList label={t('workspace.nav')} sections={sectionsOf()} value={current} onChange={select} data-testid="gallery-nav" />
         </ListDetail.List>

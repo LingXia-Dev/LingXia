@@ -39,7 +39,7 @@ export function BordersDemo() {
 }
 
 // A gap between a fill and its ring, a filled gap, an inset ring; the button and the switch ring
-// only from a key. The second avatar's ring is the surface's colour, so it cuts into the first.
+// only from a key. The second avatar's ring is the surface's color, so it cuts into the first.
 export function RingsDemo() {
   const on = useLocal(false);
   const t = useSay();
@@ -118,7 +118,7 @@ export function VideoDemo() {
       </view>
       <view className="flex-row items-center gap-3">
         <Button variant="primary" data-testid="lab-video-toggle" size="sm" onClick={() => (clip.paused ? clip.play() : clip.pause())} label={t(clip.paused ? labels.play : labels.pause)} />
-        <Readout testId="lab-video-state" state={`paused=${clip.paused}`}>{t(readouts.video(!clip.paused, at, of))}</Readout>
+        <Readout data-testid="lab-video-state" state={`paused=${clip.paused}`}>{t(readouts.video(!clip.paused, at, of))}</Readout>
       </view>
     </>
   );
@@ -158,7 +158,7 @@ export function WebViewDemo() {
       </view>
       <view className="flex-row items-center gap-3">
         <Button variant="primary" data-testid="lab-webview-hash" size="sm" onClick={() => hash.set(hash.value === '#part-2' ? '#part-1' : '#part-2')} label={hash.value === '#part-2' ? '#part-1' : '#part-2'} />
-        <Readout testId="lab-webview-state" state={`title=${web.title} hash=${ackHash.value} taps=${taps.value} sheet=${sheet.value}`}>
+        <Readout data-testid="lab-webview-state" state={`title=${web.title} hash=${ackHash.value} taps=${taps.value} sheet=${sheet.value}`}>
           {`${web.title || 'loading'}${ackHash.value ? ` · ${ackHash.value}` : ''} · taps=${taps.value}`}
         </Readout>
       </view>
@@ -184,7 +184,7 @@ export function WebViewDemo() {
   );
 }
 
-type Pin = { x: number; y: number; moves: number; end?: 'done' | 'cancelled' };
+type Pin = { x: number; y: number; moves: number; end?: 'done' | 'canceled' };
 const pinText = (pin: Pin | null) => (pin ? `${pin.x},${pin.y} moves=${pin.moves}${pin.end ? ` ${pin.end}` : ''}` : 'none');
 
 // The same page twice, which cannot scroll: a drag on the first passes to the screen, the second
@@ -200,7 +200,7 @@ export function WebDragsDemo() {
   const take = (into: Local<Pin | null>) => (ev: { data: unknown }) => {
     const msg = ev.data as Partial<Pin> & { kind?: string } | null;
     if (msg?.kind === 'pin' && typeof msg.x === 'number' && typeof msg.y === 'number')
-      into.set({ x: msg.x, y: msg.y, moves: msg.moves ?? 0, end: msg.end === 'done' || msg.end === 'cancelled' ? msg.end : undefined });
+      into.set({ x: msg.x, y: msg.y, moves: msg.moves ?? 0, end: msg.end === 'done' || msg.end === 'canceled' ? msg.end : undefined });
   };
   return (
     <>
@@ -212,7 +212,7 @@ export function WebDragsDemo() {
         onMessage={take(own)} onLoad={() => loaded.set(loaded.value + 1)} className="w-full h-28 rounded-xl border border-line" />
       <view className="flex-row items-center gap-3">
         <Button data-testid="lab-web-drags-reset" size="sm" variant="secondary" onClick={() => { plain.set(null); own.set(null); }} label={t(labels.reset)} />
-        <Readout testId="lab-web-drags-state" state={`loaded=${loaded.value} plain=${pinText(plain.value)} own=${pinText(own.value)}`}>
+        <Readout data-testid="lab-web-drags-state" state={`loaded=${loaded.value} plain=${pinText(plain.value)} own=${pinText(own.value)}`}>
           {t(readouts.pins(plain.value ? `${plain.value.x}, ${plain.value.y}` : '-', own.value ? `${own.value.x}, ${own.value.y}` : '-'))}
         </Readout>
       </view>
@@ -236,7 +236,7 @@ export function WebSchemeDemo() {
           if (msg?.kind === 'scheme') read.set({ scheme: msg.scheme ?? '', changes: msg.changes ?? 0, background: msg.background ?? '' });
         }}
         className="w-full h-20 rounded-xl border border-line" />
-      <Readout testId="lab-web-scheme-state"
+      <Readout data-testid="lab-web-scheme-state"
         state={`loads=${loads.value} scheme=${read.value?.scheme ?? 'none'} changes=${read.value?.changes ?? 0} background=${read.value?.background ?? ''}`}>
         {t(readouts.scheme(read.value?.scheme ?? '-', read.value?.changes ?? 0))}
       </Readout>
@@ -258,7 +258,7 @@ export function WebMotionDemo() {
         <webview webView={web} data-testid="lab-web-motion-frame" src="public/embed/motion.html" aria-label={t(labels.webMotionFrame)}
           onLoad={() => loads.set(loads.value + 1)} className="w-full h-full rounded-xl" />
       </view>
-      <Readout testId="lab-web-motion-state" state={`loads=${loads.value} faded=${faded.value}`} />
+      <Readout data-testid="lab-web-motion-state" state={`loads=${loads.value} faded=${faded.value}`} />
     </>
   );
 }
@@ -278,7 +278,7 @@ export function WebScrollDemo() {
           if (msg?.kind === 'scroll' && typeof msg.top === 'number') at.set({ top: msg.top, end: msg.end === true });
         }}
         className="w-full h-40 rounded-xl border border-line" />
-      <Readout testId="lab-web-scroll-state" state={`loads=${loads.value} top=${at.value?.top ?? -1} end=${at.value?.end === true}`}>
+      <Readout data-testid="lab-web-scroll-state" state={`loads=${loads.value} top=${at.value?.top ?? -1} end=${at.value?.end === true}`}>
         {t(readouts.scrolled(at.value?.top ?? 0, at.value?.end === true))}
       </Readout>
     </>
@@ -311,7 +311,7 @@ export function ScatterDemo() {
         className="h-56 rounded-xl bg-surface-sunken" />
       <view className="flex-row items-center gap-3">
         <Button variant="primary" data-testid="lab-scatter-shuffle" size="sm" onClick={() => seed.set(seed.value + 1)} label={t(labels.shuffle)} />
-        <Readout testId="lab-scatter-sample" state={`sample=${seed.value}`}>{t(readouts.scatter(seed.value))}</Readout>
+        <Readout data-testid="lab-scatter-sample" state={`sample=${seed.value}`}>{t(readouts.scatter(seed.value))}</Readout>
       </view>
     </>
   );
@@ -363,7 +363,7 @@ export function SketchDemo() {
         className="h-48 rounded-xl border border-line bg-surface" />
       <view className="flex-row items-center gap-3">
         <Button variant="primary" data-testid="lab-sketch-clear" size="sm" onClick={clear} label={t(labels.clear)} />
-        <Readout testId="lab-sketch-strokes" state={`strokes=${strokes.value.length}`}>{t(readouts.sketch(strokes.value.length))}</Readout>
+        <Readout data-testid="lab-sketch-strokes" state={`strokes=${strokes.value.length}`}>{t(readouts.sketch(strokes.value.length))}</Readout>
       </view>
     </>
   );
@@ -433,7 +433,7 @@ export function LiveDemo({ view }: Needs<{}, { liveSeries(): AsyncGenerator<numb
       <canvas data-testid="lab-live-canvas" ref={canvas} aria-label={t(labels.liveTrace)} className="h-32 rounded-xl bg-surface-sunken" />
       <view className="flex-row items-center gap-3">
         <Button variant="primary" data-testid="lab-live-toggle" size="sm" onClick={toggle} label={t(running ? labels.pause : labels.play)} />
-        <Readout testId="lab-live-value" state={`value=${running ? 'live' : last.current ?? 'none'}`}>{t(readouts.live(running, last.current))}</Readout>
+        <Readout data-testid="lab-live-value" state={`value=${running ? 'live' : last.current ?? 'none'}`}>{t(readouts.live(running, last.current))}</Readout>
       </view>
     </>
   );
@@ -452,11 +452,11 @@ export function ProgressDemo() {
   const t = useSay();
   return (
     <>
-      <ProgressBar value={done.value} label="Upload" testId="lab-progress-bar" />
-      <ProgressBar label="Syncing" testId="lab-progress-busy" />
+      <ProgressBar value={done.value} label="Upload" data-testid="lab-progress-bar" />
+      <ProgressBar label="Syncing" data-testid="lab-progress-busy" />
       <view className="flex-row gap-4 items-center">
-        <ProgressRing value={done.value} label="Storage" valueText={`${done.value} of 100 GB`} testId="lab-progress-ring" />
-        <ProgressRing label="Connecting" testId="lab-progress-spin" />
+        <ProgressRing value={done.value} label="Storage" valueText={`${done.value} of 100 GB`} data-testid="lab-progress-ring" />
+        <ProgressRing label="Connecting" data-testid="lab-progress-spin" />
         <Button variant="primary" data-testid="lab-progress-more" size="sm" onClick={() => done.set(Math.min(100, done.value + 20))} label={t(labels.more)} />
       </view>
     </>
@@ -493,7 +493,7 @@ export function ControlsDemo() {
       <switch data-testid="lab-controls-power" bind={power} aria-label={t(labels.power)} className="text-sm track:w-11 track:h-6 checked:track:bg-accent-solid thumb:size-5 active:thumb:w-6">{t(labels.power)}</switch>
       <switch data-testid="lab-controls-locked" value disabled onChange={() => {}} aria-label={t(labels.lockedOn)} className="text-sm">{t(labels.lockedOn)}</switch>
       <textarea data-testid="lab-controls-notes" bind={notes} rows={3} maxRows={6} aria-label={t(labels.notes)} placeholder={t(labels.severalLines)} className={field} />
-      <Readout testId="lab-controls-values" state={`size=${size.value} volume=${volume.value} notes=${notes.value.length}`}>
+      <Readout data-testid="lab-controls-values" state={`size=${size.value} volume=${volume.value} notes=${notes.value.length}`}>
         {t(readouts.controls(size.value, volume.value, notes.value.length))}
       </Readout>
     </>
@@ -527,7 +527,7 @@ export function SelectDemo() {
           options={[{ value: 'q', label: long }, { value: 'm', label: short }]} />
         <SelectChevron />
       </view>
-      <Readout testId="lab-select-values" state={`plan=${plan.value} billing=${billing.value}`}>{t(readouts.select(plan.value, billing.value))}</Readout>
+      <Readout data-testid="lab-select-values" state={`plan=${plan.value} billing=${billing.value}`}>{t(readouts.select(plan.value, billing.value))}</Readout>
     </>
   );
 }
@@ -640,7 +640,7 @@ export function BlockLinkDemo() {
           {t(liked.value ? labels.liked : labels.like)}
         </button>
       </button>
-      <Readout testId="lab-block-link-state" state={`liked=${liked.value}`}>{t(readouts.liked(liked.value))}</Readout>
+      <Readout data-testid="lab-block-link-state" state={`liked=${liked.value}`}>{t(readouts.liked(liked.value))}</Readout>
     </>
   );
 }

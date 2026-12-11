@@ -89,11 +89,11 @@ function runSequence(seed) {
 
     const initial = createDocument({
       title: 'Property',
-      blocks: [heading(1, 'Start', 'h0'), ...['alpha', 'beta', 'gamma', 'delta'].map((w, i) => paragraph(`${w} one two`, `p${i}`))],
+      blocks: [heading(1, 'Start', { id: 'h0' }), ...['alpha', 'beta', 'gamma', 'delta'].map((w, i) => paragraph(`${w} one two`, { id: `p${i}` }))],
     });
     const source = createJinshuSource({ key: `prop-${seed}`, defaultDoc: initial });
     const editor = fakeChannel();
-    source.serve(editor, { doc: source.key, role: 'editor' });
+    source.serve({ doc: source.key, role: 'editor' }, editor);
 
     let counter = 0;
     let freshIds = 0;
@@ -211,7 +211,7 @@ function runSequence(seed) {
         const sug = pick(state().suggestions);
         if (!sug) continue;
         const accept = chance(0.6);
-        const res = accept ? source.acceptSuggestion(sug.id, HUMAN) : source.rejectSuggestion(sug.id);
+        const res = accept ? source.review('accept', sug.id) : source.review('reject', sug.id);
         action = `human ${accept ? 'accepts' : 'rejects'} ${sug.kind} suggestion ${sug.id} (${res.problems[0]?.code ?? 'ok'})`;
         if (!accept && errorsIn(res.problems).length) fail(step, `${action}: a reject never fails`);
       } else if (roll < 0.68) {
@@ -228,7 +228,7 @@ function runSequence(seed) {
           action = `${agent.origin.id} reads @${agent.base}`;
         } else if (chance(0.12) && agent.batches.length) {
           const batchId = agent.batches.pop();
-          const res = source.undo(batchId, agent.origin);
+          const res = source.agent(agent.origin).undo(batchId);
           action = `${agent.origin.id} undoes ${batchId} (${res.problems[0]?.code ?? 'ok'})`;
           if (errorsIn(res.problems).length === 0) {
             const after = tokensIn(doc());
@@ -304,7 +304,7 @@ describe('property: concurrent human and agent edits', () => {
 // Each was first found by the sequences above; kept as plain cases so they stay covered whatever the seeds hit.
 describe('property: found cases', () => {
   const AGENT = AGENTS[0];
-  const three = () => createDocument({ blocks: [paragraph('zero', 'p0'), paragraph('one', 'p1'), paragraph('two', 'p2')] });
+  const three = () => createDocument({ blocks: [paragraph('zero', { id: 'p0' }), paragraph('one', { id: 'p1' }), paragraph('two', { id: 'p2' })] });
   const human = (source, ops) => source.apply({ batchId: `h${Math.random()}`, origin: HUMAN, base: source.getState().revision, ops });
 
   it('a merge counts as a change to the block it folds into', () => {
@@ -327,13 +327,13 @@ describe('property: found cases', () => {
   });
 
   it("undoing an agent's delete does not fold a later merge into the restored block", () => {
-    const doc = createDocument({ blocks: [...three().blocks, paragraph('three', 'p3')] }); // a delete under the large-edit guard
+    const doc = createDocument({ blocks: [...three().blocks, paragraph('three', { id: 'p3' })] }); // a delete under the large-edit guard
     const source = createJinshuSource({ key: 'merge-replay', defaultDoc: doc });
     source.apply({ batchId: 'del', origin: AGENT, base: source.getState().revision, ops: [{ op: 'delete', id: 'p1' }] });
     human(source, [{ op: 'merge', id: 'p2' }]);
     const before = source.getState().doc;
     assert.equal(plainText(before.blocks[0].runs), 'zerotwo');
-    assert.equal(source.undo('del', AGENT).problems[0]?.code, 'REJECTED');
+    assert.equal(source.agent(AGENT).undo('del').problems[0]?.code, 'REJECTED');
     assert.deepEqual(source.getState().doc, before);
   });
 });

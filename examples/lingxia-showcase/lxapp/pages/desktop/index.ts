@@ -1,4 +1,4 @@
-import { definePage, lx, type PageSurface } from '@lingxia/logic';
+import { definePage, lx } from '@lingxia/logic';
 
 const WINDOW_KEY = 'desktop-window';
 const FLOAT_KEY = 'desktop-float';
@@ -18,7 +18,7 @@ export default definePage({
       const existing = lx.nav.surface(key);
       if (existing?.kind === 'page' && existing.alive) return existing.show();
       const params = { from: 'desktop' };
-      const surface: PageSurface = placement === 'window'
+      const surface = placement === 'window'
         ? lx.nav.open({ page: 'surface', params }, {
             placement: 'window',
             chrome: lx.supports('nav.window.fullChrome') ? 'full' : 'system',
@@ -26,8 +26,7 @@ export default definePage({
             size: { width: 480, height: 640 },
           })
         : lx.nav.open({ page: 'surface', params }, { placement: 'float', key, size: { width: '60%', height: '75%' } });
-      surface.onMessage(payload => {
-        const message = String((payload as { message?: unknown } | null)?.message ?? '');
+      surface.onMessage(({ message }) => {
         page.set(placement === 'window' ? { windowMessage: message } : { floatMessage: message });
       }, { signal: page.signal });
       await surface.opened;
@@ -39,8 +38,8 @@ export default definePage({
       actions: {
         openWindow: () => openPage(WINDOW_KEY, 'window'),
         openFloat: () => openPage(FLOAT_KEY, 'float'),
-        openAside: () => lx.nav.open({ url: WEB_URL }, { placement: 'aside', edge: 'right' }).opened,
-        openShowcaseWeb: () => lx.control.workspace.open({ app: 'lingxia-showcase-web' }, { placement: 'aside', edge: 'right' }).opened,
+        openAside: () => lx.nav.open({ url: WEB_URL }, { placement: 'aside', edge: 'end' }).opened,
+        openShowcaseWeb: () => lx.control.workspace.open({ app: 'lingxia-showcase-web' }, { placement: 'aside', edge: 'end' }).opened,
         openTab: () => lx.nav.go({ url: WEB_URL }),
         // The host declares the terminal for macOS and Windows, where this tab shows.
         openTerminal: () => lx.control.terminal.open(),

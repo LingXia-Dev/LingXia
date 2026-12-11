@@ -37,5 +37,5 @@ export function Bullets() {
 }
 
 export function Specimen() {
-  return <GaugeChart rows={[{ name: 'Score', score: 72 }]} x="name" y="score" ranges={[40, 70, 100]} label="Score" size="sm" />;
+  return <GaugeChart rows={[{ name: 'Score', score: 72 }]} x="name" y="score" ranges={[40, 70, 100]} label="Score" size="xs" />;
 }

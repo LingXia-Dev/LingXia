@@ -136,14 +136,14 @@ Video and audio are plain HTML `<video>` / `<audio>`.
 A pushed page can hold itself while it has unsaved changes. When the user
 then tries to leave — navigation bar back or home, Android/Harmony system
 back, the edge swipe — the page stays and the guard's `leaving` turns to
-`'back'` or `'home'`. Answer `true` to let the user go (the host then does
-what they asked), `false` to stay. Works without Logic.
+`'back'` or `'home'`. `leave()` lets the user go (the host then does what they
+asked), `stay()` keeps the page. Works without Logic.
 
 ```tsx
 import { useConfirmLeave } from '@lingxia/webview/react';
 
 const guard = useConfirmLeave({ enabled: dirty });
-{guard.leaving && <ConfirmDiscard onDone={(leave) => guard.answer(leave)} />}
+{guard.leaving && <ConfirmDiscard onDiscard={guard.leave} onKeep={guard.stay} />}
 ```
 
 `guard.request('back')` asks as the user's back would (a custom back button).

@@ -94,5 +94,5 @@ export function Bubbles() {
 }
 
 export function Specimen() {
-  return <ScatterChart rows={people} x="height" y="weight" groupField="group" label="Height and weight" legendPlacement="none" size="sm" />;
+  return <ScatterChart rows={people} x="height" y="weight" groupField="group" label="Height and weight" legendPlacement="none" size="xs" className="w-28 self-center" />;
 }

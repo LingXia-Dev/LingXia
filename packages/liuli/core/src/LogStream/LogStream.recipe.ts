@@ -36,6 +36,8 @@ export const logStreamRecipe = {
   },
   list: {
     base: 'grow basis-0 min-h-0 py-2',
+    /** Scrolled down from the first line: the top edge fades, so a line cut there reads as more above. */
+    more: 'mask-[linear-gradient(to_bottom,transparent_0,#000_1.5rem)]',
   },
   row: {
     base: 'px-3 py-0.5 font-mono text-caption text-text',

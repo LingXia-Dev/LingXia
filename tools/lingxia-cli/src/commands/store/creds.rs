@@ -130,40 +130,41 @@ fn wallet_creds<T: serde::de::DeserializeOwned>(
         })
 }
 
-/// Resolve Microsoft Store credentials: env group (`LINGXIA_MSSTORE_*`) → wallet.
+/// Resolve Microsoft Store credentials: env group (`LINGXIA_WINDOWS_*`) → wallet.
 pub fn resolve_msstore() -> Result<MsStoreCreds> {
     if let Some([tenant, client_id, client_secret]) = env_group([
-        "LINGXIA_MSSTORE_TENANT",
-        "LINGXIA_MSSTORE_CLIENT_ID",
-        "LINGXIA_MSSTORE_CLIENT_SECRET",
+        "LINGXIA_WINDOWS_TENANT",
+        "LINGXIA_WINDOWS_CLIENT_ID",
+        "LINGXIA_WINDOWS_CLIENT_SECRET",
     ])? {
         return Ok(MsStoreCreds {
             tenant,
             client_id,
             client_secret,
-            seller_id: env_nonempty("LINGXIA_MSSTORE_SELLER_ID"),
+            seller_id: env_nonempty("LINGXIA_WINDOWS_SELLER_ID"),
         });
     }
     wallet_creds(
-        "msstore",
+        "windows",
         "Microsoft Store identity",
-        Some(&|| crate::commands::auth::store_inline_login("msstore")),
+        Some(&|| crate::commands::auth::store_inline_login("windows")),
     )
 }
 
-/// Resolve Google Play credentials: env (`LINGXIA_GPLAY_*`, JSON path or the
+/// Resolve Google Play credentials: env (`LINGXIA_GOOGLEPLAY_*`, JSON path or the
 /// inline email + key pair) → wallet.
 pub fn resolve_googleplay() -> Result<GooglePlayCreds> {
-    if let Some([path]) = env_group(["LINGXIA_GPLAY_SERVICE_ACCOUNT_JSON"])? {
+    if let Some([path]) = env_group(["LINGXIA_GOOGLEPLAY_SERVICE_ACCOUNT_JSON"])? {
         return Ok(GooglePlayCreds {
             service_account_json: Some(path),
             client_email: None,
             private_key: None,
         });
     }
-    if let Some([email, key]) =
-        env_group(["LINGXIA_GPLAY_CLIENT_EMAIL", "LINGXIA_GPLAY_PRIVATE_KEY"])?
-    {
+    if let Some([email, key]) = env_group([
+        "LINGXIA_GOOGLEPLAY_CLIENT_EMAIL",
+        "LINGXIA_GOOGLEPLAY_PRIVATE_KEY",
+    ])? {
         return Ok(GooglePlayCreds {
             service_account_json: None,
             client_email: Some(email),

@@ -29,6 +29,9 @@ test('gallery: home opens every category, and each category every page', { start
     const card = view.testId(`open-${category}`);
     await card.click();
     await expect(card).toHaveCount(0);
+    // Every tile's specimen fits its stage: a tile marks one that is cut off.
+    await view.settled().catch(() => {});
+    for (const page of pages) await expect(view.testId(`open-${page}-cut`), `${page}'s specimen is cut off on its tile`).toHaveCount(0);
     for (const page of pages) {
       const tile = view.testId(`open-${page}`);
       await tile.click();

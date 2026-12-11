@@ -194,7 +194,7 @@ test('Attached: a long paste becomes a block beside the draft that previews, rem
   screen.press(screen.getByTestId('attached-pasted-1-remove'));
   assert.equal(screen.queryAll(node => node.testId === 'attached-pasted-1').length, 0);
   screen.press(screen.getByTestId('attached-send'));
-  assert.ok(screen.getByText('Sent "The route and the packing list.short" with 2 files and 1 pasted'));
+  assert.ok(screen.getByText('Sent “The route and the packing list.short” with 2 files and 1 pasted'));
   assert.equal(screen.queryAll(node => node.testId === 'attached-pasted-0').length, 0, 'sent blocks clear themselves');
 });
 

@@ -1,6 +1,7 @@
-import { useLocal } from '@lingxia/view';
+import { cx, useLocal } from '@lingxia/view';
 import { Said } from '../example';
 import { Schedule, type ScheduleEntry, type ScheduleView } from './Schedule';
+import { scheduleRecipe } from './Schedule.recipe';
 
 // A fixed week, so the picture is the same each time: today is Wednesday 4 March 2026, a quarter past two.
 const today = '2026-03-04';
@@ -62,5 +63,21 @@ export function Day() {
 }
 
 export function Specimen() {
-  return <Schedule label="Wednesday" events={events} today={today} now={now} defaultView="day" views={['day']} hours={[9, 13]} />;
+  // A day's hours are taller than a tile: two events against the hour rail, in the schedule's own event marks.
+  const r = scheduleRecipe.event;
+  return (
+    <view className="w-36 flex-row gap-1.5">
+      <view className="justify-between">
+        {['9', '10', '11'].map(hour => <text key={hour} className="text-caption text-muted tabular-nums leading-none">{hour}</text>)}
+      </view>
+      <view className="grow basis-0 gap-1 border-s border-line ps-1">
+        <view className={cx('h-7 justify-center rounded-e-segment border-s-3 px-1.5', r.bar[1], r.tint[1])}>
+          <text className="text-caption font-semibold text-text truncate">Stand-up</text>
+        </view>
+        <view className={cx('h-11 justify-center rounded-e-segment border-s-3 px-1.5', r.bar[2], r.tint[2])}>
+          <text className="text-caption font-semibold text-text truncate">Design review</text>
+        </view>
+      </view>
+    </view>
+  );
 }

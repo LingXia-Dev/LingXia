@@ -1,17 +1,13 @@
 # Limits and compatibility
 
 ```tsx
-import { List, useEnv } from '@lingxia/view';
+import { List } from '@lingxia/view';
 
 const rows = Array.from({ length: 10000 }, (_, i) => ({ id: `r${i}`, label: `Row ${i + 1}` }));
 
 export function render() {
-  const env = useEnv();
   return (
     <page>
-      {env.renderer?.fallback === 'driver' && (
-        <text role="status" className="px-4 py-2 text-xs bg-warning-soft">Rendering without the GPU on this device.</text>
-      )}
       <List items={rows} getKey={row => row.id} renderItem={row => <text className="px-4 py-3 text-sm">{row.label}</text>}
         getItemHeight={() => 44} />
     </page>
@@ -53,12 +49,11 @@ that renders it with the same LingXia version.
 
 Some GPU drivers crash while compiling the renderer's pipelines. The host records the device's adapter
 before its first GPU frame; if that process dies, the adapter is never used again and pages render
-through another GPU backend or on the CPU. `env.renderer.fallback` is `'driver'` while such a fallback
-is in effect. The CPU path draws the same frames.
+through another GPU backend or on the CPU. The CPU path draws the same frames.
 
 ## Platform status
 
 Native pages render on Android, iOS, macOS, HarmonyOS and Windows.
 
 Known gap, a defect to fix rather than a rule to write against: a paste carries files on Android,
-macOS (pictures and files) and iOS (pictures); on Windows and HarmonyOS `PasteEvent.files` is empty.
+macOS and Windows (pictures and files) and iOS (pictures); on HarmonyOS `PasteEvent.files` is empty.

@@ -86,8 +86,8 @@ export interface Props extends DataAttributes {
   tabIndex?: -1;
   /**
    * A `useElement()` handle to attach: its `focus()`, `reveal()` and `box` then reach this element; an
-   * `<input>` or `<textarea>` also takes `useEditor()`. One handle per element; a component forwards its
-   * caller's with `ref={props.ref ?? own}`.
+   * `<input>` or `<textarea>` also takes `useEditor()`, a `<List>` `useList()`. One handle per element;
+   * a component forwards its caller's with `ref={props.ref ?? own}`.
    */
   ref?: ElementHandle;
 }
@@ -150,7 +150,6 @@ export interface Channel<T = unknown, S = unknown> extends AsyncIterable<Readonl
   /** Settles once, when either side ends the channel; `error` is set when it ended in failure. Never rejects. */
   readonly closed: Promise<{ readonly error?: LxError }>;
 }
-export interface Channels { open<T = unknown, S = unknown>(topic: string, params?: unknown): Promise<Channel<T, S>>; }
 
 /** The Logic side of a channel, as `@lingxia/logic` names it: sends `T` to the View and receives `S`. */
 export interface PageChannel<T = unknown, S = unknown> {
@@ -193,7 +192,7 @@ export type ViewActions<A, E = LxError> = { readonly [K in keyof A]:
   : A[K] };
 /** What a page's `render` and `useView()` get: its Logic `data` and `actions`. The environment is `useEnv()`'s. */
 export interface PageView<A = Readonly<Record<string, (payload?: unknown) => Promise<unknown>>>, D = Record<string, unknown>, E = LxError> {
-  readonly data: ReadonlyData<D>; readonly actions: ViewActions<A, E>; readonly channels: Channels;
+  readonly data: ReadonlyData<D>; readonly actions: ViewActions<A, E>;
 }
 /**
  * The View of a page. A page takes it typed from its Logic, `import type { View } from './$types'`;
@@ -264,6 +263,20 @@ export interface Editor extends ElementMembers {
 }
 /** A handle to the `<input>` or `<textarea>` `ref` attaches it to; each handle attaches to one editor. */
 export declare function useEditor(): Editor;
+/** `<List>`'s own handle, attached with `ref`. */
+export interface ListHandle extends ElementMembers {
+  /**
+   * Scrolls row `index` to the list's top (`align` `start`, the default) or bottom (`end`) with the
+   * frame of the render the handler causes, counting that render's rows: past the last row it goes to
+   * the last; an empty list stays. Over `durationMs` it glides; without, it jumps. It moves the list as
+   * a new `anchor` value does, and holds until the next one; `{ align: 'end' }` on the last row keeps
+   * the list at its end when its height changes.
+   */
+  scrollToIndex(index: number, options?: { align?: 'start' | 'end'; durationMs?: number }): void;
+  readonly [handleKind]: "list";
+}
+/** A handle to the `<List>` `ref` attaches it to; each handle attaches to one list. */
+export declare function useList(): ListHandle;
 
 /** A cell of component-local state: `useLocal`'s result, and what an element's `bind` takes. */
 export interface Local<T> {
@@ -509,18 +522,22 @@ export type VideoError = LxError<VideoErrorCode, never> & { readonly reason?: Vi
 export type VideoErrorCode = "E_INVALID_ARG" | "E_PERMISSION_DENIED" | "E_NETWORK" | "E_NOT_FOUND" | "E_NOT_SUPPORTED" | "E_INVALID_DATA" | "E_QUOTA";
 /** `sourceInvalid` (E_INVALID_ARG), `sourceNotGranted` (E_PERMISSION_DENIED), `videoSessionLimit` (E_QUOTA), `videoDecodeFailed` (E_INVALID_DATA); the rest are E_NOT_SUPPORTED. */
 export type VideoErrorReason = "sourceInvalid" | "sourceNotGranted" | "videoFormatUnsupported" | "videoDecodeFailed" | "videoDecoderMissing" | "videoPlayerMissing" | "videoSessionLimit";
-/** Why an `<image>` failed. */
-export type ImageErrorCode = "IMAGE_SOURCE" | "IMAGE_NOT_FOUND" | "IMAGE_NETWORK" | "IMAGE_TOO_LARGE" | "IMAGE_FORMAT" | "IMAGE_DECODE";
-/** Why an `<image>` did not load; `IMAGE_FORMAT` names the formats it takes. A changed `retryKey` loads it again. */
-export interface ImageError { readonly code: ImageErrorCode; readonly message: string }
+/** Why an `<image>` did not load: a framework `code` with its `reason`. A changed `retryKey` loads it again. */
+export type ImageError = LxError<ImageErrorCode, never> & { readonly reason?: ImageErrorReason };
+/** The framework error codes an `<image>`'s `ImageError` carries. */
+export type ImageErrorCode = "E_INVALID_ARG" | "E_NOT_FOUND" | "E_NETWORK" | "E_QUOTA" | "E_NOT_SUPPORTED" | "E_INVALID_DATA";
+/** `sourceInvalid` (E_INVALID_ARG: refused or unresolvable), `imageTooLarge` (E_QUOTA), `imageFormatUnsupported` (E_NOT_SUPPORTED; `message` names the formats it takes), `imageDecodeFailed` (E_INVALID_DATA). */
+export type ImageErrorReason = "sourceInvalid" | "imageTooLarge" | "imageFormatUnsupported" | "imageDecodeFailed";
 /** An `<image>`'s picture loaded. */
 export interface ImageLoadEvent extends TimeStamped {}
 /** An `<image>`'s picture failed to load: `error` says why. */
 export interface ImageErrorEvent extends TimeStamped { readonly error: ImageError }
-/** Why a `<webview>` failed. */
-export type WebViewErrorCode = "WEBVIEW_SOURCE" | "WEBVIEW_NOT_GRANTED" | "WEBVIEW_NETWORK" | "WEBVIEW_CRASHED" | "WEBVIEW_UNSUPPORTED" | "WEBVIEW_MESSAGE_DROPPED";
-/** Why a `<webview>` did not load or stopped; `message` says what to do. */
-export interface WebViewError { readonly code: WebViewErrorCode; readonly message: string }
+/** Why a `<webview>` did not load or stopped: a framework `code` with its `reason`; `message` says what to do. */
+export type WebViewError = LxError<WebViewErrorCode, never> & { readonly reason?: WebViewErrorReason };
+/** The framework error codes a `<webview>`'s `WebViewError` carries. */
+export type WebViewErrorCode = "E_INVALID_ARG" | "E_PERMISSION_DENIED" | "E_NETWORK" | "E_INVALID_STATE" | "E_NOT_SUPPORTED" | "E_QUOTA";
+/** `sourceInvalid` (E_INVALID_ARG), `sourceNotGranted` (E_PERMISSION_DENIED: a host outside the granted domains), `webviewCrashed` (E_INVALID_STATE), `webviewUnsupported` (E_NOT_SUPPORTED), `messageBacklogFull` (E_QUOTA: past the queued-message limit, the oldest dropped). */
+export type WebViewErrorReason = "sourceInvalid" | "sourceNotGranted" | "webviewCrashed" | "webviewUnsupported" | "messageBacklogFull";
 /** A `<webview>` page failed to load or stopped: `error` says why, as `webView.error` then holds. */
 export interface WebViewErrorEvent extends TimeStamped { readonly error: WebViewError }
 /** A top-level document finished loading; an in-page navigation reports too. */
@@ -941,12 +958,17 @@ export declare function copy(text: string): Promise<void>;
 export type LeaveReason = "back" | "home";
 /** A `useConfirmLeave` guard: which leave is waiting for an answer, and the calls that answer it. */
 export interface LeaveGuard {
-  readonly leaving: LeaveReason | null; readonly requests: number; readonly error: LxError | null;
-  answer(leave: boolean): void; request(reason: LeaveReason): void;
+  readonly leaving: LeaveReason | null; readonly error: LxError | null;
+  /** Lets the waiting leave go on. */
+  leave(): void;
+  /** Keeps the page: the waiting leave is dropped. */
+  stay(): void;
+  /** Asks as Back or Home would, from the page's own control. */
+  request(reason: LeaveReason): void;
 }
 /**
- * While `enabled` (by default), Back and Home ask before leaving: `leaving` names which, and
- * `answer(true)` leaves. Nested guards answer newest first.
+ * While `enabled` (by default), Back and Home ask before leaving: `leaving` names which, `leave()`
+ * lets it go on and `stay()` keeps the page. Nested guards answer newest first.
  */
 export declare function useConfirmLeave(options?: { enabled?: boolean }): LeaveGuard;
 
@@ -1008,10 +1030,17 @@ export interface Percentiles { readonly p50: number; readonly p95: number; reado
 export interface FrameStats {
   readonly windowMs: number; readonly frames: number; readonly samples: number;
   readonly refreshMs: number | null; readonly frameTimeMs: Percentiles | null; readonly fps: number | null;
-  readonly dropped: number; readonly jank: number; readonly late: number;
+  readonly dropped: number; readonly jank: number;
+  /** Frames shown after the display refresh they were meant for. */
+  readonly late: number;
   readonly cpuMs: Percentiles | null; readonly queueMs: Percentiles | null; readonly gpuMs: Percentiles | null;
   readonly inputToPresent: { readonly count: number; readonly lastMs: number | null; readonly ms: Percentiles | null };
-  readonly firstPresentMs: number | null; readonly firstPresentReason: string | null; readonly reveals: number;
+  /** The latest reveal's wait for a frame, whenever it was; `null` before the first. */
+  readonly firstPresentMs: number | null;
+  /** How the latest reveal showed: `frame` drew a new one, `current` showed the frame already on its surface. */
+  readonly firstPresentReason: 'frame' | 'current' | null;
+  /** Times this page was revealed since it loaded, not only in the window. */
+  readonly reveals: number;
   /** Each reveal's wait for a frame, over the window. */
   readonly revealMs: Percentiles | null;
   /** Renders and `paintFrame` runs that overran the JavaScript budget. */
@@ -1025,7 +1054,7 @@ export type ClassValue = string | number | false | null | undefined | readonly C
 export declare function cx(...values: ClassValue[]): string;
 
 /** A long list that builds only the rows on screen: `items`, `getKey` and `renderItem`. */
-export declare function List<T>(props: DataListProps<T>): JSX.Element;
+export declare function List<T>(props: ListProps<T>): JSX.Element;
 /** One shadow of `boxShadow`, as CSS `box-shadow` takes it. */
 export interface BoxShadow { offsetX?: number; offsetY?: number; blur?: number; spread?: number; color?: Color }
 /** Strokes around the box (`outer`, after an `offset` gap) and inside its border (`inner`); they never take layout space. */

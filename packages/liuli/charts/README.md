@@ -61,8 +61,7 @@ export function render() {
 | --- | --- |
 | `@liulidesign/charts/summary` | `summarize`: a chart's facts as sentences in the page's language; every chart reads them to a screen reader unless given its own `summarize` |
 
-Each also exports its class recipe at `@liulidesign/charts/<Name>/recipe`. The reference for each
-component is in `docs/<Name>.md`; `catalog.json` holds the same for agents.
+The reference for each component is in `docs/<Name>.md`; `catalog.json` holds the same for agents.
 
 ## Data and encoding
 

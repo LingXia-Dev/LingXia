@@ -20,19 +20,16 @@ interface MockScenario {
 const SCENARIOS: MockScenario[] = [
   {
     text:
-      'LingXia bridge uses a bidirectional v2 protocol between the native host ' +
-      'and the WebView. Each async generator yield becomes an event frame \u2014 ' +
-      'no full-state diff, just a delta token. ' +
-      'The View calls cancel() to trigger generator .return(), ' +
-      'which fires the finally block for cleanup.',
+      'A Logic action written as an async generator is a stream. Each yield ' +
+      'reaches the View\u2019s onData as it happens \u2014 a chunk, not a copy of the page data. ' +
+      'The View calls cancel() to return the generator, ' +
+      'which runs its finally block for cleanup.',
   },
   {
     text:
-      'LingXia streams wrap async generators in the page logic layer. ' +
-      'LxStream emits "data" events for each yielded chunk, ' +
-      '"end" when the generator returns, ' +
-      'and "error" if an exception propagates. ' +
-      'Sequence numbers guarantee ordering even under load.',
+      'useAction runs a streaming action and hands each chunk to onData, in the order it was yielded. ' +
+      'pending stays true until the generator returns; ' +
+      'a thrown error ends the stream and becomes the action\u2019s error.',
   },
   {
     text: "Here's the revenue breakdown for H1 2024:",
@@ -50,14 +47,14 @@ const SCENARIOS: MockScenario[] = [
     },
   },
   {
-    text: 'Performance benchmark across bridge transport modes:',
+    text: 'Orders by sales channel this quarter:',
     chart: {
       kind: 'bar',
-      title: 'Throughput (msg/s)',
+      title: 'Orders',
       series: [
-        { label: 'MessagePort', value: 4800 },
-        { label: 'WebKit',      value: 3200 },
-        { label: 'JSInterface', value: 2900 },
+        { label: 'App',    value: 4800 },
+        { label: 'Web',    value: 3200 },
+        { label: 'Stores', value: 2900 },
       ],
     },
   },
@@ -76,10 +73,10 @@ const SCENARIOS: MockScenario[] = [
     },
   },
   {
-    text: 'Bridge latency over the past 6 months (p95, ms):',
+    text: 'Support response time over the past 6 months (p95, hours):',
     chart: {
       kind: 'line',
-      title: 'p95 Latency (ms)',
+      title: 'p95 Response time (h)',
       series: [
         { label: 'Nov', value: 18 },
         { label: 'Dec', value: 22 },

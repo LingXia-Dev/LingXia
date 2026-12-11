@@ -55,7 +55,7 @@ async function applyHostChrome(os: typeof lx.host.info.os) {
       icon: 'public/sidebar-terminal-settings.svg',
       label: t('app.sidebar.terminalSettings'),
       onSelect: async () => {
-        await lx.control.workspace.open({ app: 'app.lingxia.terminal-settings' }, { placement: 'aside', edge: 'right' }).opened;
+        await lx.control.workspace.open({ app: 'app.lingxia.terminal-settings' }, { placement: 'aside', edge: 'end' }).opened;
       },
     });
     sidebarActions.push({
@@ -103,8 +103,8 @@ export default defineApp({
     // A failure here reaches `onError`, as every framework-called callback's does.
     lx.app.language.watch(() => applyHostChrome(os));
 
-    lx.app.update.onFailed((info) => {
-      console.warn('Update failed', info);
+    lx.app.update.onError((failure) => {
+      console.warn('Update failed', failure);
     });
     // Not awaited: the first page's onLoad waits for onLaunch.
     void lookUpPublicIp();

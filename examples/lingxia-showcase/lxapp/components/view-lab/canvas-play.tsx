@@ -73,7 +73,7 @@ export function ScratchDemo() {
       </view>
       <view className="flex-row items-center gap-3">
         <Button variant="primary" data-testid="lab-scratch-reset" size="sm" onClick={reset} label={t(labels.reset)} />
-        <Readout testId="lab-scratch-shown" state={`shown=${revealed.value}`}>{t(readouts.scratch(revealed.value))}</Readout>
+        <Readout data-testid="lab-scratch-shown" state={`shown=${revealed.value}`}>{t(readouts.scratch(revealed.value))}</Readout>
       </view>
     </>
   );
@@ -199,7 +199,7 @@ export function KaleidoscopeDemo() {
         <Button variant="primary" data-testid="lab-kaleidoscope-play" size="sm" onClick={() => playing.set(!playing.value)} label={t(playing.value ? labels.pause : labels.play)} />
         <Button variant="primary" data-testid="lab-kaleidoscope-clear" size="sm" onClick={clear} label={t(labels.clear)} />
         <Button variant="primary" data-testid="lab-kaleidoscope-sectors" size="sm" onClick={more} label={t(labels.sectors)} />
-        <Readout testId="lab-kaleidoscope-state" state={`sectors=${sectors.value} strokes=${strokes.value} playing=${playing.value}`}>
+        <Readout data-testid="lab-kaleidoscope-state" state={`sectors=${sectors.value} strokes=${strokes.value} playing=${playing.value}`}>
           {t(readouts.kaleidoscope(sectors.value, strokes.value))}
         </Readout>
       </view>

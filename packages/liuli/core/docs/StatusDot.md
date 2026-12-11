@@ -129,8 +129,7 @@ export function Live() {
 
 ## What an app may override
 
-- `className`: classes merged after the recipe's, so they win.
-- The recipe, `statusDotRecipe` from `@liulidesign/core/StatusDot/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
+- `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-body`.
 - Color roles it paints with, set by the theme pack: `accent`, `danger-mark`, `hue-1`, `hue-2`, `hue-3`, `hue-4`, `hue-5`, `hue-6`, `hue-7`, `hue-8`, `info-mark`, `line-strong`, `success-mark`, `text`, `warning-mark`.
 

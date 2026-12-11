@@ -8,9 +8,6 @@ use std::sync::Arc;
 #[derive(Deserialize)]
 struct PageTargetOptions {
     page: Option<String>,
-    // Kept only so untyped component callers receive an explicit rejection
-    // for the removed route input instead of having serde ignore it.
-    path: Option<String>,
     query: Option<Value>,
 }
 
@@ -46,11 +43,6 @@ fn resolve_page_target_for_caller(
 }
 
 fn configured_page_name(options: &PageTargetOptions) -> Result<&str, lingxia_error::Error> {
-    if options.path.is_some() {
-        return Err(lingxia_error::Error::invalid_arg(
-            "path is not supported; pass the configured page name in page",
-        ));
-    }
     options
         .page
         .as_deref()
@@ -202,11 +194,6 @@ fn link_target(target: &Value) -> Result<LinkTarget, lingxia_error::Error> {
             .map(|back| LinkTarget::Back(back.min(f64::from(u32::MAX)) as u32))
             .ok_or_else(|| invalid("back(n) takes a whole number of pages, at least 1"));
     }
-    if target.contains_key("path") {
-        return Err(invalid(
-            "path is not supported; pass the configured page name in page",
-        ));
-    }
     if let Some(key) = target
         .keys()
         .find(|key| !LINK_TARGET_KEYS.contains(&key.as_str()))
@@ -338,7 +325,6 @@ pub(crate) async fn follow_link_without_logic(
             }
             let options = PageTargetOptions {
                 page: Some(name.clone()),
-                path: None,
                 query: params,
             };
             let url = resolve_page_target_for_caller(&lxapp, Some(page), &options)?;
@@ -362,7 +348,6 @@ pub(crate) async fn follow_link_without_logic(
             let _ = lxapp.cancel_active_plugin_flow_for_host_nav();
             let options = PageTargetOptions {
                 page: Some(name.clone()),
-                path: None,
                 query: params,
             };
             let url = resolve_page_target_for_caller(&lxapp, None, &options)?;
@@ -678,17 +663,5 @@ mod tests {
             };
             assert_eq!(read, want, "{case}");
         }
-    }
-
-    #[test]
-    fn component_navigation_rejects_route_paths() {
-        let options = PageTargetOptions {
-            page: None,
-            path: Some("/pages/home/index".to_string()),
-            query: None,
-        };
-
-        let error = configured_page_name(&options).unwrap_err().to_string();
-        assert!(error.contains("path is not supported"));
     }
 }

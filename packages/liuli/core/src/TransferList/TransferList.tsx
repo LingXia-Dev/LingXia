@@ -79,6 +79,7 @@ function Pane({ side, title, items, ticks, query, hasSearch, disabled, isWide, t
         <SearchField
           label={liuliText('@liuli.transfer.search', { list: title })}
           labelHidden
+          placeholder={liuliText('@liuli.search')}
           bind={query}
           size="sm"
           disabled={disabled}

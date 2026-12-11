@@ -1,4 +1,5 @@
 import type { Automation, DesktopWindowInfo } from '@lingxia/logic/automation';
+import type { TestApp } from '@lingxia/test';
 
 const platform = globalThis.__LINGXIA_AUTOMATION_HOST__?.control?.platform?.toLocaleLowerCase();
 
@@ -14,4 +15,23 @@ export async function hostDesktopWindow(automation: Pick<Automation, 'lxapps' | 
   const own = await automation.lxapps.windows();
   const id = (own.find((window) => window.main) ?? own[0])?.id;
   return id === undefined ? undefined : (await automation.desktop.windows()).find((window) => window.id === id);
+}
+
+/**
+ * Close every keyed terminal still in the layout. Registered as a file's `afterEach`, so a spec
+ * that failed before its own cleanup cannot hand the next spec a terminal it did not open.
+ */
+export async function closeKeyedTerminals(app: TestApp): Promise<void> {
+  if (notDesktop) return;
+  const { identities } = await app.surfaceLayout();
+  const keys = [...new Set(Object.values(identities).flatMap((owner) => (
+    owner.declaration === 'terminal' && owner.key !== undefined ? [owner.key] : []
+  )))];
+  if (keys.length === 0) return;
+  await app.logic.eval({ timeout: 10_000 }, async ({ lx }, keys) => {
+    for (const key of keys) {
+      const surface = lx.control.workspace.get({ declared: 'terminal', key });
+      if (surface?.alive) await surface.close();
+    }
+  }, keys);
 }

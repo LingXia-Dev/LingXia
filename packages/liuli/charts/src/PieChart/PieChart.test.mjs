@@ -45,8 +45,10 @@ test('Spending: a legend row chooses its part: the slice grows, the others step 
   screen.press(row('Food'));
   assert.equal(row('Food').props.ariaPressed, 0);
   assert.equal(center(screen), 'Total$2,860');
-  // The smallest slice, 6% of the ring, is chosen through a row as tall and wide as any other.
-  assert.deepEqual([row('Leisure').props.minHeight, row('Leisure').parent.parent.props.alignSelf], [36, 'stretch']);
+  // The smallest slice, 6% of the ring, is chosen through a row as tall and wide as any other; the list is the
+  // frame's width up to 320, centered under the ring, so on a wide frame a name stays near its figures.
+  const list = row('Leisure').parent.parent.props;
+  assert.deepEqual([row('Leisure').props.minHeight, list.alignSelf, list.widthPercent, list.maxWidth], [36, 'center', 100, 320]);
   screen.press(row('Leisure'));
   assert.equal(center(screen), 'Leisure$180');
   assert.deepEqual(slices(screen).map(rim), [46, 46, 46, 50, 46]);

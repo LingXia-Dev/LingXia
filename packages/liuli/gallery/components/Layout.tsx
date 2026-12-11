@@ -1,5 +1,5 @@
 import type { ConfiguredPageName } from '@lingxia/logic';
-import { cardRecipe } from '@liulidesign/core/Card/recipe';
+import { cardRecipe } from '../../core/src/Card/Card.recipe';
 import { createContext, cx, t, useElement, useContext, useEnv, useLocal, type Child, type MessageKey } from '@lingxia/view';
 
 // The gallery's one page skeleton: every page takes its rhythm from these, never its own classes.
@@ -32,12 +32,12 @@ export function GalleryPage({ children, isFilled = false }: { children: Child; i
   );
 }
 
-/** One section of a page: a small heading, an optional sentence about it, its content 12 below, blocks 24 apart. */
+/** One section of a page: a heading above the quieter words about it and its captions, its content 12 below, blocks 24 apart. */
 export function PageSection({ title, note, children }: { title: string; note?: string; children: Child }) {
   return (
     <view className="gap-3">
       <view className="gap-1">
-        <text role="heading" aria-level={2} className="text-footnote font-medium text-muted">{title}</text>
+        <text role="heading" aria-level={2} className="text-callout font-semibold text-text">{title}</text>
         {note !== undefined && <text className="text-footnote text-muted">{note}</text>}
       </view>
       <view className="gap-6">{children}</view>
@@ -62,7 +62,7 @@ export function Stage({ caption, bare = false, children }: { caption?: string; b
   );
   return (
     <view className="gap-2">
-      {caption !== undefined && <text className="text-footnote text-text">{caption}</text>}
+      {caption !== undefined && <text className="text-footnote text-muted">{caption}</text>}
       <view className={bare ? 'grow gap-3' : 'grow gap-3 overflow-hidden rounded-container border border-line bg-surface p-5'}>
         {body}
       </view>
@@ -129,7 +129,7 @@ export function Masthead({ version, status }: { version: string; status: 'previe
       </view>
       <view className="flex-row flex-wrap items-baseline gap-x-2">
         <text className="text-body text-muted">{t('masthead.tagline')}</text>
-        <text className="text-footnote text-faint" data-testid="masthead-version">{`${version} · ${t(`status.${status}` as MessageKey)}`}</text>
+        <text className="text-footnote text-muted" data-testid="masthead-version">{`${version} · ${t(`status.${status}` as MessageKey)}`}</text>
       </view>
     </view>
   );
@@ -165,13 +165,18 @@ export interface TileProps {
  * link or button laid over the whole tile, since a specimen may hold buttons of its own.
  */
 export function Tile({ name, tagline, isWide = false, page, onSelect, testId, children }: TileProps) {
-  const press = 'absolute inset-0 rounded-container transition-colors duration-150 ease-out hover:bg-text/3 active:bg-text/6';
+  const press = 'absolute inset-0 rounded-container transition-colors duration-150 ease-out hover:bg-text/5 active:bg-text/8';
+  const stage = useElement();
+  const specimen = useElement();
+  // A specimen taller than its stage is cut off; the probe lets the gallery test refuse it.
+  const isCut = stage.box !== null && specimen.box !== null && specimen.box.height > stage.box.height + 0.5;
   return (
     // A tile is a card; taking the card's own frame also brings Liuli's tokens to every page laid out with this file.
     <view className={cx('relative overflow-hidden', cardRecipe.root.base, cardRecipe.root.variant.outlined, isWide && 'min-[360px]:col-span-2 md:col-span-1')}>
-      <view aria-hidden className="h-28 items-center-safe justify-center-safe overflow-hidden p-3 bg-surface-sunken border-b border-line">
-        {children}
+      <view ref={stage} aria-hidden className="h-28 items-center-safe justify-center-safe overflow-hidden p-3 bg-surface-sunken border-b border-line">
+        <view ref={specimen} className="w-full shrink-0 items-center">{children}</view>
       </view>
+      {isCut && <view aria-hidden data-testid={`${testId}-cut`} className="absolute start-0 top-0 size-px" />}
       <view className="px-3 pt-2.5 pb-3 gap-0.5">
         <text className="text-body font-medium text-text">{name}</text>
         <text className="text-footnote text-muted">{tagline}</text>

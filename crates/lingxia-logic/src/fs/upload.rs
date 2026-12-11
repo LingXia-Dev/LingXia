@@ -14,7 +14,8 @@ use lingxia_transfer::{
 };
 use lxapp::LxApp;
 use rong::{
-    HostError, IntoJSObject, JSContext, JSFunc, JSObject, JSResult, JSValue, JsonToJSValue, Promise,
+    HostError, IntoJSObject, JSArrayBuffer, JSContext, JSFunc, JSObject, JSResult, JSValue,
+    Promise, Source,
 };
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -82,7 +83,7 @@ struct UploadTaskConfig {
 struct UploadCompletion {
     status_code: u16,
     headers: Vec<(String, String)>,
-    data: String,
+    body: Vec<u8>,
 }
 
 struct UploadIteratorState {
@@ -404,7 +405,6 @@ fn spawn_upload_worker(state: Arc<Mutex<UploadIteratorState>>) {
 
         match result {
             Ok(success) => {
-                let data = String::from_utf8_lossy(&success.body).into_owned();
                 let completion = {
                     let mut guard = state.lock().await;
                     if guard.status.is_terminal() {
@@ -416,14 +416,14 @@ fn spawn_upload_worker(state: Arc<Mutex<UploadIteratorState>>) {
                     guard.result = Some(UploadCompletion {
                         status_code: success.status_code,
                         headers: success.headers.clone(),
-                        data: data.clone(),
+                        body: success.body.clone(),
                     });
                     guard.completion.take()
                 };
                 let upload = UploadCompletion {
                     status_code: success.status_code,
                     headers: success.headers,
-                    data,
+                    body: success.body,
                 };
                 if let Some(completion) = completion {
                     let _ = completion.send(UploadCompletionOutcome::Success(upload.clone()));
@@ -463,40 +463,23 @@ fn spawn_upload_worker(state: Arc<Mutex<UploadIteratorState>>) {
     }));
 }
 
-/// `{ status, ok, headers, text(), json() }`: any HTTP answer resolves, so a 500
-/// is `ok: false` with its body readable.
+/// The answer as a real `Response`: any HTTP answer resolves, so a 500 is `ok: false` with its
+/// body readable.
 fn upload_result_to_js(ctx: &JSContext, result: UploadCompletion) -> JSResult<JSObject> {
-    let object = JSObject::new(ctx);
-    object.set("status", result.status_code)?;
-    object.set("ok", (200..300).contains(&result.status_code))?;
     let headers = JSObject::new(ctx);
     for (name, value) in result.headers {
         headers.set(name.to_ascii_lowercase().as_str(), value)?;
     }
-    object.set("headers", headers)?;
-    let body = result.data;
-    let text = body.clone();
-    object.set(
-        "text",
-        JSFunc::new(ctx, move |ctx: JSContext| -> JSResult<Promise> {
-            let text = text.clone();
-            Promise::from_future(&ctx, None, async move { Ok::<_, rong::RongJSError>(text) })
-        })?
-        .name("text")?,
-    )?;
-    object.set(
-        "json",
-        JSFunc::new(ctx, move |ctx: JSContext| -> JSResult<Promise> {
-            let parsed = body.as_str().json_to_js_value(&ctx).map_err(|err| {
-                js_error(lingxia_error::Error::invalid_data(format!(
-                    "upload response is not valid JSON: {err}"
-                )))
-            });
-            Promise::from_future(&ctx, None, async move { parsed })
-        })?
-        .name("json")?,
-    )?;
-    Ok(object)
+    // A null-body status takes no body: `Response` throws on one.
+    let body = if matches!(result.status_code, 204 | 205 | 304) {
+        JSValue::null(ctx)
+    } else {
+        JSValue::from_rust(ctx, JSArrayBuffer::from_bytes_owned(ctx, result.body)?)
+    };
+    let respond: JSFunc = ctx.eval(Source::from_bytes(
+        "(body, status, headers) => new Response(body, { status, headers })",
+    ))?;
+    respond.call(None, (body, result.status_code, headers))
 }
 
 /// Upload a file over HTTP, streamed from disk. `method: 'PUT'` with

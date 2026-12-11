@@ -41,7 +41,7 @@ surfaces:
 
   - lxapp: assistant
     role: aside
-    edge: right
+    edge: end
     size: { width: 320 }
 
   - native: terminal

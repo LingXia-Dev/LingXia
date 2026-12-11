@@ -1,9 +1,11 @@
 use anyhow::Result;
 use clap::{Parser, Subcommand, error::ErrorKind};
+use platform::detector::platform_value_parser;
 
 mod appicon;
 mod binding;
 mod build_prepare;
+mod cargo;
 mod cli_config;
 mod commands;
 mod compat;
@@ -77,7 +79,6 @@ struct BuildOptions {
     /// comma-separated; also reads LINGXIA_NATIVE_FEATURES.
     #[arg(
         long = "native-feature",
-        alias = "native-features",
         value_delimiter = ',',
         env = "LINGXIA_NATIVE_FEATURES"
     )]
@@ -204,7 +205,7 @@ enum DevAction {
         lingxia dev listen                       join a running host session")]
     Listen {
         /// Target platform (android, ios, macos, harmony, windows). Auto-detected if omitted.
-        #[arg(short = 'p', long)]
+        #[arg(short = 'p', long, value_parser = platform_value_parser())]
         platform: Option<String>,
         /// Device ID (required if multiple devices connected)
         #[arg(short = 'd', long)]
@@ -250,7 +251,7 @@ enum DeviceAction {
     /// List connected devices
     List {
         /// Target platform (android, ios, harmony, windows). Auto-detected if not specified.
-        #[arg(short = 'p', long)]
+        #[arg(short = 'p', long, value_parser = platform_value_parser())]
         platform: Option<String>,
 
         /// Machine-readable JSON output
@@ -269,7 +270,7 @@ enum DeviceAction {
         device: Option<String>,
 
         /// Target platform (android, ios, harmony). Auto-detected if not specified.
-        #[arg(short = 'p', long)]
+        #[arg(short = 'p', long, value_parser = platform_value_parser())]
         platform: Option<String>,
 
         /// Reinstall app by uninstalling existing one first (best effort)
@@ -290,7 +291,7 @@ enum DeviceAction {
         device: Option<String>,
 
         /// Target platform (android, ios, harmony). Auto-detected if not specified.
-        #[arg(short = 'p', long)]
+        #[arg(short = 'p', long, value_parser = platform_value_parser())]
         platform: Option<String>,
     },
     /// Launch an installed app on a device
@@ -303,7 +304,7 @@ enum DeviceAction {
         device: Option<String>,
 
         /// Target platform (android, ios, harmony, windows). Auto-detected if not specified.
-        #[arg(short = 'p', long)]
+        #[arg(short = 'p', long, value_parser = platform_value_parser())]
         platform: Option<String>,
 
         /// Restart the app by terminating an existing instance before launch (best effort)
@@ -432,7 +433,7 @@ session per project and target: starting another takes over the old one.
             long,
             short = 'p',
             value_delimiter = ',',
-            long_help = "Platforms to build (comma-separated).\n\nSupported values:\n  - android\n  - ios\n  - macos (aliases: mac, osx, macosx)\n  - harmony (alias: harmonyos)\n  - windows"
+            value_parser = platform_value_parser()
         )]
         platform: Vec<String>,
 
@@ -483,7 +484,7 @@ session per project and target: starting another takes over the old one.
             long,
             short = 'p',
             value_delimiter = ',',
-            long_help = "Platforms to package (comma-separated).\n\nSupported values:\n  - android\n  - ios\n  - macos (aliases: mac, osx, macosx)\n  - harmony (alias: harmonyos)\n  - windows"
+            value_parser = platform_value_parser()
         )]
         platform: Vec<String>,
 
@@ -540,7 +541,7 @@ In a host project, it checks `lxapp/` and the host's platform wiring.")]
         icon_path: String,
 
         /// Target platform (if not specified, use all platforms from config)
-        #[arg(short = 'p', long)]
+        #[arg(short = 'p', long, value_parser = platform_value_parser())]
         platform: Option<String>,
 
         /// Background color for adaptive icons (hex, e.g., "#FFFFFF")
@@ -587,7 +588,7 @@ In a host project, it checks `lxapp/` and the host's platform wiring.")]
     /// Check development environment setup
     Doctor {
         /// Platforms to check (comma-separated). Defaults to configured platforms or all.
-        #[arg(short = 'p', long, value_delimiter = ',')]
+        #[arg(short = 'p', long, value_delimiter = ',', value_parser = platform_value_parser())]
         platform: Vec<String>,
 
         /// Check only that this CLI and the project's installed @lingxia/*
@@ -837,8 +838,8 @@ enum AccountAction {
     /// Drop this checkout's automatic credential selection for a channel
     Forget {
         /// Channel to re-resolve next time
-        #[arg(short = 'p', long, value_parser = ["ios", "macos", "harmony", "googleplay", "xiaomi", "oppo", "honor", "msstore", "windows"])]
-        platform: String,
+        #[arg(short = 'p', long, value_enum)]
+        platform: commands::store::StorePlatform,
     },
     /// List an account's resources: teams, certificates, App IDs, devices, profiles
     List {
@@ -956,7 +957,7 @@ enum AuthLoginProvider {
         yes: bool,
     },
     /// Microsoft Store (Partner Center) Azure AD credentials
-    Msstore {
+    Windows {
         #[arg(long)]
         tenant: Option<String>,
         #[arg(long)]
@@ -1021,7 +1022,7 @@ enum AuthLogoutProvider {
         identity: Option<String>,
     },
     /// Remove Microsoft Store credentials
-    Msstore {
+    Windows {
         #[arg(long)]
         identity: Option<String>,
     },
@@ -1572,7 +1573,7 @@ fn run() -> Result<()> {
                         },
                     )?;
                 }
-                AuthLoginProvider::Msstore {
+                AuthLoginProvider::Windows {
                     tenant,
                     client_id,
                     client_secret,
@@ -1580,7 +1581,7 @@ fn run() -> Result<()> {
                     yes,
                 } => {
                     commands::auth::store_login(
-                        "msstore",
+                        "windows",
                         commands::auth::StoreLoginOptions {
                             tenant,
                             client_id,
@@ -1614,8 +1615,8 @@ fn run() -> Result<()> {
                 AuthLogoutProvider::Honor { identity } => {
                     commands::auth::store_logout("honor", identity)?;
                 }
-                AuthLogoutProvider::Msstore { identity } => {
-                    commands::auth::store_logout("msstore", identity)?;
+                AuthLogoutProvider::Windows { identity } => {
+                    commands::auth::store_logout("windows", identity)?;
                 }
                 AuthLogoutProvider::Lingxia { server, env } => {
                     commands::publish::publish_logout(server, env)?;
@@ -1626,14 +1627,7 @@ fn run() -> Result<()> {
                     std::process::exit(1);
                 }
             }
-            AccountAction::Forget { platform } => {
-                let channel = if platform == "windows" {
-                    "msstore"
-                } else {
-                    platform.as_str()
-                };
-                commands::auth::auth_forget(channel)?;
-            }
+            AccountAction::Forget { platform } => commands::auth::auth_forget(platform.name())?,
             AccountAction::List { provider } => commands::ds::execute(provider)?,
         },
         Commands::Store { action } => {

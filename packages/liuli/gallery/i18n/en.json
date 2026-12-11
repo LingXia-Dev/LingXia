@@ -116,7 +116,7 @@
     "description": "The use under the text-muted role on the Color guide's swatch list."
   },
   "content.color.textFaintUse": {
-    "defaultMessage": "Placeholders and hints",
+    "defaultMessage": "Disabled text and quiet marks",
     "description": "The use under the text-faint role on the Color guide's swatch list."
   },
   "content.color.selectionUse": {
@@ -1508,7 +1508,7 @@
     "description": "Sample text in the text-muted role on the Typography guide, saying what the role is for."
   },
   "content.typography.textFaintSample": {
-    "defaultMessage": "Placeholders and the least important hints",
+    "defaultMessage": "Disabled text, never words to read",
     "description": "Sample text in the text-faint role on the Typography guide, saying what the role is for."
   },
   "content.typography.lead": {

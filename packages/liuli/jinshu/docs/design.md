@@ -67,7 +67,9 @@ Two documents mean the same thing exactly when their canonical forms are equal, 
 and live updates all use it. `normalizeDocument` produces it: adjacent runs with the same marks merge,
 empty runs go, marks are written in a fixed order, a field equal to its default is left out, mark
 combinations the table above forbids are dropped, `\r\n` in code and math becomes `\n`, and list numbers
-come from `start` instead of being stored per item. It never rewrites `version` and never drops a key it
+come from `start` instead of being stored per item. Fields that mean nothing where they stand go too (`start`
+outside an ordered list, `checked` outside a task list), `highlightLines` and chapters are stored in order, and
+a language tag is stored in its canonical case. It never rewrites `version` and never drops a key it
 does not know.
 
 ### Text offsets
@@ -110,8 +112,9 @@ lost. Writing what Jinshu itself wrote and reading it back gives the same docume
 
 The draft lives in Logic and changes with every edit, by a person or an agent; the saved version lives
 on the server and changes only through `save()`. Saving sends the draft's revision with the
-`baseVersion` it was loaded from. Editing may continue while a save is in flight: `dirty` stays true
-until a save covers the latest revision. A version mismatch is a conflict, resolved as mine (overwrite),
+`baseVersion` it was loaded from. Editing may continue while a save is in flight: `saveStatus` stays off
+`saved` until a save covers the latest revision. A version mismatch is a conflict (`saveStatus:
+'conflict'`, settled in the review bar rather than by saving again), resolved as mine (overwrite),
 theirs (drop the draft) or a copy. Loading, restoring a draft and taking theirs replace the draft
 wholesale: the history starts again there, and a batch based before it is stale.
 
@@ -122,8 +125,8 @@ With `saveMode: 'auto'`, the source saves 1.5 s after the person's last edit or 
 never saves while a conflict is open, waits for a running upload to finish, and does not save after an
 agent's edit alone (`agentSave` decides that). A failed save shows as failed, keeps the draft dirty, and
 is retried on the next edit. One save runs at a time: an edit during a save saves again after it. The
-person leaving saves at once (`saveOnLeave`): an editor's channel closing, or, through `bindJinshuPage`,
-the page hiding or unloading; open editors are asked for the text still in their fields first.
+person leaving saves at once: an editor's channel closing, or, through `documents.bind`, the page
+hiding or unloading; open editors are asked for the text still in their fields first.
 
 ### One file format per document
 
@@ -181,17 +184,16 @@ blocks only; ops elsewhere are refused with the reason.
 
 ### Agents
 
-Jinshu's agent surface is an API, not an integration: `createJinshuTools({ documents })` returns the
-lxapp agent tools (name, summary, description, input schema, effect per call, `run`) that the app
-registers with `lx.agent.provide` at launch. Whatever runs the agent reaches them through the host; the
-tools do not know which engine or transport is on the other side, and take the caller's identity from
-the host, never from arguments. Agents never edit through files: an open document's
-truth is the Logic draft, files would need hand-written ids and runs, paths belong to the lxapp's
-sandbox, and many documents are not files.
+Jinshu's agent surface is a capability, not an integration: `createJinshuTools({ documents })` returns
+agent tools (name, summary, description, input schema, effect per call, `run`), and the host app connects
+them to whatever runs its agent. The tools do not know which engine or transport is on the other side,
+and take the caller's identity from the call the host makes, never from arguments. Agents never edit
+through files: an open document's truth is the Logic draft, files would need hand-written ids and runs,
+paths belong to the lxapp's sandbox, and many documents are not files.
 
 The tools follow documents, not pages. A document's draft lives in Logic for as long as the app runs,
 opened by key on demand; a page is one viewer of it, and a page and an agent that open the same key share
-one draft. The app supplies the catalogue:
+one draft. The app supplies the catalogue, and the tools serve calls whether or not a page is open:
 
 ```ts
 const documents = {
@@ -200,12 +202,7 @@ const documents = {
   pageOf: key => `pages/lesson?id=${key}`,   // optional: where a person opens it
 };
 
-export default defineApp({
-  onLaunch() {
-    // Registered once at launch: the tools do not depend on any page being open.
-    lx.agent.provide(createJinshuTools({ documents }));
-  },
-});
+export const tools = createJinshuTools({ documents, list: query => api.search(query) });
 ```
 
 `jinshu_list` searches that catalogue and says for each document whether it is on screen, has unsaved
@@ -266,8 +263,10 @@ A read-only page passes the document as data: `<JinshuView doc={doc} />`. Once a
 editor is involved, the page passes the source's channel action instead (`channel` and `docKey`, or
 `JinshuProvider` for several components), and the source serves snapshots, block changes, suggestions,
 streams, history, upload progress and where saving stands (`save-state`) over it, so an editor on the
-channel needs no flags from the page; `bindJinshuPage` also puts `dirty` and `saveStatus` in the page's
-data for the page's own chrome. "Save and leave" puts open fields into the document and leaves only once
+channel needs no flags from the page; `documents.bind` also writes a `JinshuPageState` (title,
+`saveStatus`, what waits, undo and redo) into the page's data for the page's own chrome. With a
+`progress` store on the sources, a reader is sent its kept progress and sends what was read back over
+the same channel. "Save and leave" puts open fields into the document and leaves only once
 that save lands; a conflict or failure stays on the page. A reopened channel sends the revision it has; the source answers with the changes
 since then or a snapshot. `doc` and `channel` are exclusive. A page opens its channel as an `editor` or a
 `reader`. Both are sent an agent's change as it lands. A change made while no editor was open waits for

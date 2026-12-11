@@ -24,5 +24,5 @@ export function Hiring() {
 }
 
 export function Specimen() {
-  return <FunnelChart rows={checkout} x="stage" y="people" label="People at each checkout stage" size="sm" />;
+  return <FunnelChart rows={checkout} x="stage" y="people" label="People at each checkout stage" size="xs" className="w-28 self-center" />;
 }

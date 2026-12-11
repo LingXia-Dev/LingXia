@@ -10,7 +10,7 @@ function coordinate(value: number | undefined, latitude: boolean) {
   const absolute = Math.abs(value),
     degrees = Math.floor(absolute),
     minutes = Math.floor((absolute - degrees) * 60);
-  const hemisphere = latitude ? (value >= 0 ? 'N' : 'S') : value >= 0 ? 'E' : 'W';
+  const hemisphere = latitude ? t(value >= 0 ? 'location.north' : 'location.south') : t(value >= 0 ? 'location.east' : 'location.west');
   return `${hemisphere}: ${degrees}°${String(minutes).padStart(2, '0')}'`;
 }
 const decimal = (value: number | undefined, digits: number, suffix = '') =>

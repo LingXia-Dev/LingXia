@@ -116,7 +116,7 @@ export function Form() {
         open={open.value}
         onOpenChange={next => open.set(next)}
         label="Rename notebook"
-        dismissOn="close-request"
+        closedBy="closerequest"
         data-testid="rename-dialog"
         actions={<Button label="Save" variant="primary" disabled={name.value.trim() === ''} onClick={() => open.set(false)} data-testid="save" />}
       >
@@ -149,7 +149,7 @@ export function Full() {
         onOpenChange={next => open.set(next)}
         label="New note"
         size="full"
-        dismissOn="close-request"
+        closedBy="closerequest"
         data-testid="full-dialog"
         actions={
           <>
@@ -537,7 +537,7 @@ export function Required() {
         onOpenChange={next => open.set(next)}
         label="Leave this notebook?"
         description="You lose access to its notes until someone invites you again."
-        dismissOn="none"
+        closedBy="none"
         data-testid="leave"
         actions={
           <>
@@ -556,7 +556,7 @@ export function Required() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `open` (required) | `boolean` |  | Whether it is shown. A closed dialog renders nothing, so local state inside starts over. |
-| `onOpenChange` (required) | `(open: boolean) => void` |  | Called with `false` on a close request: Escape, back, the backdrop or a drag off screen per `dismissOn`, the close button. |
+| `onOpenChange` (required) | `(open: boolean) => void` |  | Called with `false` on a close request: Escape, back, the backdrop or a drag off screen per `closedBy`, the close button. |
 | `label` (required) | `string` |  | The title, and the dialog's accessible name. |
 | `labelHidden` | `boolean` | `false` | Keeps `label` as the name without drawing it as a title. |
 | `description` | `string` |  | One or two sentences under the title, read as the dialog's description. |
@@ -566,7 +566,7 @@ export function Required() {
 | `headerEnd` | `Child` |  | Beside the title, before the close button: one small control that acts on the whole panel, such as Refresh. |
 | `hasCloseButton` | `boolean` | `true, except at the bottom, where Escape, a tap outside, Back or a drag already close it` | Shows a close button in the header. |
 | `closeLabel` | `string` |  | Names the close button. Defaults to "Close" in the page's language. |
-| `dismissOn` | `DialogDismissOn` | `'any'` | Which requests close it: `any` adds a backdrop tap (and at the bottom a drag off screen) to `close-request` (Escape, back); `none` leaves closing to your code, for a step that must finish. |
+| `closedBy` | `DialogClosedBy` | `'any'` | Which requests close it, as HTML's `closedby`: `any` adds a backdrop tap (and at the bottom a drag off screen) to `closerequest` (Escape, back); `none` leaves closing to your code, for a step that must finish. |
 | `className` | `string` |  | Classes for the panel. |
 | `data-testid` | `string` |  |  |
 | `placement` | `"bottom" \| "center" \| "end" \| "start"` | `'center'` | Where the panel sits. `center` floats over the page, for a decision or a short task. `end` and `start` are the screen's height on a side edge, for details, filters or an app's places beside the page; on a compact window they come up from the bottom instead. `bottom` is in reach of a thumb and follows a drag between its `detents`. |
@@ -615,7 +615,6 @@ export function Required() {
 ## What an app may override
 
 - `className`: Classes for the panel.
-- The recipe, `dialogRecipe` from `@liulidesign/core/Dialog/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-body`, `--text-title`, `--shadow-modal`, `--radius-dialog`.
 - Color roles it paints with, set by the theme pack: `canvas`, `danger`, `focus`, `line`, `line-strong`, `media`, `on-media`, `surface-overlay`, `text`, `text-muted`.
 
@@ -625,7 +624,7 @@ export function Required() {
 - Name: label.
 - Description: description.
 - States: modal (from open; AlertDialog is announced as an alert dialog).
-- Escape: onOpenChange(false), unless dismissOn is none; an AlertDialog takes it as cancel, and ignores it while its action runs.
+- Escape: onOpenChange(false), unless closedBy is none; an AlertDialog takes it as cancel, and ignores it while its action runs.
 - Up, Down: A bottom sheet, focused: the next detent up or down..
 - Opened from a hardware keyboard, focus moves to the first control and returns to the opener on close; opened by touch, focus stays put.
 - Android back and the screen reader dismiss gesture are close requests, like Escape; so is a drag off screen at the bottom.
@@ -657,7 +656,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: At the bottom, use `expandable` for a list that can grow long and `fit` for a few rows; open with `defaultDetent="full"` when the working field sits at the sheet's bottom, a composer or a form.
 - Don't: Open a dialog from a dialog; finish or close the first.
 - Don't: Put a long scrolling list in a centered dialog; use a bottom sheet or a page.
-- Don't: Use `dismissOn="none"` unless the step must be answered.
+- Don't: Use `closedBy="none"` unless the step must be answered.
 - Don't: Give `contentScrolls` content that does not scroll itself, or several children; it fills one cell and nothing scrolls it.
 - Don't: Place it inside a Button; overlays cannot sit in a pressable control.
 

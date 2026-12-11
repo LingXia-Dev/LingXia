@@ -60,7 +60,7 @@ export function render({ data, actions }: View) {
               onClick={greet}
             />
             {Boolean(greeting) && <Banner tone={send.error ? 'danger' : 'success'} data-testid="home-greeting" title={greeting} />}
-            <view data-testid="home-appearance" className="gap-1.5 pt-2">
+            <view className="gap-1.5 pt-2">
               <view className="flex-row justify-between">
                 <text className="text-[11px] font-medium text-muted">{t('home.appearance')}</text>
                 <text data-testid="home-appearance-resolved" className="text-[11px] text-muted">
@@ -81,7 +81,7 @@ export function render({ data, actions }: View) {
               />
               {setAppearance.error && <text className="text-[11px] text-danger">{errorText(setAppearance.error, t('home.appearanceUnavailable'))}</text>}
             </view>
-            <view data-testid="home-language" className="gap-1.5 pt-1">
+            <view className="gap-1.5 pt-1">
               <view className="flex-row justify-between">
                 <text className="text-[11px] font-medium text-muted">{t('home.language')}</text>
                 <text data-testid="home-language-resolved" className="text-[11px] text-muted">

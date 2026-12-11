@@ -17,8 +17,8 @@ test('Archive: a toast shows and is announced; Undo runs and closes it', async (
   assert.deepEqual(live(screen, 'status'), []);
   screen.press(screen.getByTestId('archive-q3-plan'));
   assert.equal(shown(screen).length, 1);
-  assert.equal(message(screen), '"Q3 plan" archived');
-  assert.deepEqual(live(screen, 'status'), ['"Q3 plan" archived']);
+  assert.equal(message(screen), '“Q3 plan” archived');
+  assert.deepEqual(live(screen, 'status'), ['“Q3 plan” archived']);
   assert.deepEqual(live(screen, 'alert'), []);
   screen.press(screen.getByTestId('toast-action'));
   assert.equal(shown(screen).length, 0);
@@ -39,7 +39,7 @@ test('Archive: a swipe to either side closes it; a drag back to rest keeps it', 
   const screen = await renderExample('Toast/Toast', 'Archive');
   screen.press(screen.getByTestId('archive-q3-plan'));
   const card = () => screen.queryAll(node => node.props.drag !== undefined)[0];
-  assert.equal(card().props.ariaLabel, '"Q3 plan" archived');
+  assert.equal(card().props.ariaLabel, '“Q3 plan” archived');
   screen.drag(card(), { phase: 'start' });
   screen.drag(card(), { phase: 'end', index: 1, velocity: 0 });
   assert.equal(shown(screen).length, 1);

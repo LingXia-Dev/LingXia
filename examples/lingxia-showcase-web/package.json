@@ -4,6 +4,7 @@
   "description": "WebView pages on LingXia: native components, the bridge, streams, and a chat",
   "type": "module",
   "scripts": {
+    "prepare": "lingxia-prepare",
     "build": "lingxia build",
     "typecheck": "lingxia check",
     "test": "lxdev test"

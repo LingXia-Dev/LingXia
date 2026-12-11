@@ -23,9 +23,9 @@ test('NoResults: two actions, the first clears the search', async () => {
   const screen = await renderExample('EmptyState/EmptyState', 'NoResults');
   const buttons = screen.queryAll(node => node.tag === 'button');
   assert.deepEqual(buttons.map(node => node.props.ariaLabel), ['Clear search', 'Search all folders']);
-  screen.getByText('Nothing matches "invoice 2019". Check the spelling, or search all folders.');
+  screen.getByText('Nothing matches “invoice 2019”. Check the spelling, or search all folders.');
   screen.press(buttons[0]);
-  screen.getByText('Nothing matches "". Check the spelling, or search all folders.');
+  screen.getByText('Nothing matches “”. Check the spelling, or search all folders.');
 });
 
 test('InCard: the small size takes the heading level it is given, without a picture', async () => {

@@ -10,7 +10,7 @@ const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve()
 function setup() {
   const calls = [], errors = [], failures = [];
   const guards = createLeaveGuards(async (name, params) => { calls.push({ name, params }); }, error => errors.push(error), message => failures.push(message));
-  const resource = () => guards.resource({ value: { leaving: null, requests: 0, error: null }, set() {} });
+  const resource = () => guards.resource({ value: { leaving: null, error: null }, set() {} });
   return { guards, calls, errors, failures, resource };
 }
 
@@ -19,11 +19,10 @@ test('keep editing cancels; repeated back produces one question; discard preserv
   guard.commit({ enabled: true }); await flush();
   assert.deepEqual(calls.shift(), { name: 'navigation.setLeaveGuard', params: { enabled: true } });
   guards.request('back'); guards.request('back');
-  assert.equal(guard.state.requests, 1);
   assert.equal(guard.state.leaving, 'back');
-  guard.answer(false); await flush();
+  guard.stay(); await flush();
   assert.equal(guard.state.leaving, null); assert.deepEqual(calls, []);
-  guards.request('home'); guard.answer(true); await flush();
+  guards.request('home'); guard.leave(); await flush();
   assert.deepEqual(calls, [{ name: 'navigation.leave', params: { reason: 'home' } }]);
 });
 
@@ -32,11 +31,11 @@ test('removal and bridge reset invalidate pending answers and re-register retain
   guard.commit({ enabled: true }); await flush(); calls.length = 0;
   guards.request('back'); guards.reset();
   guard.request('home');
-  guard.answer(true); await flush();
+  guard.leave(); await flush();
   assert.deepEqual(calls, [], 'a stale guard\'s request does nothing'); assert.equal(guard.state.leaving, null);
   guard.commit({ enabled: true }); await flush();
   assert.deepEqual(calls.pop(), { name: 'navigation.setLeaveGuard', params: { enabled: true } });
-  guards.request('back'); guard.dispose(); guard.answer(true); await flush();
+  guards.request('back'); guard.dispose(); guard.leave(); await flush();
   assert.deepEqual(calls, [{ name: 'navigation.setLeaveGuard', params: { enabled: false } }]);
   guard.request('back'); await flush();
   assert.deepEqual(calls, [{ name: 'navigation.setLeaveGuard', params: { enabled: false } }], 'after unmount, request does nothing');
@@ -47,9 +46,9 @@ test('nested guards answer newest first and all must accept', async () => {
   first.commit({ enabled: true }); last.commit({ enabled: true }); await flush(); calls.length = 0;
   guards.request('back');
   assert.equal(first.state.leaving, null); assert.equal(last.state.leaving, 'back');
-  last.answer(true); await flush();
+  last.leave(); await flush();
   assert.equal(first.state.leaving, 'back');
-  first.answer(false); await flush(); assert.deepEqual(calls, []);
+  first.stay(); await flush(); assert.deepEqual(calls, []);
 });
 
 test('disabled guard clears an open confirmation without navigating', async () => {
@@ -59,7 +58,6 @@ test('disabled guard clears an open confirmation without navigating', async () =
   assert.equal(guard.state.leaving, null);
   assert.deepEqual(calls, [{ name: 'navigation.setLeaveGuard', params: { enabled: false } }]);
   assert.throws(() => guards.request('invalid'), /invalid reason/);
-  assert.throws(() => guard.answer('yes'), /boolean answer/);
 });
 
 test('render candidates register only on commit and navigation requires an explicit answer', async () => {
@@ -79,7 +77,7 @@ test('render candidates register only on commit and navigation requires an expli
   describe(render, view);
   assert.equal(guard.leaving, 'back');
   assert.deepEqual(takeActionRequests(), []);
-  guard.answer(true); await flush();
+  guard.leave(); await flush();
   const [leave] = takeActionRequests().map(JSON.parse);
   assert.equal(leave.method, 'host.navigation.leave');
   assert.deepEqual(leave.params, { reason: 'back' });
@@ -90,7 +88,7 @@ test('leave controls cannot run during rendering', () => {
   reset(); configureActions({ __names: [], __modes: {} });
   const view = createView({}, {});
   assert.throws(() => prepare(() => {
-    useConfirmLeave({ enabled: true }).answer(true);
+    useConfirmLeave({ enabled: true }).leave();
     return h('text');
   }, view), /mutation during render/);
   discard(); reset();
@@ -102,7 +100,7 @@ test('registration serializes acknowledgements and converges to the committed en
     calls.push({ name, params });
     return new Promise(resolve => replies.push(resolve));
   }, error => { throw error; });
-  const guard = guards.resource({ value: { leaving: null, requests: 0, error: null }, set() {} });
+  const guard = guards.resource({ value: { leaving: null, error: null }, set() {} });
   guard.commit({ enabled: true }); await flush();
   guard.commit({ enabled: false }); await flush();
   assert.equal(calls.length, 1);
@@ -115,7 +113,7 @@ test('registration serializes acknowledgements and converges to the committed en
 test('registration failure is visible to the page and reported', async () => {
   const errors = [];
   const guards = createLeaveGuards(async () => { throw Error('registration unavailable'); }, error => errors.push(error));
-  const guard = guards.resource({ value: { leaving: null, requests: 0, error: null }, set() {} });
+  const guard = guards.resource({ value: { leaving: null, error: null }, set() {} });
   guard.commit({ enabled: true }); await flush();
   assert.deepEqual(guard.state.error, { name: 'LxError', code: 'E_INTERNAL', message: 'registration unavailable', data: { code: 'VIEW_ERROR', message: 'registration unavailable' } });
   assert.equal(errors.length, 1);

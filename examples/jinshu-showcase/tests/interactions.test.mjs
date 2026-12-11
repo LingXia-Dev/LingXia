@@ -63,8 +63,8 @@ test('table: pressing a column bar selects it and its toolbar deletes the column
   assert.ok(screen.getByText('第 2 列'), 'selection toolbar names the column');
   screen.click(button(screen, '删除列'));
   await flush();
-  assert.deepEqual(headerCells(state.doc.blocks[0]).map(plainText), ['题号', '知识点']);
-  assert.deepEqual(bodyRows(state.doc.blocks[0])[1].cells.map(plainText), ['2', '导数']);
+  assert.deepEqual(headerCells(state.doc.blocks[0]).map(c => plainText(c.runs)), ['题号', '知识点']);
+  assert.deepEqual(bodyRows(state.doc.blocks[0])[1].cells.map(c => plainText(c.runs)), ['2', '导数']);
 });
 
 test('table: row bar moves a row down and inserts below', async () => {
@@ -73,7 +73,7 @@ test('table: row bar moves a row down and inserts below', async () => {
   screen.click(button(screen, '选中第 1 行'));
   screen.click(button(screen, '下移'));
   await flush();
-  assert.deepEqual(bodyRows(state.doc.blocks[0]).map(r => plainText(r.cells[0])), ['r2', 'r1']);
+  assert.deepEqual(bodyRows(state.doc.blocks[0]).map(r => plainText(r.cells[0].runs)), ['r2', 'r1']);
   screen.click(button(screen, '下插'));
   await flush();
   assert.equal(bodyRows(state.doc.blocks[0]).length, 3);
@@ -86,14 +86,14 @@ test('table: cells edit in place, Enter moves down and appends a row at the end'
   screen.fill(field(screen, '单元格 1-1'), '**极限**');
   screen.press(field(screen, '单元格 1-1'), 'Enter');
   await flush();
-  assert.equal(plainText(bodyRows(state.doc.blocks[0])[0].cells[0]), '极限');
-  assert.equal(bodyRows(state.doc.blocks[0])[0].cells[0][0].bold, true, 'inline formatting kept');
+  assert.equal(plainText(bodyRows(state.doc.blocks[0])[0].cells[0].runs), '极限');
+  assert.equal(bodyRows(state.doc.blocks[0])[0].cells[0].runs[0].bold, true, 'inline formatting kept');
   assert.equal(bodyRows(state.doc.blocks[0]).length, 2, 'Enter on the last row appended one');
   assert.ok(field(screen, '单元格 2-1'), 'caret moved to the new row');
 });
 
 test('paragraph: Bold at a caret wraps only the last word', async () => {
-  const doc = createDocument({ blocks: [paragraph('Limits describe behaviour near a point', 'p')] });
+  const doc = createDocument({ blocks: [paragraph('Limits describe behaviour near a point', { id: 'p' })] });
   const { screen, state } = await mountEditor(doc, touch);
   screen.click(button(screen, '编辑块 p'));
   screen.click(button(screen, '粗体'));
@@ -106,7 +106,7 @@ test('paragraph: Bold at a caret wraps only the last word', async () => {
 test('paragraph: opening and leaving an unchanged paragraph emits no ops; edits keep atoms and tones', async () => {
   const atom = { id: 'at_1', inline: 'x-demo-term', version: 1, attributes: { key: 'GPU' }, fallback: 'GPU' };
   const runs = [{ text: '2*3*4 ' }, atom, { text: ' warm', highlight: 'warning' }];
-  const doc = createDocument({ blocks: [paragraph(runs, 'p1'), paragraph('next', 'p2')] });
+  const doc = createDocument({ blocks: [paragraph(runs, { id: 'p1' }), paragraph('next', { id: 'p2' })] });
   const { screen, state } = await mountEditor(doc);
   screen.click(button(screen, '编辑块 p1'));
   screen.click(button(screen, '编辑块 p2'));
@@ -133,7 +133,7 @@ test('list: Enter on an empty item leaves the list for a new paragraph', async (
 });
 
 test('callout: every paragraph is editable; a blank line makes a new one', async () => {
-  const doc = createDocument({ blocks: [callout('tip', [paragraph('第一段', 'c1'), paragraph('第二段', 'c2')], { id: 'c', title: '易错点' })] });
+  const doc = createDocument({ blocks: [callout('tip', [paragraph('第一段', { id: 'c1' }), paragraph('第二段', { id: 'c2' })], { id: 'c', title: '易错点' })] });
   const { screen, state } = await mountEditor(doc);
   screen.click(button(screen, '编辑提示块 c'));
   const body = field(screen, '提示块正文');
@@ -147,7 +147,7 @@ test('callout: every paragraph is editable; a blank line makes a new one', async
 });
 
 test('heading and paragraph markdown shortcuts convert in place', async () => {
-  const doc = createDocument({ blocks: [paragraph('', 'p')] });
+  const doc = createDocument({ blocks: [paragraph('', { id: 'p' })] });
   const { screen, state } = await mountEditor(doc);
   screen.click(button(screen, '编辑块 p'));
   screen.fill(field(screen, '编辑 paragraph'), '## 知识点');
@@ -163,7 +163,7 @@ async function mountReader(data) {
 }
 
 test('reader: a code block copies its code by default; hasCodeCopyButton={false} takes the button away', async () => {
-  const doc = createDocument({ blocks: [codeBlock('ts', 'const x = 1;\nconsole.log(x);', { id: 'code' })] });
+  const doc = createDocument({ blocks: [codeBlock('const x = 1;\nconsole.log(x);', { language: 'ts', id: 'code' })] });
   const { screen } = await mountReader({ doc });
   screen.click(button(screen, '复制'));
   await screen.settle();
@@ -174,7 +174,7 @@ test('reader: a code block copies its code by default; hasCodeCopyButton={false}
 });
 
 test('reader: resume offers to continue at the last position', async () => {
-  const doc = createDocument({ blocks: [heading(2, '第一节', 'h1'), paragraph('…', 'p1'), heading(2, '第二节：极限', 'h2')] });
+  const doc = createDocument({ blocks: [heading(2, '第一节', { id: 'h1' }), paragraph('…', { id: 'p1' }), heading(2, '第二节：极限', { id: 'h2' })] });
   const { screen } = await mountReader({ doc, resume: { position: { blockId: 'h2', offset: 0 }, blocks: {}, media: {} } });
   assert.ok(screen.getByText('上次读到「第二节：极限」'));
   screen.click(screen.getByTestId('reader-resume'));
@@ -182,7 +182,7 @@ test('reader: resume offers to continue at the last position', async () => {
 });
 
 test('reader: a closed details block holds its body until opened', async () => {
-  const doc = createDocument({ blocks: [details('查看解析', [paragraph('因为分母趋于 0', 'd1')], { id: 'd' })] });
+  const doc = createDocument({ blocks: [details('查看解析', [paragraph('因为分母趋于 0', { id: 'd1' })], { id: 'd' })] });
   const { screen } = await mountReader({ doc });
   assert.equal(screen.queryByText('因为分母趋于 0'), null, 'a closed body is not drawn');
   screen.click(screen.getByText('查看解析'));
@@ -190,7 +190,7 @@ test('reader: a closed details block holds its body until opened', async () => {
 });
 
 test('bottom toolbar: inserts a 3x4 table from the visual grid picker', async () => {
-  const doc = createDocument({ blocks: [heading(2, '第一章', 'h1'), paragraph('正文', 'p1')] });
+  const doc = createDocument({ blocks: [heading(2, '第一章', { id: 'h1' }), paragraph('正文', { id: 'p1' })] });
   const { screen, state } = await mountEditor(doc);
   screen.click(screen.getByTestId('editor-toolbar-add'));
   screen.click(button(screen, '插入 3 行 4 列表格'));
@@ -202,7 +202,7 @@ test('bottom toolbar: inserts a 3x4 table from the visual grid picker', async ()
 });
 
 test('math block: editing keeps live rendered preview above LaTeX source', async () => {
-  const doc = createDocument({ blocks: [mathBlock('\\frac{1}{2}', 'm1')] });
+  const doc = createDocument({ blocks: [mathBlock('\\frac{1}{2}', { id: 'm1' })] });
   const { screen, state } = await mountEditor(doc);
   screen.click(button(screen, '编辑块 m1'));
   assert.ok(screen.getByText('上方实时预览排版 · 按 Esc 完成'), 'live preview hint is shown');

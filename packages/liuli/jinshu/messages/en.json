@@ -787,6 +787,10 @@
     "defaultMessage": "Save",
     "description": "Toolbar button that saves the draft."
   },
+  "@jinshu.editor.save.conflict": {
+    "defaultMessage": "Not saved: newer version stored",
+    "description": "Save state while a save conflict waits for the person in the review bar."
+  },
   "@jinshu.editor.save.failed": {
     "defaultMessage": "Save failed",
     "description": "Save state."
@@ -1008,7 +1012,7 @@
     "description": "A text mark a file format cannot hold, as a noun in a list."
   },
   "@jinshu.format.rule": {
-    "defaultMessage": "{rule, select, titleMarks {Title formatting dropped} frontMatterLine {Separator lines in front matter} cellBreak {Line breaks in table cells} cellCodePipe {Pipes in code inside tables} inlineMath {Some inline equations} inlineInexact {Some text formatting} codeLanguage {Code language names with spaces} imageLine {Multi-line image text or addresses} listStart {Very large list numbers} checkedItem {Check marks outside to-do lists} tableHeader {Tables without a header row} inlineImage {Images inside text kept as text} linkAsText {Links kept as text} linkTitle {Link titles dropped} emptyAlt {Empty image descriptions dropped} blockInList {Blocks inside list items kept as text} headingInQuote {Headings in quotes became text} headingLevel {Level 5 and 6 headings became level 4} codeInfo {Extra code fence details dropped} rawHtml {HTML kept as text} alertType {Unknown alert types became notes} calloutTitle {Callout titles became their first line} listDepth {Lists nested too deep became text} tableCells {Extra table cells dropped} unreadable {The file could not be read} other {{rule}}}",
+    "defaultMessage": "{rule, select, titleMarks {Title formatting dropped} frontMatterLine {Separator lines in front matter} cellBreak {Line breaks in table cells} cellCodePipe {Pipes in code inside tables} inlineMath {Some inline equations} inlineInexact {Some text formatting} codeLanguage {Code language names with spaces} imageLine {Multi-line image text or addresses} listStart {Very large list numbers} tableHeader {Tables without a header row} inlineImage {Images inside text kept as text} linkAsText {Links kept as text} linkTitle {Link titles dropped} emptyAlt {Empty image descriptions dropped} blockInList {Blocks inside list items kept as text} headingInQuote {Headings in quotes became text} headingLevel {Level 5 and 6 headings became level 4} codeInfo {Extra code fence details dropped} rawHtml {HTML kept as text} alertType {Unknown alert types became notes} calloutTitle {Callout titles became their first line} listDepth {Lists nested too deep became text} tableCells {Extra table cells dropped} unreadable {The file could not be read} other {{rule}}}",
     "description": "A rule of a file format, as a short phrase in a list: either something it cannot hold, or how reading the file changed something."
   },
   "@jinshu.format.separator": {

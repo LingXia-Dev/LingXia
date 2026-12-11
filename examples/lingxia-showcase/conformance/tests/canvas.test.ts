@@ -59,7 +59,7 @@ async function redCounter(t: Fixture, canvas: string) {
 
 // What one press of Check reports: each value the context ignored, once.
 const CHECK_REPORTS = [
-  /fillStyle = "not-a-colour" was ignored \(invalid\)/,
+  /fillStyle = "not-a-color" was ignored \(invalid\)/,
   /fillStyle = "rgb\(from red r g b\)" was ignored \(valid CSS, not supported\)/,
   /font = "caption" was ignored \(valid CSS, not supported\)/,
   /font = "nope" was ignored \(invalid\)/,
@@ -426,7 +426,7 @@ test('the context reads back the standard defaults, ignores what it cannot take 
   ].join(';'));
   expect(await state(t, 'lab-calls-styles')).toBe([
     // Fixed colours read back serialised; theme colours, mixes and light-dark() as written.
-    'colours=#ff0000|rgba(0, 0, 255, 0.5)|#008000|#663399|canvas|color-mix(in srgb, accent 40%, danger 60%)|light-dark(#ffffff,#000000)',
+    'colors=#ff0000|rgba(0, 0, 255, 0.5)|#008000|#663399|canvas|color-mix(in srgb, accent 40%, danger 60%)|light-dark(#ffffff,#000000)',
     'ignored=accent', 'pt=16px serif', 'em=italic bold 1.5em Inter, serif',
   ].join(';'));
   expect(await state(t, 'lab-calls-refusals')).toBe([

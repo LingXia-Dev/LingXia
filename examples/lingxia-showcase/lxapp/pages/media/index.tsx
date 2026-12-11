@@ -30,8 +30,8 @@ const positive = (text: string) => {
 };
 
 /** A setting the person changes from an action sheet: label, current value and a chevron. */
-function Setting<T>({ testId, label, value, options, onChange, actions, disabled }: {
-  testId: string;
+function Setting<T>({ 'data-testid': testId, label, value, options, onChange, actions, disabled }: {
+  'data-testid': string;
   label: string;
   value: T;
   options: readonly Option<NoInfer<T>>[];
@@ -61,15 +61,15 @@ function Setting<T>({ testId, label, value, options, onChange, actions, disabled
   );
 }
 
-function Path({ value, testId }: { value: string; testId?: string }) {
+function Path({ value, 'data-testid': testId }: { value: string; 'data-testid'?: string }) {
   return <text data-testid={testId} className="px-3 py-2 rounded-lg bg-surface-sunken text-[11px] text-muted break-all">{value}</text>;
 }
 
 /** A value as text, `--` while there is none. */
 const shown = (value: unknown) => (value === undefined || value === null || value === '' ? '--' : String(value));
 
-/** Labelled values under a title; each value carries the test id `<testId>-<key>`. */
-function Facts({ title, testId, items, children }: { title: string; testId?: string; items: MetadataItem[]; children?: Child }) {
+/** Labeled values under a title; each value carries the test id `<testId>-<key>`. */
+function Facts({ title, 'data-testid': testId, items, children }: { title: string; 'data-testid'?: string; items: MetadataItem[]; children?: Child }) {
   return (
     <Section title={title}>
       <MetadataList label={title} data-testid={testId} items={items} />
@@ -103,7 +103,7 @@ function Scan({ actions }: { actions: Actions }) {
     <Shell intro={t('media.scanIntro')}>
       <Card padding="none" className="divide-y divide-line">
         <Setting
-          testId="media-openScanSourcePicker"
+          data-testid="media-openScanSourcePicker"
           label={t('media.source')}
           value={cameraOnly.value}
           options={[{ value: true, label: t('media.cameraOnly') }, { value: false, label: t('media.cameraPhoto') }]}
@@ -111,7 +111,7 @@ function Scan({ actions }: { actions: Actions }) {
           actions={actions}
         />
         <Setting
-          testId="media-openScanTypePicker"
+          data-testid="media-openScanTypePicker"
           label={t('media.scanType')}
           value={codeFormat.value}
           options={[{ value: 'all', label: t('media.all') }, ...FORMATS.map(value => ({ value, label: value }))]}
@@ -172,7 +172,7 @@ function ImageTools({ actions }: { actions: Actions }) {
         <view className="gap-4">
           <Facts
             title={t('media.sourceImage')}
-            testId="media-imageInfoResult"
+            data-testid="media-imageInfoResult"
             items={[
               { id: 'width', label: t('media.width'), value: shown(source.width) },
               { id: 'height', label: t('media.height'), value: shown(source.height) },
@@ -180,7 +180,7 @@ function ImageTools({ actions }: { actions: Actions }) {
               { id: 'size', label: t('media.fileSize'), value: format.bytes(source.size ?? 0) },
             ]}
           >
-            <Path value={source.path} testId="media-imageInfoResult-path" />
+            <Path value={source.path} data-testid="media-imageInfoResult-path" />
           </Facts>
           <Section title={t('media.compress')}>
             <view className="grid gap-3 grid-cols-3">
@@ -203,7 +203,7 @@ function ImageTools({ actions }: { actions: Actions }) {
         <view className="gap-4">
           <Facts
             title={t('media.compressedImage')}
-            testId="media-compressResult"
+            data-testid="media-compressResult"
             items={[
               { id: 'width', label: t('media.width'), value: shown(result.width) },
               { id: 'height', label: t('media.height'), value: shown(result.height) },
@@ -211,7 +211,7 @@ function ImageTools({ actions }: { actions: Actions }) {
               { id: 'size', label: t('media.fileSize'), value: format.bytes(result.size ?? 0) },
             ]}
           >
-            <Path value={result.path} testId="media-compressResult-path" />
+            <Path value={result.path} data-testid="media-compressResult-path" />
           </Facts>
           <Button variant="secondary" data-testid="media-previewCompressedImage" onClick={() => preview.run({ sources: [{ path: result.path }], advance: 'wait' })} label={t('media.previewImage')} />
           <Banner error={preview.error} fallback={t('media.previewFailed')} />
@@ -255,7 +255,7 @@ function VideoTools({ actions }: { actions: Actions }) {
       {video && (
         <Facts
           title={t('media.uploadPreflightMetadata')}
-          testId="media-videoInfoResult"
+          data-testid="media-videoInfoResult"
           items={[
             { id: 'size', label: t('media.fileSize'), value: format.bytes(video.size ?? 0) },
             { id: 'resolution', label: t('media.resolution'), value: dimensions(video) },
@@ -302,7 +302,7 @@ function VideoTools({ actions }: { actions: Actions }) {
       {thumb && (
         <Facts
           title={t('media.thumbnailResult')}
-          testId="media-thumbnailResult"
+          data-testid="media-thumbnailResult"
           items={[
             { id: 'width', label: t('media.width'), value: `${thumb.width} px` },
             { id: 'height', label: t('media.height'), value: `${thumb.height} px` },
@@ -342,14 +342,14 @@ function VideoTools({ actions }: { actions: Actions }) {
       {result && (
         <Facts
           title={t('media.compressedVideo')}
-          testId="media-videoCompressResult"
+          data-testid="media-videoCompressResult"
           items={[
             { id: 'resolution', label: t('media.resolution'), value: dimensions(result) },
             { id: 'durationMs', label: t('media.duration'), value: seconds(result.durationMs) },
             { id: 'size', label: t('media.fileSize'), value: format.bytes(result.size ?? 0) },
           ]}
         >
-          <Path value={result.path} testId="media-videoCompressResult-path" />
+          <Path value={result.path} data-testid="media-videoCompressResult-path" />
           <Button variant="primary" data-testid="media-previewCompressedVideo" onClick={() => preview.run({ sources: [{ path: result.path, kind: 'video' }], advance: 'wait' })} label={t('media.previewCompressedVideo')} />
         </Facts>
       )}
@@ -436,7 +436,7 @@ function Gallery({ actions, video }: { actions: Actions; video: boolean }) {
     <Shell intro="lx.pick.media / lx.media.preview">
       <Card padding="none" className="divide-y divide-line">
         <Setting
-          testId="media-openSourcePicker"
+          data-testid="media-openSourcePicker"
           label={video ? t('media.videoSource') : t('media.photoSource')}
           value={source.value}
           options={[
@@ -448,7 +448,7 @@ function Gallery({ actions, video }: { actions: Actions; video: boolean }) {
           actions={actions}
         />
         <Setting
-          testId="media-openCountPicker"
+          data-testid="media-openCountPicker"
           label={t('media.countLimit')}
           value={limit}
           options={Array.from({ length: 9 }, (_, index) => ({ value: index + 1, label: String(index + 1) }))}
@@ -458,7 +458,7 @@ function Gallery({ actions, video }: { actions: Actions; video: boolean }) {
         />
         {video && (
           <Setting
-            testId="media-openCameraPicker"
+            data-testid="media-openCameraPicker"
             label={t('media.camera')}
             value={facing.value}
             options={[{ value: 'back', label: t('media.rearCamera') }, { value: 'front', label: t('media.frontCamera') }]}
@@ -468,7 +468,7 @@ function Gallery({ actions, video }: { actions: Actions; video: boolean }) {
         )}
         {video && (
           <Setting
-            testId="media-openDurationPicker"
+            data-testid="media-openDurationPicker"
             label={t('media.duration')}
             value={duration.value}
             options={[{ value: 15, label: t('media.s15') }, { value: 30, label: t('media.s30') }, { value: 60, label: t('media.s60') }]}
@@ -525,7 +525,7 @@ function Gallery({ actions, video }: { actions: Actions; video: boolean }) {
           <view className="gap-3">
             {items.value.map((item, index) => (
               <Card key={item.path} padding="sm" className="gap-1">
-                <text className="text-sm font-semibold">{`Video ${index + 1}`}</text>
+                <text className="text-sm font-semibold">{t('media.videoNumber', { n: index + 1 })}</text>
                 <text className="text-xs text-muted">{t('media.tapPreviewForFullscreen')}</text>
                 {!!item.width && !!item.height && <text className="text-[11px] text-muted">{dimensions(item)}</text>}
               </Card>
@@ -542,7 +542,7 @@ function Gallery({ actions, video }: { actions: Actions; video: boolean }) {
                   alt={t('media.selectedImage', { n: index + 1 })}
                   className="h-32 w-full bg-surface-sunken object-cover"
                 />
-                <text className="px-3 py-3 text-xs font-medium">{`Image ${index + 1}`}</text>
+                <text className="px-3 py-3 text-xs font-medium">{t('media.imageNumber', { n: index + 1 })}</text>
               </Card>
             ))}
             {canAdd && addButton}

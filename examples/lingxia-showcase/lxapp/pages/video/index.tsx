@@ -19,7 +19,7 @@ function Portrait() {
   );
 }
 
-function Hero({ actions }: { actions: View['actions'] }) {
+function Hero() {
   const hero = useVideo();
   const pausedBy = useLocal('');
   return (
@@ -38,14 +38,6 @@ function Hero({ actions }: { actions: View['actions'] }) {
           className="px-4 py-2 rounded-xl bg-surface text-text active:bg-surface-sunken"
         >
           <text>{hero.paused ? t('video.play') : t('video.pause')}</text>
-        </button>
-      </view>
-      <view className="flex-row gap-2">
-        <button data-testid="video-hero-logic-pause" onClick={() => { void actions.pauseHero().then(() => hero.pause()); }} className="px-3 py-2 rounded-xl bg-surface text-text active:bg-surface-sunken">
-          <text>{t('video.pauseFromLogic')}</text>
-        </button>
-        <button data-testid="video-hero-logic-play" onClick={() => { void actions.playHero().then(() => hero.play()); }} className="px-3 py-2 rounded-xl bg-surface text-text active:bg-surface-sunken">
-          <text>{t('video.playFromLogic')}</text>
         </button>
       </view>
     </view>
@@ -76,9 +68,6 @@ function Quality() {
           ))}
         </view>
       </view>
-      <button data-testid="video-quality-logic-360p" onClick={() => { void video.setQuality('360p'); }} className="px-3 py-2 rounded-xl bg-surface text-text active:bg-surface-sunken">
-        <text>{t('video.npFromLogic')}</text>
-      </button>
     </view>
   );
 }
@@ -256,7 +245,7 @@ export function render({ data, actions }: View) {
         className="gap-3 p-4"
         renderItem={row =>
           row.id === 'hero' ? (
-            <Hero actions={actions} />
+            <Hero />
           ) : row.id === 'pushed' ? (
             <PushedStream data={data} actions={actions} />
           ) : row.id === 'portrait' ? (

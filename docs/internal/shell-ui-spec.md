@@ -271,7 +271,7 @@ main switcher and is selected. Triggers:
 selected, and it joins the side panel (or, for a native provider, the native
 slot). Triggers:
 
-- dragging a sidebar group onto the trailing band of the main area (§7.2);
+- dragging a sidebar group onto the inline-end band of the main area (§7.2);
 - a content-provided placement item, such as an lxapp's **Open in Side
   Panel**;
 - the built-in **Move to Aside** menu item, which the shell adds to a non-root
@@ -572,7 +572,7 @@ field is rejected (`E_INVALID_ARG`). An lxapp without a tab bar gets `E_INVALID_
 - The bar shows only while the presented main is on a tab page. A non-tab page
   hides it on touch hosts; on the desktop the rows stay expanded and no item is
   selected (§6.3), because the sidebar is a persistent navigation region.
-- A tab without `text` is never a blank cell or an empty menu row: macOS shows
+- A tab without `label` is never a blank cell or an empty menu row: macOS shows
   the icon alone, named from its page path for tooltip, accessibility and
   pop-up; Windows, whose rows are text only, shows the page's title, else its
   page name.
@@ -620,7 +620,7 @@ line.
 - **Desktop and inside an aside.** The rows are host chrome and take the host
   theme's roles.
 
-An item's single `iconPath` is a template the host tints with these colours.
+An item's single `icon` is a template the host tints with these colours.
 A raster icon keeps its own colours.
 
 ---
@@ -732,7 +732,7 @@ is held, and opening it closes rail hover panels. In a `compact` window pinning
 is unavailable: the control closes the peek and Cmd/Ctrl+\ toggles it.
 
 **Demote band.** While a sidebar group is dragged, a band along the main
-area's trailing edge is the drop target for demotion (§3.1). A drag keeps the plain arrow cursor and shows the element's name on a
+area's inline end (by the display language, as an `end` aside docks) is the drop target for demotion (§3.1). A drag keeps the plain arrow cursor and shows the element's name on a
 translucent chip under the pointer — never a move or "not allowed" cursor.
 
 ### 7.3 Pins
@@ -970,7 +970,7 @@ surfaces:
 
   - lxapp: assistant
     role: aside
-    edge: right
+    edge: end
     size:
       width: 320
 
@@ -1002,8 +1002,9 @@ into the generated `ui.json`.
 
 The build checks:
 
-- `edge` only on an aside; the default edge is right, and a native capability
-  may set another default;
+- `edge` only on an aside, one of `start`, `end`, `top`, `bottom`; `start` and
+  `end` follow the display language's direction; the default edge is `end`, and
+  a native capability may set another default;
 - `launch` only on a main, on at most one;
 - a float declaration has a `tray:`; runtime floats need none; at most one tray
   surface per host;
@@ -1038,7 +1039,7 @@ There is no `sidebar:` field. Sidebar entries come only from
 | `lx.nav.go({ declared })` | Control app; any lxapp for a declaration with `guests: true` | Shows the declaration in its declared role; no handle | `E_NOT_FOUND`, `E_PERMISSION_DENIED` (`notControlApp`) |
 | `lx.control.workspace.open({ app, page?, params?, channel?, version? }, { placement })` | Control app | Opens, focuses or moves another lxapp in main or aside | `E_INVALID_ARG`, `E_PERMISSION_DENIED` (+ `appUnderMaintenance` / `appSuspended`), `E_INVALID_STATE` (+ `rootSurfaceLocked` / `appOpenInOtherRole`) |
 | `lx.control.workspace.openDeclared(id, options?)` | Control app | Opens a declaration with its own placement, or a keyed instance or another role | `E_NOT_FOUND`, `E_PERMISSION_DENIED`, `E_INVALID_STATE` (+ `rootSurfaceLocked`), `E_NOT_SUPPORTED` |
-| `lx.control.terminal.open(options?)` | Control app | The terminal declaration, keyed per workspace | as `openDeclared` |
+| `lx.control.terminal.open(options?)` | Control app | The terminal declaration, keyed per workspace; returns its handle at once | as `openDeclared`, on `opened` |
 | `lx.nav.surface(key)` | any lxapp | Its own live page or URL tab by key | — |
 | `lx.control.workspace.get({ app })` | Control app | The live lxapp's handle | — |
 | `lx.control.workspace.get({ declared, key? })` | Control app | The live declaration's handle | — |
@@ -1074,7 +1075,9 @@ notifications — are on `lx.host`, never on `lx.control`.
   its tray anchor, dismissal and presentation exist. The target's `page` is a configured page
   name; full routes are rejected. `channel` defaults to `release`; `version`
   installs a newer version first and refuses an older one. `edge` is valid only
-  with an aside and is a preference for layouts with room.
+  with an aside and is a preference for layouts with room. Its `start` and `end`
+  resolve to a physical side by the display language's direction when the call
+  arrives (`end`, the default, is the left in a right-to-left language).
 - A page takes `placement: 'float'`, `'window'`, or an ordered list of both, where the
   first the host can realize wins and the handle's `placement` says which. A page's
   surface options (`key`, `size`, `position`, `chrome`, `interaction`) need a `placement`,

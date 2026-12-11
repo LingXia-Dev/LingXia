@@ -1331,10 +1331,6 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
       "把内容块交给应用的智能体",
       "f1de9ac0"
     ],
-    "JinshuEditor.examples.ReadOnly": [
-      "只读",
-      "fab49a4a"
-    ],
     "JinshuEditor.lead": [
       "用 JinshuEditor 让人和应用的智能体直接编辑结构化文档。",
       "134fe8d6"

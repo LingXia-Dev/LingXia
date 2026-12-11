@@ -275,6 +275,7 @@ export function Schedule(props: ScheduleProps) {
   const last = Math.max(hours[1], ...spans.map(each => Math.ceil(each.to / 60)));
   const [rangeFrom, rangeTo] = [first * 60, last * 60];
   const share = (minute: number) => `${((minute - rangeFrom) / (rangeTo - rangeFrom)) * 100}%` as const;
+  const nowShown = now !== undefined && now >= rangeFrom && now <= rangeTo ? now : undefined;
   const allDay = days.map(day => events.filter(event => !isTimed(event) && dayOf(event.start) <= day && dayOf(event.end) >= day));
   const hasAllDay = allDay.some(list => list.length > 0);
   const create = (day: CalendarDate) => onCreate && {
@@ -319,6 +320,8 @@ export function Schedule(props: ScheduleProps) {
             <view className={r.days.base}>
               {days.map((day, index) => (
                 <view key={day} {...create(day)} data-testid={testId && `${testId}-day-${day}`} className={r.column.base}>
+                  {/* Under the events, so it never runs through a title; the dot over them still marks now. */}
+                  {day === today && nowShown !== undefined && <view aria-hidden className={r.now.base} style={{ top: share(nowShown) }} />}
                   {placed[index].map(({ event, from, to, column, columns }) => {
                     // A week's columns are too narrow for the time; the day view has room.
                     const isTall = days.length === 1 && to - from >= timedFrom;
@@ -331,9 +334,7 @@ export function Schedule(props: ScheduleProps) {
                       left: `${(column / columns) * 100}%` as const, width: `${100 / columns}%` as const,
                     }, body);
                   })}
-                  {day === today && now !== undefined && now >= rangeFrom && now <= rangeTo && (
-                    <view aria-hidden className={r.now.base} style={{ top: share(now) }}><view className={r.now.dot} /></view>
-                  )}
+                  {day === today && nowShown !== undefined && <view aria-hidden className={r.now.dot} style={{ top: share(nowShown) }} />}
                 </view>
               ))}
             </view>

@@ -55,7 +55,7 @@ export function SnapDemo() {
         </view>
       </scroll>
       <view className="flex-row gap-2 items-center">
-        <view className="grow"><Readout testId="motion-pager-state" state={`page=${page.value}`}>{t(readouts.pages(page.value))}</Readout></view>
+        <view className="grow"><Readout data-testid="motion-pager-state" state={`page=${page.value}`}>{t(readouts.pages(page.value))}</Readout></view>
         <Button variant="primary" data-testid="motion-pager-next" size="sm" onClick={() => page.set((page.value + 1) % 3)} label={t(labels.next)} />
       </view>
     </>
@@ -93,7 +93,7 @@ export function HeldDemo({ view }: Needs<{ held: HeldSnap }, HeldActions>) {
           <view className="self-center w-10 h-1 rounded-full bg-line-strong" />
         </view>
       </view>
-      <Readout testId="lab-held-state" state={`page=${held.page} panel=${held.panel} refused=${refused.value}`}>{t(readouts.held(held.page, held.panel, refused.value))}</Readout>
+      <Readout data-testid="lab-held-state" state={`page=${held.page} panel=${held.panel} refused=${refused.value}`}>{t(readouts.held(held.page, held.panel, refused.value))}</Readout>
       <switch data-testid="lab-held-slow" bind={slow} aria-label={t(labels.slowAnswer)} className="text-sm">{t(labels.slowAnswer)}</switch>
     </>
   );
@@ -105,14 +105,14 @@ export function DotsDemo() {
   const t = useSay();
   return (
     <>
-      <Pager bind={page} label="Checkout steps" testId="lab-kit-pager-view" className="w-72">
+      <Pager bind={page} label="Checkout steps" data-testid="lab-kit-pager-view" className="w-72">
         {['Plan', 'Pay', 'Done'].map(name => (
           <view key={name} className="h-28 items-center justify-center rounded-xl bg-surface-sunken">
             <text className="text-lg font-semibold">{name}</text>
           </view>
         ))}
       </Pager>
-      <Readout testId="lab-kit-pager-state" state={`page=${page.value}`}>{t(readouts.pages(page.value))}</Readout>
+      <Readout data-testid="lab-kit-pager-state" state={`page=${page.value}`}>{t(readouts.pages(page.value))}</Readout>
     </>
   );
 }
@@ -150,7 +150,7 @@ export function EdgesDemo() {
       <view className="flex-row items-center gap-2">
         <Button data-testid="lab-edges-few" size="sm" variant="secondary" onClick={() => many.set(false)} label={t(labels.edgesFew)} />
         <Button data-testid="lab-edges-many" size="sm" variant="secondary" onClick={() => many.set(true)} label={t(labels.edgesMany)} />
-        <Readout testId="lab-edges-state" state={`start=${start.value} end=${end.value}`}>{t(readouts.edges(start.value, end.value))}</Readout>
+        <Readout data-testid="lab-edges-state" state={`start=${start.value} end=${end.value}`}>{t(readouts.edges(start.value, end.value))}</Readout>
       </view>
     </>
   );
@@ -172,7 +172,7 @@ export function FilterDemo() {
         renderItem={row => (
           <button data-testid={`lab-controls-${row.id}`} onClick={() => picked.set(row.label)} className="px-3 py-2 border-b border-line text-sm text-start">{row.label}</button>
         )} />
-      <Readout testId="lab-filter-values" state={`query=${query.value} picked=${picked.value}`}>{t(readouts.filter(shown.length, picked.value))}</Readout>
+      <Readout data-testid="lab-filter-values" state={`query=${query.value} picked=${picked.value}`}>{t(readouts.filter(shown.length, picked.value))}</Readout>
     </>
   );
 }

@@ -4,7 +4,7 @@
 pub const VIEW_ABI: u32 = 6;
 
 /// The exact View contract: a bundle loads only on a host built from the same schema.
-pub const VIEW_CONTRACT: &str = "9f72187cfee300fe";
+pub const VIEW_CONTRACT: &str = "f7c6ccbcb27c9410";
 
 /// `haptics(kind)`'s kinds, from Logic's `HapticKind`.
 pub const HAPTIC_KINDS: &[&str] = &["selection", "short", "long"];
@@ -794,7 +794,7 @@ pub const ENVIRONMENT_KEYS: &[(&str, &str)] = &[
     ("language", "device"),
     ("reducedMotion", "device"),
     ("highContrast", "device"),
-    ("animatorDurationScale", "device"),
+    ("motionScale", "device"),
     ("hourCycle", "device"),
     ("timeZone", "device"),
     ("firstWeekday", "device"),
@@ -821,7 +821,7 @@ pub fn check_environment(value: &serde_json::Value) -> bool {
         && value["language"].as_str().is_some_and(|s| !s.is_empty() && s.len() <= 128)
         && (value.get("reducedMotion").is_none() || value["reducedMotion"].is_boolean())
         && (value.get("highContrast").is_none() || value["highContrast"].is_boolean())
-        && (value.get("animatorDurationScale").is_none() || value["animatorDurationScale"].as_f64().is_some_and(|n| n.is_finite() && (0.0..=10.0).contains(&n)))
+        && (value.get("motionScale").is_none() || value["motionScale"].as_f64().is_some_and(|n| n.is_finite() && (0.0..=10.0).contains(&n)))
         && (value.get("hourCycle").is_none() || matches!(value["hourCycle"].as_str(), Some("h12") | Some("h23")))
         && (value.get("timeZone").is_none() || value["timeZone"].as_str().is_some_and(|s| !s.is_empty() && s.len() <= 128))
         && (value.get("firstWeekday").is_none() || value["firstWeekday"].as_f64().is_some_and(|n| n.is_finite() && (1.0..=7.0).contains(&n)))
@@ -869,7 +869,7 @@ pub mod env {
         pub high_contrast: Option<bool>,
         /// The platform's animation duration multiplier (0..10, default 1); 0 also sets `reducedMotion`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        pub animator_duration_scale: Option<f64>,
+        pub motion_scale: Option<f64>,
         /// 12- or 24-hour clock: the user's system setting, else the custom of the system language.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub hour_cycle: Option<HourCycle>,

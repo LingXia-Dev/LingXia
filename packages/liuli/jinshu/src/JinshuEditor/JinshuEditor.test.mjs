@@ -19,11 +19,6 @@ test('Draft: every block is drawn', async () => {
   for (const text of ['What a limit says', 'A limit describes where a function heads.']) assert.ok(screen.getByText(text), text);
 });
 
-test('ReadOnly: no toolbar', async () => {
-  const screen = await renderExample('JinshuEditor/JinshuEditor', 'ReadOnly', { env: desk });
-  assert.equal(labeled(screen, 'Document toolbar').length, 0);
-  assert.ok(screen.getByText('What a limit says'));
-});
 
 // ---------------------------------------------------------------------------------------------
 // The editor on a live source, through the same channel messages Logic sends.
@@ -58,10 +53,12 @@ function pressText(screen, text) {
 const lessonDoc = () =>
   createDocument({
     title: 'Week 3',
-    blocks: [heading(1, 'Week 3', 'h'), paragraph('First paragraph.', 'p1'), paragraph('Second paragraph.', 'p2'), paragraph('Third.', 'p3')],
+    blocks: [heading(1, 'Week 3', { id: 'h' }), paragraph('First paragraph.', { id: 'p1' }), paragraph('Second paragraph.', { id: 'p2' }), paragraph('Third.', { id: 'p3' })],
   });
 
 /** The editor on `source`, which answers its `syncDoc` channel as Logic does; `ask` records its argument. */
+const SOURCE_TOOL = "tools={['find', 'history', 'source']}";
+
 async function mountLive(source, env = desk, attributes = '') {
   const asked = [];
   const screen = await renderPage(
@@ -79,7 +76,7 @@ export function render() {
     {
       env,
       actions: { ask: async args => void asked.push(JSON.parse(JSON.stringify(args))) },
-      channels: { syncDoc: (channel, params) => source.serve(channel, params) },
+      channels: { syncDoc: (channel, params) => source.serve(params, channel) },
     },
   );
   const settle = () => screen.settle();
@@ -117,7 +114,7 @@ export function render() {
   </scroll></page>;
 }
 `,
-    { env: desk, channels: { syncDoc: (channel, params) => source.serve(channel, params) } },
+    { env: desk, channels: { syncDoc: (channel, params) => source.serve(params, channel) } },
   );
   await screen.settle();
   // The nav's scope is the page's own `useId()`.
@@ -159,7 +156,7 @@ test('approval queue: a suggestion and a save request wait in one bar, no dialog
   assert.equal(source.getState().pendingAgentSave, undefined);
   assert.ok(screen.getByText('Codex suggests: Stronger start'));
   const before = source.getState().revision;
-  source.acceptAllSuggestions();
+  source.review('accept');
   await settle();
   assert.ok(source.getState().revision > before);
   assert.equal(plainText(source.getState().doc.blocks[1].runs), 'Opening paragraph.');
@@ -187,7 +184,7 @@ test('agent activity: a range read marks its first block without Stop; a stream 
   await settle();
   assert.ok(screen.getByText('Codex is reading…'));
   assert.ok(!hasText(screen, 'Stop'), 'a read has nothing to stop');
-  const stream = source.stream({ at: { after: 'p3' }, origin: { kind: 'agent', id: 'dazi/conv-2', label: 'Kimi' } });
+  const stream = source.agent({ kind: 'agent', id: 'dazi/conv-2', label: 'Kimi' }).stream({ at: { after: 'p3' } });
   stream.push('<p>Streamed line.</p>');
   await settle();
   assert.ok(screen.getByText('Kimi is writing…'));
@@ -200,18 +197,18 @@ test('agent activity: a range read marks its first block without Stop; a stream 
 
 test('approval queue: a large agent edit held by the guard says why, and a save conflict is settled in the bar', async () => {
   let calls = 0;
-  const theirs = createDocument({ title: 'Week 3', blocks: [paragraph('Stored text.', 'p1')] });
+  const theirs = createDocument({ title: 'Week 3', blocks: [paragraph('Stored text.', { id: 'p1' })] });
   const source = createJinshuSource({
     key: 'w3',
     defaultDoc: lessonDoc(),
-    save: async () => (++calls === 1 ? { ok: false, conflict: true, remoteDoc: theirs, remoteVersion: 'v9' } : { ok: true, version: 'v10' }),
+    save: async () => (++calls === 1 ? { status: 'conflict', remoteDoc: theirs, remoteVersion: 'v9' } : { status: 'saved', version: 'v10' }),
   });
   const { screen, settle } = await mountLive(source);
   const tools = toolsOver({ w3: source });
   await tools.call('jinshu_edit', { doc: 'w3', base: 1, ops: [{ op: 'delete', id: 'p1' }, { op: 'delete', id: 'p2' }, { op: 'delete', id: 'p3' }] });
   await settle();
   assert.ok(screen.getByText('Held as a suggestion: a large change'));
-  source.rejectAllSuggestions();
+  source.review('reject');
   await settle();
   source.apply({ batchId: 'b1', origin: { kind: 'human', id: 'editor' }, base: source.getState().revision, ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'Mine' }] });
   await source.save();
@@ -230,7 +227,7 @@ test('approval queue: a large agent edit held by the guard says why, and a save 
 
 test('phone: a media block has no overlay control until a tap selects it; the bar sits under it', async () => {
   const doc = createDocument({
-    blocks: [paragraph('Intro', 'p'), fileBlock('./notes.pdf', 'notes.pdf', { id: 'f' }), paragraph('End', 'e')],
+    blocks: [paragraph('Intro', { id: 'p' }), fileBlock('./notes.pdf', 'notes.pdf', { id: 'f' }), paragraph('End', { id: 'e' })],
   });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source, { pointer: 'coarse', sizeClass: 'compact' });
@@ -273,7 +270,7 @@ test('drag reorder: a block dropped by its grip lands there, as one undo step no
 });
 
 test('drag reorder on a phone: a selected block\'s bar carries the grip', async () => {
-  const doc = createDocument({ blocks: [paragraph('Intro', 'p'), fileBlock('./notes.pdf', 'notes.pdf', { id: 'f' }), paragraph('End', 'e')] });
+  const doc = createDocument({ blocks: [paragraph('Intro', { id: 'p' }), fileBlock('./notes.pdf', 'notes.pdf', { id: 'f' }), paragraph('End', { id: 'e' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source, { pointer: 'coarse', sizeClass: 'compact' });
   assert.ok(screen.getByTestId('w3-blocks').props.onReorder, 'a held block lifts');
@@ -286,17 +283,20 @@ test('drag reorder on a phone: a selected block\'s bar carries the grip', async 
   assert.deepEqual(source.getState().doc.blocks.map(b => b.id), ['f', 'p', 'e']);
 });
 
-test('ReadOnly: no block can be dragged, where Draft\'s can', async () => {
+test('readOnly locks editing: no toolbar, no drag, no dropped files, the document still shown', async () => {
   const draft = await renderExample('JinshuEditor/JinshuEditor', 'Draft', { env: desk });
   assert.equal(draft.queryAll(node => node.props.onReorder).length, 1);
-  const screen = await renderExample('JinshuEditor/JinshuEditor', 'ReadOnly', { env: desk });
+  const { screen } = await mountLive(createJinshuSource({ key: 'w3', defaultDoc: lessonDoc() }), desk, 'readOnly');
+  assert.equal(labeled(screen, 'Document toolbar').length, 0);
   assert.equal(screen.queryAll(node => node.props.onReorder || node.props.reorderHandle).length, 0);
-  const phone = await renderExample('JinshuEditor/JinshuEditor', 'ReadOnly', { env: { pointer: 'coarse', sizeClass: 'compact' } });
+  assert.equal(screen.queryAll(n => n.props.onDrop).length, 0);
+  assert.ok(hasText(screen, 'Second paragraph.'));
+  const { screen: phone } = await mountLive(createJinshuSource({ key: 'w3', defaultDoc: lessonDoc() }), { pointer: 'coarse', sizeClass: 'compact' }, 'readOnly');
   assert.equal(phone.queryAll(node => node.props.onReorder || node.props.reorderHandle).length, 0);
 });
 
 test('block menu: "Ask agent" hands the block ids to the app', async () => {
-  const doc = createDocument({ blocks: [paragraph('Intro', 'p'), fileBlock('./notes.pdf', 'notes.pdf', { id: 'f' })] });
+  const doc = createDocument({ blocks: [paragraph('Intro', { id: 'p' }), fileBlock('./notes.pdf', 'notes.pdf', { id: 'f' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, asked, settle } = await mountLive(source, { pointer: 'coarse', sizeClass: 'compact' });
   screen.press(byLabel(screen, 'Select block'));
@@ -328,7 +328,7 @@ test('table: the grid scrolls inside its frame, in the reader and in the editor'
 });
 
 test('details: the editor draws the reader\'s chevron, and "starts open" is a block-menu choice', async () => {
-  const doc = createDocument({ blocks: [details('Why limits', [paragraph('Because.', 'dp')], { id: 'd' })] });
+  const doc = createDocument({ blocks: [details('Why limits', [paragraph('Because.', { id: 'dp' })], { id: 'd' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   for (const text of ['▸', '▾', 'Starts open', 'Starts closed']) assert.ok(!hasText(screen, text), `no inline "${text}"`);
@@ -347,7 +347,7 @@ test('details: the editor draws the reader\'s chevron, and "starts open" is a bl
 });
 
 test('code: the preview and the open editor share the header and the line numbers', async () => {
-  const doc = createDocument({ blocks: [codeBlock('ts', 'const a = 1;\nconst b = 2;\nexport { a, b };', { filename: 'limits.ts', id: 'c' })] });
+  const doc = createDocument({ blocks: [codeBlock('const a = 1;\nconst b = 2;\nexport { a, b };', { language: 'ts', filename: 'limits.ts', id: 'c' })] });
   const { screen, settle } = await mountLive(createJinshuSource({ key: 'w3', defaultDoc: doc }));
   const numbers = () => screen.getByTestId('w3-block-c-numbers');
   assert.ok(hasText(screen, 'limits.ts · ts'));
@@ -469,7 +469,7 @@ test('paste HTML that adds nothing to its text goes in as typed shorthand', asyn
 });
 
 test('markdown document: the menus and property editors offer only what Markdown holds', async () => {
-  const doc = createDocument({ blocks: [paragraph('Intro', 'p'), callout('info', [paragraph('Note', 'cp')], { id: 'c' })] });
+  const doc = createDocument({ blocks: [paragraph('Intro', { id: 'p' }), callout('info', [paragraph('Note', { id: 'cp' })], { id: 'c' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc, format: 'markdown', media: { pick: async () => null } });
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Edit block p'));
@@ -489,7 +489,7 @@ test('markdown document: the menus and property editors offer only what Markdown
 
 test('source mode: the document as Markdown, applied back as one batch of only the changed blocks', async () => {
   const source = createJinshuSource({ key: 'w3', defaultDoc: lessonDoc() });
-  const { screen, settle } = await mountLive(source);
+  const { screen, settle } = await mountLive(source, desk, SOURCE_TOOL);
   screen.press(byLabel(screen, 'Edit as Markdown'));
   await settle();
   const field = () => byLabel(screen, 'Markdown source');
@@ -511,7 +511,7 @@ test('source mode: the document as Markdown, applied back as one batch of only t
 
 test('source mode: an agent change meanwhile refuses the text and keeps it', async () => {
   const source = createJinshuSource({ key: 'w3', defaultDoc: lessonDoc() });
-  const { screen, settle } = await mountLive(source);
+  const { screen, settle } = await mountLive(source, desk, SOURCE_TOOL);
   screen.press(byLabel(screen, 'Edit as Markdown'));
   await settle();
   await toolsOver({ w3: source }).call('jinshu_edit', { doc: 'w3', base: source.getState().revision, ops: [{ op: 'edit', id: 'p2', find: 'Second', replace: 'Agent' }] });
@@ -529,8 +529,8 @@ test('source mode: an agent change meanwhile refuses the text and keeps it', asy
 });
 
 test('source mode: a document Markdown cannot hold offers it disabled, with the reason', async () => {
-  const doc = createDocument({ blocks: [paragraph('Intro', 'p'), video('https://cdn.example/v.mp4', { id: 'v' })] });
-  const { screen } = await mountLive(createJinshuSource({ key: 'w3', defaultDoc: doc }));
+  const doc = createDocument({ blocks: [paragraph('Intro', { id: 'p' }), video('https://cdn.example/v.mp4', { id: 'v' })] });
+  const { screen } = await mountLive(createJinshuSource({ key: 'w3', defaultDoc: doc }), desk, SOURCE_TOOL);
   const toggle = byLabel(screen, 'Edit as Markdown');
   // A Liuli Button disabled with a reason stays in the Tab order: aria-disabled, and no press.
   assert.equal(toggle.props.ariaDisabled, 1);
@@ -569,7 +569,7 @@ test('input rules at line start: ordered from a number, checked task, alert call
   screen.press(byLabel(screen, 'Edit block h'));
   await settle();
   // A new empty paragraph for the last two rules.
-  source.apply({ batchId: 'n', origin: { kind: 'human', id: 'editor' }, base: source.getState().revision, ops: [{ op: 'insert', at: { end: 'doc' }, blocks: [paragraph('', 'm'), paragraph('', 't')] }] });
+  source.apply({ batchId: 'n', origin: { kind: 'human', id: 'editor' }, base: source.getState().revision, ops: [{ op: 'insert', at: { end: 'doc' }, blocks: [paragraph('', { id: 'm' }), paragraph('', { id: 't' })] }] });
   await settle();
   await typeInto('m', '$$');
   assert.equal(source.getState().doc.blocks[4].type, 'math');
@@ -582,7 +582,7 @@ test('input rules at line start: ordered from a number, checked task, alert call
   const grid = source.getState().doc.blocks[5];
   assert.equal(grid.type, 'table');
   assert.equal(grid.rows.length, 2);
-  assert.equal(plainText(grid.rows[0].cells[1]), 'Topic');
+  assert.equal(plainText(grid.rows[0].cells[1].runs), 'Topic');
 });
 
 test('lists: Enter continues a list; on an empty item it ends the list in one step', async () => {
@@ -602,7 +602,7 @@ test('lists: Enter continues a list; on an empty item it ends the list in one st
 });
 
 test('line-start rules typed key by key: the caret follows into the new block with no starter text', async () => {
-  const doc = createDocument({ blocks: [paragraph('', 'a'), paragraph('', 'b'), paragraph('', 'c'), paragraph('', 'd')] });
+  const doc = createDocument({ blocks: [paragraph('', { id: 'a' }), paragraph('', { id: 'b' }), paragraph('', { id: 'c' }), paragraph('', { id: 'd' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc, format: 'markdown' });
   const { screen, settle } = await mountLive(source);
   // Each key goes to whichever field is open, appended to what it holds, as a keyboard types.
@@ -655,15 +655,15 @@ test('line-start rules typed key by key: the caret follows into the new block wi
 
 test('auto-save: text typed in an open paragraph saves after a pause, and the field stays open', async () => {
   const saves = [];
-  const doc = createDocument({ blocks: [paragraph('Intro', 'p')] });
+  const doc = createDocument({ blocks: [paragraph('Intro', { id: 'p' })] });
   const source = createJinshuSource({
     key: 'w3',
     defaultDoc: doc,
     format: 'markdown',
     saveMode: 'auto',
-    save: async (next, _base, file) => {
-      saves.push(file.text);
-      return { ok: true, version: `v${saves.length + 1}` };
+    save: async ({ doc: next, text }) => {
+      saves.push(text);
+      return { status: 'saved', version: `v${saves.length + 1}` };
     },
   });
   const { screen, settle } = await mountLive(source);
@@ -683,13 +683,13 @@ test('auto-save: text typed in an open paragraph saves after a pause, and the fi
 
 test('auto-save: closing the editor saves what is typed at once, without the pause', async () => {
   const saves = [];
-  const doc = createDocument({ blocks: [paragraph('Intro', 'p')] });
+  const doc = createDocument({ blocks: [paragraph('Intro', { id: 'p' })] });
   const source = createJinshuSource({
     key: 'w3',
     defaultDoc: doc,
     format: 'markdown',
     saveMode: 'auto',
-    save: async (next, _base, file) => (saves.push(file.text), { ok: true, version: `v${saves.length + 1}` }),
+    save: async ({ doc: next, text }) => (saves.push(text), { status: 'saved', version: `v${saves.length + 1}` }),
   });
   const screen = await renderPage(
     linked => `import { useLocal, useView } from '@lingxia/view';
@@ -705,7 +705,7 @@ export function render() {
   );
 }
 `,
-    { env: desk, channels: { syncDoc: (channel, params) => source.serve(channel, params) } },
+    { env: desk, channels: { syncDoc: (channel, params) => source.serve(params, channel) } },
   );
   await screen.settle();
   screen.press(byLabel(screen, 'Edit block p'));
@@ -720,7 +720,7 @@ export function render() {
 });
 
 test('typewriter: the caret\'s line is brought to the middle of the scroll as it moves to another line', async () => {
-  const doc = createDocument({ blocks: [paragraph('Intro', 'p'), paragraph('Next', 'q')] });
+  const doc = createDocument({ blocks: [paragraph('Intro', { id: 'p' }), paragraph('Next', { id: 'q' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source, desk, 'typewriterMode');
   const reveals = () => JSON.parse(screen.host.__lingxiaTakeReveals());
@@ -755,7 +755,7 @@ test('typewriter: the caret\'s line is brought to the middle of the scroll as it
 });
 
 test('focus mode: while a block is edited the others are dimmed; at rest none is', async () => {
-  const doc = createDocument({ blocks: [paragraph('Intro', 'p'), paragraph('Next', 'q'), list('bullet', [listItem('One', { id: 'i1' })], { id: 'l' })] });
+  const doc = createDocument({ blocks: [paragraph('Intro', { id: 'p' }), paragraph('Next', { id: 'q' }), list('bullet', [listItem('One', { id: 'i1' })], { id: 'l' })] });
   const dimmed = screen => screen.queryAll(n => /^jinshu-.*-r-/.test(n.props.elementId ?? '') && n.props.opacity !== undefined && n.props.opacity < 1).map(n => n.props.elementId.replace(/^.*-r-/, ''));
   const { screen, settle } = await mountLive(createJinshuSource({ key: 'w3', defaultDoc: doc }), desk, 'focusMode');
   assert.deepEqual(dimmed(screen), []);
@@ -768,16 +768,26 @@ test('focus mode: while a block is edited the others are dimmed; at rest none is
   assert.deepEqual(dimmed(plain.screen), [], 'off by default');
 });
 
-test('word count: CJK by character, other text by word, beside the save state', async () => {
-  const doc = createDocument({ blocks: [paragraph('Hello brave world', 'p'), paragraph('锦书很好', 'q')] });
-  const { screen } = await mountLive(createJinshuSource({ key: 'w3', defaultDoc: doc }));
+test('word count: CJK by character, other text by word, beside the save state, when asked for', async () => {
+  const doc = createDocument({ blocks: [paragraph('Hello brave world', { id: 'p' }), paragraph('锦书很好', { id: 'q' })] });
+  const { screen } = await mountLive(createJinshuSource({ key: 'w3', defaultDoc: doc }), desk, "tools={['word-count']}");
   assert.ok(hasText(screen, '7 words'));
+  assert.equal(labeled(screen, 'Find and replace').length, 0, 'only the tools named');
+});
+
+test('tools: find and history by default; source mode only for a Markdown document', async () => {
+  const { screen: json } = await mountLive(createJinshuSource({ key: 'w3', defaultDoc: lessonDoc() }));
+  assert.equal(labeled(json, 'Edit as Markdown').length, 0);
+  assert.equal(hasText(json, 'words'), false);
+  assert.ok(labeled(json, 'History').length > 0);
+  const { screen: md } = await mountLive(createJinshuSource({ key: 'w3', format: 'markdown', defaultText: '# A\n\nB.\n' }));
+  assert.ok(labeled(md, 'Edit as Markdown').length > 0);
 });
 
 test('source mode: a Markdown document shows its file as written, and an edit keeps the untouched bytes', async () => {
   const md = '---\ntags: [a]\n---\n\n# Notes\n\nA soft\nwrapped line.\n\n| A | B |\n|:--|--:|\n| 1 | 2 |\n\nLast.\n';
   const files = [];
-  const source = createJinshuSource({ key: 'w3', format: 'markdown', defaultText: md, save: async (d, b, f) => (files.push(f.text), { ok: true, version: 'v2' }) });
+  const source = createJinshuSource({ key: 'w3', format: 'markdown', defaultText: md, save: async ({ text }) => (files.push(text), { status: 'saved', version: 'v2' }) });
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Edit as Markdown'));
   await settle();
@@ -844,7 +854,7 @@ export function render() { return <page><Doc /></page>; }
 });
 
 test('toolbar inserts: the wide bottom pill offers quick inserts and `+`; an empty line becomes the block, an open block saves and closes first', async () => {
-  const doc = createDocument({ blocks: [heading(2, 'Notes', 'h'), paragraph('Intro', 'p'), paragraph('', 'e')] });
+  const doc = createDocument({ blocks: [heading(2, 'Notes', { id: 'h' }), paragraph('Intro', { id: 'p' }), paragraph('', { id: 'e' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Edit block e'));
@@ -870,13 +880,13 @@ test('toolbar inserts: the wide bottom pill offers quick inserts and `+`; an emp
 
 test('auto-save: text typed in an open quote saves after a pause, and the quote stays open', async () => {
   const saves = [];
-  const doc = createDocument({ blocks: [quote([paragraph('Said')], 'q')] });
+  const doc = createDocument({ blocks: [quote([paragraph('Said')], { id: 'q' })] });
   const source = createJinshuSource({
     key: 'w3',
     defaultDoc: doc,
     format: 'markdown',
     saveMode: 'auto',
-    save: async (_next, _base, file) => (saves.push(file.text), { ok: true, version: `v${saves.length + 1}` }),
+    save: async ({ text }) => (saves.push(text), { status: 'saved', version: `v${saves.length + 1}` }),
   });
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Edit quote q'));
@@ -890,7 +900,7 @@ test('auto-save: text typed in an open quote saves after a pause, and the quote 
 });
 
 test('toolbars: every button that shows only an icon names itself in a hint', async () => {
-  const doc = createDocument({ blocks: [paragraph('Intro', 'p'), table(['A', 'B'], [['1', '2']], { id: 't' })] });
+  const doc = createDocument({ blocks: [paragraph('Intro', { id: 'p' }), table(['A', 'B'], [['1', '2']], { id: 't' })] });
   const { screen, settle } = await mountLive(createJinshuSource({ key: 'w3', defaultDoc: doc }));
   screen.press(byLabel(screen, 'Edit block p'));
   await settle();
@@ -907,7 +917,7 @@ test('toolbars: every button that shows only an icon names itself in a hint', as
 });
 
 test('toolbar inserts with no block open land below the block last worked in, not at the end', async () => {
-  const doc = createDocument({ blocks: [heading(2, 'Notes', 'h'), paragraph('Intro', 'p'), paragraph('Last', 'z')] });
+  const doc = createDocument({ blocks: [heading(2, 'Notes', { id: 'h' }), paragraph('Intro', { id: 'p' }), paragraph('Last', { id: 'z' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Edit block h'));
@@ -921,7 +931,7 @@ test('toolbar inserts with no block open land below the block last worked in, no
 });
 
 test('a block only started (a quote, list or code block closed with nothing in it) goes; one with text stays', async () => {
-  const doc = createDocument({ blocks: [paragraph('Intro', 'p')] });
+  const doc = createDocument({ blocks: [paragraph('Intro', { id: 'p' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   for (const [kind, field] of [['Quote', 'Quote text'], ['Bulleted list', 'Edit item 1']]) {
@@ -949,7 +959,7 @@ test('a block only started (a quote, list or code block closed with nothing in i
 });
 
 test('format buttons in the bottom pill act on the selected words, keep them selected, show which marks are on, and come off again', async () => {
-  const doc = createDocument({ blocks: [paragraph('Jinshu stores documents as JSON', 'p')] });
+  const doc = createDocument({ blocks: [paragraph('Jinshu stores documents as JSON', { id: 'p' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   assert.equal(byLabel(screen, 'Bold').props.enabled, 0, 'marks stay disabled until a text block is edited');
@@ -973,7 +983,7 @@ test('format buttons in the bottom pill act on the selected words, keep them sel
 });
 
 test('Mod+B is one undo step of the open field: the page edits its text in place, so Mod+Z there restores text and selection', async () => {
-  const doc = createDocument({ blocks: [paragraph('make this bold', 'p')] });
+  const doc = createDocument({ blocks: [paragraph('make this bold', { id: 'p' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Edit block p'));
@@ -993,7 +1003,7 @@ test('Mod+B is one undo step of the open field: the page edits its text in place
 });
 
 test('an open paragraph draws its marks as the read view does, with the shorthand shown and dimmed; typing a closer makes the mark', async () => {
-  const doc = createDocument({ blocks: [paragraph([run('a '), run('bold', { bold: true }), run(' and '), run('docs', { link: 'https://x.y' })], 'p')] });
+  const doc = createDocument({ blocks: [paragraph([run('a '), run('bold', { bold: true }), run(' and '), run('docs', { link: 'https://x.y' })], { id: 'p' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Edit block p'));
@@ -1020,7 +1030,7 @@ test('an open paragraph draws its marks as the read view does, with the shorthan
 });
 
 test('an open paragraph hides each mark\'s shorthand as one group: both ends show together, and marks that meet share an edge', async () => {
-  const doc = createDocument({ blocks: [paragraph([run('a '), run('bold', { bold: true }), run('code', { code: true }), run(' and '), run('docs', { link: 'https://x.y' }), run(' 2*3')], 'p')] });
+  const doc = createDocument({ blocks: [paragraph([run('a '), run('bold', { bold: true }), run('code', { code: true }), run(' and '), run('docs', { link: 'https://x.y' }), run(' 2*3')], { id: 'p' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Edit block p'));
@@ -1054,7 +1064,7 @@ test('list items and table cells draw their marks while open; a code field does 
   const cell = screen.queryAll(n => n.tag === 'textarea' && n.props.inputValue === '**k**')[0];
   assert.ok(cell, 'the header cell is open');
   assert.deepEqual(cell.children.map(r => r.text), ['**', 'k', '**']);
-  const code = await mountLive(createJinshuSource({ key: 'w3', defaultDoc: createDocument({ blocks: [codeBlock('js', 'a **b**', { id: 'c' })] }) }));
+  const code = await mountLive(createJinshuSource({ key: 'w3', defaultDoc: createDocument({ blocks: [codeBlock('a **b**', { language: 'js', id: 'c' })] }) }));
   pressText(code.screen, 'Edit');
   await code.settle();
   assert.equal(byLabel(code.screen, 'Code').props.inputValue, 'a **b**');
@@ -1062,7 +1072,7 @@ test('list items and table cells draw their marks while open; a code field does 
 });
 
 test('a format with only a caret marks the word it is in; Enter breaks the line at the caret', async () => {
-  const doc = createDocument({ blocks: [paragraph('Hello world', 'p')] });
+  const doc = createDocument({ blocks: [paragraph('Hello world', { id: 'p' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source, { pointer: 'coarse', sizeClass: 'compact' });
   screen.press(byLabel(screen, 'Edit block p'));
@@ -1085,7 +1095,7 @@ test('a format with only a caret marks the word it is in; Enter breaks the line 
 });
 
 test('a link or an inline formula takes the selected text as its own', async () => {
-  const doc = createDocument({ blocks: [paragraph('see the docs here', 'p')] });
+  const doc = createDocument({ blocks: [paragraph('see the docs here', { id: 'p' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Edit block p'));
@@ -1119,7 +1129,7 @@ test('a link or an inline formula takes the selected text as its own', async () 
 test('find and replace: Replace All changes every match Find counts, any case, as plain text keeping the marks', async () => {
   const doc = createDocument({
     title: 'Week 3',
-    blocks: [{ ...paragraph('', 'p1'), runs: [{ text: 'Limit and ' }, { text: 'limit', bold: true }, { text: '.' }] }, codeBlock('js', 'const LIMIT = 1;', { id: 'k' })],
+    blocks: [{ ...paragraph('', { id: 'p1' }), runs: [{ text: 'Limit and ' }, { text: 'limit', bold: true }, { text: '.' }] }, codeBlock('const LIMIT = 1;', { language: 'js', id: 'k' })],
   });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
@@ -1151,7 +1161,7 @@ test('source mode: deleting the front matter removes it, and replacing every blo
 });
 
 test('block menu: duplicating an audio block gives its transcript new ids', async () => {
-  const doc = createDocument({ blocks: [paragraph('Intro', 'p'), audio('https://cdn.example/a.mp3', { id: 'a', title: 'Recap', transcript: [paragraph('Said.', 't1')] })] });
+  const doc = createDocument({ blocks: [paragraph('Intro', { id: 'p' }), audio('https://cdn.example/a.mp3', { id: 'a', title: 'Recap', transcript: [paragraph('Said.', { id: 't1' })] })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source, { pointer: 'coarse', sizeClass: 'compact' });
   screen.press(byLabel(screen, 'Select block'));
@@ -1172,11 +1182,11 @@ test('auto-save: an open fold, column paragraph and formula save what they hold,
   const doc = createDocument({
     blocks: [
       details('Hint', [paragraph('Look closer.')], { id: 'd' }),
-      columns([{ id: 'c1', blocks: [paragraph('Left', 'l')] }, { id: 'c2', blocks: [paragraph('Right', 'r')] }], { id: 'cols' }),
-      mathBlock('x^2', 'm'),
+      columns([{ id: 'c1', blocks: [paragraph('Left', { id: 'l' })] }, { id: 'c2', blocks: [paragraph('Right', { id: 'r' })] }], { id: 'cols' }),
+      mathBlock('x^2', { id: 'm' }),
     ],
   });
-  const source = createJinshuSource({ key: 'w3', defaultDoc: doc, saveMode: 'auto', save: async () => ({ ok: true, version: 'v2' }) });
+  const source = createJinshuSource({ key: 'w3', defaultDoc: doc, saveMode: 'auto', save: async () => ({ status: 'saved', version: 'v2' }) });
   const { screen, settle } = await mountLive(source);
   const pause = async () => {
     await new Promise(resolve => setTimeout(resolve, 1700));
@@ -1207,10 +1217,10 @@ test('auto-save: an open fold, column paragraph and formula save what they hold,
 const agentApply = (source, ops) => source.apply({ batchId: `a${Math.random().toString(36).slice(2, 8)}`, origin: { kind: 'agent', id: 'codex', label: 'Codex' }, base: source.getState().revision, ops });
 
 test('details: an untouched fold follows the document, and a toolbar insert does not write old text over a change made elsewhere', async () => {
-  const doc = createDocument({ blocks: [details('Why limits', [paragraph('Because.', 'dp')], { id: 'd', defaultOpen: true }), paragraph('End', 'e')] });
+  const doc = createDocument({ blocks: [details('Why limits', [paragraph('Because.', { id: 'dp' })], { id: 'd', defaultOpen: true }), paragraph('End', { id: 'e' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
-  agentApply(source, [{ op: 'replace', id: 'd', blocks: [details('Why limits matter', [paragraph('Because they do.', 'dp')], { id: 'd', defaultOpen: true })] }]);
+  agentApply(source, [{ op: 'replace', id: 'd', blocks: [details('Why limits matter', [paragraph('Because they do.', { id: 'dp' })], { id: 'd', defaultOpen: true })] }]);
   await settle();
   assert.equal(byLabel(screen, 'Summary').props.inputValue, 'Why limits matter');
   screen.press(byLabel(screen, 'Insert Table'));
@@ -1231,7 +1241,7 @@ test('details: an untouched fold follows the document, and a toolbar insert does
 
 test('turn into: typed text survives the change, and a type that would lose content is offered disabled, saying why', async () => {
   const phone = { pointer: 'coarse', sizeClass: 'compact' };
-  const doc = createDocument({ blocks: [paragraph('Plain', 'p'), { ...paragraph('', 'b'), runs: [{ text: 'Very ' }, { text: 'bold', bold: true }] }] });
+  const doc = createDocument({ blocks: [paragraph('Plain', { id: 'p' }), { ...paragraph('', { id: 'b' }), runs: [{ text: 'Very ' }, { text: 'bold', bold: true }] }] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source, phone);
   screen.press(byLabel(screen, 'Edit block p'));
@@ -1263,10 +1273,10 @@ test('find and replace: text in lists, tables, quotes, callouts, folds and colum
     blocks: [
       list('bullet', [listItem('A limit item', { id: 'i' })], { id: 'l' }),
       table(['Limit'], [['no limit here']], { id: 't' }),
-      quote([paragraph('Quoted limit', 'qp')], 'q'),
-      callout('tip', [paragraph('Body limit', 'cp')], { title: 'Limit title', id: 'c' }),
-      details('Limit summary', [paragraph('Folded limit', 'dp')], { id: 'd' }),
-      columns([{ id: 'c1', blocks: [paragraph('Left limit', 'lp')] }, { id: 'c2', blocks: [paragraph('Right', 'rp')] }], { id: 'cols' }),
+      quote([paragraph('Quoted limit', { id: 'qp' })], { id: 'q' }),
+      callout('tip', [paragraph('Body limit', { id: 'cp' })], { title: 'Limit title', id: 'c' }),
+      details('Limit summary', [paragraph('Folded limit', { id: 'dp' })], { id: 'd' }),
+      columns([{ id: 'c1', blocks: [paragraph('Left limit', { id: 'lp' })] }, { id: 'c2', blocks: [paragraph('Right', { id: 'rp' })] }], { id: 'cols' }),
     ],
   });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
@@ -1281,7 +1291,7 @@ test('find and replace: text in lists, tables, quotes, callouts, folds and colum
   await settle();
   const [l, t, q, c, d, cols] = source.getState().doc.blocks;
   assert.equal(plainText(l.items[0].runs), 'A bound item');
-  assert.deepEqual(t.rows.map(row => plainText(row.cells[0])), ['bound', 'no bound here']);
+  assert.deepEqual(t.rows.map(row => plainText(row.cells[0].runs)), ['bound', 'no bound here']);
   assert.equal(plainText(q.blocks[0].runs), 'Quoted bound');
   assert.equal(plainText(c.title), 'bound title');
   assert.equal(plainText(c.blocks[0].runs), 'Body bound');
@@ -1316,7 +1326,7 @@ const blockView = (screen, id) => screen.queryAll(n => typeof n.props.elementId 
 const currentMatchText = screen => screen.queryAll(n => n.tag === 'span' && n.props.background === 'accent-soft').map(n => n.text ?? n.props.text);
 
 test('find: Mod+F opens it; next and previous step through the matches, the current one marked and the rest fainter', async () => {
-  const doc = createDocument({ blocks: [paragraph('A limit here.', 'p1'), paragraph('No.', 'p2'), paragraph('Limit two limit.', 'p3')] });
+  const doc = createDocument({ blocks: [paragraph('A limit here.', { id: 'p1' }), paragraph('No.', { id: 'p2' }), paragraph('Limit two limit.', { id: 'p3' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   assert.ok(screen.command('Mod+F'), 'Mod+F is bound');
@@ -1347,7 +1357,7 @@ test('find: Mod+F opens it; next and previous step through the matches, the curr
 });
 
 test('find: Replace changes the current match in one step and moves past it; Match case narrows the search', async () => {
-  const doc = createDocument({ blocks: [paragraph('Limit and limit.', 'p1'), paragraph('limit', 'p2'), paragraph('a a', 'p3')] });
+  const doc = createDocument({ blocks: [paragraph('Limit and limit.', { id: 'p1' }), paragraph('limit', { id: 'p2' }), paragraph('a a', { id: 'p3' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Find and replace'));
@@ -1388,7 +1398,7 @@ test('find: Replace changes the current match in one step and moves past it; Mat
 });
 
 test('find: a regular expression replaces with its groups in one step; a bad one says so and replaces nothing', async () => {
-  const doc = createDocument({ blocks: [paragraph('Ada Lovelace, Alan Turing', 'p1')] });
+  const doc = createDocument({ blocks: [paragraph('Ada Lovelace, Alan Turing', { id: 'p1' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Find and replace'));
@@ -1413,7 +1423,7 @@ test('find: a regular expression replaces with its groups in one step; a bad one
 });
 
 test('find: the count stops at 999+, and Replace all still replaces every match', async () => {
-  const doc = createDocument({ blocks: [paragraph('x '.repeat(1200).trim(), 'p1')] });
+  const doc = createDocument({ blocks: [paragraph('x '.repeat(1200).trim(), { id: 'p1' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Find and replace'));
@@ -1430,10 +1440,10 @@ test('find: the count stops at 999+, and Replace all still replaces every match'
 test('space CJK and Latin: the whole document in one step, leaving code, inline code and link targets alone', async () => {
   const doc = createDocument({
     blocks: [
-      { ...paragraph('', 'p1'), runs: [{ text: '用' }, { text: 'React', bold: true }, { text: '写App和3个' }, { text: 'npm包', code: true }] },
-      codeBlock('js', 'const 中a = 1;', { id: 'k' }),
-      { ...paragraph('', 'p2'), runs: [{ text: '看docs', link: 'https://example.com/a中b' }] },
-      heading(2, '第2章', 'h'),
+      { ...paragraph('', { id: 'p1' }), runs: [{ text: '用' }, { text: 'React', bold: true }, { text: '写App和3个' }, { text: 'npm包', code: true }] },
+      codeBlock('const 中a = 1;', { language: 'js', id: 'k' }),
+      { ...paragraph('', { id: 'p2' }), runs: [{ text: '看docs', link: 'https://example.com/a中b' }] },
+      heading(2, '第2章', { id: 'h' }),
       table(['名称Name'], [['值1']], { id: 't' }),
     ],
   });
@@ -1451,12 +1461,12 @@ test('space CJK and Latin: the whole document in one step, leaving code, inline 
   assert.equal(k.code, 'const 中a = 1;');
   assert.deepEqual(p2.runs, [{ text: '看 docs', link: 'https://example.com/a中b' }]);
   assert.equal(plainText(h.runs), '第 2 章');
-  assert.deepEqual(t.rows.map(row => plainText(row.cells[0])), ['名称 Name', '值 1']);
+  assert.deepEqual(t.rows.map(row => plainText(row.cells[0].runs)), ['名称 Name', '值 1']);
   assert.equal(source.getState().history.length, steps + 1, 'one step');
 });
 
 test('space CJK and Latin: with text selected in the open field, only the selection', async () => {
-  const source = createJinshuSource({ key: 'w3', defaultDoc: createDocument({ blocks: [paragraph('中文abc中文abc', 'p1'), paragraph('其他text', 'p2')] }) });
+  const source = createJinshuSource({ key: 'w3', defaultDoc: createDocument({ blocks: [paragraph('中文abc中文abc', { id: 'p1' }), paragraph('其他text', { id: 'p2' })] }) });
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Edit block p1'));
   await settle();
@@ -1474,7 +1484,7 @@ test('space CJK and Latin: with text selected in the open field, only the select
 
 test('columns: Enter starts a paragraph below, the bar switches 2 and 3 columns without losing blocks, and a formula edits in place', async () => {
   const doc = createDocument({
-    blocks: [columns([{ id: 'c1', blocks: [paragraph('Left side', 'l')] }, { id: 'c2', blocks: [paragraph('Right', 'r'), mathBlock('x^2', 'm')] }], { id: 'cols' })],
+    blocks: [columns([{ id: 'c1', blocks: [paragraph('Left side', { id: 'l' })] }, { id: 'c2', blocks: [paragraph('Right', { id: 'r' }), mathBlock('x^2', { id: 'm' })] }], { id: 'cols' })],
   });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
@@ -1514,7 +1524,7 @@ test('columns: Enter starts a paragraph below, the bar switches 2 and 3 columns 
 });
 
 test('desktop: the bottom pill sits after the canvas, leaves the top clear at rest, and puts a link at a bare caret', async () => {
-  const doc = createDocument({ blocks: [paragraph('see here', 'p')] });
+  const doc = createDocument({ blocks: [paragraph('see here', { id: 'p' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   const root = screen.getByTestId('w3');
@@ -1542,7 +1552,7 @@ test('desktop: the bottom pill sits after the canvas, leaves the top clear at re
 });
 
 test('bottom bar: pill and status share one row on a transparent dock; the find bar keeps close on its first row; gutter handles take no height', async () => {
-  const doc = createDocument({ blocks: [paragraph('see here', 'p')] });
+  const doc = createDocument({ blocks: [paragraph('see here', { id: 'p' })] });
   const { screen, settle } = await mountLive(createJinshuSource({ key: 'w3', defaultDoc: doc }));
   const footer = screen.getByTestId('w3').children.at(-1);
   assert.equal(footer.props.backgroundColor, undefined, 'the document scrolls under the dock');
@@ -1577,7 +1587,7 @@ test('agent change bar: the count, View and Undo all mean the latest batch; dism
 });
 
 test('inspector: a change made elsewhere shows in an untouched field, and leaving it does not undo that change', async () => {
-  const doc = createDocument({ blocks: [paragraph('Intro', 'p'), image('https://cdn.example/a.png', { alt: 'A chart', id: 'img' })] });
+  const doc = createDocument({ blocks: [paragraph('Intro', { id: 'p' }), image('https://cdn.example/a.png', { alt: 'A chart', id: 'img' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source, { pointer: 'coarse', sizeClass: 'compact' });
   screen.press(byLabel(screen, 'Select block'));
@@ -1604,7 +1614,7 @@ test('save state: a manually saved document shows Save while dirty, from the cha
   screen.press(byLabel(screen, 'Save'));
   await settle();
   assert.ok(hasText(screen, 'Saving…'));
-  finish({ ok: true, version: 'v2' });
+  finish({ status: 'saved', version: 'v2' });
   await flush();
   await settle();
   assert.ok(hasText(screen, 'Saved'));
@@ -1615,7 +1625,7 @@ test('a page-held doc offers Save only with saveAction, which the Save button ca
   const page = withSave => linked => `import { JinshuEditor } from ${JSON.stringify(`${linked}/src/JinshuEditor/JinshuEditor`)};
 import { createDocument, paragraph, run } from ${JSON.stringify(`${linked}/src/schema/index`)};
 import { useLocal } from '@lingxia/view';
-const doc = createDocument({ blocks: [paragraph([run('Draft')], 'p1')] });
+const doc = createDocument({ blocks: [paragraph([run('Draft')], { id: 'p1' })] });
 export function render() {
   const saves = useLocal(0);
   return <page><text>{'saves:' + saves.value}</text><JinshuEditor doc={doc} saveStatus="dirty" confirmLeave={false}${withSave ? ' saveAction={() => saves.set(saves.value + 1)}' : ''} /></page>;
@@ -1635,8 +1645,8 @@ test('in-page link to an inline atom: the editor scrolls to the block that holds
 import { useJinshuNav } from ${JSON.stringify(`${linked}/src/nav`)};
 import { createDocument, inlineAtom, paragraph, run } from ${JSON.stringify(`${linked}/src/schema/index`)};
 const doc = createDocument({ blocks: [
-  paragraph([run('See '), run('the ref', { link: '#a1' })], 'p1'),
-  paragraph([run('Held '), inlineAtom('x-app-ref', { to: 1 }, 'ref', { id: 'a1' })], 'p2'),
+  paragraph([run('See '), run('the ref', { link: '#a1' })], { id: 'p1' }),
+  paragraph([run('Held '), inlineAtom('x-app-ref', { to: 1 }, 'ref', { id: 'a1' })], { id: 'p2' }),
 ] });
 export function render() {
   const nav = useJinshuNav();
@@ -1653,7 +1663,7 @@ export function render() {
 test('a tap on a paragraph opens its field with the caret where it landed, past any marks before it', async () => {
   const source = createJinshuSource({
     key: 'w3',
-    defaultDoc: createDocument({ title: 'T', blocks: [paragraph([run('one '), run('bold', { bold: true }), run(' two')], 'p1')] }),
+    defaultDoc: createDocument({ title: 'T', blocks: [paragraph([run('one '), run('bold', { bold: true }), run(' two')], { id: 'p1' })] }),
   });
   const { screen, settle } = await mountLive(source);
   const shown = screen.queryAll(n => n.tag === 'text' && Object.values(n.props).some(v => typeof v === 'string' && v.endsWith('-b-p1')))[0];
@@ -1669,7 +1679,7 @@ test('a tap on a paragraph opens its field with the caret where it landed, past 
 test('an open field with several marks keys every run once', async () => {
   const source = createJinshuSource({
     key: 'w3',
-    defaultDoc: createDocument({ title: 'T', blocks: [paragraph([run('a '), run('bold', { bold: true }), run(' b '), run('link', { link: '#x' }), run(' c')], 'p1')] }),
+    defaultDoc: createDocument({ title: 'T', blocks: [paragraph([run('a '), run('bold', { bold: true }), run(' b '), run('link', { link: '#x' }), run(' c')], { id: 'p1' })] }),
   });
   const { screen, settle } = await mountLive(source, { pointer: 'coarse', sizeClass: 'compact' });
   screen.press(byLabel(screen, 'Edit block p1'));
@@ -1711,10 +1721,6 @@ test('without an upload the editor takes no files, so a document never keeps a s
   assert.equal(screen.queryAll(n => n.props.onDrop).length, 0);
 });
 
-test('a read-only editor takes no dropped files', async () => {
-  const screen = await renderExample('JinshuEditor/JinshuEditor', 'ReadOnly', { env: desk });
-  assert.equal(screen.queryAll(n => n.props.onDrop).length, 0);
-});
 
 // ---------------------------------------------------------------------------------------------
 // Keys across blocks, and shortcuts.
@@ -1722,7 +1728,7 @@ test('a read-only editor takes no dropped files', async () => {
 const selected = field => Array.from(field.props.selectionRequest ?? []).slice(1);
 
 test('keys: Backspace at the start turns a heading back into text, then joins the paragraph above, one step each, the caret at the join', async () => {
-  const doc = createDocument({ blocks: [paragraph('Hello ', 'a'), heading(2, 'world', 'b')] });
+  const doc = createDocument({ blocks: [paragraph('Hello ', { id: 'a' }), heading(2, 'world', { id: 'b' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Edit block b'));
@@ -1746,7 +1752,7 @@ test('keys: Backspace at the start turns a heading back into text, then joins th
 });
 
 test('keys: Mod+Shift+ArrowUp and ArrowDown move the block being edited, the typing and each move one step, the caret kept', async () => {
-  const doc = createDocument({ blocks: [paragraph('One', 'p1'), paragraph('Two', 'p2'), heading(2, 'Three', 'p3')] });
+  const doc = createDocument({ blocks: [paragraph('One', { id: 'p1' }), paragraph('Two', { id: 'p2' }), heading(2, 'Three', { id: 'p3' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   const ids = () => source.getState().doc.blocks.map(b => b.id);
@@ -1780,7 +1786,7 @@ test('keys: Mod+Shift+ArrowUp and ArrowDown move the block being edited, the typ
 });
 
 test('keys: Mod+Shift+C copies the block being edited as Markdown, with what is typed in it; with nothing current it is unbound', async () => {
-  const doc = createDocument({ blocks: [paragraph('Intro', 'p1'), heading(2, 'Limits', 'h')] });
+  const doc = createDocument({ blocks: [paragraph('Intro', { id: 'p1' }), heading(2, 'Limits', { id: 'h' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   assert.equal(screen.command('Mod+Shift+C'), false, 'no block is current');
@@ -1800,7 +1806,7 @@ test('keys: Mod+Shift+C copies the block being edited as Markdown, with what is 
 });
 
 test('keys: ArrowUp and ArrowDown leave a paragraph only from its first or last line', async () => {
-  const doc = createDocument({ blocks: [paragraph('One', 'p1'), paragraph('A long paragraph that wraps over three lines', 'p2'), paragraph('Three', 'p3')] });
+  const doc = createDocument({ blocks: [paragraph('One', { id: 'p1' }), paragraph('A long paragraph that wraps over three lines', { id: 'p2' }), paragraph('Three', { id: 'p3' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Edit block p2'));
@@ -1823,7 +1829,7 @@ test('keys: ArrowUp and ArrowDown leave a paragraph only from its first or last 
 });
 
 test('keys: in a list Tab nests an item and Shift+Tab brings it back; Backspace leaves an empty item, rejoins the list, merges items, and leaves from the first', async () => {
-  const doc = createDocument({ blocks: [paragraph('Intro', 'p'), list('bullet', [listItem('One', { id: 'a' }), listItem('Two', { id: 'b' }), listItem('', { id: 'c' })], { id: 'l' })] });
+  const doc = createDocument({ blocks: [paragraph('Intro', { id: 'p' }), list('bullet', [listItem('One', { id: 'a' }), listItem('Two', { id: 'b' }), listItem('', { id: 'c' })], { id: 'l' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   const blocks = () => source.getState().doc.blocks;
@@ -1877,7 +1883,7 @@ test('keys: in a list Tab nests an item and Shift+Tab brings it back; Backspace 
 });
 
 test('keys: a quote turns back into text with Backspace at its start', async () => {
-  const doc = createDocument({ blocks: [quote([paragraph('Said once', 'qp')], 'q')] });
+  const doc = createDocument({ blocks: [quote([paragraph('Said once', { id: 'qp' })], { id: 'q' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Edit quote q'));
@@ -1900,7 +1906,7 @@ test('keys: Tab and Shift+Tab move between table cells, and Tab past the last ce
   screen.key(byLabel(screen, 'Cell 1-1'), 'Tab');
   await settle();
   assert.ok(hasLabel(screen, 'Cell 1-2'), 'Tab went to the next cell');
-  assert.equal(plainText(source.getState().doc.blocks[0].rows[1].cells[0]), 'x', 'the cell left saved what it held');
+  assert.equal(plainText(source.getState().doc.blocks[0].rows[1].cells[0].runs), 'x', 'the cell left saved what it held');
   screen.key(byLabel(screen, 'Cell 1-2'), 'Shift+Tab');
   await settle();
   screen.key(byLabel(screen, 'Cell 1-1'), 'Shift+Tab');
@@ -1917,7 +1923,7 @@ test('keys: Tab and Shift+Tab move between table cells, and Tab past the last ce
 });
 
 test('shortcuts: Mod+2 and Mod+0 turn the line, Mod+B marks the selection as the format bar does, Mod+K opens the link panel with the selection', async () => {
-  const doc = createDocument({ blocks: [paragraph('Jinshu stores documents', 'p')] });
+  const doc = createDocument({ blocks: [paragraph('Jinshu stores documents', { id: 'p' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Edit block p'));
@@ -1943,7 +1949,7 @@ test('shortcuts: Mod+2 and Mod+0 turn the line, Mod+B marks the selection as the
 });
 
 test('shortcuts: Mod+/ opens the slash menu; on a line with text it inserts below and the line keeps its text', async () => {
-  const doc = createDocument({ blocks: [paragraph('', 'e'), paragraph('Keep this', 'k')] });
+  const doc = createDocument({ blocks: [paragraph('', { id: 'e' }), paragraph('Keep this', { id: 'k' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   const menuOpen = () => hasText(screen, 'Choose a block to insert (↑↓ to choose · Enter to insert)');
@@ -1975,7 +1981,7 @@ test('shortcuts: Mod+/ opens the slash menu; on a line with text it inserts belo
 
 /** The editor on a document of empty paragraphs `ids`; `typeInto` opens one and types `text` in it. */
 async function mountBlank(ids, options = {}) {
-  const source = createJinshuSource({ key: 'w3', defaultDoc: createDocument({ blocks: ids.map(id => paragraph('', id)) }), ...options });
+  const source = createJinshuSource({ key: 'w3', defaultDoc: createDocument({ blocks: ids.map(id => paragraph('', { id })) }), ...options });
   const { screen, settle } = await mountLive(source);
   const field = () => byLabel(screen, 'Edit paragraph');
   const typeInto = async (id, text) => {
@@ -2013,7 +2019,7 @@ test('line-start rules from a Chinese keyboard: full-width marks and the shapes 
   screen.key(field(), 'Enter');
   await settle();
   assert.equal(block('g').type, 'table');
-  assert.equal(plainText(block('g').rows[0].cells[1]), '主题');
+  assert.equal(plainText(block('g').rows[0].cells[1].runs), '主题');
   // Chinese punctuation bounds inline shorthand.
   await typeInto('m', '好，**粗**。');
   screen.blur(field());
@@ -2085,7 +2091,7 @@ const within = (node, ancestor) => {
 };
 
 test('on a fine pointer the marks float beside the selected words and act on them; a collapsed selection hides them', async () => {
-  const doc = createDocument({ blocks: [paragraph('Jinshu stores documents as JSON', 'p')] });
+  const doc = createDocument({ blocks: [paragraph('Jinshu stores documents as JSON', { id: 'p' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   const bubble = () => screen.queryAll(n => n.testId === 'w3-format-bubble')[0];
@@ -2114,7 +2120,7 @@ test('on a fine pointer the marks float beside the selected words and act on the
 });
 
 test('the bar beside the selection opens the link panel there, offers only what the document holds, and stays off a coarse pointer', async () => {
-  const doc = createDocument({ blocks: [paragraph('see the docs here', 'p')] });
+  const doc = createDocument({ blocks: [paragraph('see the docs here', { id: 'p' })] });
   const { screen, settle } = await mountLive(createJinshuSource({ key: 'w3', defaultDoc: doc, format: 'markdown' }));
   const bubble = () => screen.queryAll(n => n.testId === 'w3-format-bubble')[0];
   const inBubble = label => screen.queryAll(n => labelOf(n) === label && within(n, bubble()))[0];
@@ -2142,7 +2148,7 @@ test('the bar beside the selection opens the link panel there, offers only what 
 });
 
 test('an open list item saves itself alone: a change to another item made meanwhile stays', async () => {
-  const doc = createDocument({ blocks: [list('bullet', [listItem('Buy milk', { id: 'i1' }), listItem('Eggs', { id: 'i2' })], { id: 'l' }), paragraph('End', 'z')] });
+  const doc = createDocument({ blocks: [list('bullet', [listItem('Buy milk', { id: 'i1' }), listItem('Eggs', { id: 'i2' })], { id: 'l' }), paragraph('End', { id: 'z' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Edit item 1'));
@@ -2157,7 +2163,7 @@ test('an open list item saves itself alone: a change to another item made meanwh
 });
 
 test('Enter in an open list item after the page has shown a change to another item keeps the typed line', async () => {
-  const doc = createDocument({ blocks: [list('bullet', [listItem('Buy milk', { id: 'i1' }), listItem('Eggs', { id: 'i2' })], { id: 'l' }), paragraph('End', 'z')] });
+  const doc = createDocument({ blocks: [list('bullet', [listItem('Buy milk', { id: 'i1' }), listItem('Eggs', { id: 'i2' })], { id: 'l' }), paragraph('End', { id: 'z' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Edit item 1'));
@@ -2172,7 +2178,7 @@ test('Enter in an open list item after the page has shown a change to another it
 });
 
 test("the person's own undo does not make their next list edit stale", async () => {
-  const doc = createDocument({ blocks: [list('bullet', [listItem('Buy milk', { id: 'i1' }), listItem('Eggs', { id: 'i2' })], { id: 'l' }), paragraph('End', 'z')] });
+  const doc = createDocument({ blocks: [list('bullet', [listItem('Buy milk', { id: 'i1' }), listItem('Eggs', { id: 'i2' })], { id: 'l' }), paragraph('End', { id: 'z' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Edit item 1'));
@@ -2192,7 +2198,7 @@ test("the person's own undo does not make their next list edit stale", async () 
 });
 
 test('a quote saved over a change made after it opened is refused, and the editor says so instead of reverting silently', async () => {
-  const doc = createDocument({ blocks: [quote([paragraph('Said', 'q1')], 'q'), paragraph('End', 'z')] });
+  const doc = createDocument({ blocks: [quote([paragraph('Said', { id: 'q1' })], { id: 'q' }), paragraph('End', { id: 'z' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Edit quote q'));

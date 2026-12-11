@@ -2093,7 +2093,7 @@
         {
           "name": "Narrow",
           "title": "Folded by the room, with icons",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { unused } from '../example';\nimport { Breadcrumb } from '@liulidesign/core/Breadcrumb';\n\n/** Four levels with icons in a narrow column: too wide for one line, the middle ones fold; given the room, they open out. */\nexport function Narrow() {\n  const isWide = useLocal(false);\n  return (\n    <view className=\"gap-3 items-start\">\n      <view className={isWide.value ? 'w-full' : 'w-72'}>\n        <Breadcrumb\n          label=\"Breadcrumb\"\n          items={[\n            { id: 'home', label: 'Home', icon: 'home', onClick: unused },\n            { id: 'team', label: 'Team', icon: 'folder', onClick: unused },\n            { id: 'q3', label: 'Q3', icon: 'folder', onClick: unused },\n            { id: 'plan', label: 'Plan.md', icon: 'file' },\n          ]}\n          data-testid=\"narrow\"\n        />\n      </view>\n      <button onClick={() => isWide.set(!isWide.value)} data-testid=\"narrow-room\" className=\"px-3 py-1.5 rounded-control bg-text/6 active:bg-text/10\">\n        <text className=\"text-footnote text-text\">{isWide.value ? 'Narrow column' : 'Full width'}</text>\n      </button>\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { unused } from '../example';\nimport { Breadcrumb } from '@liulidesign/core/Breadcrumb';\n\n/** Four levels with icons in a narrow column: too wide for one line, the middle ones fold; given the room, they open out. */\nexport function Narrow() {\n  const isWide = useLocal(false);\n  return (\n    <view className=\"gap-3 items-start\">\n      <view className={isWide.value ? 'w-full' : 'w-72'}>\n        <Breadcrumb\n          label=\"Breadcrumb\"\n          items={[\n            { id: 'home', label: 'Home', icon: 'home', onClick: unused },\n            { id: 'team', label: 'Team', icon: 'folder', onClick: unused },\n            { id: 'q3', label: 'Q3', icon: 'folder', onClick: unused },\n            { id: 'plan', label: 'Plan.md', icon: 'file' },\n          ]}\n          data-testid=\"narrow\"\n        />\n      </view>\n      <button onClick={() => isWide.set(!isWide.value)} data-testid=\"narrow-room\" className=\"px-3 py-1.5 rounded-control bg-text/6 active:bg-text/14\">\n        <text className=\"text-footnote text-text\">{isWide.value ? 'Narrow column' : 'Full width'}</text>\n      </button>\n    </view>\n  );\n}"
         },
         {
           "name": "Siblings",
@@ -2170,6 +2170,7 @@
       "name": "Button",
       "import": "@liulidesign/core/Button",
       "exports": [
+        "buttonClasses",
         "Button"
       ],
       "category": "actions",
@@ -2297,7 +2298,7 @@
           "name": "className",
           "type": "string",
           "required": false,
-          "description": "Merged last, so its classes win over the recipe's."
+          "description": "Merged last, so its classes win over the Button's own."
         },
         {
           "name": "id",
@@ -2524,7 +2525,7 @@
           {
             "name": "className",
             "on": "",
-            "description": "Merged last, so its classes win over the recipe's."
+            "description": "Merged last, so its classes win over the Button's own."
           }
         ],
         "tokens": [
@@ -3246,7 +3247,6 @@
           "line-strong",
           "on-accent-solid",
           "text",
-          "text-faint",
           "text-muted"
         ]
       },
@@ -6530,12 +6530,12 @@
         {
           "name": "Thread",
           "title": "Reply, resolve, and each comment's menu",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Said } from '../example';\nimport { IconButton } from '@liulidesign/core/IconButton';\nimport { CommentThread, type CommentAuthor, type CommentData } from '@liulidesign/core/CommentThread';\n\nconst now = '2026-03-04T14:15';\nconst ana: CommentAuthor = { name: 'Ana Lima', hue: 2 };\nconst opening: CommentData[] = [\n  { id: 'c1', author: ana, at: '2026-03-04T09:40', text: 'The headline wraps to three lines on a phone. Can we shorten it to fit on two?' },\n  { id: 'c2', author: kai, at: '2026-03-04T11:05', text: 'Trying \"Plan the week together\" in the next draft.', edited: true },\n  { id: 'c3', author: lee, at: '2026-03-04T14:02', text: 'Works for me; keep the subtitle as it is.' },\n];\n\n/** A thread: reply in the field, resolve it once settled, and each comment's own menu at the end of its line. */\nexport function Thread() {\n  const comments = useLocal<readonly CommentData[]>(opening);\n  const resolved = useLocal(false);\n  return (\n    <Said>\n      {say => (\n        <CommentThread\n          label=\"Comments on the headline\"\n          comments={comments.value}\n          now={now}\n          resolved={resolved.value}\n          onResolvedChange={resolved.set}\n          onReply={text => comments.set([...comments.value, { id: `c${comments.value.length + 1}`, author: ana, at: now, text }])}\n          renderActions={comment => <IconButton icon=\"more\" label={`More for ${comment.author.name}'s comment`} variant=\"ghost\" size=\"sm\" onClick={() => say(`Menu for ${comment.id}`)} />}\n          data-testid=\"thread\"\n        />\n      )}\n    </Said>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Said } from '../example';\nimport { IconButton } from '@liulidesign/core/IconButton';\nimport { CommentThread, type CommentAuthor, type CommentData } from '@liulidesign/core/CommentThread';\n\nconst now = '2026-03-04T14:15';\nconst ana: CommentAuthor = { name: 'Ana Lima', hue: 2 };\nconst opening: CommentData[] = [\n  { id: 'c1', author: ana, at: '2026-03-04T09:40', text: 'The headline wraps to three lines on a phone. Can we shorten it to fit on two?' },\n  { id: 'c2', author: kai, at: '2026-03-04T11:05', text: 'Trying “Plan the week together” in the next draft.', edited: true },\n  { id: 'c3', author: lee, at: '2026-03-04T14:02', text: 'Works for me; keep the subtitle as it is.' },\n];\n\n/** A thread: reply in the field, resolve it once settled, and each comment's own menu at the end of its line. */\nexport function Thread() {\n  const comments = useLocal<readonly CommentData[]>(opening);\n  const resolved = useLocal(false);\n  return (\n    <Said>\n      {say => (\n        <CommentThread\n          label=\"Comments on the headline\"\n          comments={comments.value}\n          now={now}\n          resolved={resolved.value}\n          onResolvedChange={resolved.set}\n          onReply={text => comments.set([...comments.value, { id: `c${comments.value.length + 1}`, author: ana, at: now, text }])}\n          renderActions={comment => <IconButton icon=\"more\" label={`More for ${comment.author.name}'s comment`} variant=\"ghost\" size=\"sm\" onClick={() => say(`Menu for ${comment.id}`)} />}\n          data-testid=\"thread\"\n        />\n      )}\n    </Said>\n  );\n}"
         },
         {
           "name": "Resolved",
           "title": "Resolved: folded, with a way to reopen",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { CommentThread, type CommentData } from '@liulidesign/core/CommentThread';\n\nconst now = '2026-03-04T14:15';\nconst opening: CommentData[] = [\n  { id: 'c1', author: ana, at: '2026-03-04T09:40', text: 'The headline wraps to three lines on a phone. Can we shorten it to fit on two?' },\n  { id: 'c2', author: kai, at: '2026-03-04T11:05', text: 'Trying \"Plan the week together\" in the next draft.', edited: true },\n  { id: 'c3', author: lee, at: '2026-03-04T14:02', text: 'Works for me; keep the subtitle as it is.' },\n];\n\n/** Resolved: folded to its opening comment and how many replies it has, with a way to reopen it. */\nexport function Resolved() {\n  const resolved = useLocal(true);\n  return <CommentThread label=\"Comments on the headline\" comments={opening} now={now} resolved={resolved.value} onResolvedChange={resolved.set} data-testid=\"resolved\" />;\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { CommentThread, type CommentData } from '@liulidesign/core/CommentThread';\n\nconst now = '2026-03-04T14:15';\nconst opening: CommentData[] = [\n  { id: 'c1', author: ana, at: '2026-03-04T09:40', text: 'The headline wraps to three lines on a phone. Can we shorten it to fit on two?' },\n  { id: 'c2', author: kai, at: '2026-03-04T11:05', text: 'Trying “Plan the week together” in the next draft.', edited: true },\n  { id: 'c3', author: lee, at: '2026-03-04T14:02', text: 'Works for me; keep the subtitle as it is.' },\n];\n\n/** Resolved: folded to its opening comment and how many replies it has, with a way to reopen it. */\nexport function Resolved() {\n  const resolved = useLocal(true);\n  return <CommentThread label=\"Comments on the headline\" comments={opening} now={now} resolved={resolved.value} onResolvedChange={resolved.set} data-testid=\"resolved\" />;\n}"
         },
         {
           "name": "Pins",
@@ -6908,7 +6908,7 @@
         {
           "name": "RowWithAttach",
           "title": "With a way to attach",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { IconButton } from '@liulidesign/core/IconButton';\nimport { Composer } from '@liulidesign/core/Composer';\n\n/** With a way to attach, and a draft that fits on one line: attach, text and send in a row. */\nexport function RowWithAttach() {\n  const draft = useLocal('On my way.');\n  const said = useLocal('');\n  return (\n    <view className=\"gap-2\">\n      <Composer\n        bind={draft}\n        label=\"Message\"\n        placeholder=\"Message Kai\"\n        onSubmit={({ text }) => { said.set(`Sent \"${text}\"`); draft.set(''); }}\n        startContent={<IconButton label=\"Attach a file\" icon=\"attach\" variant=\"ghost\" onClick={() => said.set('Asked for a file')} />}\n        data-testid=\"short\"\n      />\n      {said.value !== '' && <text role=\"status\" className=\"text-footnote text-muted\">{said.value}</text>}\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { IconButton } from '@liulidesign/core/IconButton';\nimport { Composer } from '@liulidesign/core/Composer';\n\n/** With a way to attach, and a draft that fits on one line: attach, text and send in a row. */\nexport function RowWithAttach() {\n  const draft = useLocal('On my way.');\n  const said = useLocal('');\n  return (\n    <view className=\"gap-2\">\n      <Composer\n        bind={draft}\n        label=\"Message\"\n        placeholder=\"Message Kai\"\n        onSubmit={({ text }) => { said.set(`Sent “${text}”`); draft.set(''); }}\n        startContent={<IconButton label=\"Attach a file\" icon=\"attach\" variant=\"ghost\" onClick={() => said.set('Asked for a file')} />}\n        data-testid=\"short\"\n      />\n      {said.value !== '' && <text role=\"status\" className=\"text-footnote text-muted\">{said.value}</text>}\n    </view>\n  );\n}"
         },
         {
           "name": "WithAttach",
@@ -6918,7 +6918,7 @@
         {
           "name": "Attached",
           "title": "With attachments, and a long paste held as a block",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { IconButton } from '@liulidesign/core/IconButton';\nimport { Token } from '@liulidesign/core/Token';\nimport { Composer } from '@liulidesign/core/Composer';\n\n/** What is attached sits inside the composer, over the text; a long paste becomes a block beside it. */\nexport function Attached() {\n  const draft = useLocal('The route and the packing list.');\n  const files = useLocal<readonly string[]>(['Route.gpx', 'Packing list.pdf']);\n  const sent = useLocal('');\n  return (\n    <view className=\"gap-2\">\n    <Composer\n      bind={draft}\n      label=\"Message\"\n      placeholder=\"Message Kai\"\n      onSubmit={({ text, pasted }) => { sent.set(`Sent \"${text}\" with ${files.value.length} files and ${pasted.length} pasted`); draft.set(''); files.set([]); }}\n      startContent={<IconButton label=\"Attach a file\" icon=\"attach\" variant=\"ghost\" onClick={() => files.set([...files.value, `File ${files.value.length + 1}.pdf`])} />}\n      onAttach={({ files: added }) => files.set([...files.value, ...added.map(file => file.name ?? 'Pasted image')])}\n      attachments={files.value.length === 0 ? undefined : files.value.map(name => (\n        <Token key={name} label={name} onRemove={() => files.set(files.value.filter(each => each !== name))} />\n      ))}\n      data-testid=\"attached\"\n    />\n    {sent.value !== '' && <text role=\"status\" className=\"text-footnote text-muted\">{sent.value}</text>}\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { IconButton } from '@liulidesign/core/IconButton';\nimport { Token } from '@liulidesign/core/Token';\nimport { Composer } from '@liulidesign/core/Composer';\n\n/** What is attached sits inside the composer, over the text; a long paste becomes a block beside it. */\nexport function Attached() {\n  const draft = useLocal('The route and the packing list.');\n  const files = useLocal<readonly string[]>(['Route.gpx', 'Packing list.pdf']);\n  const sent = useLocal('');\n  return (\n    <view className=\"gap-2\">\n    <Composer\n      bind={draft}\n      label=\"Message\"\n      placeholder=\"Message Kai\"\n      onSubmit={({ text, pasted }) => { sent.set(`Sent “${text}” with ${files.value.length} files and ${pasted.length} pasted`); draft.set(''); files.set([]); }}\n      startContent={<IconButton label=\"Attach a file\" icon=\"attach\" variant=\"ghost\" onClick={() => files.set([...files.value, `File ${files.value.length + 1}.pdf`])} />}\n      onAttach={({ files: added }) => files.set([...files.value, ...added.map(file => file.name ?? 'Pasted image')])}\n      attachments={files.value.length === 0 ? undefined : files.value.map(name => (\n        <Token key={name} label={name} onRemove={() => files.set(files.value.filter(each => each !== name))} />\n      ))}\n      data-testid=\"attached\"\n    />\n    {sent.value !== '' && <text role=\"status\" className=\"text-footnote text-muted\">{sent.value}</text>}\n    </view>\n  );\n}"
         },
         {
           "name": "Stoppable",
@@ -6928,7 +6928,7 @@
         {
           "name": "Triggers",
           "title": "Commands and people at the caret, and a voice button",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Composer } from '@liulidesign/core/Composer';\n\n/** An assistant's composer: `/` lists commands and `@` people at the caret, and a voice button sits before send. */\nexport function Triggers() {\n  const draft = useLocal('');\n  const said = useLocal('');\n  const listening = useLocal(false);\n  return (\n    <view className=\"gap-2\">\n      <Composer\n        bind={draft}\n        label=\"Message the assistant\"\n        placeholder=\"Ask anything, / for commands, @ for people\"\n        onSubmit={({ text }) => { said.set(`Sent \"${text}\"`); draft.set(''); }}\n        dictation={{ listening: listening.value, onListeningChange: next => { listening.set(next); said.set(next ? 'Listening' : 'Stopped listening'); } }}\n        triggers={[\n          {\n            char: '/',\n            label: 'Commands',\n            items: [\n              { value: 'summarize', label: 'summarize', description: 'Sum up the conversation' },\n              { value: 'translate', label: 'translate', description: 'Into another language' },\n              { value: 'clear', label: 'clear', description: 'Start a new conversation', insert: '' },\n            ],\n            onSelect: suggestion => { if (suggestion.value === 'clear') said.set('Started a new conversation'); },\n          },\n          {\n            char: '@',\n            label: 'People',\n            items: [\n              { value: 'ana', label: 'Ana Lima', description: 'Design' },\n              { value: 'kai', label: 'Kai Chen', description: 'Trips' },\n              { value: 'noor', label: 'Noor Haddad', description: 'Finance' },\n            ],\n          },\n        ]}\n        data-testid=\"prompt\"\n      />\n      {said.value !== '' && <text role=\"status\" className=\"text-footnote text-muted\">{said.value}</text>}\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Composer } from '@liulidesign/core/Composer';\n\n/** An assistant's composer: `/` lists commands and `@` people at the caret, and a voice button sits before send. */\nexport function Triggers() {\n  const draft = useLocal('');\n  const said = useLocal('');\n  const listening = useLocal(false);\n  return (\n    <view className=\"gap-2\">\n      <Composer\n        bind={draft}\n        label=\"Message the assistant\"\n        placeholder=\"Ask anything, / for commands, @ for people\"\n        onSubmit={({ text }) => { said.set(`Sent “${text}”`); draft.set(''); }}\n        dictation={{ listening: listening.value, onListeningChange: next => { listening.set(next); said.set(next ? 'Listening' : 'Stopped listening'); } }}\n        triggers={[\n          {\n            char: '/',\n            label: 'Commands',\n            items: [\n              { value: 'summarize', label: 'summarize', description: 'Sum up the conversation' },\n              { value: 'translate', label: 'translate', description: 'Into another language' },\n              { value: 'clear', label: 'clear', description: 'Start a new conversation', insert: '' },\n            ],\n            onSelect: suggestion => { if (suggestion.value === 'clear') said.set('Started a new conversation'); },\n          },\n          {\n            char: '@',\n            label: 'People',\n            items: [\n              { value: 'ana', label: 'Ana Lima', description: 'Design' },\n              { value: 'kai', label: 'Kai Chen', description: 'Trips' },\n              { value: 'noor', label: 'Noor Haddad', description: 'Finance' },\n            ],\n          },\n        ]}\n        data-testid=\"prompt\"\n      />\n      {said.value !== '' && <text role=\"status\" className=\"text-footnote text-muted\">{said.value}</text>}\n    </view>\n  );\n}"
         }
       ],
       "gaps": [],
@@ -8449,7 +8449,7 @@
           "name": "onOpenChange",
           "type": "(open: boolean) => void",
           "required": true,
-          "description": "Called with `false` on a close request: Escape, back, the backdrop or a drag off screen per `dismissOn`, the close button."
+          "description": "Called with `false` on a close request: Escape, back, the backdrop or a drag off screen per `closedBy`, the close button."
         },
         {
           "name": "label",
@@ -8509,14 +8509,14 @@
           "description": "Names the close button. Defaults to \"Close\" in the page's language."
         },
         {
-          "name": "dismissOn",
-          "type": "DialogDismissOn",
+          "name": "closedBy",
+          "type": "DialogClosedBy",
           "required": false,
-          "description": "Which requests close it: `any` adds a backdrop tap (and at the bottom a drag off screen) to `close-request` (Escape, back); `none` leaves closing to your code, for a step that must finish.",
+          "description": "Which requests close it, as HTML's `closedby`: `any` adds a backdrop tap (and at the bottom a drag off screen) to `closerequest` (Escape, back); `none` leaves closing to your code, for a step that must finish.",
           "values": [
             "none",
             "any",
-            "close-request"
+            "closerequest"
           ],
           "default": "'any'"
         },
@@ -8696,7 +8696,7 @@
         "keyboard": [
           {
             "keys": "Escape",
-            "effect": "onOpenChange(false), unless dismissOn is none; an AlertDialog takes it as cancel, and ignores it while its action runs"
+            "effect": "onOpenChange(false), unless closedBy is none; an AlertDialog takes it as cancel, and ignores it while its action runs"
           },
           {
             "keys": "Up, Down",
@@ -8783,12 +8783,12 @@
         {
           "name": "Form",
           "title": "A short form",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { TextInput } from '@liulidesign/core/TextInput';\nimport { Dialog } from '@liulidesign/core/Dialog';\n\n/**\n * A short form. The draft lives outside the dialog, since closing discards the dialog's own state.\n * Only Escape and back cancel, so a stray backdrop tap does not lose the typing.\n */\nexport function Form() {\n  const open = useLocal(false);\n  const name = useLocal('');\n  return (\n    <view className=\"gap-2\">\n      <Button label=\"Rename\" width=\"content\" onClick={() => open.set(true)} data-testid=\"rename-open\" />\n      <Dialog\n        open={open.value}\n        onOpenChange={next => open.set(next)}\n        label=\"Rename notebook\"\n        dismissOn=\"close-request\"\n        data-testid=\"rename-dialog\"\n        actions={<Button label=\"Save\" variant=\"primary\" disabled={name.value.trim() === ''} onClick={() => open.set(false)} data-testid=\"save\" />}\n      >\n        <TextInput bind={name} label=\"Name\" autoFocus enterKeyHint=\"done\" onSubmit={() => open.set(false)} data-testid=\"name\" />\n      </Dialog>\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { TextInput } from '@liulidesign/core/TextInput';\nimport { Dialog } from '@liulidesign/core/Dialog';\n\n/**\n * A short form. The draft lives outside the dialog, since closing discards the dialog's own state.\n * Only Escape and back cancel, so a stray backdrop tap does not lose the typing.\n */\nexport function Form() {\n  const open = useLocal(false);\n  const name = useLocal('');\n  return (\n    <view className=\"gap-2\">\n      <Button label=\"Rename\" width=\"content\" onClick={() => open.set(true)} data-testid=\"rename-open\" />\n      <Dialog\n        open={open.value}\n        onOpenChange={next => open.set(next)}\n        label=\"Rename notebook\"\n        closedBy=\"closerequest\"\n        data-testid=\"rename-dialog\"\n        actions={<Button label=\"Save\" variant=\"primary\" disabled={name.value.trim() === ''} onClick={() => open.set(false)} data-testid=\"save\" />}\n      >\n        <TextInput bind={name} label=\"Name\" autoFocus enterKeyHint=\"done\" onSubmit={() => open.set(false)} data-testid=\"name\" />\n      </Dialog>\n    </view>\n  );\n}"
         },
         {
           "name": "Full",
           "title": "Full screen",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { TextArea } from '@liulidesign/core/TextArea';\nimport { TextInput } from '@liulidesign/core/TextInput';\nimport { Dialog } from '@liulidesign/core/Dialog';\n\n/** Full screen: a task with its own content to scroll, closed from its header. */\nexport function Full() {\n  const open = useLocal(false);\n  const title = useLocal('Trip to the coast');\n  const body = useLocal('');\n  return (\n    <view className=\"gap-2\">\n      <Button label=\"New note\" variant=\"primary\" width=\"content\" onClick={() => open.set(true)} data-testid=\"full-open\" />\n      <Dialog\n        open={open.value}\n        onOpenChange={next => open.set(next)}\n        label=\"New note\"\n        size=\"full\"\n        dismissOn=\"close-request\"\n        data-testid=\"full-dialog\"\n        actions={\n          <>\n            <Button label=\"Discard\" onClick={() => open.set(false)} data-testid=\"full-discard\" />\n            <Button label=\"Save note\" variant=\"primary\" onClick={() => open.set(false)} data-testid=\"full-save\" />\n          </>\n        }\n      >\n        <TextInput bind={title} label=\"Title\" />\n        <TextArea bind={body} label=\"Note\" rows={8} maxRows={16} />\n      </Dialog>\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { TextArea } from '@liulidesign/core/TextArea';\nimport { TextInput } from '@liulidesign/core/TextInput';\nimport { Dialog } from '@liulidesign/core/Dialog';\n\n/** Full screen: a task with its own content to scroll, closed from its header. */\nexport function Full() {\n  const open = useLocal(false);\n  const title = useLocal('Trip to the coast');\n  const body = useLocal('');\n  return (\n    <view className=\"gap-2\">\n      <Button label=\"New note\" variant=\"primary\" width=\"content\" onClick={() => open.set(true)} data-testid=\"full-open\" />\n      <Dialog\n        open={open.value}\n        onOpenChange={next => open.set(next)}\n        label=\"New note\"\n        size=\"full\"\n        closedBy=\"closerequest\"\n        data-testid=\"full-dialog\"\n        actions={\n          <>\n            <Button label=\"Discard\" onClick={() => open.set(false)} data-testid=\"full-discard\" />\n            <Button label=\"Save note\" variant=\"primary\" onClick={() => open.set(false)} data-testid=\"full-save\" />\n          </>\n        }\n      >\n        <TextInput bind={title} label=\"Title\" />\n        <TextArea bind={body} label=\"Note\" rows={8} maxRows={16} />\n      </Dialog>\n    </view>\n  );\n}"
         },
         {
           "name": "Hero",
@@ -8838,7 +8838,7 @@
         {
           "name": "Required",
           "title": "A question that must be answered",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { Dialog } from '@liulidesign/core/Dialog';\n\n/** A step that must be answered: no drag off, no tap outside. */\nexport function Required() {\n  const open = useLocal(false);\n  const answer = useLocal('');\n  return (\n    <view className=\"gap-3\">\n      <Button label=\"Leave notebook\" variant=\"destructive\" width=\"content\" onClick={() => open.set(true)} data-testid=\"leave-open\" />\n      {answer.value !== '' && <text className=\"text-footnote text-muted\" data-testid=\"answer\">{answer.value}</text>}\n      <Dialog\n        placement=\"bottom\"\n        open={open.value}\n        onOpenChange={next => open.set(next)}\n        label=\"Leave this notebook?\"\n        description=\"You lose access to its notes until someone invites you again.\"\n        dismissOn=\"none\"\n        data-testid=\"leave\"\n        actions={\n          <>\n            <Button label=\"Stay\" onClick={() => { answer.set('Stayed'); open.set(false); }} data-testid=\"stay\" />\n            <Button label=\"Leave\" variant=\"destructive\" onClick={() => { answer.set('Left'); open.set(false); }} data-testid=\"leave-confirm\" />\n          </>\n        }\n      />\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { Dialog } from '@liulidesign/core/Dialog';\n\n/** A step that must be answered: no drag off, no tap outside. */\nexport function Required() {\n  const open = useLocal(false);\n  const answer = useLocal('');\n  return (\n    <view className=\"gap-3\">\n      <Button label=\"Leave notebook\" variant=\"destructive\" width=\"content\" onClick={() => open.set(true)} data-testid=\"leave-open\" />\n      {answer.value !== '' && <text className=\"text-footnote text-muted\" data-testid=\"answer\">{answer.value}</text>}\n      <Dialog\n        placement=\"bottom\"\n        open={open.value}\n        onOpenChange={next => open.set(next)}\n        label=\"Leave this notebook?\"\n        description=\"You lose access to its notes until someone invites you again.\"\n        closedBy=\"none\"\n        data-testid=\"leave\"\n        actions={\n          <>\n            <Button label=\"Stay\" onClick={() => { answer.set('Stayed'); open.set(false); }} data-testid=\"stay\" />\n            <Button label=\"Leave\" variant=\"destructive\" onClick={() => { answer.set('Left'); open.set(false); }} data-testid=\"leave-confirm\" />\n          </>\n        }\n      />\n    </view>\n  );\n}"
         }
       ],
       "gaps": [
@@ -9272,7 +9272,7 @@
         {
           "name": "NoResults",
           "title": "No results, with a way back",
-          "source": "import { useLocal, type VectorPath } from '@lingxia/view';\nimport { Said } from '../example';\nimport { Button } from '@liulidesign/core/Button';\nimport { EmptyState } from '@liulidesign/core/EmptyState';\n\nconst search: VectorPath[] = [\n  { d: 'M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13zM15.5 15.5L20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' },\n];\n\n/** No results: say what was searched, and offer a way back. */\nexport function NoResults() {\n  const query = useLocal('invoice 2019');\n  return (\n    <Said>\n      {say => (\n        <EmptyState\n          title=\"No matching notes\"\n          description={`Nothing matches \"${query.value}\". Check the spelling, or search all folders.`}\n          media={<vector aria-hidden paths={search} viewBox={[0, 0, 24, 24]} className=\"size-full\" />}\n          actions={\n            <>\n              <Button label=\"Clear search\" variant=\"ghost\" onClick={() => query.set('')} />\n              <Button label=\"Search all folders\" onClick={() => say('Searched all folders')} />\n            </>\n          }\n          data-testid=\"no-results\"\n        />\n      )}\n    </Said>\n  );\n}"
+          "source": "import { useLocal, type VectorPath } from '@lingxia/view';\nimport { Said } from '../example';\nimport { Button } from '@liulidesign/core/Button';\nimport { EmptyState } from '@liulidesign/core/EmptyState';\n\nconst search: VectorPath[] = [\n  { d: 'M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13zM15.5 15.5L20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' },\n];\n\n/** No results: say what was searched, and offer a way back. */\nexport function NoResults() {\n  const query = useLocal('invoice 2019');\n  return (\n    <Said>\n      {say => (\n        <EmptyState\n          title=\"No matching notes\"\n          description={`Nothing matches “${query.value}”. Check the spelling, or search all folders.`}\n          media={<vector aria-hidden paths={search} viewBox={[0, 0, 24, 24]} className=\"size-full\" />}\n          actions={\n            <>\n              <Button label=\"Clear search\" variant=\"ghost\" onClick={() => query.set('')} />\n              <Button label=\"Search all folders\" onClick={() => say('Searched all folders')} />\n            </>\n          }\n          data-testid=\"no-results\"\n        />\n      )}\n    </Said>\n  );\n}"
         },
         {
           "name": "InCard",
@@ -12047,7 +12047,7 @@
       "status": "preview",
       "since": "2026-11-27",
       "summary": "Back to the newest message",
-      "description": "`useFollowLatest(items, getKey)` keeps a growing List, such as a conversation or a log, on its newest row as rows arrive while the reader is there, and holds it still while they read further up. JumpToLatest shows only while they are up: a round button at the end corner over the bottom of the conversation that goes back to the newest message, with the count of messages that arrived meanwhile on its corner. Pass the hook's `anchor` and `scrollEdgeAction` to the List, and put the button after the List in the box that holds both.",
+      "description": "`useFollowLatest(items, getKey)` keeps a growing List, such as a conversation or a log, on its newest row as rows arrive while the reader is there, and holds it still while they read further up. JumpToLatest shows only while they are up: a round button at the end corner over the bottom of the conversation that goes back to the newest message, with the count of messages that arrived meanwhile on its corner. Pass the hook's `ref`, `anchor` and `scrollEdgeAction` to the List, and put the button after the List in the box that holds both.",
       "keywords": [
         "scroll to bottom",
         "jump to latest",
@@ -12089,8 +12089,14 @@
       "otherProps": {
         "FollowLatest": [
           {
+            "name": "ref",
+            "type": "ListHandle",
+            "required": true,
+            "description": "The List's handle, for `jumpToLatest`."
+          },
+          {
             "name": "anchor",
-            "type": "{ index: number; align: \"end\"; seq: number; }",
+            "type": "{ index: number; align: \"end\"; }",
             "required": true,
             "description": "None while the List is empty."
           },
@@ -12167,7 +12173,7 @@
         {
           "name": "Follow",
           "title": "A conversation that follows new messages, with the button while reading up",
-          "source": "import { List, useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { MessageBubble } from '@liulidesign/core/MessageBubble';\nimport { JumpToLatest, useFollowLatest } from '@liulidesign/core/JumpToLatest';\n\nconst opening = Array.from({ length: 24 }, (_, index) => ({ id: `m${index + 1}`, mine: index % 3 === 2, text: index % 3 === 2 ? `Noted, item ${index + 1}.` : `Packing list item ${index + 1}: ${['tent', 'stove', 'rain jackets', 'torch'][index % 4]}` }));\n\n/** A conversation longer than its box: scroll up and the button appears; messages that arrive meanwhile are counted on it. */\nexport function Follow() {\n  const messages = useLocal(opening);\n  const list = messages.value;\n  const scroll = useFollowLatest(list, message => message.id);\n  const arrive = () => messages.set([...list, { id: `m${list.length + 1}`, mine: false, text: `New message ${list.length + 1}` }]);\n  return (\n    <view className=\"gap-3\">\n      <view className=\"h-80 overflow-hidden rounded-container border border-line bg-canvas\">\n        <List\n          aria-label=\"Messages\"\n          items={list}\n          getKey={message => message.id}\n          anchor={scroll.anchor}\n          scrollEdgeAction={scroll.scrollEdgeAction}\n          renderItem={message => <MessageBubble side={message.mine ? 'end' : 'start'} text={message.text} className=\"pb-1\" data-testid={`message-${message.id}`} />}\n          className=\"grow basis-0 min-h-0 px-3 pt-3\"\n          data-testid=\"messages\"\n        />\n        <JumpToLatest scroll={scroll} data-testid=\"latest\" />\n      </view>\n      <Button label=\"A message arrives\" size=\"sm\" onClick={arrive} className=\"self-start\" data-testid=\"arrive\" />\n    </view>\n  );\n}"
+          "source": "import { List, useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { MessageBubble } from '@liulidesign/core/MessageBubble';\nimport { JumpToLatest, useFollowLatest } from '@liulidesign/core/JumpToLatest';\n\nconst opening = Array.from({ length: 24 }, (_, index) => ({ id: `m${index + 1}`, mine: index % 3 === 2, text: index % 3 === 2 ? `Noted, item ${index + 1}.` : `Packing list item ${index + 1}: ${['tent', 'stove', 'rain jackets', 'torch'][index % 4]}` }));\n\n/** A conversation longer than its box: scroll up and the button appears; messages that arrive meanwhile are counted on it. */\nexport function Follow() {\n  const messages = useLocal(opening);\n  const list = messages.value;\n  const scroll = useFollowLatest(list, message => message.id);\n  const arrive = () => messages.set([...list, { id: `m${list.length + 1}`, mine: false, text: `New message ${list.length + 1}` }]);\n  return (\n    <view className=\"gap-3\">\n      <view className=\"h-80 overflow-hidden rounded-container border border-line bg-canvas\">\n        <List\n          aria-label=\"Messages\"\n          items={list}\n          getKey={message => message.id}\n          ref={scroll.ref}\n          anchor={scroll.anchor}\n          scrollEdgeAction={scroll.scrollEdgeAction}\n          renderItem={message => <MessageBubble side={message.mine ? 'end' : 'start'} text={message.text} className=\"pb-1\" data-testid={`message-${message.id}`} />}\n          className=\"grow basis-0 min-h-0 px-3 pt-3\"\n          data-testid=\"messages\"\n        />\n        <JumpToLatest scroll={scroll} data-testid=\"latest\" />\n      </view>\n      <Button label=\"A message arrives\" size=\"sm\" onClick={arrive} className=\"self-start\" data-testid=\"arrive\" />\n    </view>\n  );\n}"
         }
       ],
       "gaps": [],
@@ -16662,7 +16668,9 @@
             "description": ""
           }
         ],
-        "tokens": [],
+        "tokens": [
+          "--radius-control"
+        ],
         "roles": [
           "focus",
           "line",
@@ -23777,7 +23785,7 @@
         {
           "name": "Sections",
           "title": "Sections of a page",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Tabs } from '@liulidesign/core/Tabs';\n\nconst sections = [\n  { value: 'overview', label: 'Overview' },\n  { value: 'activity', label: 'Activity' },\n  { value: 'members', label: 'Members' },\n];\nconst summaries: Record<string, string> = {\n  overview: 'Three notebooks, 128 notes, last edited this morning.',\n  activity: 'Ana edited \"Q3 plan\" and two others today.',\n  members: 'Ana Lima, Kai Chen and Mira Patel can edit.',\n};\n\n/** Sections of one page: the underline slides to the chosen tab. */\nexport function Sections() {\n  const section = useLocal('overview');\n  return (\n    <Tabs label=\"Project\" items={sections} bind={section} data-testid=\"project\">\n      <text className=\"text-body text-muted\">{summaries[section.value]}</text>\n    </Tabs>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Tabs } from '@liulidesign/core/Tabs';\n\nconst sections = [\n  { value: 'overview', label: 'Overview' },\n  { value: 'activity', label: 'Activity' },\n  { value: 'members', label: 'Members' },\n];\nconst summaries: Record<string, string> = {\n  overview: 'Three notebooks, 128 notes, last edited this morning.',\n  activity: 'Ana edited “Q3 plan” and two others today.',\n  members: 'Ana Lima, Kai Chen and Mira Patel can edit.',\n};\n\n/** Sections of one page: the underline slides to the chosen tab. */\nexport function Sections() {\n  const section = useLocal('overview');\n  return (\n    <Tabs label=\"Project\" items={sections} bind={section} data-testid=\"project\">\n      <text className=\"text-body text-muted\">{summaries[section.value]}</text>\n    </Tabs>\n  );\n}"
         },
         {
           "name": "Icons",
@@ -26135,7 +26143,7 @@
         {
           "name": "Faces",
           "title": "Each face, at phone width",
-          "source": "import { Said } from '../example';\nimport { ToastFace } from '@liulidesign/core/internal';\n\n/**\n * Each face at the width a toast takes on a phone: a message, success, busy, with Undo, and danger\n * with Retry. 32 px apart and below, the raised shadow's reach (8 px down plus a 24 px blur), so each\n * shadow ends before the next card and the stage's edge.\n */\nexport function Faces() {\n  return (\n    <Said>\n      {say => (\n        <view className=\"gap-8 pb-8\">\n          <ToastFace message=\"Note moved to Travel\" onDismiss={() => say('Dismissed')} />\n          <ToastFace message=\"Changes saved\" tone=\"success\" onDismiss={() => say('Dismissed')} />\n          <ToastFace message=\"Exporting 24 notes\" loading onDismiss={() => say('Dismissed')} />\n          <ToastFace message={'\"Q3 plan\" archived'} action={{ label: 'Undo', onClick: () => say('Undid the archive') }} onDismiss={() => say('Dismissed')} />\n          <ToastFace message=\"Could not save the note\" tone=\"danger\" action={{ label: 'Retry', onClick: () => say('Retried') }} onDismiss={() => say('Dismissed')} />\n        </view>\n      )}\n    </Said>\n  );\n}"
+          "source": "import { Said } from '../example';\nimport { ToastFace } from '@liulidesign/core/internal';\n\n/**\n * Each face at the width a toast takes on a phone: a message, success, busy, with Undo, and danger\n * with Retry. 32 px apart and below, the raised shadow's reach (8 px down plus a 24 px blur), so each\n * shadow ends before the next card and the stage's edge.\n */\nexport function Faces() {\n  return (\n    <Said>\n      {say => (\n        <view className=\"gap-8 pb-8\">\n          <ToastFace message=\"Note moved to Travel\" onDismiss={() => say('Dismissed')} />\n          <ToastFace message=\"Changes saved\" tone=\"success\" onDismiss={() => say('Dismissed')} />\n          <ToastFace message=\"Exporting 24 notes\" loading onDismiss={() => say('Dismissed')} />\n          <ToastFace message={'“Q3 plan” archived'} action={{ label: 'Undo', onClick: () => say('Undid the archive') }} onDismiss={() => say('Dismissed')} />\n          <ToastFace message=\"Could not save the note\" tone=\"danger\" action={{ label: 'Retry', onClick: () => say('Retried') }} onDismiss={() => say('Dismissed')} />\n        </view>\n      )}\n    </Said>\n  );\n}"
         }
       ],
       "gaps": [],
@@ -27247,7 +27255,7 @@
         {
           "name": "Recipients",
           "title": "Email addresses, checked as they are entered",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Tokenizer } from '@liulidesign/core/Tokenizer';\n\nconst isAddress = (text: string) => (/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(text) ? undefined : `\"${text}\" is not an email address.`);\n\n/** Who an invitation goes to: type or paste addresses, separated by commas; one that is not an address stays to be fixed. */\nexport function Recipients() {\n  const to = useLocal<readonly string[]>(['mira@harbor.co']);\n  return (\n    <Tokenizer\n      bind={to}\n      label=\"Invite\"\n      placeholder=\"name@example.com\"\n      description=\"Press Enter or type a comma after each address.\"\n      validate={isAddress}\n      data-testid=\"invite\"\n    />\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Tokenizer } from '@liulidesign/core/Tokenizer';\n\nconst isAddress = (text: string) => (/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(text) ? undefined : `“${text}” is not an email address.`);\n\n/** Who an invitation goes to: type or paste addresses, separated by commas; one that is not an address stays to be fixed. */\nexport function Recipients() {\n  const to = useLocal<readonly string[]>(['mira@harbor.co']);\n  return (\n    <Tokenizer\n      bind={to}\n      label=\"Invite\"\n      placeholder=\"name@example.com\"\n      description=\"Press Enter or type a comma after each address.\"\n      validate={isAddress}\n      data-testid=\"invite\"\n    />\n  );\n}"
         },
         {
           "name": "Tags",
@@ -28067,7 +28075,7 @@
         {
           "name": "Members",
           "title": "Who works on a project",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { TransferList, type TransferListItem } from '@liulidesign/core/TransferList';\n\nconst people: TransferListItem[] = [\n  { value: 'ana', label: 'Ana Silva', description: 'Design' },\n  { value: 'ben', label: 'Ben Okafor', description: 'Engineering' },\n  { value: 'chen', label: 'Chen Wei', description: 'Engineering' },\n  { value: 'dara', label: 'Dara Novak', description: 'Research' },\n  { value: 'eli', label: 'Eli Haddad', description: 'Support' },\n  { value: 'fay', label: 'Fay Moreau', description: 'Design' },\n  { value: 'gus', label: 'Gus Larsen', description: 'Owner, always on the project', disabled: true },\n  { value: 'hana', label: 'Hana Sato', description: 'Marketing' },\n];\n\n/** Who works on a project: check people on either side and move them across; each pane searches on its own. */\nexport function Members() {\n  const members = useLocal<readonly string[]>(['chen', 'gus']);\n  return (\n    <view className=\"gap-2\">\n      <TransferList label=\"Project members\" targetLabel=\"On the project\" items={people} bind={members} hasSearch data-testid=\"members\" />\n      <text className=\"text-footnote text-muted\" data-testid=\"said\">{`On the project: ${members.value.join(', ')}`}</text>\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { TransferList, type TransferListItem } from '@liulidesign/core/TransferList';\n\nconst people: TransferListItem[] = [\n  { value: 'ana', label: 'Ana Silva', description: 'Design' },\n  { value: 'ben', label: 'Ben Okafor', description: 'Engineering' },\n  { value: 'chen', label: 'Chen Wei', description: 'Engineering' },\n  { value: 'dara', label: 'Dara Novak', description: 'Research' },\n  { value: 'eli', label: 'Eli Haddad', description: 'Support' },\n  { value: 'fay', label: 'Fay Moreau', description: 'Design' },\n  { value: 'gus', label: 'Gus Larsen', description: 'Owner, always on the project', disabled: true },\n  { value: 'hana', label: 'Hana Sato', description: 'Marketing' },\n];\n\n/** Who works on a project: check people on either side and move them across; each pane searches on its own. */\nexport function Members() {\n  const members = useLocal<readonly string[]>(['chen', 'gus']);\n  return <TransferList label=\"Project members\" targetLabel=\"On the project\" items={people} bind={members} hasSearch data-testid=\"members\" />;\n}"
         },
         {
           "name": "Columns",
@@ -28998,14 +29006,14 @@
           "description": ""
         },
         {
-          "name": "dismissOn",
-          "type": "DialogDismissOn",
+          "name": "closedBy",
+          "type": "DialogClosedBy",
           "required": false,
           "description": "Which requests close the expanded sheet or dialog (`'any'` includes a backdrop tap).",
           "values": [
             "none",
             "any",
-            "close-request"
+            "closerequest"
           ],
           "default": "'any'"
         },
@@ -29093,7 +29101,7 @@
         "keyboard": [
           {
             "keys": "Escape",
-            "effect": "Closes the expanded sheet or full-screen dialog when `dismissOn` is `any` or `close-request`"
+            "effect": "Closes the expanded sheet or full-screen dialog when `closedBy` is `any` or `closerequest`"
           }
         ],
         "contrast": [

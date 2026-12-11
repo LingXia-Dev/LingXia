@@ -51,7 +51,7 @@ export default [
   },
   {
     id: "PEND-DEVICE-FB-001",
-    title: "vibrate and makePhoneCall on a phone",
+    title: "vibrate and dial on a phone",
     mode: "external-ui",
     covers: ["lx.device.haptics"],
     reason: "desktop is proven absent by DEVICE-ABSENT-001; the real haptics and dialer are device-lab",
