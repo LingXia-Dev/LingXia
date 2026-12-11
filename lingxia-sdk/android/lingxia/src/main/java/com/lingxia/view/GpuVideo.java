@@ -30,7 +30,6 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
     private static final String TAG = "LingXia.UI";
     private static HandlerThread thread;
 
-    private static final String WEBVIEW_PREFIX = "lx-webview://";
     private static final java.util.concurrent.ConcurrentHashMap<String, GpuVideo> WEB_SINKS =
         new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.concurrent.ConcurrentHashMap<Long, GpuVideo> LAYERS =
@@ -87,10 +86,12 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
     private static java.util.concurrent.ExecutorService posters;
 
     static GpuVideo open(String source) {
-        if (source != null && source.startsWith(WEBVIEW_PREFIX)) {
-            return new GpuVideo(source.substring(WEBVIEW_PREFIX.length()), true);
-        }
         return new GpuVideo(source);
+    }
+
+    /** The captures of the embedded web view with player key {@code webKey}. */
+    static GpuVideo openWeb(String webKey) {
+        return new GpuVideo(webKey, true);
     }
 
     static GpuVideo openFeed() {

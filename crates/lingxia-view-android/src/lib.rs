@@ -314,6 +314,7 @@ fn install_players(env: &mut Env) {
     #[cfg(feature = "gpu")]
     if gpu_enabled() {
         lingxia_view::renderer::video::install(video::open);
+        lingxia_view::renderer::video::install_webview(video::open_webview);
         return;
     }
     lingxia_view::renderer::video::install(layer::open);

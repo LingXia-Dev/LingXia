@@ -30,7 +30,29 @@ pub(super) fn open(source: &str) -> Result<Box<dyn Player>, String> {
             .l()?;
         env.new_global_ref(&player)
     })?;
-    Ok(Box::new(Video {
+    Ok(video(player))
+}
+
+/// The player of the `<webview>` with player key `key`: its captures, not a URL.
+pub(super) fn open_webview(key: &str) -> Result<Box<dyn Player>, String> {
+    let class = player::class()?;
+    let player = java(|env| {
+        let key = env.new_string(key)?;
+        let player = env
+            .call_static_method(
+                class,
+                jni_str!("openWeb"),
+                jni_sig!("(Ljava/lang/String;)Lcom/lingxia/view/GpuVideo;"),
+                &[JValue::Object(&key)],
+            )?
+            .l()?;
+        env.new_global_ref(&player)
+    })?;
+    Ok(video(player))
+}
+
+fn video(player: Global<JObject<'static>>) -> Box<dyn Player> {
+    Box::new(Video {
         java: player,
         gl: None,
         slots: Vec::new(),
@@ -40,7 +62,7 @@ pub(super) fn open(source: &str) -> Result<Box<dyn Player>, String> {
         latched: false,
         posted: false,
         view: [0, 0],
-    }))
+    })
 }
 
 /// What a feed decoder produced since it was last asked.

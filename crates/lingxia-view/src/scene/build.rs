@@ -1516,12 +1516,7 @@ impl Renderer {
                         .unwrap_or(inner_radius);
                     crate::renderer::video_configure(
                         &key,
-                        Ok(crate::scene::video::Media::Url(
-                            crate::scene::video::Source {
-                                variants: vec![(String::new(), format!("lx-webview://{key}"))],
-                                settings: Default::default(),
-                            },
-                        )),
+                        Ok(crate::scene::video::Media::WebView(key.clone())),
                     );
                     // The capture at its own size, top-left, clipped by the box: one taken at
                     // another size (a sheet opening or closing) is never scaled.

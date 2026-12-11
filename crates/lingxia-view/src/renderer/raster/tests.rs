@@ -414,15 +414,7 @@ fn a_paint_an_opaque_image_covers_is_left_out_and_no_pixel_changes() {
 fn a_web_view_on_the_cpu_draws_its_capture_at_its_own_size_inside_its_box() {
     use crate::scene::paint::Paint;
     let key = "raster-test/wv-1";
-    crate::renderer::video_configure(
-        key,
-        Ok(crate::scene::video::Media::Url(
-            crate::scene::video::Source {
-                variants: vec![(String::new(), format!("lx-webview://{key}"))],
-                settings: Default::default(),
-            },
-        )),
-    );
+    crate::renderer::video_configure(key, Ok(crate::scene::video::Media::WebView(key.to_owned())));
     let picture = crate::scene::webview::picture_src(key);
     const GREEN: [u8; 4] = [0, 200, 0, 255];
     for scale in SCALES {

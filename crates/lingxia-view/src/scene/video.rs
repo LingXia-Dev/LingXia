@@ -40,6 +40,9 @@ pub enum Media {
     /// The ring key of a WebGPU canvas. Only the scene builder makes one, for the canvas it
     /// lays out, so no source string a page writes can reach a canvas's frames.
     Canvas(String),
+    /// An embedded `<webview>`'s captures, by its player key. Only the scene builder makes one, so
+    /// no `<video src>` a page writes can play a web view.
+    WebView(String),
 }
 
 /// One player's source and props, as the last scene built them.

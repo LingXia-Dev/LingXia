@@ -9,9 +9,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 static NEXT_LAYER: AtomicU64 = AtomicU64::new(1);
 
 pub(crate) fn open(source: &str) -> Result<Box<dyn Player>, String> {
-    if source.starts_with("lx-webview://") {
-        return Err("VIDEO_UNSUPPORTED: an embedded web view needs the GPU renderer".into());
-    }
     let layer = NEXT_LAYER.fetch_add(1, Ordering::Relaxed);
     Ok(Box::new(Layer {
         java: player::open_layer(source, layer)?,

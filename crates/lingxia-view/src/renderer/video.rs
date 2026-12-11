@@ -227,7 +227,7 @@ pub fn set_audibility_observer(observer: AudibilityObserver) {
 }
 
 fn entry_audible(key: &str, entry: &Entry, sampled: Option<&Status>) -> bool {
-    if entry.parked || entry.url.starts_with("lx-webview://") || is_hidden(key) {
+    if entry.parked || entry.web || is_hidden(key) {
         return false;
     }
     match &entry.state {
@@ -378,6 +378,21 @@ fn plays_canvas(key: &str) -> bool {
     matches!(sources().get(key), Some(Ok(Media::Canvas(_))))
 }
 
+static WEBVIEW_OPENER: std::sync::OnceLock<Opener> = std::sync::OnceLock::new();
+
+/// Installs the player of a `<webview>`'s captures, opened by its player key; a platform without
+/// one shows a web view another way.
+pub fn install_webview(opener: Opener) {
+    let _ = WEBVIEW_OPENER.set(opener);
+}
+
+fn open_webview(key: &str) -> Result<Box<dyn Player>, String> {
+    match WEBVIEW_OPENER.get() {
+        Some(opener) => opener(key),
+        None => Err("VIDEO_UNSUPPORTED: an embedded web view needs the GPU renderer".into()),
+    }
+}
+
 /// The keys of page scope `scope`'s sources, each with whether it plays a canvas, for tests.
 #[cfg(test)]
 pub(crate) fn sources_of_scope(scope: u64) -> Vec<(String, bool)> {
@@ -460,9 +475,16 @@ pub(crate) fn configure(key: &str, source: Result<Media, VideoError>) {
         return;
     }
     // What the player opens; a change of props alone keeps it.
+    #[derive(PartialEq)]
+    enum Opens {
+        Urls(Vec<(String, String)>),
+        Canvas(String),
+        WebView(String),
+    }
     let url = |source: &Result<Media, VideoError>| match source {
-        Ok(Media::Url(source)) => Some(Ok(source.variants.clone())),
-        Ok(Media::Canvas(ring)) => Some(Err(ring.clone())),
+        Ok(Media::Url(source)) => Some(Opens::Urls(source.variants.clone())),
+        Ok(Media::Canvas(ring)) => Some(Opens::Canvas(ring.clone())),
+        Ok(Media::WebView(key)) => Some(Opens::WebView(key.clone())),
         Err(_) => None,
     };
     let reopen = previous
@@ -1237,6 +1259,8 @@ struct Entry {
     box_wait: bool,
     /// Plays a WebGPU canvas's ring, not a URL.
     canvas: bool,
+    /// Plays a `<webview>`'s captures: never parked or closed idle, and never audible.
+    web: bool,
     switch: Option<Switch>,
     /// When the last frame was imported.
     #[cfg_attr(not(feature = "gpu"), allow(dead_code))]
@@ -1273,6 +1297,7 @@ impl Entry {
             auto_decided: false,
             box_wait: false,
             canvas: false,
+            web: false,
             switch: None,
             imported: None,
             resume: false,
@@ -1401,7 +1426,7 @@ static OPENER: LazyLock<Mutex<mpsc::Sender<(Instant, Job)>>> = LazyLock::new(|| 
                         .filter(|(key, entry)| {
                             // A frame still drawn keeps its player, hidden or not: closing it
                             // would only reopen it at the next draw.
-                            !entry.url.starts_with("lx-webview://")
+                            !entry.web
                                 && !is_canvas(entry)
                                 && entry.drawn.elapsed() > IDLE
                                 && (!is_hidden(key) || hidden_long(key))
@@ -1504,9 +1529,7 @@ pub(crate) fn release_hidden() {
         let mut players = players();
         let keys: Vec<String> = players
             .iter()
-            .filter(|(key, entry)| {
-                !entry.url.starts_with("lx-webview://") && !is_canvas(entry) && is_hidden(key)
-            })
+            .filter(|(key, entry)| !entry.web && !is_canvas(entry) && is_hidden(key))
             .map(|(key, _)| key.clone())
             .collect();
         keys.iter()
@@ -1677,6 +1700,10 @@ fn open_player(key: &str) {
     let mut url = String::new();
     let mut state = match source {
         Some(Ok(Media::Canvas(ring))) => match open_canvas(&ring) {
+            Ok(player) => State::Ready(player),
+            Err(error) => State::Failed(VideoError::from_message(&error)),
+        },
+        Some(Ok(Media::WebView(key))) => match open_webview(&key) {
             Ok(player) => State::Ready(player),
             Err(error) => State::Failed(VideoError::from_message(&error)),
         },
@@ -2103,7 +2130,7 @@ fn out_of_view(
         if !entry.seen
             || scope_of(key) != Some(scope)
             || drawn.binary_search(&key.as_str()).is_ok()
-            || entry.url.starts_with("lx-webview://")
+            || entry.web
             || is_canvas(entry)
         {
             continue;
@@ -2291,21 +2318,19 @@ pub(crate) fn has_new(display: &crate::DisplayList) -> bool {
 
 fn touch<'a>(players: &'a mut HashMap<String, Entry>, key: &str) -> Option<&'a mut Entry> {
     if !players.contains_key(key) {
-        let webview_url = source_of(key)
-            .map(|s| s.url(None).to_owned())
-            .filter(|u| u.starts_with("lx-webview://"));
+        let web = plays_webview(key);
         // Its decoder closed for a long hide, or its page closed: no new player for it.
-        if (hidden_long(key) && webview_url.is_none()) || is_gone(key) {
+        if (hidden_long(key) && !web) || is_gone(key) {
             return None;
         }
         let now = Instant::now();
         let mut box_wait = false;
-        let (state, url, synchronous) = if let Some(url) = webview_url {
-            let state = match open(&url) {
+        let (state, url, synchronous) = if web {
+            let state = match open_webview(key) {
                 Ok(player) => State::Ready(player),
                 Err(error) => State::Failed(VideoError::from_message(&error)),
             };
-            (state, url, true)
+            (state, String::new(), true)
         } else {
             let mut state = State::Opening;
             let reason = if still_size(key).is_some() {
@@ -2323,6 +2348,7 @@ fn touch<'a>(players: &'a mut HashMap<String, Entry>, key: &str) -> Option<&'a m
         let mut entry = Entry::new(state, url, now);
         entry.box_wait = box_wait;
         entry.canvas = plays_canvas(key);
+        entry.web = web;
         entry.phases[0] = CONFIGURED
             .lock()
             .unwrap_or_else(|p| p.into_inner())
@@ -2569,7 +2595,11 @@ fn note_layer_frame(key: &str, entry: &mut Entry) {
 /// Player `key` shows on a platform layer under the page.
 /// Whether `key` plays a `<webview>`'s captures rather than a video.
 pub(crate) fn is_web_player(key: &str) -> bool {
-    source_of(key).is_some_and(|source| source.url(None).starts_with("lx-webview://"))
+    plays_webview(key)
+}
+
+fn plays_webview(key: &str) -> bool {
+    matches!(sources().get(key), Some(Ok(Media::WebView(_))))
 }
 
 pub(crate) fn on_layer(key: &str) -> bool {
