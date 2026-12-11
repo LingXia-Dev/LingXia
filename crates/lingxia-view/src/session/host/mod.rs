@@ -2653,7 +2653,7 @@ impl<A: PlatformAdapter> Inner<A> {
             panics::watch();
             // No session means the load failed and showed why; a later job has nothing to run on.
             let id = *inner.page.lock().unwrap_or_else(|p| p.into_inner());
-            let mut asked_frame = false;
+            let (mut asked_frame, mut yielded) = (false, false);
             let result = id.filter(|_| inner.current(guard)).map(|id| {
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     let session = app.page(id)?;
@@ -2683,9 +2683,7 @@ impl<A: PlatformAdapter> Inner<A> {
                     for poller in session.take_gpu_pollers() {
                         inner.poll_gpu(poller);
                     }
-                    if session.take_yield() {
-                        inner.yield_asked();
-                    }
+                    yielded = session.take_yield();
                     #[cfg(feature = "audio")]
                     inner.audio_after_job(session);
                     result
@@ -2699,7 +2697,12 @@ impl<A: PlatformAdapter> Inner<A> {
                 if asked_frame && !host.main().animating {
                     host.schedule();
                 }
-                done(&host, result)
+                done(&host, result);
+                // After `done`, whose frame for what the job changed then reaches the worker
+                // first: as in a browser, a yield's continuation waits behind a due frame.
+                if yielded {
+                    host.yield_asked();
+                }
             }));
         };
         if background {

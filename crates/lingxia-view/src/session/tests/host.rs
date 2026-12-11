@@ -9838,6 +9838,64 @@ fn the_frame_request_lists_the_page_audio_contexts() {
     );
 }
 
+/// Plays a platform main loop for `host` until `done` or `limit`: posted work runs as it comes,
+/// and a vsync asked for arrives on a 16 ms grid, as a display link's would.
+fn run_display(
+    platform: &Platform,
+    host: &ViewHost<Fake>,
+    limit: Duration,
+    done: impl Fn() -> bool,
+) {
+    let start = std::time::Instant::now();
+    let interval = Duration::from_millis(16);
+    let mut tick = start + interval;
+    while start.elapsed() < limit && !done() {
+        while let Some(left) = tick.checked_duration_since(std::time::Instant::now()) {
+            match platform.tasks.recv_timeout(left) {
+                Ok(task) => task(),
+                Err(_) => break,
+            }
+        }
+        tick += interval;
+        *host.adapter().clock.lock().unwrap() = start.elapsed();
+        platform.advance(interval);
+        if std::mem::take(&mut host.adapter().log.lock().unwrap().vsync) {
+            host.vsync();
+        }
+    }
+}
+
+#[test]
+fn a_frame_due_presents_between_stages_a_yield_separates() {
+    let worker = ViewWorker::spawn("test-view").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source(
+            "function render(){const n=useLocal(0);return h('button',{'data-testid':'go',style:{height:60},onClick:async()=>{for(let i=1;i<=10;i++){const end=Date.now()+50;while(Date.now()<end);n.set(i);await scheduler.yield()}}},`n ${n.value}`)}",
+        ),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    tap(&host, 40.0, 30.0);
+    run_display(&platform, &host, Duration::from_secs(10), || {
+        last(&host) == ["n 10"]
+    });
+    let mut shown: Vec<u32> = host
+        .adapter()
+        .log
+        .lock()
+        .unwrap()
+        .presented
+        .iter()
+        .filter_map(|labels| labels.first()?.strip_prefix("n ")?.parse().ok())
+        .collect();
+    shown.dedup();
+    // As in a browser, the frame each 50 ms stage leaves due presents before the next stage runs.
+    assert_eq!(shown, (0..=10).collect::<Vec<_>>());
+}
+
 /// A task that runs on its own, changing no state, and only queues `requestAnimationFrame`
 /// still gets the next frame: a callback queued before the page asked for frames is not lost.
 #[test]
