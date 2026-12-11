@@ -1,4 +1,4 @@
-import { lx } from '@lingxia/logic';
+import { lx, type FileHandle } from '@lingxia/logic';
 import {
   documentTitle,
   documentToMarkdown,
@@ -14,6 +14,7 @@ import {
 import {
   createJinshuSources,
   createJinshuTools,
+  fileSourceOptions,
   type JinshuDocumentEntry,
   type JinshuMediaAdapter,
   type JinshuProgressStore,
@@ -116,11 +117,58 @@ function colleagueVersion(key: string): JinshuDocument {
   return { ...base, blocks };
 }
 
+const FILE_PREFIX = 'file:';
+const localHandles = new Map<string, FileHandle>();
+
+/** Registers an opened or saved local FileHandle for `doc?doc=file:<id>`. */
+export function registerLocalFile(handle: FileHandle): string {
+  localHandles.set(handle.id, handle);
+  const key = `${FILE_PREFIX}${handle.id}`;
+  if (!CATALOGUE[key]) {
+    CATALOGUE[key] = {
+      kind: '本地文件',
+      format: 'markdown',
+      text: '',
+    };
+  }
+  notifyLibrary();
+  return key;
+}
+
+/** Ensures a `file:<id>` key has its handle resolved via `lx.fs.handle(id)` before opening. */
+export async function ensureLocalFileRegistered(key: string): Promise<void> {
+  if (!key.startsWith(FILE_PREFIX)) return;
+  const id = key.slice(FILE_PREFIX.length);
+  if (localHandles.has(id)) return;
+  const handle = await lx.fs.handle(id);
+  registerLocalFile(handle);
+}
+
 /**
  * One source per document for as long as Logic runs. Pages and the agent tools open the same key,
  * so an agent's change shows live wherever the document is open and waits in the draft otherwise.
  */
 export const sources = createJinshuSources(key => {
+  if (key.startsWith(FILE_PREFIX)) {
+    const handle = localHandles.get(key.slice(FILE_PREFIX.length));
+    if (!handle) return null;
+    return {
+      registry: demoRegistry,
+      ...fileSourceOptions(handle, {
+        saveAs: async ({ text }) => {
+          const saved = await lx.pick.saveFile({
+            suggestedName: handle.name,
+            data: text,
+            startIn: handle,
+          });
+          if (saved.status !== 'ok') return { saved: false };
+          const nextKey = registerLocalFile(saved.file);
+          void lx.nav.go({ page: 'doc', params: { doc: nextKey, mode: 'edit' } }, { replace: true });
+          return { saved: true };
+        },
+      }),
+    };
+  }
   const entry = CATALOGUE[key];
   if (!entry) return null;
   return {

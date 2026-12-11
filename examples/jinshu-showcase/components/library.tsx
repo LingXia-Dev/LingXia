@@ -62,7 +62,17 @@ function Rows({ rows, selected, onChoose }: { readonly rows: readonly DocRow[]; 
   );
 }
 
-function Masthead({ isWide, onImport }: { readonly isWide: boolean; readonly onImport: () => void }) {
+function Masthead({
+  isWide,
+  onImport,
+  onOpenFile,
+  onNewFile,
+}: {
+  readonly isWide: boolean;
+  readonly onImport: () => void;
+  readonly onOpenFile?: () => void;
+  readonly onNewFile?: () => void;
+}) {
   return (
     <view className={cx('gap-1', isWide ? 'px-3 pt-1' : '')}>
       <view className="flex-row items-baseline gap-2">
@@ -72,7 +82,9 @@ function Masthead({ isWide, onImport }: { readonly isWide: boolean; readonly onI
         <text className="text-body text-muted">Jinshu</text>
       </view>
       <text className="text-footnote text-muted">人和助手一起编辑的块文档。</text>
-      <view className="flex-row pt-2">
+      <view className="flex-row flex-wrap gap-2 pt-2">
+        {onOpenFile && <Button label="打开文件…" startIcon="document" size="sm" variant="tonal" onClick={onOpenFile} data-testid="open-local-file" />}
+        {onNewFile && <Button label="新建文件…" startIcon="add" size="sm" variant="ghost" onClick={onNewFile} data-testid="new-local-file" />}
         <Button label="从剪贴板导入 Markdown" startIcon="download" size="sm" variant="ghost" edge="start" onClick={onImport} data-testid="import-clipboard" />
       </view>
     </view>
@@ -145,12 +157,16 @@ export function Library({
   excerpts,
   onOpen,
   onImport,
+  onOpenFile,
+  onNewFile,
 }: {
   readonly rows: readonly DocRow[];
   readonly sections: Readonly<Record<string, readonly string[]>>;
   readonly excerpts: Readonly<Record<string, JinshuDocument>>;
   readonly onOpen: (doc: string, mode?: 'read' | 'edit') => void;
   readonly onImport: () => void;
+  readonly onOpenFile?: () => void;
+  readonly onNewFile?: () => void;
 }) {
   const env = useEnv();
   const chosen = useLocal<string | null>(null);
@@ -160,7 +176,7 @@ export function Library({
       <page className="bg-canvas">
         <scroll className="grow">
           <view className="px-4 pt-2 pb-10 gap-6">
-            <Masthead isWide={false} onImport={onImport} />
+            <Masthead isWide={false} onImport={onImport} onOpenFile={onOpenFile} onNewFile={onNewFile} />
             <Rows rows={rows} onChoose={key => onOpen(key)} />
             <text className="text-footnote text-faint px-1">在文档页右上角打开「模拟 Agent」，看助手怎样通过锦书工具读写文档。</text>
           </view>
@@ -174,7 +190,7 @@ export function Library({
     <page className="bg-canvas">
       <ListDetail value={current?.key ?? null} onChange={next => next !== null && chosen.set(next)} listLabel="文档库" paneWidth={340} contentWidth="wide">
         <ListDetail.List>
-          <Masthead isWide onImport={onImport} />
+          <Masthead isWide onImport={onImport} onOpenFile={onOpenFile} onNewFile={onNewFile} />
           <Rows rows={rows} selected={current?.key} onChoose={key => chosen.set(key)} />
         </ListDetail.List>
         <ListDetail.Detail title={current?.title}>
