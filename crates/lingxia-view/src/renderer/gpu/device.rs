@@ -255,7 +255,9 @@ impl Devices {
         let descriptor = wgpu::DeviceDescriptor {
             label: Some("LingXia UI"),
             // Timestamps measure sampled redraws; nothing depends on them.
-            required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
+            required_features: adapter.features()
+                & (wgpu::Features::TIMESTAMP_QUERY
+                    | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS),
             required_limits,
             // Suballocated blocks stay while any resource in them lives, and growing blocks
             // (`MemoryUsage` reaches 64 MB) take full-window textures in: a page's freed
