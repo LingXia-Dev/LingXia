@@ -161,8 +161,6 @@ pub(super) struct Compiler {
     child: Child,
     stdin: ChildStdin,
     stdout: BufReader<ChildStdout>,
-    /// Replies to prime requests not read yet; they precede the next compile's reply.
-    pending: usize,
 }
 
 /// How a compile ran: warm Tailwind, how many files it analysed afresh, and the pages compiled
@@ -187,22 +185,19 @@ impl Compiler {
             .context("Failed to start the GPU page compiler")?;
         let stdin = child.stdin.take().context("compiler stdin")?;
         let stdout = BufReader::new(child.stdout.take().context("compiler stdout")?);
-        let mut compiler = Self {
+        Ok(Self {
             dir: dir.to_path_buf(),
             output: output.to_path_buf(),
             record,
             child,
             stdin,
             stdout,
-            pending: 0,
-        };
-        compiler.prime();
-        Ok(compiler)
+        })
     }
 
-    /// Compile every GPU page of the last dev build into a scratch directory in the background,
-    /// so the first save of the session compiles warm.
-    fn prime(&mut self) {
+    /// Compile every GPU page of the last dev build into a scratch directory and wait for it, so
+    /// the first save of the session compiles warm.
+    pub(super) fn prime(&mut self) {
         let pages = self.recorded_pages();
         if pages.is_empty() {
             return;
@@ -217,7 +212,8 @@ impl Compiler {
             "messages": crate::lxapp::dev_messages(&self.dir),
         });
         if writeln!(self.stdin, "{request}").is_ok() {
-            self.pending += 1;
+            let mut line = String::new();
+            let _ = self.stdout.read_line(&mut line);
         }
     }
 
@@ -264,13 +260,6 @@ impl Compiler {
         });
         writeln!(self.stdin, "{request}").context("GPU page compiler exited")?;
         let mut line = String::new();
-        // A prime still running answers first; its result does not matter.
-        while self.pending > 0 {
-            line.clear();
-            self.stdout.read_line(&mut line)?;
-            self.pending -= 1;
-        }
-        line.clear();
         self.stdout.read_line(&mut line)?;
         let reply: serde_json::Value =
             serde_json::from_str(&line).map_err(|_| anyhow!("GPU page compiler exited"))?;
@@ -410,10 +399,7 @@ mod tests {
     fn a_primed_compiler_compiles_the_first_save_warm() {
         let lxapp = gpu_lxapp();
         let mut compiler = Compiler::spawn(lxapp.path(), &lxapp.path().join("out")).unwrap();
-        assert_eq!(
-            compiler.pending, 1,
-            "spawning primes every GPU page of the last dev build"
-        );
+        compiler.prime();
         let first = compiler.compile(&["pages/a/index.tsx".to_owned()]).unwrap();
         assert_eq!(
             first,

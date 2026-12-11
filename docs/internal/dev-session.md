@@ -107,6 +107,10 @@ gitignored SDK resources (icons from `design/icons/svg`, strings from `i18n/`) f
 Android, Apple and HarmonyOS when missing or stale. Each root is checked once per
 process, so watcher rebuilds skip it.
 
+The watcher's warm-ups (priming each built lxapp's page compiler, the first type-check
+of each lxapp) wait until the runtime reports `presented`, or 30 s after it connects,
+and run one at a time: they must not compete with the app's launch for the CPU.
+
 ## Session files
 
 All under the project's `.lingxia/`.

@@ -1028,7 +1028,7 @@ impl DevServerState {
     }
 
     /// Since when the runtime has been connected, and whether its home is on screen.
-    fn runtime_presence(&self) -> (Option<Instant>, bool) {
+    pub(super) fn runtime_presence(&self) -> (Option<Instant>, bool) {
         *self
             .runtime_presence
             .lock()

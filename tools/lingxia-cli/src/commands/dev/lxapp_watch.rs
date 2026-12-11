@@ -26,6 +26,9 @@ const DEBOUNCE: Duration = Duration::from_millis(400);
 /// An edit that only swaps GPU pages settles faster: atomic saves finish within milliseconds.
 const SWAP_DEBOUNCE: Duration = Duration::from_millis(100);
 const IDLE_POLL: Duration = Duration::from_millis(200);
+/// Startup warm-ups wait for the app's home to show, at most this long after the app connects
+/// (or after the watcher starts, when no app connects).
+const LAUNCH_GRACE: Duration = Duration::from_secs(30);
 
 const IGNORED_DIR_NAMES: &[&str] = &[
     "node_modules",
@@ -443,14 +446,16 @@ fn run_watch(
     let mut changed: std::collections::BTreeMap<String, BTreeSet<PathBuf>> = Default::default();
     // When each app's pending edit was first seen, so a swap reports the wait before it.
     let mut first_seen: std::collections::BTreeMap<String, std::time::Instant> = Default::default();
-    // Warm the page compiler up front where a dev build has run, so the first swap is fast too.
-    let mut compilers: Vec<super::gpu_swap::Compiler> = roots
+    // Page compilers warmed where a dev build has run, so the first swap is fast too, and then
+    // the first type-checks: after the launch and one at a time, so they leave the CPU to it.
+    let mut compilers: Vec<super::gpu_swap::Compiler> = Vec::new();
+    let warm_roots: Vec<WatchRoot> = roots
         .iter()
         .filter(|root| record(root).is_file())
-        .filter_map(|root| {
-            super::gpu_swap::Compiler::spawn(&root.path, &state.build_dir(&root.app_id)).ok()
-        })
+        .cloned()
         .collect();
+    let warmed = warm_up(state.clone(), warm_roots, stop_flag.clone());
+    let mut first_checks = Some(roots.clone());
     let mut attached: BTreeSet<String> = BTreeSet::new();
     // Linked packages' files the GPU pages compile from, outside every root: their directories
     // are watched, and a save to one of those files counts as an edit of the app it feeds.
@@ -476,7 +481,6 @@ fn run_watch(
     // The session's builds skip the type-check; it runs here, after each edit, beside the app.
     let mut type_checks = TypeChecks::new(state.clone());
     for root in &roots {
-        type_checks.schedule(&root.app_id, &root.path);
         // The native build can take minutes after the session's lxapp build, and nothing
         // watched then: an edit saved meanwhile rebuilds now, or the app starts without it.
         if edited_since_build(&root.path, &state.build_dir(&root.app_id)) {
@@ -484,6 +488,22 @@ fn run_watch(
         }
     }
     while !stop_flag.load(Ordering::Acquire) {
+        loop {
+            match warmed.try_recv() {
+                Ok(compiler) => {
+                    if !compilers.iter().any(|c| c.dir() == compiler.dir()) {
+                        compilers.push(compiler);
+                    }
+                }
+                Err(mpsc::TryRecvError::Empty) => break,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    for root in first_checks.take().into_iter().flatten() {
+                        type_checks.schedule(&root.app_id, &root.path);
+                    }
+                    break;
+                }
+            }
+        }
         let mut applied = false;
         while let Ok(cmd) = commands.try_recv() {
             apply_watch_cmd(
@@ -814,6 +834,54 @@ fn outcome(last: &mut Option<String>, result: Result<String, String>) -> Outcome
     }
 }
 
+/// Waits for the launch, then primes a page compiler for each of `roots`, one at a time. The
+/// channel closes when every compiler is primed.
+fn warm_up(
+    state: Arc<DevServerState>,
+    roots: Vec<WatchRoot>,
+    stop: Arc<AtomicBool>,
+) -> mpsc::Receiver<super::gpu_swap::Compiler> {
+    let (tx, rx) = mpsc::channel();
+    let spawned = thread::Builder::new()
+        .name("lxapp-warm-up".into())
+        .spawn(move || {
+            let started = std::time::Instant::now();
+            while !stop.load(Ordering::Acquire) && !launch_settled(&state, started) {
+                thread::sleep(IDLE_POLL);
+            }
+            for root in roots {
+                if stop.load(Ordering::Acquire) {
+                    return;
+                }
+                let Ok(mut compiler) =
+                    super::gpu_swap::Compiler::spawn(&root.path, &state.build_dir(&root.app_id))
+                else {
+                    continue;
+                };
+                compiler.prime();
+                if tx.send(compiler).is_err() {
+                    return;
+                }
+            }
+        });
+    if let Err(err) = spawned {
+        eprintln!("⚠ lxapp warm-up not started ({err})");
+    }
+    rx
+}
+
+/// The app's home is on screen, or it is not coming soon.
+fn launch_settled(state: &DevServerState, started: std::time::Instant) -> bool {
+    match state.runtime_presence() {
+        (_, true) => true,
+        (Some(connected), false) => connected.elapsed() >= LAUNCH_GRACE,
+        (None, false) => started.elapsed() >= LAUNCH_GRACE,
+    }
+}
+
+/// Type-checks run one at a time across lxapps: each takes a core for seconds.
+static TYPE_CHECK: Mutex<()> = Mutex::new(());
+
 /// One background type-check per lxapp; an edit during a run queues exactly one more.
 struct TypeChecks {
     checks: std::collections::BTreeMap<String, Arc<Mutex<TypeCheck>>>,
@@ -842,7 +910,12 @@ impl TypeChecks {
         let server = self.state.clone();
         thread::spawn(move || {
             loop {
-                let result = crate::lxapp::dev_typecheck(&dir);
+                let result = {
+                    let _one = TYPE_CHECK
+                        .lock()
+                        .unwrap_or_else(|poison| poison.into_inner());
+                    crate::lxapp::dev_typecheck(&dir)
+                };
                 let mut state = check.lock().unwrap_or_else(|poison| poison.into_inner());
                 if let Some(result) = result {
                     let clean = matches!(&result, Ok(report) if report.is_empty());
