@@ -1,9 +1,7 @@
-//! OH_AVPlayer frames for the GPU renderer. The player decodes into an OH_NativeImage. On Vulkan
-//! its frames are drawn into buffers Vulkan imports; on a GLES device (a Vulkan driver the crash
-//! sentinel blocks) the shared GLES frame path draws them inside wgpu's own context.
+//! OH_AVPlayer frames for the GPU renderer. The player decodes into an OH_NativeImage whose
+//! frames are drawn into buffers Vulkan imports.
 use crate::imported;
 use lingxia_view::hls;
-use lingxia_view::renderer::gpu::video::gles::{self, Frames};
 use lingxia_view::renderer::gpu::video::{Player, install as install_opener};
 use lingxia_view::renderer::gpu::wgpu;
 use lingxia_view::renderer::render_thread;
@@ -176,7 +174,6 @@ fn open(source: &str) -> Result<Box<dyn Player>, String> {
             shared,
             image,
             file: None,
-            frames: Frames::default(),
             imported: imported::Frames::default(),
             rate: 1.0,
             volume: 1.0,
@@ -309,7 +306,6 @@ struct Video {
     shared: *mut Shared,
     image: *mut c_void,
     file: Option<File>,
-    frames: Frames,
     imported: imported::Frames,
     rate: f32,
     volume: f32,
@@ -435,11 +431,7 @@ impl Player for Video {
             image: self.image,
             shared,
         };
-        if !gles::applies(device) {
-            return self.imported.next(device, &mut image, size);
-        }
-        let drawn = self.frames.next(device, &mut image, size, None)?;
-        Ok(drawn.map(|(_, texture, size)| (texture, size)))
+        self.imported.next(device, &mut image, size)
     }
 
     fn apply(&mut self, settings: &Settings, previous: Option<&Settings>) {
@@ -584,7 +576,7 @@ struct Image<'a> {
     shared: &'a Shared,
 }
 
-impl gles::Image for Image<'_> {
+impl imported::Image for Image<'_> {
     fn attach(&mut self, external: u32) -> Result<(), String> {
         // Created with texture 0, the image counts as attached already: attaching again would
         // keep texture 0, so it detaches first.
@@ -623,7 +615,6 @@ impl Drop for Video {
     fn drop(&mut self) {
         // Synchronous: no new frame or callback comes after this returns.
         unsafe { OH_AVPlayer_ReleaseSync(self.player()) };
-        let mut frames = std::mem::take(&mut self.frames);
         let mut imported = std::mem::take(&mut self.imported);
         let (image, shared) = (self.image as usize, self.shared as usize);
         // Players close on any thread; their GL work runs on the render thread, like all of it.
@@ -634,7 +625,6 @@ impl Drop for Video {
                 image,
                 shared: &shared,
             };
-            frames.release(&mut player);
             imported.release(&mut player);
             // Detached above, so destroying it touches no context.
             OH_NativeImage_Destroy(&mut image);

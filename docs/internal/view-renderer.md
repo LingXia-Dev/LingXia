@@ -398,8 +398,8 @@ page hides or the system reports memory pressure.
 A driver crash during pipeline compilation cannot be caught: the renderer's driver sentinel
 records the adapter (backend, ids, driver, renderer release) before its first
 compile and clears it after the first GPU frame presents. An adapter a dead
-process left on record, or a known-crashing driver, is never used again; Android
-and HarmonyOS fall back to GLES, then to the CPU renderer. Platforms supply only the
+process left on record, or a known-crashing driver, is never used again: the page draws on
+the CPU renderer, and the window is never bound to the refused driver. Platforms supply only the
 store and report when the surface hides and shows, so a process killed in the background
 is not taken for a driver crash.
 `env.renderer.fallback` is `"driver"` while a blocked adapter is in effect.
@@ -538,6 +538,8 @@ environment, and `renderer` frames.
 (vsync, posts, presentation, IME, accessibility, feedback chrome) and exposes
 host calls as JNI natives on the Java GPU view. Java converts events and draws
 chrome; chrome geometry comes from the core's interaction module over the snapshot node.
+Pages present on Vulkan; a device without Vulkan, or whose driver the sentinel blocks, fails
+the attach and draws on the CPU.
 
 Android hides a kept layer through its SurfaceControl and also moves it off
 screen (SurfaceView ignores alpha). The move alone is not enough: a node
@@ -565,7 +567,7 @@ retaining scene and image caches.
 
 `lingxia-view-harmony` implements the adapter traits over OHOS N-API and ArkUI (`XComponent`
 native window presentation, vsync, IME, and accessibility). Pages present on Vulkan; a resize
-reaches the swapchain at the next frame, while a GLES surface is rebound at the new size.
+reaches the swapchain at the next frame.
 On Vulkan a video frame is drawn from the decoder's image into an `OH_NativeBuffer` in a
 private EGL context and imported through `VK_OHOS_external_memory`. HarmonyOS surfaces
 retain their last rendered frame while hidden.

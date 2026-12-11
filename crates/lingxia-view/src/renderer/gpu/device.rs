@@ -53,7 +53,7 @@ pub(crate) struct RenderSurface<'s> {
     fixed_alpha: bool,
     /// `None` while trimmed; drawing creates them again.
     targets: Option<[wgpu::TextureView; 2]>,
-    /// The real size while configured at 1x1 to free wgpu's GLES renderbuffer.
+    /// The real size while parked at 1x1.
     parked: Option<(u32, u32)>,
     pub blitter: TextureBlitter,
 }
@@ -197,8 +197,8 @@ impl Devices {
         configure(&surface.surface, device, &surface.config)
     }
 
-    /// Configures a hidden surface at 1x1 until it draws again. On GLES wgpu frees its
-    /// full-size renderbuffer and keeps the EGL window surface, which still shows the last frame.
+    /// Configures a hidden surface at 1x1 until it draws again, freeing its full-size
+    /// drawables while the host covers it.
     pub fn park_surface(&self, surface: &mut RenderSurface<'_>) -> Result<(), String> {
         if surface.parked.is_some() {
             return Ok(());
@@ -348,7 +348,7 @@ fn video_device(
 }
 
 /// Configures `surface`, reporting a failure instead of wgpu's default panic: a window that
-/// still carries another surface (EGL `BadAlloc`) refuses one while it rotates.
+/// still carries another surface refuses one while it rotates.
 fn configure(
     surface: &wgpu::Surface<'_>,
     device: &wgpu::Device,
@@ -408,17 +408,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_gles_adapter_without_storage_buffers_meets_the_renderer_limits() {
-        let gles = wgpu::Limits {
+    fn an_adapter_without_storage_buffers_meets_the_renderer_limits() {
+        let downlevel = wgpu::Limits {
             max_storage_buffers_per_shader_stage: 0,
             max_texture_dimension_2d: 4096,
             max_texture_dimension_1d: 4096,
             ..wgpu::Limits::downlevel_webgl2_defaults()
         };
-        assert!(shortfall(&gles).is_empty());
+        assert!(shortfall(&downlevel).is_empty());
         let small = wgpu::Limits {
             max_texture_dimension_2d: 2048,
-            ..gles
+            ..downlevel
         };
         assert_eq!(
             shortfall(&small).len(),

@@ -1,10 +1,11 @@
-//! A trimmed page parks its surface at 1x1; it must draw again at whatever size it returns to.
+//! A page trimmed under the host's cover parks its surface at 1x1; it must draw again at
+//! whatever size it returns to.
 #![cfg(all(feature = "gpu", target_os = "macos"))]
 
 #[path = "support/module.rs"]
 mod module;
 use lingxia_view::ViewSession;
-use lingxia_view::renderer::gpu::{MetalLayer, PARK_EVERY_BACKEND, SurfaceSource};
+use lingxia_view::renderer::gpu::{MetalLayer, SurfaceSource};
 use lingxia_view::renderer::surfaces;
 use std::ffi::{CStr, c_char, c_void};
 use std::ptr::NonNull;
@@ -52,8 +53,6 @@ fn a_trimmed_page_draws_again_at_the_size_it_returns_to() {
     if unsafe { MTLCreateSystemDefaultDevice() }.is_null() {
         return;
     }
-    // Metal has nothing to free; parked anyway, the same park and unpark run here.
-    PARK_EVERY_BACKEND.store(true, std::sync::atomic::Ordering::Relaxed);
     let module = module::view_module(
         "function render(){return h('view',{style:{flexGrow:1,backgroundColor:'#3b82f6'}})}",
     );
@@ -66,7 +65,7 @@ fn a_trimmed_page_draws_again_at_the_size_it_returns_to() {
     surfaces::present(id, 1).unwrap();
     let blue = [0x3b, 0x82, 0xf6, 0xff];
 
-    surfaces::trim(id);
+    surfaces::trim_covered(id);
     surfaces::prepare(id, &portrait, 2).unwrap();
     surfaces::present(id, 2).unwrap();
     assert_eq!(
@@ -76,7 +75,7 @@ fn a_trimmed_page_draws_again_at_the_size_it_returns_to() {
     );
 
     // Rotated while hidden: the parked size is stale and the surface takes the new one.
-    surfaces::trim(id);
+    surfaces::trim_covered(id);
     let landscape = page.layout(844, 390, 1.0).unwrap();
     surfaces::prepare(id, &landscape, 3).unwrap();
     surfaces::present(id, 3).unwrap();

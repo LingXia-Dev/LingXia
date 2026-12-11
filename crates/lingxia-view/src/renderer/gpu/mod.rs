@@ -19,10 +19,7 @@ pub use device::SURFACE_REFUSED;
 use device::{Devices, RenderSurface};
 use std::{
     collections::HashMap,
-    sync::{
-        Arc, Mutex, MutexGuard,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Arc, Mutex, MutexGuard},
     time::Instant,
 };
 
@@ -40,12 +37,12 @@ impl Default for Context {
 }
 
 impl Context {
-    /// A device domain limited to `backends`, e.g. GLES when the Vulkan driver is blocked.
+    /// A device domain limited to `backends`.
     pub fn with_backends(backends: wgpu::Backends) -> Self {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
             backends,
-            // Debug builds would otherwise emit driver debug groups, which corrupt the
-            // stack in some GLES drivers (Maleoon); `WGPU_DEBUG`/`WGPU_VALIDATION` opt in.
+            // Debug builds would otherwise validate every call; `WGPU_DEBUG`/`WGPU_VALIDATION`
+            // opt in.
             flags: wgpu::InstanceFlags::empty().with_env(),
             backend_options: wgpu::BackendOptions::from_env_or_default(),
             ..wgpu::InstanceDescriptor::new_without_display_handle()
@@ -64,50 +61,20 @@ impl Context {
             .unwrap_or_else(|poisoned| poisoned.into_inner()))
     }
 
-    /// Ok when some adapter offers the limits the renderer's device requests; else
-    /// which limits fall short.
-    fn meets_renderer_limits(&self) -> Result<(), String> {
+    /// Whether the crash sentinel refuses every adapter this context offers, and there is one.
+    fn every_adapter_blocked(&self) -> Result<bool, String> {
         let adapters = {
             let context = self.lock()?;
             pollster::block_on(context.instance.enumerate_adapters(wgpu::Backends::all()))
         };
-        let mut short = Vec::new();
-        for adapter in &adapters {
-            let missing = device::shortfall(&adapter.limits());
-            if missing.is_empty() {
-                return Ok(());
-            }
-            short.push(format!(
-                "{}: {}",
-                adapter.get_info().name,
-                missing.join(", ")
-            ));
-        }
-        Err(if short.is_empty() {
-            "no adapter".into()
-        } else {
-            format!("below required limits ({})", short.join("; "))
-        })
-    }
-
-    /// Backends with an adapter the crash sentinel refuses.
-    fn blocked_backends(&self) -> Result<wgpu::Backends, String> {
-        let adapters = {
-            let context = self.lock()?;
-            pollster::block_on(context.instance.enumerate_adapters(wgpu::Backends::all()))
-        };
-        Ok(adapters
-            .iter()
-            .map(|adapter| adapter.get_info())
-            .filter(|info| crate::renderer::sentinel::blocked(&adapter_record(info)))
-            .fold(wgpu::Backends::empty(), |blocked, info| {
-                blocked | wgpu::Backends::from(info.backend)
+        Ok(!adapters.is_empty()
+            && adapters.iter().all(|adapter| {
+                crate::renderer::sentinel::blocked(&adapter_record(&adapter.get_info()))
             }))
     }
 
-    /// Only a context without a device may enumerate adapters: on GLES that makes the shared EGL
-    /// context current outside wgpu's lock, racing the render threads that use it (`BadAccess`).
-    /// A device here already passed the sentinel for its backend.
+    /// Only a context without a device checks adapters: a device here already passed the
+    /// sentinel.
     fn probes_adapters(&self) -> Result<bool, String> {
         Ok(self.device_count()? == 0)
     }
@@ -119,7 +86,7 @@ impl Context {
     /// Frees what was dropped: wgpu releases resources only at a maintain, and an idle page
     /// never submits one.
     pub fn reclaim(&self) {
-        // Polled outside the context lock: on GLES the poll takes the GL context's own.
+        // Polled outside the context lock, which a wait would hold up.
         let devices: Vec<wgpu::Device> = match self.lock() {
             Ok(context) => context.devices.iter().map(|h| h.device.clone()).collect(),
             Err(_) => return,
@@ -143,7 +110,7 @@ impl Context {
     /// Opens the Vulkan device and builds its renderer before any surface exists, so the first
     /// page's draw does not compile every pipeline. False when there was nothing to warm.
     pub fn warm(&self) -> Result<bool, String> {
-        if !self.probes_adapters()? || self.blocked_backends()?.contains(wgpu::Backends::VULKAN) {
+        if !self.probes_adapters()? || self.every_adapter_blocked()? {
             return Ok(false);
         }
         let mut devices = self.lock()?;
@@ -153,12 +120,7 @@ impl Context {
         )) else {
             return Ok(false);
         };
-        let info = adapter.get_info();
-        // A GLES adapter opened without its window would hold the EGL context the surface needs.
-        if info.backend != wgpu::Backend::Vulkan {
-            return Ok(false);
-        }
-        let record = adapter_record(&info);
+        let record = adapter_record(&adapter.get_info());
         if !crate::renderer::sentinel::arm(&record) {
             return Ok(false);
         }
@@ -193,8 +155,9 @@ impl Context {
     }
 }
 
-/// Prefix of the error for an adapter whose driver crashed a previous process.
-const BLOCKED: &str = "VIEW_SURFACE: GPU driver failed during a previous launch";
+/// Prefix of the error for an adapter whose driver crashed a previous process: the page draws
+/// on the CPU.
+pub const DRIVER_BLOCKED: &str = "VIEW_SURFACE: GPU driver failed during a previous launch";
 
 /// One frame being drawn into a presenter's target slot, with the drawing state it borrowed.
 pub(crate) struct PrepareJob {
@@ -203,7 +166,6 @@ pub(crate) struct PrepareJob {
     revision: u64,
     composed: bool,
     keep_base: bool,
-    pass_cost: crate::renderer::gpu::scene::PassCost,
     width: u32,
     height: u32,
     device: wgpu::Device,
@@ -380,13 +342,11 @@ impl PrepareJob {
                             atlas: Some(resources),
                         },
                         underlay,
-                        self.pass_cost,
                     )
                 },
             )??;
-            // A kept bottom segment is sampled by the pass above it, which clears the target: on
-            // GLES a copy into the target stalls whatever its size. A kept base would freeze a
-            // playing video drawn inside it.
+            // A kept bottom segment is sampled by the pass above it, which clears the target. A
+            // kept base would freeze a playing video drawn inside it.
             let base = self.scenes.base().filter(|_| self.keep_base && rests);
             // A base whose segment changed is drawn again into the same texture, not a new one.
             self.base = match self.base.take() {
@@ -624,7 +584,7 @@ pub struct Presenter {
     /// This presenter's adapter record for the crash sentinel.
     adapter: String,
     backend: &'static str,
-    /// Rebuilds the surface target: a GLES window surface keeps its creation size.
+    /// The window, bound again on resume.
     target: Option<SurfaceSource>,
     /// The newest drawn frame while it draws video, which a new video frame redraws, or while
     /// it rasterizes off the device's scale, which a capture draws again at the device's.
@@ -828,10 +788,6 @@ impl SurfaceSource {
     }
 }
 
-/// Parks a trimmed surface whatever its backend, so a desktop test covers the GLES path.
-#[doc(hidden)]
-pub static PARK_EVERY_BACKEND: AtomicBool = AtomicBool::new(false);
-
 impl Presenter {
     pub fn context(&self) -> Context {
         self.context.clone()
@@ -861,48 +817,22 @@ impl Presenter {
         Self::with_context(Context::default(), source, width, height)
     }
 
-    /// On `context`'s adapter, or on GLES when the crash sentinel blocks it.
+    /// On `context`'s adapter, or [`DRIVER_BLOCKED`] when the crash sentinel refuses it and the
+    /// page draws on the CPU.
     pub fn with_fallback(
         context: Context,
         source: SurfaceSource,
         width: u32,
         height: u32,
     ) -> Result<Self, String> {
-        // A surface binds the window to its backend; a backend that is going to be
-        // refused must not touch the window, or the fallback cannot bind it (Adreno:
-        // GLES then finds no compatible device).
-        let presenter = if context.probes_adapters()?
-            && context.blocked_backends()?.contains(wgpu::Backends::VULKAN)
-        {
-            Self::gles_fallback(BLOCKED.to_string(), source.clone(), width, height)
-        } else {
-            match Self::with_context(context, source.clone(), width, height) {
-                Err(error) if error.starts_with(BLOCKED) => {
-                    Self::gles_fallback(error, source.clone(), width, height)
-                }
-                result => result,
-            }
-        };
-        presenter.map(|mut presenter| {
-            presenter.target = Some(source);
-            presenter
-        })
-    }
-
-    /// GLES once the Vulkan driver is refused. An adapter below the renderer's limits is
-    /// not attempted, so the page goes to the CPU renderer without a failed device request.
-    fn gles_fallback(
-        error: String,
-        source: SurfaceSource,
-        width: u32,
-        height: u32,
-    ) -> Result<Self, String> {
-        let context = Context::with_backends(wgpu::Backends::GL);
-        context
-            .meets_renderer_limits()
-            .map_err(|short| format!("{error}; GLES: {short}"))?;
-        Self::with_context(context, source, width, height)
-            .map_err(|fallback| format!("{error}; GLES: {fallback}"))
+        // A refused driver must not touch the window: a surface bound and dropped again can
+        // leave it unusable for the CPU frames that replace it.
+        if context.probes_adapters()? && context.every_adapter_blocked()? {
+            return Err(DRIVER_BLOCKED.to_string());
+        }
+        let mut presenter = Self::with_context(context, source.clone(), width, height)?;
+        presenter.target = Some(source);
+        Ok(presenter)
     }
 
     pub fn with_context(
@@ -917,14 +847,13 @@ impl Presenter {
         let info = shared.devices[surface.dev_id].adapter().get_info();
         let adapter = adapter_record(&info);
         let backend = match info.backend {
-            wgpu::Backend::Gl => "vello-gles",
             wgpu::Backend::Vulkan => "vello-vulkan",
             wgpu::Backend::Metal => "vello-metal",
             wgpu::Backend::Dx12 => "vello-dx12",
             _ => "vello-gpu",
         };
         if !crate::renderer::sentinel::arm(&adapter) {
-            return Err(format!("{BLOCKED}: {adapter}"));
+            return Err(format!("{DRIVER_BLOCKED}: {adapter}"));
         }
         let device_id = surface.dev_id;
         drop(shared);
@@ -1038,7 +967,7 @@ impl Presenter {
     fn bind(&mut self, width: u32, height: u32) -> Result<(), String> {
         surface_size(width, height)?;
         let source = self.target.clone().ok_or("VIEW_SURFACE: no target")?;
-        // A window carries one EGL surface at a time; release the old one, and everything drawn
+        // A window carries one surface at a time; release the old one, and everything drawn
         // for it, before binding anew.
         self.suspend();
         let mut context = self.context.lock()?;
@@ -1107,7 +1036,7 @@ impl Presenter {
             || surface.config.alpha_mode != surface.alpha_mode(transparent)
     }
 
-    /// Runs surface configuration (`unpark_surface`, GLES `bind`, `resize_surface`,
+    /// Runs surface configuration (`unpark_surface`, `resize_surface`,
     /// `set_surface_transparent`). Callers sharing a device must hold `GPU.write()`.
     pub(crate) fn configure_for_prepare(
         &mut self,
@@ -1122,15 +1051,6 @@ impl Presenter {
             && surface.parked() == Some((width, height))
         {
             self.context.lock()?.unpark_surface(surface)?;
-        }
-        let resized = self
-            .surface
-            .as_ref()
-            .is_some_and(|s| s.config.width != width || s.config.height != height);
-        // Reconfiguring a GLES surface keeps the EGL window surface and its buffer
-        // geometry (wgpu only resizes Wayland windows); bind a fresh one instead.
-        if resized && self.backend == "vello-gles" && self.target.is_some() {
-            self.bind(width, height)?;
         }
         let Some(surface) = &mut self.surface else {
             return Ok(());
@@ -1213,11 +1133,6 @@ impl Presenter {
             revision,
             composed,
             keep_base: self.keep_base,
-            pass_cost: if self.backend == "vello-gles" {
-                crate::renderer::gpu::scene::PassCost::High
-            } else {
-                crate::renderer::gpu::scene::PassCost::Low
-            },
             width,
             height,
             device: device.device.clone(),
@@ -1315,8 +1230,7 @@ impl Presenter {
     /// Hidden but kept: drop the render targets a redraw rebuilds. The surface keeps showing
     /// the last frame, and scene and image caches stay for the next one.
     pub fn trim(&mut self) {
-        // Only GLES holds a renderbuffer of the surface's size behind the window's.
-        self.trim_with(self.backend == "vello-gles" || PARK_EVERY_BACKEND.load(Ordering::Relaxed));
+        self.trim_with(false);
     }
 
     /// [`Self::trim`] for a host that covers the surface with its own snapshot of the last
@@ -1697,11 +1611,6 @@ impl Presenter {
             revision,
             composed,
             keep_base: false,
-            pass_cost: if self.backend == "vello-gles" {
-                crate::renderer::gpu::scene::PassCost::High
-            } else {
-                crate::renderer::gpu::scene::PassCost::Low
-            },
             width,
             height,
             target,
@@ -1837,8 +1746,10 @@ fn read_texture(
     Ok(pixels)
 }
 
-/// Adapter, driver and renderer release: an update to any of them is tried again.
-fn adapter_record(info: &wgpu::AdapterInfo) -> String {
+/// The crash sentinel's record of an adapter: backend, ids, driver and renderer release, so an
+/// update to any of them is tried again.
+#[doc(hidden)]
+pub fn adapter_record(info: &wgpu::AdapterInfo) -> String {
     format!(
         "{:?}|{:04x}:{:04x}|{}|{}|{}|lingxia-view {}",
         info.backend,

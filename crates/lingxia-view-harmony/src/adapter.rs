@@ -1,6 +1,6 @@
 //! `PlatformAdapter` over a page's XComponent. Frames present through wgpu on the node's
-//! native window (Vulkan, or GLES when the crash sentinel blocks the Vulkan driver), or
-//! rasterize on the CPU pool and are written into it.
+//! native window on Vulkan, or rasterize on the CPU pool and are written into it (no Vulkan, or
+//! a driver the crash sentinel blocks).
 use crate::xcomponent::Tracked;
 use crate::{Shell, accessibility, autofill, dispatch, ime, pages, surface::NativeWindow};
 use lingxia_view::DisplayList;
@@ -220,11 +220,8 @@ impl HarmonyAdapter {
         self.awaiting_size.store(false, Ordering::Release);
         if let Some(window) = lock(&self.window).clone() {
             window.set_geometry(width, height);
-            // A Vulkan swapchain follows the size at the next frame; a GLES window surface
-            // keeps its creation size, so a resize rebinds it.
-            let gpu = self.gpu.load(Ordering::Acquire);
-            let gles = surfaces::describe(gpu).is_some_and(|(_, backend)| backend == "vello-gles");
-            if gpu == 0 || gles {
+            // A Vulkan swapchain follows the size at the next frame.
+            if self.gpu.load(Ordering::Acquire) == 0 {
                 attach(host, window, width, height);
             }
         }

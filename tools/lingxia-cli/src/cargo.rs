@@ -78,15 +78,13 @@ const DEBUG_OPTIMISED_CRATES: &[&str] = &[
     "fdeflate",
     "zune-inflate",
     "zune-jpeg",
-    // wgpu and its backends (GLES on Harmony and Android fallback, Metal on Apple) on every
-    // call; naga translates every shader when the first page creates its renderer.
+    // wgpu and its backends (Metal on Apple) on every call; naga translates every shader when
+    // the first page creates its renderer.
     "wgpu",
     "wgpu-core",
     "wgpu-hal",
     "wgpu-types",
     "naga",
-    "glow",
-    "khronos-egl",
     "objc2",
     "objc2-metal",
     "objc2-foundation",

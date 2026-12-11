@@ -166,7 +166,7 @@ pub(super) fn attach(
         width,
         height,
     )?;
-    // The context the presenter settled on, GLES when the Vulkan driver was refused.
+    // The context the first presenter opened; later pages share its device.
     shared_context()?.get_or_insert_with(|| presenter.context());
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     registry()?.insert(id, Arc::new(Mutex::new(presenter)));

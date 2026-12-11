@@ -325,11 +325,6 @@ opt-level = 2
 opt-level = 2
 [profile.dev.package.lingxia-view-harmony]
 opt-level = 2
-# wgpu's GLES backend (the Android and HarmonyOS fallback) sends every call through these.
-[profile.dev.package.glow]
-opt-level = 2
-[profile.dev.package.khronos-egl]
-opt-level = 2
 [profile.dev.package.wgpu-types]
 opt-level = 2
 # wgpu's Metal backend sends every call through these.

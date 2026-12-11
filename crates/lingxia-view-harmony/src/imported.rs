@@ -2,7 +2,8 @@
 //! and each frame is drawn into an RGBA OH_NativeBuffer, which Vulkan samples in place. A buffer
 //! goes to Vulkan only once the EGL fence after its draw has signalled, a refresh later, so the
 //! render thread never waits on the GPU. Render thread only.
-use lingxia_view::renderer::gpu::video::gles::{Blit, Image};
+use crate::blit::Blit;
+pub use crate::blit::Image;
 use lingxia_view::renderer::gpu::video::import_native_buffer;
 use lingxia_view::renderer::gpu::wgpu;
 use std::ffi::c_void;
@@ -12,7 +13,7 @@ use std::sync::OnceLock;
 const SLOTS: usize = 4;
 
 #[derive(Default)]
-pub(crate) struct Frames {
+pub struct Frames {
     blit: Option<Blit>,
     /// The device the slots' textures belong to.
     device: Option<wgpu::Device>,
@@ -36,13 +37,13 @@ struct Slot {
 
 impl Frames {
     /// A drawn frame waits for its fence.
-    pub(crate) fn pending(&self) -> bool {
+    pub fn pending(&self) -> bool {
         self.pending.is_some()
     }
 
     /// The frame whose fence signalled, after latching and drawing `image`'s newest one of
     /// `size` behind a new fence.
-    pub(crate) fn next(
+    pub fn next(
         &mut self,
         device: &wgpu::Device,
         image: &mut dyn Image,
@@ -102,7 +103,7 @@ impl Frames {
     }
 
     /// Detaches `image` and frees everything in the private context.
-    pub(crate) fn release(&mut self, image: &mut dyn Image) {
+    pub fn release(&mut self, image: &mut dyn Image) {
         let Some(blit) = self.blit.take() else {
             return;
         };
@@ -170,7 +171,10 @@ impl Slot {
             if image.is_null() {
                 OH_NativeWindow_DestroyNativeWindowBuffer(client);
                 OH_NativeBuffer_Unreference(buffer);
-                return Err(format!("VIDEO_DECODE: eglCreateImageKHR {:#x}", eglGetError()));
+                return Err(format!(
+                    "VIDEO_DECODE: eglCreateImageKHR {:#x}",
+                    eglGetError()
+                ));
             }
             let mut color = 0;
             glGenTextures(1, &mut color);
@@ -387,9 +391,8 @@ unsafe extern "C" {
 
 #[link(name = "native_window")]
 unsafe extern "C" {
-    fn OH_NativeWindow_CreateNativeWindowBufferFromNativeBuffer(
-        buffer: *mut c_void,
-    ) -> *mut c_void;
+    fn OH_NativeWindow_CreateNativeWindowBufferFromNativeBuffer(buffer: *mut c_void)
+    -> *mut c_void;
     fn OH_NativeWindow_DestroyNativeWindowBuffer(buffer: *mut c_void);
 }
 

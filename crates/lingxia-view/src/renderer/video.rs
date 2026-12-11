@@ -28,9 +28,6 @@ const PARK_AFTER: Duration = Duration::from_millis(100);
 #[cfg(any(test, feature = "gpu"))]
 const FRAME_FAILURES: u8 = 3;
 
-#[cfg(all(feature = "gpu", any(target_os = "android", target_env = "ohos")))]
-pub mod gles;
-
 /// Bumped when a frame size changes: cached scenes encode the video's source region.
 #[cfg(feature = "gpu")]
 static EPOCH: AtomicU64 = AtomicU64::new(0);
@@ -4281,10 +4278,10 @@ pub unsafe fn import_native_buffer(
             c"vkGetNativeBufferPropertiesOHOS".as_ptr(),
         )
         .ok_or("vkGetNativeBufferPropertiesOHOS is missing")?;
-        let properties_fn =
-            std::mem::transmute::<unsafe extern "system" fn(), GetNativeBufferProperties>(
-                properties_fn,
-            );
+        let properties_fn = std::mem::transmute::<
+            unsafe extern "system" fn(),
+            GetNativeBufferProperties,
+        >(properties_fn);
         let mut properties = NativeBufferProperties {
             s_type: NATIVE_BUFFER_PROPERTIES,
             p_next: std::ptr::null_mut(),

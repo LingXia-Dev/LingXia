@@ -11,8 +11,8 @@ hot-swap = ["lingxia-view/hot-swap"]
 
 # Off OHOS the crate is empty, so the workspace builds it on every host.
 [target.'cfg(target_env = "ohos")'.dependencies]
-# Vulkan presentation through wgpu, GLES when the crash sentinel blocks the Vulkan driver; a
-# page whose attach fails rasterizes on the CPU.
+# Vulkan presentation through wgpu; a page whose attach fails, or whose driver the crash
+# sentinel blocks, rasterizes on the CPU.
 lingxia-view = { workspace = true, features = ["gpu"] }
 log = { workspace = true }
 serde_json = { workspace = true }

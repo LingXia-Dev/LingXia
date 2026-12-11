@@ -2,7 +2,7 @@
 //!
 //! Creates an `OH_NativeImage`, exposes its surface ID to `lingxia-platform`'s existing
 //! `OH_VideoDecoder` + `OH_AudioRenderer` / `OH_AudioDecoder` stream decoder, and latches
-//! decoded frames directly into `wgpu::Texture` via `lingxia-view`'s shared GLES `Frames` path.
+//! decoded frames into buffers Vulkan imports, through `lingxia-view-harmony`'s `imported::Frames`.
 
 use super::StreamFrameSource;
 use lingxia_error::Error;
@@ -12,7 +12,7 @@ use lingxia_platform::traits::stream_decoder::{
     AudioFrame, AudioStreamConfig, NativeStreamDecoders, VideoFrame, VideoStreamConfig,
     VideoStreamDecoderHandle,
 };
-use lingxia_view_harmony::lingxia_view::renderer::gpu::video::gles::{self, Frames};
+use lingxia_view_harmony::imported::{self, Frames};
 use lingxia_view_harmony::lingxia_view::renderer::gpu::wgpu;
 use lingxia_view_harmony::lingxia_view::renderer::render_thread;
 use std::ffi::c_void;
@@ -88,7 +88,7 @@ struct NativeImageTarget<'a> {
     state: &'a FrameNotifyState,
 }
 
-impl gles::Image for NativeImageTarget<'_> {
+impl imported::Image for NativeImageTarget<'_> {
     fn attach(&mut self, external: u32) -> Result<(), String> {
         // Created with texture 0, OH_NativeImage starts attached; detach before binding `external`.
         unsafe { OH_NativeImage_DetachContext(self.image) };
@@ -263,6 +263,11 @@ impl StreamFrameSource for HarmonyStreamDecoder {
 
     fn has_new_frame(&self) -> bool {
         self.notify_state().frames_ready.load(Ordering::Acquire) > 0
+            || self
+                .frames
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .pending()
     }
 
     fn next_gpu_frame(
@@ -270,10 +275,10 @@ impl StreamFrameSource for HarmonyStreamDecoder {
         device: &wgpu::Device,
         _queue: &wgpu::Queue,
     ) -> Result<Option<(wgpu::Texture, [u16; 2])>, String> {
-        let state = self.notify_state();
-        if state.frames_ready.load(Ordering::Acquire) == 0 {
+        if !self.has_new_frame() {
             return Ok(None);
         }
+        let state = self.notify_state();
         let [w, h] = match state.size() {
             [0, _] | [_, 0] => FALLBACK_SIZE,
             size => size,
@@ -284,8 +289,7 @@ impl StreamFrameSource for HarmonyStreamDecoder {
             state,
         };
         let mut frames = self.frames.lock().unwrap_or_else(|p| p.into_inner());
-        let drawn = frames.next(device, &mut target, size, None)?;
-        Ok(drawn.map(|(_, texture, dim)| (texture, dim)))
+        frames.next(device, &mut target, size)
     }
 
     fn set_muted(&self, muted: bool) {

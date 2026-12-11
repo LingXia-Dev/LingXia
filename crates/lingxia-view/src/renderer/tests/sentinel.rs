@@ -34,7 +34,6 @@ fn crash_twice(disk: &Disk, adapter: &str) {
 const VULKAN: &str = "Vulkan|13b5:92020010|Mali-G78|v1.r32p1";
 const MALEOON: &str =
     "Vulkan|19e5:10001000|Maleoon 910|Maleoon 910|V100R001C10B221|lingxia-view 0.28.0";
-const GLES: &str = "Gl|13b5:0000|Mali-G78|OpenGL ES 3.2";
 const ADRENO: &str = "Vulkan|5143:6040001|Adreno 640|512.502";
 
 #[test]
@@ -54,42 +53,23 @@ fn a_presented_frame_clears_probation_and_later_launches_use_the_gpu() {
 }
 
 #[test]
-fn a_crash_on_probation_blocks_that_adapter_and_its_fallback_keeps_the_block() {
+fn a_crash_on_probation_blocks_that_adapter_on_every_later_launch() {
     let disk = Disk::default();
     crash_twice(&disk, VULKAN);
     let relaunch = Sentinel::new(Box::new(disk.clone()));
     assert_eq!(relaunch.fallback(), Some(Fallback::Driver));
-    assert!(!relaunch.arm(VULKAN));
-    assert!(
-        relaunch.arm(GLES),
-        "the fallback backend gets its own probation"
-    );
-    relaunch.presented(GLES);
+    assert!(relaunch.blocked(VULKAN));
+    assert!(!relaunch.arm(VULKAN), "the page draws on the CPU");
     let later = Sentinel::new(Box::new(disk.clone()));
     assert!(
         !later.arm(VULKAN),
-        "a proven fallback never unblocks the crashed adapter"
+        "CPU frames never unblock the crashed adapter"
     );
-    assert!(later.arm(GLES));
     assert_eq!(later.fallback(), Some(Fallback::Driver));
-    later.presented(GLES);
     let updated = Sentinel::new(Box::new(disk.clone()));
     assert!(
         updated.arm("Vulkan|13b5:92020010|Mali-G78|v1.r33p0"),
         "an updated driver is a different record and is tried again"
-    );
-}
-
-#[test]
-fn a_crashing_fallback_is_blocked_too() {
-    let disk = Disk::default();
-    crash_twice(&disk, VULKAN);
-    crash_twice(&disk, GLES);
-    let third = Sentinel::new(Box::new(disk.clone()));
-    assert!(!third.arm(VULKAN));
-    assert!(
-        !third.arm(GLES),
-        "every crashed backend stays blocked; pages render on the CPU"
     );
 }
 
@@ -121,8 +101,8 @@ fn file_store_round_trips_a_record() {
     assert_eq!(store.read(), None);
     store.write(VULKAN).unwrap();
     assert_eq!(store.read().as_deref(), Some(VULKAN));
-    store.write(GLES).unwrap();
-    assert_eq!(store.read().as_deref(), Some(GLES), "replaced whole");
+    store.write(ADRENO).unwrap();
+    assert_eq!(store.read().as_deref(), Some(ADRENO), "replaced whole");
     assert!(
         !path
             .with_file_name(format!(
@@ -143,7 +123,6 @@ fn known_crashing_drivers_never_get_a_first_crash() {
     assert!(!sentinel.arm(MALEOON));
     assert_eq!(disk.read(), None, "nothing was put on probation");
     assert_eq!(sentinel.fallback(), Some(Fallback::Driver));
-    assert!(sentinel.arm("Gl|19e5:0000|Maleoon 910|OpenGL ES 3.2"));
 }
 
 #[test]
@@ -166,8 +145,8 @@ fn a_blocked_adapter_is_reported_without_arming_probation() {
     let relaunch = Sentinel::new(Box::new(disk.clone()));
     assert!(relaunch.blocked(VULKAN));
     assert!(relaunch.blocked(MALEOON));
-    assert!(!relaunch.blocked(GLES));
-    assert!(relaunch.arm(GLES), "checking left no probation behind");
+    assert!(!relaunch.blocked(ADRENO));
+    assert!(relaunch.arm(ADRENO), "checking left no probation behind");
 }
 
 #[test]

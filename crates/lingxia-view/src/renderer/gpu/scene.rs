@@ -183,17 +183,8 @@ fn spans_box(display: &DisplayList) -> Option<[u16; 4]> {
 /// Each pass reloads the full target, so many spans cost more than one full encode.
 const MAX_SPANS: usize = 8;
 
-/// What a pass of its own costs against encoding its commands again each frame.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum PassCost {
-    /// GLES: every pass's upload and replay stalls the driver.
-    High,
-    Low,
-}
-
-/// Static commands that cost less to encode again each frame than a pass of their own. Glyphs
-/// come from the atlas, so on GLES a short label's runs cost less than a pass.
-fn cheap(commands: &[Paint], cost: PassCost) -> bool {
+/// Static commands that cost less to encode again each frame than a pass of their own.
+fn cheap(commands: &[Paint]) -> bool {
     let glyphs: usize = commands
         .iter()
         .map(|paint| match paint {
@@ -201,17 +192,13 @@ fn cheap(commands: &[Paint], cost: PassCost) -> bool {
             _ => 0,
         })
         .sum();
-    let limit = match cost {
-        PassCost::High => 128,
-        PassCost::Low => 48,
-    };
-    commands.len() <= 24 && glyphs <= limit
+    commands.len() <= 24 && glyphs <= 48
 }
 
 /// Split a frame at its animated spans so commands outside them keep their scenes. A
 /// boundary never sits inside an opacity or backdrop group: a span inside one widens to
 /// the outermost group, since a group's pixels only combine correctly in one scene.
-fn segments(display: &DisplayList, cost: PassCost) -> Option<Vec<Segment>> {
+fn segments(display: &DisplayList) -> Option<Vec<Segment>> {
     let spans = display.animated_spans();
     // Kept bases are opaque: a see-through page draws whole, as a web hole's does.
     if display.see_through
@@ -258,22 +245,13 @@ fn segments(display: &DisplayList, cost: PassCost) -> Option<Vec<Segment>> {
         }
         let first = ranges.is_empty();
         match ranges.last_mut() {
-            Some(last)
-                if range.start <= last.end || cheap(&commands[last.end..range.start], cost) =>
-            {
+            Some(last) if range.start <= last.end || cheap(&commands[last.end..range.start]) => {
                 last.end = last.end.max(range.end)
             }
             // An empty first span still ends the base, which then stays the same while it is clipped out.
             _ if range.is_empty() && !first => {}
             _ => ranges.push(range),
         }
-    }
-    // On GLES a cheap static tail costs less encoded again with the last span than a pass.
-    if cost == PassCost::High
-        && let Some(last) = ranges.last_mut()
-        && cheap(&commands[last.end..], cost)
-    {
-        last.end = count;
     }
     let mut cuts = vec![(0, false)];
     for range in &ranges {
@@ -455,7 +433,7 @@ impl SceneCache {
         display: &DisplayList,
         glyphs: &mut crate::renderer::gpu::text::Glyphs<'_>,
     ) -> Result<bool, String> {
-        self.prepare_over(display, glyphs, false, PassCost::High)
+        self.prepare_over(display, glyphs, false)
     }
 
     /// [`Self::prepare`]; with `underlay`, the pass over a kept base starts from its pixels.
@@ -464,10 +442,9 @@ impl SceneCache {
         display: &DisplayList,
         glyphs: &mut crate::renderer::gpu::text::Glyphs<'_>,
         underlay: bool,
-        cost: PassCost,
     ) -> Result<bool, String> {
         self.damaged = false;
-        if let Some(plan) = segments(display, cost) {
+        if let Some(plan) = segments(display) {
             // The segment over a kept base starts from its pixels.
             let underlay = (underlay && !plan[0].animated).then_some(1);
             return self.prepare_segments(display, &plan, glyphs, underlay);
@@ -867,9 +844,7 @@ mod tests {
                 .retained
                 .compose_animated(&HashMap::new(), &visuals)
                 .unwrap();
-            cache
-                .prepare_over(&frame, &mut glyphs, true, PassCost::Low)
-                .unwrap();
+            cache.prepare_over(&frame, &mut glyphs, true).unwrap();
             drawn.push(cache.drawn().unwrap());
         }
         for (x, next) in [-1.0, 2.5, 1.0].iter().zip(&drawn[1..]) {
@@ -891,17 +866,11 @@ mod tests {
             atlas: None,
         };
         assert!(!cache.prepare(&spun(&display, 0.0), &mut glyphs).unwrap());
-        let plan = segments(&spun(&display, 0.0), PassCost::High).unwrap();
+        let plan = segments(&spun(&display, 0.0)).unwrap();
         assert_eq!(
             plan.iter().map(|s| s.animated).collect::<Vec<_>>(),
-            [false, true],
-            "the cheap static tail draws with the span"
-        );
-        let separate = segments(&spun(&display, 0.0), PassCost::Low).unwrap();
-        assert_eq!(
-            separate.iter().map(|s| s.animated).collect::<Vec<_>>(),
             [false, true, false],
-            "where passes are cheap the static tail keeps its own scene"
+            "the static tail keeps its own scene"
         );
         assert_eq!(
             plan[1].clips.len(),
@@ -909,12 +878,12 @@ mod tests {
             "the span opens inside its parent's clip"
         );
         assert_eq!(plan[0].open_at_end, 1);
-        assert_eq!(plan[1].open_at_end, 0);
+        assert_eq!(plan[1].open_at_end, 1, "the tail closes the parent's clip");
         let base = cache.base();
         assert!(base.is_some());
         for angle in [10.0, 20.0, 30.0] {
             assert!(cache.prepare(&spun(&display, angle), &mut glyphs).unwrap());
-            assert_eq!(cache.scenes().count(), 2);
+            assert_eq!(cache.scenes().count(), 3);
             assert_eq!(cache.base(), base, "the bottom segment's pixels are kept");
         }
         let shown = spun(&display, 40.0);
@@ -926,8 +895,8 @@ mod tests {
             "spans follow their commands past the removed caret"
         );
         assert!(
-            cache.prepare(&hidden, &mut glyphs).unwrap(),
-            "the caret blinks in the span's pass, with the static tail folded into it"
+            !cache.prepare(&hidden, &mut glyphs).unwrap(),
+            "the caret blinks in the static tail, whose scene encodes again"
         );
         assert_eq!(
             cache.base(),
@@ -964,10 +933,10 @@ mod tests {
             .compose_animated(&HashMap::new(), &visuals)
             .unwrap();
         assert_eq!(frame.animated_spans().len(), 2);
-        let plan = segments(&frame, PassCost::High).unwrap();
+        let plan = segments(&frame).unwrap();
         assert_eq!(
             plan.iter().map(|s| s.animated).collect::<Vec<_>>(),
-            [false, true]
+            [false, true, false]
         );
     }
 
@@ -975,7 +944,7 @@ mod tests {
     fn a_span_inside_a_group_widens_to_the_group() {
         let (_page, display) = spin_page(true);
         let frame = spun(&display, 15.0);
-        let plan = segments(&frame, PassCost::High).unwrap();
+        let plan = segments(&frame).unwrap();
         let animated: Vec<_> = plan.iter().filter(|s| s.animated).collect();
         assert_eq!(animated.len(), 1);
         let span = &frame.animated_spans()[0].commands;
@@ -1083,9 +1052,7 @@ mod tests {
                 // The kept base drawn alone, then sampled by the pass over it.
                 let images: Vec<_> = cache.glyph_images().cloned().collect();
                 let (_, base) = draw(cache.scenes().take(1).collect(), images.clone(), None);
-                cache
-                    .prepare_over(&frame, &mut glyphs, true, PassCost::High)
-                    .unwrap();
+                cache.prepare_over(&frame, &mut glyphs, true).unwrap();
                 let (underlaid, _) = draw(cache.scenes().skip(1).collect(), images, Some(&base));
                 for (index, ((a, e), u)) in actual.iter().zip(&expected).zip(&underlaid).enumerate()
                 {
@@ -1224,46 +1191,6 @@ mod tests {
     }
 
     #[test]
-    fn a_static_change_folded_into_a_span_ends_the_damage_history() {
-        let (_page, display) = spin_page(false);
-        let mut cache = SceneCache::default();
-        let mut prep = glifo::GlyphPrepCache::default();
-        let mut glyphs = crate::renderer::gpu::text::Glyphs {
-            prep: &mut prep,
-            atlas: None,
-        };
-        let first_frame = spun(&display, 0.0);
-        cache
-            .prepare_over(&first_frame, &mut glyphs, true, PassCost::High)
-            .unwrap();
-        let first = cache.drawn().unwrap();
-        // The last text, after the span: High cost encodes it with the span.
-        let mut changed = spun(&display, 10.0);
-        let span_end = changed.animated_spans()[0].commands.end;
-        let tail = changed.commands[span_end..]
-            .iter()
-            .rposition(|paint| matches!(paint, Paint::Text { .. }))
-            .unwrap();
-        if let Paint::Text { color, .. } = &mut changed.commands[span_end + tail] {
-            *color = [255, 0, 0, 255];
-        }
-        let plan = segments(&changed, PassCost::High).unwrap();
-        assert!(
-            plan.last().unwrap().animated
-                && plan.last().unwrap().range.end == changed.commands.len()
-        );
-        cache
-            .prepare_over(&changed, &mut glyphs, true, PassCost::High)
-            .unwrap();
-        let next = cache.drawn().unwrap();
-        assert_eq!(next.base, first.base, "the base is unchanged");
-        assert_ne!(
-            next.generation, first.generation,
-            "the tail drawn with the span changed outside its box"
-        );
-    }
-
-    #[test]
     fn damage_needs_the_same_base_and_static_content_and_a_small_box() {
         let drawn = |base, generation, spans| {
             Some(Drawn {
@@ -1302,14 +1229,14 @@ mod tests {
             atlas: None,
         };
         cache
-            .prepare_over(&spun(&display, 0.0), &mut glyphs, true, PassCost::Low)
+            .prepare_over(&spun(&display, 0.0), &mut glyphs, true)
             .unwrap();
         let first = cache.drawn().unwrap();
         let [x0, y0, x1, y1] = first.spans;
         assert!(x0 < x1 && y0 < y1 && x1 <= 96 && y1 <= 96);
         assert!(u32::from(x1 - x0) * u32::from(y1 - y0) < 96 * 96 / 4);
         cache
-            .prepare_over(&spun(&display, 45.0), &mut glyphs, true, PassCost::Low)
+            .prepare_over(&spun(&display, 45.0), &mut glyphs, true)
             .unwrap();
         let turned = cache.drawn().unwrap();
         assert_eq!(
@@ -1323,7 +1250,7 @@ mod tests {
         cache.refresh();
         assert!(
             !cache
-                .prepare_over(&spun(&display, 60.0), &mut glyphs, true, PassCost::Low)
+                .prepare_over(&spun(&display, 60.0), &mut glyphs, true)
                 .unwrap(),
             "a refresh encodes the kept segments again"
         );
@@ -1335,7 +1262,7 @@ mod tests {
         );
         cache.clear();
         cache
-            .prepare_over(&spun(&display, 45.0), &mut glyphs, true, PassCost::Low)
+            .prepare_over(&spun(&display, 45.0), &mut glyphs, true)
             .unwrap();
         assert_ne!(cache.drawn().unwrap().generation, first.generation);
     }
@@ -1359,9 +1286,7 @@ mod tests {
         let mut frame = |angle: f64, x: f32| {
             let mut playing = spun(&display, angle);
             playing.commands.push(video(x));
-            cache
-                .prepare_over(&playing, &mut glyphs, true, PassCost::Low)
-                .unwrap();
+            cache.prepare_over(&playing, &mut glyphs, true).unwrap();
             cache.drawn()
         };
         let first = frame(0.0, 0.0).expect("a video's frame changes are gated by the presenter");
@@ -1450,10 +1375,7 @@ mod tests {
             ",backgroundColor:'accent/12'",
             ",backgroundColor:'#ffffff'",
         ];
-        for (cost, background) in [PassCost::High, PassCost::Low]
-            .into_iter()
-            .flat_map(|cost| backgrounds.map(|background| (cost, background)))
-        {
+        for background in backgrounds {
             for faded in [false, true] {
                 let (_page, display) = spin_page_on(faded, background);
                 let mut cache = SceneCache::default();
@@ -1464,7 +1386,7 @@ mod tests {
                 };
                 // One target holds the 10° frame drawn whole over the kept base.
                 cache
-                    .prepare_over(&spun(&display, 10.0), &mut glyphs, true, cost)
+                    .prepare_over(&spun(&display, 10.0), &mut glyphs, true)
                     .unwrap();
                 let images: Vec<_> = cache.glyph_images().cloned().collect();
                 let base = texture();
@@ -1488,7 +1410,7 @@ mod tests {
                 // 30° goes to the other target; 50° comes back to this one.
                 for angle in [30.0, 50.0] {
                     cache
-                        .prepare_over(&spun(&display, angle), &mut glyphs, true, cost)
+                        .prepare_over(&spun(&display, angle), &mut glyphs, true)
                         .unwrap();
                 }
                 let images: Vec<_> = cache.glyph_images().cloned().collect();
@@ -1501,7 +1423,7 @@ mod tests {
                     true,
                 );
                 let area = damage(held, cache.drawn(), 96, 96)
-                    .unwrap_or_else(|| panic!("cost={cost:?} {background} faded={faded}: no box"));
+                    .unwrap_or_else(|| panic!("{background} faded={faded}: no box"));
                 cache
                     .prepare_damage(&spun(&display, 50.0), &mut glyphs, area)
                     .unwrap();
@@ -1518,10 +1440,7 @@ mod tests {
                     readback(device, queue, &whole),
                 );
                 for (index, (a, e)) in actual.iter().zip(&expected).enumerate() {
-                    assert_eq!(
-                        a, e,
-                        "cost={cost:?} {background} faded={faded} byte={index}"
-                    );
+                    assert_eq!(a, e, "{background} faded={faded} byte={index}");
                 }
             }
         }
