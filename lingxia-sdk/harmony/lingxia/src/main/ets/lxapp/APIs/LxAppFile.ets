@@ -96,6 +96,183 @@ export class LxAppFile {
     return true;
   }
 
+  public static fileHandleCall(
+    callbackId: string,
+    op: string,
+    argsJson: string
+  ): boolean {
+    const id = String(callbackId ?? '').trim();
+    if (!id) {
+      return false;
+    }
+    const emitError = (code: string, reason: string | undefined, message: string): void => {
+      const err: Record<string, string> = { 'code': code, 'message': message };
+      if (reason) {
+        err['reason'] = reason;
+      }
+      onCallback(id, true, JSON.stringify({ error: err }));
+    };
+
+    let args: Record<string, Object> = {};
+    try {
+      args = JSON.parse(argsJson) as Record<string, Object>;
+    } catch (e) {
+      emitError('E_INVALID_ARG', undefined, `invalid argsJson: ${String(e)}`);
+      return true;
+    }
+
+    const mapError = (rawError: Object): void => {
+      const err = rawError as BusinessError;
+      if (err?.code === 13900002) {
+        emitError('E_NOT_FOUND', undefined, err.message ?? 'file not found');
+      } else if (err?.code === 13900012) {
+        emitError('E_PERMISSION_DENIED', 'accessRevoked', err.message ?? 'access revoked');
+      } else {
+        emitError('E_IO', undefined, err?.message ?? String(rawError));
+      }
+    };
+
+    const startInUri = handleStartInDirectory(String(args['startIn'] ?? ''));
+
+    if (op === 'open') {
+      const context = Lingxia.context;
+      if (!context) {
+        emitError('E_IO', undefined, 'UIAbility context unavailable');
+        return true;
+      }
+      const options = new picker.DocumentSelectOptions();
+      options.maxSelectNumber = 1;
+      const filters = parseDocumentFilters(JSON.stringify(args['filters'] ?? []));
+      if (filters.length > 0) {
+        options.fileSuffixFilters = filters;
+      }
+      if (startInUri) {
+        options.defaultFilePathUri = startInUri;
+      }
+      const viewPicker = new picker.DocumentViewPicker(context);
+      viewPicker.select(options)
+        .then((uris: Array<string>) => {
+          if (!uris || uris.length === 0) {
+            onCallback(id, true, JSON.stringify({ canceled: true }));
+            return;
+          }
+          const uri = uris[0];
+          onCallback(id, true, JSON.stringify({
+            canceled: false,
+            grant: uri,
+            name: getDisplayName(uri),
+          }));
+        })
+        .catch((rawError: Object): void => mapError(rawError));
+      return true;
+    }
+
+    if (op === 'save') {
+      const context = Lingxia.context;
+      if (!context) {
+        emitError('E_IO', undefined, 'UIAbility context unavailable');
+        return true;
+      }
+      const suggestedName = String(args['suggestedName'] ?? 'untitled');
+      const payloadPath = String(args['payloadPath'] ?? '');
+      const options = new picker.DocumentSaveOptions();
+      options.newFileNames = [suggestedName];
+      const suffixes = parseDocumentFilters(JSON.stringify(args['filters'] ?? []));
+      if (suffixes.length > 0) {
+        options.fileSuffixChoices = suffixes.map((ext: string) => `.${ext}`);
+      }
+      if (startInUri) {
+        options.defaultFilePathUri = startInUri;
+      }
+      const viewPicker = new picker.DocumentViewPicker(context);
+      viewPicker.save(options)
+        .then(async (uris: Array<string>) => {
+          if (!uris || uris.length === 0) {
+            onCallback(id, true, JSON.stringify({ canceled: true }));
+            return;
+          }
+          const uri = uris[0];
+          // An abort while the dialog was open deleted the staged payload: drop the late choice.
+          if (!(await fs.access(payloadPath))) {
+            try { await fs.unlink(uri); } catch (_) {}
+            onCallback(id, true, JSON.stringify({ canceled: true }));
+            return;
+          }
+          try {
+            await copyIntoGrant(payloadPath, uri);
+            const stamp = await statGrant(uri);
+            onCallback(id, true, JSON.stringify({
+              canceled: false,
+              grant: uri,
+              name: getDisplayName(uri),
+              stamp: stamp,
+            }));
+          } catch (rawError) {
+            mapError(rawError as Object);
+          }
+        })
+        .catch((rawError: Object): void => mapError(rawError));
+      return true;
+    }
+
+    const grant = String(args['grant'] ?? '');
+    if (op === 'stat') {
+      statGrant(grant)
+        .then((stamp: Record<string, Object>): void => {
+          onCallback(id, true, JSON.stringify({ stamp: stamp }));
+        })
+        .catch((rawError: Object): void => mapError(rawError));
+      return true;
+    }
+
+    if (op === 'read') {
+      const destPath = String(args['destPath'] ?? '');
+      const maxBytes = Number(args['maxBytes'] ?? 16 * 1024 * 1024);
+      readGrant(grant, destPath, maxBytes)
+        .then((outcome: GrantReadOutcome) => {
+          if (outcome.stamp) {
+            onCallback(id, true, JSON.stringify({ stamp: outcome.stamp }));
+            return;
+          }
+          fs.unlink(destPath).catch(() => {});
+          if (outcome.tooLarge) {
+            emitError('E_QUOTA', 'fileTooLarge', `file exceeds ${maxBytes} byte limit`);
+          } else {
+            emitError('E_IO', undefined, 'file changed while reading twice in a row');
+          }
+        })
+        .catch((rawError: Object) => {
+          fs.unlink(destPath).catch(() => {});
+          mapError(rawError);
+        });
+      return true;
+    }
+
+    if (op === 'replace') {
+      const srcPath = String(args['srcPath'] ?? '');
+      const replace = async (): Promise<Record<string, Object> | undefined> => {
+        if (!(await isGrantWritable(grant))) {
+          return undefined;
+        }
+        await copyIntoGrant(srcPath, grant);
+        return await statGrant(grant);
+      };
+      replace()
+        .then((stamp: Record<string, Object> | undefined) => {
+          if (stamp) {
+            onCallback(id, true, JSON.stringify({ stamp: stamp }));
+          } else {
+            emitError('E_PERMISSION_DENIED', 'fileReadOnly', 'file is read-only');
+          }
+        })
+        .catch((rawError: Object): void => mapError(rawError));
+      return true;
+    }
+
+    emitError('E_NOT_SUPPORTED', undefined, `unknown op ${op}`);
+    return true;
+  }
+
   public static readFileReference(
     callbackId: string,
     reference: string,
@@ -124,9 +301,10 @@ export class LxAppFile {
           fs.closeSync(dstFile);
           dstFile = null;
           try { fs.unlinkSync(destPath); } catch (_) {}
-          onCallback(id, true, JSON.stringify({
-            error: { code: 'E_QUOTA', message: `file exceeds the ${maxBytes} byte limit` }
-          }));
+          const quota: Record<string, string> = {
+            'code': 'E_QUOTA', 'message': `file exceeds the ${maxBytes} byte limit`,
+          };
+          onCallback(id, true, JSON.stringify({ error: quota }));
           return true;
         }
         fs.writeSync(dstFile.fd, buf, { length: read });
@@ -139,9 +317,8 @@ export class LxAppFile {
       const code = err?.code === 13900002 ? 'E_NOT_FOUND'
         : err?.code === 13900012 ? 'E_PERMISSION_DENIED'
         : 'E_IO';
-      onCallback(id, true, JSON.stringify({
-        error: { code, message: err?.message ?? String(rawError) }
-      }));
+      const failure: Record<string, string> = { 'code': code, 'message': err?.message ?? String(rawError) };
+      onCallback(id, true, JSON.stringify({ error: failure }));
       return true;
     } finally {
       if (srcFile) { try { fs.closeSync(srcFile); } catch (_) {} }
@@ -256,6 +433,150 @@ export class LxAppFile {
       });
     return true;
   }
+}
+
+// "Changed mid-read twice in a row" is the contract's failure.
+const FILE_HANDLE_READ_ATTEMPTS = 2;
+const COPY_CHUNK_BYTES = 64 * 1024;
+
+interface GrantReadOutcome {
+  stamp?: Record<string, Object>;
+  tooLarge: boolean;
+}
+
+async function closeQuietly(file: fs.File | null): Promise<void> {
+  if (file) {
+    try { await fs.close(file); } catch (_) {}
+  }
+}
+
+async function statGrantRaw(uri: string): Promise<fs.Stat> {
+  const file = await fs.open(uri, fs.OpenMode.READ_ONLY);
+  try {
+    return await fs.stat(file.fd);
+  } finally {
+    await closeQuietly(file);
+  }
+}
+
+// Writes go to the file in place (no temp sibling), so write access to the file is the whole check.
+async function isGrantWritable(uri: string): Promise<boolean> {
+  let file: fs.File | null = null;
+  try {
+    file = await fs.open(uri, fs.OpenMode.WRITE_ONLY);
+    return true;
+  } catch (rawError) {
+    const err = rawError as BusinessError;
+    if (err?.code === 13900002) {
+      throw rawError as Error;
+    }
+    return false;
+  } finally {
+    await closeQuietly(file);
+  }
+}
+
+function grantStamp(uri: string, size: number, mtime: number, writable: boolean): Record<string, Object> {
+  const stamp: Record<string, Object> = {
+    'name': getDisplayName(uri),
+    'size': size,
+    'writable': writable,
+  };
+  if (mtime > 0) {
+    stamp['modifiedNs'] = `${Math.floor(mtime)}000000000`;
+  }
+  return stamp;
+}
+
+async function statGrant(uri: string): Promise<Record<string, Object>> {
+  const st = await statGrantRaw(uri);
+  return grantStamp(uri, st.size, st.mtime, await isGrantWritable(uri));
+}
+
+/** Copies `uri` into `destPath`; -1 when it exceeds `maxBytes`. */
+async function copyGrantOnce(uri: string, destPath: string, maxBytes: number): Promise<number> {
+  let src: fs.File | null = null;
+  let dst: fs.File | null = null;
+  try {
+    src = await fs.open(uri, fs.OpenMode.READ_ONLY);
+    dst = await fs.open(destPath, fs.OpenMode.CREATE | fs.OpenMode.TRUNC | fs.OpenMode.WRITE_ONLY);
+    const buf = new ArrayBuffer(COPY_CHUNK_BYTES);
+    let total = 0;
+    while (true) {
+      const n = await fs.read(src.fd, buf);
+      if (n <= 0) {
+        break;
+      }
+      total += n;
+      if (total > maxBytes) {
+        return -1;
+      }
+      await fs.write(dst.fd, buf, { length: n });
+    }
+    return total;
+  } finally {
+    await closeQuietly(src);
+    await closeQuietly(dst);
+  }
+}
+
+// A read that raced a writer must not be paired with the writer's version.
+async function readGrant(uri: string, destPath: string, maxBytes: number): Promise<GrantReadOutcome> {
+  for (let attempt = 0; attempt < FILE_HANDLE_READ_ATTEMPTS; attempt++) {
+    const before = await statGrantRaw(uri);
+    if (before.size > maxBytes) {
+      return { tooLarge: true };
+    }
+    const total = await copyGrantOnce(uri, destPath, maxBytes);
+    if (total < 0) {
+      return { tooLarge: true };
+    }
+    const after = await statGrantRaw(uri);
+    if (after.size === before.size && after.mtime === before.mtime && total === after.size) {
+      return { stamp: grantStamp(uri, total, after.mtime, await isGrantWritable(uri)), tooLarge: false };
+    }
+  }
+  return { tooLarge: false };
+}
+
+// Opens the source before truncating the target, so a missing source never empties it.
+async function copyIntoGrant(srcPath: string, uri: string): Promise<void> {
+  let src: fs.File | null = null;
+  let dst: fs.File | null = null;
+  try {
+    src = await fs.open(srcPath, fs.OpenMode.READ_ONLY);
+    dst = await fs.open(uri, fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
+    const buf = new ArrayBuffer(COPY_CHUNK_BYTES);
+    while (true) {
+      const n = await fs.read(src.fd, buf);
+      if (n <= 0) {
+        break;
+      }
+      await fs.write(dst.fd, buf, { length: n });
+    }
+    await fs.fsync(dst.fd);
+  } finally {
+    await closeQuietly(src);
+    await closeQuietly(dst);
+  }
+}
+
+// The picker opens in a folder: a handle's file URI gives its parent, a path is taken as the folder.
+function handleStartInDirectory(startIn: string): string | undefined {
+  if (!startIn) {
+    return undefined;
+  }
+  try {
+    if (startIn.startsWith('file://')) {
+      return new fileUri.FileUri(startIn).getFullDirectoryUri();
+    }
+    if (startIn.startsWith('/')) {
+      return fileUri.getUriFromPath(startIn);
+    }
+  } catch (error) {
+    hilog.warn(DOMAIN, TAG, `startIn ${startIn} ignored: ${error}`);
+  }
+  return undefined;
 }
 
 function reportDocumentPickerFailure(callbackId: string, operation: string, rawError: Object): void {

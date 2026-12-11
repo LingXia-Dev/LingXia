@@ -524,6 +524,14 @@ class NativeBridge {
       return LxAppFile.readFileReference(callbackId, reference, destPath, maxBytes);
     });
 
+    this.register('fileHandleCall', (
+      callbackId: string,
+      op: string,
+      argsJson: string
+    ): boolean => {
+      return LxAppFile.fileHandleCall(callbackId, op, argsJson);
+    });
+
     this.register('share', (
       title: string,
       text: string,
