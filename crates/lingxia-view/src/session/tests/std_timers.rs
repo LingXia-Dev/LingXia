@@ -58,11 +58,12 @@ fn a_hidden_page_runs_its_timers_at_most_once_a_second() {
     let page = page("");
     js(&page, "globalThis.n=0;setInterval(()=>n++,5);''");
     page.set_timers_hidden(true);
-    for _ in 0..20 {
-        after(&page, 10);
+    // Woken often, as a host's wakes for the throttled due land early or empty.
+    for _ in 0..44 {
+        after(&page, 50);
     }
     let hidden: u32 = js(&page, "String(n)").parse().unwrap();
-    assert!(hidden <= 1, "{hidden} runs in 200 ms hidden");
+    assert!((2..=3).contains(&hidden), "{hidden} runs in 2.2 s hidden");
     page.set_timers_hidden(false);
     for _ in 0..10 {
         after(&page, 10);

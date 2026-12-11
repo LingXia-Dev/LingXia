@@ -206,7 +206,7 @@ impl ViewSession {
             return Ok(false);
         };
         let host = &self.standard_timers.host;
-        host.last_batch.set(Some(host.now()));
+        let started = host.now();
         let ran = {
             let previous = RUNNING.with(|running| running.replace(self as *const Self));
             struct Restore(*const ViewSession);
@@ -218,6 +218,13 @@ impl ViewSession {
             let _restore = Restore(previous);
             queue.run_due(&self.context)
         };
+        // Only a batch that ran starts the hidden second; an empty wake would push it on forever.
+        if ran > 0 {
+            host.last_batch.set(Some(started));
+            if host.hidden.get() {
+                queue.policy_changed();
+            }
+        }
         if let Some(fatal) = host.fatal.take() {
             host.thrown.borrow_mut().clear();
             return Err(fatal);
