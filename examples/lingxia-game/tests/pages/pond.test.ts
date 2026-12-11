@@ -1,5 +1,5 @@
 import { expect, test } from '@lingxia/test';
-import { drawsContent, holdsFrameRate } from './canvas';
+import { drawsContent, holdsFrameRate, survivesDeviceLoss } from './canvas';
 
 test('pond draws, and food dropped on the water is eaten and scored', { start: { page: 'pond' }, timeout: 90_000 }, async (t) => {
   const view = t.app.view;
@@ -17,6 +17,13 @@ test('pond draws, and food dropped on the water is eaten and scored', { start: {
     const eaten = await t.waitFor(async () => Number(await pond.getAttribute('data-eaten')), { timeout: 20_000 });
     expect(eaten).toBeGreaterThan(0);
     expect(Number(await pond.getAttribute('data-score'))).toBeGreaterThanOrEqual(eaten);
+  });
+
+  await t.step('a lost device opens the pond again, with the round where it was', async () => {
+    const score = await pond.getAttribute('data-score');
+    await survivesDeviceLoss(t, pond, 'pond');
+    expect(await pond.getAttribute('data-phase')).toBe('playing');
+    expect(Number(await pond.getAttribute('data-score'))).toBeGreaterThanOrEqual(Number(score));
   });
 
   await t.step('it holds its frame rate', () => holdsFrameRate(t, 'pond'));

@@ -24,3 +24,15 @@ export async function holdsFrameRate(t: Fixture, page: string) {
   expect(metrics.frames).toBeGreaterThan(10);
   if (metrics.profile === 'release') expect(metrics.fps ?? 0).toBeGreaterThanOrEqual(55);
 }
+
+/**
+ * Loses the canvas's GPU device once: the page's disposer runs, a new context opens it again, and it
+ * draws. `opened` is how long the page may take to build its scene again.
+ */
+export async function survivesDeviceLoss(t: Fixture, canvas: Locator, name: string, opened = 20_000) {
+  const lost = await t.app.view.loseDevice(canvas);
+  await t.attach('lost', lost);
+  expect(lost.canvases).toContain(name);
+  await expect(canvas).toHaveAttribute('data-state', 'open', { timeout: opened });
+  await drawsContent(t, canvas);
+}
