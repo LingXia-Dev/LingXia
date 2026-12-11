@@ -5,6 +5,7 @@ import { scheduler, contextLoading } from './task.js';
 import { pageTimer } from './timers.js';
 import { EventTarget, DOMException } from './events.js';
 import { AbortController } from './abort.js';
+import { sited } from './errors.js';
 import { GPUCanvasContext, contextToken, unconfigureCanvas } from './webgpu/canvas.js';
 
 const ABANDON_MS = 10000, MAX_SCALE = 2, WEBGL = new Set(['webgl', 'webgl2', 'experimental-webgl']);
@@ -15,7 +16,7 @@ let live = new Map();
 
 const warn = message => globalThis.__lingxiaWarn?.(message);
 const fail = message => globalThis.__lingxiaCanvasFailed?.(message.slice(0, 2048));
-const messageOf = error => error instanceof Error ? error.message : String(error);
+const messageOf = thrown => { const error = sited(thrown); return error instanceof Error ? error.message : String(error); };
 const nameOf = props => typeof props.ariaLabel === 'string' && props.ariaLabel ? `WebGPU canvas ${JSON.stringify(props.ariaLabel)}`
   : typeof props['data-testid'] === 'string' ? `WebGPU canvas ${JSON.stringify(props['data-testid'])}` : 'a WebGPU canvas';
 const nextTask = fn => scheduler.yield().then(fn);

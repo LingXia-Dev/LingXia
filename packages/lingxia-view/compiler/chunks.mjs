@@ -4,9 +4,9 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
-import { viewScript } from './compatibility.mjs';
-import { boundedRuntime } from './checkpoints.mjs';
-import { authored, packageOf, sourceLabel, viewPackage } from './packages.mjs';
+import { moduleManifest, viewScript, wrapScript, PREFIX_LINES } from './compatibility.mjs';
+import { boundedRuntime, insertCheckpoints } from './checkpoints.mjs';
+import { authored, namedSources, packageOf, sourceLabel, viewPackage } from './packages.mjs';
 import { parseSource, scriptModule, scriptLoader } from './source.mjs';
 
 // The View modules a page may import by name. Each resolves to the compiler's own copy (or the
@@ -161,6 +161,15 @@ export async function discoverSharedPackages(root, pages, {
     .map((abs, idx) => ({ abs, idx, exports: byEntry.get(abs) }));
 }
 
+// A dev chunk carries its own source map, so a library frame in it names its package and line.
+function devChunk(root, runtimeRoot, version, chunkBuildId, specifier, body, bundled) {
+  const spliced = insertCheckpoints(body);
+  const { sources, mappings } = JSON.parse(bundled.outputFiles.find(file => file.path.endsWith('.map')).text);
+  const map = { ...namedSources(root, runtimeRoot, sources), mappings: spliced.remap(mappings, PREFIX_LINES) };
+  const text = `${spliced.code}module.exports.configureSourceMap(${JSON.stringify(map)}, ${JSON.stringify(specifier)});\n`;
+  return wrapScript(moduleManifest(version, { chunkBuildId, checkpoints: spliced.count }), text);
+}
+
 /**
  * Emits the shared View framework chunk (`_view/<id>.js`) and per-language catalogue modules
  * (`_view/<id>/<tag>.js`) when the compiled i18n module is present. `closure(abs)` lists what a
@@ -213,6 +222,7 @@ export async function buildSharedChunk(root, output, {
     logLevel: 'silent',
     tsconfigRaw: tsconfig,
     absWorkingDir: root,
+    ...(dev ? { sourcemap: 'external', outfile: join(root, 'chunk.js') } : {}),
     plugins: [boundedRuntime, {
       name: 'lingxia-view-chunk',
       setup(builder) {
@@ -266,7 +276,7 @@ export async function buildSharedChunk(root, output, {
     return reached;
   };
 
-  const rawBody = bundled.outputFiles[0].text;
+  const rawBody = bundled.outputFiles.find(file => !file.path.endsWith('.map')).text.replace(/\n\/\/# sourceMappingURL=.*\n?$/, '\n');
   const contentHash = createHash('sha256').update(rawBody).digest('hex').slice(0, 12);
   const chunkId = dev ? 'dev' : contentHash;
   // Deterministic content hash keeps untouched sibling pages valid across single-page dev swaps.
@@ -276,7 +286,7 @@ export async function buildSharedChunk(root, output, {
   const viewDir = join(output, '_view');
   await mkdir(viewDir, { recursive: true });
   const chunkOut = join(viewDir, `${chunkId}.js`);
-  const chunkContent = viewScript(version, dev ? { chunkBuildId } : {}, rawBody);
+  const chunkContent = dev ? devChunk(root, runtimeRoot, version, chunkBuildId, specifier, rawBody, bundled) : viewScript(version, {}, rawBody);
   const existingChunk = existsSync(chunkOut) ? await readFile(chunkOut, 'utf8').catch(() => null) : null;
   // A dev chunk that moved invalidates every page built against the one it replaces.
   const replacedBuildId = dev && existingChunk && existingChunk !== chunkContent

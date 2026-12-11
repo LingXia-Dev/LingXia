@@ -6,7 +6,7 @@ import { resolveNode, listTag, resetStyleWarnings } from './elements.js';
 import { encodeTree, copyTree, retainCells, renderRow, wireReset } from './encode.js';
 import { validInputText, isFrozen, hostFiles } from './data.js';
 import { report, failHandler, loudFailures, resetActions, actionEpochNow, hasActionEpoch, syncPageTitle, reportHandlerFailure, pressEvent, timeEvent } from './actions.js';
-import { sited } from './errors.js';
+import { explainDom, sited } from './errors.js';
 import { resetOverlays } from './overlay.js';
 import { resetFrameMeasures } from './frames.js';
 import { resetReveals } from './reveal.js';
@@ -75,7 +75,7 @@ function runCandidate(view, lookup, build, recall = null) {
   // not only the one that threw, so state that makes render fail cannot wedge each retry.
   // Recorded first: an interrupt cannot be caught, so this is the render's own error even if
   // native finds the time limit passed while it unwound.
-  catch (error) { render.thrown = error instanceof Error ? error.message : 'JavaScript threw a value'; discard(); throw error; }
+  catch (error) { explainDom(error); render.thrown = error instanceof Error ? error.message : 'JavaScript threw a value'; discard(); throw error; }
   finally { clearArena(); Object.assign(render, { active: false, scope: null, view: null, lookupLocals: null, collectors: [], recall: null, recallClosures: null, frames: [], site: null, sig: undefined }); }
 }
 

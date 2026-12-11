@@ -14163,11 +14163,12 @@
       "name": "VIEW_DOM",
       "kind": "error",
       "stages": [
-        "build"
+        "build",
+        "runtime"
       ],
       "severity": "error",
-      "when": "A DOM global (window, document, localStorage, HTMLElement) is referenced in View code.",
-      "fix": "Remove DOM access; use useEnv() in the View or move platform/storage calls to Logic."
+      "when": "A DOM global (window, document, localStorage, HTMLElement) is referenced in View code. In a dev build, a ReferenceError for document or window at run time also logs this as a warning naming the package; the error itself is unchanged.",
+      "fix": "Remove DOM access; use useEnv() in the View or move platform/storage calls to Logic. For a library, use its worker build or adapter: View pages are a worker scope."
     },
     {
       "name": "VIEW_ENVIRONMENT",

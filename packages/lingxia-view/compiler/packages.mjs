@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, relative, isAbsolute } from 'node:path';
+import { dirname, join, relative, isAbsolute, resolve } from 'node:path';
 
 const found = new Map();
 
@@ -62,6 +62,21 @@ export function sourceLabel(root, file) {
   if (authored(root, file)) return posix(relative(root, file));
   const owner = packageOf(file);
   return owner ? `${owner.name}/${posix(relative(owner.dir, file))}` : posix(relative(root, file));
+}
+
+/**
+ * A dev source map's `sources`, named as in build problems, with each one's package (`null` for the
+ * lxapp's own); the View runtime's (under `runtimeRoot`, lower-cased) stay anonymous as `null`.
+ */
+export function namedSources(root, runtimeRoot, sources) {
+  const named = [], packages = [];
+  for (const path of sources) {
+    const file = resolve(root, path);
+    const runtime = path === '<stdin>' || file.toLowerCase().startsWith(runtimeRoot);
+    named.push(runtime ? null : sourceLabel(root, file));
+    packages.push(runtime || authored(root, file) ? null : packageOf(file)?.name ?? null);
+  }
+  return { sources: named, packages };
 }
 
 /** The lxapp's own View build settings, from `"lingxia"` in its `package.json`. */

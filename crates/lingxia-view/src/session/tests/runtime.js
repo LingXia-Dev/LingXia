@@ -565,6 +565,7 @@
   // src/runtime/errors.js
   function located(error, frame) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const base = error instanceof Error ? error : Error(String(error));
+    explainDom(base);
     if (!base.uiFrames) {
       base.uiFrames = [];
       base.uiMessage = base.message;
@@ -605,18 +606,19 @@
     onInternal?.(`${code}: ${message}`);
     return Object.freeze({ name: "LxError", code: "E_INTERNAL", message, data: Object.freeze({ code, message }) });
   }
-  var sourceMap = null;
-  var decoded = null;
-  function configureSourceMap(map) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    sourceMap = map;
-    decoded = null;
+  var PAGE = "page.js";
+  var CHUNK = /^lx:view\//;
+  var maps = /* @__PURE__ */ new Map();
+  function configureSourceMap(map, script = PAGE) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (map) maps.set(script, { map, decoded: null });
+    else maps.delete(script);
   }
-  var configuredSourceMap = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return sourceMap};
+  var configuredSourceMap = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return maps.get(PAGE)?.map ?? null};
   var base64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  function decode() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function decode(mappings) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const lines = [];
     let source3 = 0, line = 0, column = 0;
-    for (const text of sourceMap.mappings.split(";")) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const text of mappings.split(";")) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const segments = [];
       let generated = 0;
       for (const segment of text.split(",")) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -644,21 +646,45 @@
     }
     return lines;
   }
+  var FRAME2 = /^(.*?):(\d+):(\d+)\)?\s*$/;
+  function mapped(line) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const match = FRAME2.exec(line);
+    if (!match) return void 0;
+    const script = match[1].slice(Math.max(match[1].lastIndexOf("("), match[1].lastIndexOf("@"), match[1].search(/\S+$/) - 1) + 1);
+    const entry = maps.get(script) ?? (CHUNK.test(script) ? void 0 : maps.get(PAGE));
+    if (!entry) return void 0;
+    entry.decoded ?? (entry.decoded = decode(entry.map.mappings));
+    const segments = entry.decoded[Number(match[2]) - 1];
+    if (!segments?.length) return void 0;
+    const column = Number(match[3]) - 1;
+    let best = segments[0];
+    for (const segment of segments) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (segment[0] <= column) best = segment;}
+    const file = entry.map.sources[best[1]];
+    if (!file) return void 0;
+    return { site: `${file}:${best[2] + 1}:${best[3] + 1 + Math.max(0, column - best[0])}`, pkg: entry.map.packages?.[best[1]] ?? null };
+  }
+  function authorFrames(stack) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (!maps.size || typeof stack !== "string") return [];
+    return stack.split("\n").map(mapped).filter(Boolean);
+  }
   function authorSite(stack) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (!sourceMap || typeof stack !== "string") return void 0;
-    decoded ?? (decoded = decode());
-    for (const match of stack.matchAll(/:(\d+):(\d+)\)?\s*$/gm)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      const segments = decoded[Number(match[1]) - 1];
-      if (!segments?.length) continue;
-      const column = Number(match[2]) - 1;
-      let best = segments[0];
-      for (const segment of segments) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (segment[0] <= column) best = segment;}
-      const file = sourceMap.sources[best[1]];
-      if (file) return `${file}:${best[2] + 1}:${best[3] + 1 + Math.max(0, column - best[0])}`;
-    }
-    return void 0;
+    return authorFrames(stack)[0]?.site;
+  }
+  var DOM_NAME = /^(?:'?(document|window)'? is not defined|Can't find variable: (document|window))$/;
+  var explained = /* @__PURE__ */ new WeakSet();
+  function explainDom(error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (!maps.size || !(error instanceof Error) || error.name !== "ReferenceError" || explained.has(error)) return;
+    const name2 = DOM_NAME.exec(error.uiMessage ?? error.message);
+    if (!name2) return;
+    explained.add(error);
+    const frames = authorFrames(error.stack);
+    const pkg = frames.find((frame) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return frame.pkg})?.pkg;
+    const trace2 = frames.length ? frames.map((frame) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return `  at ${frame.site}`}).join("\n") : String(error.stack ?? "");
+    globalThis.__lingxiaWarn?.(`VIEW_DOM: ${name2[1] ?? name2[2]} is not defined${pkg ? ` in package ${pkg}` : ""}: View pages are a worker scope; use the library's worker build/adapter
+${trace2}`);
   }
   function sited(error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    explainDom(error);
     if (!(error instanceof Error) || error.uiFrames) return error;
     const site = authorSite(error.stack);
     if (!site) return error;
@@ -4125,8 +4151,8 @@
   var zero = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value === 0 || Array.isArray(value) && value[1] === 0 && value[2] === 0};
   function inlineField(set, prefix, side2, rtl) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const logical2 = `${prefix}InlineStart`, other = `${prefix}InlineEnd`;
-    const mapped = side2 === "Left" !== rtl ? logical2 : other;
-    return set[mapped] !== void 0 ? mapped : `${prefix}${side2}`;
+    const mapped2 = side2 === "Left" !== rtl ? logical2 : other;
+    return set[mapped2] !== void 0 ? mapped2 : `${prefix}${side2}`;
   }
   function docked(set, env, rtl) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const viewport = env?.viewport;
@@ -5599,7 +5625,7 @@ ${compose(hook, seen)}`;}
   var same3 = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return a.value === b.value && a.get === b.get && a.set === b.set && a.writable === b.writable && a.enumerable === b.enumerable && a.configurable === b.configurable};
   function rollback() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!saved) return;
-    const { globals, classes, fonts, sourceMap: sourceMap2, swap, candidate, pending: pending4, updates, names } = saved;
+    const { globals, classes, fonts, sourceMap, swap, candidate, pending: pending4, updates, names } = saved;
     saved = null;
     const before = new Map(globals);
     for (const key of Reflect.ownKeys(globalThis)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -5619,7 +5645,7 @@ ${compose(hook, seen)}`;}
     }
     configureClasses(classes);
     configureFonts(...fonts);
-    configureSourceMap(sourceMap2);
+    configureSourceMap(sourceMap);
     restoreComponentNames(names);
     page.swap = swap;
     render.candidate = candidate;
@@ -11091,9 +11117,9 @@ ${compose(hook, seen)}`;}
     const d = dictionary(descriptor, "createBuffer");
     const size = u64(required(d, "size", "createBuffer"), "createBuffer: size");
     const usage = u32(required(d, "usage", "createBuffer"), "createBuffer: usage");
-    const mapped = !!d.mappedAtCreation;
-    if (mapped && size % 4 !== 0) throw rangeError(`createBuffer: size ${size} mapped at creation is not a multiple of 4`);
-    const block = mapped ? new ArrayBuffer(size) : null;
+    const mapped2 = !!d.mappedAtCreation;
+    if (mapped2 && size % 4 !== 0) throw rangeError(`createBuffer: size ${size} mapped at creation is not a multiple of 4`);
+    const block = mapped2 ? new ArrayBuffer(size) : null;
     const id = create(state2, (id2) => {
       return createBuffer(state2.stream, id2, d, state2.ctx);
     });
@@ -11704,7 +11730,10 @@ ${compose(hook, seen)}`;}
   var live2 = /* @__PURE__ */ new Map();
   var warn6 = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaWarn?.(message)};
   var fail = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaCanvasFailed?.(message.slice(0, 2048))};
-  var messageOf3 = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return error instanceof Error ? error.message : String(error)};
+  var messageOf3 = (thrown2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const error = sited(thrown2);
+    return error instanceof Error ? error.message : String(error);
+  };
   var nameOf = (props) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof props.ariaLabel === "string" && props.ariaLabel ? `WebGPU canvas ${JSON.stringify(props.ariaLabel)}` : typeof props["data-testid"] === "string" ? `WebGPU canvas ${JSON.stringify(props["data-testid"])}` : "a WebGPU canvas"};
   var nextTask2 = (fn) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return scheduler.yield().then(fn)};
   var pixels2 = (points, scale) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.max(1, Math.round(points * scale))};
@@ -16782,6 +16811,7 @@ ${compose(hook, seen)}`;}
       render.hookPath = [];
       return build2(render.candidate);
     } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      explainDom(error);
       render.thrown = error instanceof Error ? error.message : "JavaScript threw a value";
       discard();
       throw error;

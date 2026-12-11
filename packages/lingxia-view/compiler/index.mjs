@@ -41,7 +41,7 @@ import { nearestSupported } from './suggest.mjs';
 import postcss from 'postcss';
 import { loadStylesheet, validateTokens, fontFaces } from './stylesheets.mjs';
 import { checkerOptions, viewTsconfig } from './tsconfig.mjs';
-import { appLogic, appSettings, authored, packageOf, sourceLabel, peerTokenPackages, viewPackage } from './packages.mjs';
+import { appLogic, appSettings, authored, namedSources, packageOf, sourceLabel, peerTokenPackages, viewPackage } from './packages.mjs';
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { colorProblem } from '../src/style/color.js';
 import { parseFont, parseFontLonghand } from '../src/style/font.js';
@@ -1476,11 +1476,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       const { sources, mappings: built } = JSON.parse(map.text);
       const mappings = spliced.remap(built, PREFIX_LINES);
       // The lxapp's files and other packages' are named as in build problems; the View runtime stays anonymous.
-      const named = sources.map(path => {
-        const file = resolve(root, path);
-        return path === '<stdin>' || file.toLowerCase().startsWith(runtimeRoot) ? null : sourceLabel(root, file);
-      });
-      module += `__lxView.configureSourceMap(${JSON.stringify({ sources: named, mappings })});\n`;
+      module += `__lxView.configureSourceMap(${JSON.stringify({ ...namedSources(root, runtimeRoot, sources), mappings })});\n`;
       module += `__lxView.enableHotSwap();\n`;
     } else if (!dev) {
       module += `__lxView.configureI18n(false);\n__lxView.configureRelease();\n`;
