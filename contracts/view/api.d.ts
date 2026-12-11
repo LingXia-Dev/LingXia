@@ -1542,6 +1542,19 @@ export declare class DOMException extends Error {
  */
 export declare const scheduler: { yield(): Promise<void> };
 /**
+ * The standard timers, also globals, with the web's ordering, nesting clamp and ids. A callback runs
+ * as a task of the page whose code made the timer, and the page's timers end with it; one made at
+ * module scope belongs to the module and outlives a page. While the page is hidden its timers run
+ * at most once a second. In a component, prefer `useTimer`/`useEvery`, which follow the page's
+ * shown time and end with the component; for motion use the animation API or `requestAnimationFrame`.
+ */
+export declare function setTimeout<A extends any[]>(handler: (...args: A) => void, timeout?: number, ...args: A): number;
+export declare function clearTimeout(id?: number): void;
+export declare function setInterval<A extends any[]>(handler: (...args: A) => void, timeout?: number, ...args: A): number;
+export declare function clearInterval(id?: number): void;
+/** The standard `queueMicrotask`, also a global: runs `callback` before the current task ends. */
+export declare function queueMicrotask(callback: () => void): void;
+/**
  * The standard Web Audio `AudioContext`, also a global, for game sound: a graph the host mixes
  * natively, in time with the frame. It belongs to the page whose task makes it, after an `await`
  * or in a timer too: silent while the page is hidden, playing again when it shows, and it dies

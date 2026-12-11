@@ -22,6 +22,18 @@ pub(super) struct Timers {
     fired: Option<Duration>,
     /// A test's `advanceTime` in progress.
     steps: Option<Steps>,
+    /// `setTimeout` and the runtime's waits, on the host's own clock; they outlive a park.
+    standard: Standard,
+}
+
+/// The standard timers' wake: the earliest host time one may run, the wake armed for it, and
+/// whether the page was last told it hides.
+#[derive(Default, Clone, Copy)]
+struct Standard {
+    due: Option<Duration>,
+    armed: Option<Duration>,
+    serial: u64,
+    hidden: Option<bool>,
 }
 
 /// One `advanceTime`: its call, the shown time it started at and goes to, and the clock pin then.
@@ -46,8 +58,10 @@ impl Timers {
     /// The page loaded or parked: its timers went with its View, and its shown time restarts.
     pub(super) fn reset(&mut self) {
         let serial = self.serial + 1;
+        let standard = self.standard;
         *self = Self {
             serial,
+            standard,
             ..Self::default()
         };
     }
@@ -97,14 +111,15 @@ impl<A: PlatformAdapter> Inner<A> {
     pub(super) fn sync_timers(self: &Arc<Self>) {
         let now = self.adapter.now();
         let stopped = self.window_unwatched();
-        let running = {
+        let (shown, still) = {
             let main = self.main();
-            main.visible
-                && !main.disposed
-                && !stopped
-                && !main.interaction.parked()
-                && !main.host_environment.still()
+            (
+                main.visible && !main.disposed && !stopped && !main.interaction.parked(),
+                main.host_environment.still(),
+            )
         };
+        self.standard_shown(shown);
+        let running = shown && !still;
         {
             let mut timers = self.timers();
             match (running, timers.since) {
@@ -140,6 +155,82 @@ impl<A: PlatformAdapter> Inner<A> {
         let inner = self.clone();
         self.adapter
             .post_after(delay, Box::new(move || inner.timer_wake(serial)));
+    }
+
+    /// Worker, after View code ran: the earliest standard or runtime timer changed.
+    pub(super) fn standard_reported(self: &Arc<Self>, due: Option<Duration>) {
+        self.timers().standard.due = due;
+        let inner = self.clone();
+        self.adapter.post(Box::new(move || inner.arm_standard()));
+    }
+
+    /// Main thread: the page hid or showed; hidden, its standard timers run at most once a second.
+    fn standard_shown(self: &Arc<Self>, shown: bool) {
+        {
+            let mut timers = self.timers();
+            if timers.standard.hidden == Some(!shown) {
+                return;
+            }
+            timers.standard.hidden = Some(!shown);
+        }
+        self.work(
+            Guard::Page(self.lifecycle.page()),
+            move |_, session| {
+                session.set_timers_hidden(!shown);
+                Ok(())
+            },
+            |_, _| {},
+        );
+    }
+
+    /// Main thread: arm the wake for the earliest standard timer, unless one is armed for then or
+    /// sooner. It runs hidden too: the page throttles itself.
+    fn arm_standard(self: &Arc<Self>) {
+        let now = self.adapter.now();
+        let (serial, delay) = {
+            let mut timers = self.timers();
+            let Some(due) = timers.standard.due else {
+                return;
+            };
+            if timers.standard.armed.is_some_and(|armed| armed <= due) {
+                return;
+            }
+            timers.standard.serial += 1;
+            timers.standard.armed = Some(due);
+            (timers.standard.serial, due.saturating_sub(now))
+        };
+        let inner = self.clone();
+        self.adapter
+            .post_after(delay, Box::new(move || inner.standard_wake(serial)));
+    }
+
+    fn standard_wake(self: &Arc<Self>, serial: u64) {
+        {
+            let mut timers = self.timers();
+            if timers.standard.serial != serial {
+                return;
+            }
+            timers.standard.armed = None;
+        }
+        if self.main().disposed {
+            return;
+        }
+        self.work(
+            Guard::Page(self.lifecycle.page()),
+            |_, session| session.run_standard_timers(),
+            |inner, result| {
+                match result {
+                    Some(Ok(true)) => {
+                        inner.main().dirty = true;
+                        inner.schedule();
+                    }
+                    Some(Err(error)) => inner.adapter.warn(&error),
+                    _ => {}
+                }
+                // An early wake, or one that ran nothing, arms again for what still waits.
+                inner.arm_standard();
+            },
+        );
     }
 
     /// Worker, after View code ran: the page's `scheduler.yield()` asked for its next task,

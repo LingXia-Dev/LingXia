@@ -319,6 +319,36 @@ function dimensions(bytes) {
   return undefined;
 }
 
+// The name a function is declared or bound to.
+const declaredName = fn => (ts.isFunctionDeclaration(fn) || ts.isFunctionExpression(fn)) && fn.name ? fn.name.text
+  : ts.isVariableDeclaration(fn.parent) && fn.parent.initializer === fn && ts.isIdentifier(fn.parent.name) ? fn.parent.name.text : '';
+const timerCall = call => {
+  const callee = call.expression;
+  const name = ts.isIdentifier(callee) ? callee.text
+    : ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) && callee.expression.text === 'globalThis' ? callee.name.text : '';
+  return name === 'setTimeout' || name === 'setInterval' ? name : '';
+};
+
+/** `setTimeout`/`setInterval` called straight from a component's or hook's body, which every render runs again. */
+function renderTimers(files) {
+  const warnings = [];
+  for (const file of files) {
+    const visit = node => {
+      const name = ts.isCallExpression(node) && timerCall(node);
+      if (name) {
+        let owner = node.parent;
+        while (owner && !ts.isSourceFile(owner) && !functionLike(owner) && !ts.isArrowFunction(owner) && !ts.isMethodDeclaration(owner)) owner = owner.parent;
+        const own = owner && functionLike(owner) ? declaredName(owner) : '';
+        if (/^[A-Z]/.test(own) || /^use[A-Z0-9]/.test(own))
+          warnings.push(`${at(node)}: VIEW_PERF: ${name} in ${own}'s render body starts another timer on every render; use useTimer/useEvery, or start it from a handler or onContext`);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+  }
+  return warnings;
+}
+
 const mib = bytes => `${(bytes / 1048576).toFixed(1)} MiB`;
 
 /**
@@ -371,7 +401,7 @@ export async function perfWarnings(root, files, checker, rulesByName) {
     };
     visit(file);
   }
-  warnings.push(...perRow);
+  warnings.push(...perRow, ...renderTimers(files));
   for (const literal of images) {
     const src = stringValue(literal);
     if (!src || /^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('/')) continue;

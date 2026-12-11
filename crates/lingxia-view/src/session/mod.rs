@@ -39,6 +39,7 @@ mod images;
 mod prepare;
 mod selection;
 pub(crate) mod spare;
+pub(crate) mod std_timers;
 mod task;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -226,6 +227,8 @@ pub struct ViewSession {
     dev_warnings: crate::engine::DevWarnings,
     /// The View's timers: the shown time a turn reads and the earliest due it reported.
     timers: Arc<timers::TimerLink>,
+    /// `setTimeout`, `setInterval` and the runtime's own waits, on rong's queue.
+    standard_timers: std_timers::StandardTimers,
     /// Which isolate runs the page; a hot swap brings another.
     isolate: u64,
     /// The package root `location.href` names, set again on a swapped-in isolate.
@@ -375,6 +378,7 @@ const RUNTIME_HOOKS: &[&str] = &[
     "RunTimers",
     "TimerDue",
     "TimersChanged",
+    "TimerThrew",
     "AutomationAction",
     "TakeAutomationResults",
     "OverlayTimer",
@@ -560,6 +564,7 @@ impl ViewSession {
             dev_warnings,
             canvas_due,
             timer_link,
+            standard_timers,
             canvas_animating,
             renderer,
             canvas_measure,
@@ -594,6 +599,7 @@ impl ViewSession {
             }
             <crate::engine::Active as crate::engine::Engine>::drain_jobs(&context)?;
             task::mark_module(&context, true)?;
+            standard_timers.module(true);
             seed_lowered(&context, &module);
             let phases = context
                 .eval::<bool>(Source::from_bytes(
@@ -698,6 +704,7 @@ impl ViewSession {
             budget_warnings: Vec::new(),
             dev_warnings,
             timers: timer_link,
+            standard_timers,
             isolate: ISOLATES.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             package_base: None,
             fetches,
@@ -755,6 +762,7 @@ impl ViewSession {
     /// Keep module globals and replicated Logic data, but release local state and input handles.
     pub fn reset(&mut self) -> Result<(), String> {
         self.eval("__lingxiaReset()")?;
+        self.clear_page_timers();
         *self.wire.borrow_mut() = Default::default();
         self.wire.borrow_mut().set_scales(self.scales.clone())?;
         self.animations.clear()?;

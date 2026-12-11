@@ -30,7 +30,7 @@ test('a page that uses a denied global fails the build with its fix; types, feat
   try {
     await writeFile(join(root, 'page.tsx'), [
       "const socket = () => new WebSocket('wss://example.invalid');",
-      'const later = () => setTimeout(() => {}, 1);',
+      'const later = () => structuredClone({});',
       'const db = () => indexedDB.open("x");',
       'importScripts("a.js");',
       "const hasSocket = typeof WebSocket !== 'undefined';",
@@ -41,8 +41,8 @@ test('a page that uses a denied global fails the build with its fix; types, feat
     const failure = await build(root, ['page.tsx'], join(root, 'dist')).then(() => null, error => String(error.message));
     assert.ok(failure, 'the build fails');
     const found = failure.split('\n').filter(line => /VIEW_GLOBAL/.test(line)).map(line => line.match(/page\.tsx:(\d+):\d+: VIEW_GLOBAL: View has no (\w+)/)?.slice(1).join(' '));
-    assert.deepEqual(found, ['1 WebSocket', '2 setTimeout', '3 indexedDB', '4 importScripts']);
-    assert.match(failure, /View has no setTimeout; use `useTimer` or `useEvery`/);
+    assert.deepEqual(found, ['1 WebSocket', '2 structuredClone', '3 indexedDB', '4 importScripts']);
+    assert.match(failure, /View has no structuredClone; copy plain data with a spread or JSON/);
     assert.match(failure, /View has no importScripts; import the module; the build bundles it/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

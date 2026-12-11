@@ -82,6 +82,7 @@ fn frames(
             page.run_yields().unwrap();
         }
         serve(page);
+        page.run_standard_timers().unwrap();
         page.eval("__lingxiaWebGPUTest.raw.poll()").unwrap();
         if done(page) {
             return n + 1;

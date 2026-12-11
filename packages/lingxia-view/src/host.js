@@ -26,6 +26,7 @@ import { fetch, fetchDone, Headers, Request, Response, location, createObjectURL
 import { Event, EventTarget, DOMException } from './runtime/events.js';
 import { AudioContext, AudioNode, AudioParam, AudioBuffer, AudioScheduledSourceNode, AudioBufferSourceNode, OscillatorNode, GainNode, StereoPannerNode, PannerNode, BiquadFilterNode, DynamicsCompressorNode, AudioDestinationNode, AudioListener, AudioSession, audioEvents, session as audioSession } from './runtime/audio.js';
 import { scheduler, setPageTasks, runYields, longTask } from './runtime/task.js';
+import { timerThrew } from './runtime/std-timers.js';
 import { OffscreenCanvas, gpuCanvasVisible } from './runtime/gpu-canvas.js';
 import { OffscreenCanvasRenderingContext2D, offscreen2dTaskEnd } from './runtime/offscreen-canvas-2d.js';
 import { ImageBitmap, createImageBitmap, bitmapDone } from './runtime/image-bitmap.js';
@@ -110,7 +111,7 @@ export function publishHost(render, catalog, page) {
     __lingxiaEnvReads: envReads, __lingxiaSetNow: setNow, __lingxiaPageTasks: setPageTasks, __lingxiaRunYields: runYields, __lingxiaLongTask: longTask,
     __lingxiaAnimationFrame: animationFrame, __lingxiaGpuCanvasVisible: gpuCanvasVisible, __lingxiaGpuCanvasLose: loseGpu, __lingxiaGpuTaskEnd: gpuTaskEnd, __lingxiaOffscreen2dTaskEnd: offscreen2dTaskEnd,
     __lingxiaTakeKeyCommands: takeKeyCommands, __lingxiaKeyCommand: keyCommand,
-    __lingxiaRunTimers: runTimers, __lingxiaTimerDue: timerDue, __lingxiaTimersChanged: timersChanged,
+    __lingxiaRunTimers: runTimers, __lingxiaTimerDue: timerDue, __lingxiaTimersChanged: timersChanged, __lingxiaTimerThrew: timerThrew,
     __lingxiaAutomationAction: automationAction, __lingxiaTakeAutomationResults: takeAutomationResults,
     __lingxiaOverlayTimer: overlayTimer, __lingxiaTakeOverlayTimers: takeOverlayTimers,
     __lingxiaEscape: escapeOverlay, __lingxiaPageLeft: pageLeft, __lingxiaInterest: interest, __lingxiaDismissHints: dismissHints, __lingxiaCloseAfter: closeAfterExpired, __lingxiaFonts: takeFonts, __lingxiaProbeListRow: probeListRow,

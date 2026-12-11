@@ -27,6 +27,7 @@ import { resetAnimationFrames } from './animation-frame.js';
 import { resetImageBitmaps } from './image-bitmap.js';
 import { commitRefs, resetRefs } from './element.js';
 import { resetTimers } from './timers.js';
+import { resetMotion } from './motion.js';
 import { resetKeyCommands } from './key-commands.js';
 import { resetScrollEdges } from './scroll-edge.js';
 import { enterScope } from './hot-swap.js';
@@ -278,7 +279,7 @@ export function reset() {
   for (const resource of page.resources.values()) resource.dispose();
   page.resources.clear();
   resetActions();
-  resetOverlays(); resetPicker(); resetTopLayer(); resetFrameMeasures(); resetReveals(); resetHaptic(); resetEnvReads(); resetVideos(); resetWebViews(); resetSnaps(); resetStyleWarnings(); resetClock(); resetCanvas(); resetAnimationFrames(); resetImageBitmaps(); resetGpuDevices(); resetRefs(); resetTimers(); resetScrollEdges(); resetKeyCommands(); probes.clear();
+  resetOverlays(); resetPicker(); resetTopLayer(); resetFrameMeasures(); resetReveals(); resetHaptic(); resetEnvReads(); resetVideos(); resetWebViews(); resetSnaps(); resetStyleWarnings(); resetClock(); resetCanvas(); resetAnimationFrames(); resetImageBitmaps(); resetGpuDevices(); resetRefs(); resetTimers(); resetMotion(); resetScrollEdges(); resetKeyCommands(); probes.clear();
   wireReset();
 }
 

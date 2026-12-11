@@ -11,10 +11,13 @@ export async function starter(canvas: OffscreenCanvas, size: Size, signal: Abort
   renderer.setDrawingBufferSize(size.width, size.height, size.scale);
   await renderer.init();
 
+  // With three's cache on, a repeat load answers from it through setTimeout.
+  THREE.Cache.enabled = true;
   const loader = new THREE.ImageBitmapLoader();
   loader.setOptions({ imageOrientation: 'flipY' });
   // The page closing mid-load aborts the fetch.
   signal.addEventListener('abort', () => loader.abort());
+  await loader.loadAsync('public/crate.png');
   const bitmap = await loader.loadAsync('public/crate.png');
   const map = new THREE.Texture(bitmap);
   map.colorSpace = THREE.SRGBColorSpace;

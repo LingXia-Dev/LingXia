@@ -4,6 +4,7 @@
 import { mark, unmark, FRAME } from './host-words.js';
 import { failHandler, reportHandlerFailure } from './actions.js';
 import { sited } from './errors.js';
+import { watchMotion, creationSite } from './motion.js';
 
 let next = 1;
 let queued = new Map();
@@ -15,7 +16,7 @@ export function requestAnimationFrame(callback) {
   if (typeof callback !== 'function') throw TypeError("requestAnimationFrame: the callback must be a function");
   const id = next++;
   if (!asked) { asked = true; globalThis.__lingxiaGpuTrace?.('requestAnimationFrame: the first callback queued'); }
-  queued.set(id, callback);
+  queued.set(id, { callback, site: creationSite() });
   mark(FRAME);
   return id;
 }
@@ -33,9 +34,9 @@ export function animationFrame() {
   unmark(FRAME);
   if (!ran) { ran = true; globalThis.__lingxiaGpuTrace?.('requestAnimationFrame: the first callbacks ran'); }
   const time = performance.now();
-  for (const callback of run.values()) {
+  for (const { callback, site } of run.values()) {
     try {
-      callback(time);
+      watchMotion('requestAnimationFrame', site, () => callback(time));
     } catch (thrown) {
       // As in a browser: one callback's throw is reported, as a handler's is, and the others run.
       const error = sited(thrown);

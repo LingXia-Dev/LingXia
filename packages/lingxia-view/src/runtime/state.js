@@ -12,7 +12,9 @@ export const render = { active: false, candidate: null, scope: null, view: null,
 // The host reads whether a local update or an invalidation waits from its LOCAL mark.
 const local = () => { if (page.updates.size > 0 || invalidated) mark(LOCAL); else unmark(LOCAL); };
 class Updates extends Map {
-  set(cell, value) { super.set(cell, value); mark(LOCAL); return this; }
+  // Counts every write, so a task can tell whether it changed state (the motion guard).
+  writes = 0;
+  set(cell, value) { super.set(cell, value); this.writes++; mark(LOCAL); return this; }
   delete(cell) { const had = super.delete(cell); local(); return had; }
   clear() { super.clear(); local(); }
 }

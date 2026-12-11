@@ -184,8 +184,6 @@
     "XMLHttpRequestEventTarget",
     "XMLHttpRequestUpload",
     "caches",
-    "clearInterval",
-    "clearTimeout",
     "close",
     "crossOriginIsolated",
     "crypto",
@@ -205,10 +203,7 @@
     "onunhandledrejection",
     "origin",
     "postMessage",
-    "queueMicrotask",
     "reportError",
-    "setInterval",
-    "setTimeout",
     "structuredClone"
   ],
   "webworker": [

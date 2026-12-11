@@ -46,6 +46,8 @@ glifo = { workspace = true, optional = true, features = ["png"] }
 wgpu = { workspace = true, optional = true, features = ["vulkan", "dx12", "metal", "wgsl"] }
 pollster = { workspace = true, optional = true }
 rong_core = { workspace = true }
+# setTimeout, setInterval and queueMicrotask, driven by the View host.
+rong_timer = { workspace = true }
 # Web globals: URL, encoding and Blob.
 rong_url = { workspace = true }
 rong_encoding = { workspace = true }

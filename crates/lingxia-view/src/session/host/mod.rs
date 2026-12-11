@@ -2649,9 +2649,13 @@ impl<A: PlatformAdapter> Inner<A> {
                     let session = app.page(id)?;
                     inner.set_loudness(session);
                     session.set_shown_time(inner.shown_ms());
+                    crate::session::std_timers::set_host_now(inner.adapter.now());
                     let result = job(&inner, session);
                     if let Some(due) = session.take_timer_due() {
                         inner.timers_reported(due);
+                    }
+                    if let Some(due) = session.take_standard_due() {
+                        inner.standard_reported(due);
                     }
                     let wanted = session.take_fetches();
                     if !wanted.is_empty() {
@@ -2750,8 +2754,12 @@ impl<A: PlatformAdapter> Inner<A> {
                             host.adapter.console(level, message);
                         }
                     });
+                crate::session::std_timers::set_host_now(inner.adapter.now());
                 let created = app.create_with_console(&source, logic, Some(console))?;
                 let scope = app.page(created)?.webview_scope();
+                if let Some(due) = app.page(created)?.take_standard_due() {
+                    inner.standard_reported(due);
+                }
                 *slot = Some(created);
                 Ok(Some(scope))
             }))

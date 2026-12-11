@@ -8,6 +8,7 @@ pub(crate) struct Prepared {
     pub(super) dev_warnings: crate::engine::DevWarnings,
     pub(super) canvas_due: Arc<std::sync::atomic::AtomicBool>,
     pub(super) timer_link: Arc<timers::TimerLink>,
+    pub(super) standard_timers: std_timers::StandardTimers,
     pub(super) canvas_animating: canvas::Animating,
     pub(super) renderer: Renderer,
     pub(super) canvas_measure: Arc<std::sync::Mutex<canvas::Measurer>>,
@@ -67,6 +68,7 @@ impl Prepared {
         let video_orientation = renderer.videos.presentation_writer();
         let (abort, abort_view) = crate::engine::budget::Abort::install(&context)?;
         let words = crate::engine::words::HostWords::install(&context)?;
+        let standard_timers = std_timers::install(&context)?;
         let (installed, _) = budget.run(&abort, eval_limit(), eval_limit(), || {
             crate::engine::compatibility::install(&context)?;
             crate::engine::install_dev_globals(&context, &dev_warnings)?;
@@ -113,6 +115,7 @@ impl Prepared {
             dev_warnings,
             canvas_due,
             timer_link,
+            standard_timers,
             canvas_animating,
             renderer,
             canvas_measure,

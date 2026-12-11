@@ -53,6 +53,7 @@ impl ViewSession {
         let swapped = (|| {
             self.module = self.execute(|| {
                 task::mark_module(&self.context, false)?;
+                self.standard_timers.module(false);
                 let module = self.modules.run_page(&self.context, source)?;
                 let missing: String = self
                     .context
@@ -74,6 +75,7 @@ impl ViewSession {
         if !self.poisoned.get() {
             self.eval("__lingxiaPageTasks(true)")?;
         }
+        self.standard_timers.module(true);
         match swapped {
             Ok(()) => self.eval("__lingxiaHotSwap.settle()"),
             Err(error) => {
@@ -166,6 +168,9 @@ impl ViewSession {
         std::mem::swap(&mut self.canvas_animating, &mut other.canvas_animating);
         // Timers and overlay wakes belong to their isolate too.
         std::mem::swap(&mut self.timers, &mut other.timers);
+        std::mem::swap(&mut self.standard_timers, &mut other.standard_timers);
+        std::mem::swap(&mut self.bitmaps, &mut other.bitmaps);
+        std::mem::swap(&mut self.bitmap_decodes, &mut other.bitmap_decodes);
         std::mem::swap(&mut self.isolate, &mut other.isolate);
         // Fetch ids are unique across isolates: one the old isolate started lands on nothing.
         std::mem::swap(&mut self.fetches, &mut other.fetches);

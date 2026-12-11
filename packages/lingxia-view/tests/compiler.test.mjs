@@ -961,6 +961,30 @@ export function render() {
   });
 });
 
+test('setTimeout or setInterval in a render body warns; in a handler, a helper or module code it does not', async () => {
+  await project({
+    'page.tsx': `// A module timer, and one a helper starts: neither runs per render.
+const started = setTimeout(() => {}, 10);
+const poll = () => { setInterval(() => {}, 1000); };
+function Clock() {
+  setInterval(() => {}, 1000);
+  const later = () => setTimeout(() => {}, 5);
+  return <button onClick={() => setTimeout(later, 5)}><text>Go</text></button>;
+}
+function useBlink() { globalThis.setTimeout(() => {}, 5); return 0; }
+export function render() {
+  useBlink();
+  return <Clock />;
+}`,
+  }, async (root, build) => {
+    const { warnings } = await build();
+    await load(root);
+    const lines = warnings.filter(line => line.includes('render body'));
+    assert.deepEqual(lines.map(line => line.split(': ')[0]), ['page.tsx:5:3', 'page.tsx:9:23']);
+    assert.match(lines[0], /setInterval in Clock's render body starts another timer on every render; use useTimer\/useEvery/);
+  });
+});
+
 const ROW_PARTS = `import { List, cx } from '@lingxia/view';
 const r = { tone: { bar: 'bg-surface', overlay: 'opacity-50' }, fade: 'opacity-0', chip: 'backdrop-blur-sm' };
 function Controls({ variant = 'overlay', on }) {
