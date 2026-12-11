@@ -20,7 +20,7 @@ export const families = [
       'wifiPermissionDenied', 'wifiDisabled',
       'wifiNetworkNotFound', 'placementUnsupported', 'appOpenInOtherRole', 'rootSurfaceLocked', 'surfaceClosed',
       'appUnderMaintenance',
-      'appSuspended', 'notControlApp', 'tabAlreadyOpen', 'stackFull', 'revisionOutdated', 'appClosed', 'pageUnloaded',
+      'appSuspended', 'notControlApp', 'tabAlreadyOpen', 'stackFull', 'appClosed', 'pageUnloaded',
       'tabBarNotDeclared', 'directoryNotEmpty', 'appIncompatible', 'audioFormatUnsupported',
       'audioOutputUnsupported', 'audioDisposed', 'audioInterrupted', 'audioNotLoaded',
       'sourceInvalid', 'sourceNotGranted', 'videoFormatUnsupported', 'videoDecodeFailed', 'videoDecoderMissing', 'videoPlayerMissing', 'videoSessionLimit',

@@ -31,9 +31,9 @@ interface SettingsRoundTrip {
   size: number;
   defaultSize: number;
   hasOverrides: boolean;
-  updated: { revision: number; size: number };
-  stale: { code?: string; reason?: string } | null;
-  reset: { revision: number; size: number; fontOverride: unknown };
+  updated: { outcome: 'saved' | 'conflict'; revision: number; size: number };
+  stale: { outcome: 'saved' | 'conflict'; revision: number };
+  reset: { outcome: 'saved' | 'conflict'; revision: number; size: number; fontOverride: unknown };
   fonts: { count: number; monospace: boolean; family: string };
   schemes: { count: number; first: string; background: string };
   imported: { name: string; source: string; listed: boolean };
@@ -119,17 +119,9 @@ test('read, revise, reset, and preview terminal settings inside the bundled sett
     state.off = t.settings.onChange((snapshot) => state.events.push(snapshot.revision));
 
     const nextSize = first.value.font.size + 1;
-    const updated = await t.settings.update({ font: { size: nextSize }, ifRevision: first.revision });
-
-    let stale = null;
-    try {
-      await t.settings.update({ font: { size: nextSize }, ifRevision: first.revision });
-    } catch (error) {
-      const failure = error as { code?: string; reason?: string } | null;
-      stale = { code: failure?.code ?? '', reason: failure?.reason ?? '' };
-    }
-
-    const reset = await t.settings.reset({ ifRevision: updated.revision, scope: 'font' });
+    const updated = await t.settings.update({ font: { size: nextSize }, baseRevision: first.revision });
+    const stale = await t.settings.update({ font: { size: nextSize }, baseRevision: first.revision });
+    const reset = await t.settings.reset({ baseRevision: updated.snapshot.revision, scope: 'font' });
 
     const fonts = await t.fonts.list();
     const schemes = await t.colorSchemes.list();
@@ -151,9 +143,9 @@ test('read, revise, reset, and preview terminal settings inside the bundled sett
       size: first.value.font.size,
       defaultSize: first.defaults.font.size,
       hasOverrides: Object.keys(first.overrides).length > 0,
-      updated: { revision: updated.revision, size: updated.value.font.size },
-      stale,
-      reset: { revision: reset.revision, size: reset.value.font.size, fontOverride: reset.overrides.font ?? null },
+      updated: { outcome: updated.outcome, revision: updated.snapshot.revision, size: updated.snapshot.value.font.size },
+      stale: { outcome: stale.outcome, revision: stale.snapshot.revision },
+      reset: { outcome: reset.outcome, revision: reset.snapshot.revision, size: reset.snapshot.value.font.size, fontOverride: reset.snapshot.overrides.font ?? null },
       fonts: { count: fonts.length, monospace: fonts.every((font) => typeof font.monospace === 'boolean'), family: fonts[0]?.family ?? '' },
       schemes: { count: schemes.length, first: source.name, background: source.scheme.background ?? null },
       imported: { name: imported.name, source: imported.source, listed },
@@ -164,6 +156,7 @@ test('read, revise, reset, and preview terminal settings inside the bundled sett
 
   await t.step('settings: revision-checked update, change event, stale rejection, scoped reset', async () => {
     expect(typeof result.revision).toBe('number');
+    expect(result.updated.outcome).toBe('saved');
     expect(result.updated.revision).toBe(result.revision + 1);
     expect(result.updated.size).toBe(result.size + 1);
     // onChange is delivered after the writes return and coalesces to the latest
@@ -174,8 +167,9 @@ test('read, revise, reset, and preview terminal settings inside the bundled sett
       { describe: 'onChange to report the latest revision', timeoutMs: 10_000 },
     );
     expect(events.length).toBeGreaterThanOrEqual(1);
-    expect(result.stale?.code).toBe('E_INVALID_STATE');
-    expect(result.stale?.reason).toBe('revisionOutdated');
+    expect(result.stale.outcome).toBe('conflict');
+    expect(result.stale.revision).toBe(result.updated.revision);
+    expect(result.reset.outcome).toBe('saved');
     expect(result.reset.revision).toBeGreaterThan(result.updated.revision);
     expect(result.reset.size).toBe(result.defaultSize);
     expect(result.reset.fontOverride).toBe(null);
@@ -205,7 +199,7 @@ test('read, revise, reset, and preview terminal settings inside the bundled sett
       if (state?.overrides) {
         const { settings } = lx.control.terminal as ControlSurfaceTerminalApi;
         const latest = await settings.get();
-        await settings.update({ ...state.overrides, ifRevision: latest.revision });
+        await settings.update({ ...state.overrides, baseRevision: latest.revision });
       }
       delete states[key];
     }, stateKey);

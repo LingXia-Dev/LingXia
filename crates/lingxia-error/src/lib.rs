@@ -75,7 +75,6 @@ pub const REASONS: &[(&str, &str)] = &[
     ("notControlApp", code::PERMISSION_DENIED),
     ("tabAlreadyOpen", code::INVALID_STATE),
     ("stackFull", code::INVALID_STATE),
-    ("revisionOutdated", code::INVALID_STATE),
     ("appClosed", code::INVALID_STATE),
     ("pageUnloaded", code::INVALID_STATE),
     ("tabBarNotDeclared", code::INVALID_STATE),

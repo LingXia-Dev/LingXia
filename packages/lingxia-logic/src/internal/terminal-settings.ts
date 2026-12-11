@@ -165,6 +165,14 @@ export type TerminalPreviewController = {
   close(): Promise<void>;
 };
 
+/** Result of `lx.control.terminal.settings.update` and `reset`. */
+export type TerminalSettingsWriteResult = {
+  /** `'saved'` when applied; `'conflict'` when saved settings differed from `baseRevision`. */
+  readonly outcome: 'saved' | 'conflict';
+  /** Saved settings snapshot after applying (`'saved'`), or what is currently stored (`'conflict'`). */
+  readonly snapshot: TerminalSettingsSnapshot;
+};
+
 /** Read and change the saved terminal settings, checked against a revision. */
 export type TerminalSettingsApi = {
   /**
@@ -174,23 +182,25 @@ export type TerminalSettingsApi = {
    */
   get(): Promise<TerminalSettingsSnapshot>;
   /**
-   * Save the patched fields.
-   * @throws {E_INVALID_STATE} The saved settings moved past `ifRevision`; `reason` is `'revisionOutdated'`.
+   * Save the patched fields when the stored settings are still at `baseRevision`.
+   * @throws {E_PERMISSION_DENIED} Outside the host's own control surface.
+   * @throws {E_IO} The saved settings could not be read or written.
    */
   update(patch: TerminalSettingsPatch & {
     /** The `revision` the patch was made against. */
-    ifRevision: number;
-  }): Promise<TerminalSettingsSnapshot>;
+    baseRevision: number;
+  }): Promise<TerminalSettingsWriteResult>;
   /**
-   * Drop the user's overrides.
-   * @throws {E_INVALID_STATE} The saved settings moved past `ifRevision`; `reason` is `'revisionOutdated'`.
+   * Drop the user's overrides when the stored settings are still at `baseRevision`.
+   * @throws {E_PERMISSION_DENIED} Outside the host's own control surface.
+   * @throws {E_IO} The saved settings could not be read or written.
    */
   reset(options: {
     /** The `revision` the reset was decided against. */
-    ifRevision: number;
-    /** Reset only the font or only the theme; both when absent. */
+    baseRevision: number;
+    /** Reset only the font or only the theme; both when omitted. */
     scope?: 'font' | 'theme';
-  }): Promise<TerminalSettingsSnapshot>;
+  }): Promise<TerminalSettingsWriteResult>;
   /** Fires after saved settings, effective appearance, or fonts change. */
   onChange(listener: (snapshot: TerminalSettingsSnapshot) => unknown, options?: SignalOptions): () => void;
 };
