@@ -9903,6 +9903,10 @@ fn a_frame_callback_queued_by_a_task_that_changed_nothing_runs() {
     for (name, start) in [
         ("a yield", "await scheduler.yield()"),
         ("a timer", "await new Promise(r=>setTimeout(r,0))"),
+        (
+            "a timer set after a long run",
+            "let x=0;for(let i=0;i<2e6;i++)x+=i;await new Promise(r=>setTimeout(r,0))",
+        ),
     ] {
         let worker = ViewWorker::spawn("test-view").unwrap();
         let platform = Platform::new(&[&worker]);
@@ -9918,7 +9922,9 @@ fn a_frame_callback_queued_by_a_task_that_changed_nothing_runs() {
         assert_eq!(last(&host), ["n 0"]);
         tap(&host, 40.0, 30.0);
         platform.settle(&[&host]);
-        platform.advance_clocked(&[&host], Duration::from_millis(5));
+        // A page's timer is due at the host's clock plus the real time its task had run: under
+        // load a 0 ms timeout lands well past a few ms of this fake clock.
+        platform.advance_clocked(&[&host], Duration::from_secs(1));
         platform.settle(&[&host]);
         assert_eq!(last(&host), ["n 1"], "{name}: its frame callback ran");
     }
