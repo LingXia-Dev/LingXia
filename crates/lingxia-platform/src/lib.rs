@@ -157,10 +157,18 @@ pub use windows::{NativeExtensionModule, NativeExtensionReply, register_native_e
 #[cfg(target_os = "windows")]
 pub use windows::{
     WindowsTrayChange, WindowsUrlSurfaceWebTag, apply_staged_windows_update,
-    ensure_toast_activator, install_windows_aside_panel_bridge, install_windows_runtime_events,
-    install_windows_shell, remove_toast_registration, replay_windows_exclusive_update_ready,
+    install_windows_aside_panel_bridge, install_windows_runtime_events, install_windows_shell,
+    remove_toast_registration, replay_windows_exclusive_update_ready,
     set_windows_host_appearance_dark, sync_windows_ui,
 };
+#[cfg(all(target_os = "windows", not(feature = "fake")))]
+pub use windows::ensure_toast_activator;
+
+/// A fake platform registers nothing with the OS.
+#[cfg(all(target_os = "windows", feature = "fake"))]
+pub fn ensure_toast_activator(_platform: &Platform) -> Result<(), lingxia_error::Error> {
+    Ok(())
+}
 
 /// This target's OS platform. Host entry points construct it and convert with
 /// `Platform::from`, so they also type-check when `fake` replaces `Platform`.
