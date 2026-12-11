@@ -617,6 +617,7 @@ impl ViewSession {
         // retained layout would never add it.
         #[cfg(feature = "gpu")]
         if self.take_new_ring() {
+            crate::webgpu::ring::trace(format_args!("scene rebuilt for a new canvas ring"));
             self.retained = None;
         }
         // Drawings made outside render repaint the canvases this layout already shows.

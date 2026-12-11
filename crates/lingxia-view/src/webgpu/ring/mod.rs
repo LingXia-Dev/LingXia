@@ -221,6 +221,8 @@ struct Inner {
     /// device pixel at the device's scale (D1).
     scale: f32,
     opaque: bool,
+    /// The `TRACED_*` stages traced.
+    traced: u8,
 }
 
 /// One canvas's ring, shared by its page (View worker) and its compositor player.
@@ -230,6 +232,18 @@ pub struct Ring {
 }
 
 static RINGS: LazyLock<Mutex<HashMap<String, Arc<Ring>>>> = LazyLock::new(Default::default);
+
+/// Dev builds log each stage a canvas passes, so one that stays empty says where it stopped.
+pub(crate) fn trace(what: std::fmt::Arguments) {
+    if cfg!(any(test, feature = "dev")) {
+        log::info!(target: "lingxia_view", "VIEW_CANVAS_TRACE {what}");
+    }
+}
+
+// Stages traced once per ring.
+const TRACED_SLOT: u8 = 1;
+const TRACED_PRESENT: u8 = 2;
+const TRACED_SHOWN: u8 = 4;
 
 fn rings() -> std::sync::MutexGuard<'static, HashMap<String, Arc<Ring>>> {
     RINGS.lock().unwrap_or_else(|p| p.into_inner())
@@ -258,6 +272,7 @@ pub fn ring(key: &str) -> Option<Arc<Ring>> {
             generation: 0,
             scale: 1.0,
             opaque: true,
+            traced: 0,
         }),
         memory: memory()?,
     });
@@ -396,6 +411,13 @@ impl Ring {
             None if inner.slots.len() < SLOTS => {
                 let slot = self.memory.alloc(device, &desc)?;
                 let page = self.memory.wrap_page(&slot, device, &desc)?;
+                if inner.traced & TRACED_SLOT == 0 {
+                    inner.traced |= TRACED_SLOT;
+                    trace(format_args!(
+                        "slot made: {}x{} {:?}",
+                        desc.size[0], desc.size[1], desc.format
+                    ));
+                }
                 inner.slots.push(Entry {
                     slot: Arc::new(slot),
                     page: Some(page),
@@ -425,6 +447,10 @@ impl Ring {
             let seq = inner.next_seq;
             inner.next_seq += 1;
             let opaque = inner.opaque;
+            if inner.traced & TRACED_PRESENT == 0 {
+                inner.traced |= TRACED_PRESENT;
+                trace(format_args!("first frame presented (frame {seq})"));
+            }
             let device = inner.page_device.clone().ok_or(RingError::Lost)?;
             let entry = inner.slots.get(index).ok_or(RingError::Lost)?;
             if entry.state != State::Drawing {
@@ -533,6 +559,12 @@ impl Ring {
             let slot = Arc::clone(&inner.slots[index].slot);
             let texture = self.memory.wrap_ui(&slot, device, &desc)?;
             inner.slots[index].ui = Some((device.clone(), texture));
+        }
+        if inner.traced & TRACED_SHOWN == 0 {
+            inner.traced |= TRACED_SHOWN;
+            trace(format_args!(
+                "first frame taken by the compositor (frame {seq})"
+            ));
         }
         if inner.slots[index].state != State::Shown(seq) {
             // The slot shown before last is free: no UI frame in flight samples it any more.
@@ -898,6 +930,7 @@ pub struct Player {
 }
 
 pub fn open_player(key: &str) -> Result<Box<dyn crate::renderer::video::Player>, String> {
+    trace(format_args!("compositor player opened for {key}"));
     Ok(Box::new(Player {
         key: key.to_owned(),
         seen: 0,

@@ -23,6 +23,9 @@ const pixels = (points, scale) => Math.max(1, Math.round(points * scale));
 
 let headless = 0;
 
+// Dev builds log each stage a canvas passes, so one that stays empty says where it stopped.
+const trace = what => globalThis.__lingxiaGpuTrace?.(what);
+
 /** View's `OffscreenCanvas`: the canvas `onContext` receives; the runtime keeps its size. */
 export class OffscreenCanvas extends EventTarget {
   #width; #height; #context = null;
@@ -63,6 +66,7 @@ function contextCanvas(state, record) {
     height: own('height', () => record.height),
     getContext: { configurable: true, value(type) {
       // One context per canvas; its texture follows `width` and `height`, shown at `scale`.
+      if (type === 'webgpu' && !record.context) trace(`${state.name}: getContext('webgpu')`);
       if (type === 'webgpu') return record.context ??= new GPUCanvasContext(contextToken, canvas, {
         id: state.id, size: () => [record.width, record.height], scale: () => record.scale,
       });
@@ -105,6 +109,7 @@ export function commitGpuCanvases(canvases) {
       // The `onContext` of the mounting render opens every context of this canvas.
       state = { onContext: entry.onContext, name: entry.name, box: null, scale: 1, pixels: [0, 0], record: null, needs: true, resize: false, serial: 0 };
       live.set(cell, state);
+      trace(`${entry.name}: mounted`);
     }
     state.onResize = entry.onResize; state.name = entry.name; state.id = entry.id;
     if (state.maxScale !== entry.maxScale) { state.maxScale = entry.maxScale; resized(state); }
@@ -119,6 +124,7 @@ export function gpuCanvasLayout(cell, width, height, scale) {
   if (!state || !Number.isFinite(width) || !Number.isFinite(height)) return;
   if (state.box?.width === width && state.box?.height === height && state.device === deviceScale) return;
   state.box = { width, height }; state.device = deviceScale;
+  trace(`${state.name}: laid out at ${width}x${height} pt, scale ${deviceScale}`);
   resized(state);
   trigger();
 }
@@ -138,6 +144,7 @@ const empty = box => !box || box.width <= 0 || box.height <= 0;
 function trigger() {
   if (!visible) return;
   for (const state of live.values()) {
+    if (state.needs && empty(state.box) && !state.tracedWait) { state.tracedWait = true; trace(`${state.name}: shown, waiting for its layout`); }
     if (state.needs && !state.opening && !empty(state.box) && (!state.record || state.record.free)) {
       state.opening = true;
       nextTask(() => open(state));
@@ -159,6 +166,7 @@ function open(state) {
   contextLoading(1);
   const canvas = contextCanvas(state, record);
   const event = Object.freeze({ width: state.box.width, height: state.box.height, scale: state.scale, timeStamp: Date.now(), canvas, signal: controller.signal });
+  trace(`${state.name}: onContext delivered, ${event.width}x${event.height} pt at scale ${event.scale}`);
   let result;
   try { result = state.onContext(event); } catch (error) { failed(state, record, error); return; }
   Promise.resolve(result).then(disposer => settled(state, record, disposer), error => failed(state, record, error));
@@ -175,6 +183,7 @@ function settled(state, record, disposer) {
   if (record.state !== 'pending') return;
   unload(record);
   record.state = 'settled';
+  trace(`${state.name}: onContext settled`);
   record.disposer = typeof disposer === 'function' ? disposer : null;
   if (record.ended) { nextTask(() => dispose(state, record)); return; }
   // A resize held while pending arrives now, if it differs from the event's.
@@ -287,6 +296,7 @@ export function endPendingGpuContexts(why) {
 
 /** Native: the page is about to show, or left the screen; contexts stay across hide and show. */
 export function gpuCanvasVisible(shown) {
+  if (visible !== (shown === true)) trace(`page ${shown === true ? 'about to show' : 'hidden'}, ${live.size} WebGPU canvases`);
   visible = shown === true;
   trigger();
 }

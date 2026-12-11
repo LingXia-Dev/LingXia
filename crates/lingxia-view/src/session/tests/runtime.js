@@ -9926,7 +9926,10 @@ ${compose(hook, seen)}`;}
         if (answer === "null") warn2(native2("AdapterWhy")?.() || "this device has no WebGPU adapter: the View renders on the CPU");
         return null;
       }
-      if (answer) return new GPUAdapter(INTERNAL, JSON.parse(answer), featureLevel);
+      if (answer) {
+        globalThis.__lingxiaGpuTrace?.("requestAdapter: an adapter");
+        return new GPUAdapter(INTERNAL, JSON.parse(answer), featureLevel);
+      }
       if (Date.now() - started > ADAPTER_WAIT_MS) {
         warn2("the GPU renderer did not open within 3 s, so requestAdapter() resolved null");
         return null;
@@ -11706,6 +11709,7 @@ ${compose(hook, seen)}`;}
   var nextTask2 = (fn) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return scheduler.yield().then(fn)};
   var pixels2 = (points, scale) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.max(1, Math.round(points * scale))};
   var headless = 0;
+  var trace = (what) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaGpuTrace?.(what)};
   var _width, _height, _context;
   var OffscreenCanvas = class extends TargetClass {
     constructor(width, height) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -11755,6 +11759,7 @@ ${compose(hook, seen)}`;}
       width: own2("width", () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return record3.width}),
       height: own2("height", () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return record3.height}),
       getContext: { configurable: true, value(type2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (type2 === "webgpu" && !record3.context) trace(`${state2.name}: getContext('webgpu')`);
         if (type2 === "webgpu") return record3.context ?? (record3.context = new GPUCanvasContext(contextToken, canvas, {
           id: state2.id,
           size: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [record3.width, record3.height]},
@@ -11791,6 +11796,7 @@ ${compose(hook, seen)}`;}
       if (!state2) {
         state2 = { onContext: entry.onContext, name: entry.name, box: null, scale: 1, pixels: [0, 0], record: null, needs: true, resize: false, serial: 0 };
         live2.set(cell, state2);
+        trace(`${entry.name}: mounted`);
       }
       state2.onResize = entry.onResize;
       state2.name = entry.name;
@@ -11809,6 +11815,7 @@ ${compose(hook, seen)}`;}
     if (state2.box?.width === width && state2.box?.height === height && state2.device === deviceScale) return;
     state2.box = { width, height };
     state2.device = deviceScale;
+    trace(`${state2.name}: laid out at ${width}x${height} pt, scale ${deviceScale}`);
     resized(state2);
     trigger();
   }
@@ -11823,6 +11830,10 @@ ${compose(hook, seen)}`;}
   function trigger() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!visible) return;
     for (const state2 of live2.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (state2.needs && empty2(state2.box) && !state2.tracedWait) {
+        state2.tracedWait = true;
+        trace(`${state2.name}: shown, waiting for its layout`);
+      }
       if (state2.needs && !state2.opening && !empty2(state2.box) && (!state2.record || state2.record.free)) {
         state2.opening = true;
         nextTask2(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;return open2(state2)});
@@ -11854,6 +11865,7 @@ ${compose(hook, seen)}`;}
     contextLoading(1);
     const canvas = contextCanvas(state2, record3);
     const event = Object.freeze({ width: state2.box.width, height: state2.box.height, scale: state2.scale, timeStamp: Date.now(), canvas, signal: controller.signal });
+    trace(`${state2.name}: onContext delivered, ${event.width}x${event.height} pt at scale ${event.scale}`);
     let result2;
     try {
       result2 = state2.onContext(event);
@@ -11872,6 +11884,7 @@ ${compose(hook, seen)}`;}
     if (record3.state !== "pending") return;
     unload(record3);
     record3.state = "settled";
+    trace(`${state2.name}: onContext settled`);
     record3.disposer = typeof disposer === "function" ? disposer : null;
     if (record3.ended) {
       nextTask2(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;return dispose(state2, record3)});
@@ -11992,6 +12005,7 @@ ${compose(hook, seen)}`;}
     return ended;
   }
   function gpuCanvasVisible(shown2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (visible !== (shown2 === true)) trace(`page ${shown2 === true ? "about to show" : "hidden"}, ${live2.size} WebGPU canvases`);
     visible = shown2 === true;
     trigger();
   }
@@ -16668,10 +16682,16 @@ ${compose(hook, seen)}`;}
   // src/runtime/animation-frame.js
   var next = 1;
   var queued = /* @__PURE__ */ new Map();
+  var asked = false;
+  var ran = false;
   var messageOf5 = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error)};
   function requestAnimationFrame(callback) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof callback !== "function") throw TypeError("requestAnimationFrame: the callback must be a function");
     const id = next++;
+    if (!asked) {
+      asked = true;
+      globalThis.__lingxiaGpuTrace?.("requestAnimationFrame: the first callback queued");
+    }
     queued.set(id, callback);
     mark(FRAME);
     return id;
@@ -16688,6 +16708,10 @@ ${compose(hook, seen)}`;}
     const run = queued;
     queued = /* @__PURE__ */ new Map();
     unmark(FRAME);
+    if (!ran) {
+      ran = true;
+      globalThis.__lingxiaGpuTrace?.("requestAnimationFrame: the first callbacks ran");
+    }
     const time2 = performance.now();
     for (const callback of run.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       try {
@@ -16702,6 +16726,7 @@ ${compose(hook, seen)}`;}
   }
   function resetAnimationFrames() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     queued = /* @__PURE__ */ new Map();
+    asked = ran = false;
     unmark(FRAME);
   }
 

@@ -350,6 +350,8 @@ pub(super) struct Frames {
     stepped: bool,
     overruns: u32,
     said: [Option<std::time::Instant>; 2],
+    /// `requestAnimationFrame` callbacks held back by the page's state were traced.
+    held_traced: std::cell::Cell<bool>,
 }
 
 impl Frames {
@@ -387,8 +389,18 @@ impl ViewSession {
     /// `onFrame` is due. One that came on screen since the last frame asks for the next.
     pub(super) fn canvas_wakeup(&self, now: Duration) -> Result<Wakeup, String> {
         // `requestAnimationFrame` callbacks wait for the next frame of a shown page.
-        if self.frames_run() && self.words.marked(crate::engine::words::FRAME) {
-            return Ok(Wakeup::NextFrame);
+        if self.words.marked(crate::engine::words::FRAME) {
+            if self.frames_run() {
+                return Ok(Wakeup::NextFrame);
+            }
+            #[cfg(feature = "gpu")]
+            if !self.canvas_frames.held_traced.replace(true) {
+                crate::webgpu::ring::trace(format_args!(
+                    "requestAnimationFrame held: page visible {}, covered {}",
+                    self.animations.visible(),
+                    self.animations.covered()
+                ));
+            }
         }
         let shown = self.animated_shown();
         if !self.frames_run() || shown.is_empty() {

@@ -7,12 +7,14 @@ import { sited } from './errors.js';
 
 let next = 1;
 let queued = new Map();
+let asked = false, ran = false;
 
 const messageOf = error => error instanceof Error ? `${error.name === 'Error' ? '' : `${error.name}: `}${error.message}` : String(error);
 
 export function requestAnimationFrame(callback) {
   if (typeof callback !== 'function') throw TypeError("requestAnimationFrame: the callback must be a function");
   const id = next++;
+  if (!asked) { asked = true; globalThis.__lingxiaGpuTrace?.('requestAnimationFrame: the first callback queued'); }
   queued.set(id, callback);
   mark(FRAME);
   return id;
@@ -29,6 +31,7 @@ export function animationFrame() {
   const run = queued;
   queued = new Map();
   unmark(FRAME);
+  if (!ran) { ran = true; globalThis.__lingxiaGpuTrace?.('requestAnimationFrame: the first callbacks ran'); }
   const time = performance.now();
   for (const callback of run.values()) {
     try {
@@ -45,5 +48,6 @@ export function animationFrame() {
 
 export function resetAnimationFrames() {
   queued = new Map();
+  asked = ran = false;
   unmark(FRAME);
 }

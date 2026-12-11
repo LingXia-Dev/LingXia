@@ -126,7 +126,7 @@ async function adapterFor(featureLevel, fallback) {
       if (answer === 'null') warn(native('AdapterWhy')?.() || 'this device has no WebGPU adapter: the View renders on the CPU');
       return null;
     }
-    if (answer) return new GPUAdapter(INTERNAL, JSON.parse(answer), featureLevel);
+    if (answer) { globalThis.__lingxiaGpuTrace?.('requestAdapter: an adapter'); return new GPUAdapter(INTERNAL, JSON.parse(answer), featureLevel); }
     if (Date.now() - started > ADAPTER_WAIT_MS) {
       warn('the GPU renderer did not open within 3 s, so requestAdapter() resolved null');
       return null;

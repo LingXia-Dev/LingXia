@@ -3,6 +3,7 @@
 //! dropped with it, its objects and memory with it.
 use crate::engine::{JSArrayBuffer, JSContext, JSFunc, JSTypedArray, JSValue};
 use crate::webgpu::exec::Exec;
+use crate::webgpu::ring::trace;
 use crate::webgpu::stream;
 use crate::webgpu::{adapter, names};
 use rong::IntoJSValue as _;
@@ -44,6 +45,8 @@ pub(super) struct WebGpu {
     scope: u64,
     /// A canvas's ring was made since the page last built its scene, which adds its player.
     new_ring: bool,
+    /// Canvas failures warned of: each once per page.
+    warned: std::collections::HashSet<String>,
 }
 
 impl Drop for WebGpu {
@@ -71,12 +74,22 @@ impl WebGpu {
             words: None,
             scope,
             new_ring: false,
+            warned: Default::default(),
         }))
     }
 
+    /// A canvas failure reaches the log once per page, whatever the page does with its error.
+    fn warn_once(&mut self, message: String) {
+        if self.warned.len() < 32 && self.warned.insert(message.clone()) {
+            log::warn!(target: "lingxia_view", "VIEW_CANVAS: {message}");
+        }
+    }
+
     fn request(&mut self, request: &str) -> serde_json::Value {
-        let refuse =
-            |name: &str, message: String| serde_json::json!({ "error": name, "message": message });
+        let refuse = |name: &str, message: String| {
+            trace(format_args!("requestDevice refused: {name}: {message}"));
+            serde_json::json!({ "error": name, "message": message })
+        };
         let published = match adapter::published() {
             Ok(Some(published)) => published,
             Ok(None) => {
@@ -134,6 +147,11 @@ impl WebGpu {
         let importing = crate::renderer::gpu::video_device(&published.adapter, &descriptor);
         #[cfg(not(any(target_os = "android", target_env = "ohos")))]
         let importing = None;
+        let how = if importing.is_some() {
+            "with the import extensions"
+        } else {
+            "without the import extensions"
+        };
         let opened = match importing {
             Some(opened) => Ok(opened),
             None => pollster::block_on(published.adapter.request_device(&descriptor)),
@@ -149,6 +167,7 @@ impl WebGpu {
         };
         self.next += 1;
         let id = self.next;
+        trace(format_args!("device {id} opened {how}"));
         let lost = Arc::clone(&self.lost);
         let words = self.words.clone();
         device.set_device_lost_callback(move |reason, message| {
@@ -358,19 +377,31 @@ impl WebGpu {
             return;
         };
         let mut made = false;
+        let mut failed = None;
         match device.exec.canvas_config(json) {
             Ok((desc, opaque)) => match crate::webgpu::ring::ring(&key) {
                 Some(ring) => {
+                    trace(format_args!(
+                        "canvas {canvas} configured by device {id}: {json}"
+                    ));
                     ring.configure(desc, opaque);
                     made = fresh;
                 }
-                None => device
-                    .exec
-                    .report(crate::webgpu::exec::GpuError::validation(
-                        "configure: this platform has no WebGPU canvas yet",
-                    )),
+                None => {
+                    let error = "configure: this platform has no WebGPU canvas yet";
+                    failed = Some(error.to_owned());
+                    device
+                        .exec
+                        .report(crate::webgpu::exec::GpuError::validation(error));
+                }
             },
-            Err(error) => device.exec.report(error),
+            Err(error) => {
+                failed = Some(format!("configure {json}: {}", error.message));
+                device.exec.report(error);
+            }
+        }
+        if let Some(failed) = failed {
+            self.warn_once(failed);
         }
         self.new_ring |= made;
         self.tell();
@@ -416,11 +447,11 @@ impl WebGpu {
                 device
                     .exec
                     .adopt_invalid(texture, "a canvas texture with no slot");
+                let message = format!("getCurrentTexture: {error}");
                 device
                     .exec
-                    .report(crate::webgpu::exec::GpuError::validation(format!(
-                        "getCurrentTexture: {error}"
-                    )));
+                    .report(crate::webgpu::exec::GpuError::validation(message.clone()));
+                self.warn_once(message);
                 -1.0
             }
         };
@@ -446,11 +477,11 @@ impl WebGpu {
         }
         if let Err(error) = ring.present(slot as usize, &device.exec.queue) {
             ring.abandon(slot as usize);
+            let message = format!("present: {error}");
             device
                 .exec
-                .report(crate::webgpu::exec::GpuError::validation(format!(
-                    "present: {error}"
-                )));
+                .report(crate::webgpu::exec::GpuError::validation(message.clone()));
+            self.warn_once(message);
             self.tell();
         }
     }
@@ -734,6 +765,10 @@ pub(super) fn install(
         global
             .set("__lingxiaGpuTest", true)
             .map_err(|e| e.to_string())?;
+        set(
+            "__lingxiaGpuTrace",
+            JSFunc::new(context, |what: String| trace(format_args!("{what}"))),
+        )?;
         let webgpu = Rc::clone(state);
         set(
             "__lingxiaGpuDecodeOnly",
