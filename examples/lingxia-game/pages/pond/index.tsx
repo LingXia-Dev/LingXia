@@ -57,6 +57,7 @@ export function render({ data, actions }: View) {
           data-score={state.score}
           data-eaten={state.eaten}
           data-startled={state.startled}
+          data-appearance={env.appearance}
           className="w-full h-full"
           multiPointer
           onPointer={event => {

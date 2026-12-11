@@ -49,7 +49,9 @@ export class PondView {
   }
 
   private constructor(private app: Application, private koi: Texture, private world: World, private look: Look) {
+    // The appearance may have changed while Pixi started.
     this.night = look.current.night;
+    app.renderer.background.color = this.night ? WATER.night : WATER.day;
     this.boundary = new EventBoundary(app.stage);
     this.score = new Text({
       text: '0',
@@ -64,6 +66,7 @@ export class PondView {
       const text = new Text({
         text: '+1',
         style: { fontFamily: ['Fredoka', 'sans-serif'], fontWeight: '600', fontSize: 30, fill: 0xffe08a, padding: 4,
+          stroke: { color: SHADOW, width: 4, join: 'round' },
           dropShadow: { color: SHADOW, alpha: 0.6, blur: 3, distance: 1, angle: Math.PI / 2 } },
       });
       text.anchor.set(0.5);
@@ -167,7 +170,8 @@ export class PondView {
       if (!pop.text.visible) continue;
       pop.age += dt;
       pop.text.y -= dt * 40;
-      pop.text.alpha = Math.max(0, 1 - pop.age / 0.9);
+      // Opaque while it rises, so a fish under it never shows through; fades out at the end.
+      pop.text.alpha = Math.max(0, Math.min(1, (0.9 - pop.age) / 0.25));
       if (pop.age >= 0.9) pop.text.visible = false;
     }
     const rings = this.rings.clear();
