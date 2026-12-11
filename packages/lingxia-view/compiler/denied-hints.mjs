@@ -17,7 +17,7 @@ export const DENIED_HINTS = [
   [['crypto', 'Crypto', 'CryptoKey', 'SubtleCrypto'], 'do cryptography in Logic with `lx.*` and reach it through an action'],
   [[...range('WebGL', ['2RenderingContext', 'ActiveInfo', 'Buffer', 'ContextEvent', 'Framebuffer', 'Program', 'Query', 'Renderbuffer', 'RenderingContext', 'Sampler', 'Shader', 'ShaderPrecisionFormat', 'Sync', 'Texture', 'TransformFeedback', 'UniformLocation', 'VertexArrayObject'])],
     'draw with `<canvas context="webgpu">` (WebGPU), or 2D with a `<canvas>` and `useCanvas`'],
-  [['OffscreenCanvasRenderingContext2D', 'CanvasGradient', 'CanvasPattern', 'TextMetrics', 'ImageBitmap', 'ImageBitmapRenderingContext', 'createImageBitmap'],
+  [['CanvasGradient', 'CanvasPattern', 'TextMetrics', 'ImageBitmap', 'ImageBitmapRenderingContext', 'createImageBitmap'],
     'draw 2D through a `<canvas>` and its `useCanvas` handle'],
   [['Notification', 'NotificationEvent', 'PushManager', 'PushSubscription', 'PushSubscriptionOptions', 'PushMessageData', 'PushEvent', 'PushSubscriptionChangeEvent'],
     'notifications are Logic\'s: call `lx.*` from an action'],

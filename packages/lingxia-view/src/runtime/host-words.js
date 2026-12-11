@@ -8,7 +8,9 @@ const words = globalThis.__lingxiaHostWords instanceof Uint32Array ? globalThis.
 export const FAILURE = 2, PICKER = 4, HAPTIC = 8, REVEALS = 16, MEASURES = 32, KEYS = 64,
   REQUESTS = 128, ERRORS = 256, AUTOMATION = 512, TIMERS = 1024, LOCAL = 2048,
   // Set exactly while requestAnimationFrame callbacks wait for a frame.
-  FRAME = 4096;
+  FRAME = 4096,
+  // Set when any 2D OffscreenCanvas has draw ops waiting to flush at task end.
+  OFFSCREEN_2D = 8192;
 
 export function mark(bits) { words[0] |= bits; }
 export function unmark(bits) { words[0] &= ~bits; }

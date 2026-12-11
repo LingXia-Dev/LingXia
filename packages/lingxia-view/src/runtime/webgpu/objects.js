@@ -14,6 +14,7 @@ import { pageTimer } from '../timers.js';
 import { ImageBitmap, bitmapId, pixelsBitmap } from '../image-bitmap.js';
 import { ImageData } from '../canvas.js';
 import { OffscreenCanvas, canvasContextOf } from '../gpu-canvas.js';
+import { OffscreenCanvasRenderingContext2D, bitmapIdOf2D } from '../offscreen-canvas-2d.js';
 import { DOMException } from '../events.js';
 const warn = message => globalThis.__lingxiaWarn?.(`VIEW_WEBGPU: ${message}`);
 const EMPTY = Object.freeze([]);
@@ -789,8 +790,10 @@ export function copyExternalImageToTexture(state, source, destination, copySize)
   if (image instanceof ImageBitmap && !id) throw invalidState('copyExternalImageToTexture: the ImageBitmap is closed');
   if (image instanceof OffscreenCanvas) {
     if (!w || !h) throw invalidState('copyExternalImageToTexture: the OffscreenCanvas has no pixels');
-    if (canvasContextOf(image)) throw new DOMException('copyExternalImageToTexture: View copies no WebGPU canvas; use ImageData or ImageBitmap, or copy its texture with copyTextureToTexture', 'NotSupportedError');
-    id = 0;
+    const ctx = canvasContextOf(image);
+    if (ctx instanceof OffscreenCanvasRenderingContext2D) id = bitmapIdOf2D(ctx);
+    else if (ctx) throw new DOMException('copyExternalImageToTexture: View copies no WebGPU canvas; use ImageData or ImageBitmap, or copy its texture with copyTextureToTexture', 'NotSupportedError');
+    else id = 0;
   }
   if (image instanceof ImageData) id = temp = pixelsBitmap(image);
   try {

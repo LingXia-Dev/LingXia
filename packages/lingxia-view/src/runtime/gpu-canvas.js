@@ -7,6 +7,7 @@ import { EventTarget, DOMException } from './events.js';
 import { AbortController } from './abort.js';
 import { sited } from './errors.js';
 import { GPUCanvasContext, contextToken, unconfigureCanvas } from './webgpu/canvas.js';
+import { OffscreenCanvasRenderingContext2D, create2DContext, resize2DContext, transfer2DToImageBitmap, convertToBlob2D, resetOffscreen2d } from './offscreen-canvas-2d.js';
 
 const ABANDON_MS = 10000, MAX_SCALE = 2, WEBGL = new Set(['webgl', 'webgl2', 'experimental-webgl']);
 
@@ -29,26 +30,64 @@ const trace = what => globalThis.__lingxiaGpuTrace?.(what);
 
 // The context a canvas made, if any: what copyExternalImageToTexture asks of a canvas source.
 const CONTEXT = Symbol('context');
-/** The WebGPU context `canvas` has made, or null. */
+/** The context `canvas` has made (2D or WebGPU), or null. */
 export const canvasContextOf = canvas => canvas[CONTEXT] ?? null;
 
-/** View's `OffscreenCanvas`: the canvas `onContext` receives; the runtime keeps its size. */
+/** View's `OffscreenCanvas`: supports `'2d'` (CPU-rasterized) and `'webgpu'`; the canvas `onContext` receives keeps its size from the box. */
 export class OffscreenCanvas extends EventTarget {
-  #width; #height; #context = null;
+  #width; #height; #context = null; #contextType = null;
   get [CONTEXT]() { return this.#context; }
   constructor(width, height) {
     super();
     this.#width = width >>> 0; this.#height = height >>> 0;
   }
   get width() { return this.#width; }
-  set width(value) { this.#width = value >>> 0; }
+  set width(value) {
+    const next = value >>> 0;
+    if (this.#contextType === '2d') resize2DContext(this.#context, next, this.#height);
+    this.#width = next;
+  }
   get height() { return this.#height; }
-  set height(value) { this.#height = value >>> 0; }
-  getContext(type) {
+  set height(value) {
+    const next = value >>> 0;
+    if (this.#contextType === '2d') resize2DContext(this.#context, this.#width, next);
+    this.#height = next;
+  }
+  getContext(type, options) {
+    if (this.#contextType !== null && this.#contextType !== type) {
+      if (WEBGL.has(type)) warn(`VIEW_WEBGPU: getContext('${type}') on an OffscreenCanvas answers null: View has WebGPU: use three/webgpu, or Pixi with preference 'webgpu'`);
+      return null;
+    }
+    if (type === '2d') {
+      if (!this.#context) {
+        this.#context = create2DContext(this, options);
+        this.#contextType = '2d';
+      }
+      return this.#context;
+    }
     // A canvas no element shows: its frames are drawn and never composited.
-    if (type === 'webgpu') return this.#context ??= new GPUCanvasContext(contextToken, this, { id: -(++headless), size: () => [this.#width, this.#height], scale: () => 1 });
+    if (type === 'webgpu') {
+      if (!this.#context) {
+        this.#context = new GPUCanvasContext(contextToken, this, { id: -(++headless), size: () => [this.#width, this.#height], scale: () => 1 });
+        this.#contextType = 'webgpu';
+      }
+      return this.#context;
+    }
     if (WEBGL.has(type)) warn(`VIEW_WEBGPU: getContext('${type}') on an OffscreenCanvas answers null: View has WebGPU: use three/webgpu, or Pixi with preference 'webgpu'`);
     return null;
+  }
+  transferToImageBitmap() {
+    const ctx = this[CONTEXT];
+    if (ctx instanceof OffscreenCanvasRenderingContext2D) return transfer2DToImageBitmap(this, ctx);
+    if (ctx) throw new DOMException('transferToImageBitmap: View does not transfer a WebGPU canvas', 'NotSupportedError');
+    throw new DOMException('transferToImageBitmap: the OffscreenCanvas has no context', 'InvalidStateError');
+  }
+  convertToBlob(options) {
+    const ctx = this[CONTEXT];
+    if (ctx && !(ctx instanceof OffscreenCanvasRenderingContext2D)) {
+      return Promise.reject(new DOMException('convertToBlob: View does not encode a WebGPU canvas', 'NotSupportedError'));
+    }
+    return convertToBlob2D(this, ctx, options);
   }
 }
 
@@ -313,4 +352,5 @@ export function resetGpuCanvases() {
   // A reset page's pending calls no longer load anything that will show.
   for (const [cell, state] of live) { close(cell, state); if (state.record) unload(state.record); }
   live = new Map();
+  resetOffscreen2d();
 }

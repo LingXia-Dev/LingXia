@@ -39,6 +39,9 @@ export class ImageBitmap {
 /** The native id of `bitmap`, 0 once closed. */
 export const bitmapId = bitmap => bitmap[ID];
 
+/** Wraps an existing native bitmap id as an `ImageBitmap` (e.g. from `transferToImageBitmap`). */
+export const wrapBitmap = (id, width, height) => new ImageBitmap(INTERNAL, id, width, height);
+
 /** Native: one `ImageData`'s pixels as a native bitmap for one copy; its id, which the caller closes. */
 export function pixelsBitmap(image) {
   const made = JSON.parse(globalThis.__lingxiaBitmapMake(0, bytesOf(image), image.width, image.height, '{}'));

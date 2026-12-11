@@ -1499,16 +1499,34 @@ export declare class EventTarget {
   dispatchEvent(event: Event): boolean;
 }
 /**
+ * The 2D rendering context of an `OffscreenCanvas`, also a global: the same drawing surface as
+ * `CanvasContext`, plus pixel readback (`getImageData`), `canvas` and a no-op `commit`.
+ */
+export interface OffscreenCanvasRenderingContext2D extends CanvasContext {
+  readonly canvas: OffscreenCanvas;
+  /** No-op; draws flush to the backing store automatically. */
+  commit(): void;
+  /** Reads a rectangle of straight RGBA8 pixels in sRGB from the backing store. */
+  getImageData(sx: number, sy: number, sw: number, sh: number, settings?: { colorSpace?: "srgb" | "display-p3" }): ImageData;
+}
+/**
  * The standard `OffscreenCanvas`, also a global. The canvas `onContext` hands stands for its
- * `<canvas>`: its size follows the box at `scale`. `getContext('webgpu')` answers a canvas's one
- * WebGPU context; `'webgl'` and `'webgl2'` answer null, as View has no WebGL.
+ * `<canvas>`: its size follows the box at `scale`. `getContext('2d')` returns a CPU-rasterized
+ * 2D context (at most 4096 px a side and 12 megapixels, counted in the page's 256 MiB bitmap
+ * budget); `getContext('webgpu')` answers a canvas's one WebGPU context; `'webgl'` and `'webgl2'`
+ * answer null, as View has no WebGL.
  */
 export declare class OffscreenCanvas extends EventTarget {
   constructor(width: number, height: number);
   width: number;
   height: number;
+  getContext(type: "2d", options?: { alpha?: boolean; willReadFrequently?: boolean }): OffscreenCanvasRenderingContext2D | null;
   getContext(type: "webgpu", options?: unknown): GPUCanvasContext | null;
   getContext(type: string, options?: unknown): null;
+  /** Snapshots the canvas's pixels into an `ImageBitmap` and clears the canvas. */
+  transferToImageBitmap(): ImageBitmap;
+  /** Encodes the canvas as a `Blob` (`image/png` by default, or `image/jpeg`). */
+  convertToBlob(options?: { type?: string; quality?: number }): Promise<Blob>;
 }
 /** The standard `DOMException`, also a global: the errors web APIs throw, told apart by `name`. */
 export declare class DOMException extends Error {

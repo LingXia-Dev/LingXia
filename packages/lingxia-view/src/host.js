@@ -27,6 +27,7 @@ import { Event, EventTarget, DOMException } from './runtime/events.js';
 import { AudioContext, AudioNode, AudioParam, AudioBuffer, AudioScheduledSourceNode, AudioBufferSourceNode, OscillatorNode, GainNode, StereoPannerNode, PannerNode, BiquadFilterNode, DynamicsCompressorNode, AudioDestinationNode, AudioListener, AudioSession, audioEvents, session as audioSession } from './runtime/audio.js';
 import { scheduler, setPageTasks, runYields, longTask } from './runtime/task.js';
 import { OffscreenCanvas, gpuCanvasVisible } from './runtime/gpu-canvas.js';
+import { OffscreenCanvasRenderingContext2D, offscreen2dTaskEnd } from './runtime/offscreen-canvas-2d.js';
 import { ImageBitmap, createImageBitmap, bitmapDone } from './runtime/image-bitmap.js';
 import { requestAnimationFrame, cancelAnimationFrame, animationFrame } from './runtime/animation-frame.js';
 import { gpu, loseGpu, gpuTaskEnd, exposeWebGPU, hasWebGPU, installTestHook as installWebGPUTestHook } from './runtime/webgpu/index.js';
@@ -107,7 +108,7 @@ export function publishHost(render, catalog, page) {
     __lingxiaReceiveActionResponse: receiveActionResponse, __lingxiaTakeActionErrors: takeActionErrors, __lingxiaTakeHandlerFailure: takeHandlerFailure, __lingxiaSetLoudFailures: setLoudFailures,
     __lingxiaReleasePress: releasePress, __lingxiaRepeatPress: repeatPress, __lingxiaEndRepeat: endRepeat, __lingxiaRequestLeave: requestLeave,
     __lingxiaEnvReads: envReads, __lingxiaSetNow: setNow, __lingxiaPageTasks: setPageTasks, __lingxiaRunYields: runYields, __lingxiaLongTask: longTask,
-    __lingxiaAnimationFrame: animationFrame, __lingxiaGpuCanvasVisible: gpuCanvasVisible, __lingxiaGpuCanvasLose: loseGpu, __lingxiaGpuTaskEnd: gpuTaskEnd,
+    __lingxiaAnimationFrame: animationFrame, __lingxiaGpuCanvasVisible: gpuCanvasVisible, __lingxiaGpuCanvasLose: loseGpu, __lingxiaGpuTaskEnd: gpuTaskEnd, __lingxiaOffscreen2dTaskEnd: offscreen2dTaskEnd,
     __lingxiaTakeKeyCommands: takeKeyCommands, __lingxiaKeyCommand: keyCommand,
     __lingxiaRunTimers: runTimers, __lingxiaTimerDue: timerDue, __lingxiaTimersChanged: timersChanged,
     __lingxiaAutomationAction: automationAction, __lingxiaTakeAutomationResults: takeAutomationResults,
@@ -145,7 +146,7 @@ else if (globalThis.performance.now !== performance.now) {
 }
 // The Web Worker global scope engines run in: their loaders fetch and test `instanceof` against
 // these.
-const scope = { self: globalThis, WorkerGlobalScope, ...scopeEvents, navigator, location, fetch, Headers, Request, Response, Event, EventTarget, DOMException, scheduler, OffscreenCanvas, ImageBitmap, createImageBitmap, requestAnimationFrame, cancelAnimationFrame, AudioContext, AudioNode,
+const scope = { self: globalThis, WorkerGlobalScope, ...scopeEvents, navigator, location, fetch, Headers, Request, Response, Event, EventTarget, DOMException, scheduler, OffscreenCanvas, OffscreenCanvasRenderingContext2D, ImageBitmap, createImageBitmap, requestAnimationFrame, cancelAnimationFrame, AudioContext, AudioNode,
   AudioParam, AudioBuffer, AudioScheduledSourceNode, AudioBufferSourceNode, OscillatorNode, GainNode, StereoPannerNode, PannerNode,
   BiquadFilterNode, DynamicsCompressorNode, AudioDestinationNode, AudioListener, AudioSession };
 for (const [name, value] of Object.entries(scope)) globalThis[name] ??= value;

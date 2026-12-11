@@ -101,7 +101,6 @@
     "NavigationPreloadManager",
     "Notification",
     "NotificationEvent",
-    "OffscreenCanvasRenderingContext2D",
     "Performance",
     "PerformanceEntry",
     "PerformanceMark",
