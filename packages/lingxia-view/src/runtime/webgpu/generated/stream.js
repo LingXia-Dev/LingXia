@@ -282,7 +282,7 @@ export function createRenderPipeline(s, pipeline, request, descriptor, ctx) {
 /** `getBindGroupLayout` (11). */
 export function getBindGroupLayout(s, layout, pipeline, index) {
   const MOST = 4, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = layout;
@@ -325,7 +325,7 @@ export function createQuerySet(s, set, descriptor, ctx) {
 /** `destroy` (15). */
 export function destroy(s, object) {
   const MOST = 2, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = object;
@@ -336,7 +336,7 @@ export function destroy(s, object) {
 /** `drop` (16). */
 export function drop(s, object) {
   const MOST = 2, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = object;
@@ -347,7 +347,7 @@ export function drop(s, object) {
 /** `mapAsync` (17). */
 export function mapAsync(s, buffer, request, mode, offset, size) {
   const MOST = 9, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = buffer;
@@ -373,7 +373,7 @@ export function writeMapped(s, buffer, offset, data) {
 /** `unmap` (19). */
 export function unmap(s, buffer) {
   const MOST = 2, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = buffer;
@@ -406,7 +406,7 @@ export function beginComputePass(s, pass, encoder, descriptor, ctx) {
 /** `copyBufferToBuffer` (22). */
 export function copyBufferToBuffer(s, encoder, source, sourceOffset, destination, destinationOffset, size) {
   const MOST = 11, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = encoder;
@@ -458,7 +458,7 @@ export function copyTextureToTexture(s, encoder, source, destination, size, ctx)
 /** `clearBuffer` (26). */
 export function clearBuffer(s, encoder, buffer, offset, size) {
   const MOST = 8, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = encoder;
@@ -472,7 +472,7 @@ export function clearBuffer(s, encoder, buffer, offset, size) {
 /** `resolveQuerySet` (27). */
 export function resolveQuerySet(s, encoder, set, first, count, destination, destinationOffset) {
   const MOST = 8, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = encoder;
@@ -509,7 +509,7 @@ export function pushDebugGroup(s, encoder, label) {
 /** `popDebugGroup` (30). */
 export function popDebugGroup(s, encoder) {
   const MOST = 2, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = encoder;
@@ -530,7 +530,7 @@ export function insertDebugMarker(s, encoder, label) {
 /** `setPipeline` (32). */
 export function setPipeline(s, pass, pipeline) {
   const MOST = 3, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = pass;
@@ -541,20 +541,22 @@ export function setPipeline(s, pass, pipeline) {
 }
 /** `setBindGroup` (33). */
 export function setBindGroup(s, pass, index, group, offsets) {
-  const MOST = 5, start = s.begin(MOST);
-  let a = s.words, n = start + 1;
-  try {
-    a[n++] = pass;
-    a[n++] = typeof index === 'number' && (index >>> 0) === index ? index : u32(index, "setBindGroup: index");
-    a[n++] = group;
-    { const list = offsets, count = list.length >>> 0; s.length = n; s.reserve(count + MOST); a = s.words; a[n++] = count; for (let i = 0; i < count; i++) a[n++] = u32(list[i], "setBindGroup: offsets"); }
-  } catch (error) { s.rollback(start); throw error; }
-  s.end(start, n, 33);
+  const MOST = 5, start = s.length;
+  if (start + MOST > s.capacity) s.reserve(MOST);
+  let a = s.words;
+  let n = start + 1;
+  a[n++] = pass;
+  a[n++] = typeof index === 'number' && (index >>> 0) === index ? index : u32(index, "setBindGroup: index");
+  a[n++] = group;
+  { const list = offsets, count = list.length >>> 0; if (n + count + MOST > s.capacity) { const at = s.length; s.length = n; s.reserve(count + MOST); s.length = at; a = s.words; } a[n++] = count; for (let i = 0; i < count; i++) a[n++] = u32(list[i], "setBindGroup: offsets"); }
+  a[start] = 33 | ((n - start) << 10);
+  s.length = n;
+  if (start === 0) s.onFirst?.();
 }
 /** `setVertexBuffer` (34). */
 export function setVertexBuffer(s, pass, slot, buffer, offset, size) {
   const MOST = 9, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = pass;
@@ -569,7 +571,7 @@ export function setVertexBuffer(s, pass, slot, buffer, offset, size) {
 /** `setIndexBuffer` (35). */
 export function setIndexBuffer(s, pass, buffer, format, offset, size) {
   const MOST = 9, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = pass;
@@ -584,7 +586,7 @@ export function setIndexBuffer(s, pass, buffer, format, offset, size) {
 /** `draw` (36). */
 export function draw(s, pass, vertexCount, instanceCount, firstVertex, firstInstance) {
   const MOST = 6, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = pass;
@@ -599,7 +601,7 @@ export function draw(s, pass, vertexCount, instanceCount, firstVertex, firstInst
 /** `drawIndexed` (37). */
 export function drawIndexed(s, pass, indexCount, instanceCount, firstIndex, baseVertex, firstInstance) {
   const MOST = 7, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = pass;
@@ -615,7 +617,7 @@ export function drawIndexed(s, pass, indexCount, instanceCount, firstIndex, base
 /** `drawIndirect` (38). */
 export function drawIndirect(s, pass, buffer, offset) {
   const MOST = 5, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = pass;
@@ -628,7 +630,7 @@ export function drawIndirect(s, pass, buffer, offset) {
 /** `drawIndexedIndirect` (39). */
 export function drawIndexedIndirect(s, pass, buffer, offset) {
   const MOST = 5, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = pass;
@@ -641,7 +643,7 @@ export function drawIndexedIndirect(s, pass, buffer, offset) {
 /** `setViewport` (40). */
 export function setViewport(s, pass, x, y, width, height, minDepth, maxDepth) {
   const MOST = 8, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = pass;
@@ -658,7 +660,7 @@ export function setViewport(s, pass, x, y, width, height, minDepth, maxDepth) {
 /** `setScissorRect` (41). */
 export function setScissorRect(s, pass, x, y, width, height) {
   const MOST = 6, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = pass;
@@ -683,7 +685,7 @@ export function setBlendConstant(s, pass, color, ctx) {
 /** `setStencilReference` (43). */
 export function setStencilReference(s, pass, reference) {
   const MOST = 3, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = pass;
@@ -695,7 +697,7 @@ export function setStencilReference(s, pass, reference) {
 /** `beginOcclusionQuery` (44). */
 export function beginOcclusionQuery(s, pass, index) {
   const MOST = 3, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = pass;
@@ -707,7 +709,7 @@ export function beginOcclusionQuery(s, pass, index) {
 /** `endOcclusionQuery` (45). */
 export function endOcclusionQuery(s, pass) {
   const MOST = 2, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = pass;
@@ -728,7 +730,7 @@ export function executeBundles(s, pass, bundles, ctx) {
 /** `setComputePipeline` (47). */
 export function setComputePipeline(s, pass, pipeline) {
   const MOST = 3, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = pass;
@@ -740,7 +742,7 @@ export function setComputePipeline(s, pass, pipeline) {
 /** `dispatchWorkgroups` (48). */
 export function dispatchWorkgroups(s, pass, x, y, z) {
   const MOST = 5, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = pass;
@@ -754,7 +756,7 @@ export function dispatchWorkgroups(s, pass, x, y, z) {
 /** `dispatchWorkgroupsIndirect` (49). */
 export function dispatchWorkgroupsIndirect(s, pass, buffer, offset) {
   const MOST = 5, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = pass;
@@ -767,7 +769,7 @@ export function dispatchWorkgroupsIndirect(s, pass, buffer, offset) {
 /** `end` (50). */
 export function end(s, pass) {
   const MOST = 2, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = pass;
@@ -835,7 +837,7 @@ export function copyExternalImageToTexture(s, bitmap, sourceX, sourceY, flipY, d
 /** `onSubmittedWorkDone` (56). */
 export function onSubmittedWorkDone(s, request) {
   const MOST = 2, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = typeof request === 'number' && (request >>> 0) === request ? request : u32(request, "onSubmittedWorkDone: request");
@@ -846,7 +848,7 @@ export function onSubmittedWorkDone(s, request) {
 /** `pushErrorScope` (57). */
 export function pushErrorScope(s, filter) {
   const MOST = 2, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = enumIndex(ENUM_INDEX[24], filter, "pushErrorScope: filter");
@@ -857,7 +859,7 @@ export function pushErrorScope(s, filter) {
 /** `popErrorScope` (58). */
 export function popErrorScope(s, request) {
   const MOST = 2, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = typeof request === 'number' && (request >>> 0) === request ? request : u32(request, "popErrorScope: request");
@@ -868,7 +870,7 @@ export function popErrorScope(s, request) {
 /** `getCompilationInfo` (59). */
 export function getCompilationInfo(s, module, request) {
   const MOST = 3, start = s.length;
-  if (start + MOST > s.words.length) s.reserve(MOST);
+  if (start + MOST > s.capacity) s.reserve(MOST);
   const a = s.words;
   let n = start + 1;
   a[n++] = module;

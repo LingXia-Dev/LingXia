@@ -132,7 +132,9 @@ function jsWrite(type, value, what) {
     case 'opt': return `if (${value} === undefined) a[n++] = 0; else { a[n++] = 1; ${jsWrite(type.of, value, what)} }`;
     case 'list': {
       const item = type.of.t === 'u32' ? `u32(list[i], ${what})` : 'list[i]';
-      return `{ const list = ${value}, count = list.length >>> 0; s.length = n; s.reserve(count + MOST); a = s.words; a[n++] = count; for (let i = 0; i < count; i++) a[n++] = ${item}; }`;
+      // Growth copies words up to the length, so the length is n for the copy and back after: an inline
+      // command still commits only at its end.
+      return `{ const list = ${value}, count = list.length >>> 0; if (n + count + MOST > s.capacity) { const at = s.length; s.length = n; s.reserve(count + MOST); s.length = at; a = s.words; } a[n++] = count; for (let i = 0; i < count; i++) a[n++] = ${item}; }`;
     }
   }
   throw Error(`no inline write for ${type.t}`);
@@ -152,7 +154,7 @@ function jsOps(stream) {
     const fixed = args.every(arg => isScalarArg(arg.type));
     // Only a command whose arguments all fit inline commits nothing before its end: the rest
     // roll back on a throw.
-    const inline = args.every(({ type }) => isScalarArg(type) && !['str', 'bytes', 'list'].includes(type.t));
+    const inline = args.every(({ type }) => isScalarArg(type) && !['str', 'bytes'].includes(type.t));
     const params = ['s', ...args.map(arg => arg.name), ...(fixed ? [] : ['ctx'])].join(', ');
     const what = name => JSON.stringify(`${op.name}: ${name}`);
     // Words an inline write may take at most; lists, strings and dictionaries reserve their own.
@@ -167,8 +169,8 @@ function jsOps(stream) {
       // with no call but the conversions off their fast paths. A throw writes nothing past
       // \`length\`, so it needs no rollback.
       lines.push(`  const MOST = ${most}, start = s.length;`);
-      lines.push(`  if (start + MOST > s.words.length) s.reserve(MOST);`);
-      lines.push(`  const a = s.words;`);
+      lines.push(`  if (start + MOST > s.capacity) s.reserve(MOST);`);
+      lines.push(`  ${args.some(({ type }) => type.t === 'list') ? 'let' : 'const'} a = s.words;`);
       lines.push(`  let n = start + 1;`);
       lines.push(...body);
       lines.push(`  a[start] = ${code} | ((n - start) << ${OP_BITS});`);

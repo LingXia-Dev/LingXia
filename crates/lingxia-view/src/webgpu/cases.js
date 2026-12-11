@@ -616,7 +616,7 @@
   }
   function getBindGroupLayout(s, layout, pipeline, index) {
     const MOST = 4, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = layout;
@@ -676,7 +676,7 @@
   }
   function destroy(s, object) {
     const MOST = 2, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = object;
@@ -686,7 +686,7 @@
   }
   function drop(s, object) {
     const MOST = 2, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = object;
@@ -696,7 +696,7 @@
   }
   function mapAsync(s, buffer, request, mode, offset, size) {
     const MOST = 9, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = buffer;
@@ -743,7 +743,7 @@
   }
   function unmap(s, buffer) {
     const MOST = 2, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = buffer;
@@ -787,7 +787,7 @@
   }
   function copyBufferToBuffer(s, encoder, source, sourceOffset, destination, destinationOffset, size) {
     const MOST = 11, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = encoder;
@@ -896,7 +896,7 @@
   }
   function clearBuffer(s, encoder, buffer, offset, size) {
     const MOST = 8, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = encoder;
@@ -921,7 +921,7 @@
   }
   function resolveQuerySet(s, encoder, set, first, count, destination, destinationOffset) {
     const MOST = 8, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = encoder;
@@ -973,7 +973,7 @@
   }
   function popDebugGroup(s, encoder) {
     const MOST = 2, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = encoder;
@@ -999,7 +999,7 @@
   }
   function setPipeline(s, pass, pipeline) {
     const MOST = 3, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -1009,29 +1009,32 @@
     if (start === 0) s.onFirst?.();
   }
   function setBindGroup(s, pass, index, group, offsets) {
-    const MOST = 5, start = s.begin(MOST);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = pass;
-      a[n++] = typeof index === "number" && index >>> 0 === index ? index : u32(index, "setBindGroup: index");
-      a[n++] = group;
-      {
-        const list = offsets, count = list.length >>> 0;
+    const MOST = 5, start = s.length;
+    if (start + MOST > s.capacity) s.reserve(MOST);
+    let a = s.words;
+    let n = start + 1;
+    a[n++] = pass;
+    a[n++] = typeof index === "number" && index >>> 0 === index ? index : u32(index, "setBindGroup: index");
+    a[n++] = group;
+    {
+      const list = offsets, count = list.length >>> 0;
+      if (n + count + MOST > s.capacity) {
+        const at = s.length;
         s.length = n;
         s.reserve(count + MOST);
+        s.length = at;
         a = s.words;
-        a[n++] = count;
-        for (let i = 0; i < count; i++) a[n++] = u32(list[i], "setBindGroup: offsets");
       }
-    } catch (error) {
-      s.rollback(start);
-      throw error;
+      a[n++] = count;
+      for (let i = 0; i < count; i++) a[n++] = u32(list[i], "setBindGroup: offsets");
     }
-    s.end(start, n, 33);
+    a[start] = 33 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
   }
   function setVertexBuffer(s, pass, slot, buffer, offset, size) {
     const MOST = 9, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -1057,7 +1060,7 @@
   }
   function setIndexBuffer(s, pass, buffer, format, offset, size) {
     const MOST = 9, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -1083,7 +1086,7 @@
   }
   function draw(s, pass, vertexCount, instanceCount, firstVertex, firstInstance) {
     const MOST = 6, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -1097,7 +1100,7 @@
   }
   function drawIndexed(s, pass, indexCount, instanceCount, firstIndex, baseVertex, firstInstance) {
     const MOST = 7, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -1112,7 +1115,7 @@
   }
   function drawIndirect(s, pass, buffer, offset) {
     const MOST = 5, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -1128,7 +1131,7 @@
   }
   function drawIndexedIndirect(s, pass, buffer, offset) {
     const MOST = 5, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -1144,7 +1147,7 @@
   }
   function setViewport(s, pass, x, y, width, height, minDepth, maxDepth) {
     const MOST = 8, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -1160,7 +1163,7 @@
   }
   function setScissorRect(s, pass, x, y, width, height) {
     const MOST = 6, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -1190,7 +1193,7 @@
   }
   function setStencilReference(s, pass, reference) {
     const MOST = 3, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -1201,7 +1204,7 @@
   }
   function beginOcclusionQuery(s, pass, index) {
     const MOST = 3, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -1212,7 +1215,7 @@
   }
   function endOcclusionQuery(s, pass) {
     const MOST = 2, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -1238,7 +1241,7 @@
   }
   function setComputePipeline(s, pass, pipeline) {
     const MOST = 3, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -1249,7 +1252,7 @@
   }
   function dispatchWorkgroups(s, pass, x, y, z) {
     const MOST = 5, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -1262,7 +1265,7 @@
   }
   function dispatchWorkgroupsIndirect(s, pass, buffer, offset) {
     const MOST = 5, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -1278,7 +1281,7 @@
   }
   function end(s, pass) {
     const MOST = 2, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -1395,7 +1398,7 @@
   }
   function onSubmittedWorkDone(s, request) {
     const MOST = 2, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = typeof request === "number" && request >>> 0 === request ? request : u32(request, "onSubmittedWorkDone: request");
@@ -1405,7 +1408,7 @@
   }
   function pushErrorScope(s, filter) {
     const MOST = 2, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = enumIndex(ENUM_INDEX[24], filter, "pushErrorScope: filter");
@@ -1415,7 +1418,7 @@
   }
   function popErrorScope(s, request) {
     const MOST = 2, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = typeof request === "number" && request >>> 0 === request ? request : u32(request, "popErrorScope: request");
@@ -1425,7 +1428,7 @@
   }
   function getCompilationInfo(s, module, request) {
     const MOST = 3, start = s.length;
-    if (start + MOST > s.words.length) s.reserve(MOST);
+    if (start + MOST > s.capacity) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = module;
@@ -1454,6 +1457,7 @@
   ].filter((name) => typeof globalThis[name] === "function");
   var byteViews = /* @__PURE__ */ new WeakMap();
   var isArray = Array.isArray;
+  var isView = ArrayBuffer.isView;
   var Stream = class {
     /**
      * `alloc(which, bytes)` answers memory native shares (0 words, 1 arena), or nothing: then the
@@ -1485,6 +1489,7 @@
     }
     _words(words) {
       this.words = words;
+      this.capacity = words.length;
       this.f32 = new Float32Array(words.buffer);
       this.wordBytes = new Uint8Array(words.buffer);
     }
@@ -1492,12 +1497,15 @@
       this.arena = arena;
       this.views = {};
       for (const name of ELEMENT_TYPES) this.views[name] = new globalThis[name](arena.buffer, 0, arena.byteLength / globalThis[name].BYTES_PER_ELEMENT >>> 0);
+      this.lastType = DataView;
+      this.lastView = null;
+      this.lastSize = 1;
     }
     /** Room for `k` more words past `length`. */
     reserve(k) {
       const need = this.length + k;
-      if (need <= this.words.length) return;
-      let size = this.words.length * 2;
+      if (need <= this.capacity) return;
+      let size = this.capacity * 2;
       while (size < need) size *= 2;
       const words = new Uint32Array(this._memory(0, size * 4));
       words.set(this.words.subarray(0, this.length));
@@ -1537,9 +1545,12 @@
       return offset;
     }
     _span(offset, length) {
-      this.reserve(2);
-      this.words[this.length++] = offset;
-      this.words[this.length++] = length;
+      let n = this.length;
+      if (n + 2 > this.capacity) this.reserve(2);
+      const a = this.words;
+      a[n++] = offset;
+      a[n++] = length;
+      this.length = n;
     }
     /** A string as UTF-8 in the arena: two words, offset and byte length. */
     str(text) {
@@ -1593,19 +1604,33 @@
       this.rangeStart = 0;
       this.rangeCount = -1;
       let source, from, length;
-      if (ArrayBuffer.isView(data)) {
-        if (data instanceof DataView) {
+      if (isView(data)) {
+        const type = data.constructor;
+        let view = this.lastView, size = this.lastSize;
+        if (type !== this.lastType) {
+          view = data instanceof DataView ? null : this.views[type?.name] ?? this.views.Uint8Array;
+          size = view === null ? 1 : data.BYTES_PER_ELEMENT;
+          this.lastType = type;
+          this.lastView = view;
+          this.lastSize = size;
+        }
+        const total = view === null ? void 0 : data.length;
+        if (total === void 0) {
           source = this._byteView(data.buffer);
           from = data.byteOffset + start;
           length = count < 0 ? data.byteLength - start : count;
         } else {
-          const elements = count < 0 ? data.length - start : count;
-          const size = data.BYTES_PER_ELEMENT;
+          const elements = count < 0 ? total - start : count;
           const offset2 = this._arenaReserve(elements * size);
-          const view = this.views[data.constructor.name] ?? this.views.Uint8Array;
+          if (this.lastType !== type) {
+            view = this.views[type?.name] ?? this.views.Uint8Array;
+            this.lastType = type;
+            this.lastView = view;
+            this.lastSize = size;
+          }
           if (view === this.views.Uint8Array && size !== 1) {
             this.arena.set(new Uint8Array(data.buffer, data.byteOffset + start * size, elements * size), offset2);
-          } else if (start === 0 && elements === data.length) {
+          } else if (start === 0 && elements === total) {
             view.set(data, offset2 / size);
           } else if (elements <= 64) {
             for (let i = 0, at = offset2 / size; i < elements; i++) view[at + i] = data[start + i];

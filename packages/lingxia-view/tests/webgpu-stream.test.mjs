@@ -41,6 +41,32 @@ test('a command that throws while converting leaves the stream as it was', () =>
   assert.deepEqual(decode(s.words.subarray(0, s.length), s.arena).map(c => c.op), ['setPipeline']);
 });
 
+test('setBindGroup offsets that outgrow the stream keep every word before them; a bad offset writes nothing', () => {
+  const s = new Stream();
+  while (s.length + 3 < s.capacity) ops.setPipeline(s, 1, 2);
+  const pipelines = s.length / 3, offsets = Array.from({ length: 100 }, (_, i) => i * 256);
+  ops.setBindGroup(s, 1, 0, 3, offsets);
+  const before = s.length;
+  assert.throws(() => ops.setBindGroup(s, 1, 1, 3, [0, -1]), TypeError);
+  assert.equal(s.length, before);
+  const commands = decode(s.words.subarray(0, s.length), s.arena);
+  assert.equal(commands.length, pipelines + 1);
+  assert.ok(commands.slice(0, pipelines).every(c => c.op === 'setPipeline' && c.pass === 1 && c.pipeline === 2));
+  assert.deepEqual(commands.at(-1), { op: 'setBindGroup', pass: 1, index: 0, group: 3, offsets });
+});
+
+test('writeBuffer copies each source as its own bytes, whatever kind came before it', () => {
+  class Floats extends Float32Array {}
+  class View extends DataView {}
+  const bytes = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]), buffer = bytes.buffer;
+  const sources = [new Float32Array(buffer), new Uint32Array(buffer), new DataView(buffer), new Float32Array(buffer),
+    new View(buffer), new Floats(buffer), new Uint8Array(buffer), buffer, new Float32Array(buffer, 4)];
+  const s = new Stream();
+  for (const data of sources) ops.writeBuffer(s, 1, 0, data);
+  const data = decode(s.words.subarray(0, s.length), s.arena).map(c => c.data);
+  assert.deepEqual(data, [...Array(8).fill([1, 2, 3, 4, 5, 6, 7, 8]), [5, 6, 7, 8]]);
+});
+
 test('unions take both IDL forms; sequences of the wrong length are TypeErrors (spec L17106–17227)', () => {
   const s = new Stream();
   const copy = size => ops.copyBufferToTexture(s, 1, { buffer: { $id: 2 } }, { texture: { $id: 3 } }, size, placeholders);

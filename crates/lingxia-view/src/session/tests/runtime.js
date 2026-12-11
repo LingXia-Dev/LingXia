@@ -8984,7 +8984,7 @@ ${compose(hook, seen)}`;}
   }
   function getBindGroupLayout(s, layout, pipeline, index) {
     const MOST2 = 4, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = layout;
@@ -9044,7 +9044,7 @@ ${compose(hook, seen)}`;}
   }
   function destroy(s, object) {
     const MOST2 = 2, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = object;
@@ -9054,7 +9054,7 @@ ${compose(hook, seen)}`;}
   }
   function drop(s, object) {
     const MOST2 = 2, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = object;
@@ -9064,7 +9064,7 @@ ${compose(hook, seen)}`;}
   }
   function mapAsync(s, buffer, request2, mode, offset, size) {
     const MOST2 = 9, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = buffer;
@@ -9111,7 +9111,7 @@ ${compose(hook, seen)}`;}
   }
   function unmap(s, buffer) {
     const MOST2 = 2, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = buffer;
@@ -9155,7 +9155,7 @@ ${compose(hook, seen)}`;}
   }
   function copyBufferToBuffer(s, encoder, source3, sourceOffset, destination, destinationOffset, size) {
     const MOST2 = 11, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = encoder;
@@ -9264,7 +9264,7 @@ ${compose(hook, seen)}`;}
   }
   function clearBuffer(s, encoder, buffer, offset, size) {
     const MOST2 = 8, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = encoder;
@@ -9289,7 +9289,7 @@ ${compose(hook, seen)}`;}
   }
   function resolveQuerySet(s, encoder, set, first, count, destination, destinationOffset) {
     const MOST2 = 8, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = encoder;
@@ -9341,7 +9341,7 @@ ${compose(hook, seen)}`;}
   }
   function popDebugGroup(s, encoder) {
     const MOST2 = 2, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = encoder;
@@ -9367,7 +9367,7 @@ ${compose(hook, seen)}`;}
   }
   function setPipeline(s, pass, pipeline) {
     const MOST2 = 3, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -9377,29 +9377,32 @@ ${compose(hook, seen)}`;}
     if (start === 0) s.onFirst?.();
   }
   function setBindGroup(s, pass, index, group, offsets) {
-    const MOST2 = 5, start = s.begin(MOST2);
-    let a = s.words, n = start + 1;
-    try {
-      a[n++] = pass;
-      a[n++] = typeof index === "number" && index >>> 0 === index ? index : u32(index, "setBindGroup: index");
-      a[n++] = group;
-      {
-        const list2 = offsets, count = list2.length >>> 0;
+    const MOST2 = 5, start = s.length;
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
+    let a = s.words;
+    let n = start + 1;
+    a[n++] = pass;
+    a[n++] = typeof index === "number" && index >>> 0 === index ? index : u32(index, "setBindGroup: index");
+    a[n++] = group;
+    {
+      const list2 = offsets, count = list2.length >>> 0;
+      if (n + count + MOST2 > s.capacity) {
+        const at = s.length;
         s.length = n;
         s.reserve(count + MOST2);
+        s.length = at;
         a = s.words;
-        a[n++] = count;
-        for (let i = 0; i < count; i++) a[n++] = u32(list2[i], "setBindGroup: offsets");
       }
-    } catch (error) {
-      s.rollback(start);
-      throw error;
+      a[n++] = count;
+      for (let i = 0; i < count; i++) a[n++] = u32(list2[i], "setBindGroup: offsets");
     }
-    s.end(start, n, 33);
+    a[start] = 33 | n - start << 10;
+    s.length = n;
+    if (start === 0) s.onFirst?.();
   }
   function setVertexBuffer(s, pass, slot2, buffer, offset, size) {
     const MOST2 = 9, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -9425,7 +9428,7 @@ ${compose(hook, seen)}`;}
   }
   function setIndexBuffer(s, pass, buffer, format, offset, size) {
     const MOST2 = 9, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -9451,7 +9454,7 @@ ${compose(hook, seen)}`;}
   }
   function draw(s, pass, vertexCount, instanceCount, firstVertex, firstInstance) {
     const MOST2 = 6, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -9465,7 +9468,7 @@ ${compose(hook, seen)}`;}
   }
   function drawIndexed(s, pass, indexCount, instanceCount, firstIndex, baseVertex, firstInstance) {
     const MOST2 = 7, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -9480,7 +9483,7 @@ ${compose(hook, seen)}`;}
   }
   function drawIndirect(s, pass, buffer, offset) {
     const MOST2 = 5, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -9496,7 +9499,7 @@ ${compose(hook, seen)}`;}
   }
   function drawIndexedIndirect(s, pass, buffer, offset) {
     const MOST2 = 5, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -9512,7 +9515,7 @@ ${compose(hook, seen)}`;}
   }
   function setViewport(s, pass, x, y, width, height, minDepth, maxDepth) {
     const MOST2 = 8, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -9528,7 +9531,7 @@ ${compose(hook, seen)}`;}
   }
   function setScissorRect(s, pass, x, y, width, height) {
     const MOST2 = 6, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -9558,7 +9561,7 @@ ${compose(hook, seen)}`;}
   }
   function setStencilReference(s, pass, reference) {
     const MOST2 = 3, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -9569,7 +9572,7 @@ ${compose(hook, seen)}`;}
   }
   function beginOcclusionQuery(s, pass, index) {
     const MOST2 = 3, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -9580,7 +9583,7 @@ ${compose(hook, seen)}`;}
   }
   function endOcclusionQuery(s, pass) {
     const MOST2 = 2, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -9606,7 +9609,7 @@ ${compose(hook, seen)}`;}
   }
   function setComputePipeline(s, pass, pipeline) {
     const MOST2 = 3, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -9617,7 +9620,7 @@ ${compose(hook, seen)}`;}
   }
   function dispatchWorkgroups(s, pass, x, y, z) {
     const MOST2 = 5, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -9630,7 +9633,7 @@ ${compose(hook, seen)}`;}
   }
   function dispatchWorkgroupsIndirect(s, pass, buffer, offset) {
     const MOST2 = 5, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -9646,7 +9649,7 @@ ${compose(hook, seen)}`;}
   }
   function end(s, pass) {
     const MOST2 = 2, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = pass;
@@ -9763,7 +9766,7 @@ ${compose(hook, seen)}`;}
   }
   function onSubmittedWorkDone(s, request2) {
     const MOST2 = 2, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = typeof request2 === "number" && request2 >>> 0 === request2 ? request2 : u32(request2, "onSubmittedWorkDone: request");
@@ -9773,7 +9776,7 @@ ${compose(hook, seen)}`;}
   }
   function pushErrorScope(s, filter) {
     const MOST2 = 2, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = enumIndex(ENUM_INDEX[24], filter, "pushErrorScope: filter");
@@ -9783,7 +9786,7 @@ ${compose(hook, seen)}`;}
   }
   function popErrorScope(s, request2) {
     const MOST2 = 2, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = typeof request2 === "number" && request2 >>> 0 === request2 ? request2 : u32(request2, "popErrorScope: request");
@@ -9793,7 +9796,7 @@ ${compose(hook, seen)}`;}
   }
   function getCompilationInfo(s, module, request2) {
     const MOST2 = 3, start = s.length;
-    if (start + MOST2 > s.words.length) s.reserve(MOST2);
+    if (start + MOST2 > s.capacity) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = module;
@@ -10073,6 +10076,7 @@ ${compose(hook, seen)}`;}
   });
   var byteViews = /* @__PURE__ */ new WeakMap();
   var isArray = Array.isArray;
+  var isView = ArrayBuffer.isView;
   var Stream = class {
     /**
      * `alloc(which, bytes)` answers memory native shares (0 words, 1 arena), or nothing: then the
@@ -10104,6 +10108,7 @@ ${compose(hook, seen)}`;}
     }
     _words(words4) {
       this.words = words4;
+      this.capacity = words4.length;
       this.f32 = new Float32Array(words4.buffer);
       this.wordBytes = new Uint8Array(words4.buffer);
     }
@@ -10111,12 +10116,15 @@ ${compose(hook, seen)}`;}
       this.arena = arena2;
       this.views = {};
       for (const name2 of ELEMENT_TYPES) this.views[name2] = new globalThis[name2](arena2.buffer, 0, arena2.byteLength / globalThis[name2].BYTES_PER_ELEMENT >>> 0);
+      this.lastType = DataView;
+      this.lastView = null;
+      this.lastSize = 1;
     }
     /** Room for `k` more words past `length`. */
     reserve(k) {
       const need = this.length + k;
-      if (need <= this.words.length) return;
-      let size = this.words.length * 2;
+      if (need <= this.capacity) return;
+      let size = this.capacity * 2;
       while (size < need) size *= 2;
       const words4 = new Uint32Array(this._memory(0, size * 4));
       words4.set(this.words.subarray(0, this.length));
@@ -10156,9 +10164,12 @@ ${compose(hook, seen)}`;}
       return offset;
     }
     _span(offset, length4) {
-      this.reserve(2);
-      this.words[this.length++] = offset;
-      this.words[this.length++] = length4;
+      let n = this.length;
+      if (n + 2 > this.capacity) this.reserve(2);
+      const a = this.words;
+      a[n++] = offset;
+      a[n++] = length4;
+      this.length = n;
     }
     /** A string as UTF-8 in the arena: two words, offset and byte length. */
     str(text) {
@@ -10212,19 +10223,33 @@ ${compose(hook, seen)}`;}
       this.rangeStart = 0;
       this.rangeCount = -1;
       let source3, from, length4;
-      if (ArrayBuffer.isView(data)) {
-        if (data instanceof DataView) {
+      if (isView(data)) {
+        const type2 = data.constructor;
+        let view2 = this.lastView, size = this.lastSize;
+        if (type2 !== this.lastType) {
+          view2 = data instanceof DataView ? null : this.views[type2?.name] ?? this.views.Uint8Array;
+          size = view2 === null ? 1 : data.BYTES_PER_ELEMENT;
+          this.lastType = type2;
+          this.lastView = view2;
+          this.lastSize = size;
+        }
+        const total = view2 === null ? void 0 : data.length;
+        if (total === void 0) {
           source3 = this._byteView(data.buffer);
           from = data.byteOffset + start;
           length4 = count < 0 ? data.byteLength - start : count;
         } else {
-          const elements2 = count < 0 ? data.length - start : count;
-          const size = data.BYTES_PER_ELEMENT;
+          const elements2 = count < 0 ? total - start : count;
           const offset2 = this._arenaReserve(elements2 * size);
-          const view2 = this.views[data.constructor.name] ?? this.views.Uint8Array;
+          if (this.lastType !== type2) {
+            view2 = this.views[type2?.name] ?? this.views.Uint8Array;
+            this.lastType = type2;
+            this.lastView = view2;
+            this.lastSize = size;
+          }
           if (view2 === this.views.Uint8Array && size !== 1) {
             this.arena.set(new Uint8Array(data.buffer, data.byteOffset + start * size, elements2 * size), offset2);
-          } else if (start === 0 && elements2 === data.length) {
+          } else if (start === 0 && elements2 === total) {
             view2.set(data, offset2 / size);
           } else if (elements2 <= 64) {
             for (let i = 0, at = offset2 / size; i < elements2; i++) view2[at + i] = data[start + i];
@@ -10870,7 +10895,7 @@ ${compose(hook, seen)}`;}
     return globalThis.__lingxiaWarn?.(`VIEW_WEBGPU: ${message}`);
   };
   var EMPTY3 = Object.freeze([]);
-  var isView = ArrayBuffer.isView;
+  var isView2 = ArrayBuffer.isView;
   var scratch = [];
   var SLOT = Symbol("webgpu");
   var Slot = class {
@@ -11680,7 +11705,7 @@ ${compose(hook, seen)}`;}
   function writeBuffer2(state2, buffer, bufferOffset, data, dataOffset = 0, size = void 0) {
     const id = ref(buffer, BUFFER2, false, state2, "writeBuffer: buffer");
     let elements2, bytesPer;
-    if (isView(data) && !(data instanceof DataView)) {
+    if (isView2(data) && !(data instanceof DataView)) {
       elements2 = data.length;
       bytesPer = data.BYTES_PER_ELEMENT;
     } else if (data instanceof DataView) {

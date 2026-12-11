@@ -13,7 +13,7 @@ const ELEMENT_TYPES = ['Uint8Array', 'Int8Array', 'Uint8ClampedArray', 'Uint16Ar
   'Float32Array', 'Float64Array', 'BigInt64Array', 'BigUint64Array', 'Float16Array'].filter(name => typeof globalThis[name] === 'function');
 // Byte views of ArrayBuffers handed to `bytes()`, made once per buffer.
 const byteViews = new WeakMap();
-const isArray = Array.isArray;
+const isArray = Array.isArray, isView = ArrayBuffer.isView;
 
 // Plain methods, not #private: esbuild lowers #private to WeakSet helpers at our ES2020 target.
 export class Stream {
@@ -51,6 +51,8 @@ export class Stream {
 
   _words(words) {
     this.words = words;
+    // Held as a number: interpreted JavaScriptCore reads a typed array's length uncached.
+    this.capacity = words.length;
     this.f32 = new Float32Array(words.buffer);
     this.wordBytes = new Uint8Array(words.buffer);
   }
@@ -59,13 +61,17 @@ export class Stream {
     this.arena = arena;
     this.views = {};
     for (const name of ELEMENT_TYPES) this.views[name] = new globalThis[name](arena.buffer, 0, arena.byteLength / globalThis[name].BYTES_PER_ELEMENT >>> 0);
+    // The last buffer source's constructor, the arena view it copies through (null: by bytes) and its element size.
+    this.lastType = DataView;
+    this.lastView = null;
+    this.lastSize = 1;
   }
 
   /** Room for `k` more words past `length`. */
   reserve(k) {
     const need = this.length + k;
-    if (need <= this.words.length) return;
-    let size = this.words.length * 2;
+    if (need <= this.capacity) return;
+    let size = this.capacity * 2;
     while (size < need) size *= 2;
     const words = new Uint32Array(this._memory(0, size * 4));
     words.set(this.words.subarray(0, this.length));
@@ -112,9 +118,12 @@ export class Stream {
   }
 
   _span(offset, length) {
-    this.reserve(2);
-    this.words[this.length++] = offset;
-    this.words[this.length++] = length;
+    let n = this.length;
+    if (n + 2 > this.capacity) this.reserve(2);
+    const a = this.words;
+    a[n++] = offset;
+    a[n++] = length;
+    this.length = n;
   }
 
   /** A string as UTF-8 in the arena: two words, offset and byte length. */
@@ -157,20 +166,30 @@ export class Stream {
     const start = this.rangeStart, count = this.rangeCount;
     this.rangeStart = 0; this.rangeCount = -1;
     let source, from, length;
-    if (ArrayBuffer.isView(data)) {
-      if (data instanceof DataView) {
+    if (isView(data)) {
+      // Interpreted JavaScriptCore reads a typed array's properties uncached: the view and element
+      // size are kept for the last constructor seen, and each property is read once.
+      const type = data.constructor;
+      let view = this.lastView, size = this.lastSize;
+      if (type !== this.lastType) {
+        view = data instanceof DataView ? null : this.views[type?.name] ?? this.views.Uint8Array;
+        size = view === null ? 1 : data.BYTES_PER_ELEMENT;
+        this.lastType = type; this.lastView = view; this.lastSize = size;
+      }
+      const total = view === null ? undefined : data.length;
+      if (total === undefined) {
         source = this._byteView(data.buffer);
         from = data.byteOffset + start;
         length = count < 0 ? data.byteLength - start : count;
       } else {
         // A typed array copies through the arena's view of its own element type.
-        const elements = count < 0 ? data.length - start : count;
-        const size = data.BYTES_PER_ELEMENT;
+        const elements = count < 0 ? total - start : count;
         const offset = this._arenaReserve(elements * size);
-        const view = this.views[data.constructor.name] ?? this.views.Uint8Array;
+        // A grown arena has new views.
+        if (this.lastType !== type) { view = this.views[type?.name] ?? this.views.Uint8Array; this.lastType = type; this.lastView = view; this.lastSize = size; }
         if (view === this.views.Uint8Array && size !== 1) {
           this.arena.set(new Uint8Array(data.buffer, data.byteOffset + start * size, elements * size), offset);
-        } else if (start === 0 && elements === data.length) {
+        } else if (start === 0 && elements === total) {
           view.set(data, offset / size);
         } else if (elements <= 64) {
           for (let i = 0, at = offset / size; i < elements; i++) view[at + i] = data[start + i];
