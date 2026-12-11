@@ -11,7 +11,7 @@ import {
   parseSource,
   stringValue,
 } from './source.mjs';
-import { randomUUID } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -21,9 +21,20 @@ export const CHECKPOINT = 'if(__lx_load(__lx_abort,0))throw __lx_abort;';
 /**
  * The directive that marks a function of the runtime's WebGPU binding as bounded: it never runs
  * page code and its loops end, so it takes no checkpoint. Random per compiler process, and
- * stripped from the output, so page code cannot forge it and builds stay reproducible.
+ * stripped from the output, so page code cannot forge it and builds stay reproducible. A shuffle
+ * of fixed letters: esbuild names minified bindings by character frequency, which a random
+ * multiset of letters would move between builds.
  */
-export const BOUNDED = `lx:bounded:${randomUUID()}`;
+export const BOUNDED = `lx:bounded:${shuffle('abcdefghijklmnopqrstuvwxyz012345')}`;
+
+function shuffle(text) {
+  const letters = [...text];
+  for (let i = letters.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [letters[i], letters[j]] = [letters[j], letters[i]];
+  }
+  return letters.join('');
+}
 
 // The binding's modules: the encoder and the classes on the per-call hot path.
 const BOUNDED_DIR = fileURLToPath(new URL('../src/runtime/webgpu/', import.meta.url));
