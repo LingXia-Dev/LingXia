@@ -375,6 +375,34 @@ fn shader_errors_reject_async_pipelines_and_reach_compilation_info() {
     assert_eq!(seen, "true, error, 2, GPUPipelineError, validation, null");
 }
 
+/// Async pipelines build off the page thread; each lands before its promise settles and draws.
+#[test]
+fn async_pipelines_land_before_they_settle_and_draw() {
+    let Some(mut page) = page() else { return };
+    let seen = run(
+        &mut page,
+        "const d=await (await gpu.requestAdapter()).requestDevice();\
+         const module=d.createShaderModule({code:'@vertex fn v(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{var p=array(vec2f(-1,-1),vec2f(3,-1),vec2f(-1,3));return vec4f(p[i],0,1);}\\n@fragment fn f()->@location(0) vec4f{return vec4f(1,0.5,0,1);}\\n@compute @workgroup_size(1) fn c(){}'});\
+         d.pushErrorScope('validation');\
+         const [pipeline,compute]=await Promise.all([\
+           d.createRenderPipelineAsync({layout:'auto',vertex:{module},fragment:{module,targets:[{format:'rgba8unorm'}]}}),\
+           d.createComputePipelineAsync({layout:'auto',compute:{module}})]);\
+         out.push(pipeline.constructor.name,compute.constructor.name);\
+         const target=d.createTexture({size:[4,4],format:'rgba8unorm',usage:16|1});\
+         const read=d.createBuffer({size:256*4,usage:1|8});\
+         const e=d.createCommandEncoder();const p=e.beginRenderPass({colorAttachments:[{view:target.createView(),loadOp:'clear',storeOp:'store',clearValue:[0,0,1,1]}]});\
+         p.setPipeline(pipeline);p.draw(3);p.end();\
+         const c=e.beginComputePass();c.setPipeline(compute);c.dispatchWorkgroups(1);c.end();\
+         e.copyTextureToBuffer({texture:target},{buffer:read,bytesPerRow:256},[4,4]);d.queue.submit([e.finish()]);\
+         out.push(String(await d.popErrorScope()));\
+         await read.mapAsync(1);out.push([...new Uint8Array(read.getMappedRange(0,4))].join('/'));",
+    );
+    assert_eq!(
+        seen,
+        "GPURenderPipeline, GPUComputePipeline, null, 255/128/0/255"
+    );
+}
+
 /// Q8: collected wrappers reach their `FinalizationRegistry` on this engine, so ids come back.
 #[test]
 fn finalization_registry_callbacks_run_on_this_engine() {

@@ -162,6 +162,9 @@ pub struct Exec {
     waiting: Arc<std::sync::atomic::AtomicUsize>,
     /// The page's `ImageBitmap`s, the sources of `copyExternalImageToTexture`.
     bitmaps: Option<crate::scene::bitmap::Bitmaps>,
+    /// Async pipelines built and not yet in `objects`.
+    landed: Arc<Mutex<Vec<(u32, Option<Built>)>>>,
+    compiler: Option<std::sync::mpsc::Sender<Box<dyn FnOnce() + Send>>>,
 }
 
 type Res<T> = Result<T, GpuError>;
@@ -195,6 +198,8 @@ impl Exec {
             done: Arc::new(Mutex::new(Vec::new())),
             waiting: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             bitmaps: None,
+            landed: Arc::new(Mutex::new(Vec::new())),
+            compiler: None,
         }
     }
 
@@ -206,6 +211,13 @@ impl Exec {
     /// Decodes and runs one flush. A stream that does not decode is returned as the error that
     /// loses the device.
     pub fn run(&mut self, words: &[u32], arena: &[u8]) -> Result<usize, StreamError> {
+        let landed = std::mem::take(&mut *self.landed.lock().unwrap_or_else(|p| p.into_inner()));
+        self.objects.extend(landed.into_iter().map(|(id, built)| {
+            (
+                id,
+                built.map_or(Obj::Invalid("its pipeline did not compile"), Obj::from),
+            )
+        }));
         let mut commands = stream::Commands::new(words, arena);
         let mut count = 0;
         let traced = cfg!(any(test, feature = "dev"));
@@ -621,33 +633,16 @@ impl Exec {
                 request,
                 descriptor,
             } => {
-                let made = self.pipeline(*request, |exec| {
-                    let d = descriptor;
-                    let stage = d.get("compute");
-                    let constants = constants(stage.get("constants"));
-                    Ok(Obj::ComputePipeline(exec.device.create_compute_pipeline(
-                        &wgpu::ComputePipelineDescriptor {
-                            label: label(d.get("label")),
-                            layout: exec.pipeline_layout(d.get("layout").id())?,
-                            module: exec.shader(stage.get("module").id())?,
-                            entry_point: stage.get("entryPoint").opt().map(Value::str),
-                            compilation_options: wgpu::PipelineCompilationOptions {
-                                constants: &constants,
-                                zero_initialize_workgroup_memory: true,
-                            },
-                            cache: None,
-                        },
-                    )))
-                });
-                self.insert(*pipeline, made)
+                let plan = self.compute_pipeline(descriptor);
+                self.pipeline(*pipeline, *request, plan)
             }
             C::CreateRenderPipeline {
                 pipeline,
                 request,
                 descriptor,
             } => {
-                let made = self.pipeline(*request, |exec| exec.render_pipeline(descriptor));
-                self.insert(*pipeline, made)
+                let plan = self.render_pipeline(descriptor);
+                self.pipeline(*pipeline, *request, plan)
             }
             C::GetBindGroupLayout {
                 layout,
@@ -1464,44 +1459,111 @@ impl Exec {
         }
     }
 
-    /// Creates a pipeline. Sync (`request` 0): errors go to the page's scopes. Async: they only
-    /// reject its promise, so the creation runs in scopes of its own.
-    fn pipeline(&mut self, request: u32, create: impl FnOnce(&Self) -> Res<Obj>) -> Res<Obj> {
+    /// Creates a pipeline. Sync (`request` 0): built here, errors go to the page's scopes. Async:
+    /// built on the device's compile thread in scopes of its own, so a slow driver compile never
+    /// holds the page task; the pipeline lands before its promise settles.
+    fn pipeline(&mut self, id: u32, request: u32, plan: Res<Plan>) -> Res<()> {
         if request == 0 {
-            return create(self);
+            return self.insert(id, plan.map(|plan| plan.build(&self.device).into()));
         }
-        let validation = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let internal = self.device.push_error_scope(wgpu::ErrorFilter::Internal);
-        let made = create(self);
-        let internal = pollster::block_on(internal.pop());
-        let validation = pollster::block_on(validation.pop());
-        let error = match (&made, internal, validation) {
-            (Err(error), _, _) => Some(("validation", error.message.clone())),
-            (_, Some(error), _) => Some(("internal", GpuError::from_wgpu(error).message)),
-            (_, _, Some(error)) => Some(("validation", GpuError::from_wgpu(error).message)),
-            _ => None,
+        let plan = match plan {
+            Ok(plan) => plan,
+            Err(error) => {
+                self.settle(Done::Pipeline(request, Some(("validation", error.message))));
+                return self.insert(id, Ok(Obj::Invalid("its descriptor was invalid")));
+            }
         };
-        self.settle(Done::Pipeline(request, error.clone()));
-        match (made, error) {
-            (Ok(obj), None) => Ok(obj),
-            // The pipeline is never handed out: its id stays invalid, quietly.
-            (Ok(_), Some(_)) => Ok(Obj::Invalid("its pipeline did not compile")),
-            (Err(_), _) => Ok(Obj::Invalid("its descriptor was invalid")),
+        // Never handed out before it lands, so nothing names it meanwhile.
+        self.objects
+            .insert(id, Obj::Invalid("its pipeline is still compiling"));
+        let device = self.device.clone();
+        let (landed, done, waiting) = (
+            Arc::clone(&self.landed),
+            Arc::clone(&self.done),
+            Arc::clone(&self.waiting),
+        );
+        waiting.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.compile(Box::new(move || {
+            let started = std::time::Instant::now();
+            let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
+            let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
+            let made = plan.build(&device);
+            let internal = pollster::block_on(internal.pop());
+            let validation = pollster::block_on(validation.pop());
+            let error = match (internal, validation) {
+                (Some(error), _) => Some(("internal", GpuError::from_wgpu(error).message)),
+                (_, Some(error)) => Some(("validation", GpuError::from_wgpu(error).message)),
+                _ => None,
+            };
+            if cfg!(any(test, feature = "dev")) && started.elapsed().as_millis() >= 16 {
+                super::ring::trace(format_args!(
+                    "pipeline compiled off the page thread in {:.1} ms",
+                    started.elapsed().as_secs_f64() * 1e3
+                ));
+            }
+            // A pipeline that did not compile is never handed out: its id stays invalid, quietly.
+            let made = error.is_none().then_some(made);
+            landed
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .push((id, made));
+            done.lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .push(Done::Pipeline(request, error));
+            waiting.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+        }));
+        Ok(())
+    }
+
+    /// Runs `job` on this device's compile thread, started on first use.
+    fn compile(&mut self, job: Box<dyn FnOnce() + Send>) {
+        if self.compiler.is_none() {
+            let (sender, jobs) = std::sync::mpsc::channel::<Box<dyn FnOnce() + Send>>();
+            let spawned = std::thread::Builder::new()
+                .name("webgpu-pipelines".into())
+                .spawn(move || jobs.into_iter().for_each(|job| job()));
+            self.compiler = spawned.ok().map(|_| sender);
+        }
+        match &self.compiler {
+            Some(sender) => {
+                if let Err(job) = sender.send(job) {
+                    (job.0)()
+                }
+            }
+            None => job(),
         }
     }
 
-    fn render_pipeline(&self, d: &Value<'_>) -> Res<Obj> {
+    fn stage(&self, value: &Value<'_>) -> Res<StagePlan> {
+        Ok(StagePlan {
+            module: self.shader(value.get("module").id())?.clone(),
+            entry: value.get("entryPoint").opt().map(|e| e.str().to_owned()),
+            constants: constants(value.get("constants"))
+                .into_iter()
+                .map(|(key, value)| (key.to_owned(), value))
+                .collect(),
+        })
+    }
+
+    fn compute_pipeline(&self, d: &Value<'_>) -> Res<Plan> {
+        Ok(Plan::Compute {
+            label: label(d.get("label")).map(str::to_owned),
+            layout: self.pipeline_layout(d.get("layout").id())?.cloned(),
+            stage: self.stage(d.get("compute"))?,
+        })
+    }
+
+    fn render_pipeline(&self, d: &Value<'_>) -> Res<Plan> {
         let vertex = d.get("vertex");
-        let vertex_constants = constants(vertex.get("constants"));
-        let attributes: Vec<Option<Vec<wgpu::VertexAttribute>>> = vertex
+        let buffers = vertex
             .get("buffers")
             .list()
             .iter()
             .map(|layout| {
                 layout
                     .opt()
-                    .map(|layout| {
-                        layout
+                    .map(|layout| -> Res<_> {
+                        let attributes = layout
                             .get("attributes")
                             .list()
                             .iter()
@@ -1512,82 +1574,45 @@ impl Exec {
                                     shader_location: a.get("shaderLocation").u32(),
                                 })
                             })
-                            .collect::<Res<Vec<_>>>()
+                            .collect::<Res<Vec<_>>>()?;
+                        let step = if layout.get("stepMode").name() == "instance" {
+                            wgpu::VertexStepMode::Instance
+                        } else {
+                            wgpu::VertexStepMode::Vertex
+                        };
+                        Ok((layout.get("arrayStride").u64(), step, attributes))
                     })
                     .transpose()
             })
             .collect::<Res<_>>()?;
-        let buffers: Vec<Option<wgpu::VertexBufferLayout<'_>>> = vertex
-            .get("buffers")
-            .list()
-            .iter()
-            .zip(&attributes)
-            .map(|(layout, attributes)| {
-                layout
-                    .opt()
-                    .zip(attributes.as_ref())
-                    .map(|(layout, attributes)| wgpu::VertexBufferLayout {
-                        array_stride: layout.get("arrayStride").u64(),
-                        step_mode: if layout.get("stepMode").name() == "instance" {
-                            wgpu::VertexStepMode::Instance
-                        } else {
-                            wgpu::VertexStepMode::Vertex
-                        },
-                        attributes,
-                    })
-            })
-            .collect();
-        let primitive = d.get("primitive");
-        let fragment = d.get("fragment").opt();
-        let fragment_constants = fragment.map(|f| constants(f.get("constants")));
-        let targets = fragment
-            .map(|f| {
-                f.get("targets")
+        let fragment = d
+            .get("fragment")
+            .opt()
+            .map(|f| -> Res<_> {
+                let targets = f
+                    .get("targets")
                     .list()
                     .iter()
                     .map(|t| t.opt().map(color_target).transpose())
-                    .collect::<Res<Vec<_>>>()
+                    .collect::<Res<Vec<_>>>()?;
+                Ok((self.stage(f)?, targets))
             })
             .transpose()?;
-        let depth_stencil = d.get("depthStencil").opt().map(depth_stencil).transpose()?;
         let multisample = d.get("multisample");
-        let fragment = match (fragment, &targets, &fragment_constants) {
-            (Some(f), Some(targets), Some(constants)) => Some(wgpu::FragmentState {
-                module: self.shader(f.get("module").id())?,
-                entry_point: f.get("entryPoint").opt().map(Value::str),
-                compilation_options: wgpu::PipelineCompilationOptions {
-                    constants,
-                    zero_initialize_workgroup_memory: true,
-                },
-                targets,
-            }),
-            _ => None,
-        };
-        Ok(Obj::RenderPipeline(self.device.create_render_pipeline(
-            &wgpu::RenderPipelineDescriptor {
-                label: label(d.get("label")),
-                layout: self.pipeline_layout(d.get("layout").id())?,
-                vertex: wgpu::VertexState {
-                    module: self.shader(vertex.get("module").id())?,
-                    entry_point: vertex.get("entryPoint").opt().map(Value::str),
-                    compilation_options: wgpu::PipelineCompilationOptions {
-                        constants: &vertex_constants,
-                        zero_initialize_workgroup_memory: true,
-                    },
-                    buffers: &buffers,
-                },
-                primitive: primitive_state(primitive),
-                depth_stencil,
-                multisample: wgpu::MultisampleState {
-                    count: multisample.get("count").u32(),
-                    mask: multisample.get("mask").u32() as u64,
-                    alpha_to_coverage_enabled: multisample.get("alphaToCoverageEnabled").bool(),
-                },
-                fragment,
-                multiview_mask: None,
-                cache: None,
+        Ok(Plan::Render(Box::new(RenderPlan {
+            label: label(d.get("label")).map(str::to_owned),
+            layout: self.pipeline_layout(d.get("layout").id())?.cloned(),
+            vertex: self.stage(vertex)?,
+            buffers,
+            primitive: primitive_state(d.get("primitive")),
+            depth_stencil: d.get("depthStencil").opt().map(depth_stencil).transpose()?,
+            multisample: wgpu::MultisampleState {
+                count: multisample.get("count").u32(),
+                mask: multisample.get("mask").u32() as u64,
+                alpha_to_coverage_enabled: multisample.get("alphaToCoverageEnabled").bool(),
             },
-        )))
+            fragment,
+        })))
     }
 
     fn begin_render_pass(&mut self, encoder: u32, d: &Value<'_>) -> Res<Obj> {
@@ -1798,6 +1823,132 @@ impl Drop for Exec {
         // Scopes pop innermost first, as wgpu requires.
         while let Some(scope) = self.scopes.pop() {
             drop(scope);
+        }
+    }
+}
+
+/// A programmable stage with its module held.
+struct StagePlan {
+    module: wgpu::ShaderModule,
+    entry: Option<String>,
+    constants: Vec<(String, f64)>,
+}
+
+impl StagePlan {
+    fn constants(&self) -> Vec<(&str, f64)> {
+        self.constants
+            .iter()
+            .map(|(k, v)| (k.as_str(), *v))
+            .collect()
+    }
+
+    fn options<'a>(constants: &'a [(&'a str, f64)]) -> wgpu::PipelineCompilationOptions<'a> {
+        wgpu::PipelineCompilationOptions {
+            constants,
+            zero_initialize_workgroup_memory: true,
+        }
+    }
+}
+
+struct RenderPlan {
+    label: Option<String>,
+    layout: Option<wgpu::PipelineLayout>,
+    vertex: StagePlan,
+    buffers: Vec<Option<(u64, wgpu::VertexStepMode, Vec<wgpu::VertexAttribute>)>>,
+    primitive: wgpu::PrimitiveState,
+    depth_stencil: Option<wgpu::DepthStencilState>,
+    multisample: wgpu::MultisampleState,
+    fragment: Option<(StagePlan, Vec<Option<wgpu::ColorTargetState>>)>,
+}
+
+/// A built pipeline: what the compile thread hands back.
+enum Built {
+    Render(wgpu::RenderPipeline),
+    Compute(wgpu::ComputePipeline),
+}
+
+impl From<Built> for Obj {
+    fn from(built: Built) -> Self {
+        match built {
+            Built::Render(pipeline) => Obj::RenderPipeline(pipeline),
+            Built::Compute(pipeline) => Obj::ComputePipeline(pipeline),
+        }
+    }
+}
+
+/// A pipeline descriptor that owns what it names, so it can be built on another thread.
+enum Plan {
+    Render(Box<RenderPlan>),
+    Compute {
+        label: Option<String>,
+        layout: Option<wgpu::PipelineLayout>,
+        stage: StagePlan,
+    },
+}
+
+impl Plan {
+    fn build(&self, device: &wgpu::Device) -> Built {
+        match self {
+            Plan::Compute {
+                label,
+                layout,
+                stage,
+            } => {
+                let constants = stage.constants();
+                Built::Compute(
+                    device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                        label: label.as_deref(),
+                        layout: layout.as_ref(),
+                        module: &stage.module,
+                        entry_point: stage.entry.as_deref(),
+                        compilation_options: StagePlan::options(&constants),
+                        cache: None,
+                    }),
+                )
+            }
+            Plan::Render(plan) => {
+                let buffers: Vec<Option<wgpu::VertexBufferLayout<'_>>> = plan
+                    .buffers
+                    .iter()
+                    .map(|buffer| {
+                        buffer
+                            .as_ref()
+                            .map(|(stride, step, attributes)| wgpu::VertexBufferLayout {
+                                array_stride: *stride,
+                                step_mode: *step,
+                                attributes,
+                            })
+                    })
+                    .collect();
+                let vertex_constants = plan.vertex.constants();
+                let fragment_constants = plan.fragment.as_ref().map(|(f, _)| f.constants());
+                let fragment = plan.fragment.as_ref().zip(fragment_constants.as_ref()).map(
+                    |((stage, targets), constants)| wgpu::FragmentState {
+                        module: &stage.module,
+                        entry_point: stage.entry.as_deref(),
+                        compilation_options: StagePlan::options(constants),
+                        targets,
+                    },
+                );
+                Built::Render(
+                    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                        label: plan.label.as_deref(),
+                        layout: plan.layout.as_ref(),
+                        vertex: wgpu::VertexState {
+                            module: &plan.vertex.module,
+                            entry_point: plan.vertex.entry.as_deref(),
+                            compilation_options: StagePlan::options(&vertex_constants),
+                            buffers: &buffers,
+                        },
+                        primitive: plan.primitive,
+                        depth_stencil: plan.depth_stencil.clone(),
+                        multisample: plan.multisample,
+                        fragment,
+                        multiview_mask: None,
+                        cache: None,
+                    }),
+                )
+            }
         }
     }
 }
