@@ -159,6 +159,7 @@ struct State {
     failures: HashMap<&'static str, Error>,
     assets: HashMap<String, Vec<u8>>,
     secure: HashMap<String, Vec<u8>>,
+    file_references: HashMap<String, Vec<u8>>,
     dark: bool,
 }
 
@@ -255,6 +256,13 @@ impl FakePlatform {
             },
             pseudo_console: false,
         })
+    }
+
+    /// Registers bytes for a simulated platform file reference (`content://`, `datashare://`).
+    pub fn register_file_reference(&self, reference: impl Into<String>, bytes: Vec<u8>) {
+        self.state()
+            .file_references
+            .insert(reference.into(), bytes);
     }
 
     /// Answer `capabilities()` with `caps`; the gated calls follow it.
@@ -739,6 +747,38 @@ impl Files for FakePlatform {
     ) -> impl Future<Output = Result<crate::traits::UserChoice<PickedPath>, Error>> + Send {
         let result = self.gated("pick_directory", self.caps.pickers.directory);
         async move { result.map(|()| crate::traits::UserChoice::Dismissed) }
+    }
+
+    fn read_file_reference(
+        &self,
+        reference: &str,
+        dest: &std::path::Path,
+        max_bytes: Option<u64>,
+    ) -> impl Future<Output = Result<u64, Error>> + Send {
+        let result = self.other("read_file_reference").and_then(|()| {
+            let bytes = self
+                .state()
+                .file_references
+                .get(reference)
+                .cloned()
+                .ok_or_else(|| Error::not_found(format!("platform file reference not found: {reference}")))?;
+            if let Some(limit) = max_bytes
+                && bytes.len() as u64 > limit
+            {
+                return Err(Error::new(
+                    lingxia_error::code::QUOTA,
+                    format!("file exceeds the {limit} byte limit"),
+                ));
+            }
+            if let Some(parent) = dest.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|err| Error::io(format!("create scratch dir failed: {err}")))?;
+            }
+            std::fs::write(dest, &bytes)
+                .map_err(|err| Error::io(format!("write scratch file failed: {err}")))?;
+            Ok(bytes.len() as u64)
+        });
+        async move { result }
     }
 }
 

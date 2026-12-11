@@ -946,6 +946,41 @@ pub(crate) fn is_directory_grant_child(path: &str) -> bool {
         .is_some_and(|rest| rest.trim_matches('/').contains('/'))
 }
 
+enum ReadableSource {
+    Managed(ManagedPath),
+    PlatformRef(String),
+}
+
+struct ScratchFileGuard(PathBuf);
+
+impl Drop for ScratchFileGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn resolve_readable_source(
+    lxapp: &LxApp,
+    plugin_id: Option<&str>,
+    raw_path: &str,
+    api_name: &'static str,
+    field_name: &'static str,
+) -> JSResult<ReadableSource> {
+    let trimmed = raw_path.trim();
+    if trimmed.is_empty() {
+        return Err(js_invalid_parameter_error(format!(
+            "{api_name} requires {field_name}"
+        )));
+    }
+    if crate::share::is_platform_file_reference(trimmed)
+        && lxapp.has_transient_file_reference(trimmed)
+    {
+        return Ok(ReadableSource::PlatformRef(trimmed.to_string()));
+    }
+    resolve_readable_path(lxapp, plugin_id, trimmed, api_name, field_name)
+        .map(ReadableSource::Managed)
+}
+
 fn resolve_readable_path(
     lxapp: &LxApp,
     plugin_id: Option<&str>,
@@ -1272,22 +1307,38 @@ fn read_file_bytes(path: &Path, expected_size: u64, api_name: &'static str) -> J
     Ok(bytes)
 }
 
-fn read_managed_file(
+async fn read_readable_file(
     lxapp: &LxApp,
     plugin_id: Option<&str>,
     raw_path: &str,
     api_name: &'static str,
 ) -> JSResult<Vec<u8>> {
-    let path = resolve_readable_path(lxapp, plugin_id, raw_path, api_name, "path")?;
-    ensure_no_symlink_ancestors(lxapp, plugin_id, &path, api_name, "path")?;
-    let metadata = symlink_metadata(&path, api_name)?;
-    if !metadata.file_type().is_file() {
-        return Err(js_invalid_parameter_error(format!(
-            "{api_name} path must reference a file"
-        )));
+    match resolve_readable_source(lxapp, plugin_id, raw_path, api_name, "path")? {
+        ReadableSource::Managed(path) => {
+            ensure_no_symlink_ancestors(lxapp, plugin_id, &path, api_name, "path")?;
+            let metadata = symlink_metadata(&path, api_name)?;
+            if !metadata.file_type().is_file() {
+                return Err(js_invalid_parameter_error(format!(
+                    "{api_name} path must reference a file"
+                )));
+            }
+            mark_usercache_access(&path);
+            read_file_bytes(&path.path, metadata.len(), api_name)
+        }
+        ReadableSource::PlatformRef(reference) => {
+            let scratch = lxapp.temp_output_path("ref-read", None).map_err(js_error)?;
+            let _guard = ScratchFileGuard(scratch.clone());
+            let written = lingxia_service::file::read_file_reference(
+                &*lxapp.platform,
+                &reference,
+                &scratch,
+                Some(READ_FILE_MAX_BYTES),
+            )
+            .await
+            .map_err(js_error)?;
+            read_file_bytes(&scratch, written, api_name)
+        }
     }
-    mark_usercache_access(&path);
-    read_file_bytes(&path.path, metadata.len(), api_name)
 }
 
 /// A lazy reference to a managed path from `lx.fs.file`; nothing is read until a method runs.
@@ -1314,8 +1365,13 @@ impl JSLxFile {
     #[js_method]
     async fn text(&self) -> JSResult<String> {
         let lxapp = self.lxapp()?;
-        let bytes =
-            read_managed_file(&lxapp, self.plugin_id.as_deref(), &self.path, "LxFile.text")?;
+        let bytes = read_readable_file(
+            &lxapp,
+            self.plugin_id.as_deref(),
+            &self.path,
+            "LxFile.text",
+        )
+        .await?;
         String::from_utf8(bytes).map_err(|err| {
             js_error(lingxia_error::Error::invalid_data(format!(
                 "LxFile.text invalid utf8 data: {err}"
@@ -1330,8 +1386,13 @@ impl JSLxFile {
     #[js_method(ts_return = "Promise<unknown>")]
     async fn json(&self, ctx: JSContext) -> JSResult<JSValue> {
         let lxapp = self.lxapp()?;
-        let bytes =
-            read_managed_file(&lxapp, self.plugin_id.as_deref(), &self.path, "LxFile.json")?;
+        let bytes = read_readable_file(
+            &lxapp,
+            self.plugin_id.as_deref(),
+            &self.path,
+            "LxFile.json",
+        )
+        .await?;
         let text = String::from_utf8(bytes).map_err(|err| {
             js_error(lingxia_error::Error::invalid_data(format!(
                 "LxFile.json invalid utf8 data: {err}"
@@ -1348,12 +1409,13 @@ impl JSLxFile {
     #[js_method]
     async fn base64(&self) -> JSResult<String> {
         let lxapp = self.lxapp()?;
-        let bytes = read_managed_file(
+        let bytes = read_readable_file(
             &lxapp,
             self.plugin_id.as_deref(),
             &self.path,
             "LxFile.base64",
-        )?;
+        )
+        .await?;
         Ok(general_purpose::STANDARD.encode(bytes))
     }
 
@@ -1361,12 +1423,13 @@ impl JSLxFile {
     #[js_method]
     async fn bytes(&self, ctx: JSContext) -> JSResult<JSTypedArray> {
         let lxapp = self.lxapp()?;
-        let bytes = read_managed_file(
+        let bytes = read_readable_file(
             &lxapp,
             self.plugin_id.as_deref(),
             &self.path,
             "LxFile.bytes",
-        )?;
+        )
+        .await?;
         let len = bytes.len();
         let buffer = JSArrayBuffer::from_bytes_owned(&ctx, bytes)?;
         JSTypedArray::from_array_buffer(&ctx, buffer, 0, Some(len))
@@ -1376,12 +1439,13 @@ impl JSLxFile {
     #[js_method(rename = "arrayBuffer")]
     async fn array_buffer(&self, ctx: JSContext) -> JSResult<JSArrayBuffer> {
         let lxapp = self.lxapp()?;
-        let bytes = read_managed_file(
+        let bytes = read_readable_file(
             &lxapp,
             self.plugin_id.as_deref(),
             &self.path,
             "LxFile.arrayBuffer",
-        )?;
+        )
+        .await?;
         JSArrayBuffer::from_bytes_owned(&ctx, bytes)
     }
 
@@ -1389,14 +1453,15 @@ impl JSLxFile {
     #[js_method]
     async fn exists(&self) -> JSResult<bool> {
         let lxapp = self.lxapp()?;
-        match resolve_readable_path(
+        match resolve_readable_source(
             &lxapp,
             self.plugin_id.as_deref(),
             &self.path,
             "LxFile.exists",
             "path",
         ) {
-            Ok(path) => {
+            Ok(ReadableSource::PlatformRef(_)) => Ok(true),
+            Ok(ReadableSource::Managed(path)) => {
                 if ensure_no_symlink_ancestors(
                     &lxapp,
                     self.plugin_id.as_deref(),
@@ -1468,7 +1533,7 @@ fn fs_file_scoped(ctx: JSContext, plugin_id: Option<String>, path: String) -> JS
     let lxapp = LxApp::from_ctx(&ctx)?;
     // Validate the namespace and traversal rules now; existence is deliberately
     // checked only by operations on the lazy reference.
-    let _ = resolve_readable_path(&lxapp, plugin_id.as_deref(), &path, "fs.file", "path")?;
+    let _ = resolve_readable_source(&lxapp, plugin_id.as_deref(), &path, "fs.file", "path")?;
     let class = Class::lookup::<JSLxFile>(&ctx)?;
     Ok(class.instance(JSLxFile::new(&lxapp, plugin_id, path)))
 }
@@ -1485,8 +1550,9 @@ async fn fs_exists_scoped(
     path: String,
 ) -> JSResult<bool> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    match resolve_readable_path(&lxapp, plugin_id.as_deref(), &path, "fs.exists", "path") {
-        Ok(path) => {
+    match resolve_readable_source(&lxapp, plugin_id.as_deref(), &path, "fs.exists", "path") {
+        Ok(ReadableSource::PlatformRef(_)) => Ok(true),
+        Ok(ReadableSource::Managed(path)) => {
             if ensure_no_symlink_ancestors(&lxapp, plugin_id.as_deref(), &path, "fs.exists", "path")
                 .is_err()
             {
@@ -1690,14 +1756,7 @@ async fn fs_copy_scoped(
         overwrite,
     } = options;
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let source = resolve_readable_path(&lxapp, plugin_id.as_deref(), &source, "fs.copy", "source")?;
-    ensure_no_symlink_ancestors(&lxapp, plugin_id.as_deref(), &source, "fs.copy", "source")?;
-    if !symlink_metadata(&source, "fs.copy")?.file_type().is_file() {
-        return Err(js_invalid_parameter_error(
-            "fs.copy source must reference a file",
-        ));
-    }
-    mark_usercache_access(&source);
+    let source = resolve_readable_source(&lxapp, plugin_id.as_deref(), &source, "fs.copy", "source")?;
     let destination =
         resolve_writable_path(&lxapp, plugin_id.as_deref(), &destination, "fs.copy", "to")?;
     ensure_no_symlink_ancestors(&lxapp, plugin_id.as_deref(), &destination, "fs.copy", "to")?;
@@ -1705,18 +1764,50 @@ async fn fs_copy_scoped(
     if !overwrite {
         ensure_not_exists(&destination.path, "fs.copy")?;
     }
-    let incoming = std::fs::symlink_metadata(&source.path)
-        .map_err(|err| js_internal_error(format!("fs.copy metadata failed: {err}")))?
-        .len();
-    ensure_write_quota(&lxapp, &destination, incoming, Some(&source), false)?;
-    storage::with_disk_pressure_recovery(
-        &destination.path,
-        incoming,
-        &[source.path.as_path(), destination.path.as_path()],
-        || storage::copy_file_atomic_with_overwrite(&source.path, &destination.path, overwrite),
-    )
-    .map(|_| ())
-    .map_err(|err| storage::write_error_to_js(err, "fs.copy failed"))?;
+    match source {
+        ReadableSource::Managed(source) => {
+            ensure_no_symlink_ancestors(&lxapp, plugin_id.as_deref(), &source, "fs.copy", "source")?;
+            if !symlink_metadata(&source, "fs.copy")?.file_type().is_file() {
+                return Err(js_invalid_parameter_error(
+                    "fs.copy source must reference a file",
+                ));
+            }
+            mark_usercache_access(&source);
+            let incoming = std::fs::symlink_metadata(&source.path)
+                .map_err(|err| js_internal_error(format!("fs.copy metadata failed: {err}")))?
+                .len();
+            ensure_write_quota(&lxapp, &destination, incoming, Some(&source), false)?;
+            storage::with_disk_pressure_recovery(
+                &destination.path,
+                incoming,
+                &[source.path.as_path(), destination.path.as_path()],
+                || storage::copy_file_atomic_with_overwrite(&source.path, &destination.path, overwrite),
+            )
+            .map(|_| ())
+            .map_err(|err| storage::write_error_to_js(err, "fs.copy failed"))?;
+        }
+        ReadableSource::PlatformRef(reference) => {
+            let scratch = lxapp.temp_output_path("ref-copy", None).map_err(js_error)?;
+            let _guard = ScratchFileGuard(scratch.clone());
+            let incoming = lingxia_service::file::read_file_reference(
+                &*lxapp.platform,
+                &reference,
+                &scratch,
+                None,
+            )
+            .await
+            .map_err(js_error)?;
+            ensure_write_quota(&lxapp, &destination, incoming, None, false)?;
+            storage::with_disk_pressure_recovery(
+                &destination.path,
+                incoming,
+                &[scratch.as_path(), destination.path.as_path()],
+                || storage::copy_file_atomic_with_overwrite(&scratch, &destination.path, overwrite),
+            )
+            .map(|_| ())
+            .map_err(|err| storage::write_error_to_js(err, "fs.copy failed"))?;
+        }
+    }
     finish_write(&lxapp, &destination);
     Ok(())
 }

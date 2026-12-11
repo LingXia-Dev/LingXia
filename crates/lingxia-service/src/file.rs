@@ -32,3 +32,12 @@ pub async fn pick_directory(
 ) -> Result<UserChoice<PickedPath>> {
     runtime.pick_directory(request).await
 }
+
+pub async fn read_file_reference(
+    runtime: &(impl Files + ?Sized),
+    reference: &str,
+    dest: &Path,
+    max_bytes: Option<u64>,
+) -> Result<u64> {
+    runtime.read_file_reference(reference, dest, max_bytes).await
+}

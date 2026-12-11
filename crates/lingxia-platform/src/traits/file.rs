@@ -152,6 +152,22 @@ pub trait Files: Send + Sync + 'static {
         &self,
         request: PickDirectory,
     ) -> impl Future<Output = Result<UserChoice<PickedPath>, Error>> + Send;
+
+    /// Copies a session-granted platform file reference (`content://`, `datashare://`,
+    /// `file://docs/...`) into `dest`, stopping if it exceeds `max_bytes`.
+    fn read_file_reference(
+        &self,
+        reference: &str,
+        dest: &Path,
+        max_bytes: Option<u64>,
+    ) -> impl Future<Output = Result<u64, Error>> + Send {
+        let _ = (reference, dest, max_bytes);
+        async {
+            Err(Error::not_supported(
+                "reading platform file references is not supported on this platform",
+            ))
+        }
+    }
 }
 
 #[cfg(test)]

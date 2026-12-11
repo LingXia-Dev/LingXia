@@ -9,6 +9,7 @@ import { PdfSingleViewerOverlayManager } from './document/PdfSinglePageViewerOve
 import { LocalFileChooserOverlayManager, resolveLocalFileChooserRoot } from './file/LocalFileChooserOverlay';
 import { MediaPreviewOverlayManager, MediaPreviewPageParams, MediaPreviewItem } from './media/MediaPreviewOverlay';
 import fileUri from '@ohos.file.fileuri';
+import fs from '@ohos.file.fs';
 import { systemShare } from '@kit.ShareKit';
 import { uniformTypeDescriptor } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
@@ -93,6 +94,59 @@ export class LxAppFile {
 
     launchSystemViewer(req.context, filePath, req.normalizedMime, showMenu);
     return true;
+  }
+
+  public static readFileReference(
+    callbackId: string,
+    reference: string,
+    destPath: string,
+    maxBytesRaw: string
+  ): boolean {
+    const id = String(callbackId ?? '').trim();
+    if (!id) {
+      return false;
+    }
+    const maxBytes = maxBytesRaw && maxBytesRaw.trim().length > 0 ? Number(maxBytesRaw) : -1;
+    let srcFile: fs.File | null = null;
+    let dstFile: fs.File | null = null;
+    try {
+      srcFile = fs.openSync(reference, fs.OpenMode.READ_ONLY);
+      dstFile = fs.openSync(destPath, fs.OpenMode.CREATE | fs.OpenMode.TRUNC | fs.OpenMode.WRITE_ONLY);
+      const buf = new ArrayBuffer(64 * 1024);
+      let total = 0;
+      while (true) {
+        const read = fs.readSync(srcFile.fd, buf);
+        if (read <= 0) {
+          break;
+        }
+        total += read;
+        if (maxBytes >= 0 && total > maxBytes) {
+          fs.closeSync(dstFile);
+          dstFile = null;
+          try { fs.unlinkSync(destPath); } catch (_) {}
+          onCallback(id, true, JSON.stringify({
+            error: { code: 'E_QUOTA', message: `file exceeds the ${maxBytes} byte limit` }
+          }));
+          return true;
+        }
+        fs.writeSync(dstFile.fd, buf, { length: read });
+      }
+      onCallback(id, true, JSON.stringify({ bytes: total }));
+      return true;
+    } catch (rawError) {
+      try { fs.unlinkSync(destPath); } catch (_) {}
+      const err = rawError as BusinessError;
+      const code = err?.code === 13900002 ? 'E_NOT_FOUND'
+        : err?.code === 13900012 ? 'E_PERMISSION_DENIED'
+        : 'E_IO';
+      onCallback(id, true, JSON.stringify({
+        error: { code, message: err?.message ?? String(rawError) }
+      }));
+      return true;
+    } finally {
+      if (srcFile) { try { fs.closeSync(srcFile); } catch (_) {} }
+      if (dstFile) { try { fs.closeSync(dstFile); } catch (_) {} }
+    }
   }
 
   public static chooseFile(

@@ -97,6 +97,51 @@ impl Files for Platform {
             "reveal in file manager on Android".to_string(),
         ))
     }
+
+    async fn read_file_reference(
+        &self,
+        reference: &str,
+        dest: &Path,
+        max_bytes: Option<u64>,
+    ) -> Result<u64, Error> {
+        let reference = reference.to_string();
+        let dest = dest.to_string_lossy().into_owned();
+        let max_bytes = max_bytes.map(|n| n as i64).unwrap_or(-1);
+        let payload = crate::rt::native_call(|callback_id| {
+            read_file_reference_impl(&reference, &dest, max_bytes, callback_id)
+        })
+        .await?;
+        parse_read_ref_result(&payload)
+    }
+}
+
+#[derive(Deserialize)]
+struct ReadRefResult {
+    bytes: Option<u64>,
+    error: Option<ReadRefError>,
+}
+
+#[derive(Deserialize)]
+struct ReadRefError {
+    code: String,
+    message: String,
+}
+
+fn parse_read_ref_result(payload: &str) -> Result<u64, Error> {
+    let parsed: ReadRefResult = serde_json::from_str(payload)
+        .map_err(|e| Error::internal(format!("parse read_file_reference result failed: {e}")))?;
+    if let Some(err) = parsed.error {
+        return Err(match err.code.as_str() {
+            "E_NOT_FOUND" => Error::not_found(err.message),
+            "E_PERMISSION_DENIED" => Error::permission_denied(err.message),
+            "E_QUOTA" => Error::new(lingxia_error::code::QUOTA, err.message),
+            "E_INVALID_ARG" => Error::invalid_arg(err.message),
+            _ => Error::io(err.message),
+        });
+    }
+    parsed
+        .bytes
+        .ok_or_else(|| Error::internal("read_file_reference missing bytes"))
 }
 
 #[derive(Deserialize)]
@@ -273,6 +318,40 @@ fn pick_directory_impl(request: &PickDirectory, callback_id: u64) -> Result<(), 
             .z()?;
         if !accepted {
             return Err(Error::internal("failed to launch Android directory picker"));
+        }
+        Ok(())
+    })
+}
+
+fn read_file_reference_impl(
+    reference: &str,
+    dest_path: &str,
+    max_bytes: i64,
+    callback_id: u64,
+) -> Result<(), Error> {
+    with_env(|env| -> Result<(), Error> {
+        let class = super::get_cached_class(super::CachedClass::LxAppFile)
+            .map_err(|e| Error::internal(e.to_string()))?;
+        let reference = env.new_string(reference)?;
+        let dest_path = env.new_string(dest_path)?;
+
+        let accepted = env
+            .call_static_method(
+                class,
+                jni_str!("readFileReference"),
+                jni_sig!("(Ljava/lang/String;Ljava/lang/String;JJ)Z"),
+                &[
+                    JValue::Object(&JObject::from(reference)),
+                    JValue::Object(&JObject::from(dest_path)),
+                    JValue::Long(max_bytes),
+                    JValue::Long(callback_id as i64),
+                ],
+            )?
+            .z()?;
+        if !accepted {
+            return Err(Error::internal(
+                "failed to start Android readFileReference",
+            ));
         }
         Ok(())
     })

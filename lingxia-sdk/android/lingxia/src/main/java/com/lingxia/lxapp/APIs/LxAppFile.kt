@@ -492,6 +492,84 @@ internal object LxAppFile {
         }
     }
 
+    @JvmStatic
+    fun readFileReference(
+        reference: String,
+        destPath: String,
+        maxBytes: Long,
+        callbackId: Long,
+    ): Boolean {
+        val context = Lingxia.applicationContext
+        if (context == null) {
+            NativeApi.onCallback(callbackId, false, "1000")
+            return false
+        }
+        Thread {
+            try {
+                val uri = Uri.parse(reference)
+                val dest = File(destPath)
+                dest.parentFile?.mkdirs()
+                val input = context.contentResolver.openInputStream(uri)
+                    ?: throw java.io.FileNotFoundException("Cannot open URI: $reference")
+                var total = 0L
+                input.use { stream ->
+                    dest.outputStream().use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = stream.read(buf)
+                            if (read < 0) break
+                            total += read
+                            if (maxBytes >= 0L && total > maxBytes) {
+                                out.close()
+                                dest.delete()
+                                val err = JSONObject().put(
+                                    "error",
+                                    JSONObject()
+                                        .put("code", "E_QUOTA")
+                                        .put("message", "file exceeds the $maxBytes byte limit")
+                                )
+                                NativeApi.onCallback(callbackId, true, err.toString())
+                                return@Thread
+                            }
+                            out.write(buf, 0, read)
+                        }
+                        out.flush()
+                    }
+                }
+                val ok = JSONObject().put("bytes", total)
+                NativeApi.onCallback(callbackId, true, ok.toString())
+            } catch (e: java.io.FileNotFoundException) {
+                File(destPath).delete()
+                val err = JSONObject().put(
+                    "error",
+                    JSONObject()
+                        .put("code", "E_NOT_FOUND")
+                        .put("message", e.message ?: "file not found")
+                )
+                NativeApi.onCallback(callbackId, true, err.toString())
+            } catch (e: SecurityException) {
+                File(destPath).delete()
+                val err = JSONObject().put(
+                    "error",
+                    JSONObject()
+                        .put("code", "E_PERMISSION_DENIED")
+                        .put("message", e.message ?: "permission denied")
+                )
+                NativeApi.onCallback(callbackId, true, err.toString())
+            } catch (e: Throwable) {
+                File(destPath).delete()
+                val err = JSONObject().put(
+                    "error",
+                    JSONObject()
+                        .put("code", "E_IO")
+                        .put("message", e.message ?: "failed to read file reference")
+                )
+                NativeApi.onCallback(callbackId, true, err.toString())
+            }
+        }.start()
+        return true
+    }
+
     private fun resolveWpsPackage(context: Context): String? {
         val packageManager = context.packageManager
         WPS_PACKAGES.forEach { pkg ->

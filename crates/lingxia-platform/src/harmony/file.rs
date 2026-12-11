@@ -89,6 +89,48 @@ impl Files for Platform {
             "reveal in file manager on HarmonyOS".to_string(),
         ))
     }
+
+    async fn read_file_reference(
+        &self,
+        reference: &str,
+        dest: &Path,
+        max_bytes: Option<u64>,
+    ) -> Result<u64, Error> {
+        let reference = reference.to_string();
+        let dest = dest.to_string_lossy().into_owned();
+        let max_bytes = max_bytes.map(|n| n.to_string()).unwrap_or_default();
+        let payload = crate::rt::native_call(|callback_id| {
+            let callback_id = callback_id.to_string();
+            lingxia_messaging::arkts::call_arkts(
+                "readFileReference",
+                &[&callback_id, &reference, &dest, &max_bytes],
+            )
+            .map_err(|e| Error::internal(format!("Failed to read file reference: {}", e)))
+        })
+        .await?;
+        let parsed: serde_json::Value = serde_json::from_str(&payload).map_err(|e| {
+            Error::internal(format!("parse read_file_reference result failed: {e}"))
+        })?;
+        if let Some(err) = parsed.get("error") {
+            let code = err.get("code").and_then(|v| v.as_str()).unwrap_or("E_IO");
+            let message = err
+                .get("message")
+                .and_then(|v| v.as_str())
+                .unwrap_or("failed to read file reference")
+                .to_string();
+            return Err(match code {
+                "E_NOT_FOUND" => Error::not_found(message),
+                "E_PERMISSION_DENIED" => Error::permission_denied(message),
+                "E_QUOTA" => Error::new(lingxia_error::code::QUOTA, message),
+                "E_INVALID_ARG" => Error::invalid_arg(message),
+                _ => Error::io(message),
+            });
+        }
+        parsed
+            .get("bytes")
+            .and_then(|v| v.as_u64())
+            .ok_or_else(|| Error::internal("read_file_reference missing bytes"))
+    }
 }
 
 #[derive(Deserialize)]
