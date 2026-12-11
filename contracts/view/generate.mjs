@@ -1175,7 +1175,6 @@ ${hints.join('\n')}
 // ---- frame contract decoders ----------------------------------------------------------------
 
 const camel = key => key.replace(/[-_]([a-z0-9])/g, (_, c) => c.toUpperCase());
-const typeName = name => name;
 
 /** Parses a frame type string: `{ base, optional, dims: [n|null...] }`. */
 function frameType(ty) {

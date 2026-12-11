@@ -132,6 +132,13 @@ function withinRecipe<R>(run: () => R): R {
   }
 }
 
+const validatedFrozen = new WeakSet<object>();
+function markFrozen<T extends object>(obj: T): T {
+  Object.freeze(obj);
+  validatedFrozen.add(obj);
+  return obj;
+}
+
 /** A deep, frozen copy of JSON data; throws naming the first part that is not JSON. */
 function frozenJson(value: unknown, where: string, seen: Set<object> = new Set()): unknown {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
@@ -140,16 +147,18 @@ function frozenJson(value: unknown, where: string, seen: Set<object> = new Set()
     return value;
   }
   if (typeof value !== 'object') throw new TypeError(`${where} is a ${typeof value}; a store holds JSON data`);
+  if (validatedFrozen.has(value)) return value;
   if (seen.has(value)) throw new TypeError(`${where} refers back to itself; a store holds JSON data`);
   seen.add(value);
-  let copy: unknown;
+  let copy: object;
   if (Array.isArray(value)) {
     const arr = new Array<unknown>(value.length);
     for (let i = 0; i < value.length; i++) {
-      if (!Object.prototype.hasOwnProperty.call(value, i)) {
+      const item = value[i];
+      if (item === undefined && !Object.prototype.hasOwnProperty.call(value, i)) {
         throw new TypeError(`${where}[${i}] is undefined; a store holds JSON data`);
       }
-      arr[i] = frozenJson(value[i], `${where}[${i}]`, seen);
+      arr[i] = frozenJson(item, `${where}[${i}]`, seen);
     }
     copy = arr;
   } else {
@@ -173,7 +182,7 @@ function frozenJson(value: unknown, where: string, seen: Set<object> = new Set()
     copy = out;
   }
   seen.delete(value);
-  return Object.freeze(copy);
+  return markFrozen(copy);
 }
 
 type DraftState = {
@@ -199,9 +208,14 @@ function createStoreDraft<T extends object>(base: T, label: string) {
       for (let cur: DraftState | null = state; cur && !cur.modified; cur = cur.parent) cur.modified = true;
       return state.copy as Record<PropertyKey, unknown>;
     };
-    const proxy = new Proxy(Array.isArray(target) ? [] : {}, {
+    const isArr = Array.isArray(target);
+    const proxy = new Proxy(isArr ? [] : {}, {
       get(_, key) {
         const cur = current();
+        if (isArr && state.children.size === 0 && (key === 'push' || key === 'pop' || key === 'shift' || key === 'unshift' || key === 'splice' || key === 'reverse' || key === 'sort')) {
+          const fn = Array.prototype[key as keyof unknown[]] as (...args: unknown[]) => unknown;
+          return (...args: unknown[]) => fn.apply(write(), args);
+        }
         const child = cur[key];
         if (typeof key === 'symbol' || child === null || typeof child !== 'object' || states.has(child)) return child;
         if (!Object.prototype.hasOwnProperty.call(cur, key)) return child;
@@ -287,16 +301,17 @@ function createStoreDraft<T extends object>(base: T, label: string) {
         let same = source.length === baseArr.length;
         const out = new Array<unknown>(source.length);
         for (let i = 0; i < source.length; i++) {
-          if (!Object.prototype.hasOwnProperty.call(source, i)) {
+          const raw = source[i];
+          if (raw === undefined && !Object.prototype.hasOwnProperty.call(source, i)) {
             throw new TypeError(`${where}[${i}] is undefined; a store holds JSON data`);
           }
-          const raw = source[i];
           const child = state.children.get(String(i));
+          const rawState = raw !== null && typeof raw === 'object' ? states.get(raw) : undefined;
           let next: unknown;
           if (child && raw === child.state.base) {
             next = finalize(child.state, `${where}[${i}]`, seen);
-          } else if (raw !== null && typeof raw === 'object' && states.has(raw)) {
-            next = frozenJson(unwrapPlain(raw, new Set()), `${where}[${i}]`, seen);
+          } else if (rawState) {
+            next = rawState.modified ? frozenJson(unwrapPlain(raw, new Set()), `${where}[${i}]`, seen) : rawState.base;
           } else if (i < baseArr.length && raw === baseArr[i]) {
             next = raw;
           } else {
@@ -305,7 +320,7 @@ function createStoreDraft<T extends object>(base: T, label: string) {
           out[i] = next;
           same &&= deepEqual(next, baseArr[i]);
         }
-        return same ? state.base : Object.freeze(out);
+        return same ? state.base : markFrozen(out);
       }
       if (Object.getOwnPropertySymbols(source).length > 0) {
         throw new TypeError(`${where} has symbol keys; a store holds JSON data`);
@@ -320,11 +335,12 @@ function createStoreDraft<T extends object>(base: T, label: string) {
         count += 1;
         const had = Object.prototype.hasOwnProperty.call(baseObj, key);
         const child = state.children.get(key);
+        const rawState = raw !== null && typeof raw === 'object' ? states.get(raw) : undefined;
         let next: unknown;
         if (child && had && raw === child.state.base) {
           next = finalize(child.state, `${where}.${key}`, seen);
-        } else if (raw !== null && typeof raw === 'object' && states.has(raw)) {
-          next = frozenJson(unwrapPlain(raw, new Set()), `${where}.${key}`, seen);
+        } else if (rawState) {
+          next = rawState.modified ? frozenJson(unwrapPlain(raw, new Set()), `${where}.${key}`, seen) : rawState.base;
         } else if (had && raw === baseObj[key]) {
           next = raw;
         } else {
@@ -338,7 +354,7 @@ function createStoreDraft<T extends object>(base: T, label: string) {
         same &&= had && deepEqual(next, baseObj[key]);
       }
       if (same && count === Object.keys(baseObj).length) return state.base;
-      return Object.freeze(out);
+      return markFrozen(out);
     } finally {
       seen.delete(source);
     }
@@ -360,7 +376,12 @@ function createStoreDraft<T extends object>(base: T, label: string) {
 function deepEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!deepEqual(a[i], b[i])) return false;
+    return true;
+  }
+  if (Array.isArray(b)) return false;
   const keys = Object.keys(a);
   if (keys.length !== Object.keys(b).length) return false;
   return keys.every((key) => Object.prototype.hasOwnProperty.call(b, key)

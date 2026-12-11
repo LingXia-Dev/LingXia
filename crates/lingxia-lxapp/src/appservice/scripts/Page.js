@@ -1008,10 +1008,26 @@ function createDraft(base) {
   // A value written into the draft, as page data: drafts inside it read out, nothing shared.
   function plain(value) {
     if (value === null || typeof value !== "object") return value;
-    if (Array.isArray(value)) return Array.prototype.map.call(value, plain);
+    const draftState = states.get(value);
+    const src = draftState ? (draftState.copy || draftState.base) : value;
+    const children = draftState && draftState.modified && draftState.children.size > 0 ? draftState.children : null;
+    if (Array.isArray(src)) {
+      const len = src.length;
+      const arr = new Array(len);
+      for (let i = 0; i < len; i++) {
+        const raw = src[i];
+        const child = children ? children.get(String(i)) : undefined;
+        arr[i] = plain(child && child.state.base === raw ? child.proxy : raw);
+      }
+      return arr;
+    }
     const out = {};
-    for (const key of Object.keys(value)) {
-      const item = value[key];
+    const keys = Object.keys(src);
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i];
+      const raw = src[key];
+      const child = children ? children.get(key) : undefined;
+      const item = child && child.state.base === raw ? child.proxy : raw;
       if (item === undefined) continue;
       if (key === "__proto__") {
         Object.defineProperty(out, key, { value: plain(item), writable: true, enumerable: true, configurable: true });
@@ -1038,7 +1054,7 @@ function createDraft(base) {
         return;
       }
       for (let i = 0; i < copy.length; i++) {
-        if (!Object.prototype.hasOwnProperty.call(copy, i) || copy[i] === undefined) {
+        if (copy[i] === undefined) {
           throw new TypeError("Page data arrays cannot contain undefined");
         }
       }
@@ -1225,7 +1241,7 @@ function enqueuePendingPatch(root, pendingOps, segments, existedBefore) {
     return;
   }
 
-  for (const [pointer, entry] of pendingOps.entries()) {
+  for (const pointer of pendingOps.keys()) {
     if (
       pointer !== segmentsToJsonPointer(segments) &&
       isDescendantPointer(pointer, segments)
@@ -1287,9 +1303,16 @@ function toJsonPatchOp(entry) {
 
 function cloneJsonValue(value) {
   if (value === null || value === undefined || typeof value !== "object") return value;
-  if (Array.isArray(value)) return value.map(cloneJsonValue);
+  if (Array.isArray(value)) {
+    const len = value.length;
+    const arr = new Array(len);
+    for (let i = 0; i < len; i++) arr[i] = cloneJsonValue(value[i]);
+    return arr;
+  }
   const out = {};
-  for (const key of Object.keys(value)) {
+  const keys = Object.keys(value);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
     const item = value[key];
     if (item === undefined) continue;
     if (key === "__proto__") {

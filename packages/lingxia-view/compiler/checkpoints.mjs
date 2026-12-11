@@ -64,7 +64,7 @@ const PROPERTY_ESCAPE = /\\[pP]\{/;
  * that keep its meaning; `null` when it has none. HarmonyOS's JSVM rejects `\p{…}` as a syntax
  * error, which would fail the whole module.
  */
-export function lowerPattern(pattern, flags) {
+function lowerPattern(pattern, flags) {
   if (!PROPERTY_ESCAPE.test(pattern) || !/[uv]/.test(flags)) return null;
   const sets = flags.includes('v');
   const lowered = rewritePattern(pattern, flags, {
@@ -79,7 +79,7 @@ export function lowerPattern(pattern, flags) {
  * out, or `null` when there is none. An interpolation is taken to stay in the class it sits in, as
  * an escaped character list does.
  */
-export function lowerPatternParts(parts, flags) {
+function lowerPatternParts(parts, flags) {
   if (!parts.some(part => PROPERTY_ESCAPE.test(part)) || !/[uv]/.test(flags)) return null;
   const sets = flags.includes('v');
   let depth = 0;

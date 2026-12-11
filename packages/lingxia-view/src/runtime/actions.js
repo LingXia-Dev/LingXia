@@ -1,4 +1,4 @@
-import { immutable, jsonStringBytes, has } from './data.js';
+import { immutable, isPlainObject, jsonStringBytes, has } from './data.js';
 import { bridgeError, codeShaped, throwableCode } from './errors.js';
 import { outsideRender } from './state.js';
 import { createStream } from './stream.js';
@@ -112,8 +112,6 @@ export const pressEvent = (timeStamp, click) => {
 };
 
 const isSignal = value => typeof globalThis.AbortSignal === 'function' && value instanceof globalThis.AbortSignal;
-const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value) &&
-  [Object.prototype, null].includes(Object.getPrototypeOf(value));
 
 /**
  * A call's payload and signal. A second argument is `{ signal? }`; a lone one is that only when it is
@@ -122,9 +120,9 @@ const plain = value => value !== null && typeof value === 'object' && !Array.isA
 export function callArguments(args) {
   if (args.length > 2) throw Error('VIEW_ACTION: expected (payload?, { signal? })');
   let [params, options] = args;
-  if (args.length === 1 && plain(params) && Object.keys(params).length === 1 && isSignal(params.signal)) [params, options] = [undefined, params];
+  if (args.length === 1 && isPlainObject(params) && Object.keys(params).length === 1 && isSignal(params.signal)) [params, options] = [undefined, params];
   if (pressEvents.has(params)) params = undefined;
-  if (options !== undefined && !(plain(options) && Object.keys(options).every(key => key === 'signal') && (options.signal === undefined || isSignal(options.signal))))
+  if (options !== undefined && !(isPlainObject(options) && Object.keys(options).every(key => key === 'signal') && (options.signal === undefined || isSignal(options.signal))))
     throw Error('VIEW_ACTION: call options are { signal?: AbortSignal }');
   return { params, signal: options?.signal };
 }
@@ -152,7 +150,7 @@ function payload(value, refuse, path, depth, budget, ancestors) {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   const array = Array.isArray(value);
-  const isObj = !array && plain(value);
+  const isObj = !array && isPlainObject(value);
   if (array || isObj) {
     const here = path ? (path.startsWith('[') ? `argument${path}` : `argument.${path}`) : 'argument';
     if (ancestors.has(value)) {

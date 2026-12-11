@@ -21,7 +21,7 @@ export function isFrozen(value) {
 const extensions = new WeakMap();
 export const extended = items => extensions.get(items);
 
-const isPlainObject = value => {
+export const isPlainObject = value => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const proto = Object.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
@@ -34,7 +34,8 @@ export function immutable(value, depth = 0, omitUndefined = false, budget) {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (Array.isArray(value)) return freeze(value.map(v => immutable(v, depth + 1, omitUndefined, budget)));
-  if (isPlainObject(value)) {
+  const proto = value && typeof value === 'object' ? Object.getPrototypeOf(value) : undefined;
+  if (proto === Object.prototype || proto === null) {
     // One plain loop: each appended row passes here, and interpreted engines pay per intermediate array.
     const out = {};
     for (const k of Object.keys(value)) {
@@ -63,7 +64,7 @@ export function shared(value, previous, depth = 0) {
     return same ? previous : freeze(next);
   }
   if (!isPlainObject(value)) return immutable(value, depth);
-  const old = previous && typeof previous === 'object' && Object.getPrototypeOf(previous) === Object.prototype ? previous : null;
+  const old = isPlainObject(previous) ? previous : null;
   const entries = [];
   let same = old !== null;
   for (const key of Object.keys(value)) {
@@ -176,16 +177,20 @@ function define(target, key, value) {
 
 // UTF-8 byte length of `JSON.stringify(value)` including surrounding quotes and JSON escapes.
 export function jsonStringBytes(value, limit = Infinity) {
-  if (value.length + 2 > limit) return Infinity;
-  if (/^[\x20-\x21\x23-\x5b\x5d-\x7e]*$/.test(value)) return value.length + 2;
+  const len = value.length;
+  if (len + 2 > limit) return Infinity;
   let bytes = 2;
-  for (let i = 0; i < value.length; i++) {
+  for (let i = 0; i < len; i++) {
     const c = value.charCodeAt(i);
+    if (c >= 0x20 && c <= 0x7e && c !== 0x22 && c !== 0x5c) {
+      bytes += 1;
+      continue;
+    }
     if (c === 0x22 || c === 0x5c || c === 0x08 || c === 0x0c || c === 0x0a || c === 0x0d || c === 0x09) bytes += 2;
     else if (c < 0x20) bytes += 6;
     else if (c < 0x80) bytes += 1;
     else if (c < 0x800) bytes += 2;
-    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < value.length && (value.charCodeAt(i + 1) & 0xfc00) === 0xdc00) {
+    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < len && (value.charCodeAt(i + 1) & 0xfc00) === 0xdc00) {
       bytes += 4;
       i++;
     } else if (c >= 0xd800 && c <= 0xdfff) bytes += 6;

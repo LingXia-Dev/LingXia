@@ -6,8 +6,8 @@
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
-    ExportAllDeclaration, ExportDeclarationKind, ExportNamedDeclaration, Expression,
-    ImportDeclaration, ImportDeclarationSpecifier, ImportExpression,
+    ExportAllDeclaration, ExportNamedDeclaration, Expression, ImportDeclaration,
+    ImportDeclarationSpecifier, ImportExpression,
 };
 use oxc_ast_visit::{Visit, walk};
 use oxc_parser::Parser;
@@ -472,11 +472,6 @@ impl<'a> Visit<'a> for SpecifierCollector {
             self.push(literal.span.start, literal.value.as_str(), false);
         }
         walk::walk_import_expression(self, it);
-    }
-
-    // `export ...` wrapped inside namespaces/modules still traverses cleanly.
-    fn visit_export_declaration_kind(&mut self, it: &ExportDeclarationKind<'a>) {
-        walk::walk_export_declaration_kind(self, it);
     }
 }
 

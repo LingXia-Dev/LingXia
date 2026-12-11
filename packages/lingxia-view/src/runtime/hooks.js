@@ -445,15 +445,27 @@ function localeRegion(locale) {
   return '';
 }
 
-const defaultHourCycle = locale => TWELVE_HOUR_REGIONS.has(localeRegion(locale)) ? 'h12' : 'h23';
-const defaultFirstWeekday = locale => {
-  const region = localeRegion(locale);
-  return SUNDAY_REGIONS.has(region) ? 7 : SATURDAY_REGIONS.has(region) ? 6 : 1;
-};
+const localeDefaultsCache = new Map();
+function localeDefaults(locale) {
+  const key = typeof locale === 'string' ? locale : '';
+  let entry = localeDefaultsCache.get(key);
+  if (entry === undefined) {
+    const region = localeRegion(key);
+    entry = {
+      hourCycle: TWELVE_HOUR_REGIONS.has(region) ? 'h12' : 'h23',
+      firstWeekday: SUNDAY_REGIONS.has(region) ? 7 : SATURDAY_REGIONS.has(region) ? 6 : 1,
+    };
+    if (localeDefaultsCache.size >= 32) localeDefaultsCache.delete(localeDefaultsCache.keys().next().value);
+    localeDefaultsCache.set(key, entry);
+  }
+  return entry;
+}
+
+const normalizedEnvs = new WeakSet();
 
 /** Normalizes logical edges and fills contract defaults for optional environment fields. */
 export function normalizeEnv(env) {
-  if (!env || typeof env !== 'object') return env;
+  if (!env || typeof env !== 'object' || normalizedEnvs.has(env)) return env;
   const rtl = env.direction === 'rtl';
   const insets = env.insets ? withLogicalEdges(env.insets, rtl) : undefined;
   const safeArea = env.safeArea ? withLogicalEdges(env.safeArea, rtl) : insets;
@@ -463,8 +475,13 @@ export function normalizeEnv(env) {
   const highContrast = env.highContrast ?? false;
   const motionScale = env.motionScale ?? 1;
   const timeZone = env.timeZone ?? 'UTC';
-  const hourCycle = env.hourCycle ?? defaultHourCycle(env.language);
-  const firstWeekday = env.firstWeekday ?? defaultFirstWeekday(env.language);
+  let hourCycle = env.hourCycle;
+  let firstWeekday = env.firstWeekday;
+  if (hourCycle === undefined || firstWeekday === undefined) {
+    const defaults = localeDefaults(env.language);
+    hourCycle ??= defaults.hourCycle;
+    firstWeekday ??= defaults.firstWeekday;
+  }
   const textScale = env.textScale ?? 1;
   const canDock = env.canDock ?? false;
   const sizeClass = env.sizeClass ?? (env.viewport && typeof env.viewport.width === 'number'
@@ -472,12 +489,12 @@ export function normalizeEnv(env) {
   if (insets === env.insets && safeArea === env.safeArea && env.hinge === hinge && env.capsule === capsule &&
       env.reducedMotion === reducedMotion && env.highContrast === highContrast && env.motionScale === motionScale &&
       env.timeZone === timeZone && env.hourCycle === hourCycle && env.firstWeekday === firstWeekday &&
-      env.textScale === textScale && env.canDock === canDock && env.sizeClass === sizeClass) return env;
-  return {
+      env.textScale === textScale && env.canDock === canDock && env.sizeClass === sizeClass) {
+    normalizedEnvs.add(env);
+    return env;
+  }
+  const out = {
     ...env,
-    ...(insets ? { insets } : {}),
-    ...(safeArea ? { safeArea } : {}),
-    ...(sizeClass !== undefined ? { sizeClass } : {}),
     hinge,
     capsule,
     reducedMotion,
@@ -489,6 +506,11 @@ export function normalizeEnv(env) {
     textScale,
     canDock,
   };
+  if (insets !== undefined) out.insets = insets;
+  if (safeArea !== undefined) out.safeArea = safeArea;
+  if (sizeClass !== undefined) out.sizeClass = sizeClass;
+  normalizedEnvs.add(out);
+  return out;
 }
 
 /** Ensures raw `{ env }` test inputs carry normalized logical edges and contract defaults. */

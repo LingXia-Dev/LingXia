@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Fragment } from '../src/runtime/nodes.js';
 import { rendered } from './support/wire.mjs';
 import { audit } from '../compiler/index.mjs';
-import { h, List, childrenToArray, elementType, elementKey, cloneElement, describe, prepare, discard, reset, dispatch, useLocal, useRead, configureActions, createView, takeActionRequests } from '../src/internal.js';
+import { h, List, childrenToArray, elementType, elementKey, cloneElement, describe, prepare, discard, reset, useLocal, useRead, configureActions, createView, takeActionRequests } from '../src/internal.js';
 
 beforeEach(() => reset());
 

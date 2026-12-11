@@ -19,9 +19,9 @@ import { classPieces, stringLiterals } from './class-usage.mjs';
 import { limits } from '../src/generated/contract.js';
 
 /** Literal rows a page may build outside `<list>` before the build suggests virtualizing. */
-export const literalRows = 50;
+const literalRows = 50;
 /** Longest side, in pixels, of a bundled image that a phone screen can use. */
-export const imageSide = 2048;
+const imageSide = 2048;
 
 const tagName = node => (node.type === 'JSXElement' ? node.openingElement : node).name;
 const mapper = call =>

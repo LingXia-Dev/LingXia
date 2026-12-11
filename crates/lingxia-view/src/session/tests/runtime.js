@@ -327,7 +327,8 @@
     if (value === null || typeof value === "string" || typeof value === "boolean") return value;
     if (typeof value === "number" && Number.isFinite(value)) return value;
     if (Array.isArray(value)) return freeze(value.map((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return immutable(v, depth + 1, omitUndefined, budget)}));
-    if (isPlainObject(value)) {
+    const proto = value && typeof value === "object" ? Object.getPrototypeOf(value) : void 0;
+    if (proto === Object.prototype || proto === null) {
       const out = {};
       for (const k of Object.keys(value)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const v = value[k];
@@ -355,7 +356,7 @@
       return same7 ? previous : freeze(next);
     }
     if (!isPlainObject(value)) return immutable(value, depth);
-    const old = previous && typeof previous === "object" && Object.getPrototypeOf(previous) === Object.prototype ? previous : null;
+    const old = isPlainObject(previous) ? previous : null;
     const entries2 = [];
     let same6 = old !== null;
     for (const key of Object.keys(value)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -451,16 +452,20 @@
     Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true });
   }
   function jsonStringBytes(value, limit = Infinity) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (value.length + 2 > limit) return Infinity;
-    if (/^[\x20-\x21\x23-\x5b\x5d-\x7e]*$/.test(value)) return value.length + 2;
+    const len = value.length;
+    if (len + 2 > limit) return Infinity;
     let bytes = 2;
-    for (let i = 0; i < value.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (let i = 0; i < len; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const c = value.charCodeAt(i);
+      if (c >= 32 && c <= 126 && c !== 34 && c !== 92) {
+        bytes += 1;
+        continue;
+      }
       if (c === 34 || c === 92 || c === 8 || c === 12 || c === 10 || c === 13 || c === 9) bytes += 2;
       else if (c < 32) bytes += 6;
       else if (c < 128) bytes += 1;
       else if (c < 2048) bytes += 2;
-      else if (c >= 55296 && c <= 56319 && i + 1 < value.length && (value.charCodeAt(i + 1) & 64512) === 56320) {
+      else if (c >= 55296 && c <= 56319 && i + 1 < len && (value.charCodeAt(i + 1) & 64512) === 56320) {
         bytes += 4;
         i++;
       } else if (c >= 55296 && c <= 57343) bytes += 6;
@@ -2621,18 +2626,18 @@
     const invalid6 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       throw Error(`VIEW_SHADOW: ring takes 'none' or { outer?: { width: 0..1024, offset?: 0..1024, color?: ${COLOR_FORMS}, offsetColor?: ${COLOR_FORMS} }, inner?: { width: 0..1024, color?: ${COLOR_FORMS} } }; got ${show(value)}`);
     };
-    const plain5 = (object, keys2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return object && typeof object === "object" && !Array.isArray(object) && Object.keys(object).every((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return keys2.includes(key)})};
+    const plain4 = (object, keys2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return object && typeof object === "object" && !Array.isArray(object) && Object.keys(object).every((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return keys2.includes(key)})};
     const size = (number2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof number2 === "number" && Number.isFinite(number2) && number2 >= 0 && number2 <= 1024};
-    if (!plain5(value, ["outer", "inner"])) invalid6();
+    if (!plain4(value, ["outer", "inner"])) invalid6();
     const result2 = {};
     if (value.outer !== void 0) {
       const { width, offset = 0, color, offsetColor } = value.outer;
-      if (!plain5(value.outer, ["width", "offset", "color", "offsetColor"]) || !size(width) || !size(offset)) invalid6();
+      if (!plain4(value.outer, ["width", "offset", "color", "offsetColor"]) || !size(width) || !size(offset)) invalid6();
       result2.outer = { width, offset, color: ringColor(color) };
       if (offsetColor !== void 0) result2.outer.offsetColor = ringColor(offsetColor);
     }
     if (value.inner !== void 0) {
-      if (!plain5(value.inner, ["width", "color"]) || !size(value.inner.width)) invalid6();
+      if (!plain4(value.inner, ["width", "color"]) || !size(value.inner.width)) invalid6();
       result2.inner = { width: value.inner.width, color: ringColor(value.inner.color) };
     }
     return result2;
@@ -3916,14 +3921,14 @@
     }
     matched.splice(0, matched.length, ...ordered);
     const own2 = matched.filter((rule) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !rule.when?.children && !rule.when?.every && !rule.when?.part});
-    const plain5 = own2.filter((rule) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !rule.when?.state});
+    const plain4 = own2.filter((rule) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !rule.when?.state});
     const meta = {};
-    const base = cascade(plain5, meta);
+    const base = cascade(plain4, meta);
     const result2 = { base, ...meta.pairedLeading ? { pairedLeading: true } : {}, ...meta.release ? { release: meta.release } : {} };
     for (const state2 of states) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const extra = own2.filter((rule) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return rule.when?.state === state2});
       if (!extra.length) continue;
-      const full = cascade([...plain5, ...extra]);
+      const full = cascade([...plain4, ...extra]);
       result2[state2] = state2 === "disabled" || state2 === "readOnly" ? full : changed(full, base);
     }
     for (const part of parts) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -4698,13 +4703,12 @@
     return made2(event);
   };
   var isSignal = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof globalThis.AbortSignal === "function" && value instanceof globalThis.AbortSignal};
-  var plain2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value !== null && typeof value === "object" && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value))};
   function callArguments(args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (args.length > 2) throw Error("VIEW_ACTION: expected (payload?, { signal? })");
     let [params, options3] = args;
-    if (args.length === 1 && plain2(params) && Object.keys(params).length === 1 && isSignal(params.signal)) [params, options3] = [void 0, params];
+    if (args.length === 1 && isPlainObject(params) && Object.keys(params).length === 1 && isSignal(params.signal)) [params, options3] = [void 0, params];
     if (pressEvents.has(params)) params = void 0;
-    if (options3 !== void 0 && !(plain2(options3) && Object.keys(options3).every((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return key === "signal"}) && (options3.signal === void 0 || isSignal(options3.signal))))
+    if (options3 !== void 0 && !(isPlainObject(options3) && Object.keys(options3).every((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return key === "signal"}) && (options3.signal === void 0 || isSignal(options3.signal))))
       throw Error("VIEW_ACTION: call options are { signal?: AbortSignal }");
     return { params, signal: options3?.signal };
   }
@@ -4727,7 +4731,7 @@
     if (value === null || typeof value === "string" || typeof value === "boolean") return value;
     if (typeof value === "number" && Number.isFinite(value)) return value;
     const array = Array.isArray(value);
-    const isObj = !array && plain2(value);
+    const isObj = !array && isPlainObject(value);
     if (array || isObj) {
       const here = path ? path.startsWith("[") ? `argument${path}` : `argument.${path}` : "argument";
       if (ancestors.has(value)) {
@@ -6010,13 +6014,24 @@ ${compose(hook, seen)}`;}
     if (language === "en" || language === "") return "US";
     return "";
   }
-  var defaultHourCycle = (locale) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return TWELVE_HOUR_REGIONS.has(localeRegion(locale)) ? "h12" : "h23"};
-  var defaultFirstWeekday = (locale) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const region = localeRegion(locale);
-    return SUNDAY_REGIONS.has(region) ? 7 : SATURDAY_REGIONS.has(region) ? 6 : 1;
-  };
+  var localeDefaultsCache = /* @__PURE__ */ new Map();
+  function localeDefaults(locale) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const key = typeof locale === "string" ? locale : "";
+    let entry = localeDefaultsCache.get(key);
+    if (entry === void 0) {
+      const region = localeRegion(key);
+      entry = {
+        hourCycle: TWELVE_HOUR_REGIONS.has(region) ? "h12" : "h23",
+        firstWeekday: SUNDAY_REGIONS.has(region) ? 7 : SATURDAY_REGIONS.has(region) ? 6 : 1
+      };
+      if (localeDefaultsCache.size >= 32) localeDefaultsCache.delete(localeDefaultsCache.keys().next().value);
+      localeDefaultsCache.set(key, entry);
+    }
+    return entry;
+  }
+  var normalizedEnvs = /* @__PURE__ */ new WeakSet();
   function normalizeEnv(env) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (!env || typeof env !== "object") return env;
+    if (!env || typeof env !== "object" || normalizedEnvs.has(env)) return env;
     const rtl = env.direction === "rtl";
     const insets = env.insets ? withLogicalEdges(env.insets, rtl) : void 0;
     const safeArea = env.safeArea ? withLogicalEdges(env.safeArea, rtl) : insets;
@@ -6026,17 +6041,22 @@ ${compose(hook, seen)}`;}
     const highContrast = env.highContrast ?? false;
     const motionScale = env.motionScale ?? 1;
     const timeZone = env.timeZone ?? "UTC";
-    const hourCycle = env.hourCycle ?? defaultHourCycle(env.language);
-    const firstWeekday = env.firstWeekday ?? defaultFirstWeekday(env.language);
+    let hourCycle = env.hourCycle;
+    let firstWeekday = env.firstWeekday;
+    if (hourCycle === void 0 || firstWeekday === void 0) {
+      const defaults = localeDefaults(env.language);
+      hourCycle ?? (hourCycle = defaults.hourCycle);
+      firstWeekday ?? (firstWeekday = defaults.firstWeekday);
+    }
     const textScale = env.textScale ?? 1;
     const canDock = env.canDock ?? false;
     const sizeClass = env.sizeClass ?? (env.viewport && typeof env.viewport.width === "number" ? env.viewport.width < 600 ? "compact" : "regular" : void 0);
-    if (insets === env.insets && safeArea === env.safeArea && env.hinge === hinge && env.capsule === capsule && env.reducedMotion === reducedMotion && env.highContrast === highContrast && env.motionScale === motionScale && env.timeZone === timeZone && env.hourCycle === hourCycle && env.firstWeekday === firstWeekday && env.textScale === textScale && env.canDock === canDock && env.sizeClass === sizeClass) return env;
-    return {
+    if (insets === env.insets && safeArea === env.safeArea && env.hinge === hinge && env.capsule === capsule && env.reducedMotion === reducedMotion && env.highContrast === highContrast && env.motionScale === motionScale && env.timeZone === timeZone && env.hourCycle === hourCycle && env.firstWeekday === firstWeekday && env.textScale === textScale && env.canDock === canDock && env.sizeClass === sizeClass) {
+      normalizedEnvs.add(env);
+      return env;
+    }
+    const out = {
       ...env,
-      ...insets ? { insets } : {},
-      ...safeArea ? { safeArea } : {},
-      ...sizeClass !== void 0 ? { sizeClass } : {},
       hinge,
       capsule,
       reducedMotion,
@@ -6048,6 +6068,11 @@ ${compose(hook, seen)}`;}
       textScale,
       canDock
     };
+    if (insets !== void 0) out.insets = insets;
+    if (safeArea !== void 0) out.safeArea = safeArea;
+    if (sizeClass !== void 0) out.sizeClass = sizeClass;
+    normalizedEnvs.add(out);
+    return out;
   }
   function ensureNormalizedView(view2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!view2 || typeof view2 !== "object" || rawEnvs.has(view2) || !view2.env || typeof view2.env !== "object") return view2;
@@ -6675,7 +6700,7 @@ ${compose(hook, seen)}`;}
   var finiteWithin = (value, bound) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= bound};
   var pathKeys = ["key", "d", "fill", "stroke", "strokeWidth", "strokeDasharray", "strokeDashoffset", "strokeLinecap", "strokeLinejoin", "transform", "vectorEffect", "pathLength"];
   var gradientKeys = ["type", "x1", "y1", "x2", "y2", "cx", "cy", "r", "fx", "fy", "fr", "from", "units", "spread", "stops"];
-  var plain3 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value && typeof value === "object" && !Array.isArray(value)};
+  var plain2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value && typeof value === "object" && !Array.isArray(value)};
   var show4 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof value === "number") return String(value);
     try {
@@ -6695,7 +6720,7 @@ ${compose(hook, seen)}`;}
     const invalid6 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       throw Error(`VIEW_VECTOR: invalid gradient ${id}`);
     };
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !plain3(gradient2) || Object.keys(gradient2).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !gradientKeys.includes(k)}) || !["linear", "radial", "conic"].includes(gradient2.type) || { linear: ["cx", "cy", "r", "fx", "fy", "fr", "from"], radial: ["x1", "y1", "x2", "y2", "from"], conic: ["x1", "y1", "x2", "y2", "r", "fx", "fy", "fr"] }[gradient2.type].some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradient2[k] !== void 0}) || gradient2.from !== void 0 && !finiteWithin(gradient2.from, 36e3) || ["x1", "y1", "x2", "y2", "cx", "cy", "fx", "fy"].some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradient2[k] !== void 0 && !finiteWithin(gradient2[k], 16384)}) || ["r", "fr"].some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradient2[k] !== void 0 && (!finiteWithin(gradient2[k], 16384) || gradient2[k] < 0)}) || gradient2.units !== void 0 && !["objectBoundingBox", "userSpaceOnUse"].includes(gradient2.units) || gradient2.spread !== void 0 && !["pad", "reflect", "repeat"].includes(gradient2.spread) || !Array.isArray(gradient2.stops) || !gradient2.stops.length || gradient2.stops.length > 16 || gradient2.stops.some((stop) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !plain3(stop) || Object.keys(stop).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["offset", "color", "opacity"].includes(k)}) || !finiteWithin(stop.offset, 1) || stop.offset < 0 || stop.opacity !== void 0 && (!finiteWithin(stop.opacity, 1) || stop.opacity < 0)})) invalid6();
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !plain2(gradient2) || Object.keys(gradient2).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !gradientKeys.includes(k)}) || !["linear", "radial", "conic"].includes(gradient2.type) || { linear: ["cx", "cy", "r", "fx", "fy", "fr", "from"], radial: ["x1", "y1", "x2", "y2", "from"], conic: ["x1", "y1", "x2", "y2", "r", "fx", "fy", "fr"] }[gradient2.type].some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradient2[k] !== void 0}) || gradient2.from !== void 0 && !finiteWithin(gradient2.from, 36e3) || ["x1", "y1", "x2", "y2", "cx", "cy", "fx", "fy"].some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradient2[k] !== void 0 && !finiteWithin(gradient2[k], 16384)}) || ["r", "fr"].some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradient2[k] !== void 0 && (!finiteWithin(gradient2[k], 16384) || gradient2[k] < 0)}) || gradient2.units !== void 0 && !["objectBoundingBox", "userSpaceOnUse"].includes(gradient2.units) || gradient2.spread !== void 0 && !["pad", "reflect", "repeat"].includes(gradient2.spread) || !Array.isArray(gradient2.stops) || !gradient2.stops.length || gradient2.stops.length > 16 || gradient2.stops.some((stop) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !plain2(stop) || Object.keys(stop).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["offset", "color", "opacity"].includes(k)}) || !finiteWithin(stop.offset, 1) || stop.offset < 0 || stop.opacity !== void 0 && (!finiteWithin(stop.opacity, 1) || stop.opacity < 0)})) invalid6();
   }
   function vector(props, fit) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const box = props.viewBox ?? [0, 0, 24, 24];
@@ -6704,12 +6729,12 @@ ${compose(hook, seen)}`;}
     if (!Array.isArray(props.paths) || !props.paths.length || props.paths.length > 32)
       throw Error(`VIEW_VECTOR: paths takes 1..32 path objects; got ${show4(props.paths)}`);
     const gradients2 = props.gradients ?? {};
-    if (!plain3(gradients2) || Object.keys(gradients2).length > 8) throw Error("VIEW_VECTOR: at most 8 gradients");
+    if (!plain2(gradients2) || Object.keys(gradients2).length > 8) throw Error("VIEW_VECTOR: at most 8 gradients");
     for (const [id, gradient2] of Object.entries(gradients2)) {if(__lx_load(__lx_abort,0))throw __lx_abort;vectorGradient(id, gradient2);}
     const keys2 = /* @__PURE__ */ new Set();
     const paths = [];
     for (const path of props.paths) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (!plain3(path) || Object.keys(path).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !pathKeys.includes(k)}) || typeof path.d !== "string" || !path.d.length || path.d.length > limits.vectorPathBytes)
+      if (!plain2(path) || Object.keys(path).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !pathKeys.includes(k)}) || typeof path.d !== "string" || !path.d.length || path.d.length > limits.vectorPathBytes)
         throw Error(`VIEW_VECTOR: path takes an object with non-empty d (<= ${limits.vectorPathBytes} chars) and valid path props; got ${show4(path)}`);
       const segments = path.d.length > limits.vectorPathSegments && pathSegmentsProblem(pathSegments(path.d));
       if (segments) throw Error(segments);
@@ -9843,7 +9868,7 @@ ${compose(hook, seen)}`;}
       }
     }));
   }
-  t.plain = function plain4(key, args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  t.plain = function plain3(key, args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const found = lookup2("t.plain", key);
     if (!found) return `[${key}]`;
     const { message, f } = found;
@@ -13061,14 +13086,14 @@ ${compose(hook, seen)}`;}
     ...typeof relatedId === "string" ? { relatedId } : {}
   })};
   function pasteEvent(payload2, timeStamp) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const { text, html, selection, plain: plain5, files = [], omitted = [] } = JSON.parse(payload2);
+    const { text, html, selection, plain: plain4, files = [], omitted = [] } = JSON.parse(payload2);
     return cancelable({
       text,
       ...typeof html === "string" ? { html } : {},
       files: hostFiles(files),
       omitted: Object.freeze([...omitted]),
       selection: Object.freeze({ start: selection[0], end: selection[1] }),
-      plain: plain5 === true,
+      plain: plain4 === true,
       timeStamp: typeof timeStamp === "number" ? timeStamp : Date.now()
     }, "onPaste");
   }

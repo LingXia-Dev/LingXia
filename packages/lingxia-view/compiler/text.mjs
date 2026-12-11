@@ -84,9 +84,9 @@ export function hardcodedTextWarnings(files, languages) {
 }
 
 /** `translate="no"` blanked to spaces, so the page never receives it and every column stays put. */
-export function eraseTranslate(source, filename) {
+export function eraseTranslate(source, filename, parsedFile) {
   if (!source.includes('translate')) return source;
-  const file = parseSource(filename, source);
+  const file = parsedFile ?? parseSource(filename, source);
   const spans = [];
   const visit = node => {
     if (node.type === 'JSXAttribute' && jsxAttrName(node) === 'translate' && isStringLiteral(node.value) && node.value.value === 'no') {

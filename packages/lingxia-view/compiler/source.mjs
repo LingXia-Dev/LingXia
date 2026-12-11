@@ -39,7 +39,7 @@ export const isFunctionLike = node => Boolean(
 );
 
 export const isStringLiteral = node => Boolean(node && node.type === 'Literal' && typeof node.value === 'string');
-export const isNoSubTemplate = node => Boolean(node && node.type === 'TemplateLiteral' && node.expressions.length === 0);
+const isNoSubTemplate = node => Boolean(node && node.type === 'TemplateLiteral' && node.expressions.length === 0);
 export const isStringLike = node => isStringLiteral(node) || isNoSubTemplate(node);
 export const stringValue = node => isStringLiteral(node)
   ? node.value
@@ -122,22 +122,32 @@ export function findAncestor(node, predicate) {
   return undefined;
 }
 
-const NON_CHILD_KEYS = new Set(['parent', 'file', 'loc', 'range']);
+const NON_CHILD_KEYS = new Set([
+  'type', 'start', 'end', 'loc', 'range', 'parent', 'file',
+  'fileName', 'text', 'module', 'comments', 'errors', 'isDeclarationFile', '_lineStarts',
+]);
+const CHILD_KEYS_BY_TYPE = new Map();
+
+function getChildKeys(node) {
+  let keys = CHILD_KEYS_BY_TYPE.get(node.type);
+  if (keys === undefined) {
+    keys = Object.keys(node).filter(k => !NON_CHILD_KEYS.has(k));
+    CHILD_KEYS_BY_TYPE.set(node.type, keys);
+  }
+  return keys;
+}
 
 function bindTree(node, parent, file) {
-  if (!node || typeof node !== 'object') return;
-  Object.defineProperties(node, {
-    parent: { value: parent, configurable: true },
-    file: { value: file, configurable: true },
-  });
-  for (const key of Object.keys(node)) {
-    if (NON_CHILD_KEYS.has(key)) continue;
-    const value = node[key];
+  const keys = getChildKeys(node);
+  node.parent = parent;
+  node.file = file;
+  for (let k = 0; k < keys.length; k++) {
+    const value = node[keys[k]];
     if (!value || typeof value !== 'object') continue;
     if (Array.isArray(value)) {
       for (let i = 0; i < value.length; i++) {
         const item = value[i];
-        if (item && typeof item === 'object' && typeof item.type === 'string') bindTree(item, node, file);
+        if (item !== null && typeof item === 'object' && typeof item.type === 'string') bindTree(item, node, file);
       }
     } else if (typeof value.type === 'string') {
       bindTree(value, node, file);
@@ -153,20 +163,21 @@ function bindTree(node, parent, file) {
  */
 export function forEachChild(node, visit) {
   if (!node || typeof node !== 'object') return;
-  const skipShorthandKey = node.type === 'Property' && node.shorthand;
-  const skipSameImported = node.type === 'ImportSpecifier' && node.imported.start === node.local.start && node.imported.end === node.local.end;
-  const skipSameExported = node.type === 'ExportSpecifier' && node.local.start === node.exported.start && node.local.end === node.exported.end;
-  for (const key of Object.keys(node)) {
-    if (NON_CHILD_KEYS.has(key)) continue;
-    if (skipShorthandKey && key === 'key') continue;
-    if (skipSameImported && key === 'imported') continue;
-    if (skipSameExported && key === 'exported') continue;
+  const type = node.type;
+  const skipKey = (type === 'Property' && node.shorthand) ? 'key'
+    : (type === 'ImportSpecifier' && node.imported.start === node.local.start && node.imported.end === node.local.end) ? 'imported'
+      : (type === 'ExportSpecifier' && node.local.start === node.exported.start && node.local.end === node.exported.end) ? 'exported'
+        : '';
+  const keys = getChildKeys(node);
+  for (let k = 0; k < keys.length; k++) {
+    const key = keys[k];
+    if (key === skipKey) continue;
     const value = node[key];
     if (!value || typeof value !== 'object') continue;
     if (Array.isArray(value)) {
       for (let i = 0; i < value.length; i++) {
         const item = value[i];
-        if (item && typeof item === 'object' && typeof item.type === 'string') visit(item);
+        if (item !== null && typeof item === 'object' && typeof item.type === 'string') visit(item);
       }
     } else if (typeof value.type === 'string') {
       visit(value);
@@ -183,9 +194,6 @@ function buildLineStarts(text) {
 }
 
 const SourceFileProto = {
-  getSourceFile() {
-    return this;
-  },
   getLineAndCharacterOfPosition(offset) {
     const starts = (this._lineStarts ??= buildLineStarts(this.text));
     const clamped = Math.max(0, Math.min(offset, this.text.length));
@@ -381,7 +389,7 @@ function isDeclarationIdentifier(node) {
 
 const scopeCache = new WeakMap();
 
-export function analyzeFileScopes(file) {
+function analyzeFileScopes(file) {
   const cached = scopeCache.get(file);
   if (cached) return cached;
 
@@ -817,8 +825,10 @@ function getResolver(tsconfigPath) {
 
 const diskFileCache = new Map();
 function loadDiskSource(absPath) {
-  let mtimeMs = 0;
-  try { mtimeMs = statSync(absPath).mtimeMs; } catch { return undefined; }
+  let st;
+  try { st = statSync(absPath); } catch { return undefined; }
+  if (!st.isFile()) return undefined;
+  const mtimeMs = st.mtimeMs;
   const cached = diskFileCache.get(absPath);
   if (cached && cached.mtimeMs === mtimeMs) return cached.file;
   let text;
@@ -867,7 +877,7 @@ class OxcChecker {
     if (this.moduleResolutionCache.has(cacheKey)) return this.moduleResolutionCache.get(cacheKey);
 
     let resolvedFile;
-    // 1. Check relative specifiers in TypeScript Bundler precedence order (.ts/.tsx/.d.ts ahead of .js/.jsx).
+    // 1. Check in-memory files first (zero syscalls); only probe companion .d.ts when hit is untyped JS.
     if (specifier.startsWith('.')) {
       const base = resolve(fromDir, specifier);
       const candidates = [];
@@ -880,8 +890,11 @@ class OxcChecker {
         for (const ext of RELATIVE_EXT_PRIORITY) candidates.push(base + ext);
       }
       for (const cand of candidates) {
-        const hit = this.filesByPath.get(canonicalPath(cand)) ?? loadDiskSource(cand);
-        if (hit) { resolvedFile = hit; break; }
+        const hit = this.filesByPath.get(canonicalPath(cand));
+        if (hit) {
+          resolvedFile = preferCompanionDeclaration(hit.fileName, this.filesByPath) ?? hit;
+          break;
+        }
       }
     }
     // 2. Oxc native ResolverFactory (handles package.json exports, node_modules, tsconfig paths & extends).

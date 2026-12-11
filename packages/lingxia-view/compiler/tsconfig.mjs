@@ -116,7 +116,7 @@ function loadMergedCompilerOptions(configPath, seen = new Set()) {
   return merged;
 }
 
-export function findTsconfigPath(root) {
+function findTsconfigPath(root) {
   return ['.lingxia/tsconfig.view.json', 'tsconfig.json'].map(name => join(root, name)).find(existsSync);
 }
 
@@ -143,7 +143,6 @@ export function viewTsconfig(root) {
 export function checkerOptions(root) {
   const tsconfigPath = findTsconfigPath(root);
   return {
-    root,
     rootDirs: [root, join(root, '.lingxia', 'types')],
     ...(tsconfigPath ? { tsconfigPath } : {}),
   };

@@ -1132,7 +1132,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/store.ts:450"
+      "source": "src/store.ts:471"
     },
     {
       "path": "derive",
@@ -1165,7 +1165,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/store.ts:625"
+      "source": "src/store.ts:646"
     },
     {
       "path": "fromDateParts",

@@ -284,8 +284,8 @@ function isNonReferenceIdentifier(node) {
   return false;
 }
 
-export function audit(source, filename, { appColors, logic = true } = {}) {
-  const file = parseSource(filename, source);
+export function audit(source, filename, { appColors, logic = true, file: parsedFile } = {}) {
+  const file = parsedFile ?? parseSource(filename, source);
   const checker = sourceChecker(file);
   const hookByFn = collectHookCallers(file, checker);
   const problems = [];
@@ -996,13 +996,13 @@ function analyze(path, contents, label, id, loader, dev, appColors, logic = true
   };
   collect(file);
   const stages = dev ? [] : undefined;
-  const stamped = stampHooks(eraseTranslate(contents, path), path, stages);
+  const stamped = stampHooks(eraseTranslate(contents, path, file), path, stages);
   // Source positions serve only error text, so release pages go without them.
   const sited = dev ? annotate(stamped, path, id, stages) : stamped;
   const transformed = stabilizeClosures(sited, path, id, stages, !loader.endsWith('x'));
   const annotated = identify(transformed, path, id) + (dev ? signHooks(file) : '');
   const analyzed = {
-    contents, file, names, problems: audit(contents, path, { appColors, logic }),
+    contents, file, names, problems: audit(contents, path, { appColors, logic, file }),
     annotated: dev ? annotated + insertionMapComment(contents, annotated, stages, basename(path)) : annotated,
   };
   analyses.delete(key);
