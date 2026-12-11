@@ -1,16 +1,26 @@
 // Pond's view: PixiJS 8 on WebGPU, drawing the page's `World`. The stage is in px, drawn at the
 // device scale through Pixi's `resolution`; the page owns input, the round's HUD and its sound.
 import {
-  Application, Assets, Container, DOMAdapter, EventBoundary, extensions, FederatedContainer, Graphics, Sprite, Text, Texture,
-  UPDATE_PRIORITY, WebWorkerAdapter,
+  Assets, Container, DOMAdapter, EventBoundary, extensions, FederatedContainer, Graphics, Sprite, Text, Texture, WebGPURenderer,
+  type Adapter,
 } from 'pixi.js';
 // View code has no `eval`: Pixi's shader and uniform code generation without it.
 import 'pixi.js/unsafe-eval';
 import type { CanvasContextEvent, CanvasResizeEvent } from '@lingxia/view';
 import { SINK, type Fish, type Food, type World } from './world';
 
-// Once per module: no DOM, and no Worker to decode textures in.
-DOMAdapter.set(WebWorkerAdapter);
+// Only what a WebGPU renderer, Text and Assets read. Pixi's own adapters and `Application` would pull
+// in xmldom and the WebGL and Canvas renderers.
+const adapter: Pick<Adapter, 'createCanvas' | 'getCanvasRenderingContext2D' | 'getNavigator' | 'getFontFaceSet' | 'fetch' | 'getBaseUrl'> = {
+  createCanvas: (width, height) => new OffscreenCanvas(width ?? 0, height ?? 0) as never,
+  // Text measuring reads its prototype for letter-spacing support.
+  getCanvasRenderingContext2D: () => OffscreenCanvasRenderingContext2D as never,
+  getNavigator: () => navigator,
+  getFontFaceSet: () => null,
+  fetch: (url, options) => fetch(url, options),
+  getBaseUrl: () => globalThis.location?.href ?? '',
+};
+DOMAdapter.set(adapter as Adapter);
 Assets.setPreferences({ preferWorkers: false });
 // Pixi's worker setup leaves out the event mixin that EventBoundary hit-testing reads.
 extensions.mixin(Container, FederatedContainer);
@@ -32,6 +42,9 @@ export class PondView {
   private pads = new Graphics();
   private dots = new Container();
   private below = new Container();
+  private stage = new Container();
+  private raf = 0;
+  private perf = { frames: 0, js: 0, worst: 0, since: performance.now() };
   private score: Text;
   private pops: Pop[] = [];
   private boundary: EventBoundary;
@@ -41,18 +54,18 @@ export class PondView {
   static async open({ canvas, width, height, scale }: CanvasContextEvent, world: World, look: Look) {
     // Assets keeps the texture for the next context.
     const koi = await Assets.load<Texture>('public/images/koi.png');
-    const app = new Application();
-    await app.init({
-      canvas, preference: 'webgpu', width, height, resolution: scale, background: look.current.night ? WATER.night : WATER.day,
+    const renderer = new WebGPURenderer();
+    await renderer.init({
+      canvas: canvas as never, width, height, resolution: scale, background: look.current.night ? WATER.night : WATER.day,
     });
-    return new PondView(app, koi, world, look);
+    return new PondView(renderer, koi, world, look);
   }
 
-  private constructor(private app: Application, private koi: Texture, private world: World, private look: Look) {
+  private constructor(private renderer: WebGPURenderer, private koi: Texture, private world: World, private look: Look) {
     // The appearance may have changed while Pixi started.
     this.night = look.current.night;
-    app.renderer.background.color = this.night ? WATER.night : WATER.day;
-    this.boundary = new EventBoundary(app.stage);
+    renderer.background.color = this.night ? WATER.night : WATER.day;
+    this.boundary = new EventBoundary(this.stage);
     this.score = new Text({
       text: '0',
       style: {
@@ -74,34 +87,38 @@ export class PondView {
       text.eventMode = 'none';
       this.pops.push({ text, age: Infinity });
     }
-    app.stage.addChild(this.rings, this.dots, this.below, this.pads, ...this.pops.map(pop => pop.text), this.score);
-    this.resize({ width: app.screen.width, height: app.screen.height, scale: app.renderer.resolution });
+    this.stage.addChild(this.rings, this.dots, this.below, this.pads, ...this.pops.map(pop => pop.text), this.score);
+    this.resize({ width: renderer.screen.width, height: renderer.screen.height, scale: renderer.resolution });
     this.frame(0);
-    // Pixi's ticker runs on requestAnimationFrame, which waits while the page is hidden.
-    app.ticker.add(ticker => this.frame(Math.min(ticker.deltaMS, 100) / 1000));
-    this.measure();
+    this.tick(performance.now());
+  }
+
+  /** One frame per requestAnimationFrame, which waits while the page is hidden. */
+  private tick(last: number) {
+    this.raf = requestAnimationFrame(now => {
+      const start = performance.now();
+      this.frame(Math.min(now - last, 100) / 1000);
+      this.renderer.render(this.stage);
+      this.measure(performance.now() - start);
+      this.tick(now);
+    });
   }
 
   /** Logs fps and frame JS (the game step and Pixi's render) every 5 s: `lxdev logs --grep perf`. */
-  private measure() {
-    const perf = { frames: 0, js: 0, worst: 0, since: performance.now(), start: 0 };
-    this.app.ticker.add(() => { perf.start = performance.now(); }, undefined, UPDATE_PRIORITY.HIGH);
-    this.app.ticker.add(() => {
-      const now = performance.now();
-      const js = now - perf.start;
-      perf.frames += 1;
-      perf.js += js;
-      perf.worst = Math.max(perf.worst, js);
-      if (now - perf.since < 5000) return;
-      const fps = perf.frames / ((now - perf.since) / 1000);
-      console.log(`[perf] pond ${fps.toFixed(1)} fps, frame js ${(perf.js / perf.frames).toFixed(2)} ms (worst ${perf.worst.toFixed(1)})`);
-      Object.assign(perf, { frames: 0, js: 0, worst: 0, since: now });
-    }, undefined, UPDATE_PRIORITY.UTILITY);
+  private measure(js: number) {
+    const perf = this.perf, now = performance.now();
+    perf.frames += 1;
+    perf.js += js;
+    perf.worst = Math.max(perf.worst, js);
+    if (now - perf.since < 5000) return;
+    const fps = perf.frames / ((now - perf.since) / 1000);
+    console.log(`[perf] pond ${fps.toFixed(1)} fps, frame js ${(perf.js / perf.frames).toFixed(2)} ms (worst ${perf.worst.toFixed(1)})`);
+    Object.assign(perf, { frames: 0, js: 0, worst: 0, since: now });
   }
 
   /** The canvas's box in px and its device scale. */
   resize({ width, height, scale }: Pick<CanvasResizeEvent, 'width' | 'height' | 'scale'>) {
-    this.app.renderer.resize(width, height, scale);
+    this.renderer.resize(width, height, scale);
     this.world.resize(width, height);
     this.drawPads();
     this.score.x = width / 2;
@@ -136,7 +153,9 @@ export class PondView {
     this.score.destroy(true);
     for (const pop of this.pops) pop.text.destroy(true);
     // The koi texture belongs to Assets, which keeps it for the next context.
-    this.app.destroy(false, { children: true, texture: false, textureSource: false });
+    cancelAnimationFrame(this.raf);
+    this.stage.destroy({ children: true, texture: false, textureSource: false });
+    this.renderer.destroy(false);
   }
 
   private frame(dt: number) {
@@ -144,7 +163,7 @@ export class PondView {
     if (dt > 0) world.step(dt);
     if (this.look.current.night !== this.night) {
       this.night = this.look.current.night;
-      this.app.renderer.background.color = this.night ? WATER.night : WATER.day;
+      this.renderer.background.color = this.night ? WATER.night : WATER.day;
       this.drawPads();
     }
     const score = String(world.score);
