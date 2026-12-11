@@ -122,7 +122,7 @@ export function createTrackMesh({ scene, track }) {
   const red = new THREE.Color(0xd6101c), worn = new THREE.Color(0xb7bcc6), rubbed = new THREE.Color(0xc9767a);
   const railColour = (sn) => (sn > 0.93 ? worn : sn > 0.72 ? rubbed : red);
 
-  const chunk = Math.round(72 / track.step);
+  const chunk = Math.round(144 / track.step);
   for (let i0 = 0; i0 < track.n; i0 += chunk) {
     const i1 = Math.min(i0 + chunk, track.n);
     const merged = mergeGeometries([
@@ -149,8 +149,8 @@ export function createTrackMesh({ scene, track }) {
   ]);
   // instance ties in chunks so they cull with the camera
   const tieSpacing = 0.92;
-  for (let s = 0; s < track.length - 0.5; s += 92) {
-    const mesh = along(track, tie, paint, s, Math.min(s + 92, track.length), tieSpacing);
+  for (let s = 0; s < track.length - 0.5; s += 184) {
+    const mesh = along(track, tie, paint, s, Math.min(s + 184, track.length), tieSpacing);
     mesh.layers.set(2);
     mesh.castShadow = true;
     mesh.receiveShadow = true;

@@ -222,49 +222,97 @@ export function createVegetation({ scene, map, track, camera, updates }) {
   const DARK_GREEN = new THREE.Color().setRGB(0.55, 0.72, 0.95), OLIVE_GREEN = new THREE.Color().setRGB(1.65, 1.3, 0.62);
   const tint = new THREE.Color();
   const lods = [];
-  const instance = (geometry, items, { cast = true, mat = material, chunk = 130, name = '', layer = 0, far = null } = {}) => {
+  // the variation is seeded by an item's place in its `seedCell`, fixed apart from the draw chunking
+  const place = (mesh, items, cell, offset, name, seeds) => {
+    cell.forEach((j, k) => {
+      const [x, y, z, s, r] = items[j], i = seeds[j];
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(0, r, 0);
+      dummy.scale.set(s, s * (0.92 + ((i * 7919) % 100) / 600), s);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(offset + k, dummy.matrix);
+      const v = 0.86 + ((i * 2654435761) % 1000) / 3600;
+      tint.setRGB(v * (1 + ((i % 5) - 2) * 0.025), v, v * (1 - ((i % 3) - 1) * 0.05));
+      if (name === 'broad' || name === 'woods') {
+        // three greens, in drifts of one kind: dark blue-green, mid green, olive
+        const pick = fbm2(x * 0.021 + 11, z * 0.021 - 5, 2, 57) + (((i * 40503) % 100) / 100 - 0.5) * 0.34;
+        if (pick < 0.3) tint.multiply(DARK_GREEN);
+        else if (pick > 0.42) tint.multiply(OLIVE_GREEN);
+      }
+      mesh.setColorAt(offset + k, tint);
+    });
+  };
+  const cellsOf = (items, chunk) => {
     const cells = new Map();
-    for (const item of items) {
-      const key = `${Math.floor(item[0] / chunk)},${Math.floor(item[2] / chunk)}`;
+    items.forEach(([x, , z], i) => {
+      const key = `${Math.floor(x / chunk)},${Math.floor(z / chunk)}`;
       if (!cells.has(key)) cells.set(key, []);
-      cells.get(key).push(item);
-    }
-    for (const list of cells.values()) {
-      const mesh = new THREE.InstancedMesh(geometry, mat, list.length);
-      list.forEach(([x, y, z, s, r], i) => {
-        dummy.position.set(x, y, z);
-        dummy.rotation.set(0, r, 0);
-        dummy.scale.set(s, s * (0.92 + ((i * 7919) % 100) / 600), s);
-        dummy.updateMatrix();
-        mesh.setMatrixAt(i, dummy.matrix);
-        const v = 0.86 + ((i * 2654435761) % 1000) / 3600;
-        tint.setRGB(v * (1 + ((i % 5) - 2) * 0.025), v, v * (1 - ((i % 3) - 1) * 0.05));
-        if (name === 'broad' || name === 'woods') {
-          // three greens, in drifts of one kind: dark blue-green, mid green, olive
-          const pick = fbm2(x * 0.021 + 11, z * 0.021 - 5, 2, 57) + (((i * 40503) % 100) / 100 - 0.5) * 0.34;
-          if (pick < 0.3) tint.multiply(DARK_GREEN);
-          else if (pick > 0.42) tint.multiply(OLIVE_GREEN);
-        }
-        mesh.setColorAt(i, tint);
-      });
+      cells.get(key).push(i);
+    });
+    return [...cells.values()];
+  };
+  const seedsOf = (items, size) => {
+    const seeds = new Array(items.length);
+    for (const cell of cellsOf(items, size)) cell.forEach((j, k) => { seeds[j] = k; });
+    return seeds;
+  };
+  const instance = (geometry, items, { cast = true, mat = material, chunk = 130, seedCell = chunk, name = '', layer = 0, far = null } = {}) => {
+    const seeds = seedsOf(items, seedCell);
+    if (far) return lod(geometry, items, { cast, mat, chunk, name, far, seeds });
+    for (const cell of cellsOf(items, chunk)) {
+      const mesh = new THREE.InstancedMesh(geometry, mat, cell.length);
+      place(mesh, items, cell, 0, name, seeds);
       mesh.castShadow = cast;
       mesh.receiveShadow = true;
       mesh.computeBoundingSphere();
       mesh.name = name;
       mesh.layers.set(layer);
       scene.add(mesh);
-      if (far) {
-        const low = new THREE.InstancedMesh(far.geometry, far.material, list.length);
-        low.instanceMatrix = mesh.instanceMatrix;
-        low.instanceColor = mesh.instanceColor;
-        low.castShadow = cast;
-        low.receiveShadow = false;
-        low.computeBoundingSphere();
-        low.visible = false;
-        scene.add(low);
-        lods.push({ mesh, low, centre: mesh.boundingSphere.center.clone(), radius: mesh.boundingSphere.radius });
-      }
     }
+  };
+  // Near and far crowns are one mesh each: the chunks near the eye are copied into the first, the rest into the
+  // second, so a variant costs two draws a pass however many chunks there are.
+  const lod = (geometry, items, { cast, mat, chunk, name, far, seeds }) => {
+    const all = new THREE.InstancedMesh(geometry, mat, items.length);
+    const chunks = [];
+    let offset = 0;
+    for (const cell of cellsOf(items, chunk)) {
+      place(all, items, cell, offset, name, seeds);
+      const sub = new THREE.InstancedMesh(geometry, mat, cell.length);
+      sub.instanceMatrix.array.set(all.instanceMatrix.array.subarray(offset * 16, (offset + cell.length) * 16));
+      sub.computeBoundingSphere();
+      chunks.push({ start: offset, count: cell.length, centre: sub.boundingSphere.center, radius: sub.boundingSphere.radius, near: null });
+      sub.dispose();
+      offset += cell.length;
+    }
+    const make = (g, m, receive) => {
+      const mesh = new THREE.InstancedMesh(g, m, items.length);
+      mesh.castShadow = cast;
+      mesh.receiveShadow = receive;
+      mesh.name = name;
+      mesh.count = 0;
+      scene.add(mesh);
+      return mesh;
+    };
+    const near = make(geometry, mat, true), low = make(far.geometry, far.material, false);
+    const fill = (mesh, list) => {
+      let n = 0;
+      const box = new THREE.Box3();
+      for (const c of list) {
+        mesh.instanceMatrix.array.set(all.instanceMatrix.array.subarray(c.start * 16, (c.start + c.count) * 16), n * 16);
+        mesh.instanceColor.array.set(all.instanceColor.array.subarray(c.start * 3, (c.start + c.count) * 3), n * 3);
+        box.union(new THREE.Box3().setFromCenterAndSize(c.centre, new THREE.Vector3().setScalar(c.radius * 2)));
+        n += c.count;
+      }
+      mesh.count = n;
+      mesh.visible = n > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.instanceColor.needsUpdate = true;
+      mesh.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    };
+    near.setColorAt(0, tint);
+    low.setColorAt(0, tint);
+    lods.push({ chunks, near, low, fill });
   };
   // far crowns: the same leaf atlas, with a softer cut so the small leaves do not dissolve in the mip chain
   const woodMat = plantMaterial({ wind: 0.4, translucency: 0.2 });
@@ -274,19 +322,27 @@ export function createVegetation({ scene, map, track, camera, updates }) {
     lists[kind].forEach((items, v) => {
       if (!items.length) return;
       instance(geometries[kind][v].geometry, items, {
-        name: kind, chunk: kind === 'bush' ? 220 : 96,
+        name: kind, chunk: kind === 'bush' ? 220 : kind === 'palm' ? 192 : 96, seedCell: kind === 'bush' ? 220 : 96,
         far: kind === 'broad' ? { geometry: stand, material: woodMat } : null,
       });
     });
   }
-  updates.push(() => {
+  const pickLods = () => {
     const eye = camera.position;
     for (const l of lods) {
-      const near = Math.hypot(eye.x - l.centre.x, eye.z - l.centre.z) - l.radius < 85 && eye.y < 140;
-      l.mesh.visible = near;
-      l.low.visible = !near;
+      let changed = false;
+      for (const c of l.chunks) {
+        const near = Math.hypot(eye.x - c.centre.x, eye.z - c.centre.z) - c.radius < 85 && eye.y < 140;
+        if (near !== c.near) changed = true;
+        c.near = near;
+      }
+      if (!changed) continue;
+      l.fill(l.near, l.chunks.filter((c) => c.near));
+      l.fill(l.low, l.chunks.filter((c) => !c.near));
     }
-  });
+  };
+  pickLods();
+  updates.push(pickLods);
 
   // ---------------------------------------------------------------- flower beds
   const colours = [0xff2f4e, 0xffd11a, 0xff62b0, 0x9a55e8, 0xffffff];
@@ -306,7 +362,7 @@ export function createVegetation({ scene, map, track, camera, updates }) {
   });
   const flowerMat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide });
   flowerMat.emissiveNode = attribute('color', 'vec3').mul(0.05);
-  blooms.forEach((items, i) => { if (items.length) instance(flowers[i], items, { cast: false, mat: flowerMat, chunk: 200, name: 'flowers', layer: 1 }); });
+  blooms.forEach((items, i) => { if (items.length) instance(flowers[i], items, { cast: false, mat: flowerMat, chunk: 400, seedCell: 200, name: 'flowers', layer: 1 }); });
 
   // ---------------------------------------------------------------- woodland beyond the park
   const far = [farTreeGeometry(51), farTreeGeometry(57), farTreeGeometry(63, true)].map((g) => g.geometry);
@@ -332,7 +388,7 @@ export function createVegetation({ scene, map, track, camera, updates }) {
     const x = farRng.range(-424, -258), z = farRng.range(-132, 92);
     woods[farRng.int(0, 1)].push([x, heightAt(x, z) - 0.5, z, farRng.range(0.45, 0.9), farRng.range(0, 6.3)]);
   }
-  woods.forEach((items, i) => instance(far[i], items, { cast: false, mat: woodMat, chunk: 600, name: 'woods', layer: 1 }));
+  woods.forEach((items, i) => instance(far[i], items, { cast: false, mat: woodMat, chunk: 1200, seedCell: 600, name: 'woods', layer: 1 }));
 
   // further out a crown is only a few pixels across: one lumpy dome of twenty faces each, the canopy running unbroken
   // into the haze
@@ -358,7 +414,7 @@ export function createVegetation({ scene, map, track, camera, updates }) {
     if (fbm2(x * 0.011 + 3, z * 0.011 - 9, 3, 21) < 0.4 || open(x, z)) continue;
     distant.push([x, heightAt(x, z) - 0.9, z, farRng.range(0.9, 2.1) * (high ? 1 : 1.7), farRng.range(0, 6.3)]);
   }
-  instance(dome, distant, { cast: false, mat: domeMat, chunk: 700, name: 'woods', layer: 1 });
+  instance(dome, distant, { cast: false, mat: domeMat, chunk: 1400, seedCell: 700, name: 'woods', layer: 1 });
   made += distant.length;
 
   debug(`[plants] ${Object.entries(lists).map(([k, v]) => `${k} ${v.flat().length}`).join(', ')}, flowers ${blooms.flat().length}, woods ${made}`);

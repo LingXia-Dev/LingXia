@@ -224,16 +224,25 @@ export async function createTrain({ scene, ride, stage }) {
   for (let i = 0; i < RIDE.cars; i++) {
     const car = new THREE.Group();
     car.matrixAutoUpdate = false;
-    const set = i === 0 ? frontParts : rearParts;
-    for (const [geo, mat] of [[set.body, body], [set.trim, trim]]) {
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      car.add(mesh);
+    if (i === 0) {
+      for (const [geo, mat] of [[frontParts.body, body], [frontParts.trim, trim]]) {
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        car.add(mesh);
+      }
     }
     train.add(car);
     cars.push(car);
   }
+  // The rear cars share their meshes: one instanced draw per material, placed from the cars' matrices.
+  const rear = [[rearParts.body, body], [rearParts.trim, trim]].map(([geo, mat]) => {
+    const mesh = new THREE.InstancedMesh(geo, mat, RIDE.cars - 1);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    train.add(mesh);
+    return mesh;
+  });
 
   // the comet badge lies on the nose
   const badgeTex = logoTexture();
@@ -299,6 +308,11 @@ export async function createTrain({ scene, ride, stage }) {
       back.copy(fwd).negate();
       cars[i].matrix.makeBasis(right, up, back).setPosition(frame.pos);
       cars[i].matrixWorldNeedsUpdate = true;
+      if (i > 0) for (const mesh of rear) mesh.setMatrixAt(i - 1, cars[i].matrix);
+    }
+    for (const mesh of rear) {
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
     }
     train.updateMatrixWorld(true);
   }

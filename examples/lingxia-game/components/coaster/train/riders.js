@@ -73,15 +73,43 @@ export function createRiders({ scene, cars, ride }) {
   const gloss = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.25, metalness: 0.2 });
   gloss.aoNode = tunnelAO;
 
+  // Parts that share a material ride in one BatchedMesh: a draw object per material, not per part.
+  const batches = new Map();
   const make = (geo, count, material = mat) => {
-    const m = new THREE.InstancedMesh(geo, material, count);
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.castShadow = true;
-    m.receiveShadow = true;
-    m.frustumCulled = false;
-    m.layers.set(2);
-    scene.add(m);
-    return m;
+    if (!batches.has(material)) batches.set(material, []);
+    const view = { geo, count, ids: null, mesh: null };
+    view.setMatrixAt = (i, m) => view.mesh.setMatrixAt(view.ids[i], m);
+    view.setColorAt = (i, c) => view.mesh.setColorAt(view.ids[i], c);
+    batches.get(material).push(view);
+    return view;
+  };
+  const bare = (geo) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', geo.attributes.position);
+    if (!geo.attributes.normal) geo.computeVertexNormals();
+    g.setAttribute('normal', geo.attributes.normal);
+    g.setIndex(geo.index ?? Array.from({ length: geo.attributes.position.count }, (_, i) => i));
+    return g;
+  };
+  const assemble = () => {
+    for (const [material, views] of batches) {
+      const geos = new Map();
+      for (const v of views) if (!geos.has(v.geo)) geos.set(v.geo, bare(v.geo));
+      const vertices = [...geos.values()].reduce((n, g) => n + g.attributes.position.count, 0);
+      const indices = [...geos.values()].reduce((n, g) => n + g.index.count, 0);
+      const mesh = new THREE.BatchedMesh(views.reduce((n, v) => n + v.count, 0), vertices, indices, material);
+      const ids = new Map([...geos].map(([geo, g]) => [geo, mesh.addGeometry(g)]));
+      for (const v of views) {
+        v.mesh = mesh;
+        v.ids = Array.from({ length: v.count }, () => mesh.addInstance(ids.get(v.geo)));
+      }
+      mesh.sortObjects = false;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      mesh.layers.set(2);
+      scene.add(mesh);
+    }
   };
 
   // the same anatomy as the crowd, finer, and centred where each part is placed
@@ -113,6 +141,7 @@ export function createRiders({ scene, cars, ride }) {
     handR: make(handGeometry(false), N, skin), handL: make(handGeometry(true), N, skin),
     mouth: make(ball, N, gloss), shades: make(shadeGeo, N, gloss),
   };
+  assemble();
 
   const colour = new THREE.Color();
   const paint = (mesh, i, hex) => mesh.setColorAt(i, colour.set(hex));
@@ -260,7 +289,6 @@ export function createRiders({ scene, cars, ride }) {
           put(parts.shoe, j, sx * 0.13, 0.32, -0.5, 1, 1, 1);
         }
       }
-      for (const mesh of Object.values(parts)) mesh.instanceMatrix.needsUpdate = true;
     },
   };
 }

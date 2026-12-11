@@ -3,6 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, positionGeometry, mx_noise_float, vec3, attribute, mix, float } from 'three/tsl';
 import { tunnelAO } from '../core/gpu.js';
+import { Parts } from '../core/kit.js';
 
 function mirrored(geometry) {
   const g = geometry.clone();
@@ -80,6 +81,22 @@ export function createHands({ right, shirt = 0x1f7ae0 }) {
   watch.position.set(-0.015, 0.0195, 0.126);
   watch.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(-wristDir.x, wristDir.y, wristDir.z));
   l.add(watch);
+
+  // sleeve, band and watch fold into one kit mesh per hand: double-sided and casting, as the sleeve was
+  for (const side of [r, l]) {
+    side.updateMatrixWorld(true);
+    const inverse = side.matrixWorld.clone().invert();
+    const parts = new Parts(), loose = [];
+    side.traverse((o) => {
+      if (!o.isMesh || o.material === skin) return;
+      const matrix = new THREE.Matrix4().multiplyMatrices(inverse, o.matrixWorld);
+      parts.push(o.geometry, o.material.color.getHex(), { rough: o.material.roughness, metal: o.material.metalness, matrix });
+      loose.push(o);
+    });
+    for (const o of loose) o.removeFromParent();
+    side.remove(...side.children.filter((o) => o.isGroup && !o.getObjectsByProperty('isMesh', true).length));
+    side.add(parts.mesh({ double: true, receive: false }));
+  }
 
   group.add(r, l);
   return { group, right: r, left: l };
