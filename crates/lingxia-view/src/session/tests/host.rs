@@ -3753,6 +3753,27 @@ fn the_automation_frame_reports_the_page_clear_of_bars_and_its_canvas() {
 }
 
 #[test]
+fn the_automation_frame_reports_the_canvas_before_any_frame_presents() {
+    let worker = ViewWorker::spawn("test-automation-content-early").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source("function render(){return h('text',null,'Hi')}"),
+        false,
+    );
+    // Never shown: nothing presents, yet the host already paints the page's canvas.
+    platform.settle(&[&host]);
+    host.request_frame();
+    platform.settle(&[&host]);
+    let frame = host
+        .automation_request(&serde_json::json!({"op": "frame"}))
+        .unwrap();
+    assert_eq!(frame["frames"], 0, "{frame}");
+    let canvas = frame["content"]["canvas"].as_str().unwrap();
+    assert!(canvas.len() == 7 && canvas.starts_with('#'), "{frame}");
+}
+
+#[test]
 fn automation_requests_query_and_act_through_the_core_driver() {
     let worker = ViewWorker::spawn("test-automation-request").unwrap();
     let platform = Platform::new(&[&worker]);
