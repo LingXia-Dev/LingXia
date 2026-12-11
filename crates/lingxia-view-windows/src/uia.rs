@@ -4,7 +4,7 @@
 #![allow(non_upper_case_globals)]
 use crate::Page;
 use lingxia_view::interaction::view::{AccessibilityAction, AccessibilityEffect};
-use lingxia_view::semantics::projection::{Event, Role, SemanticNode};
+use lingxia_view::semantics::projection::{Action, Event, Role, SemanticNode};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -39,6 +39,7 @@ pub(crate) fn get_object(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) -> Option<L
                 Element {
                     hwnd: hwnd.0 as isize,
                     id: None,
+                    action: None,
                 }
                 .into()
             })
@@ -130,6 +131,30 @@ impl Tree {
         })
     }
 
+    /// What a reader walks under `key`: a node's children, then its move buttons.
+    fn under(&self, (id, action): Key) -> Vec<Key> {
+        if action.is_some() {
+            return Vec::new();
+        }
+        let moves = id
+            .and_then(|id| self.nodes.get(&id))
+            .map_or_else(Vec::new, |node| Move::offered(&node.actions));
+        self.children(id)
+            .into_iter()
+            .map(|child| (Some(child), None))
+            .chain(moves.into_iter().map(|action| (id, Some(action))))
+            .collect()
+    }
+
+    /// The element `key` sits under; `None` above the page.
+    fn above(&self, (id, action): Key) -> Option<Key> {
+        match (id, action) {
+            (_, Some(_)) => Some((id, None)),
+            (Some(id), None) => Some((self.parents.get(&id).copied(), None)),
+            (None, None) => None,
+        }
+    }
+
     fn children(&self, id: Option<u32>) -> Vec<u32> {
         match id {
             None => self.roots.clone(),
@@ -170,21 +195,80 @@ struct Element {
     hwnd: isize,
     /// `None` is the page itself.
     id: Option<u32>,
+    /// A button for one of the node's moves, rather than the node.
+    action: Option<Move>,
 }
+
+/// A reorder handle's move one place earlier or later. UIA has no custom actions on an
+/// element, so each is a child button a reader finds and invokes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Move {
+    Backward,
+    Forward,
+}
+
+impl Move {
+    /// The moves a node offers, in its order.
+    fn offered(actions: &[Action]) -> Vec<Move> {
+        actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::MoveBackward => Some(Move::Backward),
+                Action::MoveForward => Some(Move::Forward),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn action(self) -> AccessibilityAction {
+        match self {
+            Move::Backward => AccessibilityAction::MoveBackward,
+            Move::Forward => AccessibilityAction::MoveForward,
+        }
+    }
+
+    /// The localizer key and fallback of its name.
+    fn phrase(self) -> (&'static str, &'static str) {
+        match self {
+            Move::Backward => ("gpu.a11y_move_backward", "Move earlier"),
+            Move::Forward => ("gpu.a11y_move_forward", "Move later"),
+        }
+    }
+
+    /// Its runtime id's last part, after the node's; and the suffix of its automation id.
+    fn part(self) -> (i32, &'static str) {
+        match self {
+            Move::Backward => (1, "move-backward"),
+            Move::Forward => (2, "move-forward"),
+        }
+    }
+}
+
+/// An element of the tree: a node (`None` the page), or one of a node's move buttons.
+type Key = (Option<u32>, Option<Move>);
 
 impl Element {
     fn at(&self, id: Option<u32>) -> Element {
+        self.key((id, None))
+    }
+
+    fn key(&self, (id, action): Key) -> Element {
         Element {
             hwnd: self.hwnd,
             id,
+            action,
         }
     }
 
     fn fragment(&self, id: Option<u32>) -> Result<IRawElementProviderFragment> {
-        if id.is_none() {
+        self.fragment_of((id, None))
+    }
+
+    fn fragment_of(&self, key: Key) -> Result<IRawElementProviderFragment> {
+        if key == (None, None) {
             return self.root().cast();
         }
-        Ok(self.at(id).into())
+        Ok(self.key(key).into())
     }
 
     fn root(&self) -> IRawElementProviderSimple {
@@ -342,6 +426,7 @@ impl IRawElementProviderSimple_Impl for Element_Impl {
             return none();
         };
         let supported = match pattern {
+            _ if self.action.is_some() => pattern == UIA_InvokePatternId,
             UIA_InvokePatternId => {
                 node.clickable
                     && !Element::toggles(&node)
@@ -376,6 +461,24 @@ impl IRawElementProviderSimple_Impl for Element_Impl {
             return Ok(VARIANT::default());
         };
         let text = |value: &str| VARIANT::from(BSTR::from(value));
+        if let Some(action) = self.action {
+            let (key, fallback) = action.phrase();
+            return Ok(match property {
+                UIA_ControlTypePropertyId => VARIANT::from(UIA_ButtonControlTypeId.0),
+                UIA_NamePropertyId => text(&self.phrase(key, fallback)),
+                UIA_AutomationIdPropertyId if !node.test_id.is_empty() => {
+                    text(&format!("{}-{}", node.test_id, action.part().1))
+                }
+                UIA_FrameworkIdPropertyId => text("LingXia"),
+                UIA_IsEnabledPropertyId => VARIANT::from(node.enabled),
+                UIA_IsKeyboardFocusablePropertyId => VARIANT::from(false),
+                UIA_IsOffscreenPropertyId => VARIANT::from(!node.visible),
+                UIA_IsControlElementPropertyId | UIA_IsContentElementPropertyId => {
+                    VARIANT::from(true)
+                }
+                _ => VARIANT::default(),
+            });
+        }
         Ok(match property {
             UIA_ControlTypePropertyId => VARIANT::from(control_type(node.role).0),
             UIA_LocalizedControlTypePropertyId if node.role == Role::Switch => text("switch"),
@@ -456,29 +559,29 @@ impl IRawElementProviderSimple_Impl for Element_Impl {
 
 impl IRawElementProviderFragment_Impl for Element_Impl {
     fn Navigate(&self, direction: NavigateDirection) -> Result<IRawElementProviderFragment> {
+        let me = (self.id, self.action);
         let target = on_page(self.hwnd, |page| {
             let tree = Tree::of(page);
-            let parent = |id: u32| tree.parents.get(&id).copied();
-            match (direction, self.id) {
-                (NavigateDirection_Parent, Some(id)) => Some(parent(id)),
-                (NavigateDirection_FirstChild, id) => tree.children(id).first().map(|c| Some(*c)),
-                (NavigateDirection_LastChild, id) => tree.children(id).last().map(|c| Some(*c)),
-                (NavigateDirection_NextSibling | NavigateDirection_PreviousSibling, Some(id)) => {
-                    let siblings = tree.children(parent(id));
-                    let at = siblings.iter().position(|s| *s == id)?;
+            match direction {
+                NavigateDirection_Parent => tree.above(me),
+                NavigateDirection_FirstChild => tree.under(me).first().copied(),
+                NavigateDirection_LastChild => tree.under(me).last().copied(),
+                NavigateDirection_NextSibling | NavigateDirection_PreviousSibling => {
+                    let siblings = tree.under(tree.above(me)?);
+                    let at = siblings.iter().position(|s| *s == me)?;
                     let next = if direction == NavigateDirection_NextSibling {
                         siblings.get(at + 1)
                     } else {
                         at.checked_sub(1).and_then(|i| siblings.get(i))
                     };
-                    next.map(|s| Some(*s))
+                    next.copied()
                 }
                 _ => None,
             }
         })
         .flatten();
         match target {
-            Some(id) => self.fragment(id),
+            Some(key) => self.fragment_of(key),
             None => none(),
         }
     }
@@ -487,10 +590,12 @@ impl IRawElementProviderFragment_Impl for Element_Impl {
         let Some(id) = self.id else {
             return Ok(std::ptr::null_mut());
         };
-        // SAFETY: a two-element I4 vector UIA takes ownership of.
+        let mut parts = vec![UiaAppendRuntimeId as i32, id as i32];
+        parts.extend(self.action.map(|action| action.part().0));
+        // SAFETY: an I4 vector UIA takes ownership of.
         unsafe {
-            let array = SafeArrayCreateVector(VT_I4, 0, 2);
-            for (index, value) in [UiaAppendRuntimeId as i32, id as i32].iter().enumerate() {
+            let array = SafeArrayCreateVector(VT_I4, 0, parts.len() as u32);
+            for (index, value) in parts.iter().enumerate() {
                 SafeArrayPutElement(array, &(index as i32), value as *const i32 as *const _)?;
             }
             Ok(array)
@@ -561,7 +666,7 @@ impl IRawElementProviderFragmentRoot_Impl for Element_Impl {
 
 impl IInvokeProvider_Impl for Element_Impl {
     fn Invoke(&self) -> Result<()> {
-        self.act(AccessibilityAction::Click)
+        self.act(self.action.map_or(AccessibilityAction::Click, Move::action))
     }
 }
 
@@ -719,7 +824,14 @@ pub(crate) fn announce(hwnd: isize, events: &[AccessibilityEffect]) {
     if hwnd == 0 || !unsafe { UiaClientsAreListening() }.as_bool() {
         return;
     }
-    let element = |id: u32| -> IRawElementProviderSimple { Element { hwnd, id: Some(id) }.into() };
+    let element = |id: u32| -> IRawElementProviderSimple {
+        Element {
+            hwnd,
+            id: Some(id),
+            action: None,
+        }
+        .into()
+    };
     for event in events {
         // SAFETY: raising events for providers of this page.
         unsafe {
@@ -775,5 +887,21 @@ pub(crate) fn announce(hwnd: isize, events: &[AccessibilityEffect]) {
                 _ => continue,
             };
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reorder_handle_offers_only_the_moves_its_place_allows_as_buttons() {
+        let middle = [Action::Click, Action::MoveBackward, Action::MoveForward];
+        assert_eq!(Move::offered(&middle), [Move::Backward, Move::Forward]);
+        assert_eq!(Move::offered(&[Action::MoveForward]), [Move::Forward]);
+        assert!(Move::offered(&[Action::Click, Action::ZoomIn]).is_empty());
+        assert_eq!(Move::Backward.action(), AccessibilityAction::MoveBackward);
+        assert_eq!(Move::Forward.action(), AccessibilityAction::MoveForward);
+        assert_ne!(Move::Backward.part().0, Move::Forward.part().0);
     }
 }

@@ -224,8 +224,16 @@ pub fn key_type(text: &str, target: Option<u32>) -> Result<Ack> {
         inputs.push(unicode_input(unit, false));
         inputs.push(unicode_input(unit, true));
     }
-    if !inputs.is_empty() {
-        send(&inputs)?;
+    if !inputs.is_empty()
+        && let Err(error) = send(&inputs)
+    {
+        // A partial delivery can stop between a unit's down and its up.
+        let ups: Vec<INPUT> = text
+            .encode_utf16()
+            .map(|unit| unicode_input(unit, true))
+            .collect();
+        let _ = send(&ups);
+        return Err(error);
     }
     Ok(Ack::new("key.type"))
 }
