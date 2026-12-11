@@ -210,3 +210,57 @@ test('five lose-device cycles: each loss ends the context and one replacement re
   }
   assert.equal(calls.filter(call => call.startsWith('configure')).length, 6);
 });
+
+for (const cause of ['lose-device', 'a fault']) {
+  test(`after a loss by ${cause} the canvas stays configured: the page draws on without a throw, then its disposer runs and one replacement opens`, async t => {
+    const calls = native(t);
+    let fault = null;
+    globalThis.__lingxiaGpuTakeLost = () => (fault ? JSON.stringify([fault]) : '');
+    const flush = globalThis.__lingxiaGpuFlush;
+    globalThis.__lingxiaGpuFlush = (...args) => flush(...args) || (fault ? 1 : 0);
+    globalThis.__lingxiaWarn = () => {};
+    t.after(() => { delete globalThis.__lingxiaWarn; gpuCanvasVisible(false); reset(); });
+    const log = [], contexts = [];
+    const onContext = async event => {
+      const d = await (await gpu.requestAdapter()).requestDevice();
+      const n = contexts.length;
+      d.lost.then(info => log.push(`lost ${n} ${info.reason}`));
+      const context = event.canvas.getContext('webgpu');
+      context.configure({ device: d, format: 'bgra8unorm' });
+      const own = { d, context, running: true };
+      contexts.push(own);
+      log.push(`open ${n}`);
+      return () => { own.running = false; log.push(`dispose ${n}`); };
+    };
+    // What three and Pixi do every frame, until their disposer stops them.
+    const frame = () => {
+      const { d, context, running } = contexts.at(-1);
+      if (!running) return;
+      const encoder = d.createCommandEncoder();
+      encoder.beginRenderPass({ colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store' }] }).end();
+      d.queue.submit([encoder.finish()]);
+      gpuTaskEnd();
+    };
+    const view = () => h('page', {}, h('canvas', { context: 'webgpu', 'aria-label': 'Game', 'data-testid': 'g', onContext }));
+    const render = () => { const out = decodeWire(prepare(view, { env: {} })); commit(); return out; };
+    dispatch(render().find(node => node.testId === 'g').props.onLayout, JSON.stringify({ width: 10, height: 10, minContentWidth: 0, maxContentWidth: 0, scale: 2 }));
+    gpuCanvasVisible(true);
+    await tasks(12);
+    frame();
+    const lost = contexts[0];
+    if (cause === 'lose-device') loseGpu();
+    else { fault = [1, 'the driver reset']; frame(); }
+    const drawn = calls.filter(call => call.startsWith('current')).length;
+    for (let i = 0; i < 16; i++) {
+      // The old context's frames until its disposer runs, the replacement's after.
+      const { context, running } = contexts.at(-1);
+      assert.equal(thrown(frame), 'ok', `frame ${i}`);
+      if (running) assert.ok(context.getConfiguration(), `frame ${i}: configured`);
+      await task();
+    }
+    assert.deepEqual(log, ['open 0', 'lost 0 unknown', 'dispose 0', 'open 1'], 'lost resolves, the disposer runs, one replacement opens');
+    assert.equal(lost.context.getConfiguration(), null, 'the disposed context is unconfigured');
+    assert.equal(liveDevices(), 1);
+    assert.ok(calls.filter(call => call.startsWith('current')).length > drawn, 'the replacement draws');
+  });
+}

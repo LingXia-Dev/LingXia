@@ -12346,6 +12346,7 @@ ${compose(hook, seen)}`;}
     if (record3 && !record3.ended && (record3.sent[0] !== state2.pixels[0] || record3.sent[1] !== state2.pixels[1] || record3.scale !== state2.scale)) state2.resize = true;
   }
   var empty2 = (box) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !box || box.width <= 0 || box.height <= 0};
+  var deviceLost = (device) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return stateOf2(device)?.dead === true};
   function trigger() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!visible) return;
     for (const state2 of live2.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -12468,10 +12469,7 @@ ${compose(hook, seen)}`;}
     const { record: record3 } = state2;
     if (!record3 || record3.ended) return;
     record3.ended = true;
-    if (record3.context) {
-      record3.device = record3.context.device;
-      unconfigureCanvas(record3.context);
-    }
+    if (record3.context) record3.device = record3.context.device;
     nextTask2(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       record3.controller.abort(new DOMExceptionClass(`the context of ${state2.name} ended: ${why}`, "AbortError"));
       if (record3.state === "settled") nextTask2(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;return dispose(state2, record3)});
@@ -12514,7 +12512,9 @@ ${compose(hook, seen)}`;}
   function endPendingGpuContexts(why) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let ended = 0;
     for (const state2 of live2.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (state2.needs || state2.record?.state !== "pending" || state2.record.ended) continue;
+      const { record: record3 } = state2;
+      if (state2.needs || !record3 || record3.ended) continue;
+      if (record3.state !== "pending" && !deviceLost(record3.context?.device)) continue;
       ended++;
       end3(state2, why);
       state2.needs = true;

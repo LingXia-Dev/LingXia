@@ -522,3 +522,56 @@ fn pond_draws_fish_and_text_and_responds_to_pointer() {
         "both taps reached PondView.tap via EventBoundary: {status:?}"
     );
 }
+
+/// The sequence of the newest frame on the page's one WebGPU canvas, 0 with none.
+fn newest_frame(page: &ViewSession) -> u64 {
+    let published = crate::webgpu::adapter::publish_for_tests().unwrap();
+    let (ui, _) =
+        pollster::block_on(published.adapter.request_device(&Default::default())).unwrap();
+    crate::webgpu::ring::keys_of(page.renderer.videos.scope())
+        .iter()
+        .filter(|key| !key.ends_with(":-1"))
+        .filter_map(|key| crate::webgpu::ring::existing(key))
+        .filter_map(|ring| ring.take(&ui, 0).ok().flatten())
+        .map(|(_, seq)| seq)
+        .max()
+        .unwrap_or(0)
+}
+
+/// three and Pixi each lose their device (`lxdev page lose-device`) while their frame loop runs:
+/// the frames until the disposer draw into the lost device without a throw, and the replacement
+/// `onContext` draws on a new device.
+#[test]
+fn three_and_pixi_pages_lose_their_device_and_regain_it() {
+    if crate::webgpu::adapter::publish_for_tests().is_none() {
+        return;
+    }
+    let Some(modules) = built(&["three", "pond"]) else {
+        return;
+    };
+    for (name, module) in ["three", "pond"].iter().zip(&modules) {
+        let mut page = open(module);
+        // A throw in a frame fails the page, as under `lingxia dev`.
+        page.loud = true;
+        let mut at = 0;
+        frames(&mut page, &mut at, 600, has_frame);
+        frames(&mut page, &mut at, 5, |_| false);
+        let before = newest_frame(&page);
+        // Every live device is lost: Pixi's support check also holds one, which it does not reopen.
+        let devices = page.webgpu_devices();
+        let answer = page.lose_gpu_canvases().unwrap();
+        assert_eq!(
+            answer,
+            serde_json::json!({ "ended": 1, "devices": devices }),
+            "{name}"
+        );
+        let ran = frames(&mut page, &mut at, 600, |page| {
+            page.webgpu_devices() > 0 && newest_frame(page) > before
+        });
+        assert!(ran < 600, "{name}: the replacement drew no frame");
+        frames(&mut page, &mut at, 5, |_| false);
+        page.take_handler_failure()
+            .unwrap_or_else(|failure| panic!("{name}: {failure}"));
+        assert_eq!(page.webgpu_devices(), 1, "{name}: the replacement's device");
+    }
+}

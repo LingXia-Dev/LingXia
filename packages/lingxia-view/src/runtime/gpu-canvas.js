@@ -7,6 +7,7 @@ import { EventTarget, DOMException } from './events.js';
 import { AbortController } from './abort.js';
 import { sited } from './errors.js';
 import { GPUCanvasContext, contextToken, unconfigureCanvas } from './webgpu/canvas.js';
+import { stateOf as deviceState } from './webgpu/device.js';
 import { OffscreenCanvasRenderingContext2D, create2DContext, resize2DContext, transfer2DToImageBitmap, convertToBlob2D, resetOffscreen2d } from './offscreen-canvas-2d.js';
 
 const ABANDON_MS = 10000, MAX_SCALE = 2, WEBGL = new Set(['webgl', 'webgl2', 'experimental-webgl']);
@@ -186,6 +187,7 @@ function resized(state) {
 }
 
 const empty = box => !box || box.width <= 0 || box.height <= 0;
+const deviceLost = device => deviceState(device)?.dead === true;
 
 // "About to show", or any change while shown: open what needs a context, deliver resizes.
 function trigger() {
@@ -289,8 +291,9 @@ function end(state, why) {
   const { record } = state;
   if (!record || record.ended) return;
   record.ended = true;
-  // Its frames stop with it; the device it drew with goes once its disposer ran (anti-leak).
-  if (record.context) { record.device = record.context.device; unconfigureCanvas(record.context); }
+  // The context stays configured until its disposer ran: the page's frames in between draw on,
+  // into nothing on a lost device, and never throw. The device goes after the disposer (anti-leak).
+  if (record.context) record.device = record.context.device;
   nextTask(() => {
     record.controller.abort(new DOMException(`the context of ${state.name} ended: ${why}`, 'AbortError'));
     if (record.state === 'settled') nextTask(() => dispose(state, record));
@@ -328,11 +331,16 @@ export function loseGpuCanvases(why = 'the device was lost') {
   return ended;
 }
 
-/** A lost page device: every pending `onContext` of the page ends, with one replacement at the next show. */
+/**
+ * A lost page device: every pending `onContext` of the page ends, and every context drawing with
+ * a lost device, each with one replacement at the next show.
+ */
 export function endPendingGpuContexts(why) {
   let ended = 0;
   for (const state of live.values()) {
-    if (state.needs || state.record?.state !== 'pending' || state.record.ended) continue;
+    const { record } = state;
+    if (state.needs || !record || record.ended) continue;
+    if (record.state !== 'pending' && !deviceLost(record.context?.device)) continue;
     ended++;
     end(state, why);
     state.needs = true; state.resize = false;
