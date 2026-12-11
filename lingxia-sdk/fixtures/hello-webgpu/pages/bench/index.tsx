@@ -24,6 +24,8 @@ async function bench(signal: AbortSignal): Promise<Result> {
   const adapter = await hook.gpu.requestAdapter();
   if (!adapter) throw Error('no WebGPU adapter on this device');
   const device = await adapter.requestDevice();
+  // Decode-only: the frame's commands cross and decode, and run nothing on the GPU.
+  raw.decodeOnly(device, true);
   // Setup through the raw create ops: the bench times only the frame.
   const buffer = (size: number, usage: number) => raw.create(device, 'createBuffer', { size, usage });
   const uniforms = buffer(DRAWS * 256, 0x48), vertices = buffer(4096, 0x28), normals = buffer(4096, 0x28), indices = buffer(1024, 0x18);

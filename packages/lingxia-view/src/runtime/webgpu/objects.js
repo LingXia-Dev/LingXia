@@ -1,26 +1,31 @@
 // The `GPU*` object classes. Every object is an id in its device's table and a command in its
-// device's stream; the wrapper converts its arguments as WebIDL does and encodes, nothing more.
+// device's stream; the wrapper converts its arguments as WebIDL does, makes the synchronous
+// checks the spec throws for (the table in sync-errors.js), and encodes, nothing more.
 import * as ops from './generated/stream.js';
 import { KIND } from './generated/stream.js';
 import { FOREIGN } from './encode.js';
 import { INTERNAL } from './setlike.js';
 import { track } from './ids.js';
-import { dictionary, operationError, rangeError, string, typeError, u32, u64 } from './idl.js';
+import { abortError, dictionary, enumValue, operationError, promising, rangeError, required, string, typeError, u32, u64 } from './idl.js';
+import { GPUCompilationInfo, GPUPipelineError, GPUUncapturedErrorEvent, gpuError } from './errors.js';
 
-import { native, words, PENDING } from './native.js';
+import { native, words, newsBit, PENDING } from './native.js';
+const warn = message => globalThis.__lingxiaWarn?.(`VIEW_WEBGPU: ${message}`);
 const EMPTY = Object.freeze([]);
 // Reused for setBindGroup's Uint32Array form, so its offsets cost no array of their own.
 const scratch = [];
 
+// Symbol slots, not #private: esbuild lowers #private to WeakMap helpers at our ES2020 target.
+const ID = Symbol('id'), KIND_OF = Symbol('kind'), STATE = Symbol('state'), LABEL = Symbol('label');
+
 /** What every WebGPU object is: an id of a kind on one device, and a label. */
 export class GPUObjectBase {
-  #id; #kind; #state; #label;
   constructor(token, state, kind, id, label) {
     if (token !== INTERNAL) throw TypeError('Illegal constructor');
-    this.#state = state; this.#kind = kind; this.#id = id; this.#label = label;
+    this[STATE] = state; this[KIND_OF] = kind; this[ID] = id; this[LABEL] = label;
   }
-  get label() { return this.#label; }
-  set label(value) { this.#label = string(value, 'label'); }
+  get label() { return this[LABEL]; }
+  set label(value) { this[LABEL] = string(value, 'label'); }
 
   /** An argument's id: a TypeError for anything but an object of the kinds in `mask`. */
   static ref(o, mask, nullable, state, what) {
@@ -28,29 +33,23 @@ export class GPUObjectBase {
       if (nullable) return 0;
       throw typeError(`${what}: a GPU object is required`);
     }
-    if (typeof o !== 'object' || !(#id in o)) throw typeError(`${what}: not a WebGPU object`);
-    if (((1 << o.#kind) & mask) === 0) throw typeError(`${what}: a ${o.constructor.name} is the wrong kind of object here`);
+    if (typeof o !== 'object' || !(ID in o)) throw typeError(`${what}: not a WebGPU object`);
+    if (((1 << o[KIND_OF]) & mask) === 0) throw typeError(`${what}: a ${o.constructor.name} is the wrong kind of object here`);
     // An object of another device crosses as one native reports a validation error for.
-    return o.#state === state ? o.#id : FOREIGN;
+    return o[STATE] === state ? o[ID] : FOREIGN;
   }
-  static isObject(o) { return o !== null && typeof o === 'object' && #id in o; }
-  static idOf(o) { return o.#id; }
-  static stateOf(o) { return o.#state; }
+  static isObject(o) { return o !== null && typeof o === 'object' && ID in o; }
+  static idOf(o) { return o[ID]; }
+  static stateOf(o) { return o[STATE]; }
   /** A consumed encoder or command buffer: its id went back, and any later use is invalid. */
   static retire(o) {
-    const id = o.#id;
+    const id = o[ID];
     if (id === FOREIGN) return;
-    o.#id = FOREIGN;
-    o.#state.ids.release(id);
+    o[ID] = FOREIGN;
+    o[STATE].ids.release(id);
   }
 }
 const { ref, isObject, idOf, stateOf, retire } = GPUObjectBase;
-
-function kindClass(name) {
-  const Class = class extends GPUObjectBase {};
-  Object.defineProperty(Class, 'name', { value: name });
-  return Class;
-}
 
 /** The context a device's walker resolves objects with. */
 export function deviceContext(state) {
@@ -60,8 +59,13 @@ export function deviceContext(state) {
   };
 }
 
+// --- Streams, flushes and what comes back -----------------------------------------------------
+
 // Streams holding commands this task: each crosses when the task ends, if nothing flushed it first.
 const pending = new Set();
+// Devices whose requests still wait on native (maps, work done, scopes): polled while any do.
+const awaiting = new Set();
+let pollTimer = null;
 
 /** A stream took its first command since it last crossed. */
 export function pendingStream(state) {
@@ -79,7 +83,7 @@ export function gpuTaskEnd() {
   pending.clear();
 }
 
-/** Sends the device's stream to native, if it holds anything. */
+/** Sends the device's stream to native, if it holds anything, and takes what came back. */
 export function flush(state) {
   pending.delete(state);
   const s = state.stream;
@@ -88,116 +92,628 @@ export function flush(state) {
   const answer = state.dead ? 0 : s.shared ? native('FlushShared')(state.id, s.length * 4, s.arenaLength)
     : native('Flush')?.(state.id, s.wordBytes, s.length * 4, s.arena, s.arenaLength) ?? 0;
   s.clear();
-  if (answer !== 0) state.onFlushAnswer?.(answer);
+  if (answer === 0) return;
+  state.onFlushAnswer?.();
+  // What native settled reaches the page at the next poll, a later task as the spec queues it:
+  // a request never resolves inside the task that asked.
+  if (!state.dead) { awaiting.add(state); schedulePoll(); }
 }
 
+/** Takes and delivers what native settled for `state`: requests, uncaptured errors, a loss. */
+function news(state) {
+  deliver(state);
+  // Polling goes on only while a request waits.
+  if (!state.requests.size) awaiting.delete(state);
+}
+
+function deliver(state) {
+  state.onFlushAnswer?.();
+  if (state.dead) return;
+  // The shared word says whether this device has anything: no call when it has not.
+  const shared = words();
+  if (shared && !(shared[1] & newsBit(state.id))) return;
+  const answer = native('Take')?.(state.id);
+  if (!answer) return;
+  const { done, errors } = JSON.parse(answer);
+  for (const item of done) settle(state, item);
+  for (const error of errors) uncaptured(state, error);
+}
+
+function settle(state, item) {
+  const waiter = state.requests.get(item.request);
+  if (!waiter) return;
+  state.requests.delete(item.request);
+  if (!state.requests.size) awaiting.delete(state);
+  waiter(item);
+}
+
+/** A request whose answer native settles later: its id and the promise of the answer. */
+function request(state) {
+  const id = state.nextRequest++;
+  const answer = new Promise(resolve => state.requests.set(id, resolve));
+  awaiting.add(state);
+  schedulePoll();
+  return { id, answer };
+}
+
+// Native polls every device; the shared word then names those with news.
+function pollDevices() {
+  native('Poll')?.();
+}
+
+function schedulePoll() {
+  if (pollTimer !== null || typeof setTimeout !== 'function') return;
+  // While a callback is due and no frame comes, the page polls every 4 ms (draft §2.4).
+  pollTimer = setTimeout(() => {
+    pollTimer = null;
+    if (!awaiting.size) return;
+    pollDevices();
+    for (const state of [...awaiting]) if (!state.dead) news(state);
+    if (awaiting.size) schedulePoll();
+  }, 4);
+}
+
+/** One poll now, as the timer does: tests and the hook drive it. */
+export function pollNow() {
+  pollDevices();
+  for (const state of [...awaiting]) if (!state.dead) news(state);
+}
+
+let reported = 0;
+function uncaptured(state, error) {
+  const object = gpuError(error);
+  const device = state.device?.deref?.() ?? state.device;
+  // Development: the first errors also reach the log, so an unhandled one is never silent.
+  if (reported < 32) { reported++; warn(`uncaptured ${error.kind} error: ${error.message}`); }
+  device?.dispatchEvent?.(new GPUUncapturedErrorEvent('uncapturederror', { error: object, cancelable: true }));
+}
+
+/** The device ended: what waits on native settles as the spec says for a lost device. */
+export function deviceEnded(state) {
+  awaiting.delete(state);
+  pending.delete(state);
+  const waiters = [...state.requests.values()];
+  state.requests.clear();
+  for (const waiter of waiters) waiter({ lost: true });
+  for (const buffer of [...state.mapped]) buffer.unmap();
+}
+
+// --- Objects ----------------------------------------------------------------------------------
+
 /** A durable object: its id is freed, through the stream, once the wrapper is collected. */
-function made(Class, state, kind, id, label) {
-  const object = new Class(INTERNAL, state, kind, id, label);
+function made(Class, state, kind, id, label, ...extra) {
+  const object = new Class(INTERNAL, state, kind, id, label, ...extra);
   track(object, state, id);
   return object;
 }
 
-export const GPUBuffer = kindClass('GPUBuffer');
-export const GPUTexture = kindClass('GPUTexture');
+/** Allocates an id, encodes the create with it, and gives the id back if the encode throws. */
+function create(state, encode) {
+  const id = state.ids.alloc();
+  try {
+    encode(id);
+  } catch (error) {
+    state.ids.release(id);
+    throw error;
+  }
+  return id;
+}
+
+function kindClass(name) {
+  const Class = class extends GPUObjectBase {};
+  Object.defineProperty(Class, 'name', { value: name });
+  return Class;
+}
+
+const labelOf = descriptor => descriptor !== null && typeof descriptor === 'object' && descriptor.label !== undefined ? string(descriptor.label, 'label') : '';
+
+const MAP_READ = 1, MAP_WRITE = 2;
+const B = kind => 1 << KIND[kind];
+const BUFFER = B('buffer'), TEXTURE = B('texture'), RENDER_PIPELINE = B('renderPipeline'), COMPUTE_PIPELINE = B('computePipeline'),
+  BIND_GROUP = B('bindGroup'), QUERY_SET = B('querySet'), RENDER_BUNDLE = B('renderBundle');
+
+export class GPUBuffer extends GPUObjectBase {
+  #size; #usage; #mapState = 'unmapped'; #pending = null; #mapping = null;
+  constructor(token, state, kind, id, label, size, usage, block) {
+    super(token, state, kind, id, label);
+    this.#size = size; this.#usage = usage;
+    if (block) {
+      this.#mapState = 'mapped';
+      this.#mapping = { mode: MAP_WRITE, start: 0, end: size, views: [], block };
+      state.mapped.add(this);
+    }
+  }
+  get size() { return this.#size; }
+  get usage() { return this.#usage; }
+  get mapState() { return this.#mapState; }
+
+  mapAsync(mode, offset = 0, size = undefined) {
+    return promising(() => {
+      const state = stateOf(this);
+      const m = u32(mode, 'mapAsync: mode'), o = u64(offset, 'mapAsync: offset');
+      const s = size === undefined ? undefined : u64(size, 'mapAsync: size');
+      if (this.#mapState !== 'unmapped') {
+        // Spec L3860: an early rejection, and the validation error native reports for it.
+        if (!state.dead) ops.mapAsync(state.stream, idOf(this), 0, m, o, s);
+        throw operationError(`mapAsync on a buffer that is ${this.#mapState}`);
+      }
+      if (state.dead) return Promise.reject(abortError('the device is lost'));
+      const { id, answer } = request(state);
+      const rangeSize = s ?? Math.max(0, this.#size - o);
+      this.#mapState = 'pending';
+      this.#pending = id;
+      ops.mapAsync(state.stream, idOf(this), id, m, o, s);
+      flush(state);
+      return answer.then(result => {
+        if (this.#pending !== id) throw abortError('the map was cancelled by unmap()');
+        this.#pending = null;
+        if (result.lost) { this.#mapState = 'unmapped'; throw abortError('the device is lost'); }
+        if (result.map) { this.#mapState = 'unmapped'; throw operationError(`mapAsync failed: ${result.map}`); }
+        this.#mapState = 'mapped';
+        this.#mapping = { mode: m, start: o, end: o + rangeSize, views: [], block: null };
+        state.mapped.add(this);
+      });
+    });
+  }
+
+  getMappedRange(offset = 0, size = undefined) {
+    const o = u64(offset, 'getMappedRange: offset');
+    const mapping = this.#mapping;
+    // Spec L4034: every failure here is an OperationError.
+    if (!mapping) throw operationError(`getMappedRange on a buffer that is ${this.#mapState}`);
+    const rangeSize = size === undefined ? Math.max(0, this.#size - o) : u64(size, 'getMappedRange: size');
+    if (o % 8 !== 0) throw operationError(`getMappedRange: offset ${o} is not a multiple of 8`);
+    if (rangeSize % 4 !== 0) throw operationError(`getMappedRange: size ${rangeSize} is not a multiple of 4`);
+    if (o < mapping.start || o + rangeSize > mapping.end) throw operationError(`getMappedRange: ${o}+${rangeSize} is outside the mapped ${mapping.start}…${mapping.end}`);
+    for (const view of mapping.views) {
+      if (o < view.offset + view.size && view.offset < o + rangeSize) throw operationError(`getMappedRange: ${o}+${rangeSize} overlaps a range already handed out`);
+    }
+    let data;
+    const state = stateOf(this);
+    // Mapped at creation: the whole block when the whole buffer is asked for, else a copy of it.
+    if (mapping.block) data = o === 0 && rangeSize === mapping.block.byteLength ? mapping.block : mapping.block.slice(o, o + rangeSize);
+    else if (state.dead) data = new ArrayBuffer(rangeSize);
+    else {
+      flush(state);
+      data = native('ReadMapped')?.(state.id, idOf(this), o, rangeSize) ?? new ArrayBuffer(rangeSize);
+    }
+    mapping.views.push({ offset: o, size: rangeSize, data });
+    return data;
+  }
+
+  unmap() {
+    const state = stateOf(this);
+    if (this.#pending !== null) {
+      const id = this.#pending;
+      this.#pending = null;
+      this.#mapState = 'unmapped';
+      settle(state, { request: id, map: 'AbortError' });
+      if (!state.dead) ops.unmap(state.stream, idOf(this));
+      return;
+    }
+    const mapping = this.#mapping;
+    if (!mapping) return;
+    this.#mapping = null;
+    this.#mapState = 'unmapped';
+    state.mapped.delete(this);
+    for (const view of mapping.views) {
+      if (!state.dead && mapping.mode === MAP_WRITE) ops.writeMapped(state.stream, idOf(this), view.offset, view.data);
+      // What getMappedRange handed out is detached, so no engine keeps a view past unmap.
+      try { view.data.transfer?.(0); } catch {}
+    }
+    if (!state.dead) ops.unmap(state.stream, idOf(this));
+  }
+
+  destroy() {
+    this.unmap();
+    const state = stateOf(this);
+    if (!state.dead) ops.destroy(state.stream, idOf(this));
+  }
+}
+
+const TEXTURE_ATTRIBUTES = ['width', 'height', 'depthOrArrayLayers', 'mipLevelCount', 'sampleCount', 'dimension', 'format', 'usage', 'textureBindingViewDimension'];
+export class GPUTexture extends GPUObjectBase {
+  #attributes;
+  constructor(token, state, kind, id, label, attributes) {
+    super(token, state, kind, id, label);
+    this.#attributes = attributes;
+  }
+  createView(descriptor) {
+    const state = stateOf(this), d = dictionary(descriptor, 'createView');
+    if (d.format !== undefined) checkFormat(state, d.format, 'createView: format');
+    // Spec L5251: a swizzle string is four of r, g, b, a, 0, 1.
+    if (d.swizzle !== undefined && !/^[rgba01]{4}$/.test(string(d.swizzle, 'createView: swizzle'))) throw typeError(`createView: swizzle '${d.swizzle}' is not four of rgba01`);
+    const id = create(state, id => ops.createView(state.stream, id, idOf(this), d, state.ctx));
+    return made(GPUTextureView, state, KIND.textureView, id, labelOf(d));
+  }
+  destroy() {
+    const state = stateOf(this);
+    if (!state.dead) ops.destroy(state.stream, idOf(this));
+  }
+  /** The attributes the spec reads back, for the binding's own modules. */
+  static attributes(texture) { return texture.#attributes; }
+}
+for (const name of TEXTURE_ATTRIBUTES) {
+  Object.defineProperty(GPUTexture.prototype, name, { enumerable: true, configurable: true, get() { return GPUTexture.attributes(this)[name]; } });
+}
+
+export class GPUQuerySet extends GPUObjectBase {
+  #type; #count;
+  constructor(token, state, kind, id, label, type, count) {
+    super(token, state, kind, id, label);
+    this.#type = type; this.#count = count;
+  }
+  get type() { return this.#type; }
+  get count() { return this.#count; }
+  destroy() {
+    const state = stateOf(this);
+    if (!state.dead) ops.destroy(state.stream, idOf(this));
+  }
+}
+
 export const GPUTextureView = kindClass('GPUTextureView');
 export const GPUSampler = kindClass('GPUSampler');
 export const GPUBindGroupLayout = kindClass('GPUBindGroupLayout');
 export const GPUPipelineLayout = kindClass('GPUPipelineLayout');
 export const GPUBindGroup = kindClass('GPUBindGroup');
-export const GPUShaderModule = kindClass('GPUShaderModule');
-export const GPURenderPipeline = kindClass('GPURenderPipeline');
-export const GPUComputePipeline = kindClass('GPUComputePipeline');
 export const GPUCommandBuffer = kindClass('GPUCommandBuffer');
 export const GPURenderBundle = kindClass('GPURenderBundle');
-export const GPUQuerySet = kindClass('GPUQuerySet');
 
-const RENDER_PIPELINE = 1 << KIND.renderPipeline, BIND_GROUP = 1 << KIND.bindGroup, BUFFER = 1 << KIND.buffer;
+export class GPUShaderModule extends GPUObjectBase {
+  getCompilationInfo() {
+    return promising(() => {
+      const state = stateOf(this);
+      if (state.dead) return new GPUCompilationInfo(INTERNAL, []);
+      const { id, answer } = request(state);
+      ops.getCompilationInfo(state.stream, idOf(this), id);
+      flush(state);
+      return answer.then(result => new GPUCompilationInfo(INTERNAL, result.info ?? []));
+    });
+  }
+}
+
+function getBindGroupLayout(pipeline, index) {
+  const state = stateOf(pipeline);
+  const i = u32(index, 'getBindGroupLayout: index');
+  const id = create(state, id => ops.getBindGroupLayout(state.stream, id, idOf(pipeline), i));
+  return made(GPUBindGroupLayout, state, KIND.bindGroupLayout, id, '');
+}
+export class GPURenderPipeline extends GPUObjectBase { getBindGroupLayout(index) { return getBindGroupLayout(this, index); } }
+export class GPUComputePipeline extends GPUObjectBase { getBindGroupLayout(index) { return getBindGroupLayout(this, index); } }
+
+// Debug markers of encoders, passes and bundle encoders.
+const debugMarkers = {
+  pushDebugGroup(label) { const state = stateOf(this); ops.pushDebugGroup(state.stream, idOf(this), string(label, 'pushDebugGroup: groupLabel')); },
+  popDebugGroup() { ops.popDebugGroup(stateOf(this).stream, idOf(this)); },
+  insertDebugMarker(label) { const state = stateOf(this); ops.insertDebugMarker(state.stream, idOf(this), string(label, 'insertDebugMarker: markerLabel')); },
+};
 
 export class GPUCommandEncoder extends GPUObjectBase {
   beginRenderPass(descriptor) {
-    const state = stateOf(this), id = state.ids.alloc();
-    try {
-      ops.beginRenderPass(state.stream, id, idOf(this), descriptor, state.ctx);
-    } catch (error) {
-      state.ids.release(id);
-      throw error;
-    }
+    const state = stateOf(this);
+    const id = create(state, id => ops.beginRenderPass(state.stream, id, idOf(this), descriptor, state.ctx));
     return new GPURenderPassEncoder(INTERNAL, state, KIND.renderPassEncoder, id, labelOf(descriptor));
   }
-  finish(descriptor) {
-    const state = stateOf(this), id = state.ids.alloc();
-    try {
-      ops.finish(state.stream, id, idOf(this), descriptor, state.ctx);
-    } catch (error) {
-      state.ids.release(id);
-      throw error;
+  beginComputePass(descriptor) {
+    const state = stateOf(this);
+    const id = create(state, id => ops.beginComputePass(state.stream, id, idOf(this), descriptor, state.ctx));
+    return new GPUComputePassEncoder(INTERNAL, state, KIND.computePassEncoder, id, labelOf(descriptor));
+  }
+  copyBufferToBuffer(source, a, b, c, d) {
+    const state = stateOf(this);
+    const src = ref(source, BUFFER, false, state, 'copyBufferToBuffer: source');
+    // The short form: (source, destination, size?).
+    if (isObject(a)) {
+      const dst = ref(a, BUFFER, false, state, 'copyBufferToBuffer: destination');
+      ops.copyBufferToBuffer(state.stream, idOf(this), src, 0, dst, 0, b);
+      return;
     }
+    const dst = ref(b, BUFFER, false, state, 'copyBufferToBuffer: destination');
+    ops.copyBufferToBuffer(state.stream, idOf(this), src, a, dst, c, d);
+  }
+  copyBufferToTexture(source, destination, size) { const state = stateOf(this); ops.copyBufferToTexture(state.stream, idOf(this), source, destination, size, state.ctx); }
+  copyTextureToBuffer(source, destination, size) { const state = stateOf(this); ops.copyTextureToBuffer(state.stream, idOf(this), source, destination, size, state.ctx); }
+  copyTextureToTexture(source, destination, size) { const state = stateOf(this); ops.copyTextureToTexture(state.stream, idOf(this), source, destination, size, state.ctx); }
+  clearBuffer(buffer, offset = 0, size = undefined) {
+    const state = stateOf(this);
+    ops.clearBuffer(state.stream, idOf(this), ref(buffer, BUFFER, false, state, 'clearBuffer: buffer'), offset, size);
+  }
+  resolveQuerySet(querySet, firstQuery, queryCount, destination, destinationOffset) {
+    const state = stateOf(this);
+    ops.resolveQuerySet(state.stream, idOf(this), ref(querySet, QUERY_SET, false, state, 'resolveQuerySet: querySet'), firstQuery, queryCount,
+      ref(destination, BUFFER, false, state, 'resolveQuerySet: destination'), destinationOffset);
+  }
+  finish(descriptor) {
+    const state = stateOf(this);
+    const id = create(state, id => ops.finish(state.stream, id, idOf(this), descriptor, state.ctx));
     retire(this);
     return new GPUCommandBuffer(INTERNAL, state, KIND.commandBuffer, id, labelOf(descriptor));
   }
 }
+Object.assign(GPUCommandEncoder.prototype, debugMarkers);
 
-export class GPURenderPassEncoder extends GPUObjectBase {
+// setBindGroup of render passes, compute passes and bundle encoders.
+function setBindGroup(index, group, offsets, start, length) {
+  const state = stateOf(this);
+  const groupId = ref(group, BIND_GROUP, true, state, 'setBindGroup: bindGroup');
+  if (offsets === undefined) { ops.setBindGroup(state.stream, idOf(this), index, groupId, EMPTY); return; }
+  if (offsets instanceof Uint32Array) {
+    const from = u64(start, 'setBindGroup: dynamicOffsetsDataStart'), count = u32(length, 'setBindGroup: dynamicOffsetsDataLength');
+    // Spec L11563: the range must lie inside the data (CTS setBindGroup:u32array_start_and_length).
+    if (from + count > offsets.length) throw rangeError(`setBindGroup: offsets ${from}…${from + count} run past the ${offsets.length} given`);
+    scratch.length = count;
+    for (let i = 0; i < count; i++) scratch[i] = offsets[from + i];
+    ops.setBindGroup(state.stream, idOf(this), index, groupId, scratch);
+    return;
+  }
+  ops.setBindGroup(state.stream, idOf(this), index, groupId, Array.isArray(offsets) ? offsets : sequenceOf(offsets));
+}
+
+// The commands render passes and bundle encoders share.
+const renderCommands = {
   setPipeline(pipeline) {
     const state = stateOf(this);
     ops.setPipeline(state.stream, idOf(this), ref(pipeline, RENDER_PIPELINE, false, state, 'setPipeline: pipeline'));
-  }
-  setBindGroup(index, group, offsets, start, length) {
-    const state = stateOf(this);
-    const groupId = ref(group, BIND_GROUP, true, state, 'setBindGroup: bindGroup');
-    if (offsets === undefined) { ops.setBindGroup(state.stream, idOf(this), index, groupId, EMPTY); return; }
-    if (offsets instanceof Uint32Array) {
-      const from = u64(start, 'setBindGroup: dynamicOffsetsDataStart'), count = u32(length, 'setBindGroup: dynamicOffsetsDataLength');
-      // Spec L11563: the range must lie inside the data (CTS setBindGroup:u32array_start_and_length).
-      if (from + count > offsets.length) throw rangeError(`setBindGroup: offsets ${from}…${from + count} run past the ${offsets.length} given`);
-      scratch.length = count;
-      for (let i = 0; i < count; i++) scratch[i] = offsets[from + i];
-      ops.setBindGroup(state.stream, idOf(this), index, groupId, scratch);
-      return;
-    }
-    ops.setBindGroup(state.stream, idOf(this), index, groupId, Array.isArray(offsets) ? offsets : sequenceOf(offsets));
-  }
+  },
+  setBindGroup,
   setVertexBuffer(slot, buffer, offset = 0, size = undefined) {
     const state = stateOf(this);
     ops.setVertexBuffer(state.stream, idOf(this), slot, ref(buffer, BUFFER, true, state, 'setVertexBuffer: buffer'), offset, size);
-  }
+  },
   setIndexBuffer(buffer, format, offset = 0, size = undefined) {
     const state = stateOf(this);
     ops.setIndexBuffer(state.stream, idOf(this), ref(buffer, BUFFER, false, state, 'setIndexBuffer: buffer'), format, offset, size);
-  }
+  },
   draw(vertexCount, instanceCount = 1, firstVertex = 0, firstInstance = 0) {
     ops.draw(stateOf(this).stream, idOf(this), vertexCount, instanceCount, firstVertex, firstInstance);
-  }
+  },
   drawIndexed(indexCount, instanceCount = 1, firstIndex = 0, baseVertex = 0, firstInstance = 0) {
     ops.drawIndexed(stateOf(this).stream, idOf(this), indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
+  },
+  drawIndirect(indirectBuffer, indirectOffset) {
+    const state = stateOf(this);
+    ops.drawIndirect(state.stream, idOf(this), ref(indirectBuffer, BUFFER, false, state, 'drawIndirect: indirectBuffer'), indirectOffset);
+  },
+  drawIndexedIndirect(indirectBuffer, indirectOffset) {
+    const state = stateOf(this);
+    ops.drawIndexedIndirect(state.stream, idOf(this), ref(indirectBuffer, BUFFER, false, state, 'drawIndexedIndirect: indirectBuffer'), indirectOffset);
+  },
+};
+
+export class GPURenderPassEncoder extends GPUObjectBase {
+  setViewport(x, y, width, height, minDepth, maxDepth) { ops.setViewport(stateOf(this).stream, idOf(this), x, y, width, height, minDepth, maxDepth); }
+  setScissorRect(x, y, width, height) { ops.setScissorRect(stateOf(this).stream, idOf(this), x, y, width, height); }
+  setBlendConstant(color) { const state = stateOf(this); ops.setBlendConstant(state.stream, idOf(this), color, state.ctx); }
+  setStencilReference(reference) { ops.setStencilReference(stateOf(this).stream, idOf(this), reference); }
+  beginOcclusionQuery(queryIndex) { ops.beginOcclusionQuery(stateOf(this).stream, idOf(this), queryIndex); }
+  endOcclusionQuery() { ops.endOcclusionQuery(stateOf(this).stream, idOf(this)); }
+  executeBundles(bundles) { const state = stateOf(this); ops.executeBundles(state.stream, idOf(this), bundles, state.ctx); }
+  end() {
+    ops.end(stateOf(this).stream, idOf(this));
+    retire(this);
+  }
+}
+Object.assign(GPURenderPassEncoder.prototype, renderCommands, debugMarkers);
+
+export class GPUComputePassEncoder extends GPUObjectBase {
+  setPipeline(pipeline) {
+    const state = stateOf(this);
+    ops.setComputePipeline(state.stream, idOf(this), ref(pipeline, COMPUTE_PIPELINE, false, state, 'setPipeline: pipeline'));
+  }
+  dispatchWorkgroups(x, y = 1, z = 1) { ops.dispatchWorkgroups(stateOf(this).stream, idOf(this), x, y, z); }
+  dispatchWorkgroupsIndirect(indirectBuffer, indirectOffset) {
+    const state = stateOf(this);
+    ops.dispatchWorkgroupsIndirect(state.stream, idOf(this), ref(indirectBuffer, BUFFER, false, state, 'dispatchWorkgroupsIndirect: indirectBuffer'), indirectOffset);
   }
   end() {
     ops.end(stateOf(this).stream, idOf(this));
     retire(this);
   }
 }
+Object.assign(GPUComputePassEncoder.prototype, { setBindGroup }, debugMarkers);
 
-export const GPUComputePassEncoder = kindClass('GPUComputePassEncoder');
-export const GPURenderBundleEncoder = kindClass('GPURenderBundleEncoder');
+export class GPURenderBundleEncoder extends GPUObjectBase {
+  finish(descriptor) {
+    const state = stateOf(this);
+    const id = create(state, id => ops.finishBundle(state.stream, id, idOf(this), descriptor, state.ctx));
+    retire(this);
+    return made(GPURenderBundle, state, KIND.renderBundle, id, labelOf(descriptor));
+  }
+}
+Object.assign(GPURenderBundleEncoder.prototype, renderCommands, debugMarkers);
 
 function sequenceOf(value) {
   if (value === null || typeof value !== 'object' || typeof value[Symbol.iterator] !== 'function') throw typeError('setBindGroup: dynamicOffsets must be a sequence');
   return Array.from(value);
 }
 
-const labelOf = descriptor => descriptor !== null && typeof descriptor === 'object' && descriptor.label !== undefined ? string(descriptor.label, 'label') : '';
+// --- Device-level calls -----------------------------------------------------------------------
 
-/** `device.createCommandEncoder()`. */
-export function createCommandEncoder(state, descriptor) {
-  const id = state.ids.alloc();
-  try {
-    ops.createCommandEncoder(state.stream, id, descriptor, state.ctx);
-  } catch (error) {
-    state.ids.release(id);
-    throw error;
+// Formats that need a feature (spec L5489): without it they are a TypeError, as an unknown one is.
+const TIER1 = new Set(['r16unorm', 'r16snorm', 'rg16unorm', 'rg16snorm', 'rgba16unorm', 'rgba16snorm']);
+function formatFeature(format) {
+  if (format.startsWith('bc')) return 'texture-compression-bc';
+  if (format.startsWith('etc2') || format.startsWith('eac')) return 'texture-compression-etc2';
+  if (format.startsWith('astc')) return 'texture-compression-astc';
+  if (format === 'depth32float-stencil8') return 'depth32float-stencil8';
+  if (TIER1.has(format)) return 'texture-formats-tier1';
+  return null;
+}
+export function checkFormat(state, format, what) {
+  const name = string(format, what);
+  const feature = formatFeature(name);
+  if (feature && !state.features.includes(feature)) throw typeError(`${what}: '${name}' needs the ${feature} feature, which this device does not have`);
+}
+
+function extentOf(size, what) {
+  if (size !== null && typeof size === 'object' && typeof size[Symbol.iterator] === 'function') {
+    const items = Array.from(size);
+    return { width: u32(items[0] ?? 0, what), height: items.length > 1 ? u32(items[1], what) : 1, depthOrArrayLayers: items.length > 2 ? u32(items[2], what) : 1 };
   }
+  const d = dictionary(size, what);
+  return { width: u32(required(d, 'width', what), what), height: d.height === undefined ? 1 : u32(d.height, what), depthOrArrayLayers: d.depthOrArrayLayers === undefined ? 1 : u32(d.depthOrArrayLayers, what) };
+}
+
+export function createBuffer(state, descriptor) {
+  const d = dictionary(descriptor, 'createBuffer');
+  const size = u64(required(d, 'size', 'createBuffer'), 'createBuffer: size');
+  const usage = u32(required(d, 'usage', 'createBuffer'), 'createBuffer: usage');
+  const mapped = !!d.mappedAtCreation;
+  // Spec L3656: a buffer mapped at creation is a whole number of words.
+  if (mapped && size % 4 !== 0) throw rangeError(`createBuffer: size ${size} mapped at creation is not a multiple of 4`);
+  // The mapping is allocated first: one too large throws RangeError (spec L3452) and makes nothing.
+  const block = mapped ? new ArrayBuffer(size) : null;
+  const id = create(state, id => ops.createBuffer(state.stream, id, d, state.ctx));
+  return made(GPUBuffer, state, KIND.buffer, id, labelOf(d), size, usage, block);
+}
+
+export function createTexture(state, descriptor) {
+  const d = dictionary(descriptor, 'createTexture');
+  const format = required(d, 'format', 'createTexture');
+  checkFormat(state, format, 'createTexture: format');
+  if (d.viewFormats !== undefined && d.viewFormats !== null && typeof d.viewFormats[Symbol.iterator] === 'function')
+    for (const viewFormat of d.viewFormats) checkFormat(state, viewFormat, 'createTexture: viewFormats');
+  const id = create(state, id => ops.createTexture(state.stream, id, d, state.ctx));
+  const size = extentOf(d.size, 'createTexture: size');
+  const dimension = d.dimension === undefined ? '2d' : String(d.dimension);
+  return made(GPUTexture, state, KIND.texture, id, labelOf(d), Object.freeze({
+    ...size, mipLevelCount: d.mipLevelCount === undefined ? 1 : u32(d.mipLevelCount, 'mipLevelCount'),
+    sampleCount: d.sampleCount === undefined ? 1 : u32(d.sampleCount, 'sampleCount'), dimension, format: String(format),
+    usage: u32(d.usage, 'usage'), textureBindingViewDimension: d.textureBindingViewDimension ?? (dimension === '2d' ? (size.depthOrArrayLayers === 1 ? '2d' : '2d-array') : dimension),
+  }));
+}
+
+/** A texture made outside the stream (a canvas slot), adopted under a fresh id. */
+export function adoptTexture(state, id, label, attributes) {
+  return new GPUTexture(INTERNAL, state, KIND.texture, id, label, Object.freeze(attributes));
+}
+
+function simple(Class, kind, op) {
+  return (state, descriptor) => {
+    const d = dictionary(descriptor, op);
+    const id = create(state, id => ops[op](state.stream, id, d, state.ctx));
+    return made(Class, state, kind, id, labelOf(d));
+  };
+}
+export const createSampler = simple(GPUSampler, KIND.sampler, 'createSampler');
+export const createPipelineLayout = simple(GPUPipelineLayout, KIND.pipelineLayout, 'createPipelineLayout');
+export const createBindGroup = simple(GPUBindGroup, KIND.bindGroup, 'createBindGroup');
+export const createShaderModule = simple(GPUShaderModule, KIND.shaderModule, 'createShaderModule');
+
+export function createBindGroupLayout(state, descriptor) {
+  const d = dictionary(descriptor, 'createBindGroupLayout');
+  if (Array.isArray(d.entries)) for (const entry of d.entries) if (entry?.storageTexture?.format !== undefined) checkFormat(state, entry.storageTexture.format, 'createBindGroupLayout: storageTexture.format');
+  const id = create(state, id => ops.createBindGroupLayout(state.stream, id, d, state.ctx));
+  return made(GPUBindGroupLayout, state, KIND.bindGroupLayout, id, labelOf(d));
+}
+
+const SRC1 = new Set(['src1', 'one-minus-src1', 'src1-alpha', 'one-minus-src1-alpha']);
+function checkRenderPipeline(state, d) {
+  const targets = d.fragment?.targets;
+  if (targets !== undefined && targets !== null && typeof targets[Symbol.iterator] === 'function') {
+    for (const target of targets) {
+      if (!target) continue;
+      if (target.format !== undefined) checkFormat(state, target.format, 'createRenderPipeline: fragment.targets.format');
+      // Spec L9313: a src1 factor needs dual-source-blending.
+      for (const component of [target.blend?.color, target.blend?.alpha]) {
+        for (const factor of [component?.srcFactor, component?.dstFactor]) {
+          if (SRC1.has(factor) && !state.features.includes('dual-source-blending')) throw typeError(`createRenderPipeline: blend factor '${factor}' needs the dual-source-blending feature`);
+        }
+      }
+    }
+  }
+  if (d.depthStencil?.format !== undefined) checkFormat(state, d.depthStencil.format, 'createRenderPipeline: depthStencil.format');
+}
+
+export function createRenderPipeline(state, descriptor) {
+  const d = dictionary(descriptor, 'createRenderPipeline');
+  checkRenderPipeline(state, d);
+  const id = create(state, id => ops.createRenderPipeline(state.stream, id, 0, d, state.ctx));
+  return made(GPURenderPipeline, state, KIND.renderPipeline, id, labelOf(d));
+}
+
+export function createComputePipeline(state, descriptor) {
+  const d = dictionary(descriptor, 'createComputePipeline');
+  const id = create(state, id => ops.createComputePipeline(state.stream, id, 0, d, state.ctx));
+  return made(GPUComputePipeline, state, KIND.computePipeline, id, labelOf(d));
+}
+
+/** `create*PipelineAsync`: errors only reject the promise, as `GPUPipelineError`. */
+export function createPipelineAsync(state, descriptor, render) {
+  return promising(() => {
+    const op = render ? 'createRenderPipeline' : 'createComputePipeline';
+    const d = dictionary(descriptor, `${op}Async`);
+    if (render) checkRenderPipeline(state, d);
+    const Class = render ? GPURenderPipeline : GPUComputePipeline, kind = render ? KIND.renderPipeline : KIND.computePipeline;
+    if (state.dead) {
+      // A lost device resolves with a pipeline, as the spec says (L8501).
+      const id = create(state, () => {});
+      return made(Class, state, kind, id, labelOf(d));
+    }
+    const { id: request_, answer } = request(state);
+    let id;
+    try {
+      id = create(state, id => ops[op](state.stream, id, request_, d, state.ctx));
+    } catch (error) {
+      settle(state, { request: request_ });
+      throw error;
+    }
+    const pipeline = made(Class, state, kind, id, labelOf(d));
+    flush(state);
+    return answer.then(result => {
+      if (result.pipeline) throw new GPUPipelineError(result.pipeline.message, { reason: result.pipeline.reason });
+      return pipeline;
+    });
+  });
+}
+
+export function createCommandEncoder(state, descriptor) {
+  const id = create(state, id => ops.createCommandEncoder(state.stream, id, descriptor, state.ctx));
   return new GPUCommandEncoder(INTERNAL, state, KIND.commandEncoder, id, labelOf(descriptor));
+}
+
+export function createRenderBundleEncoder(state, descriptor) {
+  const d = dictionary(descriptor, 'createRenderBundleEncoder');
+  if (d.colorFormats !== undefined && d.colorFormats !== null && typeof d.colorFormats[Symbol.iterator] === 'function')
+    for (const format of d.colorFormats) if (format !== null && format !== undefined) checkFormat(state, format, 'createRenderBundleEncoder: colorFormats');
+  if (d.depthStencilFormat !== undefined) checkFormat(state, d.depthStencilFormat, 'createRenderBundleEncoder: depthStencilFormat');
+  const id = create(state, id => ops.createRenderBundleEncoder(state.stream, id, d, state.ctx));
+  return new GPURenderBundleEncoder(INTERNAL, state, KIND.renderBundleEncoder, id, labelOf(d));
+}
+
+const QUERY_TYPES = new Set(['occlusion', 'timestamp']);
+export function createQuerySet(state, descriptor) {
+  const d = dictionary(descriptor, 'createQuerySet');
+  const type = enumValue(required(d, 'type', 'createQuerySet'), QUERY_TYPES, 'createQuerySet: type');
+  // Spec L14778: timestamp queries need timestamp-query, which no device has yet.
+  if (type === 'timestamp' && !state.features.includes('timestamp-query')) throw typeError('createQuerySet: timestamp queries need the timestamp-query feature');
+  const count = u32(required(d, 'count', 'createQuerySet'), 'createQuerySet: count');
+  const id = create(state, id => ops.createQuerySet(state.stream, id, d, state.ctx));
+  return made(GPUQuerySet, state, KIND.querySet, id, labelOf(d), type, count);
+}
+
+const FILTERS = new Set(['validation', 'out-of-memory', 'internal']);
+export function pushErrorScope(state, filter) {
+  const name = enumValue(filter, FILTERS, 'pushErrorScope: filter');
+  state.scopes.push(name);
+  if (!state.dead) ops.pushErrorScope(state.stream, name);
+}
+
+export function popErrorScope(state) {
+  return promising(() => {
+    // A lost device has no errors to give (L15928).
+    if (state.dead) return null;
+    if (!state.scopes.length) throw operationError('popErrorScope with no scope pushed');
+    state.scopes.pop();
+    const { id, answer } = request(state);
+    ops.popErrorScope(state.stream, id);
+    flush(state);
+    return answer.then(result => {
+      if (result.lost) return null;
+      if (result.scopeEmpty) throw operationError('popErrorScope with no scope pushed');
+      return result.scope ? gpuError(result.scope) : null;
+    });
+  });
 }
 
 /** `queue.writeBuffer()`, with the content-timeline checks of spec L14346–14358. */
@@ -217,6 +733,12 @@ export function writeBuffer(state, buffer, bufferOffset, data, dataOffset = 0, s
   ops.writeBuffer(state.stream, id, bufferOffset, data);
 }
 
+export function writeTexture(state, destination, data, dataLayout, size) {
+  if (!(ArrayBuffer.isView(data) || data instanceof ArrayBuffer || (typeof SharedArrayBuffer === 'function' && data instanceof SharedArrayBuffer)))
+    throw typeError('writeTexture: data must be an ArrayBuffer or a view of one');
+  ops.writeTexture(state.stream, destination, data, dataLayout, size, state.ctx);
+}
+
 /** `queue.submit()`: the command buffers are consumed, and the stream crosses now. */
 export function submit(state, buffers) {
   ops.submit(state.stream, buffers, state.ctx);
@@ -224,7 +746,17 @@ export function submit(state, buffers) {
   flush(state);
 }
 
-// The hook's raw creation, for setup in tests and the bench before the classes have methods.
+export function onSubmittedWorkDone(state) {
+  return promising(() => {
+    if (state.dead) return undefined;
+    const { id, answer } = request(state);
+    ops.onSubmittedWorkDone(state.stream, id);
+    flush(state);
+    return answer.then(() => undefined);
+  });
+}
+
+// The hook's raw creation, for setup in tests and the bench.
 const CLASSES = {
   [KIND.buffer]: GPUBuffer, [KIND.texture]: GPUTexture, [KIND.textureView]: GPUTextureView, [KIND.sampler]: GPUSampler,
   [KIND.bindGroupLayout]: GPUBindGroupLayout, [KIND.pipelineLayout]: GPUPipelineLayout, [KIND.bindGroup]: GPUBindGroup,
@@ -237,14 +769,12 @@ export function rawCreate(state, name, ...args) {
   const op = ops.OPS[ops.OP[name] - 1];
   if (!op || op[1][0]?.[1]?.[0] !== ops.T.new) throw typeError(`${name} creates no object`);
   const kind = op[1][0][1][1];
-  const id = state.ids.alloc();
-  try {
-    ops[name](state.stream, id, ...args, state.ctx);
-  } catch (error) {
-    state.ids.release(id);
-    throw error;
-  }
+  // A wrapper argument (createView's texture) crosses as its id.
+  const ids = args.map(arg => isObject(arg) ? ref(arg, ~0, false, state, name) : arg);
+  const id = create(state, id => ops[name](state.stream, id, ...ids, state.ctx));
   const descriptor = args.at(-1);
+  if (kind === KIND.buffer) return made(GPUBuffer, state, kind, id, labelOf(descriptor), descriptor.size, descriptor.usage, descriptor.mappedAtCreation ? new ArrayBuffer(descriptor.size) : null);
+  if (kind === KIND.texture) return made(GPUTexture, state, kind, id, labelOf(descriptor), Object.freeze({ ...extentOf(descriptor.size, name), format: descriptor.format }));
   return made(CLASSES[kind] ?? GPUObjectBase, state, kind, id, labelOf(dictionary(descriptor, name)));
 }
 

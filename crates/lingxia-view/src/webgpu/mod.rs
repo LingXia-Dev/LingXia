@@ -2,6 +2,10 @@
 //! renderer chose, driven by the page's command stream.
 #[cfg(feature = "gpu")]
 pub mod adapter;
+#[cfg(feature = "gpu")]
+mod convert;
+#[cfg(feature = "gpu")]
+pub mod exec;
 // Generated from contracts/view/webgpu-stream.json; rustfmt leaves it as written.
 #[rustfmt::skip]
 pub mod generated;

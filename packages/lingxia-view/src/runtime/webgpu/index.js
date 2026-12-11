@@ -2,13 +2,13 @@
 // globals stay off: dev builds reach the binding through `__lingxiaWebGPUTest`.
 import { gpu, GPU, GPUAdapter, GPUAdapterInfo, GPUSupportedLimits } from './gpu.js';
 import { GPUDevice, GPUQueue, GPUDeviceLostInfo, loseGpuDevices, resetGpuDevices, liveDevices, pollLost, gpuTaskEnd, stateOf } from './device.js';
-import { objectInterfaces, rawCreate, flush } from './objects.js';
+import { objectInterfaces, rawCreate, flush, pollNow } from './objects.js';
+import { errorInterfaces } from './errors.js';
 import { GPUSupportedFeatures, WGSLLanguageFeatures } from './setlike.js';
 import { loseGpuCanvases } from '../gpu-canvas.js';
 
 export { gpu };
-export const interfaces = { GPU, GPUAdapter, GPUAdapterInfo, GPUSupportedLimits, GPUSupportedFeatures, WGSLLanguageFeatures, GPUDevice, GPUQueue, GPUDeviceLostInfo, ...objectInterfaces };
-
+export const interfaces = { GPU, GPUAdapter, GPUAdapterInfo, GPUSupportedLimits, GPUSupportedFeatures, WGSLLanguageFeatures, GPUDevice, GPUQueue, GPUDeviceLostInfo, ...objectInterfaces, ...errorInterfaces };
 /**
  * `lxdev page lose-device`: every live device of the page is lost, which ends the contexts
  * configured to them and every pending one; then every remaining context ends as a loss.
@@ -30,6 +30,10 @@ export const raw = Object.freeze({
   flush: device => flush(stateOf(device)),
   stream: device => stateOf(device).stream,
   id: device => stateOf(device).id,
+  /** Polls natively and delivers what settled, as the 4 ms timer would. */
+  poll: pollNow,
+  /** The bench's mode: the device's flushes decode and run nothing. */
+  decodeOnly: (device, on) => globalThis.__lingxiaGpuDecodeOnly?.(stateOf(device).id, on !== false),
   /** How long native took to decode the device's last flush, in ns. */
   decodeNanos: () => globalThis.__lingxiaGpuDecodeNanos?.() ?? 0,
   /** `{ engine, source, bytes }`: the heap after a collection, where the engine has a figure. */

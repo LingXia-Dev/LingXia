@@ -1,0 +1,1642 @@
+//! Runs a device's decoded commands on its wgpu device. Each command runs under the error scopes
+//! the stream pushed before it; what wgpu reports goes to the innermost matching scope, or to
+//! `uncapturederror`. A command naming an object this device cannot use (another device's, one
+//! consumed or invalid) is a validation error the executor reports itself, never a panic.
+use super::convert::*;
+use super::generated::Command;
+use super::stream::{self, FOREIGN, Ids, KindTable, StreamError, Value};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+/// A GPU error as the page hears it: its class and message.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GpuError {
+    /// `validation`, `out-of-memory` or `internal`.
+    pub kind: &'static str,
+    pub message: String,
+}
+
+impl GpuError {
+    pub fn validation(message: impl Into<String>) -> Self {
+        Self {
+            kind: "validation",
+            message: message.into(),
+        }
+    }
+
+    fn from_wgpu(error: wgpu::Error) -> Self {
+        match error {
+            wgpu::Error::OutOfMemory { .. } => Self {
+                kind: "out-of-memory",
+                message: "out of memory".into(),
+            },
+            wgpu::Error::Validation { description, .. } => Self {
+                kind: "validation",
+                message: description,
+            },
+            wgpu::Error::Internal { description, .. } => Self {
+                kind: "internal",
+                message: description,
+            },
+        }
+    }
+
+    fn json(&self) -> serde_json::Value {
+        serde_json::json!({ "kind": self.kind, "message": self.message })
+    }
+}
+
+/// What finished since the page last asked: requests settle as page tasks.
+#[derive(Debug)]
+pub enum Done {
+    /// `mapAsync`: `None` when mapped, else the DOMException name it rejects with.
+    Map(u32, Option<&'static str>),
+    Work(u32),
+    /// `popErrorScope`: the error, or `Some(Err)` for an empty stack.
+    Scope(u32, Result<Option<GpuError>, ()>),
+    /// `*PipelineAsync`: the error that rejects it, as `GPUPipelineError` reason and message.
+    Pipeline(u32, Option<(&'static str, String)>),
+    Info(u32, serde_json::Value),
+}
+
+impl Done {
+    fn json(&self) -> serde_json::Value {
+        use serde_json::json;
+        match self {
+            Done::Map(request, error) => json!({ "request": request, "map": error }),
+            Done::Work(request) => json!({ "request": request, "work": true }),
+            Done::Scope(request, Ok(error)) => {
+                json!({ "request": request, "scope": error.as_ref().map(GpuError::json) })
+            }
+            Done::Scope(request, Err(())) => json!({ "request": request, "scopeEmpty": true }),
+            Done::Pipeline(request, error) => json!({
+                "request": request,
+                "pipeline": error.as_ref().map(|(reason, message)| json!({ "reason": reason, "message": message })),
+            }),
+            Done::Info(request, messages) => json!({ "request": request, "info": messages }),
+        }
+    }
+}
+
+enum Obj {
+    Buffer {
+        buffer: wgpu::Buffer,
+        size: u64,
+        /// The mapped range, set when a map lands.
+        mapped: Arc<Mutex<Option<(u64, u64)>>>,
+        /// A map asked and not landed.
+        pending: Arc<std::sync::atomic::AtomicBool>,
+    },
+    Texture(wgpu::Texture),
+    View(wgpu::TextureView),
+    Sampler(wgpu::Sampler),
+    BindGroupLayout(wgpu::BindGroupLayout),
+    PipelineLayout(wgpu::PipelineLayout),
+    BindGroup(wgpu::BindGroup),
+    Shader(wgpu::ShaderModule),
+    RenderPipeline(wgpu::RenderPipeline),
+    ComputePipeline(wgpu::ComputePipeline),
+    Encoder(wgpu::CommandEncoder),
+    RenderPass(wgpu::RenderPass<'static>),
+    ComputePass(wgpu::ComputePass<'static>),
+    CommandBuffer(wgpu::CommandBuffer),
+    BundleEncoder(wgpu::RenderBundleEncoder<'static>),
+    Bundle(wgpu::RenderBundle),
+    QuerySet(wgpu::QuerySet),
+    /// Created invalid, or consumed: any use is a validation error.
+    Invalid(&'static str),
+}
+
+/// An error scope as the stream pushed it, beside wgpu's own.
+struct Scope {
+    guard: wgpu::ErrorScopeGuard,
+    filter: u32,
+    /// A validation error the executor found itself, kept if wgpu reports none.
+    own: Option<GpuError>,
+}
+
+/// One page device: wgpu's device and queue, the object table, and what it reports.
+pub struct Exec {
+    pub device: wgpu::Device,
+    pub queue: wgpu::Queue,
+    pub ids: KindTable,
+    objects: HashMap<u32, Obj>,
+    scopes: Vec<Scope>,
+    uncaptured: Arc<Mutex<Vec<GpuError>>>,
+    done: Arc<Mutex<Vec<Done>>>,
+    /// Callbacks still to come (maps, work done): the page polls while any are.
+    waiting: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+type Res<T> = Result<T, GpuError>;
+
+fn label<'v>(value: &'v Value) -> Option<&'v str> {
+    match value {
+        Value::Str(text) if !text.is_empty() => Some(text),
+        _ => None,
+    }
+}
+
+impl Exec {
+    pub fn new(device: wgpu::Device, queue: wgpu::Queue) -> Self {
+        let uncaptured = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&uncaptured);
+        // Without a handler wgpu panics on an uncaptured error.
+        device.on_uncaptured_error(Arc::new(move |error| {
+            let mut errors = sink.lock().unwrap_or_else(|p| p.into_inner());
+            // A page that errs every frame keeps a bounded list until it next hears of them.
+            if errors.len() < 256 {
+                errors.push(GpuError::from_wgpu(error));
+            }
+        }));
+        Self {
+            device,
+            queue,
+            ids: KindTable::default(),
+            objects: HashMap::new(),
+            scopes: Vec::new(),
+            uncaptured,
+            done: Arc::new(Mutex::new(Vec::new())),
+            waiting: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+        }
+    }
+
+    /// Decodes and runs one flush. A stream that does not decode is returned as the error that
+    /// loses the device.
+    pub fn run(&mut self, words: &[u32], arena: &[u8]) -> Result<usize, StreamError> {
+        let mut commands = stream::Commands::new(words, arena);
+        let mut count = 0;
+        while let Some(command) = commands.next(&mut self.ids) {
+            let command = command?;
+            if let Err(error) = self.execute(&command) {
+                self.report(error);
+            }
+            stream::release_consumed(&command, &mut self.ids);
+            count += 1;
+        }
+        Ok(count)
+    }
+
+    /// An error the executor found: to the innermost validation scope, else uncaptured.
+    pub fn report(&mut self, error: GpuError) {
+        let filter = match error.kind {
+            "validation" => 0,
+            "out-of-memory" => 1,
+            _ => 2,
+        };
+        match self
+            .scopes
+            .iter_mut()
+            .rev()
+            .find(|scope| scope.filter == filter)
+        {
+            Some(scope) => {
+                scope.own.get_or_insert(error);
+            }
+            None => self
+                .uncaptured
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .push(error),
+        }
+    }
+
+    pub fn has_news(&self) -> bool {
+        !self
+            .done
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .is_empty()
+            || !self
+                .uncaptured
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .is_empty()
+    }
+
+    pub fn waiting(&self) -> bool {
+        self.waiting.load(std::sync::atomic::Ordering::Relaxed) > 0
+    }
+
+    /// Settled requests and uncaptured errors since the last take.
+    pub fn take(&self) -> serde_json::Value {
+        let done = std::mem::take(&mut *self.done.lock().unwrap_or_else(|p| p.into_inner()));
+        let errors =
+            std::mem::take(&mut *self.uncaptured.lock().unwrap_or_else(|p| p.into_inner()));
+        serde_json::json!({
+            "done": done.iter().map(Done::json).collect::<Vec<_>>(),
+            "errors": errors.iter().map(GpuError::json).collect::<Vec<_>>(),
+        })
+    }
+
+    pub fn poll(&self) {
+        let _ = self.device.poll(wgpu::PollType::Poll);
+    }
+
+    /// `getMappedRange` of a buffer mapped for reading or writing: a copy of the range.
+    pub fn read_mapped(&self, id: u32, offset: u64, size: u64) -> Res<Vec<u8>> {
+        let (buffer, range) = self.mapped(id, offset, size)?;
+        let _ = range;
+        let view = buffer
+            .slice(offset..offset + size)
+            .get_mapped_range()
+            .map_err(|error| GpuError::validation(format!("getMappedRange: {error}")))?;
+        Ok(view.to_vec())
+    }
+
+    fn mapped(&self, id: u32, offset: u64, size: u64) -> Res<(&wgpu::Buffer, (u64, u64))> {
+        let Some(Obj::Buffer { buffer, mapped, .. }) = self.objects.get(&id) else {
+            return Err(GpuError::validation("the buffer is not mapped"));
+        };
+        let range = (*mapped.lock().unwrap_or_else(|p| p.into_inner()))
+            .ok_or_else(|| GpuError::validation("the buffer is not mapped"))?;
+        // wgpu panics on a range it would refuse: check what it checks first.
+        if offset % 8 != 0
+            || size % 4 != 0
+            || offset < range.0
+            || offset.checked_add(size).is_none_or(|end| end > range.1)
+        {
+            return Err(GpuError::validation(format!(
+                "range {offset}+{size} is outside the mapped {}..{}",
+                range.0, range.1
+            )));
+        }
+        Ok((buffer, range))
+    }
+
+    fn obj(&self, id: u32, what: &str) -> Res<&Obj> {
+        if id == FOREIGN {
+            return Err(GpuError::validation(format!(
+                "{what} belongs to another device"
+            )));
+        }
+        match self.objects.get(&id) {
+            Some(Obj::Invalid(why)) => {
+                Err(GpuError::validation(format!("{what} is invalid: {why}")))
+            }
+            Some(obj) => Ok(obj),
+            None => Err(GpuError::validation(format!("{what} is not live"))),
+        }
+    }
+
+    fn buffer(&self, id: u32) -> Res<&wgpu::Buffer> {
+        match self.obj(id, "the buffer")? {
+            Obj::Buffer { buffer, .. } => Ok(buffer),
+            _ => Err(GpuError::validation("not a buffer")),
+        }
+    }
+
+    fn texture(&self, id: u32) -> Res<&wgpu::Texture> {
+        match self.obj(id, "the texture")? {
+            Obj::Texture(texture) => Ok(texture),
+            _ => Err(GpuError::validation("not a texture")),
+        }
+    }
+
+    fn query_set(&self, id: u32) -> Res<&wgpu::QuerySet> {
+        match self.obj(id, "the query set")? {
+            Obj::QuerySet(set) => Ok(set),
+            _ => Err(GpuError::validation("not a query set")),
+        }
+    }
+
+    fn shader(&self, id: u32) -> Res<&wgpu::ShaderModule> {
+        match self.obj(id, "the shader module")? {
+            Obj::Shader(module) => Ok(module),
+            _ => Err(GpuError::validation("not a shader module")),
+        }
+    }
+
+    fn bind_group_layout(&self, id: u32) -> Res<&wgpu::BindGroupLayout> {
+        match self.obj(id, "the bind group layout")? {
+            Obj::BindGroupLayout(layout) => Ok(layout),
+            _ => Err(GpuError::validation("not a bind group layout")),
+        }
+    }
+
+    fn pipeline_layout(&self, id: u32) -> Res<Option<&wgpu::PipelineLayout>> {
+        if id == 0 {
+            return Ok(None);
+        }
+        match self.obj(id, "the pipeline layout")? {
+            Obj::PipelineLayout(layout) => Ok(Some(layout)),
+            _ => Err(GpuError::validation("not a pipeline layout")),
+        }
+    }
+
+    /// A view or texture as an attachment or binding: a texture takes its default view.
+    fn view(&self, id: u32) -> Res<std::borrow::Cow<'_, wgpu::TextureView>> {
+        match self.obj(id, "the texture view")? {
+            Obj::View(view) => Ok(std::borrow::Cow::Borrowed(view)),
+            Obj::Texture(texture) => Ok(std::borrow::Cow::Owned(
+                texture.create_view(&Default::default()),
+            )),
+            _ => Err(GpuError::validation("not a texture or texture view")),
+        }
+    }
+
+    fn insert(&mut self, id: u32, obj: Res<Obj>) -> Res<()> {
+        match obj {
+            Ok(obj) => {
+                self.objects.insert(id, obj);
+                Ok(())
+            }
+            Err(error) => {
+                self.objects
+                    .insert(id, Obj::Invalid("its descriptor was invalid"));
+                Err(error)
+            }
+        }
+    }
+
+    fn settle(&self, done: Done) {
+        self.done
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .push(done);
+    }
+
+    fn execute(&mut self, command: &Command<'_>) -> Res<()> {
+        use Command as C;
+        match command {
+            C::CreateBuffer { buffer, descriptor } => {
+                let d = descriptor;
+                let size = d.get("size").u64();
+                let usage = buffer_usage(d.get("usage").u32())?;
+                let mapped = d.get("mappedAtCreation").bool();
+                let created = self.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: label(d.get("label")),
+                    size,
+                    usage,
+                    mapped_at_creation: mapped,
+                });
+                let range = Arc::new(Mutex::new(mapped.then_some((0, size))));
+                self.insert(
+                    *buffer,
+                    Ok(Obj::Buffer {
+                        buffer: created,
+                        size,
+                        mapped: range,
+                        pending: Default::default(),
+                    }),
+                )
+            }
+            C::CreateTexture {
+                texture,
+                descriptor,
+            } => {
+                let made = texture_descriptor(descriptor, |formats| {
+                    let d = descriptor;
+                    let size = d.get("size");
+                    let desc = wgpu::TextureDescriptor {
+                        label: label(d.get("label")),
+                        size: extent(size),
+                        mip_level_count: d.get("mipLevelCount").u32(),
+                        sample_count: d.get("sampleCount").u32(),
+                        dimension: texture_dimension(d.get("dimension").name()),
+                        format: texture_format(d.get("format").name())?,
+                        usage: texture_usage(d.get("usage").u32())?,
+                        view_formats: formats,
+                        texture_binding_view_dimension: d
+                            .get("textureBindingViewDimension")
+                            .opt()
+                            .map(|value| view_dimension(value.name())),
+                    };
+                    Ok(Obj::Texture(self.device.create_texture(&desc)))
+                });
+                self.insert(*texture, made)
+            }
+            C::CreateView {
+                view,
+                texture,
+                descriptor,
+            } => {
+                let made = (|| {
+                    let texture = self.texture(*texture)?;
+                    let d = descriptor;
+                    if d.get("swizzle").str() != "rgba" {
+                        return Err(GpuError::validation(
+                            "swizzle needs texture-component-swizzle, which this device does not have",
+                        ));
+                    }
+                    let usage = d.get("usage").u32();
+                    let desc = wgpu::TextureViewDescriptor {
+                        label: label(d.get("label")),
+                        format: d
+                            .get("format")
+                            .opt()
+                            .map(|f| texture_format(f.name()))
+                            .transpose()?,
+                        dimension: d.get("dimension").opt().map(|v| view_dimension(v.name())),
+                        usage: (usage != 0).then(|| texture_usage(usage)).transpose()?,
+                        aspect: aspect(d.get("aspect").name()),
+                        base_mip_level: d.get("baseMipLevel").u32(),
+                        mip_level_count: d.get("mipLevelCount").opt().map(Value::u32),
+                        base_array_layer: d.get("baseArrayLayer").u32(),
+                        array_layer_count: d.get("arrayLayerCount").opt().map(Value::u32),
+                        ..Default::default()
+                    };
+                    Ok(Obj::View(texture.create_view(&desc)))
+                })();
+                self.insert(*view, made)
+            }
+            C::CreateSampler {
+                sampler,
+                descriptor,
+            } => {
+                let d = descriptor;
+                let desc = wgpu::SamplerDescriptor {
+                    label: label(d.get("label")),
+                    address_mode_u: address_mode(d.get("addressModeU").name()),
+                    address_mode_v: address_mode(d.get("addressModeV").name()),
+                    address_mode_w: address_mode(d.get("addressModeW").name()),
+                    mag_filter: filter_mode(d.get("magFilter").name()),
+                    min_filter: filter_mode(d.get("minFilter").name()),
+                    mipmap_filter: mipmap_filter(d.get("mipmapFilter").name()),
+                    lod_min_clamp: d.get("lodMinClamp").f32(),
+                    lod_max_clamp: d.get("lodMaxClamp").f32(),
+                    compare: d.get("compare").opt().map(|c| compare(c.name())),
+                    anisotropy_clamp: d.get("maxAnisotropy").u32().min(u16::MAX as u32) as u16,
+                    border_color: None,
+                };
+                let made = Ok(Obj::Sampler(self.device.create_sampler(&desc)));
+                self.insert(*sampler, made)
+            }
+            C::CreateBindGroupLayout { layout, descriptor } => {
+                let made = (|| {
+                    let entries = descriptor
+                        .get("entries")
+                        .list()
+                        .iter()
+                        .map(layout_entry)
+                        .collect::<Res<Vec<_>>>()?;
+                    Ok(Obj::BindGroupLayout(self.device.create_bind_group_layout(
+                        &wgpu::BindGroupLayoutDescriptor {
+                            label: label(descriptor.get("label")),
+                            entries: &entries,
+                        },
+                    )))
+                })();
+                self.insert(*layout, made)
+            }
+            C::CreatePipelineLayout { layout, descriptor } => {
+                let made = (|| {
+                    let layouts = descriptor
+                        .get("bindGroupLayouts")
+                        .list()
+                        .iter()
+                        .map(|id| match id.id() {
+                            0 => Ok(None),
+                            id => self.bind_group_layout(id).map(Some),
+                        })
+                        .collect::<Res<Vec<_>>>()?;
+                    Ok(Obj::PipelineLayout(self.device.create_pipeline_layout(
+                        &wgpu::PipelineLayoutDescriptor {
+                            label: label(descriptor.get("label")),
+                            bind_group_layouts: &layouts,
+                            immediate_size: 0,
+                        },
+                    )))
+                })();
+                self.insert(*layout, made)
+            }
+            C::CreateBindGroup { group, descriptor } => {
+                let made = (|| {
+                    let layout = self.bind_group_layout(descriptor.get("layout").id())?;
+                    // Default views of bound textures must outlive the descriptor.
+                    let mut views = Vec::new();
+                    for entry in descriptor.get("entries").list() {
+                        let resource = entry.get("resource");
+                        if let Obj::Texture(texture) =
+                            self.obj(resource.get("resource").id(), "a bound resource")?
+                        {
+                            views.push(Some(texture.create_view(&Default::default())));
+                        } else {
+                            views.push(None);
+                        }
+                    }
+                    let mut entries = Vec::new();
+                    for (entry, default_view) in descriptor.get("entries").list().iter().zip(&views)
+                    {
+                        let resource = entry.get("resource");
+                        let id = resource.get("resource").id();
+                        let bound = match (self.obj(id, "a bound resource")?, default_view) {
+                            (_, Some(view)) => wgpu::BindingResource::TextureView(view),
+                            (Obj::View(view), _) => wgpu::BindingResource::TextureView(view),
+                            (Obj::Sampler(sampler), _) => wgpu::BindingResource::Sampler(sampler),
+                            (Obj::Buffer { buffer, .. }, _) => {
+                                wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                    buffer,
+                                    offset: resource.get("offset").u64(),
+                                    size: resource
+                                        .get("size")
+                                        .opt()
+                                        .and_then(|size| std::num::NonZeroU64::new(size.u64())),
+                                })
+                            }
+                            _ => {
+                                return Err(GpuError::validation(
+                                    "a bound resource of the wrong kind",
+                                ));
+                            }
+                        };
+                        entries.push(wgpu::BindGroupEntry {
+                            binding: entry.get("binding").u32(),
+                            resource: bound,
+                        });
+                    }
+                    Ok(Obj::BindGroup(self.device.create_bind_group(
+                        &wgpu::BindGroupDescriptor {
+                            label: label(descriptor.get("label")),
+                            layout,
+                            entries: &entries,
+                        },
+                    )))
+                })();
+                self.insert(*group, made)
+            }
+            C::CreateShaderModule { module, descriptor } => {
+                let made = Ok(Obj::Shader(self.device.create_shader_module(
+                    wgpu::ShaderModuleDescriptor {
+                        label: label(descriptor.get("label")),
+                        source: wgpu::ShaderSource::Wgsl(descriptor.get("code").str().into()),
+                    },
+                )));
+                self.insert(*module, made)
+            }
+            C::CreateComputePipeline {
+                pipeline,
+                request,
+                descriptor,
+            } => {
+                let made = self.pipeline(*request, |exec| {
+                    let d = descriptor;
+                    let stage = d.get("compute");
+                    let constants = constants(stage.get("constants"));
+                    Ok(Obj::ComputePipeline(exec.device.create_compute_pipeline(
+                        &wgpu::ComputePipelineDescriptor {
+                            label: label(d.get("label")),
+                            layout: exec.pipeline_layout(d.get("layout").id())?,
+                            module: exec.shader(stage.get("module").id())?,
+                            entry_point: stage.get("entryPoint").opt().map(Value::str),
+                            compilation_options: wgpu::PipelineCompilationOptions {
+                                constants: &constants,
+                                zero_initialize_workgroup_memory: true,
+                            },
+                            cache: None,
+                        },
+                    )))
+                });
+                self.insert(*pipeline, made)
+            }
+            C::CreateRenderPipeline {
+                pipeline,
+                request,
+                descriptor,
+            } => {
+                let made = self.pipeline(*request, |exec| exec.render_pipeline(descriptor));
+                self.insert(*pipeline, made)
+            }
+            C::GetBindGroupLayout {
+                layout,
+                pipeline,
+                index,
+            } => {
+                let made = match self.obj(*pipeline, "the pipeline") {
+                    Ok(Obj::RenderPipeline(p)) => {
+                        Ok(Obj::BindGroupLayout(p.get_bind_group_layout(*index)))
+                    }
+                    Ok(Obj::ComputePipeline(p)) => {
+                        Ok(Obj::BindGroupLayout(p.get_bind_group_layout(*index)))
+                    }
+                    Ok(_) => Err(GpuError::validation("not a pipeline")),
+                    Err(error) => Err(error),
+                };
+                self.insert(*layout, made)
+            }
+            C::CreateCommandEncoder {
+                encoder,
+                descriptor,
+            } => {
+                let made = Ok(Obj::Encoder(self.device.create_command_encoder(
+                    &wgpu::CommandEncoderDescriptor {
+                        label: label(descriptor.get("label")),
+                    },
+                )));
+                self.insert(*encoder, made)
+            }
+            C::CreateRenderBundleEncoder {
+                encoder,
+                descriptor,
+            } => {
+                let made = (|| {
+                    let d = descriptor;
+                    let formats = d
+                        .get("colorFormats")
+                        .list()
+                        .iter()
+                        .map(|f| f.opt().map(|f| texture_format(f.name())).transpose())
+                        .collect::<Res<Vec<_>>>()?;
+                    let depth = d
+                        .get("depthStencilFormat")
+                        .opt()
+                        .map(|f| -> Res<_> {
+                            Ok(wgpu::RenderBundleDepthStencil {
+                                format: texture_format(f.name())?,
+                                depth_read_only: d.get("depthReadOnly").bool(),
+                                stencil_read_only: d.get("stencilReadOnly").bool(),
+                            })
+                        })
+                        .transpose()?;
+                    Ok(Obj::BundleEncoder(
+                        self.device.create_render_bundle_encoder(
+                            &wgpu::RenderBundleEncoderDescriptor {
+                                label: label(d.get("label")),
+                                color_formats: &formats,
+                                depth_stencil: depth,
+                                sample_count: d.get("sampleCount").u32(),
+                                multiview: None,
+                            },
+                        ),
+                    ))
+                })();
+                self.insert(*encoder, made)
+            }
+            C::CreateQuerySet { set, descriptor } => {
+                let made = match descriptor.get("type").name() {
+                    "occlusion" => Ok(Obj::QuerySet(self.device.create_query_set(
+                        &wgpu::QuerySetDescriptor {
+                            label: label(descriptor.get("label")),
+                            ty: wgpu::QueryType::Occlusion,
+                            count: descriptor.get("count").u32(),
+                        },
+                    ))),
+                    other => Err(GpuError::validation(format!(
+                        "{other} queries are not available"
+                    ))),
+                };
+                self.insert(*set, made)
+            }
+            C::Destroy { object } => {
+                match self.obj(*object, "the object")? {
+                    Obj::Buffer { buffer, mapped, .. } => {
+                        *mapped.lock().unwrap_or_else(|p| p.into_inner()) = None;
+                        buffer.destroy();
+                    }
+                    Obj::Texture(texture) => texture.destroy(),
+                    Obj::QuerySet(set) => set.destroy(),
+                    _ => {}
+                }
+                Ok(())
+            }
+            C::Drop { object } => {
+                // An encoder or pass dropped unfinished is ended without reporting.
+                if let Some(obj) = self.objects.remove(object) {
+                    drop(obj);
+                }
+                Ok(())
+            }
+            C::MapAsync {
+                buffer,
+                request,
+                mode,
+                offset,
+                size,
+            } => {
+                let request = *request;
+                let settle = |exec: &Self, error| {
+                    if request != 0 {
+                        exec.settle(Done::Map(request, Some(error)));
+                    }
+                };
+                let Ok(Obj::Buffer {
+                    buffer: target,
+                    size: whole,
+                    mapped,
+                    pending,
+                }) = self.obj(*buffer, "the buffer")
+                else {
+                    settle(self, "OperationError");
+                    return Err(GpuError::validation("mapAsync on an invalid buffer"));
+                };
+                // Spec L3860: a buffer mapped or mapping is a validation error (the page rejected).
+                if mapped.lock().unwrap_or_else(|p| p.into_inner()).is_some()
+                    || pending.load(std::sync::atomic::Ordering::Relaxed)
+                {
+                    settle(self, "OperationError");
+                    return Err(GpuError::validation(
+                        "mapAsync on a buffer already mapped or mapping",
+                    ));
+                }
+                let mode = match mode {
+                    1 => wgpu::MapMode::Read,
+                    2 => wgpu::MapMode::Write,
+                    _ => {
+                        settle(self, "OperationError");
+                        return Err(GpuError::validation(
+                            "mapAsync takes exactly one of READ and WRITE",
+                        ));
+                    }
+                };
+                let size = size.unwrap_or_else(|| whole.saturating_sub(*offset));
+                let end = offset.checked_add(size).filter(|end| end <= whole);
+                let (Some(end), true, true) = (end, offset % 8 == 0, size % 4 == 0) else {
+                    settle(self, "OperationError");
+                    return Err(GpuError::validation(format!(
+                        "mapAsync range {offset}+{size} is misaligned or past the buffer's {whole} bytes"
+                    )));
+                };
+                let done = Arc::clone(&self.done);
+                let waiting = Arc::clone(&self.waiting);
+                let mapped = Arc::clone(mapped);
+                let pending = Arc::clone(pending);
+                pending.store(true, std::sync::atomic::Ordering::Relaxed);
+                let start = *offset;
+                waiting.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                target.map_async(mode, start..end, move |result| {
+                    pending.store(false, std::sync::atomic::Ordering::Relaxed);
+                    let error = match result {
+                        Ok(()) => {
+                            *mapped.lock().unwrap_or_else(|p| p.into_inner()) = Some((start, end));
+                            None
+                        }
+                        Err(_) => Some("OperationError"),
+                    };
+                    if request != 0 {
+                        done.lock()
+                            .unwrap_or_else(|p| p.into_inner())
+                            .push(Done::Map(request, error));
+                    }
+                    waiting.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+                });
+                Ok(())
+            }
+            C::WriteMapped {
+                buffer,
+                offset,
+                data,
+            } => {
+                let (target, _) = self.mapped(*buffer, *offset, data.len() as u64)?;
+                target
+                    .slice(*offset..*offset + data.len() as u64)
+                    .get_mapped_range_mut()
+                    .map_err(|error| GpuError::validation(format!("writeMapped: {error}")))?
+                    .copy_from_slice(data);
+                Ok(())
+            }
+            C::Unmap { buffer } => {
+                if let Obj::Buffer { buffer, mapped, .. } = self.obj(*buffer, "the buffer")? {
+                    // A map still pending is cancelled: its callback lands as a failure.
+                    *mapped.lock().unwrap_or_else(|p| p.into_inner()) = None;
+                    buffer.unmap();
+                }
+                Ok(())
+            }
+            C::BeginRenderPass {
+                pass,
+                encoder,
+                descriptor,
+            } => {
+                let made = self.begin_render_pass(*encoder, descriptor);
+                self.insert(*pass, made)
+            }
+            C::BeginComputePass {
+                pass,
+                encoder,
+                descriptor,
+            } => {
+                let made = match self.objects.get_mut(encoder) {
+                    Some(Obj::Encoder(e)) => Ok(Obj::ComputePass(
+                        e.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                            label: label(descriptor.get("label")),
+                            timestamp_writes: None,
+                        })
+                        .forget_lifetime(),
+                    )),
+                    _ => Err(GpuError::validation(
+                        "beginComputePass on an invalid encoder",
+                    )),
+                };
+                self.insert(*pass, made)
+            }
+            C::CopyBufferToBuffer {
+                encoder,
+                source,
+                source_offset,
+                destination,
+                destination_offset,
+                size,
+            } => {
+                let src = self.buffer(*source)?.clone();
+                let dst = self.buffer(*destination)?.clone();
+                let size = size.unwrap_or_else(|| src.size().saturating_sub(*source_offset));
+                self.encoder(*encoder)?.copy_buffer_to_buffer(
+                    &src,
+                    *source_offset,
+                    &dst,
+                    *destination_offset,
+                    size,
+                );
+                Ok(())
+            }
+            C::CopyBufferToTexture {
+                encoder,
+                source,
+                destination,
+                size,
+            } => {
+                let src = self.buffer(source.get("buffer").id())?.clone();
+                let dst = self.texture(destination.get("texture").id())?.clone();
+                let layout = buffer_layout(source);
+                let copy = texture_copy(destination, &dst);
+                self.encoder(*encoder)?.copy_buffer_to_texture(
+                    wgpu::TexelCopyBufferInfo {
+                        buffer: &src,
+                        layout,
+                    },
+                    copy,
+                    extent(size),
+                );
+                Ok(())
+            }
+            C::CopyTextureToBuffer {
+                encoder,
+                source,
+                destination,
+                size,
+            } => {
+                let src = self.texture(source.get("texture").id())?.clone();
+                let dst = self.buffer(destination.get("buffer").id())?.clone();
+                let copy = texture_copy(source, &src);
+                self.encoder(*encoder)?.copy_texture_to_buffer(
+                    copy,
+                    wgpu::TexelCopyBufferInfo {
+                        buffer: &dst,
+                        layout: buffer_layout(destination),
+                    },
+                    extent(size),
+                );
+                Ok(())
+            }
+            C::CopyTextureToTexture {
+                encoder,
+                source,
+                destination,
+                size,
+            } => {
+                let src = self.texture(source.get("texture").id())?.clone();
+                let dst = self.texture(destination.get("texture").id())?.clone();
+                let (from, to) = (texture_copy(source, &src), texture_copy(destination, &dst));
+                self.encoder(*encoder)?
+                    .copy_texture_to_texture(from, to, extent(size));
+                Ok(())
+            }
+            C::ClearBuffer {
+                encoder,
+                buffer,
+                offset,
+                size,
+            } => {
+                let target = self.buffer(*buffer)?.clone();
+                self.encoder(*encoder)?
+                    .clear_buffer(&target, *offset, *size);
+                Ok(())
+            }
+            C::ResolveQuerySet {
+                encoder,
+                set,
+                first,
+                count,
+                destination,
+                destination_offset,
+            } => {
+                let set = self.query_set(*set)?.clone();
+                let dst = self.buffer(*destination)?.clone();
+                self.encoder(*encoder)?.resolve_query_set(
+                    &set,
+                    *first..first.saturating_add(*count),
+                    &dst,
+                    *destination_offset,
+                );
+                Ok(())
+            }
+            C::Finish {
+                buffer,
+                encoder,
+                descriptor,
+            } => {
+                let _ = descriptor;
+                let made = match self.objects.remove(encoder) {
+                    Some(Obj::Encoder(e)) => Ok(Obj::CommandBuffer(e.finish())),
+                    other => {
+                        if let Some(other) = other {
+                            self.objects.insert(*encoder, other);
+                        }
+                        Err(GpuError::validation(
+                            "finish on an invalid or finished encoder",
+                        ))
+                    }
+                };
+                self.insert(*buffer, made)
+            }
+            C::PushDebugGroup { encoder, label } => {
+                match self.objects.get_mut(encoder) {
+                    Some(Obj::Encoder(e)) => e.push_debug_group(label),
+                    Some(Obj::RenderPass(p)) => p.push_debug_group(label),
+                    Some(Obj::ComputePass(p)) => p.push_debug_group(label),
+                    Some(Obj::BundleEncoder(b)) => b.push_debug_group(label),
+                    _ => return Err(GpuError::validation("pushDebugGroup on an invalid encoder")),
+                }
+                Ok(())
+            }
+            C::PopDebugGroup { encoder } => {
+                match self.objects.get_mut(encoder) {
+                    Some(Obj::Encoder(e)) => e.pop_debug_group(),
+                    Some(Obj::RenderPass(p)) => p.pop_debug_group(),
+                    Some(Obj::ComputePass(p)) => p.pop_debug_group(),
+                    Some(Obj::BundleEncoder(b)) => b.pop_debug_group(),
+                    _ => return Err(GpuError::validation("popDebugGroup on an invalid encoder")),
+                }
+                Ok(())
+            }
+            C::InsertDebugMarker { encoder, label } => {
+                match self.objects.get_mut(encoder) {
+                    Some(Obj::Encoder(e)) => e.insert_debug_marker(label),
+                    Some(Obj::RenderPass(p)) => p.insert_debug_marker(label),
+                    Some(Obj::ComputePass(p)) => p.insert_debug_marker(label),
+                    Some(Obj::BundleEncoder(b)) => b.insert_debug_marker(label),
+                    _ => {
+                        return Err(GpuError::validation(
+                            "insertDebugMarker on an invalid encoder",
+                        ));
+                    }
+                }
+                Ok(())
+            }
+            C::SetPipeline { pass, pipeline } => {
+                let pipeline = match self.obj(*pipeline, "the pipeline")? {
+                    Obj::RenderPipeline(p) => p.clone(),
+                    _ => return Err(GpuError::validation("not a render pipeline")),
+                };
+                match self.render_target(*pass)? {
+                    Target::Pass(p) => p.set_pipeline(&pipeline),
+                    Target::Bundle(b) => b.set_pipeline(&pipeline),
+                }
+                Ok(())
+            }
+            C::SetBindGroup {
+                pass,
+                index,
+                group,
+                offsets,
+            } => {
+                let group = match *group {
+                    0 => None,
+                    id => match self.obj(id, "the bind group")? {
+                        Obj::BindGroup(g) => Some(g.clone()),
+                        _ => return Err(GpuError::validation("not a bind group")),
+                    },
+                };
+                match self.objects.get_mut(pass) {
+                    Some(Obj::RenderPass(p)) => p.set_bind_group(*index, group.as_ref(), offsets),
+                    Some(Obj::ComputePass(p)) => p.set_bind_group(*index, group.as_ref(), offsets),
+                    Some(Obj::BundleEncoder(b)) => {
+                        b.set_bind_group(*index, group.as_ref(), offsets)
+                    }
+                    _ => {
+                        return Err(GpuError::validation(
+                            "setBindGroup on an ended or invalid pass",
+                        ));
+                    }
+                }
+                Ok(())
+            }
+            C::SetVertexBuffer {
+                pass,
+                slot,
+                buffer,
+                offset,
+                size,
+            } => {
+                if *buffer == 0 {
+                    // Unbinding a slot: wgpu keeps a slot until it is set again; nothing to do.
+                    return Ok(());
+                }
+                let buffer = self.buffer(*buffer)?.clone();
+                let slice = match size {
+                    Some(size) => buffer.slice(*offset..offset.saturating_add(*size)),
+                    None => buffer.slice(*offset..),
+                };
+                match self.render_target(*pass)? {
+                    Target::Pass(p) => p.set_vertex_buffer(*slot, slice),
+                    Target::Bundle(b) => b.set_vertex_buffer(*slot, slice),
+                }
+                Ok(())
+            }
+            C::SetIndexBuffer {
+                pass,
+                buffer,
+                format,
+                offset,
+                size,
+            } => {
+                let buffer = self.buffer(*buffer)?.clone();
+                let slice = match size {
+                    Some(size) => buffer.slice(*offset..offset.saturating_add(*size)),
+                    None => buffer.slice(*offset..),
+                };
+                let format = if *format == 0 {
+                    wgpu::IndexFormat::Uint16
+                } else {
+                    wgpu::IndexFormat::Uint32
+                };
+                match self.render_target(*pass)? {
+                    Target::Pass(p) => p.set_index_buffer(slice, format),
+                    Target::Bundle(b) => b.set_index_buffer(slice, format),
+                }
+                Ok(())
+            }
+            C::Draw {
+                pass,
+                vertex_count,
+                instance_count,
+                first_vertex,
+                first_instance,
+            } => {
+                let vertices = *first_vertex..first_vertex.saturating_add(*vertex_count);
+                let instances = *first_instance..first_instance.saturating_add(*instance_count);
+                match self.render_target(*pass)? {
+                    Target::Pass(p) => p.draw(vertices, instances),
+                    Target::Bundle(b) => b.draw(vertices, instances),
+                }
+                Ok(())
+            }
+            C::DrawIndexed {
+                pass,
+                index_count,
+                instance_count,
+                first_index,
+                base_vertex,
+                first_instance,
+            } => {
+                let indices = *first_index..first_index.saturating_add(*index_count);
+                let instances = *first_instance..first_instance.saturating_add(*instance_count);
+                match self.render_target(*pass)? {
+                    Target::Pass(p) => p.draw_indexed(indices, *base_vertex, instances),
+                    Target::Bundle(b) => b.draw_indexed(indices, *base_vertex, instances),
+                }
+                Ok(())
+            }
+            C::DrawIndirect {
+                pass,
+                buffer,
+                offset,
+            } => {
+                let buffer = self.buffer(*buffer)?.clone();
+                match self.render_target(*pass)? {
+                    Target::Pass(p) => p.draw_indirect(&buffer, *offset),
+                    Target::Bundle(b) => b.draw_indirect(&buffer, *offset),
+                }
+                Ok(())
+            }
+            C::DrawIndexedIndirect {
+                pass,
+                buffer,
+                offset,
+            } => {
+                let buffer = self.buffer(*buffer)?.clone();
+                match self.render_target(*pass)? {
+                    Target::Pass(p) => p.draw_indexed_indirect(&buffer, *offset),
+                    Target::Bundle(b) => b.draw_indexed_indirect(&buffer, *offset),
+                }
+                Ok(())
+            }
+            C::SetViewport {
+                pass,
+                x,
+                y,
+                width,
+                height,
+                min_depth,
+                max_depth,
+            } => {
+                self.render_pass(*pass)?
+                    .set_viewport(*x, *y, *width, *height, *min_depth, *max_depth);
+                Ok(())
+            }
+            C::SetScissorRect {
+                pass,
+                x,
+                y,
+                width,
+                height,
+            } => {
+                self.render_pass(*pass)?
+                    .set_scissor_rect(*x, *y, *width, *height);
+                Ok(())
+            }
+            C::SetBlendConstant { pass, color: c } => {
+                self.render_pass(*pass)?.set_blend_constant(color(c));
+                Ok(())
+            }
+            C::SetStencilReference { pass, reference } => {
+                self.render_pass(*pass)?.set_stencil_reference(*reference);
+                Ok(())
+            }
+            C::BeginOcclusionQuery { pass, index } => {
+                self.render_pass(*pass)?.begin_occlusion_query(*index);
+                Ok(())
+            }
+            C::EndOcclusionQuery { pass } => {
+                self.render_pass(*pass)?.end_occlusion_query();
+                Ok(())
+            }
+            C::ExecuteBundles { pass, bundles } => {
+                let bundles = bundles
+                    .iter()
+                    .map(|id| match self.obj(*id, "the render bundle")? {
+                        Obj::Bundle(bundle) => Ok(bundle.clone()),
+                        _ => Err(GpuError::validation("not a render bundle")),
+                    })
+                    .collect::<Res<Vec<_>>>()?;
+                self.render_pass(*pass)?.execute_bundles(bundles.iter());
+                Ok(())
+            }
+            C::SetComputePipeline { pass, pipeline } => {
+                let pipeline = match self.obj(*pipeline, "the pipeline")? {
+                    Obj::ComputePipeline(p) => p.clone(),
+                    _ => return Err(GpuError::validation("not a compute pipeline")),
+                };
+                self.compute_pass(*pass)?.set_pipeline(&pipeline);
+                Ok(())
+            }
+            C::DispatchWorkgroups { pass, x, y, z } => {
+                self.compute_pass(*pass)?.dispatch_workgroups(*x, *y, *z);
+                Ok(())
+            }
+            C::DispatchWorkgroupsIndirect {
+                pass,
+                buffer,
+                offset,
+            } => {
+                let buffer = self.buffer(*buffer)?.clone();
+                self.compute_pass(*pass)?
+                    .dispatch_workgroups_indirect(&buffer, *offset);
+                Ok(())
+            }
+            C::End { pass } => {
+                match self.objects.remove(pass) {
+                    // Dropping a pass ends it and unlocks its encoder.
+                    Some(Obj::RenderPass(p)) => drop(p),
+                    Some(Obj::ComputePass(p)) => drop(p),
+                    Some(other) => {
+                        self.objects.insert(*pass, other);
+                        return Err(GpuError::validation("end on an invalid pass"));
+                    }
+                    None => return Err(GpuError::validation("end on an ended pass")),
+                }
+                Ok(())
+            }
+            C::FinishBundle {
+                bundle,
+                encoder,
+                descriptor,
+            } => {
+                let made = match self.objects.remove(encoder) {
+                    Some(Obj::BundleEncoder(b)) => {
+                        Ok(Obj::Bundle(b.finish(&wgpu::RenderBundleDescriptor {
+                            label: label(descriptor.get("label")),
+                        })))
+                    }
+                    _ => Err(GpuError::validation("finish on an invalid bundle encoder")),
+                };
+                self.insert(*bundle, made)
+            }
+            C::Submit { buffers } => {
+                let mut taken = Vec::new();
+                let mut invalid = None;
+                for id in buffers.iter() {
+                    match self.objects.remove(id) {
+                        Some(Obj::CommandBuffer(buffer)) => taken.push(buffer),
+                        other => {
+                            if let Some(other) = other {
+                                self.objects.insert(*id, other);
+                            }
+                            invalid = Some(*id);
+                        }
+                    }
+                }
+                // One invalid buffer fails the whole submit, as the spec says.
+                if invalid.is_some() {
+                    return Err(GpuError::validation(
+                        "submit of a command buffer that is invalid or already submitted",
+                    ));
+                }
+                self.queue.submit(taken);
+                Ok(())
+            }
+            C::WriteBuffer {
+                buffer,
+                offset,
+                data,
+            } => {
+                let target = self.buffer(*buffer)?.clone();
+                self.queue.write_buffer(&target, *offset, data);
+                Ok(())
+            }
+            C::WriteTexture {
+                destination,
+                data,
+                layout,
+                size,
+            } => {
+                let texture = self.texture(destination.get("texture").id())?.clone();
+                let copy = texture_copy(destination, &texture);
+                self.queue
+                    .write_texture(copy, data, buffer_layout(layout), extent(size));
+                Ok(())
+            }
+            C::OnSubmittedWorkDone { request } => {
+                let done = Arc::clone(&self.done);
+                let waiting = Arc::clone(&self.waiting);
+                let request = *request;
+                waiting.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                self.queue.on_submitted_work_done(move || {
+                    done.lock()
+                        .unwrap_or_else(|p| p.into_inner())
+                        .push(Done::Work(request));
+                    waiting.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+                });
+                Ok(())
+            }
+            C::PushErrorScope { filter } => {
+                let wgpu_filter = match filter {
+                    0 => wgpu::ErrorFilter::Validation,
+                    1 => wgpu::ErrorFilter::OutOfMemory,
+                    _ => wgpu::ErrorFilter::Internal,
+                };
+                self.scopes.push(Scope {
+                    guard: self.device.push_error_scope(wgpu_filter),
+                    filter: *filter,
+                    own: None,
+                });
+                Ok(())
+            }
+            C::PopErrorScope { request } => {
+                let result = match self.scopes.pop() {
+                    Some(scope) => {
+                        let reported =
+                            pollster::block_on(scope.guard.pop()).map(GpuError::from_wgpu);
+                        Ok(reported.or(scope.own))
+                    }
+                    None => Err(()),
+                };
+                self.settle(Done::Scope(*request, result));
+                Ok(())
+            }
+            C::GetCompilationInfo { module, request } => {
+                let info = match self.obj(*module, "the shader module") {
+                    Ok(Obj::Shader(module)) => {
+                        let info = pollster::block_on(module.get_compilation_info());
+                        compilation_json(&info)
+                    }
+                    _ => serde_json::json!([]),
+                };
+                self.settle(Done::Info(*request, info));
+                Ok(())
+            }
+        }
+    }
+
+    fn encoder(&mut self, id: u32) -> Res<&mut wgpu::CommandEncoder> {
+        match self.objects.get_mut(&id) {
+            Some(Obj::Encoder(e)) => Ok(e),
+            _ => Err(GpuError::validation(
+                "an invalid, locked or finished command encoder",
+            )),
+        }
+    }
+
+    fn render_pass(&mut self, id: u32) -> Res<&mut wgpu::RenderPass<'static>> {
+        match self.objects.get_mut(&id) {
+            Some(Obj::RenderPass(p)) => Ok(p),
+            _ => Err(GpuError::validation("an ended or invalid render pass")),
+        }
+    }
+
+    fn compute_pass(&mut self, id: u32) -> Res<&mut wgpu::ComputePass<'static>> {
+        match self.objects.get_mut(&id) {
+            Some(Obj::ComputePass(p)) => Ok(p),
+            _ => Err(GpuError::validation("an ended or invalid compute pass")),
+        }
+    }
+
+    fn render_target(&mut self, id: u32) -> Res<Target<'_>> {
+        match self.objects.get_mut(&id) {
+            Some(Obj::RenderPass(p)) => Ok(Target::Pass(p)),
+            Some(Obj::BundleEncoder(b)) => Ok(Target::Bundle(b)),
+            _ => Err(GpuError::validation(
+                "an ended or invalid render pass or bundle encoder",
+            )),
+        }
+    }
+
+    /// Creates a pipeline. Sync (`request` 0): errors go to the page's scopes. Async: they only
+    /// reject its promise, so the creation runs in scopes of its own.
+    fn pipeline(&mut self, request: u32, create: impl FnOnce(&Self) -> Res<Obj>) -> Res<Obj> {
+        if request == 0 {
+            return create(self);
+        }
+        let validation = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let internal = self.device.push_error_scope(wgpu::ErrorFilter::Internal);
+        let made = create(self);
+        let internal = pollster::block_on(internal.pop());
+        let validation = pollster::block_on(validation.pop());
+        let error = match (&made, internal, validation) {
+            (Err(error), _, _) => Some(("validation", error.message.clone())),
+            (_, Some(error), _) => Some(("internal", GpuError::from_wgpu(error).message)),
+            (_, _, Some(error)) => Some(("validation", GpuError::from_wgpu(error).message)),
+            _ => None,
+        };
+        self.settle(Done::Pipeline(request, error.clone()));
+        match (made, error) {
+            (Ok(obj), None) => Ok(obj),
+            // The pipeline is never handed out: its id stays invalid, quietly.
+            (Ok(_), Some(_)) => Ok(Obj::Invalid("its pipeline did not compile")),
+            (Err(_), _) => Ok(Obj::Invalid("its descriptor was invalid")),
+        }
+    }
+
+    fn render_pipeline(&self, d: &Value<'_>) -> Res<Obj> {
+        let vertex = d.get("vertex");
+        let vertex_constants = constants(vertex.get("constants"));
+        let attributes: Vec<Option<Vec<wgpu::VertexAttribute>>> = vertex
+            .get("buffers")
+            .list()
+            .iter()
+            .map(|layout| {
+                layout
+                    .opt()
+                    .map(|layout| {
+                        layout
+                            .get("attributes")
+                            .list()
+                            .iter()
+                            .map(|a| -> Res<_> {
+                                Ok(wgpu::VertexAttribute {
+                                    format: vertex_format(a.get("format").name())?,
+                                    offset: a.get("offset").u64(),
+                                    shader_location: a.get("shaderLocation").u32(),
+                                })
+                            })
+                            .collect::<Res<Vec<_>>>()
+                    })
+                    .transpose()
+            })
+            .collect::<Res<_>>()?;
+        let buffers: Vec<Option<wgpu::VertexBufferLayout<'_>>> = vertex
+            .get("buffers")
+            .list()
+            .iter()
+            .zip(&attributes)
+            .map(|(layout, attributes)| {
+                layout
+                    .opt()
+                    .zip(attributes.as_ref())
+                    .map(|(layout, attributes)| wgpu::VertexBufferLayout {
+                        array_stride: layout.get("arrayStride").u64(),
+                        step_mode: if layout.get("stepMode").name() == "instance" {
+                            wgpu::VertexStepMode::Instance
+                        } else {
+                            wgpu::VertexStepMode::Vertex
+                        },
+                        attributes,
+                    })
+            })
+            .collect();
+        let primitive = d.get("primitive");
+        let fragment = d.get("fragment").opt();
+        let fragment_constants = fragment.map(|f| constants(f.get("constants")));
+        let targets = fragment
+            .map(|f| {
+                f.get("targets")
+                    .list()
+                    .iter()
+                    .map(|t| t.opt().map(color_target).transpose())
+                    .collect::<Res<Vec<_>>>()
+            })
+            .transpose()?;
+        let depth_stencil = d.get("depthStencil").opt().map(depth_stencil).transpose()?;
+        let multisample = d.get("multisample");
+        let fragment = match (fragment, &targets, &fragment_constants) {
+            (Some(f), Some(targets), Some(constants)) => Some(wgpu::FragmentState {
+                module: self.shader(f.get("module").id())?,
+                entry_point: f.get("entryPoint").opt().map(Value::str),
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants,
+                    zero_initialize_workgroup_memory: true,
+                },
+                targets,
+            }),
+            _ => None,
+        };
+        Ok(Obj::RenderPipeline(self.device.create_render_pipeline(
+            &wgpu::RenderPipelineDescriptor {
+                label: label(d.get("label")),
+                layout: self.pipeline_layout(d.get("layout").id())?,
+                vertex: wgpu::VertexState {
+                    module: self.shader(vertex.get("module").id())?,
+                    entry_point: vertex.get("entryPoint").opt().map(Value::str),
+                    compilation_options: wgpu::PipelineCompilationOptions {
+                        constants: &vertex_constants,
+                        zero_initialize_workgroup_memory: true,
+                    },
+                    buffers: &buffers,
+                },
+                primitive: primitive_state(primitive),
+                depth_stencil,
+                multisample: wgpu::MultisampleState {
+                    count: multisample.get("count").u32(),
+                    mask: multisample.get("mask").u32() as u64,
+                    alpha_to_coverage_enabled: multisample.get("alphaToCoverageEnabled").bool(),
+                },
+                fragment,
+                multiview_mask: None,
+                cache: None,
+            },
+        )))
+    }
+
+    fn begin_render_pass(&mut self, encoder: u32, d: &Value<'_>) -> Res<Obj> {
+        let mut colors = Vec::new();
+        for attachment in d.get("colorAttachments").list() {
+            colors.push(match attachment.opt() {
+                Some(a) => {
+                    let view = self.view(a.get("view").id())?.into_owned();
+                    let resolve = a
+                        .get("resolveTarget")
+                        .opt()
+                        .map(|id| self.view(id.id()).map(std::borrow::Cow::into_owned))
+                        .transpose()?;
+                    let load = match a.get("loadOp").name() {
+                        "clear" => wgpu::LoadOp::Clear(
+                            a.get("clearValue")
+                                .opt()
+                                .map(color)
+                                .unwrap_or(wgpu::Color::TRANSPARENT),
+                        ),
+                        _ => wgpu::LoadOp::Load,
+                    };
+                    Some((
+                        view,
+                        resolve,
+                        a.get("depthSlice").opt().map(Value::u32),
+                        load,
+                        store_op(a.get("storeOp").name()),
+                    ))
+                }
+                None => None,
+            });
+        }
+        let depth = d
+            .get("depthStencilAttachment")
+            .opt()
+            .map(|a| -> Res<_> { Ok((self.view(a.get("view").id())?.into_owned(), a)) })
+            .transpose()?;
+        let occlusion = d
+            .get("occlusionQuerySet")
+            .opt()
+            .map(|id| self.query_set(id.id()).cloned())
+            .transpose()?;
+        let attachments: Vec<Option<wgpu::RenderPassColorAttachment<'_>>> = colors
+            .iter()
+            .map(|color| {
+                color.as_ref().map(|(view, resolve, slice, load, store)| {
+                    wgpu::RenderPassColorAttachment {
+                        view,
+                        depth_slice: *slice,
+                        resolve_target: resolve.as_ref(),
+                        ops: wgpu::Operations {
+                            load: *load,
+                            store: *store,
+                        },
+                    }
+                })
+            })
+            .collect();
+        let depth_stencil_attachment = depth.as_ref().map(|(view, a)| {
+            let depth_ops = a.get("depthLoadOp").opt().map(|load| wgpu::Operations {
+                load: match load.name() {
+                    "clear" => {
+                        wgpu::LoadOp::Clear(a.get("depthClearValue").opt().map_or(0.0, Value::f32))
+                    }
+                    _ => wgpu::LoadOp::Load,
+                },
+                store: a
+                    .get("depthStoreOp")
+                    .opt()
+                    .map_or(wgpu::StoreOp::Store, |s| store_op(s.name())),
+            });
+            let stencil_ops = a.get("stencilLoadOp").opt().map(|load| wgpu::Operations {
+                load: match load.name() {
+                    "clear" => wgpu::LoadOp::Clear(a.get("stencilClearValue").u32()),
+                    _ => wgpu::LoadOp::Load,
+                },
+                store: a
+                    .get("stencilStoreOp")
+                    .opt()
+                    .map_or(wgpu::StoreOp::Store, |s| store_op(s.name())),
+            });
+            wgpu::RenderPassDepthStencilAttachment {
+                view,
+                depth_ops,
+                stencil_ops,
+            }
+        });
+        let label = label(d.get("label"));
+        let Some(Obj::Encoder(e)) = self.objects.get_mut(&encoder) else {
+            return Err(GpuError::validation(
+                "beginRenderPass on an invalid encoder",
+            ));
+        };
+        Ok(Obj::RenderPass(
+            e.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label,
+                color_attachments: &attachments,
+                depth_stencil_attachment,
+                timestamp_writes: None,
+                occlusion_query_set: occlusion.as_ref(),
+                multiview_mask: None,
+            })
+            .forget_lifetime(),
+        ))
+    }
+
+    /// The page's live objects, for stats and tests.
+    pub fn live_objects(&self) -> usize {
+        self.objects.len()
+    }
+
+    /// Registers a texture made outside the stream (a canvas slot) under `id`.
+    pub fn adopt_texture(&mut self, id: u32, texture: wgpu::Texture) -> bool {
+        if !self.adopt_texture_id(id) {
+            return false;
+        }
+        self.objects.insert(id, Obj::Texture(texture));
+        true
+    }
+
+    /// Takes `id` as an invalid texture: a canvas texture whose slot could not be had. Any use of
+    /// it is a validation error, as for a texture created invalid.
+    pub fn adopt_invalid(&mut self, id: u32, why: &'static str) -> bool {
+        if !self.adopt_texture_id(id) {
+            return false;
+        }
+        self.objects.insert(id, Obj::Invalid(why));
+        true
+    }
+
+    fn adopt_texture_id(&mut self, id: u32) -> bool {
+        self.ids.create(
+            id,
+            super::generated::KINDS
+                .iter()
+                .position(|k| *k == "texture")
+                .unwrap_or(1) as u8,
+        )
+    }
+
+    /// Marks object `id` invalid without dropping its id (an expired canvas texture).
+    pub fn invalidate(&mut self, id: u32, why: &'static str) {
+        if self.objects.contains_key(&id) {
+            self.objects.insert(id, Obj::Invalid(why));
+        }
+    }
+}
+
+impl Drop for Exec {
+    fn drop(&mut self) {
+        // Scopes pop innermost first, as wgpu requires.
+        while let Some(scope) = self.scopes.pop() {
+            drop(scope);
+        }
+    }
+}
+
+enum Target<'a> {
+    Pass(&'a mut wgpu::RenderPass<'static>),
+    Bundle(&'a mut wgpu::RenderBundleEncoder<'static>),
+}
+
+fn texture_descriptor(
+    descriptor: &Value<'_>,
+    create: impl FnOnce(&[wgpu::TextureFormat]) -> Res<Obj>,
+) -> Res<Obj> {
+    let formats = descriptor
+        .get("viewFormats")
+        .list()
+        .iter()
+        .map(|f| texture_format(f.name()))
+        .collect::<Res<Vec<_>>>()?;
+    create(&formats)
+}

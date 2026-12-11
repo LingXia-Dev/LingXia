@@ -24,13 +24,16 @@ fn run(page: &mut ViewSession, body: &str) -> String {
         "globalThis.out=[];(async()=>{{const gpu=__lingxiaWebGPUTest.gpu;{body}}})().catch(e=>out.push('threw '+e.name+': '+e.message)).finally(()=>out.push('done'))"
     ))
     .unwrap();
-    for _ in 0..100 {
+    for _ in 0..2000 {
         while page.take_yield() {
             page.run_yields().unwrap();
         }
+        // Callbacks (maps, work done) land through polls, as the page's 4 ms timer makes them.
+        page.eval("__lingxiaWebGPUTest.raw.poll()").unwrap();
         if js(page, "String(out.at(-1)==='done')") == "true" {
             break;
         }
+        std::thread::sleep(std::time::Duration::from_millis(1));
     }
     js(page, "out.slice(0,-1).join(', ')")
 }
@@ -146,6 +149,75 @@ fn a_stream_that_does_not_decode_loses_its_device() {
     );
     assert_eq!(seen, "1, unknown, true");
     assert_eq!(page.webgpu_devices(), 0);
+}
+
+/// A triangle drawn through the whole API, copied to a buffer and read back after mapAsync.
+#[test]
+fn a_triangle_draws_and_reads_back_through_map_async() {
+    let Some(mut page) = page() else { return };
+    let seen = run(
+        &mut page,
+        "const d=await (await gpu.requestAdapter()).requestDevice();\
+         const module=d.createShaderModule({code:'@vertex fn v(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{var p=array(vec2f(-1,-1),vec2f(3,-1),vec2f(-1,3));return vec4f(p[i],0,1);}\\n@fragment fn f()->@location(0) vec4f{return vec4f(1,0.5,0,1);}'});\
+         const pipeline=d.createRenderPipeline({layout:'auto',vertex:{module},fragment:{module,targets:[{format:'rgba8unorm'}]}});\
+         const target=d.createTexture({size:[4,4],format:'rgba8unorm',usage:16|1});\
+         const read=d.createBuffer({size:256*4,usage:1|8});\
+         const e=d.createCommandEncoder();const p=e.beginRenderPass({colorAttachments:[{view:target.createView(),loadOp:'clear',storeOp:'store',clearValue:[0,0,1,1]}]});\
+         p.setPipeline(pipeline);p.draw(3);p.end();\
+         e.copyTextureToBuffer({texture:target},{buffer:read,bytesPerRow:256},[4,4]);d.queue.submit([e.finish()]);\
+         await d.queue.onSubmittedWorkDone();await read.mapAsync(1);\
+         out.push(read.mapState,[...new Uint8Array(read.getMappedRange(0,4))].join('/'));read.unmap();out.push(read.mapState);",
+    );
+    assert_eq!(seen, "mapped, 255/128/0/255, unmapped");
+}
+
+/// A task that encodes more than the stream's first memory holds grows it, shared or not, and
+/// every command crosses.
+#[test]
+fn a_stream_grows_past_its_first_memory_within_a_task() {
+    let Some(mut page) = page() else { return };
+    let seen = run(
+        &mut page,
+        "const d=await (await gpu.requestAdapter()).requestDevice();\
+         const b=d.createBuffer({size:4096*4,usage:8|1});const data=new Uint32Array(64);\
+         for(let i=0;i<4096;i++){data[0]=i;d.queue.writeBuffer(b,(i%64)*256,data,0,1);}\
+         const e=d.createCommandEncoder();for(let i=0;i<6000;i++)e.insertDebugMarker('m');d.queue.submit([e.finish()]);\
+         await b.mapAsync(1,63*256,4);out.push(new Uint32Array(b.getMappedRange(63*256,4))[0]);",
+    );
+    assert_eq!(seen, "4095");
+}
+
+#[test]
+fn errors_reach_their_scope_or_uncapturederror() {
+    let Some(mut page) = page() else { return };
+    let seen = run(
+        &mut page,
+        "const d=await (await gpu.requestAdapter()).requestDevice();\
+         d.pushErrorScope('validation');d.pushErrorScope('out-of-memory');\
+         d.createBuffer({size:16,usage:1|128});\
+         out.push(String(await d.popErrorScope()));\
+         const e=await d.popErrorScope();out.push(e?.constructor.name,e instanceof __lingxiaWebGPUTest.interfaces.GPUError);\
+         const heard=new Promise(r=>d.addEventListener('uncapturederror',event=>r(event.error.constructor.name)));\
+         d.createBuffer({size:16,usage:2|128});d.createCommandEncoder();__lingxiaWebGPUTest.raw.flush(d);\
+         out.push(await heard);",
+    );
+    assert_eq!(seen, "null, GPUValidationError, true, GPUValidationError");
+}
+
+#[test]
+fn shader_errors_reject_async_pipelines_and_reach_compilation_info() {
+    let Some(mut page) = page() else { return };
+    let seen = run(
+        &mut page,
+        "const d=await (await gpu.requestAdapter()).requestDevice();\
+         const module=d.createShaderModule({code:'@vertex fn v() -> @builtin(position) vec4f {\\n  return nope;\\n}'});\
+         const info=await module.getCompilationInfo();\
+         out.push(info.messages.length>0,info.messages[0]?.type,info.messages[0]?.lineNum);\
+         const failed=await d.createRenderPipelineAsync({layout:'auto',vertex:{module}}).catch(e=>e);\
+         out.push(failed.name,failed.reason);\
+         d.pushErrorScope('validation');const kept=await d.popErrorScope();out.push(String(kept));",
+    );
+    assert_eq!(seen, "true, error, 2, GPUPipelineError, validation, null");
 }
 
 /// Q8: collected wrappers reach their `FinalizationRegistry` on this engine, so ids come back.

@@ -2,9 +2,10 @@
 //! Each device is a wgpu device of its own on the renderer's adapter, owned by this page and
 //! dropped with it, its objects and memory with it.
 use crate::engine::{JSArrayBuffer, JSContext, JSFunc, JSTypedArray, JSValue};
-use rong::IntoJSValue as _;
-use crate::webgpu::stream::{self, KindTable};
+use crate::webgpu::exec::Exec;
+use crate::webgpu::stream;
 use crate::webgpu::{adapter, names};
+use rong::IntoJSValue as _;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -18,12 +19,9 @@ pub(crate) const DEVICE_CAP: usize = 4;
 const PENDING: u32 = 1;
 
 pub(super) struct Device {
-    pub device: wgpu::Device,
-    /// The executor submits on it.
-    #[allow(dead_code)]
-    pub queue: wgpu::Queue,
-    /// The kinds of the device's live object ids, as its stream created and dropped them.
-    pub ids: KindTable,
+    pub exec: Exec,
+    /// The bench's mode: flushes decode and run nothing.
+    decode_only: bool,
     /// The stream's words and arena where the engine shares memory: native reads them in place.
     stream: [Option<rong::SharedBytes>; 2],
 }
@@ -118,8 +116,14 @@ impl WebGpu {
         self.next += 1;
         let id = self.next;
         let lost = Arc::clone(&self.lost);
+        let words = self.words.clone();
         device.set_device_lost_callback(move |reason, message| {
             if reason == wgpu::DeviceLostReason::Unknown {
+                if let Some(words) = &words {
+                    words
+                        .u32_at(1)
+                        .fetch_or(1 << (id & 31), std::sync::atomic::Ordering::Relaxed);
+                }
                 lost.lock()
                     .unwrap_or_else(|p| p.into_inner())
                     .push((id, message));
@@ -128,9 +132,8 @@ impl WebGpu {
         self.devices.insert(
             id,
             Device {
-                device,
-                queue,
-                ids: KindTable::default(),
+                exec: Exec::new(device, queue),
+                decode_only: false,
                 stream: [None, None],
             },
         );
@@ -146,7 +149,7 @@ impl WebGpu {
     fn destroy(&mut self, id: u32) -> bool {
         match self.devices.remove(&id) {
             Some(entry) => {
-                entry.device.destroy();
+                entry.exec.device.destroy();
                 true
             }
             None => false,
@@ -168,10 +171,32 @@ impl WebGpu {
         };
         let words = stream::words_of(words);
         let started = std::time::Instant::now();
-        let decoded = stream::decode_all(&words, arena, &mut device.ids);
+        let decoded = if device.decode_only {
+            stream::decode_all(&words, arena, &mut device.exec.ids)
+        } else {
+            // wgpu panics where it should report (a misuse the executor missed): that loses the
+            // device, never the page.
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                device.exec.run(&words, arena)
+            }))
+            .unwrap_or_else(|panic| {
+                let message = panic
+                    .downcast_ref::<String>()
+                    .cloned()
+                    .or_else(|| panic.downcast_ref::<&str>().map(|s| (*s).to_owned()))
+                    .unwrap_or_default();
+                Err(stream::StreamError::new(format!("wgpu failed: {message}")))
+            })
+        };
         self.last_decode = started.elapsed();
         match decoded {
-            Ok(_) => 0.0,
+            Ok(_) => {
+                let device = &self.devices[&id];
+                device.exec.poll();
+                let news = device.exec.has_news();
+                self.tell();
+                if news { 1.0 } else { 0.0 }
+            }
             Err(error) => {
                 log::warn!(target: "lingxia_view", "VIEW_WEBGPU: a command stream did not decode, so its device is lost: {error}");
                 self.destroy(id);
@@ -217,7 +242,13 @@ impl WebGpu {
     }
 
     /// New shared memory for device `id`'s stream (0 words, 1 arena), replacing what it had.
-    fn share(&mut self, context: &JSContext, id: u32, which: usize, bytes: usize) -> Option<JSValue> {
+    fn share(
+        &mut self,
+        context: &JSContext,
+        id: u32,
+        which: usize,
+        bytes: usize,
+    ) -> Option<JSValue> {
         let device = self.devices.get_mut(&id)?;
         if which > 1 || bytes == 0 || bytes > 1 << 30 {
             return None;
@@ -228,18 +259,67 @@ impl WebGpu {
     }
 
     fn take_lost(&mut self) -> Vec<(u32, String)> {
-        if let Some(words) = &self.words {
-            words.u32_at(1).store(0, std::sync::atomic::Ordering::Relaxed);
-        }
         let lost = std::mem::take(&mut *self.lost.lock().unwrap_or_else(|p| p.into_inner()));
         let heard = std::mem::take(&mut self.lost_heard);
-        lost.into_iter()
+        let lost: Vec<_> = lost
+            .into_iter()
             .filter(|(id, _)| self.devices.contains_key(id) || heard.contains(id))
-            .collect()
+            .collect();
+        if let Some(words) = &self.words {
+            let bits = lost
+                .iter()
+                .fold(0u32, |bits, (id, _)| bits | 1 << (id & 31));
+            words
+                .u32_at(1)
+                .fetch_and(!bits, std::sync::atomic::Ordering::Relaxed);
+        }
+        lost
     }
 
     pub(super) fn live(&self) -> usize {
         self.devices.len()
+    }
+
+    /// Polls every device: callbacks due (maps, work done) settle, and the shared words say which
+    /// devices have news and how many still wait on a callback. Bit 1: news; bit 2: waiting.
+    fn poll(&self) -> f64 {
+        for device in self.devices.values() {
+            device.exec.poll();
+        }
+        self.tell()
+    }
+
+    /// Writes the shared words: news bits for devices with something to take, and how many
+    /// devices wait on a callback. Answers what `poll` answers.
+    fn tell(&self) -> f64 {
+        let (mut news, mut waiting) = (0u32, 0u32);
+        for (id, device) in &self.devices {
+            if device.exec.has_news() {
+                news |= 1 << (id & 31);
+            }
+            if device.exec.waiting() {
+                waiting += 1;
+            }
+        }
+        if let Some(words) = &self.words {
+            use std::sync::atomic::Ordering::Relaxed;
+            words.u32_at(1).fetch_or(news, Relaxed);
+            words.u32_at(2).store(waiting, Relaxed);
+        }
+        (u32::from(news != 0) | if waiting > 0 { 2 } else { 0 }) as f64
+    }
+
+    /// What device `id` settled, as JSON; its news bit clears.
+    fn take(&self, id: u32) -> String {
+        if let Some(words) = &self.words {
+            words
+                .u32_at(1)
+                .fetch_and(!(1 << (id & 31)), std::sync::atomic::Ordering::Relaxed);
+        }
+        match self.devices.get(&id) {
+            Some(device) => device.exec.take().to_string(),
+            None => String::new(),
+        }
     }
 }
 
@@ -390,6 +470,42 @@ pub(super) fn install(
     )?;
     let webgpu = Rc::clone(state);
     set(
+        "__lingxiaGpuTake",
+        JSFunc::new(context, move |id: f64| -> String {
+            webgpu.borrow().take(id as u32)
+        }),
+    )?;
+    let webgpu = Rc::clone(state);
+    set(
+        "__lingxiaGpuPoll",
+        JSFunc::new(context, move || -> f64 { webgpu.borrow().poll() }),
+    )?;
+    let webgpu = Rc::clone(state);
+    set(
+        "__lingxiaGpuReadMapped",
+        JSFunc::new(
+            context,
+            move |cx: JSContext, id: f64, buffer: f64, offset: f64, size: f64| {
+                let webgpu = webgpu.borrow();
+                let read = webgpu
+                    .devices
+                    .get(&(id as u32))
+                    .ok_or_else(|| "the device is gone".to_owned())
+                    .and_then(|device| {
+                        device
+                            .exec
+                            .read_mapped(buffer as u32, offset as u64, size as u64)
+                            .map_err(|error| error.message)
+                    });
+                Ok(match read {
+                    Ok(bytes) => JSArrayBuffer::from_bytes_owned(&cx, bytes)?.into_js_value(&cx),
+                    Err(_) => JSValue::null(&cx),
+                })
+            },
+        ),
+    )?;
+    let webgpu = Rc::clone(state);
+    set(
         "__lingxiaGpuDecodeNanos",
         JSFunc::new(context, move || -> f64 {
             webgpu.borrow().last_decode.as_nanos() as f64
@@ -405,6 +521,15 @@ pub(super) fn install(
         global
             .set("__lingxiaGpuTest", true)
             .map_err(|e| e.to_string())?;
+        let webgpu = Rc::clone(state);
+        set(
+            "__lingxiaGpuDecodeOnly",
+            JSFunc::new(context, move |id: f64, on: bool| {
+                if let Some(device) = webgpu.borrow_mut().devices.get_mut(&(id as u32)) {
+                    device.decode_only = on;
+                }
+            }),
+        )?;
         set(
             "__lingxiaGpuHeap",
             JSFunc::new(context, |cx: JSContext| -> String { heap(&cx).to_string() }),

@@ -9,7 +9,8 @@ import { inPageTask, scheduler } from '../task.js';
 import { endPendingGpuContexts } from '../gpu-canvas.js';
 import { Stream } from './encode.js';
 import * as ops from './generated/stream.js';
-import { createCommandEncoder, deviceContext, flush, gpuTaskEnd, pendingStream, submit, writeBuffer } from './objects.js';
+import * as objects from './objects.js';
+import { deviceContext, deviceEnded, flush, gpuTaskEnd, pendingStream } from './objects.js';
 
 import { native, words, resetNatives } from './native.js';
 const warn = message => globalThis.__lingxiaWarn?.(`VIEW_WEBGPU: ${message}`);
@@ -33,6 +34,15 @@ export class DeviceState {
     this.stream = new Stream(() => pendingStream(this), (which, bytes) => native('Shared')?.(id, which, bytes));
     this.ctx = deviceContext(this);
     this.onFlushAnswer = () => pollLost();
+    /** Requests native settles later, by id. */
+    this.requests = new Map();
+    this.nextRequest = 1;
+    /** The filters of the scopes pushed and not popped. */
+    this.scopes = [];
+    /** Buffers mapped now: a destroyed device unmaps them. */
+    this.mapped = new Set();
+    /** The wrapper, weakly: `uncapturederror` is dispatched on it. */
+    this.device = null;
   }
   /** A wrapper was collected: its id is dropped in stream order, then reused. */
   collected(id) {
@@ -55,15 +65,19 @@ export class GPUDeviceLostInfo {
   get message() { return this.#message; }
 }
 
+// Symbol slots, not #private: esbuild lowers #private to WeakMap helpers at our ES2020 target.
+const STATE = Symbol('state');
+
 export class GPUQueue {
-  #state;
   constructor(token, state, label) {
     if (token !== INTERNAL) throw TypeError('Illegal constructor');
-    this.#state = state;
+    this[STATE] = state;
     this.label = label;
   }
-  submit(commandBuffers) { submit(this.#state, commandBuffers); }
-  writeBuffer(buffer, bufferOffset, data, dataOffset, size) { writeBuffer(this.#state, buffer, bufferOffset, data, dataOffset, size); }
+  submit(commandBuffers) { objects.submit(this[STATE], commandBuffers); }
+  writeBuffer(buffer, bufferOffset, data, dataOffset, size) { objects.writeBuffer(this[STATE], buffer, bufferOffset, data, dataOffset, size); }
+  writeTexture(destination, data, dataLayout, size) { objects.writeTexture(this[STATE], destination, data, dataLayout, size); }
+  onSubmittedWorkDone() { return objects.onSubmittedWorkDone(this[STATE]); }
 }
 
 const states = new WeakMap();
@@ -71,11 +85,11 @@ const states = new WeakMap();
 export const stateOf = device => states.get(device);
 
 export class GPUDevice extends EventTarget {
-  #state; #features; #limits; #info; #queue;
+  #features; #limits; #info; #queue;
   constructor(token, state, label, queueLabel) {
     if (token !== INTERNAL) throw TypeError('Illegal constructor');
     super();
-    this.#state = state;
+    this[STATE] = state;
     states.set(this, state);
     this.#features = new GPUSupportedFeatures(INTERNAL, state.features);
     this.#limits = new GPUSupportedLimits(INTERNAL, state.limits);
@@ -87,10 +101,25 @@ export class GPUDevice extends EventTarget {
   get limits() { return this.#limits; }
   get adapterInfo() { return this.#info; }
   get queue() { return this.#queue; }
-  get lost() { return this.#state.lost; }
-  createCommandEncoder(descriptor) { return createCommandEncoder(this.#state, descriptor); }
+  get lost() { return this[STATE].lost; }
+  createBuffer(descriptor) { return objects.createBuffer(this[STATE], descriptor); }
+  createTexture(descriptor) { return objects.createTexture(this[STATE], descriptor); }
+  createSampler(descriptor) { return objects.createSampler(this[STATE], descriptor); }
+  createBindGroupLayout(descriptor) { return objects.createBindGroupLayout(this[STATE], descriptor); }
+  createPipelineLayout(descriptor) { return objects.createPipelineLayout(this[STATE], descriptor); }
+  createBindGroup(descriptor) { return objects.createBindGroup(this[STATE], descriptor); }
+  createShaderModule(descriptor) { return objects.createShaderModule(this[STATE], descriptor); }
+  createComputePipeline(descriptor) { return objects.createComputePipeline(this[STATE], descriptor); }
+  createRenderPipeline(descriptor) { return objects.createRenderPipeline(this[STATE], descriptor); }
+  createComputePipelineAsync(descriptor) { return objects.createPipelineAsync(this[STATE], descriptor, false); }
+  createRenderPipelineAsync(descriptor) { return objects.createPipelineAsync(this[STATE], descriptor, true); }
+  createCommandEncoder(descriptor) { return objects.createCommandEncoder(this[STATE], descriptor); }
+  createRenderBundleEncoder(descriptor) { return objects.createRenderBundleEncoder(this[STATE], descriptor); }
+  createQuerySet(descriptor) { return objects.createQuerySet(this[STATE], descriptor); }
+  pushErrorScope(filter) { objects.pushErrorScope(this[STATE], filter); }
+  popErrorScope() { return objects.popErrorScope(this[STATE]); }
   /** Valid any number of times; resolves `lost` with `'destroyed'`. */
-  destroy() { end(this.#state, 'destroyed', 'the device was destroyed'); }
+  destroy() { end(this[STATE], 'destroyed', 'the device was destroyed'); }
 }
 handlerProperty(GPUDevice, 'uncapturederror');
 
@@ -99,7 +128,8 @@ function end(state, reason, message, collected = false) {
   if (state.dead) return false;
   state.dead = true;
   live.delete(state.id);
-  flush(state);
+  state.stream.clear();
+  deviceEnded(state);
   native('Destroy')?.(state.id);
   state.resolveLost(new GPUDeviceLostInfo(INTERNAL, reason, message));
   // A lost page device ends every pending onContext of its page (contract §3c.5).
@@ -138,6 +168,7 @@ export function openDevice({ features, limits, label, queueLabel }) {
   const state = new DeviceState(answer.device, answer.features, answer.limits, answer.info);
   live.set(state.id, state);
   const device = new GPUDevice(INTERNAL, state, string(label, 'label'), queueLabel);
+  state.device = typeof WeakRef === 'function' ? new WeakRef(device) : device;
   // A collected device wrapper ends its device: nothing can reach it any more.
   track(device, { collected: () => end(state, 'unknown', 'the GPUDevice was collected', true) }, state.id);
   return scheduler.yield().then(() => device);
