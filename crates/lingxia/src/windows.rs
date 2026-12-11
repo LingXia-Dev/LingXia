@@ -429,21 +429,73 @@ fn on_webview_visibility_changed(webtag: &WebTag, visible: bool) {
         return;
     }
 
-    let app_event = update_app_visible_webtags(&appid, webtag.key(), visible);
-
-    if let Some(visible) = app_event {
-        let result = match webtag.session_id() {
-            Some(session) => {
-                lxapp::notify_lxapp_host_visibility_by_session(&appid, session, visible)
-            }
-            None => lxapp::notify_lxapp_host_visibility(&appid, visible),
-        };
-        if let Err(err) = result {
-            log::debug!(
-                "Windows app visibility event ignored for {appid} visible={visible}: {err}"
-            );
-        }
+    if update_app_visible_webtags(&appid, webtag.key(), visible).is_some() {
+        settle_app_visibility((appid, webtag.session_id()));
     }
+}
+
+/// A page switch hides the outgoing page before showing the incoming one, and
+/// a minimize can bounce through hide, show, hide; Logic sees one transition.
+const APP_VISIBILITY_SETTLE: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// The (app, session) pairs Logic was last told are visible.
+static WINDOWS_APP_REPORTED_VISIBLE: LazyLock<Mutex<HashSet<AppVisibilityKey>>> =
+    LazyLock::new(|| Mutex::new(HashSet::new()));
+
+fn settle_app_visibility(key: AppVisibilityKey) {
+    static DIRTY: std::sync::OnceLock<std::sync::mpsc::Sender<AppVisibilityKey>> =
+        std::sync::OnceLock::new();
+    let sender = DIRTY.get_or_init(|| {
+        let (sender, receiver) = std::sync::mpsc::channel::<AppVisibilityKey>();
+        std::thread::Builder::new()
+            .name("lingxia-app-visibility".to_string())
+            .spawn(move || {
+                while let Ok(first) = receiver.recv() {
+                    let mut dirty = HashSet::from([first]);
+                    while let Ok(key) = receiver.recv_timeout(APP_VISIBILITY_SETTLE) {
+                        dirty.insert(key);
+                    }
+                    for ((appid, session), visible) in settled_app_visibility(dirty) {
+                        let result = match session {
+                            Some(session) => lxapp::notify_lxapp_host_visibility_by_session(
+                                &appid, session, visible,
+                            ),
+                            None => lxapp::notify_lxapp_host_visibility(&appid, visible),
+                        };
+                        if let Err(err) = result {
+                            log::debug!(
+                                "Windows app visibility event ignored for {appid} visible={visible}: {err}"
+                            );
+                        }
+                    }
+                }
+            })
+            .expect("Windows app visibility worker");
+        sender
+    });
+    let _ = sender.send(key);
+}
+
+/// The transitions between what Logic was last told and what is on screen now.
+fn settled_app_visibility(dirty: HashSet<AppVisibilityKey>) -> Vec<(AppVisibilityKey, bool)> {
+    let (Ok(visible_webtags), Ok(mut reported)) = (
+        WINDOWS_APP_VISIBLE_WEBTAGS.lock(),
+        WINDOWS_APP_REPORTED_VISIBLE.lock(),
+    ) else {
+        return Vec::new();
+    };
+    dirty
+        .into_iter()
+        .filter_map(|key| {
+            let visible = visible_webtags.contains_key(&key);
+            let changed = if visible {
+                reported.insert(key.clone())
+            } else {
+                reported.remove(&key)
+            };
+            changed.then_some((key, visible))
+        })
+        .collect()
 }
 
 fn update_app_visible_webtags(appid: &str, webtag_key: &str, visible: bool) -> Option<bool> {
@@ -498,6 +550,25 @@ mod tests {
         assert_eq!(
             update_app_visible_webtags("app", "app:main", false),
             Some(false)
+        );
+    }
+
+    #[test]
+    fn a_hide_undone_before_it_settles_reaches_no_one() {
+        let key = ("settle-test".to_string(), Some(1));
+        update_app_visible_webtags("settle-test", "settle-test:a#1", true);
+        assert_eq!(
+            settled_app_visibility(HashSet::from([key.clone()])),
+            vec![(key.clone(), true)]
+        );
+        // A page switch: the outgoing page hides before the incoming one shows.
+        update_app_visible_webtags("settle-test", "settle-test:a#1", false);
+        update_app_visible_webtags("settle-test", "settle-test:b#1", true);
+        assert_eq!(settled_app_visibility(HashSet::from([key.clone()])), vec![]);
+        update_app_visible_webtags("settle-test", "settle-test:b#1", false);
+        assert_eq!(
+            settled_app_visibility(HashSet::from([key.clone()])),
+            vec![(key, false)]
         );
     }
 
