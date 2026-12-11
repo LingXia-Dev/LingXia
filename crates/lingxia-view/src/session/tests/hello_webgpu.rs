@@ -212,10 +212,13 @@ fn every_hello_webgpu_page_runs() {
         size[0] == size[1] && size[0] > 0 && size[0] % 2 == 0,
         "a square box at scale 2: {size:?}"
     );
-    assert_eq!(
-        corner[..3],
-        [26, 20, 20],
-        "the clear colour at a corner: {corner:?}"
+    // GPUs round the clear colour's sRGB encoding a unit apart.
+    assert!(
+        corner[..3]
+            .iter()
+            .zip([26u8, 20, 20])
+            .all(|(got, want)| got.abs_diff(want) <= 1),
+        "the clear colour at a corner, within 1 for GPU rounding: {corner:?}"
     );
     assert!(
         centre != corner && centre[3] == 255,
