@@ -4,11 +4,58 @@
  * `type`, `press`, `selectOption`). Roles and names are the ones the engine gives a screen reader
  * and `t.app.view.getByRole`.
  */
-import type { LocatorRole } from "@lingxia/test";
-import type { HapticKind } from "../index.js";
+import type { HapticKind, VideoErrorCode, WebViewErrorCode, WebViewErrorReason } from "../index.js";
 import type { ServedChannel, TestFile, ViewInput } from "./wire.js";
 
-export type { LocatorRole, ServedChannel, TestFile, ViewInput };
+/** Roles `getByRole` finds; kept in parity with `@lingxia/test`'s `LocatorRole`. */
+export type LocatorRole =
+  | "button" | "link" | "heading" | "textbox" | "checkbox" | "switch" | "radio" | "radiogroup"
+  | "slider" | "img" | "list" | "listitem" | "dialog" | "alert" | "status" | "combobox"
+  | "menu" | "menuitem" | "progressbar" | "alertdialog" | "group" | "tooltip" | "tablist"
+  | "tab" | "tabpanel" | "toolbar" | "tree" | "treeitem" | "listbox" | "option"
+  | "menuitemcheckbox" | "menuitemradio";
+
+export type { ServedChannel, TestFile, ViewInput };
+
+/** Player status snapshot fields simulated via `screen.video(element, { status })`. */
+export interface TestVideoStatus {
+  loadState?: "empty" | "metadata" | "ready";
+  currentTime?: number;
+  duration?: number | null;
+  paused?: boolean;
+  ended?: boolean;
+  buffering?: boolean;
+  seeking?: boolean;
+  bufferedAhead?: number;
+  videoWidth?: number;
+  videoHeight?: number;
+  playbackRate?: number;
+  volume?: number;
+  muted?: boolean;
+  quality?: string;
+  qualities?: readonly string[];
+  error?: { code: VideoErrorCode | `VIDEO_${string}`; message?: string; recoverable?: boolean } | null;
+}
+
+/** A `<video>` playback event simulated via `screen.video(element, { events })`. */
+export type TestVideoEvent =
+  | { type: "loadedmetadata"; duration?: number | null; videoWidth?: number; videoHeight?: number; live?: boolean }
+  | { type: "play" | "playing" | "waiting" | "ended" }
+  | { type: "pause"; reason?: "user" | "api" | "hidden" | "interrupted" | "replaced" | "parked" }
+  | { type: "timeupdate" | "seeked"; currentTime: number }
+  | { type: "ratechange"; playbackRate: number }
+  | { type: "volumechange"; volume: number; muted: boolean }
+  | { type: "qualitychange"; quality: string; auto?: boolean }
+  | { type: "fullscreenchange"; fullscreen: boolean }
+  | { type: "error"; code: VideoErrorCode | `VIDEO_${string}`; message?: string; recoverable?: boolean };
+
+/** A `<webview>` event simulated via `screen.webview(element, event)`. */
+export type TestWebViewEvent =
+  | { type: "load"; url: string; title?: string }
+  | { type: "message"; data: unknown; origin?: string }
+  | { type: "blocked"; url: string }
+  | { type: "fullscreenchange"; fullscreen: boolean }
+  | { type: "error"; code: WebViewErrorCode; reason?: WebViewErrorReason; message?: string };
 
 /**
  * An element on the screen. Its fields read the current render, so they follow each action; an
@@ -118,6 +165,10 @@ export interface Screen {
   dragOver(element: TestElement, over?: boolean): void;
   /** An `<image>` loading, or failing with an `ImageError` of `code` (`E_NETWORK` unless given), with the reason the host gives that code. */
   image(element: TestElement, outcome: "load" | "error", code?: "E_INVALID_ARG" | "E_NOT_FOUND" | "E_NETWORK" | "E_QUOTA" | "E_NOT_SUPPORTED" | "E_INVALID_DATA"): void;
+  /** Delivers `<video>` status updates and playback events (`play`, `timeupdate`, `loadedmetadata`, `error`, …) to a `<video>` element. */
+  video(element: TestElement, update: { status?: TestVideoStatus; events?: readonly TestVideoEvent[] }): void;
+  /** Delivers one or more `<webview>` events (`load`, `message`, `blocked`, `fullscreenchange`, `error`) to a `<webview>` element. */
+  webview(element: TestElement, event: TestWebViewEvent | readonly TestWebViewEvent[]): void;
   /** A `<scroll>`/`<List>`'s `scrollEdgeAction`: the content arrived at `edge` (`at`, the default) or left it; `layout` reports an edge still at after the content changed. */
   scrollEdge(element: TestElement, edge: "start" | "end", at?: boolean, reason?: "scroll" | "layout"): void;
   /** A `<scroll>`/`<List>`'s `onVisibleChange` with these children on screen, in order: an element by `id`, a `List` row by `index`. */
@@ -161,6 +212,8 @@ export interface Screen {
   rerender(view: ViewInput): void;
   /** Re-renders until the page's action answers, channel frames and the promises they settle have run out. */
   settle(): Promise<void>;
+  /** Settles pending work and retries `assertion` while advancing the test clock by `stepMs` (default 50 ms) up to `timeoutMs` (default 1000 ms). */
+  waitFor<T>(assertion: () => T | Promise<T>, options?: { timeoutMs?: number; stepMs?: number }): Promise<T>;
 }
 
 /** A phone: 390×844 light, ltr, `en-US`, coarse pointer, no insets; `overrides` replace fields. */

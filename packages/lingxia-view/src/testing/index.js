@@ -165,11 +165,17 @@ function describe(node) {
 
 const list = items => [...new Set(items)].slice(0, 20).join(', ') + (new Set(items).size > 20 ? ', …' : '');
 
+const defaultVideoStatus = Object.freeze({
+  loadState: 'ready', currentTime: 0, duration: null, paused: true, ended: false, buffering: false, seeking: false,
+  bufferedAhead: 0, videoWidth: 0, videoHeight: 0, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [], error: null,
+});
+
 /**
  * Builds `page` with the View compiler and renders it in Node; see `@lingxia/view/testing`'s declarations.
  */
 export async function render(page, view, options) {
   const wire = await renderWire(page, view, options);
+  const videoStates = new Map();
   const element = node => new TestElement(wire, node);
   const one = (found, what, onScreen) => {
     if (found.length === 1) return element(found[0]);
@@ -292,6 +298,24 @@ export async function render(page, view, options) {
     drop: act('drop'),
     dragOver: act('dragOver'),
     image: (element, ...rest) => wire.image(nodeOf(element), ...rest),
+    video(element, { status = {}, events = [] } = {}) {
+      const node = nodeOf(element);
+      if (node.tag !== 'video') throw Error(`video: ${describe(node)} is not a <video>`);
+      const key = node.props.videoSession ?? node.testId ?? node;
+      const base = videoStates.get(key) ?? defaultVideoStatus;
+      const merged = { ...base, ...status };
+      videoStates.set(key, merged);
+      wire.video(node, merged, events);
+    },
+    webview(element, input = []) {
+      const node = nodeOf(element);
+      if (node.tag !== 'webview') throw Error(`webview: ${describe(node)} is not a <webview>`);
+      const list = Array.isArray(input) ? input : [input];
+      const mapped = list.map(entry => entry?.type === 'message' && !Object.hasOwn(entry, 'json')
+        ? { type: 'message', json: JSON.stringify(entry.data ?? null), origin: entry.origin ?? 'lxapp' }
+        : entry);
+      wire.webview(node, mapped);
+    },
     scrollEdge: (element, ...rest) => wire.scrollEdge(nodeOf(element), ...rest),
     visible: (element, items) => wire.visible(nodeOf(element), items),
     snap: (element, index) => wire.snap(nodeOf(element), index),
@@ -312,5 +336,22 @@ export async function render(page, view, options) {
     advance: ms => wire.advance(ms),
     rerender: view => wire.rerender(view),
     settle: () => wire.settle(),
+    async waitFor(assertion, { timeoutMs = 1000, stepMs = 50 } = {}) {
+      if (typeof assertion !== 'function') throw TypeError('waitFor takes an assertion callback');
+      if (!Number.isFinite(timeoutMs) || timeoutMs < 0) throw TypeError('waitFor: timeoutMs must be 0 or more');
+      if (!Number.isFinite(stepMs) || stepMs <= 0) throw TypeError('waitFor: stepMs must be greater than 0');
+      let elapsed = 0;
+      for (;;) {
+        await wire.settle();
+        try {
+          return await assertion();
+        } catch (error) {
+          if (elapsed >= timeoutMs) throw error;
+          const delta = Math.min(stepMs, timeoutMs - elapsed);
+          wire.advance(delta);
+          elapsed += delta;
+        }
+      }
+    },
   };
 }

@@ -130,15 +130,52 @@ export function render() {
 test('the screen exposes no wire node or field name', () => withPage(form, screen => {
   const element = screen.getByTestId('send');
   assert.deepEqual(Object.keys(element), ['role', 'name', 'text', 'value', 'checked', 'disabled', 'expanded', 'selected', 'testId']);
-  for (const key of ['root', 'nodes', 'host', 'wire', 'fire', 'queryAll', 'video', 'webview', 'key', 'select', 'lastRender'])
+  for (const key of ['root', 'nodes', 'host', 'wire', 'fire', 'queryAll', 'key', 'select', 'lastRender'])
     assert.equal(key in screen, false, key);
 }));
 
-test('getByRole takes exactly the roles of @lingxia/test\'s LocatorRole', () => withPage('export function render() { return <view />; }', screen => {
+test('getByRole and testing/index.d.ts take exactly the roles of @lingxia/test\'s LocatorRole', () => withPage('export function render() { return <view />; }', screen => {
   const source = readFileSync(new URL('../../lingxia-test/src/types.ts', import.meta.url), 'utf8');
   const union = source.match(/export type LocatorRole =([^;]+);/)[1];
   const locatorRoles = [...union.matchAll(/"([a-z]+)"/g)].map(match => match[1]).sort();
+  const dts = readFileSync(new URL('../src/testing/index.d.ts', import.meta.url), 'utf8');
+  const dtsUnion = dts.match(/export type LocatorRole =([^;]+);/)[1];
+  const declaredRoles = [...dtsUnion.matchAll(/"([a-z]+)"/g)].map(match => match[1]).sort();
   const known = (() => { try { screen.getByRole('nope'); } catch (error) { return error.message; } })()
     .match(/known: (.*)$/)[1].split(', ').sort();
   assert.deepEqual(known, locatorRoles);
+  assert.deepEqual(declaredRoles, locatorRoles);
 }));
+
+test('screen drives <video>, <webview>, and waitFor without wire internals', () => withPage(`import { useLocal, useVideo, useWebView, useTimer } from '@lingxia/view';
+export function render() {
+  const clip = useVideo();
+  const web = useWebView();
+  const msg = useLocal('');
+  const ready = useLocal(false);
+  const timer = useTimer();
+  return <page>
+    <video data-testid="vid" player={clip} src="a.mp4" />
+    <text data-testid="dur">{clip.duration === null ? '-' : String(clip.duration)}</text>
+    <webview data-testid="web" webView={web} src="https://example.com" aria-label="Docs" onMessage={e => msg.set(String((e.data as { text?: string })?.text ?? ''))} />
+    <text data-testid="web-state">{web.title || '-'}:{msg.value}</text>
+    <button onClick={() => timer.after(120, () => ready.set(true))}>Later</button>
+    <text data-testid="ready">{ready.value ? 'yes' : 'no'}</text>
+  </page>;
+}
+`, async screen => {
+  const vid = screen.getByTestId('vid');
+  screen.video(vid, { status: { duration: 42 } });
+  assert.equal(screen.getByTestId('dur').text, '42');
+
+  const web = screen.getByTestId('web');
+  screen.webview(web, [
+    { type: 'load', url: 'https://example.com', title: 'Guide' },
+    { type: 'message', data: { text: 'hello' } },
+  ]);
+  assert.equal(screen.getByTestId('web-state').text, 'Guide:hello');
+
+  screen.click(screen.getByRole('button', { name: 'Later' }));
+  await screen.waitFor(() => assert.equal(screen.getByTestId('ready').text, 'yes'), { timeoutMs: 300, stepMs: 40 });
+}));
+

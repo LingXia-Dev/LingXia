@@ -188,9 +188,58 @@ function literalTargets(node, found = []) {
   return found;
 }
 
+function localFunctionTarget(checker, expr) {
+  const symbol = checker.getSymbolAtLocation(expr);
+  for (const decl of symbol?.declarations ?? []) {
+    if (ts.isFunctionDeclaration(decl) && decl.body) return decl;
+    if (ts.isVariableDeclaration(decl) && decl.initializer && isFunctionValue(decl.initializer)) return decl.initializer;
+  }
+  return undefined;
+}
+
+function collectHookCallers(file, checker) {
+  const hookByFn = new Map();
+  const edges = new Map();
+  const scan = node => {
+    if (ts.isFunctionLike(node) && node.body) {
+      const walkBody = inner => {
+        if (inner !== node && ts.isFunctionLike(inner)) return;
+        const hook = keyedHook(inner);
+        if (hook && !hookByFn.has(node)) hookByFn.set(node, hook);
+        else if (ts.isCallExpression(inner) && !inner.questionDotToken) {
+          const target = localFunctionTarget(checker, inner.expression);
+          if (target) {
+            if (!edges.has(node)) edges.set(node, new Set());
+            edges.get(node).add(target);
+          }
+        }
+        ts.forEachChild(inner, walkBody);
+      };
+      walkBody(node.body);
+    }
+    ts.forEachChild(node, scan);
+  };
+  scan(file);
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const [caller, callees] of edges) {
+      if (hookByFn.has(caller)) continue;
+      for (const callee of callees) {
+        if (hookByFn.has(callee)) {
+          hookByFn.set(caller, hookByFn.get(callee));
+          changed = true;
+          break;
+        }
+      }
+    }
+  }
+  return hookByFn;
+}
+
 export function audit(source, filename, { appColors, logic = true } = {}) {
   const file = parseSource(filename, source);
   const checker = sourceChecker(file);
+  const hookByFn = collectHookCallers(file, checker);
   const problems = [];
   const report = (node, message) => problems.push(`${filename}:${position(file, node)}: ${message}`);
   // `color`, `offsetColor`, `fill` and `stroke` string literals anywhere in a style or prop value.
@@ -318,6 +367,20 @@ export function audit(source, filename, { appColors, logic = true } = {}) {
     }
     const hook = keyedHook(node);
     if (hook && inLoop(node)) report(node, `VIEW_HOOK: ${hook} runs in a loop, so its passes would share one state; render each item as a keyed component that calls it`);
+    else if (ts.isCallExpression(node) && !node.questionDotToken) {
+      if (inLoop(node)) {
+        const target = localFunctionTarget(checker, node.expression);
+        const indirect = target && hookByFn.get(target);
+        if (indirect) report(node, `VIEW_HOOK: ${node.expression.getText(file)} calls ${indirect} in a loop, so its passes would share one state; render each item as a keyed component that calls it`);
+      }
+      if (ts.isPropertyAccessExpression(node.expression) && iterating.has(node.expression.name.text)) {
+        for (const arg of node.arguments) {
+          const target = localFunctionTarget(checker, arg);
+          const indirect = target && hookByFn.get(target);
+          if (indirect) report(arg, `VIEW_HOOK: ${arg.getText(file)} calls ${indirect} in a loop, so its passes would share one state; render each item as a keyed component that calls it`);
+        }
+      }
+    }
     if (contextCall(node) && !moduleContext(node.parent)) report(node, 'VIEW_CONTEXT: createContext belongs at module top level, as a const');
     if (ts.isIdentifier(node) && ['window', 'document', 'HTMLElement', 'localStorage'].includes(node.text)) {
       const parent = node.parent;

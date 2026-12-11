@@ -63,15 +63,20 @@ test('one hook site running twice in a render is refused with VIEW_HOOK', () => 
 
 test('a hook in a loop or an iteration callback is a build error; a row factory is not', () => {
   const problems = audit(`import { useLocal } from '@lingxia/view';
+const makeBadge = (n: number) => { const open = useLocal(n); return <text>{String(open.value)}</text>; };
 export function render() {
   for (const x of [1]) { useLocal(x); }
   [1, 2].map(n => { const open = useLocal(n); return open; });
+  [1, 2].map(n => makeBadge(n));
+  [1, 2].map(makeBadge);
   return <List count={2} row={i => { const open = useLocal(i); return <text>{String(open.value)}</text>; }} />;
 }`, 'page.tsx');
   const hooks = problems.filter(problem => problem.includes('VIEW_HOOK'));
-  assert.equal(hooks.length, 2, problems.join('\n'));
-  assert.match(hooks[0], /page\.tsx:3:\d+: VIEW_HOOK: useLocal runs in a loop/);
-  assert.match(hooks[1], /page\.tsx:4:\d+: VIEW_HOOK/);
+  assert.equal(hooks.length, 4, problems.join('\n'));
+  assert.match(hooks[0], /page\.tsx:4:\d+: VIEW_HOOK: useLocal runs in a loop/);
+  assert.match(hooks[1], /page\.tsx:5:\d+: VIEW_HOOK: useLocal runs in a loop/);
+  assert.match(hooks[2], /page\.tsx:6:\d+: VIEW_HOOK: makeBadge calls useLocal in a loop/);
+  assert.match(hooks[3], /page\.tsx:7:\d+: VIEW_HOOK: makeBadge calls useLocal in a loop/);
 });
 
 test('uncompiled code is keyed by call order, so the runtime tests keep working without the compiler', () => {
