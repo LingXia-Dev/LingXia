@@ -81,6 +81,7 @@ fn frames(
         while page.take_yield() {
             page.run_yields().unwrap();
         }
+        serve(page);
         page.eval("__lingxiaWebGPUTest.raw.poll()").unwrap();
         if done(page) {
             return n + 1;
@@ -88,6 +89,20 @@ fn frames(
         std::thread::sleep(Duration::from_millis(2));
     }
     most
+}
+
+/// The host's part between frames: package files from the fixture, and image decodes.
+fn serve(page: &mut ViewSession) {
+    let fixture = std::path::Path::new(ROOT).join("lingxia-sdk/fixtures/hello-webgpu");
+    for (id, path) in page.take_fetches() {
+        let bytes = std::fs::read(fixture.join(&path)).map_err(|e| e.to_string());
+        page.fetch_loaded(id, bytes).unwrap();
+    }
+    for decode in page.take_bitmap_decodes() {
+        let job = decode.job;
+        let decoded = decode.run();
+        page.bitmap_decoded(job, decoded).unwrap();
+    }
 }
 
 /// A page shown and run until its canvas shows a frame, then `more` frames on.
@@ -165,7 +180,7 @@ fn every_hello_webgpu_page_runs() {
     if crate::webgpu::adapter::publish_for_tests().is_none() {
         return;
     }
-    let Some(modules) = built(&["triangle", "three", "three-msaa", "bench"]) else {
+    let Some(modules) = built(&["triangle", "three", "three-msaa", "bench", "starter"]) else {
         return;
     };
 
@@ -214,6 +229,26 @@ fn every_hello_webgpu_page_runs() {
             "the triangle at the centre: {centre:?}"
         );
     }
+
+    // The starter: the package PNG decoded to an ImageBitmap, uploaded, closed, and drawn lit on
+    // the crate at the centre over the background.
+    let page = run(&modules[4], 10);
+    let (_, centre, corner) = shown(&page).expect("the starter's frames reach the compositor");
+    let near = |a: u8, b: u8| a.abs_diff(b) <= 3;
+    assert!(
+        near(corner[0], 0x1a) && near(corner[1], 0x14) && near(corner[2], 0x14),
+        "the background at a corner: {corner:?}"
+    );
+    let [b, g, r, a] = centre;
+    assert!(
+        a == 255 && r > g && g > b && r - b > 40,
+        "the crate's wood at the centre (BGRA): {centre:?}"
+    );
+    assert_eq!(
+        page.image_bitmap_bytes(),
+        0,
+        "the bitmap closed after upload"
+    );
 
     // The bench page runs its frames: each crosses the synthetic scene's 4005 calls.
     let mut page = open(&modules[3]);
