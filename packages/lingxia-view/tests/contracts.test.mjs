@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readSchema, drift, generate } from '../../../contracts/view/generate.mjs';
+import { readSchema, drift, generate, contractHash } from '../../../contracts/view/generate.mjs';
 import { errors, raisedCodesInJs } from '../../../contracts/view/docs.mjs';
 
 test('committed artifacts match a fresh generation from the contract schema', async () => {
@@ -125,4 +125,28 @@ test('error code reference is generated from schema.errors, ignores prose mentio
     fix: 'Remove it.',
   };
   await assert.rejects(errors(staleJsOnly), /VIEW_GHOST \(build\)/);
+});
+
+test('frame, semantics, input and preview contract metadata are validated and hashed cleanly', async () => {
+  const schema = await readSchema();
+  const withPreview = structuredClone(schema);
+  withPreview.elements.canvas.preview = true;
+  assert.equal(contractHash(withPreview), contractHash(schema), 'preview staging flag must not break VIEW_CONTRACT hash');
+
+  const badMessage = structuredClone(schema);
+  badMessage.frame.messages.ghost = 'MissingFrameType';
+  await assert.rejects(generate(badMessage), /frame\.messages\.ghost references unknown/);
+
+  const badFieldType = structuredClone(schema);
+  badFieldType.frame.types.FrameBudget.overruns = 'uint99';
+  await assert.rejects(generate(badFieldType), /unknown frame type uint99/);
+
+  const conflictingVariant = structuredClone(schema);
+  conflictingVariant.frame.types.InputEdit.variants.selection.focus = 'string';
+  conflictingVariant.frame.types.InputEdit.variants.probe = { focus: 'u32' };
+  await assert.rejects(generate(conflictingVariant), /conflicting types across variants/);
+
+  const badAutofill = structuredClone(schema);
+  badAutofill.input.autofill['not-a-token'] = 'hint';
+  await assert.rejects(generate(badAutofill), /input\.autofill\.not-a-token/);
 });

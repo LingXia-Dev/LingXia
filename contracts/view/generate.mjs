@@ -83,6 +83,93 @@ function validate(schema) {
     for (const field of entry.requires ?? [])
       if (!keys.has(field)) throw Error(`schema.json: tag ${tag} requires unknown field ${field}`);
   }
+  validateFrame(schema);
+}
+
+const FRAME_PRIMITIVES = new Set(['string', 'bool', 'u8', 'u32', 'u64', 'usize', 'i64', 'f32', 'f64', 'any']);
+
+function validateFrame(schema) {
+  const { semantics, input, frame, options = {} } = schema;
+  if (!semantics || typeof semantics !== 'object') throw Error('schema.json: semantics section is required');
+  for (const listKey of ['roles', 'liveRegions', 'events', 'actions']) {
+    const list = semantics[listKey];
+    if (!Array.isArray(list) || !list.length || list.some(v => typeof v !== 'string' || !v) || new Set(list).size !== list.length)
+      throw Error(`schema.json: semantics.${listKey} must be a non-empty list of unique strings`);
+  }
+  if (!semantics.keys || typeof semantics.keys !== 'object' || !Object.keys(semantics.keys).length || Object.values(semantics.keys).some(v => typeof v !== 'string' || !v))
+    throw Error('schema.json: semantics.keys must be a non-empty string map');
+  if (!input || typeof input !== 'object') throw Error('schema.json: input section is required');
+  const autoTokens = new Set(options['auto-complete'] ?? []);
+  if (!input.autofill || typeof input.autofill !== 'object' || !Object.keys(input.autofill).length)
+    throw Error('schema.json: input.autofill must be a non-empty string map');
+  for (const [token, hint] of Object.entries(input.autofill)) {
+    if (!autoTokens.has(token) || typeof hint !== 'string' || !hint)
+      throw Error(`schema.json: input.autofill.${token} must map a known auto-complete token to a non-empty hint`);
+  }
+  if (!input.keys || typeof input.keys !== 'object' || !Object.keys(input.keys).length || Object.values(input.keys).some(v => typeof v !== 'string' || !v))
+    throw Error('schema.json: input.keys must be a non-empty string map');
+
+  if (!frame || typeof frame !== 'object' || !frame.types || typeof frame.types !== 'object' || !Object.keys(frame.types).length)
+    throw Error('schema.json: frame.types must be a non-empty object');
+  const { types, messages = {}, requests = [], encodes = [], fieldDocs = {} } = frame;
+  const checkTypeRef = (where, ty) => {
+    if (typeof ty !== 'string' || !ty) throw Error(`schema.json: invalid frame type at ${where}`);
+    const parsed = frameType(ty);
+    if (!parsed.base || /[\[\]?]/.test(parsed.base) || parsed.dims.some(d => d !== null && (!Number.isInteger(d) || d <= 0)))
+      throw Error(`schema.json: invalid frame type ${ty} at ${where}`);
+    if (!FRAME_PRIMITIVES.has(parsed.base) && !Object.hasOwn(types, parsed.base))
+      throw Error(`schema.json: unknown frame type ${parsed.base} at ${where}`);
+  };
+  const typeFields = new Map();
+  for (const [name, def] of Object.entries(types)) {
+    if (!def || typeof def !== 'object' || Array.isArray(def)) throw Error(`schema.json: frame.types.${name} must be an object`);
+    if (def.enum !== undefined) {
+      if (!Array.isArray(def.enum) || !def.enum.length || def.enum.some(v => typeof v !== 'string' || !v) || new Set(def.enum).size !== def.enum.length || Object.keys(def).length !== 1)
+        throw Error(`schema.json: frame.types.${name} enum must be a non-empty list of unique strings`);
+      continue;
+    }
+    if (def.tagged !== undefined) {
+      if (typeof def.tagged !== 'string' || !def.tagged || !def.variants || typeof def.variants !== 'object' || !Object.keys(def.variants).length)
+        throw Error(`schema.json: frame.types.${name} tagged union needs a tag name and variants`);
+      const shared = new Map([[def.tagged, 'string']]);
+      for (const [vName, fields] of Object.entries(def.variants)) {
+        if (!fields || typeof fields !== 'object' || Array.isArray(fields))
+          throw Error(`schema.json: frame.types.${name}.variants.${vName} must be an object`);
+        if (Object.hasOwn(fields, def.tagged))
+          throw Error(`schema.json: frame.types.${name}.variants.${vName} redefines tag ${def.tagged}`);
+        for (const [fieldKey, ty] of Object.entries(fields)) {
+          checkTypeRef(`frame.types.${name}.variants.${vName}.${fieldKey}`, ty);
+          const bare = ty.endsWith('?') ? ty.slice(0, -1) : ty;
+          if (shared.has(fieldKey) && shared.get(fieldKey) !== bare)
+            throw Error(`schema.json: frame.types.${name} field ${fieldKey} has conflicting types across variants (${shared.get(fieldKey)} vs ${bare})`);
+          shared.set(fieldKey, bare);
+        }
+      }
+      typeFields.set(name, new Set(shared.keys()));
+      continue;
+    }
+    const entries = Object.entries(def);
+    if (!entries.length) throw Error(`schema.json: frame.types.${name} must declare at least one field`);
+    for (const [fieldKey, ty] of entries) checkTypeRef(`frame.types.${name}.${fieldKey}`, ty);
+    typeFields.set(name, new Set(Object.keys(def)));
+  }
+  for (const [msg, target] of Object.entries(messages)) {
+    if (!Object.hasOwn(types, target) || types[target].enum)
+      throw Error(`schema.json: frame.messages.${msg} references unknown or non-record type ${target}`);
+  }
+  for (const req of requests) {
+    if (!Object.hasOwn(types, req) || !types[req].tagged)
+      throw Error(`schema.json: frame.requests entry ${req} must name a tagged frame type`);
+  }
+  for (const enc of encodes) {
+    if (!Object.hasOwn(types, enc) || types[enc].enum)
+      throw Error(`schema.json: frame.encodes entry ${enc} must name a struct frame type`);
+  }
+  for (const [docKey, note] of Object.entries(fieldDocs)) {
+    const [owner, fieldKey, extra] = docKey.split('.');
+    if (!owner || !fieldKey || extra || !typeFields.get(owner)?.has(fieldKey) || typeof note !== 'string' || !note)
+      throw Error(`schema.json: frame.fieldDocs.${docKey} must target a known Type.field`);
+  }
 }
 
 const environmentChecks = {
@@ -650,8 +737,8 @@ function testingFields(schema) {
   return `${header}export const fieldFor = ${JSON.stringify(sorted)};\n`;
 }
 
-// Keys that only document the schema (and the diagnostics table); every other key shapes what a bundle and its host exchange.
-const DOC_KEYS = new Set(['doc', 'childrenDoc', 'fieldDocs']);
+// Keys that only document or stage the schema (and the diagnostics table); every other key shapes what a bundle and its host exchange.
+const DOC_KEYS = new Set(['doc', 'childrenDoc', 'fieldDocs', 'preview']);
 const withoutDocs = value => Array.isArray(value) ? value.map(withoutDocs)
   : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().filter(key => !DOC_KEYS.has(key)).map(key => [key, withoutDocs(value[key])]))
   : value;
@@ -677,10 +764,8 @@ function validateAuthor(schema) {
     for (const target of [entry.wire].flat())
       if (!keys.has(target)) throw Error(`schema.json: style ${name} lowers to unknown field ${target}`);
   for (const [name, element] of Object.entries(schema.elements)) {
-    for (const form of [element, element.block].filter(Boolean)) {
-      if (!schema.tags.includes(form.wire)) throw Error(`schema.json: element ${name} uses unknown tag ${form.wire}`);
-      elementStyle(schema, form);
-    }
+    if (!schema.tags.includes(element.wire)) throw Error(`schema.json: element ${name} uses unknown tag ${element.wire}`);
+    elementStyle(schema, element);
     // `on<Prop>Change` for a prop the element writes back (open, snapIndex) takes the bare value; every
     // other handler, and every awaited `<x>Action` callback, takes one named event.
     const props = { ...element.props, ...element.component?.props };
@@ -755,7 +840,7 @@ const styleGroupDocs = {
 /** The authored keys of each style group, named as \`elements.*.style\` names them. */
 function styleGroupKeys(schema) {
   const groups = new Map();
-  for (const name of new Set(Object.values(schema.elements).flatMap(element => [element, element.block].filter(Boolean).flatMap(form => form.style)))) {
+  for (const name of new Set(Object.values(schema.elements).flatMap(element => element.style))) {
     if (!styleGroupDocs[name]) throw Error(`generate.mjs: style group ${name} needs a line in styleGroupDocs`);
     groups.set(name, elementStyle(schema, { style: [name] }).filter(key => !schema.style[key].internal));
   }
@@ -800,10 +885,9 @@ function authoring(source, api) {
   const lines = [];
   for (const [name, element] of Object.entries(schema.elements)) {
     const type = pascal(name);
-    // An element with a block form (`<link>` outside `<text>`) takes either form's style and children.
-    const accepted = [...new Set([element, element.block].filter(Boolean).flatMap(form => form.style))].filter(group => styleGroups.get(group).length);
+    const accepted = [...new Set(element.style)].filter(group => styleGroups.get(group).length);
     lines.push(`export type ${type}Style = ${accepted.length ? accepted.map(groupName).join(' & ') : '{}'};`);
-    const children = { any: 'Child', content: 'Child', text: 'TextChild', runs: 'RunChild', none: 'never' }[element.block?.children ?? element.children];
+    const children = { any: 'Child', content: 'Child', text: 'TextChild', runs: 'RunChild', none: 'never' }[element.children];
     // A run takes only its run props, so `<span id>` and `<link className>` fail in tsc.
     const runOnly = table.run[name] ? common.filter(prop => !table.run[name].includes(prop) && prop !== 'style' && prop !== 'children') : [];
     // A role the rules keep off this element fails in tsc, not at render.
@@ -938,10 +1022,6 @@ function contract(schema, common) {
     ...(element.open ? { open: element.open } : {}),
     ...(element.component ? { component: element.component.name } : {}),
   }]));
-  // A block form is an element kind of its own, never written as JSX: `<link>` outside `<text>`.
-  const blocks = Object.fromEntries(Object.entries(schema.elements).filter(([, element]) => element.block).map(([name, element]) => [element.block.wire, {
-    wire: element.block.wire, children: element.block.children, style: elementStyle(schema, element.block), props: elements[name].props, of: name,
-  }]));
   const style = Object.fromEntries(Object.entries(schema.style).map(([name, entry]) => [name, {
     lower: entry.lower, wire: entry.wire, ...(entry.paint ? { paint: true } : {}), ...(entry.internal ? { internal: true } : {}),
   }]));
@@ -961,9 +1041,8 @@ function contract(schema, common) {
   };
   return `${header}// Element admission and the author-style lowering table.
 export const elements = ${JSON.stringify(elements)};
-export const blocks = ${JSON.stringify(blocks)};
-/** An element or block kind by name. */
-export const kindOf = name => Object.hasOwn(elements, name) ? elements[name] : blocks[name];
+/** An element kind by name. */
+export const kindOf = name => Object.hasOwn(elements, name) ? elements[name] : undefined;
 export const style = ${JSON.stringify(style)};
 /** What a \`display: contents\` view may carry: its inherited text styles and \`display\`. */
 export const contentsStyle = ${JSON.stringify(Object.keys(schema.style).filter(name => schema.style[name].group === 'text' || name === 'display'))};
@@ -1113,23 +1192,27 @@ function frameJava(schema) {
     if (dims.length) return element + '[]'.repeat(dims.length);
     return optional && boxed[element] ? boxed[element] : element;
   };
+  const unsignedBases = new Set(['u8', 'u32', 'u64', 'usize']);
   const reader = (key, t) => {
     const k = JSON.stringify(key);
+    const req = !t.optional;
+    const unsigned = unsignedBases.has(t.base);
     if (t.dims.length) {
       const element = kindOf(t.base) === 'prim' ? prim[t.base] : kindOf(t.base) === 'enum' ? 'String' : t.base;
-      return `return GpuFrame.array(json.optJSONArray(${k}), ${t.dims.length}, ${JSON.stringify(element)});`
-        .replace(/^return GpuFrame\.array\((.*)\);$/, (_, args) => `return (${javaType(t)}) GpuFrame.array(${args});`);
+      return `return (${javaType(t)}) GpuFrame.array(GpuFrame.readArray(json, ${k}, ${req}), ${t.dims.length}, ${JSON.stringify(element)}, ${unsigned});`;
     }
     const kind = kindOf(t.base);
-    if (kind === 'object') return `JSONObject o = json.optJSONObject(${k}); return o == null ? null : new ${t.base}(o);`;
+    if (kind === 'object') return `JSONObject o = GpuFrame.readObject(json, ${k}, ${req}); return o == null ? null : new ${t.base}(o);`;
     const javaT = kind === 'enum' ? 'String' : prim[t.base];
-    if (t.optional && javaT !== 'String' && javaT !== 'Object')
-      return `if (json.isNull(${k})) return null; return ${opt(javaT, k)};`;
-    if (javaT === 'String') return `return json.isNull(${k}) ? null : json.optString(${k}, null);`;
-    if (javaT === 'Object') return `return json.isNull(${k}) ? null : json.opt(${k});`;
-    return `return ${opt(javaT, k)};`;
+    if (javaT === 'String') return `return GpuFrame.readString(json, ${k}, ${req});`;
+    if (javaT === 'Object') return `return GpuFrame.readAny(json, ${k}, ${req});`;
+    if (javaT === 'boolean') return `return GpuFrame.readBoolean(json, ${k}, ${req});`;
+    if (javaT === 'long') return `return GpuFrame.readLong(json, ${k}, ${req}, ${unsigned});`;
+    if (javaT === 'float') return t.optional
+      ? `Double n = GpuFrame.readDouble(json, ${k}, false); return n == null ? null : n.floatValue();`
+      : `return GpuFrame.readDouble(json, ${k}, true).floatValue();`;
+    return `return GpuFrame.readDouble(json, ${k}, ${req});`;
   };
-  const opt = (javaT, k) => ({ boolean: `json.optBoolean(${k})`, long: `json.optLong(${k})`, float: `(float) json.optDouble(${k})`, double: `json.optDouble(${k})` })[javaT];
   const fieldsOf = def => def.tagged
     ? Object.fromEntries([[def.tagged, 'string'], ...Object.values(def.variants).flatMap(fields => Object.entries(fields).map(([k, v]) => [k, v.endsWith('?') ? v : `${v}?`]))])
     : def;
@@ -1198,19 +1281,90 @@ ${classes.join('\n\n')}
         return value;
     }
 
+    static JSONArray readArray(JSONObject json, String key, boolean required) {
+        JSONArray list = json.optJSONArray(key);
+        if (list == null && required) throw new IllegalArgumentException("missing array '" + key + "'");
+        return list;
+    }
+
+    static JSONObject readObject(JSONObject json, String key, boolean required) {
+        JSONObject o = json.optJSONObject(key);
+        if (o == null && required) throw new IllegalArgumentException("missing object '" + key + "'");
+        return o;
+    }
+
+    static String readString(JSONObject json, String key, boolean required) {
+        Object v = json.opt(key);
+        if (v == null || v == JSONObject.NULL) {
+            if (required) throw new IllegalArgumentException("missing string '" + key + "'");
+            return null;
+        }
+        if (v instanceof String) return (String) v;
+        throw new IllegalArgumentException("expected string '" + key + "'");
+    }
+
+    static Object readAny(JSONObject json, String key, boolean required) {
+        Object v = json.opt(key);
+        if (v == null) {
+            if (required) throw new IllegalArgumentException("missing '" + key + "'");
+            return null;
+        }
+        return v == JSONObject.NULL ? null : v;
+    }
+
+    static Boolean readBoolean(JSONObject json, String key, boolean required) {
+        Object v = json.opt(key);
+        if (v == null || v == JSONObject.NULL) {
+            if (required) throw new IllegalArgumentException("missing boolean '" + key + "'");
+            return null;
+        }
+        if (v instanceof Boolean) return (Boolean) v;
+        throw new IllegalArgumentException("expected boolean '" + key + "'");
+    }
+
+    static Double readDouble(JSONObject json, String key, boolean required) {
+        Object v = json.opt(key);
+        if (v == null || v == JSONObject.NULL) {
+            if (required) throw new IllegalArgumentException("missing number '" + key + "'");
+            return null;
+        }
+        if (v instanceof Number) return ((Number) v).doubleValue();
+        throw new IllegalArgumentException("expected number '" + key + "'");
+    }
+
+    static Long readLong(JSONObject json, String key, boolean required, boolean unsigned) {
+        Object v = json.opt(key);
+        if (v == null || v == JSONObject.NULL) {
+            if (required) throw new IllegalArgumentException("missing integer '" + key + "'");
+            return null;
+        }
+        return parseLongValue(v, key, unsigned);
+    }
+
+    private static long parseLongValue(Object v, String label, boolean unsigned) {
+        if (v instanceof Long || v instanceof Integer || v instanceof Short || v instanceof Byte) return ((Number) v).longValue();
+        String s = v.toString();
+        try {
+            return unsigned ? Long.parseUnsignedLong(s) : Long.parseLong(s);
+        } catch (NumberFormatException e) {
+            if (v instanceof Number) return ((Number) v).longValue();
+            throw new IllegalArgumentException("expected integer '" + label + "': " + s, e);
+        }
+    }
+
     /** A JSON list as a Java array of \`element\` (nested \`depth\` deep); null when absent. */
-    static Object array(JSONArray list, int depth, String element) {
+    static Object array(JSONArray list, int depth, String element, boolean unsigned) {
         if (list == null) return null;
         int n = list.length();
         if (depth > 1) {
             Object[] out = (Object[]) java.lang.reflect.Array.newInstance(arrayClass(element, depth - 1), n);
-            for (int i = 0; i < n; i++) out[i] = array(list.optJSONArray(i), depth - 1, element);
+            for (int i = 0; i < n; i++) out[i] = array(list.optJSONArray(i), depth - 1, element, unsigned);
             return out;
         }
         switch (element) {
             case "float": { float[] out = new float[n]; for (int i = 0; i < n; i++) out[i] = (float) list.optDouble(i); return out; }
             case "double": { double[] out = new double[n]; for (int i = 0; i < n; i++) out[i] = list.optDouble(i); return out; }
-            case "long": { long[] out = new long[n]; for (int i = 0; i < n; i++) out[i] = list.optLong(i); return out; }
+            case "long": { long[] out = new long[n]; for (int i = 0; i < n; i++) out[i] = parseLongValue(list.opt(i), "item[" + i + "]", unsigned); return out; }
             case "boolean": { boolean[] out = new boolean[n]; for (int i = 0; i < n; i++) out[i] = list.optBoolean(i); return out; }
             case "String": { String[] out = new String[n]; for (int i = 0; i < n; i++) out[i] = list.isNull(i) ? null : list.optString(i); return out; }
             case "Object": { Object[] out = new Object[n]; for (int i = 0; i < n; i++) out[i] = list.opt(i); return out; }
@@ -1332,7 +1486,7 @@ ${encodes.join('\n')}
 import Foundation
 
 /// Any JSON value, for contract fields typed \`any\`.
-public enum GpuJSON: Decodable, Sendable, Equatable {
+public enum GpuJSON: Codable, Sendable, Equatable {
     case null
     case bool(Bool)
     case number(Double)
@@ -1348,6 +1502,18 @@ public enum GpuJSON: Decodable, Sendable, Equatable {
         else if let value = try? container.decode(String.self) { self = .string(value) }
         else if let value = try? container.decode([GpuJSON].self) { self = .array(value) }
         else { self = .object(try container.decode([String: GpuJSON].self)) }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .null: try container.encodeNil()
+        case .bool(let value): try container.encode(value)
+        case .number(let value): try container.encode(value)
+        case .string(let value): try container.encode(value)
+        case .array(let value): try container.encode(value)
+        case .object(let value): try container.encode(value)
+        }
     }
 }
 
@@ -1404,16 +1570,37 @@ export declare const defaultPalette: { readonly [look in ${looks.map(look => JSO
 /** Why the palette outputs were left out of the last generation, if they were. */
 export let stalePalette;
 
-/** The declarations of `authoring` from the one named `first` through the one named `last`, with their doc comments. */
-function declarations(authoring, first, last) {
+const WEBVIEW_CANVAS_TYPES = [
+  'ColorRole', 'AppColor', 'NamedColor', 'SystemColor', 'Color',
+  'CanvasMatrix', 'CanvasGradient', 'CanvasPattern', 'ImageData', 'CanvasImageOptions',
+  'CanvasPathMethods', 'Path2D', 'TextMetrics', 'CanvasCompositeOperation',
+  'CanvasContext', 'CanvasSize', 'CanvasFrame',
+];
+const WEBVIEW_STDLIB_TYPES = new Set(['Partial', 'Readonly', 'ReadonlyArray', 'Record', 'ArrayLike', 'Uint8ClampedArray']);
+
+/** Exact named declarations from `authoring`, with doc comments and closed type-reference verification. */
+function namedDeclarations(authoring, names) {
   const file = ts.createSourceFile('authoring.d.ts', authoring, ts.ScriptTarget.Latest, true);
-  const index = name => {
-    const found = file.statements.findIndex(statement => statement.name?.text === name);
-    if (found < 0) throw new Error(`authoring.d.ts lost ${name}`);
-    return found;
-  };
-  const from = file.statements[index(first)], through = file.statements[index(last)];
-  return `${authoring.slice(from.getFullStart(), through.end).replace(/^\s*\n/, '')}\n`;
+  const byName = new Map();
+  for (const statement of file.statements) {
+    if (statement.name?.text) byName.set(statement.name.text, statement);
+  }
+  const allowed = new Set([...names, ...WEBVIEW_STDLIB_TYPES]);
+  const chunks = [];
+  for (const name of names) {
+    const node = byName.get(name);
+    if (!node) throw new Error(`authoring.d.ts lost ${name}`);
+    const checkRefs = cur => {
+      if (ts.isTypeReferenceNode(cur) && ts.isIdentifier(cur.typeName)) {
+        const ref = cur.typeName.text;
+        if (!allowed.has(ref)) throw new Error(`webview canvas.ts: ${name} references ${ref}, which is not in WEBVIEW_CANVAS_TYPES`);
+      }
+      ts.forEachChild(cur, checkRefs);
+    };
+    checkRefs(node);
+    chunks.push(authoring.slice(node.getFullStart(), node.end).replace(/^\s*\n/, ''));
+  }
+  return `${chunks.join('\n')}\n`;
 }
 
 /**
@@ -1423,7 +1610,7 @@ function declarations(authoring, first, last) {
 function webview(schema, authoring) {
   const roles = schema.roles.filter(role => !role.internal).map(role => role.name);
   const types = `${header}// The View's canvas and color types, so a draw function typed against either runs in both.
-${declarations(authoring, 'ColorRole', 'Color')}${declarations(authoring, 'CanvasMatrix', 'CanvasFrame')}`;
+${namedDeclarations(authoring, WEBVIEW_CANVAS_TYPES)}`;
   const tables = `${header}export const roles: ReadonlySet<string> = new Set(${JSON.stringify(roles)});
 /** CSS system colors, lower-cased, to the role each paints as. */
 export const systemColors: Readonly<Record<string, string>> = ${JSON.stringify(systemColors)};

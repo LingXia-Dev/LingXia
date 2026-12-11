@@ -95,3 +95,32 @@ test('useBackHandler validates arguments cleanly', () => {
   };
   assert.throws(() => render(badEnabled, { sizeClass: 'compact' }), /VIEW_BACK/);
 });
+
+test('useEnv fills contract defaults for omitted optional environment fields', () => {
+  reset();
+  let seen;
+  const view = () => {
+    seen = { ...useEnv() };
+    return h('page', {});
+  };
+  render(view, {
+    appearance: 'light',
+    language: 'zh-Hans-CN',
+    viewport: { width: 720, height: 900 },
+    insets: { top: 20, right: 0, bottom: 16, left: 0 },
+    keyboard: { height: 0 },
+    pointer: 'coarse',
+  });
+  assert.equal(seen.sizeClass, 'regular');
+  assert.equal(seen.timeZone, 'UTC');
+  assert.equal(seen.hourCycle, 'h23');
+  assert.equal(seen.firstWeekday, 1);
+  assert.equal(seen.reducedMotion, false);
+  assert.equal(seen.highContrast, false);
+  assert.equal(seen.motionScale, 1);
+  assert.equal(seen.textScale, 1);
+  assert.equal(seen.canDock, false);
+  assert.equal(seen.hinge, null);
+  assert.equal(seen.capsule, null);
+  assert.deepEqual(seen.safeArea, { top: 20, right: 0, bottom: 16, left: 0, inlineStart: 0, inlineEnd: 0 });
+});

@@ -93,7 +93,7 @@ const acceptedProps = tag => {
 
 export function styleProblem(tag, name) {
   if (!has(styleTable, name) || styleTable[name].internal) return `VIEW_STYLE: unknown style property ${name}`;
-  if (!kindOf(tag).style.includes(name)) return `VIEW_STYLE: ${name} is not supported on <${kindOf(tag).of ?? tag}>${appliesTo(name)}`;
+  if (!kindOf(tag).style.includes(name)) return `VIEW_STYLE: ${name} is not supported on <${tag}>${appliesTo(name)}`;
 }
 
 const position = (file, node) => {

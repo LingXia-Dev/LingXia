@@ -80,7 +80,16 @@ impl ViewSession {
         if let Some(object) = value.as_object_mut() {
             object.remove("os");
         }
-        // Platforms that cannot report the setting leave motion on.
+        // Platforms that cannot report optional facts fall back to contract defaults.
+        if value.get("safeArea").is_none() {
+            value["safeArea"] = value["insets"].clone();
+        }
+        if value.get("hinge").is_none() {
+            value["hinge"] = serde_json::Value::Null;
+        }
+        if value.get("capsule").is_none() {
+            value["capsule"] = serde_json::Value::Null;
+        }
         if value.get("reducedMotion").is_none() {
             value["reducedMotion"] = serde_json::json!(false);
         }
@@ -94,8 +103,18 @@ impl ViewSession {
         if value["motionScale"] == 0.0 {
             value["reducedMotion"] = serde_json::json!(true);
         }
+        let lang = value["language"].as_str().unwrap_or("").to_owned();
+        if value.get("timeZone").is_none() {
+            value["timeZone"] = serde_json::json!("UTC");
+        }
+        if value.get("hourCycle").is_none() {
+            value["hourCycle"] = serde_json::json!(crate::platform::calendar::hour_cycle(&lang));
+        }
+        if value.get("firstWeekday").is_none() {
+            value["firstWeekday"] = serde_json::json!(crate::platform::calendar::first_weekday(&lang));
+        }
         // Direction follows the lxapp's text and is exposed as `env.direction`.
-        let rtl = crate::text::fonts::right_to_left(value["language"].as_str().unwrap_or(""));
+        let rtl = crate::text::fonts::right_to_left(&lang);
         value["direction"] = serde_json::json!(if rtl { "rtl" } else { "ltr" });
         if self.renderer.rtl != rtl {
             self.renderer.rtl = rtl;

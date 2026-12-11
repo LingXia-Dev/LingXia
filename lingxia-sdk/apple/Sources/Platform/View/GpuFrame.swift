@@ -3,7 +3,7 @@
 import Foundation
 
 /// Any JSON value, for contract fields typed `any`.
-public enum GpuJSON: Decodable, Sendable, Equatable {
+public enum GpuJSON: Codable, Sendable, Equatable {
     case null
     case bool(Bool)
     case number(Double)
@@ -19,6 +19,18 @@ public enum GpuJSON: Decodable, Sendable, Equatable {
         else if let value = try? container.decode(String.self) { self = .string(value) }
         else if let value = try? container.decode([GpuJSON].self) { self = .array(value) }
         else { self = .object(try container.decode([String: GpuJSON].self)) }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .null: try container.encodeNil()
+        case .bool(let value): try container.encode(value)
+        case .number(let value): try container.encode(value)
+        case .string(let value): try container.encode(value)
+        case .array(let value): try container.encode(value)
+        case .object(let value): try container.encode(value)
+        }
     }
 }
 

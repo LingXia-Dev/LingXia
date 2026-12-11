@@ -421,22 +421,77 @@ export function withLogicalEdges(edges, rtl) {
   });
 }
 
-/** Normalizes `insets`, `safeArea`, and `hinge` on an environment snapshot. */
+const SUNDAY_REGIONS = new Set(['AG', 'AS', 'BR', 'BS', 'BT', 'BW', 'BZ', 'CA', 'CO', 'DM', 'DO', 'ET', 'GT', 'GU', 'HK', 'HN', 'ID', 'IL', 'IN', 'JM', 'JP', 'KE', 'KH', 'KR', 'LA', 'MH', 'MM', 'MO', 'MT', 'MX', 'MZ', 'NI', 'NP', 'PA', 'PE', 'PH', 'PK', 'PR', 'PT', 'PY', 'SA', 'SG', 'SV', 'TH', 'TT', 'TW', 'UM', 'US', 'VE', 'VI', 'WS', 'YE', 'ZA', 'ZW']);
+const SATURDAY_REGIONS = new Set(['AE', 'AF', 'BH', 'DJ', 'DZ', 'EG', 'IQ', 'IR', 'JO', 'KW', 'LY', 'OM', 'QA', 'SD', 'SY']);
+const TWELVE_HOUR_REGIONS = new Set(['AE', 'AU', 'BD', 'BH', 'CA', 'CO', 'DO', 'EG', 'GT', 'HK', 'HN', 'IN', 'IQ', 'JO', 'KR', 'KW', 'MX', 'MY', 'NI', 'NZ', 'OM', 'PA', 'PH', 'PK', 'PR', 'QA', 'SA', 'SV', 'TW', 'US', 'VE']);
+
+function localeRegion(locale) {
+  const parts = typeof locale === 'string' ? locale.split(/[-_]/) : [];
+  const language = (parts[0] ?? '').toLowerCase();
+  let script;
+  for (let i = 1; i < parts.length; i++) {
+    const part = parts[i];
+    if (/^[A-Za-z]{2}$/.test(part)) return part.toUpperCase();
+    if (part.length === 4) script = part.toLowerCase();
+  }
+  if (language === 'zh') return script === 'hant' ? 'TW' : 'CN';
+  if (language === 'ja') return 'JP';
+  if (language === 'ko') return 'KR';
+  if (language === 'he' || language === 'iw') return 'IL';
+  if (language === 'ar') return 'EG';
+  if (language === 'hi') return 'IN';
+  if (language === 'pt') return 'BR';
+  if (language === 'en' || language === '') return 'US';
+  return '';
+}
+
+const defaultHourCycle = locale => TWELVE_HOUR_REGIONS.has(localeRegion(locale)) ? 'h12' : 'h23';
+const defaultFirstWeekday = locale => {
+  const region = localeRegion(locale);
+  return SUNDAY_REGIONS.has(region) ? 7 : SATURDAY_REGIONS.has(region) ? 6 : 1;
+};
+
+/** Normalizes logical edges and fills contract defaults for optional environment fields. */
 export function normalizeEnv(env) {
   if (!env || typeof env !== 'object') return env;
   const rtl = env.direction === 'rtl';
   const insets = env.insets ? withLogicalEdges(env.insets, rtl) : undefined;
-  const safeArea = env.safeArea ? withLogicalEdges(env.safeArea, rtl) : undefined;
-  if (insets === env.insets && safeArea === env.safeArea && env.hinge !== undefined) return env;
+  const safeArea = env.safeArea ? withLogicalEdges(env.safeArea, rtl) : insets;
+  const hinge = env.hinge ?? null;
+  const capsule = env.capsule ?? null;
+  const reducedMotion = env.reducedMotion ?? (env.motionScale === 0 ? true : false);
+  const highContrast = env.highContrast ?? false;
+  const motionScale = env.motionScale ?? 1;
+  const timeZone = env.timeZone ?? 'UTC';
+  const hourCycle = env.hourCycle ?? defaultHourCycle(env.language);
+  const firstWeekday = env.firstWeekday ?? defaultFirstWeekday(env.language);
+  const textScale = env.textScale ?? 1;
+  const canDock = env.canDock ?? false;
+  const sizeClass = env.sizeClass ?? (env.viewport && typeof env.viewport.width === 'number'
+    ? (env.viewport.width < 600 ? 'compact' : 'regular') : undefined);
+  if (insets === env.insets && safeArea === env.safeArea && env.hinge === hinge && env.capsule === capsule &&
+      env.reducedMotion === reducedMotion && env.highContrast === highContrast && env.motionScale === motionScale &&
+      env.timeZone === timeZone && env.hourCycle === hourCycle && env.firstWeekday === firstWeekday &&
+      env.textScale === textScale && env.canDock === canDock && env.sizeClass === sizeClass) return env;
   return {
     ...env,
     ...(insets ? { insets } : {}),
     ...(safeArea ? { safeArea } : {}),
-    ...(env.hinge === undefined ? { hinge: null } : {}),
+    ...(sizeClass !== undefined ? { sizeClass } : {}),
+    hinge,
+    capsule,
+    reducedMotion,
+    highContrast,
+    motionScale,
+    timeZone,
+    hourCycle,
+    firstWeekday,
+    textScale,
+    canDock,
   };
 }
 
-/** Ensures raw `{ env }` test inputs carry normalized logical edges and `hinge: null`. */
+/** Ensures raw `{ env }` test inputs carry normalized logical edges and contract defaults. */
 export function ensureNormalizedView(view) {
   if (!view || typeof view !== 'object' || rawEnvs.has(view) || !view.env || typeof view.env !== 'object') return view;
   const env = normalizeEnv(view.env);
@@ -447,9 +502,7 @@ export function ensureNormalizedView(view) {
 export function createView(data, env, revision) {
   const { actions, channels } = currentActions();
   hostContextRead = false;
-  // A host that does not report the capsule shows none.
-  const withCapsule = env && typeof env === 'object' && !Object.hasOwn(env, 'capsule') ? { ...env, capsule: null } : env;
-  const frozen = immutable(normalizeEnv(withCapsule));
+  const frozen = immutable(normalizeEnv(env));
   const watched = frozen && typeof frozen === 'object' ? new Proxy(frozen, {
     get(target, key, receiver) {
       if (!comparing) markRead(key);
