@@ -6,7 +6,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { viewScript } from './compatibility.mjs';
 import { boundedRuntime } from './checkpoints.mjs';
-import { authored, packageOf, sourceLabel } from './packages.mjs';
+import { authored, packageOf, sourceLabel, viewPackage } from './packages.mjs';
 import { parseSource, scriptModule, scriptLoader } from './source.mjs';
 
 // The View modules a page may import by name. Each resolves to the compiler's own copy (or the
@@ -231,10 +231,16 @@ export async function buildSharedChunk(root, output, {
         builder.onLoad({ filter: scriptModule }, async ({ path }) => {
           if (path.toLowerCase().startsWith(runtimeRoot)) return;
           const contents = await readFile(path, 'utf8');
+          const owner = authored(root, path) ? null : packageOf(path);
+          // Plain JavaScript from a package not written for the View (three.js) bundles as it is,
+          // as it does in a page of its own (D10): its DOM references are behind its own guards.
+          if (owner && !viewPackage(owner.dir) && /\.[cm]?js$/.test(path) && !contents.includes('@lingxia/view')) {
+            modules.set(pathKey(path), { names: new Set(), file: null, problems: [], owner });
+            return undefined;
+          }
           const loader = scriptLoader(path);
           const label = relative(root, path).split('\\').join('/');
           const analyzed = analyze(path, contents, label, sourceLabel(root, path), loader, dev, appColors);
-          const owner = authored(root, path) ? null : packageOf(path);
           modules.set(pathKey(path), { names: analyzed.names, file: analyzed.file, problems: analyzed.problems, owner });
           return { contents: analyzed.annotated, loader, resolveDir: dirname(path) };
         });
