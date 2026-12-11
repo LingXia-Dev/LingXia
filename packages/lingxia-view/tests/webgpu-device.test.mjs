@@ -166,7 +166,7 @@ test('lose-device loses every live device as unknown; destroy is idempotent and 
   const a = await done((await done(gpu.requestAdapter())).requestDevice());
   const b = await done((await done(gpu.requestAdapter())).requestDevice());
   b.destroy(); b.destroy();
-  assert.deepEqual(JSON.parse(loseGpu()), { ended: 0, devices: 1 });
+  assert.deepEqual(JSON.parse(loseGpu()), { devices: 1, canvases: [] });
   const info = await a.lost;
   assert.ok(info instanceof interfaces.GPUDeviceLostInfo);
   assert.equal(info.reason, 'unknown');

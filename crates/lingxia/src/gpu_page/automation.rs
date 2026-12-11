@@ -172,8 +172,11 @@ impl<T: ?Sized + Automated> GpuPageAutomation for GpuAutomation<T> {
         self.request(json!({"op": "hud", "on": on}))
     }
 
-    fn lose_device(&self) -> GpuFuture<Value> {
-        let reply = self.request(json!({"op": "loseDevice"}));
+    fn lose_device(&self, canvas: Option<(&str, Option<usize>)>) -> GpuFuture<Value> {
+        let reply = self.request(match canvas {
+            Some((css, index)) => json!({"op": "loseDevice", "css": css, "index": index}),
+            None => json!({"op": "loseDevice"}),
+        });
         let native = self.native.clone();
         Box::pin(async move {
             let call = reply.await?["call"]

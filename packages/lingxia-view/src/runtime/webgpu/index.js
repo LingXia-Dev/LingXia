@@ -1,11 +1,11 @@
 // The WebGPU binding of View pages: `navigator.gpu`, the `GPU*` interfaces and flag namespaces as
 // globals, where the native side has WebGPU.
 import { gpu, GPU, GPUAdapter, GPUAdapterInfo, GPUSupportedLimits } from './gpu.js';
-import { GPUDevice, GPUQueue, GPUDeviceLostInfo, loseGpuDevices, resetGpuDevices, liveDevices, pollLost, gpuTaskEnd, stateOf } from './device.js';
+import { GPUDevice, GPUQueue, GPUDeviceLostInfo, loseGpuDevices, loseGpuDevice, resetGpuDevices, liveDevices, pollLost, gpuTaskEnd, stateOf } from './device.js';
 import { objectInterfaces, rawCreate, flush, pollNow, gpuWake } from './objects.js';
 import { errorInterfaces } from './errors.js';
 import { GPUSupportedFeatures, WGSLLanguageFeatures } from './setlike.js';
-import { loseGpuCanvases } from '../gpu-canvas.js';
+import { loseGpuCanvases, lostCanvases, gpuCanvasDevice, endGpuCanvas } from '../gpu-canvas.js';
 import { GPUCanvasContext } from './canvas.js';
 
 export { gpu };
@@ -36,13 +36,24 @@ export function exposeWebGPU() {
 }
 
 /**
- * `lxdev page lose-device`: every live device of the page is lost, which ends the contexts
- * configured to them and every pending one; then every remaining context ends as a loss.
+ * `lxdev page lose-device`: every live device of the page is lost and every context ends as a
+ * loss. With `canvas`, only the device that canvas draws with is lost, which ends every canvas
+ * on it (and, as any device loss does, every pending one). Answers the devices lost and the
+ * labels of the canvases that ended.
  */
-export function loseGpu(why = 'lxdev page lose-device') {
-  const ended = loseGpuCanvases('the device was lost');
-  const devices = loseGpuDevices(why);
-  return JSON.stringify({ ended, devices });
+export function loseGpu(why = 'lxdev page lose-device', canvas = null) {
+  if (canvas !== null && gpuCanvasDevice(canvas) === undefined) return JSON.stringify({ error: 'E_INVALID_ARG: loseDevice takes a <canvas context="webgpu"> on the page' });
+  const { result: devices, canvases } = lostCanvases(() => {
+    if (canvas === null) {
+      loseGpuCanvases('the device was lost');
+      return loseGpuDevices(why);
+    }
+    const device = gpuCanvasDevice(canvas);
+    const lost = device ? +loseGpuDevice(device, why) : 0;
+    endGpuCanvas(canvas, 'the device was lost');
+    return lost;
+  });
+  return JSON.stringify({ devices, canvases });
 }
 
 export { resetGpuDevices, liveDevices, pollLost, gpuTaskEnd, gpuWake };

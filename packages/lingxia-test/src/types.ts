@@ -657,6 +657,13 @@ export interface TestView {
   metrics(options?: { windowMs?: number }): Promise<TestMetrics>;
   /** Draw the renderer's frame-statistics HUD over this GPU page, or stop. */
   hud(on: boolean): Promise<void>;
+  /**
+   * Lose this GPU page's WebGPU devices as a driver loss would, or only the one `canvas` draws
+   * with. Losing a canvas's device ends every canvas on that device; each reopens when the page
+   * next shows. Answers the devices lost and each ended canvas's `data-testid`, else its
+   * `aria-label`, else `null`. Rejects `E_NOT_SUPPORTED` on a WebView page.
+   */
+  loseDevice(canvas?: Locator): Promise<{ devices: number; canvases: (string | null)[] }>;
   /** A real OS tap at a page CSS point or locator's settled center. */
   tap(at: GestureTarget, options?: TapOptions): Promise<GestureTrace>;
   /** A real swipe at page CSS pixels; see [Gestures]. */

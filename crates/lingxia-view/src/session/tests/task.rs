@@ -77,7 +77,10 @@ fn a_webgpu_canvas_opens_on_a_shown_page_and_a_lost_device_reopens_it() {
     );
     page.gpu_canvas_visible(true).unwrap();
     assert_eq!(run(&mut page), "open 40x20 40");
-    assert_eq!(page.lose_gpu_canvases().unwrap()["ended"], 1);
+    assert_eq!(
+        page.lose_gpu_canvases(None).unwrap(),
+        serde_json::json!({ "devices": 0, "canvases": ["Game"] })
+    );
     assert_eq!(
         run(&mut page),
         "open 40x20 40,abort,dispose,open 40x20 40",

@@ -994,6 +994,7 @@ public struct GpuFrameAutomationFrame: Decodable, Sendable {
     /// Raw: the GPU video players' diagnostics (first-frame phases, rebinds, quality switches); its shape follows the video renderer, and no adapter reads it.
     public let video: GpuJSON?
     public let audio: GpuJSON?
+    public let webgpu: GpuFrameWebGpuStats?
     public let content: GpuFrameAutomationContent?
 
     enum CodingKeys: String, CodingKey {
@@ -1033,7 +1034,34 @@ public struct GpuFrameAutomationFrame: Decodable, Sendable {
         case transition = "transition"
         case video = "video"
         case audio = "audio"
+        case webgpu = "webgpu"
         case content = "content"
+    }
+}
+
+/// `WebGpuStats` in the frame contract.
+public struct GpuFrameWebGpuStats: Decodable, Sendable {
+    public let devices: UInt64
+    public let allocatedBytes: UInt64
+    public let lostTotal: UInt64
+    public let canvases: [GpuFrameWebGpuCanvasStats]
+
+    enum CodingKeys: String, CodingKey {
+        case devices = "devices"
+        case allocatedBytes = "allocatedBytes"
+        case lostTotal = "lostTotal"
+        case canvases = "canvases"
+    }
+}
+
+/// `WebGpuCanvasStats` in the frame contract.
+public struct GpuFrameWebGpuCanvasStats: Decodable, Sendable {
+    public let name: String?
+    public let frames: UInt64
+
+    enum CodingKeys: String, CodingKey {
+        case name = "name"
+        case frames = "frames"
     }
 }
 

@@ -666,7 +666,7 @@ pub(crate) async fn lxapp_dev_page_lose_device(
     page_name: Option<&str>,
 ) -> Result<serde_json::Value, String> {
     let app = auto::resolve_lxapp(appid.unwrap_or("current"))?;
-    auto::page_lose_device(&app, page_name).await
+    auto::page_lose_device(&app, page_name, None).await
 }
 
 /// Queries DOM nodes in the target page and returns a JSON description payload.

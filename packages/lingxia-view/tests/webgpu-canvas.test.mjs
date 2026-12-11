@@ -202,13 +202,44 @@ test('five lose-device cycles: each loss ends the context and one replacement re
   assert.equal(opened, 1);
   for (let cycle = 1; cycle <= 5; cycle++) {
     const answer = JSON.parse(loseGpu());
-    assert.deepEqual(answer, { ended: 1, devices: 1 }, `cycle ${cycle}`);
+    assert.deepEqual(answer, { devices: 1, canvases: ['g'] }, `cycle ${cycle}`);
     await tasks(16);
     assert.equal(opened, cycle + 1, `cycle ${cycle}: one replacement`);
     assert.equal(disposed, cycle, `cycle ${cycle}: the ended context's disposer ran`);
     assert.equal(liveDevices(), 1, `cycle ${cycle}: one device`);
   }
   assert.equal(calls.filter(call => call.startsWith('configure')).length, 6);
+});
+
+test('losing one canvas\'s device ends every canvas on that device and no other', async t => {
+  native(t);
+  globalThis.__lingxiaWarn = () => {};
+  t.after(() => { delete globalThis.__lingxiaWarn; gpuCanvasVisible(false); reset(); });
+  const opened = { a: 0, b: 0, c: 0 };
+  let shared = null;
+  const onContext = name => async event => {
+    // a and c draw with one device, b with its own.
+    const d = name === 'b' ? await (await gpu.requestAdapter()).requestDevice()
+      : await (shared ??= gpu.requestAdapter().then(adapter => adapter.requestDevice()));
+    event.canvas.getContext('webgpu').configure({ device: d, format: 'bgra8unorm' });
+    opened[name]++;
+    return () => { if (name !== 'b') shared = null; };
+  };
+  const canvas = (name, label) => h('canvas', { context: 'webgpu', 'aria-label': label, ...(name === 'c' ? {} : { 'data-testid': name }), onContext: onContext(name) });
+  const view = () => h('page', {}, canvas('a', 'A'), canvas('b', 'B'), canvas('c', 'Sea'));
+  const nodes = decodeWire(prepare(view, { env: {} })); commit();
+  const canvases = nodes.filter(node => node.props.onContext !== undefined || node.props.canvasDrawing !== undefined);
+  for (const node of canvases) dispatch(node.props.onLayout, JSON.stringify({ width: 10, height: 10, minContentWidth: 0, maxContentWidth: 0, scale: 2 }));
+  gpuCanvasVisible(true);
+  await tasks(16);
+  assert.deepEqual(opened, { a: 1, b: 1, c: 1 });
+  assert.equal(liveDevices(), 2);
+  const idOf = name => nodes.find(node => node.testId === name).props.canvasDrawing;
+  assert.deepEqual(JSON.parse(loseGpu(undefined, idOf('a'))), { devices: 1, canvases: ['a', 'Sea'] }, 'named by data-testid, else aria-label');
+  await tasks(20);
+  assert.deepEqual(opened, { a: 2, b: 1, c: 2 }, 'b draws on');
+  assert.equal(liveDevices(), 2);
+  assert.match(JSON.parse(loseGpu(undefined, 999)).error, /^E_INVALID_ARG/);
 });
 
 for (const cause of ['lose-device', 'a fault']) {

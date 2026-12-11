@@ -842,6 +842,17 @@ export interface PageUiFrame {
   imageCacheEntries: number;
   /** Bytes the page's live `ImageBitmap`s hold, inside their 256 MiB budget. */
   imageBitmapBytes: number;
+  /** The page's WebGPU; `null` when it never requested a device. */
+  webgpu: {
+    /** Live devices. */
+    devices: number;
+    /** Bytes the devices' live buffers and textures hold. */
+    allocatedBytes: number;
+    /** Devices the page heard as lost since it opened. */
+    lostTotal: number;
+    /** Each canvas that presented: its `data-testid`, else its `aria-label`, else `null`; its frames in the window. */
+    canvases: { name: string | null; frames: number }[];
+  } | null;
   /** Frames in the last second that showed declarative animation values. */
   animationFrames: number;
   /** Frames in the last second that ran `requestAnimationFrame` or canvas `onFrame` callbacks. */
@@ -1356,6 +1367,22 @@ export interface PageHudOptions extends PageRef {
   on: boolean;
 }
 
+/** Options of `loseDevice`. */
+export interface PageLoseDeviceOptions extends PageRef {
+  /** The canvas whose device is lost; every device of the page when left out. */
+  css?: string;
+  /** Its position among the selector's matches. */
+  index?: number;
+}
+
+/** What `loseDevice` lost. */
+export interface PageLostDevices {
+  /** Devices lost. */
+  devices: number;
+  /** Each ended canvas's `data-testid`, else its `aria-label`, else `null`. */
+  canvases: (string | null)[];
+}
+
 /** What `hud` left in force. */
 export interface PageHudState {
   /** The HUD is drawn. */
@@ -1552,6 +1579,13 @@ export interface PageDriver {
    * @throws {E_NOT_SUPPORTED} A WebView page.
    */
   hud(options: PageHudOptions): Promise<PageHudState>;
+  /**
+   * Lose a GPU page's WebGPU devices as a driver loss would, or only the one the `css` canvas
+   * draws with; that ends every canvas on the device, and each reopens when the page next shows.
+   * @throws {E_NOT_SUPPORTED} A WebView page.
+   * @throws {E_INVALID_ARG} `css` matches no WebGPU canvas.
+   */
+  loseDevice(options?: PageLoseDeviceOptions): Promise<PageLostDevices>;
   /**
    * Pin a GPU page's appearance and still its motion (reduced motion on, caret steady)
    * for this test run, or `clear`; device settings are untouched. The attempt's

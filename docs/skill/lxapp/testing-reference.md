@@ -92,6 +92,11 @@ resolves with the same numbers for a window it opens now: for an in-app meter,
 not a test. Mark a budget missed in a debug build as expected:
 `t.fail(reason)` when `(await t.app.metrics()).profile === 'debug'`.
 
+`t.app.view.loseDevice(canvas?)` loses the page's WebGPU devices, or only the
+one a canvas locator draws with, which ends every canvas on that device; each
+reopens on the next show. It answers `{ devices, canvases }` (each canvas's
+`data-testid`, else `aria-label`, else `null`).
+
 - Runs leave the window where it is: a GPU lxapp keeps rendering when covered.
   With a WebView lxapp open, a run brings a minimized or covered window to the
   front at its start, without focus; keep it uncovered (`lxdev host focus`).

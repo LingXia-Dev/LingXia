@@ -120,7 +120,7 @@ fn lose_device_loses_every_live_device_as_unknown() {
          globalThis.lost=d.lost.then(info=>info.reason+': '+info.message);",
     );
     assert_eq!(page.webgpu_devices(), 1);
-    let answer = page.lose_gpu_canvases().unwrap();
+    let answer = page.lose_gpu_canvases(None).unwrap();
     assert_eq!(answer["devices"], 1, "{answer}");
     assert_eq!(page.webgpu_devices(), 0);
     let seen = run(&mut page, "out.push(await lost)");
@@ -324,7 +324,7 @@ fn five_lose_device_cycles_each_rebuild_with_one_device_and_one_ring() {
             page.eval("__lingxiaWebGPUTest.raw.poll()").unwrap();
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
-        let answer = page.lose_gpu_canvases().unwrap();
+        let answer = page.lose_gpu_canvases(None).unwrap();
         assert_eq!(answer["devices"], 1, "cycle {cycle}: {answer}");
         assert_eq!(page.webgpu_devices(), 0, "cycle {cycle}");
         // D9: the frame on show outlives its device until the replacement's first frame.
@@ -613,4 +613,49 @@ fn a_hidden_page_settles_map_async_on_its_devices_poller() {
     }
     assert_eq!(js(&page, "out.join()"), "device,worked,7,done");
     assert!(wakes >= 1, "settled through the poller");
+}
+
+/// `page frame`'s WebGPU entry: absent until a device opens, then its devices, the bytes their
+/// buffers and textures hold, losses heard, and each canvas's presents.
+#[test]
+fn webgpu_stats_count_devices_bytes_losses_and_presents() {
+    let Some(mut page) = page() else { return };
+    let scope = page.renderer.videos.scope();
+    let window = std::time::Duration::from_secs(5);
+    assert_eq!(crate::session::webgpu::webgpu_stats(scope, window), None);
+    let seen = run(
+        &mut page,
+        "globalThis.d=await (await gpu.requestAdapter()).requestDevice();\
+         d.createBuffer({size:256,usage:0x08});d.createTexture({size:[4,4],format:'rgba8unorm',usage:0x10,mipLevelCount:2});\
+         const context=new OffscreenCanvas(8,8).getContext('webgpu');context.configure({device:d,format:'bgra8unorm'});\
+         for(let i=0;i<2;i++){const e=d.createCommandEncoder();e.beginRenderPass({colorAttachments:[{view:context.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store'}]}).end();d.queue.submit([e.finish()]);__lingxiaGpuTaskEnd();}\
+         await d.queue.onSubmittedWorkDone();out.push(1)",
+    );
+    assert_eq!(seen, "1");
+    let stats = crate::session::webgpu::webgpu_stats(scope, window).unwrap();
+    assert_eq!(stats["devices"], 1);
+    assert_eq!(stats["lostTotal"], 0);
+    // 256 + 4x4 and 2x2 RGBA8 mips; the canvas slots are the ring's, not the page's.
+    assert_eq!(stats["allocatedBytes"], 256 + 64 + 16);
+    assert_eq!(stats["canvases"].as_array().unwrap().len(), 1);
+    assert_eq!(stats["canvases"][0]["frames"], 2);
+    assert_eq!(page.lose_gpu_canvases(None).unwrap()["devices"], 1);
+    let stats = crate::session::webgpu::webgpu_stats(scope, window).unwrap();
+    assert_eq!(
+        (stats["devices"].clone(), stats["lostTotal"].clone()),
+        (0.into(), 1.into())
+    );
+    assert_eq!(stats["allocatedBytes"], 0);
+    run(
+        &mut page,
+        "(await (await gpu.requestAdapter()).requestDevice()).destroy();out.push(1)",
+    );
+    let stats = crate::session::webgpu::webgpu_stats(scope, window).unwrap();
+    assert_eq!(stats["lostTotal"], 1, "a destroy() is not a loss");
+    drop(page);
+    assert_eq!(
+        crate::session::webgpu::webgpu_stats(scope, window),
+        None,
+        "gone with the page"
+    );
 }

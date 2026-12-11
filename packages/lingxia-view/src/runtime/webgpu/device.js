@@ -135,7 +135,7 @@ function end(state, reason, message, collected = false) {
   live.delete(state.id);
   state.stream.clear();
   deviceEnded(state);
-  native('Destroy')?.(state.id);
+  native('Destroy')?.(state.id, reason !== 'destroyed' && !collected);
   state.resolveLost(new GPUDeviceLostInfo(INTERNAL, reason, message));
   // A lost page device ends every pending onContext of its page (contract §3c.5).
   if (reason !== 'destroyed' && !collected) endPendingGpuContexts(`its device was lost: ${message}`);
@@ -184,6 +184,12 @@ export function loseGpuDevices(message) {
   let count = 0;
   for (const state of [...live.values()]) if (end(state, 'unknown', message)) count++;
   return count;
+}
+
+/** `device` is lost as `loseGpuDevices` loses each: whether it was live. */
+export function loseGpuDevice(device, message) {
+  const state = stateOf(device);
+  return !!state && end(state, 'unknown', message);
 }
 
 /** The page reset: its devices end without a loss to report. */

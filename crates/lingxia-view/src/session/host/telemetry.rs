@@ -296,6 +296,32 @@ impl<A: PlatformAdapter> Inner<A> {
                 .unwrap_or_default();
             wall.saturating_sub(now.saturating_sub(at)).as_millis() as u64
         };
+        // Devices, their buffers and textures, losses, and each canvas's frames in the window.
+        #[cfg(feature = "gpu")]
+        let webgpu = main
+            .snapshot
+            .as_ref()
+            .and_then(|snapshot| {
+                crate::session::webgpu::webgpu_stats(
+                    snapshot.gpu_scope,
+                    window.unwrap_or(super::frame_stats::DEFAULT_WINDOW),
+                )
+            })
+            .map(|mut stats| {
+                for canvas in stats["canvases"].as_array_mut().into_iter().flatten() {
+                    let id = canvas["canvas"].take();
+                    canvas["name"] = id
+                        .as_u64()
+                        .and_then(|id| main.interaction.canvas_name(id))
+                        .into();
+                    if let Some(canvas) = canvas.as_object_mut() {
+                        canvas.remove("canvas");
+                    }
+                }
+                stats
+            });
+        #[cfg(not(feature = "gpu"))]
+        let webgpu = serde_json::Value::Null;
         serde_json::json!({
             "composite": presenter("composite"),
             "backdropCache": presenter("backdropCache"),
@@ -342,6 +368,8 @@ impl<A: PlatformAdapter> Inner<A> {
             "imageCacheEntries": entries,
             // Bytes the page's live `ImageBitmap`s hold, inside their 256 MiB budget.
             "imageBitmapBytes": main.snapshot.as_ref().and_then(|snapshot| snapshot.counters.get("imageBitmapBytes").cloned()).unwrap_or(0.into()),
+            // Devices, their buffers and textures, losses, and each canvas's frames in the window.
+            "webgpu": webgpu,
             "animationFrames": telemetry.animation_frames,
             "frameCallbacks": telemetry.frame_callbacks,
             "wakeups": telemetry.wakeups,

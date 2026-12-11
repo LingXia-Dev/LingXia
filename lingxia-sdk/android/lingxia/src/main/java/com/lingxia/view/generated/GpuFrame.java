@@ -996,8 +996,32 @@ public final class GpuFrame {
         public Object video() { return GpuFrame.readAny(json, "video", false); }
         /** `audio`: any? */
         public Object audio() { return GpuFrame.readAny(json, "audio", false); }
+        /** `webgpu`: WebGpuStats? */
+        public WebGpuStats webgpu() { JSONObject o = GpuFrame.readObject(json, "webgpu", false); return o == null ? null : new WebGpuStats(o); }
         /** `content`: AutomationContent? */
         public AutomationContent content() { JSONObject o = GpuFrame.readObject(json, "content", false); return o == null ? null : new AutomationContent(o); }
+    }
+
+    public static final class WebGpuStats {
+        public final JSONObject json;
+        public WebGpuStats(JSONObject json) { this.json = json; }
+        /** `devices`: usize */
+        public long devices() { return GpuFrame.readLong(json, "devices", true, true); }
+        /** `allocatedBytes`: u64 */
+        public long allocatedBytes() { return GpuFrame.readLong(json, "allocatedBytes", true, true); }
+        /** `lostTotal`: u64 */
+        public long lostTotal() { return GpuFrame.readLong(json, "lostTotal", true, true); }
+        /** `canvases`: WebGpuCanvasStats[] */
+        public WebGpuCanvasStats[] canvases() { return (WebGpuCanvasStats[]) GpuFrame.array(GpuFrame.readArray(json, "canvases", true), 1, "WebGpuCanvasStats", false); }
+    }
+
+    public static final class WebGpuCanvasStats {
+        public final JSONObject json;
+        public WebGpuCanvasStats(JSONObject json) { this.json = json; }
+        /** `name`: string? */
+        public String name() { return GpuFrame.readString(json, "name", false); }
+        /** `frames`: usize */
+        public long frames() { return GpuFrame.readLong(json, "frames", true, true); }
     }
 
     public static final class AutomationContent {
@@ -1615,6 +1639,8 @@ public final class GpuFrame {
             case "AutomationSticky": return AutomationSticky.class;
             case "AutomationQueryAll": return AutomationQueryAll.class;
             case "AutomationFrame": return AutomationFrame.class;
+            case "WebGpuStats": return WebGpuStats.class;
+            case "WebGpuCanvasStats": return WebGpuCanvasStats.class;
             case "AutomationContent": return AutomationContent.class;
             case "FrameBudget": return FrameBudget.class;
             case "StageMedians": return StageMedians.class;
@@ -1678,6 +1704,8 @@ public final class GpuFrame {
             case "AutomationSticky": return new AutomationSticky(json);
             case "AutomationQueryAll": return new AutomationQueryAll(json);
             case "AutomationFrame": return new AutomationFrame(json);
+            case "WebGpuStats": return new WebGpuStats(json);
+            case "WebGpuCanvasStats": return new WebGpuCanvasStats(json);
             case "AutomationContent": return new AutomationContent(json);
             case "FrameBudget": return new FrameBudget(json);
             case "StageMedians": return new StageMedians(json);

@@ -1744,6 +1744,13 @@ export class LiveFixture implements Fixture {
       hud: (on: boolean) => this.act("view.hud", on ? "on" : "off", async () => {
         await input.hud({ ...target, on });
       }),
+      loseDevice: (canvas?: Locator) => this.act("view.loseDevice", canvas instanceof PageLocator ? canvas.describe() : "", async () => {
+        if (canvas === undefined) return input.loseDevice({ ...target });
+        if (!(canvas instanceof PageLocator)) throw new TypeError("view.loseDevice() takes a locator from this view");
+        const match = await canvas.resolve(undefined, "loseDevice");
+        if (match.count !== 1) throw new Error(`view.loseDevice: ${canvas.describe()} matches ${match.count} elements, not one`);
+        return input.loseDevice({ ...target, css: canvas.selector, index: match.index });
+      }),
       tap: (at, options) => gestures.tap(at, options),
       swipe: (options) => gestures.swipe(options),
       drag: (locator, options) => gestures.drag(locator, options),

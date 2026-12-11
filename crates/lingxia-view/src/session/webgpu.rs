@@ -13,6 +13,59 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+/// A page's WebGPU as `page frame` reports it, by page scope, from its first device on.
+#[derive(Default)]
+struct Stats {
+    devices: usize,
+    allocated: u64,
+    lost: u64,
+    /// Each canvas's presents within the last [`FRAMES_KEPT`], oldest first.
+    frames: HashMap<i64, std::collections::VecDeque<std::time::Instant>>,
+}
+
+static STATS: std::sync::LazyLock<Mutex<HashMap<u64, Stats>>> =
+    std::sync::LazyLock::new(Default::default);
+const FRAMES_KEPT: std::time::Duration = std::time::Duration::from_secs(60);
+
+fn stats(scope: u64, update: impl FnOnce(&mut Stats)) {
+    update(
+        STATS
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .entry(scope)
+            .or_default(),
+    );
+}
+
+/// Page scope `scope`'s WebGPU over the last `window`: `{ devices, allocatedBytes, lostTotal,
+/// canvases: [{ canvas, frames }] }`, `None` when it never asked for a device.
+pub(crate) fn webgpu_stats(scope: u64, window: std::time::Duration) -> Option<serde_json::Value> {
+    let all = STATS.lock().unwrap_or_else(|p| p.into_inner());
+    let stats = all.get(&scope)?;
+    let since = std::time::Instant::now().checked_sub(window);
+    let mut canvases: Vec<_> = stats
+        .frames
+        .iter()
+        .map(|(canvas, presents)| {
+            let frames = presents
+                .iter()
+                .filter(|at| since.is_none_or(|since| **at >= since))
+                .count();
+            (*canvas, frames)
+        })
+        .collect();
+    canvases.sort_unstable();
+    Some(serde_json::json!({
+        "devices": stats.devices,
+        "allocatedBytes": stats.allocated,
+        "lostTotal": stats.lost,
+        "canvases": canvases
+            .into_iter()
+            .map(|(canvas, frames)| serde_json::json!({ "canvas": canvas, "frames": frames }))
+            .collect::<Vec<_>>(),
+    }))
+}
+
 /// Live devices per page (draft §6.2): a fifth `requestDevice` rejects.
 pub(crate) const DEVICE_CAP: usize = 4;
 
@@ -98,6 +151,10 @@ impl Drop for WebGpu {
             crate::webgpu::ring::forget_device(&device.exec.device);
         }
         crate::webgpu::ring::forget_scope(self.scope);
+        STATS
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(&self.scope);
     }
 }
 
@@ -237,6 +294,8 @@ impl WebGpu {
                 }),
             },
         );
+        let devices = self.devices.len();
+        stats(self.scope, |stats| stats.devices = devices);
         serde_json::json!({
             "device": id,
             "features": names::feature_names(features),
@@ -247,15 +306,29 @@ impl WebGpu {
 
     /// Ends device `id`: wgpu destroys it and every object of its table goes with it, and the
     /// canvas rings it drew into.
-    fn destroy(&mut self, id: u32) -> bool {
+    /// `lost` says the page heard it as a loss, not its own `destroy()`.
+    fn destroy(&mut self, id: u32, lost: bool) -> bool {
         match self.devices.remove(&id) {
             Some(entry) => {
                 crate::webgpu::ring::forget_device(&entry.exec.device);
                 entry.exec.device.destroy();
+                let (devices, allocated) = (self.devices.len(), self.allocated());
+                stats(self.scope, |stats| {
+                    stats.devices = devices;
+                    stats.allocated = allocated;
+                    stats.lost += u64::from(lost);
+                });
                 true
             }
             None => false,
         }
+    }
+
+    fn allocated(&self) -> u64 {
+        self.devices
+            .values()
+            .map(|device| device.exec.allocated_bytes())
+            .sum()
     }
 
     /// One flush of device `id`'s stream. A stream that does not decode is a runtime bug: the
@@ -305,7 +378,7 @@ impl WebGpu {
             }
             Err(error) => {
                 log::warn!(target: "lingxia_view", "VIEW_WEBGPU: a command stream did not decode, so its device is lost: {error}");
-                self.destroy(id);
+                self.destroy(id, true);
                 self.lost
                     .lock()
                     .unwrap_or_else(|p| p.into_inner())
@@ -537,7 +610,21 @@ impl WebGpu {
         if slot < 0 {
             return;
         }
-        if let Err(error) = ring.present(slot as usize, &device.exec.queue) {
+        let presented = ring.present(slot as usize, &device.exec.queue);
+        if presented.is_ok() {
+            let now = std::time::Instant::now();
+            stats(self.scope, |stats| {
+                let presents = stats.frames.entry(canvas).or_default();
+                while presents
+                    .front()
+                    .is_some_and(|at| now.duration_since(*at) > FRAMES_KEPT)
+                {
+                    presents.pop_front();
+                }
+                presents.push_back(now);
+            });
+        }
+        if let Err(error) = presented {
             ring.abandon(slot as usize);
             let message = format!("present: {error}");
             device
@@ -658,8 +745,8 @@ pub(super) fn install(
     let webgpu = Rc::clone(state);
     set(
         "__lingxiaGpuDestroy",
-        JSFunc::new(context, move |id: f64| -> bool {
-            webgpu.borrow_mut().destroy(id as u32)
+        JSFunc::new(context, move |id: f64, lost: bool| -> bool {
+            webgpu.borrow_mut().destroy(id as u32, lost)
         }),
     )?;
     let webgpu = Rc::clone(state);
@@ -928,13 +1015,19 @@ impl super::ViewSession {
                 & PENDING
                 != 0
         });
-        if !self.webgpu_pending.replace(false) && !shared {
-            return Ok(());
+        if self.webgpu_pending.replace(false) || shared {
+            use crate::engine::Hook as _;
+            self.context
+                .hook::<()>("__lingxiaGpuTaskEnd")
+                .map_err(|e| crate::engine::js_error(&self.context, e))?;
         }
-        use crate::engine::Hook as _;
-        self.context
-            .hook::<()>("__lingxiaGpuTaskEnd")
-            .map_err(|e| crate::engine::js_error(&self.context, e))
+        // What the task made or freed, for `page frame`; streams flushed within it count too.
+        let webgpu = self.webgpu.borrow();
+        if !webgpu.devices.is_empty() {
+            let allocated = webgpu.allocated();
+            stats(webgpu.scope, |stats| stats.allocated = allocated);
+        }
+        Ok(())
     }
 
     /// Pollers the last task asked for, for the host to start.

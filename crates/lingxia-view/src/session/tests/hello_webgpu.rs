@@ -559,10 +559,10 @@ fn three_and_pixi_pages_lose_their_device_and_regain_it() {
         let before = newest_frame(&page);
         // Every live device is lost: Pixi's support check also holds one, which it does not reopen.
         let devices = page.webgpu_devices();
-        let answer = page.lose_gpu_canvases().unwrap();
+        let answer = page.lose_gpu_canvases(None).unwrap();
         assert_eq!(
             answer,
-            serde_json::json!({ "ended": 1, "devices": devices }),
+            serde_json::json!({ "devices": devices, "canvases": [name] }),
             "{name}"
         );
         let ran = frames(&mut page, &mut at, 600, |page| {

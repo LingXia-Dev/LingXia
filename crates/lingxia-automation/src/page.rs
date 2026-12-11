@@ -481,6 +481,13 @@ struct JSHudOptions {
     on: bool,
 }
 
+#[derive(FromJSObject)]
+struct JSLoseDeviceOptions {
+    page: Option<String>,
+    css: Option<String>,
+    index: Option<f64>,
+}
+
 #[cfg(feature = "runtime")]
 async fn set_environment(
     ctx: &JSContext,
@@ -1029,6 +1036,19 @@ impl JSPageDriver {
     async fn hud(&self, ctx: JSContext, options: JSHudOptions) -> JSResult<JSValue> {
         let app = upgrade_authorized(&ctx, &self.lxapp)?;
         let value = auto::page_hud(&app, options.page.as_deref(), options.on)
+            .await
+            .map_err(fail(&app, options.page.as_deref()))?;
+        json_to_js(&ctx, &value)
+    }
+
+    /// Lose a GPU page's WebGPU devices, or only the one the `css` canvas draws with:
+    /// `{ devices, canvases }`.
+    #[js_method(rename = "loseDevice")]
+    async fn lose_device(&self, ctx: JSContext, options: JSLoseDeviceOptions) -> JSResult<JSValue> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        let index = options.index.map(|index| index.max(0.0) as usize);
+        let canvas = options.css.as_deref().map(|css| (css, index));
+        let value = auto::page_lose_device(&app, options.page.as_deref(), canvas)
             .await
             .map_err(fail(&app, options.page.as_deref()))?;
         json_to_js(&ctx, &value)

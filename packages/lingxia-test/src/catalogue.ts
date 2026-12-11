@@ -202,6 +202,7 @@ export const PAGE_DRIVER_API = [
   'gesture',
   'hud',
   'key',
+  'loseDevice',
   'pinState',
   'pointer',
   'semanticAction',

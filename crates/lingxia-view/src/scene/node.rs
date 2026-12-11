@@ -257,6 +257,9 @@ pub struct NodeSnapshot {
     pub identity: Identity,
     pub tag: &'static str,
     pub test_id: String,
+    /// A `<canvas>`'s id, what `loseDevice` names it by.
+    #[serde(skip)]
+    pub canvas: Option<u64>,
     pub text: String,
     /// A labelled leaf control's own content text, which `text` (its accessible name) replaces;
     /// `textContent` reads it, as the DOM does.

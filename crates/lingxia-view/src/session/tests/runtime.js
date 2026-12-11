@@ -12002,7 +12002,7 @@ ${compose(hook, seen)}`;}
     live.delete(state2.id);
     state2.stream.clear();
     deviceEnded(state2);
-    native2("Destroy")?.(state2.id);
+    native2("Destroy")?.(state2.id, reason !== "destroyed" && !collected4);
     state2.resolveLost(new GPUDeviceLostInfo(INTERNAL, reason, message));
     if (reason !== "destroyed" && !collected4) endPendingGpuContexts(`its device was lost: ${message}`);
     return true;
@@ -12043,6 +12043,10 @@ ${compose(hook, seen)}`;}
     let count = 0;
     for (const state2 of [...live.values()]) if (end2(state2, "unknown", message)) count++;
     return count;
+  }
+  function loseGpuDevice(device, message) {
+    const state2 = stateOf2(device);
+    return !!state2 && end2(state2, "unknown", message);
   }
   function resetGpuDevices() {
     for (const state2 of [...live.values()]) end2(state2, "destroyed", "the page was reset", true);
@@ -12183,6 +12187,7 @@ ${compose(hook, seen)}`;}
     return error instanceof Error ? error.message : String(error);
   };
   var nameOf = (props) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof props.ariaLabel === "string" && props.ariaLabel ? `WebGPU canvas ${JSON.stringify(props.ariaLabel)}` : typeof props["data-testid"] === "string" ? `WebGPU canvas ${JSON.stringify(props["data-testid"])}` : "a WebGPU canvas"};
+  var labelOf2 = (props) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [props.testId, props["data-testid"], props.ariaLabel, props["aria-label"]].find((value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof value === "string" && value}) ?? null};
   var nextTask2 = (fn) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return scheduler.yield().then(fn)};
   var pixels2 = (points, scale) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.max(1, Math.round(points * scale))};
   var headless = 0;
@@ -12296,7 +12301,7 @@ ${compose(hook, seen)}`;}
     if (typeof onContext !== "function") throw Error("VIEW_CANVAS: onContext takes a function (event) => disposer");
     if (onResize !== void 0 && typeof onResize !== "function") throw Error("VIEW_CANVAS: onResize takes a function (event) => void");
     if (maxScale !== void 0 && !(typeof maxScale === "number" && maxScale > 0 && maxScale <= 8)) throw Error("VIEW_CANVAS: maxScale takes a scale above 0, up to 8");
-    return { onContext, onResize, maxScale: maxScale ?? MAX_SCALE, name: nameOf(props) };
+    return { onContext, onResize, maxScale: maxScale ?? MAX_SCALE, name: nameOf(props), label: labelOf2(props) };
   }
   function canvasKind(props, cell) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const kind = props.context === "webgpu" ? "webgpu" : "2d";
@@ -12319,6 +12324,7 @@ ${compose(hook, seen)}`;}
       }
       state2.onResize = entry.onResize;
       state2.name = entry.name;
+      state2.label = entry.label;
       state2.id = entry.id;
       if (state2.maxScale !== entry.maxScale) {
         state2.maxScale = entry.maxScale;
@@ -12522,6 +12528,24 @@ ${compose(hook, seen)}`;}
     }
     trigger();
     return ended;
+  }
+  function lostCanvases(lose) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const open3 = [...live2.values()].filter((state2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !state2.needs});
+    const result2 = lose();
+    return { result: result2, canvases: open3.filter((state2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return state2.needs}).map((state2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return state2.label ?? null}) };
+  }
+  function gpuCanvasDevice(id) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const state2 of live2.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (state2.id === id && !state2.closed) return state2.record && !state2.record.ended ? state2.record.context?.device ?? null : null;}
+    return void 0;
+  }
+  function endGpuCanvas(id, why) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const state2 of live2.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (state2.id !== id || state2.needs) continue;
+      end3(state2, why);
+      state2.needs = true;
+      state2.resize = false;
+    }
+    trigger();
   }
   function gpuCanvasVisible(shown2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (visible !== (shown2 === true)) trace(`page ${shown2 === true ? "about to show" : "hidden"}, ${live2.size} WebGPU canvases`);
@@ -19069,10 +19093,19 @@ ${site}` : ""}`);
       if (!(name2 in globalThis)) Object.defineProperty(globalThis, name2, { value, writable: true, configurable: true });
     }
   }
-  function loseGpu(why = "lxdev page lose-device") {
-    const ended = loseGpuCanvases("the device was lost");
-    const devices = loseGpuDevices(why);
-    return JSON.stringify({ ended, devices });
+  function loseGpu(why = "lxdev page lose-device", canvas = null) {
+    if (canvas !== null && gpuCanvasDevice(canvas) === void 0) return JSON.stringify({ error: 'E_INVALID_ARG: loseDevice takes a <canvas context="webgpu"> on the page' });
+    const { result: devices, canvases } = lostCanvases(() => {
+      if (canvas === null) {
+        loseGpuCanvases("the device was lost");
+        return loseGpuDevices(why);
+      }
+      const device = gpuCanvasDevice(canvas);
+      const lost = device ? +loseGpuDevice(device, why) : 0;
+      endGpuCanvas(canvas, "the device was lost");
+      return lost;
+    });
+    return JSON.stringify({ devices, canvases });
   }
   var raw = Object.freeze({
     create: (device, name2, ...args) => {

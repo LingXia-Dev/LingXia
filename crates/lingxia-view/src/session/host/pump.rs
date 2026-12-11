@@ -908,6 +908,8 @@ impl<A: PlatformAdapter> Inner<A> {
             image_buckets,
             feedback,
             counters,
+            #[cfg(feature = "gpu")]
+            gpu_scope: session.renderer.videos.scope(),
             overrun: session.take_overrun(),
             canvas_overruns: session.take_canvas_overruns(),
             canvas_stepped: session.take_canvas_stepped(),

@@ -21,6 +21,8 @@ const fail = message => globalThis.__lingxiaCanvasFailed?.(message.slice(0, 2048
 const messageOf = thrown => { const error = sited(thrown); return error instanceof Error ? error.message : String(error); };
 const nameOf = props => typeof props.ariaLabel === 'string' && props.ariaLabel ? `WebGPU canvas ${JSON.stringify(props.ariaLabel)}`
   : typeof props['data-testid'] === 'string' ? `WebGPU canvas ${JSON.stringify(props['data-testid'])}` : 'a WebGPU canvas';
+// What a test names a canvas by: its data-testid, else its aria-label.
+const labelOf = props => [props.testId, props['data-testid'], props.ariaLabel, props['aria-label']].find(value => typeof value === 'string' && value) ?? null;
 const nextTask = fn => scheduler.yield().then(fn);
 const pixels = (points, scale) => Math.max(1, Math.round(points * scale));
 
@@ -133,7 +135,7 @@ export function resolveWebGPUCanvas(props, cell) {
   if (typeof onContext !== 'function') throw Error('VIEW_CANVAS: onContext takes a function (event) => disposer');
   if (onResize !== undefined && typeof onResize !== 'function') throw Error('VIEW_CANVAS: onResize takes a function (event) => void');
   if (maxScale !== undefined && !(typeof maxScale === 'number' && maxScale > 0 && maxScale <= 8)) throw Error('VIEW_CANVAS: maxScale takes a scale above 0, up to 8');
-  return { onContext, onResize, maxScale: maxScale ?? MAX_SCALE, name: nameOf(props) };
+  return { onContext, onResize, maxScale: maxScale ?? MAX_SCALE, name: nameOf(props), label: labelOf(props) };
 }
 
 /** A canvas mounted as one kind keeps it: a later `context` change is ignored and reported. */
@@ -159,7 +161,7 @@ export function commitGpuCanvases(canvases) {
       live.set(cell, state);
       trace(`${entry.name}: mounted`);
     }
-    state.onResize = entry.onResize; state.name = entry.name; state.id = entry.id;
+    state.onResize = entry.onResize; state.name = entry.name; state.label = entry.label; state.id = entry.id;
     if (state.maxScale !== entry.maxScale) { state.maxScale = entry.maxScale; resized(state); }
   }
   trigger();
@@ -347,6 +349,29 @@ export function endPendingGpuContexts(why) {
   }
   trigger();
   return ended;
+}
+
+/** Runs `lose`, answering its result and the labels of the canvases whose context it ended. */
+export function lostCanvases(lose) {
+  const open = [...live.values()].filter(state => !state.needs);
+  const result = lose();
+  return { result, canvases: open.filter(state => state.needs).map(state => state.label ?? null) };
+}
+
+/** The device canvas `id`'s context draws with: null for none yet, undefined for no WebGPU canvas `id`. */
+export function gpuCanvasDevice(id) {
+  for (const state of live.values()) if (state.id === id && !state.closed) return state.record && !state.record.ended ? state.record.context?.device ?? null : null;
+  return undefined;
+}
+
+/** Ends canvas `id`'s context, if it still has one, with one replacement at the next show. */
+export function endGpuCanvas(id, why) {
+  for (const state of live.values()) {
+    if (state.id !== id || state.needs) continue;
+    end(state, why);
+    state.needs = true; state.resize = false;
+  }
+  trigger();
 }
 
 /** Native: the page is about to show, or left the screen; contexts stay across hide and show. */

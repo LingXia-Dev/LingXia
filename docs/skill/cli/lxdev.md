@@ -44,6 +44,8 @@ takes a name or an `instance_id` from `page list`). A native-opened plugin page
   `--by dx,dy`; `page hover` holds until the next hover.
 - A GPU page has no DOM: `page eval` is for WebView pages, Logic state is
   `app eval`. `page frame` and `page hud` are GPU only.
+- `page frame`'s `webgpu` is `null` until the page requests a device, then its live
+  devices, `allocatedBytes`, `lostTotal` and each canvas's frames in the window.
 - On a Runner a GPU page's `page screenshot` is the simulated device's pixels,
   viewport × the preset's pixel ratio, on any Mac screen.
 

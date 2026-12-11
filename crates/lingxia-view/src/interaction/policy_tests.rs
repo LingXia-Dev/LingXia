@@ -69,6 +69,7 @@ pub(crate) fn node(identity: &str, tag: &'static str, bounds: [f32; 4]) -> NodeS
         identity: identity.into(),
         tag,
         test_id: String::new(),
+        canvas: None,
         text: String::new(),
         content: None,
         bounds,

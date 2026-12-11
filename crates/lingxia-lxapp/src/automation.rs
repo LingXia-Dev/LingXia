@@ -1193,10 +1193,15 @@ pub async fn page_hud(
     }
 }
 
-/// End a GPU page's WebGPU canvas contexts as a lost device would: `{ ended }`.
-pub async fn page_lose_device(app: &Arc<LxApp>, page_name: Option<&str>) -> Result<Value, String> {
+/// Lose a GPU page's WebGPU devices, or only the one the `canvas` match draws with:
+/// `{ devices, canvases }`.
+pub async fn page_lose_device(
+    app: &Arc<LxApp>,
+    page_name: Option<&str>,
+    canvas: Option<(&str, Option<usize>)>,
+) -> Result<Value, String> {
     match gpu::backend(app, page_name)? {
-        Some(page) => page.lose_device().await,
+        Some(page) => page.lose_device(canvas).await,
         None => Err("E_NOT_SUPPORTED: WebGPU canvases are on GPU pages".into()),
     }
 }

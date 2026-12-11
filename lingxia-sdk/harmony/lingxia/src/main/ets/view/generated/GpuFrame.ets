@@ -625,7 +625,22 @@ export interface GpuFrameAutomationFrame {
   /** Raw: the GPU video players' diagnostics (first-frame phases, rebinds, quality switches); its shape follows the video renderer, and no adapter reads it. */
   video?: Object | null;
   audio?: Object | null;
+  webgpu?: GpuFrameWebGpuStats | null;
   content?: GpuFrameAutomationContent | null;
+}
+
+/** `WebGpuStats` in the frame contract. */
+export interface GpuFrameWebGpuStats {
+  devices: number;
+  allocatedBytes: number;
+  lostTotal: number;
+  canvases: GpuFrameWebGpuCanvasStats[];
+}
+
+/** `WebGpuCanvasStats` in the frame contract. */
+export interface GpuFrameWebGpuCanvasStats {
+  name?: string | null;
+  frames: number;
 }
 
 /** `AutomationContent` in the frame contract. */

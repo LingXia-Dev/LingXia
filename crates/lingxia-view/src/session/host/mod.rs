@@ -118,6 +118,9 @@ pub struct FrameSnapshot {
     pub feedback: crate::interaction::chrome::FeedbackStyle,
     /// The presenter's own counters, reported with the metrics.
     counters: serde_json::Map<String, serde_json::Value>,
+    /// Where `page frame` finds the page's WebGPU stats, which change between frames.
+    #[cfg(feature = "gpu")]
+    gpu_scope: u64,
     /// The warning for a render in this frame that finished past its budget.
     overrun: Option<String>,
     /// `onFrame` runs of this frame that overran their budget.
@@ -2006,7 +2009,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
             Some("environment") => self.set_test_environment(request),
             Some("advanceMotion") => self.advance_motion(request),
             Some("advanceFrames") => self.advance_frames(request),
-            Some("loseDevice") => self.lose_device(),
+            Some("loseDevice") => self.lose_device((!css.is_empty()).then_some((css, index))),
             Some("advanceTime") => self.advance_time(request),
             Some("pinState") => {
                 let hover = request["hover"]
@@ -2052,14 +2055,20 @@ impl<A: PlatformAdapter> ViewHost<A> {
 
     /// `{op: "advanceFrames", count, deltaMs}`: on a still page, run `count` canvas frames
     /// `deltaMs` apart, one presented frame each; poll `result` until the last has presented.
-    /// `{op: "loseDevice"}`: lose the page's WebGPU devices and end its canvas contexts; each
-    /// canvas opens one replacement when the page is next about to show. Poll `result` for
-    /// `{ ended, devices }`.
-    fn lose_device(&self) -> Result<serde_json::Value, String> {
+    /// `{op: "loseDevice", css?, index?}`: lose the page's WebGPU devices, or only the one the
+    /// matched canvas draws with, and end the canvas contexts on them; each canvas opens one
+    /// replacement when the page is next about to show. Poll `result` for `{ devices, canvases }`.
+    fn lose_device(
+        &self,
+        target: Option<(&str, Option<usize>)>,
+    ) -> Result<serde_json::Value, String> {
+        let canvas = target
+            .map(|(css, index)| self.inner.main().interaction.canvas_target(css, index))
+            .transpose()?;
         let call = self.automation_call()?;
         self.inner.work(
             Guard::Page(self.inner.lifecycle.page()),
-            |_, session| session.lose_gpu_canvases(),
+            move |_, session| session.lose_gpu_canvases(canvas),
             move |inner, result| {
                 let result =
                     result.unwrap_or_else(|| Err("E_PAGE_NOT_READY: the page went away".into()));

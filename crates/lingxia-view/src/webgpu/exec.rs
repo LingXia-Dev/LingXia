@@ -1700,6 +1700,18 @@ impl Exec {
         self.objects.len()
     }
 
+    /// Bytes the live buffers and textures hold, as their descriptors size them.
+    pub fn allocated_bytes(&self) -> u64 {
+        self.objects
+            .values()
+            .map(|object| match object {
+                Obj::Buffer { size, .. } => *size,
+                Obj::Texture(texture) => texture_bytes(texture),
+                _ => 0,
+            })
+            .sum()
+    }
+
     /// Registers a texture made outside the stream (a canvas slot) under `id`.
     pub fn adopt_texture(&mut self, id: u32, texture: wgpu::Texture) -> bool {
         if !self.adopt_texture_id(id) {
@@ -1806,4 +1818,29 @@ fn texture_descriptor(
         .map(|f| texture_format(f.name()))
         .collect::<Res<Vec<_>>>()?;
     create(&formats)
+}
+
+/// A texture's bytes over its mips and samples, from its format's block size.
+fn texture_bytes(texture: &wgpu::Texture) -> u64 {
+    let format = texture.format();
+    let (bw, bh) = format.block_dimensions();
+    let block = format
+        .block_copy_size(None)
+        .or_else(|| format.target_pixel_byte_cost())
+        .unwrap_or(4);
+    let size = texture.size();
+    let layers = u64::from(size.depth_or_array_layers);
+    (0..texture.mip_level_count())
+        .map(|mip| {
+            let width = (size.width >> mip).max(1).div_ceil(bw);
+            let height = (size.height >> mip).max(1).div_ceil(bh);
+            let depth = if texture.dimension() == wgpu::TextureDimension::D3 {
+                (layers >> mip).max(1)
+            } else {
+                layers
+            };
+            u64::from(width) * u64::from(height) * depth * u64::from(block)
+        })
+        .sum::<u64>()
+        * u64::from(texture.sample_count())
 }
