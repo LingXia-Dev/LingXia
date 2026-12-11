@@ -33,7 +33,7 @@ pub(crate) struct DialogFilter {
 pub(crate) struct OpenDialog {
     pub kind: DialogKind,
     pub title: Option<String>,
-    pub default_path: Option<String>,
+    pub start_in: Option<String>,
     pub filters: Vec<DialogFilter>,
     /// Key of the WebView whose window owns the dialog.
     pub owner: Option<String>,
@@ -98,7 +98,7 @@ fn run(dialog: &OpenDialog, owner: Option<HWND>) -> windows::core::Result<Option
         }
 
         // A default folder that does not resolve is only a hint; open anyway.
-        if let Some(path) = &dialog.default_path {
+        if let Some(path) = &dialog.start_in {
             match SHCreateItemFromParsingName::<_, _, IShellItem>(
                 &HSTRING::from(path.replace('/', "\\")),
                 None,

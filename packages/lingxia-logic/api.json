@@ -7123,7 +7123,7 @@
       ],
       "tags": {
         "platform": [
-          "Android, HarmonyOS phones and tablets: no system folder picker, so only a `defaultPath` in lxapp storage works."
+          "Android, HarmonyOS phones and tablets: no system folder picker, so only a `startIn` in lxapp storage works."
         ],
         "supports": [
           "pick.directory"
@@ -7131,7 +7131,7 @@
         "throws": [
           {
             "code": "E_NOT_SUPPORTED",
-            "when": "No system folder picker and `defaultPath` is not in lxapp storage."
+            "when": "No system folder picker and `startIn` is not in lxapp storage."
           },
           {
             "code": "E_ABORT",
@@ -7178,7 +7178,7 @@
         "throws": [
           {
             "code": "E_INVALID_ARG",
-            "when": "A `defaultPath` outside lxapp storage, or a filter without `extensions`."
+            "when": "A `startIn` outside lxapp storage, or a filter without `extensions`."
           },
           {
             "code": "E_ABORT",
@@ -7231,7 +7231,7 @@
         "throws": [
           {
             "code": "E_INVALID_ARG",
-            "when": "A `defaultPath` outside lxapp storage, or a filter without `extensions`."
+            "when": "A `startIn` outside lxapp storage, or a filter without `extensions`."
           },
           {
             "code": "E_ABORT",
@@ -17004,7 +17004,7 @@
             "throws": [
               {
                 "code": "E_INVALID_ARG",
-                "when": "A `defaultPath` outside lxapp storage, or a filter without `extensions`."
+                "when": "A `startIn` outside lxapp storage, or a filter without `extensions`."
               },
               {
                 "code": "E_ABORT",
@@ -17031,7 +17031,7 @@
             "throws": [
               {
                 "code": "E_INVALID_ARG",
-                "when": "A `defaultPath` outside lxapp storage, or a filter without `extensions`."
+                "when": "A `startIn` outside lxapp storage, or a filter without `extensions`."
               },
               {
                 "code": "E_ABORT",
@@ -17056,7 +17056,7 @@
           "description": "Ask the person for a folder; resolves `canceled` only when they dismiss the picker.\nThe picked `path` is a read-only root that `lx.fs` reads and `lx.fs.copy`\ntake as `<path>/<relative>`, each segment percent-encoded; nothing outside\nit resolves, including through a symlink.",
           "tags": {
             "platform": [
-              "Android, HarmonyOS phones and tablets: no system folder picker, so only a `defaultPath` in lxapp storage works."
+              "Android, HarmonyOS phones and tablets: no system folder picker, so only a `startIn` in lxapp storage works."
             ],
             "supports": [
               "pick.directory"
@@ -17064,7 +17064,7 @@
             "throws": [
               {
                 "code": "E_NOT_SUPPORTED",
-                "when": "No system folder picker and `defaultPath` is not in lxapp storage."
+                "when": "No system folder picker and `startIn` is not in lxapp storage."
               },
               {
                 "code": "E_ABORT",
@@ -17223,7 +17223,7 @@
       "description": "Options for `lx.pick.directory`.",
       "fields": [
         {
-          "name": "defaultPath",
+          "name": "startIn",
           "type": "string | undefined",
           "required": false,
           "summary": "The directory the dialog opens in; the platform's choice when absent.",
@@ -17265,7 +17265,7 @@
           "description": "Optional file filters. Empty or omitted means all file types."
         },
         {
-          "name": "defaultPath",
+          "name": "startIn",
           "type": "string | undefined",
           "required": false,
           "summary": "Initial directory the dialog opens in.",

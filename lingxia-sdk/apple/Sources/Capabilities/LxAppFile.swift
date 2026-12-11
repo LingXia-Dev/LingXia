@@ -88,7 +88,7 @@ enum LxAppFile {
     @discardableResult
     static func chooseFile(
         title: String,
-        defaultPath: String,
+        startIn: String,
         multiple: Bool,
         filtersJson: String,
         callbackId: UInt64
@@ -99,7 +99,7 @@ enum LxAppFile {
         }
 
         let filterSpec = IOSLocalFileFilterSpec(filtersJson: filtersJson)
-        if !multiple, let rootURL = resolveLocalChooserRoot(defaultPath) {
+        if !multiple, let rootURL = resolveLocalChooserRoot(startIn) {
             let coordinator = IOSLocalFileChooserCoordinator(
                 mode: .file(filterSpec: filterSpec),
                 rootURL: rootURL,
@@ -120,13 +120,13 @@ enum LxAppFile {
             callbackId: callbackId
         )
         pickerCoordinator = coordinator
-        return coordinator.present(from: presenter, title: title, defaultPath: defaultPath)
+        return coordinator.present(from: presenter, title: title, startIn: startIn)
     }
 
     @discardableResult
     static func chooseDirectory(
         title: String,
-        defaultPath: String,
+        startIn: String,
         callbackId: UInt64
     ) -> Bool {
         guard let presenter = LxApp.topViewController() else {
@@ -134,7 +134,7 @@ enum LxAppFile {
             return false
         }
 
-        if let rootURL = resolveLocalChooserRoot(defaultPath) {
+        if let rootURL = resolveLocalChooserRoot(startIn) {
             let coordinator = IOSLocalFileChooserCoordinator(
                 mode: .directory,
                 rootURL: rootURL,
@@ -152,7 +152,7 @@ enum LxAppFile {
             callbackId: callbackId
         )
         pickerCoordinator = coordinator
-        return coordinator.present(from: presenter, title: title, defaultPath: defaultPath)
+        return coordinator.present(from: presenter, title: title, startIn: startIn)
     }
 
     fileprivate static func clearPickerCoordinator(_ coordinator: IOSDocumentPickerCoordinator? = nil) {
@@ -280,7 +280,7 @@ private final class IOSDocumentPickerCoordinator: NSObject, UIDocumentPickerDele
         self.callbackId = callbackId
     }
 
-    func present(from presenter: UIViewController, title: String, defaultPath: String) -> Bool {
+    func present(from presenter: UIViewController, title: String, startIn: String) -> Bool {
         let controller: UIDocumentPickerViewController
         switch mode {
         case .file(let multiple, let contentTypes):
@@ -299,7 +299,7 @@ private final class IOSDocumentPickerCoordinator: NSObject, UIDocumentPickerDele
 
         controller.delegate = self
         controller.modalPresentationStyle = .formSheet
-        applyDefaultPath(defaultPath, to: controller)
+        applyStartIn(startIn, to: controller)
         picker = controller
         presenter.present(controller, animated: true)
         let _ = title
@@ -345,8 +345,8 @@ private final class IOSDocumentPickerCoordinator: NSObject, UIDocumentPickerDele
         let _ = onCallback(callbackId, true, json)
     }
 
-    private func applyDefaultPath(_ defaultPath: String, to controller: UIDocumentPickerViewController) {
-        let trimmed = defaultPath.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func applyStartIn(_ startIn: String, to controller: UIDocumentPickerViewController) {
+        let trimmed = startIn.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             return
         }
@@ -813,8 +813,8 @@ private func parseDocumentContentTypes(_ filtersJson: String) -> [UTType] {
     return contentTypes.isEmpty ? allFileContentTypes() : Array(Set(contentTypes))
 }
 
-private func resolveLocalChooserRoot(_ defaultPath: String) -> URL? {
-    let trimmed = defaultPath.trimmingCharacters(in: .whitespacesAndNewlines)
+private func resolveLocalChooserRoot(_ startIn: String) -> URL? {
+    let trimmed = startIn.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else {
         return nil
     }
@@ -956,7 +956,7 @@ enum LxAppFile {
     @discardableResult
     static func chooseFile(
         title: String,
-        defaultPath: String,
+        startIn: String,
         multiple: Bool,
         filtersJson: String,
         callbackId: UInt64
@@ -969,7 +969,7 @@ enum LxAppFile {
         if !title.isEmpty {
             panel.title = title
         }
-        applyDefaultPath(defaultPath, to: panel)
+        applyStartIn(startIn, to: panel)
         let contentTypes = parseDocumentContentTypesForMac(filtersJson)
         if !contentTypes.isEmpty, !(contentTypes.count == 1 && contentTypes.first == .item) {
             panel.allowedContentTypes = contentTypes
@@ -1000,7 +1000,7 @@ enum LxAppFile {
     @discardableResult
     static func chooseDirectory(
         title: String,
-        defaultPath: String,
+        startIn: String,
         callbackId: UInt64
     ) -> Bool {
         let panel = NSOpenPanel()
@@ -1011,7 +1011,7 @@ enum LxAppFile {
         if !title.isEmpty {
             panel.title = title
         }
-        applyDefaultPath(defaultPath, to: panel)
+        applyStartIn(startIn, to: panel)
 
         guard panel.runModal() == .OK else {
             let _ = onCallback(callbackId, true, "{\"canceled\":true,\"paths\":[]}")
@@ -1035,8 +1035,8 @@ enum LxAppFile {
         return true
     }
 
-    private static func applyDefaultPath(_ defaultPath: String, to panel: NSOpenPanel) {
-        let trimmed = defaultPath.trimmingCharacters(in: .whitespacesAndNewlines)
+    private static func applyStartIn(_ startIn: String, to panel: NSOpenPanel) {
+        let trimmed = startIn.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             return
         }

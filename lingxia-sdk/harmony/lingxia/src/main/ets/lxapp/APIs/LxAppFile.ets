@@ -99,7 +99,7 @@ export class LxAppFile {
     callbackId: string,
     multiple: string,
     title: string,
-    defaultPath: string,
+    startIn: string,
     filtersJson: string
   ): boolean {
     const context = Lingxia.context;
@@ -111,7 +111,7 @@ export class LxAppFile {
       return false;
     }
 
-    const localRoot = String(multiple ?? '') !== '1' ? resolveLocalFileChooserRoot(defaultPath) : null;
+    const localRoot = String(multiple ?? '') !== '1' ? resolveLocalFileChooserRoot(startIn) : null;
     if (localRoot) {
       return LocalFileChooserOverlayManager.show({
         title: title && title.length > 0 ? title : '',
@@ -146,7 +146,7 @@ export class LxAppFile {
   public static chooseDirectory(
     callbackId: string,
     title: string,
-    defaultPath: string
+    startIn: string
   ): boolean {
     const context = Lingxia.context;
     const id = String(callbackId ?? '').trim();
@@ -157,7 +157,7 @@ export class LxAppFile {
       return false;
     }
 
-    const localRoot = resolveLocalFileChooserRoot(defaultPath);
+    const localRoot = resolveLocalFileChooserRoot(startIn);
     if (localRoot) {
       return LocalFileChooserOverlayManager.show({
         title: title && title.length > 0 ? title : '',

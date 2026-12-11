@@ -18,7 +18,7 @@ export default [
     title: "pick.directory returns a grant the lxapp can read",
     mode: "external-ui",
     covers: ["lx.pick.directory"],
-    reason: "the desktop / HarmonyOS 2-in-1 folder picker is an OS dialog with no in-process driver; Android and HarmonyOS phones reject without defaultPath (E_NOT_SUPPORTED) and use the in-app chooser with it",
+    reason: "the desktop / HarmonyOS 2-in-1 folder picker is an OS dialog with no in-process driver; Android and HarmonyOS phones reject without startIn (E_NOT_SUPPORTED) and use the in-app chooser with it",
   },
   {
     id: "PEND-DESTRUCTIVE-001",

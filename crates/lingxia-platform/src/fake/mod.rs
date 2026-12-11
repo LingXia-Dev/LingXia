@@ -1346,7 +1346,7 @@ mod tests {
             assert_eq!(absent(fake.set_tray_badge("1")), !caps.badge.tray);
             let request = PickDirectory {
                 title: None,
-                default_path: None,
+                start_in: None,
                 owner: None,
             };
             let picked = tokio::runtime::Builder::new_current_thread()

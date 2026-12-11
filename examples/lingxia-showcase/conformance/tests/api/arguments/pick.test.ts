@@ -6,7 +6,7 @@ const fileRows: readonly Row[] = [
   ['filters not array', [{ filters: 'x' }], 'E_INVALID_ARG'],
   ['filter without extensions', [{ filters: [{}] }], 'E_INVALID_ARG'],
   ['number extensions', [{ filters: [{ extensions: 1 }] }], 'E_INVALID_ARG'],
-  ['native default path', [{ defaultPath: '/etc' }], 'E_INVALID_ARG'],
+  ['native startIn path', [{ startIn: '/etc' }], 'E_INVALID_ARG'],
   ['aborted signal', [{ signal: ABORTED }], 'E_ABORT'],
 ];
 

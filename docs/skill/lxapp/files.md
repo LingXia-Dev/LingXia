@@ -137,7 +137,7 @@ const videos = r.files.filter(f => f.type.startsWith('video/'))
 - A `pick.directory` `path` is a read-only root: read a child as
   `` `${path}/${relative}` `` (percent-encode each segment); `lx.fs.file`
   throws on a missing child, so check `exists` first. On Android and HarmonyOS
-  phones it needs a `defaultPath` in lxapp storage, else `E_NOT_SUPPORTED`:
+  phones it needs a `startIn` in lxapp storage, else `E_NOT_SUPPORTED`:
   fall back to `pick.files`.
 
 ## Media outputs

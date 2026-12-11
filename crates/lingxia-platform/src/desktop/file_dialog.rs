@@ -14,7 +14,7 @@ pub async fn pick_file_desktop(request: PickFiles) -> Result<PickedFiles, Error>
         apply_common_options(
             rfd::AsyncFileDialog::new(),
             &request.title,
-            &request.default_path,
+            &request.start_in,
         ),
         &request.filters,
     );
@@ -26,7 +26,7 @@ pub async fn pick_file_desktop(request: PickFiles) -> Result<PickedFiles, Error>
             serde_json::json!({
                 "title": request.title,
                 "multiple": request.multiple,
-                "defaultPath": request.default_path,
+                "startIn": request.start_in,
                 "filters": request.filters.iter().map(|f| serde_json::json!({
                     "name": f.name,
                     "extensions": f.extensions,
@@ -91,7 +91,7 @@ pub async fn pick_directory_desktop(
     let dialog = apply_common_options(
         rfd::AsyncFileDialog::new(),
         &request.title,
-        &request.default_path,
+        &request.start_in,
     );
     match dialog.pick_folder().await {
         Some(handle) => Ok(UserChoice::Chosen(picked(handle))),
@@ -114,12 +114,12 @@ fn picked(handle: rfd::FileHandle) -> PickedPath {
 fn apply_common_options(
     mut dialog: rfd::AsyncFileDialog,
     title: &Option<String>,
-    default_path: &Option<String>,
+    start_in: &Option<String>,
 ) -> rfd::AsyncFileDialog {
     if let Some(value) = title {
         dialog = dialog.set_title(value);
     }
-    if let Some(value) = default_path {
+    if let Some(value) = start_in {
         dialog = dialog.set_directory(value);
     }
     dialog

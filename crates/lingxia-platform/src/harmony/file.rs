@@ -36,7 +36,7 @@ impl Files for Platform {
             let callback_id = callback_id.to_string();
             let multiple = if request.multiple { "1" } else { "0" };
             let title = request.title.clone().unwrap_or_default();
-            let default_path = request.default_path.clone().unwrap_or_default();
+            let start_in = request.start_in.clone().unwrap_or_default();
             let filters_json = serde_json::to_string(
                 &request
                     .filters
@@ -47,7 +47,7 @@ impl Files for Platform {
             .map_err(|e| Error::internal(format!("serialize filters failed: {e}")))?;
             lingxia_messaging::arkts::call_arkts(
                 "chooseFile",
-                &[&callback_id, multiple, &title, &default_path, &filters_json],
+                &[&callback_id, multiple, &title, &start_in, &filters_json],
             )
             .map_err(|e| Error::internal(format!("Failed to choose file: {}", e)))
         })
@@ -62,10 +62,10 @@ impl Files for Platform {
         let payload = crate::rt::native_call(|callback_id| {
             let callback_id = callback_id.to_string();
             let title = request.title.clone().unwrap_or_default();
-            let default_path = request.default_path.clone().unwrap_or_default();
+            let start_in = request.start_in.clone().unwrap_or_default();
             lingxia_messaging::arkts::call_arkts(
                 "chooseDirectory",
-                &[&callback_id, &title, &default_path],
+                &[&callback_id, &title, &start_in],
             )
             .map_err(|e| Error::internal(format!("Failed to choose directory: {}", e)))
         })
@@ -73,7 +73,7 @@ impl Files for Platform {
         .map_err(|err| {
             if err.is(lingxia_error::code::NOT_SUPPORTED) {
                 Error::not_supported(
-                    "pickDirectory on this HarmonyOS device needs a defaultPath in lxapp storage: \
+                    "pickDirectory on this HarmonyOS device needs a startIn in lxapp storage: \
                      the system folder picker is 2-in-1 only"
                         .to_string(),
                 )

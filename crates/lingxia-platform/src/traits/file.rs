@@ -36,7 +36,7 @@ pub struct PickFiles {
     pub multiple: bool,
     pub filters: Vec<FileDialogFilter>,
     pub title: Option<String>,
-    pub default_path: Option<String>,
+    pub start_in: Option<String>,
     /// Key of the WebView whose window owns the dialog; used on Windows.
     pub owner: Option<String>,
 }
@@ -44,7 +44,7 @@ pub struct PickFiles {
 #[derive(Debug, Clone)]
 pub struct PickDirectory {
     pub title: Option<String>,
-    pub default_path: Option<String>,
+    pub start_in: Option<String>,
     /// Key of the WebView whose window owns the dialog; used on Windows.
     pub owner: Option<String>,
 }

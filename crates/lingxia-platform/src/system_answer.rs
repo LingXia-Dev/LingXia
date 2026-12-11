@@ -161,7 +161,7 @@ pub fn try_pick_file(
         serde_json::json!({
             "title": request.title,
             "multiple": request.multiple,
-            "defaultPath": request.default_path,
+            "startIn": request.start_in,
             "filters": request.filters.iter().map(|f| serde_json::json!({
                 "name": f.name,
                 "extensions": f.extensions,
@@ -414,7 +414,7 @@ mod tests {
         let req = crate::traits::file::PickFiles {
             title: None,
             multiple: false,
-            default_path: None,
+            start_in: None,
             filters: vec![],
             owner: None,
         };

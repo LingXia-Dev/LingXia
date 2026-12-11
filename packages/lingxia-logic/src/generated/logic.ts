@@ -2723,7 +2723,7 @@ export type PickDirectoryOptions = {
      * The directory the dialog opens in; the platform's choice when absent.
      * @platform Android, HarmonyOS phones and tablets: only a directory in lxapp storage, which opens the in-app chooser.
      */
-    defaultPath?: string;
+    startIn?: string;
     /** Aborting it rejects the call at once; a system picker stays until the person closes it, and what it returns is dropped. When its page unloads, it closes as if the person dismissed it. */
     signal?: AbortSignal;
 };
@@ -2746,7 +2746,7 @@ export type PickFileOptions = {
      * When this resolves to an app-local directory, LingXia may use its internal
      * file picker. When omitted, the platform system file picker is used.
      */
-    defaultPath?: string;
+    startIn?: string;
     /** Aborting it rejects the call at once; a system picker stays until the person closes it, and what it returns is dropped. When its page unloads, it closes as if the person dismissed it. */
     signal?: AbortSignal;
 };
@@ -4683,7 +4683,7 @@ export interface PickApi {
    * const picked = await lx.pick.file({ filters: [{ extensions: ['pdf'] }] });
    * if (picked.status === 'ok') await attach(picked.file.path);
    * ```
-   * @throws {E_INVALID_ARG} A `defaultPath` outside lxapp storage, or a filter without `extensions`.
+   * @throws {E_INVALID_ARG} A `startIn` outside lxapp storage, or a filter without `extensions`.
    * @throws {E_ABORT} `signal` aborted.
    * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
    * @throws {E_IO} The picker failed or returned a file the lxapp cannot read.
@@ -4692,7 +4692,7 @@ export interface PickApi {
   /**
    * Picks one or more files. Resolves `{ status: 'canceled' }` only when the
    * user dismisses the picker, otherwise `{ status: 'ok', files }`.
-   * @throws {E_INVALID_ARG} A `defaultPath` outside lxapp storage, or a filter without `extensions`.
+   * @throws {E_INVALID_ARG} A `startIn` outside lxapp storage, or a filter without `extensions`.
    * @throws {E_ABORT} `signal` aborted.
    * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
    * @throws {E_IO} The picker failed or returned a file the lxapp cannot read.
@@ -4703,9 +4703,9 @@ export interface PickApi {
    * The picked `path` is a read-only root that `lx.fs` reads and `lx.fs.copy`
    * take as `<path>/<relative>`, each segment percent-encoded; nothing outside
    * it resolves, including through a symlink.
-   * @platform Android, HarmonyOS phones and tablets: no system folder picker, so only a `defaultPath` in lxapp storage works.
+   * @platform Android, HarmonyOS phones and tablets: no system folder picker, so only a `startIn` in lxapp storage works.
    * @supports pick.directory
-   * @throws {E_NOT_SUPPORTED} No system folder picker and `defaultPath` is not in lxapp storage.
+   * @throws {E_NOT_SUPPORTED} No system folder picker and `startIn` is not in lxapp storage.
    * @throws {E_ABORT} `signal` aborted.
    * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
    */

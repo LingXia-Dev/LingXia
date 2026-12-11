@@ -202,16 +202,16 @@ struct JSFileDialogFilter {
 #[ts_skip]
 struct JSPickFileOptions {
     filters: Option<Vec<JSFileDialogFilter>>,
-    #[js_name = "defaultPath"]
-    default_path: Option<String>,
+    #[js_name = "startIn"]
+    start_in: Option<String>,
     signal: Option<JSObject>,
 }
 
 #[derive(FromJSObject, Clone, Default)]
 #[ts_skip]
 struct JSPickDirectoryOptions {
-    #[js_name = "defaultPath"]
-    default_path: Option<String>,
+    #[js_name = "startIn"]
+    start_in: Option<String>,
     signal: Option<JSObject>,
 }
 
@@ -355,7 +355,7 @@ fn normalize_extensions(raw: Option<Vec<String>>) -> Vec<String> {
         .collect()
 }
 
-fn resolve_dialog_default_path(
+fn resolve_dialog_start_in(
     lxapp: &LxApp,
     plugin_id: Option<&str>,
     raw_path: &str,
@@ -494,7 +494,7 @@ fn selected_directory_path_to_uri(
 /// if (picked.status === 'ok') await attach(picked.file.path);
 /// ```
 ///
-/// @throws {E_INVALID_ARG} A `defaultPath` outside lxapp storage, or a filter without `extensions`.
+/// @throws {E_INVALID_ARG} A `startIn` outside lxapp storage, or a filter without `extensions`.
 /// @throws {E_ABORT} `signal` aborted.
 /// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_IO} The picker failed or returned a file the lxapp cannot read.
@@ -523,7 +523,7 @@ async fn pick_file_scoped(
 /// Picks one or more files. Resolves `{ status: 'canceled' }` only when the
 /// user dismisses the picker, otherwise `{ status: 'ok', files }`.
 ///
-/// @throws {E_INVALID_ARG} A `defaultPath` outside lxapp storage, or a filter without `extensions`.
+/// @throws {E_INVALID_ARG} A `startIn` outside lxapp storage, or a filter without `extensions`.
 /// @throws {E_ABORT} `signal` aborted.
 /// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_IO} The picker failed or returned a file the lxapp cannot read.
@@ -558,11 +558,11 @@ async fn run_file_picker(
     multiple: bool,
 ) -> JSResult<Option<Vec<crate::pick::PickedFile>>> {
     let lxapp = LxApp::from_ctx(ctx)?;
-    let default_path = opts
-        .default_path
+    let start_in = opts
+        .start_in
         .as_deref()
         .filter(|value| !value.trim().is_empty())
-        .map(|value| resolve_dialog_default_path(&lxapp, plugin_id, value))
+        .map(|value| resolve_dialog_start_in(&lxapp, plugin_id, value))
         .transpose()?
         .filter(|path| !path.is_empty());
 
@@ -586,7 +586,7 @@ async fn run_file_picker(
         multiple,
         filters,
         title: None,
-        default_path,
+        start_in,
         owner: lxapp.dialog_owner(),
     };
     let app = lxapp.clone();
@@ -648,9 +648,9 @@ async fn run_file_picker(
 /// take as `<path>/<relative>`, each segment percent-encoded; nothing outside
 /// it resolves, including through a symlink.
 ///
-/// @platform Android, HarmonyOS phones and tablets: no system folder picker, so only a `defaultPath` in lxapp storage works.
+/// @platform Android, HarmonyOS phones and tablets: no system folder picker, so only a `startIn` in lxapp storage works.
 /// @supports pick.directory
-/// @throws {E_NOT_SUPPORTED} No system folder picker and `defaultPath` is not in lxapp storage.
+/// @throws {E_NOT_SUPPORTED} No system folder picker and `startIn` is not in lxapp storage.
 /// @throws {E_ABORT} `signal` aborted.
 /// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 async fn pick_directory(
@@ -667,17 +667,17 @@ async fn pick_directory_scoped(
 ) -> JSResult<JSObject> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     let opts = options.as_ref().cloned().unwrap_or_default();
-    let default_path = opts
-        .default_path
+    let start_in = opts
+        .start_in
         .as_deref()
         .filter(|value| !value.trim().is_empty())
-        .map(|value| resolve_dialog_default_path(&lxapp, plugin_id.as_deref(), value))
+        .map(|value| resolve_dialog_start_in(&lxapp, plugin_id.as_deref(), value))
         .transpose()?
         .filter(|path| !path.is_empty());
 
     let request = PickDirectory {
         title: None,
-        default_path,
+        start_in,
         owner: lxapp.dialog_owner(),
     };
     let app = lxapp.clone();

@@ -685,7 +685,7 @@ rong::js_api! {
      * The directory the dialog opens in; the platform's choice when absent.
      * @platform Android, HarmonyOS phones and tablets: only a directory in lxapp storage, which opens the in-app chooser.
      */
-    defaultPath?: string;
+    startIn?: string;
     /** Aborting it rejects the call at once; a system picker stays until the person closes it, and what it returns is dropped. When its page unloads, it closes as if the person dismissed it. */
     signal?: AbortSignal;
 }"###;
@@ -743,7 +743,7 @@ rong::js_api! {
      * When this resolves to an app-local directory, LingXia may use its internal
      * file picker. When omitted, the platform system file picker is used.
      */
-    defaultPath?: string;
+    startIn?: string;
     /** Aborting it rejects the call at once; a system picker stays until the person closes it, and what it returns is dropped. When its page unloads, it closes as if the person dismissed it. */
     signal?: AbortSignal;
 }"###;

@@ -135,7 +135,7 @@ internal object LxAppFile {
     fun chooseFile(
         multiple: Boolean,
         title: String?,
-        defaultPath: String?,
+        startIn: String?,
         filtersJson: String?,
         callbackId: Long
     ): Boolean {
@@ -147,7 +147,7 @@ internal object LxAppFile {
         }
 
         if (!multiple) {
-            val chooserRoot = resolveLocalChooserRoot(defaultPath)
+            val chooserRoot = resolveLocalChooserRoot(startIn)
             if (chooserRoot != null) {
                 return launchLocalFileChooser(
                     activity = activity,
@@ -189,8 +189,8 @@ internal object LxAppFile {
         return launched
     }
 
-    private fun resolveLocalChooserRoot(defaultPath: String?): File? {
-        val value = defaultPath?.trim().orEmpty()
+    private fun resolveLocalChooserRoot(startIn: String?): File? {
+        val value = startIn?.trim().orEmpty()
         if (value.isEmpty()) {
             return null
         }
@@ -245,7 +245,7 @@ internal object LxAppFile {
     @JvmStatic
     fun chooseDirectory(
         title: String?,
-        defaultPath: String?,
+        startIn: String?,
         callbackId: Long
     ): Boolean {
         val activity = LxApp.getCurrentActivity()
@@ -255,7 +255,7 @@ internal object LxAppFile {
             return false
         }
 
-        val chooserRoot = resolveLocalChooserRoot(defaultPath)
+        val chooserRoot = resolveLocalChooserRoot(startIn)
         if (chooserRoot != null) {
             return launchLocalFileChooser(
                 activity = activity,

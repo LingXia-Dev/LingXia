@@ -106,7 +106,7 @@ pub(crate) async fn browser_choose_files(
             .platform
             .pick_directory(PickDirectory {
                 title: Some("Choose folder".to_string()),
-                default_path: None,
+                start_in: None,
                 owner: owner.dialog_owner(),
             })
             .await
@@ -130,7 +130,7 @@ pub(crate) async fn browser_choose_files(
             multiple: request.allow_multiple,
             filters: file_filters_from_accept_types(&request.accept_types),
             title: Some("Choose file".to_string()),
-            default_path: None,
+            start_in: None,
             owner: owner.dialog_owner(),
         })
         .await

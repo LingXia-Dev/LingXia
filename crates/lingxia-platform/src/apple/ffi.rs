@@ -345,14 +345,14 @@ mod bridge {
         #[swift_bridge(swift_name = "LxApp.chooseFile")]
         fn pick_file(
             title: &str,
-            default_path: &str,
+            start_in: &str,
             multiple: bool,
             filters_json: &str,
             callback_id: u64,
         ) -> bool;
 
         #[swift_bridge(swift_name = "LxApp.chooseDirectory")]
-        fn pick_directory(title: &str, default_path: &str, callback_id: u64) -> bool;
+        fn pick_directory(title: &str, start_in: &str, callback_id: u64) -> bool;
 
         #[swift_bridge(swift_name = "LxApp.revealInFileManager")]
         fn reveal_in_file_manager(path: &str) -> bool;

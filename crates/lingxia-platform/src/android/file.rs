@@ -81,7 +81,7 @@ impl Files for Platform {
                 .map_err(|err| {
                     if err.is(lingxia_error::code::NOT_SUPPORTED) {
                         Error::not_supported(
-                            "pickDirectory on Android needs a defaultPath in lxapp storage: \
+                            "pickDirectory on Android needs a startIn in lxapp storage: \
                              a system folder pick is a SAF tree URI no file API can read"
                                 .to_string(),
                         )
@@ -220,7 +220,7 @@ fn pick_file_impl(request: &PickFiles, callback_id: u64) -> Result<(), Error> {
         let class = super::get_cached_class(super::CachedClass::LxAppFile)
             .map_err(|e| Error::internal(e.to_string()))?;
         let title = env.new_string(request.title.clone().unwrap_or_default())?;
-        let default_path = env.new_string(request.default_path.clone().unwrap_or_default())?;
+        let start_in = env.new_string(request.start_in.clone().unwrap_or_default())?;
         let filters_json = serde_json::to_string(
             &request
                 .filters
@@ -239,7 +239,7 @@ fn pick_file_impl(request: &PickFiles, callback_id: u64) -> Result<(), Error> {
                 &[
                     JValue::Bool(request.multiple),
                     JValue::Object(&JObject::from(title)),
-                    JValue::Object(&JObject::from(default_path)),
+                    JValue::Object(&JObject::from(start_in)),
                     JValue::Object(&JObject::from(filters_json)),
                     JValue::Long(callback_id as i64),
                 ],
@@ -257,7 +257,7 @@ fn pick_directory_impl(request: &PickDirectory, callback_id: u64) -> Result<(), 
         let class = super::get_cached_class(super::CachedClass::LxAppFile)
             .map_err(|e| Error::internal(e.to_string()))?;
         let title = env.new_string(request.title.clone().unwrap_or_default())?;
-        let default_path = env.new_string(request.default_path.clone().unwrap_or_default())?;
+        let start_in = env.new_string(request.start_in.clone().unwrap_or_default())?;
 
         let accepted = env
             .call_static_method(
@@ -266,7 +266,7 @@ fn pick_directory_impl(request: &PickDirectory, callback_id: u64) -> Result<(), 
                 jni_sig!("(Ljava/lang/String;Ljava/lang/String;J)Z"),
                 &[
                     JValue::Object(&JObject::from(title)),
-                    JValue::Object(&JObject::from(default_path)),
+                    JValue::Object(&JObject::from(start_in)),
                     JValue::Long(callback_id as i64),
                 ],
             )?

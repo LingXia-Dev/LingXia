@@ -45,7 +45,7 @@ impl Platform {
                     "file_chooser.select_folder",
                     "Select folder",
                 )),
-                default_path: None,
+                start_in: None,
                 owner: None,
             })
             .await
@@ -55,7 +55,7 @@ impl Platform {
                 multiple: request.allow_multiple,
                 filters: filters_from_accept_types(&request.accept_types),
                 title: Some(crate::i18n::text("file_chooser.select_file", "Select file")),
-                default_path: None,
+                start_in: None,
                 owner: None,
             })
             .await
@@ -130,7 +130,7 @@ impl Files for Platform {
                 multiple: request.multiple,
             },
             title: request.title,
-            default_path: request.default_path,
+            start_in: request.start_in,
             filters: request
                 .filters
                 .into_iter()
@@ -156,7 +156,7 @@ impl Files for Platform {
         let picked = pick(OpenDialog {
             kind: DialogKind::Folder,
             title: request.title,
-            default_path: request.default_path,
+            start_in: request.start_in,
             filters: Vec::new(),
             owner: request.owner,
         });

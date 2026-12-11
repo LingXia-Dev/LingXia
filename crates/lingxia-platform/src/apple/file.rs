@@ -75,7 +75,7 @@ fn parse_file_dialog_result(payload: &str) -> Result<PickedFiles, Error> {
 async fn pick_file_ios(request: PickFiles) -> Result<PickedFiles, Error> {
     let payload = crate::rt::native_call(|callback_id| {
         let title = request.title.clone().unwrap_or_default();
-        let default_path = request.default_path.clone().unwrap_or_default();
+        let start_in = request.start_in.clone().unwrap_or_default();
         let filters_json = serde_json::to_string(
             &request
                 .filters
@@ -86,7 +86,7 @@ async fn pick_file_ios(request: PickFiles) -> Result<PickedFiles, Error> {
         .map_err(|e| Error::internal(format!("serialize filters failed: {e}")))?;
         if pick_file(
             &title,
-            &default_path,
+            &start_in,
             request.multiple,
             &filters_json,
             callback_id,
@@ -106,8 +106,8 @@ async fn pick_file_ios(request: PickFiles) -> Result<PickedFiles, Error> {
 async fn pick_directory_ios(request: PickDirectory) -> Result<PickedFiles, Error> {
     let payload = crate::rt::native_call(|callback_id| {
         let title = request.title.clone().unwrap_or_default();
-        let default_path = request.default_path.clone().unwrap_or_default();
-        if pick_directory(&title, &default_path, callback_id) {
+        let start_in = request.start_in.clone().unwrap_or_default();
+        if pick_directory(&title, &start_in, callback_id) {
             Ok(())
         } else {
             Err(Error::internal(

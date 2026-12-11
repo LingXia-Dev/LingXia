@@ -48,7 +48,7 @@ export default definePage({
         },
         /** The file the person chose from user data, with its extension, or `null` when they canceled. */
         async pickFile() {
-          const result = await lx.pick.file({ defaultPath: page.data.defaultFolder });
+          const result = await lx.pick.file({ startIn: page.data.defaultFolder });
           return result.status === 'canceled' ? null : { path: result.file.path, type: extension(result.file.name) };
         },
         openFile(path: string) {
