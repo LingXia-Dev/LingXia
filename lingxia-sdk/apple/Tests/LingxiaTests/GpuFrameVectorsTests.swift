@@ -113,4 +113,13 @@ final class GpuFrameVectorsTests: XCTestCase {
         XCTAssertEqual(menu.target.kind, "editor")
         XCTAssertEqual(menu.actions.first, GpuFrameMenuAction.selectAll.rawValue)
     }
+
+    func testInputRequestMessagesRejectIntegersBeyondSafeRange() throws {
+        let ok = GpuFrameInputRequestMessage.query(identity: "/i:0:1", token: GpuFrameInputLimits.maxSafeInteger)
+        XCTAssertNoThrow(try JSONEncoder().encode(ok))
+        let unsafeUnsigned = GpuFrameInputRequestMessage.query(identity: "/i:0:1", token: GpuFrameInputLimits.maxSafeInteger + 1)
+        XCTAssertThrowsError(try JSONEncoder().encode(unsafeUnsigned))
+        let unsafeSigned = GpuFrameInputEditMessage.replace(text: "x", cursor: GpuFrameInputLimits.minSafeInteger - 1, composing: false)
+        XCTAssertThrowsError(try JSONEncoder().encode(unsafeSigned))
+    }
 }

@@ -1496,8 +1496,10 @@ public struct GpuFrameTextMenuTarget: Decodable, Sendable {
     }
 }
 
-/// The core's editor limits; an input mirror holds itself to them, since a rejected edit fails the session.
+/// The core's editor limits and JSON frame safe-integer bounds; an input mirror holds itself to them, since a rejected edit fails the session.
 public enum GpuFrameInputLimits {
+    public static let maxSafeInteger: UInt64 = 9_007_199_254_740_991
+    public static let minSafeInteger: Int64 = -9_007_199_254_740_991
     public static let editorTextBytes = 65536
     public static let inputRequestBytes = 524288
     public static let inputBatchEdits = 64
@@ -1531,6 +1533,9 @@ public enum GpuFrameInputRequestMessage: Encodable, Sendable {
         switch self {
         case .dragHitTest(let identity, let generation, let token, let point, let edge):
             try container.encode("dragHitTest", forKey: GpuFrameKey("op"))
+            guard generation <= GpuFrameInputLimits.maxSafeInteger else { throw EncodingError.invalidValue(generation, EncodingError.Context(codingPath: encoder.codingPath, debugDescription: "generation exceeds IEEE-754 safe integer range")) }
+            guard token <= GpuFrameInputLimits.maxSafeInteger else { throw EncodingError.invalidValue(token, EncodingError.Context(codingPath: encoder.codingPath, debugDescription: "token exceeds IEEE-754 safe integer range")) }
+            if let v = edge.first(where: { ($0 < GpuFrameInputLimits.minSafeInteger || $0 > Int64(GpuFrameInputLimits.maxSafeInteger)) }) { throw EncodingError.invalidValue(v, EncodingError.Context(codingPath: encoder.codingPath, debugDescription: "edge exceeds IEEE-754 safe integer range")) }
             try container.encode(identity, forKey: GpuFrameKey("identity"))
             try container.encode(generation, forKey: GpuFrameKey("generation"))
             try container.encode(token, forKey: GpuFrameKey("token"))
@@ -1538,30 +1543,36 @@ public enum GpuFrameInputRequestMessage: Encodable, Sendable {
             try container.encode(edge, forKey: GpuFrameKey("edge"))
         case .hitTest(let identity, let generation, let point, let word):
             try container.encode("hitTest", forKey: GpuFrameKey("op"))
+            guard generation <= GpuFrameInputLimits.maxSafeInteger else { throw EncodingError.invalidValue(generation, EncodingError.Context(codingPath: encoder.codingPath, debugDescription: "generation exceeds IEEE-754 safe integer range")) }
             try container.encode(identity, forKey: GpuFrameKey("identity"))
             try container.encode(generation, forKey: GpuFrameKey("generation"))
             try container.encode(point, forKey: GpuFrameKey("point"))
             try container.encode(word, forKey: GpuFrameKey("word"))
         case .focus(let identity, let generation):
             try container.encode("focus", forKey: GpuFrameKey("op"))
+            guard generation <= GpuFrameInputLimits.maxSafeInteger else { throw EncodingError.invalidValue(generation, EncodingError.Context(codingPath: encoder.codingPath, debugDescription: "generation exceeds IEEE-754 safe integer range")) }
             try container.encode(identity, forKey: GpuFrameKey("identity"))
             try container.encode(generation, forKey: GpuFrameKey("generation"))
         case .query(let identity, let token):
             try container.encode("query", forKey: GpuFrameKey("op"))
+            guard token <= GpuFrameInputLimits.maxSafeInteger else { throw EncodingError.invalidValue(token, EncodingError.Context(codingPath: encoder.codingPath, debugDescription: "token exceeds IEEE-754 safe integer range")) }
             try container.encode(identity, forKey: GpuFrameKey("identity"))
             try container.encode(token, forKey: GpuFrameKey("token"))
         case .blur(let identity, let token):
             try container.encode("blur", forKey: GpuFrameKey("op"))
+            guard token <= GpuFrameInputLimits.maxSafeInteger else { throw EncodingError.invalidValue(token, EncodingError.Context(codingPath: encoder.codingPath, debugDescription: "token exceeds IEEE-754 safe integer range")) }
             try container.encode(identity, forKey: GpuFrameKey("identity"))
             try container.encode(token, forKey: GpuFrameKey("token"))
         case .edit(let identity, let token, let edits, let submit):
             try container.encode("edit", forKey: GpuFrameKey("op"))
+            guard token <= GpuFrameInputLimits.maxSafeInteger else { throw EncodingError.invalidValue(token, EncodingError.Context(codingPath: encoder.codingPath, debugDescription: "token exceeds IEEE-754 safe integer range")) }
             try container.encode(identity, forKey: GpuFrameKey("identity"))
             try container.encode(token, forKey: GpuFrameKey("token"))
             try container.encode(edits, forKey: GpuFrameKey("edits"))
             try container.encode(submit, forKey: GpuFrameKey("submit"))
         case .paste(let identity, let token, let text, let html, let plain, let files, let omitted):
             try container.encode("paste", forKey: GpuFrameKey("op"))
+            guard token <= GpuFrameInputLimits.maxSafeInteger else { throw EncodingError.invalidValue(token, EncodingError.Context(codingPath: encoder.codingPath, debugDescription: "token exceeds IEEE-754 safe integer range")) }
             try container.encode(identity, forKey: GpuFrameKey("identity"))
             try container.encode(token, forKey: GpuFrameKey("token"))
             try container.encode(text, forKey: GpuFrameKey("text"))
@@ -1597,6 +1608,7 @@ public enum GpuFrameInputEditMessage: Encodable, Sendable {
             try container.encode(end, forKey: GpuFrameKey("end"))
         case .replace(let text, let cursor, let composing):
             try container.encode("replace", forKey: GpuFrameKey("op"))
+            guard cursor >= GpuFrameInputLimits.minSafeInteger && cursor <= Int64(GpuFrameInputLimits.maxSafeInteger) else { throw EncodingError.invalidValue(cursor, EncodingError.Context(codingPath: encoder.codingPath, debugDescription: "cursor exceeds IEEE-754 safe integer range")) }
             try container.encode(text, forKey: GpuFrameKey("text"))
             try container.encode(cursor, forKey: GpuFrameKey("cursor"))
             try container.encode(composing, forKey: GpuFrameKey("composing"))

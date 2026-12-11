@@ -123,10 +123,28 @@ impl From<HostEdit> for Edit {
     }
 }
 
+impl Request {
+    fn within_safe_integer_bounds(&self) -> bool {
+        const MAX: u64 = crate::protocol::MAX_FRAME_SAFE_INTEGER;
+        match *self {
+            Self::DragHitTest {
+                generation, token, ..
+            } => generation.get() <= MAX && token <= MAX,
+            Self::HitTest { generation, .. } | Self::Focus { generation, .. } => {
+                generation.get() <= MAX
+            }
+            Self::Query { token, .. }
+            | Self::Blur { token, .. }
+            | Self::Edit { token, .. }
+            | Self::Paste { token, .. } => token <= MAX,
+        }
+    }
+}
+
 /// Whether `request` is a well-formed host input request (the platforms' builders are tested against it).
 #[cfg(test)]
 pub(crate) fn parses(request: &str) -> bool {
-    serde_json::from_str::<Request>(request).is_ok()
+    serde_json::from_str::<Request>(request).is_ok_and(|req| req.within_safe_integer_bounds())
 }
 
 impl ViewSession {
@@ -138,6 +156,9 @@ impl ViewSession {
         let size = request.len();
         let request: Request =
             serde_json::from_str(request).map_err(|_| "VIEW_INPUT: invalid host request")?;
+        if !request.within_safe_integer_bounds() {
+            return Err("VIEW_INPUT: invalid host request".into());
+        }
         if size > MAX_REQUEST_BYTES && !matches!(request, Request::Paste { .. }) {
             return Err("VIEW_INPUT: request budget exceeded".into());
         }

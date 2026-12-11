@@ -1,6 +1,12 @@
 // Generated from contracts/view/schema.json; do not edit.
 // The frame contract the Harmony SDK decodes: snapshot = FrameSnapshot, semanticNode = SemanticNode, automationRequest = AutomationRequest, automationElement = AutomationElement, automationQueryAll = AutomationQueryAll, automationTree = AutomationTree, automationFrame = AutomationFrame, automationCall = AutomationCall, automationResult = AutomationResult, inputRequest = InputRequest, inputReply = InputReply, copySelection = CopyReply, semanticRoots = SemanticRoots, textMenu = TextMenu.
 
+/** IEEE-754 safe integer bounds for JSON-carried `u64`, `usize` and `i64` fields. */
+export class GpuFrameLimits {
+  static readonly MAX_SAFE_INTEGER: number = 9007199254740991;
+  static readonly MIN_SAFE_INTEGER: number = -9007199254740991;
+}
+
 /** `VideoOrientation` values. */
 export class GpuFrameVideoOrientationValues {
   static readonly LANDSCAPE: string = "landscape";

@@ -11,6 +11,9 @@ import org.json.JSONObject;
 public final class GpuFrame {
     private GpuFrame() {}
 
+    /** Largest integer magnitude JSON frame messages carry losslessly across IEEE-754 double and signed 64-bit decoders. */
+    public static final long MAX_SAFE_INTEGER = 9007199254740991L;
+
     public static final String VIDEO_ORIENTATION_LANDSCAPE = "landscape";
     public static final String VIDEO_ORIENTATION_PORTRAIT = "portrait";
     public static final String SCROLL_AXIS_HORIZONTAL = "horizontal";
@@ -708,19 +711,19 @@ public final class GpuFrame {
         /** `omitted`: string[]? */
         public String[] omitted() { return (String[]) GpuFrame.array(GpuFrame.readArray(json, "omitted", false), 1, "String", false); }
         /** A `dragHitTest` InputRequest. */
-        public static JSONObject dragHitTest(String identity, long generation, long token, float[] point, long[] edge) { return GpuFrame.message("op", "dragHitTest", "identity", identity, "generation", generation, "token", token, "point", point, "edge", edge); }
+        public static JSONObject dragHitTest(String identity, long generation, long token, float[] point, long[] edge) { GpuFrame.requireSafeLong(generation, "generation", true); GpuFrame.requireSafeLong(token, "token", true); GpuFrame.requireSafeLongArray(edge, "edge", false); return GpuFrame.message("op", "dragHitTest", "identity", identity, "generation", generation, "token", token, "point", point, "edge", edge); }
         /** A `hitTest` InputRequest. */
-        public static JSONObject hitTest(String identity, long generation, float[] point, boolean word) { return GpuFrame.message("op", "hitTest", "identity", identity, "generation", generation, "point", point, "word", word); }
+        public static JSONObject hitTest(String identity, long generation, float[] point, boolean word) { GpuFrame.requireSafeLong(generation, "generation", true); return GpuFrame.message("op", "hitTest", "identity", identity, "generation", generation, "point", point, "word", word); }
         /** A `focus` InputRequest. */
-        public static JSONObject focus(String identity, long generation) { return GpuFrame.message("op", "focus", "identity", identity, "generation", generation); }
+        public static JSONObject focus(String identity, long generation) { GpuFrame.requireSafeLong(generation, "generation", true); return GpuFrame.message("op", "focus", "identity", identity, "generation", generation); }
         /** A `query` InputRequest. */
-        public static JSONObject query(String identity, long token) { return GpuFrame.message("op", "query", "identity", identity, "token", token); }
+        public static JSONObject query(String identity, long token) { GpuFrame.requireSafeLong(token, "token", true); return GpuFrame.message("op", "query", "identity", identity, "token", token); }
         /** A `blur` InputRequest. */
-        public static JSONObject blur(String identity, long token) { return GpuFrame.message("op", "blur", "identity", identity, "token", token); }
+        public static JSONObject blur(String identity, long token) { GpuFrame.requireSafeLong(token, "token", true); return GpuFrame.message("op", "blur", "identity", identity, "token", token); }
         /** A `edit` InputRequest. */
-        public static JSONObject edit(String identity, long token, JSONObject[] edits, boolean submit) { return GpuFrame.message("op", "edit", "identity", identity, "token", token, "edits", edits, "submit", submit); }
+        public static JSONObject edit(String identity, long token, JSONObject[] edits, boolean submit) { GpuFrame.requireSafeLong(token, "token", true); return GpuFrame.message("op", "edit", "identity", identity, "token", token, "edits", edits, "submit", submit); }
         /** A `paste` InputRequest. */
-        public static JSONObject paste(String identity, long token, String text, String html, boolean plain, JSONObject[] files, String[] omitted) { return GpuFrame.message("op", "paste", "identity", identity, "token", token, "text", text, "html", html, "plain", plain, "files", files, "omitted", omitted); }
+        public static JSONObject paste(String identity, long token, String text, String html, boolean plain, JSONObject[] files, String[] omitted) { GpuFrame.requireSafeLong(token, "token", true); return GpuFrame.message("op", "paste", "identity", identity, "token", token, "text", text, "html", html, "plain", plain, "files", files, "omitted", omitted); }
     }
 
     public static final class HostFile {
@@ -771,11 +774,11 @@ public final class GpuFrame {
         /** `codePoints`: bool? */
         public Boolean codePoints() { return GpuFrame.readBoolean(json, "codePoints", false); }
         /** A `selection` InputEdit. */
-        public static JSONObject selection(long anchor, long focus) { return GpuFrame.message("op", "selection", "anchor", anchor, "focus", focus); }
+        public static JSONObject selection(long anchor, long focus) { GpuFrame.requireSafeLong(anchor, "anchor", true); GpuFrame.requireSafeLong(focus, "focus", true); return GpuFrame.message("op", "selection", "anchor", anchor, "focus", focus); }
         /** A `composition` InputEdit. */
-        public static JSONObject composition(long start, long end) { return GpuFrame.message("op", "composition", "start", start, "end", end); }
+        public static JSONObject composition(long start, long end) { GpuFrame.requireSafeLong(start, "start", true); GpuFrame.requireSafeLong(end, "end", true); return GpuFrame.message("op", "composition", "start", start, "end", end); }
         /** A `replace` InputEdit. */
-        public static JSONObject replace(String text, long cursor, boolean composing) { return GpuFrame.message("op", "replace", "text", text, "cursor", cursor, "composing", composing); }
+        public static JSONObject replace(String text, long cursor, boolean composing) { GpuFrame.requireSafeLong(cursor, "cursor", false); return GpuFrame.message("op", "replace", "text", text, "cursor", cursor, "composing", composing); }
         /** A `selectAll` InputEdit. */
         public static JSONObject selectAll() { return GpuFrame.message("op", "selectAll"); }
         /** A `finishComposition` InputEdit. */
@@ -785,7 +788,7 @@ public final class GpuFrame {
         /** A `redo` InputEdit. */
         public static JSONObject redo() { return GpuFrame.message("op", "redo"); }
         /** A `deleteSurrounding` InputEdit. */
-        public static JSONObject deleteSurrounding(long before, long after, boolean codePoints) { return GpuFrame.message("op", "deleteSurrounding", "before", before, "after", after, "codePoints", codePoints); }
+        public static JSONObject deleteSurrounding(long before, long after, boolean codePoints) { GpuFrame.requireSafeLong(before, "before", true); GpuFrame.requireSafeLong(after, "after", true); return GpuFrame.message("op", "deleteSurrounding", "before", before, "after", after, "codePoints", codePoints); }
     }
 
     public static final class AutomationCall {
@@ -1422,11 +1425,31 @@ public final class GpuFrame {
 
     private static Object json(Object value) {
         if (value == null) return JSONObject.NULL;
+        if (value instanceof Long) return checkSafeLong(((Long) value).longValue(), "value", false);
         if (value instanceof float[]) { JSONArray out = new JSONArray(); for (float v : (float[]) value) { try { out.put((double) v); } catch (org.json.JSONException e) { throw new IllegalArgumentException(e); } } return out; }
         if (value instanceof double[]) { JSONArray out = new JSONArray(); for (double v : (double[]) value) { try { out.put(v); } catch (org.json.JSONException e) { throw new IllegalArgumentException(e); } } return out; }
-        if (value instanceof long[]) { JSONArray out = new JSONArray(); for (long v : (long[]) value) out.put(v); return out; }
+        if (value instanceof long[]) { JSONArray out = new JSONArray(); for (long v : (long[]) value) out.put(checkSafeLong(v, "item", false)); return out; }
         if (value instanceof boolean[]) { JSONArray out = new JSONArray(); for (boolean v : (boolean[]) value) out.put(v); return out; }
         if (value instanceof Object[]) { JSONArray out = new JSONArray(); for (Object v : (Object[]) value) out.put(json(v)); return out; }
+        return value;
+    }
+
+    static void requireSafeLong(Long value, String label, boolean unsigned) {
+        if (value != null) checkSafeLong(value.longValue(), label, unsigned);
+    }
+
+    static void requireSafeLongArray(long[] values, String label, boolean unsigned) {
+        if (values == null) return;
+        for (int i = 0; i < values.length; i++) checkSafeLong(values[i], label + "[" + i + "]", unsigned);
+    }
+
+    private static long checkSafeLong(long value, String label, boolean unsigned) {
+        if (unsigned) {
+            if (value < 0L || value > MAX_SAFE_INTEGER)
+                throw new IllegalArgumentException("integer '" + label + "' out of [0, " + MAX_SAFE_INTEGER + "] safe range");
+        } else if (value < -MAX_SAFE_INTEGER || value > MAX_SAFE_INTEGER) {
+            throw new IllegalArgumentException("integer '" + label + "' out of [-" + MAX_SAFE_INTEGER + ", " + MAX_SAFE_INTEGER + "] safe range");
+        }
         return value;
     }
 
@@ -1491,12 +1514,19 @@ public final class GpuFrame {
     }
 
     private static long parseLongValue(Object v, String label, boolean unsigned) {
-        if (v instanceof Long || v instanceof Integer || v instanceof Short || v instanceof Byte) return ((Number) v).longValue();
+        if (v instanceof Long || v instanceof Integer || v instanceof Short || v instanceof Byte)
+            return checkSafeLong(((Number) v).longValue(), label, unsigned);
+        if (v instanceof Double || v instanceof Float) {
+            double d = ((Number) v).doubleValue();
+            if (!Double.isFinite(d) || d != Math.rint(d) || (unsigned ? d < 0.0 : d < -MAX_SAFE_INTEGER) || d > MAX_SAFE_INTEGER)
+                throw new IllegalArgumentException("expected safe integer '" + label + "': " + v);
+            return (long) d;
+        }
         String s = v.toString();
         try {
-            return unsigned ? Long.parseUnsignedLong(s) : Long.parseLong(s);
+            long parsed = unsigned ? Long.parseUnsignedLong(s) : Long.parseLong(s);
+            return checkSafeLong(parsed, label, unsigned);
         } catch (NumberFormatException e) {
-            if (v instanceof Number) return ((Number) v).longValue();
             throw new IllegalArgumentException("expected integer '" + label + "': " + s, e);
         }
     }

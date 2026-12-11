@@ -149,4 +149,11 @@ test('frame, semantics, input and preview contract metadata are validated and ha
   const badAutofill = structuredClone(schema);
   badAutofill.input.autofill['not-a-token'] = 'hint';
   await assert.rejects(generate(badAutofill), /input\.autofill\.not-a-token/);
+
+  const outputs = await generate(schema);
+  assert.match(outputs['crates/lingxia-view/src/protocol/generated.rs'], /pub const MAX_FRAME_SAFE_INTEGER: u64 = 9_007_199_254_740_991;/);
+  assert.match(outputs['lingxia-sdk/android/lingxia/src/main/java/com/lingxia/view/generated/GpuFrame.java'], /public static final long MAX_SAFE_INTEGER = 9007199254740991L;/);
+  assert.match(outputs['lingxia-sdk/android/lingxia/src/main/java/com/lingxia/view/generated/GpuFrame.java'], /checkSafeLong/);
+  assert.match(outputs['lingxia-sdk/apple/Sources/Platform/View/GpuFrame.swift'], /public static let maxSafeInteger: UInt64 = 9_007_199_254_740_991/);
+  assert.match(outputs['lingxia-sdk/harmony/lingxia/src/main/ets/view/generated/GpuFrame.ets'], /static readonly MAX_SAFE_INTEGER: number = 9007199254740991;/);
 });

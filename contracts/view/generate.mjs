@@ -573,6 +573,9 @@ function rust(schema) {
 
 pub const VIEW_ABI: u32 = ${schema.viewAbi};
 
+/// Largest integer magnitude JSON frame messages carry losslessly across IEEE-754 double and signed 64-bit decoders.
+pub const MAX_FRAME_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
+
 /// The exact View contract: a bundle loads only on a host built from the same schema.
 pub const VIEW_CONTRACT: &str = ${JSON.stringify(contractHash(schema))};
 
@@ -1225,9 +1228,19 @@ function frameJava(schema) {
     return t.optional && boxed[element] ? boxed[element] : element;
   };
   const builders = (name, def) => Object.entries(def.variants).map(([variant, fields]) => {
-    const params = Object.entries(fields).map(([key, ty]) => `${paramType(ty)} ${camel(key)}`);
+    const entries = Object.entries(fields);
+    const params = entries.map(([key, ty]) => `${paramType(ty)} ${camel(key)}`);
+    const checks = entries.flatMap(([key, ty]) => {
+      const t = frameType(ty);
+      if (prim[t.base] !== 'long') return [];
+      const unsigned = unsignedBases.has(t.base);
+      const arg = camel(key), label = JSON.stringify(key);
+      if (t.dims.length === 1) return [`GpuFrame.requireSafeLongArray(${arg}, ${label}, ${unsigned}); `];
+      if (!t.dims.length) return [`GpuFrame.requireSafeLong(${arg}, ${label}, ${unsigned}); `];
+      return [];
+    }).join('');
     const pairs = Object.keys(fields).map(key => `, ${JSON.stringify(key)}, ${camel(key)}`).join('');
-    return `        /** A \`${variant}\` ${name}. */\n        public static JSONObject ${camel(variant)}(${params.join(', ')}) { return GpuFrame.message(${JSON.stringify(def.tagged)}, ${JSON.stringify(variant)}${pairs}); }`;
+    return `        /** A \`${variant}\` ${name}. */\n        public static JSONObject ${camel(variant)}(${params.join(', ')}) { ${checks}return GpuFrame.message(${JSON.stringify(def.tagged)}, ${JSON.stringify(variant)}${pairs}); }`;
   });
   const classes = [], constants = [];
   for (const [name, def] of Object.entries(types)) {
@@ -1257,6 +1270,9 @@ import org.json.JSONObject;
 public final class GpuFrame {
     private GpuFrame() {}
 
+    /** Largest integer magnitude JSON frame messages carry losslessly across IEEE-754 double and signed 64-bit decoders. */
+    public static final long MAX_SAFE_INTEGER = 9007199254740991L;
+
 ${constants.join('\n')}
 
 ${classes.join('\n\n')}
@@ -1273,11 +1289,31 @@ ${classes.join('\n\n')}
 
     private static Object json(Object value) {
         if (value == null) return JSONObject.NULL;
+        if (value instanceof Long) return checkSafeLong(((Long) value).longValue(), "value", false);
         if (value instanceof float[]) { JSONArray out = new JSONArray(); for (float v : (float[]) value) { try { out.put((double) v); } catch (org.json.JSONException e) { throw new IllegalArgumentException(e); } } return out; }
         if (value instanceof double[]) { JSONArray out = new JSONArray(); for (double v : (double[]) value) { try { out.put(v); } catch (org.json.JSONException e) { throw new IllegalArgumentException(e); } } return out; }
-        if (value instanceof long[]) { JSONArray out = new JSONArray(); for (long v : (long[]) value) out.put(v); return out; }
+        if (value instanceof long[]) { JSONArray out = new JSONArray(); for (long v : (long[]) value) out.put(checkSafeLong(v, "item", false)); return out; }
         if (value instanceof boolean[]) { JSONArray out = new JSONArray(); for (boolean v : (boolean[]) value) out.put(v); return out; }
         if (value instanceof Object[]) { JSONArray out = new JSONArray(); for (Object v : (Object[]) value) out.put(json(v)); return out; }
+        return value;
+    }
+
+    static void requireSafeLong(Long value, String label, boolean unsigned) {
+        if (value != null) checkSafeLong(value.longValue(), label, unsigned);
+    }
+
+    static void requireSafeLongArray(long[] values, String label, boolean unsigned) {
+        if (values == null) return;
+        for (int i = 0; i < values.length; i++) checkSafeLong(values[i], label + "[" + i + "]", unsigned);
+    }
+
+    private static long checkSafeLong(long value, String label, boolean unsigned) {
+        if (unsigned) {
+            if (value < 0L || value > MAX_SAFE_INTEGER)
+                throw new IllegalArgumentException("integer '" + label + "' out of [0, " + MAX_SAFE_INTEGER + "] safe range");
+        } else if (value < -MAX_SAFE_INTEGER || value > MAX_SAFE_INTEGER) {
+            throw new IllegalArgumentException("integer '" + label + "' out of [-" + MAX_SAFE_INTEGER + ", " + MAX_SAFE_INTEGER + "] safe range");
+        }
         return value;
     }
 
@@ -1342,12 +1378,19 @@ ${classes.join('\n\n')}
     }
 
     private static long parseLongValue(Object v, String label, boolean unsigned) {
-        if (v instanceof Long || v instanceof Integer || v instanceof Short || v instanceof Byte) return ((Number) v).longValue();
+        if (v instanceof Long || v instanceof Integer || v instanceof Short || v instanceof Byte)
+            return checkSafeLong(((Number) v).longValue(), label, unsigned);
+        if (v instanceof Double || v instanceof Float) {
+            double d = ((Number) v).doubleValue();
+            if (!Double.isFinite(d) || d != Math.rint(d) || (unsigned ? d < 0.0 : d < -MAX_SAFE_INTEGER) || d > MAX_SAFE_INTEGER)
+                throw new IllegalArgumentException("expected safe integer '" + label + "': " + v);
+            return (long) d;
+        }
         String s = v.toString();
         try {
-            return unsigned ? Long.parseUnsignedLong(s) : Long.parseLong(s);
+            long parsed = unsigned ? Long.parseUnsignedLong(s) : Long.parseLong(s);
+            return checkSafeLong(parsed, label, unsigned);
         } catch (NumberFormatException e) {
-            if (v instanceof Number) return ((Number) v).longValue();
             throw new IllegalArgumentException("expected integer '" + label + "': " + s, e);
         }
     }
@@ -1455,6 +1498,25 @@ ${keys.join('\n')}
     for (const _ of t.dims) element = `[${element}]`;
     return t.optional ? `${element}?` : element;
   };
+  const swiftSafeCheck = (key, ty) => {
+    const t = frameType(ty), arg = camel(key), desc = JSON.stringify(`${key} exceeds IEEE-754 safe integer range`);
+    const unsigned64 = t.base === 'u64' || t.base === 'usize';
+    const signed64 = t.base === 'i64';
+    if (!unsigned64 && !signed64) return [];
+    if (!t.dims.length && !t.optional) {
+      const cond = unsigned64 ? `${arg} <= GpuFrameInputLimits.maxSafeInteger` : `${arg} >= GpuFrameInputLimits.minSafeInteger && ${arg} <= Int64(GpuFrameInputLimits.maxSafeInteger)`;
+      return [`            guard ${cond} else { throw EncodingError.invalidValue(${arg}, EncodingError.Context(codingPath: encoder.codingPath, debugDescription: ${desc})) }`];
+    }
+    if (!t.dims.length && t.optional) {
+      const bad = unsigned64 ? `v > GpuFrameInputLimits.maxSafeInteger` : `(v < GpuFrameInputLimits.minSafeInteger || v > Int64(GpuFrameInputLimits.maxSafeInteger))`;
+      return [`            if let v = ${arg}, ${bad} { throw EncodingError.invalidValue(v, EncodingError.Context(codingPath: encoder.codingPath, debugDescription: ${desc})) }`];
+    }
+    if (t.dims.length === 1 && !t.optional) {
+      const bad = unsigned64 ? `$0 > GpuFrameInputLimits.maxSafeInteger` : `($0 < GpuFrameInputLimits.minSafeInteger || $0 > Int64(GpuFrameInputLimits.maxSafeInteger))`;
+      return [`            if let v = ${arg}.first(where: { ${bad} }) { throw EncodingError.invalidValue(v, EncodingError.Context(codingPath: encoder.codingPath, debugDescription: ${desc})) }`];
+    }
+    return [];
+  };
   const messages_ = [...requests].map(name => {
     const def = types[name];
     const cases = Object.entries(def.variants).map(([variant, fields]) => {
@@ -1462,9 +1524,11 @@ ${keys.join('\n')}
       return `    case ${camel(variant)}${params.length ? `(${params.join(', ')})` : ''}`;
     });
     const encodes = Object.entries(def.variants).map(([variant, fields]) => {
+      const entries = Object.entries(fields);
       const keys = Object.keys(fields);
       const bind = keys.length ? `(${keys.map(key => `let ${camel(key)}`).join(', ')})` : '';
-      const lines = keys.map(key => `            try container.encode(${camel(key)}, forKey: GpuFrameKey(${JSON.stringify(key)}))`);
+      const checks = entries.flatMap(([key, ty]) => swiftSafeCheck(key, ty));
+      const lines = [...checks, ...keys.map(key => `            try container.encode(${camel(key)}, forKey: GpuFrameKey(${JSON.stringify(key)}))`)];
       return `        case .${camel(variant)}${bind}:\n            try container.encode(${JSON.stringify(variant)}, forKey: GpuFrameKey(${JSON.stringify(def.tagged)}))${lines.length ? '\n' + lines.join('\n') : ''}`;
     });
     return `/// A \`${name}\` the platform sends to the core.
@@ -1521,8 +1585,10 @@ ${enums.join('\n\n')}
 
 ${structs.join('\n\n')}
 
-/// The core's editor limits; an input mirror holds itself to them, since a rejected edit fails the session.
+/// The core's editor limits and JSON frame safe-integer bounds; an input mirror holds itself to them, since a rejected edit fails the session.
 public enum GpuFrameInputLimits {
+    public static let maxSafeInteger: UInt64 = 9_007_199_254_740_991
+    public static let minSafeInteger: Int64 = -9_007_199_254_740_991
 ${['editorTextBytes', 'inputRequestBytes', 'inputBatchEdits', 'clipboardItems', 'pasteHtmlBytes', 'pasteRequestBytes', 'transferFiles'].map(name => `    public static let ${name} = ${schema.limits[name]}`).join('\n')}
 }
 
