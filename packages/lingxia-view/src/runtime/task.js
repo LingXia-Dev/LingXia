@@ -29,7 +29,7 @@ export function runYields() {
 
 /** Native, after a page task ran past 1 s. */
 export function longTask(ms) {
-  globalThis.__lingxiaWarn?.(`VIEW_PERF: a page task ran ${Math.round(ms)} ms, past 1 s: yield with scheduler.yield() or setTimeout between chunks`);
+  globalThis.__lingxiaWarn?.(`VIEW_PERF: a page task ran ${Math.round(ms)} ms, past 1 s: yield with await scheduler.yield() between chunks`);
 }
 
 // Pending `onContext` calls: while one is, the page's tasks get the longer window to load in.

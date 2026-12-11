@@ -8203,7 +8203,7 @@ ${compose(hook, seen)}`;}
     return due2.length;
   }
   function longTask(ms) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    globalThis.__lingxiaWarn?.(`VIEW_PERF: a page task ran ${Math.round(ms)} ms, past 1 s: yield with scheduler.yield() or setTimeout between chunks`);
+    globalThis.__lingxiaWarn?.(`VIEW_PERF: a page task ran ${Math.round(ms)} ms, past 1 s: yield with await scheduler.yield() between chunks`);
   }
   var loading = 0;
   function contextLoading(delta) {if(__lx_load(__lx_abort,0))throw __lx_abort;

@@ -14264,6 +14264,16 @@
       "fix": "No authoring change required; inspect host presenter logs if frame pacing degrades."
     },
     {
+      "name": "VIEW_GLOBAL",
+      "kind": "error",
+      "stages": [
+        "build"
+      ],
+      "severity": "error",
+      "when": "View code uses a global that TypeScript's lib.webworker types but a View page does not have (WebSocket, setTimeout, indexedDB, importScripts…). The list is read from a real View isolate.",
+      "fix": "Follow the error's hint: most such work belongs in Logic, reached through an action; timers are useTimer and useEvery."
+    },
+    {
       "name": "VIEW_GPU_LOST",
       "kind": "error",
       "stages": [

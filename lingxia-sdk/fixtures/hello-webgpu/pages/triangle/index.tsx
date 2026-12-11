@@ -1,10 +1,6 @@
-import { triangle } from '../../shared/triangle';
+import { triangle } from '../../components/triangle';
 
 export const config = { title: 'WebGPU triangle' };
-
-declare const navigator: { readonly gpu: GPU };
-declare function requestAnimationFrame(callback: (time: number) => void): number;
-declare function cancelAnimationFrame(handle: number): void;
 
 // The raw WebGPU path (phase-1 plan §5.1): adapter, device and configure in `onContext`, a frame
 // per `requestAnimationFrame`, and the device destroyed by the disposer.

@@ -41,6 +41,7 @@ import { nearestSupported } from './suggest.mjs';
 import postcss from 'postcss';
 import { loadStylesheet, validateTokens, fontFaces } from './stylesheets.mjs';
 import { checkerOptions, viewTsconfig } from './tsconfig.mjs';
+import { deniedGlobal } from './worker-scope.mjs';
 import { appLogic, appSettings, authored, namedSources, packageOf, sourceLabel, peerTokenPackages, viewPackage } from './packages.mjs';
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { colorProblem } from '../src/style/color.js';
@@ -494,6 +495,18 @@ export function audit(source, filename, { appColors, logic = true, file: parsedF
     if (contextCall(node) && !moduleContext(node.parent)) {
       reportNode(node, 'VIEW_CONTEXT: createContext belongs at module top level, as a const');
     }
+    // A global `lib.webworker` types that View lacks; a `typeof` feature test and a type are not uses.
+    if (
+      node.type === 'Identifier' &&
+      !(node.parent?.type === 'UnaryExpression' && node.parent.operator === 'typeof') &&
+      !typeOnly(node)
+    ) {
+      const problem = deniedGlobal(node.name);
+      if (problem && !isNonReferenceIdentifier(node)) {
+        const symbol = checker.getSymbolAtLocation(node);
+        if (!symbol || symbol.declare || Boolean(symbol.file?.isDeclarationFile)) reportNode(node, problem);
+      }
+    }
     if (node.type === 'Identifier' && ['window', 'document', 'HTMLElement', 'localStorage'].includes(node.name)) {
       if (!isNonReferenceIdentifier(node) && !checker.getSymbolAtLocation(node)) {
         reportNode(node, `VIEW_DOM: ${node.name} is unavailable in GPU Views`);
@@ -526,6 +539,15 @@ export function audit(source, filename, { appColors, logic = true, file: parsedF
   visit(file);
   for (const { node, message } of reservedNames(file)) reportNode(node, message);
   return problems;
+}
+
+/** Whether `node` sits in a type, which the build erases: an annotation, a type query, an `implements`. */
+function typeOnly(node) {
+  for (let at = node.parent; at && at.type !== 'Program'; at = at.parent) {
+    if (at.type === 'TSClassImplements') return true;
+    if (isTypeNode(at)) return true;
+  }
+  return false;
 }
 
 // Web Audio the View mixer lacks, from the runtime's node table: a call names it at build, as it

@@ -14,7 +14,7 @@ import { gpuTaskEnd, resetGpuDevices, exposeWebGPU, interfaces, namespaces, gpu 
 import { OffscreenCanvas } from '../src/runtime/gpu-canvas.js';
 import { decode } from './support/webgpu-decode.mjs';
 
-const fixture = fileURLToPath(new URL('../../../lingxia-sdk/fixtures/hello-webgpu/shared/three-triangle.ts', import.meta.url));
+const fixture = fileURLToPath(new URL('../../../lingxia-sdk/fixtures/hello-webgpu/components/three-triangle.ts', import.meta.url));
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 const traceModule = fixture.replace('three-triangle.ts', 'trace.ts');
@@ -185,7 +185,7 @@ test("three's import and its canvas-given render path read no window or document
   // The bundled three is the fixture's, so upgrading the fixture's three re-runs this on the new one.
   const resolved = bundle.inputs.find(path => /node_modules\/three\/build\//.test(path));
   assert.ok(resolved, 'three is bundled from a package');
-  const pin = JSON.parse(readFileSync(fixture.replace('shared/three-triangle.ts', 'package.json'), 'utf8')).devDependencies.three;
+  const pin = JSON.parse(readFileSync(fixture.replace('components/three-triangle.ts', 'package.json'), 'utf8')).devDependencies.three;
   const installed = JSON.parse(readFileSync(resolved.replace(/build\/.*$/, 'package.json'), 'utf8')).version;
   assert.equal(installed, pin, 'the tested three is the fixture\'s');
   // The probe saw three's DOM references: guarded ones, and unguarded ones on paths a canvas avoids.

@@ -53,12 +53,12 @@ pub(super) fn render(root: &Path, kind: ProjectKind) -> Result<Projects> {
         ProjectKind::LxApp => ("../lxapp.ts", "../dist"),
         ProjectKind::LxPlugin => ("../lxplugin.ts", "../dist-plugin"),
     };
-    let common = || {
+    let common = |lib: Value| {
         vec![
             ("target", json!("ES2020")),
             ("module", json!("ESNext")),
             ("moduleResolution", json!("bundler")),
-            ("lib", json!(["ES2020"])),
+            ("lib", lib),
             ("strict", json!(true)),
             ("esModuleInterop", json!(true)),
             ("allowSyntheticDefaultImports", json!(true)),
@@ -74,7 +74,7 @@ pub(super) fn render(root: &Path, kind: ProjectKind) -> Result<Projects> {
     // Only Logic is composite: the View and tests reference it. Composite holds a project to the
     // files it lists under the lxapp; a directory linked under logic/ or shared/ keeps its linked
     // path there, so a source-distributed package can be linked in.
-    let mut logic = common();
+    let mut logic = common(json!(["ES2020"]));
     logic.extend([
         ("composite", json!(true)),
         ("rootDir", json!("..")),
@@ -112,8 +112,9 @@ pub(super) fn render(root: &Path, kind: ProjectKind) -> Result<Projects> {
         None,
     );
 
-    // No DOM and no Logic globals; `rootDirs` lays `./$types` beside each page.
-    let mut view = common();
+    // A View page is a worker scope: `lib.webworker`, no DOM and no Logic globals; the compiler
+    // refuses the worker globals View lacks. `rootDirs` lays `./$types` beside each page.
+    let mut view = common(json!(["ES2020", "WebWorker"]));
     view.extend([
         ("types", json!([])),
         ("jsx", json!("react-jsx")),
@@ -147,7 +148,7 @@ pub(super) fn render(root: &Path, kind: ProjectKind) -> Result<Projects> {
     // A `tests/tsconfig.json` makes the tests the user's own project. Tests run under Node or
     // `lxdev test`, so the installed `@types/*` apply; page Logic comes through its declarations.
     // A `.tsx` there is View JSX: a harness page `render` loads, or a test run under tsx or Vitest.
-    let mut tests = common();
+    let mut tests = common(json!(["ES2020"]));
     tests.extend([
         ("jsx", json!("react-jsx")),
         ("jsxImportSource", json!("@lingxia/view")),

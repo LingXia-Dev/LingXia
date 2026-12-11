@@ -1,16 +1,15 @@
 import { useLocal } from '@lingxia/view';
-import { replay, type Trace } from '../../shared/trace';
-import threeTriangle from '../../shared/traces/three-triangle.json';
+import { replay, type Trace } from '../../components/trace';
+import threeTriangle from '../../components/traces/three-triangle.json';
 
 export const config = { title: 'WebGPU crossing bench' };
 
 // The crossing benchmark (phase-1 plan §2.6, bars of D4): each scene's frame runs through the real
 // GPU* classes, flushed at its end and decoded natively with no GPU work. Per scene it reports
 // encode, crossing and decode, the frame's JS total, µs a call, and the binding's share of the
-// frame. A scene is the synthetic 500-draw frame or a recorded call mix (shared/trace.ts); a
+// frame. A scene is the synthetic 500-draw frame or a recorded call mix (components/trace.ts); a
 // running scene measures itself the same way through `raw.count`.
 declare const __lingxiaWebGPUTest: any;
-declare function requestAnimationFrame(callback: (time: number) => void): number;
 
 const DRAWS = 500, WARMUP = 60, FRAMES = 600;
 

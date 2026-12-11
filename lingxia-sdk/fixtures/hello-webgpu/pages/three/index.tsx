@@ -1,4 +1,4 @@
-import { threeTriangle } from '../../shared/three-triangle';
+import { threeTriangle } from '../../components/three-triangle';
 
 export const config = { title: 'three.js triangle' };
 

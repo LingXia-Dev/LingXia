@@ -36,6 +36,7 @@ mod video;
 mod webgpu;
 mod webview;
 mod wire_patch;
+mod worker_scope;
 
 use super::*;
 use crate::interaction::view::{ClickInfo, Modifiers, PointerKind};

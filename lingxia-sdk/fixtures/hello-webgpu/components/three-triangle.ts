@@ -4,12 +4,9 @@ import * as THREE from 'three/webgpu';
 
 export interface Size { width: number; height: number; scale: number }
 
-declare function requestAnimationFrame(callback: (time: number) => void): number;
-declare function cancelAnimationFrame(handle: number): void;
-
 /** Opens the renderer and starts drawing; answers the resize handler and the disposer. */
-export async function threeTriangle(canvas: unknown, size: Size, antialias: boolean) {
-  const renderer = new THREE.WebGPURenderer({ canvas: canvas as HTMLCanvasElement, antialias });
+export async function threeTriangle(canvas: OffscreenCanvas, size: Size, antialias: boolean) {
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias });
   renderer.setDrawingBufferSize(size.width, size.height, size.scale);
   await renderer.init();
   const scene = new THREE.Scene();

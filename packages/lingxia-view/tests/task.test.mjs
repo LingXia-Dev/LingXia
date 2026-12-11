@@ -43,7 +43,7 @@ test('a long task warns with the advice; the long window follows the pending onC
   globalThis.__lingxiaWarn = message => warnings.push(message);
   globalThis.__lingxiaTaskWindow = on => windows.push(on);
   longTask(1500.4);
-  assert.deepEqual(warnings, ['VIEW_PERF: a page task ran 1500 ms, past 1 s: yield with scheduler.yield() or setTimeout between chunks']);
+  assert.deepEqual(warnings, ['VIEW_PERF: a page task ran 1500 ms, past 1 s: yield with await scheduler.yield() between chunks']);
   contextLoading(1); contextLoading(1); contextLoading(-1); contextLoading(-1);
   assert.deepEqual(windows, [true, false], 'told only when the window opens and closes');
   delete globalThis.__lingxiaWarn; delete globalThis.__lingxiaTaskWindow;

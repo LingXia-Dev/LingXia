@@ -288,6 +288,19 @@ The compiler reports every problem in a page at once, as
 | `VIEW_CLASS_ELEMENT` | a supported utility on an element that ignores it, or a state variant on an element that never enters that state |
 | `VIEW_LINK` | a `<link>` with nothing to do; or, in an lxapp whose `lxapp.json` sets `"logic": false`, a literal `to` naming `{ app }`, `{ url }` or `{ declared }`, which only Logic can open (the build reads `lxapp.json`; a target it cannot see is refused when pressed) |
 
+### Worker scope
+
+A page is a Web Worker scope with no `window` or `document`. The generated View tsconfig uses
+`lib.webworker`; `packages/lingxia-view/compiler/worker-scope.json` lists that lib's globals
+(`webworker`, from TypeScript) and the ones a View isolate lacks (`denied`, read from a real isolate
+by lingxia-view's `worker_scope` test). `scripts/worker-scope.mjs` regenerates both; the Rust test
+and `tests/worker-scope.test.mjs` fail when either is stale. Using a denied global in View code is
+`VIEW_GLOBAL`, with its fix from `compiler/denied-hints.mjs`; `typeof` tests and types are not uses.
+`window`, `document`, `localStorage` and `HTMLElement` are `VIEW_DOM`. Both apply to the lxapp's code
+and to packages written for the View (`@lingxia/view` in any dependency field, peers included, or
+imported); other packages' plain JS is not audited. In a dev build, a run-time `ReferenceError` for
+`document` or `window` logs a `VIEW_DOM` warning naming the package; the error is unchanged.
+
 Class analysis follows literals, conditional branches, const aliases and
 imported maps to their defining module, without executing author code.
 Runtime errors carry the JSX chain (`at <tag> (file:line:col)`,
