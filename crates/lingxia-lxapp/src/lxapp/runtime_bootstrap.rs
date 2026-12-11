@@ -275,6 +275,7 @@ fn init_with_native_authority(
 
     let runtime_arc = Arc::new(runtime.clone());
     super::runtime_registry::set_runtime(runtime_arc.clone());
+    install_http_user_agent(&runtime);
     let native_token = crate::terminal_automation::NativeHostRuntimeToken::new(&runtime_arc);
     crate::host::install_bootstrap_resource_grant_resolvers(
         app_grant_resolver,
@@ -447,6 +448,112 @@ fn init_with_native_authority(
     ))
 }
 
+/// Names the product, platform and runtime in the User-Agent of every request Logic, upload
+/// and download send.
+fn install_http_user_agent(runtime: &Platform) {
+    let device = runtime.device_info();
+    let config = lingxia_host_config::app_config();
+    let ua = http_user_agent(&UserAgentParts {
+        product_name: config.map_or("", |c| c.product_name.as_str()),
+        product_id: &runtime.get_app_identifier().unwrap_or_default(),
+        product_version: config.map_or("", |c| c.product_version.as_str()),
+        os_name: &device.os_name,
+        os_version: &device.os_version,
+        runtime_version: crate::SDK_RUNTIME_VERSION,
+    });
+    if let Err(e) = rong_rt::set_user_agent(ua) {
+        warn!("Failed to set the HTTP User-Agent: {}", e);
+    }
+}
+
+struct UserAgentParts<'a> {
+    /// The non-localized `productName`.
+    product_name: &'a str,
+    /// The host's bundle id / package name, used when the name is no HTTP token.
+    product_id: &'a str,
+    product_version: &'a str,
+    os_name: &'a str,
+    os_version: &'a str,
+    runtime_version: &'a str,
+}
+
+/// `<Product>/<version> (<Platform> <OS version>) LingXia/<runtime>`,
+/// e.g. `Fusheng/2.3.1 (Android 14) LingXia/0.32.0`.
+fn http_user_agent(parts: &UserAgentParts) -> String {
+    let name: String = parts.product_name.chars().filter(|c| *c != ' ').collect();
+    let product = if !name.is_empty() && name.chars().all(is_token_char) {
+        name
+    } else {
+        parts
+            .product_id
+            .chars()
+            .filter(|c| is_token_char(*c))
+            .collect()
+    };
+    let version: String = parts
+        .product_version
+        .chars()
+        .filter(|c| is_token_char(*c))
+        .collect();
+    let product = match (product.is_empty(), version.is_empty()) {
+        (true, _) => String::new(),
+        (false, true) => format!("{product} "),
+        (false, false) => format!("{product}/{version} "),
+    };
+    let runtime = parts.runtime_version;
+    match platform_comment(parts.os_name, parts.os_version) {
+        Some(platform) => format!("{product}({platform}) LingXia/{runtime}"),
+        None => format!("{product}LingXia/{runtime}"),
+    }
+}
+
+/// An HTTP `tchar`.
+fn is_token_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || "!#$%&'*+-.^_`|~".contains(c)
+}
+
+/// `<Platform> <OS version>`, or just the platform when the version is unknown.
+fn platform_comment(os_name: &str, os_version: &str) -> Option<String> {
+    let platform = match os_name.trim() {
+        "" => return None,
+        "Harmony" => "HarmonyOS",
+        other => other,
+    };
+    let os_version = os_version.trim();
+    let os_version = match platform {
+        // The kernel reports 10.0 for both; build 22000 is the first Windows 11.
+        "Windows" => windows_release(os_version),
+        // The OS full name carries build fields after major.minor.
+        "HarmonyOS" => os_version.split('.').take(2).collect::<Vec<_>>().join("."),
+        _ => os_version.to_string(),
+    };
+    let os_version: String = os_version
+        .chars()
+        .filter(|c| c.is_ascii_graphic() && !matches!(c, '(' | ')' | '\\'))
+        .collect();
+    Some(
+        if os_version.is_empty() || os_version.eq_ignore_ascii_case("unknown") {
+            platform.to_string()
+        } else {
+            format!("{platform} {os_version}")
+        },
+    )
+}
+
+/// `10.0.26100 (24H2)` → `11`; `10.0.19045 (22H2)` → `10`.
+fn windows_release(os_version: &str) -> String {
+    let mut fields = os_version.split(['.', ' ']);
+    let (Some(major), Some(_minor), Some(build)) = (fields.next(), fields.next(), fields.next())
+    else {
+        return String::new();
+    };
+    match (major, build.parse::<u32>()) {
+        ("10", Ok(build)) if build >= 22_000 => "11".to_string(),
+        ("10", Ok(_)) => "10".to_string(),
+        _ => String::new(),
+    }
+}
+
 #[cfg(test)]
 mod dev_bundle_tests {
     use super::content_hash;
@@ -466,5 +573,91 @@ mod dev_bundle_tests {
         let mut renamed = a.clone();
         renamed[0].0 = "x/c.js".to_string();
         assert_ne!(content_hash(a), content_hash(renamed));
+    }
+}
+
+#[cfg(test)]
+mod user_agent_tests {
+    use super::{UserAgentParts, http_user_agent};
+
+    fn ua(product_name: &str, os_name: &str, os_version: &str) -> String {
+        http_user_agent(&UserAgentParts {
+            product_name,
+            product_id: "com.example.fusheng",
+            product_version: "2.3.1",
+            os_name,
+            os_version,
+            runtime_version: "0.32.0",
+        })
+    }
+
+    #[test]
+    fn names_the_product_each_platform_and_the_runtime() {
+        let cases = [
+            ("Android", "14", "Fusheng/2.3.1 (Android 14) LingXia/0.32.0"),
+            ("iOS", "18.2", "Fusheng/2.3.1 (iOS 18.2) LingXia/0.32.0"),
+            ("macOS", "15.3", "Fusheng/2.3.1 (macOS 15.3) LingXia/0.32.0"),
+            (
+                "Harmony",
+                "5.1.0.150",
+                "Fusheng/2.3.1 (HarmonyOS 5.1) LingXia/0.32.0",
+            ),
+            (
+                "Windows",
+                "10.0.26100 (24H2)",
+                "Fusheng/2.3.1 (Windows 11) LingXia/0.32.0",
+            ),
+            (
+                "Windows",
+                "10.0.19045 (22H2)",
+                "Fusheng/2.3.1 (Windows 10) LingXia/0.32.0",
+            ),
+        ];
+        for (os, version, expected) in cases {
+            assert_eq!(ua("Fusheng", os, version), expected);
+        }
+    }
+
+    #[test]
+    fn a_name_with_spaces_loses_them() {
+        assert_eq!(
+            ua("LingXia Showcase", "macOS", "15.3"),
+            "LingXiaShowcase/2.3.1 (macOS 15.3) LingXia/0.32.0"
+        );
+    }
+
+    #[test]
+    fn a_name_that_is_no_token_falls_back_to_the_app_id() {
+        assert_eq!(
+            ua("浮生", "Android", "14"),
+            "com.example.fusheng/2.3.1 (Android 14) LingXia/0.32.0"
+        );
+        assert_eq!(
+            ua("Fu/sheng", "Android", "14"),
+            "com.example.fusheng/2.3.1 (Android 14) LingXia/0.32.0"
+        );
+    }
+
+    #[test]
+    fn an_unknown_os_version_leaves_only_the_platform() {
+        assert_eq!(
+            ua("Fusheng", "Android", "Unknown"),
+            "Fusheng/2.3.1 (Android) LingXia/0.32.0"
+        );
+        assert_eq!(
+            ua("Fusheng", "macOS", ""),
+            "Fusheng/2.3.1 (macOS) LingXia/0.32.0"
+        );
+        assert_eq!(
+            ua("Fusheng", "Windows", "24H2"),
+            "Fusheng/2.3.1 (Windows) LingXia/0.32.0"
+        );
+    }
+
+    #[test]
+    fn the_result_is_a_valid_header_value() {
+        let ua = ua("Fusheng", "Android", "14 (beta)\n");
+        assert_eq!(ua, "Fusheng/2.3.1 (Android 14beta) LingXia/0.32.0");
+        assert!(http::HeaderValue::from_str(&ua).is_ok());
     }
 }
