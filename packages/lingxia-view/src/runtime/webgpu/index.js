@@ -1,12 +1,13 @@
 // The WebGPU binding of View pages. Until the canvas ring lands, `navigator.gpu` and the `GPU*`
 // globals stay off: dev builds reach the binding through `__lingxiaWebGPUTest`.
 import { gpu, GPU, GPUAdapter, GPUAdapterInfo, GPUSupportedLimits } from './gpu.js';
-import { GPUDevice, GPUQueue, GPUDeviceLostInfo, loseGpuDevices, resetGpuDevices, liveDevices, pollLost } from './device.js';
+import { GPUDevice, GPUQueue, GPUDeviceLostInfo, loseGpuDevices, resetGpuDevices, liveDevices, pollLost, gpuTaskEnd, stateOf } from './device.js';
+import { objectInterfaces, rawCreate, flush } from './objects.js';
 import { GPUSupportedFeatures, WGSLLanguageFeatures } from './setlike.js';
 import { loseGpuCanvases } from '../gpu-canvas.js';
 
 export { gpu };
-export const interfaces = { GPU, GPUAdapter, GPUAdapterInfo, GPUSupportedLimits, GPUSupportedFeatures, WGSLLanguageFeatures, GPUDevice, GPUQueue, GPUDeviceLostInfo };
+export const interfaces = { GPU, GPUAdapter, GPUAdapterInfo, GPUSupportedLimits, GPUSupportedFeatures, WGSLLanguageFeatures, GPUDevice, GPUQueue, GPUDeviceLostInfo, ...objectInterfaces };
 
 /**
  * `lxdev page lose-device`: every live device of the page is lost, which ends the contexts
@@ -18,10 +19,23 @@ export function loseGpu(why = 'lxdev page lose-device') {
   return JSON.stringify({ ended, devices });
 }
 
-export { resetGpuDevices, liveDevices, pollLost };
+export { resetGpuDevices, liveDevices, pollLost, gpuTaskEnd };
+
+/**
+ * What tests and the bench drive the binding through until `navigator.gpu` lands: setup objects
+ * made by their raw create op, and a device's stream sent at once.
+ */
+export const raw = Object.freeze({
+  create: (device, name, ...args) => rawCreate(stateOf(device), name, ...args),
+  flush: device => flush(stateOf(device)),
+  stream: device => stateOf(device).stream,
+  id: device => stateOf(device).id,
+  /** How long native took to decode the device's last flush, in ns. */
+  decodeNanos: () => globalThis.__lingxiaGpuDecodeNanos?.() ?? 0,
+});
 
 /** The dev-build hook commits 1–3 are driven through. */
 export function installTestHook() {
   if (globalThis.__lingxiaGpuTest !== true || globalThis.__lingxiaWebGPUTest) return;
-  Object.defineProperty(globalThis, '__lingxiaWebGPUTest', { value: Object.freeze({ gpu, interfaces, liveDevices }), configurable: true });
+  Object.defineProperty(globalThis, '__lingxiaWebGPUTest', { value: Object.freeze({ gpu, interfaces, liveDevices, raw }), configurable: true });
 }

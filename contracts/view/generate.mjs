@@ -17,6 +17,7 @@ import {
   typedTrait,
 } from './schema.mjs';
 import { docs } from './docs.mjs';
+import { webgpuStream } from './webgpu.mjs';
 import { namedColors, systemColors } from '../../packages/lingxia-view/src/style/css-color.js';
 import { genericFamilies } from '../../packages/lingxia-view/src/style/font.js';
 
@@ -1089,16 +1090,33 @@ export const scaledFields = ${JSON.stringify(schema.scaledFields)};
 async function nativeTestRuntime(generated) {
   const entry = `import * as ui from './src/internal.js'; import { publishHost } from './src/host.js'; Object.assign(globalThis, ui, { __lingxiaPublish: publishHost });`;
   const fresh = new Map(Object.entries(generated).map(([path, contents]) => [join(repositoryRoot, path), contents]));
+  // Checkpointed as the page compiler links it: a stopped page keeps the state its cleanup would
+  // clear, and the WebGPU binding's own functions take none.
+  const { boundedRuntime, insertCheckpoints, isBoundedModule, markBounded } = await import(pathToFileURL(join(packageRoot, 'compiler/checkpoints.mjs')).href);
   const plugin = { name: 'fresh-contract', setup(builder) {
     builder.onResolve({ filter: /generated\/[^/]+\.js$/ }, ({ path, resolveDir }) => ({ path: resolve(resolveDir, path) }));
-    builder.onLoad({ filter: /generated[\\/][^\\/]+\.js$/ }, ({ path }) => fresh.has(path) ? { contents: fresh.get(path), loader: 'js' } : undefined);
+    builder.onLoad({ filter: /generated[\\/][^\\/]+\.js$/ }, async ({ path }) => {
+      if (!fresh.has(path)) return undefined;
+      const contents = fresh.get(path);
+      return { contents: await isBoundedModule(path) ? markBounded(contents) : contents, loader: 'js' };
+    });
   } };
   const result = await build({ stdin: { contents: entry, resolveDir: packageRoot }, bundle: true, write: false, format: 'iife',
     // Module comments name the linked path, not where a symlinked node_modules happens to point.
-    target: 'es2020', legalComments: 'none', preserveSymlinks: true, absWorkingDir: packageRoot, plugins: [plugin] });
-  // Checkpointed as the page compiler links it: a stopped page keeps the state its cleanup would clear.
-  const { insertCheckpoints } = await import(pathToFileURL(join(packageRoot, 'compiler/checkpoints.mjs')).href);
+    target: 'es2020', legalComments: 'none', preserveSymlinks: true, absWorkingDir: packageRoot, plugins: [plugin, boundedRuntime] });
   return header + insertCheckpoints(result.outputFiles[0].text).code;
+}
+
+/** The WebGPU round-trip cases, encoded by the runtime's encoder, for the Rust decoder's test. */
+async function webgpuCases(generated) {
+  const entry = `import { publish } from './tests/support/webgpu-cases.mjs'; publish();`;
+  const fresh = new Map(Object.entries(generated).map(([path, contents]) => [join(repositoryRoot, path), contents]));
+  const plugin = { name: 'fresh-contract', setup(builder) {
+    builder.onLoad({ filter: /generated[\\/][^\\/]+\.js$/ }, ({ path }) => fresh.has(path) ? { contents: fresh.get(path), loader: 'js' } : undefined);
+  } };
+  const result = await build({ stdin: { contents: entry, resolveDir: packageRoot }, bundle: true, write: false, format: 'iife',
+    target: 'es2020', legalComments: 'none', preserveSymlinks: true, absWorkingDir: packageRoot, plugins: [plugin] });
+  return '// Generated from contracts/view/webgpu-stream.json; do not edit.\n' + result.outputFiles[0].text;
 }
 
 const constant = name => screaming(name).replace(/__+/g, '_');
@@ -1722,6 +1740,8 @@ export async function generate(schema) {
   const resolved = await palette(schema);
   stalePalette = resolved.stale;
   Object.assign(generated, resolved.outputs ?? {});
+  Object.assign(generated, await webgpuStream());
+  generated['crates/lingxia-view/src/webgpu/cases.js'] = await webgpuCases(generated);
   generated['crates/lingxia-view/src/session/tests/runtime.js'] = await nativeTestRuntime(generated);
   Object.assign(generated, await docs(schema, generated));
   return generated;

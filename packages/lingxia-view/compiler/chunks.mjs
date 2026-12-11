@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { viewScript } from './compatibility.mjs';
+import { boundedRuntime } from './checkpoints.mjs';
 import { authored, packageOf, sourceLabel } from './packages.mjs';
 import { parseSource, scriptModule, scriptLoader } from './source.mjs';
 
@@ -212,7 +213,7 @@ export async function buildSharedChunk(root, output, {
     logLevel: 'silent',
     tsconfigRaw: tsconfig,
     absWorkingDir: root,
-    plugins: [{
+    plugins: [boundedRuntime, {
       name: 'lingxia-view-chunk',
       setup(builder) {
         builder.onResolve({ filter: viewImport }, ({ path }) => ({ path: viewModule(publicEntry, path) }));

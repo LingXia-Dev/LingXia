@@ -1,7 +1,9 @@
 //! A page's WebGPU devices on the View worker: the host functions the runtime's binding calls.
 //! Each device is a wgpu device of its own on the renderer's adapter, owned by this page and
 //! dropped with it, its objects and memory with it.
-use crate::engine::{JSContext, JSFunc};
+use crate::engine::{JSArrayBuffer, JSContext, JSFunc, JSTypedArray, JSValue};
+use rong::IntoJSValue as _;
+use crate::webgpu::stream::{self, KindTable};
 use crate::webgpu::{adapter, names};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -11,19 +13,34 @@ use std::sync::{Arc, Mutex};
 /// Live devices per page (draft §6.2): a fifth `requestDevice` rejects.
 pub(crate) const DEVICE_CAP: usize = 4;
 
+/// The page's shared words (`runtime/webgpu/native.js` names them): 0 the page's pending-stream
+/// bit, 1 devices with news (bit `id % 32`), 2 devices with callbacks to come.
+const PENDING: u32 = 1;
+
 pub(super) struct Device {
     pub device: wgpu::Device,
     /// The executor submits on it.
     #[allow(dead_code)]
     pub queue: wgpu::Queue,
+    /// The kinds of the device's live object ids, as its stream created and dropped them.
+    pub ids: KindTable,
+    /// The stream's words and arena where the engine shares memory: native reads them in place.
+    stream: [Option<rong::SharedBytes>; 2],
 }
 
 #[derive(Default)]
 pub(super) struct WebGpu {
     devices: HashMap<u32, Device>,
     next: u32,
-    /// Devices wgpu lost on its own, with its message, until the page hears of them.
+    /// Devices lost natively, with the message, until the page hears of them: wgpu's own losses
+    /// and streams that failed to decode.
     lost: Arc<Mutex<Vec<(u32, String)>>>,
+    /// How long the last flush took to decode.
+    last_decode: std::time::Duration,
+    /// Devices a failed flush ended, whose loss the page has still to hear.
+    lost_heard: Vec<u32>,
+    /// The words shared with the page, where the engine shares memory.
+    words: Option<rong::SharedBytes>,
 }
 
 pub(super) type WebGpuState = Rc<RefCell<WebGpu>>;
@@ -108,7 +125,15 @@ impl WebGpu {
                     .push((id, message));
             }
         });
-        self.devices.insert(id, Device { device, queue });
+        self.devices.insert(
+            id,
+            Device {
+                device,
+                queue,
+                ids: KindTable::default(),
+                stream: [None, None],
+            },
+        );
         serde_json::json!({
             "device": id,
             "features": names::feature_names(features),
@@ -128,10 +153,88 @@ impl WebGpu {
         }
     }
 
+    /// One flush of device `id`'s stream. A stream that does not decode is a runtime bug: the
+    /// device is lost, with the reason, and the page hears it from `__lingxiaGpuTakeLost`.
+    /// Answers 0, or 1 when the page has something to take.
+    fn flush(&mut self, id: u32, words: &[u8], arena: &[u8]) -> f64 {
+        let Some(device) = self.devices.get_mut(&id) else {
+            // A device that ended natively: the page has its loss still to hear.
+            let lost = self.lost.lock().unwrap_or_else(|p| p.into_inner());
+            return if lost.iter().any(|(lost, _)| *lost == id) {
+                1.0
+            } else {
+                0.0
+            };
+        };
+        let words = stream::words_of(words);
+        let started = std::time::Instant::now();
+        let decoded = stream::decode_all(&words, arena, &mut device.ids);
+        self.last_decode = started.elapsed();
+        match decoded {
+            Ok(_) => 0.0,
+            Err(error) => {
+                log::warn!(target: "lingxia_view", "VIEW_WEBGPU: a command stream did not decode, so its device is lost: {error}");
+                self.destroy(id);
+                self.lost
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .push((id, format!("the command stream did not decode: {error}")));
+                // Heard though the device left the table.
+                self.lost_heard.push(id);
+                self.mark_news(id);
+                1.0
+            }
+        }
+    }
+
+    /// Tells the page, through the shared word, that device `id` has news to take.
+    fn mark_news(&self, id: u32) {
+        if let Some(words) = &self.words {
+            words
+                .u32_at(1)
+                .fetch_or(1 << (id & 31), std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    /// A flush of the stream native shares with device `id`: `words` and `arena` bytes of it.
+    fn flush_shared(&mut self, id: u32, words: usize, arena: usize) -> f64 {
+        let Some(device) = self.devices.get(&id) else {
+            return self.flush(id, &[], &[]);
+        };
+        let [Some(word_memory), Some(arena_memory)] = &device.stream else {
+            return 0.0;
+        };
+        let (word_memory, arena_memory) = (word_memory.clone(), arena_memory.clone());
+        // SAFETY: the page is inside this call, so no script writes the memory while it is read;
+        // both lengths are clamped to the memory, which the handles keep alive.
+        let (words, arena) = unsafe {
+            (
+                std::slice::from_raw_parts(word_memory.as_ptr(), words.min(word_memory.len())),
+                std::slice::from_raw_parts(arena_memory.as_ptr(), arena.min(arena_memory.len())),
+            )
+        };
+        self.flush(id, words, arena)
+    }
+
+    /// New shared memory for device `id`'s stream (0 words, 1 arena), replacing what it had.
+    fn share(&mut self, context: &JSContext, id: u32, which: usize, bytes: usize) -> Option<JSValue> {
+        let device = self.devices.get_mut(&id)?;
+        if which > 1 || bytes == 0 || bytes > 1 << 30 {
+            return None;
+        }
+        let (buffer, shared) = JSArrayBuffer::new_shared(context, bytes).ok()?;
+        device.stream[which] = Some(shared);
+        Some(buffer.into_js_value(context))
+    }
+
     fn take_lost(&mut self) -> Vec<(u32, String)> {
+        if let Some(words) = &self.words {
+            words.u32_at(1).store(0, std::sync::atomic::Ordering::Relaxed);
+        }
         let lost = std::mem::take(&mut *self.lost.lock().unwrap_or_else(|p| p.into_inner()));
+        let heard = std::mem::take(&mut self.lost_heard);
         lost.into_iter()
-            .filter(|(id, _)| self.devices.contains_key(id))
+            .filter(|(id, _)| self.devices.contains_key(id) || heard.contains(id))
             .collect()
     }
 
@@ -140,7 +243,37 @@ impl WebGpu {
     }
 }
 
-pub(super) fn install(context: &JSContext, state: &WebGpuState) -> Result<(), String> {
+/// Shares the page's words with `context` as a fixed global, before the runtime loads.
+fn share_words(context: &JSContext) -> Result<Option<rong::SharedBytes>, String> {
+    // An engine that shares no memory makes the page call instead.
+    let Ok((buffer, shared)) = JSArrayBuffer::new_shared(context, 16) else {
+        return Ok(None);
+    };
+    let view = JSTypedArray::<u32>::from_array_buffer(context, buffer, 0, Some(4))
+        .map_err(|e| e.to_string())?;
+    let define: JSFunc = context
+        .eval(rong::Source::from_bytes(
+            "(words => Object.defineProperty(globalThis, '__lingxiaGpuWords', { value: words }))",
+        ))
+        .map_err(|e| crate::engine::js_error(context, e))?;
+    define
+        .call::<_, ()>(None, (view.into_js_value(context),))
+        .map_err(|e| crate::engine::js_error(context, e))?;
+    Ok(Some(shared))
+}
+
+fn bytes(value: JSValue) -> Option<JSTypedArray<u8>> {
+    value
+        .into_object()
+        .and_then(JSTypedArray::<u8>::from_object)
+}
+
+pub(super) fn install(
+    context: &JSContext,
+    state: &WebGpuState,
+    pending: &Rc<std::cell::Cell<bool>>,
+) -> Result<(), String> {
+    state.borrow_mut().words = share_words(context)?;
     let global = context.global();
     let set = |name: &str, function: Result<JSFunc, rong::RongJSError>| -> Result<(), String> {
         global
@@ -212,6 +345,61 @@ pub(super) fn install(context: &JSContext, state: &WebGpuState) -> Result<(), St
             }
         }),
     )?;
+    let webgpu = Rc::clone(state);
+    set(
+        "__lingxiaGpuFlush",
+        JSFunc::new(
+            context,
+            move |id: f64, words: JSValue, length: f64, arena: JSValue, arena_length: f64| -> f64 {
+                let (Some(words), Some(arena)) = (bytes(words), bytes(arena)) else {
+                    return 0.0;
+                };
+                let (Some(words), Some(arena)) = (
+                    words.byte_view().and_then(|w| w.get(..length as usize)),
+                    arena
+                        .byte_view()
+                        .and_then(|a| a.get(..arena_length as usize)),
+                ) else {
+                    return 0.0;
+                };
+                webgpu.borrow_mut().flush(id as u32, words, arena)
+            },
+        ),
+    )?;
+    let webgpu = Rc::clone(state);
+    set(
+        "__lingxiaGpuFlushShared",
+        JSFunc::new(context, move |id: f64, words: f64, arena: f64| -> f64 {
+            webgpu
+                .borrow_mut()
+                .flush_shared(id as u32, words as usize, arena as usize)
+        }),
+    )?;
+    let webgpu = Rc::clone(state);
+    set(
+        "__lingxiaGpuShared",
+        JSFunc::new(
+            context,
+            move |cx: JSContext, id: f64, which: f64, bytes: f64| -> rong::JSResult<JSValue> {
+                Ok(webgpu
+                    .borrow_mut()
+                    .share(&cx, id as u32, which as usize, bytes as usize)
+                    .unwrap_or_else(|| JSValue::undefined(&cx)))
+            },
+        ),
+    )?;
+    let webgpu = Rc::clone(state);
+    set(
+        "__lingxiaGpuDecodeNanos",
+        JSFunc::new(context, move || -> f64 {
+            webgpu.borrow().last_decode.as_nanos() as f64
+        }),
+    )?;
+    let pending = Rc::clone(pending);
+    set(
+        "__lingxiaGpuPending",
+        JSFunc::new(context, move || pending.set(true)),
+    )?;
     // Dev builds reach the binding through `__lingxiaWebGPUTest` until `navigator.gpu` lands.
     if cfg!(any(test, feature = "dev")) {
         global
@@ -222,6 +410,25 @@ pub(super) fn install(context: &JSContext, state: &WebGpuState) -> Result<(), St
 }
 
 impl super::ViewSession {
+    /// After a page task: streams it filled cross now, whatever flushed them before.
+    pub(super) fn webgpu_task_end(&self) -> Result<(), String> {
+        // The shared word says whether a stream waits; the call is only for engines without it.
+        let shared = self.webgpu.borrow().words.as_ref().is_some_and(|words| {
+            words
+                .u32_at(0)
+                .fetch_and(!PENDING, std::sync::atomic::Ordering::Relaxed)
+                & PENDING
+                != 0
+        });
+        if !self.webgpu_pending.replace(false) && !shared {
+            return Ok(());
+        }
+        use crate::engine::Hook as _;
+        self.context
+            .hook::<()>("__lingxiaGpuTaskEnd")
+            .map_err(|e| crate::engine::js_error(&self.context, e))
+    }
+
     /// The page's live WebGPU devices.
     pub fn webgpu_devices(&self) -> usize {
         self.webgpu.borrow().live()

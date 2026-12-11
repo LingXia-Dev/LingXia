@@ -7,8 +7,11 @@ import { Ids, track } from './ids.js';
 import { invalidState, operationError, string } from './idl.js';
 import { inPageTask, scheduler } from '../task.js';
 import { endPendingGpuContexts } from '../gpu-canvas.js';
+import { Stream } from './encode.js';
+import * as ops from './generated/stream.js';
+import { createCommandEncoder, deviceContext, flush, gpuTaskEnd, pendingStream, submit, writeBuffer } from './objects.js';
 
-const native = name => globalThis[`__lingxiaGpu${name}`];
+import { native, words, resetNatives } from './native.js';
 const warn = message => globalThis.__lingxiaWarn?.(`VIEW_WEBGPU: ${message}`);
 
 /** Live devices of this page, by native id. */
@@ -27,15 +30,19 @@ export class DeviceState {
     this.info = info;
     this.ids = new Ids();
     this.lost = new Promise(resolve => { this.resolveLost = resolve; });
-    /** Called with each collected wrapper's id. */
-    this.onCollect = null;
+    this.stream = new Stream(() => pendingStream(this), (which, bytes) => native('Shared')?.(id, which, bytes));
+    this.ctx = deviceContext(this);
+    this.onFlushAnswer = () => pollLost();
   }
+  /** A wrapper was collected: its id is dropped in stream order, then reused. */
   collected(id) {
     if (this.dead) return;
-    this.onCollect?.(id);
+    ops.drop(this.stream, id);
+    this.ids.release(id);
   }
 }
 
+export { gpuTaskEnd };
 
 
 export class GPUDeviceLostInfo {
@@ -55,6 +62,8 @@ export class GPUQueue {
     this.#state = state;
     this.label = label;
   }
+  submit(commandBuffers) { submit(this.#state, commandBuffers); }
+  writeBuffer(buffer, bufferOffset, data, dataOffset, size) { writeBuffer(this.#state, buffer, bufferOffset, data, dataOffset, size); }
 }
 
 const states = new WeakMap();
@@ -79,6 +88,7 @@ export class GPUDevice extends EventTarget {
   get adapterInfo() { return this.#info; }
   get queue() { return this.#queue; }
   get lost() { return this.#state.lost; }
+  createCommandEncoder(descriptor) { return createCommandEncoder(this.#state, descriptor); }
   /** Valid any number of times; resolves `lost` with `'destroyed'`. */
   destroy() { end(this.#state, 'destroyed', 'the device was destroyed'); }
 }
@@ -89,6 +99,7 @@ function end(state, reason, message, collected = false) {
   if (state.dead) return false;
   state.dead = true;
   live.delete(state.id);
+  flush(state);
   native('Destroy')?.(state.id);
   state.resolveLost(new GPUDeviceLostInfo(INTERNAL, reason, message));
   // A lost page device ends every pending onContext of its page (contract §3c.5).
@@ -98,6 +109,9 @@ function end(state, reason, message, collected = false) {
 
 /** Devices the native side lost on its own (a driver loss), heard at the next call that crosses. */
 export function pollLost() {
+  // The shared word says whether any device has news: no call when none has.
+  const shared = words();
+  if (shared && shared[1] === 0) return;
   const answer = native('TakeLost')?.();
   if (!answer) return;
   for (const [id, message] of JSON.parse(answer)) {
@@ -139,6 +153,7 @@ export function loseGpuDevices(message) {
 /** The page reset: its devices end without a loss to report. */
 export function resetGpuDevices() {
   for (const state of [...live.values()]) end(state, 'destroyed', 'the page was reset', true);
+  resetNatives();
 }
 
 export const liveDevices = () => live.size;

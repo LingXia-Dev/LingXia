@@ -38,6 +38,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "webgpu_stream"
+path = "fuzz_targets/webgpu_stream.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "contracts"
 path = "fuzz_targets/contracts.rs"
 test = false

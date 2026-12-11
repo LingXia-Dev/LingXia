@@ -11,9 +11,66 @@ import {
   parseSource,
   stringValue,
 } from './source.mjs';
+import { randomUUID } from 'node:crypto';
+import { readFile, realpath } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 
 // `__lx_load` is the host's `Atomics.load`: a plain index read can be hoisted out of a loop by a JIT.
 export const CHECKPOINT = 'if(__lx_load(__lx_abort,0))throw __lx_abort;';
+
+/**
+ * The directive that marks a function of the runtime's WebGPU binding as bounded: it never runs
+ * page code and its loops end, so it takes no checkpoint. Random per compiler process, and
+ * stripped from the output, so page code cannot forge it and builds stay reproducible.
+ */
+export const BOUNDED = `lx:bounded:${randomUUID()}`;
+
+// The binding's modules: the encoder and the classes on the per-call hot path.
+const BOUNDED_DIR = fileURLToPath(new URL('../src/runtime/webgpu/', import.meta.url));
+const boundedDirs = (async () => [BOUNDED_DIR, await realpath(BOUNDED_DIR).then(dir => `${dir}/`, () => BOUNDED_DIR)].map(dir => dir.toLowerCase()))();
+
+/** Whether `path` is a module of the runtime's WebGPU binding. */
+export async function isBoundedModule(path) {
+  const lower = path.toLowerCase().split('\\').join('/');
+  return (await boundedDirs).some(dir => lower.startsWith(dir.split('\\').join('/')));
+}
+
+/** `code` with `BOUNDED` opening every function body; `x=>e` becomes `x=>{"…";return e}`. */
+export function markBounded(code) {
+  const file = parseSource('bounded.js', code, { lang: 'js', sourceType: 'module', throwOnError: true });
+  const inserts = [];
+  const mark = JSON.stringify(BOUNDED);
+  const visit = node => {
+    let closer = null;
+    if (isFunctionLike(node) && node.body) {
+      if (node.body.type === 'BlockStatement') inserts.push({ at: node.body.start + 1, text: `${mark};` });
+      else { inserts.push({ at: node.body.start, text: `{${mark};return ` }); closer = node.body.end; }
+    }
+    forEachChild(node, visit);
+    if (closer !== null) inserts.push({ at: closer, text: '}' });
+  };
+  visit(file);
+  const ordered = inserts.map((insert, index) => ({ ...insert, index })).sort((a, b) => a.at - b.at || a.index - b.index);
+  let out = '', last = 0;
+  for (const { at, text } of ordered) { out += code.slice(last, at) + text; last = at; }
+  return out + code.slice(last);
+}
+
+/** The esbuild plugin that marks the binding's modules bounded as they load. */
+export const boundedRuntime = {
+  name: 'lingxia-bounded-runtime',
+  setup(builder) {
+    builder.onLoad({ filter: /[\\/]runtime[\\/]webgpu[\\/].+\.js$/ }, async ({ path }) => {
+      if (!(await isBoundedModule(path))) return undefined;
+      return { contents: markBounded(await readFile(path, 'utf8')), loader: 'js' };
+    });
+  },
+};
+
+const isBoundedDirective = statement =>
+  statement.type === 'ExpressionStatement' &&
+  isStringLiteral(statement.expression) &&
+  stringValue(statement.expression) === BOUNDED;
 
 function parse(code) {
   return parseSource('view.js', code, { lang: 'js', sourceType: 'commonjs', throwOnError: true });
@@ -189,14 +246,29 @@ export function insertCheckpoints(code) {
     add(at, prefix + CHECKPOINT);
     count++;
   };
-  const visit = node => {
+  const visit = (node, bounded) => {
     const regex = loweredRegex(node);
     if (regex) {
       for (const edit of regex.edits) add(edit.at, edit.text, edit.remove);
       if (!regex.nested) return;
     }
     let closer = null;
-    if (isFunctionLike(node) && node.body) {
+    // A bounded function (the WebGPU binding's own) takes no checkpoint, nor do its loops; its
+    // marker goes. A nested function is checked again: only the binding's own carry the marker.
+    // Lowered class fields can precede it in a constructor, so any top statement of the body counts.
+    const marker = isFunctionLike(node) && node.body && node.body.type === 'BlockStatement'
+      ? node.body.body.find(isBoundedDirective)
+      : undefined;
+    if (isFunctionLike(node)) bounded = !!marker;
+    if (marker) {
+      let from = marker.start, to = marker.end;
+      // A marker on a line of its own goes with its line.
+      const lineStart = code.lastIndexOf('\n', from - 1) + 1, lineEnd = code.indexOf('\n', to);
+      if (!code.slice(lineStart, from).trim() && lineEnd >= 0 && !code.slice(to, lineEnd).trim()) { from = lineStart; to = lineEnd + 1; }
+      add(from, '', to - from);
+    }
+    else if (bounded) { /* inside a bounded function */ }
+    else if (isFunctionLike(node) && node.body) {
       if (node.body.type === 'BlockStatement') intoBody(node.body);
       else {
         // `x=>e` becomes `x=>{…return e}`; a parenthesized object literal keeps its parentheses.
@@ -219,10 +291,10 @@ export function insertCheckpoints(code) {
       const brace = code.indexOf('{', node.start);
       if (brace !== -1) { add(brace + 1, CHECKPOINT); count++; }
     }
-    forEachChild(node, visit);
+    forEachChild(node, child => visit(child, bounded));
     if (closer !== null) add(closer, '}');
   };
-  visit(file);
+  visit(file, false);
   // Stable by offset: same-offset inserts keep visit order, which nests them correctly.
   const ordered = inserts.map((insert, index) => ({ ...insert, index })).sort((a, b) => a.at - b.at || a.index - b.index);
   let out = '', last = 0;

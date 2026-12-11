@@ -4,7 +4,7 @@ import { GPU_FEATURE_NAMES, POWER_PREFERENCES, bool, dictionary, enumValue, oper
 import { openDevice } from './device.js';
 import { scheduler } from '../task.js';
 
-const native = name => globalThis[`__lingxiaGpu${name}`];
+import { native } from './native.js';
 const warn = message => globalThis.__lingxiaWarn?.(`VIEW_WEBGPU: ${message}`);
 // A host promise resolves as a task of its page.
 const nextTask = () => scheduler.yield();

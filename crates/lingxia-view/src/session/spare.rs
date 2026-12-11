@@ -23,6 +23,8 @@ pub(crate) struct Prepared {
     pub(super) task_window: std::rc::Rc<Cell<bool>>,
     #[cfg(feature = "gpu")]
     pub(super) webgpu: webgpu::WebGpuState,
+    #[cfg(feature = "gpu")]
+    pub(super) webgpu_pending: std::rc::Rc<Cell<bool>>,
     chunk_build_id: Option<String>,
     /// The chunks run ahead, which the page must require for this context to fit it.
     chunks_run: Vec<String>,
@@ -55,6 +57,8 @@ impl Prepared {
         let task_window = std::rc::Rc::new(Cell::new(false));
         #[cfg(feature = "gpu")]
         let webgpu = webgpu::WebGpu::new();
+        #[cfg(feature = "gpu")]
+        let webgpu_pending = std::rc::Rc::new(Cell::new(false));
         let video_scope = renderer.videos.scope();
         let video_orientation = renderer.videos.presentation_writer();
         let (abort, abort_view) = crate::engine::budget::Abort::install(&context)?;
@@ -78,7 +82,7 @@ impl Prepared {
             task::install(&context, &yield_wanted)?;
             task::install_window(&context, &task_window)?;
             #[cfg(feature = "gpu")]
-            webgpu::install(&context, &webgpu)?;
+            webgpu::install(&context, &webgpu, &webgpu_pending)?;
             video::install(&context, video_scope, video_orientation)?;
             #[cfg(feature = "audio")]
             audio::install(&context, &audio)?;
@@ -118,6 +122,8 @@ impl Prepared {
             task_window,
             #[cfg(feature = "gpu")]
             webgpu,
+            #[cfg(feature = "gpu")]
+            webgpu_pending,
             chunk_build_id,
             chunks_run: warm.to_vec(),
             dev_globals,

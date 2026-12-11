@@ -106,6 +106,48 @@ fn lose_device_loses_every_live_device_as_unknown() {
     assert_eq!(seen, "unknown: lxdev page lose-device");
 }
 
+const SCENE: &str = "const d=await (await gpu.requestAdapter()).requestDevice();const raw=__lingxiaWebGPUTest.raw;\
+     const buffer=raw.create(d,'createBuffer',{size:256,usage:0x28});\
+     const module=raw.create(d,'createShaderModule',{code:'@vertex fn v()->@builtin(position) vec4f{return vec4f();}'});\
+     const pipeline=raw.create(d,'createRenderPipeline',0,{layout:'auto',vertex:{module},fragment:{module,targets:[{format:'bgra8unorm'}]}});\
+     const target=raw.create(d,'createTexture',{size:[4,4],format:'bgra8unorm',usage:0x10});";
+
+#[test]
+fn a_frame_crosses_at_submit_and_decodes_natively() {
+    let Some(mut page) = page() else { return };
+    let seen = run(
+        &mut page,
+        &format!(
+            "{SCENE}const e=d.createCommandEncoder();const p=e.beginRenderPass({{colorAttachments:[{{view:target,loadOp:'clear',storeOp:'store'}}]}});\
+             p.setPipeline(pipeline);p.setVertexBuffer(0,buffer);p.setIndexBuffer(buffer,'uint16');p.drawIndexed(3);p.end();\
+             d.queue.writeBuffer(buffer,0,new Float32Array(4));d.queue.submit([e.finish()]);\
+             out.push(raw.stream(d).length,__lingxiaGpuDecodeNanos()>0);\
+             d.createCommandEncoder();out.push(raw.stream(d).length>0);await 0;globalThis.dev=d;"
+        ),
+    );
+    assert_eq!(seen, "0, true, true");
+    // The task that left a command in the stream sent it as it ended.
+    assert_eq!(
+        js(&page, "String(__lingxiaWebGPUTest.raw.stream(dev).length)"),
+        "0"
+    );
+    assert_eq!(page.webgpu_devices(), 1, "nothing was lost");
+}
+
+#[test]
+fn a_stream_that_does_not_decode_loses_its_device() {
+    let Some(mut page) = page() else { return };
+    let seen = run(
+        &mut page,
+        "const d=await (await gpu.requestAdapter()).requestDevice();\
+         const answer=__lingxiaGpuFlush(__lingxiaWebGPUTest.raw.id(d),new Uint8Array([1,4,0,0,9,9,9,9]),8,new Uint8Array(0),0);\
+         out.push(answer);__lingxiaWebGPUTest.raw.flush(d);d.createCommandEncoder();__lingxiaWebGPUTest.raw.flush(d);\
+         const info=await d.lost;out.push(info.reason,/did not decode/.test(info.message));",
+    );
+    assert_eq!(seen, "1, unknown, true");
+    assert_eq!(page.webgpu_devices(), 0);
+}
+
 /// Q8: collected wrappers reach their `FinalizationRegistry` on this engine, so ids come back.
 #[test]
 fn finalization_registry_callbacks_run_on_this_engine() {

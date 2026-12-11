@@ -257,3 +257,36 @@ export function render() { return <view><Spin/></view>; }`);
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('the WebGPU binding\'s own functions take no checkpoint, page code keeps its own', async () => {
+  const { build: esbuild } = await import('esbuild');
+  const { BOUNDED, boundedRuntime, markBounded } = await import('../compiler/checkpoints.mjs');
+  const entry = `import { u32 } from './src/runtime/webgpu/idl.js';
+export function page(list) { let n = 0; for (const x of list) n += u32(x, 'x'); return n; }
+export { u32 };`;
+  for (const minify of [false, true]) {
+    const bundled = await esbuild({ stdin: { contents: entry, resolveDir: new URL('..', import.meta.url).pathname }, bundle: true, write: false,
+      format: 'cjs', target: 'es2020', minify, plugins: [boundedRuntime] });
+    const { code, count } = insertCheckpoints(bundled.outputFiles[0].text);
+    assert.ok(!code.includes('lx:bounded'), 'the marker never reaches the output');
+    assert.equal(count, countCheckpoints(code));
+    // The page function's entry and loop are checked; the binding's u32 and the range check it calls are not.
+    const module = { exports: {} };
+    const abort = new Uint32Array(1);
+    new Function('module', 'exports', '__lx_abort', '__lx_load', code)(module, module.exports, abort, Atomics.load);
+    const { page, u32 } = module.exports;
+    assert.equal(page([1, 2]), 3);
+    abort[0] = 1;
+    assert.throws(() => page([1]), error => error === abort, 'page code still stops');
+    // The binding's u32 and the range check it calls run through, flag set or not.
+    assert.equal(u32(7, 'x'), 7);
+    assert.throws(() => u32(-1, 'x'), TypeError);
+  }
+  // A forged marker does nothing: only this process's nonce counts.
+  const forged = insertCheckpoints(`function f(){"lx:bounded:${'0'.repeat(36)}";for(;;);}`);
+  assert.equal(forged.count, 2);
+  // Every function of a marked module opens with the marker, arrows included.
+  const marked = markBounded('const f = x => x + 1; function g() { return () => ({}); }');
+  assert.equal(marked.split(JSON.stringify(BOUNDED)).length - 1, 3);
+  assert.equal(insertCheckpoints(marked).count, 0);
+});

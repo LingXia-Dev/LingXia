@@ -249,6 +249,9 @@ pub struct ViewSession {
     /// The page's WebGPU devices.
     #[cfg(feature = "gpu")]
     webgpu: webgpu::WebGpuState,
+    /// Set when a WebGPU stream took its first command this task: it crosses at the task's end.
+    #[cfg(feature = "gpu")]
+    webgpu_pending: Rc<Cell<bool>>,
     canvas_writer: Option<crate::platform::PictureWriter>,
     /// Pictures answered in a frame, told to the page before the next render.
     canvas_answers: Vec<(f64, Result<String, String>)>,
@@ -562,6 +565,8 @@ impl ViewSession {
             fetches,
             #[cfg(feature = "gpu")]
             webgpu,
+            #[cfg(feature = "gpu")]
+            webgpu_pending,
             task_window,
             yield_wanted,
             #[cfg(feature = "audio")]
@@ -699,6 +704,8 @@ impl ViewSession {
             audio,
             #[cfg(feature = "gpu")]
             webgpu,
+            #[cfg(feature = "gpu")]
+            webgpu_pending,
             canvas_writer: None,
             canvas_answers: Vec::new(),
             canvas_deferred: Vec::new(),
@@ -900,6 +907,9 @@ impl ViewSession {
             self.context.handle_scope(|| {
                 let value = work()?;
                 <crate::engine::Active as crate::engine::Engine>::drain_jobs(&self.context)?;
+                // The task's WebGPU commands cross before it ends.
+                #[cfg(feature = "gpu")]
+                self.webgpu_task_end()?;
                 Ok(value)
             })
         });

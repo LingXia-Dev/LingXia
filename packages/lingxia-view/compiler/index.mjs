@@ -33,7 +33,7 @@ import {
   unwrapParens,
 } from './source.mjs';
 import { moduleManifest, wrapScript, PREFIX_LINES } from './compatibility.mjs';
-import { insertCheckpoints, reservedNames } from './checkpoints.mjs';
+import { boundedRuntime, insertCheckpoints, reservedNames } from './checkpoints.mjs';
 import { discoverSharedPackages, buildSharedChunk, packageProxySource, viewImport, viewModule } from './chunks.mjs';
 import { compileUtilities, tailwindWarm, appColorTheme, appColorClashes } from './tailwind.mjs';
 import { gradientTextProblems } from './gradient-text.mjs';
@@ -1286,7 +1286,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
         // Dev builds keep a source map so runtime errors name the author's line.
         metafile: true,
         ...(dev ? { sourcemap: 'external', absWorkingDir: root, outfile: join(root, 'page.js') } : {}),
-        plugins: [{ name: 'lingxia-view-language', setup(builder) {
+        plugins: [boundedRuntime, { name: 'lingxia-view-language', setup(builder) {
           // Any re-resolve carries pluginData; answering only the author's import keeps it from looping.
           if (themeEntry) builder.onResolve({ filter: /\.css$/ }, async args => {
             if (args.pluginData || !args.importer || args.importer === '<stdin>') return;
