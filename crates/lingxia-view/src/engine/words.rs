@@ -16,6 +16,8 @@ pub(crate) const ERRORS: u32 = 256;
 pub(crate) const AUTOMATION: u32 = 512;
 pub(crate) const TIMERS: u32 = 1024;
 pub(crate) const LOCAL: u32 = 2048;
+/// Set exactly while `requestAnimationFrame` callbacks wait for a frame.
+pub(crate) const FRAME: u32 = 4096;
 /// What a bridge step takes.
 pub(crate) const BRIDGE: u32 = FAILURE | REQUESTS | ERRORS | AUTOMATION | TIMERS | LOCAL;
 

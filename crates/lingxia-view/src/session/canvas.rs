@@ -386,6 +386,10 @@ impl ViewSession {
     /// When an animated canvas wants a frame: it shows on a visible, uncovered page and its
     /// `onFrame` is due. One that came on screen since the last frame asks for the next.
     pub(super) fn canvas_wakeup(&self, now: Duration) -> Result<Wakeup, String> {
+        // `requestAnimationFrame` callbacks wait for the next frame of a shown page.
+        if self.frames_run() && self.words.marked(crate::engine::words::FRAME) {
+            return Ok(Wakeup::NextFrame);
+        }
         let shown = self.animated_shown();
         if !self.frames_run() || shown.is_empty() {
             return Ok(Wakeup::None);
@@ -445,6 +449,7 @@ impl ViewSession {
     /// Before a frame takes the canvas queue: runs `onFrame` of each animated canvas it shows,
     /// at `time`, the frame's timeline time, and learns when one is next due.
     pub(super) fn canvas_frame(&mut self, time: Duration) -> Result<(), String> {
+        self.animation_frame()?;
         let ids = if self.frames_run() {
             self.animated_shown()
         } else {
@@ -504,6 +509,27 @@ impl ViewSession {
             }
         }
         Ok(())
+    }
+
+    /// Runs the `requestAnimationFrame` callbacks queued before this frame, on a shown page.
+    pub(super) fn animation_frame(&mut self) -> Result<(), String> {
+        if !self.frames_run() || !self.words.marked(crate::engine::words::FRAME) {
+            return Ok(());
+        }
+        let ran = self.execute(|| {
+            self.context
+                .eval::<f64>(Source::from_bytes("__lingxiaAnimationFrame()"))
+                .map_err(|e| crate::engine::js_error(&self.context, e))
+        });
+        match ran {
+            Ok(_) => Ok(()),
+            // An interrupted page is discarded as for a render.
+            Err(error) if error.starts_with("VIEW_TIMEOUT:") => Err(error),
+            Err(error) => {
+                log::error!(target: "lingxia_view", "VIEW_FRAME: an animation frame failed: {error}");
+                Ok(())
+            }
+        }
     }
 
     pub fn has_picture_writer(&self) -> bool {
