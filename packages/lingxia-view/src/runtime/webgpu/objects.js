@@ -18,20 +18,26 @@ import { OffscreenCanvasRenderingContext2D, bitmapIdOf2D } from '../offscreen-ca
 import { DOMException } from '../events.js';
 const warn = message => globalThis.__lingxiaWarn?.(`VIEW_WEBGPU: ${message}`);
 const EMPTY = Object.freeze([]);
+// Held, since interpreted JavaScriptCore looks a function's own property up uncached on every read.
+const isView = ArrayBuffer.isView;
 // Reused for setBindGroup's Uint32Array form, so its offsets cost no array of their own.
 const scratch = [];
 
-// Symbol slots, not #private: esbuild lowers #private to WeakMap helpers at our ES2020 target.
-const ID = Symbol('id'), KIND_OF = Symbol('kind'), STATE = Symbol('state'), LABEL = Symbol('label');
+// One symbol slot holding a fixed-shape record, not #private (esbuild lowers that to WeakMaps at
+// our ES2020 target): interpreted JavaScriptCore reads a symbol key uncached, a record field cached.
+const SLOT = Symbol('webgpu');
+class Slot {
+  constructor(state, kind, id, label) { this.state = state; this.kind = kind; this.id = id; this.label = label; }
+}
 
 /** What every WebGPU object is: an id of a kind on one device, and a label. */
 export class GPUObjectBase {
   constructor(token, state, kind, id, label) {
     if (token !== INTERNAL) throw TypeError('Illegal constructor');
-    this[STATE] = state; this[KIND_OF] = kind; this[ID] = id; this[LABEL] = label;
+    this[SLOT] = new Slot(state, kind, id, label);
   }
-  get label() { return this[LABEL]; }
-  set label(value) { this[LABEL] = string(value, 'label'); }
+  get label() { return this[SLOT].label; }
+  set label(value) { this[SLOT].label = string(value, 'label'); }
 
   /** An argument's id: a TypeError for anything but an object of the kinds in `mask`. */
   static ref(o, mask, nullable, state, what) {
@@ -39,20 +45,21 @@ export class GPUObjectBase {
       if (nullable) return 0;
       throw typeError(`${what}: a GPU object is required`);
     }
-    if (typeof o !== 'object' || !(ID in o)) throw typeError(`${what}: not a WebGPU object`);
-    if (((1 << o[KIND_OF]) & mask) === 0) throw typeError(`${what}: a ${o.constructor.name} is the wrong kind of object here`);
+    const slot = typeof o === 'object' ? o[SLOT] : undefined;
+    if (slot == null) throw typeError(`${what}: not a WebGPU object`);
+    if (((1 << slot.kind) & mask) === 0) throw typeError(`${what}: a ${o.constructor.name} is the wrong kind of object here`);
     // An object of another device crosses as one native reports a validation error for.
-    return o[STATE] === state ? o[ID] : FOREIGN;
+    return slot.state === state ? slot.id : FOREIGN;
   }
-  static isObject(o) { return o !== null && typeof o === 'object' && ID in o; }
-  static idOf(o) { return o[ID]; }
-  static stateOf(o) { return o[STATE]; }
+  static isObject(o) { return o !== null && typeof o === 'object' && o[SLOT] != null; }
+  static idOf(o) { return o[SLOT].id; }
+  static stateOf(o) { return o[SLOT].state; }
   /** A consumed encoder or command buffer: its id went back, and any later use is invalid. */
   static retire(o) {
-    const id = o[ID];
+    const slot = o[SLOT], id = slot.id;
     if (id === FOREIGN) return;
-    o[ID] = FOREIGN;
-    o[STATE].ids.release(id);
+    slot.id = FOREIGN;
+    slot.state.ids.release(id);
   }
 }
 const { ref, isObject, idOf, stateOf, retire } = GPUObjectBase;
@@ -263,12 +270,12 @@ export class GPUBuffer extends GPUObjectBase {
 
   mapAsync(mode, offset = 0, size = undefined) {
     return promising(() => {
-      const state = stateOf(this);
+      const own = this[SLOT], state = own.state;
       const m = u32(mode, 'mapAsync: mode'), o = u64(offset, 'mapAsync: offset');
       const s = size === undefined ? undefined : u64(size, 'mapAsync: size');
       if (this.#mapState !== 'unmapped') {
         // Spec L3860: an early rejection, and the validation error native reports for it.
-        if (!state.dead) ops.mapAsync(state.stream, idOf(this), 0, m, o, s);
+        if (!state.dead) ops.mapAsync(state.stream, own.id, 0, m, o, s);
         throw operationError(`mapAsync on a buffer that is ${this.#mapState}`);
       }
       if (state.dead) return Promise.reject(abortError('the device is lost'));
@@ -276,7 +283,7 @@ export class GPUBuffer extends GPUObjectBase {
       const rangeSize = s ?? Math.max(0, this.#size - o);
       this.#mapState = 'pending';
       this.#pending = id;
-      ops.mapAsync(state.stream, idOf(this), id, m, o, s);
+      ops.mapAsync(state.stream, own.id, id, m, o, s);
       return answer.then(result => {
         if (this.#pending !== id) throw abortError('the map was cancelled by unmap()');
         this.#pending = null;
@@ -302,26 +309,26 @@ export class GPUBuffer extends GPUObjectBase {
       if (o < view.offset + view.size && view.offset < o + rangeSize) throw operationError(`getMappedRange: ${o}+${rangeSize} overlaps a range already handed out`);
     }
     let data;
-    const state = stateOf(this);
+    const own = this[SLOT], state = own.state;
     // Mapped at creation: the whole block when the whole buffer is asked for, else a copy of it.
     if (mapping.block) data = o === 0 && rangeSize === mapping.block.byteLength ? mapping.block : mapping.block.slice(o, o + rangeSize);
     else if (state.dead) data = new ArrayBuffer(rangeSize);
     else {
       flush(state);
-      data = native('ReadMapped')?.(state.id, idOf(this), o, rangeSize) ?? new ArrayBuffer(rangeSize);
+      data = native('ReadMapped')?.(state.id, own.id, o, rangeSize) ?? new ArrayBuffer(rangeSize);
     }
     mapping.views.push({ offset: o, size: rangeSize, data });
     return data;
   }
 
   unmap() {
-    const state = stateOf(this);
+    const own = this[SLOT], state = own.state;
     if (this.#pending !== null) {
       const id = this.#pending;
       this.#pending = null;
       this.#mapState = 'unmapped';
       settle(state, { request: id, map: 'AbortError' });
-      if (!state.dead) ops.unmap(state.stream, idOf(this));
+      if (!state.dead) ops.unmap(state.stream, own.id);
       return;
     }
     const mapping = this.#mapping;
@@ -339,8 +346,8 @@ export class GPUBuffer extends GPUObjectBase {
 
   destroy() {
     this.unmap();
-    const state = stateOf(this);
-    if (!state.dead) ops.destroy(state.stream, idOf(this));
+    const own = this[SLOT], state = own.state;
+    if (!state.dead) ops.destroy(state.stream, own.id);
   }
 }
 
@@ -360,8 +367,8 @@ export class GPUTexture extends GPUObjectBase {
     return made(GPUTextureView, state, KIND.textureView, id, labelOf(d));
   }
   destroy() {
-    const state = stateOf(this);
-    if (!state.dead) ops.destroy(state.stream, idOf(this));
+    const own = this[SLOT], state = own.state;
+    if (!state.dead) ops.destroy(state.stream, own.id);
   }
   /** The attributes the spec reads back, for the binding's own modules. */
   static attributes(texture) { return texture.#attributes; }
@@ -379,8 +386,8 @@ export class GPUQuerySet extends GPUObjectBase {
   get type() { return this.#type; }
   get count() { return this.#count; }
   destroy() {
-    const state = stateOf(this);
-    if (!state.dead) ops.destroy(state.stream, idOf(this));
+    const own = this[SLOT], state = own.state;
+    if (!state.dead) ops.destroy(state.stream, own.id);
   }
 }
 
@@ -395,10 +402,10 @@ export const GPURenderBundle = kindClass('GPURenderBundle');
 export class GPUShaderModule extends GPUObjectBase {
   getCompilationInfo() {
     return promising(() => {
-      const state = stateOf(this);
+      const own = this[SLOT], state = own.state;
       if (state.dead) return new GPUCompilationInfo(INTERNAL, []);
       const { id, answer } = request(state);
-      ops.getCompilationInfo(state.stream, idOf(this), id);
+      ops.getCompilationInfo(state.stream, own.id, id);
       return answer.then(result => new GPUCompilationInfo(INTERNAL, result.info ?? []));
     });
   }
@@ -415,49 +422,49 @@ export class GPUComputePipeline extends GPUObjectBase { getBindGroupLayout(index
 
 // Debug markers of encoders, passes and bundle encoders.
 const debugMarkers = {
-  pushDebugGroup(label) { const state = stateOf(this); ops.pushDebugGroup(state.stream, idOf(this), string(label, 'pushDebugGroup: groupLabel')); },
-  popDebugGroup() { ops.popDebugGroup(stateOf(this).stream, idOf(this)); },
-  insertDebugMarker(label) { const state = stateOf(this); ops.insertDebugMarker(state.stream, idOf(this), string(label, 'insertDebugMarker: markerLabel')); },
+  pushDebugGroup(label) { const own = this[SLOT], state = own.state; ops.pushDebugGroup(state.stream, own.id, string(label, 'pushDebugGroup: groupLabel')); },
+  popDebugGroup() { const own = this[SLOT]; ops.popDebugGroup(own.state.stream, own.id); },
+  insertDebugMarker(label) { const own = this[SLOT], state = own.state; ops.insertDebugMarker(state.stream, own.id, string(label, 'insertDebugMarker: markerLabel')); },
 };
 
 export class GPUCommandEncoder extends GPUObjectBase {
   beginRenderPass(descriptor) {
-    const state = stateOf(this);
-    const id = create(state, id => ops.beginRenderPass(state.stream, id, idOf(this), descriptor, state.ctx));
+    const own = this[SLOT], state = own.state;
+    const id = create(state, id => ops.beginRenderPass(state.stream, id, own.id, descriptor, state.ctx));
     return new GPURenderPassEncoder(INTERNAL, state, KIND.renderPassEncoder, id, labelOf(descriptor));
   }
   beginComputePass(descriptor) {
-    const state = stateOf(this);
-    const id = create(state, id => ops.beginComputePass(state.stream, id, idOf(this), descriptor, state.ctx));
+    const own = this[SLOT], state = own.state;
+    const id = create(state, id => ops.beginComputePass(state.stream, id, own.id, descriptor, state.ctx));
     return new GPUComputePassEncoder(INTERNAL, state, KIND.computePassEncoder, id, labelOf(descriptor));
   }
   copyBufferToBuffer(source, a, b, c, d) {
-    const state = stateOf(this);
+    const own = this[SLOT], state = own.state;
     const src = ref(source, BUFFER, false, state, 'copyBufferToBuffer: source');
     // The short form: (source, destination, size?).
     if (isObject(a)) {
       const dst = ref(a, BUFFER, false, state, 'copyBufferToBuffer: destination');
-      ops.copyBufferToBuffer(state.stream, idOf(this), src, 0, dst, 0, b);
+      ops.copyBufferToBuffer(state.stream, own.id, src, 0, dst, 0, b);
       return;
     }
     const dst = ref(b, BUFFER, false, state, 'copyBufferToBuffer: destination');
-    ops.copyBufferToBuffer(state.stream, idOf(this), src, a, dst, c, d);
+    ops.copyBufferToBuffer(state.stream, own.id, src, a, dst, c, d);
   }
-  copyBufferToTexture(source, destination, size) { const state = stateOf(this); ops.copyBufferToTexture(state.stream, idOf(this), source, destination, size, state.ctx); }
-  copyTextureToBuffer(source, destination, size) { const state = stateOf(this); ops.copyTextureToBuffer(state.stream, idOf(this), source, destination, size, state.ctx); }
-  copyTextureToTexture(source, destination, size) { const state = stateOf(this); ops.copyTextureToTexture(state.stream, idOf(this), source, destination, size, state.ctx); }
+  copyBufferToTexture(source, destination, size) { const own = this[SLOT], state = own.state; ops.copyBufferToTexture(state.stream, own.id, source, destination, size, state.ctx); }
+  copyTextureToBuffer(source, destination, size) { const own = this[SLOT], state = own.state; ops.copyTextureToBuffer(state.stream, own.id, source, destination, size, state.ctx); }
+  copyTextureToTexture(source, destination, size) { const own = this[SLOT], state = own.state; ops.copyTextureToTexture(state.stream, own.id, source, destination, size, state.ctx); }
   clearBuffer(buffer, offset = 0, size = undefined) {
-    const state = stateOf(this);
-    ops.clearBuffer(state.stream, idOf(this), ref(buffer, BUFFER, false, state, 'clearBuffer: buffer'), offset, size);
+    const own = this[SLOT], state = own.state;
+    ops.clearBuffer(state.stream, own.id, ref(buffer, BUFFER, false, state, 'clearBuffer: buffer'), offset, size);
   }
   resolveQuerySet(querySet, firstQuery, queryCount, destination, destinationOffset) {
-    const state = stateOf(this);
-    ops.resolveQuerySet(state.stream, idOf(this), ref(querySet, QUERY_SET, false, state, 'resolveQuerySet: querySet'), firstQuery, queryCount,
+    const own = this[SLOT], state = own.state;
+    ops.resolveQuerySet(state.stream, own.id, ref(querySet, QUERY_SET, false, state, 'resolveQuerySet: querySet'), firstQuery, queryCount,
       ref(destination, BUFFER, false, state, 'resolveQuerySet: destination'), destinationOffset);
   }
   finish(descriptor) {
-    const state = stateOf(this);
-    const id = create(state, id => ops.finish(state.stream, id, idOf(this), descriptor, state.ctx));
+    const own = this[SLOT], state = own.state;
+    const id = create(state, id => ops.finish(state.stream, id, own.id, descriptor, state.ctx));
     retire(this);
     return new GPUCommandBuffer(INTERNAL, state, KIND.commandBuffer, id, labelOf(descriptor));
   }
@@ -466,62 +473,65 @@ Object.assign(GPUCommandEncoder.prototype, debugMarkers);
 
 // setBindGroup of render passes, compute passes and bundle encoders.
 function setBindGroup(index, group, offsets, start, length) {
-  const state = stateOf(this);
+  const own = this[SLOT], state = own.state;
   const groupId = ref(group, BIND_GROUP, true, state, 'setBindGroup: bindGroup');
-  if (offsets === undefined) { ops.setBindGroup(state.stream, idOf(this), index, groupId, EMPTY); return; }
+  if (offsets === undefined) { ops.setBindGroup(state.stream, own.id, index, groupId, EMPTY); return; }
   if (offsets instanceof Uint32Array) {
     const from = u64(start, 'setBindGroup: dynamicOffsetsDataStart'), count = u32(length, 'setBindGroup: dynamicOffsetsDataLength');
     // Spec L11563: the range must lie inside the data (CTS setBindGroup:u32array_start_and_length).
     if (from + count > offsets.length) throw rangeError(`setBindGroup: offsets ${from}…${from + count} run past the ${offsets.length} given`);
     scratch.length = count;
     for (let i = 0; i < count; i++) scratch[i] = offsets[from + i];
-    ops.setBindGroup(state.stream, idOf(this), index, groupId, scratch);
+    ops.setBindGroup(state.stream, own.id, index, groupId, scratch);
     return;
   }
-  ops.setBindGroup(state.stream, idOf(this), index, groupId, Array.isArray(offsets) ? offsets : sequenceOf(offsets));
+  ops.setBindGroup(state.stream, own.id, index, groupId, Array.isArray(offsets) ? offsets : sequenceOf(offsets));
 }
 
 // The commands render passes and bundle encoders share.
 const renderCommands = {
   setPipeline(pipeline) {
-    const state = stateOf(this);
-    ops.setPipeline(state.stream, idOf(this), ref(pipeline, RENDER_PIPELINE, false, state, 'setPipeline: pipeline'));
+    const own = this[SLOT], state = own.state;
+    ops.setPipeline(state.stream, own.id, ref(pipeline, RENDER_PIPELINE, false, state, 'setPipeline: pipeline'));
   },
   setBindGroup,
   setVertexBuffer(slot, buffer, offset = 0, size = undefined) {
-    const state = stateOf(this);
-    ops.setVertexBuffer(state.stream, idOf(this), slot, ref(buffer, BUFFER, true, state, 'setVertexBuffer: buffer'), offset, size);
+    const own = this[SLOT], state = own.state;
+    ops.setVertexBuffer(state.stream, own.id, slot, ref(buffer, BUFFER, true, state, 'setVertexBuffer: buffer'), offset, size);
   },
   setIndexBuffer(buffer, format, offset = 0, size = undefined) {
-    const state = stateOf(this);
-    ops.setIndexBuffer(state.stream, idOf(this), ref(buffer, BUFFER, false, state, 'setIndexBuffer: buffer'), format, offset, size);
+    const own = this[SLOT], state = own.state;
+    ops.setIndexBuffer(state.stream, own.id, ref(buffer, BUFFER, false, state, 'setIndexBuffer: buffer'), format, offset, size);
   },
   draw(vertexCount, instanceCount = 1, firstVertex = 0, firstInstance = 0) {
-    ops.draw(stateOf(this).stream, idOf(this), vertexCount, instanceCount, firstVertex, firstInstance);
+    const own = this[SLOT];
+    ops.draw(own.state.stream, own.id, vertexCount, instanceCount, firstVertex, firstInstance);
   },
   drawIndexed(indexCount, instanceCount = 1, firstIndex = 0, baseVertex = 0, firstInstance = 0) {
-    ops.drawIndexed(stateOf(this).stream, idOf(this), indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
+    const own = this[SLOT];
+    ops.drawIndexed(own.state.stream, own.id, indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
   },
   drawIndirect(indirectBuffer, indirectOffset) {
-    const state = stateOf(this);
-    ops.drawIndirect(state.stream, idOf(this), ref(indirectBuffer, BUFFER, false, state, 'drawIndirect: indirectBuffer'), indirectOffset);
+    const own = this[SLOT], state = own.state;
+    ops.drawIndirect(state.stream, own.id, ref(indirectBuffer, BUFFER, false, state, 'drawIndirect: indirectBuffer'), indirectOffset);
   },
   drawIndexedIndirect(indirectBuffer, indirectOffset) {
-    const state = stateOf(this);
-    ops.drawIndexedIndirect(state.stream, idOf(this), ref(indirectBuffer, BUFFER, false, state, 'drawIndexedIndirect: indirectBuffer'), indirectOffset);
+    const own = this[SLOT], state = own.state;
+    ops.drawIndexedIndirect(state.stream, own.id, ref(indirectBuffer, BUFFER, false, state, 'drawIndexedIndirect: indirectBuffer'), indirectOffset);
   },
 };
 
 export class GPURenderPassEncoder extends GPUObjectBase {
-  setViewport(x, y, width, height, minDepth, maxDepth) { ops.setViewport(stateOf(this).stream, idOf(this), x, y, width, height, minDepth, maxDepth); }
-  setScissorRect(x, y, width, height) { ops.setScissorRect(stateOf(this).stream, idOf(this), x, y, width, height); }
-  setBlendConstant(color) { const state = stateOf(this); ops.setBlendConstant(state.stream, idOf(this), color, state.ctx); }
-  setStencilReference(reference) { ops.setStencilReference(stateOf(this).stream, idOf(this), reference); }
-  beginOcclusionQuery(queryIndex) { ops.beginOcclusionQuery(stateOf(this).stream, idOf(this), queryIndex); }
-  endOcclusionQuery() { ops.endOcclusionQuery(stateOf(this).stream, idOf(this)); }
-  executeBundles(bundles) { const state = stateOf(this); ops.executeBundles(state.stream, idOf(this), bundles, state.ctx); }
+  setViewport(x, y, width, height, minDepth, maxDepth) { const own = this[SLOT]; ops.setViewport(own.state.stream, own.id, x, y, width, height, minDepth, maxDepth); }
+  setScissorRect(x, y, width, height) { const own = this[SLOT]; ops.setScissorRect(own.state.stream, own.id, x, y, width, height); }
+  setBlendConstant(color) { const own = this[SLOT], state = own.state; ops.setBlendConstant(state.stream, own.id, color, state.ctx); }
+  setStencilReference(reference) { const own = this[SLOT]; ops.setStencilReference(own.state.stream, own.id, reference); }
+  beginOcclusionQuery(queryIndex) { const own = this[SLOT]; ops.beginOcclusionQuery(own.state.stream, own.id, queryIndex); }
+  endOcclusionQuery() { const own = this[SLOT]; ops.endOcclusionQuery(own.state.stream, own.id); }
+  executeBundles(bundles) { const own = this[SLOT], state = own.state; ops.executeBundles(state.stream, own.id, bundles, state.ctx); }
   end() {
-    ops.end(stateOf(this).stream, idOf(this));
+    const own = this[SLOT];
+    ops.end(own.state.stream, own.id);
     retire(this);
   }
 }
@@ -529,16 +539,17 @@ Object.assign(GPURenderPassEncoder.prototype, renderCommands, debugMarkers);
 
 export class GPUComputePassEncoder extends GPUObjectBase {
   setPipeline(pipeline) {
-    const state = stateOf(this);
-    ops.setComputePipeline(state.stream, idOf(this), ref(pipeline, COMPUTE_PIPELINE, false, state, 'setPipeline: pipeline'));
+    const own = this[SLOT], state = own.state;
+    ops.setComputePipeline(state.stream, own.id, ref(pipeline, COMPUTE_PIPELINE, false, state, 'setPipeline: pipeline'));
   }
-  dispatchWorkgroups(x, y = 1, z = 1) { ops.dispatchWorkgroups(stateOf(this).stream, idOf(this), x, y, z); }
+  dispatchWorkgroups(x, y = 1, z = 1) { const own = this[SLOT]; ops.dispatchWorkgroups(own.state.stream, own.id, x, y, z); }
   dispatchWorkgroupsIndirect(indirectBuffer, indirectOffset) {
-    const state = stateOf(this);
-    ops.dispatchWorkgroupsIndirect(state.stream, idOf(this), ref(indirectBuffer, BUFFER, false, state, 'dispatchWorkgroupsIndirect: indirectBuffer'), indirectOffset);
+    const own = this[SLOT], state = own.state;
+    ops.dispatchWorkgroupsIndirect(state.stream, own.id, ref(indirectBuffer, BUFFER, false, state, 'dispatchWorkgroupsIndirect: indirectBuffer'), indirectOffset);
   }
   end() {
-    ops.end(stateOf(this).stream, idOf(this));
+    const own = this[SLOT];
+    ops.end(own.state.stream, own.id);
     retire(this);
   }
 }
@@ -546,8 +557,8 @@ Object.assign(GPUComputePassEncoder.prototype, { setBindGroup }, debugMarkers);
 
 export class GPURenderBundleEncoder extends GPUObjectBase {
   finish(descriptor) {
-    const state = stateOf(this);
-    const id = create(state, id => ops.finishBundle(state.stream, id, idOf(this), descriptor, state.ctx));
+    const own = this[SLOT], state = own.state;
+    const id = create(state, id => ops.finishBundle(state.stream, id, own.id, descriptor, state.ctx));
     retire(this);
     return made(GPURenderBundle, state, KIND.renderBundle, id, labelOf(descriptor));
   }
@@ -750,16 +761,18 @@ export function popErrorScope(state) {
 export function writeBuffer(state, buffer, bufferOffset, data, dataOffset = 0, size = undefined) {
   const id = ref(buffer, BUFFER, false, state, 'writeBuffer: buffer');
   let elements, bytesPer;
-  if (ArrayBuffer.isView(data) && !(data instanceof DataView)) { elements = data.length; bytesPer = data.BYTES_PER_ELEMENT; }
+  if (isView(data) && !(data instanceof DataView)) { elements = data.length; bytesPer = data.BYTES_PER_ELEMENT; }
   else if (data instanceof DataView) { elements = data.byteLength; bytesPer = 1; }
   else if (data instanceof ArrayBuffer || (typeof SharedArrayBuffer === 'function' && data instanceof SharedArrayBuffer)) { elements = data.byteLength; bytesPer = 1; }
   else throw typeError('writeBuffer: data must be an ArrayBuffer or a view of one');
-  const offset = u64(dataOffset, 'writeBuffer: dataOffset');
-  const contents = size === undefined ? elements - offset : u64(size, 'writeBuffer: size');
+  const offset = typeof dataOffset === 'number' && (dataOffset >>> 0) === dataOffset ? dataOffset : u64(dataOffset, 'writeBuffer: dataOffset');
+  const contents = size === undefined ? elements - offset
+    : typeof size === 'number' && (size >>> 0) === size ? size : u64(size, 'writeBuffer: size');
   // dataOffset and size count elements of a TypedArray, bytes otherwise (CTS queue,writeBuffer:ranges).
   if (contents < 0 || offset + contents > elements) throw operationError(`writeBuffer: ${contents} elements from ${offset} run past the ${elements} given`);
   if ((contents * bytesPer) % 4 !== 0) throw operationError(`writeBuffer: ${contents * bytesPer} bytes is not a multiple of 4`);
-  state.stream.range(offset, contents);
+  // The whole source is the stream's default range.
+  if (offset !== 0 || size !== undefined) state.stream.range(offset, contents);
   ops.writeBuffer(state.stream, id, bufferOffset, data);
   bound(state);
 }

@@ -10870,24 +10870,27 @@ ${compose(hook, seen)}`;}
     return globalThis.__lingxiaWarn?.(`VIEW_WEBGPU: ${message}`);
   };
   var EMPTY3 = Object.freeze([]);
+  var isView = ArrayBuffer.isView;
   var scratch = [];
-  var ID2 = Symbol("id");
-  var KIND_OF = Symbol("kind");
-  var STATE2 = Symbol("state");
-  var LABEL = Symbol("label");
+  var SLOT = Symbol("webgpu");
+  var Slot = class {
+    constructor(state2, kind, id, label2) {
+      this.state = state2;
+      this.kind = kind;
+      this.id = id;
+      this.label = label2;
+    }
+  };
   var GPUObjectBase = class {
     constructor(token2, state2, kind, id, label2) {
       if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
-      this[STATE2] = state2;
-      this[KIND_OF] = kind;
-      this[ID2] = id;
-      this[LABEL] = label2;
+      this[SLOT] = new Slot(state2, kind, id, label2);
     }
     get label() {
-      return this[LABEL];
+      return this[SLOT].label;
     }
     set label(value) {
-      this[LABEL] = string(value, "label");
+      this[SLOT].label = string(value, "label");
     }
     /** An argument's id: a TypeError for anything but an object of the kinds in `mask`. */
     static ref(o, mask, nullable, state2, what) {
@@ -10895,25 +10898,26 @@ ${compose(hook, seen)}`;}
         if (nullable) return 0;
         throw typeError(`${what}: a GPU object is required`);
       }
-      if (typeof o !== "object" || !(ID2 in o)) throw typeError(`${what}: not a WebGPU object`);
-      if ((1 << o[KIND_OF] & mask) === 0) throw typeError(`${what}: a ${o.constructor.name} is the wrong kind of object here`);
-      return o[STATE2] === state2 ? o[ID2] : FOREIGN;
+      const slot2 = typeof o === "object" ? o[SLOT] : void 0;
+      if (slot2 == null) throw typeError(`${what}: not a WebGPU object`);
+      if ((1 << slot2.kind & mask) === 0) throw typeError(`${what}: a ${o.constructor.name} is the wrong kind of object here`);
+      return slot2.state === state2 ? slot2.id : FOREIGN;
     }
     static isObject(o) {
-      return o !== null && typeof o === "object" && ID2 in o;
+      return o !== null && typeof o === "object" && o[SLOT] != null;
     }
     static idOf(o) {
-      return o[ID2];
+      return o[SLOT].id;
     }
     static stateOf(o) {
-      return o[STATE2];
+      return o[SLOT].state;
     }
     /** A consumed encoder or command buffer: its id went back, and any later use is invalid. */
     static retire(o) {
-      const id = o[ID2];
+      const slot2 = o[SLOT], id = slot2.id;
       if (id === FOREIGN) return;
-      o[ID2] = FOREIGN;
-      o[STATE2].ids.release(id);
+      slot2.id = FOREIGN;
+      slot2.state.ids.release(id);
     }
   };
   var { ref, isObject, idOf, stateOf, retire } = GPUObjectBase;
@@ -11109,11 +11113,11 @@ ${compose(hook, seen)}`;}
     }
     mapAsync(mode, offset = 0, size = void 0) {
       return promising(() => {
-        const state2 = stateOf(this);
+        const own2 = this[SLOT], state2 = own2.state;
         const m = u32(mode, "mapAsync: mode"), o = u64(offset, "mapAsync: offset");
         const s = size === void 0 ? void 0 : u64(size, "mapAsync: size");
         if (__privateGet(this, _mapState) !== "unmapped") {
-          if (!state2.dead) mapAsync(state2.stream, idOf(this), 0, m, o, s);
+          if (!state2.dead) mapAsync(state2.stream, own2.id, 0, m, o, s);
           throw operationError(`mapAsync on a buffer that is ${__privateGet(this, _mapState)}`);
         }
         if (state2.dead) return Promise.reject(abortError("the device is lost"));
@@ -11121,7 +11125,7 @@ ${compose(hook, seen)}`;}
         const rangeSize = s ?? Math.max(0, __privateGet(this, _size) - o);
         __privateSet(this, _mapState, "pending");
         __privateSet(this, _pending, id);
-        mapAsync(state2.stream, idOf(this), id, m, o, s);
+        mapAsync(state2.stream, own2.id, id, m, o, s);
         return answer.then((result2) => {
           if (__privateGet(this, _pending) !== id) throw abortError("the map was cancelled by unmap()");
           __privateSet(this, _pending, null);
@@ -11151,24 +11155,24 @@ ${compose(hook, seen)}`;}
         if (o < view2.offset + view2.size && view2.offset < o + rangeSize) throw operationError(`getMappedRange: ${o}+${rangeSize} overlaps a range already handed out`);
       }
       let data;
-      const state2 = stateOf(this);
+      const own2 = this[SLOT], state2 = own2.state;
       if (mapping.block) data = o === 0 && rangeSize === mapping.block.byteLength ? mapping.block : mapping.block.slice(o, o + rangeSize);
       else if (state2.dead) data = new ArrayBuffer(rangeSize);
       else {
         flush(state2);
-        data = native2("ReadMapped")?.(state2.id, idOf(this), o, rangeSize) ?? new ArrayBuffer(rangeSize);
+        data = native2("ReadMapped")?.(state2.id, own2.id, o, rangeSize) ?? new ArrayBuffer(rangeSize);
       }
       mapping.views.push({ offset: o, size: rangeSize, data });
       return data;
     }
     unmap() {
-      const state2 = stateOf(this);
+      const own2 = this[SLOT], state2 = own2.state;
       if (__privateGet(this, _pending) !== null) {
         const id = __privateGet(this, _pending);
         __privateSet(this, _pending, null);
         __privateSet(this, _mapState, "unmapped");
         settle4(state2, { request: id, map: "AbortError" });
-        if (!state2.dead) unmap(state2.stream, idOf(this));
+        if (!state2.dead) unmap(state2.stream, own2.id);
         return;
       }
       const mapping = __privateGet(this, _mapping);
@@ -11187,8 +11191,8 @@ ${compose(hook, seen)}`;}
     }
     destroy() {
       this.unmap();
-      const state2 = stateOf(this);
-      if (!state2.dead) destroy(state2.stream, idOf(this));
+      const own2 = this[SLOT], state2 = own2.state;
+      if (!state2.dead) destroy(state2.stream, own2.id);
     }
   };
   _size = new WeakMap();
@@ -11214,8 +11218,8 @@ ${compose(hook, seen)}`;}
       return made4(GPUTextureView, state2, KIND.textureView, id, labelOf(d));
     }
     destroy() {
-      const state2 = stateOf(this);
-      if (!state2.dead) destroy(state2.stream, idOf(this));
+      const own2 = this[SLOT], state2 = own2.state;
+      if (!state2.dead) destroy(state2.stream, own2.id);
     }
     /** The attributes the spec reads back, for the binding's own modules. */
     static attributes(texture) {
@@ -11244,8 +11248,8 @@ ${compose(hook, seen)}`;}
       return __privateGet(this, _count);
     }
     destroy() {
-      const state2 = stateOf(this);
-      if (!state2.dead) destroy(state2.stream, idOf(this));
+      const own2 = this[SLOT], state2 = own2.state;
+      if (!state2.dead) destroy(state2.stream, own2.id);
     }
   };
   _type = new WeakMap();
@@ -11260,10 +11264,10 @@ ${compose(hook, seen)}`;}
   var GPUShaderModule = class extends GPUObjectBase {
     getCompilationInfo() {
       return promising(() => {
-        const state2 = stateOf(this);
+        const own2 = this[SLOT], state2 = own2.state;
         if (state2.dead) return new GPUCompilationInfo(INTERNAL, []);
         const { id, answer } = request(state2);
-        getCompilationInfo(state2.stream, idOf(this), id);
+        getCompilationInfo(state2.stream, own2.id, id);
         return answer.then((result2) => {
           return new GPUCompilationInfo(INTERNAL, result2.info ?? []);
         });
@@ -11290,64 +11294,65 @@ ${compose(hook, seen)}`;}
   };
   var debugMarkers = {
     pushDebugGroup(label2) {
-      const state2 = stateOf(this);
-      pushDebugGroup(state2.stream, idOf(this), string(label2, "pushDebugGroup: groupLabel"));
+      const own2 = this[SLOT], state2 = own2.state;
+      pushDebugGroup(state2.stream, own2.id, string(label2, "pushDebugGroup: groupLabel"));
     },
     popDebugGroup() {
-      popDebugGroup(stateOf(this).stream, idOf(this));
+      const own2 = this[SLOT];
+      popDebugGroup(own2.state.stream, own2.id);
     },
     insertDebugMarker(label2) {
-      const state2 = stateOf(this);
-      insertDebugMarker(state2.stream, idOf(this), string(label2, "insertDebugMarker: markerLabel"));
+      const own2 = this[SLOT], state2 = own2.state;
+      insertDebugMarker(state2.stream, own2.id, string(label2, "insertDebugMarker: markerLabel"));
     }
   };
   var GPUCommandEncoder = class extends GPUObjectBase {
     beginRenderPass(descriptor) {
-      const state2 = stateOf(this);
+      const own2 = this[SLOT], state2 = own2.state;
       const id = create(state2, (id2) => {
-        return beginRenderPass(state2.stream, id2, idOf(this), descriptor, state2.ctx);
+        return beginRenderPass(state2.stream, id2, own2.id, descriptor, state2.ctx);
       });
       return new GPURenderPassEncoder(INTERNAL, state2, KIND.renderPassEncoder, id, labelOf(descriptor));
     }
     beginComputePass(descriptor) {
-      const state2 = stateOf(this);
+      const own2 = this[SLOT], state2 = own2.state;
       const id = create(state2, (id2) => {
-        return beginComputePass(state2.stream, id2, idOf(this), descriptor, state2.ctx);
+        return beginComputePass(state2.stream, id2, own2.id, descriptor, state2.ctx);
       });
       return new GPUComputePassEncoder(INTERNAL, state2, KIND.computePassEncoder, id, labelOf(descriptor));
     }
     copyBufferToBuffer(source3, a, b, c, d) {
-      const state2 = stateOf(this);
+      const own2 = this[SLOT], state2 = own2.state;
       const src = ref(source3, BUFFER2, false, state2, "copyBufferToBuffer: source");
       if (isObject(a)) {
         const dst2 = ref(a, BUFFER2, false, state2, "copyBufferToBuffer: destination");
-        copyBufferToBuffer(state2.stream, idOf(this), src, 0, dst2, 0, b);
+        copyBufferToBuffer(state2.stream, own2.id, src, 0, dst2, 0, b);
         return;
       }
       const dst = ref(b, BUFFER2, false, state2, "copyBufferToBuffer: destination");
-      copyBufferToBuffer(state2.stream, idOf(this), src, a, dst, c, d);
+      copyBufferToBuffer(state2.stream, own2.id, src, a, dst, c, d);
     }
     copyBufferToTexture(source3, destination, size) {
-      const state2 = stateOf(this);
-      copyBufferToTexture(state2.stream, idOf(this), source3, destination, size, state2.ctx);
+      const own2 = this[SLOT], state2 = own2.state;
+      copyBufferToTexture(state2.stream, own2.id, source3, destination, size, state2.ctx);
     }
     copyTextureToBuffer(source3, destination, size) {
-      const state2 = stateOf(this);
-      copyTextureToBuffer(state2.stream, idOf(this), source3, destination, size, state2.ctx);
+      const own2 = this[SLOT], state2 = own2.state;
+      copyTextureToBuffer(state2.stream, own2.id, source3, destination, size, state2.ctx);
     }
     copyTextureToTexture(source3, destination, size) {
-      const state2 = stateOf(this);
-      copyTextureToTexture(state2.stream, idOf(this), source3, destination, size, state2.ctx);
+      const own2 = this[SLOT], state2 = own2.state;
+      copyTextureToTexture(state2.stream, own2.id, source3, destination, size, state2.ctx);
     }
     clearBuffer(buffer, offset = 0, size = void 0) {
-      const state2 = stateOf(this);
-      clearBuffer(state2.stream, idOf(this), ref(buffer, BUFFER2, false, state2, "clearBuffer: buffer"), offset, size);
+      const own2 = this[SLOT], state2 = own2.state;
+      clearBuffer(state2.stream, own2.id, ref(buffer, BUFFER2, false, state2, "clearBuffer: buffer"), offset, size);
     }
     resolveQuerySet(querySet, firstQuery, queryCount, destination, destinationOffset) {
-      const state2 = stateOf(this);
+      const own2 = this[SLOT], state2 = own2.state;
       resolveQuerySet(
         state2.stream,
-        idOf(this),
+        own2.id,
         ref(querySet, QUERY_SET, false, state2, "resolveQuerySet: querySet"),
         firstQuery,
         queryCount,
@@ -11356,9 +11361,9 @@ ${compose(hook, seen)}`;}
       );
     }
     finish(descriptor) {
-      const state2 = stateOf(this);
+      const own2 = this[SLOT], state2 = own2.state;
       const id = create(state2, (id2) => {
-        return finish3(state2.stream, id2, idOf(this), descriptor, state2.ctx);
+        return finish3(state2.stream, id2, own2.id, descriptor, state2.ctx);
       });
       retire(this);
       return new GPUCommandBuffer(INTERNAL, state2, KIND.commandBuffer, id, labelOf(descriptor));
@@ -11366,10 +11371,10 @@ ${compose(hook, seen)}`;}
   };
   Object.assign(GPUCommandEncoder.prototype, debugMarkers);
   function setBindGroup2(index, group, offsets, start, length4) {
-    const state2 = stateOf(this);
+    const own2 = this[SLOT], state2 = own2.state;
     const groupId = ref(group, BIND_GROUP, true, state2, "setBindGroup: bindGroup");
     if (offsets === void 0) {
-      setBindGroup(state2.stream, idOf(this), index, groupId, EMPTY3);
+      setBindGroup(state2.stream, own2.id, index, groupId, EMPTY3);
       return;
     }
     if (offsets instanceof Uint32Array) {
@@ -11377,93 +11382,103 @@ ${compose(hook, seen)}`;}
       if (from + count > offsets.length) throw rangeError(`setBindGroup: offsets ${from}\u2026${from + count} run past the ${offsets.length} given`);
       scratch.length = count;
       for (let i = 0; i < count; i++) scratch[i] = offsets[from + i];
-      setBindGroup(state2.stream, idOf(this), index, groupId, scratch);
+      setBindGroup(state2.stream, own2.id, index, groupId, scratch);
       return;
     }
-    setBindGroup(state2.stream, idOf(this), index, groupId, Array.isArray(offsets) ? offsets : sequenceOf(offsets));
+    setBindGroup(state2.stream, own2.id, index, groupId, Array.isArray(offsets) ? offsets : sequenceOf(offsets));
   }
   var renderCommands = {
     setPipeline(pipeline) {
-      const state2 = stateOf(this);
-      setPipeline(state2.stream, idOf(this), ref(pipeline, RENDER_PIPELINE, false, state2, "setPipeline: pipeline"));
+      const own2 = this[SLOT], state2 = own2.state;
+      setPipeline(state2.stream, own2.id, ref(pipeline, RENDER_PIPELINE, false, state2, "setPipeline: pipeline"));
     },
     setBindGroup: setBindGroup2,
     setVertexBuffer(slot2, buffer, offset = 0, size = void 0) {
-      const state2 = stateOf(this);
-      setVertexBuffer(state2.stream, idOf(this), slot2, ref(buffer, BUFFER2, true, state2, "setVertexBuffer: buffer"), offset, size);
+      const own2 = this[SLOT], state2 = own2.state;
+      setVertexBuffer(state2.stream, own2.id, slot2, ref(buffer, BUFFER2, true, state2, "setVertexBuffer: buffer"), offset, size);
     },
     setIndexBuffer(buffer, format, offset = 0, size = void 0) {
-      const state2 = stateOf(this);
-      setIndexBuffer(state2.stream, idOf(this), ref(buffer, BUFFER2, false, state2, "setIndexBuffer: buffer"), format, offset, size);
+      const own2 = this[SLOT], state2 = own2.state;
+      setIndexBuffer(state2.stream, own2.id, ref(buffer, BUFFER2, false, state2, "setIndexBuffer: buffer"), format, offset, size);
     },
     draw(vertexCount, instanceCount = 1, firstVertex = 0, firstInstance = 0) {
-      draw(stateOf(this).stream, idOf(this), vertexCount, instanceCount, firstVertex, firstInstance);
+      const own2 = this[SLOT];
+      draw(own2.state.stream, own2.id, vertexCount, instanceCount, firstVertex, firstInstance);
     },
     drawIndexed(indexCount, instanceCount = 1, firstIndex = 0, baseVertex = 0, firstInstance = 0) {
-      drawIndexed(stateOf(this).stream, idOf(this), indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
+      const own2 = this[SLOT];
+      drawIndexed(own2.state.stream, own2.id, indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
     },
     drawIndirect(indirectBuffer, indirectOffset) {
-      const state2 = stateOf(this);
-      drawIndirect(state2.stream, idOf(this), ref(indirectBuffer, BUFFER2, false, state2, "drawIndirect: indirectBuffer"), indirectOffset);
+      const own2 = this[SLOT], state2 = own2.state;
+      drawIndirect(state2.stream, own2.id, ref(indirectBuffer, BUFFER2, false, state2, "drawIndirect: indirectBuffer"), indirectOffset);
     },
     drawIndexedIndirect(indirectBuffer, indirectOffset) {
-      const state2 = stateOf(this);
-      drawIndexedIndirect(state2.stream, idOf(this), ref(indirectBuffer, BUFFER2, false, state2, "drawIndexedIndirect: indirectBuffer"), indirectOffset);
+      const own2 = this[SLOT], state2 = own2.state;
+      drawIndexedIndirect(state2.stream, own2.id, ref(indirectBuffer, BUFFER2, false, state2, "drawIndexedIndirect: indirectBuffer"), indirectOffset);
     }
   };
   var GPURenderPassEncoder = class extends GPUObjectBase {
     setViewport(x, y, width, height, minDepth, maxDepth) {
-      setViewport(stateOf(this).stream, idOf(this), x, y, width, height, minDepth, maxDepth);
+      const own2 = this[SLOT];
+      setViewport(own2.state.stream, own2.id, x, y, width, height, minDepth, maxDepth);
     }
     setScissorRect(x, y, width, height) {
-      setScissorRect(stateOf(this).stream, idOf(this), x, y, width, height);
+      const own2 = this[SLOT];
+      setScissorRect(own2.state.stream, own2.id, x, y, width, height);
     }
     setBlendConstant(color) {
-      const state2 = stateOf(this);
-      setBlendConstant(state2.stream, idOf(this), color, state2.ctx);
+      const own2 = this[SLOT], state2 = own2.state;
+      setBlendConstant(state2.stream, own2.id, color, state2.ctx);
     }
     setStencilReference(reference) {
-      setStencilReference(stateOf(this).stream, idOf(this), reference);
+      const own2 = this[SLOT];
+      setStencilReference(own2.state.stream, own2.id, reference);
     }
     beginOcclusionQuery(queryIndex) {
-      beginOcclusionQuery(stateOf(this).stream, idOf(this), queryIndex);
+      const own2 = this[SLOT];
+      beginOcclusionQuery(own2.state.stream, own2.id, queryIndex);
     }
     endOcclusionQuery() {
-      endOcclusionQuery(stateOf(this).stream, idOf(this));
+      const own2 = this[SLOT];
+      endOcclusionQuery(own2.state.stream, own2.id);
     }
     executeBundles(bundles) {
-      const state2 = stateOf(this);
-      executeBundles(state2.stream, idOf(this), bundles, state2.ctx);
+      const own2 = this[SLOT], state2 = own2.state;
+      executeBundles(state2.stream, own2.id, bundles, state2.ctx);
     }
     end() {
-      end(stateOf(this).stream, idOf(this));
+      const own2 = this[SLOT];
+      end(own2.state.stream, own2.id);
       retire(this);
     }
   };
   Object.assign(GPURenderPassEncoder.prototype, renderCommands, debugMarkers);
   var GPUComputePassEncoder = class extends GPUObjectBase {
     setPipeline(pipeline) {
-      const state2 = stateOf(this);
-      setComputePipeline(state2.stream, idOf(this), ref(pipeline, COMPUTE_PIPELINE, false, state2, "setPipeline: pipeline"));
+      const own2 = this[SLOT], state2 = own2.state;
+      setComputePipeline(state2.stream, own2.id, ref(pipeline, COMPUTE_PIPELINE, false, state2, "setPipeline: pipeline"));
     }
     dispatchWorkgroups(x, y = 1, z = 1) {
-      dispatchWorkgroups(stateOf(this).stream, idOf(this), x, y, z);
+      const own2 = this[SLOT];
+      dispatchWorkgroups(own2.state.stream, own2.id, x, y, z);
     }
     dispatchWorkgroupsIndirect(indirectBuffer, indirectOffset) {
-      const state2 = stateOf(this);
-      dispatchWorkgroupsIndirect(state2.stream, idOf(this), ref(indirectBuffer, BUFFER2, false, state2, "dispatchWorkgroupsIndirect: indirectBuffer"), indirectOffset);
+      const own2 = this[SLOT], state2 = own2.state;
+      dispatchWorkgroupsIndirect(state2.stream, own2.id, ref(indirectBuffer, BUFFER2, false, state2, "dispatchWorkgroupsIndirect: indirectBuffer"), indirectOffset);
     }
     end() {
-      end(stateOf(this).stream, idOf(this));
+      const own2 = this[SLOT];
+      end(own2.state.stream, own2.id);
       retire(this);
     }
   };
   Object.assign(GPUComputePassEncoder.prototype, { setBindGroup: setBindGroup2 }, debugMarkers);
   var GPURenderBundleEncoder = class extends GPUObjectBase {
     finish(descriptor) {
-      const state2 = stateOf(this);
+      const own2 = this[SLOT], state2 = own2.state;
       const id = create(state2, (id2) => {
-        return finishBundle(state2.stream, id2, idOf(this), descriptor, state2.ctx);
+        return finishBundle(state2.stream, id2, own2.id, descriptor, state2.ctx);
       });
       retire(this);
       return made4(GPURenderBundle, state2, KIND.renderBundle, id, labelOf(descriptor));
@@ -11665,7 +11680,7 @@ ${compose(hook, seen)}`;}
   function writeBuffer2(state2, buffer, bufferOffset, data, dataOffset = 0, size = void 0) {
     const id = ref(buffer, BUFFER2, false, state2, "writeBuffer: buffer");
     let elements2, bytesPer;
-    if (ArrayBuffer.isView(data) && !(data instanceof DataView)) {
+    if (isView(data) && !(data instanceof DataView)) {
       elements2 = data.length;
       bytesPer = data.BYTES_PER_ELEMENT;
     } else if (data instanceof DataView) {
@@ -11675,11 +11690,11 @@ ${compose(hook, seen)}`;}
       elements2 = data.byteLength;
       bytesPer = 1;
     } else throw typeError("writeBuffer: data must be an ArrayBuffer or a view of one");
-    const offset = u64(dataOffset, "writeBuffer: dataOffset");
-    const contents = size === void 0 ? elements2 - offset : u64(size, "writeBuffer: size");
+    const offset = typeof dataOffset === "number" && dataOffset >>> 0 === dataOffset ? dataOffset : u64(dataOffset, "writeBuffer: dataOffset");
+    const contents = size === void 0 ? elements2 - offset : typeof size === "number" && size >>> 0 === size ? size : u64(size, "writeBuffer: size");
     if (contents < 0 || offset + contents > elements2) throw operationError(`writeBuffer: ${contents} elements from ${offset} run past the ${elements2} given`);
     if (contents * bytesPer % 4 !== 0) throw operationError(`writeBuffer: ${contents * bytesPer} bytes is not a multiple of 4`);
-    state2.stream.range(offset, contents);
+    if (offset !== 0 || size !== void 0) state2.stream.range(offset, contents);
     writeBuffer(state2.stream, id, bufferOffset, data);
     bound(state2);
   }
@@ -11878,27 +11893,27 @@ ${compose(hook, seen)}`;}
   };
   _reason2 = new WeakMap();
   _message2 = new WeakMap();
-  var STATE3 = Symbol("state");
+  var STATE2 = Symbol("state");
   var GPUQueue = class {
     constructor(token2, state2, label2) {
       if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
-      this[STATE3] = state2;
+      this[STATE2] = state2;
       this.label = label2;
     }
     submit(commandBuffers) {
-      submit2(this[STATE3], commandBuffers);
+      submit2(this[STATE2], commandBuffers);
     }
     writeBuffer(buffer, bufferOffset, data, dataOffset, size) {
-      writeBuffer2(this[STATE3], buffer, bufferOffset, data, dataOffset, size);
+      writeBuffer2(this[STATE2], buffer, bufferOffset, data, dataOffset, size);
     }
     writeTexture(destination, data, dataLayout, size) {
-      writeTexture2(this[STATE3], destination, data, dataLayout, size);
+      writeTexture2(this[STATE2], destination, data, dataLayout, size);
     }
     copyExternalImageToTexture(source3, destination, copySize) {
-      copyExternalImageToTexture2(this[STATE3], source3, destination, copySize);
+      copyExternalImageToTexture2(this[STATE2], source3, destination, copySize);
     }
     onSubmittedWorkDone() {
-      return onSubmittedWorkDone2(this[STATE3]);
+      return onSubmittedWorkDone2(this[STATE2]);
     }
   };
   var states2 = /* @__PURE__ */ new WeakMap();
@@ -11914,7 +11929,7 @@ ${compose(hook, seen)}`;}
       __privateAdd(this, _limits2);
       __privateAdd(this, _info2);
       __privateAdd(this, _queue);
-      this[STATE3] = state2;
+      this[STATE2] = state2;
       states2.set(this, state2);
       __privateSet(this, _features2, new GPUSupportedFeatures(INTERNAL, state2.features));
       __privateSet(this, _limits2, new GPUSupportedLimits(INTERNAL, state2.limits));
@@ -11935,59 +11950,59 @@ ${compose(hook, seen)}`;}
       return __privateGet(this, _queue);
     }
     get lost() {
-      return this[STATE3].lost;
+      return this[STATE2].lost;
     }
     createBuffer(descriptor) {
-      return createBuffer2(this[STATE3], descriptor);
+      return createBuffer2(this[STATE2], descriptor);
     }
     createTexture(descriptor) {
-      return createTexture2(this[STATE3], descriptor);
+      return createTexture2(this[STATE2], descriptor);
     }
     createSampler(descriptor) {
-      return createSampler2(this[STATE3], descriptor);
+      return createSampler2(this[STATE2], descriptor);
     }
     createBindGroupLayout(descriptor) {
-      return createBindGroupLayout2(this[STATE3], descriptor);
+      return createBindGroupLayout2(this[STATE2], descriptor);
     }
     createPipelineLayout(descriptor) {
-      return createPipelineLayout2(this[STATE3], descriptor);
+      return createPipelineLayout2(this[STATE2], descriptor);
     }
     createBindGroup(descriptor) {
-      return createBindGroup2(this[STATE3], descriptor);
+      return createBindGroup2(this[STATE2], descriptor);
     }
     createShaderModule(descriptor) {
-      return createShaderModule2(this[STATE3], descriptor);
+      return createShaderModule2(this[STATE2], descriptor);
     }
     createComputePipeline(descriptor) {
-      return createComputePipeline2(this[STATE3], descriptor);
+      return createComputePipeline2(this[STATE2], descriptor);
     }
     createRenderPipeline(descriptor) {
-      return createRenderPipeline2(this[STATE3], descriptor);
+      return createRenderPipeline2(this[STATE2], descriptor);
     }
     createComputePipelineAsync(descriptor) {
-      return createPipelineAsync(this[STATE3], descriptor, false);
+      return createPipelineAsync(this[STATE2], descriptor, false);
     }
     createRenderPipelineAsync(descriptor) {
-      return createPipelineAsync(this[STATE3], descriptor, true);
+      return createPipelineAsync(this[STATE2], descriptor, true);
     }
     createCommandEncoder(descriptor) {
-      return createCommandEncoder2(this[STATE3], descriptor);
+      return createCommandEncoder2(this[STATE2], descriptor);
     }
     createRenderBundleEncoder(descriptor) {
-      return createRenderBundleEncoder2(this[STATE3], descriptor);
+      return createRenderBundleEncoder2(this[STATE2], descriptor);
     }
     createQuerySet(descriptor) {
-      return createQuerySet2(this[STATE3], descriptor);
+      return createQuerySet2(this[STATE2], descriptor);
     }
     pushErrorScope(filter) {
-      pushErrorScope2(this[STATE3], filter);
+      pushErrorScope2(this[STATE2], filter);
     }
     popErrorScope() {
-      return popErrorScope2(this[STATE3]);
+      return popErrorScope2(this[STATE2]);
     }
     /** Valid any number of times; resolves `lost` with `'destroyed'`. */
     destroy() {
-      end2(this[STATE3], "destroyed", "the device was destroyed");
+      end2(this[STATE2], "destroyed", "the device was destroyed");
     }
   };
   _features2 = new WeakMap();
