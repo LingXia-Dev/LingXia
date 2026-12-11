@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { definePage, defineStore, derive, LxError, requirePlugin, type, type PageLike } from "@lingxia/logic";
+import { definePage, defineStore, derive, lx, LxError, requirePlugin, type, type PageLike } from "@lingxia/logic";
 import { createLxMock, liveValue, mount, setLx, type LxMockOverrides } from "@lingxia/logic/testing";
 import { lxNow } from "./fixtures/lx-now.mjs";
 import attachPage from "./fixtures/attach-page.ts";
@@ -112,16 +112,50 @@ test("a hook that throws unmounts the page and puts lx back", async () => {
   }
 });
 
-test("pages mounted together share one lx", async () => {
-  const lx = createLxMock();
-  const first = await mount(kindsPage, { lx });
+test("pages mounted concurrently can share one lx or isolate distinct lx and plugin mocks", async () => {
+  const shared = createLxMock();
+  const first = await mount(kindsPage, { lx: shared });
   try {
-    await assert.rejects(mount(kindsPage, { lx: createLxMock() }), /different lx/);
-    const second = await mount(kindsPage, { lx });
+    const second = await mount(kindsPage, { lx: shared });
     await second.unmount();
-    assert.equal(lxNow(), lx, "the first page keeps its lx");
+    assert.equal(lxNow(), shared, "the first page keeps its lx");
   } finally {
     await first.unmount();
+  }
+
+  const makeLx = (name: string) =>
+    createLxMock({
+      pick: {
+        file: async () => {
+          await new Promise<void>(resolve => setTimeout(resolve, 10));
+          return { status: "ok", file: { path: `lx://temp/${name}`, name, size: 1, type: "application/pdf" } };
+        },
+      },
+    });
+  const pluginPage = definePage({
+    data: { file: "", tag: "" },
+    actions: page => ({
+      async run() {
+        const picked = await lx.pick.file();
+        const pay = await requirePlugin("pay");
+        const res = await pay.tag();
+        page.set({
+          file: picked.status === "ok" ? picked.file.name : "none",
+          tag: String(res),
+        });
+      },
+    }),
+  });
+  const [a, b] = await Promise.all([
+    mount(pluginPage, { lx: makeLx("a.pdf"), plugins: { pay: { tag: () => "alpha" } } }),
+    mount(pluginPage, { lx: makeLx("b.pdf"), plugins: { pay: { tag: () => "beta" } } }),
+  ]);
+  try {
+    await Promise.all([a.actions.run(), b.actions.run()]);
+    assert.deepEqual(a.data, { file: "a.pdf", tag: "alpha" });
+    assert.deepEqual(b.data, { file: "b.pdf", tag: "beta" });
+  } finally {
+    await Promise.all([a.unmount(), b.unmount()]);
   }
 });
 

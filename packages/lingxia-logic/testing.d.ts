@@ -53,8 +53,8 @@ export interface MountOptions<Params, Messages = never> {
   /** What the page is opened with; `onLoad` and `page.params` receive it. */
   params?: Params;
   /**
-   * The `lx` the page sees, such as one from `createLxMock`; restored by `unmount`. Pages mounted
-   * at the same time share one `lx`: a second with a different one throws.
+   * The `lx` the page sees, such as one from `createLxMock`; isolated per mounted page via
+   * `AsyncLocalStorage` so concurrent `mount()` calls can use independent mocks, and restored by `unmount`.
    */
   lx?: Lx;
   /**
