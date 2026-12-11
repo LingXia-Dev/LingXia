@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname } from 'node:path';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
+import ts from 'typescript';
 import { runYields, setPageTasks } from '../src/runtime/task.js';
 import { gpuTaskEnd, resetGpuDevices, exposeWebGPU, interfaces, namespaces, gpu } from '../src/runtime/webgpu/index.js';
 import { OffscreenCanvas } from '../src/runtime/gpu-canvas.js';
@@ -19,14 +20,15 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 const traceModule = fixture.replace('three-triangle.ts', 'trace.ts');
 const traceFile = fixture.replace('three-triangle.ts', 'traces/three-triangle.json');
 
-async function bundle() {
+async function bundle(transform = text => text) {
   const result = await build({
     stdin: { contents: `export * from ${JSON.stringify(fixture)}; export * from ${JSON.stringify(traceModule)};`, resolveDir: dirname(fixture), loader: 'ts' },
-    bundle: true, write: false, format: 'esm', target: 'es2020', platform: 'neutral',
+    bundle: true, write: false, format: 'esm', target: 'es2020', platform: 'neutral', metafile: true,
     nodePaths: [fileURLToPath(new URL('../../node_modules', import.meta.url)), fileURLToPath(new URL('../node_modules', import.meta.url))],
     logLevel: 'silent',
   });
-  return `data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`;
+  bundle.inputs = Object.keys(result.metafile.inputs);
+  return `data:text/javascript;base64,${Buffer.from(transform(result.outputFiles[0].text)).toString('base64')}`;
 }
 
 function native(t) {
@@ -136,3 +138,67 @@ for (const antialias of [false, true]) {
     scene.dispose();
   });
 }
+
+// D10: View pages are a worker scope, with no `window` or `document`. Every free reference to
+// either in the bundle that is not a `typeof` operand becomes a recorded throw, as it would be in a
+// worker; a reference behind a `typeof` guard never runs here, so only an unguarded one records.
+function instrumentDom(text) {
+  const file = ts.createSourceFile('bundle.js', text, ts.ScriptTarget.ES2020, true, ts.ScriptKind.JS);
+  const host = ts.createCompilerHost({});
+  const program = ts.createProgram({ rootNames: ['bundle.js'], options: { allowJs: true, noLib: true, noResolve: true, types: [] },
+    host: { ...host, getSourceFile: name => (name === 'bundle.js' ? file : undefined), fileExists: name => name === 'bundle.js', readFile: () => text } });
+  const checker = program.getTypeChecker();
+  const edits = [];
+  let guards = 0;
+  const visit = node => {
+    if (ts.isIdentifier(node) && (node.text === 'window' || node.text === 'document')) {
+      const parent = node.parent;
+      const shorthand = ts.isShorthandPropertyAssignment(parent);
+      const free = !(parent.name === node && !shorthand)
+        && !(shorthand ? checker.getShorthandAssignmentValueSymbol(parent) : checker.getSymbolAtLocation(node));
+      if (free && ts.isTypeOfExpression(parent)) guards++;
+      else if (free) {
+        const read = `__domRead(${JSON.stringify(node.text)}, ${edits.length})`;
+        edits.push([node.getStart(file), node.end, shorthand ? `${node.text}: ${read}` : read]);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  instrumentDom.found = { guards, reads: edits.length };
+  let out = text;
+  for (const [start, end, replacement] of edits.reverse()) out = out.slice(0, start) + replacement + out.slice(end);
+  return out;
+}
+
+test("three's import and its canvas-given render path read no window or document without a guard (D10)", async t => {
+  const { callbacks } = native(t);
+  const touched = [];
+  globalThis.__domRead = (name, site) => {
+    touched.push(`${name} #${site} in ${/at ([^\s(]+)/.exec(Error().stack.split('\n')[2] ?? '')?.[1] ?? '?'}`);
+    throw new ReferenceError(`${name} is not defined`);
+  };
+  t.after(() => { delete globalThis.__domRead; });
+  assert.equal(typeof globalThis.window, 'undefined');
+  assert.equal(typeof globalThis.document, 'undefined');
+  const { threeTriangle } = await import(await bundle(instrumentDom));
+  // The bundled three is the fixture's, so upgrading the fixture's three re-runs this on the new one.
+  const resolved = bundle.inputs.find(path => /node_modules\/three\/build\//.test(path));
+  assert.ok(resolved, 'three is bundled from a package');
+  const pin = JSON.parse(readFileSync(fixture.replace('shared/three-triangle.ts', 'package.json'), 'utf8')).devDependencies.three;
+  const installed = JSON.parse(readFileSync(resolved.replace(/build\/.*$/, 'package.json'), 'utf8')).version;
+  assert.equal(installed, pin, 'the tested three is the fixture\'s');
+  // The probe saw three's DOM references: guarded ones, and unguarded ones on paths a canvas avoids.
+  assert.ok(instrumentDom.found.guards > 0 && instrumentDom.found.reads > 0, JSON.stringify(instrumentDom.found));
+  for (const antialias of [false, true]) {
+    const canvas = new OffscreenCanvas(201, 121);
+    const scene = await done(threeTriangle(canvas, { width: 100.5, height: 60.3, scale: 2 }, antialias));
+    const frame = callbacks.shift();
+    await done(Promise.resolve().then(() => frame(16)));
+    scene.resize({ width: 50, height: 30, scale: 2 });
+    await done(Promise.resolve().then(() => callbacks.shift()(32)));
+    scene.dispose();
+    gpuTaskEnd();
+  }
+  assert.deepEqual(touched, []);
+});
