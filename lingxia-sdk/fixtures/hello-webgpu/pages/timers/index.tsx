@@ -14,13 +14,16 @@ export function render() {
     const adapter = await navigator.gpu.requestAdapter();
     const device = adapter && await adapter.requestDevice({ label: 'timers' });
     const buffer = device?.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ });
-    let last = performance.now(), mapping = false, n = 0;
+    let last = performance.now(), wall = Date.now(), mapping = false, n = 0;
     const recent: number[] = [];
     setInterval(() => {
       const now = performance.now();
       recent.push(Math.round(now - last));
       if (recent.length > 6) recent.shift();
       last = now;
+      const at = Date.now();
+      if (at - wall > 300) console.log(`TIMERS_GAP run ${n + 1} wall ${at - wall} perf ${recent[recent.length - 1]}`);
+      wall = at;
       runs.set(++n);
       gaps.set(recent.join(' '));
       if (buffer && !mapping && n % 4 === 0) {
