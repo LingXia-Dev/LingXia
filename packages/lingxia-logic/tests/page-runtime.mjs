@@ -296,3 +296,31 @@ assert.throws(
   /synchronously/,
 );
 console.log('definePage actions short form passed.');
+
+// Page data rejects undefined/sparse array elements and strips undefined object keys.
+assert.throws(
+  () => run(`__registerPage('badArr', define({ data: { list: [1, undefined] }, actions: {} })); __LX_CREATE_PAGE__('badArr', null, 'ba1');`),
+  /arrays cannot contain undefined/,
+);
+assert.throws(
+  () => run(`__registerPage('sparseArr', define({ data: { list: Array(2) }, actions: {} })); __LX_CREATE_PAGE__('sparseArr', null, 'sa1');`),
+  /arrays cannot contain undefined/,
+);
+run(`__registerPage('jsonClean', define({
+  data: { items: ['a', 'b'], opt: undefined, bag: Object.assign(Object.create(null), { x: 1, empty: undefined }) },
+  setup(page) {
+    globalThis.cleanPage = page;
+    return { actions: {} };
+  },
+}));
+globalThis.cleanSvc = __LX_CREATE_PAGE__('pages/clean/index', 'jsonClean', 'jc1');`);
+assert.equal(run(`'opt' in cleanPage.data`), false, 'undefined initial object keys are omitted');
+assert.equal(run(`'empty' in cleanPage.data.bag`), false, 'undefined nested object keys are omitted');
+assert.equal(run(`Object.getPrototypeOf(cleanPage.data.bag) === Object.prototype`), true, 'null-prototype objects normalize to plain objects');
+assert.throws(() => run(`cleanPage.update(d => { d.items[1] = undefined; })`), /arrays cannot contain undefined/);
+assert.throws(() => run(`cleanPage.update(d => { delete d.items[1]; })`), /arrays cannot contain undefined/);
+assert.throws(() => run(`cleanPage.update(d => { d.items.push(undefined); })`), /arrays cannot contain undefined/);
+assert.deepEqual(JSON.parse(run('JSON.stringify(cleanPage.data.items)')), ['a', 'b'], 'rejected array updates leave items intact');
+run(`cleanPage.update(d => { d.bag = { keep: 2, drop: undefined }; })`);
+assert.equal(run(`'drop' in cleanPage.data.bag`), false, 'undefined object keys inside updates are omitted');
+console.log('Page data JSON array and object normalization checks passed.');

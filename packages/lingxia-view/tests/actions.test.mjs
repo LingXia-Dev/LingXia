@@ -1,4 +1,4 @@
-﻿import {test} from 'node:test';
+import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {configureActions, createView, takeActionRequests, receiveActionResponse, reset, describe, prepare, commit, h, dispatch, takeActionErrors, takeHandlerFailure, setLoudFailures} from '../src/internal.js';
 const catalog={__names:['increment'],__modes:{increment:'call'}};
@@ -123,6 +123,12 @@ test('an action payload follows JSON for undefined and names what is not JSON',(
   assert.throws(()=>actions.reserve(spaced),{message:'VIEW_ACTION: reserve payload field argument["a b"] refers back to argument; send a value without cycles'});
   let deep={};for(let i=0;i<70;i++) deep={next:deep};
   assert.throws(()=>actions.reserve(deep),{message:'VIEW_LOCAL: value too deep'});
+  const bare=Object.assign(Object.create(null),{seat:3,note:undefined});
+  actions.reserve(bare).catch(()=>{});
+  assert.deepEqual(JSON.parse(takeActionRequests()[0]).params,{seat:3});
+  // Multi-byte UTF-8 and JSON-escaped characters count by serialized UTF-8 bytes, not UTF-16 length.
+  assert.throws(()=>actions.reserve('中'.repeat(25000)),/payload too large/);
+  assert.throws(()=>actions.reserve('\x00'.repeat(12000)),/payload too large/);
   assert.deepEqual(takeActionRequests(),[]);reset();
 });
 test('an async handler whose action payload is refused surfaces VIEW_ACTION',async()=>{

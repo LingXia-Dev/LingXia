@@ -1010,7 +1010,15 @@ function createDraft(base) {
     if (value === null || typeof value !== "object") return value;
     if (Array.isArray(value)) return Array.prototype.map.call(value, plain);
     const out = {};
-    for (const key of Object.keys(value)) out[key] = plain(value[key]);
+    for (const key of Object.keys(value)) {
+      const item = value[key];
+      if (item === undefined) continue;
+      if (key === "__proto__") {
+        Object.defineProperty(out, key, { value: plain(item), writable: true, enumerable: true, configurable: true });
+      } else {
+        out[key] = plain(item);
+      }
+    }
     return out;
   }
 
@@ -1023,10 +1031,17 @@ function createDraft(base) {
       }
       return;
     }
-    // A resized array goes whole, read through the draft so its edited items come along.
-    if (Array.isArray(base) && copy.length !== base.length) {
-      out.push([segments, state.proxy]);
-      return;
+    if (Array.isArray(base)) {
+      // A resized array goes whole, read through the draft so its edited items come along.
+      if (copy.length !== base.length) {
+        out.push([segments, state.proxy]);
+        return;
+      }
+      for (let i = 0; i < copy.length; i++) {
+        if (!Object.prototype.hasOwnProperty.call(copy, i) || copy[i] === undefined) {
+          throw new TypeError("Page data arrays cannot contain undefined");
+        }
+      }
     }
     const has = (key) => Object.prototype.hasOwnProperty.call(base, key);
     for (const key of Object.keys(base)) {
@@ -1271,15 +1286,19 @@ function toJsonPatchOp(entry) {
 }
 
 function cloneJsonValue(value) {
-  if (value === undefined) {
-    return undefined;
+  if (value === null || value === undefined || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map(cloneJsonValue);
+  const out = {};
+  for (const key of Object.keys(value)) {
+    const item = value[key];
+    if (item === undefined) continue;
+    if (key === "__proto__") {
+      Object.defineProperty(out, key, { value: cloneJsonValue(item), writable: true, enumerable: true, configurable: true });
+    } else {
+      out[key] = cloneJsonValue(item);
+    }
   }
-
-  if (typeof structuredClone === "function") {
-    return structuredClone(value);
-  }
-
-  return JSON.parse(JSON.stringify(value));
+  return out;
 }
 
 function isPlainObject(v) {
@@ -1325,18 +1344,27 @@ function isDeepEqual(a, b) {
   return true;
 }
 
-// Undefined remains the explicit remove operation; other values must survive JSON transport.
-function assertPageData(value, seen = new Set()) {
-  if (value === null || value === undefined || typeof value === 'string' || typeof value === 'boolean') return;
+// Undefined remains the explicit remove operation on object keys; arrays must hold JSON elements.
+function assertPageData(value, seen = new Set(), inArray = false) {
+  if (value === undefined) {
+    if (inArray) throw new TypeError('Page data arrays cannot contain undefined');
+    return;
+  }
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return;
   if (typeof value === 'number' && Number.isFinite(value)) return;
   if (typeof value !== 'object' || seen.has(value)) throw new TypeError('Page data must be acyclic JSON values');
+  const isArr = Array.isArray(value);
   const proto = Object.getPrototypeOf(value);
-  if (!Array.isArray(value) && proto !== Object.prototype && proto !== null) {
+  if (!isArr && proto !== Object.prototype && proto !== null) {
     throw new TypeError('Page data cannot contain class instances');
   }
   if (Object.getOwnPropertySymbols(value).length) throw new TypeError('Page data cannot contain symbol keys');
   seen.add(value);
-  for (const item of Object.values(value)) assertPageData(item, seen);
+  if (isArr) {
+    for (let i = 0; i < value.length; i++) assertPageData(value[i], seen, true);
+  } else {
+    for (const item of Object.values(value)) assertPageData(item, seen, false);
+  }
   seen.delete(value);
 }
 

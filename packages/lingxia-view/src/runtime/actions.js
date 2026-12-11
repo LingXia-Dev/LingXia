@@ -1,4 +1,4 @@
-import { immutable, has } from './data.js';
+import { immutable, jsonStringBytes, has } from './data.js';
 import { bridgeError, codeShaped, throwableCode } from './errors.js';
 import { outsideRender } from './state.js';
 import { createStream } from './stream.js';
@@ -148,12 +148,12 @@ const kindOf = value => value === null ? 'null' : typeof value === 'number' ? St
 // JSON's rule: an `undefined` field is left out and an `undefined` element is `null`.
 function payload(value, refuse, path, depth, budget, ancestors) {
   if (depth > 64) throw Error('VIEW_LOCAL: value too deep');
-  if ((budget.left -= typeof value === 'string' ? value.length + 2 : 8) < 0) throw Error(`VIEW_LIMIT: ${budget.what} payload too large`);
+  if ((budget.left -= typeof value === 'string' ? jsonStringBytes(value, budget.left) : 8) < 0) throw Error(`VIEW_LIMIT: ${budget.what} payload too large`);
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   const array = Array.isArray(value);
-  const plain = !array && value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype;
-  if (array || plain) {
+  const isObj = !array && plain(value);
+  if (array || isObj) {
     const here = path ? (path.startsWith('[') ? `argument${path}` : `argument.${path}`) : 'argument';
     if (ancestors.has(value)) {
       const code = budget.what === 'action' ? 'VIEW_ACTION' : 'VIEW_CHANNEL';
@@ -166,9 +166,11 @@ function payload(value, refuse, path, depth, budget, ancestors) {
       const out = {};
       for (const [k, v] of Object.entries(value)) {
         if (v === undefined) continue;
-        budget.left -= k.length + 3;
+        if ((budget.left -= jsonStringBytes(k, budget.left) + 1) < 0) throw Error(`VIEW_LIMIT: ${budget.what} payload too large`);
         const nextPath = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k) ? (path ? `${path}.${k}` : k) : `${path}[${JSON.stringify(k)}]`;
-        out[k] = payload(v, refuse, nextPath, depth + 1, budget, ancestors);
+        const item = payload(v, refuse, nextPath, depth + 1, budget, ancestors);
+        if (k === '__proto__') Object.defineProperty(out, k, { value: item, writable: true, enumerable: true, configurable: true });
+        else out[k] = item;
       }
       return Object.freeze(out);
     } finally { ancestors.delete(value); }
