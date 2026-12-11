@@ -17317,10 +17317,13 @@ ${compose(hook, seen)}`;}
     setEnvReads(envReads());
     return buffer;
   }
+  var userAgent = (host3) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const platform = host3?.uaPlatform ?? host3?.platform ?? "unknown";
+    return `LingXia/${host3?.version ?? "0"} (${/android/i.test(platform) ? "Linux" : platform})`;
+  };
   var navigator = Object.freeze({
     get userAgent() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      const host3 = globalThis.__lingxiaViewHost;
-      return `LingXia/${host3?.version ?? "0"} (${host3?.platform ?? "unknown"})`;
+      return userAgent(globalThis.__lingxiaViewHost);
     },
     get language() {if(__lx_load(__lx_abort,0))throw __lx_abort;
       return envOf(page.committed?.view)?.language || "en";

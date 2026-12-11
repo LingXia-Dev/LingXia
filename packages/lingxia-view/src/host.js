@@ -56,11 +56,13 @@ function pageLeft() {
 function reading(buffer) { setEnvReads(envReads()); return buffer; }
 
 // Says what runs the page, naming no browser: engines that sniff for one take the standard path.
+// Android reads as Linux, so nothing sniffs for "Android"; pages tell the platform from useEnv().
+export const userAgent = host => {
+  const platform = host?.uaPlatform ?? host?.platform ?? 'unknown';
+  return `LingXia/${host?.version ?? '0'} (${/android/i.test(platform) ? 'Linux' : platform})`;
+};
 const navigator = Object.freeze({
-  get userAgent() {
-    const host = globalThis.__lingxiaViewHost;
-    return `LingXia/${host?.version ?? '0'} (${host?.platform ?? 'unknown'})`;
-  },
+  get userAgent() { return userAgent(globalThis.__lingxiaViewHost); },
   get language() { return envOf(page.committed?.view)?.language || 'en'; },
   get languages() { return Object.freeze([this.language]); },
   audioSession,
