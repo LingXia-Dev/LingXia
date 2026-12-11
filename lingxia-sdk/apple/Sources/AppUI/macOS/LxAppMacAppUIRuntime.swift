@@ -215,7 +215,12 @@ final class LxAppMacAppUIRuntime: NSObject {
             NSApp.setActivationPolicy(.regular)
         }
         if appConfig.capabilities?.terminal == true {
-            _ = LingXiaTerminalSettings.load()
+            // Off the main thread: the font survey would hold the launch for seconds.
+            let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            DispatchQueue.global(qos: .utility).async {
+                LingXiaTerminalSettings.prepare(dark: dark)
+                DispatchQueue.main.async { LingXiaTerminalChrome.reload() }
+            }
         }
         trayController.installMenuBarActivators(menuBarActivators)
         trayController.includeDefaultQuit = uiConfig.launch.hideDockIcon == true

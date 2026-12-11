@@ -29,14 +29,21 @@ struct LingXiaTerminalSettings: Decodable {
     /// Load from the engine, which merges product defaults with the user's
     /// `terminal.json` and applies the theme on the way through.
     static func load() -> LingXiaTerminalSettings {
-        registerInstalledFonts()
         let dark = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let settings = decode(terminalLoadConfig(dark).toString())
+        let settings = decode(prepare(dark: dark))
         // The load applied the theme, so the chrome derived from it is now
         // current — read it here rather than leaving the first paint on the
         // built-in fallback.
         LingXiaTerminalChrome.reload()
         return settings
+    }
+
+    /// Publish the configuration for the given appearance; any thread. Every installed font is
+    /// measured, which takes seconds on a Mac with many fonts.
+    @discardableResult
+    static func prepare(dark: Bool) -> String {
+        registerInstalledFonts()
+        return terminalLoadConfig(dark).toString()
     }
 
     /// Read the already-published configuration after a generation change.
