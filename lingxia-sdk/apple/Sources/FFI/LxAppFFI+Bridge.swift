@@ -1455,6 +1455,22 @@ extension LxApp {
         }
     }
 
+    nonisolated static func fileHandleCall(
+        callback_id callbackId: UInt64,
+        op: RustStr,
+        args_json argsJson: RustStr
+    ) -> Bool {
+        let opString = op.toString()
+        let argsString = argsJson.toString()
+        return executeOnMain {
+            LxAppFile.fileHandleCall(
+                callbackId: callbackId,
+                op: opString,
+                argsJson: argsString
+            )
+        }
+    }
+
     nonisolated static func revealInFileManager(path: RustStr) -> Bool {
         let pathString = path.toString()
         #if os(macOS)

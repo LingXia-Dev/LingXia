@@ -3,7 +3,7 @@ use super::app::Platform;
 use super::ffi::reveal_in_file_manager;
 use super::ffi::{open_document_external, review_document};
 #[cfg(target_os = "ios")]
-use super::ffi::{pick_directory, pick_file};
+use super::ffi::{file_handle_call, pick_directory, pick_file};
 use crate::traits::UserChoice;
 use crate::traits::file::{Files, OpenFile, PickDirectory, PickFiles, PickedFiles, PickedPath};
 use crate::traits::file_handle::{
@@ -217,6 +217,23 @@ impl FileHandles for Platform {
 }
 
 #[cfg(target_os = "ios")]
+async fn ios_file_handle_call(op: &str, args: serde_json::Value) -> Result<String, Error> {
+    let args_json = serde_json::to_string(&args)
+        .map_err(|e| Error::internal(format!("serialize fileHandleCall args failed: {e}")))?;
+    let op = op.to_string();
+    crate::rt::native_call(|callback_id| {
+        if file_handle_call(callback_id, &op, &args_json) {
+            Ok(())
+        } else {
+            Err(Error::internal(format!(
+                "Failed to start iOS fileHandleCall({op})"
+            )))
+        }
+    })
+    .await
+}
+
+#[cfg(target_os = "ios")]
 impl FileHandles for Platform {
     async fn open_file_handle(
         &self,
@@ -226,8 +243,12 @@ impl FileHandles for Platform {
         if let Some(result) = crate::system_answer::try_open_file_handle(&req) {
             return result;
         }
-        let _ = req;
-        Err(Error::not_supported("open_file_handle on iOS"))
+        let args = serde_json::json!({
+            "filters": crate::file_handle_bridge::filter_extensions(&req.filters),
+            "startIn": crate::file_handle_bridge::start_in_wire(&req.start_in),
+        });
+        let payload = ios_file_handle_call("open", args).await?;
+        crate::file_handle_bridge::parse_open_response(&payload)
     }
 
     async fn save_file_handle(
@@ -238,8 +259,17 @@ impl FileHandles for Platform {
         if let Some(result) = crate::system_answer::try_save_file_handle(&req) {
             return result;
         }
-        let _ = req;
-        Err(Error::not_supported("save_file_handle on iOS"))
+        let cache_dir = crate::traits::host::HostEnv::app_cache_dir(self);
+        let (payload_path, _scratch) =
+            crate::file_handle_bridge::stage_payload(&cache_dir, &req.payload)?;
+        let args = serde_json::json!({
+            "suggestedName": req.suggested_name,
+            "filters": crate::file_handle_bridge::filter_extensions(&req.filters),
+            "startIn": crate::file_handle_bridge::start_in_wire(&req.start_in),
+            "payloadPath": payload_path.to_string_lossy(),
+        });
+        let payload = ios_file_handle_call("save", args).await?;
+        crate::file_handle_bridge::parse_save_response(&payload)
     }
 
     async fn stat_file_handle(&self, grant: &FileHandleGrant) -> Result<FileHandleStamp, Error> {
@@ -247,7 +277,8 @@ impl FileHandles for Platform {
             let path = std::path::PathBuf::from(&grant.0);
             return crate::rt::blocking(move || crate::path_file_handle::stat_path(&path)).await;
         }
-        Err(Error::not_supported("stat_file_handle on iOS"))
+        let payload = ios_file_handle_call("stat", serde_json::json!({ "grant": grant.0 })).await?;
+        crate::file_handle_bridge::parse_stamp_response(&payload)
     }
 
     async fn read_file_handle(
@@ -262,7 +293,18 @@ impl FileHandles for Platform {
             })
             .await;
         }
-        Err(Error::not_supported("read_file_handle on iOS"))
+        let cache_dir = crate::traits::host::HostEnv::app_cache_dir(self);
+        let dest = crate::file_handle_bridge::ScratchFile::allocate(&cache_dir, "read")?;
+        let args = serde_json::json!({
+            "grant": grant.0,
+            "destPath": dest.0.to_string_lossy(),
+            "maxBytes": max_bytes,
+        });
+        let payload = ios_file_handle_call("read", args).await?;
+        let stamp = crate::file_handle_bridge::parse_stamp_response(&payload)?;
+        let bytes = std::fs::read(&dest.0)
+            .map_err(|e| Error::io(format!("read scratch file failed: {e}")))?;
+        Ok((bytes, stamp))
     }
 
     async fn replace_file_handle(
@@ -275,6 +317,15 @@ impl FileHandles for Platform {
             return crate::rt::blocking(move || crate::path_file_handle::replace_path(&path, &data))
                 .await;
         }
-        Err(Error::not_supported("replace_file_handle on iOS"))
+        let cache_dir = crate::traits::host::HostEnv::app_cache_dir(self);
+        let src = crate::file_handle_bridge::ScratchFile::allocate(&cache_dir, "write")?;
+        std::fs::write(&src.0, &data)
+            .map_err(|e| Error::io(format!("write scratch file failed: {e}")))?;
+        let args = serde_json::json!({
+            "grant": grant.0,
+            "srcPath": src.0.to_string_lossy(),
+        });
+        let payload = ios_file_handle_call("replace", args).await?;
+        crate::file_handle_bridge::parse_stamp_response(&payload)
     }
 }
