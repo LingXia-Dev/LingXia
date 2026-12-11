@@ -59,10 +59,71 @@ fn allocate_blank(store: &Bitmaps, width: u32, height: u32, alpha: bool) -> Resu
     store.lock().unwrap_or_else(|p| p.into_inner()).insert(bmp)
 }
 
+/// A snapshotted canvas waiting to be PNG/JPEG encoded off the JS thread.
+pub(crate) struct EncodeJob {
+    pub job: u32,
+    width: u32,
+    height: u32,
+    pixels: Vec<u8>,
+    mime: String,
+    quality: f64,
+}
+
+impl EncodeJob {
+    /// Encodes the snapshotted straight-RGBA8 pixels; call off the View worker.
+    pub(crate) fn run(&self) -> Result<Vec<u8>, String> {
+        let mut out = Vec::new();
+        if self.mime == "image/jpeg" {
+            let rgb: Vec<u8> = self
+                .pixels
+                .chunks_exact(4)
+                .flat_map(|p| {
+                    let a = u16::from(p[3]);
+                    [
+                        ((u16::from(p[0]) * a + 127) / 255) as u8,
+                        ((u16::from(p[1]) * a + 127) / 255) as u8,
+                        ((u16::from(p[2]) * a + 127) / 255) as u8,
+                    ]
+                })
+                .collect();
+            image::codecs::jpeg::JpegEncoder::new_with_quality(
+                &mut out,
+                (self.quality * 100.0).round().clamp(1.0, 100.0) as u8,
+            )
+            .encode(
+                &rgb,
+                self.width,
+                self.height,
+                image::ExtendedColorType::Rgb8,
+            )
+            .map_err(|e| format!("convertToBlob: {e}"))?;
+        } else {
+            image::ImageEncoder::write_image(
+                image::codecs::png::PngEncoder::new(&mut out),
+                &self.pixels,
+                self.width,
+                self.height,
+                image::ExtendedColorType::Rgba8,
+            )
+            .map_err(|e| format!("convertToBlob: {e}"))?;
+        }
+        Ok(out)
+    }
+}
+
+#[derive(Default)]
+pub(super) struct PendingEncodes {
+    wanted: Vec<EncodeJob>,
+    next: u32,
+}
+
+pub(super) type SharedEncodes = Rc<RefCell<PendingEncodes>>;
+
 pub(super) fn install(
     context: &JSContext,
     store: &Bitmaps,
     measure: &super::canvas::Measure,
+    encodes: &SharedEncodes,
 ) -> Result<(), String> {
     let registry = Rc::new(RefCell::new(Registry::default()));
     let global = context.global();
@@ -173,6 +234,7 @@ pub(super) fn install(
                     let pixels = super::canvas::pixel_buffers(pixels, &cx)?;
                     let existing = existing_id
                         .and_then(|bid| bitmaps.lock().unwrap_or_else(|p| p.into_inner()).get(bid));
+                    // Seed the rasterizer with the existing backing store so each flush accumulates on top.
                     let base = if let Some(existing) = existing {
                         let scene_bmp = crate::scene::image::Bitmap::from_rgba(
                             w as u16,
@@ -208,9 +270,10 @@ pub(super) fn install(
                             &mut *measurer,
                         )?
                     };
-                    let palette = crate::theme::Palette::builtin(false);
                     let inks = crate::scene::canvas::inks(&drawing, [0, 0, 0, 255], |v| {
-                        palette.resolve(v)
+                        Err(format!(
+                            "TypeError: OffscreenCanvas takes CSS colors only, not theme token '{v}'"
+                        ))
                     })?;
                     let images = HashMap::new();
                     let pixmap = crate::renderer::canvas_raster::rasterize_canvas(
@@ -350,20 +413,16 @@ pub(super) fn install(
         }),
     )?;
 
+    // Snapshots pixels synchronously at the call, then queues encoding off the JS thread.
     let reg = Rc::clone(&registry);
     let bitmaps = Arc::clone(store);
+    let pending_encodes = Rc::clone(encodes);
     set(
         "__lingxiaOffscreen2dEncode",
         JSFunc::new(
             context,
-            move |cx: JSContext,
-                  id: f64,
-                  width: f64,
-                  height: f64,
-                  mime: String,
-                  quality: f64|
-                  -> rong::JSResult<JSValue> {
-                let encoded = (|| -> Result<Vec<u8>, String> {
+            move |id: f64, width: f64, height: f64, mime: String, quality: f64| -> String {
+                ok_or_error((|| {
                     let (w, h, pixels) = if id > 0.0 {
                         let info = reg
                             .borrow()
@@ -384,43 +443,19 @@ pub(super) fn install(
                         bitmap::check(w, h)?;
                         (w, h, blank_pixels(w, h, true))
                     };
-                    let mut out = Vec::new();
-                    if mime == "image/jpeg" {
-                        let rgb: Vec<u8> = pixels
-                            .chunks_exact(4)
-                            .flat_map(|p| {
-                                let a = u16::from(p[3]);
-                                [
-                                    ((u16::from(p[0]) * a + 127) / 255) as u8,
-                                    ((u16::from(p[1]) * a + 127) / 255) as u8,
-                                    ((u16::from(p[2]) * a + 127) / 255) as u8,
-                                ]
-                            })
-                            .collect();
-                        image::codecs::jpeg::JpegEncoder::new_with_quality(
-                            &mut out,
-                            (quality * 100.0).round().clamp(1.0, 100.0) as u8,
-                        )
-                        .encode(&rgb, w, h, image::ExtendedColorType::Rgb8)
-                        .map_err(|e| format!("convertToBlob: {e}"))?;
-                    } else {
-                        image::ImageEncoder::write_image(
-                            image::codecs::png::PngEncoder::new(&mut out),
-                            &pixels,
-                            w,
-                            h,
-                            image::ExtendedColorType::Rgba8,
-                        )
-                        .map_err(|e| format!("convertToBlob: {e}"))?;
-                    }
-                    Ok(out)
-                })();
-                match encoded {
-                    Ok(bytes) => {
-                        Ok(JSArrayBuffer::from_bytes_owned(&cx, bytes)?.into_js_value(&cx))
-                    }
-                    Err(message) => Ok(message.into_js_value(&cx)),
-                }
+                    let mut pending = pending_encodes.borrow_mut();
+                    pending.next += 1;
+                    let job = pending.next;
+                    pending.wanted.push(EncodeJob {
+                        job,
+                        width: w,
+                        height: h,
+                        pixels,
+                        mime,
+                        quality,
+                    });
+                    Ok(serde_json::json!({ "job": job }))
+                })())
             },
         ),
     )?;
@@ -451,5 +486,33 @@ impl super::ViewSession {
         self.context
             .hook::<()>("__lingxiaOffscreen2dTaskEnd")
             .map_err(|e| crate::engine::js_error(&self.context, e))
+    }
+
+    /// Snapshotted 2D OffscreenCanvases waiting to be encoded off the JS thread.
+    pub(crate) fn take_offscreen2d_encodes(&self) -> Vec<EncodeJob> {
+        std::mem::take(&mut self.offscreen2d_encodes.borrow_mut().wanted)
+    }
+
+    /// Delivers the finished `convertToBlob` bytes (or error) back to the page as a task of it.
+    pub(crate) fn offscreen2d_encoded(
+        &mut self,
+        job: u32,
+        encoded: Result<Vec<u8>, String>,
+    ) -> Result<(), String> {
+        self.execute(|| {
+            let func: JSFunc = self
+                .context
+                .global()
+                .get("__lingxiaOffscreen2dEncoded")
+                .map_err(|e| crate::engine::js_error(&self.context, e))?;
+            let payload = match encoded {
+                Ok(bytes) => JSArrayBuffer::from_bytes_owned(&self.context, bytes)
+                    .map_err(|e| crate::engine::js_error(&self.context, e))?
+                    .into_js_value(&self.context),
+                Err(message) => message.into_js_value(&self.context),
+            };
+            func.call::<_, ()>(None, (f64::from(job), payload))
+                .map_err(|e| crate::engine::js_error(&self.context, e))
+        })
     }
 }

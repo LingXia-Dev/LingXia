@@ -171,6 +171,10 @@ impl ViewSession {
         std::mem::swap(&mut self.standard_timers, &mut other.standard_timers);
         std::mem::swap(&mut self.bitmaps, &mut other.bitmaps);
         std::mem::swap(&mut self.bitmap_decodes, &mut other.bitmap_decodes);
+        std::mem::swap(
+            &mut self.offscreen2d_encodes,
+            &mut other.offscreen2d_encodes,
+        );
         std::mem::swap(&mut self.isolate, &mut other.isolate);
         // Fetch ids are unique across isolates: one the old isolate started lands on nothing.
         std::mem::swap(&mut self.fetches, &mut other.fetches);

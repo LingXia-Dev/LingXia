@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { record, ImageData } from '../src/runtime/canvas.js';
 import { OffscreenCanvas } from '../src/runtime/gpu-canvas.js';
-import { OffscreenCanvasRenderingContext2D, offscreen2dTaskEnd } from '../src/runtime/offscreen-canvas-2d.js';
+import { OffscreenCanvasRenderingContext2D, offscreen2dTaskEnd, offscreen2dEncoded, resetOffscreen2dNatives } from '../src/runtime/offscreen-canvas-2d.js';
 import { ImageBitmap } from '../src/runtime/image-bitmap.js';
 import { gpu, resetGpuDevices, gpuTaskEnd } from '../src/runtime/webgpu/index.js';
 import { runYields, setPageTasks } from '../src/runtime/task.js';
@@ -26,6 +26,7 @@ const thrown = run => { try { run(); return 'ok'; } catch (error) { return error
 const rejected = promise => promise.then(() => 'ok', error => error.name);
 
 function mockOffscreen2d(t, { budget = 256 * 1024 * 1024 } = {}) {
+  resetOffscreen2dNatives();
   const canvases = new Map(), flushes = [], resizes = [], encodes = [], transfers = [];
   let nextId = 0, nextBitmap = 100, bytes = 0;
   const alloc = (w, h) => {
@@ -71,8 +72,9 @@ function mockOffscreen2d(t, { budget = 256 * 1024 * 1024 } = {}) {
     },
     __lingxiaOffscreen2dBitmap: id => canvases.get(id)?.bitmapId ?? 0,
     __lingxiaOffscreen2dEncode: (id, w, h, type, quality) => {
-      encodes.push({ id, w, h, type, quality });
-      return new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+      const job = encodes.length + 1;
+      encodes.push({ job, id, w, h, type, quality });
+      return JSON.stringify({ job });
     },
     __lingxiaOffscreen2dClose: id => {
       const c = canvases.get(id);
@@ -81,6 +83,7 @@ function mockOffscreen2d(t, { budget = 256 * 1024 * 1024 } = {}) {
   });
   t.after(() => {
     offscreen2dTaskEnd();
+    resetOffscreen2dNatives();
     for (const k of ['__lingxiaOffscreen2dCreate', '__lingxiaOffscreen2dResize', '__lingxiaOffscreen2dFlush',
       '__lingxiaOffscreen2dGetImageData', '__lingxiaOffscreen2dTransfer', '__lingxiaOffscreen2dBitmap',
       '__lingxiaOffscreen2dEncode', '__lingxiaOffscreen2dClose']) delete globalThis[k];
@@ -103,6 +106,46 @@ test('OffscreenCanvasRenderingContext2D has the exact <canvas> member set plus c
   assert.equal(ctx.commit(), undefined);
   assert.equal(ctx.fillStyle, '#000000');
   assert.equal(ctx.strokeStyle, '#000000');
+  assert.equal(ctx.font, '10px sans-serif');
+});
+
+test('missing native bindings throw NotSupportedError instead of silently falling back', async t => {
+  resetOffscreen2dNatives();
+  t.after(() => resetOffscreen2dNatives());
+  const c = new OffscreenCanvas(16, 16);
+  assert.equal(thrown(() => c.getContext('2d')), 'NotSupportedError');
+  assert.equal(await rejected(c.convertToBlob()), 'NotSupportedError');
+});
+
+test('OffscreenCanvas 2D takes CSS colors only and rejects theme tokens with TypeError', t => {
+  mockOffscreen2d(t);
+  const ctx = new OffscreenCanvas(16, 16).getContext('2d');
+  ctx.fillStyle = 'red';
+  assert.equal(ctx.fillStyle, '#ff0000');
+  ctx.fillStyle = 'rgba(10, 20, 30, 0.5)';
+  ctx.strokeStyle = 'currentColor';
+  assert.throws(() => { ctx.fillStyle = 'accent'; }, { name: 'TypeError', message: /accent/ });
+  assert.throws(() => { ctx.strokeStyle = 'app.brand'; }, { name: 'TypeError', message: /app\.brand/ });
+  assert.throws(() => { ctx.shadowColor = 'light-dark(#ffffff, #000000)'; }, { name: 'TypeError', message: /light-dark/ });
+  const grad = ctx.createLinearGradient(0, 0, 10, 0);
+  assert.throws(() => grad.addColorStop(0, 'accent'), { name: 'TypeError', message: /accent/ });
+});
+
+test('a two-task draw flushes twice to the same canvas id', t => {
+  const { canvases, flushes } = mockOffscreen2d(t);
+  const c = new OffscreenCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#ff0000';
+  ctx.fillRect(0, 0, 16, 32);
+  offscreen2dTaskEnd();
+
+  ctx.fillStyle = '#0000ff';
+  ctx.fillRect(16, 0, 16, 32);
+  offscreen2dTaskEnd();
+
+  assert.equal(canvases.size, 1);
+  assert.equal(flushes.length, 2);
+  assert.deepEqual(flushes.map(f => f.id), [1, 1]);
 });
 
 test('a canvas keeps one context type for life; asking for another returns null', t => {
@@ -177,14 +220,18 @@ test('convertToBlob enforces type, size, and WebGPU rules, and flushes pending d
   ctx.fillRect(0, 0, 8, 8);
   assert.equal(flushes.length, 0);
 
-  const png = await canvas.convertToBlob();
+  const pngPromise = canvas.convertToBlob();
   assert.equal(flushes.length, 1, 'convertToBlob flushed pending ops');
-  assert.equal(png.type, 'image/png');
   assert.equal(encodes[0].type, 'image/png');
+  offscreen2dEncoded(encodes[0].job, new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
+  const png = await pngPromise;
+  assert.equal(png.type, 'image/png');
 
-  const jpg = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.75 });
-  assert.equal(jpg.type, 'image/jpeg');
+  const jpgPromise = canvas.convertToBlob({ type: 'image/jpeg', quality: 0.75 });
   assert.equal(encodes[1].quality, 0.75);
+  offscreen2dEncoded(encodes[1].job, new Uint8Array([0xff, 0xd8, 0xff]));
+  const jpg = await jpgPromise;
+  assert.equal(jpg.type, 'image/jpeg');
 
   assert.equal(await rejected(canvas.convertToBlob({ type: 'image/webp' })), 'NotSupportedError');
   assert.equal(await rejected(canvas.convertToBlob({ type: 'image/bmp' })), 'NotSupportedError');

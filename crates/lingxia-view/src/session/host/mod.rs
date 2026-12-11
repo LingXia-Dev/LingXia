@@ -43,9 +43,9 @@ mod panics;
 mod problems;
 mod pump;
 pub use pump::FRAME_GAP;
-mod reveal;
 #[cfg(feature = "audio")]
 mod audio;
+mod reveal;
 mod snap;
 mod telemetry;
 mod text_menu;
@@ -2663,6 +2663,9 @@ impl<A: PlatformAdapter> Inner<A> {
                     }
                     for decode in session.take_bitmap_decodes() {
                         inner.decode_bitmap(decode);
+                    }
+                    for encode in session.take_offscreen2d_encodes() {
+                        inner.encode_offscreen2d(encode);
                     }
                     #[cfg(feature = "gpu")]
                     for poller in session.take_gpu_pollers() {

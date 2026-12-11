@@ -28,7 +28,7 @@ import { AudioContext, AudioNode, AudioParam, AudioBuffer, AudioScheduledSourceN
 import { scheduler, setPageTasks, runYields, longTask } from './runtime/task.js';
 import { timerThrew } from './runtime/std-timers.js';
 import { OffscreenCanvas, gpuCanvasVisible } from './runtime/gpu-canvas.js';
-import { OffscreenCanvasRenderingContext2D, offscreen2dTaskEnd } from './runtime/offscreen-canvas-2d.js';
+import { OffscreenCanvasRenderingContext2D, offscreen2dTaskEnd, offscreen2dEncoded } from './runtime/offscreen-canvas-2d.js';
 import { ImageBitmap, createImageBitmap, bitmapDone } from './runtime/image-bitmap.js';
 import { requestAnimationFrame, cancelAnimationFrame, animationFrame } from './runtime/animation-frame.js';
 import { gpu, loseGpu, gpuTaskEnd, gpuWake, exposeWebGPU, hasWebGPU, installTestHook as installWebGPUTestHook } from './runtime/webgpu/index.js';
@@ -109,7 +109,7 @@ export function publishHost(render, catalog, page) {
     __lingxiaReceiveActionResponse: receiveActionResponse, __lingxiaTakeActionErrors: takeActionErrors, __lingxiaTakeHandlerFailure: takeHandlerFailure, __lingxiaSetLoudFailures: setLoudFailures,
     __lingxiaReleasePress: releasePress, __lingxiaRepeatPress: repeatPress, __lingxiaEndRepeat: endRepeat, __lingxiaRequestLeave: requestLeave,
     __lingxiaEnvReads: envReads, __lingxiaSetNow: setNow, __lingxiaPageTasks: setPageTasks, __lingxiaRunYields: runYields, __lingxiaLongTask: longTask,
-    __lingxiaAnimationFrame: animationFrame, __lingxiaGpuCanvasVisible: gpuCanvasVisible, __lingxiaGpuCanvasLose: loseGpu, __lingxiaGpuTaskEnd: gpuTaskEnd, __lingxiaGpuWake: gpuWake, __lingxiaOffscreen2dTaskEnd: offscreen2dTaskEnd,
+    __lingxiaAnimationFrame: animationFrame, __lingxiaGpuCanvasVisible: gpuCanvasVisible, __lingxiaGpuCanvasLose: loseGpu, __lingxiaGpuTaskEnd: gpuTaskEnd, __lingxiaGpuWake: gpuWake, __lingxiaOffscreen2dTaskEnd: offscreen2dTaskEnd, __lingxiaOffscreen2dEncoded: offscreen2dEncoded,
     __lingxiaTakeKeyCommands: takeKeyCommands, __lingxiaKeyCommand: keyCommand,
     __lingxiaRunTimers: runTimers, __lingxiaTimerDue: timerDue, __lingxiaTimersChanged: timersChanged, __lingxiaTimerThrew: timerThrew,
     __lingxiaAutomationAction: automationAction, __lingxiaTakeAutomationResults: takeAutomationResults,

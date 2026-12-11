@@ -113,7 +113,7 @@ function shownPaint(value) {
 // `addColorStop` sends the gradient again, as a live object paints its stops at fill time.
 const gradients = new WeakMap();
 const KINDS = { linear: 0, radial: 1, conic: 2 };
-function gradient(kind, geometry) {
+function gradient(kind, geometry, cssOnly = false) {
   const name = `create${kind[0].toUpperCase()}${kind.slice(1)}Gradient`;
   if (geometry.some(v => typeof v !== 'number' || !Number.isFinite(v))) throw thrown('TypeError', `${name} takes finite numbers`);
   if (kind === 'radial' && (geometry[2] < 0 || geometry[5] < 0)) throw thrown('IndexSizeError', `${name} takes radii of 0 or more`);
@@ -125,6 +125,9 @@ function gradient(kind, geometry) {
       if (offset < 0 || offset > 1) throw thrown('IndexSizeError', 'addColorStop takes an offset from 0 to 1');
       const wire = wirePaint(color);
       if (typeof wire !== 'string') throw thrown('SyntaxError', `addColorStop: ${show(color)} is not a color the canvas takes. ${wire.message}`);
+      if (cssOnly && !wire.startsWith('#') && wire !== 'currentColor') {
+        throw TypeError(`OffscreenCanvasRenderingContext2D: '${color}' is a theme token; OffscreenCanvas takes CSS colors only`);
+      }
       if (data.stops.length >= GRADIENT_STOPS) throw canvasError(`VIEW_CANVAS: a gradient takes at most ${GRADIENT_STOPS} color stops`);
       data.stops.push([offset, wire]);
       data.version++;
@@ -251,7 +254,7 @@ const isIdentity = m => m[0] === 1 && m[1] === 0 && m[2] === 0 && m[3] === 1 && 
  * Shared 2D context recorder for both `<canvas>` callbacks (`record`) and persistent
  * `OffscreenCanvasRenderingContext2D` instances (flushed in batches via `take()`).
  */
-export function createRecorder({ defaultPaint = 'currentColor', target = null, onCommand = null } = {}) {
+export function createRecorder({ defaultPaint = 'currentColor', target = null, onCommand = null, cssOnly = false } = {}) {
   // Grown by doubling, so a mark set of a quarter of a million numbers is no boxed array.
   let ops = new Float64Array(256), length = 0;
   let styles = [], styleIndex = new Map();
@@ -472,21 +475,28 @@ export function createRecorder({ defaultPaint = 'currentColor', target = null, o
     if (marks > limits.canvasMarks) throw over(`VIEW_CANVAS: a drawing adds at most ${limits.canvasMarks} marks`);
     return out;
   };
+  const checkCss = (wire, raw) => {
+    if (cssOnly && typeof wire === 'string' && !wire.startsWith('#') && wire !== 'currentColor') {
+      throw TypeError(`OffscreenCanvasRenderingContext2D: '${raw}' is a theme token; OffscreenCanvas takes CSS colors only`);
+    }
+  };
   const setPaint = (key, what, value) => {
     if (gradients.has(value) || patterns.has(value)) { state[key] = value; return; }
     const wire = wirePaint(value);
+    checkCss(wire, value);
     if (typeof wire === 'string') state[key] = wire; else ignored(what, value, wire);
   };
   const members = {
     get fillStyle() { return shownPaint(state.fill); }, set fillStyle(value) { setPaint('fill', 'fillStyle', value); },
-    createLinearGradient(x0, y0, x1, y1) { return gradient('linear', [x0, y0, x1, y1]); },
-    createRadialGradient(x0, y0, r0, x1, y1, r1) { return gradient('radial', [x0, y0, r0, x1, y1, r1]); },
-    createConicGradient(startAngle, x, y) { return gradient('conic', [startAngle, x, y]); },
+    createLinearGradient(x0, y0, x1, y1) { return gradient('linear', [x0, y0, x1, y1], cssOnly); },
+    createRadialGradient(x0, y0, r0, x1, y1, r1) { return gradient('radial', [x0, y0, r0, x1, y1, r1], cssOnly); },
+    createConicGradient(startAngle, x, y) { return gradient('conic', [startAngle, x, y], cssOnly); },
     // The image draws once loaded; until then a fill with the pattern draws nothing.
     createPattern(src, repetition) { return pattern(src, repetition); },
     get shadowColor() { return shownPaint(state.shadowColor); },
     set shadowColor(value) {
       const wire = gradients.has(value) || patterns.has(value) ? { kind: 'invalid', message: 'VIEW_CANVAS: a shadow takes a color' } : wirePaint(value);
+      checkCss(wire, value);
       if (typeof wire === 'string') state.shadowColor = wire; else ignored('shadowColor', value, wire);
     },
     get shadowBlur() { return state.shadowBlur; },
@@ -498,7 +508,11 @@ export function createRecorder({ defaultPaint = 'currentColor', target = null, o
     get filter() { return state.filter.shown; },
     set filter(value) {
       const parsed = parseFilter(value);
-      if (parsed.kind) ignored('filter', value, parsed); else state.filter = Object.freeze(parsed);
+      if (parsed.kind) { ignored('filter', value, parsed); return; }
+      if (cssOnly) {
+        for (const step of parsed.steps) for (const arg of step.slice(1)) checkCss(arg, value);
+      }
+      state.filter = Object.freeze(parsed);
     },
     createImageData(...args) {
       if (args[0] instanceof ImageData) return new ImageData(args[0].width, args[0].height);

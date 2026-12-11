@@ -20,6 +20,7 @@ pub(crate) struct Prepared {
     pub(super) fetches: fetch::Shared,
     pub(super) bitmaps: bitmaps::Bitmaps,
     pub(super) bitmap_decodes: bitmaps::Shared,
+    pub(super) offscreen2d_encodes: offscreen2d::SharedEncodes,
     pub(super) yield_wanted: std::rc::Rc<Cell<bool>>,
     #[cfg(feature = "audio")]
     pub(super) audio: audio::AudioState,
@@ -56,6 +57,7 @@ impl Prepared {
         let fetches = fetch::Shared::default();
         let bitmaps = bitmaps::Bitmaps::default();
         let bitmap_decodes = bitmaps::Shared::default();
+        let offscreen2d_encodes = offscreen2d::SharedEncodes::default();
         let yield_wanted = std::rc::Rc::new(Cell::new(false));
         #[cfg(feature = "audio")]
         let audio = audio::Audio::new();
@@ -86,7 +88,7 @@ impl Prepared {
             crate::engine::web::install(&context)?;
             fetch::install(&context, &fetches)?;
             bitmaps::install(&context, &bitmaps, &bitmap_decodes)?;
-            offscreen2d::install(&context, &bitmaps, &canvas_measure)?;
+            offscreen2d::install(&context, &bitmaps, &canvas_measure, &offscreen2d_encodes)?;
             task::install(&context, &yield_wanted)?;
             task::install_window(&context, &task_window)?;
             #[cfg(feature = "gpu")]
@@ -127,6 +129,7 @@ impl Prepared {
             fetches,
             bitmaps,
             bitmap_decodes,
+            offscreen2d_encodes,
             yield_wanted,
             #[cfg(feature = "audio")]
             audio,

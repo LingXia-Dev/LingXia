@@ -80,6 +80,37 @@ impl<A: PlatformAdapter> Inner<A> {
         }
     }
 
+    /// Worker, after View code ran: encodes a snapshotted 2D OffscreenCanvas off the JS thread;
+    /// the resulting bytes reach the page as a task of it.
+    pub(super) fn encode_offscreen2d(
+        self: &Arc<Self>,
+        encode: crate::session::offscreen2d::EncodeJob,
+    ) {
+        let page = self.lifecycle.page();
+        let inner = self.clone();
+        let spawned = std::thread::Builder::new()
+            .name("lingxia-view-canvas-encode".into())
+            .spawn(move || {
+                let job = encode.job;
+                let encoded = encode.run();
+                inner.work(
+                    Guard::Page(page),
+                    move |_, session| session.offscreen2d_encoded(job, encoded),
+                    |inner, result| match result {
+                        Some(Ok(())) => {
+                            inner.main().dirty = true;
+                            inner.schedule();
+                        }
+                        Some(Err(error)) => inner.adapter.warn(&error),
+                        None => {}
+                    },
+                );
+            });
+        if let Err(error) = spawned {
+            log::error!(target: "lingxia_view", "VIEW_CANVAS: no thread to encode a canvas: {error}");
+        }
+    }
+
     /// Worker, after View code ran: a thread waits on a device's GPU work, so maps and work-done
     /// callbacks settle when the GPU finishes, hidden or not, with no timer polling. It ends when
     /// the page no longer waits on the device, or the device or page is gone.

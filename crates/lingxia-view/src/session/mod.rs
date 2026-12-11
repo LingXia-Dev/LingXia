@@ -28,9 +28,9 @@ mod events;
 mod fetch;
 mod fonts;
 mod frame_animation;
-mod offscreen2d;
 #[cfg(feature = "hot-swap")]
 mod hot_swap;
+mod offscreen2d;
 #[cfg(feature = "gpu")]
 mod webgpu;
 #[cfg(feature = "hot-swap")]
@@ -238,6 +238,7 @@ pub struct ViewSession {
     /// The page's `ImageBitmap`s, and the blobs waiting to decode.
     bitmaps: bitmaps::Bitmaps,
     bitmap_decodes: bitmaps::Shared,
+    offscreen2d_encodes: offscreen2d::SharedEncodes,
     /// Set when the page's `scheduler.yield()` asks for its next task.
     yield_wanted: Rc<Cell<bool>>,
     /// Set while an `onContext` of the page is pending: its tasks get the longer limit.
@@ -575,6 +576,7 @@ impl ViewSession {
             fetches,
             bitmaps,
             bitmap_decodes,
+            offscreen2d_encodes,
             #[cfg(feature = "gpu")]
             webgpu,
             #[cfg(feature = "gpu")]
@@ -710,6 +712,7 @@ impl ViewSession {
             fetches,
             bitmaps,
             bitmap_decodes,
+            offscreen2d_encodes,
             yield_wanted,
             task_window,
             canvas_due,

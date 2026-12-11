@@ -141,7 +141,8 @@ fn offscreen2d_flush_order_persistent_state_transfer_and_blob() {
     assert_eq!(parsed["bmpSize"], serde_json::json!([16, 16]));
     assert_eq!(parsed["cleared"], serde_json::json!([0, 0, 0, 0]));
 
-    // convertToBlob produces valid PNG and JPEG bytes.
+    // convertToBlob snapshots pixels synchronously, encodes off the JS thread, and settles via offscreen2d_encoded.
+    let mut page = page;
     eval_str(
         &page,
         r#"(function(){
@@ -150,13 +151,22 @@ fn offscreen2d_flush_order_persistent_state_transfer_and_blob() {
             ctx.fillStyle = '#123456';
             ctx.fillRect(0, 0, 4, 4);
             globalThis.__blobOut = null;
-            Promise.all([
-                c.convertToBlob().then(b => b.arrayBuffer().then(a => ({ type: b.type, bytes: Array.from(new Uint8Array(a)) }))),
-                c.convertToBlob({ type: 'image/jpeg', quality: 0.9 }).then(b => b.arrayBuffer().then(a => ({ type: b.type, bytes: Array.from(new Uint8Array(a)) }))),
-            ]).then(r => { globalThis.__blobOut = JSON.stringify(r); });
+            const p1 = c.convertToBlob().then(b => b.arrayBuffer().then(a => ({ type: b.type, bytes: Array.from(new Uint8Array(a)) })));
+            const p2 = c.convertToBlob({ type: 'image/jpeg', quality: 0.9 }).then(b => b.arrayBuffer().then(a => ({ type: b.type, bytes: Array.from(new Uint8Array(a)) })));
+            // Overwrite the canvas after calling convertToBlob to verify the snapshot was taken at the call.
+            ctx.fillStyle = '#ff0000';
+            ctx.fillRect(0, 0, 4, 4);
+            Promise.all([p1, p2]).then(r => { globalThis.__blobOut = JSON.stringify(r); });
             return 'ok';
         })()"#,
     );
+    let jobs = page.take_offscreen2d_encodes();
+    assert_eq!(jobs.len(), 2, "two async encode jobs queued");
+    for encode in jobs {
+        let job = encode.job;
+        let encoded = encode.run();
+        page.offscreen2d_encoded(job, encoded).unwrap();
+    }
     let blobs_json = eval_str(&page, "globalThis.__blobOut || ''");
     let blobs: serde_json::Value = serde_json::from_str(&blobs_json).unwrap();
     assert_eq!(blobs[0]["type"], "image/png");
@@ -228,6 +238,153 @@ fn offscreen2d_budget_accounting_and_quota() {
         })()"#,
     );
     assert_eq!(err, "QuotaExceededError");
+}
+
+#[test]
+fn offscreen2d_flushes_accumulate_across_tasks_get_image_data_put_image_data_and_opaque_alpha() {
+    let mut page = ViewSession::new(&source(EMPTY_PAGE)).unwrap();
+    page.register_font("Wide", include_bytes!("wide.ttf").to_vec())
+        .unwrap();
+
+    // Task 1: draw red rect on left half; flushes at task end.
+    eval_str(
+        &page,
+        r#"(function(){
+            globalThis.__acc = new OffscreenCanvas(64, 32);
+            globalThis.__actx = __acc.getContext('2d');
+            __actx.fillStyle = '#ff0000';
+            __actx.fillRect(0, 0, 32, 32);
+            return 'ok';
+        })()"#,
+    );
+
+    // Task 2: draw blue rect on right half; flushes at task end, then verify both halves survived.
+    eval_str(
+        &page,
+        r#"(function(){
+            __actx.fillStyle = '#0000ff';
+            __actx.fillRect(32, 0, 32, 32);
+            return 'ok';
+        })()"#,
+    );
+    let two_task = eval_str(
+        &page,
+        r#"JSON.stringify({
+            left: Array.from(__actx.getImageData(4, 4, 1, 1).data),
+            right: Array.from(__actx.getImageData(40, 4, 1, 1).data),
+        })"#,
+    );
+    let parsed: serde_json::Value = serde_json::from_str(&two_task).unwrap();
+    assert_eq!(parsed["left"], serde_json::json!([255, 0, 0, 255]));
+    assert_eq!(parsed["right"], serde_json::json!([0, 0, 255, 255]));
+
+    // Within one task: fillText -> getImageData (flush) -> fillRect -> getImageData (flush) -> putImageData -> getImageData.
+    let mid_flush = eval_str(
+        &page,
+        r#"(function(){
+            const c = new OffscreenCanvas(64, 32);
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '20px Wide, sans-serif';
+            ctx.fillText('A', 4, 24);
+            // Flush #1 via getImageData.
+            const before = ctx.getImageData(0, 0, 32, 32).data;
+            let whiteBefore = 0;
+            for (let i = 0; i < before.length; i += 4) if (before[i] > 200) whiteBefore++;
+
+            // Draw a green rect on the right half after the mid-task flush.
+            ctx.fillStyle = '#00ff00';
+            ctx.fillRect(40, 4, 16, 16);
+            // Flush #2 via getImageData.
+            const afterText = ctx.getImageData(0, 0, 32, 32).data;
+            let whiteAfter = 0;
+            for (let i = 0; i < afterText.length; i += 4) if (afterText[i] > 200) whiteAfter++;
+            const green = Array.from(ctx.getImageData(44, 8, 1, 1).data);
+
+            // putImageData after a flush must not wipe earlier pixels outside its rectangle.
+            const patch = ctx.createImageData(2, 2);
+            patch.data.fill(255);
+            ctx.putImageData(patch, 58, 28);
+            const greenAfterPut = Array.from(ctx.getImageData(44, 8, 1, 1).data);
+            const putPixel = Array.from(ctx.getImageData(58, 28, 1, 1).data);
+
+            return JSON.stringify({ whiteBefore, whiteAfter, green, greenAfterPut, putPixel });
+        })()"#,
+    );
+    let parsed: serde_json::Value = serde_json::from_str(&mid_flush).unwrap();
+    assert!(parsed["whiteBefore"].as_u64().unwrap() > 10);
+    assert_eq!(
+        parsed["whiteAfter"], parsed["whiteBefore"],
+        "text survived subsequent flush: {parsed}"
+    );
+    assert_eq!(parsed["green"], serde_json::json!([0, 255, 0, 255]));
+    assert_eq!(
+        parsed["greenAfterPut"],
+        serde_json::json!([0, 255, 0, 255]),
+        "earlier draw survived putImageData flush"
+    );
+    assert_eq!(parsed["putPixel"], serde_json::json!([255, 255, 255, 255]));
+
+    // alpha: false stays opaque across multiple flushes and clearRect.
+    eval_str(
+        &page,
+        r#"(function(){
+            globalThis.__opq = new OffscreenCanvas(16, 16);
+            globalThis.__octx = __opq.getContext('2d', { alpha: false });
+            __octx.fillStyle = 'rgba(255, 0, 0, 0.5)';
+            __octx.fillRect(0, 0, 8, 16);
+            return 'ok';
+        })()"#,
+    );
+    eval_str(&page, "__octx.clearRect(8, 0, 8, 16); 'ok'");
+    let opaque = eval_str(
+        &page,
+        r#"JSON.stringify({
+            blended: Array.from(__octx.getImageData(2, 2, 1, 1).data),
+            cleared: Array.from(__octx.getImageData(10, 2, 1, 1).data),
+        })"#,
+    );
+    let parsed: serde_json::Value = serde_json::from_str(&opaque).unwrap();
+    assert_eq!(
+        parsed["blended"][3], 255,
+        "semi-transparent draw stays opaque"
+    );
+    assert_eq!(
+        parsed["cleared"],
+        serde_json::json!([0, 0, 0, 255]),
+        "clearRect on alpha:false stays opaque black"
+    );
+}
+
+#[test]
+fn offscreen2d_close_frees_image_bitmap_bytes_and_rejects_theme_tokens() {
+    let page = ViewSession::new(&source(EMPTY_PAGE)).unwrap();
+    assert_eq!(page.image_bitmap_bytes(), 0);
+    eval_str(
+        &page,
+        r#"(function(){
+            const c = new OffscreenCanvas(50, 40);
+            globalThis.__closeCtx = c.getContext('2d');
+            return 'ok';
+        })()"#,
+    );
+    assert_eq!(page.image_bitmap_bytes(), 50 * 40 * 4);
+    // FinalizationRegistry calls __lingxiaOffscreen2dClose(id) on GC; verify it releases budget bytes.
+    eval_str(&page, "__lingxiaOffscreen2dClose(1); 'ok'");
+    assert_eq!(page.image_bitmap_bytes(), 0);
+
+    // Theme tokens are rejected with TypeError rather than resolved against a light palette.
+    let theme_err = eval_str(
+        &page,
+        r#"(function(){
+            const ctx = new OffscreenCanvas(8, 8).getContext('2d');
+            try { ctx.fillStyle = 'accent'; return 'ok'; } catch (e) { return e.name + ':' + e.message; }
+        })()"#,
+    );
+    assert!(
+        theme_err.starts_with("TypeError:") && theme_err.contains("accent"),
+        "expected TypeError naming token, got: {theme_err}"
+    );
 }
 
 /// macOS Metal pixel test: draws text and a rect into a 2D OffscreenCanvas, uploads it to a WebGPU

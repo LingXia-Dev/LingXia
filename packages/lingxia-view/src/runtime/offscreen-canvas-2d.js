@@ -11,12 +11,36 @@ import { mark, unmark, OFFSCREEN_2D } from './host-words.js';
 const INTERNAL = Symbol('offscreen2d');
 const STATE = Symbol('offscreen2dState');
 const MAX_SIDE = 4096, MAX_PIXELS = 12_000_000;
+const REQUIRED_NATIVES = ['Create', 'Resize', 'Flush', 'GetImageData', 'Transfer', 'Bitmap', 'Encode', 'Close'];
 
+const held = new Map();
 const dirty = new Set();
+const waitingEncodes = new Map();
 const collected = typeof FinalizationRegistry === 'function'
-  ? new FinalizationRegistry(id => globalThis.__lingxiaOffscreen2dClose?.(id)) : null;
+  ? new FinalizationRegistry(id => native('Close')?.(id)) : null;
 
 const named = (name, message) => new DOMException(message, name);
+
+function native(name) {
+  let fn = held.get(name);
+  if (fn === undefined) {
+    fn = globalThis[`__lingxiaOffscreen2d${name}`];
+    if (typeof fn === 'function') held.set(name, fn);
+    else fn = undefined;
+  }
+  return fn;
+}
+
+function requireNative(name, what) {
+  const fn = native(name);
+  if (!fn) throw named('NotSupportedError', `${what}: 2D OffscreenCanvas native binding is not available`);
+  return fn;
+}
+
+/** Tests replace the fake native host between cases: forget cached lookups. */
+export function resetOffscreen2dNatives() {
+  held.clear();
+}
 
 function checkLimits(width, height, what) {
   if (width === 0 || height === 0) return;
@@ -26,7 +50,6 @@ function checkLimits(width, height, what) {
 }
 
 function checkNative(raw, what) {
-  if (typeof raw !== 'string') return {};
   const result = JSON.parse(raw);
   if (result.error) throw named(result.error, `${what}: ${result.message}`);
   return result;
@@ -43,7 +66,7 @@ export class OffscreenCanvasRenderingContext2D {
         mark(OFFSCREEN_2D);
       }
     };
-    state.recorder = createRecorder({ defaultPaint: '#000000', target: this, onCommand });
+    state.recorder = createRecorder({ defaultPaint: '#000000', target: this, onCommand, cssOnly: true });
     Object.defineProperties(this, {
       [STATE]: { value: state },
       canvas: { get: () => canvas, enumerable: true },
@@ -67,15 +90,14 @@ export class OffscreenCanvasRenderingContext2D {
           if (h < 0) { y += h; h = -h; }
           if (w * h * 4 > limits.canvasPixelBytes) throw RangeError(`getImageData holds at most ${limits.canvasPixelBytes} bytes`);
           flush2DContext(this);
-          const raw = globalThis.__lingxiaOffscreen2dGetImageData?.(state.id, x, y, w, h);
+          const raw = requireNative('GetImageData', 'getImageData')(state.id, x, y, w, h);
           const pixels = raw instanceof ArrayBuffer ? new Uint8ClampedArray(raw)
-            : raw instanceof Uint8Array ? new Uint8ClampedArray(raw.buffer, raw.byteOffset, raw.byteLength)
-            : new Uint8ClampedArray(w * h * 4);
+            : new Uint8ClampedArray(raw.buffer, raw.byteOffset, raw.byteLength);
           return new ImageData(pixels, w, h);
         },
       },
     });
-    if (id) collected?.register(this, id, this);
+    collected?.register(this, id, this);
   }
 }
 
@@ -84,14 +106,11 @@ export function create2DContext(canvas, options) {
   if (options !== undefined && options !== null && typeof options !== 'object') {
     throw TypeError("getContext('2d'): options must be an object");
   }
+  for (const name of REQUIRED_NATIVES) requireNative(name, "OffscreenCanvas.getContext('2d')");
   const alpha = options?.alpha !== undefined ? Boolean(options.alpha) : true;
   checkLimits(canvas.width, canvas.height, "OffscreenCanvas.getContext('2d')");
-  let id = 0;
-  if (typeof globalThis.__lingxiaOffscreen2dCreate === 'function') {
-    const made = checkNative(globalThis.__lingxiaOffscreen2dCreate(canvas.width, canvas.height, alpha), "OffscreenCanvas.getContext('2d')");
-    id = made.id;
-  }
-  return new OffscreenCanvasRenderingContext2D(INTERNAL, canvas, id);
+  const made = checkNative(native('Create')(canvas.width, canvas.height, alpha), "OffscreenCanvas.getContext('2d')");
+  return new OffscreenCanvasRenderingContext2D(INTERNAL, canvas, made.id);
 }
 
 /** Resets the 2D context state and resizes its native backing store when width or height changes. */
@@ -100,9 +119,7 @@ export function resize2DContext(ctx, width, height) {
   dirty.delete(ctx);
   state.recorder.resetAll();
   checkLimits(width, height, 'OffscreenCanvas');
-  if (typeof globalThis.__lingxiaOffscreen2dResize === 'function') {
-    checkNative(globalThis.__lingxiaOffscreen2dResize(state.id, width, height), 'OffscreenCanvas');
-  }
+  checkNative(requireNative('Resize', 'OffscreenCanvas')(state.id, width, height), 'OffscreenCanvas');
 }
 
 /** Flushes any recorded draw ops for `ctx` to native now. */
@@ -111,12 +128,10 @@ export function flush2DContext(ctx) {
   const state = ctx[STATE];
   const drawing = state.recorder.take();
   if (!drawing) return;
-  if (typeof globalThis.__lingxiaOffscreen2dFlush === 'function') {
-    checkNative(
-      globalThis.__lingxiaOffscreen2dFlush(state.id, drawing.ops, drawing.styles, drawing.texts, drawing.pixels),
-      'OffscreenCanvasRenderingContext2D',
-    );
-  }
+  checkNative(
+    requireNative('Flush', 'OffscreenCanvasRenderingContext2D')(state.id, drawing.ops, drawing.styles, drawing.texts, drawing.pixels),
+    'OffscreenCanvasRenderingContext2D',
+  );
 }
 
 /** Native, at the end of a page task: flushes every 2D OffscreenCanvas that recorded ops. */
@@ -130,7 +145,7 @@ export function offscreen2dTaskEnd() {
 export function bitmapIdOf2D(ctx) {
   flush2DContext(ctx);
   const state = ctx[STATE];
-  return globalThis.__lingxiaOffscreen2dBitmap?.(state.id) ?? 0;
+  return requireNative('Bitmap', 'copyExternalImageToTexture')(state.id);
 }
 
 /** Flushes `ctx`, moves its pixels to a new `ImageBitmap`, and clears the canvas. */
@@ -140,14 +155,11 @@ export function transfer2DToImageBitmap(canvas, ctx) {
   }
   flush2DContext(ctx);
   const state = ctx[STATE];
-  if (typeof globalThis.__lingxiaOffscreen2dTransfer !== 'function') {
-    return wrapBitmap(0, canvas.width, canvas.height);
-  }
-  const made = checkNative(globalThis.__lingxiaOffscreen2dTransfer(state.id), 'transferToImageBitmap');
+  const made = checkNative(requireNative('Transfer', 'transferToImageBitmap')(state.id), 'transferToImageBitmap');
   return wrapBitmap(made.id, made.width, made.height);
 }
 
-/** Flushes `ctx` (if any) and encodes the canvas as a PNG or JPEG `Blob`. */
+/** Flushes `ctx` (if any), snapshots pixels synchronously, and encodes off the JS thread. */
 export function convertToBlob2D(canvas, ctx, options) {
   try {
     const o = options ?? {};
@@ -162,17 +174,30 @@ export function convertToBlob2D(canvas, ctx, options) {
     }
     if (ctx) flush2DContext(ctx);
     const id = ctx ? ctx[STATE].id : 0;
-    const encoded = globalThis.__lingxiaOffscreen2dEncode?.(id, canvas.width, canvas.height, type, quality);
-    if (typeof encoded === 'string') throw named('InvalidStateError', `convertToBlob: ${encoded}`);
-    const bytes = encoded instanceof ArrayBuffer ? new Uint8Array(encoded)
-      : encoded instanceof Uint8Array ? encoded : new Uint8Array(0);
-    return Promise.resolve(new Blob([bytes], { type }));
+    const queued = checkNative(requireNative('Encode', 'convertToBlob')(id, canvas.width, canvas.height, type, quality), 'convertToBlob');
+    return new Promise((resolve, reject) => {
+      waitingEncodes.set(queued.job, { resolve, reject, type });
+    });
   } catch (error) {
     return Promise.reject(error);
   }
 }
 
+/** Native: an off-thread `convertToBlob` finished with an `ArrayBuffer`/`Uint8Array` or error string. */
+export function offscreen2dEncoded(job, result) {
+  const entry = waitingEncodes.get(job);
+  if (!entry) return;
+  waitingEncodes.delete(job);
+  if (typeof result === 'string') {
+    entry.reject(named('InvalidStateError', `convertToBlob: ${result}`));
+    return;
+  }
+  const bytes = result instanceof ArrayBuffer ? new Uint8Array(result) : result;
+  entry.resolve(new Blob([bytes], { type: entry.type }));
+}
+
 export function resetOffscreen2d() {
   dirty.clear();
+  waitingEncodes.clear();
   unmark(OFFSCREEN_2D);
 }
