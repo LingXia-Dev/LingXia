@@ -2644,13 +2644,16 @@ impl<A: PlatformAdapter> Inner<A> {
             panics::watch();
             // No session means the load failed and showed why; a later job has nothing to run on.
             let id = *inner.page.lock().unwrap_or_else(|p| p.into_inner());
+            let mut asked_frame = false;
             let result = id.filter(|_| inner.current(guard)).map(|id| {
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     let session = app.page(id)?;
                     inner.set_loudness(session);
                     session.set_shown_time(inner.shown_ms());
                     crate::session::std_timers::set_host_now(inner.adapter.now());
+                    let framed = session.words.marked(crate::engine::words::FRAME);
                     let result = job(&inner, session);
+                    asked_frame = !framed && session.words.marked(crate::engine::words::FRAME);
                     if let Some(due) = session.take_timer_due() {
                         inner.timers_reported(due);
                     }
@@ -2681,7 +2684,14 @@ impl<A: PlatformAdapter> Inner<A> {
                 .unwrap_or_else(|panic| Err(panics::describe(panic)))
             });
             let host = inner.clone();
-            inner.adapter.post(Box::new(move || done(&host, result)));
+            inner.adapter.post(Box::new(move || {
+                // A frame callback queued by a job that changed nothing: no frame would come
+                // for it unless one is already on its way.
+                if asked_frame && !host.main().animating {
+                    host.schedule();
+                }
+                done(&host, result)
+            }));
         };
         if background {
             self.worker.run_background(run);

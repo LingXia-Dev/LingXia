@@ -9837,3 +9837,31 @@ fn the_frame_request_lists_the_page_audio_contexts() {
         "{frame}"
     );
 }
+
+/// A task that runs on its own, changing no state, and only queues `requestAnimationFrame`
+/// still gets the next frame: a callback queued before the page asked for frames is not lost.
+#[test]
+fn a_frame_callback_queued_by_a_task_that_changed_nothing_runs() {
+    for (name, start) in [
+        ("a yield", "await scheduler.yield()"),
+        ("a timer", "await new Promise(r=>setTimeout(r,0))"),
+    ] {
+        let worker = ViewWorker::spawn("test-view").unwrap();
+        let platform = Platform::new(&[&worker]);
+        let host = platform.host(
+            &worker,
+            &source(&format!(
+                "function render(){{const n=useLocal(0);return h('view',{{}},h('button',{{'data-testid':'go',onClick:()=>{{(async()=>{{{start};requestAnimationFrame(()=>n.set(1))}})()}},style:{{height:60}}}},`n ${{n.value}}`))}}"
+            )),
+            false,
+        );
+        host.set_visible(true);
+        platform.settle(&[&host]);
+        assert_eq!(last(&host), ["n 0"]);
+        tap(&host, 40.0, 30.0);
+        platform.settle(&[&host]);
+        platform.advance_clocked(&[&host], Duration::from_millis(5));
+        platform.settle(&[&host]);
+        assert_eq!(last(&host), ["n 1"], "{name}: its frame callback ran");
+    }
+}
