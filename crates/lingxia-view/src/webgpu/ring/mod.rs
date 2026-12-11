@@ -164,6 +164,8 @@ type Slot = <Memory as RingMemory>::Slot;
 enum State {
     Free,
     Drawing,
+    /// Presented, its work still on the page queue, with its frame's sequence.
+    InFlight(u64),
     /// Done on the page queue, with its frame's sequence.
     Finished(u64),
     /// The compositor's, with its frame's sequence.
@@ -377,53 +379,79 @@ impl Ring {
                 size[0], size[1]
             )));
         }
-        if inner.page_device.as_ref() != Some(device) || inner.slot_desc.as_ref() != Some(&desc) {
-            // The frame on show stays on show until a frame of the new slots replaces it.
-            self.retire_slots(&mut inner);
-            inner.page_device = Some(device.clone());
-            inner.slot_desc = Some(desc.clone());
-        }
         // A free slot; else the oldest frame finished and never shown (dropped: a newer one
-        // waits), never the newest; else a new one.
-        let newest = Self::newest(&inner);
-        let index = match inner
-            .slots
-            .iter()
-            .position(|entry| entry.state == State::Free)
-            .or_else(|| {
-                inner
-                    .slots
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(index, entry)| match entry.state {
-                        State::Finished(seq) if newest != Some((At::Slot(index), seq)) => {
-                            Some((index, seq))
-                        }
-                        _ => None,
-                    })
-                    .min_by_key(|(_, seq)| *seq)
-                    .map(|(index, _)| index)
-            }) {
-            Some(index) => index,
-            None if inner.slots.len() < SLOTS => {
-                let slot = self.memory.alloc(device, &desc)?;
-                let page = self.memory.wrap_page(&slot, device, &desc)?;
-                if inner.traced & TRACED_SLOT == 0 {
-                    inner.traced |= TRACED_SLOT;
-                    trace(format_args!(
-                        "slot made: {}x{} {:?}",
-                        desc.size[0], desc.size[1], desc.format
-                    ));
-                }
-                inner.slots.push(Entry {
-                    slot: Arc::new(slot),
-                    page: Some(page),
-                    ui: None,
-                    state: State::Free,
-                });
-                inner.slots.len() - 1
+        // waits), never the newest; else a new one; else, as a swap chain's acquire blocks, wait
+        // for the GPU to finish a frame in flight.
+        let mut waited = false;
+        let index = loop {
+            if inner.page_device.as_ref() != Some(device) || inner.slot_desc.as_ref() != Some(&desc)
+            {
+                // The frame on show stays on show until a frame of the new slots replaces it.
+                self.retire_slots(&mut inner);
+                inner.page_device = Some(device.clone());
+                inner.slot_desc = Some(desc.clone());
             }
-            None => return Err(RingError::Failed("every canvas slot is in use".into())),
+            let newest = Self::newest(&inner);
+            let found = match inner
+                .slots
+                .iter()
+                .position(|entry| entry.state == State::Free)
+                .or_else(|| {
+                    inner
+                        .slots
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(index, entry)| match entry.state {
+                            State::Finished(seq) if newest != Some((At::Slot(index), seq)) => {
+                                Some((index, seq))
+                            }
+                            _ => None,
+                        })
+                        .min_by_key(|(_, seq)| *seq)
+                        .map(|(index, _)| index)
+                }) {
+                Some(index) => Some(index),
+                None if inner.slots.len() < SLOTS => {
+                    let slot = self.memory.alloc(device, &desc)?;
+                    let page = self.memory.wrap_page(&slot, device, &desc)?;
+                    if inner.traced & TRACED_SLOT == 0 {
+                        inner.traced |= TRACED_SLOT;
+                        trace(format_args!(
+                            "slot made: {}x{} {:?}",
+                            desc.size[0], desc.size[1], desc.format
+                        ));
+                    }
+                    inner.slots.push(Entry {
+                        slot: Arc::new(slot),
+                        page: Some(page),
+                        ui: None,
+                        state: State::Free,
+                    });
+                    Some(inner.slots.len() - 1)
+                }
+                None => None,
+            };
+            if let Some(index) = found {
+                break index;
+            }
+            let in_flight = inner
+                .slots
+                .iter()
+                .any(|entry| matches!(entry.state, State::InFlight(_)));
+            if waited || !in_flight {
+                let states: Vec<State> = inner.slots.iter().map(|entry| entry.state).collect();
+                return Err(RingError::Failed(format!(
+                    "every canvas slot is in use: {states:?}"
+                )));
+            }
+            // Unlocked: the completions this poll runs take the ring's lock.
+            drop(inner);
+            let _ = device.poll(wgpu::PollType::Wait {
+                submission_index: None,
+                timeout: Some(std::time::Duration::from_millis(250)),
+            });
+            waited = true;
+            inner = self.lock();
         };
         inner.scale = scale;
         let entry = &mut inner.slots[index];
@@ -467,6 +495,15 @@ impl Ring {
         finish_frame(&texture, &device, queue, opaque);
         self.memory
             .end_frame(&slot, &binding, &texture, &device, queue)?;
+        {
+            let mut inner = self.lock();
+            if inner.generation == generation
+                && let Some(entry) = inner.slots.get_mut(index)
+                && entry.state == State::Drawing
+            {
+                entry.state = State::InFlight(seq);
+            }
+        }
         let ring = Arc::clone(self);
         queue.on_submitted_work_done(move || {
             let mut inner = ring.lock();
@@ -474,7 +511,7 @@ impl Ring {
                 return;
             }
             if let Some(entry) = inner.slots.get_mut(index)
-                && entry.state == State::Drawing
+                && entry.state == State::InFlight(seq)
             {
                 entry.state = State::Finished(seq);
             }
