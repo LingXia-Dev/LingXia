@@ -18,3 +18,12 @@ test('callbacks run once at the next frame, with one timestamp, and a throw does
   assert.deepEqual(seen.map(([name]) => name), ['a', 'c', 'inner']);
   assert.throws(() => requestAnimationFrame(5), TypeError);
 });
+
+test('the timestamp is on the performance.now() clock: not before the request, not after the run', t => {
+  t.after(resetAnimationFrames);
+  const before = performance.now();
+  let time;
+  requestAnimationFrame(at => { time = at; });
+  animationFrame();
+  assert.ok(time >= before && time <= performance.now(), `${before} <= ${time} <= now`);
+});
