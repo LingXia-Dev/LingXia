@@ -577,11 +577,19 @@ mod tests {
             })
             .collect();
         late.push(stop_after_flag(&checked, &abort, "calls()").as_secs_f64() * 1e3);
+        // What the host takes to hear any throw, which every latency above includes.
+        let thrown = (0..5)
+            .map(|_| {
+                let at = Instant::now();
+                let _ = bare.eval::<()>(rong::Source::from_bytes("(()=>{throw 0})()"));
+                at.elapsed().as_secs_f64() * 1e3
+            })
+            .fold(f64::MAX, f64::min);
         println!(
             "VIEW_CHECKPOINT_BENCH {}",
             serde_json::json!({
                 "workMs": { "none": none, "checked": with, "overhead": with / none - 1.0 },
-                "abortLatencyMs": { "emptyLoop": late[..2], "callLoop": late[2] },
+                "abortLatencyMs": { "emptyLoop": late[..2], "callLoop": late[2], "hostThrow": thrown },
             })
         );
     }
