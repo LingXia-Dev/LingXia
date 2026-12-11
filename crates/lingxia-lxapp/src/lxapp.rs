@@ -1554,6 +1554,8 @@ pub struct LxApp {
     shown: AtomicBool,
     /// This session's open has sent its `onShow`; a host foreground before it is that same show.
     pub(crate) open_shown: AtomicBool,
+    /// Host-window input focus, held back while a native modal picker is open.
+    host_focus: page_instance_host::HostFocus,
     /// When the current foreground's first show went out.
     foreground_since: Mutex<Option<Instant>>,
     /// The current foreground began with a closing main revealing this lxapp.
@@ -2800,6 +2802,7 @@ impl LxApp {
             pending_restart_request: AtomicBool::new(false),
             shown: AtomicBool::new(true),
             open_shown: AtomicBool::new(false),
+            host_focus: page_instance_host::HostFocus::new(),
             foreground_since: Mutex::new(None),
             foreground_revealed: AtomicBool::new(false),
             hidden_since: Mutex::new(None),

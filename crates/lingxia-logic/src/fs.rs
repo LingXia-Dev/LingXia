@@ -613,6 +613,7 @@ async fn run_file_picker(
         owner: lxapp.dialog_owner(),
     };
     let app = lxapp.clone();
+    let _modal_picker = lxapp.begin_modal_picker();
     let work = async move {
         lingxia_service::file::pick_files(&*app.platform, request)
             .await
@@ -704,6 +705,7 @@ async fn pick_directory_scoped(
         owner: lxapp.dialog_owner(),
     };
     let app = lxapp.clone();
+    let _modal_picker = lxapp.begin_modal_picker();
     let work = async move {
         lingxia_service::file::pick_directory(&*app.platform, request)
             .await

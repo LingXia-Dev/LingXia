@@ -1010,7 +1010,7 @@
       "examples": [
         "import { defineApp } from '@lingxia/logic';\n\nexport default defineApp({\n  onLaunch() {},\n  onOpen(link) {\n    return link.query.id ? { page: 'detail', params: { id: link.query.id } } : undefined;\n  },\n});"
       ],
-      "source": "src/page.ts:506"
+      "source": "src/page.ts:511"
     },
     {
       "path": "definePage",
@@ -1082,7 +1082,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:423"
+      "source": "src/page.ts:428"
     },
     {
       "path": "definePlugin",
@@ -7171,7 +7171,6 @@
       ],
       "types": [
         "CanceledResult",
-        "FileHandle",
         "ManagedPath",
         "PickDirectoryOptions",
         "PickDirectoryResult",
@@ -7188,7 +7187,7 @@
         "throws": [
           {
             "code": "E_INVALID_ARG",
-            "when": "A `startIn` path outside lxapp storage, or an unknown `startIn` handle."
+            "when": "A `startIn` that is not a path in lxapp storage."
           },
           {
             "code": "E_NOT_SUPPORTED",
@@ -7256,7 +7255,7 @@
         "throws": [
           {
             "code": "E_INVALID_ARG",
-            "when": "A `startIn` path outside lxapp storage, an unknown `startIn` handle, or a filter without `extensions`."
+            "when": "A `startIn` that is not a path in lxapp storage, or a filter without `extensions`."
           },
           {
             "code": "E_ABORT",
@@ -7317,7 +7316,6 @@
       "types": [
         "CanceledResult",
         "FileDialogFilter",
-        "FileHandle",
         "ManagedPath",
         "PickFileOptions",
         "PickFilesResult",
@@ -7328,7 +7326,7 @@
         "throws": [
           {
             "code": "E_INVALID_ARG",
-            "when": "A `startIn` path outside lxapp storage, an unknown `startIn` handle, or a filter without `extensions`."
+            "when": "A `startIn` that is not a path in lxapp storage, or a filter without `extensions`."
           },
           {
             "code": "E_ABORT",
@@ -8147,7 +8145,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:236"
+      "source": "src/page.ts:241"
     },
     {
       "path": "page.close",
@@ -8301,7 +8299,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:242"
+      "source": "src/page.ts:247"
     },
     {
       "path": "page.flush",
@@ -8328,6 +8326,70 @@
       },
       "examples": [],
       "source": "src/page.ts:156"
+    },
+    {
+      "path": "page.focused",
+      "kind": "namespace",
+      "entry": "@lingxia/logic",
+      "audience": "any",
+      "summary": "True while this page is visible and its window holds the person's input focus.",
+      "description": "True while this page is visible and its window holds the person's input focus. `watch` delivers\nthe current value at once and stops when the page unloads.",
+      "signatures": [],
+      "types": [],
+      "tags": {},
+      "examples": [],
+      "source": "src/page.ts:236"
+    },
+    {
+      "path": "page.focused.get",
+      "kind": "function",
+      "entry": "@lingxia/logic",
+      "audience": "any",
+      "summary": "The value now.",
+      "description": "The value now.",
+      "signatures": [
+        {
+          "text": "get(): T",
+          "parameters": [],
+          "returns": "boolean"
+        }
+      ],
+      "types": [],
+      "tags": {},
+      "examples": [],
+      "source": "src/generated/logic.ts:40"
+    },
+    {
+      "path": "page.focused.watch",
+      "kind": "watcher",
+      "entry": "@lingxia/logic",
+      "audience": "any",
+      "summary": "Follow it, starting with the current value; returns an unsubscribe.",
+      "description": "Follow it, starting with the current value; returns an unsubscribe. The\nfirst callback runs before `watch` returns, so the unsubscribe is not yet\nbound inside it.",
+      "signatures": [
+        {
+          "text": "watch(callback: (value: T) => unknown, options?: SignalOptions): () => void",
+          "parameters": [
+            {
+              "name": "callback",
+              "type": "(value: T) => unknown",
+              "required": true
+            },
+            {
+              "name": "options",
+              "type": "SignalOptions",
+              "required": false
+            }
+          ],
+          "returns": "() => void"
+        }
+      ],
+      "types": [
+        "SignalOptions"
+      ],
+      "tags": {},
+      "examples": [],
+      "source": "src/generated/logic.ts:46"
     },
     {
       "path": "page.name",
@@ -12805,7 +12867,7 @@
       "description": "The page's error map, as a type error when a key is not an app code.",
       "text": "[ NotAppCode<Errors> ] extends [ never ] ? unknown : { 'LingXia type error': `'${NotAppCode<Errors> & string}' is not an app error code: write upper snake case without E_, BRIDGE_ or VIEW_`; }",
       "fields": [],
-      "source": "src/page.ts:313"
+      "source": "src/page.ts:318"
     },
     {
       "name": "ErrorOf",
@@ -12813,7 +12875,7 @@
       "description": "What a page definition's actions fail with: its `PageError`.",
       "text": "P extends { readonly __lxPage: { readonly errors: infer T; }; } ? T : never",
       "fields": [],
-      "source": "src/page.ts:358"
+      "source": "src/page.ts:363"
     },
     {
       "name": "ExactApp",
@@ -12863,7 +12925,7 @@
           "description": "Sees each failure nothing handled, one call at a time and never inside the failing stack;\nit observes only (the return is ignored). Development builds still fail loudly. Its own\nthrow is logged, not reported again."
         }
       ],
-      "source": "src/page.ts:480"
+      "source": "src/page.ts:485"
     },
     {
       "name": "ExternalPageName",
@@ -13462,7 +13524,7 @@
       "summary": "A followed key that is also in `data`, as a type error.",
       "description": "A followed key that is also in `data`, as a type error.",
       "fields": [],
-      "source": "src/page.ts:388"
+      "source": "src/page.ts:393"
     },
     {
       "name": "FsCopyOptions",
@@ -15187,7 +15249,7 @@
       "description": "The messages a page definition declares.",
       "text": "P extends { readonly __lxPage: { readonly messages: infer T; }; } ? T : never",
       "fields": [],
-      "source": "src/page.ts:356"
+      "source": "src/page.ts:361"
     },
     {
       "name": "MoreAction",
@@ -16437,6 +16499,13 @@
           "description": "Whether the page is on screen: `onShow` and `onHide`, as a value. Already `true` as `setup`\nruns for a page that opens showing; `false` for a tab preloaded behind another."
         },
         {
+          "name": "focused",
+          "type": "Live<boolean>",
+          "required": true,
+          "summary": "True while this page is visible and its window holds the person's input focus.",
+          "description": "True while this page is visible and its window holds the person's input focus. `watch` delivers\nthe current value at once and stops when the page unloads."
+        },
+        {
           "name": "after",
           "type": "(ms: number, fn: () => void | Promise<void>) => PageTimer",
           "required": true,
@@ -16495,7 +16564,7 @@
           "description": "Settles once, when either side ends the channel. Never rejects."
         }
       ],
-      "source": "src/page.ts:322"
+      "source": "src/page.ts:327"
     },
     {
       "name": "PageChannel.closed",
@@ -16510,7 +16579,7 @@
           "description": "The failure it ended in; absent when it ended cleanly."
         }
       ],
-      "source": "src/page.ts:336"
+      "source": "src/page.ts:341"
     },
     {
       "name": "PageConfig",
@@ -16561,7 +16630,7 @@
           "description": "A pull, or `page.refresh()`, runs `onRefresh`; the page's `setup` must return one, and only then may this be set."
         }
       ],
-      "source": "src/page.ts:538"
+      "source": "src/page.ts:543"
     },
     {
       "name": "PageConfig.title",
@@ -16576,7 +16645,7 @@
           "description": "The catalogue key whose text is the title."
         }
       ],
-      "source": "src/page.ts:545"
+      "source": "src/page.ts:550"
     },
     {
       "name": "PageDeclarations",
@@ -16626,7 +16695,7 @@
           "description": "Data keys that show a `Live` (a store, `store.pick(…)`, a host `Live`), current from the first\nframe until the page unloads: `follow: { plan: session.pick(s => s.plan) }`. Read-only in\n`update` and `set`; change the source instead."
         }
       ],
-      "source": "src/page.ts:361"
+      "source": "src/page.ts:366"
     },
     {
       "name": "PageDefinition",
@@ -16655,7 +16724,7 @@
           "description": "What the page declares, for the type system only."
         }
       ],
-      "source": "src/page.ts:273"
+      "source": "src/page.ts:278"
     },
     {
       "name": "PageDefinition.__lxPage",
@@ -16698,7 +16767,7 @@
           "description": "What its actions fail with: its declared codes, then the framework's; `unknown` for any page."
         }
       ],
-      "source": "src/page.ts:279"
+      "source": "src/page.ts:284"
     },
     {
       "name": "PageEnvContext",
@@ -16728,7 +16797,7 @@
       "description": "A failure a page's action can reject with, as the View receives it: each code `errors` declares\nwith its `data`, and every framework code. Narrow it with `isLxError(error, code)`.",
       "text": "{ [C in keyof Errors & string]: Received<DeclaredFailure<C, Errors[C]>>; }[keyof Errors & string] | { [C in LxErrorCode]: Received<LxFailure<C>>; }[LxErrorCode]",
       "fields": [],
-      "source": "src/page.ts:297"
+      "source": "src/page.ts:302"
     },
     {
       "name": "PageEveryOptions",
@@ -16744,7 +16813,7 @@
           "default": "'pause'"
         }
       ],
-      "source": "src/page.ts:252"
+      "source": "src/page.ts:257"
     },
     {
       "name": "PageHandle",
@@ -17221,7 +17290,7 @@
           "description": "Stops it; a run in progress finishes. Calling it again does nothing."
         }
       ],
-      "source": "src/page.ts:246"
+      "source": "src/page.ts:251"
     },
     {
       "name": "ParamsOf",
@@ -17229,7 +17298,7 @@
       "description": "The params a page definition declares.",
       "text": "P extends { readonly __lxPage: { readonly params: infer T; }; } ? T : never",
       "fields": [],
-      "source": "src/page.ts:352"
+      "source": "src/page.ts:357"
     },
     {
       "name": "PermissionApi",
@@ -17459,7 +17528,7 @@
             "throws": [
               {
                 "code": "E_INVALID_ARG",
-                "when": "A `startIn` path outside lxapp storage, an unknown `startIn` handle, or a filter without `extensions`."
+                "when": "A `startIn` that is not a path in lxapp storage, or a filter without `extensions`."
               },
               {
                 "code": "E_ABORT",
@@ -17502,7 +17571,7 @@
             "throws": [
               {
                 "code": "E_INVALID_ARG",
-                "when": "A `startIn` path outside lxapp storage, an unknown `startIn` handle, or a filter without `extensions`."
+                "when": "A `startIn` that is not a path in lxapp storage, or a filter without `extensions`."
               },
               {
                 "code": "E_ABORT",
@@ -17535,7 +17604,7 @@
             "throws": [
               {
                 "code": "E_INVALID_ARG",
-                "when": "A `startIn` path outside lxapp storage, or an unknown `startIn` handle."
+                "when": "A `startIn` that is not a path in lxapp storage."
               },
               {
                 "code": "E_NOT_SUPPORTED",
@@ -17734,10 +17803,10 @@
       "fields": [
         {
           "name": "startIn",
-          "type": "ManagedPath | FileHandle | undefined",
+          "type": "ManagedPath | undefined",
           "required": false,
-          "summary": "Directory or sibling handle's folder the dialog opens in; the platform's choice when omitted.",
-          "description": "Directory or sibling handle's folder the dialog opens in; the platform's choice when omitted.",
+          "summary": "Directory the dialog opens in; the platform's choice when omitted.",
+          "description": "Directory the dialog opens in; the platform's choice when omitted.",
           "tags": {
             "platform": [
               "Android, HarmonyOS phones and tablets: only a `ManagedPath` in lxapp storage, which opens the in-app chooser."
@@ -17792,8 +17861,8 @@
           "name": "startIn",
           "type": "ManagedPath | FileHandle | undefined",
           "required": false,
-          "summary": "Directory or sibling handle's folder the dialog opens in; uses the system default when omitted.",
-          "description": "Directory or sibling handle's folder the dialog opens in; uses the system default when omitted."
+          "summary": "Directory the dialog opens in, or a handle whose folder it opens in; the system default when omitted.",
+          "description": "Directory the dialog opens in, or a handle whose folder it opens in; the system default when omitted."
         },
         {
           "name": "signal",
@@ -17834,10 +17903,10 @@
         },
         {
           "name": "startIn",
-          "type": "ManagedPath | FileHandle | undefined",
+          "type": "ManagedPath | undefined",
           "required": false,
-          "summary": "Directory or sibling handle's folder the dialog opens in; uses the system default when omitted.",
-          "description": "Directory or sibling handle's folder the dialog opens in; uses the system default when omitted."
+          "summary": "Directory the dialog opens in; uses the system default when omitted.",
+          "description": "Directory the dialog opens in; uses the system default when omitted."
         },
         {
           "name": "signal",
@@ -18569,7 +18638,7 @@
       "description": "The result a page definition declares.",
       "text": "P extends { readonly __lxPage: { readonly result: infer T; }; } ? T : never",
       "fields": [],
-      "source": "src/page.ts:354"
+      "source": "src/page.ts:359"
     },
     {
       "name": "RouteTarget",
@@ -18644,8 +18713,8 @@
           "name": "startIn",
           "type": "ManagedPath | FileHandle | undefined",
           "required": false,
-          "summary": "Directory or sibling handle's folder the dialog opens in; uses the system default when omitted.",
-          "description": "Directory or sibling handle's folder the dialog opens in; uses the system default when omitted."
+          "summary": "Directory the dialog opens in, or a handle whose folder it opens in; the system default when omitted.",
+          "description": "Directory the dialog opens in, or a handle whose folder it opens in; the system default when omitted."
         },
         {
           "name": "signal",
@@ -21181,7 +21250,7 @@
       "summary": "Page actions as the View calls them: each resolves to its result.",
       "description": "Page actions as the View calls them: each resolves to its result.",
       "fields": [],
-      "source": "src/page.ts:261"
+      "source": "src/page.ts:266"
     },
     {
       "name": "VisibilityPreference",
@@ -21452,7 +21521,7 @@
       "description": "A page's data with its followed keys.",
       "text": "[ keyof Follow ] extends [ never ] ? Data : Data & FollowedData<Follow>",
       "fields": [],
-      "source": "src/page.ts:396"
+      "source": "src/page.ts:401"
     },
     {
       "name": "WorkspaceApi",
@@ -21651,7 +21720,7 @@
           "description": "Not with `setup`: `setup` returns the actions."
         }
       ],
-      "source": "src/page.ts:432"
+      "source": "src/page.ts:437"
     },
     {
       "name": "lx.clipboard.read()",

@@ -11630,13 +11630,16 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WindowsAndMessaging::WM_ACTIVATE => {
+                let state = (wparam.0 & 0xffff) as u32;
+                let active = state != WindowsAndMessaging::WA_INACTIVE;
                 #[cfg(feature = "shell-chrome")]
-                if (wparam.0 & 0xffff) as u32 == WindowsAndMessaging::WA_INACTIVE {
+                if !active {
                     sidebar_peek::close(hwnd);
                 }
                 #[cfg(feature = "runtime")]
                 dismiss_tray_popover_on_deactivate(hwnd, wparam);
                 dismiss_surface_on_deactivate(hwnd, wparam, lparam);
+                dispatch_host_focus(hwnd, active);
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WindowsAndMessaging::WM_ACTIVATEAPP => {
@@ -13195,6 +13198,21 @@ fn dispatch_host_lifecycle_visibility(hwnd: HWND) {
         && !is_minimized(hwnd);
     for webtag_key in shown_webtag_keys_in_host(hwnd) {
         dispatch_webtag_lifecycle_visibility(&webtag_key, seen);
+    }
+}
+
+/// Input focus belongs to the lxapps whose pages `hwnd` shows, not to whichever lxapp is current.
+fn dispatch_host_focus(hwnd: HWND, focused: bool) {
+    let mut appids: Vec<String> = shown_webtag_keys_in_host(hwnd)
+        .iter()
+        .map(|key| WebTag::from(key.as_str()).extract_appid())
+        .collect();
+    appids.sort();
+    appids.dedup();
+    for appid in appids {
+        if let Some(app) = lxapp::try_get(&appid) {
+            app.set_host_window_focused(focused);
+        }
     }
 }
 

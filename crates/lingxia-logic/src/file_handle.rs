@@ -686,6 +686,7 @@ pub(crate) async fn pick_editable_file_scoped(
         owner: lxapp.dialog_owner(),
     };
     let app = lxapp.clone();
+    let _modal_picker = lxapp.begin_modal_picker();
     let work = async move {
         lingxia_service::file::open_file_handle(&*app.platform, request)
             .await
@@ -813,6 +814,7 @@ pub(crate) async fn pick_save_file_scoped(
         owner: lxapp.dialog_owner(),
     };
     let app = lxapp.clone();
+    let _modal_picker = lxapp.begin_modal_picker();
     let work = async move {
         lingxia_service::file::save_file_handle(&*app.platform, request)
             .await

@@ -300,6 +300,9 @@ export async function mount(definition, options = {}) {
       return failures.slice();
     },
     hide: () => hook("onHide"),
+    setFocused: (focused) => {
+      owner.run(token, () => scope.__lxSetHostFocus(Boolean(focused)));
+    },
     async unmount() {
       if (unmounted) return;
       let leaked;

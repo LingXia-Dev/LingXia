@@ -229,13 +229,17 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     /// Our own `setFrame` also moves the window. That must not look like a drag.
     private var suppressFrameRestorationMove = false
     private let sidebarRevealButton = NSButton()
-    private var currentViewController: macOSLxAppViewController?
+    private var currentViewController: macOSLxAppViewController? {
+        didSet { macOSLxApp.syncFocus() }
+    }
     private var viewControllers: [String: macOSLxAppViewController] = [:]
     /// Lxapps presented as an aside, each in its own controller inside its
     /// panel container. Separate from `viewControllers`, which are mains: an
     /// aside never becomes the active main, and its page stack navigates in
     /// place inside the panel.
-    private var asideViewControllers: [String: macOSLxAppViewController] = [:]
+    private var asideViewControllers: [String: macOSLxAppViewController] = [:] {
+        didSet { macOSLxApp.syncFocus() }
+    }
     /// The aside panel each aside lxapp is mounted in.
     private var asidePanelIdByAppId: [String: String] = [:]
     internal var appSessions: [String: UInt64] = [:]
@@ -286,7 +290,9 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     private var sidebarBrowserItemCount = 0
     private var sidebarBrowserRootVisible = false
     private var browserClosesWindowOnLastTab = false
-    private var declaredBrowserOwnerAppId: String?
+    private var declaredBrowserOwnerAppId: String? {
+        didSet { macOSLxApp.syncFocus() }
+    }
     private var managedMainSurfaceIDs = Set<String>()
     private var managedMainSurfaceByLxappId: [String: String] = [:]
     private var managedMainLxappBySurfaceId: [String: String] = [:]
@@ -657,6 +663,15 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     public func windowWillStartLiveResize(_ notification: Notification) {
         // A real drag supersedes any delayed frame restoration queued by panel layout.
         panelFramePreservationGeneration &+= 1
+    }
+
+    /// Lxapps this window shows: its main and any asides.
+    var presentedAppIds: Set<String> {
+        var ids = Set(asideViewControllers.keys)
+        if let main = currentViewController?.appId ?? declaredBrowserOwnerAppId {
+            ids.insert(main)
+        }
+        return ids
     }
 
     /// Report the content width to the Adaptive Surface Layout core so it
