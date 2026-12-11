@@ -17280,6 +17280,10 @@ ${compose(hook, seen)}`;}
     /** How long native took to decode the device's last flush, in ns. */
     decodeNanos: () => {
       return globalThis.__lingxiaGpuDecodeNanos?.() ?? 0;
+    },
+    /** `{ engine, source, bytes }`: the heap after a collection, where the engine has a figure. */
+    heap: () => {
+      return JSON.parse(globalThis.__lingxiaGpuHeap?.() ?? '{"bytes":0}');
     }
   });
   function installTestHook() {

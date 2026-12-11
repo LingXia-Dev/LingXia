@@ -172,3 +172,38 @@ fn finalization_registry_callbacks_run_on_this_engine() {
     let freed: u32 = js(&page, "String(freed)").parse().unwrap();
     assert!(freed > 0, "no FinalizationRegistry callback ran in 20 s");
 }
+
+/// The crossing benchmark of plan §2.6 on this machine's engine, the bench page's frame run as
+/// page tasks: 500 draws of 8 calls, flushed at submit, decoded natively with no GPU work.
+/// `cargo test -p lingxia-view --features gpu,audio --release --lib -- --ignored webgpu_crossing_bench --nocapture`
+#[test]
+#[ignore = "a benchmark: run it alone, in release"]
+fn webgpu_crossing_bench() {
+    let Some(mut page) = page() else { return };
+    run(
+        &mut page,
+        "const d=await (await gpu.requestAdapter()).requestDevice();const raw=__lingxiaWebGPUTest.raw;raw.decodeOnly?.(d,true);\
+         const buffer=(size,usage)=>raw.create(d,'createBuffer',{size,usage});\
+         const uniforms=buffer(500*256,0x48),vertices=buffer(4096,0x28),normals=buffer(4096,0x28),indices=buffer(1024,0x18);\
+         const layout=raw.create(d,'createBindGroupLayout',{entries:[{binding:0,visibility:3,buffer:{}}]});\
+         const groups=[0,1].map(()=>raw.create(d,'createBindGroup',{layout,entries:[{binding:0,resource:{buffer:uniforms,size:256}}]}));\
+         const module=raw.create(d,'createShaderModule',{code:''});\
+         const pipeline=raw.create(d,'createRenderPipeline',0,{layout:'auto',vertex:{module,buffers:[{arrayStride:12,attributes:[{format:'float32x3',offset:0,shaderLocation:0}]},{arrayStride:12,attributes:[{format:'float32x3',offset:0,shaderLocation:1}]}]},fragment:{module,targets:[{format:'bgra8unorm'}]}});\
+         const view=raw.create(d,'createView',raw.create(d,'createTexture',{size:[64,64],format:'bgra8unorm',usage:0x10}),{});\
+         raw.flush(d);\
+         const pass={colorAttachments:[{view,loadOp:'clear',storeOp:'store',clearValue:{r:0,g:0,b:0,a:1}}]};\
+         const data=new Float32Array(16),list=[null],N=600;\
+         const total=new Float64Array(N),encode=new Float64Array(N),cross=new Float64Array(N),decode=new Float64Array(N);let heap0;\
+         globalThis.bench={frame(n){const at=n-60;if(at===0)heap0=raw.heap();\
+           const t0=performance.now();const e=d.createCommandEncoder();const p=e.beginRenderPass(pass);\
+           for(let i=0;i<500;i++){p.setPipeline(pipeline);p.setBindGroup(0,groups[0]);p.setBindGroup(1,groups[1]);p.setVertexBuffer(0,vertices);p.setVertexBuffer(1,normals);p.setIndexBuffer(indices,'uint16');p.drawIndexed(36);data[0]=i;d.queue.writeBuffer(uniforms,i*256,data);}\
+           p.end();list[0]=e.finish();const t1=performance.now();d.queue.submit(list);const t2=performance.now();\
+           if(at>=0){encode[at]=t1-t0;cross[at]=t2-t1;total[at]=t2-t0;decode[at]=raw.decodeNanos()/1e6;}},\
+          result(){const q=(a,f)=>{const s=Float64Array.from(a).sort();return Math.round(s[Math.min(s.length-1,Math.floor(f*s.length))]*1000)/1000};const h=raw.heap();\
+           return JSON.stringify({engine:h.engine,medianMs:q(total,.5),p95Ms:q(total,.95),encodeMedianMs:q(encode,.5),crossMedianMs:q(cross,.5),decodeMedianMs:q(decode,.5),heapSource:h.source,heapGrowthBytes:h.bytes-heap0.bytes});}};",
+    );
+    for n in 0..660 {
+        page.eval(&format!("bench.frame({n})")).unwrap();
+    }
+    println!("VIEW_WEBGPU_BENCH {}", js(&page, "bench.result()"));
+}

@@ -32,6 +32,8 @@ export const raw = Object.freeze({
   id: device => stateOf(device).id,
   /** How long native took to decode the device's last flush, in ns. */
   decodeNanos: () => globalThis.__lingxiaGpuDecodeNanos?.() ?? 0,
+  /** `{ engine, source, bytes }`: the heap after a collection, where the engine has a figure. */
+  heap: () => JSON.parse(globalThis.__lingxiaGpuHeap?.() ?? '{"bytes":0}'),
 });
 
 /** The dev-build hook commits 1–3 are driven through. */

@@ -405,8 +405,73 @@ pub(super) fn install(
         global
             .set("__lingxiaGpuTest", true)
             .map_err(|e| e.to_string())?;
+        set(
+            "__lingxiaGpuHeap",
+            JSFunc::new(context, |cx: JSContext| -> String { heap(&cx).to_string() }),
+        )?;
     }
     Ok(())
+}
+
+/// The bench's heap reading, after a collection where the engine runs one on request: the
+/// engine's own heap figure where it has one (QuickJS, JSVM), else the process footprint
+/// (Apple's system JavaScriptCore has no public heap figure and collects on its own).
+fn heap(cx: &JSContext) -> serde_json::Value {
+    let engine = if cfg!(view_engine = "jscore") {
+        "jscore"
+    } else if cfg!(view_engine = "jsvm") {
+        "jsvm"
+    } else {
+        "quickjs"
+    };
+    let runtime = cx.runtime();
+    runtime.run_gc();
+    if let Some(usage) = runtime.memory_usage() {
+        return serde_json::json!({ "engine": engine, "source": "engine heap", "bytes": usage.used_bytes });
+    }
+    serde_json::json!({ "engine": engine, "source": "process footprint", "bytes": footprint() })
+}
+
+/// The process's physical footprint, as Xcode and jetsam count it: `TASK_VM_INFO`'s
+/// `phys_footprint`, on macOS and iOS alike (`proc_pid_rusage` is macOS only).
+#[cfg(target_vendor = "apple")]
+fn footprint() -> u64 {
+    /// `task_vm_info` up to `phys_footprint` (its revision 1).
+    #[repr(C)]
+    #[derive(Default)]
+    #[allow(dead_code)]
+    struct TaskVmInfo {
+        virtual_size: u64,
+        region_count: i32,
+        page_size: i32,
+        /// resident_size … compressed_lifetime.
+        sizes: [u64; 16],
+        phys_footprint: u64,
+    }
+    const TASK_VM_INFO: libc::task_flavor_t = 22;
+    let mut info = TaskVmInfo::default();
+    let mut count = (std::mem::size_of::<TaskVmInfo>() / std::mem::size_of::<libc::natural_t>())
+        as libc::mach_msg_type_number_t;
+    // SAFETY: `info` is a `task_vm_info` prefix and `count` its size in natural_t.
+    let read = unsafe {
+        #[allow(deprecated)]
+        libc::task_info(
+            libc::mach_task_self(),
+            TASK_VM_INFO,
+            (&raw mut info).cast(),
+            &mut count,
+        )
+    };
+    if read == libc::KERN_SUCCESS {
+        info.phys_footprint
+    } else {
+        0
+    }
+}
+
+#[cfg(not(target_vendor = "apple"))]
+fn footprint() -> u64 {
+    0
 }
 
 impl super::ViewSession {
