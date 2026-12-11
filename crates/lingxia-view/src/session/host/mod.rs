@@ -2657,6 +2657,9 @@ impl<A: PlatformAdapter> Inner<A> {
                     if !wanted.is_empty() {
                         inner.fetches_wanted(wanted);
                     }
+                    for decode in session.take_bitmap_decodes() {
+                        inner.decode_bitmap(decode);
+                    }
                     if session.take_yield() {
                         inner.yield_asked();
                     }

@@ -27,9 +27,15 @@ let headless = 0;
 // Dev builds log each stage a canvas passes, so one that stays empty says where it stopped.
 const trace = what => globalThis.__lingxiaGpuTrace?.(what);
 
+// The context a canvas made, if any: what copyExternalImageToTexture asks of a canvas source.
+const CONTEXT = Symbol('context');
+/** The WebGPU context `canvas` has made, or null. */
+export const canvasContextOf = canvas => canvas[CONTEXT] ?? null;
+
 /** View's `OffscreenCanvas`: the canvas `onContext` receives; the runtime keeps its size. */
 export class OffscreenCanvas extends EventTarget {
   #width; #height; #context = null;
+  get [CONTEXT]() { return this.#context; }
   constructor(width, height) {
     super();
     this.#width = width >>> 0; this.#height = height >>> 0;
@@ -63,6 +69,7 @@ function contextCanvas(state, record) {
     },
   });
   Object.defineProperties(canvas, {
+    [CONTEXT]: { configurable: true, get: () => record.context ?? null },
     width: own('width', () => record.width),
     height: own('height', () => record.height),
     getContext: { configurable: true, value(type) {

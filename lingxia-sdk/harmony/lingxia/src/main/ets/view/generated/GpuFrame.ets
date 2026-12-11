@@ -175,6 +175,7 @@ export interface GpuFrameFrameMetrics {
   layoutMotions?: number | null;
   cost: GpuFrameFrameCost;
   imageCacheBytes?: number | null;
+  imageBitmapBytes?: number | null;
   presenterSingleTarget?: boolean | null;
   activations?: number | null;
   droppedActivations?: number | null;
@@ -598,6 +599,7 @@ export interface GpuFrameAutomationFrame {
   evalMs: GpuFrameEvalTimes;
   imageCacheBytes: number;
   imageCacheEntries: number;
+  imageBitmapBytes: number;
   animationFrames: number;
   frameCallbacks: number;
   wakeups: number;

@@ -24,6 +24,7 @@ import { commitClock, resetClock } from './clock.js';
 import { resetCanvas, commitCanvases } from './canvas.js';
 import { resetGpuDevices } from './webgpu/device.js';
 import { resetAnimationFrames } from './animation-frame.js';
+import { resetImageBitmaps } from './image-bitmap.js';
 import { commitRefs, resetRefs } from './element.js';
 import { resetTimers } from './timers.js';
 import { resetKeyCommands } from './key-commands.js';
@@ -277,7 +278,7 @@ export function reset() {
   for (const resource of page.resources.values()) resource.dispose();
   page.resources.clear();
   resetActions();
-  resetOverlays(); resetPicker(); resetTopLayer(); resetFrameMeasures(); resetReveals(); resetHaptic(); resetEnvReads(); resetVideos(); resetWebViews(); resetSnaps(); resetStyleWarnings(); resetClock(); resetCanvas(); resetAnimationFrames(); resetGpuDevices(); resetRefs(); resetTimers(); resetScrollEdges(); resetKeyCommands(); probes.clear();
+  resetOverlays(); resetPicker(); resetTopLayer(); resetFrameMeasures(); resetReveals(); resetHaptic(); resetEnvReads(); resetVideos(); resetWebViews(); resetSnaps(); resetStyleWarnings(); resetClock(); resetCanvas(); resetAnimationFrames(); resetImageBitmaps(); resetGpuDevices(); resetRefs(); resetTimers(); resetScrollEdges(); resetKeyCommands(); probes.clear();
   wireReset();
 }
 

@@ -1453,6 +1453,35 @@ export declare class Response {
  * or an HTTP 404 answers 404; any other failure rejects with a TypeError.
  */
 export declare function fetch(input: string | Request, init?: RequestInit): Promise<Response>;
+/**
+ * The standard `createImageBitmap`, also a global: decodes a `Blob` (PNG, JPEG, WebP, a GIF's
+ * first frame) off the page's thread, or copies an `ImageData` or `ImageBitmap`. One bitmap is at
+ * most 4096 px a side and 12 megapixels. A page's live bitmaps share 256 MiB: past it the promise
+ * rejects with a QuotaExceededError; data that does not decode rejects with an InvalidStateError.
+ * `colorSpaceConversion` always behaves as `'none'`: colour profiles are not applied.
+ */
+export declare function createImageBitmap(image: ImageBitmapSource, options?: ImageBitmapOptions): Promise<ImageBitmap>;
+export declare function createImageBitmap(image: ImageBitmapSource, sx: number, sy: number, sw: number, sh: number, options?: ImageBitmapOptions): Promise<ImageBitmap>;
+/**
+ * The standard `ImageBitmap`, also a global: pixels held natively, never in JS; only
+ * `createImageBitmap` makes one. `close()` frees them at once: close a bitmap after uploading it,
+ * since an engine that keeps it (three's `texture.image`) holds the pixels twice.
+ */
+export declare class ImageBitmap {
+  private constructor();
+  readonly width: number;
+  readonly height: number;
+  close(): void;
+}
+export type ImageBitmapSource = GlobalBlob | ImageData | ImageBitmap;
+export interface ImageBitmapOptions {
+  imageOrientation?: "from-image" | "flipY" | "none";
+  premultiplyAlpha?: "default" | "premultiply" | "none";
+  colorSpaceConversion?: "default" | "none";
+  resizeWidth?: number;
+  resizeHeight?: number;
+  resizeQuality?: "pixelated" | "low" | "medium" | "high";
+}
 /** The standard `EventTarget`, also a global; the engine's own when it has one. */
 export declare class EventTarget {
   addEventListener(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions): void;

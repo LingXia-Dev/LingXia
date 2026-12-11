@@ -81,6 +81,7 @@ pub const DICTS: &[(&str, &[(&str, Ty)])] = &[
     ("GPUTexelCopyBufferLayout", &[("offset", Ty::U64), ("bytesPerRow", Ty::Opt(&Ty::U32)), ("rowsPerImage", Ty::Opt(&Ty::U32))]),
     ("GPUTexelCopyBufferInfo", &[("offset", Ty::U64), ("bytesPerRow", Ty::Opt(&Ty::U32)), ("rowsPerImage", Ty::Opt(&Ty::U32)), ("buffer", Ty::Id { kinds: 0x1, nullable: false })]),
     ("GPUTexelCopyTextureInfo", &[("texture", Ty::Id { kinds: 0x2, nullable: false }), ("mipLevel", Ty::U32), ("origin", Ty::Union(1, &Ty::Dict(1))), ("aspect", Ty::Enum(3))]),
+    ("GPUCopyExternalImageDestInfo", &[("texture", Ty::Id { kinds: 0x2, nullable: false }), ("mipLevel", Ty::U32), ("origin", Ty::Union(1, &Ty::Dict(1))), ("aspect", Ty::Enum(3)), ("premultipliedAlpha", Ty::Bool)]),
 ];
 pub const OPS: &[(&str, &[(&str, Ty)])] = &[
     ("createBuffer", &[("buffer", Ty::New(0)), ("descriptor", Ty::Dict(4))]),
@@ -137,6 +138,7 @@ pub const OPS: &[(&str, &[(&str, Ty)])] = &[
     ("submit", &[("buffers", Ty::List(&Ty::Id { kinds: 0x2000, nullable: false }))]),
     ("writeBuffer", &[("buffer", Ty::Id { kinds: 0x1, nullable: false }), ("offset", Ty::U64), ("data", Ty::Bytes)]),
     ("writeTexture", &[("destination", Ty::Dict(43)), ("data", Ty::Bytes), ("layout", Ty::Dict(41)), ("size", Ty::Union(0, &Ty::Dict(0)))]),
+    ("copyExternalImageToTexture", &[("bitmap", Ty::U32), ("sourceX", Ty::U32), ("sourceY", Ty::U32), ("flipY", Ty::Bool), ("destination", Ty::Dict(44)), ("size", Ty::Union(0, &Ty::Dict(0)))]),
     ("onSubmittedWorkDone", &[("request", Ty::U32)]),
     ("pushErrorScope", &[("filter", Ty::Enum(24))]),
     ("popErrorScope", &[("request", Ty::U32)]),
@@ -200,6 +202,7 @@ pub enum Command<'a> {
     Submit { buffers: Words<'a> },
     WriteBuffer { buffer: u32, offset: u64, data: &'a [u8] },
     WriteTexture { destination: Value<'a>, data: &'a [u8], layout: Value<'a>, size: Value<'a> },
+    CopyExternalImageToTexture { bitmap: u32, source_x: u32, source_y: u32, flip_y: bool, destination: Value<'a>, size: Value<'a> },
     OnSubmittedWorkDone { request: u32 },
     PushErrorScope { filter: u32 },
     PopErrorScope { request: u32 },
@@ -263,10 +266,11 @@ pub(super) fn decode_args<'a>(code: u32, r: &mut Reader<'a>, ids: &mut dyn Ids) 
         52 => Command::Submit { buffers: r.ids(0x2000, false, ids)? },
         53 => Command::WriteBuffer { buffer: r.id(0x1, false, ids)?, offset: r.u64()?, data: r.bytes()? },
         54 => Command::WriteTexture { destination: r.value(&Ty::Dict(43), ids)?, data: r.bytes()?, layout: r.value(&Ty::Dict(41), ids)?, size: r.value(&Ty::Union(0, &Ty::Dict(0)), ids)? },
-        55 => Command::OnSubmittedWorkDone { request: r.u32()? },
-        56 => Command::PushErrorScope { filter: r.enumeration(24)? },
-        57 => Command::PopErrorScope { request: r.u32()? },
-        58 => Command::GetCompilationInfo { module: r.id(0x80, false, ids)?, request: r.u32()? },
+        55 => Command::CopyExternalImageToTexture { bitmap: r.u32()?, source_x: r.u32()?, source_y: r.u32()?, flip_y: r.bool()?, destination: r.value(&Ty::Dict(44), ids)?, size: r.value(&Ty::Union(0, &Ty::Dict(0)), ids)? },
+        56 => Command::OnSubmittedWorkDone { request: r.u32()? },
+        57 => Command::PushErrorScope { filter: r.enumeration(24)? },
+        58 => Command::PopErrorScope { request: r.u32()? },
+        59 => Command::GetCompilationInfo { module: r.id(0x80, false, ids)?, request: r.u32()? },
         _ => return Err(StreamError::new(format!("unknown op {code}"))),
     })
 }
@@ -329,6 +333,7 @@ impl Command<'_> {
             Command::Submit { buffers } => serde_json::json!({ "op": "submit", "buffers": json_field(&Ty::List(&Ty::Id { kinds: 0x2000, nullable: false }), buffers) }),
             Command::WriteBuffer { buffer, offset, data } => serde_json::json!({ "op": "writeBuffer", "buffer": json_field(&Ty::Id { kinds: 0x1, nullable: false }, buffer), "offset": json_field(&Ty::U64, offset), "data": json_field(&Ty::Bytes, data) }),
             Command::WriteTexture { destination, data, layout, size } => serde_json::json!({ "op": "writeTexture", "destination": json_field(&Ty::Dict(43), destination), "data": json_field(&Ty::Bytes, data), "layout": json_field(&Ty::Dict(41), layout), "size": json_field(&Ty::Union(0, &Ty::Dict(0)), size) }),
+            Command::CopyExternalImageToTexture { bitmap, source_x, source_y, flip_y, destination, size } => serde_json::json!({ "op": "copyExternalImageToTexture", "bitmap": json_field(&Ty::U32, bitmap), "sourceX": json_field(&Ty::U32, source_x), "sourceY": json_field(&Ty::U32, source_y), "flipY": json_field(&Ty::Bool, flip_y), "destination": json_field(&Ty::Dict(44), destination), "size": json_field(&Ty::Union(0, &Ty::Dict(0)), size) }),
             Command::OnSubmittedWorkDone { request } => serde_json::json!({ "op": "onSubmittedWorkDone", "request": json_field(&Ty::U32, request) }),
             Command::PushErrorScope { filter } => serde_json::json!({ "op": "pushErrorScope", "filter": json_field(&Ty::Enum(24), filter) }),
             Command::PopErrorScope { request } => serde_json::json!({ "op": "popErrorScope", "request": json_field(&Ty::U32, request) }),

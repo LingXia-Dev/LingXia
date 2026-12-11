@@ -13,6 +13,7 @@ export { useVideo } from './runtime/video.js';
 export { useWebView } from './runtime/webview.js';
 export { useCanvas, Path2D, ImageData } from './runtime/canvas.js';
 export { fetch, Headers, Request, Response } from './runtime/fetch.js';
+export { ImageBitmap, createImageBitmap } from './runtime/image-bitmap.js';
 export { performance } from './runtime/web.js';
 export { EventTarget } from './runtime/events.js';
 export { AudioContext, AudioNode, AudioParam, AudioBuffer, AudioScheduledSourceNode, AudioBufferSourceNode, OscillatorNode, GainNode, StereoPannerNode, PannerNode, BiquadFilterNode, DynamicsCompressorNode, AudioDestinationNode, AudioListener, AudioSession } from './runtime/audio.js';

@@ -1,6 +1,7 @@
 //! Display lists and paint primitives shared by every renderer.
 pub(crate) mod anchor;
 pub(crate) mod backdrop_region;
+pub(crate) mod bitmap;
 pub(crate) mod border;
 pub(crate) mod build;
 pub(crate) mod canvas;

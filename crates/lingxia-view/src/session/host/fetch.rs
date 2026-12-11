@@ -52,6 +52,34 @@ impl<A: PlatformAdapter> Inner<A> {
         );
     }
 
+    /// Worker, after View code ran: decodes a blob for `createImageBitmap` on a thread of its
+    /// own; the bitmap reaches the page as a task of it.
+    pub(super) fn decode_bitmap(self: &Arc<Self>, decode: crate::session::bitmaps::Decode) {
+        let page = self.lifecycle.page();
+        let inner = self.clone();
+        let spawned = std::thread::Builder::new()
+            .name("lingxia-view-image-decode".into())
+            .spawn(move || {
+                let job = decode.job;
+                let decoded = decode.run();
+                inner.work(
+                    Guard::Page(page),
+                    move |_, session| session.bitmap_decoded(job, decoded),
+                    |inner, result| match result {
+                        Some(Ok(())) => {
+                            inner.main().dirty = true;
+                            inner.schedule();
+                        }
+                        Some(Err(error)) => inner.adapter.warn(&error),
+                        None => {}
+                    },
+                );
+            });
+        if let Err(error) = spawned {
+            log::error!(target: "lingxia_view", "VIEW_IMAGE: no thread to decode an image: {error}");
+        }
+    }
+
     /// Fetches still in flight, which disposal cancels. One a hot-swapped-out isolate started
     /// still lands, and finds nothing: ids are unique across isolates.
     pub(super) fn take_fetch_tokens(&self) -> Vec<u64> {

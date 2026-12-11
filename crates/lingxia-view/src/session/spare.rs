@@ -17,6 +17,8 @@ pub(crate) struct Prepared {
     pub(super) console: crate::engine::console::ConsoleSlot,
     pub(super) modules: crate::engine::script::Modules,
     pub(super) fetches: fetch::Shared,
+    pub(super) bitmaps: bitmaps::Bitmaps,
+    pub(super) bitmap_decodes: bitmaps::Shared,
     pub(super) yield_wanted: std::rc::Rc<Cell<bool>>,
     #[cfg(feature = "audio")]
     pub(super) audio: audio::AudioState,
@@ -51,12 +53,14 @@ impl Prepared {
         let canvas_measure = Arc::new(std::sync::Mutex::new(canvas::Measurer::new(&renderer)));
         let canvas_pictures = canvas::Pictures::default();
         let fetches = fetch::Shared::default();
+        let bitmaps = bitmaps::Bitmaps::default();
+        let bitmap_decodes = bitmaps::Shared::default();
         let yield_wanted = std::rc::Rc::new(Cell::new(false));
         #[cfg(feature = "audio")]
         let audio = audio::Audio::new();
         let task_window = std::rc::Rc::new(Cell::new(false));
         #[cfg(feature = "gpu")]
-        let webgpu = webgpu::WebGpu::new(renderer.videos.scope());
+        let webgpu = webgpu::WebGpu::new(renderer.videos.scope(), &bitmaps);
         #[cfg(feature = "gpu")]
         let webgpu_pending = std::rc::Rc::new(Cell::new(false));
         let video_scope = renderer.videos.scope();
@@ -79,6 +83,7 @@ impl Prepared {
             crate::engine::intl::install(&context)?;
             crate::engine::web::install(&context)?;
             fetch::install(&context, &fetches)?;
+            bitmaps::install(&context, &bitmaps, &bitmap_decodes)?;
             task::install(&context, &yield_wanted)?;
             task::install_window(&context, &task_window)?;
             #[cfg(feature = "gpu")]
@@ -116,6 +121,8 @@ impl Prepared {
             console,
             modules,
             fetches,
+            bitmaps,
+            bitmap_decodes,
             yield_wanted,
             #[cfg(feature = "audio")]
             audio,

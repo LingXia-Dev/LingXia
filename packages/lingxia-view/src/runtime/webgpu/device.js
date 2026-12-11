@@ -79,6 +79,7 @@ export class GPUQueue {
   submit(commandBuffers) { objects.submit(this[STATE], commandBuffers); }
   writeBuffer(buffer, bufferOffset, data, dataOffset, size) { objects.writeBuffer(this[STATE], buffer, bufferOffset, data, dataOffset, size); }
   writeTexture(destination, data, dataLayout, size) { objects.writeTexture(this[STATE], destination, data, dataLayout, size); }
+  copyExternalImageToTexture(source, destination, copySize) { objects.copyExternalImageToTexture(this[STATE], source, destination, copySize); }
   onSubmittedWorkDone() { return objects.onSubmittedWorkDone(this[STATE]); }
 }
 

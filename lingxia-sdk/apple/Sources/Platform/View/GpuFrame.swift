@@ -142,6 +142,7 @@ public struct GpuFrameFrameMetrics: Decodable, Sendable {
     public let layoutMotions: UInt64?
     public let cost: GpuFrameFrameCost
     public let imageCacheBytes: UInt64?
+    public let imageBitmapBytes: UInt64?
     public let presenterSingleTarget: Bool?
     public let activations: UInt64?
     public let droppedActivations: UInt64?
@@ -178,6 +179,7 @@ public struct GpuFrameFrameMetrics: Decodable, Sendable {
         case layoutMotions = "layoutMotions"
         case cost = "cost"
         case imageCacheBytes = "imageCacheBytes"
+        case imageBitmapBytes = "imageBitmapBytes"
         case presenterSingleTarget = "presenterSingleTarget"
         case activations = "activations"
         case droppedActivations = "droppedActivations"
@@ -966,6 +968,7 @@ public struct GpuFrameAutomationFrame: Decodable, Sendable {
     public let evalMs: GpuFrameEvalTimes
     public let imageCacheBytes: UInt64
     public let imageCacheEntries: UInt64
+    public let imageBitmapBytes: UInt64
     public let animationFrames: UInt64
     public let frameCallbacks: UInt64
     public let wakeups: UInt64
@@ -1007,6 +1010,7 @@ public struct GpuFrameAutomationFrame: Decodable, Sendable {
         case evalMs = "evalMs"
         case imageCacheBytes = "imageCacheBytes"
         case imageCacheEntries = "imageCacheEntries"
+        case imageBitmapBytes = "imageBitmapBytes"
         case animationFrames = "animationFrames"
         case frameCallbacks = "frameCallbacks"
         case wakeups = "wakeups"

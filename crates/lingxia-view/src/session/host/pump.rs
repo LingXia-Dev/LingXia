@@ -871,6 +871,10 @@ impl<A: PlatformAdapter> Inner<A> {
             "imageCacheBytes".into(),
             super::decode::retained_bytes().into(),
         );
+        counters.insert(
+            "imageBitmapBytes".into(),
+            session.image_bitmap_bytes().into(),
+        );
         if single_target {
             counters.insert("presenterSingleTarget".into(), true.into());
         }

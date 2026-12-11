@@ -162,6 +162,8 @@ public final class GpuFrame {
         public FrameCost cost() { JSONObject o = GpuFrame.readObject(json, "cost", true); return o == null ? null : new FrameCost(o); }
         /** `imageCacheBytes`: u64? */
         public Long imageCacheBytes() { return GpuFrame.readLong(json, "imageCacheBytes", false, true); }
+        /** `imageBitmapBytes`: u64? */
+        public Long imageBitmapBytes() { return GpuFrame.readLong(json, "imageBitmapBytes", false, true); }
         /** `presenterSingleTarget`: bool? */
         public Boolean presenterSingleTarget() { return GpuFrame.readBoolean(json, "presenterSingleTarget", false); }
         /** `activations`: u64? */
@@ -948,6 +950,8 @@ public final class GpuFrame {
         public long imageCacheBytes() { return GpuFrame.readLong(json, "imageCacheBytes", true, true); }
         /** `imageCacheEntries`: usize */
         public long imageCacheEntries() { return GpuFrame.readLong(json, "imageCacheEntries", true, true); }
+        /** `imageBitmapBytes`: u64 */
+        public long imageBitmapBytes() { return GpuFrame.readLong(json, "imageBitmapBytes", true, true); }
         /** `animationFrames`: usize */
         public long animationFrames() { return GpuFrame.readLong(json, "animationFrames", true, true); }
         /** `frameCallbacks`: usize */

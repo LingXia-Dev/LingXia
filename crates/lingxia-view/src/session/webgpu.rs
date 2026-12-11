@@ -47,6 +47,8 @@ pub(super) struct WebGpu {
     new_ring: bool,
     /// Canvas failures warned of: each once per page.
     warned: std::collections::HashSet<String>,
+    /// The page's `ImageBitmap`s, which `copyExternalImageToTexture` reads.
+    bitmaps: crate::scene::bitmap::Bitmaps,
 }
 
 impl Drop for WebGpu {
@@ -63,7 +65,7 @@ impl Drop for WebGpu {
 pub(super) type WebGpuState = Rc<RefCell<WebGpu>>;
 
 impl WebGpu {
-    pub(super) fn new(scope: u64) -> WebGpuState {
+    pub(super) fn new(scope: u64, bitmaps: &crate::scene::bitmap::Bitmaps) -> WebGpuState {
         Rc::new(RefCell::new(WebGpu {
             devices: HashMap::new(),
             next: 0,
@@ -75,6 +77,7 @@ impl WebGpu {
             scope,
             new_ring: false,
             warned: Default::default(),
+            bitmaps: Arc::clone(bitmaps),
         }))
     }
 
@@ -185,7 +188,7 @@ impl WebGpu {
         self.devices.insert(
             id,
             Device {
-                exec: Exec::new(device, queue),
+                exec: Exec::new(device, queue).with_bitmaps(Arc::clone(&self.bitmaps)),
                 decode_only: false,
                 stream: [None, None],
             },

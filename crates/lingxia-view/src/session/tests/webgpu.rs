@@ -502,3 +502,73 @@ fn a_hot_swap_keeps_the_canvas_showing() {
         .expect("the new isolate's frame");
     assert_eq!(first_pixel(&ui, &ui_queue, &shown), [0, 255, 0, 255]);
 }
+
+/// Reads `texture` (rgba8unorm or bgra8unorm, `w` × 1) back as bytes after the copies above it.
+const READ_ROW: &str = "const readRow=async(d,texture,w)=>{const b=d.createBuffer({size:256,usage:1|8});\
+     const e=d.createCommandEncoder();e.copyTextureToBuffer({texture},{buffer:b,bytesPerRow:256},[w,1]);d.queue.submit([e.finish()]);\
+     await b.mapAsync(1);const bytes=[...new Uint8Array(b.getMappedRange(0,w*4))].join('/');b.unmap();return bytes;};";
+
+/// An `ImageData`'s straight pixels upload losslessly, and premultiply and swizzle only when the
+/// copy asks; closing the bitmap right after the copy keeps what it copied.
+#[test]
+fn an_image_bitmap_copies_into_a_texture_straight_or_premultiplied() {
+    let Some(mut page) = page() else { return };
+    let seen = run(
+        &mut page,
+        &format!(
+            "{READ_ROW}const d=await (await gpu.requestAdapter()).requestDevice();\
+             const bitmap=await createImageBitmap(new ImageData(new Uint8ClampedArray([255,0,0,128,0,0,255,255]),2,1));\
+             const straight=d.createTexture({{size:[2,1],format:'rgba8unorm',usage:1|2|16}});\
+             d.queue.copyExternalImageToTexture({{source:bitmap}},{{texture:straight}},[2,1]);\
+             const swizzled=d.createTexture({{size:[2,1],format:'bgra8unorm',usage:1|2|16}});\
+             d.queue.copyExternalImageToTexture({{source:bitmap}},{{texture:swizzled,premultipliedAlpha:true}},[2,1]);\
+             bitmap.close();\
+             out.push(await readRow(d,straight,2),await readRow(d,swizzled,2));"
+        ),
+    );
+    assert_eq!(seen, "255/0/0/128/0/0/255/255, 0/0/128/128/255/0/0/255");
+}
+
+/// The loaders' path for an embedded image: a Blob made an object URL, fetched back, decoded off
+/// the page's thread and resolved as a task of the page, then flipped on upload.
+#[test]
+fn a_blob_from_an_object_url_decodes_and_uploads_flipped() {
+    let Some(mut page) = page() else { return };
+    // Two rows: red over blue.
+    let mut png = Vec::new();
+    image::RgbaImage::from_raw(1, 2, vec![255, 0, 0, 255, 0, 0, 255, 255])
+        .unwrap()
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    let bytes = png.iter().map(u8::to_string).collect::<Vec<_>>().join(",");
+    page.eval(&format!(
+        "globalThis.out=[];(async()=>{{const gpu=__lingxiaWebGPUTest.gpu;{READ_ROW}\
+         const url=URL.createObjectURL(new Blob([new Uint8Array([{bytes}])],{{type:'image/png'}}));\
+         const bitmap=await createImageBitmap(await (await fetch(url)).blob(),{{imageOrientation:'flipY'}});\
+         out.push(bitmap.width+'x'+bitmap.height);\
+         const d=await (await gpu.requestAdapter()).requestDevice();\
+         const t=d.createTexture({{size:[1,1],format:'rgba8unorm',usage:1|2|16}});\
+         d.queue.copyExternalImageToTexture({{source:bitmap,origin:[0,1]}},{{texture:t}},[1,1]);\
+         out.push(await readRow(d,t,1));}})().catch(e=>out.push('threw '+e.name+': '+e.message)).finally(()=>out.push('done'))"
+    ))
+    .unwrap();
+    for _ in 0..2000 {
+        while page.take_yield() {
+            page.run_yields().unwrap();
+        }
+        // The host's part: each decode runs and comes back as a task of the page.
+        for decode in page.take_bitmap_decodes() {
+            let job = decode.job;
+            let decoded = decode.run();
+            page.bitmap_decoded(job, decoded).unwrap();
+        }
+        page.eval("__lingxiaWebGPUTest.raw.poll()").unwrap();
+        if js(&page, "String(out.at(-1)==='done')") == "true" {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    // Flipped, the bitmap's second row is the image's first: red.
+    assert_eq!(js(&page, "out.slice(0,-1).join(', ')"), "1x2, 255/0/0/255");
+    assert_eq!(page.image_bitmap_bytes(), 8);
+}

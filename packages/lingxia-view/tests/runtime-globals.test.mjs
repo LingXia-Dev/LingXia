@@ -29,7 +29,8 @@ export function deniedUses(source, denied) {
     if (ts.isIdentifier(node) && denied.has(node.text)) {
       const parent = node.parent;
       const property = (ts.isPropertyAccessExpression(parent) && parent.name === node) || (ts.isPropertyAssignment(parent) && parent.name === node)
-        || ((ts.isMethodDeclaration(parent) || ts.isPropertyDeclaration(parent) || ts.isGetAccessor(parent) || ts.isSetAccessor(parent)) && parent.name === node);
+        || ((ts.isMethodDeclaration(parent) || ts.isPropertyDeclaration(parent) || ts.isGetAccessor(parent) || ts.isSetAccessor(parent)) && parent.name === node)
+        || ts.isExportSpecifier(parent);
       if (!property && !ts.isTypeOfExpression(parent)) uses.push({ name: node.text, line: file.getLineAndCharacterOfPosition(node.getStart()).line + 1 });
     }
     ts.forEachChild(node, visit);

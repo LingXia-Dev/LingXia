@@ -18,6 +18,7 @@ use rong::{JSEngine, Source};
 use std::{cell::Cell, collections::HashMap, rc::Rc, sync::Arc, time::Duration};
 #[cfg(feature = "audio")]
 mod audio;
+mod bitmaps;
 mod bridge;
 mod canvas;
 mod chrome;
@@ -230,6 +231,9 @@ pub struct ViewSession {
     package_base: Option<String>,
     /// The page's `fetch`es in flight and their arrived bodies.
     fetches: fetch::Shared,
+    /// The page's `ImageBitmap`s, and the blobs waiting to decode.
+    bitmaps: bitmaps::Bitmaps,
+    bitmap_decodes: bitmaps::Shared,
     /// Set when the page's `scheduler.yield()` asks for its next task.
     yield_wanted: Rc<Cell<bool>>,
     /// Set while an `onContext` of the page is pending: its tasks get the longer limit.
@@ -563,6 +567,8 @@ impl ViewSession {
             words,
             modules,
             fetches,
+            bitmaps,
+            bitmap_decodes,
             #[cfg(feature = "gpu")]
             webgpu,
             #[cfg(feature = "gpu")]
@@ -694,6 +700,8 @@ impl ViewSession {
             isolate: ISOLATES.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             package_base: None,
             fetches,
+            bitmaps,
+            bitmap_decodes,
             yield_wanted,
             task_window,
             canvas_due,

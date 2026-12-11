@@ -340,6 +340,8 @@ impl<A: PlatformAdapter> Inner<A> {
             },
             "imageCacheBytes": bytes,
             "imageCacheEntries": entries,
+            // Bytes the page's live `ImageBitmap`s hold, inside their 256 MiB budget.
+            "imageBitmapBytes": main.snapshot.as_ref().and_then(|snapshot| snapshot.counters.get("imageBitmapBytes").cloned()).unwrap_or(0.into()),
             "animationFrames": telemetry.animation_frames,
             "frameCallbacks": telemetry.frame_callbacks,
             "wakeups": telemetry.wakeups,

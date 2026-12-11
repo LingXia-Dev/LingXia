@@ -6,11 +6,15 @@ import { KIND } from './generated/stream.js';
 import { FOREIGN } from './encode.js';
 import { INTERNAL } from './setlike.js';
 import { track } from './ids.js';
-import { abortError, dictionary, enumValue, operationError, promising, rangeError, required, string, typeError, u32, u64 } from './idl.js';
+import { abortError, dictionary, enumValue, invalidState, operationError, promising, rangeError, required, string, typeError, u32, u64 } from './idl.js';
 import { GPUCompilationInfo, GPUPipelineError, GPUUncapturedErrorEvent, gpuError } from './errors.js';
 
 import { native, words, newsBit, PENDING } from './native.js';
 import { pageTimer } from '../timers.js';
+import { ImageBitmap, bitmapId, pixelsBitmap } from '../image-bitmap.js';
+import { ImageData } from '../canvas.js';
+import { OffscreenCanvas, canvasContextOf } from '../gpu-canvas.js';
+import { DOMException } from '../events.js';
 const warn = message => globalThis.__lingxiaWarn?.(`VIEW_WEBGPU: ${message}`);
 const EMPTY = Object.freeze([]);
 // Reused for setBindGroup's Uint32Array form, so its offsets cost no array of their own.
@@ -762,6 +766,65 @@ export function submit(state, buffers) {
   ops.submit(state.stream, buffers, state.ctx);
   for (let i = 0; i < buffers.length; i++) if (isObject(buffers[i]) && stateOf(buffers[i]) === state) retire(buffers[i]);
   bound(state);
+}
+
+/**
+ * `queue.copyExternalImageToTexture`: an `ImageBitmap` or `ImageData`; an `OffscreenCanvas`
+ * with no context copies transparent black, as the standard's empty bitmap, and one with a WebGPU
+ * context is refused. A flush point: the copy reads its source at the call.
+ */
+export function copyExternalImageToTexture(state, source, destination, copySize) {
+  const info = dictionary(source, 'copyExternalImageToTexture: source');
+  const image = required(info, 'source', 'copyExternalImageToTexture: source');
+  const [x, y] = origin2D(info.origin);
+  const flipY = !!info.flipY;
+  const [width, height, depth] = extent3D(copySize);
+  let id, temp = 0, w, h;
+  if (image instanceof ImageBitmap) { id = bitmapId(image); w = image.width; h = image.height; }
+  else if (image instanceof ImageData) { w = image.width; h = image.height; }
+  else if (image instanceof OffscreenCanvas) { w = image.width; h = image.height; }
+  else throw typeError('copyExternalImageToTexture: a View copies from an ImageBitmap or ImageData');
+  if (x + width > w || y + height > h || depth > 1)
+    throw operationError(`copyExternalImageToTexture: the copy of ${width}×${height}×${depth} from (${x}, ${y}) reaches past the ${w}×${h} source`);
+  if (image instanceof ImageBitmap && !id) throw invalidState('copyExternalImageToTexture: the ImageBitmap is closed');
+  if (image instanceof OffscreenCanvas) {
+    if (!w || !h) throw invalidState('copyExternalImageToTexture: the OffscreenCanvas has no pixels');
+    if (canvasContextOf(image)) throw new DOMException('copyExternalImageToTexture: View copies no WebGPU canvas; use ImageData or ImageBitmap, or copy its texture with copyTextureToTexture', 'NotSupportedError');
+    id = 0;
+  }
+  if (image instanceof ImageData) id = temp = pixelsBitmap(image);
+  try {
+    ops.copyExternalImageToTexture(state.stream, id, x, y, flipY, destination, copySize, state.ctx);
+    flush(state);
+  } finally {
+    if (temp) globalThis.__lingxiaBitmapClose?.(temp);
+  }
+}
+
+const iterable = value => value !== null && typeof value === 'object' && typeof value[Symbol.iterator] === 'function';
+
+/** `GPUOrigin2D` as `[x, y]`: a sequence of at most two, or a dictionary. */
+function origin2D(value, what) {
+  if (value === undefined) return [0, 0];
+  if (iterable(value)) {
+    const items = Array.from(value);
+    if (items.length > 2) throw typeError(`${what}: a GPUOrigin2D sequence holds at most 2 values, not ${items.length}`);
+    return [items.length > 0 ? u32(items[0], what) : 0, items.length > 1 ? u32(items[1], what) : 0];
+  }
+  const d = dictionary(value, what);
+  return [d.x === undefined ? 0 : u32(d.x, what), d.y === undefined ? 0 : u32(d.y, what)];
+}
+
+/** `GPUExtent3D` as `[width, height, depth]`: a sequence of one to three, or a dictionary. */
+function extent3D(value, what) {
+  if (iterable(value)) {
+    const items = Array.from(value);
+    if (items.length < 1 || items.length > 3) throw typeError(`${what}: a GPUExtent3D sequence holds 1 to 3 values, not ${items.length}`);
+    return [u32(items[0], what), items.length > 1 ? u32(items[1], what) : 1, items.length > 2 ? u32(items[2], what) : 1];
+  }
+  const d = dictionary(value, what);
+  const one = key => (d[key] === undefined ? 1 : u32(d[key], what));
+  return [u32(required(d, 'width', what), what), one('height'), one('depthOrArrayLayers')];
 }
 
 // A task that never yields still crosses: past this many bytes, at a queue op's end.

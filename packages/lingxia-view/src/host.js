@@ -27,6 +27,7 @@ import { Event, EventTarget, DOMException } from './runtime/events.js';
 import { AudioContext, AudioNode, AudioParam, AudioBuffer, AudioScheduledSourceNode, AudioBufferSourceNode, OscillatorNode, GainNode, StereoPannerNode, PannerNode, BiquadFilterNode, DynamicsCompressorNode, AudioDestinationNode, AudioListener, AudioSession, audioEvents, session as audioSession } from './runtime/audio.js';
 import { scheduler, setPageTasks, runYields, longTask } from './runtime/task.js';
 import { OffscreenCanvas, gpuCanvasVisible } from './runtime/gpu-canvas.js';
+import { ImageBitmap, createImageBitmap, bitmapDone } from './runtime/image-bitmap.js';
 import { requestAnimationFrame, cancelAnimationFrame, animationFrame } from './runtime/animation-frame.js';
 import { gpu, loseGpu, gpuTaskEnd, exposeWebGPU, hasWebGPU, installTestHook as installWebGPUTestHook } from './runtime/webgpu/index.js';
 globalThis.__lingxiaRegisterCatalogue = registerLanguageCatalogue;
@@ -117,7 +118,7 @@ export function publishHost(render, catalog, page) {
     __lingxiaOwnedOverlays: () => JSON.stringify({ picker: pickerIdentity(), popovers: ownedPopovers() }),
     __lingxiaCloseOrphans: (picker, ids) => { if (picker) closePicker(); closeOrphans(ids); },
     __lingxiaTakeFrameMeasures: takeFrameMeasures, __lingxiaFrameMeasured: frameMeasured, __lingxiaWireAck: wireAck, __lingxiaTakeReveals: takeReveals, __lingxiaTakeHaptic: takeHaptic, __lingxiaEvalSpans: takeSpans,
-    __lingxiaTakeCanvas: takeCanvas, __lingxiaCanvasFrame: canvasFrame, __lingxiaCanvasRepaint: canvasRepaint, __lingxiaCanvasPicture: canvasPicture, __lingxiaFetchDone: fetchDone, __lingxiaTakeLowered: takeLowered, __lingxiaSeedLowered: seedLowered, __lingxiaFieldText: unboundFieldText,
+    __lingxiaTakeCanvas: takeCanvas, __lingxiaCanvasFrame: canvasFrame, __lingxiaCanvasRepaint: canvasRepaint, __lingxiaCanvasPicture: canvasPicture, __lingxiaFetchDone: fetchDone, __lingxiaBitmapDone: bitmapDone, __lingxiaTakeLowered: takeLowered, __lingxiaSeedLowered: seedLowered, __lingxiaFieldText: unboundFieldText,
     // Read as `__lingxiaRendering.site`, a property: after an abort every guest function throws at
     // its checkpoint. Cleared when a render completes, so it names only a render that never returned.
     __lingxiaRendering: rendering,
@@ -144,7 +145,7 @@ else if (globalThis.performance.now !== performance.now) {
 }
 // The Web Worker global scope engines run in: their loaders fetch and test `instanceof` against
 // these.
-const scope = { self: globalThis, WorkerGlobalScope, ...scopeEvents, navigator, location, fetch, Headers, Request, Response, Event, EventTarget, DOMException, scheduler, OffscreenCanvas, requestAnimationFrame, cancelAnimationFrame, AudioContext, AudioNode,
+const scope = { self: globalThis, WorkerGlobalScope, ...scopeEvents, navigator, location, fetch, Headers, Request, Response, Event, EventTarget, DOMException, scheduler, OffscreenCanvas, ImageBitmap, createImageBitmap, requestAnimationFrame, cancelAnimationFrame, AudioContext, AudioNode,
   AudioParam, AudioBuffer, AudioScheduledSourceNode, AudioBufferSourceNode, OscillatorNode, GainNode, StereoPannerNode, PannerNode,
   BiquadFilterNode, DynamicsCompressorNode, AudioDestinationNode, AudioListener, AudioSession };
 for (const [name, value] of Object.entries(scope)) globalThis[name] ??= value;

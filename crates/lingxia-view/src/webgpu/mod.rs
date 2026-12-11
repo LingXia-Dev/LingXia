@@ -6,6 +6,8 @@ pub mod adapter;
 mod convert;
 #[cfg(feature = "gpu")]
 pub mod exec;
+#[cfg(feature = "gpu")]
+mod external_image;
 // Generated from contracts/view/webgpu-stream.json; rustfmt leaves it as written.
 #[rustfmt::skip]
 pub mod generated;

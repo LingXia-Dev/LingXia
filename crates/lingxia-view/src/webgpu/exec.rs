@@ -126,6 +126,8 @@ pub struct Exec {
     done: Arc<Mutex<Vec<Done>>>,
     /// Callbacks still to come (maps, work done): the page polls while any are.
     waiting: Arc<std::sync::atomic::AtomicUsize>,
+    /// The page's `ImageBitmap`s, the sources of `copyExternalImageToTexture`.
+    bitmaps: Option<crate::scene::bitmap::Bitmaps>,
 }
 
 type Res<T> = Result<T, GpuError>;
@@ -158,7 +160,13 @@ impl Exec {
             uncaptured,
             done: Arc::new(Mutex::new(Vec::new())),
             waiting: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            bitmaps: None,
         }
+    }
+
+    pub(crate) fn with_bitmaps(mut self, bitmaps: crate::scene::bitmap::Bitmaps) -> Self {
+        self.bitmaps = Some(bitmaps);
+        self
     }
 
     /// Decodes and runs one flush. A stream that does not decode is returned as the error that
@@ -1254,6 +1262,77 @@ impl Exec {
                 let copy = texture_copy(destination, &texture);
                 self.queue
                     .write_texture(copy, data, buffer_layout(layout), extent(size));
+                Ok(())
+            }
+            C::CopyExternalImageToTexture {
+                bitmap,
+                source_x,
+                source_y,
+                flip_y,
+                destination,
+                size,
+            } => {
+                use crate::webgpu::external_image;
+                let texture = self.texture(destination.get("texture").id())?.clone();
+                let copy = texture_copy(destination, &texture);
+                let size = extent(size);
+                let fail = |why: String| {
+                    Err(GpuError::validation(format!(
+                        "copyExternalImageToTexture: {why}"
+                    )))
+                };
+                let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST;
+                if !texture.usage().contains(usage) {
+                    return fail("the texture's usage needs RENDER_ATTACHMENT and COPY_DST".into());
+                }
+                if texture.dimension() != wgpu::TextureDimension::D2 || texture.sample_count() != 1
+                {
+                    return fail("the texture must be 2d with one sample".into());
+                }
+                if !external_image::supported(texture.format()) {
+                    return fail(format!("{:?} is not a format it writes", texture.format()));
+                }
+                let source = match *bitmap {
+                    0 => None,
+                    id => match self.bitmaps.as_ref().and_then(|bitmaps| {
+                        bitmaps.lock().unwrap_or_else(|p| p.into_inner()).get(id)
+                    }) {
+                        Some(source) => Some(source),
+                        None => return fail("the ImageBitmap is closed".into()),
+                    },
+                };
+                if let Some(source) = &source
+                    && (u64::from(*source_x) + u64::from(size.width) > u64::from(source.width)
+                        || u64::from(*source_y) + u64::from(size.height) > u64::from(source.height))
+                {
+                    return fail("the copy reaches past the source".into());
+                }
+                if size.width == 0 || size.height == 0 || size.depth_or_array_layers == 0 {
+                    return Ok(());
+                }
+                let format = texture.format();
+                let data = external_image::texels(
+                    source.as_deref(),
+                    [*source_x, *source_y],
+                    [size.width, size.height],
+                    *flip_y,
+                    destination.get("premultipliedAlpha").bool(),
+                    format,
+                );
+                let row = size.width * format.block_copy_size(None).unwrap_or(4);
+                self.queue.write_texture(
+                    copy,
+                    &data,
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(row),
+                        rows_per_image: Some(size.height),
+                    },
+                    wgpu::Extent3d {
+                        depth_or_array_layers: 1,
+                        ..size
+                    },
+                );
                 Ok(())
             }
             C::OnSubmittedWorkDone { request } => {

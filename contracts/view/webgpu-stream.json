@@ -73,7 +73,8 @@
     "GPUQuerySetDescriptor": {"label": "str=''", "type": "enum:GPUQueryType!", "count": "u32!"},
     "GPUTexelCopyBufferLayout": {"offset": "u64=0", "bytesPerRow": "u32", "rowsPerImage": "u32"},
     "GPUTexelCopyBufferInfo": {"offset": "u64=0", "bytesPerRow": "u32", "rowsPerImage": "u32", "buffer": "id:buffer!"},
-    "GPUTexelCopyTextureInfo": {"texture": "id:texture!", "mipLevel": "u32=0", "origin": "union:Origin3D={}", "aspect": "enum:GPUTextureAspect='all'"}
+    "GPUTexelCopyTextureInfo": {"texture": "id:texture!", "mipLevel": "u32=0", "origin": "union:Origin3D={}", "aspect": "enum:GPUTextureAspect='all'"},
+    "GPUCopyExternalImageDestInfo": {"texture": "id:texture!", "mipLevel": "u32=0", "origin": "union:Origin3D={}", "aspect": "enum:GPUTextureAspect='all'", "premultipliedAlpha": "bool=false"}
   },
   "ops": [
     {"name": "createBuffer", "args": [["buffer", "new:buffer"], ["descriptor", "dict:GPUBufferDescriptor"]]},
@@ -130,6 +131,7 @@
     {"name": "submit", "args": [["buffers", "list:id:commandBuffer"]]},
     {"name": "writeBuffer", "args": [["buffer", "id:buffer"], ["offset", "u64"], ["data", "bytes"]]},
     {"name": "writeTexture", "args": [["destination", "dict:GPUTexelCopyTextureInfo"], ["data", "bytes"], ["layout", "dict:GPUTexelCopyBufferLayout"], ["size", "union:Extent3D"]]},
+    {"name": "copyExternalImageToTexture", "args": [["bitmap", "u32"], ["sourceX", "u32"], ["sourceY", "u32"], ["flipY", "bool"], ["destination", "dict:GPUCopyExternalImageDestInfo"], ["size", "union:Extent3D"]]},
     {"name": "onSubmittedWorkDone", "args": [["request", "u32"]]},
     {"name": "pushErrorScope", "args": [["filter", "enum:GPUErrorFilter"]]},
     {"name": "popErrorScope", "args": [["request", "u32"]]},

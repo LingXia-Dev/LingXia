@@ -26,6 +26,7 @@
     clearBuffer: () => clearBuffer,
     copyBufferToBuffer: () => copyBufferToBuffer,
     copyBufferToTexture: () => copyBufferToTexture,
+    copyExternalImageToTexture: () => copyExternalImageToTexture,
     copyTextureToBuffer: () => copyTextureToBuffer,
     copyTextureToTexture: () => copyTextureToTexture,
     createBindGroup: () => createBindGroup,
@@ -360,7 +361,8 @@
     ["GPUQuerySetDescriptor", [["label", [7], 1, ""], ["type", [9, 23], 0], ["count", [0], 0]]],
     ["GPUTexelCopyBufferLayout", [["offset", [2], 1, 0], ["bytesPerRow", [0], 2], ["rowsPerImage", [0], 2]]],
     ["GPUTexelCopyBufferInfo", [["offset", [2], 1, 0], ["bytesPerRow", [0], 2], ["rowsPerImage", [0], 2], ["buffer", [10, 1, 0], 0]]],
-    ["GPUTexelCopyTextureInfo", [["texture", [10, 2, 0], 0], ["mipLevel", [0], 1, 0], ["origin", [17, 1, [16, 1]], 1, {}], ["aspect", [9, 3], 1, "all"]]]
+    ["GPUTexelCopyTextureInfo", [["texture", [10, 2, 0], 0], ["mipLevel", [0], 1, 0], ["origin", [17, 1, [16, 1]], 1, {}], ["aspect", [9, 3], 1, "all"]]],
+    ["GPUCopyExternalImageDestInfo", [["texture", [10, 2, 0], 0], ["mipLevel", [0], 1, 0], ["origin", [17, 1, [16, 1]], 1, {}], ["aspect", [9, 3], 1, "all"], ["premultipliedAlpha", [5], 1, false]]]
   ];
   var OPS = [
     ["createBuffer", [["buffer", [12, 0]], ["descriptor", [16, 4]]]],
@@ -417,12 +419,13 @@
     ["submit", [["buffers", [14, [10, 8192, 0]]]]],
     ["writeBuffer", [["buffer", [10, 1, 0]], ["offset", [2]], ["data", [8]]]],
     ["writeTexture", [["destination", [16, 43]], ["data", [8]], ["layout", [16, 41]], ["size", [17, 0, [16, 0]]]]],
+    ["copyExternalImageToTexture", [["bitmap", [0]], ["sourceX", [0]], ["sourceY", [0]], ["flipY", [5]], ["destination", [16, 44]], ["size", [17, 0, [16, 0]]]]],
     ["onSubmittedWorkDone", [["request", [0]]]],
     ["pushErrorScope", [["filter", [9, 24]]]],
     ["popErrorScope", [["request", [0]]]],
     ["getCompilationInfo", [["module", [10, 128, 0]], ["request", [0]]]]
   ];
-  var OP = Object.freeze({ createBuffer: 1, createTexture: 2, createView: 3, createSampler: 4, createBindGroupLayout: 5, createPipelineLayout: 6, createBindGroup: 7, createShaderModule: 8, createComputePipeline: 9, createRenderPipeline: 10, getBindGroupLayout: 11, createCommandEncoder: 12, createRenderBundleEncoder: 13, createQuerySet: 14, destroy: 15, drop: 16, mapAsync: 17, writeMapped: 18, unmap: 19, beginRenderPass: 20, beginComputePass: 21, copyBufferToBuffer: 22, copyBufferToTexture: 23, copyTextureToBuffer: 24, copyTextureToTexture: 25, clearBuffer: 26, resolveQuerySet: 27, finish: 28, pushDebugGroup: 29, popDebugGroup: 30, insertDebugMarker: 31, setPipeline: 32, setBindGroup: 33, setVertexBuffer: 34, setIndexBuffer: 35, draw: 36, drawIndexed: 37, drawIndirect: 38, drawIndexedIndirect: 39, setViewport: 40, setScissorRect: 41, setBlendConstant: 42, setStencilReference: 43, beginOcclusionQuery: 44, endOcclusionQuery: 45, executeBundles: 46, setComputePipeline: 47, dispatchWorkgroups: 48, dispatchWorkgroupsIndirect: 49, end: 50, finishBundle: 51, submit: 52, writeBuffer: 53, writeTexture: 54, onSubmittedWorkDone: 55, pushErrorScope: 56, popErrorScope: 57, getCompilationInfo: 58 });
+  var OP = Object.freeze({ createBuffer: 1, createTexture: 2, createView: 3, createSampler: 4, createBindGroupLayout: 5, createPipelineLayout: 6, createBindGroup: 7, createShaderModule: 8, createComputePipeline: 9, createRenderPipeline: 10, getBindGroupLayout: 11, createCommandEncoder: 12, createRenderBundleEncoder: 13, createQuerySet: 14, destroy: 15, drop: 16, mapAsync: 17, writeMapped: 18, unmap: 19, beginRenderPass: 20, beginComputePass: 21, copyBufferToBuffer: 22, copyBufferToTexture: 23, copyTextureToBuffer: 24, copyTextureToTexture: 25, clearBuffer: 26, resolveQuerySet: 27, finish: 28, pushDebugGroup: 29, popDebugGroup: 30, insertDebugMarker: 31, setPipeline: 32, setBindGroup: 33, setVertexBuffer: 34, setIndexBuffer: 35, draw: 36, drawIndexed: 37, drawIndirect: 38, drawIndexedIndirect: 39, setViewport: 40, setScissorRect: 41, setBlendConstant: 42, setStencilReference: 43, beginOcclusionQuery: 44, endOcclusionQuery: 45, executeBundles: 46, setComputePipeline: 47, dispatchWorkgroups: 48, dispatchWorkgroupsIndirect: 49, end: 50, finishBundle: 51, submit: 52, writeBuffer: 53, writeTexture: 54, copyExternalImageToTexture: 55, onSubmittedWorkDone: 56, pushErrorScope: 57, popErrorScope: 58, getCompilationInfo: 59 });
   var TY0 = [16, 4];
   var TY1 = [16, 5];
   var TY2 = [16, 6];
@@ -447,6 +450,7 @@
   var TY21 = [16, 39];
   var TY22 = [14, [10, 8192, 0]];
   var TY23 = [16, 41];
+  var TY24 = [16, 44];
   function createBuffer(s, buffer, descriptor, ctx) {
     const MOST = 3, start = s.begin(MOST);
     let a = s.words, n = start + 1;
@@ -1365,13 +1369,37 @@
     }
     s.end(start, n, 54);
   }
+  function copyExternalImageToTexture(s, bitmap, sourceX, sourceY, flipY, destination, size, ctx) {
+    const MOST = 7, start = s.begin(MOST);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = typeof bitmap === "number" && bitmap >>> 0 === bitmap ? bitmap : u32(bitmap, "copyExternalImageToTexture: bitmap");
+      a[n++] = typeof sourceX === "number" && sourceX >>> 0 === sourceX ? sourceX : u32(sourceX, "copyExternalImageToTexture: sourceX");
+      a[n++] = typeof sourceY === "number" && sourceY >>> 0 === sourceY ? sourceY : u32(sourceY, "copyExternalImageToTexture: sourceY");
+      a[n++] = flipY ? 1 : 0;
+      s.length = n;
+      s.value(TY24, destination, "copyExternalImageToTexture: destination", ctx);
+      n = s.length;
+      s.reserve(MOST);
+      a = s.words;
+      s.length = n;
+      s.value(TY17, size, "copyExternalImageToTexture: size", ctx);
+      n = s.length;
+      s.reserve(MOST);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 55);
+  }
   function onSubmittedWorkDone(s, request) {
     const MOST = 2, start = s.length;
     if (start + MOST > s.words.length) s.reserve(MOST);
     const a = s.words;
     let n = start + 1;
     a[n++] = typeof request === "number" && request >>> 0 === request ? request : u32(request, "onSubmittedWorkDone: request");
-    a[start] = 55 | n - start << 10;
+    a[start] = 56 | n - start << 10;
     s.length = n;
     if (start === 0) s.onFirst?.();
   }
@@ -1381,7 +1409,7 @@
     const a = s.words;
     let n = start + 1;
     a[n++] = enumIndex(ENUM_INDEX[24], filter, "pushErrorScope: filter");
-    a[start] = 56 | n - start << 10;
+    a[start] = 57 | n - start << 10;
     s.length = n;
     if (start === 0) s.onFirst?.();
   }
@@ -1391,7 +1419,7 @@
     const a = s.words;
     let n = start + 1;
     a[n++] = typeof request === "number" && request >>> 0 === request ? request : u32(request, "popErrorScope: request");
-    a[start] = 57 | n - start << 10;
+    a[start] = 58 | n - start << 10;
     s.length = n;
     if (start === 0) s.onFirst?.();
   }
@@ -1402,7 +1430,7 @@
     let n = start + 1;
     a[n++] = module;
     a[n++] = typeof request === "number" && request >>> 0 === request ? request : u32(request, "getCompilationInfo: request");
-    a[start] = 58 | n - start << 10;
+    a[start] = 59 | n - start << 10;
     s.length = n;
     if (start === 0) s.onFirst?.();
   }

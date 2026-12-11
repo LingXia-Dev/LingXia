@@ -298,8 +298,8 @@
       if (isFragment(child)) {
         const record3 = readNode(child), props = record3[1];
         if (props.key !== void 0 && typeof props.key !== "string") throw Error("VIEW_KEY: a key is a string or a number");
-        const named6 = props.key === void 0 ? scope2 : grouped(scope2, slot2, props.key);
-        entries(record3[2], props.key === void 0 ? slot2 : "", named6, depth + 1, result2);
+        const named7 = props.key === void 0 ? scope2 : grouped(scope2, slot2, props.key);
+        entries(record3[2], props.key === void 0 ? slot2 : "", named7, depth + 1, result2);
         continue;
       }
       if (!kept(child)) continue;
@@ -4491,15 +4491,15 @@ ${trace2}`);
     };
     const invokers = new Map(top.invokers.map((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [entry.identity, entry]}));
     const interests = new Map(top.interests.map((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [entry.identity, entry]}));
-    const named6 = /* @__PURE__ */ new Map();
-    for (const [id, entry] of top.popovers) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (entry.open && entry.anchorId) named6.set(entry.anchorId, [...named6.get(entry.anchorId) ?? [], id]);}
+    const named7 = /* @__PURE__ */ new Map();
+    for (const [id, entry] of top.popovers) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (entry.open && entry.anchorId) named7.set(entry.anchorId, [...named7.get(entry.anchorId) ?? [], id]);}
     const hoverOnly = new Set(top.interests.filter((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.hoverOnly}).map((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.identity}));
     const silent = new Set([...top.popovers].filter(([id, entry]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.open && entry.kind === "hint" && hoverOnly.has(anchors.get(id))}).map(([id]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return id}));
     const walk = (node) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       path.push(node);
       const entries2 = [];
       const names = [];
-      const anchored = named6.size && typeof node.props?.id === "string" ? named6.get(node.props.id) : void 0;
+      const anchored = named7.size && typeof node.props?.id === "string" ? named7.get(node.props.id) : void 0;
       if (anchored !== void 0) for (const id of anchored) {if(__lx_load(__lx_abort,0))throw __lx_abort;names.push(anchorName(id));}
       const interest2 = interests.get(node.identity);
       if (interest2) {
@@ -7391,11 +7391,11 @@ ${compose(hook, seen)}`;}
     const next2 = Object.freeze({ ...status, fullscreen: fullscreenName === name2, qualities: Object.freeze([...status.qualities ?? []]), error: videoError(status.error) });
     latest2.set(name2, next2);
     if (name2 === fullscreenName) syncOrientation();
-    const named6 = readers.get(name2);
-    for (const reader of named6 ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const named7 = readers.get(name2);
+    for (const reader of named7 ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const { key, cell } = cellOf(reader.binding);
       if (page.locals.get(key) !== cell) {
-        named6.delete(reader);
+        named7.delete(reader);
         continue;
       }
       const current3 = reader.binding.value;
@@ -7538,10 +7538,10 @@ ${compose(hook, seen)}`;}
   };
   function matrixInit(init) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (init === null || typeof init !== "object") throw thrown("TypeError", "a matrix is an object of a..f or m11..m42");
-    const pick2 = (short, long, fallback) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      const [x, y] = [init[short], init[long]];
+    const pick2 = (short, long2, fallback) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const [x, y] = [init[short], init[long2]];
       if (x !== void 0 && y !== void 0 && x !== y && !(x !== x && y !== y))
-        throw thrown("TypeError", `a matrix takes ${short} and ${long} equal when both are given`);
+        throw thrown("TypeError", `a matrix takes ${short} and ${long2} equal when both are given`);
       return x ?? y ?? fallback;
     };
     return [pick2("a", "m11", 1), pick2("b", "m12", 0), pick2("c", "m21", 0), pick2("d", "m22", 1), pick2("e", "m41", 0), pick2("f", "m42", 0)];
@@ -8563,6 +8563,7 @@ ${compose(hook, seen)}`;}
     clearBuffer: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return clearBuffer},
     copyBufferToBuffer: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return copyBufferToBuffer},
     copyBufferToTexture: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return copyBufferToTexture},
+    copyExternalImageToTexture: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return copyExternalImageToTexture},
     copyTextureToBuffer: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return copyTextureToBuffer},
     copyTextureToTexture: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return copyTextureToTexture},
     createBindGroup: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createBindGroup},
@@ -8719,7 +8720,8 @@ ${compose(hook, seen)}`;}
     ["GPUQuerySetDescriptor", [["label", [7], 1, ""], ["type", [9, 23], 0], ["count", [0], 0]]],
     ["GPUTexelCopyBufferLayout", [["offset", [2], 1, 0], ["bytesPerRow", [0], 2], ["rowsPerImage", [0], 2]]],
     ["GPUTexelCopyBufferInfo", [["offset", [2], 1, 0], ["bytesPerRow", [0], 2], ["rowsPerImage", [0], 2], ["buffer", [10, 1, 0], 0]]],
-    ["GPUTexelCopyTextureInfo", [["texture", [10, 2, 0], 0], ["mipLevel", [0], 1, 0], ["origin", [17, 1, [16, 1]], 1, {}], ["aspect", [9, 3], 1, "all"]]]
+    ["GPUTexelCopyTextureInfo", [["texture", [10, 2, 0], 0], ["mipLevel", [0], 1, 0], ["origin", [17, 1, [16, 1]], 1, {}], ["aspect", [9, 3], 1, "all"]]],
+    ["GPUCopyExternalImageDestInfo", [["texture", [10, 2, 0], 0], ["mipLevel", [0], 1, 0], ["origin", [17, 1, [16, 1]], 1, {}], ["aspect", [9, 3], 1, "all"], ["premultipliedAlpha", [5], 1, false]]]
   ];
   var OPS = [
     ["createBuffer", [["buffer", [12, 0]], ["descriptor", [16, 4]]]],
@@ -8776,12 +8778,13 @@ ${compose(hook, seen)}`;}
     ["submit", [["buffers", [14, [10, 8192, 0]]]]],
     ["writeBuffer", [["buffer", [10, 1, 0]], ["offset", [2]], ["data", [8]]]],
     ["writeTexture", [["destination", [16, 43]], ["data", [8]], ["layout", [16, 41]], ["size", [17, 0, [16, 0]]]]],
+    ["copyExternalImageToTexture", [["bitmap", [0]], ["sourceX", [0]], ["sourceY", [0]], ["flipY", [5]], ["destination", [16, 44]], ["size", [17, 0, [16, 0]]]]],
     ["onSubmittedWorkDone", [["request", [0]]]],
     ["pushErrorScope", [["filter", [9, 24]]]],
     ["popErrorScope", [["request", [0]]]],
     ["getCompilationInfo", [["module", [10, 128, 0]], ["request", [0]]]]
   ];
-  var OP = Object.freeze({ createBuffer: 1, createTexture: 2, createView: 3, createSampler: 4, createBindGroupLayout: 5, createPipelineLayout: 6, createBindGroup: 7, createShaderModule: 8, createComputePipeline: 9, createRenderPipeline: 10, getBindGroupLayout: 11, createCommandEncoder: 12, createRenderBundleEncoder: 13, createQuerySet: 14, destroy: 15, drop: 16, mapAsync: 17, writeMapped: 18, unmap: 19, beginRenderPass: 20, beginComputePass: 21, copyBufferToBuffer: 22, copyBufferToTexture: 23, copyTextureToBuffer: 24, copyTextureToTexture: 25, clearBuffer: 26, resolveQuerySet: 27, finish: 28, pushDebugGroup: 29, popDebugGroup: 30, insertDebugMarker: 31, setPipeline: 32, setBindGroup: 33, setVertexBuffer: 34, setIndexBuffer: 35, draw: 36, drawIndexed: 37, drawIndirect: 38, drawIndexedIndirect: 39, setViewport: 40, setScissorRect: 41, setBlendConstant: 42, setStencilReference: 43, beginOcclusionQuery: 44, endOcclusionQuery: 45, executeBundles: 46, setComputePipeline: 47, dispatchWorkgroups: 48, dispatchWorkgroupsIndirect: 49, end: 50, finishBundle: 51, submit: 52, writeBuffer: 53, writeTexture: 54, onSubmittedWorkDone: 55, pushErrorScope: 56, popErrorScope: 57, getCompilationInfo: 58 });
+  var OP = Object.freeze({ createBuffer: 1, createTexture: 2, createView: 3, createSampler: 4, createBindGroupLayout: 5, createPipelineLayout: 6, createBindGroup: 7, createShaderModule: 8, createComputePipeline: 9, createRenderPipeline: 10, getBindGroupLayout: 11, createCommandEncoder: 12, createRenderBundleEncoder: 13, createQuerySet: 14, destroy: 15, drop: 16, mapAsync: 17, writeMapped: 18, unmap: 19, beginRenderPass: 20, beginComputePass: 21, copyBufferToBuffer: 22, copyBufferToTexture: 23, copyTextureToBuffer: 24, copyTextureToTexture: 25, clearBuffer: 26, resolveQuerySet: 27, finish: 28, pushDebugGroup: 29, popDebugGroup: 30, insertDebugMarker: 31, setPipeline: 32, setBindGroup: 33, setVertexBuffer: 34, setIndexBuffer: 35, draw: 36, drawIndexed: 37, drawIndirect: 38, drawIndexedIndirect: 39, setViewport: 40, setScissorRect: 41, setBlendConstant: 42, setStencilReference: 43, beginOcclusionQuery: 44, endOcclusionQuery: 45, executeBundles: 46, setComputePipeline: 47, dispatchWorkgroups: 48, dispatchWorkgroupsIndirect: 49, end: 50, finishBundle: 51, submit: 52, writeBuffer: 53, writeTexture: 54, copyExternalImageToTexture: 55, onSubmittedWorkDone: 56, pushErrorScope: 57, popErrorScope: 58, getCompilationInfo: 59 });
   var TY0 = [16, 4];
   var TY1 = [16, 5];
   var TY2 = [16, 6];
@@ -8806,6 +8809,7 @@ ${compose(hook, seen)}`;}
   var TY21 = [16, 39];
   var TY22 = [14, [10, 8192, 0]];
   var TY23 = [16, 41];
+  var TY24 = [16, 44];
   function createBuffer(s, buffer, descriptor, ctx) {
     const MOST2 = 3, start = s.begin(MOST2);
     let a = s.words, n = start + 1;
@@ -9724,13 +9728,37 @@ ${compose(hook, seen)}`;}
     }
     s.end(start, n, 54);
   }
+  function copyExternalImageToTexture(s, bitmap, sourceX, sourceY, flipY, destination, size, ctx) {
+    const MOST2 = 7, start = s.begin(MOST2);
+    let a = s.words, n = start + 1;
+    try {
+      a[n++] = typeof bitmap === "number" && bitmap >>> 0 === bitmap ? bitmap : u32(bitmap, "copyExternalImageToTexture: bitmap");
+      a[n++] = typeof sourceX === "number" && sourceX >>> 0 === sourceX ? sourceX : u32(sourceX, "copyExternalImageToTexture: sourceX");
+      a[n++] = typeof sourceY === "number" && sourceY >>> 0 === sourceY ? sourceY : u32(sourceY, "copyExternalImageToTexture: sourceY");
+      a[n++] = flipY ? 1 : 0;
+      s.length = n;
+      s.value(TY24, destination, "copyExternalImageToTexture: destination", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+      s.length = n;
+      s.value(TY17, size, "copyExternalImageToTexture: size", ctx);
+      n = s.length;
+      s.reserve(MOST2);
+      a = s.words;
+    } catch (error) {
+      s.rollback(start);
+      throw error;
+    }
+    s.end(start, n, 55);
+  }
   function onSubmittedWorkDone(s, request2) {
     const MOST2 = 2, start = s.length;
     if (start + MOST2 > s.words.length) s.reserve(MOST2);
     const a = s.words;
     let n = start + 1;
     a[n++] = typeof request2 === "number" && request2 >>> 0 === request2 ? request2 : u32(request2, "onSubmittedWorkDone: request");
-    a[start] = 55 | n - start << 10;
+    a[start] = 56 | n - start << 10;
     s.length = n;
     if (start === 0) s.onFirst?.();
   }
@@ -9740,7 +9768,7 @@ ${compose(hook, seen)}`;}
     const a = s.words;
     let n = start + 1;
     a[n++] = enumIndex(ENUM_INDEX[24], filter, "pushErrorScope: filter");
-    a[start] = 56 | n - start << 10;
+    a[start] = 57 | n - start << 10;
     s.length = n;
     if (start === 0) s.onFirst?.();
   }
@@ -9750,7 +9778,7 @@ ${compose(hook, seen)}`;}
     const a = s.words;
     let n = start + 1;
     a[n++] = typeof request2 === "number" && request2 >>> 0 === request2 ? request2 : u32(request2, "popErrorScope: request");
-    a[start] = 57 | n - start << 10;
+    a[start] = 58 | n - start << 10;
     s.length = n;
     if (start === 0) s.onFirst?.();
   }
@@ -9761,7 +9789,7 @@ ${compose(hook, seen)}`;}
     let n = start + 1;
     a[n++] = module;
     a[n++] = typeof request2 === "number" && request2 >>> 0 === request2 ? request2 : u32(request2, "getCompilationInfo: request");
-    a[start] = 58 | n - start << 10;
+    a[start] = 59 | n - start << 10;
     s.length = n;
     if (start === 0) s.onFirst?.();
   }
@@ -10506,13 +10534,154 @@ ${compose(hook, seen)}`;}
   _messages = new WeakMap();
   var errorInterfaces = { GPUError, GPUValidationError, GPUOutOfMemoryError, GPUInternalError, GPUPipelineError, GPUUncapturedErrorEvent, GPUCompilationInfo, GPUCompilationMessage };
 
+  // src/runtime/image-bitmap.js
+  var ID = Symbol("bitmap");
+  var WIDTH = Symbol("width");
+  var HEIGHT = Symbol("height");
+  var INTERNAL2 = Symbol("internal");
+  var waiting2 = /* @__PURE__ */ new Map();
+  var collected2 = typeof FinalizationRegistry === "function" ? new FinalizationRegistry((id) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaBitmapClose?.(id)}) : null;
+  var named4 = (name2, message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return new DOMExceptionClass(message, name2)};
+  var ORIENTATIONS = ["from-image", "flipY", "none"];
+  var PREMULTIPLY = ["default", "premultiply", "none"];
+  var CONVERSIONS = ["default", "none"];
+  var QUALITIES = ["pixelated", "low", "medium", "high"];
+  var ImageBitmap = class {
+    constructor(token2, id, width, height) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (token2 !== INTERNAL2) throw TypeError("Illegal constructor");
+      this[ID] = id;
+      this[WIDTH] = width;
+      this[HEIGHT] = height;
+      collected2?.register(this, id, this);
+    }
+    /** 0 once closed, as the standard's detached bitmap. */
+    get width() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return this[ID] ? this[WIDTH] : 0;
+    }
+    get height() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return this[ID] ? this[HEIGHT] : 0;
+    }
+    close() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const id = this[ID];
+      if (!id) return;
+      this[ID] = 0;
+      collected2?.unregister(this);
+      globalThis.__lingxiaBitmapClose?.(id);
+    }
+  };
+  var bitmapId = (bitmap) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return bitmap[ID]};
+  function pixelsBitmap(image2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const made5 = JSON.parse(globalThis.__lingxiaBitmapMake(0, bytesOf(image2), image2.width, image2.height, "{}"));
+    if (made5.error) throw named4(made5.error, `copyExternalImageToTexture: ${made5.message}`);
+    return made5.id;
+  }
+  var bytesOf = (image2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return new Uint8Array(image2.data.buffer, image2.data.byteOffset, image2.data.byteLength)};
+  function enumOption(value, values, what) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (value === void 0) return values[0];
+    const text = String(value);
+    if (!values.includes(text)) throw TypeError(`createImageBitmap: '${text}' is not a valid ${what}`);
+    return text;
+  }
+  function dimension3(value, what) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (value === void 0) return void 0;
+    const n = Number(value);
+    if (!Number.isFinite(n) || Math.trunc(n) < 0 || Math.trunc(n) > 4294967295) throw TypeError(`createImageBitmap: ${what} ${value} is outside 0\u20264294967295`);
+    if (Math.trunc(n) === 0) throw named4("InvalidStateError", `createImageBitmap: ${what} must be positive`);
+    return Math.trunc(n);
+  }
+  var long = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const n = Number(value);
+    if (!Number.isFinite(n)) throw TypeError(`createImageBitmap: ${value} is not a finite number`);
+    return Math.trunc(n);
+  };
+  function shapeOf(rect, options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    let crop;
+    if (rect) {
+      let [sx, sy, sw, sh] = rect.map(long);
+      if (sw === 0 || sh === 0) throw RangeError(`createImageBitmap: the crop's ${sw === 0 ? "width" : "height"} is 0`);
+      if (sw < 0) {
+        sx += sw;
+        sw = -sw;
+      }
+      if (sh < 0) {
+        sy += sh;
+        sh = -sh;
+      }
+      crop = [sx, sy, sw, sh];
+    }
+    const o = options3 ?? {};
+    if (typeof o !== "object") throw TypeError("createImageBitmap: options must be an object");
+    const orientation2 = enumOption(o.imageOrientation, ORIENTATIONS, "imageOrientation");
+    enumOption(o.premultiplyAlpha, PREMULTIPLY, "premultiplyAlpha");
+    enumOption(o.colorSpaceConversion, CONVERSIONS, "colorSpaceConversion");
+    const quality = enumOption(o.resizeQuality, ["low", ...QUALITIES.filter((q) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return q !== "low"})], "resizeQuality");
+    const rw = dimension3(o.resizeWidth, "resizeWidth"), rh = dimension3(o.resizeHeight, "resizeHeight");
+    const shape = {};
+    const resize = rw !== void 0 || rh !== void 0 ? [rw ?? 0, rh ?? 0] : void 0;
+    if (crop) shape.crop = crop;
+    if (resize) {
+      shape.resize = resize;
+      shape.quality = quality;
+    }
+    if (orientation2 === "flipY") shape.flipY = true;
+    return shape;
+  }
+  function made3(answer) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const result2 = JSON.parse(answer);
+    if (result2.error) throw named4(result2.error, `createImageBitmap: ${result2.message}`);
+    return new ImageBitmap(INTERNAL2, result2.id, result2.width, result2.height);
+  }
+  function createImageBitmap(image2, ...rest) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    try {
+      const rect = rest.length >= 4 ? rest.slice(0, 4) : null;
+      if (rest.length > 1 && rest.length < 4) throw TypeError("createImageBitmap takes the crop as sx, sy, sw and sh");
+      const options3 = rect ? rest[4] : rest[0];
+      if (image2 instanceof ImageBitmap) {
+        if (!image2[ID]) throw named4("InvalidStateError", "createImageBitmap: the ImageBitmap is closed");
+        const shape = shapeOf(rect, options3);
+        return Promise.resolve(made3(globalThis.__lingxiaBitmapMake(image2[ID], void 0, 0, 0, JSON.stringify(shape))));
+      }
+      if (image2 instanceof ImageData) {
+        const shape = shapeOf(rect, options3);
+        return Promise.resolve(made3(globalThis.__lingxiaBitmapMake(0, bytesOf(image2), image2.width, image2.height, JSON.stringify(shape))));
+      }
+      if (typeof Blob === "function" && image2 instanceof Blob) {
+        const shape = shapeOf(rect, options3);
+        return image2.arrayBuffer().then((buffer) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return new Promise((resolve, reject) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+          const job = globalThis.__lingxiaBitmapDecode?.(new Uint8Array(buffer), JSON.stringify(shape));
+          if (!job) {
+            reject(named4("InvalidStateError", "createImageBitmap: the Blob could not be read"));
+            return;
+          }
+          waiting2.set(job, { resolve, reject });
+        })});
+      }
+      throw TypeError("createImageBitmap takes a Blob, an ImageData or an ImageBitmap in a View");
+    } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return Promise.reject(error);
+    }
+  }
+  function bitmapDone(job, result2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const entry = waiting2.get(job);
+    if (!entry) {
+      if (result2?.id) globalThis.__lingxiaBitmapClose?.(result2.id);
+      return;
+    }
+    waiting2.delete(job);
+    if (result2.error) entry.reject(named4(result2.error, `createImageBitmap: ${result2.message}`));
+    else entry.resolve(new ImageBitmap(INTERNAL2, result2.id, result2.width, result2.height));
+  }
+  function resetImageBitmaps() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    waiting2.clear();
+  }
+
   // src/runtime/webgpu/objects.js
   var warn3 = (message) => {
     return globalThis.__lingxiaWarn?.(`VIEW_WEBGPU: ${message}`);
   };
   var EMPTY3 = Object.freeze([]);
   var scratch = [];
-  var ID = Symbol("id");
+  var ID2 = Symbol("id");
   var KIND_OF = Symbol("kind");
   var STATE = Symbol("state");
   var LABEL = Symbol("label");
@@ -10521,7 +10690,7 @@ ${compose(hook, seen)}`;}
       if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
       this[STATE] = state2;
       this[KIND_OF] = kind;
-      this[ID] = id;
+      this[ID2] = id;
       this[LABEL] = label2;
     }
     get label() {
@@ -10536,24 +10705,24 @@ ${compose(hook, seen)}`;}
         if (nullable) return 0;
         throw typeError(`${what}: a GPU object is required`);
       }
-      if (typeof o !== "object" || !(ID in o)) throw typeError(`${what}: not a WebGPU object`);
+      if (typeof o !== "object" || !(ID2 in o)) throw typeError(`${what}: not a WebGPU object`);
       if ((1 << o[KIND_OF] & mask) === 0) throw typeError(`${what}: a ${o.constructor.name} is the wrong kind of object here`);
-      return o[STATE] === state2 ? o[ID] : FOREIGN;
+      return o[STATE] === state2 ? o[ID2] : FOREIGN;
     }
     static isObject(o) {
-      return o !== null && typeof o === "object" && ID in o;
+      return o !== null && typeof o === "object" && ID2 in o;
     }
     static idOf(o) {
-      return o[ID];
+      return o[ID2];
     }
     static stateOf(o) {
       return o[STATE];
     }
     /** A consumed encoder or command buffer: its id went back, and any later use is invalid. */
     static retire(o) {
-      const id = o[ID];
+      const id = o[ID2];
       if (id === FOREIGN) return;
-      o[ID] = FOREIGN;
+      o[ID2] = FOREIGN;
       o[STATE].ids.release(id);
     }
   };
@@ -10678,7 +10847,7 @@ ${compose(hook, seen)}`;}
     for (const waiter of waiters) waiter({ lost: true });
     for (const buffer of [...state2.mapped]) buffer.unmap();
   }
-  function made3(Class, state2, kind, id, label2, ...extra) {
+  function made4(Class, state2, kind, id, label2, ...extra) {
     const object = new Class(INTERNAL, state2, kind, id, label2, ...extra);
     track(object, state2, id);
     return object;
@@ -10843,7 +11012,7 @@ ${compose(hook, seen)}`;}
       const id = create(state2, (id2) => {
         return createView2(state2.stream, id2, idOf(this), d, state2.ctx);
       });
-      return made3(GPUTextureView, state2, KIND.textureView, id, labelOf(d));
+      return made4(GPUTextureView, state2, KIND.textureView, id, labelOf(d));
     }
     destroy() {
       const state2 = stateOf(this);
@@ -10908,7 +11077,7 @@ ${compose(hook, seen)}`;}
     const id = create(state2, (id2) => {
       return getBindGroupLayout(state2.stream, id2, idOf(pipeline), i);
     });
-    return made3(GPUBindGroupLayout, state2, KIND.bindGroupLayout, id, "");
+    return made4(GPUBindGroupLayout, state2, KIND.bindGroupLayout, id, "");
   }
   var GPURenderPipeline = class extends GPUObjectBase {
     getBindGroupLayout(index) {
@@ -11098,7 +11267,7 @@ ${compose(hook, seen)}`;}
         return finishBundle(state2.stream, id2, idOf(this), descriptor, state2.ctx);
       });
       retire(this);
-      return made3(GPURenderBundle, state2, KIND.renderBundle, id, labelOf(descriptor));
+      return made4(GPURenderBundle, state2, KIND.renderBundle, id, labelOf(descriptor));
     }
   };
   Object.assign(GPURenderBundleEncoder.prototype, renderCommands, debugMarkers);
@@ -11138,7 +11307,7 @@ ${compose(hook, seen)}`;}
     const id = create(state2, (id2) => {
       return createBuffer(state2.stream, id2, d, state2.ctx);
     });
-    return made3(GPUBuffer, state2, KIND.buffer, id, labelOf(d), size, usage, block);
+    return made4(GPUBuffer, state2, KIND.buffer, id, labelOf(d), size, usage, block);
   }
   function createTexture2(state2, descriptor) {
     const d = dictionary(descriptor, "createTexture");
@@ -11150,15 +11319,15 @@ ${compose(hook, seen)}`;}
       return createTexture(state2.stream, id2, d, state2.ctx);
     });
     const size = extentOf(d.size, "createTexture: size");
-    const dimension3 = d.dimension === void 0 ? "2d" : String(d.dimension);
-    return made3(GPUTexture, state2, KIND.texture, id, labelOf(d), Object.freeze({
+    const dimension4 = d.dimension === void 0 ? "2d" : String(d.dimension);
+    return made4(GPUTexture, state2, KIND.texture, id, labelOf(d), Object.freeze({
       ...size,
       mipLevelCount: d.mipLevelCount === void 0 ? 1 : u32(d.mipLevelCount, "mipLevelCount"),
       sampleCount: d.sampleCount === void 0 ? 1 : u32(d.sampleCount, "sampleCount"),
-      dimension: dimension3,
+      dimension: dimension4,
       format: String(format),
       usage: u32(d.usage, "usage"),
-      textureBindingViewDimension: d.textureBindingViewDimension ?? (dimension3 === "2d" ? size.depthOrArrayLayers === 1 ? "2d" : "2d-array" : dimension3)
+      textureBindingViewDimension: d.textureBindingViewDimension ?? (dimension4 === "2d" ? size.depthOrArrayLayers === 1 ? "2d" : "2d-array" : dimension4)
     }));
   }
   function adoptTexture(state2, id, label2, attributes) {
@@ -11170,7 +11339,7 @@ ${compose(hook, seen)}`;}
       const id = create(state2, (id2) => {
         return stream_exports[op](state2.stream, id2, d, state2.ctx);
       });
-      return made3(Class, state2, kind, id, labelOf(d));
+      return made4(Class, state2, kind, id, labelOf(d));
     };
   }
   var createSampler2 = simple(GPUSampler, KIND.sampler, "createSampler");
@@ -11185,7 +11354,7 @@ ${compose(hook, seen)}`;}
     const id = create(state2, (id2) => {
       return createBindGroupLayout(state2.stream, id2, d, state2.ctx);
     });
-    return made3(GPUBindGroupLayout, state2, KIND.bindGroupLayout, id, labelOf(d));
+    return made4(GPUBindGroupLayout, state2, KIND.bindGroupLayout, id, labelOf(d));
   }
   var SRC1 = /* @__PURE__ */ new Set(["src1", "one-minus-src1", "src1-alpha", "one-minus-src1-alpha"]);
   function checkRenderPipeline(state2, d) {
@@ -11209,14 +11378,14 @@ ${compose(hook, seen)}`;}
     const id = create(state2, (id2) => {
       return createRenderPipeline(state2.stream, id2, 0, d, state2.ctx);
     });
-    return made3(GPURenderPipeline, state2, KIND.renderPipeline, id, labelOf(d));
+    return made4(GPURenderPipeline, state2, KIND.renderPipeline, id, labelOf(d));
   }
   function createComputePipeline2(state2, descriptor) {
     const d = dictionary(descriptor, "createComputePipeline");
     const id = create(state2, (id2) => {
       return createComputePipeline(state2.stream, id2, 0, d, state2.ctx);
     });
-    return made3(GPUComputePipeline, state2, KIND.computePipeline, id, labelOf(d));
+    return made4(GPUComputePipeline, state2, KIND.computePipeline, id, labelOf(d));
   }
   function createPipelineAsync(state2, descriptor, render2) {
     return promising(() => {
@@ -11227,7 +11396,7 @@ ${compose(hook, seen)}`;}
       if (state2.dead) {
         const id2 = create(state2, () => {
         });
-        return made3(Class, state2, kind, id2, labelOf(d));
+        return made4(Class, state2, kind, id2, labelOf(d));
       }
       const { id: request_, answer } = request(state2);
       let id;
@@ -11239,7 +11408,7 @@ ${compose(hook, seen)}`;}
         settle4(state2, { request: request_ });
         throw error;
       }
-      const pipeline = made3(Class, state2, kind, id, labelOf(d));
+      const pipeline = made4(Class, state2, kind, id, labelOf(d));
       return answer.then((result2) => {
         if (result2.pipeline) throw new GPUPipelineError(result2.pipeline.message, { reason: result2.pipeline.reason });
         return pipeline;
@@ -11272,7 +11441,7 @@ ${compose(hook, seen)}`;}
     const id = create(state2, (id2) => {
       return createQuerySet(state2.stream, id2, d, state2.ctx);
     });
-    return made3(GPUQuerySet, state2, KIND.querySet, id, labelOf(d), type2, count);
+    return made4(GPUQuerySet, state2, KIND.querySet, id, labelOf(d), type2, count);
   }
   var FILTERS = /* @__PURE__ */ new Set(["validation", "out-of-memory", "internal"]);
   function pushErrorScope2(state2, filter) {
@@ -11326,6 +11495,65 @@ ${compose(hook, seen)}`;}
     for (let i = 0; i < buffers2.length; i++) if (isObject(buffers2[i]) && stateOf(buffers2[i]) === state2) retire(buffers2[i]);
     bound(state2);
   }
+  function copyExternalImageToTexture2(state2, source3, destination, copySize) {
+    const info = dictionary(source3, "copyExternalImageToTexture: source");
+    const image2 = required(info, "source", "copyExternalImageToTexture: source");
+    const [x, y] = origin2D(info.origin);
+    const flipY = !!info.flipY;
+    const [width, height, depth] = extent3D(copySize);
+    let id, temp = 0, w, h2;
+    if (image2 instanceof ImageBitmap) {
+      id = bitmapId(image2);
+      w = image2.width;
+      h2 = image2.height;
+    } else if (image2 instanceof ImageData) {
+      w = image2.width;
+      h2 = image2.height;
+    } else if (image2 instanceof OffscreenCanvas) {
+      w = image2.width;
+      h2 = image2.height;
+    } else throw typeError("copyExternalImageToTexture: a View copies from an ImageBitmap or ImageData");
+    if (x + width > w || y + height > h2 || depth > 1)
+      throw operationError(`copyExternalImageToTexture: the copy of ${width}\xD7${height}\xD7${depth} from (${x}, ${y}) reaches past the ${w}\xD7${h2} source`);
+    if (image2 instanceof ImageBitmap && !id) throw invalidState("copyExternalImageToTexture: the ImageBitmap is closed");
+    if (image2 instanceof OffscreenCanvas) {
+      if (!w || !h2) throw invalidState("copyExternalImageToTexture: the OffscreenCanvas has no pixels");
+      if (canvasContextOf(image2)) throw new DOMExceptionClass("copyExternalImageToTexture: View copies no WebGPU canvas; use ImageData or ImageBitmap, or copy its texture with copyTextureToTexture", "NotSupportedError");
+      id = 0;
+    }
+    if (image2 instanceof ImageData) id = temp = pixelsBitmap(image2);
+    try {
+      copyExternalImageToTexture(state2.stream, id, x, y, flipY, destination, copySize, state2.ctx);
+      flush(state2);
+    } finally {
+      if (temp) globalThis.__lingxiaBitmapClose?.(temp);
+    }
+  }
+  var iterable = (value) => {
+    return value !== null && typeof value === "object" && typeof value[Symbol.iterator] === "function";
+  };
+  function origin2D(value, what) {
+    if (value === void 0) return [0, 0];
+    if (iterable(value)) {
+      const items = Array.from(value);
+      if (items.length > 2) throw typeError(`${what}: a GPUOrigin2D sequence holds at most 2 values, not ${items.length}`);
+      return [items.length > 0 ? u32(items[0], what) : 0, items.length > 1 ? u32(items[1], what) : 0];
+    }
+    const d = dictionary(value, what);
+    return [d.x === void 0 ? 0 : u32(d.x, what), d.y === void 0 ? 0 : u32(d.y, what)];
+  }
+  function extent3D(value, what) {
+    if (iterable(value)) {
+      const items = Array.from(value);
+      if (items.length < 1 || items.length > 3) throw typeError(`${what}: a GPUExtent3D sequence holds 1 to 3 values, not ${items.length}`);
+      return [u32(items[0], what), items.length > 1 ? u32(items[1], what) : 1, items.length > 2 ? u32(items[2], what) : 1];
+    }
+    const d = dictionary(value, what);
+    const one = (key) => {
+      return d[key] === void 0 ? 1 : u32(d[key], what);
+    };
+    return [u32(required(d, "width", what), what), one("height"), one("depthOrArrayLayers")];
+  }
   var STREAM_CAP = 4 << 20;
   function bound(state2) {
     const s = state2.stream;
@@ -11366,9 +11594,9 @@ ${compose(hook, seen)}`;}
       return stream_exports[name2](state2.stream, id2, ...ids2, state2.ctx);
     });
     const descriptor = args.at(-1);
-    if (kind === KIND.buffer) return made3(GPUBuffer, state2, kind, id, labelOf(descriptor), descriptor.size, descriptor.usage, descriptor.mappedAtCreation ? new ArrayBuffer(descriptor.size) : null);
-    if (kind === KIND.texture) return made3(GPUTexture, state2, kind, id, labelOf(descriptor), Object.freeze({ ...extentOf(descriptor.size, name2), format: descriptor.format }));
-    return made3(CLASSES[kind] ?? GPUObjectBase, state2, kind, id, labelOf(dictionary(descriptor, name2)));
+    if (kind === KIND.buffer) return made4(GPUBuffer, state2, kind, id, labelOf(descriptor), descriptor.size, descriptor.usage, descriptor.mappedAtCreation ? new ArrayBuffer(descriptor.size) : null);
+    if (kind === KIND.texture) return made4(GPUTexture, state2, kind, id, labelOf(descriptor), Object.freeze({ ...extentOf(descriptor.size, name2), format: descriptor.format }));
+    return made4(CLASSES[kind] ?? GPUObjectBase, state2, kind, id, labelOf(dictionary(descriptor, name2)));
   }
   var objectInterfaces = {
     GPUBuffer,
@@ -11464,6 +11692,9 @@ ${compose(hook, seen)}`;}
     }
     writeTexture(destination, data, dataLayout, size) {
       writeTexture2(this[STATE2], destination, data, dataLayout, size);
+    }
+    copyExternalImageToTexture(source3, destination, copySize) {
+      copyExternalImageToTexture2(this[STATE2], source3, destination, copySize);
     }
     onSubmittedWorkDone() {
       return onSubmittedWorkDone2(this[STATE2]);
@@ -11563,16 +11794,16 @@ ${compose(hook, seen)}`;}
   _info2 = new WeakMap();
   _queue = new WeakMap();
   handlerProperty(GPUDevice, "uncapturederror");
-  function end2(state2, reason, message, collected2 = false) {
+  function end2(state2, reason, message, collected3 = false) {
     if (state2.dead) return false;
-    if (reason === "destroyed" && !collected2) flush(state2);
+    if (reason === "destroyed" && !collected3) flush(state2);
     state2.dead = true;
     live.delete(state2.id);
     state2.stream.clear();
     deviceEnded(state2);
     native2("Destroy")?.(state2.id);
     state2.resolveLost(new GPUDeviceLostInfo(INTERNAL, reason, message));
-    if (reason !== "destroyed" && !collected2) endPendingGpuContexts(`its device was lost: ${message}`);
+    if (reason !== "destroyed" && !collected3) endPendingGpuContexts(`its device was lost: ${message}`);
     return true;
   }
   function pollLost() {
@@ -11755,6 +11986,8 @@ ${compose(hook, seen)}`;}
   var pixels2 = (points, scale) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.max(1, Math.round(points * scale))};
   var headless = 0;
   var trace = (what) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaGpuTrace?.(what)};
+  var CONTEXT = Symbol("context");
+  var canvasContextOf = (canvas) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return canvas[CONTEXT] ?? null};
   var _width, _height, _context;
   var OffscreenCanvas = class extends TargetClass {
     constructor(width, height) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -11764,6 +11997,9 @@ ${compose(hook, seen)}`;}
       __privateAdd(this, _context, null);
       __privateSet(this, _width, width >>> 0);
       __privateSet(this, _height, height >>> 0);
+    }
+    get [CONTEXT]() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return __privateGet(this, _context);
     }
     get width() {if(__lx_load(__lx_abort,0))throw __lx_abort;
       return __privateGet(this, _width);
@@ -11801,6 +12037,7 @@ ${compose(hook, seen)}`;}
       }
     })};
     Object.defineProperties(canvas, {
+      [CONTEXT]: { configurable: true, get: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return record3.context ?? null} },
       width: own2("width", () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return record3.width}),
       height: own2("height", () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return record3.height}),
       getContext: { configurable: true, value(type2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -12298,6 +12535,12 @@ ${compose(hook, seen)}`;}
   var ImageData = class {
     constructor(...args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       let data, width, height;
+      const settings = args[0] instanceof Uint8ClampedArray ? args[3] : args[2];
+      const space = settings?.colorSpace;
+      if (space !== void 0 && space !== "srgb") {
+        if (space !== "display-p3") throw TypeError(`ImageData: '${space}' is not a colour space`);
+        throw thrown("NotSupportedError", "ImageData: View's pixels are sRGB; 'display-p3' is not supported");
+      }
       if (args[0] instanceof Uint8ClampedArray) {
         [data, width, height] = args;
         if (!data.length || data.length % 4) throw thrown("InvalidStateError", "ImageData takes a data length that is a nonzero multiple of 4");
@@ -13139,7 +13382,7 @@ ${compose(hook, seen)}`;}
     return taken;
   }
   var canvasOf = (cell, name2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return cell.canvas ?? (cell.canvas = { id: nextCanvas++, name: name2, size: null, shown: null, clock: null, waiting: [], warned: false })};
-  var named4 = (canvas) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return canvas.name === void 0 || /^[#~]/.test(canvas.name.split("/").pop()) ? "a canvas" : `canvas ${JSON.stringify(canvas.name)}`};
+  var named5 = (canvas) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return canvas.name === void 0 || /^[#~]/.test(canvas.name.split("/").pop()) ? "a canvas" : `canvas ${JSON.stringify(canvas.name)}`};
   function replace(canvas, drawing, force = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!force && !drawing.relative && sameDrawing(drawing, canvas.shown)) return;
     enqueue(canvas.id, false, drawing);
@@ -13158,7 +13401,7 @@ ${compose(hook, seen)}`;}
       const key = `limit\0${canvas.id}\0${what}\0${error.message}`;
       if (reported2.has(key)) return;
       if (reported2.size < REPORTED) reported2.add(key);
-      fail2(`VIEW_CANVAS: ${what} of ${named4(canvas)} was not shown, the previous picture stays: ${error.message}`);
+      fail2(`VIEW_CANVAS: ${what} of ${named5(canvas)} was not shown, the previous picture stays: ${error.message}`);
     }
   }
   var paintNow = (canvas, paintFn, force = false, what = "paint") => {if(__lx_load(__lx_abort,0))throw __lx_abort;return withinLimits(canvas, what, () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return replace(canvas, recordFor(canvas, paintFn, canvas.size), force)})};
@@ -13218,9 +13461,9 @@ ${compose(hook, seen)}`;}
     canvas.size = Object.freeze({ width, height });
     const entry = committed.get(cell) ?? render.candidate?.canvases?.get(cell);
     if (entry?.paint && !framing(entry, canvas)) paintNow(canvas, entry.paint);
-    const waiting3 = canvas.waiting;
+    const waiting4 = canvas.waiting;
     canvas.waiting = [];
-    for (const [append, paintFn] of waiting3)
+    for (const [append, paintFn] of waiting4)
       {if(__lx_load(__lx_abort,0))throw __lx_abort;if (append) appendNow(canvas, paintFn);
       else paintNow(canvas, paintFn, false, "draw");}
   }
@@ -13258,12 +13501,12 @@ ${compose(hook, seen)}`;}
           continue;
         }
         entry.failed = stopped = true;
-        fail2(`VIEW_CANVAS: paintFrame of ${named4(canvas)} threw and stopped until a render passes a new one: ${messageOf4(error)}`);
+        fail2(`VIEW_CANVAS: paintFrame of ${named5(canvas)} threw and stopped until a render passes a new one: ${messageOf4(error)}`);
         if (entry.paint) {
           try {
             paintNow(canvas, entry.paint);
           } catch (cause) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            fail2(`VIEW_CANVAS: paint of ${named4(canvas)} threw: ${messageOf4(cause)}`);
+            fail2(`VIEW_CANVAS: paint of ${named5(canvas)} threw: ${messageOf4(cause)}`);
           }
         }
         continue;
@@ -13284,7 +13527,7 @@ ${compose(hook, seen)}`;}
       try {
         paintNow(canvas, entry.paint, true);
       } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        fail2(`VIEW_CANVAS: paint of ${named4(canvas)} threw: ${messageOf4(error)}`);
+        fail2(`VIEW_CANVAS: paint of ${named5(canvas)} threw: ${messageOf4(error)}`);
       }
     }
   }
@@ -13341,7 +13584,7 @@ ${compose(hook, seen)}`;}
       if (committed.has(cell) || render.candidate?.canvases?.has(cell)) return true;
       if (!canvas.warned) {
         canvas.warned = true;
-        globalThis.__lingxiaWarn?.(`VIEW_CANVAS: ${what} on ${named4(canvas)} did nothing: its <canvas> is not on the page`);
+        globalThis.__lingxiaWarn?.(`VIEW_CANVAS: ${what} on ${named5(canvas)} did nothing: its <canvas> is not on the page`);
       }
       return false;
     };
@@ -13369,7 +13612,7 @@ ${compose(hook, seen)}`;}
         if (render.active) throw Error("VIEW_CANVAS: toImage runs in a handler, not in render");
         return toImage(canvas, options3);
       }
-    }, elementMembers(cell, () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return named4(canvas)})));
+    }, elementMembers(cell, () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return named5(canvas)})));
     registerHandle(handle2, cell, "canvas");
     return handle2;
   }
@@ -14100,11 +14343,11 @@ ${compose(hook, seen)}`;}
       fullscreen: fullscreenSession === session2
     });
     latest3.set(name2, next2);
-    const named6 = readers2.get(name2);
-    for (const reader of named6 ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const named7 = readers2.get(name2);
+    for (const reader of named7 ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const { key, cell } = cellOf(reader.binding);
       if (page.locals.get(key) !== cell) {
-        named6.delete(reader);
+        named7.delete(reader);
         continue;
       }
       const current3 = reader.binding.value;
@@ -14438,9 +14681,9 @@ ${compose(hook, seen)}`;}
   function linkTarget(to, props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (props.onClick !== void 0 || props.popoverTarget !== void 0) throw Error("VIEW_PROP: a link takes to, onClick or popoverTarget, not two");
     if (!to || typeof to !== "object" || Array.isArray(to)) throw Error("VIEW_PROP: to is a target object");
-    const named6 = linkKeys.filter((key2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return to[key2] !== void 0 && !(key2 === "page" && to.app !== void 0)});
-    if (named6.length !== 1) throw Error("VIEW_PROP: to names exactly one of page, tab, app, url or back");
-    const [key] = named6;
+    const named7 = linkKeys.filter((key2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return to[key2] !== void 0 && !(key2 === "page" && to.app !== void 0)});
+    if (named7.length !== 1) throw Error("VIEW_PROP: to names exactly one of page, tab, app, url or back");
+    const [key] = named7;
     if (key === "back" ? !Number.isInteger(to.back) || to.back < 1 : typeof to[key] !== "string" || !to[key])
       throw Error(`VIEW_PROP: to.${key} must be ${key === "back" ? "a positive integer" : "a non-empty string"}`);
     return to;
@@ -15781,11 +16024,11 @@ ${compose(hook, seen)}`;}
         {if(__lx_load(__lx_abort,0))throw __lx_abort;if (breaks(rule, kind, role, props)) throw Error(`VIEW_PROP: ${rule.error}`);}
       if (only && !only.roles.includes(props.role)) throw Error(`VIEW_PROP: ${only.error}`);
     }
-    let named6 = null;
-    for (const name2 in props) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[name2] !== void 0 && propRuleOrder.has(name2)) (named6 ?? (named6 = [])).push(name2);}
-    if (named6 === null) return;
-    if (named6.length > 1) named6.sort((a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return propRuleOrder.get(a) - propRuleOrder.get(b)});
-    for (const name2 of named6) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    let named7 = null;
+    for (const name2 in props) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[name2] !== void 0 && propRuleOrder.has(name2)) (named7 ?? (named7 = [])).push(name2);}
+    if (named7 === null) return;
+    if (named7.length > 1) named7.sort((a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return propRuleOrder.get(a) - propRuleOrder.get(b)});
+    for (const name2 of named7) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const value = props[name2];
       for (const rule of authoringRules.prop[name2])
         {if(__lx_load(__lx_abort,0))throw __lx_abort;if ((!rule.on || rule.on.includes(kind)) && (!("value" in rule) || rule.value === value) && breaks(rule, kind, role, props)) throw Error(`VIEW_PROP: ${rule.error}`);}
@@ -15996,7 +16239,7 @@ ${compose(hook, seen)}`;}
 
   // src/runtime/frames.js
   var pending3 = [];
-  var waiting2 = /* @__PURE__ */ new Map();
+  var waiting3 = /* @__PURE__ */ new Map();
   var nextToken2 = 1;
   var LONGEST_MS = 6e4;
   function measureFrames(ms) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -16006,7 +16249,7 @@ ${compose(hook, seen)}`;}
     const token2 = nextToken2++;
     pending3.push([token2, Math.round(ms)]);
     mark(MEASURES);
-    return new Promise((resolve) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return waiting2.set(token2, resolve)});
+    return new Promise((resolve) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return waiting3.set(token2, resolve)});
   }
   function takeFrameMeasures() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const result2 = pending3;
@@ -16015,15 +16258,15 @@ ${compose(hook, seen)}`;}
     return JSON.stringify(result2);
   }
   function frameMeasured(token2, stats) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const resolve = waiting2.get(token2);
+    const resolve = waiting3.get(token2);
     if (!resolve) return false;
-    waiting2.delete(token2);
+    waiting3.delete(token2);
     resolve(stats);
     return true;
   }
   function resetFrameMeasures() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     pending3 = [];
-    waiting2 = /* @__PURE__ */ new Map();
+    waiting3 = /* @__PURE__ */ new Map();
   }
 
   // ../node_modules/@lingxia/logic/dist/time.js
@@ -17070,6 +17313,7 @@ ${compose(hook, seen)}`;}
     resetClock();
     resetCanvas();
     resetAnimationFrames();
+    resetImageBitmaps();
     resetGpuDevices();
     resetRefs();
     resetTimers();
@@ -17172,7 +17416,7 @@ ${compose(hook, seen)}`;}
 
   // src/runtime/fetch.js
   var FETCH_BYTES = 64 << 20;
-  var bytesOf = (part) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  var bytesOf2 = (part) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (part instanceof ArrayBuffer) return new Uint8Array(part.slice(0));
     if (ArrayBuffer.isView(part)) return new Uint8Array(part.buffer.slice(part.byteOffset, part.byteOffset + part.byteLength));
     return new TextEncoder().encode(String(part));
@@ -17405,7 +17649,7 @@ ${compose(hook, seen)}`;}
       __privateSet(this, _statusText, String(init.statusText ?? ""));
       __privateSet(this, _headers2, new Headers(init.headers));
       const from = init[ARRIVED];
-      __privateSet(this, _body, from ? from.body : body == null || body instanceof Blob ? body : bytesOf(body));
+      __privateSet(this, _body, from ? from.body : body == null || body instanceof Blob ? body : bytesOf2(body));
       if (body instanceof Blob && body.type && !__privateGet(this, _headers2).has("content-type")) __privateGet(this, _headers2).set("content-type", body.type);
       else if (typeof body === "string" && !__privateGet(this, _headers2).has("content-type")) __privateGet(this, _headers2).set("content-type", "text/plain;charset=UTF-8");
       if (from) __privateSet(this, _url2, from.url);
@@ -17602,7 +17846,7 @@ ${compose(hook, seen)}`;}
   ];
 
   // src/runtime/audio.js
-  var named5 = (name2, message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  var named6 = (name2, message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof globalThis.DOMException === "function") return new globalThis.DOMException(message, name2);
     const error = Error(message);
     error.name = name2;
@@ -17610,7 +17854,7 @@ ${compose(hook, seen)}`;}
   };
   var host2 = (name2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const fn = globalThis[`__lingxiaAudio${name2}`];
-    if (typeof fn !== "function") throw named5("NotSupportedError", "Web Audio is not available in this build");
+    if (typeof fn !== "function") throw named6("NotSupportedError", "Web Audio is not available in this build");
     return fn;
   };
   var warn7 = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaWarn?.(`VIEW_AUDIO: ${message}`)};
@@ -17670,7 +17914,7 @@ ${compose(hook, seen)}`;}
     }
     setValueCurveAtTime(values, startTime, duration2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const length4 = values?.length ?? 0;
-      if (length4 < 2) throw named5("InvalidStateError", "setValueCurveAtTime: the curve needs at least two values");
+      if (length4 < 2) throw named6("InvalidStateError", "setValueCurveAtTime: the curve needs at least two values");
       const span = finite3(duration2, "setValueCurveAtTime");
       if (span <= 0) throw RangeError("setValueCurveAtTime: the duration is not positive");
       const curve = Float32Array.from(values, (v, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finite3(v, `setValueCurveAtTime: values[${i}]`)});
@@ -17678,7 +17922,7 @@ ${compose(hook, seen)}`;}
       const own2 = context[KEY];
       if (own2.closed) return this;
       const error = host2("Curve")(own2.id, node, index, time(startTime, "setValueCurveAtTime"), span, new Uint8Array(curve.buffer));
-      if (error) throw named5(error.slice(0, error.indexOf(":")), error.slice(error.indexOf(":") + 2));
+      if (error) throw named6(error.slice(0, error.indexOf(":")), error.slice(error.indexOf(":") + 2));
       return this;
     }
     cancelScheduledValues(cancelTime) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -17694,7 +17938,7 @@ ${compose(hook, seen)}`;}
     const own2 = context[KEY];
     if (own2.closed) return this;
     const error = host2("Param")(own2.id, node, index, op, when, value, extra);
-    if (error) throw named5(error.slice(0, error.indexOf(":")), error.slice(error.indexOf(":") + 2));
+    if (error) throw named6(error.slice(0, error.indexOf(":")), error.slice(error.indexOf(":") + 2));
     return this;
   };
   var param = (context, node, index, value, min = -FLT_MAX2, max = FLT_MAX2, rate = "a-rate") => {if(__lx_load(__lx_abort,0))throw __lx_abort;return new AudioParam(KEY, context, node, index, value, min, max, rate)};
@@ -17708,11 +17952,11 @@ ${compose(hook, seen)}`;}
     constructor(options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const { length: length4, numberOfChannels = 1, sampleRate } = options3 ?? {};
       const channels3 = Number(numberOfChannels) >>> 0, frames = Number(length4) >>> 0, rate = Number(sampleRate);
-      if (channels3 < 1 || channels3 > 2) throw named5("NotSupportedError", `AudioBuffer: ${numberOfChannels} channels; View audio buffers hold 1 or 2`);
-      if (frames < 1) throw named5("NotSupportedError", "AudioBuffer: the length is 0");
-      if (!(rate >= 3e3 && rate <= 768e3)) throw named5("NotSupportedError", `AudioBuffer: sampleRate ${sampleRate} is outside 3000\u2013768000`);
+      if (channels3 < 1 || channels3 > 2) throw named6("NotSupportedError", `AudioBuffer: ${numberOfChannels} channels; View audio buffers hold 1 or 2`);
+      if (frames < 1) throw named6("NotSupportedError", "AudioBuffer: the length is 0");
+      if (!(rate >= 3e3 && rate <= 768e3)) throw named6("NotSupportedError", `AudioBuffer: sampleRate ${sampleRate} is outside 3000\u2013768000`);
       const id = options3?.[KEY] ?? host2("Buffer")(channels3, frames, rate);
-      if (!id) throw named5("QuotaExceededError", "AudioBuffer: the page's audio would pass 128 MiB; long or cross-page music plays through lx.audio in Logic");
+      if (!id) throw named6("QuotaExceededError", "AudioBuffer: the page's audio would pass 128 MiB; long or cross-page music plays through lx.audio in Logic");
       Object.defineProperty(this, KEY, { value: { id, channels: channels3, frames, rate, arrays: [], dirty: false } });
       buffers?.register(this, id);
     }
@@ -17732,7 +17976,7 @@ ${compose(hook, seen)}`;}
       var _a2;
       const own2 = this[KEY];
       const at = Number(channel) >>> 0;
-      if (at >= own2.channels) throw named5("IndexSizeError", `getChannelData: channel ${channel} of ${own2.channels}`);
+      if (at >= own2.channels) throw named6("IndexSizeError", `getChannelData: channel ${channel} of ${own2.channels}`);
       own2.dirty = true;
       return (_a2 = own2.arrays)[at] ?? (_a2[at] = new Float32Array(host2("BufferRead")(own2.id, at)));
     }
@@ -17769,7 +18013,7 @@ ${compose(hook, seen)}`;}
       super();
       const own2 = context[KEY];
       const node = kind === DESTINATION ? DESTINATION : own2.closed ? 0 : host2("Node")(own2.id, kind);
-      if (kind !== DESTINATION && !own2.closed && !node) throw named5("NotSupportedError", "the context holds too many nodes");
+      if (kind !== DESTINATION && !own2.closed && !node) throw named6("NotSupportedError", "the context holds too many nodes");
       Object.defineProperties(this, {
         [KEY]: { value: { node, own: own2 } },
         context: { value: context, enumerable: true },
@@ -17787,18 +18031,18 @@ ${compose(hook, seen)}`;}
     connect(destination, output = 0, input = 0) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (destination instanceof AudioParam) {
         const target = destination[KEY];
-        if (target.context !== this.context) throw named5("InvalidAccessError", "connect: the AudioParam belongs to another AudioContext");
-        if (target.node === LISTENER) throw named5("NotSupportedError", "connect: the AudioListener's params take no input in View audio; automate them");
-        if (Number(output) !== 0) throw named5("IndexSizeError", "connect: View audio nodes have one output");
-        if (this.numberOfOutputs === 0) throw named5("IndexSizeError", "connect: this node has no output");
+        if (target.context !== this.context) throw named6("InvalidAccessError", "connect: the AudioParam belongs to another AudioContext");
+        if (target.node === LISTENER) throw named6("NotSupportedError", "connect: the AudioListener's params take no input in View audio; automate them");
+        if (Number(output) !== 0) throw named6("IndexSizeError", "connect: View audio nodes have one output");
+        if (this.numberOfOutputs === 0) throw named6("IndexSizeError", "connect: this node has no output");
         const { own: own3, node: node2 } = this[KEY];
         if (!own3.closed) host2("Connect")(own3.id, node2, target.node, target.index);
         return void 0;
       }
       if (!(destination instanceof _AudioNode)) throw TypeError("connect: the destination is not an AudioNode");
-      if (destination.context !== this.context) throw named5("InvalidAccessError", "connect: the destination belongs to another AudioContext");
-      if (Number(output) !== 0 || Number(input) !== 0) throw named5("IndexSizeError", "connect: View audio nodes have one input and one output");
-      if (this.numberOfOutputs === 0) throw named5("IndexSizeError", "connect: this node has no output");
+      if (destination.context !== this.context) throw named6("InvalidAccessError", "connect: the destination belongs to another AudioContext");
+      if (Number(output) !== 0 || Number(input) !== 0) throw named6("IndexSizeError", "connect: View audio nodes have one input and one output");
+      if (this.numberOfOutputs === 0) throw named6("IndexSizeError", "connect: this node has no output");
       const { own: own2, node } = this[KEY];
       if (!own2.closed) host2("Connect")(own2.id, node, destination[KEY].node, -1);
       return destination;
@@ -17911,7 +18155,7 @@ ${compose(hook, seen)}`;}
     }
     set coneOuterGain(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const number3 = finite3(value, "coneOuterGain");
-      if (number3 < 0 || number3 > 1) throw named5("InvalidStateError", "coneOuterGain is outside [0, 1]");
+      if (number3 < 0 || number3 > 1) throw named6("InvalidStateError", "coneOuterGain is outside [0, 1]");
       __privateMethod(this, _PannerNode_instances, number_fn).call(this, "coneOuterGain", number3, () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return true});
     }
     setPosition(x, y, z) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -17995,7 +18239,7 @@ ${compose(hook, seen)}`;}
     }
     start(when = 0, offset, duration2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const own2 = this[KEY];
-      if (own2.started) throw named5("InvalidStateError", "start: a source starts once; make a new one for each play");
+      if (own2.started) throw named6("InvalidStateError", "start: a source starts once; make a new one for each play");
       const at = time(when, "start");
       const from = offset === void 0 ? 0 : time(offset, "start: offset");
       const span = duration2 === void 0 ? -1 : time(duration2, "start: duration");
@@ -18007,7 +18251,7 @@ ${compose(hook, seen)}`;}
     }
     stop(when = 0) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const own2 = this[KEY];
-      if (!own2.started) throw named5("InvalidStateError", "stop: the source has not started");
+      if (!own2.started) throw named6("InvalidStateError", "stop: the source has not started");
       if (!own2.own.closed) host2("Stop")(own2.own.id, own2.node, time(when, "stop"));
     }
   };
@@ -18031,7 +18275,7 @@ ${compose(hook, seen)}`;}
     set buffer(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (value !== null && !(value instanceof AudioBuffer)) throw TypeError("buffer: not an AudioBuffer");
       const own2 = this[KEY];
-      if (own2.buffer && value) throw named5("InvalidStateError", "buffer: a source takes one buffer");
+      if (own2.buffer && value) throw named6("InvalidStateError", "buffer: a source takes one buffer");
       own2.buffer = value;
       if (!own2.own.closed) host2("Set")(own2.own.id, own2.node, 1, value ? acquire(value) : 0, 0, 0);
     }
@@ -18081,7 +18325,7 @@ ${compose(hook, seen)}`;}
       return this[KEY].type;
     }
     set type(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (value === "custom") throw named5("InvalidStateError", "type: 'custom' needs setPeriodicWave, which View audio lacks");
+      if (value === "custom") throw named6("InvalidStateError", "type: 'custom' needs setPeriodicWave, which View audio lacks");
       if (!(value in WAVE)) return;
       this[KEY].type = value;
       const { own: own2, node } = this[KEY];
@@ -18119,7 +18363,7 @@ ${compose(hook, seen)}`;}
     constructor(options3 = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!inPageTask()) {
         warn7("an AudioContext was made at module scope, where no page owns it; make it in a handler or effect");
-        throw named5("InvalidStateError", "AudioContext: no page task is running; make it in a handler or effect");
+        throw named6("InvalidStateError", "AudioContext: no page task is running; make it in a handler or effect");
       }
       super();
       const hint = options3.latencyHint ?? "interactive";
@@ -18127,7 +18371,7 @@ ${compose(hook, seen)}`;}
       const opened2 = JSON.parse(host2("Open")(seconds));
       if (options3.sampleRate !== void 0 && Number(options3.sampleRate) !== opened2.sampleRate) {
         host2("State")(opened2.id, 3);
-        throw named5("NotSupportedError", `AudioContext: sampleRate is the device's (${opened2.sampleRate}); View audio does not resample the output`);
+        throw named6("NotSupportedError", `AudioContext: sampleRate is the device's (${opened2.sampleRate}); View audio does not resample the output`);
       }
       const own2 = { id: opened2.id, state: opened2.state, closed: false, nodes: /* @__PURE__ */ new Map(), playing: /* @__PURE__ */ new Set(), resumes: [], decodes: /* @__PURE__ */ new Map(), context: this };
       Object.defineProperties(this, {
@@ -18151,7 +18395,7 @@ ${compose(hook, seen)}`;}
     }
     resume() {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const own2 = this[KEY];
-      if (own2.closed) return Promise.reject(named5("InvalidStateError", "resume: the AudioContext is closed"));
+      if (own2.closed) return Promise.reject(named6("InvalidStateError", "resume: the AudioContext is closed"));
       const state2 = host2("State")(own2.id, 1);
       setState(own2, state2);
       if (state2 === "running") return Promise.resolve();
@@ -18165,13 +18409,13 @@ ${compose(hook, seen)}`;}
     }
     suspend() {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const own2 = this[KEY];
-      if (own2.closed) return Promise.reject(named5("InvalidStateError", "suspend: the AudioContext is closed"));
+      if (own2.closed) return Promise.reject(named6("InvalidStateError", "suspend: the AudioContext is closed"));
       setState(own2, host2("State")(own2.id, 2));
       return Promise.resolve();
     }
     close() {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const own2 = this[KEY];
-      if (own2.closed) return Promise.reject(named5("InvalidStateError", "close: the AudioContext is already closed"));
+      if (own2.closed) return Promise.reject(named6("InvalidStateError", "close: the AudioContext is already closed"));
       own2.closedAt = this.currentTime;
       host2("State")(own2.id, 3);
       closed(own2);
@@ -18187,9 +18431,9 @@ ${compose(hook, seen)}`;}
         return Promise.reject(error);
       };
       if (!(audioData instanceof ArrayBuffer)) return fail4(TypeError("decodeAudioData: the data is not an ArrayBuffer"));
-      if (own2.closed) return fail4(named5("InvalidStateError", "decodeAudioData: the AudioContext is closed"));
+      if (own2.closed) return fail4(named6("InvalidStateError", "decodeAudioData: the AudioContext is closed"));
       const job = host2("Decode")(own2.id, new Uint8Array(audioData));
-      if (!job) return fail4(named5("EncodingError", "decodeAudioData: the data could not be read"));
+      if (!job) return fail4(named6("EncodingError", "decodeAudioData: the data could not be read"));
       return new Promise((resolve, reject) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return own2.decodes.set(job, { resolve, reject, successCallback, errorCallback })});
     }
   };
@@ -18212,9 +18456,9 @@ ${compose(hook, seen)}`;}
     contexts.delete(own2.id);
     for (const entry of own2.resumes.splice(0)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       globalThis.clearTimeout?.(entry.timer);
-      entry.reject(named5("InvalidStateError", "resume: the AudioContext closed"));
+      entry.reject(named6("InvalidStateError", "resume: the AudioContext closed"));
     }
-    for (const [, entry] of own2.decodes) {if(__lx_load(__lx_abort,0))throw __lx_abort;entry.reject(named5("InvalidStateError", "decodeAudioData: the AudioContext closed"));}
+    for (const [, entry] of own2.decodes) {if(__lx_load(__lx_abort,0))throw __lx_abort;entry.reject(named6("InvalidStateError", "decodeAudioData: the AudioContext closed"));}
     own2.decodes.clear();
     own2.playing.clear();
     setState(own2, "closed");
@@ -18236,7 +18480,7 @@ ${compose(hook, seen)}`;}
           own3.decodes.delete(event.decoded);
           if (event.error) {
             const colon = event.error.indexOf(":");
-            const error = named5(event.error.slice(0, colon), event.error.slice(colon + 2));
+            const error = named6(event.error.slice(0, colon), event.error.slice(colon + 2));
             if (typeof entry.errorCallback === "function") entry.errorCallback(error);
             entry.reject(error);
           } else {
@@ -18515,6 +18759,7 @@ ${compose(hook, seen)}`;}
       __lingxiaCanvasRepaint: canvasRepaint,
       __lingxiaCanvasPicture: canvasPicture,
       __lingxiaFetchDone: fetchDone,
+      __lingxiaBitmapDone: bitmapDone,
       __lingxiaTakeLowered: takeLowered,
       __lingxiaSeedLowered: seedLowered,
       __lingxiaFieldText: unboundFieldText,
@@ -18552,6 +18797,8 @@ ${compose(hook, seen)}`;}
     DOMException: DOMExceptionClass,
     scheduler,
     OffscreenCanvas,
+    ImageBitmap,
+    createImageBitmap,
     requestAnimationFrame,
     cancelAnimationFrame,
     AudioContext,

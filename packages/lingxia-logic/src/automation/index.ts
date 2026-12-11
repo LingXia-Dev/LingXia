@@ -840,6 +840,8 @@ export interface PageUiFrame {
   imageCacheBytes: number;
   /** Decoded images the page holds. */
   imageCacheEntries: number;
+  /** Bytes the page's live `ImageBitmap`s hold, inside their 256 MiB budget. */
+  imageBitmapBytes: number;
   /** Frames in the last second that showed declarative animation values. */
   animationFrames: number;
   /** Frames in the last second that ran `requestAnimationFrame` or canvas `onFrame` callbacks. */

@@ -162,6 +162,12 @@ const PUT_SIDE = 4096;
 export class ImageData {
   constructor(...args) {
     let data, width, height;
+    const settings = args[0] instanceof Uint8ClampedArray ? args[3] : args[2];
+    const space = settings?.colorSpace;
+    if (space !== undefined && space !== 'srgb') {
+      if (space !== 'display-p3') throw TypeError(`ImageData: '${space}' is not a colour space`);
+      throw thrown('NotSupportedError', "ImageData: View's pixels are sRGB; 'display-p3' is not supported");
+    }
     if (args[0] instanceof Uint8ClampedArray) {
       [data, width, height] = args;
       if (!data.length || data.length % 4) throw thrown('InvalidStateError', 'ImageData takes a data length that is a nonzero multiple of 4');
