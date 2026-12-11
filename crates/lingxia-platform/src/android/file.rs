@@ -144,6 +144,77 @@ fn parse_read_ref_result(payload: &str) -> Result<u64, Error> {
         .ok_or_else(|| Error::internal("read_file_reference missing bytes"))
 }
 
+impl crate::traits::file_handle::FileHandles for Platform {
+    async fn open_file_handle(
+        &self,
+        req: crate::traits::file_handle::OpenFileHandle,
+    ) -> Result<UserChoice<crate::traits::file_handle::OpenedFileHandle>, Error> {
+        #[cfg(feature = "dev")]
+        if let Some(result) = crate::system_answer::try_open_file_handle(&req) {
+            return result;
+        }
+        let _ = req;
+        Err(Error::not_supported("open_file_handle on Android"))
+    }
+
+    async fn save_file_handle(
+        &self,
+        req: crate::traits::file_handle::SaveFileHandle,
+    ) -> Result<
+        UserChoice<(
+            crate::traits::file_handle::OpenedFileHandle,
+            crate::traits::file_handle::FileHandleStamp,
+        )>,
+        Error,
+    > {
+        #[cfg(feature = "dev")]
+        if let Some(result) = crate::system_answer::try_save_file_handle(&req) {
+            return result;
+        }
+        let _ = req;
+        Err(Error::not_supported("save_file_handle on Android"))
+    }
+
+    async fn stat_file_handle(
+        &self,
+        grant: &crate::traits::file_handle::FileHandleGrant,
+    ) -> Result<crate::traits::file_handle::FileHandleStamp, Error> {
+        if grant.0.starts_with('/') {
+            let path = std::path::PathBuf::from(&grant.0);
+            return crate::rt::blocking(move || crate::path_file_handle::stat_path(&path)).await;
+        }
+        Err(Error::not_supported("stat_file_handle on Android"))
+    }
+
+    async fn read_file_handle(
+        &self,
+        grant: &crate::traits::file_handle::FileHandleGrant,
+        max_bytes: u64,
+    ) -> Result<(Vec<u8>, crate::traits::file_handle::FileHandleStamp), Error> {
+        if grant.0.starts_with('/') {
+            let path = std::path::PathBuf::from(&grant.0);
+            return crate::rt::blocking(move || {
+                crate::path_file_handle::read_path(&path, max_bytes)
+            })
+            .await;
+        }
+        Err(Error::not_supported("read_file_handle on Android"))
+    }
+
+    async fn replace_file_handle(
+        &self,
+        grant: &crate::traits::file_handle::FileHandleGrant,
+        data: Vec<u8>,
+    ) -> Result<crate::traits::file_handle::FileHandleStamp, Error> {
+        if grant.0.starts_with('/') {
+            let path = std::path::PathBuf::from(&grant.0);
+            return crate::rt::blocking(move || crate::path_file_handle::replace_path(&path, &data))
+                .await;
+        }
+        Err(Error::not_supported("replace_file_handle on Android"))
+    }
+}
+
 #[derive(Deserialize)]
 struct AndroidFileDialogResult {
     canceled: bool,

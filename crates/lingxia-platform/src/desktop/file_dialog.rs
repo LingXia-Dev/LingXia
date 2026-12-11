@@ -1,5 +1,8 @@
 use crate::traits::UserChoice;
 use crate::traits::file::{FileDialogFilter, PickDirectory, PickFiles, PickedFiles, PickedPath};
+use crate::traits::file_handle::{
+    DialogStartIn, FileHandleStamp, OpenFileHandle, OpenedFileHandle, SaveFileHandle,
+};
 use lingxia_error::Error;
 
 // Async dialogs, deliberately: the sync `rfd::FileDialog` runs `runModal` on
@@ -97,6 +100,76 @@ pub async fn pick_directory_desktop(
         Some(handle) => Ok(UserChoice::Chosen(picked(handle))),
         None => Ok(UserChoice::Dismissed),
     }
+}
+
+fn start_in_dir(start_in: &Option<DialogStartIn>) -> Option<String> {
+    match start_in {
+        Some(DialogStartIn::Path(path)) => {
+            let dir = if path.is_dir() {
+                path.as_path()
+            } else {
+                path.parent().unwrap_or(path.as_path())
+            };
+            Some(dir.to_string_lossy().into_owned())
+        }
+        Some(DialogStartIn::Grant(grant)) => {
+            let path = std::path::Path::new(&grant.0);
+            let dir = if path.is_dir() {
+                path
+            } else {
+                path.parent().unwrap_or(path)
+            };
+            Some(dir.to_string_lossy().into_owned())
+        }
+        None => None,
+    }
+}
+
+pub async fn open_file_handle_desktop(
+    request: OpenFileHandle,
+) -> Result<UserChoice<OpenedFileHandle>, Error> {
+    #[cfg(feature = "dev")]
+    if let Some(result) = crate::system_answer::try_open_file_handle(&request) {
+        return result;
+    }
+
+    let start_dir = start_in_dir(&request.start_in);
+    let dialog = apply_filters(
+        apply_common_options(rfd::AsyncFileDialog::new(), &None, &start_dir),
+        &request.filters,
+    );
+    match dialog.pick_file().await {
+        Some(handle) => Ok(UserChoice::Chosen(
+            crate::path_file_handle::opened_from_path(handle.path()),
+        )),
+        None => Ok(UserChoice::Dismissed),
+    }
+}
+
+pub async fn save_file_handle_desktop(
+    request: SaveFileHandle,
+) -> Result<UserChoice<(OpenedFileHandle, FileHandleStamp)>, Error> {
+    #[cfg(feature = "dev")]
+    if let Some(result) = crate::system_answer::try_save_file_handle(&request) {
+        return result;
+    }
+
+    let start_dir = start_in_dir(&request.start_in);
+    let mut dialog = apply_filters(
+        apply_common_options(rfd::AsyncFileDialog::new(), &None, &start_dir),
+        &request.filters,
+    );
+    if !request.suggested_name.is_empty() {
+        dialog = dialog.set_file_name(&request.suggested_name);
+    }
+    let Some(handle) = dialog.save_file().await else {
+        return Ok(UserChoice::Dismissed);
+    };
+    let path = handle.path().to_path_buf();
+    let payload = request.payload;
+    let saved = crate::rt::blocking(move || crate::path_file_handle::save_new_path(&path, payload))
+        .await?;
+    Ok(UserChoice::Chosen(saved))
 }
 
 fn completed(handles: impl IntoIterator<Item = rfd::FileHandle>) -> PickedFiles {

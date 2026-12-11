@@ -201,6 +201,93 @@ pub fn try_pick_file(
     )))
 }
 
+/// Platform-edge hook for `open_file_handle` (`pick.file({ mode: 'readwrite' })`).
+pub fn try_open_file_handle(
+    request: &crate::traits::file_handle::OpenFileHandle,
+) -> Option<Result<crate::traits::UserChoice<crate::traits::file_handle::OpenedFileHandle>, lingxia_error::Error>> {
+    let answer = take("pick.file.readwrite")?;
+    record(
+        "pick.file.readwrite",
+        serde_json::json!({
+            "filters": request.filters.iter().map(|f| serde_json::json!({
+                "name": f.name,
+                "extensions": f.extensions,
+            })).collect::<Vec<_>>(),
+        }),
+    );
+    if answer.denied {
+        return Some(Err(lingxia_error::Error::new(
+            lingxia_error::code::PERMISSION_DENIED,
+            "pick.file.readwrite permission denied",
+        )));
+    }
+    if answer.cancel {
+        return Some(Ok(crate::traits::UserChoice::Dismissed));
+    }
+    let files = match resolve_booked_files(answer.files, answer.data.as_deref(), "md") {
+        Ok(files) => files,
+        Err(err) => return Some(Err(err)),
+    };
+    let Some(first) = files.into_iter().next() else {
+        return Some(Ok(crate::traits::UserChoice::Dismissed));
+    };
+    Some(Ok(crate::traits::UserChoice::Chosen(
+        crate::path_file_handle::opened_from_path(std::path::Path::new(&first)),
+    )))
+}
+
+/// Platform-edge hook for `save_file_handle` (`pick.saveFile`).
+pub fn try_save_file_handle(
+    request: &crate::traits::file_handle::SaveFileHandle,
+) -> Option<
+    Result<
+        crate::traits::UserChoice<(
+            crate::traits::file_handle::OpenedFileHandle,
+            crate::traits::file_handle::FileHandleStamp,
+        )>,
+        lingxia_error::Error,
+    >,
+> {
+    let answer = take("pick.saveFile")?;
+    record(
+        "pick.saveFile",
+        serde_json::json!({
+            "suggestedName": request.suggested_name,
+            "filters": request.filters.iter().map(|f| serde_json::json!({
+                "name": f.name,
+                "extensions": f.extensions,
+            })).collect::<Vec<_>>(),
+        }),
+    );
+    if answer.denied {
+        return Some(Err(lingxia_error::Error::new(
+            lingxia_error::code::PERMISSION_DENIED,
+            "pick.saveFile permission denied",
+        )));
+    }
+    if answer.cancel {
+        return Some(Ok(crate::traits::UserChoice::Dismissed));
+    }
+    let target = if let Some(first) = answer.files.into_iter().next() {
+        std::path::PathBuf::from(first)
+    } else {
+        let dir = std::env::temp_dir().join("lingxia-booked-save");
+        let _ = std::fs::create_dir_all(&dir);
+        let name = if request.suggested_name.trim().is_empty() {
+            "saved.bin".to_string()
+        } else {
+            request.suggested_name.clone()
+        };
+        let path = dir.join(format!("{}-{name}", std::process::id()));
+        REGISTRY.lock().unwrap().temp_files.push(path.clone());
+        path
+    };
+    Some(
+        crate::path_file_handle::save_new_path(&target, request.payload.clone())
+            .map(crate::traits::UserChoice::Chosen),
+    )
+}
+
 /// Platform-edge hook for `openFile` (`Files::open_in_other_app`).
 pub fn try_open_file(
     request: &crate::traits::file::OpenFile,

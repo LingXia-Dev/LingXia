@@ -359,6 +359,59 @@ impl Files for Platform {
     }
 }
 
+impl crate::traits::file_handle::FileHandles for Platform {
+    fn open_file_handle(
+        &self,
+        _req: crate::traits::file_handle::OpenFileHandle,
+    ) -> impl Future<
+        Output = Result<crate::traits::UserChoice<crate::traits::file_handle::OpenedFileHandle>, Error>,
+    > + Send {
+        async { not_supported("open_file_handle") }
+    }
+
+    fn save_file_handle(
+        &self,
+        _req: crate::traits::file_handle::SaveFileHandle,
+    ) -> impl Future<
+        Output = Result<
+            crate::traits::UserChoice<(
+                crate::traits::file_handle::OpenedFileHandle,
+                crate::traits::file_handle::FileHandleStamp,
+            )>,
+            Error,
+        >,
+    > + Send {
+        async { not_supported("save_file_handle") }
+    }
+
+    fn stat_file_handle(
+        &self,
+        _grant: &crate::traits::file_handle::FileHandleGrant,
+    ) -> impl Future<Output = Result<crate::traits::file_handle::FileHandleStamp, Error>> + Send
+    {
+        async { not_supported("stat_file_handle") }
+    }
+
+    fn read_file_handle(
+        &self,
+        _grant: &crate::traits::file_handle::FileHandleGrant,
+        _max_bytes: u64,
+    ) -> impl Future<
+        Output = Result<(Vec<u8>, crate::traits::file_handle::FileHandleStamp), Error>,
+    > + Send {
+        async { not_supported("read_file_handle") }
+    }
+
+    fn replace_file_handle(
+        &self,
+        _grant: &crate::traits::file_handle::FileHandleGrant,
+        _data: Vec<u8>,
+    ) -> impl Future<Output = Result<crate::traits::file_handle::FileHandleStamp, Error>> + Send
+    {
+        async { not_supported("replace_file_handle") }
+    }
+}
+
 impl Location for Platform {
     fn location_services_enabled(&self) -> Result<bool, Error> {
         not_supported("location_services_enabled")

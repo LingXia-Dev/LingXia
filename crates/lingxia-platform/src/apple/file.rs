@@ -6,6 +6,10 @@ use super::ffi::{open_document_external, review_document};
 use super::ffi::{pick_directory, pick_file};
 use crate::traits::UserChoice;
 use crate::traits::file::{Files, OpenFile, PickDirectory, PickFiles, PickedFiles, PickedPath};
+use crate::traits::file_handle::{
+    FileHandleGrant, FileHandleStamp, FileHandles, OpenFileHandle, OpenedFileHandle,
+    SaveFileHandle,
+};
 use lingxia_error::Error;
 #[cfg(target_os = "ios")]
 use serde::Deserialize;
@@ -169,5 +173,108 @@ impl Files for Platform {
         request: PickDirectory,
     ) -> Result<UserChoice<PickedPath>, Error> {
         pick_directory_ios(request).await?.into_directory()
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl FileHandles for Platform {
+    async fn open_file_handle(
+        &self,
+        req: OpenFileHandle,
+    ) -> Result<UserChoice<OpenedFileHandle>, Error> {
+        crate::desktop::file_dialog::open_file_handle_desktop(req).await
+    }
+
+    async fn save_file_handle(
+        &self,
+        req: SaveFileHandle,
+    ) -> Result<UserChoice<(OpenedFileHandle, FileHandleStamp)>, Error> {
+        crate::desktop::file_dialog::save_file_handle_desktop(req).await
+    }
+
+    async fn stat_file_handle(&self, grant: &FileHandleGrant) -> Result<FileHandleStamp, Error> {
+        let path = std::path::PathBuf::from(&grant.0);
+        crate::rt::blocking(move || crate::path_file_handle::stat_path(&path)).await
+    }
+
+    async fn read_file_handle(
+        &self,
+        grant: &FileHandleGrant,
+        max_bytes: u64,
+    ) -> Result<(Vec<u8>, FileHandleStamp), Error> {
+        let path = std::path::PathBuf::from(&grant.0);
+        crate::rt::blocking(move || crate::path_file_handle::read_path(&path, max_bytes)).await
+    }
+
+    async fn replace_file_handle(
+        &self,
+        grant: &FileHandleGrant,
+        data: Vec<u8>,
+    ) -> Result<FileHandleStamp, Error> {
+        let path = std::path::PathBuf::from(&grant.0);
+        crate::rt::blocking(move || crate::path_file_handle::replace_path(&path, &data)).await
+    }
+}
+
+#[cfg(target_os = "ios")]
+impl FileHandles for Platform {
+    async fn open_file_handle(
+        &self,
+        req: OpenFileHandle,
+    ) -> Result<UserChoice<OpenedFileHandle>, Error> {
+        #[cfg(feature = "dev")]
+        if let Some(result) = crate::system_answer::try_open_file_handle(&req) {
+            return result;
+        }
+        let _ = req;
+        Err(Error::not_supported("open_file_handle on iOS"))
+    }
+
+    async fn save_file_handle(
+        &self,
+        req: SaveFileHandle,
+    ) -> Result<UserChoice<(OpenedFileHandle, FileHandleStamp)>, Error> {
+        #[cfg(feature = "dev")]
+        if let Some(result) = crate::system_answer::try_save_file_handle(&req) {
+            return result;
+        }
+        let _ = req;
+        Err(Error::not_supported("save_file_handle on iOS"))
+    }
+
+    async fn stat_file_handle(&self, grant: &FileHandleGrant) -> Result<FileHandleStamp, Error> {
+        if grant.0.starts_with('/') {
+            let path = std::path::PathBuf::from(&grant.0);
+            return crate::rt::blocking(move || crate::path_file_handle::stat_path(&path)).await;
+        }
+        Err(Error::not_supported("stat_file_handle on iOS"))
+    }
+
+    async fn read_file_handle(
+        &self,
+        grant: &FileHandleGrant,
+        max_bytes: u64,
+    ) -> Result<(Vec<u8>, FileHandleStamp), Error> {
+        if grant.0.starts_with('/') {
+            let path = std::path::PathBuf::from(&grant.0);
+            return crate::rt::blocking(move || {
+                crate::path_file_handle::read_path(&path, max_bytes)
+            })
+            .await;
+        }
+        Err(Error::not_supported("read_file_handle on iOS"))
+    }
+
+    async fn replace_file_handle(
+        &self,
+        grant: &FileHandleGrant,
+        data: Vec<u8>,
+    ) -> Result<FileHandleStamp, Error> {
+        if grant.0.starts_with('/') {
+            let path = std::path::PathBuf::from(&grant.0);
+            return crate::rt::blocking(move || crate::path_file_handle::replace_path(&path, &data))
+                .await;
+        }
+        Err(Error::not_supported("replace_file_handle on iOS"))
     }
 }

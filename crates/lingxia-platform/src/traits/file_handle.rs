@@ -1,0 +1,91 @@
+use std::future::Future;
+use std::path::PathBuf;
+
+use lingxia_error::Error;
+
+use super::UserChoice;
+use super::file::FileDialogFilter;
+
+/// An absolute path (desktop, booked dev answers), `bookmark:<base64>` (iOS) or a URI (Android
+/// `content://`, HarmonyOS `file://`). Opaque to the core and never exposed to an lxapp.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct FileHandleGrant(pub String);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenedFileHandle {
+    pub grant: FileHandleGrant,
+    pub name: String,
+    pub mime_type: Option<String>,
+}
+
+/// A file's metadata snapshot. A stamp without `modified_ns` always carries `digest` (SHA-256 hex).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileHandleStamp {
+    pub name: String,
+    pub size: u64,
+    pub modified_ns: Option<i128>,
+    pub file_id: Option<String>,
+    pub digest: Option<String>,
+    pub writable: bool,
+    pub location: Option<String>,
+}
+
+/// Initial folder hint resolved by the core from a `ManagedPath` or a `FileHandle`'s grant.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DialogStartIn {
+    Path(PathBuf),
+    Grant(FileHandleGrant),
+}
+
+#[derive(Debug, Clone)]
+pub struct OpenFileHandle {
+    pub filters: Vec<FileDialogFilter>,
+    pub start_in: Option<DialogStartIn>,
+    /// Key of the window/surface owning the modal dialog (required on Windows for parent HWND).
+    pub owner: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub enum SavePayload {
+    Bytes(Vec<u8>),
+    StreamFrom(PathBuf),
+}
+
+#[derive(Debug, Clone)]
+pub struct SaveFileHandle {
+    pub suggested_name: String,
+    pub filters: Vec<FileDialogFilter>,
+    pub start_in: Option<DialogStartIn>,
+    pub payload: SavePayload,
+    pub owner: Option<String>,
+}
+
+pub trait FileHandles: Send + Sync + 'static {
+    fn open_file_handle(
+        &self,
+        req: OpenFileHandle,
+    ) -> impl Future<Output = Result<UserChoice<OpenedFileHandle>, Error>> + Send;
+
+    fn save_file_handle(
+        &self,
+        req: SaveFileHandle,
+    ) -> impl Future<Output = Result<UserChoice<(OpenedFileHandle, FileHandleStamp)>, Error>> + Send;
+
+    fn stat_file_handle(
+        &self,
+        grant: &FileHandleGrant,
+    ) -> impl Future<Output = Result<FileHandleStamp, Error>> + Send;
+
+    /// Single-pass read returning bytes and the stamp observed on the same open descriptor/stream.
+    fn read_file_handle(
+        &self,
+        grant: &FileHandleGrant,
+        max_bytes: u64,
+    ) -> impl Future<Output = Result<(Vec<u8>, FileHandleStamp), Error>> + Send;
+
+    fn replace_file_handle(
+        &self,
+        grant: &FileHandleGrant,
+        data: Vec<u8>,
+    ) -> impl Future<Output = Result<FileHandleStamp, Error>> + Send;
+}

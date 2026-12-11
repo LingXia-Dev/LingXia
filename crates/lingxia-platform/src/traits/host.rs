@@ -46,6 +46,7 @@ pub trait Host:
     + Notifications
     + super::permissions::Permissions
     + super::file::Files
+    + super::file_handle::FileHandles
     + super::clipboard::Clipboard
     + super::share::Share
     + super::location::Location
