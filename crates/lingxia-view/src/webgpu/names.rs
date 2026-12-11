@@ -108,10 +108,46 @@ limits! {
     "maxComputeWorkgroupsPerDimension" => max_compute_workgroups_per_dimension, Maximum;
 }
 
-/// What an adapter reports: its own limits, with `maxImmediateSize` 0 since immediates are not
-/// exposed.
+/// Count limits an adapter reports no higher than the WebGPU default: engines size shaders and
+/// pools to them (Pixi's batcher takes `maxSampledTexturesPerShaderStage` textures, and the Mali
+/// reports 838,860, which runs it out of memory). A real value below the default stays.
+/// Capacity limits (texture, buffer and binding sizes) stay as the adapter reports them.
+const CLAMPED: &[&str] = &[
+    "maxSampledTexturesPerShaderStage",
+    "maxSamplersPerShaderStage",
+    "maxStorageBuffersPerShaderStage",
+    "maxStorageTexturesPerShaderStage",
+    "maxUniformBuffersPerShaderStage",
+    "maxBindingsPerBindGroup",
+    "maxDynamicUniformBuffersPerPipelineLayout",
+    "maxDynamicStorageBuffersPerPipelineLayout",
+    "maxComputeWorkgroupsPerDimension",
+];
+
+/// What an adapter reports: its own limits, the count limits clamped down to the defaults, and
+/// `maxImmediateSize` 0 since immediates are not exposed. `requiredLimits` are checked against
+/// these, so a page never gets more than the adapter shows.
 pub(crate) fn adapter_limits(adapter: &wgpu::Limits) -> wgpu::Limits {
+    let defaults = wgpu::Limits::default();
     let mut limits = adapter.clone();
+    for name in CLAMPED {
+        if let (Some(real), Some(default)) = (limit(adapter, name), limit(&defaults, name)) {
+            set_limit(&mut limits, name, real.min(default));
+        }
+    }
+    // A stage's own storage limits never pass the clamped per-stage ones they refine.
+    limits.max_storage_buffers_in_vertex_stage = limits
+        .max_storage_buffers_in_vertex_stage
+        .min(limits.max_storage_buffers_per_shader_stage);
+    limits.max_storage_buffers_in_fragment_stage = limits
+        .max_storage_buffers_in_fragment_stage
+        .min(limits.max_storage_buffers_per_shader_stage);
+    limits.max_storage_textures_in_vertex_stage = limits
+        .max_storage_textures_in_vertex_stage
+        .min(limits.max_storage_textures_per_shader_stage);
+    limits.max_storage_textures_in_fragment_stage = limits
+        .max_storage_textures_in_fragment_stage
+        .min(limits.max_storage_textures_per_shader_stage);
     limits.max_immediate_size = 0;
     limits
 }
@@ -239,6 +275,43 @@ mod tests {
         }
         assert_eq!(feature("timestamp-query"), None);
         assert_eq!(feature("wgpu-shader-f64"), None);
+    }
+
+    #[test]
+    fn count_limits_are_clamped_down_to_the_defaults_and_capacities_stay() {
+        let mut real = wgpu::Limits::default();
+        real.max_sampled_textures_per_shader_stage = 838_860;
+        real.max_bindings_per_bind_group = 500;
+        real.max_storage_buffers_in_fragment_stage = 64;
+        real.max_storage_buffers_per_shader_stage = 64;
+        real.max_buffer_size = 1 << 40;
+        real.max_texture_dimension_2d = 16384;
+        let shown = adapter_limits(&real);
+        assert_eq!(shown.max_sampled_textures_per_shader_stage, 16);
+        assert_eq!(
+            shown.max_bindings_per_bind_group, 500,
+            "a real value below the default stays"
+        );
+        assert_eq!(shown.max_storage_buffers_per_shader_stage, 8);
+        assert_eq!(shown.max_storage_buffers_in_fragment_stage, 8);
+        assert_eq!(shown.max_buffer_size, 1 << 40, "capacities are real");
+        assert_eq!(shown.max_texture_dimension_2d, 16384);
+        // requiredLimits are checked against what the adapter shows, not what it has.
+        let ask = |value: u64| {
+            device_limits(
+                &shown,
+                &[("maxSampledTexturesPerShaderStage".into(), value)],
+            )
+        };
+        assert!(ask(17).is_err());
+        assert_eq!(ask(16).unwrap().max_sampled_textures_per_shader_stage, 16);
+        assert_eq!(
+            CLAMPED
+                .iter()
+                .filter(|name| LIMITS.iter().any(|(known, _)| known == *name))
+                .count(),
+            9
+        );
     }
 
     #[test]
