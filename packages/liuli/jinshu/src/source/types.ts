@@ -91,8 +91,39 @@ export type ValidateBatchHook = (
 
 /** The stored document: parsed, or the file's text in the source's `format`. */
 export type LoadResult =
-  | { readonly doc: JinshuDocument; readonly version: string }
-  | { readonly text: string; readonly version: string };
+  | {
+      readonly doc: JinshuDocument;
+      readonly version: string;
+      /** @default false */
+      readonly readOnly?: boolean;
+    }
+  | {
+      readonly text: string;
+      readonly version: string;
+      /** @default false */
+      readonly readOnly?: boolean;
+    };
+
+/** The stored file's version, read without its content. */
+export type VersionResult =
+  | {
+      readonly version: string;
+      /** @default false */
+      readonly readOnly?: boolean;
+      readonly missing?: never;
+    }
+  | {
+      /** The stored file was deleted, moved, or had its access permanently revoked. */
+      readonly missing: true;
+    };
+
+/** What `saveAs` is given: the current draft and its serialized text in the source's `format`. */
+export interface JinshuSaveAsRequest {
+  readonly doc: JinshuDocument;
+  readonly text: string;
+}
+
+export type RefreshOutcome = 'current' | 'reloaded' | 'conflict' | 'missing' | 'failed';
 
 /** The draft serialized in the source's `format`, ready to write as a file. */
 export interface SaveFile {
@@ -113,7 +144,14 @@ export type SaveResult =
       | { readonly remoteDoc: JinshuDocument }
       | { readonly remoteText: string }
     ))
-  | { readonly status: 'failed'; readonly error: string };
+  | {
+      readonly status: 'failed';
+      readonly error: string;
+      /** The storage's error code, e.g. `E_NOT_FOUND` when the file was deleted or moved. */
+      readonly code?: string;
+      /** The storage's error reason, e.g. `accessRevoked`. */
+      readonly reason?: string;
+    };
 
 /** Local key-value storage for crash recovery: `lx.storage` fits as it is. */
 /** Reading progress by document key; one store can serve every document. */
@@ -137,6 +175,16 @@ export interface JinshuSourceOptions extends CheckOptions {
   readonly defaultVersion?: string;
   readonly load?: () => Promise<LoadResult>;
   readonly save?: (request: JinshuSaveRequest) => Promise<SaveResult>;
+  /** Human-readable name (e.g. `file.name`) shown in conflict and failure banners. */
+  readonly label?: string;
+  /** Lightweight stored-version probe without reading content; enables `refresh()`. */
+  readonly getVersion?: () => Promise<VersionResult>;
+  /**
+   * Saves the current draft to a new destination ("Save as…" on conflict, failed save, read-only or
+   * missing file). Resolves `{ saved: true }` once written, or `{ saved: false }` if the person
+   * dismissed the dialog (leaving the conflict or dirty draft untouched).
+   */
+  readonly saveAs?: (request: JinshuSaveAsRequest) => Promise<{ readonly saved: boolean }>;
   /** Keeps an unsaved draft across a crash; `lx.storage` as it is. */
   readonly storage?: JinshuDraftStorage;
   /**
@@ -172,6 +220,13 @@ export interface JinshuSourceState {
   /** Unsaved changes are anything but `saved`. */
   readonly saveStatus: JinshuSaveStatus;
   readonly saveError?: string;
+  /** @default false */
+  readonly readOnly?: boolean;
+  /** @default false */
+  readonly missing?: boolean;
+  /** @default false */
+  readonly canSaveAs?: boolean;
+  readonly label?: string;
   readonly problems: readonly Problem[];
   readonly suggestions: readonly Suggestion[];
   readonly conflicts: readonly ConflictItem[];
@@ -275,11 +330,16 @@ export interface SnapshotPolicy {
   readonly format?: JinshuFormat;
   /** The source saves on its own (`saveMode: 'auto'`), so the editor shows where saving stands, not a Save button. @default false */
   readonly autoSave?: boolean;
+  /** @default false */
+  readonly readOnly?: boolean;
+  /** @default false */
+  readonly canSaveAs?: boolean;
+  readonly label?: string;
 }
 
 export type ChannelReviewAction = 'accept' | 'reject' | 'accept-all' | 'reject-all';
 export type ChannelHistoryAction = 'undo' | 'redo' | 'undo-batch';
-export type ChannelSaveAction = 'save' | 'confirm-agent-save' | 'cancel-agent-save' | 'resolve-conflict';
+export type ChannelSaveAction = 'save' | 'save-as' | 'confirm-agent-save' | 'cancel-agent-save' | 'resolve-conflict';
 export type ConflictResolution = 'mine' | 'theirs' | 'copy';
 export type ChannelMediaAction = 'pick' | 'upload' | 'files';
 export type ChannelMediaKind = 'image' | 'video' | 'audio' | 'file';
@@ -333,7 +393,17 @@ export type ChannelServerMessage =
   | { readonly t: 'history'; readonly entries: readonly HistoryEntry[]; readonly canUndo: boolean; readonly canRedo: boolean }
   | { readonly t: 'save-request'; readonly origin: Origin; readonly summary?: string }
   /** Where saving stands; sent on open and whenever it changes, so a page needs no flags of its own. */
-  | { readonly t: 'save-state'; readonly saveStatus: JinshuSaveStatus; readonly saveError?: string }
+  | {
+      readonly t: 'save-state';
+      readonly saveStatus: JinshuSaveStatus;
+      readonly saveError?: string;
+      /** @default false */
+      readonly missing?: boolean;
+      /** `saveError` is from checking the stored version, not from saving. @default false */
+      readonly checkFailed?: boolean;
+    }
+  /** A clean draft was replaced by the stored file another program changed. */
+  | { readonly t: 'reloaded' }
   /** The save a `save` message with `requestId` asked for has finished; not ok on a conflict or failure. */
   | { readonly t: 'save-result'; readonly requestId: string; readonly ok: boolean }
   | { readonly t: 'upload-progress'; readonly blockId: string; readonly ratio: number }
@@ -380,9 +450,20 @@ export interface JinshuSource {
   /** Accepts or rejects one suggestion, or all of them without an id. */
   review(action: 'accept' | 'reject', suggestionId?: string): EditResult;
   save(): Promise<SaveResult>;
+  /** Saves the current draft to a new destination via `options.saveAs`. */
+  saveAs(): Promise<{ readonly saved: boolean }>;
+  /**
+   * Probes `getVersion()` against `baseVersion` (waiting for any in-flight save first):
+   * - `'current'`: version matches, or version changed while the loaded bytes match the saved base.
+   * - `'reloaded'`: bytes changed and nothing is unsaved — reloads via `load()`, keeping block ids.
+   * - `'conflict'`: bytes changed while work is unsaved — loads remote text into the version `ConflictItem`.
+   * - `'missing'`: `getVersion()` reported `{ missing: true }` — stops auto-save retries.
+   * - `'failed'`: `getVersion()` or `load()` threw a transient error — records `saveError`, never throws.
+   */
+  refresh(): Promise<RefreshOutcome>;
   /** Answers an agent's save request: saves, or records the refusal; `null` when none waits. */
   answerSaveRequest(accept: boolean): Promise<SaveResult | null>;
-  /** Settles a save conflict: `mine` overwrites, `theirs` drops the draft, `copy` keeps it unsaved. */
+  /** Settles a save conflict: `mine` writes against `remoteVersion`, `theirs` drops the draft, `copy` invokes `saveAs`. */
   resolveConflict(resolution: ConflictResolution): Promise<SaveResult | null>;
   /** Loads the stored document again, replacing the draft. */
   reload(): Promise<JinshuSourceState>;

@@ -9,6 +9,7 @@ export interface JinshuBindablePage<Data> {
   /** Aborted as the page unloads. */
   readonly signal: AbortSignal;
   readonly visible: { watch(callback: (visible: boolean) => unknown): () => void };
+  readonly focused?: { watch(callback: (focused: boolean) => unknown): () => void };
 }
 
 export interface JinshuSources {
@@ -94,11 +95,18 @@ export function createJinshuSources(
       const offVisible = page.visible.watch(visible => {
         if (!visible && leaving) internals(leaving).saveOnLeave();
       });
+      let wasFocused: boolean | undefined;
+      const offFocused = page.focused?.watch(focused => {
+        const gained = wasFocused === false && focused === true;
+        wasFocused = focused;
+        if (gained && leaving) void leaving.refresh();
+      });
       page.signal.addEventListener(
         'abort',
         () => {
           stop();
           offVisible();
+          offFocused?.();
           if (leaving) internals(leaving).saveOnLeave();
         },
         { once: true },

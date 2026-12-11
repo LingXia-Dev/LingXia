@@ -231,6 +231,7 @@ describe('Agent tools: jinshu_read waitMs', () => {
         key: 'w3',
         defaultDoc: lesson(),
         agentSave: 'allow',
+        saveAs: async () => ({ saved: true }),
         save: async () => (++calls === 1 ? { status: 'conflict', remoteDoc: theirs, remoteVersion: 'v9' } : { status: 'saved', version: 'v10' }),
       });
       const t = toolsOver({ w3: source });
@@ -244,7 +245,7 @@ describe('Agent tools: jinshu_read waitMs', () => {
       const res = await pending;
       assert.deepEqual(res.data.reviews.map(r => [r.kind, r.resolution]), [['conflict', resolution]]);
       assert.equal(res.data.conflictWaiting, false);
-      assert.equal(source.getState().doc.blocks.some(b => b.id === 'p2'), resolution !== 'theirs');
+      assert.equal(source.getState().doc.blocks.some(b => b.id === 'p2'), resolution === 'mine');
     }
   });
 
