@@ -1301,7 +1301,15 @@ test('a written-out path over the segment limit fails the build at its d; a comp
   });
 });
 
-test('GPU View rejects importing @lingxia/native directly', async () => {
+test('GPU View rejects importing @lingxia/native or Logic-only @lingxia/logic subpaths as values, while allowing type imports and shared subpaths', async () => {
+  for (const spec of ['@lingxia/logic', '@lingxia/logic/page', '@lingxia/logic/store', '@lingxia/logic/mocks', '@lingxia/logic/automation', '@lingxia/logic/testing', '@lingxia/native', '@lingxia/native/echo']) {
+    flags(`import { x } from '${spec}';\nexport function render() { return <text>{String(x)}</text>; }`, /VIEW_LX:/);
+    flags(`export { x } from '${spec}';\nexport function render() { return <text>Hi</text>; }`, /VIEW_LX:/);
+    flags(`export function render() { return <button onClick={() => import('${spec}')}>Go</button>; }`, /VIEW_LX:/);
+    clean(`import type { X } from '${spec}';\nexport type { X } from '${spec}';\nexport function render() { return <text>Hi</text>; }`);
+  }
+  for (const shared of ['@lingxia/logic/error', '@lingxia/logic/time', '@lingxia/logic/format'])
+    clean(`import * as m from '${shared}';\nexport function render() { return <text>{String(Boolean(m))}</text>; }`);
   const dir = await mkdtemp(join(tmpdir(), 'lx-view-native-'));
   try {
     await writeFile(

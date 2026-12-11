@@ -172,6 +172,14 @@ function fontProblem(name, text) {
 
 // Targets only Logic can open: they need its caller identity (`lx.nav.go` reads them).
 const logicTargets = ['app', 'url', 'declared'];
+// Pure subpaths of `@lingxia/logic` that carry neither `lx` nor Logic state containers, so Views share them.
+const sharedLogicSubpaths = new Set(['@lingxia/logic/error', '@lingxia/logic/time', '@lingxia/logic/format']);
+const isLogicOnlyModule = spec =>
+  spec === '@lingxia/native' || spec.startsWith('@lingxia/native/') ||
+  ((spec === '@lingxia/logic' || spec.startsWith('@lingxia/logic/')) && !sharedLogicSubpaths.has(spec));
+const logicOnlyMessage = spec => spec === '@lingxia/native' || spec.startsWith('@lingxia/native/')
+  ? `VIEW_LX: ${spec} is Logic-only; a GPU View cannot call native routes directly, call them from a Logic action`
+  : `VIEW_LX: ${spec} is Logic-only; a View imports its types with \`import type\`, and does a call in a Logic action`;
 // The object literals a `to={…}` expression may evaluate to, through parentheses, casts and branches.
 function literalTargets(node, found = []) {
   if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isNonNullExpression(node)) literalTargets(node.expression, found);
@@ -317,16 +325,17 @@ export function audit(source, filename, { appColors, logic = true } = {}) {
       const symbol = ts.isShorthandPropertyAssignment(parent) ? checker.getShorthandAssignmentValueSymbol(parent) : checker.getSymbolAtLocation(node);
       if (!propertyName && !symbol) report(node, `VIEW_DOM: ${node.text} is unavailable in GPU Views`);
     }
-    // `@lingxia/logic` carries the host's `lx`; a View imports only its types.
-    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text === '@lingxia/logic') {
-      const clause = node.importClause;
-      const values = clause && !clause.isTypeOnly && (clause.name || (clause.namedBindings && (ts.isNamespaceImport(clause.namedBindings) || clause.namedBindings.elements.some(element => !element.isTypeOnly))));
-      if (values) report(node, "VIEW_LX: @lingxia/logic is Logic-only; a View imports its types with `import type`, and does a call in a Logic action");
+    // `@lingxia/logic` (except its shared pure subpaths) and `@lingxia/native` belong to Logic; a View imports only types.
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+      const spec = node.moduleSpecifier.text;
+      const values = ts.isImportDeclaration(node)
+        ? (node.importClause ? (!node.importClause.isTypeOnly && Boolean(node.importClause.name || (node.importClause.namedBindings && (ts.isNamespaceImport(node.importClause.namedBindings) || node.importClause.namedBindings.elements.some(element => !element.isTypeOnly))))) : true)
+        : (!node.isTypeOnly && (!node.exportClause || !ts.isNamedExports(node.exportClause) || (node.exportClause.elements.length > 0 && node.exportClause.elements.some(element => !element.isTypeOnly))));
+      if (values && isLogicOnlyModule(spec)) report(node, logicOnlyMessage(spec));
     }
-    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text === '@lingxia/native') {
-      const clause = node.importClause;
-      const values = clause && !clause.isTypeOnly && (clause.name || (clause.namedBindings && (ts.isNamespaceImport(clause.namedBindings) || clause.namedBindings.elements.some(element => !element.isTypeOnly))));
-      if (values) report(node, "VIEW_LX: @lingxia/native is Logic-only; a GPU View cannot call native routes directly, call them from a Logic action");
+    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) {
+      const spec = node.arguments[0].text;
+      if (isLogicOnlyModule(spec)) report(node, logicOnlyMessage(spec));
     }
     // `lx` is Logic's; a View reaches it only through an action. A local binding named lx is fine.
     if (ts.isIdentifier(node) && node.text === 'lx') {
