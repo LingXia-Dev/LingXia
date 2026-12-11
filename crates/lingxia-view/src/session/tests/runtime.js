@@ -9827,6 +9827,15 @@ ${compose(hook, seen)}`;}
     shared2 = void 0;
   }
 
+  // src/runtime/host-wait.js
+  var native3 = globalThis.__lingxiaHostTimer;
+  delete globalThis.__lingxiaHostTimer;
+  var hostDriven = typeof native3 === "function";
+  function hostWait(ms, what, fn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (hostDriven) native3(ms, fn);
+    else pageTimer(ms, what, fn);
+  }
+
   // src/runtime/webgpu/gpu.js
   var warn2 = (message) => {
     return globalThis.__lingxiaWarn?.(`VIEW_WEBGPU: ${message}`);
@@ -9980,7 +9989,7 @@ ${compose(hook, seen)}`;}
   _wgsl = new WeakMap();
   var after = (ms) => {
     return new Promise((resolve) => {
-      return pageTimer(ms, "requestAdapter", resolve);
+      return hostWait(ms, "requestAdapter", resolve);
     });
   };
   async function adapterFor(featureLevel, fallback) {
@@ -10937,7 +10946,7 @@ ${compose(hook, seen)}`;}
     state2.onFlushAnswer?.();
     if (!state2.dead) {
       awaiting.add(state2);
-      schedulePoll();
+      schedulePoll(state2);
     }
   }
   function news(state2) {
@@ -10968,22 +10977,31 @@ ${compose(hook, seen)}`;}
       return state2.requests.set(id, resolve);
     });
     awaiting.add(state2);
-    schedulePoll();
+    schedulePoll(state2);
     return { id, answer };
   }
   function pollDevices() {
     native2("Poll")?.();
   }
-  function schedulePoll() {
+  function schedulePoll(state2) {
+    const watch = native2("Watch");
+    if (watch) {
+      watch(state2.id);
+      return;
+    }
     if (pollTimer !== null) return;
     pollTimer = true;
-    pageTimer(4, "a WebGPU request", () => {
+    hostWait(4, "a WebGPU request", () => {
       pollTimer = null;
       if (!awaiting.size) return;
       pollDevices();
-      for (const state2 of [...awaiting]) if (!state2.dead) news(state2);
-      if (awaiting.size) schedulePoll();
+      for (const state3 of [...awaiting]) if (!state3.dead) news(state3);
+      if (awaiting.size) schedulePoll([...awaiting][0]);
     });
+  }
+  function gpuWake(id) {
+    pollNow();
+    for (const state2 of awaiting) if (state2.id === id) native2("Watch")?.(id);
   }
   function resetPolling() {
     pollTimer = null;
@@ -18716,8 +18734,8 @@ ${site}` : ""}`);
       setState(own2, state2);
       if (state2 === "running") return Promise.resolve();
       return new Promise((resolve, reject) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        const entry = { resolve, reject, timer: null };
-        entry.timer = globalThis.setTimeout?.(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const entry = { resolve, reject };
+        hostWait(PENDING_WARN_MS, "resume()", () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           if (own2.resumes.includes(entry)) warn7(`resume() has waited ${PENDING_WARN_MS / 1e3} s while the context is ${own2.state}; it settles when the page shows again or the interruption ends. Don't await it before drawing or input`);
         }, PENDING_WARN_MS);
         own2.resumes.push(entry);
@@ -18759,10 +18777,7 @@ ${site}` : ""}`);
     own2.state = state2;
     if (state2 === "running") {
       const resumes = own2.resumes.splice(0);
-      for (const entry of resumes) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        globalThis.clearTimeout?.(entry.timer);
-        entry.resolve();
-      }
+      for (const entry of resumes) {if(__lx_load(__lx_abort,0))throw __lx_abort;entry.resolve();}
     }
     fire(own2.context, "statechange");
     session.recheck();
@@ -18771,7 +18786,6 @@ ${site}` : ""}`);
     own2.closed = true;
     contexts.delete(own2.id);
     for (const entry of own2.resumes.splice(0)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      globalThis.clearTimeout?.(entry.timer);
       entry.reject(named7("InvalidStateError", "resume: the AudioContext closed"));
     }
     for (const [, entry] of own2.decodes) {if(__lx_load(__lx_abort,0))throw __lx_abort;entry.reject(named7("InvalidStateError", "decodeAudioData: the AudioContext closed"));}
@@ -18860,11 +18874,6 @@ ${site}` : ""}`);
   };
   handlerProperty(AudioSession, "statechange");
   var session = new AudioSession(KEY);
-
-  // src/runtime/host-wait.js
-  var native3 = globalThis.__lingxiaHostTimer;
-  delete globalThis.__lingxiaHostTimer;
-  var hostDriven = typeof native3 === "function";
 
   // src/runtime/std-timers.js
   if (hostDriven) {
@@ -19063,6 +19072,7 @@ ${site}` : ""}`);
       __lingxiaGpuCanvasVisible: gpuCanvasVisible,
       __lingxiaGpuCanvasLose: loseGpu,
       __lingxiaGpuTaskEnd: gpuTaskEnd,
+      __lingxiaGpuWake: gpuWake,
       __lingxiaOffscreen2dTaskEnd: offscreen2dTaskEnd,
       __lingxiaTakeKeyCommands: takeKeyCommands,
       __lingxiaKeyCommand: keyCommand,

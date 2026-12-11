@@ -2664,6 +2664,10 @@ impl<A: PlatformAdapter> Inner<A> {
                     for decode in session.take_bitmap_decodes() {
                         inner.decode_bitmap(decode);
                     }
+                    #[cfg(feature = "gpu")]
+                    for poller in session.take_gpu_pollers() {
+                        inner.poll_gpu(poller);
+                    }
                     if session.take_yield() {
                         inner.yield_asked();
                     }

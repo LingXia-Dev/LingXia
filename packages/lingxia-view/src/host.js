@@ -31,7 +31,7 @@ import { OffscreenCanvas, gpuCanvasVisible } from './runtime/gpu-canvas.js';
 import { OffscreenCanvasRenderingContext2D, offscreen2dTaskEnd } from './runtime/offscreen-canvas-2d.js';
 import { ImageBitmap, createImageBitmap, bitmapDone } from './runtime/image-bitmap.js';
 import { requestAnimationFrame, cancelAnimationFrame, animationFrame } from './runtime/animation-frame.js';
-import { gpu, loseGpu, gpuTaskEnd, exposeWebGPU, hasWebGPU, installTestHook as installWebGPUTestHook } from './runtime/webgpu/index.js';
+import { gpu, loseGpu, gpuTaskEnd, gpuWake, exposeWebGPU, hasWebGPU, installTestHook as installWebGPUTestHook } from './runtime/webgpu/index.js';
 globalThis.__lingxiaRegisterCatalogue = registerLanguageCatalogue;
 
 // An unbound date or time field's own value in the user's clock and language, as a bound one
@@ -109,7 +109,7 @@ export function publishHost(render, catalog, page) {
     __lingxiaReceiveActionResponse: receiveActionResponse, __lingxiaTakeActionErrors: takeActionErrors, __lingxiaTakeHandlerFailure: takeHandlerFailure, __lingxiaSetLoudFailures: setLoudFailures,
     __lingxiaReleasePress: releasePress, __lingxiaRepeatPress: repeatPress, __lingxiaEndRepeat: endRepeat, __lingxiaRequestLeave: requestLeave,
     __lingxiaEnvReads: envReads, __lingxiaSetNow: setNow, __lingxiaPageTasks: setPageTasks, __lingxiaRunYields: runYields, __lingxiaLongTask: longTask,
-    __lingxiaAnimationFrame: animationFrame, __lingxiaGpuCanvasVisible: gpuCanvasVisible, __lingxiaGpuCanvasLose: loseGpu, __lingxiaGpuTaskEnd: gpuTaskEnd, __lingxiaOffscreen2dTaskEnd: offscreen2dTaskEnd,
+    __lingxiaAnimationFrame: animationFrame, __lingxiaGpuCanvasVisible: gpuCanvasVisible, __lingxiaGpuCanvasLose: loseGpu, __lingxiaGpuTaskEnd: gpuTaskEnd, __lingxiaGpuWake: gpuWake, __lingxiaOffscreen2dTaskEnd: offscreen2dTaskEnd,
     __lingxiaTakeKeyCommands: takeKeyCommands, __lingxiaKeyCommand: keyCommand,
     __lingxiaRunTimers: runTimers, __lingxiaTimerDue: timerDue, __lingxiaTimersChanged: timersChanged, __lingxiaTimerThrew: timerThrew,
     __lingxiaAutomationAction: automationAction, __lingxiaTakeAutomationResults: takeAutomationResults,

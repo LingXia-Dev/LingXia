@@ -572,3 +572,45 @@ fn a_blob_from_an_object_url_decodes_and_uploads_flipped() {
     assert_eq!(js(&page, "out.slice(0,-1).join(', ')"), "1x2, 255/0/0/255");
     assert_eq!(page.image_bitmap_bytes(), 8);
 }
+
+/// On a hidden page, with no timer and no poll from the page: the device's poller thread waits
+/// on its work and wakes the page, which settles `mapAsync` and `onSubmittedWorkDone`.
+#[test]
+fn a_hidden_page_settles_map_async_on_its_devices_poller() {
+    let Some(mut page) = page() else { return };
+    page.set_timers_hidden(true);
+    page.eval(
+        "globalThis.out=[];(async()=>{const gpu=__lingxiaWebGPUTest.gpu;\
+         const d=await (await gpu.requestAdapter()).requestDevice();out.push('device');\
+         const src=d.createBuffer({size:16,usage:0xc}),read=d.createBuffer({size:16,usage:9});\
+         d.queue.writeBuffer(src,0,new Uint32Array([7,7,7,7]));\
+         const e=d.createCommandEncoder();e.copyBufferToBuffer(src,0,read,0,16);d.queue.submit([e.finish()]);\
+         await d.queue.onSubmittedWorkDone();out.push('worked');await read.mapAsync(1);\
+         out.push(new Uint32Array(read.getMappedRange())[0]);})().catch(e=>out.push(e.message)).finally(()=>out.push('done'))",
+    )
+    .unwrap();
+    let mut wakes = 0;
+    for _ in 0..500 {
+        while page.take_yield() {
+            page.run_yields().unwrap();
+        }
+        page.run_standard_timers().unwrap();
+        // As the host's poller thread: wait on the device's work, wake the page, again while it waits.
+        for poller in page.take_gpu_pollers() {
+            for _ in 0..100 {
+                assert!(poller.wait(), "the device lives");
+                wakes += 1;
+                let (waits, _) = page.webgpu_wake(poller.id).unwrap();
+                if !waits {
+                    break;
+                }
+            }
+        }
+        if js(&page, "String(out.at(-1)==='done')") == "true" {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert_eq!(js(&page, "out.join()"), "device,worked,7,done");
+    assert!(wakes >= 1, "settled through the poller");
+}

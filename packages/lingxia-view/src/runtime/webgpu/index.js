@@ -2,7 +2,7 @@
 // globals, where the native side has WebGPU.
 import { gpu, GPU, GPUAdapter, GPUAdapterInfo, GPUSupportedLimits } from './gpu.js';
 import { GPUDevice, GPUQueue, GPUDeviceLostInfo, loseGpuDevices, resetGpuDevices, liveDevices, pollLost, gpuTaskEnd, stateOf } from './device.js';
-import { objectInterfaces, rawCreate, flush, pollNow } from './objects.js';
+import { objectInterfaces, rawCreate, flush, pollNow, gpuWake } from './objects.js';
 import { errorInterfaces } from './errors.js';
 import { GPUSupportedFeatures, WGSLLanguageFeatures } from './setlike.js';
 import { loseGpuCanvases } from '../gpu-canvas.js';
@@ -45,7 +45,7 @@ export function loseGpu(why = 'lxdev page lose-device') {
   return JSON.stringify({ ended, devices });
 }
 
-export { resetGpuDevices, liveDevices, pollLost, gpuTaskEnd };
+export { resetGpuDevices, liveDevices, pollLost, gpuTaskEnd, gpuWake };
 
 /**
  * What tests and the bench drive the binding through: setup objects made by their raw create op,

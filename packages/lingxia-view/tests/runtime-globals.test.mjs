@@ -1,5 +1,6 @@
 // The View's own runtime meets the deny table too: a global the isolate lacks fails at run time
-// (`setTimeout` once broke requestAdapter on phones), so the runtime reaches none unguarded.
+// (`setTimeout` once broke requestAdapter on phones), so the runtime reaches none unguarded. Nor
+// does it wait on the page's timers, which a hidden page throttles: its waits are `hostWait`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -50,4 +51,13 @@ test('a bare setTimeout is found; a typeof test, a globalThis read and a local a
   assert.deepEqual(deniedUses('await new Promise(r => setTimeout(r, 1));', denied).map(use => use.name), ['setTimeout']);
   assert.deepEqual(deniedUses("typeof setTimeout === 'function'; globalThis.setTimeout?.(f); const o = { setTimeout: 1 };", denied), []);
   assert.deepEqual(deniedUses('function setTimeout() {} setTimeout();', denied), []);
+});
+
+test("the runtime's own waits never use the page's timers", () => {
+  const timers = new Set(['setTimeout', 'setInterval']);
+  const found = files(SRC).flatMap(path => {
+    const source = readFileSync(path, 'utf8').replace(/globalThis\.(setTimeout|setInterval)\b/g, '$1');
+    return deniedUses(source, timers).map(use => `${relative(SRC, path)}:${use.line} ${use.name}`);
+  });
+  assert.deepEqual(found, []);
 });

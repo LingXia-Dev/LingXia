@@ -3,7 +3,7 @@ import { INTERNAL, GPUSupportedFeatures, WGSLLanguageFeatures } from './setlike.
 import { GPU_FEATURE_NAMES, POWER_PREFERENCES, bool, dictionary, enumValue, operationError, promising, record, sequence, string, u64 } from './idl.js';
 import { openDevice } from './device.js';
 import { scheduler } from '../task.js';
-import { pageTimer } from '../timers.js';
+import { hostWait } from '../host-wait.js';
 
 import { native } from './native.js';
 const warn = message => globalThis.__lingxiaWarn?.(`VIEW_WEBGPU: ${message}`);
@@ -114,8 +114,8 @@ export class GPU {
   }
 }
 
-// The View has no `setTimeout`: waits run on the page's own timers.
-const after = ms => new Promise(resolve => pageTimer(ms, 'requestAdapter', resolve));
+// A runtime wait: never throttled, so an adapter still opening is found on a hidden page too.
+const after = ms => new Promise(resolve => hostWait(ms, 'requestAdapter', resolve));
 
 async function adapterFor(featureLevel, fallback) {
   try {

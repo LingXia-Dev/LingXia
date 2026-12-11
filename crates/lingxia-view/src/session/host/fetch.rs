@@ -80,6 +80,52 @@ impl<A: PlatformAdapter> Inner<A> {
         }
     }
 
+    /// Worker, after View code ran: a thread waits on a device's GPU work, so maps and work-done
+    /// callbacks settle when the GPU finishes, hidden or not, with no timer polling. It ends when
+    /// the page no longer waits on the device, or the device or page is gone.
+    #[cfg(feature = "gpu")]
+    pub(super) fn poll_gpu(self: &Arc<Self>, poller: crate::session::webgpu::Poller) {
+        let page = self.lifecycle.page();
+        let inner = self.clone();
+        let spawned = std::thread::Builder::new()
+            .name("lingxia-view-gpu-poll".into())
+            .spawn(move || {
+                let id = poller.id;
+                let mut idle = 0u32;
+                while poller.wait() {
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    inner.work(
+                        Guard::Page(page),
+                        move |_, session| {
+                            let woke = session.webgpu_wake(id);
+                            let _ = tx.send(matches!(woke, Ok((true, _))));
+                            woke
+                        },
+                        |inner, result| match result {
+                            Some(Ok((_, true))) => {
+                                inner.main().dirty = true;
+                                inner.schedule();
+                            }
+                            Some(Err(error)) => inner.adapter.warn(&error),
+                            _ => {}
+                        },
+                    );
+                    // No answer: the page went before the wake ran.
+                    match rx.recv() {
+                        Ok(true) => {}
+                        _ => return,
+                    }
+                    // Work done yet a callback still due (it settles at a later poll): back off
+                    // rather than spin.
+                    idle = (idle + 1).min(4);
+                    std::thread::sleep(std::time::Duration::from_millis(u64::from(idle)));
+                }
+            });
+        if let Err(error) = spawned {
+            log::error!(target: "lingxia_view", "VIEW_WEBGPU: no thread to poll a device: {error}");
+        }
+    }
+
     /// Fetches still in flight, which disposal cancels. One a hot-swapped-out isolate started
     /// still lands, and finds nothing: ids are unique across isolates.
     pub(super) fn take_fetch_tokens(&self) -> Vec<u64> {

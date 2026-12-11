@@ -10,7 +10,7 @@ import { abortError, dictionary, enumValue, invalidState, operationError, promis
 import { GPUCompilationInfo, GPUPipelineError, GPUUncapturedErrorEvent, gpuError } from './errors.js';
 
 import { native, words, newsBit, PENDING } from './native.js';
-import { pageTimer } from '../timers.js';
+import { hostWait } from '../host-wait.js';
 import { ImageBitmap, bitmapId, pixelsBitmap } from '../image-bitmap.js';
 import { ImageData } from '../canvas.js';
 import { OffscreenCanvas, canvasContextOf } from '../gpu-canvas.js';
@@ -117,7 +117,7 @@ export function flush(state) {
   state.onFlushAnswer?.();
   // What native settled reaches the page at the next poll, a later task as the spec queues it:
   // a request never resolves inside the task that asked.
-  if (!state.dead) { awaiting.add(state); schedulePoll(); }
+  if (!state.dead) { awaiting.add(state); schedulePoll(state); }
 }
 
 /** Takes and delivers what native settled for `state`: requests, uncaptured errors, a loss. */
@@ -153,7 +153,7 @@ function request(state) {
   const id = state.nextRequest++;
   const answer = new Promise(resolve => state.requests.set(id, resolve));
   awaiting.add(state);
-  schedulePoll();
+  schedulePoll(state);
   return { id, answer };
 }
 
@@ -162,17 +162,26 @@ function pollDevices() {
   native('Poll')?.();
 }
 
-function schedulePoll() {
+function schedulePoll(state) {
+  // A View isolate: native waits on the device's work on a thread and wakes the page.
+  const watch = native('Watch');
+  if (watch) { watch(state.id); return; }
   if (pollTimer !== null) return;
-  // While a callback is due, the page polls on its own timers (the View has no `setTimeout`).
+  // Elsewhere the page polls on a runtime wait.
   pollTimer = true;
-  pageTimer(4, 'a WebGPU request', () => {
+  hostWait(4, 'a WebGPU request', () => {
     pollTimer = null;
     if (!awaiting.size) return;
     pollDevices();
     for (const state of [...awaiting]) if (!state.dead) news(state);
-    if (awaiting.size) schedulePoll();
+    if (awaiting.size) schedulePoll([...awaiting][0]);
   });
+}
+
+/** Native, as a task of the page: device `id`'s work is done. One that still waits asks again. */
+export function gpuWake(id) {
+  pollNow();
+  for (const state of awaiting) if (state.id === id) native('Watch')?.(id);
 }
 
 /** The page's timers were reset: the next request schedules a poll afresh. */

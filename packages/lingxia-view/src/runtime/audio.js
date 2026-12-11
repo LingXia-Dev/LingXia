@@ -2,6 +2,7 @@
 // the mixer lacks are absent, not stubs.
 import { AUDIO_NODES } from './audio-nodes.js';
 import { inPageTask } from './task.js';
+import { hostWait } from './host-wait.js';
 import { EventTarget as TargetClass, Event as EventClass, handlerProperty } from './events.js';
 
 const named = (name, message) => {
@@ -489,8 +490,8 @@ export class AudioContext extends TargetClass {
     if (state === 'running') return Promise.resolve();
     // Interrupted or hidden: it settles when the context runs again, not before.
     return new Promise((resolve, reject) => {
-      const entry = { resolve, reject, timer: null };
-      entry.timer = globalThis.setTimeout?.(() => {
+      const entry = { resolve, reject };
+      hostWait(PENDING_WARN_MS, 'resume()', () => {
         if (own.resumes.includes(entry)) warn(`resume() has waited ${PENDING_WARN_MS / 1000} s while the context is ${own.state}; it settles when the page shows again or the interruption ends. Don't await it before drawing or input`);
       }, PENDING_WARN_MS);
       own.resumes.push(entry);
@@ -532,7 +533,7 @@ function setState(own, state) {
   own.state = state;
   if (state === 'running') {
     const resumes = own.resumes.splice(0);
-    for (const entry of resumes) { globalThis.clearTimeout?.(entry.timer); entry.resolve(); }
+    for (const entry of resumes) entry.resolve();
   }
   fire(own.context, 'statechange');
   session.recheck();
@@ -542,7 +543,6 @@ function closed(own) {
   own.closed = true;
   contexts.delete(own.id);
   for (const entry of own.resumes.splice(0)) {
-    globalThis.clearTimeout?.(entry.timer);
     entry.reject(named('InvalidStateError', 'resume: the AudioContext closed'));
   }
   for (const [, entry] of own.decodes) entry.reject(named('InvalidStateError', 'decodeAudioData: the AudioContext closed'));

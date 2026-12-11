@@ -10,6 +10,7 @@ use rong::IntoJSValue as _;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// Live devices per page (draft §6.2): a fifth `requestDevice` rejects.
@@ -25,6 +26,42 @@ pub(super) struct Device {
     decode_only: bool,
     /// The stream's words and arena where the engine shares memory: native reads them in place.
     stream: [Option<rong::SharedBytes>; 2],
+    /// Its poller thread's state, while the page waits on a callback of it.
+    watch: Arc<Watch>,
+}
+
+impl Drop for Device {
+    fn drop(&mut self) {
+        self.watch.alive.store(false, Ordering::Release);
+    }
+}
+
+/// Whether a device's poller runs, and whether the device still lives for it to wait on.
+#[derive(Default)]
+pub(crate) struct Watch {
+    polling: AtomicBool,
+    alive: AtomicBool,
+}
+
+/// A device the page waits on: a thread of its own blocks until its GPU work is done, which
+/// settles maps and work-done callbacks, then wakes the page to take them.
+pub(crate) struct Poller {
+    pub(crate) id: u32,
+    device: wgpu::Device,
+    watch: Arc<Watch>,
+}
+
+impl Poller {
+    /// Blocks until the device's submitted work is done. False once the device is gone.
+    pub(crate) fn wait(&self) -> bool {
+        if !self.watch.alive.load(Ordering::Acquire) {
+            return false;
+        }
+        self.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .is_ok()
+            && self.watch.alive.load(Ordering::Acquire)
+    }
 }
 
 pub(super) struct WebGpu {
@@ -49,6 +86,8 @@ pub(super) struct WebGpu {
     warned: std::collections::HashSet<String>,
     /// The page's `ImageBitmap`s, which `copyExternalImageToTexture` reads.
     bitmaps: crate::scene::bitmap::Bitmaps,
+    /// Pollers to start after the task that asked for them.
+    pollers: Vec<Poller>,
 }
 
 impl Drop for WebGpu {
@@ -78,6 +117,7 @@ impl WebGpu {
             new_ring: false,
             warned: Default::default(),
             bitmaps: Arc::clone(bitmaps),
+            pollers: Vec::new(),
         }))
     }
 
@@ -191,6 +231,10 @@ impl WebGpu {
                 exec: Exec::new(device, queue).with_bitmaps(Arc::clone(&self.bitmaps)),
                 decode_only: false,
                 stream: [None, None],
+                watch: Arc::new(Watch {
+                    polling: AtomicBool::new(false),
+                    alive: AtomicBool::new(true),
+                }),
             },
         );
         serde_json::json!({
@@ -340,6 +384,21 @@ impl WebGpu {
 
     pub(super) fn live(&self) -> usize {
         self.devices.len()
+    }
+
+    /// The page waits on a callback of device `id`: its poller starts after this task, unless it
+    /// runs already.
+    fn watch(&mut self, id: u32) {
+        let Some(device) = self.devices.get(&id) else {
+            return;
+        };
+        if !device.watch.polling.swap(true, Ordering::AcqRel) {
+            self.pollers.push(Poller {
+                id,
+                device: device.exec.device.clone(),
+                watch: Arc::clone(&device.watch),
+            });
+        }
     }
 
     /// Polls every device: callbacks due (maps, work done) settle, and the shared words say which
@@ -761,6 +820,11 @@ pub(super) fn install(
             },
         ),
     )?;
+    let webgpu = Rc::clone(state);
+    set(
+        "__lingxiaGpuWatch",
+        JSFunc::new(context, move |id: f64| webgpu.borrow_mut().watch(id as u32)),
+    )?;
     let pending = Rc::clone(pending);
     set(
         "__lingxiaGpuPending",
@@ -871,6 +935,37 @@ impl super::ViewSession {
         self.context
             .hook::<()>("__lingxiaGpuTaskEnd")
             .map_err(|e| crate::engine::js_error(&self.context, e))
+    }
+
+    /// Pollers the last task asked for, for the host to start.
+    pub(crate) fn take_gpu_pollers(&self) -> Vec<Poller> {
+        std::mem::take(&mut self.webgpu.borrow_mut().pollers)
+    }
+
+    /// Device `id`'s poller found its work done: the page takes what settled, as a task of it.
+    /// Answers whether the page still waits on it (when not, its poller ends) and whether the
+    /// callbacks left state to render.
+    pub(crate) fn webgpu_wake(&self, id: u32) -> Result<(bool, bool), String> {
+        // Off while the page runs: what it waits on next, in the callbacks' continuations too,
+        // asks again, and this poller carries on for it.
+        if let Some(device) = self.webgpu.borrow().devices.get(&id) {
+            device.watch.polling.store(false, Ordering::Release);
+        }
+        self.execute(|| {
+            self.context
+                .eval::<()>(rong::Source::from_bytes(format!("__lingxiaGpuWake({id})")))
+                .map_err(|e| crate::engine::js_error(&self.context, e))
+        })?;
+        // Asked once the task's continuations ran too.
+        let changed = self.execute(|| {
+            self.context
+                .eval::<bool>(rong::Source::from_bytes("__lingxiaTimersChanged()"))
+                .map_err(|e| crate::engine::js_error(&self.context, e))
+        })?;
+        let mut webgpu = self.webgpu.borrow_mut();
+        let before = webgpu.pollers.len();
+        webgpu.pollers.retain(|poller| poller.id != id);
+        Ok((webgpu.pollers.len() != before, changed))
     }
 
     /// The page's live WebGPU devices.
