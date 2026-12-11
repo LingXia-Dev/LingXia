@@ -1567,19 +1567,21 @@ extern "system" fn handle_drag<'a>(
     })
 }
 
-/// Back the GPU crash sentinel with a file in app-private storage; the first call wins.
+/// Backs the GPU crash sentinel with a file in `directory`, app-private storage that is not
+/// backed up; the first call in a process wins.
+pub fn install_sentinel(directory: &std::path::Path) {
+    lingxia_view::renderer::sentinel::install(Box::new(
+        lingxia_view::renderer::sentinel::FileStore(directory.join("lingxia-gpu-sentinel")),
+    ));
+}
+
 extern "system" fn gpu_sentinel<'a>(
     mut env: EnvUnowned<'a>,
     _: JClass<'a>,
     directory: JString<'a>,
 ) {
     run(&mut env, |env| {
-        let directory = text(env, &directory)?;
-        lingxia_view::renderer::sentinel::install(Box::new(
-            lingxia_view::renderer::sentinel::FileStore(
-                std::path::Path::new(&directory).join("lingxia-gpu-sentinel"),
-            ),
-        ));
+        install_sentinel(std::path::Path::new(&text(env, &directory)?));
         Ok(())
     })
 }

@@ -152,6 +152,11 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_lingxiaInit<'a>(
         lingxia_platform::traits::screenshot::set_surface_frames(lingxia_view_android::frame);
 
         let data_dir_str: String = data_dir.try_to_string(env)?;
+        // Before `init` warms the GPU for the home page: a driver that crashes compiling must be
+        // on record. `noBackupFilesDir` is the sibling of `filesDir`, which `data_dir` is.
+        if let Some(app_dir) = std::path::Path::new(&data_dir_str).parent() {
+            lingxia_view_android::install_sentinel(&app_dir.join("no_backup"));
+        }
         gpu_page::initialize(env)?;
         #[cfg(feature = "standard")]
         overlay::initialize(env)?;

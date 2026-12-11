@@ -285,6 +285,11 @@ pub fn install(store: Box<dyn SentinelStore>) {
     let _ = INSTALLED.set(Sentinel::new(store));
 }
 
+/// Whether a store is installed, so a crash while compiling would be on record.
+pub fn installed() -> bool {
+    INSTALLED.get().is_some()
+}
+
 /// Without an installed store only known-crashing drivers are refused.
 pub fn arm(adapter: &str) -> bool {
     match INSTALLED.get() {

@@ -110,7 +110,11 @@ impl Context {
     /// Opens the Vulkan device and builds its renderer before any surface exists, so the first
     /// page's draw does not compile every pipeline. False when there was nothing to warm.
     pub fn warm(&self) -> Result<bool, String> {
-        if !self.probes_adapters()? || self.every_adapter_blocked()? {
+        // Without a sentinel a driver that crashes compiling would crash every launch.
+        if !crate::renderer::sentinel::installed()
+            || !self.probes_adapters()?
+            || self.every_adapter_blocked()?
+        {
             return Ok(false);
         }
         let mut devices = self.lock()?;
@@ -1970,6 +1974,13 @@ mod tests {
         assert_eq!(read.len(), 3 * 2 * 4);
         assert_eq!(&read[..12], &[255, 0, 0, 255, 128, 64, 0, 128, 0, 0, 0, 0]);
         assert_eq!(&read[..12], &read[12..]);
+    }
+
+    #[test]
+    fn nothing_warms_before_a_sentinel_is_installed() {
+        // No test in this binary installs one; a Metal Mac would otherwise warm.
+        assert_eq!(Context::default().warm(), Ok(false));
+        assert_eq!(Context::default().device_count(), Ok(0));
     }
 
     #[test]

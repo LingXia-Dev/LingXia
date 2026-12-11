@@ -131,7 +131,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     /** Where the GPU crash sentinel keeps its record; the first call in a process wins. */
     static native void nativeGpuSentinel(String directory);
     static native void nativeGpuActive(boolean active);
-    /** Pages draw through the GPU here; false when it is not built in, the system is too old or the device is low on memory. */
+    /** Pages draw through the GPU when it is built in; without Vulkan their attach fails and they draw on the CPU. */
     static native boolean nativeGpuEnabled();
     private static Boolean gpuEnabled;
     private static boolean gpuEnabled() {
