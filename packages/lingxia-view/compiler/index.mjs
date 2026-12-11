@@ -799,7 +799,7 @@ export function identify(source, filename, label) {
           made.push(name);
         } else if (capitalized(name) && value.type === 'ObjectExpression') {
           for (const property of value.properties) {
-            if (property.type === 'Property' && !property.computed && property.key.type === 'Identifier' && capitalized(property.key.name)) {
+            if (property.type === 'Property' && property.kind === 'init' && !property.computed && property.key.type === 'Identifier' && capitalized(property.key.name)) {
               member(`${name}.${property.key.name}`, property.value);
             }
           }

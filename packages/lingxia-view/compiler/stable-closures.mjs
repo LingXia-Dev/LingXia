@@ -198,8 +198,8 @@ const enclosing = node => {
 // call's argument (`items.map(x => …)`), which runs and is not kept. A script module (`hooksOnly`)
 // has only the closures a hook or a component makes itself.
 function handedOn(fn, hooksOnly) {
-  // An object/class method `{ m() {} }` wraps a FunctionExpression, which is not a standalone expression to wrap.
-  if ((fn.parent?.type === 'Property' && fn.parent.method) || fn.parent?.type === 'MethodDefinition') return false;
+  // An object/class method or accessor (`{ m() {} }`, `{ get x() {} }`) wraps a FunctionExpression, not a standalone expression to wrap.
+  if ((fn.parent?.type === 'Property' && (fn.parent.method || fn.parent.kind !== 'init')) || fn.parent?.type === 'MethodDefinition') return false;
   let node = fn, parent = fn.parent;
   while (
     parent && (

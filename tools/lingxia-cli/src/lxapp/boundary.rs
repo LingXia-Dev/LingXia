@@ -6,7 +6,7 @@
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
-    ExportAllDeclaration, ExportNamedDeclaration, Expression, ImportDeclaration,
+    ExportAllDeclaration, ExportFromDeclaration, Expression, ImportDeclaration,
     ImportDeclarationSpecifier, ImportExpression,
 };
 use oxc_ast_visit::{Visit, walk};
@@ -448,14 +448,12 @@ impl<'a> Visit<'a> for SpecifierCollector {
         walk::walk_import_declaration(self, it);
     }
 
-    fn visit_export_named_declaration(&mut self, it: &ExportNamedDeclaration<'a>) {
-        if let Some(source) = &it.source {
-            let all_specs_types = !it.specifiers.is_empty()
-                && it.specifiers.iter().all(|spec| spec.export_kind.is_type());
-            let type_only = it.export_kind.is_type() || all_specs_types;
-            self.push(source.span.start, source.value.as_str(), type_only);
-        }
-        walk::walk_export_named_declaration(self, it);
+    fn visit_export_from_declaration(&mut self, it: &ExportFromDeclaration<'a>) {
+        let all_specs_types = !it.specifiers.is_empty()
+            && it.specifiers.iter().all(|spec| spec.export_kind.is_type());
+        let type_only = it.export_kind.is_type() || all_specs_types;
+        self.push(it.source.span.start, it.source.value.as_str(), type_only);
+        walk::walk_export_from_declaration(self, it);
     }
 
     fn visit_export_all_declaration(&mut self, it: &ExportAllDeclaration<'a>) {
