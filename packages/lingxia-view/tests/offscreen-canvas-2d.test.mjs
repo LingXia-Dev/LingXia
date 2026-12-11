@@ -340,3 +340,28 @@ test('copyExternalImageToTexture flushes a 2D OffscreenCanvas and passes its bit
   cgpu.getContext('webgpu');
   assert.equal(thrown(() => device.queue.copyExternalImageToTexture({ source: cgpu }, { texture: tex }, [8, 8])), 'NotSupportedError');
 });
+
+test('a canvas source flushes before it is held, itself included; one with no context draws nothing, a WebGPU one throws', t => {
+  const { canvases, flushes } = mockOffscreen2d(t);
+  const holds = [], released = [];
+  globalThis.__lingxiaBitmapHold = (id, pinned) => { holds.push([id, pinned]); return holds.length; };
+  globalThis.__lingxiaBitmapRelease = token => released.push(token);
+  t.after(() => { delete globalThis.__lingxiaBitmapHold; delete globalThis.__lingxiaBitmapRelease; });
+  const source = new OffscreenCanvas(4, 4), s = source.getContext('2d');
+  const target = new OffscreenCanvas(8, 8), d = target.getContext('2d');
+  s.fillRect(0, 0, 4, 4);
+  d.drawImage(source, 0, 0);
+  assert.deepEqual(flushes.map(f => f.id), [1], 'the source flushed at the call');
+  assert.deepEqual(holds, [[canvases.get(1).bitmapId, false]]);
+  d.fillRect(0, 0, 1, 1);
+  d.drawImage(target, 4, 0);
+  assert.deepEqual(flushes.map(f => f.id), [1, 2], 'a canvas drawing itself flushes what came before');
+  assert.deepEqual(holds.at(-1), [canvases.get(2).bitmapId, false]);
+  d.drawImage(new OffscreenCanvas(4, 4), 0, 0);
+  assert.equal(holds.length, 2, 'a canvas with no context holds nothing');
+  const gpu = new OffscreenCanvas(4, 4); gpu.getContext('webgpu');
+  assert.equal(thrown(() => d.drawImage(gpu, 0, 0)), 'NotSupportedError');
+  assert.equal(thrown(() => d.drawImage(new OffscreenCanvas(4, 0), 0, 0)), 'InvalidStateError');
+  target.width = 16;
+  assert.deepEqual(released, [2], 'a resize discards the stream and releases what it held');
+});

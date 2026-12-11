@@ -5,6 +5,7 @@ import { hasLocalUpdates } from '../src/runtime/hooks.js';
 import { record as recordStream, OP, canvasFrame, canvasPicture, Path2D, ImageData } from '../src/runtime/canvas.js';
 import { limits } from '../src/generated/contract.js';
 import { decode } from './support/wire.mjs';
+import { wrapBitmap } from '../src/runtime/image-bitmap.js';
 
 const render = view => { const out = decode(prepare(view, { env: {} })); commit(); return out; };
 const byId = (nodes, id) => nodes.find(node => node.testId === id);
@@ -873,6 +874,67 @@ test('a filter function ends at its closing parenthesis, and drop-shadow takes i
     OP.FILTER, 2, 0, 2, 1, 0.5, OP.FILL_RECT, 0, 0, 1, 1,
     OP.FILTER, 1, 2, 1, 2, 0, 1, 0x00ff00ff, OP.FILL_RECT, 0, 0, 1, 1,
   ]);
+});
+
+// Fake natives: each hold is a token; released tokens are listed.
+function holding(t) {
+  const holds = [], released = [];
+  globalThis.__lingxiaBitmapHold = (id, pinned) => { holds.push([id, pinned]); return holds.length; };
+  globalThis.__lingxiaBitmapRelease = token => released.push(token);
+  t.after(() => { delete globalThis.__lingxiaBitmapHold; delete globalThis.__lingxiaBitmapRelease; });
+  return { holds, released };
+}
+
+test('a bitmap draws by a hold taken at the call, once a stream; a recording that never crosses releases it', t => {
+  const { holds, released } = holding(t);
+  const a = wrapBitmap(7, 4, 2), b = wrapBitmap(8, 4, 2);
+  const drawing = record(ctx => {
+    ctx.drawImage(a, 1, 2);
+    ctx.drawImage(b, 0, 0, 8, 4);
+    ctx.drawImage(a, 3, 4);
+    ctx.drawImage(b, NaN, 0);
+  });
+  assert.deepEqual(holds, [[7, false], [8, false]], 'one hold a bitmap a stream, none for a call that draws nothing');
+  assert.deepEqual([...drawing.held], [1, 2]);
+  assert.deepEqual([...drawing.ops], [OP.DRAW_BITMAP, 0, 0, 1, 2, OP.DRAW_BITMAP, 1, 1, 0, 0, 8, 4, OP.DRAW_BITMAP, 0, 0, 3, 4]);
+  a.close();
+  assert.throws(() => record(ctx => ctx.drawImage(a, 0, 0)), { name: 'InvalidStateError' });
+  assert.throws(() => record(ctx => ctx.drawImage({}, NaN, 0)), TypeError);
+  assert.deepEqual(released, []);
+  assert.throws(() => record(ctx => { ctx.drawImage(b, 0, 0); throw Error('boom'); }), /boom/);
+  assert.deepEqual(released, [3], 'a recording that threw releases what it held');
+});
+
+test('a bitmap pattern is held pinned at createPattern and every stream that fills with it names that hold', t => {
+  const { holds, released } = holding(t);
+  const b = wrapBitmap(8, 4, 2);
+  let tiles;
+  const first = record(ctx => { tiles = ctx.createPattern(b, 'repeat'); ctx.fillStyle = tiles; ctx.fillRect(0, 0, 1, 1); });
+  const second = record(ctx => { ctx.fillStyle = tiles; ctx.fillRect(0, 0, 1, 1); });
+  assert.deepEqual(holds, [[8, true]]);
+  for (const drawing of [first, second]) {
+    assert.deepEqual([...drawing.ops.slice(0, 9)], [OP.BITMAP_PATTERN, 0, 0, 1, 0, 0, 1, 0, 0]);
+    assert.deepEqual([...drawing.held], [1]);
+    assert.deepEqual(drawing.owned, [], 'a stream never releases a pattern\'s hold');
+  }
+  assert.throws(() => record(ctx => ctx.createPattern(b, 'diagonal')), { name: 'SyntaxError' });
+  assert.deepEqual(released, [2], 'a pattern refused releases its hold');
+});
+
+test('a drawing superseded while it waits releases its holds; the one taken carries them to native', t => {
+  const { released } = holding(t);
+  reset();
+  let pad;
+  const nodes = render(() => { pad = useCanvas(); return h('page', {}, h('canvas', { ref: pad, 'aria-label': 'Live', 'data-testid': 'live' })); });
+  dispatch(byId(nodes, 'live').props.onLayout, layout(30, 10));
+  takeCanvas();
+  const bitmap = wrapBitmap(9, 2, 2);
+  pad.draw(ctx => ctx.drawImage(bitmap, 0, 0));
+  pad.draw(ctx => ctx.drawImage(bitmap, 1, 0));
+  assert.deepEqual(released, [1]);
+  const [entry] = takeCanvas();
+  assert.deepEqual([...entry[6]], [2]);
+  discard();
 });
 
 test('createPattern names its image once, goes ahead of the fill that uses it, and again once transformed', () => {

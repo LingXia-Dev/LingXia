@@ -129,7 +129,7 @@ export function flush2DContext(ctx) {
   const drawing = state.recorder.take();
   if (!drawing) return;
   checkNative(
-    requireNative('Flush', 'OffscreenCanvasRenderingContext2D')(state.id, drawing.ops, drawing.styles, drawing.texts, drawing.pixels),
+    requireNative('Flush', 'OffscreenCanvasRenderingContext2D')(state.id, drawing.ops, drawing.styles, drawing.texts, drawing.pixels, drawing.held),
     'OffscreenCanvasRenderingContext2D',
   );
 }

@@ -10,7 +10,10 @@ import { parseColor, wireColor } from '../style/css-color.js';
 import { genericWire, parseFont, serializeFont, resolveWeight } from '../style/font.js';
 import { COORD, IDENTITY, Path2D, finite, flatten, matrixInit, pathData, pathMethods, pointInPath, pointInStroke, thrown, times } from './canvas-path.js';
 import { parseFilter } from './canvas-filter.js';
-import { commitGpuCanvases, gpuCanvasLayout, resetGpuCanvases } from './gpu-canvas.js';
+import { commitGpuCanvases, gpuCanvasLayout, resetGpuCanvases, OffscreenCanvas, canvasContextOf } from './gpu-canvas.js';
+import { OffscreenCanvasRenderingContext2D, bitmapIdOf2D } from './offscreen-canvas-2d.js';
+import { ImageBitmap, bitmapId } from './image-bitmap.js';
+import { DOMException } from './events.js';
 
 export { Path2D };
 
@@ -24,7 +27,8 @@ export const OP = Object.freeze({
   TEXT_ALIGN: 35, TEXT_BASELINE: 36, DIRECTION: 37, FILL_TEXT: 38, STROKE_TEXT: 39, DRAW_IMAGE: 40,
   SMOOTHING: 41, FILL_RGBA: 42, STROKE_RGBA: 43, COMPOSITE: 44, PATH: 45, FILL_PATH: 46, STROKE_PATH: 47,
   CLIP_PATH: 48, LINES: 49, RESET: 50, TEXT_STYLE: 51, SHADOW_STYLE: 52, SHADOW_RGBA: 53, SHADOW: 54,
-  FILTER: 55, PATTERN: 56, FILL_PATTERN: 57, STROKE_PATTERN: 58, PUT_IMAGE: 59,
+  FILTER: 55, PATTERN: 56, FILL_PATTERN: 57, STROKE_PATTERN: 58, PUT_IMAGE: 59, DRAW_BITMAP: 60,
+  BITMAP_PATTERN: 61,
 });
 
 const SAVE_DEPTH = 64, DASHES = 16, GRADIENT_STOPS = 64, LINE_WIDTH = 1e4, RADIUS = 1e4, SCALE = 1e4;
@@ -137,15 +141,43 @@ function gradient(kind, geometry, cssOnly = false) {
   return object;
 }
 
+// A bitmap or canvas source's pixels as they are now, held natively until a stream that draws
+// them crosses (or, `pinned`, until released): its token, 0 for a canvas with no context.
+function holdImage(image, what, pinned = false) {
+  let id;
+  if (image instanceof ImageBitmap) {
+    id = bitmapId(image);
+    if (!id) throw new DOMException(`${what}: the ImageBitmap is closed`, 'InvalidStateError');
+  } else if (image instanceof OffscreenCanvas) {
+    if (!image.width || !image.height) throw new DOMException(`${what}: the OffscreenCanvas has no pixels`, 'InvalidStateError');
+    const ctx = canvasContextOf(image);
+    if (ctx && !(ctx instanceof OffscreenCanvasRenderingContext2D)) {
+      throw new DOMException(`${what}: View draws no WebGPU canvas in 2D; read it back with copyTextureToBuffer, or draw it with WebGPU`, 'NotSupportedError');
+    }
+    // A 2D source flushes first, so a canvas drawing itself copies what it holds.
+    id = ctx ? bitmapIdOf2D(ctx) : 0;
+  } else {
+    throw thrown('TypeError', `VIEW_CANVAS: ${what} takes an image source string, an ImageBitmap or an OffscreenCanvas; got ${show(image)}`);
+  }
+  return id ? globalThis.__lingxiaBitmapHold?.(id, pinned) ?? 0 : 0;
+}
+const releaseHeld = tokens => { for (const token of tokens) globalThis.__lingxiaBitmapRelease?.(token); };
+
 // A pattern's source, repetition and transform; `version` moves with `setTransform`.
 const patterns = new WeakMap();
 const REPETITIONS = { repeat: 0, 'repeat-x': 1, 'repeat-y': 2, 'no-repeat': 3 };
+// A bitmap pattern holds its pixels from `createPattern` until it is collected.
+const heldPatterns = typeof FinalizationRegistry === 'function' ? new FinalizationRegistry(token => releaseHeld([token])) : null;
 function pattern(src, repetition) {
-  if (typeof src !== 'string') throw thrown('TypeError', `VIEW_CANVAS: createPattern takes an image source string; got ${show(src)}`);
-  if (!src.length || utf8(src) > limits.sourceBytes || src.includes('\0')) throw canvasError('VIEW_CANVAS: createPattern takes a source of 1..8192 bytes');
   const repeat = repetition === null || repetition === '' ? 0 : REPETITIONS[repetition];
-  if (repeat === undefined) throw thrown('SyntaxError', `createPattern: ${show(repetition)} is not a repetition`);
-  const data = { src, repeat, matrix: IDENTITY, version: 0 };
+  let token = null;
+  if (typeof src !== 'string') token = holdImage(src, 'createPattern', true);
+  else if (!src.length || utf8(src) > limits.sourceBytes || src.includes('\0')) throw canvasError('VIEW_CANVAS: createPattern takes a source of 1..8192 bytes');
+  if (repeat === undefined) {
+    if (token) releaseHeld([token]);
+    throw thrown('SyntaxError', `createPattern: ${show(repetition)} is not a repetition`);
+  }
+  const data = { src, token, repeat, matrix: IDENTITY, version: 0 };
   const object = Object.freeze({
     setTransform(matrix = {}) {
       const next = matrixInit(matrix);
@@ -155,6 +187,7 @@ function pattern(src, repetition) {
     },
   });
   patterns.set(object, data);
+  if (token) heldPatterns?.register(object, token);
   return object;
 }
 
@@ -273,6 +306,13 @@ export function createRecorder({ defaultPaint = 'currentColor', target = null, o
   // ImageData pixels `putImageData` sent, cropped to the dirty rectangle.
   let pixels = [];
   let pixelBytes = 0;
+  // Held pixels the stream draws, by token; `owned` are the ones it releases if it never crosses.
+  let holds = [], holdIndex = new Map(), owned = [], bitmapsHeld = new Map();
+  const heldSlot = token => {
+    let index = holdIndex.get(token);
+    if (index === undefined) { holdIndex.set(token, index = holds.length); holds.push(token); }
+    return index;
+  };
   // Gradients this stream defined, by object: the index and version it was sent at.
   let defined = new Map();
   let definitions = 0;
@@ -345,7 +385,9 @@ export function createRecorder({ defaultPaint = 'currentColor', target = null, o
   const definePattern = value => {
     const data = patterns.get(value), known = patternsSent.get(value);
     if (known?.version === data.version) return known.index;
-    command(); push(OP.PATTERN, textOf(data.src), data.repeat, ...data.matrix);
+    command();
+    if (data.token === null) push(OP.PATTERN, textOf(data.src), data.repeat, ...data.matrix);
+    else push(OP.BITMAP_PATTERN, heldSlot(data.token), data.repeat, ...data.matrix);
     const index = patternCount++;
     patternsSent.set(value, { index, version: data.version });
     return index;
@@ -651,20 +693,38 @@ export function createRecorder({ defaultPaint = 'currentColor', target = null, o
       state = initial(defaultPaint); sent = initial(defaultPaint);
       pathFrom = { at: length, matrix: IDENTITY, stack: [] };
     },
-    // The source is an image path or URL, as `<image src>` takes; it draws once loaded.
+    // A string is an image path or URL, as `<image src>` takes, and draws once loaded; a bitmap
+    // or canvas draws its pixels as they are at the call.
     drawImage(src, ...args) {
       if (args.length !== 2 && args.length !== 4 && args.length !== 8)
         throw thrown('TypeError', `drawImage takes 3, 5 or 9 arguments; got ${args.length + 1}`);
-      if (typeof src !== 'string') throw thrown('TypeError', `VIEW_CANVAS: drawImage takes an image source string; got ${show(src)}`);
-      if (!src.length || utf8(src) > limits.sourceBytes || src.includes('\0')) throw canvasError('VIEW_CANVAS: drawImage takes a source of 1..8192 bytes');
+      const named = typeof src === 'string';
+      if (!named && !(src instanceof ImageBitmap || src instanceof OffscreenCanvas))
+        throw thrown('TypeError', `VIEW_CANVAS: drawImage takes an image source string, an ImageBitmap or an OffscreenCanvas; got ${show(src)}`);
+      if (named && (!src.length || utf8(src) > limits.sourceBytes || src.includes('\0'))) throw canvasError('VIEW_CANVAS: drawImage takes a source of 1..8192 bytes');
       if (!all(args)) return;
+      let slot;
+      if (!named) {
+        // A bitmap's pixels never change: one hold serves the stream.
+        const known = src instanceof ImageBitmap && bitmapId(src) ? bitmapsHeld.get(src) : undefined;
+        if (known !== undefined) slot = known;
+        else {
+          const token = holdImage(src, 'drawImage');
+          // A canvas with no context is transparent black: it draws nothing.
+          if (!token) return;
+          owned.push(token);
+          slot = heldSlot(token);
+          if (src instanceof ImageBitmap) bitmapsHeld.set(src, slot);
+        }
+      }
       ensureMatrix();
       syncEffects();
       // 0 draws pixels square; 1 to 3 smooth at the quality's low, medium or high.
       const smoothing = state.smooth ? 1 + state.quality : 0;
       if (smoothing !== sent.smoothing) { command(); push(OP.SMOOTHING, sent.smoothing = smoothing); }
       // Native reads the source rectangle first, then the destination's corner and size.
-      command(); push(OP.DRAW_IMAGE, textOf(src), args.length === 2 ? 0 : args.length === 4 ? 1 : 2, ...args);
+      const form = args.length === 2 ? 0 : args.length === 4 ? 1 : 2;
+      command(); push(named ? OP.DRAW_IMAGE : OP.DRAW_BITMAP, named ? textOf(src) : slot, form, ...args);
     },
     fillText(value, x, y, maxWidth) { text(OP.FILL_TEXT, value, x, y, maxWidth); },
     strokeText(value, x, y, maxWidth) { text(OP.STROKE_TEXT, value, x, y, maxWidth); },
@@ -770,7 +830,9 @@ export function createRecorder({ defaultPaint = 'currentColor', target = null, o
     },
   };
   const ctx = target ? Object.defineProperties(target, Object.getOwnPropertyDescriptors(members)) : Object.freeze(members);
-  const clearStream = () => {
+  const clearStream = (discard = true) => {
+    if (discard) releaseHeld(owned);
+    holds = []; holdIndex = new Map(); owned = []; bitmapsHeld = new Map();
     ops = new Float64Array(256); length = 0;
     styles = []; styleIndex = new Map();
     texts = []; textIndex = new Map(); textBytes = 0;
@@ -784,8 +846,8 @@ export function createRecorder({ defaultPaint = 'currentColor', target = null, o
   const take = () => {
     if (!length) return null;
     while (nativeDepth) { nativeDepth--; command(); push(OP.RESTORE); }
-    const out = Object.freeze({ ops: ops.slice(0, length), styles: Object.freeze(styles), texts: Object.freeze(texts), pixels: Object.freeze(pixels), commands, marks, textBytes, relative });
-    clearStream();
+    const out = Object.freeze({ ops: ops.slice(0, length), styles: Object.freeze(styles), texts: Object.freeze(texts), pixels: Object.freeze(pixels), held: Float64Array.from(holds), owned: Object.freeze(owned), commands, marks, textBytes, relative });
+    clearStream(false);
     sent = initial(defaultPaint);
     for (let i = 0; i < stack.length; i++) stack[i][1] = null;
     matrixDirty = !isIdentity(state.matrix);
@@ -804,16 +866,21 @@ export function createRecorder({ defaultPaint = 'currentColor', target = null, o
 
 /** Records one paint callback from the default paint state; `args` follow the context. */
 export function record(paintFn, ...args) {
-  const { ctx, take } = createRecorder();
-  paintFn(ctx, ...args);
-  return take() ?? Object.freeze({ ops: new Float64Array(0), styles: Object.freeze([]), texts: Object.freeze([]), pixels: Object.freeze([]), commands: 0, marks: 0, textBytes: 0, relative: false });
+  const { ctx, take, resetAll } = createRecorder();
+  try {
+    paintFn(ctx, ...args);
+    return take() ?? Object.freeze({ ops: new Float64Array(0), styles: Object.freeze([]), texts: Object.freeze([]), pixels: Object.freeze([]), held: new Float64Array(0), owned: Object.freeze([]), commands: 0, marks: 0, textBytes: 0, relative: false });
+  } catch (error) {
+    resetAll();
+    throw error;
+  }
 }
 
 const sameDrawing = (a, b) => {
   if (a === b) return true;
   if (!a || !b || a.ops.length !== b.ops.length || a.styles.length !== b.styles.length || a.texts.length !== b.texts.length) return false;
-  // Pixels are never compared: a put sends again.
-  if (a.pixels.length || b.pixels.length) return false;
+  // Pixels are never compared: a put or a held bitmap sends again.
+  if (a.pixels.length || b.pixels.length || a.held.length || b.held.length) return false;
   for (let i = 0; i < a.styles.length; i++) if (a.styles[i] !== b.styles[i]) return false;
   for (let i = 0; i < a.texts.length; i++) if (a.texts[i] !== b.texts[i]) return false;
   for (let i = 0; i < a.ops.length; i++) if (a.ops[i] !== b.ops[i]) return false;
@@ -822,7 +889,7 @@ const sameDrawing = (a, b) => {
 
 // Ids are never reused in an isolate, so a drawing for a canvas that is gone cannot reach another.
 let nextCanvas = 1;
-// Drawings waiting for native, in order: `[id, append, ops, styles, texts, pixels]`.
+// Drawings waiting for native, in order: `[id, append, ops, styles, texts, pixels, held, owned]`.
 let queue = [], queuedWork = 0;
 // A pixel weighs a sixteenth of a number against the frame's budget: it is copied, not decoded.
 const workOf = entry => entry[2].length + entry[5].reduce((sum, bytes) => sum + bytes.length / 64, 0);
@@ -832,12 +899,15 @@ const QUEUED = 8;
 function enqueue(id, append, drawing) {
   if (!append) {
     // A replacement supersedes whatever this canvas still had waiting.
+    for (const entry of queue) if (entry[0] === id) releaseHeld(entry[7]);
     queue = queue.filter(entry => entry[0] !== id);
     queuedWork = queue.reduce((sum, entry) => sum + workOf(entry), 0);
   }
-  const entry = [id, append ? 1 : 0, drawing.ops, drawing.styles, drawing.texts, drawing.pixels];
-  if (queuedWork + workOf(entry) > limits.canvasWork * QUEUED)
+  const entry = [id, append ? 1 : 0, drawing.ops, drawing.styles, drawing.texts, drawing.pixels, drawing.held, drawing.owned];
+  if (queuedWork + workOf(entry) > limits.canvasWork * QUEUED) {
+    releaseHeld(drawing.owned);
     throw over(`VIEW_CANVAS: more than ${QUEUED} frames of canvas drawing are waiting`);
+  }
   queue.push(entry);
   queuedWork += workOf(entry);
   globalThis.__lingxiaCanvasQueued?.();
@@ -1039,6 +1109,7 @@ export function canvasRepaint(ids) {
 }
 
 export function resetCanvas() {
+  for (const entry of queue) releaseHeld(entry[7]);
   queue = []; queuedWork = 0; held = []; committed = new Map(); reported = new Set(); publishAnimating();
   resetGpuCanvases();
   for (const [, pending] of pictures) pending.reject(Object.assign(Error('VIEW_CANVAS: the page was reset before the picture was ready'), { code: 'VIEW_CANVAS' }));

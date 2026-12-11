@@ -212,9 +212,12 @@ pub(super) fn install(
                   ops: JSValue,
                   styles: JSValue,
                   texts: JSValue,
-                  pixels: JSValue|
+                  pixels: JSValue,
+                  held: JSValue|
                   -> String {
                 ok_or_error((|| {
+                    // Taken first: a flush that draws nothing still ends the stream's holds.
+                    let held = super::bitmaps::held(&super::canvas::numbers(held)?, &bitmaps);
                     let (w, h, alpha, existing_id) = {
                         let reg = reg.borrow();
                         let Some(entry) = reg.entries.get(&(id as u32)) else {
@@ -257,6 +260,7 @@ pub(super) fn install(
                         names: &styles,
                         texts: &texts,
                         pixels: &pixels,
+                        held: &held,
                     };
                     let drawing = {
                         let mut measurer = shaper.lock().unwrap_or_else(|p| p.into_inner());

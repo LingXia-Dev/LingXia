@@ -147,7 +147,38 @@ pub(super) fn install(
                 .close(id as u32);
         }),
     )?;
+    let holding = Arc::clone(store);
+    set(
+        "__lingxiaBitmapHold",
+        JSFunc::new(context, move |id: f64, pinned: bool| -> f64 {
+            f64::from(
+                holding
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .hold(id as u32, pinned),
+            )
+        }),
+    )?;
+    let releasing = Arc::clone(store);
+    set(
+        "__lingxiaBitmapRelease",
+        JSFunc::new(context, move |token: f64| {
+            releasing
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .release(token as u32);
+        }),
+    )?;
     Ok(())
+}
+
+/// The pixels a stream's held tokens name, each taken from `store`; a stale one paints nothing.
+pub(super) fn held(tokens: &[f64], store: &Bitmaps) -> Vec<Option<crate::scene::image::Bitmap>> {
+    let mut store = store.lock().unwrap_or_else(|p| p.into_inner());
+    tokens
+        .iter()
+        .map(|&token| store.held(token as u32))
+        .collect()
 }
 
 impl super::ViewSession {

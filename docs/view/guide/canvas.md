@@ -188,8 +188,9 @@ the types.
 Extensions, all of them:
 
 - theme roles as colors (`'accent'`, `'chart-1/40'`), which follow light and dark without a redraw;
-- `drawImage(src, …)` and `createPattern(src, repetition)` take an image path or URL, as
-  `<image src>` does, and draw once it has loaded;
+- `drawImage(src, …)` and `createPattern(src, repetition)` also take an image path or URL, as
+  `<image src>` does, and draw once it has loaded; an `ImageBitmap` or 2D `OffscreenCanvas` draws
+  at once, as it is at the call;
 - `points(xy, radius)`, `rects(xywh)` and `lines(xy)` draw many marks or a long polyline in one call;
 - the size as the callback's second argument;
 - `toImage` on the handle, in place of `toDataURL`;

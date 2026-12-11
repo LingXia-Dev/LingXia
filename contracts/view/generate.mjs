@@ -1660,10 +1660,10 @@ export let stalePalette;
 const WEBVIEW_CANVAS_TYPES = [
   'ColorRole', 'AppColor', 'NamedColor', 'SystemColor', 'Color',
   'CanvasMatrix', 'CanvasGradient', 'CanvasPattern', 'ImageData', 'CanvasImageOptions',
-  'CanvasPathMethods', 'Path2D', 'TextMetrics', 'CanvasCompositeOperation',
+  'CanvasImageSource', 'CanvasPathMethods', 'Path2D', 'TextMetrics', 'CanvasCompositeOperation',
   'CanvasContext', 'CanvasSize', 'CanvasFrame',
 ];
-const WEBVIEW_STDLIB_TYPES = new Set(['Partial', 'Readonly', 'ReadonlyArray', 'Record', 'ArrayLike', 'Uint8ClampedArray']);
+const WEBVIEW_STDLIB_TYPES = new Set(['Partial', 'Readonly', 'ReadonlyArray', 'Record', 'ArrayLike', 'Uint8ClampedArray', 'ImageBitmap', 'OffscreenCanvas']);
 
 /** Exact named declarations from `authoring`, with doc comments and closed type-reference verification. */
 function namedDeclarations(authoring, names) {

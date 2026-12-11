@@ -604,3 +604,87 @@ fn offscreen2d_webgpu_texture_upload_and_sample_pixels() {
         "sampled white text glyphs from OffscreenCanvas texture: {parsed}"
     );
 }
+
+#[test]
+fn offscreen2d_draws_bitmaps_and_canvases_as_they_were_at_the_call() {
+    let page = ViewSession::new(&source(EMPTY_PAGE)).unwrap();
+    let result = eval_str(
+        &page,
+        r#"(function(){
+            const px = (ctx, x, y) => Array.from(ctx.getImageData(x, y, 1, 1).data);
+            const name = run => { try { run(); return 'ok'; } catch (e) { return e.name; } };
+            const src = new OffscreenCanvas(4, 4), s = src.getContext('2d');
+            s.fillStyle = '#ff0000'; s.fillRect(0, 0, 4, 4);
+            const dst = new OffscreenCanvas(16, 8), d = dst.getContext('2d');
+            d.drawImage(src, 0, 0);
+            s.fillStyle = '#0000ff'; s.fillRect(0, 0, 4, 4);
+            d.drawImage(src, 8, 0, 8, 8);
+            const bitmap = src.transferToImageBitmap();
+            const other = new OffscreenCanvas(4, 4), o = other.getContext('2d');
+            o.drawImage(bitmap, 0, 0);
+            bitmap.close();
+            const self = new OffscreenCanvas(8, 4), m = self.getContext('2d');
+            m.fillStyle = '#00ff00'; m.fillRect(0, 0, 4, 4);
+            m.drawImage(self, 4, 0);
+            const tile = new OffscreenCanvas(2, 1), t = tile.getContext('2d');
+            t.fillStyle = '#ff0000'; t.fillRect(0, 0, 1, 1); t.fillStyle = '#0000ff'; t.fillRect(1, 0, 1, 1);
+            const tiled = new OffscreenCanvas(8, 2), p = tiled.getContext('2d');
+            globalThis.__pattern = p.createPattern(tile, 'repeat');
+            t.fillStyle = '#00ff00'; t.fillRect(0, 0, 2, 1);
+            p.fillStyle = __pattern; p.fillRect(0, 0, 8, 1);
+            const first = [px(p, 0, 0), px(p, 3, 0)];
+            p.fillRect(0, 1, 8, 1);
+            const webgpu = new OffscreenCanvas(4, 4); webgpu.getContext('webgpu');
+            const blank = new OffscreenCanvas(4, 4);
+            d.drawImage(blank, 0, 0, 16, 8);
+            return JSON.stringify({
+                at: px(d, 1, 1), beyond: px(d, 5, 5), later: px(d, 12, 4),
+                closedAfter: px(o, 1, 1), selfCopy: px(m, 5, 1),
+                first, second: [px(p, 0, 1), px(p, 3, 1)],
+                closed: name(() => d.drawImage(bitmap, 0, 0)),
+                empty: name(() => d.drawImage(new OffscreenCanvas(0, 4), 0, 0)),
+                gpu: name(() => d.drawImage(webgpu, 0, 0)),
+                gpuPattern: name(() => d.createPattern(webgpu, 'repeat')),
+            });
+        })()"#,
+    );
+    let parsed: serde_json::Value = serde_json::from_str(&result).unwrap();
+    let json = |value: &str| serde_json::from_str::<serde_json::Value>(value).unwrap();
+    assert_eq!(
+        parsed["at"],
+        json("[255,0,0,255]"),
+        "drawn red, as at the call"
+    );
+    assert_eq!(
+        parsed["beyond"],
+        json("[0,0,0,0]"),
+        "three arguments: its pixel size"
+    );
+    assert_eq!(
+        parsed["later"],
+        json("[0,0,255,255]"),
+        "the later call draws blue"
+    );
+    assert_eq!(
+        parsed["closedAfter"],
+        json("[0,0,255,255]"),
+        "closed after the call"
+    );
+    assert_eq!(
+        parsed["selfCopy"],
+        json("[0,255,0,255]"),
+        "a canvas draws a copy of itself"
+    );
+    let frozen = json("[[255,0,0,255],[0,0,255,255]]");
+    assert_eq!(
+        parsed["first"], frozen,
+        "a pattern is frozen at createPattern"
+    );
+    assert_eq!(parsed["second"], frozen, "in every later stream too");
+    assert_eq!(parsed["closed"], "InvalidStateError");
+    assert_eq!(parsed["empty"], "InvalidStateError");
+    assert_eq!(parsed["gpu"], "NotSupportedError");
+    assert_eq!(parsed["gpuPattern"], "NotSupportedError");
+    // Every stream crossed: only the live pattern still holds pixels.
+    assert_eq!(page.bitmaps.lock().unwrap().holding(), 1);
+}

@@ -19,6 +19,8 @@ pub(super) struct Queued {
     texts: Vec<String>,
     /// `putImageData`'s pixels, unpremultiplied RGBA.
     pixels: Vec<Vec<u8>>,
+    /// The bitmaps and canvases it draws, held at the call.
+    held: Vec<Option<crate::scene::image::Bitmap>>,
 }
 
 /// A `toImage` waiting for its canvas's images to load.
@@ -607,7 +609,7 @@ impl ViewSession {
         settled: bool,
     ) -> Result<bool, String> {
         if self.canvas_due.swap(false, Ordering::AcqRel) {
-            let taken = match self.execute(|| read_queue(&self.context)) {
+            let taken = match self.execute(|| read_queue(&self.context, &self.bitmaps)) {
                 Ok(taken) => taken,
                 // Only the runtime fills the queue; a malformed one costs the drawings, not the page.
                 Err(error) => {
@@ -679,6 +681,7 @@ impl ViewSession {
                 names: &queued.styles,
                 texts: &queued.texts,
                 pixels: &queued.pixels,
+                held: &queued.held,
             };
             let mut held = self
                 .renderer
@@ -1045,7 +1048,7 @@ fn placed(record: &Record) -> String {
 }
 
 /// The queue, walked out of the isolate with every count bounded before it sizes anything.
-fn read_queue(context: &JSContext) -> Result<Vec<Queued>, String> {
+fn read_queue(context: &JSContext, store: &super::bitmaps::Bitmaps) -> Result<Vec<Queued>, String> {
     let fail = |e: rong::RongJSError| crate::engine::js_error(context, e);
     let queue: JSArray = context.hook("__lingxiaTakeCanvas").map_err(fail)?;
     let len = queue.len().map_err(|e| e.to_string())?;
@@ -1055,7 +1058,7 @@ fn read_queue(context: &JSContext) -> Result<Vec<Queued>, String> {
     let mut taken = Vec::with_capacity(len as usize);
     for index in 0..len {
         let entry = array(queue.get_value(index).map_err(fail)?)?;
-        if entry.len().map_err(|e| e.to_string())? != 6 {
+        if entry.len().map_err(|e| e.to_string())? != 8 {
             return Err("VIEW_CANVAS: malformed queued drawing".into());
         }
         let id = entry
@@ -1087,6 +1090,7 @@ fn read_queue(context: &JSContext) -> Result<Vec<Queued>, String> {
                 limits::CANVAS_TEXT_BYTES,
             )?,
             pixels: pixel_buffers(entry.get_value(5).map_err(fail)?, context)?,
+            held: super::bitmaps::held(&numbers(entry.get_value(6).map_err(fail)?)?, store),
         });
     }
     Ok(taken)

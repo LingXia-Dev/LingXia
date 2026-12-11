@@ -15,7 +15,14 @@ pub(crate) struct Store {
     bytes: usize,
     budget: usize,
     warned: bool,
+    /// Pixels a 2D drawing holds, by token, as they were when drawn; pinned ones until released.
+    holds: HashMap<u32, (SceneBitmap, bool)>,
+    next_hold: u32,
+    /// Each held bitmap's pixels as a picture, while the bitmap stays the one converted.
+    pictures: HashMap<u32, (Arc<Bitmap>, SceneBitmap)>,
 }
+
+type SceneBitmap = super::image::Bitmap;
 
 impl Default for Store {
     fn default() -> Self {
@@ -25,6 +32,9 @@ impl Default for Store {
             bytes: 0,
             budget: BUDGET,
             warned: false,
+            holds: HashMap::new(),
+            next_hold: 0,
+            pictures: HashMap::new(),
         }
     }
 }
@@ -62,9 +72,51 @@ impl Store {
     }
 
     pub(crate) fn close(&mut self, id: u32) {
+        self.pictures.remove(&id);
         if let Some(bitmap) = self.bitmaps.remove(&id) {
             self.bytes -= bitmap.bytes();
         }
+    }
+
+    /// Holds `id`'s pixels as they are now: later writes to it replace its `Arc`, never these.
+    /// The token, or 0 when no such bitmap is open.
+    pub(crate) fn hold(&mut self, id: u32, pinned: bool) -> u32 {
+        let Some(bitmap) = self.bitmaps.get(&id) else {
+            return 0;
+        };
+        let picture = match self.pictures.get(&id) {
+            Some((converted, picture)) if Arc::ptr_eq(converted, bitmap) => picture.clone(),
+            _ => {
+                let picture = SceneBitmap::from_rgba(
+                    bitmap.width as u16,
+                    bitmap.height as u16,
+                    &bitmap.pixels,
+                );
+                self.pictures
+                    .insert(id, (Arc::clone(bitmap), picture.clone()));
+                picture
+            }
+        };
+        self.next_hold = self.next_hold.wrapping_add(1).max(1);
+        self.holds.insert(self.next_hold, (picture, pinned));
+        self.next_hold
+    }
+
+    /// The pixels `token` holds; a stream takes an unpinned hold, so it is read once.
+    pub(crate) fn held(&mut self, token: u32) -> Option<SceneBitmap> {
+        match self.holds.get(&token)? {
+            (picture, true) => Some(picture.clone()),
+            (_, false) => self.holds.remove(&token).map(|(picture, _)| picture),
+        }
+    }
+
+    pub(crate) fn release(&mut self, token: u32) {
+        self.holds.remove(&token);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn holding(&self) -> usize {
+        self.holds.len()
     }
 
     /// Replaces `id`'s pixels in place, checking the budget delta if the byte size changed.
@@ -79,6 +131,7 @@ impl Store {
             ));
         }
         self.bytes = next_total;
+        self.pictures.remove(&id);
         self.bitmaps.insert(id, Arc::new(bitmap));
         Ok(())
     }
@@ -86,6 +139,7 @@ impl Store {
     /// Moves `id`'s pixels to a fresh bitmap id without changing the total byte count.
     pub(crate) fn transfer(&mut self, id: u32) -> Option<(u32, u32, u32)> {
         let bitmap = self.bitmaps.remove(&id)?;
+        self.pictures.remove(&id);
         let (width, height) = (bitmap.width, bitmap.height);
         self.next += 1;
         self.bitmaps.insert(self.next, bitmap);

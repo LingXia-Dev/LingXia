@@ -10803,7 +10803,7 @@ ${compose(hook, seen)}`;}
     const drawing = state2.recorder.take();
     if (!drawing) return;
     checkNative(
-      requireNative("Flush", "OffscreenCanvasRenderingContext2D")(state2.id, drawing.ops, drawing.styles, drawing.texts, drawing.pixels),
+      requireNative("Flush", "OffscreenCanvasRenderingContext2D")(state2.id, drawing.ops, drawing.styles, drawing.texts, drawing.pixels, drawing.held),
       "OffscreenCanvasRenderingContext2D"
     );
   }
@@ -12598,7 +12598,9 @@ ${compose(hook, seen)}`;}
     PATTERN: 56,
     FILL_PATTERN: 57,
     STROKE_PATTERN: 58,
-    PUT_IMAGE: 59
+    PUT_IMAGE: 59,
+    DRAW_BITMAP: 60,
+    BITMAP_PATTERN: 61
   });
   var SAVE_DEPTH = 64;
   var DASHES = 16;
@@ -12753,14 +12755,39 @@ ${compose(hook, seen)}`;}
     gradients.set(object, data);
     return object;
   }
+  function holdImage(image2, what, pinned = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    let id;
+    if (image2 instanceof ImageBitmap) {
+      id = bitmapId(image2);
+      if (!id) throw new DOMExceptionClass(`${what}: the ImageBitmap is closed`, "InvalidStateError");
+    } else if (image2 instanceof OffscreenCanvas) {
+      if (!image2.width || !image2.height) throw new DOMExceptionClass(`${what}: the OffscreenCanvas has no pixels`, "InvalidStateError");
+      const ctx = canvasContextOf(image2);
+      if (ctx && !(ctx instanceof OffscreenCanvasRenderingContext2D)) {
+        throw new DOMExceptionClass(`${what}: View draws no WebGPU canvas in 2D; read it back with copyTextureToBuffer, or draw it with WebGPU`, "NotSupportedError");
+      }
+      id = ctx ? bitmapIdOf2D(ctx) : 0;
+    } else {
+      throw thrown("TypeError", `VIEW_CANVAS: ${what} takes an image source string, an ImageBitmap or an OffscreenCanvas; got ${show5(image2)}`);
+    }
+    return id ? globalThis.__lingxiaBitmapHold?.(id, pinned) ?? 0 : 0;
+  }
+  var releaseHeld = (tokens2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const token2 of tokens2) {if(__lx_load(__lx_abort,0))throw __lx_abort;globalThis.__lingxiaBitmapRelease?.(token2);}
+  };
   var patterns = /* @__PURE__ */ new WeakMap();
   var REPETITIONS = { repeat: 0, "repeat-x": 1, "repeat-y": 2, "no-repeat": 3 };
+  var heldPatterns = typeof FinalizationRegistry === "function" ? new FinalizationRegistry((token2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return releaseHeld([token2])}) : null;
   function pattern(src, repetition) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (typeof src !== "string") throw thrown("TypeError", `VIEW_CANVAS: createPattern takes an image source string; got ${show5(src)}`);
-    if (!src.length || utf8(src) > limits.sourceBytes || src.includes("\0")) throw canvasError("VIEW_CANVAS: createPattern takes a source of 1..8192 bytes");
     const repeat2 = repetition === null || repetition === "" ? 0 : REPETITIONS[repetition];
-    if (repeat2 === void 0) throw thrown("SyntaxError", `createPattern: ${show5(repetition)} is not a repetition`);
-    const data = { src, repeat: repeat2, matrix: IDENTITY, version: 0 };
+    let token2 = null;
+    if (typeof src !== "string") token2 = holdImage(src, "createPattern", true);
+    else if (!src.length || utf8(src) > limits.sourceBytes || src.includes("\0")) throw canvasError("VIEW_CANVAS: createPattern takes a source of 1..8192 bytes");
+    if (repeat2 === void 0) {
+      if (token2) releaseHeld([token2]);
+      throw thrown("SyntaxError", `createPattern: ${show5(repetition)} is not a repetition`);
+    }
+    const data = { src, token: token2, repeat: repeat2, matrix: IDENTITY, version: 0 };
     const object = Object.freeze({
       setTransform(matrix = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const next2 = matrixInit(matrix);
@@ -12770,6 +12797,7 @@ ${compose(hook, seen)}`;}
       }
     });
     patterns.set(object, data);
+    if (token2) heldPatterns?.register(object, token2);
     return object;
   }
   var PUT_SIDE = 4096;
@@ -12910,6 +12938,15 @@ ${compose(hook, seen)}`;}
     };
     let pixels3 = [];
     let pixelBytes = 0;
+    let holds = [], holdIndex = /* @__PURE__ */ new Map(), owned = [], bitmapsHeld = /* @__PURE__ */ new Map();
+    const heldSlot = (token2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      let index = holdIndex.get(token2);
+      if (index === void 0) {
+        holdIndex.set(token2, index = holds.length);
+        holds.push(token2);
+      }
+      return index;
+    };
     let defined = /* @__PURE__ */ new Map();
     let definitions = 0;
     let commands = 0, marks = 0, styleBytes = 0, depth = 0, nativeDepth = 0, relative = false;
@@ -12982,7 +13019,8 @@ ${compose(hook, seen)}`;}
       const data = patterns.get(value), known = patternsSent.get(value);
       if (known?.version === data.version) return known.index;
       command();
-      push2(OP2.PATTERN, textOf2(data.src), data.repeat, ...data.matrix);
+      if (data.token === null) push2(OP2.PATTERN, textOf2(data.src), data.repeat, ...data.matrix);
+      else push2(OP2.BITMAP_PATTERN, heldSlot(data.token), data.repeat, ...data.matrix);
       const index = patternCount++;
       patternsSent.set(value, { index, version: data.version });
       return index;
@@ -13477,13 +13515,28 @@ ${compose(hook, seen)}`;}
         sent3 = initial(defaultPaint);
         pathFrom = { at: length4, matrix: IDENTITY, stack: [] };
       },
-      // The source is an image path or URL, as `<image src>` takes; it draws once loaded.
+      // A string is an image path or URL, as `<image src>` takes, and draws once loaded; a bitmap
+      // or canvas draws its pixels as they are at the call.
       drawImage(src, ...args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (args.length !== 2 && args.length !== 4 && args.length !== 8)
           throw thrown("TypeError", `drawImage takes 3, 5 or 9 arguments; got ${args.length + 1}`);
-        if (typeof src !== "string") throw thrown("TypeError", `VIEW_CANVAS: drawImage takes an image source string; got ${show5(src)}`);
-        if (!src.length || utf8(src) > limits.sourceBytes || src.includes("\0")) throw canvasError("VIEW_CANVAS: drawImage takes a source of 1..8192 bytes");
+        const named8 = typeof src === "string";
+        if (!named8 && !(src instanceof ImageBitmap || src instanceof OffscreenCanvas))
+          throw thrown("TypeError", `VIEW_CANVAS: drawImage takes an image source string, an ImageBitmap or an OffscreenCanvas; got ${show5(src)}`);
+        if (named8 && (!src.length || utf8(src) > limits.sourceBytes || src.includes("\0"))) throw canvasError("VIEW_CANVAS: drawImage takes a source of 1..8192 bytes");
         if (!all2(args)) return;
+        let slot2;
+        if (!named8) {
+          const known = src instanceof ImageBitmap && bitmapId(src) ? bitmapsHeld.get(src) : void 0;
+          if (known !== void 0) slot2 = known;
+          else {
+            const token2 = holdImage(src, "drawImage");
+            if (!token2) return;
+            owned.push(token2);
+            slot2 = heldSlot(token2);
+            if (src instanceof ImageBitmap) bitmapsHeld.set(src, slot2);
+          }
+        }
         ensureMatrix();
         syncEffects();
         const smoothing = state2.smooth ? 1 + state2.quality : 0;
@@ -13491,8 +13544,9 @@ ${compose(hook, seen)}`;}
           command();
           push2(OP2.SMOOTHING, sent3.smoothing = smoothing);
         }
+        const form = args.length === 2 ? 0 : args.length === 4 ? 1 : 2;
         command();
-        push2(OP2.DRAW_IMAGE, textOf2(src), args.length === 2 ? 0 : args.length === 4 ? 1 : 2, ...args);
+        push2(named8 ? OP2.DRAW_IMAGE : OP2.DRAW_BITMAP, named8 ? textOf2(src) : slot2, form, ...args);
       },
       fillText(value, x, y, maxWidth) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         text(OP2.FILL_TEXT, value, x, y, maxWidth);
@@ -13665,7 +13719,12 @@ ${compose(hook, seen)}`;}
       }
     };
     const ctx = target ? Object.defineProperties(target, Object.getOwnPropertyDescriptors(members)) : Object.freeze(members);
-    const clearStream = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const clearStream = (discard2 = true) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (discard2) releaseHeld(owned);
+      holds = [];
+      holdIndex = /* @__PURE__ */ new Map();
+      owned = [];
+      bitmapsHeld = /* @__PURE__ */ new Map();
       ops = new Float64Array(256);
       length4 = 0;
       styles = [];
@@ -13694,8 +13753,8 @@ ${compose(hook, seen)}`;}
         command();
         push2(OP2.RESTORE);
       }
-      const out = Object.freeze({ ops: ops.slice(0, length4), styles: Object.freeze(styles), texts: Object.freeze(texts), pixels: Object.freeze(pixels3), commands, marks, textBytes, relative });
-      clearStream();
+      const out = Object.freeze({ ops: ops.slice(0, length4), styles: Object.freeze(styles), texts: Object.freeze(texts), pixels: Object.freeze(pixels3), held: Float64Array.from(holds), owned: Object.freeze(owned), commands, marks, textBytes, relative });
+      clearStream(false);
       sent3 = initial(defaultPaint);
       for (let i = 0; i < stack.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;stack[i][1] = null;}
       matrixDirty = !isIdentity(state2.matrix);
@@ -13718,14 +13777,19 @@ ${compose(hook, seen)}`;}
     return { ctx, take, resetAll, hasPending: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return length4 > 0} };
   }
   function record2(paintFn, ...args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const { ctx, take } = createRecorder();
-    paintFn(ctx, ...args);
-    return take() ?? Object.freeze({ ops: new Float64Array(0), styles: Object.freeze([]), texts: Object.freeze([]), pixels: Object.freeze([]), commands: 0, marks: 0, textBytes: 0, relative: false });
+    const { ctx, take, resetAll } = createRecorder();
+    try {
+      paintFn(ctx, ...args);
+      return take() ?? Object.freeze({ ops: new Float64Array(0), styles: Object.freeze([]), texts: Object.freeze([]), pixels: Object.freeze([]), held: new Float64Array(0), owned: Object.freeze([]), commands: 0, marks: 0, textBytes: 0, relative: false });
+    } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      resetAll();
+      throw error;
+    }
   }
   var sameDrawing = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (a === b) return true;
     if (!a || !b || a.ops.length !== b.ops.length || a.styles.length !== b.styles.length || a.texts.length !== b.texts.length) return false;
-    if (a.pixels.length || b.pixels.length) return false;
+    if (a.pixels.length || b.pixels.length || a.held.length || b.held.length) return false;
     for (let i = 0; i < a.styles.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (a.styles[i] !== b.styles[i]) return false;}
     for (let i = 0; i < a.texts.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (a.texts[i] !== b.texts[i]) return false;}
     for (let i = 0; i < a.ops.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (a.ops[i] !== b.ops[i]) return false;}
@@ -13738,12 +13802,15 @@ ${compose(hook, seen)}`;}
   var QUEUED = 8;
   function enqueue(id, append, drawing) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!append) {
+      for (const entry2 of queue2) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (entry2[0] === id) releaseHeld(entry2[7]);}
       queue2 = queue2.filter((entry2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry2[0] !== id});
       queuedWork = queue2.reduce((sum, entry2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return sum + workOf(entry2)}, 0);
     }
-    const entry = [id, append ? 1 : 0, drawing.ops, drawing.styles, drawing.texts, drawing.pixels];
-    if (queuedWork + workOf(entry) > limits.canvasWork * QUEUED)
+    const entry = [id, append ? 1 : 0, drawing.ops, drawing.styles, drawing.texts, drawing.pixels, drawing.held, drawing.owned];
+    if (queuedWork + workOf(entry) > limits.canvasWork * QUEUED) {
+      releaseHeld(drawing.owned);
       throw over2(`VIEW_CANVAS: more than ${QUEUED} frames of canvas drawing are waiting`);
+    }
     queue2.push(entry);
     queuedWork += workOf(entry);
     globalThis.__lingxiaCanvasQueued?.();
@@ -13913,6 +13980,7 @@ ${compose(hook, seen)}`;}
     }
   }
   function resetCanvas() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const entry of queue2) {if(__lx_load(__lx_abort,0))throw __lx_abort;releaseHeld(entry[7]);}
     queue2 = [];
     queuedWork = 0;
     held4 = [];
