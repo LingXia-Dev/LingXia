@@ -2,7 +2,7 @@
 // tent and the teacups. Everything that moves, moves.
 import * as THREE from 'three/webgpu';
 import { Parts, paint, paintFaces, strut, kitMaterial } from '../core/kit.js';
-import { ellipsoid, limb, blend, surfaceNets } from '../core/sdf.js';
+import { loadMesh } from '../core/baked.js';
 import { RIDES } from './map.js';
 import { seatedFigure } from '../people/body.js';
 import { Rng, PI, TAU } from '../core/math.js';
@@ -102,34 +102,8 @@ function ferrisWheel(ctx) {
 }
 
 // ---------------------------------------------------------------- the carousel
-function horseGeometry() {
-  const field = blend([
-    [ellipsoid(0, 0.02, 0.02, 0.2, 0.24, 0.52), 0.02],
-    [ellipsoid(0, 0.05, -0.3, 0.19, 0.25, 0.24), 0.1],        // chest
-    [ellipsoid(0, 0.06, 0.34, 0.21, 0.24, 0.24), 0.1],        // quarters
-    [limb(0, 0.1, -0.36, 0, 0.5, -0.62, 0.145, 0.085), 0.09], // neck
-    [limb(0, 0.54, -0.6, 0, 0.36, -0.9, 0.105, 0.058), 0.05], // head
-    [limb(-0.055, 0.62, -0.6, -0.08, 0.75, -0.58, 0.035, 0.01), 0.02],
-    [limb(0.055, 0.62, -0.6, 0.08, 0.75, -0.58, 0.035, 0.01), 0.02],
-    // front legs folded in a gallop
-    [limb(-0.12, -0.08, -0.36, -0.13, -0.28, -0.66, 0.085, 0.052), 0.05],
-    [limb(-0.13, -0.28, -0.66, -0.13, -0.55, -0.55, 0.05, 0.04), 0.02],
-    [limb(0.12, -0.08, -0.36, 0.13, -0.4, -0.52, 0.085, 0.052), 0.05],
-    [limb(0.13, -0.4, -0.52, 0.13, -0.6, -0.35, 0.05, 0.04), 0.02],
-    // hind legs driving back
-    [limb(-0.13, -0.02, 0.36, -0.14, -0.3, 0.6, 0.11, 0.058), 0.06],
-    [limb(-0.14, -0.3, 0.6, -0.14, -0.66, 0.55, 0.052, 0.04), 0.02],
-    [limb(0.13, -0.02, 0.36, 0.14, -0.36, 0.5, 0.11, 0.058), 0.06],
-    [limb(0.14, -0.36, 0.5, 0.14, -0.66, 0.4, 0.052, 0.04), 0.02],
-    // mane and tail
-    [limb(0, 0.66, -0.58, 0, 0.3, -0.34, 0.06, 0.045), 0.03],
-    [limb(0, 0.12, 0.52, 0, 0.06, 0.78, 0.085, 0.07), 0.05],
-    [limb(0, 0.06, 0.78, 0, -0.34, 0.86, 0.07, 0.015), 0.04],
-  ]);
-  return surfaceNets(field, [-0.3, -0.74, -1.02], [0.3, 0.8, 0.95], 0.032);
-}
-
-function carousel(ctx) {
+/** The structure, then the horses as a task of their own through `stage`. */
+async function carousel(ctx, stage, body) {
   const { scene, updates } = ctx;
   const { x, z } = RIDES.carousel;
   const rng = new Rng(62);
@@ -170,22 +144,23 @@ function carousel(ctx) {
   turn.add(p.mesh({ double: true, name: 'carousel' }));
 
   // horses on brass poles, two rings
-  const body = horseGeometry();
-  const coats = [[0xfdfaf2, 0xd92b30, GOLD], [0x2c2b30, 0x1f7ae0, 0xfdfaf2], [0xb0703c, 0x2bb673, 0xf4e2b0], [0xf2cf7a, 0x7a4fd8, 0xfdfaf2], [0xdedad2, 0xff5fa2, 0x6a4326]];
-  const kinds = coats.map(([coat, saddle, mane]) => {
-    const colourAt = (v) => {
-      if (v.y > 0.18 && v.z > -0.12 && v.z < 0.24 && v.y < 0.4) return saddle;
-      if (v.y > -0.12 && v.y < 0.2 && v.z > -0.08 && v.z < 0.2) return saddle;
-      if ((v.z > 0.58) || (v.y > 0.3 && v.z > -0.58 && v.z < -0.3 && Math.abs(v.x) < 0.07)) return mane;
-      if (v.y < -0.58) return 0x3a2a1c;
-      return coat;
-    };
-    const parts = new Parts();
-    parts.push(body, colourAt, { rough: 0.35 });
-    parts.push(new THREE.SphereGeometry(0.022, 8, 6), 0x15100c, { at: [-0.085, 0.52, -0.7] });
-    parts.push(new THREE.SphereGeometry(0.022, 8, 6), 0x15100c, { at: [0.085, 0.52, -0.7] });
-    parts.push(new THREE.TorusGeometry(0.1, 0.014, 6, 20), GOLD, { metal: 0.8, rough: 0.3, rotate: [-0.9], at: [0, 0.46, -0.74] });
-    return parts.geometry();
+  const kinds = await stage('rides carousel horses', () => {
+    const coats = [[0xfdfaf2, 0xd92b30, GOLD], [0x2c2b30, 0x1f7ae0, 0xfdfaf2], [0xb0703c, 0x2bb673, 0xf4e2b0], [0xf2cf7a, 0x7a4fd8, 0xfdfaf2], [0xdedad2, 0xff5fa2, 0x6a4326]];
+    return coats.map(([coat, saddle, mane]) => {
+      const colourAt = (v) => {
+        if (v.y > 0.18 && v.z > -0.12 && v.z < 0.24 && v.y < 0.4) return saddle;
+        if (v.y > -0.12 && v.y < 0.2 && v.z > -0.08 && v.z < 0.2) return saddle;
+        if ((v.z > 0.58) || (v.y > 0.3 && v.z > -0.58 && v.z < -0.3 && Math.abs(v.x) < 0.07)) return mane;
+        if (v.y < -0.58) return 0x3a2a1c;
+        return coat;
+      };
+      const parts = new Parts();
+      parts.push(body, colourAt, { rough: 0.35 });
+      parts.push(new THREE.SphereGeometry(0.022, 8, 6), 0x15100c, { at: [-0.085, 0.52, -0.7] });
+      parts.push(new THREE.SphereGeometry(0.022, 8, 6), 0x15100c, { at: [0.085, 0.52, -0.7] });
+      parts.push(new THREE.TorusGeometry(0.1, 0.014, 6, 20), GOLD, { metal: 0.8, rough: 0.3, rotate: [-0.9], at: [0, 0.46, -0.74] });
+      return parts.geometry();
+    });
   });
   const horses = [];
   const poles = new Parts();
@@ -386,11 +361,13 @@ function teacups(ctx) {
   });
 }
 
-export function createRides(ctx) {
-  ferrisWheel(ctx);
-  carousel(ctx);
-  swings(ctx);
-  dropTower(ctx);
-  tent(ctx);
-  teacups(ctx);
+/** Each ride a task of its own through `stage(label, fn)`. */
+export async function createRides({ stage, ...ctx }) {
+  await stage('rides ferris wheel', () => ferrisWheel(ctx));
+  const horse = await loadMesh('public/coaster/horse.bin');
+  await stage('rides carousel', () => carousel(ctx, stage, horse));
+  await stage('rides swings', () => swings(ctx));
+  await stage('rides drop tower', () => dropTower(ctx));
+  await stage('rides tent', () => tent(ctx));
+  await stage('rides teacups', () => teacups(ctx));
 }

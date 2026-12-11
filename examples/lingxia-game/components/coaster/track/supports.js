@@ -20,16 +20,32 @@ export function createSupports({ scene, track, heightAt, map }) {
   }
   const arcDist = (a, b) => { const d = Math.abs(a - b); return Math.min(d, track.length - d); };
 
+  // Envelope samples bucketed in 4 m cells: a clearance test only looks at the cells around it.
+  const CELL = 4;
+  const cells = new Map();
+  const key = (x, y, z) => `${Math.floor(x / CELL)},${Math.floor(y / CELL)},${Math.floor(z / CELL)}`;
+  for (const e of env) {
+    for (const k of new Set([key(e.p.x, e.p.y, e.p.z), key(e.q.x, e.q.y, e.q.z)])) {
+      let list = cells.get(k);
+      if (!list) cells.set(k, (list = []));
+      list.push(e);
+    }
+  }
   const tmp = new THREE.Vector3();
   function blocked(a, b, r, s, skip = 8) {
     const len = a.distanceTo(b);
     const n = Math.max(2, Math.ceil(len / 0.7));
-    for (const e of env) {
-      if (arcDist(e.s, s) < skip) continue;
-      for (let i = 0; i <= n; i++) {
-        tmp.lerpVectors(a, b, i / n);
-        if (tmp.distanceToSquared(e.p) < (1.45 + r) ** 2) return true;
-        if (tmp.distanceToSquared(e.q) < (0.35 + r) ** 2) return true;
+    for (let i = 0; i <= n; i++) {
+      tmp.lerpVectors(a, b, i / n);
+      const cx = Math.floor(tmp.x / CELL), cy = Math.floor(tmp.y / CELL), cz = Math.floor(tmp.z / CELL);
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+        const list = cells.get(`${cx + dx},${cy + dy},${cz + dz}`);
+        if (!list) continue;
+        for (const e of list) {
+          if (arcDist(e.s, s) < skip) continue;
+          if (tmp.distanceToSquared(e.p) < (1.45 + r) ** 2) return true;
+          if (tmp.distanceToSquared(e.q) < (0.35 + r) ** 2) return true;
+        }
       }
     }
     return false;

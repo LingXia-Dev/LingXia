@@ -17,6 +17,8 @@ export async function drawsContent(t: Fixture, canvas: Locator) {
 
 /** Frame pacing over the last two seconds; the 60 fps bar holds for a release build only. */
 export async function holdsFrameRate(t: Fixture, page: string) {
+  // Past the first frames, whose pipeline compiles are not the steady rate.
+  await new Promise(resolve => setTimeout(resolve, 3000));
   const metrics = await t.app.metrics({ page, windowMs: 2000 });
   await t.attach('frames', { fps: metrics.fps, cpuMs: metrics.cpuMs, dropped: metrics.dropped, profile: metrics.profile });
   expect(metrics.frames).toBeGreaterThan(10);

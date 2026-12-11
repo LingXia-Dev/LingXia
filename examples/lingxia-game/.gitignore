@@ -27,3 +27,6 @@ npm-debug.log*
 test-results/
 .env.test
 *.lxstate
+# Skills from npm dependencies
+.agents/skills/liuli/
+.claude/skills/liuli

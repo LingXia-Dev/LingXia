@@ -1,4 +1,4 @@
-// Your own hands on the grab bar: the baked hand (hand-mesh.js), mirrored, tinted like skin with warmer
+// Your own hands on the grab bar: the baked right hand (hand-mesh.js), mirrored, tinted like skin with warmer
 // knuckles and fingertips, with sleeves, a wristband and a watch.
 import * as THREE from 'three/webgpu';
 import { Fn, positionGeometry, mx_noise_float, vec3, attribute, mix, float } from 'three/tsl';
@@ -14,24 +14,6 @@ function mirrored(geometry) {
   const idx = g.index.array;
   for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
   return g;
-}
-
-/** The right hand baked by scripts/bake-hand.mjs, as a geometry. */
-export async function loadRightHand() {
-  const response = await fetch('public/coaster/hand.bin');
-  if (!response.ok) throw new Error(`hand.bin: HTTP ${response.status}`);
-  const buffer = await response.arrayBuffer();
-  const [vertices, indices] = new Uint32Array(buffer, 0, 2);
-  const indexBytes = Math.ceil((indices * 2) / 4) * 4;
-  const bytes = new Uint8Array(buffer, 8 + vertices * 24 + indexBytes, vertices * 3);
-  const colour = new Float32Array(vertices * 3);
-  for (let i = 0; i < colour.length; i++) colour[i] = bytes[i] / 255;
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(buffer, 8, vertices * 3), 3));
-  geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(buffer, 8 + vertices * 12, vertices * 3), 3));
-  geometry.setAttribute('color', new THREE.BufferAttribute(colour, 3));
-  geometry.setIndex(new THREE.BufferAttribute(new Uint16Array(buffer, 8 + vertices * 24, indices), 1));
-  return geometry;
 }
 
 /** Both hands on the grab bar, from the baked right one. */

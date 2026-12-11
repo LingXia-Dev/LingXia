@@ -32,7 +32,8 @@ export async function createWorld({ scene, renderer, camera, sky, track, ride, p
   });
   setTunnel(bore);
 
-  ctx.terrain = await step('lawns', 0.15, () => createTerrain(ctx));
+  progress('lawns', 0.15);
+  ctx.terrain = await createTerrain({ ...ctx, stage });
   ctx.map = ctx.terrain.map;
   ctx.heightAt = ctx.terrain.heightAt;
   ctx.trackMesh = await step('weld', 0.3, () => createTrackMesh(ctx));
@@ -40,7 +41,8 @@ export async function createWorld({ scene, renderer, camera, sky, track, ride, p
   ctx.vegetation = await step('palms', 0.6, () => createVegetation(ctx));
   await step('grass', 0.62, () => createGrass(ctx));
   await step('lake', 0.66, () => createLake(ctx));
-  await step('rides', 0.72, () => createRides(ctx));
+  progress('rides', 0.72);
+  await createRides({ ...ctx, stage });
   ctx.seats = [];
   await step('stands', 0.78, () => createStalls({ ...ctx, clearOfTrack: ctx.vegetation.clearOfTrack }));
   await step('crowd', 0.84, () => createCrowd({ ...ctx, clearOfTrack: ctx.vegetation.clearOfTrack }));

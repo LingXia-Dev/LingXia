@@ -3,7 +3,8 @@
 import * as THREE from 'three/webgpu';
 import { Fn, positionGeometry, normalGeometry, vec3, vec2, float, mix, smoothstep, abs, step, attribute, fract, mx_noise_float } from 'three/tsl';
 import { loft, superellipse, rounded, rod, merge } from './shapes.js';
-import { createHands, loadRightHand } from './hands.js';
+import { createHands } from './hands.js';
+import { loadMesh } from '../core/baked.js';
 import { createRiders } from './riders.js';
 import { ROWS, SIDES } from './seats.js';
 import { makeFrame } from '../track/mesh.js';
@@ -266,7 +267,7 @@ export async function createTrain({ scene, ride, stage }) {
   }
   cars[0].add(ownBack);
 
-  const rightHand = await loadRightHand();
+  const rightHand = await loadMesh('public/coaster/hand.bin');
   const hands = await stage('train hands', () => createHands({ right: rightHand, shirt: 0x1f7ae0 }));
   hands.right.position.set(SIDES[0] + 0.128, 1.03, ROWS[0] - 0.33);
   hands.left.position.set(SIDES[0] - 0.128, 1.03, ROWS[0] - 0.33);

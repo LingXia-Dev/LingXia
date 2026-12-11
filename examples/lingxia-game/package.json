@@ -11,7 +11,7 @@
     "typecheck": "lingxia check",
     "test": "node --experimental-strip-types --test tests/logic/*.test.ts",
     "test:device": "lxdev test tests/pages/",
-    "bake": "node scripts/bake-hand.mjs"
+    "bake": "node scripts/bake-meshes.mjs"
   },
   "dependencies": {
     "@lingxia/logic": "file:../../packages/lingxia-logic",

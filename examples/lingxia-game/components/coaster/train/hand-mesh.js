@@ -1,6 +1,6 @@
 // The right hand's mesh: blended round cones (palm, four curled fingers, thumb, forearm) meshed by
 // surface nets, with skin tones per vertex. Seconds of work, so it is baked at build time
-// (scripts/bake-hand.mjs) and the page loads the result.
+// (scripts/bake-meshes.mjs) and the page loads the result.
 import * as THREE from 'three/webgpu';
 import { limb, ellipsoid, blend, surfaceNets } from '../core/sdf.js';
 

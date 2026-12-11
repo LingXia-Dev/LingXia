@@ -46,33 +46,66 @@ function axis() {
   return [...neg, ...list, ...outer];
 }
 
-export function createTerrain({ scene }) {
+/** The ground's mesh over the height field: rows of heights in four tasks, normals and the mesh in one each. */
+async function heightField(stage) {
   const xs = axis(), zs = axis();
   const nx = xs.length, nz = zs.length;
   const pos = new Float32Array(nx * nz * 3);
-  for (let j = 0; j < nz; j++) {
-    for (let i = 0; i < nx; i++) {
-      const k = (j * nx + i) * 3;
-      pos[k] = xs[i];
-      pos[k + 1] = heightAt(xs[i], zs[j]);
-      pos[k + 2] = zs[j];
-    }
+  const SLABS = 4;
+  for (let slab = 0; slab < SLABS; slab++) {
+    const j0 = Math.floor((slab * nz) / SLABS), j1 = Math.floor(((slab + 1) * nz) / SLABS);
+    await stage(`lawns heights ${slab + 1}/${SLABS}`, () => {
+      for (let j = j0; j < j1; j++) {
+        for (let i = 0; i < nx; i++) {
+          const k = (j * nx + i) * 3;
+          pos[k] = xs[i];
+          pos[k + 1] = heightAt(xs[i], zs[j]);
+          pos[k + 2] = zs[j];
+        }
+      }
+    });
   }
-  const index = new Uint32Array((nx - 1) * (nz - 1) * 6);
-  let o = 0;
-  for (let j = 0; j < nz - 1; j++) {
-    for (let i = 0; i < nx - 1; i++) {
-      const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
-      index.set([a, c, b, b, c, d], o);
-      o += 6;
+  // Normals from the grid's slopes: the general per-triangle pass costs a second on a phone.
+  const normal = await stage('lawns normals', () => {
+    const out = new Float32Array(nx * nz * 3);
+    const h = (i, j) => pos[(j * nx + i) * 3 + 1];
+    for (let j = 0; j < nz; j++) {
+      const j0 = Math.max(0, j - 1), j1 = Math.min(nz - 1, j + 1);
+      for (let i = 0; i < nx; i++) {
+        const i0 = Math.max(0, i - 1), i1 = Math.min(nx - 1, i + 1);
+        const dx = (h(i1, j) - h(i0, j)) / (xs[i1] - xs[i0]);
+        const dz = (h(i, j1) - h(i, j0)) / (zs[j1] - zs[j0]);
+        const l = Math.hypot(dx, 1, dz), k = (j * nx + i) * 3;
+        out[k] = -dx / l;
+        out[k + 1] = 1 / l;
+        out[k + 2] = -dz / l;
+      }
     }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geometry.setIndex(new THREE.BufferAttribute(index, 1));
-  geometry.computeVertexNormals();
+    return out;
+  });
+  return stage('lawns mesh', () => {
+    const index = new Uint32Array((nx - 1) * (nz - 1) * 6);
+    let o = 0;
+    for (let j = 0; j < nz - 1; j++) {
+      for (let i = 0; i < nx - 1; i++) {
+        const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
+        index[o++] = a; index[o++] = c; index[o++] = b;
+        index[o++] = b; index[o++] = c; index[o++] = d;
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+    geometry.setIndex(new THREE.BufferAttribute(index, 1));
+    return geometry;
+  });
+}
 
-  const canvas = paintMap(2048);
+/** The ground: its height field, then the painted map, each a task of its own through `stage(label, fn)`. */
+export async function createTerrain({ scene, stage }) {
+  const geometry = await heightField(stage);
+
+  const canvas = await stage('lawns map', () => paintMap(2048));
   const mask = new THREE.CanvasTexture(canvas);
   mask.flipY = false;
   mask.colorSpace = THREE.NoColorSpace;
