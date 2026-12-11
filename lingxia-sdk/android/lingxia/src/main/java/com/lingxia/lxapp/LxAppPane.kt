@@ -306,6 +306,8 @@ internal class LxAppPane(
     internal var outgoingCapture: Pair<GpuPage, MutableList<Pair<Long, Runnable>>>? = null
     /** The container of a covered navigation's incoming page, drawing off screen until the navigation shows it. */
     internal var stagedIncoming: FrameLayout? = null
+    /** The navigation whose bars already changed while its page has not switched yet; 0 when none. */
+    internal var chromeInTransitFor = 0L
     /** The navigation whose incoming page may still be staged; 0 once it ran. */
     internal var stagingFor = 0L
     internal val pendingGpuDisposals = mutableSetOf<Runnable>()
@@ -821,7 +823,14 @@ internal class LxAppPane(
 
         val container = webViewContainer.findViewWithTag<ViewGroup>("current_webview_container")
         container?.translationY = if (!isTabBarTransparent) calculateWebViewTranslationY() else 0f
-        if (container != null) ownChrome[container] = chrome
+        // Between a navigation's bar changes and its page switch, the bars are the incoming
+        // page's while the tag still names the outgoing one: its own chrome stays as it was.
+        // The tab bar can change before the navigation even arrives, so a GPU page's is its own
+        // path's rule, not the bar on screen.
+        if (container != null && chromeInTransitFor != gpuTransitionVersion) {
+            val page = container.getChildAt(0) as? GpuPage
+            ownChrome[container] = if (page == null || tabBar == null) chrome else chrome.copy(tabBar = tabBarOver(page))
+        }
         layoutBesideTabColumn()
         layoutKeptPages()
         pullToRefreshHelper?.restorePageOffset()
@@ -993,6 +1002,7 @@ internal class LxAppPane(
                 return
             }
         }
+        chromeInTransitFor = 0L
         clearGpuTransitionCover()
         dropStagedIncoming()
         // The switch did not happen: the page frozen for it stays the current one.
@@ -1298,6 +1308,7 @@ internal class LxAppPane(
         val navigate = Runnable {
             if (version != gpuTransitionVersion || activity.isFinishing || activity.destroyed) return@Runnable
             stagingFor = 0L
+            chromeInTransitFor = version
             // Frozen before the chrome changes: re-laid out under the next page's bars, the
             // outgoing page would repaint shifted and its last frame would no longer be its own.
             val outgoing = (currentWebView as? GpuPage)?.takeIf { !covered }
@@ -1310,6 +1321,7 @@ internal class LxAppPane(
                     firstScreen = false
                 ))
             } catch (error: Exception) {
+                chromeInTransitFor = 0L
                 clearGpuTransitionCover()
                 if (currentWebView === outgoing) outgoing?.resume()
                 LxLog.e(TAG, "Navigation failed: ${error.message}", error)
@@ -2057,6 +2069,7 @@ internal class LxAppPane(
             // Use coordinated WebView transition (handles all animation and onPageShow)
             // Only animate for forward/backward navigation, not for replace operations (tab switch, launch, replace)
             val shouldAnimate = !isReplace && !animateGpu
+            chromeInTransitFor = 0L
             performWebViewTransition(oldWebView, newContainer, isBackNavigation, shouldAnimate, navbarState, animateGpu,
                 retireAfter = if (keepSwitch) newWebView as GpuPage else null)
 
