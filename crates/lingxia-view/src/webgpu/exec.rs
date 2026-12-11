@@ -8,6 +8,40 @@ use super::stream::{self, FOREIGN, Ids, KindTable, StreamError, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+/// Dev builds: where a slow flush spent its time, by what it created.
+#[derive(Default)]
+struct FlushTiming {
+    shaders: (u32, std::time::Duration),
+    pipelines: (u32, std::time::Duration),
+}
+
+impl FlushTiming {
+    fn add(&mut self, command: &Command<'_>, took: std::time::Duration) {
+        let slot = match command {
+            Command::CreateShaderModule { .. } => &mut self.shaders,
+            Command::CreateRenderPipeline { .. } | Command::CreateComputePipeline { .. } => {
+                &mut self.pipelines
+            }
+            _ => return,
+        };
+        slot.0 += 1;
+        slot.1 += took;
+    }
+
+    fn trace(&self, count: usize, took: std::time::Duration) {
+        if took >= std::time::Duration::from_millis(16) {
+            super::ring::trace(format_args!(
+                "flush of {count} commands took {:.1} ms: {} shader modules {:.1} ms, {} pipelines {:.1} ms",
+                took.as_secs_f64() * 1e3,
+                self.shaders.0,
+                self.shaders.1.as_secs_f64() * 1e3,
+                self.pipelines.0,
+                self.pipelines.1.as_secs_f64() * 1e3,
+            ));
+        }
+    }
+}
+
 /// A GPU error as the page hears it: its class and message.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GpuError {
@@ -174,13 +208,23 @@ impl Exec {
     pub fn run(&mut self, words: &[u32], arena: &[u8]) -> Result<usize, StreamError> {
         let mut commands = stream::Commands::new(words, arena);
         let mut count = 0;
+        let traced = cfg!(any(test, feature = "dev"));
+        let mut timing = FlushTiming::default();
+        let started = std::time::Instant::now();
         while let Some(command) = commands.next(&mut self.ids) {
             let command = command?;
+            let at = traced.then(std::time::Instant::now);
             if let Err(error) = self.execute(&command) {
                 self.report(error);
             }
+            if let Some(at) = at {
+                timing.add(&command, at.elapsed());
+            }
             stream::release_consumed(&command, &mut self.ids);
             count += 1;
+        }
+        if traced {
+            timing.trace(count, started.elapsed());
         }
         Ok(count)
     }
