@@ -23,6 +23,7 @@ import type {
   PageCompositeStats,
   PageStageMedians,
   PageTransition,
+  PageWebGpu,
   LxAppDriver,
   ModalAnswer,
   ModalRecord,
@@ -1359,6 +1360,8 @@ export interface TestMetrics extends PageFramePacing {
   transition: PageTransition | null;
   /** The page clear of system bars and host chrome, in page points, and the floor colour it shows there when empty; `null` before the first frame. */
   contentArea: { area: { left: number; top: number; width: number; height: number }; canvas: string } | null;
+  /** The page's WebGPU devices, their bytes and losses, and each canvas's frames in the window; `null` until it requests a device. */
+  webgpu: PageWebGpu | null;
 }
 
 /** A checkpoint of the app's isolated data. */

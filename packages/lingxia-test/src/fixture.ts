@@ -1350,6 +1350,7 @@ export class LiveFixture implements Fixture {
           stagesMs: frame.stagesMs,
           transition: frame.transition,
           contentArea: frame.contentArea,
+          webgpu: frame.webgpu,
         } satisfies TestMetrics;
       }),
       hud: (on: boolean, options?: { page?: string }) => this.act("app.hud", String(on), async () => {
@@ -1739,6 +1740,7 @@ export class LiveFixture implements Fixture {
           stagesMs: frame.stagesMs,
           transition: frame.transition,
           contentArea: frame.contentArea,
+          webgpu: frame.webgpu,
         } satisfies TestMetrics;
       }),
       hud: (on: boolean) => this.act("view.hud", on ? "on" : "off", async () => {

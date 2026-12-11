@@ -843,16 +843,7 @@ export interface PageUiFrame {
   /** Bytes the page's live `ImageBitmap`s hold, inside their 256 MiB budget. */
   imageBitmapBytes: number;
   /** The page's WebGPU; `null` when it never requested a device. */
-  webgpu: {
-    /** Live devices. */
-    devices: number;
-    /** Bytes the devices' live buffers and textures hold. */
-    allocatedBytes: number;
-    /** Devices the page heard as lost since it opened. */
-    lostTotal: number;
-    /** Each canvas that presented: its `data-testid`, else its `aria-label`, else `null`; its frames in the window. */
-    canvases: { name: string | null; frames: number }[];
-  } | null;
+  webgpu: PageWebGpu | null;
   /** Frames in the last second that showed declarative animation values. */
   animationFrames: number;
   /** Frames in the last second that ran `requestAnimationFrame` or canvas `onFrame` callbacks. */
@@ -994,6 +985,18 @@ export interface PageCompositeStats {
 }
 
 /** Filtered backdrop images of a GPU page. */
+/** A GPU page's WebGPU, from its first `requestDevice` on. */
+export interface PageWebGpu {
+  /** Live devices. */
+  devices: number;
+  /** Bytes the devices' live buffers and textures hold. */
+  allocatedBytes: number;
+  /** Devices the page heard as lost since it opened; its own `destroy()` is not a loss. */
+  lostTotal: number;
+  /** Each canvas that presented: its `data-testid`, else its `aria-label`, else `null`; its frames in the window. */
+  canvases: { name: string | null; frames: number }[];
+}
+
 export interface PageBackdropCache {
   /** Backdrop images filtered so far. */
   filtered: number;
