@@ -999,7 +999,7 @@
       "examples": [
         "import { defineApp } from '@lingxia/logic';\n\nexport default defineApp({\n  onLaunch() {},\n  onOpen(link) {\n    return link.query.id ? { page: 'detail', params: { id: link.query.id } } : undefined;\n  },\n});"
       ],
-      "source": "src/page.ts:506"
+      "source": "src/page.ts:479"
     },
     {
       "path": "definePage",
@@ -1010,37 +1010,15 @@
       "description": "Define a page. Declare what it takes and returns at the top, then its\nbehaviour in one of two forms. `setup(page)` is the form for lifecycle\nhooks and per-instance state: it runs once per instance, before `onLoad`,\nand returns its hooks and `actions`. `actions: page => ({ … })` is the\nshort form for a page with only actions; it also runs once per instance.\n\n```ts\nexport default definePage({\n  params: type<{ id: string }>(),\n  data: { order: null as Order | null },\n  setup(page) {\n    return {\n      async onLoad({ id }) { const order = await load(id); page.update(d => { d.order = order; }); },\n      actions: { close() { return page.close(); } },\n    };\n  },\n});\n\nexport default definePage({\n  data: { count: 0 },\n  actions: page => ({ bump() { page.update(d => { d.count += 1; }); } }),\n});\n```",
       "signatures": [
         {
-          "text": "definePage<Data extends object = {}, Params = UndeclaredParams, Result = never, Messages = never, Actions extends object = {}, R = {}, Follow extends FollowMap = {}, Errors extends object = {}>(definition: PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & { setup?: (page: PageApi<Data, Params, Result, Messages, Follow>) => PageSetup<Params, Actions> & R & ExactSetup<R> & SyncSetup<R>; actions?: undefined; }): PageDefinition<WithFollowed<Data, Follow>, Actions, Params, Result, Messages, Errors>",
+          "text": "definePage<Data extends object = {}, Params = UndeclaredParams, Result = never, Messages = never, SetupActions extends object = {}, DirectActions extends object = {}, R = {}, Follow extends FollowMap = {}, Errors extends object = {}, S = unknown, A = unknown>(definition: PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & { setup?: S & ((page: PageApi<Data, Params, Result, Messages, Follow>) => PageSetup<Params, SetupActions> & R & ExactSetup<R> & SyncSetup<R>); actions?: A & PageActionsInput<PageApi<Data, Params, Result, Messages, Follow>, DirectActions>; } & ForbidSetupAndActions<NoInfer<S>, NoInfer<A>>): PageDefinition<WithFollowed<Data, Follow>, ResolvedPageActions<SetupActions, DirectActions, A>, Params, Result, Messages, Errors>",
           "parameters": [
             {
               "name": "definition",
-              "type": "PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & { setup?: (page: PageApi<Data, Params, Result, Messages, Follow>) => PageSetup<Params, Actions> & R & ExactSetup<R> & SyncSetup<R>; actions?: undefined; }",
+              "type": "PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & { setup?: S & ((page: PageApi<Data, Params, Result, Messages, Follow>) => PageSetup<Params, SetupActions> & R & ExactSetup<R> & SyncSetup<R>); actions?: A & PageActionsInput<PageApi<Data, Params, Result, Messages, Follow>, DirectActions>; } & ForbidSetupAndActions<NoInfer<S>, NoInfer<A>>",
               "required": true
             }
           ],
-          "returns": "PageDefinition<[keyof Follow] extends [never] ? Data : Data & { [K in keyof Follow]: Follow[K] extends Live<infer V> ? V : never; }, Actions, Params, Result, Messages, Errors>"
-        },
-        {
-          "text": "definePage<Data extends object = {}, Params = UndeclaredParams, Result = never, Messages = never, Actions extends object = {}, S = never, Follow extends FollowMap = {}, Errors extends object = {}>(definition: PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & { actions: (page: PageApi<Data, Params, Result, Messages, Follow>) => Actions & ThisType<void> & SyncActions<Actions>; setup?: S & OnlyOne<S>; }): PageDefinition<WithFollowed<Data, Follow>, Actions, Params, Result, Messages, Errors>",
-          "parameters": [
-            {
-              "name": "definition",
-              "type": "PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & { actions: (page: PageApi<Data, Params, Result, Messages, Follow>) => Actions & ThisType<void> & SyncActions<Actions>; setup?: S & OnlyOne<S>; }",
-              "required": true
-            }
-          ],
-          "returns": "PageDefinition<[keyof Follow] extends [never] ? Data : Data & { [K in keyof Follow]: Follow[K] extends Live<infer V> ? V : never; }, Actions, Params, Result, Messages, Errors>"
-        },
-        {
-          "text": "definePage<Data extends object = {}, Params = UndeclaredParams, Result = never, Messages = never, Actions extends object = {}, S = never, Follow extends FollowMap = {}, Errors extends object = {}>(definition: PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & { actions: Actions & ThisType<void> & ActionMap<Actions>; setup?: S & OnlyOne<S>; }): PageDefinition<WithFollowed<Data, Follow>, Actions, Params, Result, Messages, Errors>",
-          "parameters": [
-            {
-              "name": "definition",
-              "type": "PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & { actions: Actions & ThisType<void> & ActionMap<Actions>; setup?: S & OnlyOne<S>; }",
-              "required": true
-            }
-          ],
-          "returns": "PageDefinition<[keyof Follow] extends [never] ? Data : Data & { [K in keyof Follow]: Follow[K] extends Live<infer V> ? V : never; }, Actions, Params, Result, Messages, Errors>"
+          "returns": "PageDefinition<[keyof Follow] extends [never] ? Data : Data & { [K in keyof Follow]: Follow[K] extends Live<infer V> ? V : never; }, unknown extends A ? SetupActions : A extends (...args: never[]) => unknown ? DirectActions : A, Params, Result, Messages, Errors>"
         }
       ],
       "types": [
@@ -1067,7 +1045,8 @@
         "UndeclaredParams",
         "UpdateRecipe",
         "VideoStreamOptions",
-        "definePage(definition)"
+        "definePage(definition)",
+        "definePage(definition).actions"
       ],
       "tags": {},
       "examples": [],
@@ -12702,7 +12681,7 @@
           "description": "Sees each failure nothing handled, one call at a time and never inside the failing stack;\nit observes only (the return is ignored). Development builds still fail loudly. Its own\nthrow is logged, not reported again."
         }
       ],
-      "source": "src/page.ts:480"
+      "source": "src/page.ts:453"
     },
     {
       "name": "ExternalPageName",
@@ -13008,6 +12987,14 @@
       "description": "A followed key that is also in `data`, as a type error.",
       "fields": [],
       "source": "src/page.ts:388"
+    },
+    {
+      "name": "ForbidSetupAndActions",
+      "summary": "Rejects passing both `setup` and top-level `actions`.",
+      "description": "Rejects passing both `setup` and top-level `actions`.",
+      "text": "unknown extends S ? unknown : unknown extends A ? unknown : { setup?: { 'LingXia type error': 'give setup or actions, not both; with setup, return actions from it'; }; }",
+      "fields": [],
+      "source": "src/page.ts:510"
     },
     {
       "name": "FsCopyOptions",
@@ -16106,7 +16093,7 @@
           "description": "A pull, or `page.refresh()`, runs `onRefresh`; the page's `setup` must return one, and only then may this be set."
         }
       ],
-      "source": "src/page.ts:538"
+      "source": "src/page.ts:524"
     },
     {
       "name": "PageConfig.title",
@@ -16121,7 +16108,7 @@
           "description": "The catalogue key whose text is the title."
         }
       ],
-      "source": "src/page.ts:545"
+      "source": "src/page.ts:531"
     },
     {
       "name": "PageDeclarations",
@@ -16187,14 +16174,14 @@
         },
         {
           "name": "actions",
-          "type": "{ readonly [K in keyof Actions]: Actions[K] extends (...args: infer P) => infer R ? R extends AsyncIterable<unknown> ? Actions[K] : (...args: P) => Promise<Awaited<R>> : never; }",
+          "type": "{ readonly [K in keyof (unknown extends A ? SetupActions : A extends (...args: never[]) => unknown ? DirectActions : A)]: (unknown extends A ? SetupActions : A extends (...args: never[]) => unknown ? DirectActions : A)[K] extends (...args: infer P) => infer R ? R extends AsyncIterable<unknown> ? (unknown extends A ? SetupActions : A extends (...args: never[]) => unknown ? DirectActions : A)[K] : (...args: P) => Promise<Awaited<R>> : never; }",
           "required": true,
           "summary": "The page's actions, as the View calls them.",
           "description": "The page's actions, as the View calls them."
         },
         {
           "name": "__lxPage",
-          "type": "{ readonly params: Params; readonly result: Result; readonly messages: Messages; readonly actions: Actions; readonly errors: unknown extends Errors ? Errors : PageError<Errors>; }",
+          "type": "{ readonly params: Params; readonly result: Result; readonly messages: Messages; readonly actions: unknown extends A ? SetupActions : A extends (...args: never[]) => unknown ? DirectActions : A; readonly errors: unknown extends Errors ? Errors : PageError<Errors>; }",
           "required": true,
           "summary": "What the page declares, for the type system only.",
           "description": "What the page declares, for the type system only."
@@ -16230,7 +16217,7 @@
         },
         {
           "name": "actions",
-          "type": "Actions",
+          "type": "unknown extends A ? SetupActions : A extends (...args: never[]) => unknown ? DirectActions : A",
           "required": true,
           "summary": "The actions as written, which `mount` calls directly.",
           "description": "The actions as written, which `mount` calls directly."
@@ -17972,6 +17959,14 @@
       "text": "\"light\" | \"dark\"",
       "fields": [],
       "source": "src/generated/logic.ts:2962"
+    },
+    {
+      "name": "ResolvedPageActions",
+      "summary": "Picks `actions` when given directly, else the `actions` returned from `setup`.",
+      "description": "Picks `actions` when given directly, else the `actions` returned from `setup`.",
+      "text": "unknown extends A ? SetupActions : A extends (...args: never[]) => unknown ? DirectActions : A",
+      "fields": [],
+      "source": "src/page.ts:498"
     },
     {
       "name": "ResolvedPlugin",
@@ -20997,20 +20992,35 @@
       "fields": [
         {
           "name": "setup",
-          "type": "((page: PageApi<Data, Params, Result, Messages, Follow>) => PageSetup<Params, Actions> & R & { [K in keyof R]: K extends PageHookName | \"actions\" ? R[K] : Lowercase<K & string> extends \"onload\" | \"onshow\" | \"onready\" | \"onhide\" | \"onunload\" | \"onrefresh\" ? { 'LingXia type error': `'${K & string}' differs only in case from a lifecycle hook`; } : { 'LingXia type error': `'${K & string}' is not a lifecycle hook; put View-callable functions under actions`; }; } & (R extends PromiseLike<unknown> ? { 'LingXia type error': \"setup is synchronous; start async work in onLoad\"; } : unknown)) | undefined",
+          "type": "(S & ((page: PageApi<Data, Params, Result, Messages, Follow>) => PageSetup<Params, SetupActions> & R & { [K in keyof R]: K extends PageHookName | \"actions\" ? R[K] : Lowercase<K & string> extends \"onload\" | \"onshow\" | \"onready\" | \"onhide\" | \"onunload\" | \"onrefresh\" ? { 'LingXia type error': `'${K & string}' differs only in case from a lifecycle hook`; } : { 'LingXia type error': `'${K & string}' is not a lifecycle hook; put View-callable functions under actions`; }; } & (R extends PromiseLike<unknown> ? { 'LingXia type error': \"setup is synchronous; start async work in onLoad\"; } : unknown))) | undefined",
           "required": false,
           "summary": "Runs once per instance, before `onLoad`, and returns its hooks and `actions`.",
           "description": "Runs once per instance, before `onLoad`, and returns its hooks and `actions`."
         },
         {
           "name": "actions",
-          "type": "undefined",
+          "type": "(A & (((page: PageApi<Data, Params, Result, Messages, Follow>) => DirectActions & ThisType<void> & (DirectActions extends PromiseLike<unknown> ? { 'LingXia type error': \"actions(page) is synchronous; start async work in an action\"; } : unknown)) | (DirectActions & { readonly arguments?: never; } & ThisType<void>))) | undefined",
           "required": false,
-          "summary": "Not with `setup`: `setup` returns the actions.",
-          "description": "Not with `setup`: `setup` returns the actions."
+          "summary": "Builds the actions once per instance (`page => ({ … })`), or gives a plain object of action functions when they need no `page`.",
+          "description": "Builds the actions once per instance (`page => ({ … })`), or gives a plain object of action functions when they need no `page`. Not with `setup`."
         }
       ],
-      "source": "src/page.ts:432"
+      "source": "src/page.ts:435"
+    },
+    {
+      "name": "definePage(definition).actions",
+      "summary": "",
+      "description": "",
+      "fields": [
+        {
+          "name": "arguments",
+          "type": "undefined",
+          "required": false,
+          "summary": "",
+          "description": ""
+        }
+      ],
+      "source": "src/page.ts:495"
     },
     {
       "name": "lx.clipboard.read()",
