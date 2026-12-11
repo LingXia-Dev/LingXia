@@ -66,9 +66,29 @@ private final class AudioBackend {
     private var sounds: [UInt64: SoundBank] = [:]
     private let session = Session()
 
+    /// Commands sent while the audio system loads, applied in order once it has.
+    private var held: [String]?
+
     func attach(_ id: UInt64) {
         callbackId = id
+        #if os(macOS)
+        // The first CoreAudio call loads the audio HAL, hundreds of ms at launch: it loads off
+        // the main thread, and commands sent meanwhile wait for it.
+        held = []
+        DispatchQueue.global(qos: .utility).async {
+            _ = MacOutput.defaultDevice()
+            DispatchQueue.main.async { MainActor.assumeIsolated { AudioBackend.shared.loaded() } }
+        }
+        #else
         session.observeRoutes()
+        #endif
+    }
+
+    private func loaded() {
+        session.observeRoutes()
+        let queued = held ?? []
+        held = nil
+        queued.forEach(handle)
     }
 
     func emit(_ event: [String: Any]) {
@@ -80,6 +100,10 @@ private final class AudioBackend {
     }
 
     func handle(_ json: String) {
+        if held != nil {
+            held?.append(json)
+            return
+        }
         guard let data = json.data(using: .utf8),
               let command = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let op = command["op"] as? String
