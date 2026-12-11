@@ -189,6 +189,7 @@ export function loseGpuDevices(message) {
 export function resetGpuDevices() {
   for (const state of [...live.values()]) end(state, 'destroyed', 'the page was reset', true);
   resetNatives();
+  objects.resetPolling();
 }
 
 export const liveDevices = () => live.size;

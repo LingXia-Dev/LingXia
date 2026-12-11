@@ -10,6 +10,7 @@ import { abortError, dictionary, enumValue, operationError, promising, rangeErro
 import { GPUCompilationInfo, GPUPipelineError, GPUUncapturedErrorEvent, gpuError } from './errors.js';
 
 import { native, words, newsBit, PENDING } from './native.js';
+import { pageTimer } from '../timers.js';
 const warn = message => globalThis.__lingxiaWarn?.(`VIEW_WEBGPU: ${message}`);
 const EMPTY = Object.freeze([]);
 // Reused for setBindGroup's Uint32Array form, so its offsets cost no array of their own.
@@ -157,16 +158,20 @@ function pollDevices() {
 }
 
 function schedulePoll() {
-  if (pollTimer !== null || typeof setTimeout !== 'function') return;
-  // While a callback is due and no frame comes, the page polls every 4 ms (draft §2.4).
-  pollTimer = setTimeout(() => {
+  if (pollTimer !== null) return;
+  // While a callback is due, the page polls on its own timers (the View has no `setTimeout`).
+  pollTimer = true;
+  pageTimer(4, 'a WebGPU request', () => {
     pollTimer = null;
     if (!awaiting.size) return;
     pollDevices();
     for (const state of [...awaiting]) if (!state.dead) news(state);
     if (awaiting.size) schedulePoll();
-  }, 4);
+  });
 }
+
+/** The page's timers were reset: the next request schedules a poll afresh. */
+export function resetPolling() { pollTimer = null; }
 
 /** One poll now, as the timer does: tests and the hook drive it. */
 export function pollNow() {

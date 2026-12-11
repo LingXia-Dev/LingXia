@@ -3,6 +3,7 @@ import { INTERNAL, GPUSupportedFeatures, WGSLLanguageFeatures } from './setlike.
 import { GPU_FEATURE_NAMES, POWER_PREFERENCES, bool, dictionary, enumValue, operationError, promising, record, sequence, string, u64 } from './idl.js';
 import { openDevice } from './device.js';
 import { scheduler } from '../task.js';
+import { pageTimer } from '../timers.js';
 
 import { native } from './native.js';
 const warn = message => globalThis.__lingxiaWarn?.(`VIEW_WEBGPU: ${message}`);
@@ -113,7 +114,20 @@ export class GPU {
   }
 }
 
+// The View has no `setTimeout`: waits run on the page's own timers.
+const after = ms => new Promise(resolve => pageTimer(ms, 'requestAdapter', resolve));
+
 async function adapterFor(featureLevel, fallback) {
+  try {
+    return await waitForAdapter(featureLevel, fallback);
+  } catch (error) {
+    // A fault of the binding itself is never left to a page that swallows the rejection.
+    warn(`requestAdapter failed inside the View: ${error?.message ?? error}`);
+    throw error;
+  }
+}
+
+async function waitForAdapter(featureLevel, fallback) {
   await nextTask();
   // Any other feature level resolves null (L2527; CTS requestAdapter_invalid_featureLevel).
   if (featureLevel !== 'core' && featureLevel !== 'compatibility') return null;
@@ -131,7 +145,7 @@ async function adapterFor(featureLevel, fallback) {
       warn('the GPU renderer did not open within 3 s, so requestAdapter() resolved null');
       return null;
     }
-    await new Promise(resolve => setTimeout(resolve, ADAPTER_POLL_MS));
+    await after(ADAPTER_POLL_MS);
   }
 }
 

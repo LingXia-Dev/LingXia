@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import { runYields, setPageTasks } from '../src/runtime/task.js';
+import { runTimers, resetTimers } from '../src/runtime/timers.js';
 import { gpu, interfaces, loseGpu, resetGpuDevices, liveDevices } from '../src/runtime/webgpu/index.js';
 import { Ids, track } from '../src/runtime/webgpu/ids.js';
 import { u32, u64, i32, double, float, enforceRange } from '../src/runtime/webgpu/idl.js';
@@ -89,6 +90,25 @@ test('requestAdapter resolves null and says why when the View has no GPU', async
   const { warnings } = native(t, { adapter: 'null' });
   assert.equal(await done(gpu.requestAdapter()), null);
   assert.match(warnings[0], /^VIEW_WEBGPU: the View renders on the CPU/);
+});
+
+test("requestAdapter waits on the page's timers while the renderer is still opening, with no setTimeout", async t => {
+  const { warnings } = native(t);
+  const described = globalThis.__lingxiaGpuAdapter;
+  let asked = 0;
+  // "Not yet" twice, as a phone's renderer answers before its device opens.
+  globalThis.__lingxiaGpuAdapter = () => (++asked <= 2 ? '' : described());
+  const { setTimeout: timeout } = globalThis;
+  delete globalThis.setTimeout;
+  t.after(() => { globalThis.setTimeout = timeout; resetTimers(); });
+  const answer = gpu.requestAdapter();
+  let state = 'pending', value;
+  answer.then(v => { state = 'ok'; value = v; }, e => { state = 'error'; value = e; });
+  for (let i = 0, shown = 0; i < 50 && state === 'pending'; i++) { runYields(); runTimers(shown += 16); await settle(); }
+  assert.equal(state, 'ok', String(value));
+  assert.ok(value instanceof interfaces.GPUAdapter);
+  assert.equal(asked, 3);
+  assert.deepEqual(warnings, []);
 });
 
 test('requestDevice converts its descriptor: unknown features and out-of-range limits are TypeErrors', async t => {

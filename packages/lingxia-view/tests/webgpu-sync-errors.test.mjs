@@ -4,16 +4,19 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runYields, setPageTasks } from '../src/runtime/task.js';
+import { runTimers } from '../src/runtime/timers.js';
 import { gpu, interfaces, resetGpuDevices, gpuTaskEnd } from '../src/runtime/webgpu/index.js';
 import { SYNC_ERRORS } from '../src/runtime/webgpu/sync-errors.js';
 import { decode } from './support/webgpu-decode.mjs';
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
+// The page's shown time: WebGPU polls on the page's timers, as on a device.
+let shownMs = 0;
 async function done(promise) {
   let state = 'pending', value;
   promise.then(v => { state = 'ok'; value = v; }, e => { state = 'error'; value = e; });
   // Each turn ends the task, as native does: what the task queued crosses then.
-  for (let i = 0; i < 100 && state === 'pending'; i++) { gpuTaskEnd(); runYields(); await settle(); }
+  for (let i = 0; i < 100 && state === 'pending'; i++) { gpuTaskEnd(); runYields(); runTimers(shownMs += 16); await settle(); }
   if (state === 'error') throw value;
   if (state === 'pending') throw Error('still pending');
   return value;

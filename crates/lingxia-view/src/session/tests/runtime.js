@@ -2223,8 +2223,8 @@ ${trace2}`);
         continue;
       }
       if (m = /^[+-]?(?:\d*\.\d+|\d+)(?:[eE][+-]?\d+)?/.exec(rest)) {
-        const after = text.slice(i + m[0].length);
-        const unit = after[0] === "%" ? "%" : /^-?[a-zA-Z_][a-zA-Z0-9_-]*/.exec(after)?.[0] ?? "";
+        const after2 = text.slice(i + m[0].length);
+        const unit = after2[0] === "%" ? "%" : /^-?[a-zA-Z_][a-zA-Z0-9_-]*/.exec(after2)?.[0] ?? "";
         tokens2.push({ t: "num", v: Number(m[0]), unit: unit.toLowerCase(), integer: /^\d+$/.test(m[0]), at: i, end: i + m[0].length + unit.length });
         i += m[0].length + unit.length;
         continue;
@@ -8000,8 +8000,8 @@ ${compose(hook, seen)}`;}
       const [ux, uy] = [(x1 - x0) / length4, (y1 - y0) / length4];
       const along = (px - x0) * ux + (py - y0) * uy, across = Math.abs((px - x0) * -uy + (py - y0) * ux);
       const before = !closed2 && i === 0 && style2.cap === 2 ? -hw : 0;
-      const after = !closed2 && i === segments - 1 && style2.cap === 2 ? length4 + hw : length4;
-      if (across <= hw && along >= before && along <= after) return true;
+      const after2 = !closed2 && i === segments - 1 && style2.cap === 2 ? length4 + hw : length4;
+      if (across <= hw && along >= before && along <= after2) return true;
     }
     if (!closed2 && style2.cap === 1) for (const i of [0, n - 1]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const [cx2, cy] = at(i);
@@ -9941,7 +9941,20 @@ ${compose(hook, seen)}`;}
     }
   };
   _wgsl = new WeakMap();
+  var after = (ms) => {
+    return new Promise((resolve) => {
+      return pageTimer(ms, "requestAdapter", resolve);
+    });
+  };
   async function adapterFor(featureLevel, fallback) {
+    try {
+      return await waitForAdapter(featureLevel, fallback);
+    } catch (error) {
+      warn2(`requestAdapter failed inside the View: ${error?.message ?? error}`);
+      throw error;
+    }
+  }
+  async function waitForAdapter(featureLevel, fallback) {
     await nextTask();
     if (featureLevel !== "core" && featureLevel !== "compatibility") return null;
     if (fallback) return null;
@@ -9960,9 +9973,7 @@ ${compose(hook, seen)}`;}
         warn2("the GPU renderer did not open within 3 s, so requestAdapter() resolved null");
         return null;
       }
-      await new Promise((resolve) => {
-        return setTimeout(resolve, ADAPTER_POLL_MS);
-      });
+      await after(ADAPTER_POLL_MS);
     }
   }
   var gpu = new GPU(INTERNAL);
@@ -10632,14 +10643,18 @@ ${compose(hook, seen)}`;}
     native2("Poll")?.();
   }
   function schedulePoll() {
-    if (pollTimer !== null || typeof setTimeout !== "function") return;
-    pollTimer = setTimeout(() => {
+    if (pollTimer !== null) return;
+    pollTimer = true;
+    pageTimer(4, "a WebGPU request", () => {
       pollTimer = null;
       if (!awaiting.size) return;
       pollDevices();
       for (const state2 of [...awaiting]) if (!state2.dead) news(state2);
       if (awaiting.size) schedulePoll();
-    }, 4);
+    });
+  }
+  function resetPolling() {
+    pollTimer = null;
   }
   function pollNow() {
     pollDevices();
@@ -11600,6 +11615,7 @@ ${compose(hook, seen)}`;}
   function resetGpuDevices() {
     for (const state2 of [...live.values()]) end2(state2, "destroyed", "the page was reset", true);
     resetNatives();
+    resetPolling();
   }
   var liveDevices = () => {
     return live.size;
