@@ -152,6 +152,8 @@ public final class GpuFrame {
         public long paints() { return GpuFrame.readLong(json, "paints", true, true); }
         /** `animationFrames`: usize */
         public long animationFrames() { return GpuFrame.readLong(json, "animationFrames", true, true); }
+        /** `frameCallbacks`: usize */
+        public long frameCallbacks() { return GpuFrame.readLong(json, "frameCallbacks", true, true); }
         /** `ghosts`: usize? */
         public Long ghosts() { return GpuFrame.readLong(json, "ghosts", false, true); }
         /** `layoutMotions`: usize? */
@@ -948,6 +950,8 @@ public final class GpuFrame {
         public long imageCacheEntries() { return GpuFrame.readLong(json, "imageCacheEntries", true, true); }
         /** `animationFrames`: usize */
         public long animationFrames() { return GpuFrame.readLong(json, "animationFrames", true, true); }
+        /** `frameCallbacks`: usize */
+        public long frameCallbacks() { return GpuFrame.readLong(json, "frameCallbacks", true, true); }
         /** `wakeups`: u64 */
         public long wakeups() { return GpuFrame.readLong(json, "wakeups", true, true); }
         /** `reveal`: any. Raw: the reveal watchdog's diagnostics; no adapter reads it. */

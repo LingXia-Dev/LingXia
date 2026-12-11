@@ -840,8 +840,10 @@ export interface PageUiFrame {
   imageCacheBytes: number;
   /** Decoded images the page holds. */
   imageCacheEntries: number;
-  /** Frames an animation asked for. */
+  /** Frames in the last second that showed declarative animation values. */
   animationFrames: number;
+  /** Frames in the last second that ran `requestAnimationFrame` or canvas `onFrame` callbacks. */
+  frameCallbacks: number;
   /** Times the View worker woke for this page. */
   wakeups: number;
   /** How the page came on screen. */

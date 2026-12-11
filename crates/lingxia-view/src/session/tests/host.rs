@@ -3817,6 +3817,7 @@ fn automation_requests_query_and_act_through_the_core_driver() {
         "imageCacheBytes",
         "imageCacheEntries",
         "animationFrames",
+        "frameCallbacks",
         "wakeups",
     ] {
         assert!(!frame[key].is_null(), "{key} in {frame}");

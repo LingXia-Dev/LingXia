@@ -352,6 +352,10 @@ pub(super) struct Frames {
     said: [Option<std::time::Instant>; 2],
     /// `requestAnimationFrame` callbacks held back by the page's state were traced.
     held_traced: std::cell::Cell<bool>,
+    /// The frame being prepared ran `requestAnimationFrame` or `onFrame` callbacks.
+    called: bool,
+    /// When frames that ran callbacks were prepared, over the last second.
+    called_at: std::collections::VecDeque<Duration>,
 }
 
 impl Frames {
@@ -453,6 +457,20 @@ impl ViewSession {
         std::mem::take(&mut self.canvas_frames.stepped)
     }
 
+    /// Frames prepared in the second before `now` that ran script frame callbacks; counts the
+    /// frame being prepared if it ran any.
+    pub(super) fn frame_callbacks(&mut self, now: Duration) -> usize {
+        let frames = &mut self.canvas_frames;
+        let since = now.saturating_sub(Duration::from_secs(1));
+        while frames.called_at.front().is_some_and(|at| *at <= since) {
+            frames.called_at.pop_front();
+        }
+        if std::mem::take(&mut frames.called) && frames.called_at.len() < 1024 {
+            frames.called_at.push_back(now);
+        }
+        frames.called_at.len()
+    }
+
     /// Frame-budget overruns of `onFrame` since the last call.
     pub fn take_canvas_overruns(&mut self) -> u32 {
         std::mem::take(&mut self.canvas_frames.overruns)
@@ -461,7 +479,7 @@ impl ViewSession {
     /// Before a frame takes the canvas queue: runs `onFrame` of each animated canvas it shows,
     /// at `time`, the frame's timeline time, and learns when one is next due.
     pub(super) fn canvas_frame(&mut self, time: Duration) -> Result<(), String> {
-        self.animation_frame()?;
+        self.canvas_frames.called = self.animation_frame()?;
         let ids = if self.frames_run() {
             self.animated_shown()
         } else {
@@ -487,6 +505,7 @@ impl ViewSession {
         } else {
             (ms, false)
         };
+        frames.called = true;
         let list = ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
         let source = format!("__lingxiaCanvasFrame({ms}, [{list}], {first_only})");
         let started = std::time::Instant::now();
@@ -523,10 +542,11 @@ impl ViewSession {
         Ok(())
     }
 
-    /// Runs the `requestAnimationFrame` callbacks queued before this frame, on a shown page.
-    pub(super) fn animation_frame(&mut self) -> Result<(), String> {
+    /// Runs the `requestAnimationFrame` callbacks queued before this frame, on a shown page;
+    /// tells whether any ran.
+    pub(super) fn animation_frame(&mut self) -> Result<bool, String> {
         if !self.frames_run() || !self.words.marked(crate::engine::words::FRAME) {
-            return Ok(());
+            return Ok(false);
         }
         let ran = self.execute(|| {
             self.context
@@ -534,12 +554,12 @@ impl ViewSession {
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         });
         match ran {
-            Ok(_) => Ok(()),
+            Ok(_) => Ok(true),
             // An interrupted page is discarded as for a render.
             Err(error) if error.starts_with("VIEW_TIMEOUT:") => Err(error),
             Err(error) => {
                 log::error!(target: "lingxia_view", "VIEW_FRAME: an animation frame failed: {error}");
-                Ok(())
+                Ok(true)
             }
         }
     }

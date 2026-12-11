@@ -170,6 +170,7 @@ export interface GpuFrameFrameMetrics {
   nodes: number;
   paints: number;
   animationFrames: number;
+  frameCallbacks: number;
   ghosts?: number | null;
   layoutMotions?: number | null;
   cost: GpuFrameFrameCost;
@@ -598,6 +599,7 @@ export interface GpuFrameAutomationFrame {
   imageCacheBytes: number;
   imageCacheEntries: number;
   animationFrames: number;
+  frameCallbacks: number;
   wakeups: number;
   /** Raw: the reveal watchdog's diagnostics; no adapter reads it. */
   reveal: Object;

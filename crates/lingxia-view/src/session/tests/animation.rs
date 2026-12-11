@@ -984,3 +984,27 @@ fn request_animation_frame_waits_for_the_first_show_and_while_hidden() {
     page.canvas_frame(ms(64)).unwrap();
     assert_eq!(read(&page), "true", "runs when shown again");
 }
+
+/// `frameCallbacks` counts the frames of the last second that ran script frame callbacks; frames
+/// with nothing queued add none.
+#[test]
+fn frame_callbacks_count_the_frames_that_ran_them_over_a_second() {
+    let source = tests::source("function render(){return h('view',{})}");
+    let mut page = ViewSession::new(&source).unwrap();
+    page.set_animation_surface(Some(SurfaceTicket::new(1)), ms(0))
+        .unwrap();
+    page.eval("globalThis.on=true;const tick=()=>{if(on)requestAnimationFrame(tick)};tick();")
+        .unwrap();
+    let mut counted = 0;
+    for frame in 1..=60 {
+        page.canvas_frame(ms(frame * 16)).unwrap();
+        counted = page.frame_callbacks(ms(frame * 16));
+    }
+    assert_eq!(counted, 60);
+    page.eval("on=false").unwrap();
+    for frame in 61..=130 {
+        page.canvas_frame(ms(frame * 16)).unwrap();
+        counted = page.frame_callbacks(ms(frame * 16));
+    }
+    assert_eq!(counted, 0, "a second of frames without callbacks");
+}

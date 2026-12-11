@@ -23,6 +23,7 @@ pub(super) struct Telemetry {
     eval_last_us: u64,
     eval_max_us: u64,
     animation_frames: usize,
+    frame_callbacks: usize,
     wakeups: u64,
     /// Frames dropped for finishing past the View budget since the module loaded.
     overruns: u64,
@@ -98,6 +99,7 @@ impl Telemetry {
             self.eval_max_us = self.eval_max_us.max(self.eval_last_us);
         }
         self.animation_frames = snapshot.metrics.animation_frames;
+        self.frame_callbacks = snapshot.metrics.frame_callbacks;
         if self.stages.len() == STAGE_SAMPLES {
             self.stages.pop_front();
         }
@@ -339,6 +341,7 @@ impl<A: PlatformAdapter> Inner<A> {
             "imageCacheBytes": bytes,
             "imageCacheEntries": entries,
             "animationFrames": telemetry.animation_frames,
+            "frameCallbacks": telemetry.frame_callbacks,
             "wakeups": telemetry.wakeups,
             "reveal": main.reveal.metrics(telemetry.opened),
             "transition": telemetry.transition_metrics(),

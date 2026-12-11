@@ -556,6 +556,7 @@
       },
       "value": {
         "animationFrames": 0,
+        "frameCallbacks": 0,
         "backdropCache": null,
         "budget": {
           "overruns": 0
@@ -694,6 +695,7 @@
       },
       "value": {
         "animationFrames": 0,
+        "frameCallbacks": 0,
         "backdropCache": null,
         "budget": {
           "overruns": 0
@@ -1682,6 +1684,7 @@
     "metrics": {
       "activations": 0,
       "animationFrames": 0,
+      "frameCallbacks": 0,
       "buildUs": 0,
       "composeUs": 0,
       "cost": {

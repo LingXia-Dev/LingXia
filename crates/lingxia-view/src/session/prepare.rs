@@ -471,6 +471,7 @@ impl ViewSession {
         }
         self.pending_animation = frame;
         self.metrics.animation_frames = self.animations.frames_per_second(now);
+        self.metrics.frame_callbacks = self.frame_callbacks(now);
         Ok(result)
     }
 

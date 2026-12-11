@@ -137,6 +137,7 @@ public struct GpuFrameFrameMetrics: Decodable, Sendable {
     public let nodes: UInt64
     public let paints: UInt64
     public let animationFrames: UInt64
+    public let frameCallbacks: UInt64
     public let ghosts: UInt64?
     public let layoutMotions: UInt64?
     public let cost: GpuFrameFrameCost
@@ -172,6 +173,7 @@ public struct GpuFrameFrameMetrics: Decodable, Sendable {
         case nodes = "nodes"
         case paints = "paints"
         case animationFrames = "animationFrames"
+        case frameCallbacks = "frameCallbacks"
         case ghosts = "ghosts"
         case layoutMotions = "layoutMotions"
         case cost = "cost"
@@ -965,6 +967,7 @@ public struct GpuFrameAutomationFrame: Decodable, Sendable {
     public let imageCacheBytes: UInt64
     public let imageCacheEntries: UInt64
     public let animationFrames: UInt64
+    public let frameCallbacks: UInt64
     public let wakeups: UInt64
     /// Raw: the reveal watchdog's diagnostics; no adapter reads it.
     public let reveal: GpuJSON
@@ -1005,6 +1008,7 @@ public struct GpuFrameAutomationFrame: Decodable, Sendable {
         case imageCacheBytes = "imageCacheBytes"
         case imageCacheEntries = "imageCacheEntries"
         case animationFrames = "animationFrames"
+        case frameCallbacks = "frameCallbacks"
         case wakeups = "wakeups"
         case reveal = "reveal"
         case hud = "hud"

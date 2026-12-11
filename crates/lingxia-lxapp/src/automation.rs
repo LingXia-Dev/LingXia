@@ -1166,8 +1166,8 @@ pub async fn web_ref_selector(
 }
 
 /// A GPU page's presentation counters: `{ renderer, page, commit, firstPresentAt,
-/// lastPresentAt, frames, workerQueueUs, evalMs, imageCacheBytes,
-/// imageCacheEntries, animationFrames, wakeups, reveal: { deadlines, watchdogs, windowCovered,
+/// lastPresentAt, frames, workerQueueUs, evalMs, imageCacheBytes, imageCacheEntries,
+/// animationFrames, frameCallbacks, wakeups, reveal: { deadlines, watchdogs, windowCovered,
 /// covers, snapshotShown, lastCoverMs, lastReveal }, hud, pacing }`, `pacing` over the last
 /// `window_ms`. A WebView page has none.
 pub async fn page_frame(
