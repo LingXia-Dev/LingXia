@@ -475,6 +475,22 @@
     "defaultMessage": "Edit {type}",
     "description": "Accessible name of the field editing a block; type is the block's type name, such as paragraph or math."
   },
+  "@jinshu.editor.file.checkFailed": {
+    "defaultMessage": "Couldn't check the file for changes",
+    "description": "Notice when checking the stored file's version failed, e.g. offline; the error follows."
+  },
+  "@jinshu.editor.file.missing": {
+    "defaultMessage": "This file was moved or deleted. Saving has stopped; save a copy to keep your changes.",
+    "description": "Notice when the stored file is gone or access to it was revoked."
+  },
+  "@jinshu.editor.file.reloaded": {
+    "defaultMessage": "Reloaded from disk",
+    "description": "Brief notice after the file changed in another program and the unchanged draft was reloaded."
+  },
+  "@jinshu.editor.file.saveFailed": {
+    "defaultMessage": "Couldn't save your changes",
+    "description": "Notice after a failed save; the error follows."
+  },
   "@jinshu.editor.find.close": {
     "defaultMessage": "Close find",
     "description": "Closes the find and replace bar."
@@ -723,6 +739,10 @@
     "defaultMessage": "The server has a newer version",
     "description": "Approval item: a save conflict."
   },
+  "@jinshu.editor.queue.conflict.file": {
+    "defaultMessage": "{name} changed outside this editor. Your changes are not saved yet.",
+    "description": "Approval item: the file, named by {name}, changed in another program while the draft had unsaved changes."
+  },
   "@jinshu.editor.queue.count": {
     "defaultMessage": "{count, plural, one {# item needs you} other {# items need you}}",
     "description": "Approval bar: suggestions, save requests and conflicts waiting."
@@ -795,6 +815,10 @@
     "defaultMessage": "Save failed",
     "description": "Save state."
   },
+  "@jinshu.editor.save.readOnly": {
+    "defaultMessage": "Read-only",
+    "description": "Save state of a file that cannot be written."
+  },
   "@jinshu.editor.save.retry": {
     "defaultMessage": "Retry save",
     "description": "Toolbar button after a failed save."
@@ -810,6 +834,10 @@
   "@jinshu.editor.save.unsaved": {
     "defaultMessage": "Unsaved",
     "description": "Save state."
+  },
+  "@jinshu.editor.saveAs": {
+    "defaultMessage": "Save as…",
+    "description": "Saves the draft to a new file the person picks."
   },
   "@jinshu.editor.seed.calloutBody": {
     "defaultMessage": "Add a note",

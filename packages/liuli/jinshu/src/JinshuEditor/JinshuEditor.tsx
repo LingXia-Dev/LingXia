@@ -11,6 +11,7 @@ import {
   useLocal,
   useRef,
   useEnv,
+  useTimer,
   type Child,
   type ClickEvent,
   type PasteEvent,
@@ -204,8 +205,16 @@ interface EditorLiveState {
   readonly takesFiles?: boolean;
   readonly format?: JinshuFormat;
   readonly autoSave?: boolean;
+  readonly readOnly?: boolean;
+  readonly canSaveAs?: boolean;
+  readonly label?: string;
   /** Where saving stands, as the source sends it. */
-  readonly saveState?: { readonly saveStatus: JinshuEditorSaveStatus };
+  readonly saveState?: {
+    readonly saveStatus: JinshuEditorSaveStatus;
+    readonly saveError?: string;
+    readonly missing?: boolean;
+    readonly checkFailed?: boolean;
+  };
   /** Upload progress by block id, 0–1, while a picked file uploads. */
   readonly uploads?: Readonly<Record<string, number>>;
   readonly saveRequest?: { readonly origin: Origin; readonly summary?: string } | null;
@@ -741,6 +750,7 @@ function InsertBlockPanel({
 
 /** The most matches Find counts and steps through; past it the count reads "999+". */
 const FIND_CAP = 999;
+const RELOADED_SHOWN_MS = 3000;
 
 /** A match in a field, with the top-level block it sits in. */
 interface FindHit {
@@ -920,6 +930,9 @@ function DocumentEditor(props: JinshuEditorProps) {
   // A block edit the source refused: the page is back to Logic's copy, and says why.
   // It stays until dismissed or until an edit to one of its blocks lands.
   const refused = useLocal<{ readonly stale: boolean; readonly words: readonly string[]; readonly blocks: readonly string[] } | null>(null);
+  // The stored file changed elsewhere and replaced a clean draft: said briefly, then gone.
+  const reloaded = useLocal(false);
+  const reloadedFor = useTimer();
   const sentOps = useRef(new Map<string, readonly AnyJinshuOp[]>());
 
   // Link & Equation popover state (triggers own open/close via native popoverTarget; incrementing epoch closes after insert)
@@ -965,6 +978,9 @@ function DocumentEditor(props: JinshuEditorProps) {
               takesFiles: msg.policy?.takesFiles ?? cur.takesFiles,
               format: msg.policy?.format ?? cur.format,
               autoSave: msg.policy?.autoSave === true,
+              readOnly: msg.policy?.readOnly === true,
+              canSaveAs: msg.policy?.canSaveAs === true,
+              label: msg.policy?.label ?? cur.label,
             });
           } else if (msg.t === 'delta') {
             const got = docHold.current.received;
@@ -1009,7 +1025,18 @@ function DocumentEditor(props: JinshuEditorProps) {
             // Auto-save is due mid-typing.
             flushDrafts();
           } else if (msg.t === 'save-state') {
-            live.set({ ...cur, saveState: { saveStatus: msg.saveStatus } });
+            live.set({
+              ...cur,
+              saveState: {
+                saveStatus: msg.saveStatus,
+                ...(msg.saveError ? { saveError: msg.saveError } : {}),
+                ...(msg.missing ? { missing: true } : {}),
+                ...(msg.checkFailed ? { checkFailed: true } : {}),
+              },
+            });
+          } else if (msg.t === 'reloaded') {
+            reloaded.set(true);
+            reloadedFor.after(RELOADED_SHOWN_MS, () => reloaded.set(false));
           } else if (msg.t === 'save-result' && msg.requestId === leaving.value) {
             // Save and leave: leave only once the save landed; a conflict or failure stays to show it.
             leaving.set(null);
@@ -1093,7 +1120,8 @@ function DocumentEditor(props: JinshuEditorProps) {
   const streamPreview = liveState.streamPreview;
   const activities = liveState.activities ?? [];
   const agentBatches = liveState.agentBatches ?? [];
-  const readOnly = props.readOnly === true;
+  // A read-only stored file reads like `readOnly`; its draft leaves only through "Save as…".
+  const readOnly = props.readOnly === true || liveState.readOnly === true;
   // The block being edited, or the object selected, as the block shortcuts take it.
   const currentId = activeId.value ?? selectedNonTextId.value;
   // ⇧⌘↑ and ⇧⌘↓ (Ctrl+Shift elsewhere), as in Notion: the block menu's move, the caret kept.
@@ -1924,18 +1952,40 @@ function DocumentEditor(props: JinshuEditorProps) {
   const saveAction = props.saveAction;
   const canSave = !!chan || saveAction !== undefined;
   // Anything but `saved` is a change. A conflict is settled in the review bar, not by saving again.
-  const saveControl = !savesItself && hasChanges && saveStatus !== 'conflict' ? (
-    <Button
-      label={saveStatus === 'saving' ? jinshuText('@jinshu.editor.save.saving') : saveStatus === 'failed' ? jinshuText('@jinshu.editor.save.retry') : jinshuText('@jinshu.editor.save')}
-      size="sm"
-      variant={saveStatus === 'failed' ? 'destructive' : 'primary'}
-      disabled={saveStatus === 'saving'}
-      clickAction={() => {
-        if (chan) return sendMsg({ t: 'save', action: 'save' });
-        flushDrafts();
-        return saveAction?.();
-      }}
-    />
+  const saveControl = liveState.readOnly ? (
+    <view className={e.saved.base}>
+      <text className={e.saved.label}>{jinshuText('@jinshu.editor.save.readOnly')}</text>
+      {liveState.canSaveAs && (
+        <Button
+          label={jinshuText('@jinshu.editor.saveAs')}
+          size="sm"
+          variant="ghost"
+          onClick={() => sendMsg({ t: 'save', action: 'save-as' })}
+        />
+      )}
+    </view>
+  ) : !savesItself && hasChanges && saveStatus !== 'conflict' ? (
+    <view className={e.saved.base}>
+      {saveStatus === 'failed' && liveState.canSaveAs && (
+        <Button
+          label={jinshuText('@jinshu.editor.saveAs')}
+          size="sm"
+          variant="ghost"
+          onClick={() => sendMsg({ t: 'save', action: 'save-as' })}
+        />
+      )}
+      <Button
+        label={saveStatus === 'saving' ? jinshuText('@jinshu.editor.save.saving') : saveStatus === 'failed' ? jinshuText('@jinshu.editor.save.retry') : jinshuText('@jinshu.editor.save')}
+        size="sm"
+        variant={saveStatus === 'failed' ? 'destructive' : 'primary'}
+        disabled={saveStatus === 'saving'}
+        clickAction={() => {
+          if (chan) return sendMsg({ t: 'save', action: 'save' });
+          flushDrafts();
+          return saveAction?.();
+        }}
+      />
+    </view>
   ) : (
     <view className={e.saved.base}>
       {!hasChanges && <vector aria-hidden paths={SAVED_PATH} viewBox={[0, 0, 16, 16]} className={e.saved.glyph} />}
@@ -2504,7 +2554,15 @@ function DocumentEditor(props: JinshuEditorProps) {
   const isKeyboardBar = !isDesktop && isEditingText;
   const showFormatInPill = isWide || isEditingText;
   const keyboardInset = env.keyboard.height;
-  const hasTopNotices = (!readOnly && showFind.value) || Boolean(latestBatch) || topMarks.length > 0 || Boolean(queueItem) || Boolean(refused.value);
+  // Why the stored file is not saving, or that it was reloaded; a conflict speaks in the queue instead.
+  const fileNotice: { readonly title: string; readonly detail?: string } | null = sourceSave?.missing
+    ? { title: jinshuText('@jinshu.editor.file.missing') }
+    : saveStatus === 'failed' && sourceSave?.saveError
+      ? { title: jinshuText(sourceSave.checkFailed ? '@jinshu.editor.file.checkFailed' : '@jinshu.editor.file.saveFailed'), detail: sourceSave.saveError }
+      : reloaded.value
+        ? { title: jinshuText('@jinshu.editor.file.reloaded') }
+        : null;
+  const hasTopNotices = (!readOnly && showFind.value) || Boolean(latestBatch) || topMarks.length > 0 || Boolean(queueItem) || Boolean(refused.value) || fileNotice !== null;
 
   const barOverflows = barWidths.value.row > barWidths.value.frame + 0.5;
   const barUnder = !barOverflows ? undefined : barEdges.value.start ? 'end' : barEdges.value.end ? 'start' : 'both';
@@ -2676,6 +2734,13 @@ function DocumentEditor(props: JinshuEditorProps) {
             </view>
           )}
 
+          {fileNotice && (
+            <view role="status" className={e.source.notice}>
+              <text className={e.source.noticeTitle}>{fileNotice.title}</text>
+              {fileNotice.detail && <text className={e.source.noticeItem}>{fileNotice.detail}</text>}
+            </view>
+          )}
+
           {/* Everything waiting for the person, one item at a time; nothing an agent asks for opens a modal */}
           {queueItem && (
             <view role="status" className={e.queue.base}>
@@ -2699,11 +2764,15 @@ function DocumentEditor(props: JinshuEditorProps) {
               {queueItem.kind === 'conflict' ? (
                 <view className={e.queue.item}>
                   <view className={e.queue.body}>
-                    <text className={e.queue.title}>{jinshuText('@jinshu.editor.queue.conflict')}</text>
+                    <text className={e.queue.title}>
+                      {liveState.label ? jinshuText('@jinshu.editor.queue.conflict.file', { name: liveState.label }) : jinshuText('@jinshu.editor.queue.conflict')}
+                    </text>
                   </view>
                   <view className={e.queue.actions}>
                     <Button label={jinshuText('@jinshu.editor.conflict.theirs')} size="sm" variant="ghost" onClick={() => sendMsg({ t: 'save', action: 'resolve-conflict', resolution: 'theirs' })} />
-                    <Button label={jinshuText('@jinshu.editor.conflict.copy')} size="sm" variant="ghost" onClick={() => sendMsg({ t: 'save', action: 'resolve-conflict', resolution: 'copy' })} />
+                    {liveState.canSaveAs && (
+                      <Button label={jinshuText('@jinshu.editor.conflict.copy')} size="sm" variant="ghost" onClick={() => sendMsg({ t: 'save', action: 'resolve-conflict', resolution: 'copy' })} />
+                    )}
                     <Button label={jinshuText('@jinshu.editor.conflict.mine')} size="sm" variant="tonal" onClick={() => sendMsg({ t: 'save', action: 'resolve-conflict', resolution: 'mine' })} />
                   </view>
                 </view>
