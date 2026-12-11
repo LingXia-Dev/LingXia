@@ -321,6 +321,15 @@ struct RunnerBuildTool {
         if buildConfig == "release" {
             args.insert("--release", at: 5)
         }
+        // Proc-macros linked for a deployment target come out unloadable once stripped
+        // by the Xcode 27 toolchain, and build dependencies never ship. `package."*"`
+        // outranks `build-override`.
+        for profile in ["release", "dev"] {
+            for scope in ["build-override", "package.\"*\""] {
+                args.append("--config")
+                args.append("profile.\(profile).\(scope).strip=\"none\"")
+            }
+        }
         // Cargo features for the native lib (e.g. an injected provider), set by
         // the CLI in LINGXIA_NATIVE_FEATURES.
         if let features = baseEnvironment["LINGXIA_NATIVE_FEATURES"]?
