@@ -147,15 +147,16 @@ test('a mouse crossing nested boxes calls enter outermost first and leave innerm
   if (os !== 'macos' && os !== 'windows') t.skip('needs a mouse: desktop pointer input');
   const view = t.app.view;
   const log = view.testId('lab-crossing-log');
-  // A short desktop window shows the demo only once scrolled to.
-  await view.testId('lab-crossing').scrollIntoView();
   // Mouse events go to the host window inside the app: the system pointer stays where it is and
   // the window is never focused.
-  const clear = (await view.getByRole('button', { name: 'Clear' }).boundingBox())!;
-  const at = (dx: number): [number, number] => [Math.round(clear.x + clear.width / 2 + dx), Math.round(clear.y + clear.height / 2)];
   const away: [number, number] = [4, 4];
   const move = (point: [number, number]) => t.app.window.pointer.move({ at: point });
+  // An earlier spec's pointer is still in the window: a scroll would carry the box under it.
   await move(away);
+  // A short desktop window shows the demo only once scrolled to.
+  await view.testId('lab-crossing').scrollIntoView();
+  const clear = (await view.getByRole('button', { name: 'Clear' }).boundingBox())!;
+  const at = (dx: number): [number, number] => [Math.round(clear.x + clear.width / 2 + dx), Math.round(clear.y + clear.height / 2)];
   await expect(log).toHaveAttribute('data-state', 'none');
   // Onto the inner button: the outer box enters first.
   await move(at(0));

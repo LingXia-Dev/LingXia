@@ -6,6 +6,7 @@ import type {
   TerminalWorkspaceSnapshot,
 } from '@lingxia/logic/automation';
 import type { ControlSurfaceTerminalApi } from '@lingxia/logic/internal/terminal-settings';
+import { closeKeyedTerminals } from './only.js';
 
 const SETTINGS_APP_ID = 'app.lingxia.terminal-settings';
 
@@ -15,6 +16,7 @@ test.configure({
     ? undefined
     : 'macOS and Windows only',
 });
+test.afterEach((t) => closeKeyedTerminals(t.automation.lxapp(SHOWCASE_APP_ID)));
 
 function leaves(tree: TerminalPaneTree | undefined): TerminalPaneSnapshot[] {
   if (!tree) return [];

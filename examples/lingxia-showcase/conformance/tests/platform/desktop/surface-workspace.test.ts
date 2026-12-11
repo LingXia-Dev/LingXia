@@ -1,5 +1,5 @@
 import type { TestApp, TestView } from '@lingxia/test';
-import { hostDesktopWindow, notDesktop } from './only.js';
+import { closeKeyedTerminals, hostDesktopWindow, notDesktop } from './only.js';
 import { expect, test, type Fixture } from '@lingxia/test';
 import { rawAutomation } from '@lingxia/test/runner';
 import type {
@@ -19,6 +19,7 @@ import type { ProbeDocument, ProbeElement } from '@lingxia/test/showcase/helpers
 import type { AppSurface } from '@lingxia/logic';
 
 test.configure({ skip: notDesktop });
+test.afterEach((t) => closeKeyedTerminals(t.automation.lxapp(SHOWCASE_APP_ID)));
 
 function isLocalizedExpandSidebarLabel(name: string): boolean {
   const trimmed = name.trim();
