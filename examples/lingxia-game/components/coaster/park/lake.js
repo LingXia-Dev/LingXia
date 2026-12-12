@@ -8,7 +8,7 @@ import {
 } from 'three/tsl';
 import { LAKE, WATER_LEVEL, heightAt } from './map.js';
 import { noiseTexture } from '../core/textures.js';
-import { G, QUALITY } from '../core/gpu.js';
+import { G, QUALITY, moving } from '../core/gpu.js';
 import { ellipsoid, limb, blend, surfaceNets } from '../core/sdf.js';
 import { merge, rod, rounded } from '../train/shapes.js';
 import { Parts } from '../core/kit.js';
@@ -142,7 +142,7 @@ function boats({ scene, rng }) {
     }
     const boat = parts.mesh({ double: true });
     boat.scale.setScalar(1.05);
-    scene.add(boat);
+    scene.add(moving(boat));
     list.push({ boat, x, z, r, phase: rng.range(0, 6.3), speed: rng.range(0.03, 0.07) * (rng.chance(0.5) ? 1 : -1) });
   });
   return (dt, time) => {

@@ -343,6 +343,19 @@ export function createVegetation({ scene, map, track, camera, updates }) {
   };
   pickLods();
   updates.push(pickLods);
+  /** The baked shadow is drawn from the sun, not the eye: every crown at full detail while it renders. */
+  const forBake = {
+    before() {
+      for (const l of lods) {
+        l.fill(l.near, l.chunks);
+        l.fill(l.low, []);
+      }
+    },
+    after() {
+      for (const l of lods) for (const c of l.chunks) c.near = null;
+      pickLods();
+    },
+  };
 
   // ---------------------------------------------------------------- flower beds
   const colours = [0xff2f4e, 0xffd11a, 0xff62b0, 0x9a55e8, 0xffffff];
@@ -418,5 +431,5 @@ export function createVegetation({ scene, map, track, camera, updates }) {
   made += distant.length;
 
   debug(`[plants] ${Object.entries(lists).map(([k, v]) => `${k} ${v.flat().length}`).join(', ')}, flowers ${blooms.flat().length}, woods ${made}`);
-  return { clearOfTrack };
+  return { clearOfTrack, forBake };
 }

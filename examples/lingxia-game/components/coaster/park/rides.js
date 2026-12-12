@@ -6,6 +6,7 @@ import { loadMesh } from '../core/baked.js';
 import { RIDES } from './map.js';
 import { seatedFigure } from '../people/body.js';
 import { Rng, PI, TAU } from '../core/math.js';
+import { moving } from '../core/gpu.js';
 
 const BRIGHT = [0xe5383b, 0x1f7ae0, 0xffc400, 0x2bb673, 0xff7a1a, 0xff5fa2, 0x7a4fd8, 0x14b8c4];
 const WHITE = 0xf6f4ee, GOLD = 0xf2b632, RED = 0xd92b30;
@@ -42,7 +43,7 @@ function ferrisWheel(ctx) {
 
   const wheel = new THREE.Group();
   wheel.position.set(x, HUB, z);
-  scene.add(wheel);
+  scene.add(moving(wheel));
   const parts = new Parts();
   for (const dz of [-1.7, 1.7]) {
     parts.push(new THREE.TorusGeometry(R, 0.2, 8, 140), WHITE, { rough: 0.35, at: [0, 0, dz] });
@@ -86,7 +87,7 @@ function ferrisWheel(ctx) {
       const a = (k / 4) * TAU;
       sitter(c, Math.cos(a) * 0.66, -2.55, Math.sin(a) * 0.66, -a - PI / 2, rng);
     }
-    const mesh = c.mesh({ double: true, name: 'cabin' });
+    const mesh = moving(c.mesh({ double: true, name: 'cabin' }));
     scene.add(mesh);
     cabins.push(mesh);
   }
@@ -115,7 +116,7 @@ async function carousel(ctx, stage, body) {
 
   const turn = new THREE.Group();
   turn.position.set(x, 0, z);
-  scene.add(turn);
+  scene.add(moving(turn));
   const p = new Parts();
   p.list.push(paintFaces(new THREE.CylinderGeometry(R, R, 0.5, 64), (c) => (Math.floor((Math.atan2(c.z, c.x) / TAU + 1) * 32) % 2 ? 0xc98b52 : 0xb97b45), { rough: 0.55, at: [0, 0.55, 0] }));
   p.push(new THREE.TorusGeometry(R, 0.12, 8, 96), GOLD, { metal: 0.8, rough: 0.3, rotate: [PI / 2], at: [0, 0.8, 0] });
@@ -228,7 +229,7 @@ function swings(ctx) {
 
   const turn = new THREE.Group();
   turn.position.set(x, 12, z);
-  scene.add(turn);
+  scene.add(moving(turn));
   const top = new Parts();
   const crown = new THREE.LatheGeometry([[6.4, 0], [5.6, 0.5], [3.4, 1.2], [1.2, 2.4], [0.1, 3.0]].map(([r, y]) => new THREE.Vector2(r, y)), 64);
   top.list.push(paintFaces(crown, (c) => BRIGHT[[0, 2, 1, 3][Math.floor((Math.atan2(c.z, c.x) / TAU + 1) * 16) % 4]], { rough: 0.45 }));
@@ -286,7 +287,7 @@ function dropTower(ctx) {
   }
   const gondola = car.mesh({ name: 'drop' });
   gondola.position.set(x, 3, z);
-  scene.add(gondola);
+  scene.add(moving(gondola));
   updates.push((dt, time) => {
     const t = (time + 3) % 17;
     let y;
@@ -348,7 +349,7 @@ function teacups(ctx) {
       const a = (k / 3) * TAU;
       sitter(c, Math.cos(a) * 0.7, 0.4, Math.sin(a) * 0.7, -a - PI / 2, rng);
     }
-    const mesh = c.mesh({ double: true, name: 'cup' });
+    const mesh = moving(c.mesh({ double: true, name: 'cup' }));
     scene.add(mesh);
     cups.push(mesh);
   }

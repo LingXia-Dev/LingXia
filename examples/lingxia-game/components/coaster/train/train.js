@@ -10,7 +10,7 @@ import { ROWS, SIDES } from './seats.js';
 import { makeFrame } from '../track/mesh.js';
 import { RIDE } from '../track/layout.js';
 import { canvasTexture } from '../core/textures.js';
-import { QUALITY, tunnelAO } from '../core/gpu.js';
+import { QUALITY, moving, tunnelAO } from '../core/gpu.js';
 import { paint, bake, Parts } from '../core/kit.js';
 import { bumped } from '../people/materials.js';
 
@@ -341,6 +341,7 @@ export async function createTrain({ scene, ride, stage }) {
       }
     },
   };
+  moving(train);
   api.setPOV(true);
   place();
   return api;

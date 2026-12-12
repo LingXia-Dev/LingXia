@@ -1,7 +1,80 @@
-// One sun with cascaded shadow maps, plus a sky/ground fill. The sun direction is the sky's.
+// One sun, plus a sky/ground fill. The sun direction is the sky's. Its shadow is two parts: the scenery's,
+// baked over the whole park once per time of day, and cascades that follow the camera with what moves.
 import * as THREE from 'three/webgpu';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
-import { QUALITY } from '../core/gpu.js';
+import { MOVING, MOVING_SMALL, QUALITY } from '../core/gpu.js';
+import { MAP } from '../park/map.js';
+
+const PARK = new THREE.Box3(
+  new THREE.Vector3(MAP.x0 - 40, -6, MAP.z0 - 40),
+  new THREE.Vector3(MAP.x0 + MAP.size + 40, 90, MAP.z0 + MAP.size + 40),
+);
+
+/** The cascades' shadow times the baked one: their casters never overlap, so neither darkens twice. */
+class SunShadowNode extends CSMShadowNode {
+  constructor(light, data, baked) {
+    super(light, data);
+    this.baked = baked;
+  }
+
+  setup(builder) {
+    return super.setup(builder).mul(this.baked);
+  }
+}
+
+/** A shadow drawn only when asked, with `hooks.before`/`after` around the drawing. */
+class BakedShadowNode extends THREE.ShadowNode {
+  hooks = null;
+
+  updateShadow(frame) {
+    this.hooks?.before();
+    super.updateShadow(frame);
+    this.hooks?.after();
+  }
+}
+
+/** A light outside the scene whose shadow map holds the scenery, fitted to the park as the sun sees it. */
+function createBake() {
+  const light = new THREE.DirectionalLight();
+  light.castShadow = true;
+  light.shadow.mapSize.set(QUALITY.bakeSize, QUALITY.bakeSize);
+  light.shadow.autoUpdate = false;
+  light.shadow.bias = -0.00006;
+  light.shadow.normalBias = 0.2;
+  light.shadow.radius = 1;
+  const cam = light.shadow.camera;
+  cam.layers.enable(1);
+  cam.layers.enable(2);
+  const centre = PARK.getCenter(new THREE.Vector3());
+  const corner = new THREE.Vector3(), box = new THREE.Box3();
+  return {
+    light,
+    node: new BakedShadowNode(light, light.shadow),
+    /** Fits the map to the park for a sun along `sunDir` and asks for one redraw. */
+    aim(sunDir) {
+      light.position.copy(sunDir).multiplyScalar(600).add(centre);
+      light.target.position.copy(centre);
+      light.updateMatrixWorld();
+      light.target.updateMatrixWorld();
+      cam.position.copy(light.position);
+      cam.lookAt(centre);
+      cam.updateMatrixWorld();
+      box.makeEmpty();
+      for (let i = 0; i < 8; i++) {
+        corner.set(i & 1 ? PARK.max.x : PARK.min.x, i & 2 ? PARK.max.y : PARK.min.y, i & 4 ? PARK.max.z : PARK.min.z);
+        box.expandByPoint(corner.applyMatrix4(cam.matrixWorldInverse));
+      }
+      cam.left = box.min.x;
+      cam.right = box.max.x;
+      cam.bottom = box.min.y;
+      cam.top = box.max.y;
+      cam.near = Math.max(1, -box.max.z - 20);
+      cam.far = -box.min.z + 20;
+      cam.updateProjectionMatrix();
+      light.shadow.needsUpdate = true;
+    },
+  };
+}
 
 export function createLighting({ scene, camera, renderer }) {
   const splits = QUALITY.splits;
@@ -15,7 +88,8 @@ export function createLighting({ scene, camera, renderer }) {
   sun.shadow.radius = 1.6;
   scene.add(sun, sun.target);
 
-  const csm = new CSMShadowNode(sun, {
+  const bake = createBake();
+  const csm = new SunShadowNode(sun, {
     cascades: splits.length,
     maxFar: splits[splits.length - 1],
     mode: 'custom',
@@ -23,7 +97,7 @@ export function createLighting({ scene, camera, renderer }) {
     customSplitsCallback: (count, near, far, target) => {
       for (const split of splits) target.push(Math.min(1, split / far));
     },
-  });
+  }, bake.node);
   csm.fade = true;
   csm._init({ camera, renderer });
   sun.shadow.shadowNode = csm;
@@ -31,8 +105,8 @@ export function createLighting({ scene, camera, renderer }) {
   csm.lights.forEach((light, i) => {
     light.shadow.normalBias = [0.007, 0.05, 0.18, 0.55][i] ?? 0.6;
     light.shadow.autoUpdate = false;
-    light.shadow.camera.layers.enable(1);
-    if (i < 2) light.shadow.camera.layers.enable(2);      // small things only shadow up close
+    light.shadow.camera.layers.set(MOVING);
+    if (i < 2) light.shadow.camera.layers.enable(MOVING_SMALL);
   });
 
   const hemi = new THREE.HemisphereLight(0xaed3ff, 0xb2a06a, 0.75);
@@ -52,6 +126,7 @@ export function createLighting({ scene, camera, renderer }) {
       hemi.groundColor.copy(p.hemiGround);
       hemi.intensity = p.hemiIntensity;
       scene.environmentIntensity = p.envIntensity;
+      bake.aim(p.sunDir);
     },
     /** Once per frame, so extra renders (the lake mirror) don't redraw the cascades. */
     beforeRender() {
@@ -66,6 +141,10 @@ export function createLighting({ scene, camera, renderer }) {
     /** After the camera's fov, aspect or near/far change. */
     cameraChanged() {
       csm.updateFrustums();
+    },
+    /** What the scene does around a bake: `{ before(), after() }`. */
+    set bakeHooks(hooks) {
+      bake.node.hooks = hooks;
     },
   };
 }

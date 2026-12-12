@@ -8,7 +8,7 @@ import {
 import { personGeometry, PART, JOINT } from '../people/body.js';
 import { PATHS, PLAZAS, STALLS, RIDES, lakeSDF } from './map.js';
 import { Rng, PI, TAU } from '../core/math.js';
-import { G, QUALITY, tunnelAO } from '../core/gpu.js';
+import { G, QUALITY, moving, tunnelAO } from '../core/gpu.js';
 import { debug } from '../core/debug.js';
 
 // four body types: what changes the silhouette. Everything else varies per instance.
@@ -391,7 +391,7 @@ export function createCrowd({ scene, updates, clearOfTrack, camera, seats = [] }
       mesh.receiveShadow = true;
       mesh.layers.set(2);
       mesh.name = 'crowd';
-      scene.add(mesh);
+      scene.add(moving(mesh));
       sets.push({ mesh, geometry, place, fixed, near, count: 0 });
     }
   });

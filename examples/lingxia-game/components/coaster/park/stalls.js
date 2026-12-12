@@ -5,6 +5,7 @@ import { Parts, paintFaces, strut } from '../core/kit.js';
 import { STALLS, TERRACES, PATHS, lakeSDF } from './map.js';
 import { canvasTexture } from '../core/textures.js';
 import { Rng, PI, TAU, distToSegment } from '../core/math.js';
+import { moving } from '../core/gpu.js';
 
 const WHITE = 0xf7f4ec, WOOD = 0xb98752, STEEL = 0x9aa2ad, DARK = 0x2f3540, GOLD = 0xf2b632;
 
@@ -231,7 +232,7 @@ export function createStalls({ scene, map, updates, clearOfTrack, seats }) {
   const dummy = new THREE.Object3D();
   bunch.castShadow = true;
   bunch.frustumCulled = false;
-  scene.add(bunch);
+  scene.add(moving(bunch));
   updates.push((dt, time) => {
     items.forEach((b, i) => {
       dummy.position.set(b.x + Math.sin(time * 1.1 + b.phase) * 0.06, b.y + Math.sin(time * 1.7 + b.phase) * 0.04, b.z + Math.cos(time * 0.9 + b.phase) * 0.06);

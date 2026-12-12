@@ -18,15 +18,26 @@ export const PHONE = true;
 
 const TIERS = {
   high: {
-    name: 'high', msaa: 4, shadowSize: 2048, splits: [4, 24, 100, 400], mirror: true, motionSamples: 9,
+    name: 'high', msaa: 4, shadowSize: 2048, bakeSize: 2048, splits: [4, 24, 100, 400], mirror: true, motionSamples: 9,
     bloom: true, people: 1500, trees: 1, flowers: 1, maxDpr: 2, pixels: 2560 * 1440, cloud: [4096, 1024, 80],
   },
   low: {
-    name: 'low', msaa: 4, shadowSize: 1024, splits: [14, 70, 300], mirror: false, motionSamples: 0,
+    name: 'low', msaa: 4, shadowSize: 1024, bakeSize: 2048, splits: [14, 70, 300], mirror: false, motionSamples: 0,
     bloom: false, people: 480, trees: 0.55, flowers: 0.4, maxDpr: 1.5, pixels: 1600 * 900, cloud: [2048, 512, 40],
   },
 };
 export const QUALITY = PHONE ? TIERS.low : TIERS.high;
+
+// ---------------------------------------------------------------- what moves
+// Scenery's sun shadow is baked once per time of day; the cascades redraw only what moves. Layer 2 is small
+// things, which shadow up close only.
+export const MOVING = 3, MOVING_SMALL = 4;
+
+/** Puts `object` and its subtree on the moving layers; call after any `layers.set(2)`. */
+export function moving(object) {
+  object.traverse((o) => o.layers.set(o.layers.isEnabled(2) ? MOVING_SMALL : MOVING));
+  return object;
+}
 
 // ---------------------------------------------------------------- the tunnel's shade
 // Indirect light is cut inside the tunnel (direct sun is already blocked by the rock's shadow). Four points

@@ -13,7 +13,7 @@ import { createPOV } from './camera/pov.js';
 import { createViews } from './camera/views.js';
 import { createDirector } from './camera/director.js';
 import { createSound } from './audio/live.js';
-import { G, QUALITY } from './core/gpu.js';
+import { G, MOVING, MOVING_SMALL, QUALITY } from './core/gpu.js';
 import { buildCloudNoise, buildNoiseTexture } from './core/textures.js';
 import { clamp, damp, deg } from './core/math.js';
 
@@ -69,8 +69,7 @@ export async function openCoaster({ canvas, width, height, scale, signal }, game
   };
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(76, 16 / 9, 0.12, 12000);
-  camera.layers.enable(1);
-  camera.layers.enable(2);
+  for (const layer of [1, 2, MOVING, MOVING_SMALL]) camera.layers.enable(layer);
   scene.add(camera);
 
   await buildCloudNoise(step);
@@ -92,6 +91,7 @@ export async function openCoaster({ canvas, width, height, scale, signal }, game
   const ride = createRide(track);
   ride.on((type) => { if (type === 'arrive' && game.mode !== 'title') hooks.lap(); });
   const world = await createWorld({ scene, renderer, camera, sky, track, ride, progress: hooks.progress, stage: step });
+  lighting.bakeHooks = world.ctx.vegetation.forBake;
   const train = world.ctx.train;
   const pov = createPOV({ ride, train });
   const director = createDirector({ ride, train, camera, pov });
