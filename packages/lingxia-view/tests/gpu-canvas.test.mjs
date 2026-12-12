@@ -221,6 +221,21 @@ test('a loss disposes, then one replacement opens at the next show; a second los
   assert.deepEqual(log.slice(3), ['open 10x10@1 10x10']);
 });
 
+test("a replacement context opens with the latest render's onContext", async t => {
+  const { log, state } = page(t);
+  gpuCanvasVisible(true);
+  state.layout(10, 10, 1);
+  await tasks();
+  const first = state.onContext;
+  state.onContext = event => { log.push('latest'); return first(event); };
+  state.render();
+  await tasks();
+  assert.deepEqual(log, ['open 10x10@1 10x10'], 'a new handler leaves the live context running');
+  assert.equal(loseGpuCanvases(), 1);
+  await tasks();
+  assert.deepEqual(log.slice(1), ['abort 0', 'dispose 0', 'latest', 'open 10x10@1 10x10']);
+});
+
 test('a close cancels a waiting replacement', async t => {
   const { log, state } = page(t);
   gpuCanvasVisible(true);

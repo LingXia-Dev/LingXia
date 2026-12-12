@@ -12366,6 +12366,7 @@ ${compose(hook, seen)}`;}
         live2.set(cell, state2);
         trace(`${entry.name}: mounted`);
       }
+      state2.onContext = entry.onContext;
       state2.onResize = entry.onResize;
       state2.name = entry.name;
       state2.label = entry.label;

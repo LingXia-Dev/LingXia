@@ -1347,7 +1347,8 @@ export interface CanvasResizeEvent extends CanvasSize, TimeStamped { readonly sc
  * `canvas.getContext('webgpu')` with a device. The event's canvas always has its context, so it
  * needs no null check. Each call of `onContext` has a new `canvas`. `signal` aborts when this
  * context ends: the canvas closes, its device is lost, or the runtime abandons a pending
- * `onContext`. Hand it to `fetch` and loaders.
+ * `onContext`. Hand it to `fetch` and loaders. When a context ends, its device is destroyed after
+ * the disposer unless another live WebGPU canvas draws with it: request a device per context.
  */
 export interface CanvasContextEvent extends CanvasResizeEvent {
   readonly canvas: WebGPUCanvas;
@@ -2947,14 +2948,14 @@ export type CanvasProps = Omit<Props, "style" | "children" | "role" | "ref"> & {
   /** The accessible name, spoken in place of its text. */ "aria-label": string;
 } & ({
   /** `"webgpu"` makes a WebGPU canvas, drawn by an engine through `onContext`; read at mount, a new `key` reopens it. */ context: "webgpu";
-  /** Builds the engine on each new context's canvas, as the page is about to show and again after a loss; returns its disposer. */ onContext: (event: CanvasContextEvent) => CanvasContextResult;
+  /** Builds the engine on each new context's canvas, as the page is about to show and again after a loss, with the latest render's handler; returns its disposer. */ onContext: (event: CanvasContextEvent) => CanvasContextResult;
   /** Called before the next frame when a WebGPU canvas's box or scale changed, with the latest of both. */ onResize?: (event: CanvasResizeEvent) => void;
   /** The most device pixels per px a WebGPU canvas draws at; default 2. */ maxScale?: number;
   /** Records the picture: on each render, a resize and a text-size change, once laid out; an identical recording changes nothing. */ paint?: never;
   /** Records a whole picture each presented frame while the page is shown and the canvas is on screen; removing it keeps the last frame. */ paintFrame?: never;
   /** The most frames a second `paintFrame` runs at; default the display's rate. */ frameRate?: never; } | {
   /** `"webgpu"` makes a WebGPU canvas, drawn by an engine through `onContext`; read at mount, a new `key` reopens it. */ context?: undefined;
-  /** Builds the engine on each new context's canvas, as the page is about to show and again after a loss; returns its disposer. */ onContext?: never;
+  /** Builds the engine on each new context's canvas, as the page is about to show and again after a loss, with the latest render's handler; returns its disposer. */ onContext?: never;
   /** Called before the next frame when a WebGPU canvas's box or scale changed, with the latest of both. */ onResize?: never;
   /** The most device pixels per px a WebGPU canvas draws at; default 2. */ maxScale?: never;
   /** Records the picture: on each render, a resize and a text-size change, once laid out; an identical recording changes nothing. */ paint?: (ctx: CanvasContext, size: CanvasSize) => void;

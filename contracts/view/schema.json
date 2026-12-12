@@ -846,7 +846,7 @@
     "paint": "Records the picture: on each render, a resize and a text-size change, once laid out; an identical recording changes nothing.",
     "paintFrame": "Records a whole picture each presented frame while the page is shown and the canvas is on screen; removing it keeps the last frame.",
     "context": "`\"webgpu\"` makes a WebGPU canvas, drawn by an engine through `onContext`; read at mount, a new `key` reopens it.",
-    "onContext": "Builds the engine on each new context's canvas, as the page is about to show and again after a loss; returns its disposer.",
+    "onContext": "Builds the engine on each new context's canvas, as the page is about to show and again after a loss, with the latest render's handler; returns its disposer.",
     "onResize": "Called before the next frame when a WebGPU canvas's box or scale changed, with the latest of both.",
     "maxScale": "The most device pixels per px a WebGPU canvas draws at; default 2.",
     "frameRate": "The most frames a second `paintFrame` runs at; default the display's rate.",

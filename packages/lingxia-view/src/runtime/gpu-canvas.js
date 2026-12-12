@@ -156,12 +156,12 @@ export function commitGpuCanvases(canvases) {
     if (!entry) continue;
     let state = live.get(cell);
     if (!state) {
-      // The `onContext` of the mounting render opens every context of this canvas.
       state = { onContext: entry.onContext, name: entry.name, box: null, scale: 1, pixels: [0, 0], record: null, needs: true, resize: false, serial: 0 };
       live.set(cell, state);
       trace(`${entry.name}: mounted`);
     }
-    state.onResize = entry.onResize; state.name = entry.name; state.label = entry.label; state.id = entry.id;
+    // The latest render's handlers serve the next context; a live one keeps running.
+    state.onContext = entry.onContext; state.onResize = entry.onResize; state.name = entry.name; state.label = entry.label; state.id = entry.id;
     if (state.maxScale !== entry.maxScale) { state.maxScale = entry.maxScale; resized(state); }
   }
   trigger();

@@ -1357,7 +1357,8 @@ export interface CanvasResizeEvent extends CanvasSize, TimeStamped { readonly sc
  * `canvas.getContext('webgpu')` with a device. The event's canvas always has its context, so it
  * needs no null check. Each call of `onContext` has a new `canvas`. `signal` aborts when this
  * context ends: the canvas closes, its device is lost, or the runtime abandons a pending
- * `onContext`. Hand it to `fetch` and loaders.
+ * `onContext`. Hand it to `fetch` and loaders. When a context ends, its device is destroyed after
+ * the disposer unless another live WebGPU canvas draws with it: request a device per context.
  */
 export interface CanvasContextEvent extends CanvasResizeEvent {
   readonly canvas: WebGPUCanvas;
