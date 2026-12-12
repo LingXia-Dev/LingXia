@@ -9,7 +9,9 @@ Game sound in page code. A player, a queue or music that outlives the page plays
   feature test (`ctx.createConvolver?.()`, `if (ctx.createConvolver)`) passes. `connect(param)`
   modulates per sample on gain, pan and oscillator frequency/detune, per 128 frames elsewhere.
   `HRTF` mixes equal-power.
-- Make it once in a handler or effect (after an `await` too) and keep it (a ref or the game
+- Limits: buffers hold 1 or 2 channels; `AudioContext({ sampleRate })` other than the device's throws
+  `NotSupportedError`; oscillators have no `setPeriodicWave` (`type: 'custom'` throws).
+- Make it once in `onContext` or an event handler (after an `await` too) and keep it (a ref or the game
   state). It is the page's: silent while the page is hidden, playing when it shows. At module
   scope it throws `InvalidStateError`. One per page: a second logs `VIEW_AUDIO`
   (`useRef(new Game())` makes one per render).

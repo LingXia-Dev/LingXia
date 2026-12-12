@@ -308,6 +308,10 @@ impl<A: PlatformAdapter> Inner<A> {
                 )
             })
             .map(|mut stats| {
+                // A headless OffscreenCanvas context has a negative id and no element to name.
+                if let Some(canvases) = stats["canvases"].as_array_mut() {
+                    canvases.retain(|canvas| canvas["canvas"].as_u64().is_some());
+                }
                 for canvas in stats["canvases"].as_array_mut().into_iter().flatten() {
                     let id = canvas["canvas"].take();
                     canvas["name"] = id

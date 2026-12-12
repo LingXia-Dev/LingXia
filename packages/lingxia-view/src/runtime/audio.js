@@ -454,8 +454,8 @@ export class AudioContext extends TargetClass {
   constructor(options = {}) {
     // A context belongs to the page whose task makes it; module top level is no page's.
     if (!inPageTask()) {
-      warn('an AudioContext was made at module scope, where no page owns it; make it in a handler or effect');
-      throw named('InvalidStateError', 'AudioContext: no page task is running; make it in a handler or effect');
+      warn('an AudioContext was made at module scope, where no page owns it; make it in onContext or an event handler');
+      throw named('InvalidStateError', 'AudioContext: no page task is running; make it in onContext or an event handler');
     }
     super();
     const hint = options.latencyHint ?? 'interactive';

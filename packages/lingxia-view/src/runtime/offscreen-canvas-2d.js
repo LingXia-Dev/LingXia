@@ -77,7 +77,7 @@ export class OffscreenCanvasRenderingContext2D {
           if (arguments.length < 4) throw TypeError('getImageData takes 4 arguments');
           const space = settings?.colorSpace;
           if (space !== undefined && space !== 'srgb') {
-            if (space !== 'display-p3') throw TypeError(`getImageData: '${space}' is not a colour space`);
+            if (space !== 'display-p3') throw TypeError(`getImageData: '${space}' is not a color space`);
             throw named('NotSupportedError', "getImageData: View's pixels are sRGB; 'display-p3' is not supported");
           }
           let x = Math.trunc(Number(sx)), y = Math.trunc(Number(sy));

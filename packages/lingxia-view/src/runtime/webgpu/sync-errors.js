@@ -14,7 +14,7 @@ export const SYNC_ERRORS = Object.freeze([
   ['B3', 'getMappedRange', 'unmapped, misaligned, outside the mapping or overlapping', 'OperationError'],
   ['B4', 'mapAsync', 'mapState is not "unmapped": an early rejection', 'OperationError'],
   ['B5', 'mapAsync', 'other validation: a deferred rejection', 'OperationError'],
-  ['B6', 'mapAsync', 'device lost, or cancelled by unmap()', 'AbortError'],
+  ['B6', 'mapAsync', 'device lost, or canceled by unmap()', 'AbortError'],
   ['B7', 'queue.writeBuffer', 'range past the data, or bytes not a multiple of 4; elements of a TypedArray', 'OperationError'],
   ['B8', 'setBindGroup(Uint32Array)', 'start + length past the data', 'RangeError'],
   ['B9', 'GPUCanvasContext.configure', 'format not a canvas format, TRANSIENT_ATTACHMENT, or a format needing a feature', 'TypeError'],

@@ -287,7 +287,7 @@ export class GPUBuffer extends GPUObjectBase {
       this.#pending = id;
       if (!state.dead) ops.mapAsync(state.stream, own.id, id, m, o, s);
       return answer.then(result => {
-        if (this.#pending !== id) throw abortError('the map was cancelled by unmap()');
+        if (this.#pending !== id) throw abortError('the map was canceled by unmap()');
         this.#pending = null;
         if (result.lost) { this.#mapState = 'unmapped'; throw abortError('the device is lost'); }
         if (result.map) { this.#mapState = 'unmapped'; throw operationError(`mapAsync failed: ${result.map}`); }

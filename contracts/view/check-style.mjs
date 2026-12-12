@@ -393,7 +393,7 @@ for (const key of kindParameters.keys()) if (!api.members.some(member => member.
 for (const key of webTwins.keys()) if (!fields.some(field => field.name === key || `${field.owner}.${field.name}` === key)) find('stale-exception', `webTwins ${key}`);
 for (const key of eventTense.keys()) if (!used.has(`eventTense ${key}`)) find('stale-exception', `eventTense ${key}`);
 for (const key of webNames.keys()) if (!used.has(`webNames ${key}`)) find('stale-exception', `webNames ${key}`);
-for (const key of standardTypes.keys()) if (!typeNamed.has(key)) find('stale-exception', `standardTypes ${key}`);
+for (const key of standardTypes.keys()) if (!typeNamed.has(key) && !used.has(`standardTypes ${key}`)) find('stale-exception', `standardTypes ${key}`);
 for (const key of facts.keys()) if (key.includes('.') && !used.has(`facts ${key}`)) find('stale-exception', `facts ${key}`);
 for (const key of cssColorLists.keys()) if (!used.has(`cssColorLists ${key}`) || !britishIn(read(key)).some(word => british.get(word).startsWith('gray'))) find('stale-exception', `cssColorLists ${key}`);
 for (const key of physical.keys()) if (typeNamed.has(key.split('.')[0]) && !fields.some(field => `${field.owner}.${field.name}` === key)) find('stale-exception', `physical ${key}`);

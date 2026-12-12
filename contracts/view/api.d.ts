@@ -1430,6 +1430,7 @@ export declare class Headers {
   values(): IterableIterator<string>;
   [Symbol.iterator](): IterableIterator<[string, string]>;
 }
+/** The standard options of `fetch` and `new Request`. */
 export interface RequestInit {
   method?: string;
   headers?: Headers | ReadonlyArray<readonly [string, string]> | Readonly<Record<string, string>>;
@@ -1482,7 +1483,7 @@ export declare function fetch(input: string | Request, init?: RequestInit): Prom
  * first frame) off the page's thread, or copies an `ImageData` or `ImageBitmap`. One bitmap is at
  * most 4096 px a side and 12 megapixels. A page's live bitmaps share 256 MiB: past it the promise
  * rejects with a QuotaExceededError; data that does not decode rejects with an InvalidStateError.
- * `colorSpaceConversion` always behaves as `'none'`: colour profiles are not applied.
+ * `colorSpaceConversion` always behaves as `'none'`: color profiles are not applied.
  */
 export declare function createImageBitmap(image: ImageBitmapSource, options?: ImageBitmapOptions): Promise<ImageBitmap>;
 export declare function createImageBitmap(image: ImageBitmapSource, sx: number, sy: number, sw: number, sh: number, options?: ImageBitmapOptions): Promise<ImageBitmap>;
@@ -1497,9 +1498,11 @@ export declare class ImageBitmap {
   readonly height: number;
   close(): void;
 }
+/** What `createImageBitmap` decodes or copies. */
 export type ImageBitmapSource = GlobalBlob | ImageData | ImageBitmap;
 /** What a 2D context draws besides a source string. */
 export type CanvasImageSource = ImageBitmap | OffscreenCanvas;
+/** The standard options of `createImageBitmap`. */
 export interface ImageBitmapOptions {
   imageOrientation?: "from-image" | "flipY" | "none";
   premultiplyAlpha?: "default" | "premultiply" | "none";
@@ -1570,8 +1573,11 @@ export declare const scheduler: { yield(): Promise<void> };
  * shown time and end with the component; for motion use the animation API or `requestAnimationFrame`.
  */
 export declare function setTimeout<A extends any[]>(handler: (...args: A) => void, timeout?: number, ...args: A): number;
+/** Cancels a `setTimeout`. */
 export declare function clearTimeout(id?: number): void;
+/** Runs `handler` every `timeout` ms until cleared. */
 export declare function setInterval<A extends any[]>(handler: (...args: A) => void, timeout?: number, ...args: A): number;
+/** Cancels a `setInterval`. */
 export declare function clearInterval(id?: number): void;
 /** The standard `queueMicrotask`, also a global: runs `callback` before the current task ends. */
 export declare function queueMicrotask(callback: () => void): void;
@@ -1580,13 +1586,14 @@ export declare function queueMicrotask(callback: () => void): void;
  * frame, with that frame's time. A hidden page's callbacks wait until it shows.
  */
 export declare function requestAnimationFrame(callback: (time: number) => void): number;
+/** Cancels a `requestAnimationFrame` callback that has not run. */
 export declare function cancelAnimationFrame(id: number): void;
 /**
  * The standard Web Audio `AudioContext`, also a global, for game sound: a graph the host mixes
  * natively, in time with the frame. It belongs to the page whose task makes it, after an `await`
  * or in a timer too: silent while the page is hidden, playing again when it shows, and it dies
  * with the page. At module scope, where no page task runs, the constructor throws an
- * `InvalidStateError`: make it in a handler or effect. Nodes: gain, stereo panner, panner (equal-power; `HRTF` is accepted and
+ * `InvalidStateError`: make it in `onContext` or an event handler. Nodes: gain, stereo panner, panner (equal-power; `HRTF` is accepted and
  * mixed equal-power), biquad filter, dynamics compressor (no lookahead), buffer source and
  * oscillator. No analyser, delay, convolver, worklet, media element source or
  * `OfflineAudioContext`. A node connected to an `AudioParam` (an LFO) modulates it sample by
@@ -1624,7 +1631,9 @@ export declare class AudioContext extends EventTarget {
 }
 /** The only context kind there is. */
 export type BaseAudioContext = AudioContext;
+/** The standard `AudioContext.state`. */
 export type AudioContextState = "suspended" | "running" | "interrupted" | "closed";
+/** The standard Web Audio node every node of the graph extends. */
 export declare class AudioNode extends EventTarget {
   protected constructor();
   readonly context: AudioContext;
@@ -1638,6 +1647,7 @@ export declare class AudioNode extends EventTarget {
   connect(destination: AudioParam, output?: number): void;
   disconnect(destination?: AudioNode | AudioParam | number): void;
 }
+/** The standard Web Audio parameter: a value set now or scheduled on the context clock. */
 export declare class AudioParam {
   private constructor();
   value: number;
@@ -1653,17 +1663,21 @@ export declare class AudioParam {
   cancelScheduledValues(cancelTime: number): AudioParam;
   cancelAndHoldAtTime(cancelTime: number): AudioParam;
 }
+/** The standard Web Audio output: what reaches it, the host mixes and plays. */
 export declare class AudioDestinationNode extends AudioNode {
   readonly maxChannelCount: number;
 }
+/** The standard Web Audio node that scales its input by `gain`. */
 export declare class GainNode extends AudioNode {
   constructor(context: AudioContext, options?: { gain?: number });
   readonly gain: AudioParam;
 }
+/** The standard Web Audio node that pans its input between left and right. */
 export declare class StereoPannerNode extends AudioNode {
   constructor(context: AudioContext, options?: { pan?: number });
   readonly pan: AudioParam;
 }
+/** The standard Web Audio node that places a sound in space around the listener. */
 export declare class PannerNode extends AudioNode {
   constructor(context: AudioContext, options?: Partial<Pick<PannerNode, "panningModel" | "distanceModel" | "refDistance" | "maxDistance" | "rolloffFactor" | "coneInnerAngle" | "coneOuterAngle" | "coneOuterGain">> & { positionX?: number; positionY?: number; positionZ?: number; orientationX?: number; orientationY?: number; orientationZ?: number });
   /** `HRTF` mixes equal-power. */
@@ -1684,6 +1698,7 @@ export declare class PannerNode extends AudioNode {
   setPosition(x: number, y: number, z: number): void;
   setOrientation(x: number, y: number, z: number): void;
 }
+/** The standard Web Audio second-order filter. */
 export declare class BiquadFilterNode extends AudioNode {
   constructor(context: AudioContext, options?: { type?: BiquadFilterType; frequency?: number; detune?: number; Q?: number; gain?: number });
   type: BiquadFilterType;
@@ -1703,7 +1718,9 @@ export declare class DynamicsCompressorNode extends AudioNode {
   /** The gain reduction now, in dB (0 or less). */
   readonly reduction: number;
 }
+/** The standard `BiquadFilterNode.type`. */
 export type BiquadFilterType = "lowpass" | "highpass" | "bandpass" | "lowshelf" | "highshelf" | "peaking" | "notch" | "allpass";
+/** The standard Web Audio source started and stopped on the context clock. */
 export declare class AudioScheduledSourceNode extends AudioNode {
   protected constructor();
   onended: ((this: AudioScheduledSourceNode, event: Event) => void) | null;
@@ -1711,6 +1728,7 @@ export declare class AudioScheduledSourceNode extends AudioNode {
   start(when?: number): void;
   stop(when?: number): void;
 }
+/** The standard Web Audio node that plays an `AudioBuffer`. */
 export declare class AudioBufferSourceNode extends AudioScheduledSourceNode {
   constructor(context: AudioContext, options?: { buffer?: AudioBuffer | null; loop?: boolean; loopStart?: number; loopEnd?: number; playbackRate?: number; detune?: number });
   buffer: AudioBuffer | null;
@@ -1721,6 +1739,7 @@ export declare class AudioBufferSourceNode extends AudioScheduledSourceNode {
   readonly detune: AudioParam;
   start(when?: number, offset?: number, duration?: number): void;
 }
+/** The standard Web Audio periodic waveform source. */
 export declare class OscillatorNode extends AudioScheduledSourceNode {
   constructor(context: AudioContext, options?: { type?: Exclude<OscillatorType, "custom">; frequency?: number; detune?: number });
   type: OscillatorType;
@@ -1740,6 +1759,7 @@ export declare class AudioBuffer {
   copyFromChannel(destination: Float32Array, channel: number, startInChannel?: number): void;
   copyToChannel(source: Float32Array, channel: number, startInChannel?: number): void;
 }
+/** The standard Web Audio listener `PannerNode`s place sounds around. */
 export declare class AudioListener {
   private constructor();
   readonly positionX: AudioParam;

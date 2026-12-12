@@ -209,7 +209,7 @@ export class ImageData {
     const settings = args[0] instanceof Uint8ClampedArray ? args[3] : args[2];
     const space = settings?.colorSpace;
     if (space !== undefined && space !== 'srgb') {
-      if (space !== 'display-p3') throw TypeError(`ImageData: '${space}' is not a colour space`);
+      if (space !== 'display-p3') throw TypeError(`ImageData: '${space}' is not a color space`);
       throw thrown('NotSupportedError', "ImageData: View's pixels are sRGB; 'display-p3' is not supported");
     }
     if (args[0] instanceof Uint8ClampedArray) {

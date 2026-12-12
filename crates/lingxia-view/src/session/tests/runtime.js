@@ -10787,7 +10787,7 @@ ${compose(hook, seen)}`;}
             if (arguments.length < 4) throw TypeError("getImageData takes 4 arguments");
             const space = settings?.colorSpace;
             if (space !== void 0 && space !== "srgb") {
-              if (space !== "display-p3") throw TypeError(`getImageData: '${space}' is not a colour space`);
+              if (space !== "display-p3") throw TypeError(`getImageData: '${space}' is not a color space`);
               throw named5("NotSupportedError", "getImageData: View's pixels are sRGB; 'display-p3' is not supported");
             }
             let x = Math.trunc(Number(sx)), y = Math.trunc(Number(sy));
@@ -11161,7 +11161,7 @@ ${compose(hook, seen)}`;}
         __privateSet(this, _pending, id);
         if (!state2.dead) mapAsync(state2.stream, own2.id, id, m, o, s);
         return answer.then((result2) => {
-          if (__privateGet(this, _pending) !== id) throw abortError("the map was cancelled by unmap()");
+          if (__privateGet(this, _pending) !== id) throw abortError("the map was canceled by unmap()");
           __privateSet(this, _pending, null);
           if (result2.lost) {
             __privateSet(this, _mapState, "unmapped");
@@ -12879,7 +12879,7 @@ ${compose(hook, seen)}`;}
       const settings = args[0] instanceof Uint8ClampedArray ? args[3] : args[2];
       const space = settings?.colorSpace;
       if (space !== void 0 && space !== "srgb") {
-        if (space !== "display-p3") throw TypeError(`ImageData: '${space}' is not a colour space`);
+        if (space !== "display-p3") throw TypeError(`ImageData: '${space}' is not a color space`);
         throw thrown("NotSupportedError", "ImageData: View's pixels are sRGB; 'display-p3' is not supported");
       }
       if (args[0] instanceof Uint8ClampedArray) {
@@ -18923,8 +18923,8 @@ ${site}` : ""}`);
   var AudioContext = class extends TargetClass {
     constructor(options3 = {}) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       if (!inPageTask()) {
-        warn7("an AudioContext was made at module scope, where no page owns it; make it in a handler or effect");
-        throw named7("InvalidStateError", "AudioContext: no page task is running; make it in a handler or effect");
+        warn7("an AudioContext was made at module scope, where no page owns it; make it in onContext or an event handler");
+        throw named7("InvalidStateError", "AudioContext: no page task is running; make it in onContext or an event handler");
       }
       super();
       const hint = options3.latencyHint ?? "interactive";
