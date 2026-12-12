@@ -438,6 +438,29 @@ fn first_pixel(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Textu
     [bytes[0], bytes[1], bytes[2], bytes[3]]
 }
 
+/// A configuration the device refuses replaces the last one: the next texture is invalid rather
+/// than drawn with the old configuration, and a valid configuration draws again.
+#[test]
+fn a_refused_configuration_leaves_no_old_one_to_draw_with() {
+    let Some(mut page) = page() else { return };
+    let seen = run(
+        &mut page,
+        "const d=await (await gpu.requestAdapter()).requestDevice();\
+         const context=new OffscreenCanvas(4,4).getContext('webgpu');\
+         const draw=async()=>{d.pushErrorScope('validation');const e=d.createCommandEncoder();\
+           e.beginRenderPass({colorAttachments:[{view:context.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store'}]}).end();\
+           d.queue.submit([e.finish()]);const r=await d.popErrorScope();return r?r.constructor.name:'drawn'};\
+         context.configure({device:d,format:'rgba8unorm'});out.push(await draw());\
+         d.pushErrorScope('validation');context.configure({device:d,format:'bgra8unorm',viewFormats:['rgba8unorm']});\
+         out.push((await d.popErrorScope())?.constructor.name,context.getConfiguration().format,await draw());\
+         context.configure({device:d,format:'rgba8unorm'});out.push(await draw());",
+    );
+    assert_eq!(
+        seen,
+        "drawn, GPUValidationError, bgra8unorm, GPUValidationError, drawn"
+    );
+}
+
 /// A canvas frame crosses to the compositor with no copy: the page draws into a ring slot, the
 /// task's end presents it, and the UI device reads the same memory at the canvas's size.
 #[test]

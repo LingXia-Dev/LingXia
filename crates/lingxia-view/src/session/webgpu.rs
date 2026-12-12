@@ -570,6 +570,10 @@ impl WebGpu {
                 }
             },
             Err(error) => {
+                // An invalid configuration replaces the last one: the next texture is invalid.
+                if let Some(ring) = crate::webgpu::ring::existing(&key) {
+                    ring.unconfigure();
+                }
                 failed = Some(format!("configure {json}: {}", error.message));
                 device.exec.report(error);
             }
