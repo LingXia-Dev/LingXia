@@ -8719,10 +8719,11 @@ ${compose(hook, seen)}`;}
     ["GPUFragmentState", [["module", [10, 128, 0], 0], ["entryPoint", [7], 2], ["constants", [15, [4]], 1, {}], ["targets", [14, [13, [16, 29]]], 0]]],
     ["GPURenderPipelineDescriptor", [["label", [7], 1, ""], ["layout", [17, 4, [10, 32, 1]], 0], ["vertex", [16, 22], 0], ["primitive", [16, 23], 1, {}], ["depthStencil", [16, 25], 2], ["multisample", [16, 26], 1, {}], ["fragment", [16, 30], 2]]],
     ["GPUCommandEncoderDescriptor", [["label", [7], 1, ""]]],
-    ["GPUComputePassDescriptor", [["label", [7], 1, ""]]],
+    ["GPUPassTimestampWrites", [["querySet", [10, 65536, 0], 0], ["beginningOfPassWriteIndex", [0], 2], ["endOfPassWriteIndex", [0], 2]]],
+    ["GPUComputePassDescriptor", [["label", [7], 1, ""], ["timestampWrites", [16, 33], 2]]],
     ["GPURenderPassColorAttachment", [["view", [10, 6, 0], 0], ["depthSlice", [0], 2], ["resolveTarget", [10, 6, 0], 2], ["clearValue", [17, 2, [16, 2]], 2], ["loadOp", [9, 21], 0], ["storeOp", [9, 22], 0]]],
     ["GPURenderPassDepthStencilAttachment", [["view", [10, 6, 0], 0], ["depthClearValue", [3], 2], ["depthLoadOp", [9, 21], 2], ["depthStoreOp", [9, 22], 2], ["depthReadOnly", [5], 1, false], ["stencilClearValue", [0], 1, 0], ["stencilLoadOp", [9, 21], 2], ["stencilStoreOp", [9, 22], 2], ["stencilReadOnly", [5], 1, false]]],
-    ["GPURenderPassDescriptor", [["label", [7], 1, ""], ["colorAttachments", [14, [13, [16, 34]]], 0], ["depthStencilAttachment", [16, 35], 2], ["occlusionQuerySet", [10, 65536, 0], 2], ["maxDrawCount", [2], 1, 5e7]]],
+    ["GPURenderPassDescriptor", [["label", [7], 1, ""], ["colorAttachments", [14, [13, [16, 35]]], 0], ["depthStencilAttachment", [16, 36], 2], ["occlusionQuerySet", [10, 65536, 0], 2], ["timestampWrites", [16, 33], 2], ["maxDrawCount", [2], 1, 5e7]]],
     ["GPUCommandBufferDescriptor", [["label", [7], 1, ""]]],
     ["GPURenderBundleEncoderDescriptor", [["label", [7], 1, ""], ["colorFormats", [14, [13, [9, 0]]], 0], ["depthStencilFormat", [9, 0], 2], ["sampleCount", [0], 1, 1], ["depthReadOnly", [5], 1, false], ["stencilReadOnly", [5], 1, false]]],
     ["GPURenderBundleDescriptor", [["label", [7], 1, ""]]],
@@ -8745,22 +8746,22 @@ ${compose(hook, seen)}`;}
     ["createRenderPipeline", [["pipeline", [12, 8]], ["request", [0]], ["descriptor", [16, 31]]]],
     ["getBindGroupLayout", [["layout", [12, 4]], ["pipeline", [10, 768, 0]], ["index", [0]]]],
     ["createCommandEncoder", [["encoder", [12, 10]], ["descriptor", [16, 32]]]],
-    ["createRenderBundleEncoder", [["encoder", [12, 14]], ["descriptor", [16, 38]]]],
-    ["createQuerySet", [["set", [12, 16]], ["descriptor", [16, 40]]]],
+    ["createRenderBundleEncoder", [["encoder", [12, 14]], ["descriptor", [16, 39]]]],
+    ["createQuerySet", [["set", [12, 16]], ["descriptor", [16, 41]]]],
     ["destroy", [["object", [10, 65539, 0]]]],
     ["drop", [["object", [11]]]],
     ["mapAsync", [["buffer", [10, 1, 0]], ["request", [0]], ["mode", [0]], ["offset", [2]], ["size", [13, [2]]]]],
     ["writeMapped", [["buffer", [10, 1, 0]], ["offset", [2]], ["data", [8]]]],
     ["unmap", [["buffer", [10, 1, 0]]]],
-    ["beginRenderPass", [["pass", [12, 11]], ["encoder", [10, 1024, 0]], ["descriptor", [16, 36]]]],
-    ["beginComputePass", [["pass", [12, 12]], ["encoder", [10, 1024, 0]], ["descriptor", [16, 33]]]],
+    ["beginRenderPass", [["pass", [12, 11]], ["encoder", [10, 1024, 0]], ["descriptor", [16, 37]]]],
+    ["beginComputePass", [["pass", [12, 12]], ["encoder", [10, 1024, 0]], ["descriptor", [16, 34]]]],
     ["copyBufferToBuffer", [["encoder", [10, 1024, 0]], ["source", [10, 1, 0]], ["sourceOffset", [2]], ["destination", [10, 1, 0]], ["destinationOffset", [2]], ["size", [13, [2]]]]],
-    ["copyBufferToTexture", [["encoder", [10, 1024, 0]], ["source", [16, 42]], ["destination", [16, 43]], ["size", [17, 0, [16, 0]]]]],
-    ["copyTextureToBuffer", [["encoder", [10, 1024, 0]], ["source", [16, 43]], ["destination", [16, 42]], ["size", [17, 0, [16, 0]]]]],
-    ["copyTextureToTexture", [["encoder", [10, 1024, 0]], ["source", [16, 43]], ["destination", [16, 43]], ["size", [17, 0, [16, 0]]]]],
+    ["copyBufferToTexture", [["encoder", [10, 1024, 0]], ["source", [16, 43]], ["destination", [16, 44]], ["size", [17, 0, [16, 0]]]]],
+    ["copyTextureToBuffer", [["encoder", [10, 1024, 0]], ["source", [16, 44]], ["destination", [16, 43]], ["size", [17, 0, [16, 0]]]]],
+    ["copyTextureToTexture", [["encoder", [10, 1024, 0]], ["source", [16, 44]], ["destination", [16, 44]], ["size", [17, 0, [16, 0]]]]],
     ["clearBuffer", [["encoder", [10, 1024, 0]], ["buffer", [10, 1, 0]], ["offset", [2]], ["size", [13, [2]]]]],
     ["resolveQuerySet", [["encoder", [10, 1024, 0]], ["set", [10, 65536, 0]], ["first", [0]], ["count", [0]], ["destination", [10, 1, 0]], ["destinationOffset", [2]]]],
-    ["finish", [["buffer", [12, 13]], ["encoder", [10, 1024, 0]], ["descriptor", [16, 37]]]],
+    ["finish", [["buffer", [12, 13]], ["encoder", [10, 1024, 0]], ["descriptor", [16, 38]]]],
     ["pushDebugGroup", [["encoder", [10, 23552, 0]], ["label", [7]]]],
     ["popDebugGroup", [["encoder", [10, 23552, 0]]]],
     ["insertDebugMarker", [["encoder", [10, 23552, 0]], ["label", [7]]]],
@@ -8783,11 +8784,11 @@ ${compose(hook, seen)}`;}
     ["dispatchWorkgroups", [["pass", [10, 4096, 0]], ["x", [0]], ["y", [0]], ["z", [0]]]],
     ["dispatchWorkgroupsIndirect", [["pass", [10, 4096, 0]], ["buffer", [10, 1, 0]], ["offset", [2]]]],
     ["end", [["pass", [10, 6144, 0]]]],
-    ["finishBundle", [["bundle", [12, 15]], ["encoder", [10, 16384, 0]], ["descriptor", [16, 39]]]],
+    ["finishBundle", [["bundle", [12, 15]], ["encoder", [10, 16384, 0]], ["descriptor", [16, 40]]]],
     ["submit", [["buffers", [14, [10, 8192, 0]]]]],
     ["writeBuffer", [["buffer", [10, 1, 0]], ["offset", [2]], ["data", [8]]]],
-    ["writeTexture", [["destination", [16, 43]], ["data", [8]], ["layout", [16, 41]], ["size", [17, 0, [16, 0]]]]],
-    ["copyExternalImageToTexture", [["bitmap", [0]], ["sourceX", [0]], ["sourceY", [0]], ["flipY", [5]], ["destination", [16, 44]], ["size", [17, 0, [16, 0]]]]],
+    ["writeTexture", [["destination", [16, 44]], ["data", [8]], ["layout", [16, 42]], ["size", [17, 0, [16, 0]]]]],
+    ["copyExternalImageToTexture", [["bitmap", [0]], ["sourceX", [0]], ["sourceY", [0]], ["flipY", [5]], ["destination", [16, 45]], ["size", [17, 0, [16, 0]]]]],
     ["onSubmittedWorkDone", [["request", [0]]]],
     ["pushErrorScope", [["filter", [9, 24]]]],
     ["popErrorScope", [["request", [0]]]],
@@ -8805,20 +8806,20 @@ ${compose(hook, seen)}`;}
   var TY8 = [16, 19];
   var TY9 = [16, 31];
   var TY10 = [16, 32];
-  var TY11 = [16, 38];
-  var TY12 = [16, 40];
-  var TY13 = [16, 36];
-  var TY14 = [16, 33];
-  var TY15 = [16, 42];
-  var TY16 = [16, 43];
+  var TY11 = [16, 39];
+  var TY12 = [16, 41];
+  var TY13 = [16, 37];
+  var TY14 = [16, 34];
+  var TY15 = [16, 43];
+  var TY16 = [16, 44];
   var TY17 = [17, 0, [16, 0]];
-  var TY18 = [16, 37];
+  var TY18 = [16, 38];
   var TY19 = [17, 2, [16, 2]];
   var TY20 = [14, [10, 32768, 0]];
-  var TY21 = [16, 39];
+  var TY21 = [16, 40];
   var TY22 = [14, [10, 8192, 0]];
-  var TY23 = [16, 41];
-  var TY24 = [16, 44];
+  var TY23 = [16, 42];
+  var TY24 = [16, 45];
   function createBuffer(s, buffer, descriptor, ctx) {
     const MOST2 = 3, start = s.begin(MOST2);
     let a = s.words, n = start + 1;

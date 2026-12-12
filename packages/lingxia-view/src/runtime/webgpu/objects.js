@@ -729,7 +729,7 @@ const QUERY_TYPES = new Set(['occlusion', 'timestamp']);
 export function createQuerySet(state, descriptor) {
   const d = dictionary(descriptor, 'createQuerySet');
   const type = enumValue(required(d, 'type', 'createQuerySet'), QUERY_TYPES, 'createQuerySet: type');
-  // Spec L14778: timestamp queries need timestamp-query, which no device has yet.
+  // Spec L14778: timestamp queries need timestamp-query.
   if (type === 'timestamp' && !state.features.includes('timestamp-query')) throw typeError('createQuerySet: timestamp queries need the timestamp-query feature');
   const count = u32(required(d, 'count', 'createQuerySet'), 'createQuerySet: count');
   const id = create(state, id => ops.createQuerySet(state.stream, id, d, state.ctx));

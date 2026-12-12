@@ -111,7 +111,9 @@ fn refused_requests_reject_as_the_spec_says_and_the_cap_is_four() {
         "const name=p=>p.then(()=>'ok',e=>e.name);\
          const a=await gpu.requestAdapter();\
          out.push(await name(a.requestDevice({requiredFeatures:['no-such-feature']})));\
-         out.push(await name(a.requestDevice({requiredFeatures:['timestamp-query']})));\
+         const lacked=['texture-compression-bc','texture-compression-etc2','texture-compression-astc',\
+           'timestamp-query','shader-f16','subgroups','clip-distances'].find(f=>!a.features.has(f));\
+         out.push(lacked?await name(a.requestDevice({requiredFeatures:[lacked]})):'TypeError');\
          out.push(await name(a.requestDevice({requiredLimits:{maxBindGroups:1e6}})));\
          out.push(await name(a.requestDevice({requiredLimits:{noSuchLimit:1}})));\
          out.push(await name(a.requestDevice({requiredLimits:{maxBindGroups:-1}})));\
@@ -179,6 +181,74 @@ fn refused_webgpu_has_no_adapter_or_devices_that_fail() {
         "true, OperationError, the test run refuses WebGPU (refuseWebGPU)"
     );
     assert_eq!(opened, "true");
+}
+
+/// Pass timestamps resolve in nanoseconds, in order, at any 256-byte offset, and agree with
+/// the wall time of the work they bracket.
+#[test]
+fn pass_timestamps_resolve_to_nanoseconds_around_the_work() {
+    let Some(mut page) = page() else { return };
+    let seen = run(&mut page, include_str!("webgpu_timestamps.js"));
+    let expected = if on_metal() {
+        "no timestamp-query"
+    } else {
+        "ordered true, compute within wall true, no error"
+    };
+    assert_eq!(seen, expected);
+}
+
+/// Metal lists no `timestamp-query`: its resolves can race the passes' writes.
+fn on_metal() -> bool {
+    crate::webgpu::adapter::published()
+        .ok()
+        .flatten()
+        .is_some_and(|p| p.adapter.get_info().backend == wgpu::Backend::Metal)
+}
+
+/// Where ticks are not nanoseconds, resolve targets hold a COPY_DST of ours; the page's writes
+/// still answer to the usage it declared.
+#[test]
+fn a_resolve_target_takes_only_the_writes_its_declared_usage_allows() {
+    let Some(mut page) = page() else { return };
+    // Some GPUs (Intel and AMD Macs) have no pass timestamps at all.
+    if !crate::webgpu::adapter::published()
+        .ok()
+        .flatten()
+        .is_some_and(|p| {
+            p.adapter
+                .features()
+                .contains(wgpu::Features::TIMESTAMP_QUERY)
+        })
+    {
+        return;
+    }
+    crate::webgpu::timestamps::TEST_PERIOD.set(Some(52.083_332));
+    crate::webgpu::names::TEST_METAL_TIMESTAMPS.set(true);
+    let seen = run(
+        &mut page,
+        "const a=await gpu.requestAdapter();\
+         if(a.features.has('timestamp-query')){\
+         const d=await a.requestDevice({requiredFeatures:['timestamp-query']});const U=GPUBufferUsage;\
+         const src=d.createBuffer({size:16,usage:U.COPY_SRC});\
+         const only=d.createBuffer({size:16,usage:U.QUERY_RESOLVE});\
+         const both=d.createBuffer({size:16,usage:U.QUERY_RESOLVE|U.COPY_DST});\
+         out.push(only.usage===U.QUERY_RESOLVE);\
+         const copy=async b=>{d.pushErrorScope('validation');const e=d.createCommandEncoder();\
+           e.copyBufferToBuffer(src,0,b,0,16);d.queue.submit([e.finish()]);\
+           const r=await d.popErrorScope();return r?r.message:'none'};\
+         out.push(await copy(only));\
+         d.pushErrorScope('validation');d.queue.writeBuffer(only,0,new Uint8Array(16));\
+         out.push((await d.popErrorScope())!==null);\
+         d.pushErrorScope('validation');const e=d.createCommandEncoder();e.clearBuffer(only);\
+         d.queue.submit([e.finish()]);out.push((await d.popErrorScope())!==null);\
+         out.push(await copy(both));d.destroy()}else out.push('no timestamp-query');",
+    );
+    crate::webgpu::timestamps::TEST_PERIOD.set(None);
+    crate::webgpu::names::TEST_METAL_TIMESTAMPS.set(false);
+    assert_eq!(
+        seen,
+        "true, copyBufferToBuffer: the destination buffer's usage lacks COPY_DST, true, true, none"
+    );
 }
 
 #[test]

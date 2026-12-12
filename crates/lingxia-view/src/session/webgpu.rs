@@ -233,7 +233,9 @@ impl WebGpu {
         for name in request["features"].as_array().into_iter().flatten() {
             let name = name.as_str().unwrap_or("");
             match names::feature(name) {
-                Some(flag) if published.adapter.features().contains(flag) => features |= flag,
+                Some(flag) if names::page_features(&published.adapter).contains(flag) => {
+                    features |= flag
+                }
                 _ => {
                     return refuse(
                         "TypeError",

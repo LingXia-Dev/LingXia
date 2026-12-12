@@ -1,8 +1,8 @@
 //! WebGPU names for wgpu's features and limits: what a page's adapter lists and what its
 //! `requestDevice` may ask for.
 
-/// The features the binding implements, as WebGPU names. Timestamp queries, immediates and
-/// component swizzles are not implemented yet, so an adapter never lists them.
+/// The features the binding implements, as WebGPU names. Immediates and component swizzles are
+/// not implemented yet, so an adapter never lists them.
 const SUPPORTED: &[&str] = &[
     "core-features-and-limits",
     "depth-clip-control",
@@ -21,6 +21,7 @@ const SUPPORTED: &[&str] = &[
     "dual-source-blending",
     "clip-distances",
     "primitive-index",
+    "timestamp-query",
 ];
 
 /// The wgpu feature a supported WebGPU name stands for.
@@ -29,6 +30,27 @@ pub(crate) fn feature(name: &str) -> Option<wgpu::Features> {
         return None;
     }
     name.parse().ok()
+}
+
+/// The features a page may see on `adapter`. Apple GPUs can resolve a timestamp query set before
+/// the passes' writes land (crbug.com/372698905), so Metal lists no `timestamp-query` until wgpu
+/// fences the resolve.
+pub(crate) fn page_features(adapter: &wgpu::Adapter) -> wgpu::Features {
+    let mut features = adapter.features();
+    #[cfg(test)]
+    if TEST_METAL_TIMESTAMPS.get() {
+        return features;
+    }
+    if adapter.get_info().backend == wgpu::Backend::Metal {
+        features.remove(wgpu::Features::TIMESTAMP_QUERY);
+    }
+    features
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Lists Metal's `timestamp-query` anyway, for tests of what does not read stamp values.
+    pub(crate) static TEST_METAL_TIMESTAMPS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// `features` as the WebGPU names the binding lists.
@@ -351,7 +373,10 @@ mod tests {
         for name in SUPPORTED {
             assert!(feature(name).is_some(), "{name}");
         }
-        assert_eq!(feature("timestamp-query"), None);
+        assert_eq!(
+            feature("timestamp-query"),
+            Some(wgpu::Features::TIMESTAMP_QUERY)
+        );
         assert_eq!(feature("wgpu-shader-f64"), None);
     }
 

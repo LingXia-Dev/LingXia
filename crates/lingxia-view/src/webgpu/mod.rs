@@ -18,6 +18,8 @@ pub mod pipeline_cache;
 #[cfg(feature = "gpu")]
 pub mod ring;
 pub mod stream;
+#[cfg(feature = "gpu")]
+pub(crate) mod timestamps;
 
 /// What a test run makes WebGPU do in this process; no page code can set it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

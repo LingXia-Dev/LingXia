@@ -65,7 +65,7 @@ pub fn published() -> Result<Option<Published>, String> {
 pub fn describe(published: &Published) -> serde_json::Value {
     let info = published.adapter.get_info();
     serde_json::json!({
-        "features": super::names::feature_names(published.adapter.features()),
+        "features": super::names::feature_names(super::names::page_features(&published.adapter)),
         "limits": super::names::limits_json(&super::names::adapter_limits(
             &published.adapter.limits(),
             info.backend,

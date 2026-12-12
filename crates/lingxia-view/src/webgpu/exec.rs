@@ -137,7 +137,8 @@ enum Obj {
     CommandBuffer(wgpu::CommandBuffer),
     BundleEncoder(wgpu::RenderBundleEncoder<'static>),
     Bundle(wgpu::RenderBundle),
-    QuerySet(wgpu::QuerySet),
+    /// A query set, and whether it holds timestamps.
+    QuerySet(wgpu::QuerySet, bool),
     /// Created invalid, or consumed: any use is a validation error.
     Invalid(&'static str),
 }
@@ -190,9 +191,17 @@ pub struct Exec {
     pipelines: Option<Arc<super::pipeline_cache::Persisted>>,
     writes: Writes,
     pool: StagingPool,
+    /// Where timestamp ticks are not nanoseconds, how to scale resolved ones.
+    ticks: Option<Arc<super::timestamps::Ticks>>,
+    /// Buffers holding a COPY_DST the page did not ask for (resolve targets under `ticks`):
+    /// writes into them are checked against what the page declared.
+    undeclared_copy_dst: std::collections::HashSet<u32>,
 }
 
 type Res<T> = Result<T, GpuError>;
+
+/// A pass's timestamp writes, owned so the pass can borrow them past its encoder's borrow.
+type PassWrites = (wgpu::QuerySet, Option<u32>, Option<u32>);
 
 fn label<'v>(value: &'v Value) -> Option<&'v str> {
     match value {
@@ -213,6 +222,7 @@ impl Exec {
                 errors.push(GpuError::from_wgpu(error));
             }
         }));
+        let ticks = super::timestamps::Ticks::new(&device, &queue).map(Arc::new);
         Self {
             device,
             queue,
@@ -228,6 +238,8 @@ impl Exec {
             pipelines: None,
             writes: Writes::default(),
             pool: Default::default(),
+            ticks,
+            undeclared_copy_dst: Default::default(),
         }
     }
 
@@ -471,9 +483,23 @@ impl Exec {
 
     fn query_set(&self, id: u32) -> Res<&wgpu::QuerySet> {
         match self.obj(id, "the query set")? {
-            Obj::QuerySet(set) => Ok(set),
+            Obj::QuerySet(set, _) => Ok(set),
             _ => Err(GpuError::validation("not a query set")),
         }
+    }
+
+    /// A pass's `timestampWrites`: its set and the two indices.
+    fn timestamp_writes(&self, d: &Value<'_>) -> Res<Option<PassWrites>> {
+        d.get("timestampWrites")
+            .opt()
+            .map(|w| -> Res<_> {
+                Ok((
+                    self.query_set(w.get("querySet").id())?.clone(),
+                    w.get("beginningOfPassWriteIndex").opt().map(|i| i.u32()),
+                    w.get("endOfPassWriteIndex").opt().map(|i| i.u32()),
+                ))
+            })
+            .transpose()
     }
 
     fn shader(&self, id: u32) -> Res<&wgpu::ShaderModule> {
@@ -538,7 +564,16 @@ impl Exec {
             C::CreateBuffer { buffer, descriptor } => {
                 let d = descriptor;
                 let size = d.get("size").u64();
-                let usage = buffer_usage(d.get("usage").u32())?;
+                let declared = buffer_usage(d.get("usage").u32())?;
+                let usage = match self.ticks {
+                    Some(_) => super::timestamps::Ticks::usage(declared),
+                    None => declared,
+                };
+                if usage == declared {
+                    self.undeclared_copy_dst.remove(buffer);
+                } else {
+                    self.undeclared_copy_dst.insert(*buffer);
+                }
                 let mapped = d.get("mappedAtCreation").bool();
                 let created = self.device.create_buffer(&wgpu::BufferDescriptor {
                     label: label(d.get("label")),
@@ -823,18 +858,19 @@ impl Exec {
                 self.insert(*encoder, made)
             }
             C::CreateQuerySet { set, descriptor } => {
-                let made = match descriptor.get("type").name() {
-                    "occlusion" => Ok(Obj::QuerySet(self.device.create_query_set(
-                        &wgpu::QuerySetDescriptor {
-                            label: label(descriptor.get("label")),
-                            ty: wgpu::QueryType::Occlusion,
-                            count: descriptor.get("count").u32(),
+                let timestamp = descriptor.get("type").name() == "timestamp";
+                let made = Ok(Obj::QuerySet(
+                    self.device.create_query_set(&wgpu::QuerySetDescriptor {
+                        label: label(descriptor.get("label")),
+                        ty: if timestamp {
+                            wgpu::QueryType::Timestamp
+                        } else {
+                            wgpu::QueryType::Occlusion
                         },
-                    ))),
-                    other => Err(GpuError::validation(format!(
-                        "{other} queries are not available"
-                    ))),
-                };
+                        count: descriptor.get("count").u32(),
+                    }),
+                    timestamp,
+                ));
                 self.insert(*set, made)
             }
             C::Destroy { object } => {
@@ -852,7 +888,7 @@ impl Exec {
                         buffer.destroy();
                     }
                     Obj::Texture(texture) => texture.destroy(),
-                    Obj::QuerySet(set) => set.destroy(),
+                    Obj::QuerySet(set, _) => set.destroy(),
                     _ => {}
                 }
                 Ok(())
@@ -976,11 +1012,18 @@ impl Exec {
                 encoder,
                 descriptor,
             } => {
+                let writes = self.timestamp_writes(descriptor)?;
                 let made = match self.objects.get_mut(encoder) {
                     Some(Obj::Encoder(e)) => Ok(Obj::ComputePass(
                         e.begin_compute_pass(&wgpu::ComputePassDescriptor {
                             label: label(descriptor.get("label")),
-                            timestamp_writes: None,
+                            timestamp_writes: writes.as_ref().map(|(query_set, beginning, end)| {
+                                wgpu::ComputePassTimestampWrites {
+                                    query_set,
+                                    beginning_of_pass_write_index: *beginning,
+                                    end_of_pass_write_index: *end,
+                                }
+                            }),
                         })
                         .forget_lifetime(),
                     )),
@@ -998,6 +1041,7 @@ impl Exec {
                 destination_offset,
                 size,
             } => {
+                self.declared_copy_dst(*destination, "copyBufferToBuffer")?;
                 let src = self.buffer(*source)?.clone();
                 let dst = self.buffer(*destination)?.clone();
                 let size = size.unwrap_or_else(|| src.size().saturating_sub(*source_offset));
@@ -1036,6 +1080,7 @@ impl Exec {
                 destination,
                 size,
             } => {
+                self.declared_copy_dst(destination.get("buffer").id(), "copyTextureToBuffer")?;
                 let src = self.texture(source.get("texture").id())?.clone();
                 let dst = self.buffer(destination.get("buffer").id())?.clone();
                 let copy = texture_copy(source, &src);
@@ -1068,6 +1113,7 @@ impl Exec {
                 offset,
                 size,
             } => {
+                self.declared_copy_dst(*buffer, "clearBuffer")?;
                 let target = self.buffer(*buffer)?.clone();
                 self.encoder(*encoder)?
                     .clear_buffer(&target, *offset, *size);
@@ -1081,14 +1127,19 @@ impl Exec {
                 destination,
                 destination_offset,
             } => {
+                let timestamps = matches!(self.obj(*set, "the query set")?, Obj::QuerySet(_, true));
                 let set = self.query_set(*set)?.clone();
                 let dst = self.buffer(*destination)?.clone();
-                self.encoder(*encoder)?.resolve_query_set(
-                    &set,
-                    *first..first.saturating_add(*count),
-                    &dst,
-                    *destination_offset,
-                );
+                let ticks = self.ticks.clone().filter(|_| timestamps);
+                let device = self.device.clone();
+                let encoder = self.encoder(*encoder)?;
+                let range = *first..first.saturating_add(*count);
+                match ticks {
+                    Some(ticks) => {
+                        ticks.resolve(&device, encoder, &set, range, &dst, *destination_offset)
+                    }
+                    None => encoder.resolve_query_set(&set, range, &dst, *destination_offset),
+                }
                 Ok(())
             }
             C::Finish {
@@ -1421,6 +1472,7 @@ impl Exec {
                 offset,
                 data,
             } => {
+                self.declared_copy_dst(*buffer, "writeBuffer")?;
                 let Obj::Buffer {
                     buffer: target,
                     size: whole,
@@ -1588,6 +1640,16 @@ impl Exec {
                 Ok(())
             }
         }
+    }
+
+    /// A write into buffer `id` as the page declared it: a COPY_DST only we added does not count.
+    fn declared_copy_dst(&self, id: u32, what: &str) -> Res<()> {
+        if self.undeclared_copy_dst.contains(&id) {
+            return Err(GpuError::validation(format!(
+                "{what}: the destination buffer's usage lacks COPY_DST"
+            )));
+        }
+        Ok(())
     }
 
     fn encoder(&mut self, id: u32) -> Res<&mut wgpu::CommandEncoder> {
@@ -1821,6 +1883,7 @@ impl Exec {
             .opt()
             .map(|a| -> Res<_> { Ok((self.view(a.get("view").id())?.into_owned(), a)) })
             .transpose()?;
+        let writes = self.timestamp_writes(d)?;
         let occlusion = d
             .get("occlusionQuerySet")
             .opt()
@@ -1882,7 +1945,13 @@ impl Exec {
                 label,
                 color_attachments: &attachments,
                 depth_stencil_attachment,
-                timestamp_writes: None,
+                timestamp_writes: writes.as_ref().map(|(query_set, beginning, end)| {
+                    wgpu::RenderPassTimestampWrites {
+                        query_set,
+                        beginning_of_pass_write_index: *beginning,
+                        end_of_pass_write_index: *end,
+                    }
+                }),
                 occlusion_query_set: occlusion.as_ref(),
                 multiview_mask: None,
             })
