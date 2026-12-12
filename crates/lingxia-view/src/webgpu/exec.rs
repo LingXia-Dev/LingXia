@@ -186,7 +186,7 @@ pub struct Exec {
     bitmaps: Option<crate::scene::bitmap::Bitmaps>,
     /// Async pipelines built and not yet in `objects`.
     landed: Arc<Mutex<Vec<(u32, Option<Built>)>>>,
-    compiler: Option<std::sync::mpsc::Sender<Box<dyn FnOnce() + Send>>>,
+    compiler: Option<CompilePool>,
     /// The app's pipeline cache, where the backend keeps one.
     pipelines: Option<Arc<super::pipeline_cache::Persisted>>,
     writes: Writes,
@@ -1747,23 +1747,11 @@ impl Exec {
         Ok(())
     }
 
-    /// Runs `job` on this device's compile thread, started on first use.
-    fn compile(&mut self, job: Box<dyn FnOnce() + Send>) {
-        if self.compiler.is_none() {
-            let (sender, jobs) = std::sync::mpsc::channel::<Box<dyn FnOnce() + Send>>();
-            let spawned = std::thread::Builder::new()
-                .name("webgpu-pipelines".into())
-                .spawn(move || jobs.into_iter().for_each(|job| job()));
-            self.compiler = spawned.ok().map(|_| sender);
-        }
-        match &self.compiler {
-            Some(sender) => {
-                if let Err(job) = sender.send(job) {
-                    (job.0)()
-                }
-            }
-            None => job(),
-        }
+    /// Runs `job` on this device's compile pool, started on first use.
+    fn compile(&mut self, job: Job) {
+        self.compiler
+            .get_or_insert_with(|| CompilePool::new(CompilePool::size()))
+            .run(job);
     }
 
     fn stage(&self, value: &Value<'_>) -> Res<StagePlan> {
@@ -2107,6 +2095,87 @@ fn trace_pipeline(how: &str, started: std::time::Instant, cached: bool) {
         started.elapsed().as_secs_f64() * 1e3,
         if cached { "with the cache" } else { "no cache" }
     ));
+}
+
+type Job = Box<dyn FnOnce() + Send>;
+
+/// A device's compile threads: pipelines compile side by side, as Metal and Vulkan allow on one
+/// device, so a page's burst of async pipelines takes its longest few, not their sum.
+struct CompilePool {
+    jobs: Option<std::sync::mpsc::Sender<Job>>,
+}
+
+impl CompilePool {
+    /// One core is left to the page and render threads.
+    fn size() -> usize {
+        std::thread::available_parallelism()
+            .map_or(1, |n| n.get().saturating_sub(1))
+            .clamp(1, 4)
+    }
+
+    fn new(threads: usize) -> Self {
+        let (sender, receiver) = std::sync::mpsc::channel::<Job>();
+        let receiver = Arc::new(Mutex::new(receiver));
+        let started = (0..threads)
+            .filter(|_| {
+                let receiver = Arc::clone(&receiver);
+                std::thread::Builder::new()
+                    .name("webgpu-pipelines".into())
+                    .spawn(move || {
+                        loop {
+                            // The lock is held only to take a job, never while it runs.
+                            let job = receiver.lock().unwrap_or_else(|p| p.into_inner()).recv();
+                            match job {
+                                Ok(job) => job(),
+                                Err(_) => return,
+                            }
+                        }
+                    })
+                    .is_ok()
+            })
+            .count();
+        Self {
+            jobs: (started > 0).then_some(sender),
+        }
+    }
+
+    /// Runs `job` on a pool thread, or here when no thread could start.
+    fn run(&self, job: Job) {
+        match &self.jobs {
+            Some(jobs) => {
+                if let Err(job) = jobs.send(job) {
+                    (job.0)()
+                }
+            }
+            None => job(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod compile_pool_tests {
+    use super::CompilePool;
+    use std::sync::{Arc, Barrier, mpsc};
+    use std::time::Duration;
+
+    #[test]
+    fn pool_jobs_run_side_by_side() {
+        let pool = CompilePool::new(2);
+        let barrier = Arc::new(Barrier::new(2));
+        let (done, finished) = mpsc::channel();
+        for _ in 0..2 {
+            let (barrier, done) = (Arc::clone(&barrier), done.clone());
+            pool.run(Box::new(move || {
+                barrier.wait();
+                done.send(()).unwrap();
+            }));
+        }
+        for _ in 0..2 {
+            finished
+                .recv_timeout(Duration::from_secs(10))
+                .expect("both jobs met at the barrier, so they ran at once");
+        }
+    }
 }
 
 /// A built pipeline: what the compile thread hands back.
