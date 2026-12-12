@@ -533,6 +533,12 @@ pub(crate) mod tests {
         now: None,
     };
 
+    /// The run pin is app-wide, as in a host: tests that pin take turns.
+    pub(crate) fn serial() -> std::sync::MutexGuard<'static, ()> {
+        static SERIAL: Mutex<()> = Mutex::new(());
+        SERIAL.lock().unwrap_or_else(|err| err.into_inner())
+    }
+
     pub(crate) fn pin(run_id: &str, attempt: Option<u64>, instance: &str) -> Arc<FakePage> {
         let page = Arc::new(FakePage::default());
         futures::executor::block_on(set(run_id, attempt, instance, page.clone(), Some(DARK)))
@@ -544,6 +550,7 @@ pub(crate) mod tests {
     /// leaves it.
     #[test]
     fn only_its_own_attempt_or_run_lifts_a_webgpu_refusal() {
+        let _serial = serial();
         let lifted = Arc::new(Mutex::new(Vec::new()));
         let seen = lifted.clone();
         crate::gpu::set_refuse_webgpu(Arc::new(move |refusal| seen.lock().unwrap().push(refusal)));
@@ -592,6 +599,7 @@ pub(crate) mod tests {
 
     #[test]
     fn an_attempt_end_clears_only_that_attempts_pins() {
+        let _serial = serial();
         let ended = pin("env-attempt", Some(1), "env-attempt-a");
         let next = pin("env-attempt", Some(2), "env-attempt-b");
         assert_eq!(
@@ -606,6 +614,7 @@ pub(crate) mod tests {
 
     #[test]
     fn an_attempt_end_lifts_its_hover_pin_and_leaves_the_environment_to_its_own_lease() {
+        let _serial = serial();
         let page = pin("hover-attempt", Some(1), "hover-attempt-a");
         futures::executor::block_on(pin_hover(
             "hover-attempt",
@@ -637,6 +646,7 @@ pub(crate) mod tests {
 
     #[test]
     fn another_run_cannot_take_a_pinned_page() {
+        let _serial = serial();
         let page = pin("env-owner", Some(1), "env-owned");
         let other = futures::executor::block_on(set(
             "env-intruder",
