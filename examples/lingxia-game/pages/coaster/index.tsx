@@ -4,6 +4,8 @@ import { AudioContext, t, useAction, useEnv, useLocal, useRef } from '@lingxia/v
 import type { MessageKey } from '@lingxia/view';
 import { Icon } from '@liulidesign/core/Icon';
 import type { PageConfig } from '@lingxia/logic';
+import { gpuMissing, useNoGpu } from '../../components/shared/gpu';
+import { NeedsGpu } from '../../components/shared/NeedsGpu';
 import { Coaster, openCoaster, type CoasterView, type Hud, type Notice, type Step } from '../../components/coaster';
 import type { View } from './$types';
 
@@ -32,6 +34,7 @@ export function render({ actions }: View) {
   const notice = useLocal<Notice | null>(null);
   const noticeAt = useRef(0);
   const failed = useLocal('');
+  const noGpu = useNoGpu();
 
   const say = (next: Notice) => {
     notice.set(next);
@@ -53,7 +56,7 @@ export function render({ actions }: View) {
           context="webgpu"
           aria-label={t('coaster.canvas')}
           data-testid="coaster"
-          data-state={open.value ? 'open' : 'opening'}
+          data-state={noGpu.value ? 'unsupported' : open.value ? 'open' : 'opening'}
           data-mode={mode.value}
           className="w-full h-full"
           maxScale={MAX_SCALE}
@@ -82,6 +85,11 @@ export function render({ actions }: View) {
               // A lost device aborts the build; its replacement starts over.
               if (event.signal.aborted) return;
               const message = error instanceof Error ? error.message : String(error);
+              if (await gpuMissing()) {
+                console.warn(`[boot] no WebGPU device: ${message}`);
+                noGpu.set(true);
+                return;
+              }
               console.error(`[boot] failed: ${message}`);
               failed.set(message);
             }
@@ -182,7 +190,7 @@ export function render({ actions }: View) {
           </view>
         ) : null}
 
-        {loading ? (
+        {noGpu.value ? <NeedsGpu game={t('coaster.title')} /> : loading ? (
           <view className="items-center justify-center gap-4 px-5 bg-linear-180 from-[#0f5fcb] via-[#6fb6f2] to-[#cfe9fb]">
             <text role="heading" aria-level={1} className="font-display text-5xl text-white text-center">{t('coaster.title')}</text>
             <view className="w-64 h-2.5 rounded-lg bg-white/35">

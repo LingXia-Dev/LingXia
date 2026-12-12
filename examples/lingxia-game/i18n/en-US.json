@@ -210,5 +210,21 @@
   "coaster.step.ready": {
     "defaultMessage": "Ready",
     "description": "Loading finished."
+  },
+  "gpu.title": {
+    "defaultMessage": "This device can't run it",
+    "description": "Heading when a game cannot start because the device has no WebGPU."
+  },
+  "gpu.body": {
+    "defaultMessage": "{game} draws with WebGPU, which needs a newer device than this one.",
+    "description": "Why the game cannot start. game = the game's name."
+  },
+  "gpu.back": {
+    "defaultMessage": "Back to games",
+    "description": "Button that returns to the game list."
+  },
+  "home.unavailable": {
+    "defaultMessage": "Needs a newer device",
+    "description": "On a game's card when this device cannot run it."
   }
 }

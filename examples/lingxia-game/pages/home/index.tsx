@@ -2,13 +2,17 @@ import { t } from '@lingxia/view';
 import type { CanvasContext, CanvasSize } from '@lingxia/view';
 import { ClickableCard } from '@liulidesign/core/Card';
 import { Badge } from '@liulidesign/core/Badge';
+import { Icon } from '@liulidesign/core/Icon';
 import type { PageConfig } from '@lingxia/logic';
+import { useNoGpu } from '../../components/shared/gpu';
 import type { View } from './$types';
 
 export const config = { navigationBar: 'none' } satisfies PageConfig;
 
 export function render({ data }: View) {
   const { pond, rides } = data.scores;
+  // Both games draw with WebGPU: without it the cards stay, marked and not openable.
+  const noGpu = useNoGpu().value;
   return (
     <page title={t('home.title')} className="p-4">
       <view className="w-full gap-5 pt-2 md:max-w-[560px] md:self-center">
@@ -18,8 +22,9 @@ export function render({ data }: View) {
         </view>
         <ClickableCard
           label={t('pond.title')}
-          description={pond > 0 ? t('pond.best', { score: pond }) : t('home.pondAbout')}
+          description={noGpu ? t('home.unavailable') : pond > 0 ? t('pond.best', { score: pond }) : t('home.pondAbout')}
           to={{ page: 'pond' }}
+          disabled={noGpu}
           padding="none"
           data-testid="home-pond"
         >
@@ -30,13 +35,14 @@ export function render({ data }: View) {
               <Badge label="PixiJS" size="sm" hue={5} />
             </view>
             <text className="text-body text-muted">{t('home.pondAbout')}</text>
-            {pond > 0 ? <text className="text-footnote text-accent">{t('pond.best', { score: pond })}</text> : null}
+            {noGpu ? <Unavailable /> : pond > 0 ? <text className="text-footnote text-accent">{t('pond.best', { score: pond })}</text> : null}
           </view>
         </ClickableCard>
         <ClickableCard
           label={t('coaster.title')}
-          description={t('home.coasterAbout')}
+          description={noGpu ? t('home.unavailable') : t('home.coasterAbout')}
           to={{ page: 'coaster' }}
+          disabled={noGpu}
           padding="none"
           data-testid="home-coaster"
         >
@@ -47,11 +53,21 @@ export function render({ data }: View) {
               <Badge label="three.js" size="sm" hue={1} />
             </view>
             <text className="text-body text-muted">{t('home.coasterAbout')}</text>
-            {rides > 0 ? <text className="text-footnote text-accent">{t('home.rides', { count: rides })}</text> : null}
+            {noGpu ? <Unavailable /> : rides > 0 ? <text className="text-footnote text-accent">{t('home.rides', { count: rides })}</text> : null}
           </view>
         </ClickableCard>
       </view>
     </page>
+  );
+}
+
+/** On a game's card when this device has no WebGPU. */
+function Unavailable() {
+  return (
+    <view className="flex items-center gap-1.5" data-testid="home-unavailable">
+      <Icon name="devices" size="sm" className="text-muted" />
+      <text className="text-footnote text-muted">{t('home.unavailable')}</text>
+    </view>
   );
 }
 

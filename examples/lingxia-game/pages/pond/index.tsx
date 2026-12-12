@@ -6,6 +6,8 @@ import type { PageConfig } from '@lingxia/logic';
 import { ROUND, World, type Phase } from '../../components/pond/world';
 import { PondView } from '../../components/pond/view';
 import { Sfx } from '../../components/pond/sfx';
+import { gpuMissing, useNoGpu } from '../../components/shared/gpu';
+import { NeedsGpu } from '../../components/shared/NeedsGpu';
 import type { View } from './$types';
 
 export const config = { navigationBar: 'none' } satisfies PageConfig;
@@ -21,6 +23,7 @@ export function render({ data, actions }: View) {
   const hud = useLocal<Hud>({ phase: 'ready', score: 0, streak: 0, left: ROUND, eaten: 0, startled: 0 });
   // Tests wait for the view: `data-state="open"` once onContext built it.
   const open = useLocal(false);
+  const noGpu = useNoGpu();
   const pond = useRef<PondView | null>(null);
   const sfx = useRef<Sfx | null>(null);
   const world = useRef<World | null>(null);
@@ -52,7 +55,7 @@ export function render({ data, actions }: View) {
           context="webgpu"
           aria-label={t('pond.canvas', { score: state.score, eaten: state.eaten })}
           data-testid="pond"
-          data-state={open.value ? 'open' : 'opening'}
+          data-state={noGpu.value ? 'unsupported' : open.value ? 'open' : 'opening'}
           data-phase={state.phase}
           data-score={state.score}
           data-eaten={state.eaten}
@@ -76,7 +79,16 @@ export function render({ data, actions }: View) {
               });
               void made.loaded.then(() => made.play('water', { loop: true, volume: 0.35 }));
             }
-            const opened = await PondView.open(event, game, look);
+            let opened: PondView;
+            try {
+              opened = await PondView.open(event, game, look);
+            } catch (error) {
+              if (event.signal.aborted) return;
+              if (!(await gpuMissing())) throw error;
+              console.warn(`[pond] no WebGPU device: ${error instanceof Error ? error.message : String(error)}`);
+              noGpu.set(true);
+              return;
+            }
             opened.placeScore(top);
             pond.current = opened;
             open.set(true);
@@ -115,6 +127,8 @@ export function render({ data, actions }: View) {
             <Icon name="chevron-start" className="text-white" />
           </button>
         </view>
+
+        {noGpu.value ? <NeedsGpu game={t('pond.title')} /> : null}
 
         {state.phase === 'ready' && open.value ? (
           <view className="pointer-events-none justify-end items-center px-6 pb-16 gap-2 bg-linear-0 from-black/40 via-black/10 via-35% to-transparent">
