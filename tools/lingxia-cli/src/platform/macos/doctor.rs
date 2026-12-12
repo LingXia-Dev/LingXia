@@ -68,9 +68,10 @@ fn check_hdiutil() -> CheckResult {
 fn check_actool() -> CheckResult {
     match command_output_line("xcrun", &["--find", "actool"], false) {
         Some(path) => CheckResult::pass("actool", format!("Found: {}", path)),
-        None => CheckResult::fail(
+        None => CheckResult::warn(
             "actool",
-            "AssetCatalog compiler not found".to_string(),
+            "AssetCatalog compiler not found; apps build without a compiled icon catalog"
+                .to_string(),
             Some("Install full Xcode (not only minimal CLT)"),
         ),
     }

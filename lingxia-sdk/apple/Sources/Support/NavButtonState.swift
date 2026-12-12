@@ -14,11 +14,13 @@ enum NavButtonState {
     static let disabledAlpha: CGFloat = 0.35
 
     #if os(macOS)
+    @MainActor
     static func apply(_ button: NSButton, enabled: Bool) {
         button.isEnabled = enabled
         button.alphaValue = enabled ? 1.0 : disabledAlpha
     }
     #elseif os(iOS)
+    @MainActor
     static func apply(_ button: UIButton, enabled: Bool) {
         button.isEnabled = enabled
         button.alpha = enabled ? 1.0 : disabledAlpha

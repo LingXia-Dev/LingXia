@@ -430,6 +430,7 @@ private final class BannerActionButton: NSButton {
     }
 }
 
+@MainActor
 private final class BannerCallbacks: NSObject {
     let onAction: (String) -> Void
     let onDismiss: () -> Void

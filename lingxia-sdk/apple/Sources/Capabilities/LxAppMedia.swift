@@ -4,14 +4,14 @@ import CLingXiaRustAPI
 
 #if os(iOS)
 import UIKit
-import AVFoundation
+@preconcurrency import AVFoundation
 import AudioToolbox
 import ImageIO
 import UniformTypeIdentifiers
 import MobileCoreServices
 #elseif os(macOS)
 import AppKit
-import AVFoundation
+@preconcurrency import AVFoundation
 #endif
 
 @MainActor

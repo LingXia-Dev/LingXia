@@ -43,7 +43,7 @@ final class MacLocalNotification: NSObject, UNUserNotificationCenterDelegate {
     }
 
     static func isFrontmost() -> Bool {
-        let check = {
+        let check: @MainActor @Sendable () -> Bool = {
             #if os(macOS)
             NSApp.isActive
             #else
@@ -51,9 +51,11 @@ final class MacLocalNotification: NSObject, UNUserNotificationCenterDelegate {
             #endif
         }
         if Thread.isMainThread {
-            return check()
+            return MainActor.assumeIsolated(check)
         }
-        return DispatchQueue.main.sync(execute: check)
+        return DispatchQueue.main.sync {
+            MainActor.assumeIsolated(check)
+        }
     }
 
     /// A value one completion handler writes and the calling thread reads.
