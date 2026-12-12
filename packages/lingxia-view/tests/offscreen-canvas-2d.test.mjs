@@ -124,6 +124,7 @@ test('OffscreenCanvas 2D takes CSS colors only and rejects theme tokens with Typ
   assert.equal(ctx.fillStyle, '#ff0000');
   ctx.fillStyle = 'rgba(10, 20, 30, 0.5)';
   ctx.strokeStyle = 'currentColor';
+  assert.equal(ctx.strokeStyle, '#000000', 'no element: currentColor is opaque black');
   assert.throws(() => { ctx.fillStyle = 'accent'; }, { name: 'TypeError', message: /accent/ });
   assert.throws(() => { ctx.strokeStyle = 'app.brand'; }, { name: 'TypeError', message: /app\.brand/ });
   assert.throws(() => { ctx.shadowColor = 'light-dark(#ffffff, #000000)'; }, { name: 'TypeError', message: /light-dark/ });
@@ -339,6 +340,22 @@ test('copyExternalImageToTexture flushes a 2D OffscreenCanvas and passes its bit
   const cgpu = new OffscreenCanvas(8, 8);
   cgpu.getContext('webgpu');
   assert.equal(thrown(() => device.queue.copyExternalImageToTexture({ source: cgpu }, { texture: tex }, [8, 8])), 'NotSupportedError');
+});
+
+test('a canvas with no context composites as transparent black: nothing over, a cleared rectangle under copy', t => {
+  const { flushes } = mockOffscreen2d(t);
+  const empty = new OffscreenCanvas(4, 4);
+  const over = new OffscreenCanvas(8, 8).getContext('2d');
+  over.drawImage(empty, 0, 0);
+  offscreen2dTaskEnd();
+  assert.equal(flushes.length, 0, 'source-over: nothing to draw');
+  const copy = new OffscreenCanvas(8, 8).getContext('2d');
+  copy.globalCompositeOperation = 'copy';
+  copy.drawImage(empty, 2, 2);
+  assert.equal(copy.fillStyle, '#000000', 'the fill it used is not left behind');
+  offscreen2dTaskEnd();
+  assert.equal(flushes.length, 1);
+  assert.ok(flushes[0].opsLen > 0, 'copy: the destination rectangle is drawn transparent');
 });
 
 test('a canvas source flushes before it is held, itself included; one with no context draws nothing, a WebGPU one throws', t => {

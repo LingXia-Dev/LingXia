@@ -12783,6 +12783,11 @@ ${compose(hook, seen)}`;}
     const why = refusal2.kind === "unsupported" ? "valid CSS, not supported" : "invalid";
     fail2(`VIEW_CANVAS: ${what} = ${show5(value)} was ignored (${why}); the previous value stays. ${refusal2.message}`);
   }
+  function offscreenWire(wire, raw2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    if (typeof wire !== "string" || wire.startsWith("#")) return wire;
+    if (wire === "currentColor") return "#000000";
+    throw TypeError(`OffscreenCanvasRenderingContext2D: '${raw2}' is a theme token; OffscreenCanvas takes CSS colors only`);
+  }
   function wirePaint(value) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (typeof value !== "string") return { kind: "invalid", message: `VIEW_COLOR: a color is a string, not ${value === null ? "null" : typeof value}` };
     const parsed = parseColor(value);
@@ -12813,11 +12818,9 @@ ${compose(hook, seen)}`;}
         if (offset < 0 || offset > 1) throw thrown("IndexSizeError", "addColorStop takes an offset from 0 to 1");
         const wire = wirePaint(color);
         if (typeof wire !== "string") throw thrown("SyntaxError", `addColorStop: ${show5(color)} is not a color the canvas takes. ${wire.message}`);
-        if (cssOnly && !wire.startsWith("#") && wire !== "currentColor") {
-          throw TypeError(`OffscreenCanvasRenderingContext2D: '${color}' is a theme token; OffscreenCanvas takes CSS colors only`);
-        }
+        const stop = cssOnly ? offscreenWire(wire, color) : wire;
         if (data.stops.length >= GRADIENT_STOPS) throw canvasError(`VIEW_CANVAS: a gradient takes at most ${GRADIENT_STOPS} color stops`);
-        data.stops.push([offset, wire]);
+        data.stops.push([offset, stop]);
         data.version++;
       }
     });
@@ -13293,18 +13296,13 @@ ${compose(hook, seen)}`;}
       if (marks > limits.canvasMarks) throw over2(`VIEW_CANVAS: a drawing adds at most ${limits.canvasMarks} marks`);
       return out;
     };
-    const checkCss = (wire, raw2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-      if (cssOnly && typeof wire === "string" && !wire.startsWith("#") && wire !== "currentColor") {
-        throw TypeError(`OffscreenCanvasRenderingContext2D: '${raw2}' is a theme token; OffscreenCanvas takes CSS colors only`);
-      }
-    };
+    const css = (wire, raw2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return cssOnly ? offscreenWire(wire, raw2) : wire};
     const setPaint = (key, what, value) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       if (gradients.has(value) || patterns.has(value)) {
         state2[key] = value;
         return;
       }
-      const wire = wirePaint(value);
-      checkCss(wire, value);
+      const wire = css(wirePaint(value), value);
       if (typeof wire === "string") state2[key] = wire;
       else ignored(what, value, wire);
     };
@@ -13332,8 +13330,7 @@ ${compose(hook, seen)}`;}
         return shownPaint(state2.shadowColor);
       },
       set shadowColor(value) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-        const wire = gradients.has(value) || patterns.has(value) ? { kind: "invalid", message: "VIEW_CANVAS: a shadow takes a color" } : wirePaint(value);
-        checkCss(wire, value);
+        const wire = gradients.has(value) || patterns.has(value) ? { kind: "invalid", message: "VIEW_CANVAS: a shadow takes a color" } : css(wirePaint(value), value);
         if (typeof wire === "string") state2.shadowColor = wire;
         else ignored("shadowColor", value, wire);
       },
@@ -13365,7 +13362,7 @@ ${compose(hook, seen)}`;}
           return;
         }
         if (cssOnly) {
-          for (const step2 of parsed.steps) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;for (const arg of step2.slice(1)) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;checkCss(arg, value);}}
+          for (const step2 of parsed.steps) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;for (const arg of step2.slice(1)) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;css(arg, value);}}
         }
         state2.filter = Object.freeze(parsed);
       },
@@ -13600,7 +13597,16 @@ ${compose(hook, seen)}`;}
           if (known !== void 0) slot2 = known;
           else {
             const token2 = holdImage(src, "drawImage");
-            if (!token2) return;
+            if (!token2) {
+              if (state2.composite !== 0) {
+                const [dx, dy, dw, dh] = args.length === 2 ? [args[0], args[1], src.width, src.height] : args.length === 4 ? args : args.slice(4);
+                this.save();
+                this.fillStyle = "#00000000";
+                this.fillRect(dx, dy, dw, dh);
+                this.restore();
+              }
+              return;
+            }
             owned.push(token2);
             slot2 = heldSlot(token2);
             if (src instanceof ImageBitmap) bitmapsHeld.set(src, slot2);

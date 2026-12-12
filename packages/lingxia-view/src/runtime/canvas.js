@@ -97,6 +97,16 @@ function ignored(what, value, refusal) {
   fail(`VIEW_CANVAS: ${what} = ${show(value)} was ignored (${why}); the previous value stays. ${refusal.message}`);
 }
 
+/**
+ * A color for an OffscreenCanvas: CSS only. It has no element, so `currentColor` is opaque black,
+ * as the HTML standard has it; a theme token throws.
+ */
+function offscreenWire(wire, raw) {
+  if (typeof wire !== 'string' || wire.startsWith('#')) return wire;
+  if (wire === 'currentColor') return '#000000';
+  throw TypeError(`OffscreenCanvasRenderingContext2D: '${raw}' is a theme token; OffscreenCanvas takes CSS colors only`);
+}
+
 /** A color's wire form, or the refusal; `#rrggbb[aa]` travels inline, the rest in the table. */
 function wirePaint(value) {
   if (typeof value !== 'string') return { kind: 'invalid', message: `VIEW_COLOR: a color is a string, not ${value === null ? 'null' : typeof value}` };
@@ -129,11 +139,9 @@ function gradient(kind, geometry, cssOnly = false) {
       if (offset < 0 || offset > 1) throw thrown('IndexSizeError', 'addColorStop takes an offset from 0 to 1');
       const wire = wirePaint(color);
       if (typeof wire !== 'string') throw thrown('SyntaxError', `addColorStop: ${show(color)} is not a color the canvas takes. ${wire.message}`);
-      if (cssOnly && !wire.startsWith('#') && wire !== 'currentColor') {
-        throw TypeError(`OffscreenCanvasRenderingContext2D: '${color}' is a theme token; OffscreenCanvas takes CSS colors only`);
-      }
+      const stop = cssOnly ? offscreenWire(wire, color) : wire;
       if (data.stops.length >= GRADIENT_STOPS) throw canvasError(`VIEW_CANVAS: a gradient takes at most ${GRADIENT_STOPS} color stops`);
-      data.stops.push([offset, wire]);
+      data.stops.push([offset, stop]);
       data.version++;
     },
   });
@@ -547,15 +555,10 @@ export function createRecorder({ defaultPaint = 'currentColor', target = null, o
     if (marks > limits.canvasMarks) throw over(`VIEW_CANVAS: a drawing adds at most ${limits.canvasMarks} marks`);
     return out;
   };
-  const checkCss = (wire, raw) => {
-    if (cssOnly && typeof wire === 'string' && !wire.startsWith('#') && wire !== 'currentColor') {
-      throw TypeError(`OffscreenCanvasRenderingContext2D: '${raw}' is a theme token; OffscreenCanvas takes CSS colors only`);
-    }
-  };
+  const css = (wire, raw) => (cssOnly ? offscreenWire(wire, raw) : wire);
   const setPaint = (key, what, value) => {
     if (gradients.has(value) || patterns.has(value)) { state[key] = value; return; }
-    const wire = wirePaint(value);
-    checkCss(wire, value);
+    const wire = css(wirePaint(value), value);
     if (typeof wire === 'string') state[key] = wire; else ignored(what, value, wire);
   };
   const members = {
@@ -567,8 +570,7 @@ export function createRecorder({ defaultPaint = 'currentColor', target = null, o
     createPattern(src, repetition) { return pattern(src, repetition); },
     get shadowColor() { return shownPaint(state.shadowColor); },
     set shadowColor(value) {
-      const wire = gradients.has(value) || patterns.has(value) ? { kind: 'invalid', message: 'VIEW_CANVAS: a shadow takes a color' } : wirePaint(value);
-      checkCss(wire, value);
+      const wire = gradients.has(value) || patterns.has(value) ? { kind: 'invalid', message: 'VIEW_CANVAS: a shadow takes a color' } : css(wirePaint(value), value);
       if (typeof wire === 'string') state.shadowColor = wire; else ignored('shadowColor', value, wire);
     },
     get shadowBlur() { return state.shadowBlur; },
@@ -582,7 +584,7 @@ export function createRecorder({ defaultPaint = 'currentColor', target = null, o
       const parsed = parseFilter(value);
       if (parsed.kind) { ignored('filter', value, parsed); return; }
       if (cssOnly) {
-        for (const step of parsed.steps) for (const arg of step.slice(1)) checkCss(arg, value);
+        for (const step of parsed.steps) for (const arg of step.slice(1)) css(arg, value);
       }
       state.filter = Object.freeze(parsed);
     },
@@ -710,8 +712,19 @@ export function createRecorder({ defaultPaint = 'currentColor', target = null, o
         if (known !== undefined) slot = known;
         else {
           const token = holdImage(src, 'drawImage');
-          // A canvas with no context is transparent black: it draws nothing.
-          if (!token) return;
+          // A canvas with no context is transparent black: over the destination it changes
+          // nothing; other operators (copy, source-in, destination-in…) still act on its rectangle.
+          if (!token) {
+            if (state.composite !== 0) {
+              const [dx, dy, dw, dh] = args.length === 2 ? [args[0], args[1], src.width, src.height]
+                : args.length === 4 ? args : args.slice(4);
+              this.save();
+              this.fillStyle = '#00000000';
+              this.fillRect(dx, dy, dw, dh);
+              this.restore();
+            }
+            return;
+          }
           owned.push(token);
           slot = heldSlot(token);
           if (src instanceof ImageBitmap) bitmapsHeld.set(src, slot);

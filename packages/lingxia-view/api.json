@@ -27,7 +27,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1568"
+      "source": "src/generated/authoring.d.ts:1573"
     },
     {
       "path": "childrenToArray",
@@ -79,7 +79,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1560"
+      "source": "src/generated/authoring.d.ts:1565"
     },
     {
       "path": "clearTimeout",
@@ -104,7 +104,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1558"
+      "source": "src/generated/authoring.d.ts:1563"
     },
     {
       "path": "cloneElement",
@@ -669,7 +669,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1562"
+      "source": "src/generated/authoring.d.ts:1567"
     },
     {
       "path": "requestAnimationFrame",
@@ -694,7 +694,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1567"
+      "source": "src/generated/authoring.d.ts:1572"
     },
     {
       "path": "reveal",
@@ -737,7 +737,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1549"
+      "source": "src/generated/authoring.d.ts:1554"
     },
     {
       "path": "setInterval",
@@ -772,7 +772,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1559"
+      "source": "src/generated/authoring.d.ts:1564"
     },
     {
       "path": "setTimeout",
@@ -807,7 +807,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1557"
+      "source": "src/generated/authoring.d.ts:1562"
     },
     {
       "path": "SizeClassScope",
@@ -1510,7 +1510,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1756"
+      "source": "src/generated/authoring.d.ts:1761"
     },
     {
       "path": "useTimer",
@@ -1665,7 +1665,7 @@
       "summary": "A color the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`).",
       "description": "A color the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`).",
       "text": "`app.${string}`",
-      "source": "src/generated/authoring.d.ts:1821",
+      "source": "src/generated/authoring.d.ts:1826",
       "kind": "type",
       "fields": []
     },
@@ -1682,7 +1682,7 @@
       "name": "AudioBuffer",
       "summary": "Held natively; `getChannelData` hands out a copy whose writes a source takes when it gets or starts the buffer.",
       "description": "Held natively; `getChannelData` hands out a copy whose writes a source takes when it gets or starts the buffer.",
-      "source": "src/generated/authoring.d.ts:1718",
+      "source": "src/generated/authoring.d.ts:1723",
       "kind": "class",
       "fields": [
         {
@@ -1740,7 +1740,7 @@
       "name": "AudioBufferSourceNode",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:1699",
+      "source": "src/generated/authoring.d.ts:1704",
       "kind": "class",
       "fields": [
         {
@@ -1896,7 +1896,7 @@
       "name": "AudioContext",
       "summary": "The standard Web Audio `AudioContext`, also a global, for game sound: a graph the host mixes natively, in time with the frame.",
       "description": "The standard Web Audio `AudioContext`, also a global, for game sound: a graph the host mixes\nnatively, in time with the frame. It belongs to the page whose task makes it, after an `await`\nor in a timer too: silent while the page is hidden, playing again when it shows, and it dies\nwith the page. At module scope, where no page task runs, the constructor throws an\n`InvalidStateError`: make it in a handler or effect. Nodes: gain, stereo panner, panner (equal-power; `HRTF` is accepted and\nmixed equal-power), biquad filter, dynamics compressor (no lookahead), buffer source and\noscillator. No analyser, delay, convolver, worklet, media element source or\n`OfflineAudioContext`. A node connected to an `AudioParam` (an LFO) modulates it sample by\nsample on gain, stereo pan and oscillator frequency and detune, once a 128-frame quantum\nelsewhere. A page holds 128 MiB of decoded audio; long or cross-page music plays through\n`lx.audio` in Logic. Its state is `interrupted` while the page or lxapp is hidden or the system\ntook the audio; `resume()` then stays pending until it plays again, so never await it before\ndrawing.",
-      "source": "src/generated/authoring.d.ts:1584",
+      "source": "src/generated/authoring.d.ts:1589",
       "kind": "class",
       "fields": [
         {
@@ -2067,7 +2067,7 @@
       "summary": "",
       "description": "",
       "text": "\"suspended\" | \"running\" | \"interrupted\" | \"closed\"",
-      "source": "src/generated/authoring.d.ts:1612",
+      "source": "src/generated/authoring.d.ts:1617",
       "kind": "type",
       "fields": []
     },
@@ -2075,7 +2075,7 @@
       "name": "AudioDestinationNode",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:1641",
+      "source": "src/generated/authoring.d.ts:1646",
       "kind": "class",
       "fields": [
         {
@@ -2175,7 +2175,7 @@
       "name": "AudioListener",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:1728",
+      "source": "src/generated/authoring.d.ts:1733",
       "kind": "class",
       "fields": [
         {
@@ -2261,7 +2261,7 @@
       "name": "AudioNode",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:1613",
+      "source": "src/generated/authoring.d.ts:1618",
       "kind": "class",
       "fields": [
         {
@@ -2354,7 +2354,7 @@
       "name": "AudioParam",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:1626",
+      "source": "src/generated/authoring.d.ts:1631",
       "kind": "class",
       "fields": [
         {
@@ -2447,7 +2447,7 @@
       "name": "AudioScheduledSourceNode",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:1692",
+      "source": "src/generated/authoring.d.ts:1697",
       "kind": "class",
       "fields": [
         {
@@ -2561,7 +2561,7 @@
       "name": "AudioSession",
       "summary": "`navigator.audioSession`, one for the lxapp's View audio; Logic's `lx.audio` players keep their own focus. `auto`: Web Audio mixes with other apps and obeys the silent switch, and a playing `<video>` takes the device. `ambient` is the same. `playback` stops other apps' audio and plays through the silent switch; after another app takes the audio, it asks again when the page shows.",
       "description": "`navigator.audioSession`, one for the lxapp's View audio; Logic's `lx.audio` players keep their\nown focus. `auto`: Web Audio mixes with other apps and obeys the silent switch, and a playing\n`<video>` takes the device. `ambient` is the same. `playback` stops other apps' audio and\nplays through the silent switch; after another app takes the audio, it asks again when the\npage shows.",
-      "source": "src/generated/authoring.d.ts:1749",
+      "source": "src/generated/authoring.d.ts:1754",
       "kind": "class",
       "fields": [
         {
@@ -2613,7 +2613,7 @@
       "summary": "HTML autocomplete tokens for the system autofill and password manager.",
       "description": "HTML autocomplete tokens for the system autofill and password manager.",
       "text": "\"off\" | \"on\" | \"username\" | \"current-password\" | \"new-password\" | \"one-time-code\" | \"email\" | \"tel\" | \"name\" | \"given-name\" | \"family-name\" | \"street-address\" | \"postal-code\" | \"country\" | \"cc-number\" | \"cc-exp\" | \"cc-csc\" | \"bday\"",
-      "source": "src/generated/authoring.d.ts:1769",
+      "source": "src/generated/authoring.d.ts:1774",
       "kind": "type",
       "fields": []
     },
@@ -2631,7 +2631,7 @@
       "summary": "The only context kind there is.",
       "description": "The only context kind there is.",
       "text": "AudioContext",
-      "source": "src/generated/authoring.d.ts:1611",
+      "source": "src/generated/authoring.d.ts:1616",
       "kind": "type",
       "fields": []
     },
@@ -2648,7 +2648,7 @@
       "name": "BiquadFilterNode",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:1672",
+      "source": "src/generated/authoring.d.ts:1677",
       "kind": "class",
       "fields": [
         {
@@ -2777,7 +2777,7 @@
       "summary": "",
       "description": "",
       "text": "\"lowpass\" | \"highpass\" | \"bandpass\" | \"lowshelf\" | \"highshelf\" | \"peaking\" | \"notch\" | \"allpass\"",
-      "source": "src/generated/authoring.d.ts:1691",
+      "source": "src/generated/authoring.d.ts:1696",
       "kind": "type",
       "fields": []
     },
@@ -2883,7 +2883,7 @@
       "summary": "A transport failure any call can reject with, as the WebView bridge's `BRIDGE_ERROR` defines it.",
       "description": "A transport failure any call can reject with, as the WebView bridge's `BRIDGE_ERROR` defines it.",
       "text": "\"BRIDGE_NOT_READY\" | \"BRIDGE_PROTOCOL_MISMATCH\" | \"BRIDGE_HANDSHAKE_FAILED\" | \"BRIDGE_MALFORMED_MESSAGE\" | \"BRIDGE_METHOD_NOT_FOUND\" | \"BRIDGE_TOPIC_NOT_FOUND\" | \"BRIDGE_CAPABILITY_DENIED\" | \"BRIDGE_OUTBOX_FULL\" | \"BRIDGE_STREAM_OVERFLOW\" | \"BRIDGE_STREAM_CLOSED\" | \"BRIDGE_MESSAGE_TOO_LARGE\"",
-      "source": "src/generated/authoring.d.ts:1772",
+      "source": "src/generated/authoring.d.ts:1777",
       "kind": "type",
       "fields": []
     },
@@ -4044,7 +4044,7 @@
       "name": "ChoiceOption",
       "summary": "One choice of a `<select>`.",
       "description": "One choice of a `<select>`.",
-      "source": "src/generated/authoring.d.ts:1760",
+      "source": "src/generated/authoring.d.ts:1765",
       "kind": "interface",
       "fields": [
         {
@@ -4200,7 +4200,7 @@
       "summary": "Any CSS color: hex (3, 4, 6 or 8 digits), a named or system color, `transparent`, `currentColor`, a color function, `light-dark()` or `color-mix()`; or a theme role, a role at an alpha percent (`'accent/12'`) or an app color.",
       "description": "Any CSS color: hex (3, 4, 6 or 8 digits), a named or system color, `transparent`,\n`currentColor`, a color function, `light-dark()` or `color-mix()`; or a theme role, a role at an\nalpha percent (`'accent/12'`) or an app color. A role, an app color or a `light-dark()` or\n`color-mix()` of them follows light and dark; a fixed color paints as written in every look.\nWide gamut maps to sRGB. Relative color syntax is not supported.",
       "text": "ColorRole | `${ColorRole}/${number}` | AppColor | NamedColor | SystemColor | \"transparent\" | \"currentColor\" | `#${string}` | `${\"rgb\" | \"rgba\" | \"hsl\" | \"hsla\" | \"hwb\" | \"lab\" | \"lch\" | \"oklab\" | \"oklch\" | \"color\" | \"color-mix\" | \"light-dark\"}(${string})`",
-      "source": "src/generated/authoring.d.ts:1833",
+      "source": "src/generated/authoring.d.ts:1838",
       "kind": "type",
       "fields": []
     },
@@ -4318,7 +4318,7 @@
       "name": "DisabledDays",
       "summary": "Days a date picker will not choose: `weekdays` as `Weekday`s (1 = Monday … 7 = Sunday), and `dates` as `YYYY-MM-DD`, up to 366.",
       "description": "Days a date picker will not choose: `weekdays` as `Weekday`s (1 = Monday … 7 = Sunday), and `dates` as `YYYY-MM-DD`, up to 366.",
-      "source": "src/generated/authoring.d.ts:1758",
+      "source": "src/generated/authoring.d.ts:1763",
       "kind": "interface",
       "fields": [
         {
@@ -4341,7 +4341,7 @@
       "name": "DOMException",
       "summary": "The standard `DOMException`, also a global: the errors web APIs throw, told apart by `name`.",
       "description": "The standard `DOMException`, also a global: the errors web APIs throw, told apart by `name`.",
-      "source": "src/generated/authoring.d.ts:1538",
+      "source": "src/generated/authoring.d.ts:1543",
       "kind": "class",
       "fields": [
         {
@@ -4470,7 +4470,7 @@
       "name": "DynamicsCompressorNode",
       "summary": "The spec's soft-knee compressor with its makeup gain; no lookahead, so no added latency.",
       "description": "The spec's soft-knee compressor with its makeup gain; no lookahead, so no added latency.",
-      "source": "src/generated/authoring.d.ts:1681",
+      "source": "src/generated/authoring.d.ts:1686",
       "kind": "class",
       "fields": [
         {
@@ -4889,7 +4889,7 @@
       "name": "Env",
       "summary": "The page's environment (`view.env`): read-only, and a change re-renders the page.",
       "description": "The page's environment (`view.env`): read-only, and a change re-renders the page.",
-      "source": "src/generated/authoring.d.ts:1777",
+      "source": "src/generated/authoring.d.ts:1782",
       "kind": "interface",
       "fields": [
         {
@@ -5092,7 +5092,7 @@
       "summary": "A number of px, a length (`em` and `%` of the parent's size), or an absolute or relative keyword.",
       "description": "A number of px, a length (`em` and `%` of the parent's size), or an absolute or relative keyword.",
       "text": "number | `${number}${\"px\" | \"pt\" | \"em\" | \"rem\" | \"%\"}` | \"xx-small\" | \"x-small\" | \"small\" | \"medium\" | \"large\" | \"x-large\" | \"xx-large\" | \"xxx-large\" | \"smaller\" | \"larger\"",
-      "source": "src/generated/authoring.d.ts:1840",
+      "source": "src/generated/authoring.d.ts:1845",
       "kind": "type",
       "fields": []
     },
@@ -5101,7 +5101,7 @@
       "summary": "1 to 1000, a keyword, or `bolder`/`lighter` than the parent.",
       "description": "1 to 1000, a keyword, or `bolder`/`lighter` than the parent.",
       "text": "number | \"normal\" | \"bold\" | \"bolder\" | \"lighter\"",
-      "source": "src/generated/authoring.d.ts:1838",
+      "source": "src/generated/authoring.d.ts:1843",
       "kind": "type",
       "fields": []
     },
@@ -5267,7 +5267,7 @@
       "name": "GainNode",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:1644",
+      "source": "src/generated/authoring.d.ts:1649",
       "kind": "class",
       "fields": [
         {
@@ -5368,7 +5368,7 @@
       "summary": "A generic family: `sans-serif`, `serif` and `monospace` are the theme's faces; `system-ui` and `ui-*` the platform's.",
       "description": "A generic family: `sans-serif`, `serif` and `monospace` are the theme's faces; `system-ui` and `ui-*` the platform's.",
       "text": "\"serif\" | \"sans-serif\" | \"monospace\" | \"cursive\" | \"fantasy\" | \"system-ui\" | \"ui-serif\" | \"ui-sans-serif\" | \"ui-monospace\" | \"ui-rounded\" | \"emoji\" | \"math\" | \"fangsong\"",
-      "source": "src/generated/authoring.d.ts:1836",
+      "source": "src/generated/authoring.d.ts:1841",
       "kind": "type",
       "fields": []
     },
@@ -5400,7 +5400,7 @@
       "summary": "A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations.",
       "description": "A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations.",
       "text": "\"selection\" | \"short\" | \"long\"",
-      "source": "src/generated/authoring.d.ts:1774",
+      "source": "src/generated/authoring.d.ts:1779",
       "kind": "type",
       "fields": []
     },
@@ -6168,7 +6168,7 @@
       "summary": "A CSS named color; any case is taken.",
       "description": "A CSS named color; any case is taken.",
       "text": "\"aliceblue\" | \"antiquewhite\" | \"aqua\" | \"aquamarine\" | \"azure\" | \"beige\" | \"bisque\" | \"black\" | \"blanchedalmond\" | \"blue\" | \"blueviolet\" | \"brown\" | \"burlywood\" | \"cadetblue\" | \"chartreuse\" | \"chocolate\" | \"coral\" | \"cornflowerblue\" | \"cornsilk\" | \"crimson\" | \"cyan\" | \"darkblue\" | \"darkcyan\" | \"darkgoldenrod\" | \"darkgray\" | \"darkgreen\" | \"darkgrey\" | \"darkkhaki\" | \"darkmagenta\" | \"darkolivegreen\" | \"darkorange\" | \"darkorchid\" | \"darkred\" | \"darksalmon\" | \"darkseagreen\" | \"darkslateblue\" | \"darkslategray\" | \"darkslategrey\" | \"darkturquoise\" | \"darkviolet\" | \"deeppink\" | \"deepskyblue\" | \"dimgray\" | \"dimgrey\" | \"dodgerblue\" | \"firebrick\" | \"floralwhite\" | \"forestgreen\" | \"fuchsia\" | \"gainsboro\" | \"ghostwhite\" | \"gold\" | \"goldenrod\" | \"gray\" | \"green\" | \"greenyellow\" | \"grey\" | \"honeydew\" | \"hotpink\" | \"indianred\" | \"indigo\" | \"ivory\" | \"khaki\" | \"lavender\" | \"lavenderblush\" | \"lawngreen\" | \"lemonchiffon\" | \"lightblue\" | \"lightcoral\" | \"lightcyan\" | \"lightgoldenrodyellow\" | \"lightgray\" | \"lightgreen\" | \"lightgrey\" | \"lightpink\" | \"lightsalmon\" | \"lightseagreen\" | \"lightskyblue\" | \"lightslategray\" | \"lightslategrey\" | \"lightsteelblue\" | \"lightyellow\" | \"lime\" | \"limegreen\" | \"linen\" | \"magenta\" | \"maroon\" | \"mediumaquamarine\" | \"mediumblue\" | \"mediumorchid\" | \"mediumpurple\" | \"mediumseagreen\" | \"mediumslateblue\" | \"mediumspringgreen\" | \"mediumturquoise\" | \"mediumvioletred\" | \"midnightblue\" | \"mintcream\" | \"mistyrose\" | \"moccasin\" | \"navajowhite\" | \"navy\" | \"oldlace\" | \"olive\" | \"olivedrab\" | \"orange\" | \"orangered\" | \"orchid\" | \"palegoldenrod\" | \"palegreen\" | \"paleturquoise\" | \"palevioletred\" | \"papayawhip\" | \"peachpuff\" | \"peru\" | \"pink\" | \"plum\" | \"powderblue\" | \"purple\" | \"rebeccapurple\" | \"red\" | \"rosybrown\" | \"royalblue\" | \"saddlebrown\" | \"salmon\" | \"sandybrown\" | \"seagreen\" | \"seashell\" | \"sienna\" | \"silver\" | \"skyblue\" | \"slateblue\" | \"slategray\" | \"slategrey\" | \"snow\" | \"springgreen\" | \"steelblue\" | \"tan\" | \"teal\" | \"thistle\" | \"tomato\" | \"turquoise\" | \"violet\" | \"wheat\" | \"white\" | \"whitesmoke\" | \"yellow\" | \"yellowgreen\"",
-      "source": "src/generated/authoring.d.ts:1823",
+      "source": "src/generated/authoring.d.ts:1828",
       "kind": "type",
       "fields": []
     },
@@ -6176,7 +6176,7 @@
       "name": "OffscreenCanvas",
       "summary": "The standard `OffscreenCanvas`, also a global.",
       "description": "The standard `OffscreenCanvas`, also a global. The canvas `onContext` hands stands for its\n`<canvas>`: its size follows the box at `scale`. `getContext('2d')` returns a CPU-rasterized\n2D context (at most 4096 px a side and 12 megapixels, counted in the page's 256 MiB bitmap\nbudget); `getContext('webgpu')` answers a canvas's one WebGPU context; `'webgl'` and `'webgl2'`\nanswer null, as View has no WebGL.",
-      "source": "src/generated/authoring.d.ts:1525",
+      "source": "src/generated/authoring.d.ts:1530",
       "kind": "class",
       "fields": [
         {
@@ -6266,6 +6266,27 @@
           "description": ""
         },
         {
+          "name": "fillStyle",
+          "type": "string | CanvasGradient | CanvasPattern",
+          "required": true,
+          "summary": "A CSS color, gradient or pattern; theme tokens throw `TypeError`, and `currentColor` is opaque black, as the canvas has no element.",
+          "description": "A CSS color, gradient or pattern; theme tokens throw `TypeError`, and `currentColor` is opaque black, as the canvas has no element. Default `#000000`."
+        },
+        {
+          "name": "strokeStyle",
+          "type": "string | CanvasGradient | CanvasPattern",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "shadowColor",
+          "type": "string",
+          "required": true,
+          "summary": "A CSS color.",
+          "description": "A CSS color."
+        },
+        {
           "name": "commit",
           "type": "() => void",
           "required": true,
@@ -6278,559 +6299,6 @@
           "required": true,
           "summary": "Reads a rectangle of straight RGBA8 pixels in sRGB from the backing store.",
           "description": "Reads a rectangle of straight RGBA8 pixels in sRGB from the backing store."
-        },
-        {
-          "name": "fillStyle",
-          "type": "Color | CanvasGradient | CanvasPattern",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "strokeStyle",
-          "type": "Color | CanvasGradient | CanvasPattern",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "createLinearGradient",
-          "type": "(x0: number, y0: number, x1: number, y1: number) => CanvasGradient",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "createRadialGradient",
-          "type": "(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number) => CanvasGradient",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "createConicGradient",
-          "type": "(startAngle: number, x: number, y: number) => CanvasGradient",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "createPattern",
-          "type": "(image: string | CanvasImageSource, repetition: \"repeat\" | \"repeat-x\" | \"repeat-y\" | \"no-repeat\" | \"\" | null) => CanvasPattern",
-          "required": true,
-          "summary": "`image` is what `drawImage` takes; the pattern exists at once.",
-          "description": "`image` is what `drawImage` takes; the pattern exists at once."
-        },
-        {
-          "name": "shadowColor",
-          "type": "Color",
-          "required": true,
-          "summary": "Drawn under fills, strokes, text and images: a color, offset in canvas px whatever the transform, blurred by `shadowBlur` (a deviation of half of it).",
-          "description": "Drawn under fills, strokes, text and images: a color, offset in canvas px whatever the\ntransform, blurred by `shadowBlur` (a deviation of half of it). A transparent color, or no\noffset and no blur, draws none."
-        },
-        {
-          "name": "shadowBlur",
-          "type": "number",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "shadowOffsetX",
-          "type": "number",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "shadowOffsetY",
-          "type": "number",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "filter",
-          "type": "string",
-          "required": true,
-          "summary": "A CSS filter list over each draw: `blur()`, `opacity()` and `drop-shadow()`, up to 8, in absolute lengths.",
-          "description": "A CSS filter list over each draw: `blur()`, `opacity()` and `drop-shadow()`, up to 8, in\nabsolute lengths. Any other function is ignored as valid CSS the canvas does not draw."
-        },
-        {
-          "name": "createImageData",
-          "type": "(width: number, height: number) => ImageData",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "createImageData",
-          "type": "(imageData: ImageData) => ImageData",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "putImageData",
-          "type": "(imageData: ImageData, dx: number, dy: number) => void",
-          "required": true,
-          "summary": "Replaces the pixels of a rectangle, one per px from `(dx, dy)`, ignoring the transform, alpha, compositing, shadow, filter and clips.",
-          "description": "Replaces the pixels of a rectangle, one per px from `(dx, dy)`, ignoring the transform,\nalpha, compositing, shadow, filter and clips. A drawing sends at most `canvasPixelBytes`."
-        },
-        {
-          "name": "putImageData",
-          "type": "(imageData: ImageData, dx: number, dy: number, dirtyX: number, dirtyY: number, dirtyWidth: number, dirtyHeight: number) => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "globalAlpha",
-          "type": "number",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "lineWidth",
-          "type": "number",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "lineCap",
-          "type": "\"butt\" | \"round\" | \"square\"",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "lineJoin",
-          "type": "\"miter\" | \"round\" | \"bevel\"",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "miterLimit",
-          "type": "number",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "save",
-          "type": "() => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "restore",
-          "type": "() => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "translate",
-          "type": "(x: number, y: number) => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "scale",
-          "type": "(x: number, y: number) => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "rotate",
-          "type": "(radians: number) => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "transform",
-          "type": "(a: number, b: number, c: number, d: number, e: number, f: number) => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "setTransform",
-          "type": "(a: number, b: number, c: number, d: number, e: number, f: number) => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "setTransform",
-          "type": "(matrix?: Partial<CanvasMatrix>) => void",
-          "required": true,
-          "summary": "`a`..`f` or `m11`..`m42`; a member left out is the identity's.",
-          "description": "`a`..`f` or `m11`..`m42`; a member left out is the identity's."
-        },
-        {
-          "name": "getTransform",
-          "type": "() => CanvasMatrix",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "resetTransform",
-          "type": "() => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "setLineDash",
-          "type": "(segments: readonly number[]) => void",
-          "required": true,
-          "summary": "Up to 16 dash lengths; an empty list draws solid.",
-          "description": "Up to 16 dash lengths; an empty list draws solid."
-        },
-        {
-          "name": "getLineDash",
-          "type": "() => number[]",
-          "required": true,
-          "summary": "A copy; an odd list reads back repeated, as it draws.",
-          "description": "A copy; an odd list reads back repeated, as it draws."
-        },
-        {
-          "name": "lineDashOffset",
-          "type": "number",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "beginPath",
-          "type": "() => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "fill",
-          "type": "(fillRule?: \"nonzero\" | \"evenodd\") => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "fill",
-          "type": "(path: Path2D, fillRule?: \"nonzero\" | \"evenodd\") => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "stroke",
-          "type": "(path?: Path2D) => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "clip",
-          "type": "(fillRule?: \"nonzero\" | \"evenodd\") => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "clip",
-          "type": "(path: Path2D, fillRule?: \"nonzero\" | \"evenodd\") => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "isPointInPath",
-          "type": "(x: number, y: number, fillRule?: \"nonzero\" | \"evenodd\") => boolean",
-          "required": true,
-          "summary": "Hit tests in JS: `(x, y)` is in canvas px, untransformed; the path follows the current transform.",
-          "description": "Hit tests in JS: `(x, y)` is in canvas px, untransformed; the path follows the current transform."
-        },
-        {
-          "name": "isPointInPath",
-          "type": "(path: Path2D, x: number, y: number, fillRule?: \"nonzero\" | \"evenodd\") => boolean",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "isPointInStroke",
-          "type": "(x: number, y: number) => boolean",
-          "required": true,
-          "summary": "As the current line width, caps, joins, miter limit and dashes would stroke it.",
-          "description": "As the current line width, caps, joins, miter limit and dashes would stroke it."
-        },
-        {
-          "name": "isPointInStroke",
-          "type": "(path: Path2D, x: number, y: number) => boolean",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "globalCompositeOperation",
-          "type": "CanvasCompositeOperation",
-          "required": true,
-          "summary": "Each draw composes with what the canvas holds; every keyword draws. `clear` and `plus-darker` are ignored and reported.",
-          "description": "Each draw composes with what the canvas holds; every keyword draws. `clear` and `plus-darker`\nare ignored and reported."
-        },
-        {
-          "name": "reset",
-          "type": "() => void",
-          "required": true,
-          "summary": "Clears the canvas and returns every setting, the path and the transform to the defaults.",
-          "description": "Clears the canvas and returns every setting, the path and the transform to the defaults."
-        },
-        {
-          "name": "fillRect",
-          "type": "(x: number, y: number, width: number, height: number) => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "strokeRect",
-          "type": "(x: number, y: number, width: number, height: number) => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "clearRect",
-          "type": "(x: number, y: number, width: number, height: number) => void",
-          "required": true,
-          "summary": "Erases to transparent, so what lies under the canvas shows; within the transform and clips.",
-          "description": "Erases to transparent, so what lies under the canvas shows; within the transform and clips."
-        },
-        {
-          "name": "font",
-          "type": "string",
-          "required": true,
-          "summary": "The CSS `font` shorthand; it reads back serialized. `px`/`pt` sizes are fixed; `em`, `%`, `rem` and size keywords follow the `<canvas>` element's font size and so the system text size.",
-          "description": "The CSS `font` shorthand; it reads back serialized. `px`/`pt` sizes are fixed; `em`, `%`, `rem`\nand size keywords follow the `<canvas>` element's font size and so the system text size. Up\nto 4 families the page declared, each drawn once loaded, then the generic; line height is\nignored."
-        },
-        {
-          "name": "textAlign",
-          "type": "\"start\" | \"end\" | \"left\" | \"right\" | \"center\"",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "textBaseline",
-          "type": "\"top\" | \"hanging\" | \"middle\" | \"alphabetic\" | \"ideographic\" | \"bottom\"",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "direction",
-          "type": "\"ltr\" | \"rtl\" | \"inherit\"",
-          "required": true,
-          "summary": "`inherit` draws left to right.",
-          "description": "`inherit` draws left to right."
-        },
-        {
-          "name": "letterSpacing",
-          "type": "string",
-          "required": true,
-          "summary": "A CSS length (`'2px'`, `'0.1em'`); `em` follows the font.",
-          "description": "A CSS length (`'2px'`, `'0.1em'`); `em` follows the font."
-        },
-        {
-          "name": "wordSpacing",
-          "type": "string",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "fontKerning",
-          "type": "\"auto\" | \"normal\" | \"none\"",
-          "required": true,
-          "summary": "`none` turns kerning off.",
-          "description": "`none` turns kerning off."
-        },
-        {
-          "name": "fontStretch",
-          "type": "\"ultra-condensed\" | \"extra-condensed\" | \"condensed\" | \"semi-condensed\" | \"normal\" | \"semi-expanded\" | \"expanded\" | \"extra-expanded\" | \"ultra-expanded\"",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "fontVariantCaps",
-          "type": "\"normal\" | \"small-caps\" | \"all-small-caps\" | \"petite-caps\" | \"all-petite-caps\" | \"unicase\" | \"titling-caps\"",
-          "required": true,
-          "summary": "Drawn with the font's own caps features; a font without them draws normal caps.",
-          "description": "Drawn with the font's own caps features; a font without them draws normal caps."
-        },
-        {
-          "name": "textRendering",
-          "type": "\"auto\" | \"optimizeSpeed\" | \"optimizeLegibility\" | \"geometricPrecision\"",
-          "required": true,
-          "summary": "Read back as set; text renders the same for each.",
-          "description": "Read back as set; text renders the same for each."
-        },
-        {
-          "name": "measureText",
-          "type": "(text: string) => TextMetrics",
-          "required": true,
-          "summary": "Shapes `text` as `fillText` would draw it, synchronously, cached per font and string.",
-          "description": "Shapes `text` as `fillText` would draw it, synchronously, cached per font and string. A size in\n`em`, `%` or `rem` follows the element, so measure in `paint`: it runs again when that changes or a font loads."
-        },
-        {
-          "name": "fillText",
-          "type": "(text: string, x: number, y: number, maxWidth?: number) => void",
-          "required": true,
-          "summary": "Text is shaped when the drawing reaches the canvas, with the fonts loaded then; glyphs draw as outlines, so color emoji draw in the fill.",
-          "description": "Text is shaped when the drawing reaches the canvas, with the fonts loaded then; glyphs draw as outlines, so color emoji draw in the fill."
-        },
-        {
-          "name": "strokeText",
-          "type": "(text: string, x: number, y: number, maxWidth?: number) => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "drawImage",
-          "type": "(image: string | CanvasImageSource, dx: number, dy: number) => void",
-          "required": true,
-          "summary": "Draws a source string (the path or URL `<image src>` takes) once it has loaded, then the canvas repaints; a bitmap or canvas draws at once.",
-          "description": "Draws a source string (the path or URL `<image src>` takes) once it has loaded, then the canvas\nrepaints; a bitmap or canvas draws at once. Sizes and source rectangles are in the image's own\npixels, as on the web, so the 3-argument form draws a bitmap or canvas at its pixel size.\n\nA bitmap or canvas draws as it is at the call: a later draw into the canvas, or `close()` on\nthe bitmap, changes nothing already drawn, and a canvas draws a copy of itself. A canvas with\nno context draws transparent black. A closed bitmap or a canvas of zero width or height throws\n`InvalidStateError`; a WebGPU canvas throws `NotSupportedError`, as View draws none in 2D."
-        },
-        {
-          "name": "drawImage",
-          "type": "(image: string | CanvasImageSource, dx: number, dy: number, dw: number, dh: number) => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "drawImage",
-          "type": "(image: string | CanvasImageSource, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number) => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "imageSmoothingEnabled",
-          "type": "boolean",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "imageSmoothingQuality",
-          "type": "\"low\" | \"medium\" | \"high\"",
-          "required": true,
-          "summary": "`high` samples bicubic; `low` and `medium` bilinear.",
-          "description": "`high` samples bicubic; `low` and `medium` bilinear."
-        },
-        {
-          "name": "points",
-          "type": "(xy: ArrayLike<number>, radius: number) => void",
-          "required": true,
-          "summary": "Fills a dot of `radius` at each `[x, y]` pair of `xy`, in `fillStyle`: one mark set, not a path per dot.",
-          "description": "Fills a dot of `radius` at each `[x, y]` pair of `xy`, in `fillStyle`: one mark set, not a path per dot."
-        },
-        {
-          "name": "rects",
-          "type": "(xywh: ArrayLike<number>) => void",
-          "required": true,
-          "summary": "Fills a rectangle for each `[x, y, width, height]` quadruple of `xywh`, in `fillStyle`.",
-          "description": "Fills a rectangle for each `[x, y, width, height]` quadruple of `xywh`, in `fillStyle`."
-        },
-        {
-          "name": "lines",
-          "type": "(xy: ArrayLike<number>) => void",
-          "required": true,
-          "summary": "Strokes one polyline through each `[x, y]` pair of `xy` in one command, as `stroke` would.",
-          "description": "Strokes one polyline through each `[x, y]` pair of `xy` in one command, as `stroke` would."
-        },
-        {
-          "name": "closePath",
-          "type": "() => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "moveTo",
-          "type": "(x: number, y: number) => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "lineTo",
-          "type": "(x: number, y: number) => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "quadraticCurveTo",
-          "type": "(cx: number, cy: number, x: number, y: number) => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "bezierCurveTo",
-          "type": "(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number) => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "arc",
-          "type": "(x: number, y: number, radius: number, startAngle: number, endAngle: number, counterclockwise?: boolean) => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "arcTo",
-          "type": "(x1: number, y1: number, x2: number, y2: number, radius: number) => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "ellipse",
-          "type": "(x: number, y: number, radiusX: number, radiusY: number, rotation: number, startAngle: number, endAngle: number, counterclockwise?: boolean) => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "rect",
-          "type": "(x: number, y: number, width: number, height: number) => void",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "roundRect",
-          "type": "(x: number, y: number, width: number, height: number, radii?: number | readonly number[]) => void",
-          "required": true,
-          "summary": "",
-          "description": ""
         }
       ]
     },
@@ -6847,7 +6315,7 @@
       "name": "OscillatorNode",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:1709",
+      "source": "src/generated/authoring.d.ts:1714",
       "kind": "class",
       "fields": [
         {
@@ -6983,7 +6451,7 @@
       "summary": "`custom` needs `setPeriodicWave`, which View audio lacks.",
       "description": "`custom` needs `setPeriodicWave`, which View audio lacks.",
       "text": "\"sine\" | \"square\" | \"sawtooth\" | \"triangle\" | \"custom\"",
-      "source": "src/generated/authoring.d.ts:1716",
+      "source": "src/generated/authoring.d.ts:1721",
       "kind": "type",
       "fields": []
     },
@@ -7104,7 +6572,7 @@
       "name": "PannerNode",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:1652",
+      "source": "src/generated/authoring.d.ts:1657",
       "kind": "class",
       "fields": [
         {
@@ -8541,7 +8009,7 @@
       "name": "StereoPannerNode",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:1648",
+      "source": "src/generated/authoring.d.ts:1653",
       "kind": "class",
       "fields": [
         {
@@ -8713,7 +8181,7 @@
       "summary": "A CSS system color; each is a theme role (`Canvas` is `canvas`), so it follows light and dark.",
       "description": "A CSS system color; each is a theme role (`Canvas` is `canvas`), so it follows light and dark.",
       "text": "\"Canvas\" | \"CanvasText\" | \"AccentColor\" | \"AccentColorText\" | \"Field\" | \"FieldText\" | \"GrayText\" | \"Highlight\" | \"HighlightText\" | \"LinkText\" | \"VisitedText\" | \"ActiveText\" | \"Mark\" | \"MarkText\" | \"ButtonFace\" | \"ButtonText\" | \"ButtonBorder\" | \"SelectedItem\" | \"SelectedItemText\"",
-      "source": "src/generated/authoring.d.ts:1825",
+      "source": "src/generated/authoring.d.ts:1830",
       "kind": "type",
       "fields": []
     },

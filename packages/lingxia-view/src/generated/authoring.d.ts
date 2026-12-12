@@ -1508,8 +1508,13 @@ export declare class EventTarget {
  * The 2D rendering context of an `OffscreenCanvas`, also a global: the same drawing surface as
  * `CanvasContext`, plus pixel readback (`getImageData`), `canvas` and a no-op `commit`.
  */
-export interface OffscreenCanvasRenderingContext2D extends CanvasContext {
+export interface OffscreenCanvasRenderingContext2D extends Omit<CanvasContext, "fillStyle" | "strokeStyle" | "shadowColor"> {
   readonly canvas: OffscreenCanvas;
+  /** A CSS color, gradient or pattern; theme tokens throw `TypeError`, and `currentColor` is opaque black, as the canvas has no element. Default `#000000`. */
+  fillStyle: string | CanvasGradient | CanvasPattern;
+  strokeStyle: string | CanvasGradient | CanvasPattern;
+  /** A CSS color. */
+  shadowColor: string;
   /** No-op; draws flush to the backing store automatically. */
   commit(): void;
   /** Reads a rectangle of straight RGBA8 pixels in sRGB from the backing store. */
