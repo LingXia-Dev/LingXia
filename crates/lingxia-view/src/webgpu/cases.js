@@ -1484,9 +1484,18 @@
       if (this.shared) {
         const memory = this.alloc(which, bytes);
         if (memory) return memory;
-        throw Error("VIEW_WEBGPU: native shared no memory for a growing stream");
+        this._unshare();
       }
       return new ArrayBuffer(bytes);
+    }
+    _unshare() {
+      this.shared = false;
+      const words = new Uint32Array(this.capacity);
+      words.set(this.words.subarray(0, this.length));
+      this._words(words);
+      const arena = new Uint8Array(this.arena.length);
+      arena.set(this.arena.subarray(0, this.arenaLength));
+      this._arena(arena);
     }
     _words(words) {
       this.words = words;

@@ -306,3 +306,40 @@ test('where native shares memory, a flush crosses as two lengths and the task en
   assert.ok(memory[1].byteLength >= 65536, 'a larger arena');
   assert.deepEqual(calls, [], 'no Flush, Pending or TakeLost call: news words are clear');
 });
+
+test('where native shares no more memory, the stream keeps its own and passes it at the flush', async t => {
+  const memory = [], flushed = [];
+  const words = new Uint32Array(4);
+  let shares = 0;
+  Object.assign(globalThis, {
+    __lingxiaGpuWords: words,
+    __lingxiaGpuAdapter: () => JSON.stringify({ features: [], limits: {}, info: {} }),
+    __lingxiaGpuRequestDevice: () => JSON.stringify({ device: 3, features: [], limits: {}, info: {} }),
+    __lingxiaGpuDestroy: () => true,
+    __lingxiaGpuTakeLost: () => '',
+    __lingxiaGpuPending: () => {},
+    // The first words and arena only: growing past them is refused.
+    __lingxiaGpuShared: (id, which, bytes) => (shares++ < 2 ? (memory[which] = new ArrayBuffer(bytes)) : null),
+    __lingxiaGpuFlushShared: (id, wordBytes, arenaBytes) => {
+      flushed.push(...decode(new Uint32Array(memory[0], 0, wordBytes / 4), new Uint8Array(memory[1], 0, arenaBytes)));
+      return 0;
+    },
+    __lingxiaGpuFlush: (id, wordBytes, wordLength, arena, arenaLength) => {
+      flushed.push(...decode(new Uint32Array(wordBytes.buffer, 0, wordLength / 4), new Uint8Array(arena.buffer, 0, arenaLength)));
+      return 0;
+    },
+  });
+  setPageTasks(true);
+  t.after(() => { resetGpuDevices(); for (const key of Object.keys(globalThis)) if (key.startsWith('__lingxiaGpu')) delete globalThis[key]; });
+  const device = await done((await done(gpu.requestAdapter())).requestDevice());
+  const buffer = raw.create(device, 'createBuffer', { size: 1 << 20, usage: 8 });
+  device.queue.writeBuffer(buffer, 0, new Float32Array(16384).fill(2));
+  device.queue.submit([device.createCommandEncoder().finish()]);
+  gpuTaskEnd();
+  assert.equal(shares, 3, 'one refused growth');
+  assert.deepEqual(flushed.map(c => c.op), ['createBuffer', 'writeBuffer', 'createCommandEncoder', 'finish', 'submit']);
+  assert.equal(new Float32Array(new Uint8Array(flushed[1].data).buffer)[16383], 2);
+  device.queue.writeBuffer(buffer, 0, new Float32Array(4).fill(3));
+  gpuTaskEnd();
+  assert.equal(new Float32Array(new Uint8Array(flushed[5].data).buffer)[3], 3, 'later flushes pass the stream\'s own memory');
+});
