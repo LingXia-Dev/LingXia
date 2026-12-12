@@ -1,4 +1,4 @@
-import { elements, blocks, limits, style } from '../generated/contract.js';
+import { elements, limits, style } from '../generated/contract.js';
 
 /** A unitless lineHeight past the multiplier cap: almost always px written without a unit. */
 export function lineHeightProblem(value) {
@@ -95,7 +95,7 @@ export function classElementProblem(name, prop, tag) {
   else if (prop === 'flexDirection' && tag === 'scroll') hint = '; a <scroll> lays its children in a column: scroll sideways with overflow-x-auto and put a <view className="flex-row"> inside';
   else if (container.has(prop) && !layouts.has(tag)) hint = '; layout classes go on the element that holds it';
   else hint = appliesTo(prop);
-  return `VIEW_CLASS_ELEMENT: ${name} does not apply to <${blocks[tag]?.of ?? tag}>${hint}`;
+  return `VIEW_CLASS_ELEMENT: ${name} does not apply to <${tag}>${hint}`;
 }
 
 /** `; it applies to <a>, <b>` when only a few elements render `prop`, else nothing. */

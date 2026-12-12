@@ -16,13 +16,26 @@ function effectiveScript(tag) {
   return null;
 }
 
+function readScopeLanguage() {
+  const lx = typeof __lx_scope__ !== "undefined" ? __lx_scope__ : globalThis.lx;
+  try {
+    return lx?.app?.language?.get?.();
+  } catch (error) {
+    if (error && typeof error === "object" && error.code === "E_NOT_SUPPORTED") return undefined;
+    throw error;
+  }
+}
+
 // A component library's word in Logic, as `packageText` in a View reads it: the lxapp's override in
 // that language's catalogue (looked up natively), else the package's language, else its source.
 export function packageText(words, key, args, language) {
-  if (typeof language !== "string" || !language) throw new TypeError(`packageText('${key}'): pass the caller's language`);
-  const own = globalThis.__lingxiaAppText?.(key, language, JSON.stringify(args ?? {}));
+  const resolved = language === undefined ? readScopeLanguage() : language;
+  if (typeof resolved !== "string" || !resolved) {
+    throw new TypeError(`packageText('${key}'): pass the caller's language or configure lx.app.language`);
+  }
+  const own = globalThis.__lingxiaAppText?.(key, resolved, JSON.stringify(args ?? {}));
   if (typeof own === "string") return own;
-  const lower = language.toLowerCase();
+  const lower = resolved.toLowerCase();
   const tags = Object.keys(words.languages);
   let tag = tags.find(t => t.toLowerCase() === lower);
   if (!tag) {

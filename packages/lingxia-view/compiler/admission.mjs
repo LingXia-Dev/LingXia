@@ -1,4 +1,13 @@
-import ts from 'typescript';
+import {
+  isBooleanLiteral,
+  isNullLiteral,
+  isNumericLiteral,
+  isStringLike,
+  isStringLiteral,
+  jsxAttrName,
+  stringValue,
+  unwrapParens,
+} from './source.mjs';
 import { authoringRules as rules, admission, elements, kindOf, commonProps } from '../src/generated/contract.js';
 import { elementKind, enclosingTags } from './class-usage.mjs';
 
@@ -7,18 +16,17 @@ const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 // The values an expression can take when the source says so: literals and the branches of `?:`
 // and `&&`. `undefined` stands for "absent"; null means the source does not say.
 function literals(expression) {
-  if (!expression) return [true];
-  while (ts.isParenthesizedExpression(expression)) expression = expression.expression;
-  if (ts.isStringLiteralLike(expression)) return [expression.text];
-  if (ts.isNumericLiteral(expression)) return [Number(expression.text)];
-  if (expression.kind === ts.SyntaxKind.TrueKeyword) return [true];
-  if (expression.kind === ts.SyntaxKind.FalseKeyword) return [false];
-  if (ts.isIdentifier(expression) && expression.text === 'undefined') return [undefined];
-  if (ts.isConditionalExpression(expression)) {
-    const [yes, no] = [literals(expression.whenTrue), literals(expression.whenFalse)];
+  if (!expression || expression.type === 'JSXEmptyExpression') return [true];
+  expression = unwrapParens(expression);
+  if (isStringLike(expression)) return [stringValue(expression)];
+  if (isNumericLiteral(expression)) return [expression.value];
+  if (isBooleanLiteral(expression)) return [expression.value];
+  if (expression.type === 'Identifier' && expression.name === 'undefined') return [undefined];
+  if (expression.type === 'ConditionalExpression') {
+    const [yes, no] = [literals(expression.consequent), literals(expression.alternate)];
     return yes && no ? [...yes, ...no] : null;
   }
-  if (ts.isBinaryExpression(expression) && expression.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
+  if (expression.type === 'LogicalExpression' && expression.operator === '&&') {
     const right = literals(expression.right);
     return right ? [undefined, ...right] : null;
   }
@@ -27,30 +35,36 @@ function literals(expression) {
 
 // Whether every branch of an attribute sets it; a value the source does not fix counts as set.
 function alwaysSet(attribute) {
-  let expression = attribute.initializer;
-  if (expression && ts.isJsxExpression(expression)) expression = expression.expression;
+  let expression = attribute.value;
+  if (expression?.type === 'JSXExpressionContainer') expression = expression.expression;
   const sets = node => {
-    if (!node) return true;
-    while (ts.isParenthesizedExpression(node)) node = node.expression;
-    if (ts.isConditionalExpression(node)) return sets(node.whenTrue) && sets(node.whenFalse);
-    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) return false;
-    return !(ts.isIdentifier(node) && node.text === 'undefined') && node.kind !== ts.SyntaxKind.FalseKeyword && node.kind !== ts.SyntaxKind.NullKeyword;
+    if (!node || node.type === 'JSXEmptyExpression') return true;
+    node = unwrapParens(node);
+    if (node.type === 'ConditionalExpression') return sets(node.consequent) && sets(node.alternate);
+    if (node.type === 'LogicalExpression' && node.operator === '&&') return false;
+    return !(node.type === 'Identifier' && node.name === 'undefined') &&
+      !(isBooleanLiteral(node) && node.value === false) &&
+      !isNullLiteral(node);
   };
   return sets(expression);
 }
 
 function attributeValues(attribute) {
-  const value = attribute.initializer;
+  const value = attribute.value;
   if (!value) return [true];
-  return ts.isStringLiteral(value) ? [value.text] : ts.isJsxExpression(value) ? literals(value.expression) : null;
+  if (isStringLiteral(value)) return [value.value];
+  if (value.type === 'JSXExpressionContainer') {
+    return value.expression.type === 'JSXEmptyExpression' ? null : literals(value.expression);
+  }
+  return null;
 }
 
 /** The schema `rules` a literal JSX element always breaks, as `[node, message]`; a value the
  * source does not fix, or one branch that passes, lets the rule through. */
-export function admissionProblems(node, file) {
-  const attributes = node.attributes.properties;
-  const spread = attributes.some(ts.isJsxSpreadAttribute);
-  const named = new Map(attributes.filter(ts.isJsxAttribute).map(attribute => [attribute.name.getText(file), attribute]));
+export function admissionProblems(node) {
+  const attributes = node.attributes;
+  const spread = attributes.some(attr => attr.type === 'JSXSpreadAttribute');
+  const named = new Map(attributes.filter(attr => attr.type === 'JSXAttribute').map(attr => [jsxAttrName(attr), attr]));
   // The values a prop may take: [undefined] when absent, null when the source does not say.
   const values = name => named.has(name) ? attributeValues(named.get(name)) : spread ? null : [undefined];
   const present = name => {
@@ -87,7 +101,7 @@ export function admissionProblems(node, file) {
   // A group whose orElse prop stands in when none of it is set: only a spread may hide one.
   if (!spread) for (const group of Object.values(rules.exclusive))
     if (group.orElse && group.on.includes(kind) && ![...group.props, group.orElse].some(name => named.has(name)))
-      problems.push([node.tagName, `VIEW_PROP: ${group.missing}`]);
+      problems.push([node.name, `VIEW_PROP: ${group.missing}`]);
   for (const [name, list] of Object.entries(rules.prop)) {
     const attribute = named.get(name);
     const set = attribute && attributeValues(attribute);

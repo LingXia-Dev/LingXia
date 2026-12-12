@@ -126,7 +126,19 @@ final class GpuPageView: NSView {
 
     /// The element under a screen point: an embedded web view's own, else the smallest
     /// semantic node there, so pointing at a control reaches it and not the page.
-    override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+    private struct UncheckedAnyBox: @unchecked Sendable { let value: Any? }
+
+    nonisolated override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+        let hitTest: @MainActor @Sendable () -> UncheckedAnyBox = {
+            UncheckedAnyBox(value: self.accessibilityHitTestOnMain(point))
+        }
+        if Thread.isMainThread {
+            return MainActor.assumeIsolated(hitTest).value
+        }
+        return DispatchQueue.main.sync { MainActor.assumeIsolated(hitTest) }.value
+    }
+
+    private func accessibilityHitTestOnMain(_ point: NSPoint) -> Any? {
         if let panel = recoveryPanel, !panel.isHidden, recoveryCovers {
             return panel.accessibilityHitTest(point)
         }

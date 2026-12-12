@@ -1,0 +1,893 @@
+//! In-process GPU View compiler powered by `rong` and native Rust
+//! Oxc (`oxc_parser`, `oxc_resolver`, `oxc_transformer`, `oxc_codegen`, `oxc_minifier`,
+//! `oxc_sourcemap`).
+//!
+//! Replaces spawning external `node` processes in `lxapp/view/gpu.rs` and
+//! `commands/dev/gpu_swap.rs`.
+
+use super::bundler::{BundleRequest, BundlerSession};
+use super::engine::{JSContext, JSFunc, JSObject, JSRuntime};
+use super::tailwind_engine::TAILWIND_THEME_CSS;
+use anyhow::{Context, Result, anyhow, bail};
+use base64::Engine as _;
+use oxc_allocator::Allocator;
+use oxc_parser::Parser;
+use oxc_resolver::{
+    ResolveOptions, Resolver, TsconfigDiscovery, TsconfigOptions, TsconfigReferences,
+};
+use oxc_span::SourceType;
+use rong::{HostError, JSResult, Source};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::UNIX_EPOCH;
+
+/// Embedded pure-JS bundle of `packages/lingxia-view/compiler/index.mjs` + `tailwindcss@4.3.3`
+/// + `postcss` + `regexpu-core`.
+const VIEW_COMPILER_BUNDLE_JS: &str = include_str!("../../../assets/view-compiler/bundle.js");
+
+const HOST_POLYFILLS_JS: &str = r#"
+(() => {
+  if (typeof globalThis.process === 'undefined') {
+    globalThis.process = {
+      platform: globalThis.__lxHost.platform,
+      pid: globalThis.__lxHost.pid,
+      cwd: () => globalThis.__lxHost.cwd(),
+      env: {},
+    };
+  }
+  if (typeof globalThis.setTimeout === 'undefined') {
+    globalThis.setTimeout = (fn) => { fn(); return 0; };
+  }
+  if (typeof globalThis.clearTimeout === 'undefined') {
+    globalThis.clearTimeout = () => {};
+  }
+  if (typeof globalThis.console === 'undefined') {
+    globalThis.console = {
+      log: (...args) => globalThis.__lxHost.warn(args.map(String).join(' ')),
+      warn: (...args) => globalThis.__lxHost.warn(args.map(String).join(' ')),
+      error: (...args) => globalThis.__lxHost.warn(args.map(String).join(' ')),
+    };
+  } else {
+    globalThis.console.warn = (...args) => globalThis.__lxHost.warn(args.map(String).join(' '));
+  }
+  if (typeof globalThis.URL === 'undefined') {
+    class SimpleURL {
+      constructor(input, base) {
+        let s = String(input);
+        if (base !== undefined) {
+          const b = typeof base === 'string' ? base : base.href;
+          if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(s)) {
+            const stripped = b.replace(/^file:\/\//, '');
+            const idx = stripped.lastIndexOf('/');
+            const dir = idx >= 0 ? stripped.slice(0, idx) : '';
+            const parts = (dir + '/' + s).split('/');
+            const norm = [];
+            for (const p of parts) {
+              if (!p || p === '.') continue;
+              if (p === '..') { if (norm.length) norm.pop(); }
+              else norm.push(p);
+            }
+            s = 'file:///' + norm.join('/');
+          }
+        }
+        this.href = s;
+        this.protocol = s.startsWith('file:') ? 'file:' : '';
+        this.pathname = s.startsWith('file://') ? s.slice('file://'.length) : s;
+      }
+      toString() { return this.href; }
+    }
+    globalThis.URL = SimpleURL;
+  }
+  if (typeof globalThis.Buffer === 'undefined') {
+    class SimpleBuffer {
+      constructor(str) { this._str = String(str); }
+      toString(enc = 'utf8') {
+        const e = String(enc).toLowerCase();
+        if (e === 'base64') return globalThis.__lxHost.utf8ToBase64(this._str);
+        return this._str;
+      }
+      static from(input, enc = 'utf8') {
+        if (input instanceof SimpleBuffer) return new SimpleBuffer(input._str);
+        const e = String(enc).toLowerCase();
+        if (e === 'base64') return new SimpleBuffer(globalThis.__lxHost.base64ToUtf8(String(input)));
+        return new SimpleBuffer(String(input));
+      }
+      static isBuffer(x) { return x instanceof SimpleBuffer; }
+      static byteLength(str) { return globalThis.__lxHost.utf8ByteLength(String(str)); }
+    }
+    globalThis.Buffer = SimpleBuffer;
+  }
+})();
+"#;
+
+const DRIVER_JS: &str = r#"
+globalThis.__lxRunBuildPages = function(reqJson) {
+  globalThis.__lxBuildResult = null;
+  const req = JSON.parse(reqJson);
+  globalThis.__lxCompiler.buildPages(req.root, req.pages, req.output, req.catalogs, req.options)
+    .then(res => {
+      globalThis.__lxBuildResult = JSON.stringify({
+        ok: true,
+        warm: Boolean(res.warm),
+        analyzed: Number(res.analysed ?? res.analyzed ?? 0),
+        pages: Array.isArray(res.pages) ? res.pages : [],
+      });
+    })
+    .catch(err => {
+      globalThis.__lxBuildResult = JSON.stringify({
+        ok: false,
+        error: String(err && (err.message || err)),
+      });
+    });
+};
+"#;
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct BuildPagesOutcome {
+    pub warm: bool,
+    pub analyzed: u64,
+    pub pages: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct RawOutcome {
+    ok: bool,
+    #[serde(default)]
+    warm: bool,
+    #[serde(default)]
+    analyzed: u64,
+    #[serde(default)]
+    pages: Vec<String>,
+    #[serde(default)]
+    error: String,
+}
+
+#[derive(Serialize)]
+struct ParseErrorLabel {
+    start: u32,
+    end: u32,
+}
+
+#[derive(Serialize)]
+struct ParseErrorItem {
+    message: String,
+    labels: Vec<ParseErrorLabel>,
+}
+
+struct HostState {
+    cwd: PathBuf,
+    resolvers: HashMap<String, Resolver>,
+    bundles: HashMap<i64, BundlerSession>,
+    next_bundle_id: i64,
+}
+
+impl HostState {
+    fn new(cwd: PathBuf) -> Self {
+        Self {
+            cwd,
+            resolvers: HashMap::new(),
+            bundles: HashMap::new(),
+            next_bundle_id: 1,
+        }
+    }
+
+    fn resolver_for(&mut self, tsconfig: &str) -> &Resolver {
+        self.resolvers
+            .entry(tsconfig.to_string())
+            .or_insert_with(|| {
+                let mut opts =
+                    ResolveOptions::default().with_condition_names(&["types", "import", "default"]);
+                opts.extensions = vec![
+                    ".tsx".into(),
+                    ".ts".into(),
+                    ".mts".into(),
+                    ".cts".into(),
+                    ".d.ts".into(),
+                    ".d.mts".into(),
+                    ".d.cts".into(),
+                    ".jsx".into(),
+                    ".js".into(),
+                    ".mjs".into(),
+                    ".cjs".into(),
+                    ".json".into(),
+                ];
+                opts.extension_alias = vec![
+                    (
+                        ".js".into(),
+                        vec![".ts".into(), ".tsx".into(), ".d.ts".into(), ".js".into()],
+                    ),
+                    (".jsx".into(), vec![".tsx".into(), ".jsx".into()]),
+                    (
+                        ".mjs".into(),
+                        vec![".mts".into(), ".d.mts".into(), ".mjs".into()],
+                    ),
+                    (
+                        ".cjs".into(),
+                        vec![".cts".into(), ".d.cts".into(), ".cjs".into()],
+                    ),
+                ];
+                if !tsconfig.is_empty() && Path::new(tsconfig).is_file() {
+                    opts.tsconfig = Some(TsconfigDiscovery::Manual(TsconfigOptions {
+                        config_file: PathBuf::from(tsconfig),
+                        references: TsconfigReferences::Auto,
+                    }));
+                }
+                Resolver::new(opts)
+            })
+    }
+}
+
+enum WorkerReq {
+    BuildPages {
+        root: PathBuf,
+        pages: Vec<String>,
+        output: PathBuf,
+        catalogs: serde_json::Value,
+        options: serde_json::Value,
+        reply: std::sync::mpsc::Sender<Result<BuildPagesOutcome>>,
+    },
+}
+
+/// Thread-safe (`Send`) handle to a reusable in-process GPU View compiler backed by a dedicated
+/// worker thread running `rong` and native Oxc.
+pub(crate) struct ViewCompiler {
+    tx: Option<std::sync::mpsc::Sender<WorkerReq>>,
+    worker: Option<std::thread::JoinHandle<()>>,
+}
+
+struct LocalViewCompiler {
+    runtime: JSRuntime,
+    context: JSContext,
+    state: Arc<Mutex<HostState>>,
+}
+
+impl ViewCompiler {
+    /// Boots the embedded GPU View compiler for an lxapp rooted at `project_root`.
+    pub(crate) fn new(project_root: &Path) -> Result<Self> {
+        let project_root = project_root.to_path_buf();
+        let (tx, rx) = std::sync::mpsc::channel::<WorkerReq>();
+        let (init_tx, init_rx) = std::sync::mpsc::channel::<Result<()>>();
+
+        let worker = std::thread::Builder::new()
+            .name("lingxia-view-compiler".to_string())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(move || {
+                let mut local = match LocalViewCompiler::new(&project_root) {
+                    Ok(c) => {
+                        let _ = init_tx.send(Ok(()));
+                        c
+                    }
+                    Err(err) => {
+                        let _ = init_tx.send(Err(err));
+                        return;
+                    }
+                };
+                while let Ok(req) = rx.recv() {
+                    match req {
+                        WorkerReq::BuildPages {
+                            root,
+                            pages,
+                            output,
+                            catalogs,
+                            options,
+                            reply,
+                        } => {
+                            let res =
+                                local.build_pages(&root, &pages, &output, &catalogs, &options);
+                            let _ = reply.send(res);
+                        }
+                    }
+                }
+            })
+            .context("spawn lingxia-view-compiler worker thread")?;
+
+        init_rx
+            .recv()
+            .map_err(|_| anyhow!("view compiler worker exited during startup"))??;
+
+        Ok(Self {
+            tx: Some(tx),
+            worker: Some(worker),
+        })
+    }
+
+    /// Runs `buildPages(root, pages, output, catalogs, options)` in-process.
+    pub(crate) fn build_pages(
+        &mut self,
+        root: &Path,
+        pages: &[String],
+        output: &Path,
+        catalogs: &serde_json::Value,
+        options: &serde_json::Value,
+    ) -> Result<BuildPagesOutcome> {
+        let (reply_tx, reply_rx) = std::sync::mpsc::channel();
+        let tx = self
+            .tx
+            .as_ref()
+            .ok_or_else(|| anyhow!("view compiler worker closed"))?;
+        tx.send(WorkerReq::BuildPages {
+            root: root.to_path_buf(),
+            pages: pages.to_vec(),
+            output: output.to_path_buf(),
+            catalogs: catalogs.clone(),
+            options: options.clone(),
+            reply: reply_tx,
+        })
+        .map_err(|_| anyhow!("view compiler worker exited"))?;
+        reply_rx
+            .recv()
+            .map_err(|_| anyhow!("view compiler worker dropped response"))?
+    }
+}
+
+impl Drop for ViewCompiler {
+    fn drop(&mut self) {
+        self.tx.take();
+        if let Some(handle) = self.worker.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+impl LocalViewCompiler {
+    fn new(project_root: &Path) -> Result<Self> {
+        let view_pkg = resolve_view_package_dir(project_root)?;
+        let compiler_url = path_to_file_url(&view_pkg.join("compiler/index.mjs"));
+
+        let (runtime, context) = super::engine::runtime();
+
+        let state = Arc::new(Mutex::new(HostState::new(project_root.to_path_buf())));
+        install_host_bindings(&context, &state)?;
+
+        let global = context.global();
+        global
+            .set("__twDefaultTheme", TAILWIND_THEME_CSS)
+            .map_err(|e| anyhow!("set __twDefaultTheme: {e:?}"))?;
+        global
+            .set("__lxViewCompilerUrl", compiler_url.as_str())
+            .map_err(|e| anyhow!("set __lxViewCompilerUrl: {e:?}"))?;
+
+        context
+            .eval::<()>(Source::from_bytes(HOST_POLYFILLS_JS))
+            .map_err(|e| anyhow!("eval host polyfills: {e:?}"))?;
+
+        let bootstrap = format!(
+            "var __lx_mod = {{ exports: {{}} }};\n\
+             (function(module, exports) {{\n{VIEW_COMPILER_BUNDLE_JS}\n}})(__lx_mod, __lx_mod.exports);\n\
+             globalThis.__lxCompiler = __lx_mod.exports;\n"
+        );
+        context
+            .eval::<()>(Source::from_bytes(bootstrap))
+            .map_err(|e| anyhow!("eval view compiler bundle: {e:?}"))?;
+        context
+            .eval::<()>(Source::from_bytes(DRIVER_JS))
+            .map_err(|e| anyhow!("eval view compiler driver: {e:?}"))?;
+
+        Ok(Self {
+            runtime,
+            context,
+            state,
+        })
+    }
+
+    fn build_pages(
+        &mut self,
+        root: &Path,
+        pages: &[String],
+        output: &Path,
+        catalogs: &serde_json::Value,
+        options: &serde_json::Value,
+    ) -> Result<BuildPagesOutcome> {
+        {
+            let mut st = self.state.lock().unwrap_or_else(|p| p.into_inner());
+            st.cwd = root.to_path_buf();
+        }
+        let request = serde_json::json!({
+            "root": root.to_string_lossy(),
+            "pages": pages,
+            "output": output.to_string_lossy(),
+            "catalogs": catalogs,
+            "options": options,
+        })
+        .to_string();
+
+        let global = self.context.global();
+        global
+            .set("__lxBuildReq", request.as_str())
+            .map_err(|e| anyhow!("set __lxBuildReq: {e:?}"))?;
+        self.context
+            .eval::<()>(Source::from_bytes(
+                "globalThis.__lxRunBuildPages(globalThis.__lxBuildReq);",
+            ))
+            .map_err(|e| anyhow!("invoke __lxRunBuildPages: {e:?}"))?;
+
+        let raw = self.drain_result()?;
+        let parsed: RawOutcome =
+            serde_json::from_str(&raw).context("parse view compiler response")?;
+        if !parsed.ok {
+            bail!("{}", parsed.error);
+        }
+        Ok(BuildPagesOutcome {
+            warm: parsed.warm,
+            analyzed: parsed.analyzed,
+            pages: parsed.pages,
+        })
+    }
+
+    fn drain_result(&self) -> Result<String> {
+        for _ in 0..100_000 {
+            let _ = self.runtime.run_pending_jobs();
+            let done: bool = self
+                .context
+                .eval(Source::from_bytes("globalThis.__lxBuildResult !== null"))
+                .map_err(|e| anyhow!("check __lxBuildResult: {e:?}"))?;
+            if done {
+                return self
+                    .context
+                    .eval::<String>(Source::from_bytes("globalThis.__lxBuildResult"))
+                    .map_err(|e| anyhow!("read __lxBuildResult: {e:?}"));
+            }
+        }
+        bail!("GPU View compiler promise did not settle")
+    }
+}
+
+fn host_err(msg: impl Into<String>) -> rong::RongJSError {
+    HostError::new(rong::error::E_INTERNAL, msg.into()).into()
+}
+
+fn install_host_bindings(ctx: &JSContext, state: &Arc<Mutex<HostState>>) -> Result<()> {
+    ctx.eval::<()>(Source::from_bytes("globalThis.__lxHost = {};"))
+        .map_err(|e| anyhow!("init __lxHost: {e:?}"))?;
+    let host = ctx
+        .global()
+        .get::<_, JSObject>("__lxHost")
+        .map_err(|e| anyhow!("get __lxHost: {e:?}"))?;
+
+    let platform = if cfg!(windows) {
+        "win32"
+    } else if cfg!(target_os = "macos") {
+        "darwin"
+    } else {
+        "linux"
+    };
+    host.set("platform", platform)
+        .map_err(|e| anyhow!("set platform: {e:?}"))?;
+    host.set("pid", std::process::id() as i64)
+        .map_err(|e| anyhow!("set pid: {e:?}"))?;
+
+    // cwd()
+    {
+        let st = state.clone();
+        let f = JSFunc::new(ctx, move || -> JSResult<String> {
+            let guard = st.lock().unwrap_or_else(|p| p.into_inner());
+            Ok(guard.cwd.to_string_lossy().into_owned())
+        })
+        .map_err(|e| anyhow!("cwd: {e:?}"))?;
+        host.set("cwd", f).map_err(|e| anyhow!("bind cwd: {e:?}"))?;
+    }
+
+    // warn(msg)
+    {
+        let f = JSFunc::new(ctx, |msg: String| -> JSResult<()> {
+            eprintln!("{msg}");
+            Ok(())
+        })
+        .map_err(|e| anyhow!("warn: {e:?}"))?;
+        host.set("warn", f)
+            .map_err(|e| anyhow!("bind warn: {e:?}"))?;
+    }
+
+    // existsSync(path)
+    {
+        let f = JSFunc::new(ctx, |p: String| -> JSResult<bool> {
+            Ok(Path::new(&p).exists())
+        })
+        .map_err(|e| anyhow!("existsSync: {e:?}"))?;
+        host.set("existsSync", f)
+            .map_err(|e| anyhow!("bind existsSync: {e:?}"))?;
+    }
+
+    // readFileUtf8(path)
+    {
+        let f = JSFunc::new(ctx, |p: String| -> JSResult<String> {
+            fs::read_to_string(&p).map_err(|e| host_err(format!("ENOENT: {p}: {e}")))
+        })
+        .map_err(|e| anyhow!("readFileUtf8: {e:?}"))?;
+        host.set("readFileUtf8", f)
+            .map_err(|e| anyhow!("bind readFileUtf8: {e:?}"))?;
+    }
+
+    // readFileBase64(path)
+    {
+        let f = JSFunc::new(ctx, |p: String| -> JSResult<String> {
+            let bytes = fs::read(&p).map_err(|e| host_err(format!("ENOENT: {p}: {e}")))?;
+            Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+        })
+        .map_err(|e| anyhow!("readFileBase64: {e:?}"))?;
+        host.set("readFileBase64", f)
+            .map_err(|e| anyhow!("bind readFileBase64: {e:?}"))?;
+    }
+
+    // writeFileUtf8(path, content)
+    {
+        let f = JSFunc::new(ctx, |p: String, content: String| -> JSResult<()> {
+            fs::write(&p, content).map_err(|e| host_err(format!("writeFile {p}: {e}")))
+        })
+        .map_err(|e| anyhow!("writeFileUtf8: {e:?}"))?;
+        host.set("writeFileUtf8", f)
+            .map_err(|e| anyhow!("bind writeFileUtf8: {e:?}"))?;
+    }
+
+    // mkdirSync(path, recursive)
+    {
+        let f = JSFunc::new(ctx, |p: String, recursive: bool| -> JSResult<()> {
+            let res = if recursive {
+                fs::create_dir_all(&p)
+            } else {
+                fs::create_dir(&p)
+            };
+            res.map_err(|e| host_err(format!("mkdir {p}: {e}")))
+        })
+        .map_err(|e| anyhow!("mkdirSync: {e:?}"))?;
+        host.set("mkdirSync", f)
+            .map_err(|e| anyhow!("bind mkdirSync: {e:?}"))?;
+    }
+
+    // renameSync(from, to)
+    {
+        let f = JSFunc::new(ctx, |from: String, to: String| -> JSResult<()> {
+            fs::rename(&from, &to).map_err(|e| host_err(format!("rename {from} -> {to}: {e}")))
+        })
+        .map_err(|e| anyhow!("renameSync: {e:?}"))?;
+        host.set("renameSync", f)
+            .map_err(|e| anyhow!("bind renameSync: {e:?}"))?;
+    }
+
+    // rmSync(path, recursive, force)
+    {
+        let f = JSFunc::new(
+            ctx,
+            |p: String, recursive: bool, force: bool| -> JSResult<()> {
+                let path = Path::new(&p);
+                if !path.exists() {
+                    if force {
+                        return Ok(());
+                    }
+                    return Err(host_err(format!("ENOENT: {p}")));
+                }
+                let res = if path.is_dir() && recursive {
+                    fs::remove_dir_all(path)
+                } else if path.is_dir() {
+                    fs::remove_dir(path)
+                } else {
+                    fs::remove_file(path)
+                };
+                match res {
+                    Ok(()) => Ok(()),
+                    Err(_) if force => Ok(()),
+                    Err(e) => Err(host_err(format!("rm {p}: {e}"))),
+                }
+            },
+        )
+        .map_err(|e| anyhow!("rmSync: {e:?}"))?;
+        host.set("rmSync", f)
+            .map_err(|e| anyhow!("bind rmSync: {e:?}"))?;
+    }
+
+    // readdirSync(path) -> JSON array of entry names
+    {
+        let f = JSFunc::new(ctx, |p: String| -> JSResult<String> {
+            let mut names = Vec::new();
+            let entries = fs::read_dir(&p).map_err(|e| host_err(format!("readdir {p}: {e}")))?;
+            for entry in entries.flatten() {
+                if let Some(name) = entry.file_name().to_str() {
+                    names.push(name.to_string());
+                }
+            }
+            serde_json::to_string(&names).map_err(|e| host_err(e.to_string()))
+        })
+        .map_err(|e| anyhow!("readdirSync: {e:?}"))?;
+        host.set("readdirSync", f)
+            .map_err(|e| anyhow!("bind readdirSync: {e:?}"))?;
+    }
+
+    // realpathSync(path)
+    {
+        let f = JSFunc::new(ctx, |p: String| -> JSResult<String> {
+            let real =
+                dunce::canonicalize(&p).map_err(|e| host_err(format!("realpath {p}: {e}")))?;
+            Ok(real.to_string_lossy().into_owned())
+        })
+        .map_err(|e| anyhow!("realpathSync: {e:?}"))?;
+        host.set("realpathSync", f)
+            .map_err(|e| anyhow!("bind realpathSync: {e:?}"))?;
+    }
+
+    // statSync(path) -> JSON { size, mtimeMs, isFile, isDirectory }
+    {
+        let f = JSFunc::new(ctx, |p: String| -> JSResult<String> {
+            let meta = fs::metadata(&p).map_err(|e| host_err(format!("stat {p}: {e}")))?;
+            let mtime_ms = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_secs_f64() * 1000.0)
+                .unwrap_or(0.0);
+            Ok(serde_json::json!({
+                "size": meta.len(),
+                "mtimeMs": mtime_ms,
+                "isFile": meta.is_file(),
+                "isDirectory": meta.is_dir(),
+            })
+            .to_string())
+        })
+        .map_err(|e| anyhow!("statSync: {e:?}"))?;
+        host.set("statSync", f)
+            .map_err(|e| anyhow!("bind statSync: {e:?}"))?;
+    }
+
+    // sha256Hex(text)
+    {
+        let f = JSFunc::new(ctx, |text: String| -> JSResult<String> {
+            let digest: String = Sha256::digest(text.as_bytes())
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            Ok(digest)
+        })
+        .map_err(|e| anyhow!("sha256Hex: {e:?}"))?;
+        host.set("sha256Hex", f)
+            .map_err(|e| anyhow!("bind sha256Hex: {e:?}"))?;
+    }
+
+    // utf8ToBase64(text) / base64ToUtf8(b64) / utf8ByteLength(text)
+    {
+        let f = JSFunc::new(ctx, |text: String| -> JSResult<String> {
+            Ok(base64::engine::general_purpose::STANDARD.encode(text.as_bytes()))
+        })
+        .map_err(|e| anyhow!("utf8ToBase64: {e:?}"))?;
+        host.set("utf8ToBase64", f)
+            .map_err(|e| anyhow!("bind utf8ToBase64: {e:?}"))?;
+    }
+    {
+        let f = JSFunc::new(ctx, |b64: String| -> JSResult<String> {
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(b64.trim())
+                .map_err(|e| host_err(format!("base64 decode: {e}")))?;
+            Ok(String::from_utf8_lossy(&bytes).into_owned())
+        })
+        .map_err(|e| anyhow!("base64ToUtf8: {e:?}"))?;
+        host.set("base64ToUtf8", f)
+            .map_err(|e| anyhow!("bind base64ToUtf8: {e:?}"))?;
+    }
+    {
+        let f = JSFunc::new(ctx, |text: String| -> JSResult<i64> {
+            Ok(text.len() as i64)
+        })
+        .map_err(|e| anyhow!("utf8ByteLength: {e:?}"))?;
+        host.set("utf8ByteLength", f)
+            .map_err(|e| anyhow!("bind utf8ByteLength: {e:?}"))?;
+    }
+
+    // parseSync(filename, source, lang) -> ESTree JSON matching rolldown/utils parseSync (UTF-16 spans)
+    {
+        let f = JSFunc::new(
+            ctx,
+            |filename: String, source: String, lang: String| -> JSResult<String> {
+                let source_type = match lang.as_str() {
+                    "tsx" => SourceType::tsx(),
+                    "ts" => SourceType::ts(),
+                    "jsx" => SourceType::jsx(),
+                    "js" => SourceType::mjs(),
+                    _ => SourceType::from_path(&filename).unwrap_or_else(|_| SourceType::tsx()),
+                };
+                let allocator = Allocator::default();
+                let mut ret = Parser::new(&allocator, &source, source_type).parse();
+                let utf16_map = (!source.is_ascii()).then(|| build_utf8_to_utf16_map(&source));
+                if let Some(map) = &utf16_map {
+                    convert_program_spans_to_utf16(&mut ret.program, map);
+                }
+                let program_json = ret
+                    .program
+                    .to_estree_json(source_type.is_typescript(), false);
+                let errors: Vec<ParseErrorItem> = ret
+                    .diagnostics
+                    .iter()
+                    .map(|e| ParseErrorItem {
+                        message: e.message.to_string(),
+                        labels: e
+                            .labels
+                            .iter()
+                            .map(|l| {
+                                let s = l.offset();
+                                let e_off = s + l.len();
+                                let (start, end) = if let Some(map) = &utf16_map {
+                                    (
+                                        map.get(s as usize).copied().unwrap_or(s),
+                                        map.get(e_off as usize).copied().unwrap_or(e_off),
+                                    )
+                                } else {
+                                    (s, e_off)
+                                };
+                                ParseErrorLabel { start, end }
+                            })
+                            .collect(),
+                    })
+                    .collect();
+                let errors_json =
+                    serde_json::to_string(&errors).unwrap_or_else(|_| "[]".to_string());
+                Ok(format!(
+                    "{{\"program\":{program_json},\"errors\":{errors_json},\"comments\":[],\"module\":{{}}}}"
+                ))
+            },
+        )
+        .map_err(|e| anyhow!("parseSync: {e:?}"))?;
+        host.set("parseSync", f)
+            .map_err(|e| anyhow!("bind parseSync: {e:?}"))?;
+    }
+
+    // resolveSync(tsconfig, dir, specifier) -> JSON { path?: string }
+    {
+        let st = state.clone();
+        let f = JSFunc::new(
+            ctx,
+            move |tsconfig: String, dir: String, specifier: String| -> JSResult<String> {
+                let mut guard = st.lock().unwrap_or_else(|p| p.into_inner());
+                let resolver = guard.resolver_for(&tsconfig);
+                match resolver.resolve(Path::new(&dir), &specifier) {
+                    Ok(res) => Ok(serde_json::json!({
+                        "path": res.path().to_string_lossy()
+                    })
+                    .to_string()),
+                    Err(_) => Ok("{}".to_string()),
+                }
+            },
+        )
+        .map_err(|e| anyhow!("resolveSync: {e:?}"))?;
+        host.set("resolveSync", f)
+            .map_err(|e| anyhow!("bind resolveSync: {e:?}"))?;
+    }
+
+    // bundleStart(optionsJson) -> sessionId
+    {
+        let st = state.clone();
+        let f = JSFunc::new(ctx, move |options_json: String| -> JSResult<i64> {
+            let req: BundleRequest = serde_json::from_str(&options_json)
+                .map_err(|e| host_err(format!("parse bundle options: {e}")))?;
+            let session = BundlerSession::new(req)
+                .map_err(|e| host_err(format!("init bundler session: {e:#}")))?;
+            let mut guard = st.lock().unwrap_or_else(|p| p.into_inner());
+            let id = guard.next_bundle_id;
+            guard.next_bundle_id += 1;
+            guard.bundles.insert(id, session);
+            Ok(id)
+        })
+        .map_err(|e| anyhow!("bundleStart: {e:?}"))?;
+        host.set("bundleStart", f)
+            .map_err(|e| anyhow!("bind bundleStart: {e:?}"))?;
+    }
+
+    // bundleStep(id, replyJson) -> StepOutput JSON
+    {
+        let st = state.clone();
+        let f = JSFunc::new(
+            ctx,
+            move |id: i64, reply_json: String| -> JSResult<String> {
+                let mut guard = st.lock().unwrap_or_else(|p| p.into_inner());
+                let session = guard
+                    .bundles
+                    .get_mut(&id)
+                    .ok_or_else(|| host_err(format!("unknown bundle session {id}")))?;
+                let step = session.step(&reply_json);
+                serde_json::to_string(&step).map_err(|e| host_err(e.to_string()))
+            },
+        )
+        .map_err(|e| anyhow!("bundleStep: {e:?}"))?;
+        host.set("bundleStep", f)
+            .map_err(|e| anyhow!("bind bundleStep: {e:?}"))?;
+    }
+
+    // bundleResolve(id, specifier, resolveDir) -> JSON { path?: string }
+    {
+        let st = state.clone();
+        let f = JSFunc::new(
+            ctx,
+            move |id: i64, specifier: String, resolve_dir: String| -> JSResult<String> {
+                let guard = st.lock().unwrap_or_else(|p| p.into_inner());
+                let session = guard
+                    .bundles
+                    .get(&id)
+                    .ok_or_else(|| host_err(format!("unknown bundle session {id}")))?;
+                match session.resolve_native(&specifier, &resolve_dir) {
+                    Ok(Some(path)) => Ok(serde_json::json!({ "path": path }).to_string()),
+                    _ => Ok("{}".to_string()),
+                }
+            },
+        )
+        .map_err(|e| anyhow!("bundleResolve: {e:?}"))?;
+        host.set("bundleResolve", f)
+            .map_err(|e| anyhow!("bind bundleResolve: {e:?}"))?;
+    }
+
+    // bundleDrop(id)
+    {
+        let st = state.clone();
+        let f = JSFunc::new(ctx, move |id: i64| -> JSResult<()> {
+            let mut guard = st.lock().unwrap_or_else(|p| p.into_inner());
+            guard.bundles.remove(&id);
+            Ok(())
+        })
+        .map_err(|e| anyhow!("bundleDrop: {e:?}"))?;
+        host.set("bundleDrop", f)
+            .map_err(|e| anyhow!("bind bundleDrop: {e:?}"))?;
+    }
+
+    Ok(())
+}
+
+/// Resolves the `@lingxia/view` package directory for `project_root` (walking up `node_modules`,
+/// then falling back to a monorepo `packages/lingxia-view` checkout).
+pub(crate) fn resolve_view_package_dir(project_root: &Path) -> Result<PathBuf> {
+    let start = dunce::canonicalize(project_root).unwrap_or_else(|_| project_root.to_path_buf());
+    for dir in start.ancestors() {
+        let candidate = dir.join("node_modules/@lingxia/view");
+        if candidate.join("package.json").is_file() {
+            return Ok(dunce::canonicalize(&candidate).unwrap_or(candidate));
+        }
+        let repo_candidate = dir.join("packages/lingxia-view");
+        if repo_candidate.join("package.json").is_file() {
+            return Ok(dunce::canonicalize(&repo_candidate).unwrap_or(repo_candidate));
+        }
+    }
+    bail!(
+        "{}: `@lingxia/view` is not installed; add it to package.json and run `npm install` there",
+        project_root.display()
+    )
+}
+
+fn build_utf8_to_utf16_map(source: &str) -> Vec<u32> {
+    let mut map = vec![0u32; source.len() + 1];
+    let mut utf16 = 0u32;
+    for (byte_idx, ch) in source.char_indices() {
+        let ch_len = ch.len_utf8();
+        for slot in &mut map[byte_idx..byte_idx + ch_len] {
+            *slot = utf16;
+        }
+        utf16 += ch.len_utf16() as u32;
+    }
+    map[source.len()] = utf16;
+    map
+}
+
+fn convert_program_spans_to_utf16(program: &mut oxc_ast::ast::Program<'_>, map: &[u32]) {
+    use oxc_ast_visit::VisitMut;
+    struct SpanConverter<'a> {
+        map: &'a [u32],
+    }
+    impl<'a> VisitMut<'a> for SpanConverter<'_> {
+        fn visit_span(&mut self, span: &mut oxc_span::Span) {
+            if let Some(&s) = self.map.get(span.start as usize) {
+                span.start = s;
+            }
+            if let Some(&e) = self.map.get(span.end as usize) {
+                span.end = e;
+            }
+        }
+    }
+    let mut conv = SpanConverter { map };
+    conv.visit_program(program);
+}
+
+fn path_to_file_url(path: &Path) -> String {
+    let s = path.to_string_lossy().replace('\\', "/");
+    if s.starts_with('/') {
+        format!("file://{s}")
+    } else {
+        format!("file:///{s}")
+    }
+}

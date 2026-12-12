@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { definePage, defineStore, derive, LxError, requirePlugin, type, type PageLike } from "@lingxia/logic";
+import { definePage, defineStore, derive, lx, LxError, requirePlugin, type, type PageLike } from "@lingxia/logic";
 import { createLxMock, liveValue, mount, setLx, type LxMockOverrides } from "@lingxia/logic/testing";
 import { lxNow } from "./fixtures/lx-now.mjs";
 import attachPage from "./fixtures/attach-page.ts";
@@ -112,16 +112,50 @@ test("a hook that throws unmounts the page and puts lx back", async () => {
   }
 });
 
-test("pages mounted together share one lx", async () => {
-  const lx = createLxMock();
-  const first = await mount(kindsPage, { lx });
+test("pages mounted concurrently can share one lx or isolate distinct lx and plugin mocks", async () => {
+  const shared = createLxMock();
+  const first = await mount(kindsPage, { lx: shared });
   try {
-    await assert.rejects(mount(kindsPage, { lx: createLxMock() }), /different lx/);
-    const second = await mount(kindsPage, { lx });
+    const second = await mount(kindsPage, { lx: shared });
     await second.unmount();
-    assert.equal(lxNow(), lx, "the first page keeps its lx");
+    assert.equal(lxNow(), shared, "the first page keeps its lx");
   } finally {
     await first.unmount();
+  }
+
+  const makeLx = (name: string) =>
+    createLxMock({
+      pick: {
+        file: async () => {
+          await new Promise<void>(resolve => setTimeout(resolve, 10));
+          return { status: "ok", file: { path: `lx://temp/${name}`, name, size: 1, type: "application/pdf" } };
+        },
+      },
+    });
+  const pluginPage = definePage({
+    data: { file: "", tag: "" },
+    actions: page => ({
+      async run() {
+        const picked = await lx.pick.file();
+        const pay = await requirePlugin("pay");
+        const res = await pay.tag();
+        page.set({
+          file: picked.status === "ok" ? picked.file.name : "none",
+          tag: String(res),
+        });
+      },
+    }),
+  });
+  const [a, b] = await Promise.all([
+    mount(pluginPage, { lx: makeLx("a.pdf"), plugins: { pay: { tag: () => "alpha" } } }),
+    mount(pluginPage, { lx: makeLx("b.pdf"), plugins: { pay: { tag: () => "beta" } } }),
+  ]);
+  try {
+    await Promise.all([a.actions.run(), b.actions.run()]);
+    assert.deepEqual(a.data, { file: "a.pdf", tag: "alpha" });
+    assert.deepEqual(b.data, { file: "b.pdf", tag: "beta" });
+  } finally {
+    await Promise.all([a.unmount(), b.unmount()]);
   }
 });
 
@@ -386,7 +420,7 @@ test("persist: { key } reads and writes one lx.storage key", async () => {
     theme.set("light");
     await tick();
     assert.equal(stored.get("theme"), "light");
-    assert.throws(() => (theme.update as (recipe: () => void) => void)(() => {}), /theme: store\.update needs an object/);
+    assert.throws(() => (theme.update as unknown as (recipe: () => void) => void)(() => {}), /theme: store\.update needs an object/);
   } finally {
     setLx(undefined);
   }
@@ -663,3 +697,78 @@ test("a page used before setup returns throws an LxError, as in the runtime", as
   await mounted.unmount();
   assert.equal(thrown instanceof LxError && thrown.code === "E_INVALID_STATE", true);
 });
+
+test("store.update preserves frozen reference identity of untouched subtrees and rejects post-recipe draft writes", () => {
+  const store = defineStore({
+    kept: { deep: [1, 2, 3] },
+    changed: { count: 0 },
+  }, { name: "cow" });
+  const beforeKept = store.get().kept;
+  const beforeChanged = store.get().changed;
+  let leakedDraft!: { count: number };
+
+  store.update(d => {
+    leakedDraft = d.changed;
+    d.changed.count = 1;
+  });
+
+  assert.equal(store.get().kept, beforeKept, "untouched subtree keeps its exact reference");
+  assert.equal(store.get().changed === beforeChanged, false);
+  assert.equal(store.get().changed.count, 1);
+  assert.equal(Object.isFrozen(store.get().changed), true);
+  assert.throws(() => { leakedDraft.count = 2; }, /only usable inside the recipe/);
+});
+
+test("definePlugin validates plugin methods, freezes the API, and brands it", async () => {
+  const { definePlugin } = await import("@lingxia/logic");
+  const api = definePlugin({
+    ping: () => "pong",
+  });
+  assert.equal(Object.isFrozen(api), true);
+  assert.equal((api as Record<symbol, unknown>)[Symbol.for("lingxia.plugin")], true);
+  assert.throws(() => definePlugin([] as never), /definePlugin takes an object/);
+  assert.throws(() => definePlugin({ bad: 123 } as never), /'bad' must be a function/);
+});
+
+test("mount supports page.close(result), opener, surface, navigationBar, and orientation", async () => {
+  const sent: unknown[] = [];
+  const dialog = definePage({
+    result: type<{ saved: boolean }>(),
+    messages: type<{ out: { ping: string }; in: { pong: string } }>(),
+    actions: page => ({
+      configureChrome() {
+        void page.navigationBar.update({ title: "Edit" });
+        page.orientation.lock("landscape");
+      },
+      notifyOpener() {
+        page.opener?.send({ ping: "ready" });
+      },
+      finish() {
+        page.close({ saved: true });
+      },
+    }),
+  });
+  const mounted = await mount(dialog, {
+    lx: createLxMock(),
+    opener: { send: msg => sent.push(msg) },
+    surface: { kind: "page", placement: "float" },
+  });
+  try {
+    assert.equal(mounted.closed, false);
+    assert.equal(mounted.result, null);
+    assert.equal(mounted.page.surface?.placement, "float");
+    mounted.actions.configureChrome();
+    await tick();
+    assert.deepEqual(mounted.navigationBar, [{ title: "Edit" }]);
+    assert.equal(mounted.orientation, "landscape");
+    mounted.actions.notifyOpener();
+    assert.deepEqual(sent, [{ ping: "ready" }]);
+    mounted.actions.finish();
+    await tick();
+    assert.equal(mounted.closed, true);
+    assert.deepEqual(mounted.result, { status: "ok", value: { saved: true } });
+  } finally {
+    await mounted.unmount();
+  }
+});
+

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Fragment } from '../src/runtime/nodes.js';
 import { rendered } from './support/wire.mjs';
 import { audit } from '../compiler/index.mjs';
-import { h, List, childrenToArray, elementType, elementKey, cloneElement, describe, prepare, discard, reset, dispatch, useLocal, useRead, configureActions, createView, takeActionRequests } from '../src/internal.js';
+import { h, List, childrenToArray, elementType, elementKey, cloneElement, describe, prepare, discard, reset, useLocal, useRead, configureActions, createView, takeActionRequests } from '../src/internal.js';
 
 beforeEach(() => reset());
 
@@ -168,6 +168,12 @@ test('local JSON domain omits optional object fields without admitting invalid a
     reset();
     assert.throws(() => describe(() => { useLocal(initial); return h('text'); }, {}), /VIEW_LOCAL/);
   }
+  reset();
+  const bare = Object.assign(Object.create(null), { key: 'ok', drop: undefined });
+  describe(() => { local = useLocal(bare); return h('text'); }, {});
+  assert.deepEqual(local.value, { key: 'ok' });
+  assert.equal(Object.getPrototypeOf(local.value), Object.prototype);
+  assert.ok(Object.isFrozen(local.value));
 });
 
 test('set takes an updater that reads the latest value, including one not yet rendered', () => {

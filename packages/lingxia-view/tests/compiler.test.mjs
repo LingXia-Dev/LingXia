@@ -1243,14 +1243,18 @@ export function Page({ data }) {
   const ts = `export function useMenu(n: number) {
   const step = (by: number) => n + by;
   const rows = [1, 2].map(i => { const pick = () => i; return pick; });
-  return { open: () => n, rows };
+  const own = { get state() { return n; }, set state(_v: number) {}, scrollTo(id: string) { return id; }, go: () => step(1) };
+  return { open: () => n, rows, own };
 }
 export function sortRows(rows: number[]) {
   const by = (a: number, b: number) => a - b;
   return { order: () => rows.sort(by) };
 }`;
-  assert.deepEqual(wrapped(stabilizeClosures(ts, 'kit/menu.ts', 'kit/menu.ts', undefined, true)), ['(by: number) =', '() => n'],
-    'a script module keeps only what a hook makes itself');
+  const stabilizedTs = stabilizeClosures(ts, 'kit/menu.ts', 'kit/menu.ts', undefined, true);
+  assert.deepEqual(wrapped(stabilizedTs), ['(by: number) =', '() => step(1)', '() => n'],
+    'a script module keeps only standalone closures a hook makes itself, leaving object accessors and methods intact');
+  assert.match(stabilizedTs, /get state\(\) \{ return n; \}/);
+  assert.match(stabilizedTs, /scrollTo\(id: string\) \{ return id; \}/);
 });
 
 test('classes in a map checked with `satisfies Record<…>` are traced like any other map', async () => {
@@ -1301,7 +1305,15 @@ test('a written-out path over the segment limit fails the build at its d; a comp
   });
 });
 
-test('GPU View rejects importing @lingxia/native directly', async () => {
+test('GPU View rejects importing @lingxia/native or Logic-only @lingxia/logic subpaths as values, while allowing type imports and shared subpaths', async () => {
+  for (const spec of ['@lingxia/logic', '@lingxia/logic/page', '@lingxia/logic/store', '@lingxia/logic/mocks', '@lingxia/logic/automation', '@lingxia/logic/testing', '@lingxia/native', '@lingxia/native/echo']) {
+    flags(`import { x } from '${spec}';\nexport function render() { return <text>{String(x)}</text>; }`, /VIEW_LX:/);
+    flags(`export { x } from '${spec}';\nexport function render() { return <text>Hi</text>; }`, /VIEW_LX:/);
+    flags(`export function render() { return <button onClick={() => import('${spec}')}>Go</button>; }`, /VIEW_LX:/);
+    clean(`import type { X } from '${spec}';\nexport type { X } from '${spec}';\nexport function render() { return <text>Hi</text>; }`);
+  }
+  for (const shared of ['@lingxia/logic/error', '@lingxia/logic/time', '@lingxia/logic/format'])
+    clean(`import * as m from '${shared}';\nexport function render() { return <text>{String(Boolean(m))}</text>; }`);
   const dir = await mkdtemp(join(tmpdir(), 'lx-view-native-'));
   try {
     await writeFile(

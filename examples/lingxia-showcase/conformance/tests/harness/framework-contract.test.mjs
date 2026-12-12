@@ -6,5 +6,5 @@ const ui = readFileSync(new URL('../../../lxapp/pages/ui/index.tsx', import.meta
 
 test('the ui page exposes the redirected instance identity', () => {
   assert.match(ui, /data-testid="ui-page"/);
-  assert.match(ui, /data-instance-tag=\{String\(data\.instanceTag\)\}/);
+  assert.match(ui, /data-instance-tag=\{(?:String\(data\.instanceTag\)|data\.instanceTag)\}/);
 });

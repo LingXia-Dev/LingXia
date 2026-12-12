@@ -519,7 +519,6 @@ function backdropValue(name, raw, vars) {
 
 // `mask-image` fades: Tailwind's edge masks (`mask-t-from-*` …) and arbitrary linear gradients
 // to a side, as alpha stops the renderer intersects. Radial and conic masks are refused.
-const maskSides = { top: 'top', bottom: 'bottom', left: 'left', right: 'right' };
 function maskPosition(text) {
   let result = evaluate(text);
   if (result.unit?.startsWith('@')) result = folded(result);

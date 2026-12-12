@@ -1,39 +1,80 @@
-import ts from 'typescript';
-import { parseSource } from './source.mjs';
+import { forEachChild, isFunctionLike, isTypeNode, parseSource, unwrapParens } from './source.mjs';
 import { spliceInserts } from './insertion-map.mjs';
 
-const functionLike = node => ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node) ||
-  ts.isMethodDeclaration(node) || ts.isGetAccessor(node) || ts.isSetAccessor(node) || ts.isConstructorDeclaration(node);
-
-function bindingNames(name, into, declaration, kind) {
-  if (ts.isIdentifier(name)) into.set(name.text, { declaration, kind });
-  else for (const element of name.elements ?? []) if (!ts.isOmittedExpression(element)) bindingNames(element.name, into, declaration, kind);
+function bindingNames(pattern, into, declaration, kind) {
+  if (!pattern) return;
+  if (pattern.type === 'TSParameterProperty') {
+    bindingNames(pattern.parameter, into, declaration, kind);
+  } else if (pattern.type === 'AssignmentPattern') {
+    bindingNames(pattern.left, into, declaration, kind);
+  } else if (pattern.type === 'Identifier') {
+    into.set(pattern.name, { declaration, kind });
+  } else if (pattern.type === 'RestElement') {
+    bindingNames(pattern.argument, into, declaration, kind);
+  } else if (pattern.type === 'ObjectPattern') {
+    for (const prop of pattern.properties) {
+      bindingNames(prop.type === 'Property' ? prop.value : prop, into, declaration, kind);
+    }
+  } else if (pattern.type === 'ArrayPattern') {
+    for (const element of pattern.elements) {
+      if (element) bindingNames(element, into, declaration, kind);
+    }
+  }
 }
 
-const declarationKind = list => list.flags & ts.NodeFlags.Const ? 'const' : list.flags & ts.NodeFlags.Let ? 'let' : 'var';
+function isPatternTargetIdentifier(node) {
+  for (let cur = node; cur.parent; cur = cur.parent) {
+    const up = cur.parent;
+    if (up.type === 'AssignmentPattern') {
+      if (up.right === cur) return false;
+      continue;
+    }
+    if (up.type === 'Property') {
+      if (up.computed && up.key === cur) return false;
+      if (up.parent?.type === 'ObjectPattern') continue;
+      return false;
+    }
+    if (up.type === 'ObjectPattern' || up.type === 'ArrayPattern' || up.type === 'RestElement' || up.type === 'TSParameterProperty') continue;
+    if (up.type === 'VariableDeclarator' && up.id === cur) return true;
+    if (isFunctionLike(up) && up.params.includes(cur)) return true;
+    if (up.type === 'CatchClause' && up.param === cur) return true;
+    return false;
+  }
+  return false;
+}
 
 /** Names `scope` (a function or the module) declares itself, not inside the functions it holds. */
 function ownDeclarations(scope) {
   const names = new Map();
-  for (const parameter of scope.parameters ?? []) bindingNames(parameter.name, names, parameter, 'parameter');
+  for (const parameter of scope.params ?? []) bindingNames(parameter, names, parameter, 'parameter');
   const visit = node => {
-    if (ts.isVariableDeclarationList(node)) for (const declaration of node.declarations)
-      bindingNames(declaration.name, names, declaration, declarationKind(node));
-    if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node.name)
-      names.set(node.name.text, { declaration: node, kind: ts.isFunctionDeclaration(node) ? 'function' : 'class' });
-    if (ts.isCatchClause(node) && node.variableDeclaration) bindingNames(node.variableDeclaration.name, names, node.variableDeclaration, 'let');
-    if (ts.isImportDeclaration(node)) {
-      const clause = node.importClause;
-      if (clause?.name) names.set(clause.name.text, { declaration: node, kind: 'import' });
-      const bindings = clause?.namedBindings;
-      if (bindings && ts.isNamespaceImport(bindings)) names.set(bindings.name.text, { declaration: node, kind: 'import' });
-      if (bindings && ts.isNamedImports(bindings)) for (const element of bindings.elements) names.set(element.name.text, { declaration: node, kind: 'import' });
+    if (node.type === 'VariableDeclaration') {
+      for (const declaration of node.declarations) {
+        bindingNames(declaration.id, names, declaration, node.kind);
+      }
+    }
+    if ((node.type === 'FunctionDeclaration' || node.type === 'ClassDeclaration') && node.id) {
+      names.set(node.id.name, { declaration: node, kind: node.type === 'FunctionDeclaration' ? 'function' : 'class' });
+    }
+    if (node.type === 'CatchClause' && node.param) {
+      bindingNames(node.param, names, node.param, 'let');
+    }
+    if (node.type === 'ImportDeclaration') {
+      if (node.importKind !== 'type') {
+        for (const spec of node.specifiers) {
+          if (spec.importKind !== 'type') names.set(spec.local.name, { declaration: node, kind: 'import' });
+        }
+      }
       return;
     }
-    if (node !== scope && (functionLike(node) || ts.isClassLike(node))) return;
-    ts.forEachChild(node, visit);
+    if (node !== scope && (isFunctionLike(node) || node.type === 'ClassDeclaration' || node.type === 'ClassExpression')) return;
+    forEachChild(node, visit);
   };
-  ts.forEachChild(scope, visit);
+  if (scope.type === 'Program') {
+    for (const stmt of scope.body) visit(stmt);
+  } else if (scope.body) {
+    visit(scope.body);
+  }
   return names;
 }
 
@@ -44,24 +85,33 @@ function freeNames(fn) {
   const collect = scope => { for (const name of ownDeclarations(scope).keys()) own.add(name); };
   collect(fn);
   const visit = node => {
-    if (impure || ts.isTypeNode(node)) return;
-    if (node.kind === ts.SyntaxKind.ThisKeyword || node.kind === ts.SyntaxKind.SuperKeyword) { impure = true; return; }
-    if (functionLike(node)) collect(node);
-    if (ts.isIdentifier(node)) {
+    if (impure || isTypeNode(node)) return;
+    if (node.type === 'ThisExpression' || node.type === 'Super') { impure = true; return; }
+    if (isFunctionLike(node)) collect(node);
+    if (node.type === 'Identifier') {
       const parent = node.parent;
-      const named = (ts.isPropertyAccessExpression(parent) && parent.name === node) ||
-        (ts.isPropertyAssignment(parent) && parent.name === node) || ts.isJsxAttribute(parent) ||
-        ((ts.isJsxOpeningElement(parent) || ts.isJsxSelfClosingElement(parent) || ts.isJsxClosingElement(parent)) &&
-          parent.tagName === node && /^[a-z]/.test(node.text)) ||
-        ((ts.isBindingElement(parent) || ts.isParameter(parent) || ts.isVariableDeclaration(parent)) && parent.name === node) ||
-        (ts.isBindingElement(parent) && parent.propertyName === node) || ts.isLabeledStatement(parent) ||
-        ts.isBreakOrContinueStatement(parent);
-      if (node.text === 'arguments') impure = true;
-      else if (!named && !own.has(node.text) && !free.has(node.text)) free.set(node.text, node);
+      const named =
+        (parent.type === 'MemberExpression' && parent.property === node && !parent.computed) ||
+        (parent.type === 'Property' && parent.key === node && !parent.computed) ||
+        ((parent.type === 'MethodDefinition' || parent.type === 'PropertyDefinition' || parent.type === 'AccessorProperty') && parent.key === node && !parent.computed) ||
+        ((parent.type === 'FunctionDeclaration' || parent.type === 'FunctionExpression' || parent.type === 'ClassDeclaration' || parent.type === 'ClassExpression') && parent.id === node) ||
+        isPatternTargetIdentifier(node) ||
+        ((parent.type === 'LabeledStatement' || parent.type === 'BreakStatement' || parent.type === 'ContinueStatement') && parent.label === node) ||
+        parent.type === 'MetaProperty' ||
+        parent.type === 'ImportSpecifier' || parent.type === 'ImportDefaultSpecifier' || parent.type === 'ImportNamespaceSpecifier' ||
+        parent.type === 'ExportSpecifier';
+      if (node.name === 'arguments' && !named) impure = true;
+      else if (!named && !own.has(node.name) && !free.has(node.name)) free.set(node.name, node);
     }
-    ts.forEachChild(node, visit);
+    if (node.type === 'JSXIdentifier') {
+      const parent = node.parent;
+      const tagRef = (parent.type === 'JSXOpeningElement' && parent.name === node && !/^[a-z]/.test(node.name)) ||
+        (parent.type === 'JSXMemberExpression' && parent.object === node);
+      if (tagRef && !own.has(node.name) && !free.has(node.name)) free.set(node.name, node);
+    }
+    forEachChild(node, visit);
   };
-  ts.forEachChild(fn, visit);
+  forEachChild(fn, visit);
   return impure ? null : free;
 }
 
@@ -69,22 +119,30 @@ function freeNames(fn) {
 function reassigned(scope, name) {
   let found = false;
   const target = node => {
-    while (ts.isParenthesizedExpression(node)) node = node.expression;
-    if (ts.isIdentifier(node)) return node.text === name;
-    if (ts.isArrayLiteralExpression(node)) return node.elements.some(element => target(ts.isSpreadElement(element) ? element.expression : element));
-    if (ts.isObjectLiteralExpression(node)) return node.properties.some(property =>
-      ts.isShorthandPropertyAssignment(property) ? property.name.text === name
-        : ts.isPropertyAssignment(property) ? target(property.initializer) : ts.isSpreadAssignment(property) && target(property.expression));
+    node = unwrapParens(node);
+    if (!node) return false;
+    if (node.type === 'Identifier') return node.name === name;
+    if (node.type === 'AssignmentPattern') return target(node.left);
+    if (node.type === 'RestElement' || node.type === 'SpreadElement') return target(node.argument);
+    if (node.type === 'ArrayPattern' || node.type === 'ArrayExpression') {
+      return node.elements.some(element => element && target(element));
+    }
+    if (node.type === 'ObjectPattern' || node.type === 'ObjectExpression') {
+      return node.properties.some(property =>
+        property.type === 'RestElement' || property.type === 'SpreadElement'
+          ? target(property.argument)
+          : property.shorthand
+            ? property.key.name === name
+            : target(property.value));
+    }
     return false;
   };
   const visit = node => {
-    if (found) return;
-    if (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-        node.operatorToken.kind <= ts.SyntaxKind.LastAssignment && target(node.left)) found = true;
-    else if ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
-        (node.operator === ts.SyntaxKind.PlusPlusToken || node.operator === ts.SyntaxKind.MinusMinusToken) && target(node.operand)) found = true;
-    else if ((ts.isForOfStatement(node) || ts.isForInStatement(node)) && !ts.isVariableDeclarationList(node.initializer) && target(node.initializer)) found = true;
-    else ts.forEachChild(node, visit);
+    if (found || isTypeNode(node)) return;
+    if (node.type === 'AssignmentExpression' && target(node.left)) found = true;
+    else if (node.type === 'UpdateExpression' && (node.operator === '++' || node.operator === '--') && target(node.argument)) found = true;
+    else if ((node.type === 'ForOfStatement' || node.type === 'ForInStatement') && node.left.type !== 'VariableDeclaration' && target(node.left)) found = true;
+    else forEachChild(node, visit);
   };
   visit(scope);
   return found;
@@ -96,12 +154,13 @@ function reassigned(scope, name) {
  * reassigned or not yet initialized where the closure is made. Module `let`/`var` bindings count as
  * captures; module constants, imports and globals do not.
  */
-function captures(fn, file, moduleNames) {
+function captures(fn, moduleNames) {
   const free = freeNames(fn);
   if (!free) return null;
   const scopes = [];
-  for (let owner = fn.parent; owner && !ts.isSourceFile(owner); owner = owner.parent)
-    if (functionLike(owner)) scopes.push([owner, ownDeclarations(owner)]);
+  for (let owner = fn.parent; owner && owner.type !== 'Program'; owner = owner.parent) {
+    if (isFunctionLike(owner)) scopes.push([owner, ownDeclarations(owner)]);
+  }
   const names = [];
   for (const name of free.keys()) {
     const found = scopes.find(([, declared]) => declared.has(name));
@@ -111,7 +170,7 @@ function captures(fn, file, moduleNames) {
       continue;
     }
     const [scope, declared] = found, { declaration, kind } = declared.get(name);
-    if (kind !== 'function' && kind !== 'parameter' && declaration.end > fn.getStart(file)) return null;
+    if (kind !== 'function' && kind !== 'parameter' && declaration.end > fn.start) return null;
     if (kind !== 'const' && kind !== 'function' && kind !== 'class' && reassigned(scope, name)) return null;
     names.push(name);
   }
@@ -119,31 +178,55 @@ function captures(fn, file, moduleNames) {
 }
 
 // The name a function is declared or bound to.
-const declaredName = fn => (ts.isFunctionDeclaration(fn) || ts.isFunctionExpression(fn)) && fn.name ? fn.name.text
-  : ts.isVariableDeclaration(fn.parent) && fn.parent.initializer === fn && ts.isIdentifier(fn.parent.name) ? fn.parent.name.text : '';
+const declaredName = fn =>
+  (fn.type === 'FunctionDeclaration' || fn.type === 'FunctionExpression') && fn.id
+    ? fn.id.name
+    : fn.parent?.type === 'VariableDeclarator' && fn.parent.init === fn && fn.parent.id.type === 'Identifier'
+      ? fn.parent.id.name
+      : '';
 const isHook = fn => /^use[A-Z0-9]/.test(declaredName(fn));
 const isHookOrComponent = fn => isHook(fn) || /^[A-Z]/.test(declaredName(fn));
-const enclosing = node => { for (let at = node.parent; at && !ts.isSourceFile(at); at = at.parent) if (functionLike(at)) return at; };
+const enclosing = node => {
+  for (let cur = node.parent; cur && cur.type !== 'Program'; cur = cur.parent) {
+    if (isFunctionLike(cur)) return cur;
+  }
+  return undefined;
+};
 
 // Where a closure made during render is handed on: a JSX attribute's value (or a branch of it, or a
 // literal there), a JSX child, a `const` a render function declares, and what a hook returns; never a
 // call's argument (`items.map(x => …)`), which runs and is not kept. A script module (`hooksOnly`)
 // has only the closures a hook or a component makes itself.
 function handedOn(fn, hooksOnly) {
+  // An object/class method or accessor (`{ m() {} }`, `{ get x() {} }`) wraps a FunctionExpression, not a standalone expression to wrap.
+  if ((fn.parent?.type === 'Property' && (fn.parent.method || fn.parent.kind !== 'init')) || fn.parent?.type === 'MethodDefinition') return false;
   let node = fn, parent = fn.parent;
-  while (ts.isParenthesizedExpression(parent) || ts.isConditionalExpression(parent) && parent.condition !== node ||
-    ts.isBinaryExpression(parent) && [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken,
-      ts.SyntaxKind.QuestionQuestionToken].includes(parent.operatorToken.kind) || ts.isAsExpression(parent) ||
-    ts.isSatisfiesExpression(parent) || ts.isPropertyAssignment(parent) && parent.initializer === node ||
-    ts.isObjectLiteralExpression(parent) || ts.isArrayLiteralExpression(parent)) {
-    node = parent; parent = parent.parent;
+  while (
+    parent && (
+      parent.type === 'ParenthesizedExpression' ||
+      (parent.type === 'ConditionalExpression' && parent.test !== node) ||
+      (parent.type === 'LogicalExpression' && ['&&', '||', '??'].includes(parent.operator)) ||
+      parent.type === 'TSAsExpression' ||
+      parent.type === 'TSSatisfiesExpression' ||
+      (parent.type === 'Property' && parent.value === node && parent.parent?.type === 'ObjectExpression') ||
+      parent.type === 'ObjectExpression' ||
+      parent.type === 'ArrayExpression'
+    )
+  ) {
+    node = parent;
+    parent = parent.parent;
   }
   const maker = enclosing(fn);
-  if (!maker || hooksOnly && !isHookOrComponent(maker)) return false;
-  if (ts.isJsxExpression(parent) && (ts.isJsxAttribute(parent.parent) || ts.isJsxElement(parent.parent) || ts.isJsxFragment(parent.parent))) return true;
-  if (ts.isVariableDeclaration(parent) && parent.initializer === node && ts.isIdentifier(parent.name) &&
-      ts.isVariableDeclarationList(parent.parent) && parent.parent.flags & ts.NodeFlags.Const) return true;
-  const returner = ts.isReturnStatement(parent) ? enclosing(parent) : ts.isArrowFunction(parent) && parent.body === node ? parent : undefined;
+  if (!maker || (hooksOnly && !isHookOrComponent(maker))) return false;
+  if (parent?.type === 'JSXExpressionContainer' &&
+      (parent.parent?.type === 'JSXAttribute' || parent.parent?.type === 'JSXElement' || parent.parent?.type === 'JSXFragment')) {
+    return true;
+  }
+  if (parent?.type === 'VariableDeclarator' && parent.init === node && parent.id.type === 'Identifier' &&
+      parent.parent?.type === 'VariableDeclaration' && parent.parent.kind === 'const') {
+    return true;
+  }
+  const returner = parent?.type === 'ReturnStatement' ? enclosing(parent) : parent?.type === 'ArrowFunctionExpression' && parent.body === node ? parent : undefined;
   return returner === maker && isHook(maker);
 }
 
@@ -157,11 +240,11 @@ export function stabilizeClosures(source, filename, label, log, hooksOnly = fals
   const file = parseSource(filename, source);
   const moduleNames = ownDeclarations(file), edits = [];
   const visit = node => {
-    if ((ts.isArrowFunction(node) || ts.isFunctionExpression(node)) && handedOn(node, hooksOnly)) {
-      const names = captures(node, file, moduleNames);
-      if (names) edits.push([node.getStart(file), node.end, `${label}:${node.getStart(file)}`, names]);
+    if ((node.type === 'ArrowFunctionExpression' || node.type === 'FunctionExpression') && handedOn(node, hooksOnly)) {
+      const names = captures(node, moduleNames);
+      if (names) edits.push([node.start, node.end, `${label}:${node.start}`, names]);
     }
-    ts.forEachChild(node, visit);
+    forEachChild(node, visit);
   };
   visit(file);
   // Inner closures sit inside outer ones' text: splice from the end; where an inner and an outer
@@ -181,14 +264,20 @@ const volatileGlobals = new Set(['Date', 'performance']);
 export function volatileComponent(fn, moduleNames) {
   let found = false;
   const visit = node => {
-    if (found || ts.isTypeNode(node)) return;
-    if (ts.isIdentifier(node) && !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)) {
-      const binding = moduleNames.get(node.text);
-      if (volatileGlobals.has(node.text) && !binding) found = true;
+    if (found || isTypeNode(node)) return;
+    if (node.type === 'Identifier' &&
+        !(node.parent?.type === 'MemberExpression' && node.parent.property === node && !node.parent.computed) &&
+        !(node.parent?.type === 'Property' && node.parent.key === node && !node.parent.computed)) {
+      const binding = moduleNames.get(node.name);
+      if (volatileGlobals.has(node.name) && !binding) found = true;
       if (binding && (binding.kind === 'let' || binding.kind === 'var')) found = true;
     }
-    if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'Math' && node.name.text === 'random') found = true;
-    ts.forEachChild(node, visit);
+    if (node.type === 'MemberExpression' && !node.computed &&
+        node.object.type === 'Identifier' && node.object.name === 'Math' &&
+        node.property.type === 'Identifier' && node.property.name === 'random') {
+      found = true;
+    }
+    forEachChild(node, visit);
   };
   visit(fn);
   return found;

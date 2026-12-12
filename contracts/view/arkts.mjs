@@ -38,9 +38,10 @@ export function frameArkTS(schema) {
     `/** \`${name}\` values. */\nexport class GpuFrame${name}Values {\n${def.enum.map(value => `  static readonly ${constant(camel(value))}: string = ${JSON.stringify(value)};`).join('\n')}\n}`);
   const tags = Object.entries(types).filter(([, def]) => def.tagged).map(([name, def]) =>
     `/** \`${name}\` variants, by its \`${def.tagged}\` key. */\nexport class GpuFrame${name}Kinds {\n${Object.keys(def.variants).map(variant => `  static readonly ${constant(camel(variant))}: string = ${JSON.stringify(variant)};`).join('\n')}\n}`);
+  const limits = `/** IEEE-754 safe integer bounds for JSON-carried \`u64\`, \`usize\` and \`i64\` fields. */\nexport class GpuFrameLimits {\n  static readonly MAX_SAFE_INTEGER: number = 9007199254740991;\n  static readonly MIN_SAFE_INTEGER: number = -9007199254740991;\n}`;
   return `${header}// The frame contract the Harmony SDK decodes: ${Object.entries(messages).map(([name, type]) => `${name} = ${type}`).join(', ')}.
 
-${[...enums, ...tags, ...interfaces].join('\n\n')}
+${[limits, ...enums, ...tags, ...interfaces].join('\n\n')}
 `;
 }
 

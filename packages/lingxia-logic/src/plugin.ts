@@ -30,7 +30,16 @@ export type ResolvedPlugin<Alias extends string> = Alias extends keyof LxAppPlug
 
 /** Defines the public API exported by an `lxplugin`'s `lxplugin.ts` default export. */
 export function definePlugin<T extends object>(api: T): T {
-  return api;
+  if (api === null || typeof api !== 'object' || Array.isArray(api)) {
+    throw new TypeError('definePlugin takes an object of plugin methods');
+  }
+  for (const [key, value] of Object.entries(api)) {
+    if (typeof value !== 'function') {
+      throw new TypeError(`definePlugin: '${key}' must be a function`);
+    }
+  }
+  Object.defineProperty(api, Symbol.for('lingxia.plugin'), { value: true });
+  return Object.freeze(api);
 }
 
 /** How a plugin entry page is shown by `lx.plugin.open`: as `placement` takes it in `lx.nav.open`. */

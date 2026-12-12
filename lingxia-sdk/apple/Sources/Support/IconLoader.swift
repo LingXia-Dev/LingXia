@@ -209,10 +209,12 @@ enum LxIcon {
 
     /// Bundled LingXia mark: the last resort, when neither the registry nor
     /// the host product has artwork.
+    @MainActor
     static func defaultLxappMark() -> NSImage? {
         defaultLxappMarkImage
     }
 
+    @MainActor
     private static let defaultLxappMarkImage: NSImage? = Bundle.lingxiaResources.url(
         forResource: "lxapp_default",
         withExtension: "png",

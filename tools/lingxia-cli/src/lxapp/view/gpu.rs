@@ -1,8 +1,7 @@
 use crate::lxapp::{framework::is_gpu_page, options::BuildOptions, project::Project};
-use anyhow::{Context, Result, bail};
-use std::io::Write;
+use anyhow::{Context, Result};
+#[cfg(test)]
 use std::path::Path;
-use std::process::{Command, Stdio};
 
 /// Each page's action catalog, read from its Logic.
 pub(crate) fn catalogs(
@@ -40,10 +39,6 @@ pub(super) fn build(project: &Project, options: &BuildOptions, dev: bool) -> Res
         std::fs::write(&output, serde_json::to_string(&pack)?)
             .with_context(|| format!("write {}", output.display()))?;
     }
-    // The page compiler loads the project's TypeScript too.
-    if let Ok(tsc) = crate::lxapp::typecheck::resolve_tsc(&project.root) {
-        crate::lxapp::typecheck::supported_typescript(&tsc)?;
-    }
     let catalogs = catalogs(project, &pages, dev)?;
     let inputs_record = options.inputs_record.clone().unwrap_or_else(|| {
         let mode = if options.dev_session { "dev" } else { "build" };
@@ -54,48 +49,30 @@ pub(super) fn build(project: &Project, options: &BuildOptions, dev: bool) -> Res
             .join(mode)
             .join("gpu-inputs.json")
     });
-    let paths = serde_json::json!({
+    let compiler_opts = serde_json::json!({
+        "dev": dev,
         "messages": options.messages,
         "inputsRecord": inputs_record,
         "looks": looks,
         "languages": crate::lxapp::declared_languages(&project.root),
     });
-    // On stdin: the catalogs of a large app pass Windows' 32 767-character command line.
-    let request = serde_json::json!({
-        "pages": pages,
-        "output": project.output_dir.to_string_lossy(),
-        "catalogs": catalogs,
-        "dev": dev,
-        "paths": paths,
-    });
-    let script = "import { buildPages } from '@lingxia/view/compiler'; let input = ''; for await (const c of process.stdin) input += c; const { pages, output, catalogs, dev, paths } = JSON.parse(input); await buildPages(process.cwd(), pages, output, catalogs, { dev, ...paths });";
-    let mut child = Command::new("node")
-        .args(["--input-type=module", "--eval", script])
-        .current_dir(&project.root)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::inherit())
-        .stderr(Stdio::piped())
-        .spawn()
-        .context("Failed to start GPU page compiler; install @lingxia/view in the lxapp")?;
-    child
-        .stdin
-        .take()
-        .context("GPU page compiler stdin")?
-        .write_all(request.to_string().as_bytes())?;
-    let result = child.wait_with_output()?;
-    // Carried in the error so a caller in another terminal (`dev listen`) shows it too.
-    let stderr = String::from_utf8_lossy(&result.stderr);
-    if !result.status.success() {
-        if let Some(missing) = missing_module(&stderr) {
-            bail!("{}", missing.message(&project.root));
-        }
-        bail!("GPU page compilation failed:\n{}", diagnostic(&stderr));
-    }
-    eprint!("{stderr}");
+    let page_list: Vec<String> = pages.iter().map(|p| (*p).to_owned()).collect();
+    let mut compiler = super::compiler::ViewCompiler::new(&project.root)?;
+    // The embedded compiler already streams grouped diagnostics through console.warn.
+    compiler
+        .build_pages(
+            &project.root,
+            &page_list,
+            &project.output_dir,
+            &serde_json::Value::Object(catalogs),
+            &compiler_opts,
+        )
+        .map_err(|err| anyhow::anyhow!("GPU page compilation failed:\n{err:#}"))?;
     Ok(())
 }
 
 /// What Node could not load: a package by name, or a file by path, and who imported it.
+#[cfg(test)]
 #[derive(Debug, PartialEq)]
 struct MissingModule {
     package: bool,
@@ -104,6 +81,7 @@ struct MissingModule {
 }
 
 /// Node's `ERR_MODULE_NOT_FOUND`, which arrives with a stack that names only Node internals.
+#[cfg(test)]
 fn missing_module(stderr: &str) -> Option<MissingModule> {
     let line = stderr
         .lines()
@@ -119,6 +97,7 @@ fn missing_module(stderr: &str) -> Option<MissingModule> {
     })
 }
 
+#[cfg(test)]
 impl MissingModule {
     fn message(&self, lxapp: &Path) -> String {
         let folder = lxapp.display();
@@ -145,6 +124,7 @@ impl MissingModule {
 
 /// The compiler's message without Node's source excerpt and stack; all of stderr when it
 /// threw nothing recognisable.
+#[cfg(test)]
 fn diagnostic(stderr: &str) -> String {
     let lines: Vec<&str> = stderr.lines().collect();
     let thrown = lines.iter().position(|line| {

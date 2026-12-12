@@ -1,4 +1,4 @@
-import { immutable, has } from './data.js';
+import { immutable, isPlainObject, jsonStringBytes, has } from './data.js';
 import { bridgeError, codeShaped, throwableCode } from './errors.js';
 import { outsideRender } from './state.js';
 import { createStream } from './stream.js';
@@ -112,8 +112,6 @@ export const pressEvent = (timeStamp, click) => {
 };
 
 const isSignal = value => typeof globalThis.AbortSignal === 'function' && value instanceof globalThis.AbortSignal;
-const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value) &&
-  [Object.prototype, null].includes(Object.getPrototypeOf(value));
 
 /**
  * A call's payload and signal. A second argument is `{ signal? }`; a lone one is that only when it is
@@ -122,9 +120,9 @@ const plain = value => value !== null && typeof value === 'object' && !Array.isA
 export function callArguments(args) {
   if (args.length > 2) throw Error('VIEW_ACTION: expected (payload?, { signal? })');
   let [params, options] = args;
-  if (args.length === 1 && plain(params) && Object.keys(params).length === 1 && isSignal(params.signal)) [params, options] = [undefined, params];
+  if (args.length === 1 && isPlainObject(params) && Object.keys(params).length === 1 && isSignal(params.signal)) [params, options] = [undefined, params];
   if (pressEvents.has(params)) params = undefined;
-  if (options !== undefined && !(plain(options) && Object.keys(options).every(key => key === 'signal') && (options.signal === undefined || isSignal(options.signal))))
+  if (options !== undefined && !(isPlainObject(options) && Object.keys(options).every(key => key === 'signal') && (options.signal === undefined || isSignal(options.signal))))
     throw Error('VIEW_ACTION: call options are { signal?: AbortSignal }');
   return { params, signal: options?.signal };
 }
@@ -148,12 +146,12 @@ const kindOf = value => value === null ? 'null' : typeof value === 'number' ? St
 // JSON's rule: an `undefined` field is left out and an `undefined` element is `null`.
 function payload(value, refuse, path, depth, budget, ancestors) {
   if (depth > 64) throw Error('VIEW_LOCAL: value too deep');
-  if ((budget.left -= typeof value === 'string' ? value.length + 2 : 8) < 0) throw Error(`VIEW_LIMIT: ${budget.what} payload too large`);
+  if ((budget.left -= typeof value === 'string' ? jsonStringBytes(value, budget.left) : 8) < 0) throw Error(`VIEW_LIMIT: ${budget.what} payload too large`);
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   const array = Array.isArray(value);
-  const plain = !array && value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype;
-  if (array || plain) {
+  const isObj = !array && isPlainObject(value);
+  if (array || isObj) {
     const here = path ? (path.startsWith('[') ? `argument${path}` : `argument.${path}`) : 'argument';
     if (ancestors.has(value)) {
       const code = budget.what === 'action' ? 'VIEW_ACTION' : 'VIEW_CHANNEL';
@@ -166,9 +164,11 @@ function payload(value, refuse, path, depth, budget, ancestors) {
       const out = {};
       for (const [k, v] of Object.entries(value)) {
         if (v === undefined) continue;
-        budget.left -= k.length + 3;
+        if ((budget.left -= jsonStringBytes(k, budget.left) + 1) < 0) throw Error(`VIEW_LIMIT: ${budget.what} payload too large`);
         const nextPath = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k) ? (path ? `${path}.${k}` : k) : `${path}[${JSON.stringify(k)}]`;
-        out[k] = payload(v, refuse, nextPath, depth + 1, budget, ancestors);
+        const item = payload(v, refuse, nextPath, depth + 1, budget, ancestors);
+        if (k === '__proto__') Object.defineProperty(out, k, { value: item, writable: true, enumerable: true, configurable: true });
+        else out[k] = item;
       }
       return Object.freeze(out);
     } finally { ancestors.delete(value); }

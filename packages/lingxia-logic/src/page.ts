@@ -430,46 +430,19 @@ export function definePage<
   Params = UndeclaredParams,
   Result = never,
   Messages = never,
-  Actions extends object = {},
+  SetupActions extends object = {},
+  DirectActions extends object = {},
   R = {},
   Follow extends FollowMap = {},
   Errors extends object = {},
+  S = unknown,
+  A = unknown,
 >(definition: PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & {
   /** Runs once per instance, before `onLoad`, and returns its hooks and `actions`. */
-  setup?: (page: PageApi<Data, Params, Result, Messages, Follow>) => PageSetup<Params, Actions> & R & ExactSetup<R> & SyncSetup<R>;
-  /** Not with `setup`: `setup` returns the actions. */
-  actions?: undefined;
-}): PageDefinition<WithFollowed<Data, Follow>, Actions, Params, Result, Messages, Errors>;
-export function definePage<
-  Data extends object = {},
-  Params = UndeclaredParams,
-  Result = never,
-  Messages = never,
-  Actions extends object = {},
-  S = never,
-  Follow extends FollowMap = {},
-  Errors extends object = {},
->(definition: PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & {
-  /** Builds the actions once per instance. */
-  actions: (page: PageApi<Data, Params, Result, Messages, Follow>) => Actions & ThisType<void> & SyncActions<Actions>;
-  /** Not with `actions`. */
-  setup?: S & OnlyOne<S>;
-}): PageDefinition<WithFollowed<Data, Follow>, Actions, Params, Result, Messages, Errors>;
-export function definePage<
-  Data extends object = {},
-  Params = UndeclaredParams,
-  Result = never,
-  Messages = never,
-  Actions extends object = {},
-  S = never,
-  Follow extends FollowMap = {},
-  Errors extends object = {},
->(definition: PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & {
-  /** The actions as a plain object, when they need no `page`. */
-  actions: Actions & ThisType<void> & ActionMap<Actions>;
-  /** Not with `actions`. */
-  setup?: S & OnlyOne<S>;
-}): PageDefinition<WithFollowed<Data, Follow>, Actions, Params, Result, Messages, Errors>;
+  setup?: S & ((page: PageApi<Data, Params, Result, Messages, Follow>) => PageSetup<Params, SetupActions> & R & ExactSetup<R> & SyncSetup<R>);
+  /** Builds the actions once per instance (`page => ({ … })`), or gives a plain object of action functions when they need no `page`. Not with `setup`. */
+  actions?: A & PageActionsInput<PageApi<Data, Params, Result, Messages, Follow>, DirectActions>;
+} & ForbidSetupAndActions<NoInfer<S>, NoInfer<A>>): PageDefinition<WithFollowed<Data, Follow>, ResolvedPageActions<SetupActions, DirectActions, A>, Params, Result, Messages, Errors>;
 export function definePage(definition: { setup?: unknown; actions?: unknown }): unknown {
   if (definition === null || typeof definition !== 'object') {
     throw new TypeError('definePage takes { params?, result?, messages?, errors?, data?, setup? or actions? }');
@@ -521,16 +494,29 @@ export function defineApp<C extends AppConfig>(config: C & ExactApp<C> & ThisTyp
   return config;
 }
 
+/** Top-level `actions`: a factory taking `page` or a plain map of action functions. */
+type PageActionsInput<Page, Actions> =
+  | ((page: Page) => Actions & ThisType<void> & SyncActions<Actions>)
+  | (Actions & { readonly arguments?: never } & ThisType<void>);
+
+/** Picks `actions` when given directly, else the `actions` returned from `setup`. */
+type ResolvedPageActions<SetupActions, DirectActions, A> = unknown extends A
+  ? SetupActions
+  : A extends (...args: never[]) => unknown
+    ? DirectActions
+    : A;
+
+/** Rejects an `async` `actions(page)` factory. */
 type SyncActions<A> = A extends PromiseLike<unknown>
   ? { 'LingXia type error': 'actions(page) is synchronous; start async work in an action' }
   : unknown;
 
-type ActionMap<A> = A extends (...args: never[]) => unknown
-  ? { 'LingXia type error': 'actions is an object of functions, or page => ({ … }) returning one synchronously' }
-  : unknown;
-
-type OnlyOne<S> = [S] extends [never] ? unknown
-  : { 'LingXia type error': 'give setup or actions, not both; with setup, return actions from it' };
+/** Rejects passing both `setup` and top-level `actions`. */
+type ForbidSetupAndActions<S, A> = unknown extends S
+  ? unknown
+  : unknown extends A
+    ? unknown
+    : { setup?: { 'LingXia type error': 'give setup or actions, not both; with setup, return actions from it' } };
 
 export type { JsonValue };
 

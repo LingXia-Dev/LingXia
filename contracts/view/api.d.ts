@@ -213,6 +213,7 @@ declare const localCell: unique symbol;
  */
 export type LocalData<T> = unknown extends T ? T : T extends string | number | boolean | null ? T
   : T extends (...args: any[]) => any ? never
+  : T extends Date | RegExp | Map<unknown, unknown> | Set<unknown> | PromiseLike<unknown> | symbol | bigint ? never
   : T extends readonly unknown[] ? { [K in keyof T]: LocalData<T[K]> }
   : T extends object ? { [K in keyof T]: T[K] extends undefined ? undefined : LocalData<T[K]> } : never;
 declare const handleKind: unique symbol;
@@ -308,8 +309,9 @@ export type RangeBindingProps =
 export type OpenProps =
   | { bind: Local<boolean>; open?: never }
   | { bind?: never; open: boolean };
+type LocalDataGuard<T> = [T] extends [LocalData<T>] ? [] : [local_state_must_be_JSON_data: never];
 /** Local state of this call site in the component; it survives reordered calls and hot edits. */
-export declare function useLocal<T>(initial: T, ...invalid: [T] extends [LocalData<T>] ? [] : [never]): Local<T>;
+export declare function useLocal<T>(initial: T, ...invalid: LocalDataGuard<T>): Local<T>;
 
 /** A value a `Provider` hands its subtree: plain data, functions or handles such as `Local`. */
 export interface Context<T> {

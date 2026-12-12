@@ -52,7 +52,7 @@ pub(crate) fn check(files: &[HostFile]) -> Result<(), String> {
             .name
             .as_deref()
             .is_none_or(|name| !name.is_empty() && name.len() <= MAX_NAME_BYTES && printable(name));
-        if !path || !mime || !name || file.size > (1 << 53) {
+        if !path || !mime || !name || file.size > crate::protocol::MAX_FRAME_SAFE_INTEGER {
             return Err("VIEW_INPUT: invalid file".into());
         }
     }

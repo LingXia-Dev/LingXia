@@ -1,10 +1,17 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync } from "node:fs";
 import { LxError } from "@lingxia/logic/error";
 import { lx as importedLx } from "./node.js";
 
 // Read right after node.js ran, so they are this copy's even if another copy loads later.
-const { setLx, setPluginMock, clearPluginMocks } = globalThis[Symbol.for("lingxia.logic.testHooks")];
+const {
+  setLx,
+  setPluginMock,
+  clearPluginMocks,
+  buildPluginProxy,
+  mountScope: owner,
+  enterMount,
+  leaveMount,
+} = globalThis[Symbol.for("lingxia.logic.testHooks")];
 export { setLx, setPluginMock, clearPluginMocks };
 import { liveValue } from "./dist/testing/mock.js";
 
@@ -21,38 +28,11 @@ function unsupported(member) {
   return new LxError(`${member} is not available in mount()`, { code: "E_NOT_SUPPORTED" });
 }
 
-// `lx` is one module binding per process, so mounted pages share one `lx`: a second page with a
-// different one throws instead of swapping it under the first.
 const live = new Set();
-let ownLx;
-let previousLx;
-
-function claimLx(lx) {
-  if (live.size > 0) {
-    if (lx !== ownLx) {
-      throw new Error(
-        "mount: another mounted page uses a different lx; unmount it first, or pass both the same lx",
-      );
-    }
-    return;
-  }
-  ownLx = lx;
-  previousLx = importedLx;
-  setLx(lx);
-}
-
-function releaseLx(token) {
-  live.delete(token);
-  if (live.size === 0) {
-    setLx(previousLx);
-    ownLx = previousLx = undefined;
-  }
-}
 
 // A timer belongs to the page whose setup, hook or action started it, followed through `await`
 // by async context; one started from the test body or another page is not this page's.
 const realTimers = { setTimeout, clearTimeout, setInterval, clearInterval };
-const owner = new AsyncLocalStorage();
 const forget = (id) => {
   for (const token of live) token.timers.delete(id);
 };
@@ -63,14 +43,16 @@ function trackTimers() {
     if (!token || typeof fn !== "function") return realTimers.setTimeout(fn, ...rest);
     const id = realTimers.setTimeout((...args) => {
       token.timers.delete(id);
-      fn(...args);
+      owner.run(token, () => fn(...args));
     }, ...rest);
     token.timers.set(id, { kind: "timeout", at: startedAt() });
     return id;
   };
-  globalThis.setInterval = (...args) => {
-    const id = realTimers.setInterval(...args);
-    owner.getStore()?.timers.set(id, { kind: "interval", at: startedAt() });
+  globalThis.setInterval = (fn, ...rest) => {
+    const token = owner.getStore();
+    if (!token || typeof fn !== "function") return realTimers.setInterval(fn, ...rest);
+    const id = realTimers.setInterval((...args) => owner.run(token, () => fn(...args)), ...rest);
+    token.timers.set(id, { kind: "interval", at: startedAt() });
     return id;
   };
   globalThis.clearTimeout = (id) => {
@@ -130,7 +112,7 @@ function owned(token, value) {
 let mounted = 0;
 
 // `page.after`/`page.every` run on this clock in `mount`; `advance` moves it and lets each run settle.
-function manualClock() {
+function manualClock(getToken) {
   let now = 0;
   let next = 0;
   const due = new Map();
@@ -146,6 +128,7 @@ function manualClock() {
     },
     async advance(ms) {
       if (typeof ms !== "number" || !(ms >= 0)) throw new TypeError("advance takes a number of ms");
+      const token = getToken();
       // Work already under way (a run that just ended) schedules before the clock moves.
       await settle();
       const end = now + ms;
@@ -157,7 +140,7 @@ function manualClock() {
         if (!first) break;
         due.delete(first[0]);
         now = first[1].at;
-        first[1].fn();
+        owner.run(token, () => first[1].fn());
         await settle();
       }
       now = end;
@@ -167,19 +150,38 @@ function manualClock() {
 }
 
 export async function mount(definition, options = {}) {
-  const { params = {}, lx = importedLx, plugins, name = "page", leakedTimers = "fail", unhandled = "fail" } = options;
+  const hasExplicitLx = Object.prototype.hasOwnProperty.call(options, "lx") && options.lx !== undefined;
+  const { params = {}, plugins, name = "page", leakedTimers = "fail", unhandled = "fail", opener, surface } = options;
+  const lx = hasExplicitLx ? options.lx : importedLx;
   if (unhandled !== "fail" && unhandled !== "allow") throw new TypeError("mount: unhandled is 'fail' or 'allow'");
   if (options.env !== undefined && (options.env === null || typeof options.env !== "object")) {
     throw new TypeError("mount: env is an object of the fields to change");
   }
+  if (opener !== undefined && (opener === null || typeof opener !== "object")) {
+    throw new TypeError("mount: opener must be an object ({ send?, onMessage? })");
+  }
+  if (surface !== undefined && (surface === null || typeof surface !== "object")) {
+    throw new TypeError("mount: surface must be an object");
+  }
+  const scopedPlugins = new Map();
+  if (plugins && typeof plugins === "object") {
+    for (const [alias, handlers] of Object.entries(plugins)) {
+      scopedPlugins.set(alias, buildPluginProxy(alias, handlers));
+    }
+  }
+  const token = { timers: new Map(), lx, plugins: scopedPlugins };
   // A phone: what a page sees unless the test says otherwise.
   const env = liveValue(Object.freeze({ sizeClass: "compact", canDock: false, ...options.env }));
   const failures = [];
+  const navigationBarPatches = [];
+  let currentOrientation = null;
+  let pageClosed = false;
+  let settledResult = null;
   // Page.js runs in this realm, so page data keeps the test's `Object.prototype`,
   // but its globals land on this scope, not on the test's `globalThis`.
   const scope = Object.create(globalThis);
   scope.globalThis = scope;
-  Object.defineProperty(scope, "lx", { get: () => importedLx });
+  Object.defineProperty(scope, "lx", { get: () => token.lx });
   // Stores live on the real global; they must see a page.update recipe in progress.
   const recipeDepth = Symbol.for("lingxia.recipeDepth");
   Object.defineProperty(scope, recipeDepth, { get: () => globalThis[recipeDepth], set: (n) => { globalThis[recipeDepth] = n; } });
@@ -193,15 +195,26 @@ export async function mount(definition, options = {}) {
       ack();
       return Promise.resolve();
     }
+    _leave() {
+      pageClosed = true;
+      this._settleResult("pageClose");
+    }
   };
   scope.__LX_PAGE_NATIVE__ = {
-    navigationBarUpdate: async () => {},
+    navigationBarUpdate: async (_id, patch) => {
+      navigationBarPatches.push(Object.freeze(structuredClone(patch)));
+    },
     // As the host does: the indicator shows, then onRefresh runs; a failure reaches page.refresh().
     startRefresh() {
       Promise.resolve().then(() => hook("onRefresh")).catch(() => {});
     },
     stopRefresh() {},
-    orientationLock() {},
+    orientationLock(_id, next) {
+      if (next !== undefined && next !== "portrait" && next !== "landscape") {
+        throw new LxError("orientation.lock takes 'portrait' or 'landscape'", { code: "E_INVALID_ARG" });
+      }
+      currentOrientation = next ?? null;
+    },
     videoStream() {
       throw unsupported("page.videoStream");
     },
@@ -211,11 +224,11 @@ export async function mount(definition, options = {}) {
       let first = true;
       return env.watch((value) => {
         if (first) first = false;
-        else callback(value);
+        else owner.run(token, () => callback(value));
       });
     },
   };
-  const clock = manualClock();
+  const clock = manualClock(() => token);
   scope.__LX_PAGE_CLOCK__ = clock;
   // The same failures the runtime hands `App.onError`, kept in order and never merged.
   scope.__LX_REPORT_FAILURE__ = (raw, page) => {
@@ -227,16 +240,8 @@ export async function mount(definition, options = {}) {
   new Function("scope", `with (scope) {\n${pageRuntime()}\n}`)(scope);
   scope.__lxCaptureTimers();
 
-  claimLx(lx);
-  const installedPlugins = [];
-  if (plugins && typeof plugins === "object") {
-    for (const [alias, handlers] of Object.entries(plugins)) {
-      setPluginMock(alias, handlers);
-      installedPlugins.push(alias);
-    }
-  }
-  const token = { timers: new Map() };
   live.add(token);
+  enterMount(token);
   trackTimers();
   let svc;
   let unmounted = false;
@@ -252,11 +257,10 @@ export async function mount(definition, options = {}) {
         realTimers.clearInterval(id);
       }
     } finally {
-      for (const alias of installedPlugins) {
-        setPluginMock(alias, null);
-      }
+      scopedPlugins.clear();
       token.timers.clear();
-      releaseLx(token);
+      live.delete(token);
+      leaveMount(token);
       untrackTimers();
     }
     return leaked;
@@ -273,6 +277,26 @@ export async function mount(definition, options = {}) {
     svc = owner.run(token, () =>
       scope.__LX_CREATE_PAGE__(path, path, instanceId, false, JSON.stringify({ name, params })),
     );
+    svc._bindResult().then((outcome) => {
+      settledResult = Object.freeze(outcome);
+    });
+    if (opener) {
+      svc.opener = Object.freeze({
+        send: typeof opener.send === "function" ? opener.send : () => {},
+        onMessage: typeof opener.onMessage === "function" ? opener.onMessage : () => () => {},
+      });
+    }
+    if (surface) {
+      const userClose = surface.close;
+      svc.surface = Object.freeze({
+        ...surface,
+        async close() {
+          if (typeof userClose === "function") await userClose();
+          pageClosed = true;
+          svc._settleResult("surfaceClosed");
+        },
+      });
+    }
     await hook("onLoad", params);
     await hook("onShow", {});
     await hook("onReady");
@@ -293,6 +317,18 @@ export async function mount(definition, options = {}) {
     actions,
     page: svc.page,
     env,
+    get closed() {
+      return pageClosed;
+    },
+    get result() {
+      return settledResult;
+    },
+    get navigationBar() {
+      return navigationBarPatches.slice();
+    },
+    get orientation() {
+      return currentOrientation;
+    },
     show: (options = {}) => hook("onShow", options),
     refresh: () => hook("onRefresh"),
     advance: (ms) => clock.advance(ms),
@@ -307,6 +343,7 @@ export async function mount(definition, options = {}) {
       if (unmounted) return;
       let leaked;
       try {
+        svc._settleResult("unmount");
         // As the runtime does: the signal aborts just before `onUnload`.
         svc._abortLifetime();
         await hook("onUnload");

@@ -21,20 +21,27 @@ export function isFrozen(value) {
 const extensions = new WeakMap();
 export const extended = items => extensions.get(items);
 
+export const isPlainObject = value => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+};
+
 export function immutable(value, depth = 0, omitUndefined = false, budget) {
   if (depth > 64) throw Error('VIEW_LOCAL: value too deep');
-  // `budget` bounds what crosses to Logic about as its JSON text would, without encoding it.
-  if (budget && (budget.left -= typeof value === 'string' ? value.length + 2 : 8) < 0) throw Error(`VIEW_LIMIT: ${budget.what} payload too large`);
+  // `budget` bounds what crosses to Logic as UTF-8 JSON bytes, including escapes.
+  if (budget && (budget.left -= typeof value === 'string' ? jsonStringBytes(value, budget.left) : 8) < 0) throw Error(`VIEW_LIMIT: ${budget.what} payload too large`);
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (Array.isArray(value)) return freeze(value.map(v => immutable(v, depth + 1, omitUndefined, budget)));
-  if (value && Object.getPrototypeOf(value) === Object.prototype) {
+  const proto = value && typeof value === 'object' ? Object.getPrototypeOf(value) : undefined;
+  if (proto === Object.prototype || proto === null) {
     // One plain loop: each appended row passes here, and interpreted engines pay per intermediate array.
     const out = {};
     for (const k of Object.keys(value)) {
       const v = value[k];
       if (omitUndefined && v === undefined) continue;
-      if (budget) budget.left -= k.length + 3;
+      if (budget && (budget.left -= jsonStringBytes(k, budget.left) + 1) < 0) throw Error(`VIEW_LIMIT: ${budget.what} payload too large`);
       const item = immutable(v, depth + 1, omitUndefined, budget);
       // A `__proto__` key stays data.
       if (k === '__proto__') define(out, k, item); else out[k] = item;
@@ -56,8 +63,8 @@ export function shared(value, previous, depth = 0) {
     const next = value.map((v, i) => { const item = shared(v, old[i], depth + 1); same &&= item === old[i]; return item; });
     return same ? previous : freeze(next);
   }
-  if (Object.getPrototypeOf(value) !== Object.prototype) return immutable(value, depth);
-  const old = previous && typeof previous === 'object' && Object.getPrototypeOf(previous) === Object.prototype ? previous : null;
+  if (!isPlainObject(value)) return immutable(value, depth);
+  const old = isPlainObject(previous) ? previous : null;
   const entries = [];
   let same = old !== null;
   for (const key of Object.keys(value)) {
@@ -166,6 +173,31 @@ function mutable(node, fresh) {
 
 function define(target, key, value) {
   Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true });
+}
+
+// UTF-8 byte length of `JSON.stringify(value)` including surrounding quotes and JSON escapes.
+export function jsonStringBytes(value, limit = Infinity) {
+  const len = value.length;
+  if (len + 2 > limit) return Infinity;
+  let bytes = 2;
+  for (let i = 0; i < len; i++) {
+    const c = value.charCodeAt(i);
+    if (c >= 0x20 && c <= 0x7e && c !== 0x22 && c !== 0x5c) {
+      bytes += 1;
+      continue;
+    }
+    if (c === 0x22 || c === 0x5c || c === 0x08 || c === 0x0c || c === 0x0a || c === 0x0d || c === 0x09) bytes += 2;
+    else if (c < 0x20) bytes += 6;
+    else if (c < 0x80) bytes += 1;
+    else if (c < 0x800) bytes += 2;
+    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < len && (value.charCodeAt(i + 1) & 0xfc00) === 0xdc00) {
+      bytes += 4;
+      i++;
+    } else if (c >= 0xd800 && c <= 0xdfff) bytes += 6;
+    else bytes += 3;
+    if (bytes > limit) return Infinity;
+  }
+  return bytes;
 }
 
 // View isolates do not require the browser TextEncoder API.

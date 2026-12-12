@@ -1,5 +1,4 @@
 import { build } from 'esbuild';
-import ts from 'typescript';
 import { collectClassAnalysis, elementKind, stringLiterals } from './class-usage.mjs';
 import { admissionProblems } from './admission.mjs';
 import { perfWarnings } from './perf.mjs';
@@ -11,7 +10,28 @@ import { inertControlWarnings } from './inert-controls.mjs';
 import { moduleJsxProblems } from './module-jsx.mjs';
 import { vectorPathProblems } from './vector-paths.mjs';
 import { transformedHolderProblems } from './transformed-holders.mjs';
-import { sourceChecker, moduleChecker, parseSource, scriptModule, scriptLoader } from './source.mjs';
+import {
+  findAncestor,
+  forEachChild,
+  isFunctionLike,
+  isNumericLiteral,
+  isStringLike,
+  isStringLiteral,
+  isTypeNode,
+  jsxAttrName,
+  jsxTagNameText,
+  moduleChecker,
+  nodeText,
+  parseSource,
+  position,
+  propKeyName,
+  scriptLoader,
+  scriptModule,
+  sourceChecker,
+  stringValue,
+  unwrapExpression,
+  unwrapParens,
+} from './source.mjs';
 import { moduleManifest, wrapScript, PREFIX_LINES } from './compatibility.mjs';
 import { insertCheckpoints, reservedNames } from './checkpoints.mjs';
 import { discoverSharedPackages, buildSharedChunk, packageProxySource, viewImport, viewModule } from './chunks.mjs';
@@ -37,6 +57,7 @@ const jsx = fileURLToPath(new URL('../src/runtime/jsx.js', import.meta.url));
 const host = fileURLToPath(new URL('../src/host.js', import.meta.url));
 const runtimeRoot = dirname(runtime).toLowerCase();
 const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+const literalText = node => isNumericLiteral(node) ? String(node.value) : (stringValue(node) ?? '');
 
 // Several dev sessions build one project at once: a reader sees the old file or the new one, never half of each.
 let temps = 0;
@@ -93,74 +114,78 @@ const acceptedProps = tag => {
 
 export function styleProblem(tag, name) {
   if (!has(styleTable, name) || styleTable[name].internal) return `VIEW_STYLE: unknown style property ${name}`;
-  if (!kindOf(tag).style.includes(name)) return `VIEW_STYLE: ${name} is not supported on <${kindOf(tag).of ?? tag}>${appliesTo(name)}`;
+  if (!kindOf(tag).style.includes(name)) return `VIEW_STYLE: ${name} is not supported on <${tag}>${appliesTo(name)}`;
 }
-
-const position = (file, node) => {
-  const { line, character } = file.getLineAndCharacterOfPosition(node.getStart(file));
-  return `${line + 1}:${character + 1}`;
-};
 
 /** Every authoring problem in one module, as `file:line:col: CODE: message`. */
 // Controls a screen reader announces need a name; the fix is named in the message.
 const labeled = new Set(['input', 'textarea', 'slider', 'select', 'dialog', 'webview', 'canvas']);
 const contentNamed = new Set(['button', 'link', 'checkbox', 'switch']);
-function unnamed(tag, node, file) {
-  const attributes = node.attributes.properties;
-  if (attributes.some(ts.isJsxSpreadAttribute)) return undefined;
-  const has = name => attributes.some(prop => prop.name?.getText(file) === name);
-  if (tag === 'image' && !has('alt')) return 'VIEW_A11Y: <image> needs alt (describe it, or alt="" when decorative)';
-  if (labeled.has(tag) && !has('aria-label'))
+function unnamed(tag, node) {
+  const attributes = node.attributes;
+  if (attributes.some(attr => attr.type === 'JSXSpreadAttribute')) return undefined;
+  const hasAttr = name => attributes.some(prop => prop.type === 'JSXAttribute' && jsxAttrName(prop) === name);
+  if (tag === 'image' && !hasAttr('alt')) return 'VIEW_A11Y: <image> needs alt (describe it, or alt="" when decorative)';
+  if (labeled.has(tag) && !hasAttr('aria-label'))
     return `VIEW_A11Y: <${tag}> needs an accessible name; add aria-label="…"${editors.has(tag) ? ' (a placeholder is a hint, not a name)' : ''}`;
-  if (contentNamed.has(tag) && !has('aria-label') && ts.isJsxOpeningElement(node) && !spoken(node.parent))
-    return `VIEW_A11Y: <${tag}> has no text to name it; add text or aria-label="…"`;
-  if (contentNamed.has(tag) && !has('aria-label') && ts.isJsxSelfClosingElement(node))
+  if (contentNamed.has(tag) && !hasAttr('aria-label') && (node.selfClosing || !spoken(node.parent)))
     return `VIEW_A11Y: <${tag}> has no text to name it; add text or aria-label="…"`;
   return undefined;
 }
 // Whether children may produce text: literal text, an expression, or a text element.
 function spoken(element) {
   return element.children.some(child => {
-    if (ts.isJsxText(child)) return child.text.trim() !== '';
-    if (ts.isJsxExpression(child)) return Boolean(child.expression);
-    if (ts.isJsxElement(child)) {
-      const name = child.openingElement.tagName.getText();
-      return ['text', 'span'].includes(name) || /^[A-Z]/.test(name) || spoken(child);
+    if (child.type === 'JSXText') return child.value.trim() !== '';
+    if (child.type === 'JSXExpressionContainer') return child.expression.type !== 'JSXEmptyExpression';
+    if (child.type === 'JSXElement') {
+      const name = jsxTagNameText(child.openingElement.name);
+      return ['text', 'span'].includes(name) || /^[A-Z]/.test(name) || (!child.openingElement.selfClosing && spoken(child));
     }
-    if (ts.isJsxSelfClosingElement(child)) return /^[A-Z]/.test(child.tagName.getText());
     return false;
   });
 }
 
 function numericStyleLiterals(checker, node, seen = new Set()) {
-  while (node && (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isNonNullExpression(node)))
-    node = node.expression;
+  node = unwrapExpression(node);
   if (!node || seen.has(node)) return [];
   seen = new Set(seen).add(node);
-  if (ts.isNumericLiteral(node)) return [Number(node.text)];
-  if (ts.isPrefixUnaryExpression(node) && (node.operator === ts.SyntaxKind.MinusToken || node.operator === ts.SyntaxKind.PlusToken)) {
-    let inner = node.operand;
-    while (inner && ts.isParenthesizedExpression(inner)) inner = inner.expression;
-    if (inner && ts.isNumericLiteral(inner)) return [node.operator === ts.SyntaxKind.MinusToken ? -Number(inner.text) : Number(inner.text)];
+  if (isNumericLiteral(node)) return [node.value];
+  if (node.type === 'UnaryExpression' && (node.operator === '-' || node.operator === '+')) {
+    const inner = unwrapParens(node.argument);
+    if (isNumericLiteral(inner)) return [node.operator === '-' ? -inner.value : inner.value];
   }
-  if (ts.isConditionalExpression(node)) return [...numericStyleLiterals(checker, node.whenTrue, seen), ...numericStyleLiterals(checker, node.whenFalse, seen)];
-  if (ts.isIdentifier(node)) {
-    let sym = checker.getSymbolAtLocation(node);
-    if (sym && (sym.flags & ts.SymbolFlags.Alias)) sym = checker.getAliasedSymbol(sym);
-    const decl = sym?.valueDeclaration;
-    if (decl && ts.isVariableDeclaration(decl) && (decl.parent.flags & ts.NodeFlags.Const) && decl.initializer)
-      return numericStyleLiterals(checker, decl.initializer, seen);
+  if (node.type === 'ConditionalExpression') {
+    return [...numericStyleLiterals(checker, node.consequent, seen), ...numericStyleLiterals(checker, node.alternate, seen)];
+  }
+  if (node.type === 'Identifier') {
+    const sym = checker.resolveSymbol(node);
+    if (sym?.kind === 'variable' && sym.varKind === 'const' && sym.initializer && !sym.declare) {
+      return numericStyleLiterals(checker, sym.initializer, seen);
+    }
   }
   return [];
 }
 
 // Whether a fragment is what the exported `render` returns: the page root must be one box.
 function pageRoot(node) {
-  let at = node;
-  while (ts.isParenthesizedExpression(at.parent) || ts.isConditionalExpression(at.parent) || ts.isBinaryExpression(at.parent)) at = at.parent;
-  const owner = ts.isReturnStatement(at.parent) ? ts.findAncestor(at.parent, ts.isFunctionLike) : ts.isArrowFunction(at.parent) && at.parent.body === at ? at.parent : undefined;
+  let cur = node;
+  while (
+    cur.parent && (
+      cur.parent.type === 'ParenthesizedExpression' ||
+      cur.parent.type === 'ConditionalExpression' ||
+      cur.parent.type === 'LogicalExpression' ||
+      cur.parent.type === 'BinaryExpression'
+    )
+  ) {
+    cur = cur.parent;
+  }
+  const owner = cur.parent?.type === 'ReturnStatement'
+    ? findAncestor(cur.parent, isFunctionLike)
+    : cur.parent?.type === 'ArrowFunctionExpression' && cur.parent.body === cur
+      ? cur.parent
+      : undefined;
   if (!owner) return false;
-  const name = owner.name?.getText() ?? (ts.isVariableDeclaration(owner.parent) ? owner.parent.name.getText() : undefined);
+  const name = owner.id?.name ?? (owner.parent?.type === 'VariableDeclarator' && owner.parent.id.type === 'Identifier' ? owner.parent.id.name : undefined);
   return name === 'render';
 }
 
@@ -172,193 +197,359 @@ function fontProblem(name, text) {
 
 // Targets only Logic can open: they need its caller identity (`lx.nav.go` reads them).
 const logicTargets = ['app', 'url', 'declared'];
+// Pure subpaths of `@lingxia/logic` that carry neither `lx` nor Logic state containers, so Views share them.
+const sharedLogicSubpaths = new Set(['@lingxia/logic/error', '@lingxia/logic/time', '@lingxia/logic/format']);
+const isLogicOnlyModule = spec =>
+  spec === '@lingxia/native' || spec.startsWith('@lingxia/native/') ||
+  ((spec === '@lingxia/logic' || spec.startsWith('@lingxia/logic/')) && !sharedLogicSubpaths.has(spec));
+const logicOnlyMessage = spec => spec === '@lingxia/native' || spec.startsWith('@lingxia/native/')
+  ? `VIEW_LX: ${spec} is Logic-only; a GPU View cannot call native routes directly, call them from a Logic action`
+  : `VIEW_LX: ${spec} is Logic-only; a View imports its types with \`import type\`, and does a call in a Logic action`;
 // The object literals a `to={…}` expression may evaluate to, through parentheses, casts and branches.
 function literalTargets(node, found = []) {
-  if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isNonNullExpression(node)) literalTargets(node.expression, found);
-  else if (ts.isConditionalExpression(node)) { literalTargets(node.whenTrue, found); literalTargets(node.whenFalse, found); }
-  else if (ts.isObjectLiteralExpression(node)) found.push(node);
+  node = unwrapExpression(node);
+  if (!node) return found;
+  if (node.type === 'ConditionalExpression') {
+    literalTargets(node.consequent, found);
+    literalTargets(node.alternate, found);
+  } else if (node.type === 'ObjectExpression') {
+    found.push(node);
+  }
   return found;
 }
 
-export function audit(source, filename, { appColors, logic = true } = {}) {
-  const file = parseSource(filename, source);
+const isOptionalCall = call => Boolean(call.optional || (call.callee?.type === 'MemberExpression' && call.callee.optional));
+
+function localFunctionTarget(checker, expr) {
+  expr = unwrapExpression(expr);
+  if (!expr) return undefined;
+  const sym = checker.resolveSymbol(expr);
+  if (!sym) return undefined;
+  if (sym.kind === 'function' && sym.node?.body) return sym.node;
+  if (sym.kind === 'variable' && sym.initializer) {
+    const init = unwrapExpression(sym.initializer);
+    if (isFunctionValue(init)) return init;
+  }
+  return undefined;
+}
+
+function collectHookCallers(file, checker) {
+  const hookByFn = new Map();
+  const edges = new Map();
+  const scan = node => {
+    if (isFunctionLike(node) && node.body) {
+      const walkBody = inner => {
+        if (inner !== node && isFunctionLike(inner)) return;
+        const hook = keyedHook(inner);
+        if (hook && !hookByFn.has(node)) hookByFn.set(node, hook);
+        else if (inner.type === 'CallExpression' && !isOptionalCall(inner)) {
+          const target = localFunctionTarget(checker, inner.callee);
+          if (target) {
+            if (!edges.has(node)) edges.set(node, new Set());
+            edges.get(node).add(target);
+          }
+        }
+        forEachChild(inner, walkBody);
+      };
+      walkBody(node.body);
+    }
+    forEachChild(node, scan);
+  };
+  scan(file);
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const [caller, callees] of edges) {
+      if (hookByFn.has(caller)) continue;
+      for (const callee of callees) {
+        if (hookByFn.has(callee)) {
+          hookByFn.set(caller, hookByFn.get(callee));
+          changed = true;
+          break;
+        }
+      }
+    }
+  }
+  return hookByFn;
+}
+
+function isNonReferenceIdentifier(node) {
+  const p = node.parent;
+  if (!p) return false;
+  if (p.type === 'Property' && p.key === node && !p.computed) return true;
+  if (p.type === 'MemberExpression' && p.property === node && !p.computed) return true;
+  if ((p.type === 'MethodDefinition' || p.type === 'PropertyDefinition' || p.type === 'AccessorProperty') && p.key === node && !p.computed) return true;
+  if ((p.type === 'LabeledStatement' || p.type === 'BreakStatement' || p.type === 'ContinueStatement') && p.label === node) return true;
+  if (p.type === 'ImportSpecifier' || p.type === 'ImportDefaultSpecifier' || p.type === 'ImportNamespaceSpecifier' || p.type === 'ExportSpecifier') return true;
+  if (p.type === 'MetaProperty') return true;
+  return false;
+}
+
+export function audit(source, filename, { appColors, logic = true, file: parsedFile } = {}) {
+  const file = parsedFile ?? parseSource(filename, source);
   const checker = sourceChecker(file);
+  const hookByFn = collectHookCallers(file, checker);
   const problems = [];
-  const report = (node, message) => problems.push(`${filename}:${position(file, node)}: ${message}`);
+  const reportNode = (node, message) => problems.push(`${filename}:${position(file, node)}: ${message}`);
   // `color`, `offsetColor`, `fill` and `stroke` string literals anywhere in a style or prop value.
   const literalColorsIn = (node, where, visitLiteral) => {
     const walk = child => {
-      if (ts.isPropertyAssignment(child) && ['color', 'offsetColor', 'fill', 'stroke'].includes(child.name.getText(file).replace(/['"]/g, '')))
-        for (const literal of stringLiterals(checker, child.initializer)) visitLiteral(child.name.getText(file).replace(/['"]/g, ''), literal);
-      ts.forEachChild(child, walk);
+      if (child.type === 'Property' && !child.computed && !child.method) {
+        const key = propKeyName(child.key);
+        if (['color', 'offsetColor', 'fill', 'stroke'].includes(key)) {
+          for (const literal of stringLiterals(checker, child.value)) visitLiteral(key, literal);
+        }
+      }
+      forEachChild(child, walk);
     };
     walk(node);
   };
   const nestedColors = (node, where, stops) => literalColorsIn(node, where, (_, literal) => {
-    const problem = colorProblem(literal.text, where, appColors, { current: !stops });
-    if (problem) report(literal, problem);
+    const problem = colorProblem(literalText(literal), where, appColors, { current: !stops });
+    if (problem) reportNode(literal, problem);
   });
   const vectorColors = node => literalColorsIn(node, 'vector', (key, literal) => {
-    if ((key === 'fill' || key === 'stroke') && (literal.text === 'none' || /^url\(#.+\)$/.test(literal.text))) return;
-    const problem = colorProblem(literal.text, `a vector ${key === 'color' ? 'gradient stop' : key}`, appColors, { current: key !== 'color' });
-    if (problem) report(literal, problem);
+    const text = literalText(literal);
+    if ((key === 'fill' || key === 'stroke') && (text === 'none' || /^url\(#.+\)$/.test(text))) return;
+    const problem = colorProblem(text, `a vector ${key === 'color' ? 'gradient stop' : key}`, appColors, { current: key !== 'color' });
+    if (problem) reportNode(literal, problem);
   });
   // `ctx.fillStyle = …`, `ctx.font = …` and `gradient.addColorStop(…, color)` on the View's canvas types.
-  const canvasTarget = (node, names) => {
-    const type = checker.getTypeAtLocation(node);
-    const symbol = type.getSymbol() ?? type.aliasSymbol;
-    return symbol && names.includes(symbol.getName());
+  const canvasTarget = (node, names) => checker.isCanvasTarget(node, names);
+  const isAsNever = expr => {
+    while (expr?.type === 'ParenthesizedExpression') expr = expr.expression;
+    return expr?.type === 'TSAsExpression' && expr.typeAnnotation?.type === 'TSNeverKeyword';
   };
+
   const visit = node => {
-    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(node.left)
-        && ['fillStyle', 'strokeStyle', 'shadowColor', 'font'].includes(node.left.name.text) && canvasTarget(node.left.expression, ['CanvasContext']))
+    if (isTypeNode(node)) return;
+    if (
+      node.type === 'AssignmentExpression' &&
+      node.operator === '=' &&
+      node.left.type === 'MemberExpression' &&
+      !node.left.computed &&
+      ['fillStyle', 'strokeStyle', 'shadowColor', 'font'].includes(node.left.property.name) &&
+      !isAsNever(node.right) &&
+      canvasTarget(node.left.object, ['CanvasContext'])
+    ) {
       for (const literal of stringLiterals(checker, node.right)) {
-        const property = node.left.name.text;
-        const problem = property === 'font' ? fontProblem('font', literal.text) : colorProblem(literal.text, `ctx.${property}`, appColors);
-        if (problem) report(literal, problem);
+        const property = node.left.property.name;
+        const text = literalText(literal);
+        const problem = property === 'font' ? fontProblem('font', text) : colorProblem(text, `ctx.${property}`, appColors);
+        if (problem) reportNode(literal, problem);
       }
-    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'addColorStop'
-        && node.arguments[1] && canvasTarget(node.expression.expression, ['CanvasGradient']))
-      for (const literal of stringLiterals(checker, node.arguments[1])) {
-        const problem = colorProblem(literal.text, 'addColorStop', appColors);
-        if (problem) report(literal, problem);
-      }
-    if (ts.isJsxFragment(node) && pageRoot(node)) report(node, 'VIEW_FRAGMENT: a page returns one layout node; put the fragment inside <page>');
-    if (ts.isJsxElement(node) && ['button', 'checkbox'].includes(node.openingElement.tagName.getText(file))) {
-      const content = node.children.filter(child => !(ts.isJsxText(child) && !child.text.trim()));
-      const only = content.length === 1 && (ts.isJsxElement(content[0]) || ts.isJsxSelfClosingElement(content[0])) ? content[0] : undefined;
-      const inner = only && (ts.isJsxElement(only) ? only.openingElement.tagName : only.tagName).getText(file);
-      if (inner && interactiveTags.has(inner))
-        report(node.openingElement, `VIEW_BUTTON: <${node.openingElement.tagName.getText(file)}> holds only a <${inner}>; put the action on that control`);
     }
-    if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && ts.isIdentifier(node.tagName) && /^[A-Z]/.test(node.tagName.text)) {
+    if (
+      node.type === 'CallExpression' &&
+      node.callee.type === 'MemberExpression' &&
+      !node.callee.computed &&
+      node.callee.property.name === 'addColorStop' &&
+      node.arguments[1] &&
+      !isAsNever(node.arguments[1]) &&
+      canvasTarget(node.callee.object, ['CanvasGradient'])
+    ) {
+      for (const literal of stringLiterals(checker, node.arguments[1])) {
+        const problem = colorProblem(literalText(literal), 'addColorStop', appColors);
+        if (problem) reportNode(literal, problem);
+      }
+    }
+    if (node.type === 'JSXFragment' && pageRoot(node)) {
+      reportNode(node, 'VIEW_FRAGMENT: a page returns one layout node; put the fragment inside <page>');
+    }
+    if (node.type === 'JSXElement' && ['button', 'checkbox'].includes(jsxTagNameText(node.openingElement.name))) {
+      const content = node.children.filter(child => !(child.type === 'JSXText' && !child.value.trim()));
+      const only = content.length === 1 && content[0].type === 'JSXElement' ? content[0] : undefined;
+      const inner = only && jsxTagNameText(only.openingElement.name);
+      if (inner && interactiveTags.has(inner)) {
+        reportNode(node.openingElement, `VIEW_BUTTON: <${jsxTagNameText(node.openingElement.name)}> holds only a <${inner}>; put the action on that control`);
+      }
+    }
+    if (node.type === 'JSXOpeningElement' && node.name.type === 'JSXIdentifier' && /^[A-Z]/.test(node.name.name)) {
       // `<Part key={Part.name}>`: release builds rename functions, so the key and every local
       // state under it would change between builds.
-      for (const prop of node.attributes.properties) {
-        const value = ts.isJsxAttribute(prop) && prop.name.getText(file) === 'key' && prop.initializer && ts.isJsxExpression(prop.initializer) && prop.initializer.expression;
-        if (value && ts.isPropertyAccessExpression(value) && value.name.text === 'name' && ts.isIdentifier(value.expression) && value.expression.text === node.tagName.text)
-          report(prop, `VIEW_KEY: ${node.tagName.text}.name is not a stable key; release builds rename functions, so key by a label or index`);
+      for (const prop of node.attributes) {
+        const value = prop.type === 'JSXAttribute' && jsxAttrName(prop) === 'key' && prop.value?.type === 'JSXExpressionContainer' && prop.value.expression;
+        if (value && value.type === 'MemberExpression' && !value.computed && value.property.name === 'name' &&
+            value.object.type === 'Identifier' && value.object.name === node.name.name) {
+          reportNode(prop, `VIEW_KEY: ${node.name.name}.name is not a stable key; release builds rename functions, so key by a label or index`);
+        }
       }
     }
-    if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && ts.isIdentifier(node.tagName) && /^[a-z]/.test(node.tagName.text)) {
-      const tag = node.tagName.text;
+    if (node.type === 'JSXOpeningElement' && node.name.type === 'JSXIdentifier' && /^[a-z]/.test(node.name.name)) {
+      const tag = node.name.name;
       // An element behind a component (`<list>` behind `<List>`) is not written as JSX.
       const intrinsic = has(elements, tag) && !elements[tag].component;
-      const problem = intrinsic && unnamed(tag, node, file);
-      if (problem) report(node, problem);
-      if (intrinsic) for (const [at, message] of admissionProblems(node, file)) report(at, message);
+      const problem = intrinsic && unnamed(tag, node);
+      if (problem) reportNode(node, problem);
+      if (intrinsic) for (const [atNode, message] of admissionProblems(node)) reportNode(atNode, message);
       if (tag === 'link') {
-        const named = name => node.attributes.properties.some(prop => ts.isJsxSpreadAttribute(prop) || prop.name.getText(file) === name);
-        if (!named('to') && !named('onClick') && !named('popoverTarget') && !named('interestFor')) report(node, 'VIEW_LINK: a <link> needs to, onClick, popoverTarget or interestFor, disabled or not; disabled only stops the press');
+        const named = name => node.attributes.some(prop => prop.type === 'JSXSpreadAttribute' || jsxAttrName(prop) === name);
+        if (!named('to') && !named('onClick') && !named('popoverTarget') && !named('interestFor')) {
+          reportNode(node, 'VIEW_LINK: a <link> needs to, onClick, popoverTarget or interestFor, disabled or not; disabled only stops the press');
+        }
       }
-      if (!intrinsic) report(node, `VIEW_TAG: unsupported tag <${tag}>${tag === 'list' ? '; use <List> from @lingxia/view' : tagHint(tag)}`);
-      else for (const prop of node.attributes.properties) {
-        if (ts.isJsxSpreadAttribute(prop)) {
-          for (const symbol of checker.getTypeAtLocation(prop.expression).getProperties())
-            if (!acceptsProp(tag, symbol.getName())) report(prop, `VIEW_PROP: ${symbol.getName()} is not a property of <${tag}> (spread)${propHint(symbol.getName(), acceptedProps(tag))}`);
-          continue;
-        }
-        const key = prop.name.getText(file);
-        if (!acceptsProp(tag, key))
-          report(prop, `VIEW_PROP: ${key} is not a property of <${tag}>${propHint(key, acceptedProps(tag))}`);
-        // The build erases it, so only the literal it can see is meaningful.
-        if (key === 'translate' && !(prop.initializer && ts.isStringLiteral(prop.initializer) && prop.initializer.text === 'no'))
-          report(prop, 'VIEW_PROP: translate is written translate="no"; the build reads it and the page never receives it');
-        const expression = prop.initializer && ts.isJsxExpression(prop.initializer) && prop.initializer.expression;
-        // Without Logic nothing can open another lxapp, a URL or a declared surface; a target
-        // the build cannot see is still refused when pressed.
-        if (!logic && key === 'to' && expression) for (const target of literalTargets(expression)) {
-          const named = target.properties.find(entry => (ts.isPropertyAssignment(entry) || ts.isShorthandPropertyAssignment(entry))
-            && logicTargets.includes(entry.name.getText(file).replace(/['"]/g, '')));
-          if (named) {
-            const kind = named.name.getText(file).replace(/['"]/g, '');
-            report(named, `VIEW_LINK: to={{ ${kind} }} needs Logic, and lxapp.json sets "logic": false; link to one of this lxapp's pages ({ page }), tabs ({ tab }) or { back }, or turn Logic on and do it from Logic`);
+      if (!intrinsic) {
+        reportNode(node, `VIEW_TAG: unsupported tag <${tag}>${tag === 'list' ? '; use <List> from @lingxia/view' : tagHint(tag)}`);
+      } else {
+        for (const prop of node.attributes) {
+          if (prop.type === 'JSXSpreadAttribute') {
+            for (const propName of checker.declaredPropertyNames(prop.argument)) {
+              if (!acceptsProp(tag, propName)) {
+                reportNode(prop, `VIEW_PROP: ${propName} is not a property of <${tag}> (spread)${propHint(propName, acceptedProps(tag))}`);
+              }
+            }
+            continue;
           }
-        }
-        if (tag === 'vector' && (key === 'paths' || key === 'gradients') && expression) vectorColors(expression);
-        const style = key === 'style' && prop.initializer && ts.isJsxExpression(prop.initializer) && prop.initializer.expression;
-        if (style && ts.isObjectLiteralExpression(style)) for (const entry of style.properties) {
-          if (!ts.isPropertyAssignment(entry) && !ts.isShorthandPropertyAssignment(entry)) continue;
-          const name = entry.name.getText(file).replace(/['"]/g, '');
-          if (name === 'animation') report(entry, 'VIEW_ANIMATION: inline animation is not supported; use animate-* utilities');
-          else { const problem = styleProblem(elementKind(node), name); if (problem) report(entry, problem); }
-          const valueExpr = ts.isPropertyAssignment(entry) ? entry.initializer : entry.name;
-          if (styleTable[name]?.lower === 'color') for (const literal of stringLiterals(checker, valueExpr)) {
-            const problem = colorProblem(literal.text, name, appColors);
-            if (problem) report(literal, problem);
+          const key = jsxAttrName(prop);
+          if (!acceptsProp(tag, key)) {
+            reportNode(prop, `VIEW_PROP: ${key} is not a property of <${tag}>${propHint(key, acceptedProps(tag))}`);
           }
-          if (name === 'boxShadow' || name === 'ring' || name === 'backgroundGradient') nestedColors(valueExpr, name, name === 'backgroundGradient');
-          // A number is already px (or a weight, or a line-height multiplier).
-          if (name === 'font' || fontLonghands.has(name)) for (const literal of stringLiterals(checker, valueExpr)) {
-            if (ts.isNumericLiteral(literal)) continue;
-            const problem = fontProblem(name, literal.text);
-            if (problem) report(literal, problem);
+          // The build erases it, so only the literal it can see is meaningful.
+          if (key === 'translate' && !(isStringLiteral(prop.value) && prop.value.value === 'no')) {
+            reportNode(prop, 'VIEW_PROP: translate is written translate="no"; the build reads it and the page never receives it');
           }
-          for (const number of numericStyleLiterals(checker, valueExpr)) {
-            const valueIssue = styleValueProblem(name, number);
-            if (valueIssue) report(entry, valueIssue);
+          const rawExpr = prop.value?.type === 'JSXExpressionContainer' ? prop.value.expression : undefined;
+          const expression = rawExpr?.type === 'JSXEmptyExpression' ? undefined : rawExpr;
+          // Without Logic nothing can open another lxapp, a URL or a declared surface; a target
+          // the build cannot see is still refused when pressed.
+          if (!logic && key === 'to' && expression) {
+            for (const target of literalTargets(expression)) {
+              const named = target.properties.find(entry =>
+                entry.type === 'Property' && !entry.computed && logicTargets.includes(propKeyName(entry.key)));
+              if (named) {
+                const kind = propKeyName(named.key);
+                reportNode(named, `VIEW_LINK: to={{ ${kind} }} needs Logic, and lxapp.json sets "logic": false; link to one of this lxapp's pages ({ page }), tabs ({ tab }) or { back }, or turn Logic on and do it from Logic`);
+              }
+            }
           }
-          for (const strNode of stringLiterals(checker, valueExpr)) {
-            const match = strNode.text.trim().match(/^(-?(?:\d+(?:\.\d+)?|\.\d+))%$/);
-            if (match) {
-              const valueIssue = styleValueProblem(name, Number(match[1]));
-              if (valueIssue) report(entry, valueIssue);
+          if (tag === 'vector' && (key === 'paths' || key === 'gradients') && expression) vectorColors(expression);
+          const style = key === 'style' ? unwrapExpression(expression) : undefined;
+          if (style?.type === 'ObjectExpression') {
+            for (const entry of style.properties) {
+              if (entry.type !== 'Property' || entry.computed || entry.method || entry.kind !== 'init') continue;
+              const name = propKeyName(entry.key);
+              if (!name) continue;
+              if (name === 'animation') reportNode(entry, 'VIEW_ANIMATION: inline animation is not supported; use animate-* utilities');
+              else {
+                const styleIssue = styleProblem(elementKind(node), name);
+                if (styleIssue) reportNode(entry, styleIssue);
+              }
+              const valueExpr = entry.value;
+              if (styleTable[name]?.lower === 'color') {
+                for (const literal of stringLiterals(checker, valueExpr)) {
+                  const colorIssue = colorProblem(literalText(literal), name, appColors);
+                  if (colorIssue) reportNode(literal, colorIssue);
+                }
+              }
+              if (name === 'boxShadow' || name === 'ring' || name === 'backgroundGradient') {
+                nestedColors(valueExpr, name, name === 'backgroundGradient');
+              }
+              // A number is already px (or a weight, or a line-height multiplier).
+              if (name === 'font' || fontLonghands.has(name)) {
+                for (const literal of stringLiterals(checker, valueExpr)) {
+                  if (isNumericLiteral(literal)) continue;
+                  const fontIssue = fontProblem(name, literalText(literal));
+                  if (fontIssue) reportNode(literal, fontIssue);
+                }
+              }
+              for (const number of numericStyleLiterals(checker, valueExpr)) {
+                const valueIssue = styleValueProblem(name, number);
+                if (valueIssue) reportNode(entry, valueIssue);
+              }
+              for (const strNode of stringLiterals(checker, valueExpr)) {
+                if (isNumericLiteral(strNode)) continue;
+                const match = literalText(strNode).trim().match(/^(-?(?:\d+(?:\.\d+)?|\.\d+))%$/);
+                if (match) {
+                  const valueIssue = styleValueProblem(name, Number(match[1]));
+                  if (valueIssue) reportNode(entry, valueIssue);
+                }
+              }
             }
           }
         }
       }
     }
     const hook = keyedHook(node);
-    if (hook && inLoop(node)) report(node, `VIEW_HOOK: ${hook} runs in a loop, so its passes would share one state; render each item as a keyed component that calls it`);
-    if (contextCall(node) && !moduleContext(node.parent)) report(node, 'VIEW_CONTEXT: createContext belongs at module top level, as a const');
-    if (ts.isIdentifier(node) && ['window', 'document', 'HTMLElement', 'localStorage'].includes(node.text)) {
-      const parent = node.parent;
-      const propertyName = parent.name === node && !ts.isShorthandPropertyAssignment(parent);
-      const symbol = ts.isShorthandPropertyAssignment(parent) ? checker.getShorthandAssignmentValueSymbol(parent) : checker.getSymbolAtLocation(node);
-      if (!propertyName && !symbol) report(node, `VIEW_DOM: ${node.text} is unavailable in GPU Views`);
+    if (hook && inLoop(node)) {
+      reportNode(node, `VIEW_HOOK: ${hook} runs in a loop, so its passes would share one state; render each item as a keyed component that calls it`);
+    } else if (node.type === 'CallExpression' && !isOptionalCall(node)) {
+      if (inLoop(node)) {
+        const target = localFunctionTarget(checker, node.callee);
+        const indirect = target && hookByFn.get(target);
+        if (indirect) {
+          reportNode(node, `VIEW_HOOK: ${nodeText(node.callee, file)} calls ${indirect} in a loop, so its passes would share one state; render each item as a keyed component that calls it`);
+        }
+      }
+      if (node.callee.type === 'MemberExpression' && !node.callee.computed && iterating.has(node.callee.property.name)) {
+        for (const arg of node.arguments) {
+          if (arg.type === 'SpreadElement') continue;
+          const target = localFunctionTarget(checker, arg);
+          const indirect = target && hookByFn.get(target);
+          if (indirect) {
+            reportNode(arg, `VIEW_HOOK: ${nodeText(arg, file)} calls ${indirect} in a loop, so its passes would share one state; render each item as a keyed component that calls it`);
+          }
+        }
+      }
     }
-    // `@lingxia/logic` carries the host's `lx`; a View imports only its types.
-    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text === '@lingxia/logic') {
-      const clause = node.importClause;
-      const values = clause && !clause.isTypeOnly && (clause.name || (clause.namedBindings && (ts.isNamespaceImport(clause.namedBindings) || clause.namedBindings.elements.some(element => !element.isTypeOnly))));
-      if (values) report(node, "VIEW_LX: @lingxia/logic is Logic-only; a View imports its types with `import type`, and does a call in a Logic action");
+    if (contextCall(node) && !moduleContext(node.parent)) {
+      reportNode(node, 'VIEW_CONTEXT: createContext belongs at module top level, as a const');
     }
-    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text === '@lingxia/native') {
-      const clause = node.importClause;
-      const values = clause && !clause.isTypeOnly && (clause.name || (clause.namedBindings && (ts.isNamespaceImport(clause.namedBindings) || clause.namedBindings.elements.some(element => !element.isTypeOnly))));
-      if (values) report(node, "VIEW_LX: @lingxia/native is Logic-only; a GPU View cannot call native routes directly, call them from a Logic action");
+    if (node.type === 'Identifier' && ['window', 'document', 'HTMLElement', 'localStorage'].includes(node.name)) {
+      if (!isNonReferenceIdentifier(node) && !checker.getSymbolAtLocation(node)) {
+        reportNode(node, `VIEW_DOM: ${node.name} is unavailable in GPU Views`);
+      }
+    }
+    // `@lingxia/logic` (except its shared pure subpaths) and `@lingxia/native` belong to Logic; a View imports only types.
+    if (node.type === 'ImportDeclaration' && isStringLiteral(node.source)) {
+      const spec = node.source.value;
+      const values = node.importKind !== 'type' && (node.specifiers.length === 0 || node.specifiers.some(s => s.importKind !== 'type'));
+      if (values && isLogicOnlyModule(spec)) reportNode(node, logicOnlyMessage(spec));
+    }
+    if ((node.type === 'ExportNamedDeclaration' || node.type === 'ExportAllDeclaration') && node.source && isStringLiteral(node.source)) {
+      const spec = node.source.value;
+      const values = node.exportKind !== 'type' &&
+        (node.type === 'ExportAllDeclaration' || node.specifiers.length === 0 || node.specifiers.some(s => s.exportKind !== 'type'));
+      if (values && isLogicOnlyModule(spec)) reportNode(node, logicOnlyMessage(spec));
+    }
+    if (node.type === 'ImportExpression' && isStringLike(node.source)) {
+      const spec = stringValue(node.source);
+      if (isLogicOnlyModule(spec)) reportNode(node, logicOnlyMessage(spec));
     }
     // `lx` is Logic's; a View reaches it only through an action. A local binding named lx is fine.
-    if (ts.isIdentifier(node) && node.text === 'lx') {
-      const parent = node.parent;
-      const propertyName = parent.name === node && !ts.isShorthandPropertyAssignment(parent);
-      const symbol = ts.isShorthandPropertyAssignment(parent) ? checker.getShorthandAssignmentValueSymbol(parent) : checker.getSymbolAtLocation(node);
-      const ambient = !symbol || (symbol.declarations ?? []).every(declaration => declaration.getSourceFile().isDeclarationFile);
-      if (!propertyName && ambient) report(node, 'VIEW_LX: lx is Logic-only; do the call in a Logic action and call the action from the View');
+    if (node.type === 'Identifier' && node.name === 'lx' && !isNonReferenceIdentifier(node)) {
+      const symbol = checker.getSymbolAtLocation(node);
+      const ambient = !symbol || symbol.declare || Boolean(symbol.file?.isDeclarationFile);
+      if (ambient) reportNode(node, 'VIEW_LX: lx is Logic-only; do the call in a Logic action and call the action from the View');
     }
-    ts.forEachChild(node, visit);
+    forEachChild(node, visit);
   };
   visit(file);
-  for (const { node, message } of reservedNames(file)) report(node, message);
+  for (const { node, message } of reservedNames(file)) reportNode(node, message);
   return problems;
 }
 
-const contextCall = node => ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'createContext';
+const contextCall = node =>
+  node.type === 'CallExpression' &&
+  node.callee.type === 'Identifier' &&
+  node.callee.name === 'createContext';
 // `const X = createContext(…)` directly in a module: the only form with a stable identity to stamp.
-const moduleContext = declaration => ts.isVariableDeclaration(declaration) && ts.isIdentifier(declaration.name) &&
-  ts.isVariableStatement(declaration.parent.parent) && ts.isSourceFile(declaration.parent.parent.parent) &&
-  Boolean(declaration.parent.flags & ts.NodeFlags.Const);
+const moduleContext = declaration =>
+  declaration?.type === 'VariableDeclarator' &&
+  declaration.id.type === 'Identifier' &&
+  declaration.parent?.type === 'VariableDeclaration' &&
+  declaration.parent.kind === 'const' &&
+  (declaration.parent.parent?.type === 'Program' ||
+    (declaration.parent.parent?.type === 'ExportNamedDeclaration' && declaration.parent.parent.parent?.type === 'Program'));
 
 // In dev builds each JSX site carries its source position so runtime errors name the line that built the node.
 export function annotate(source, filename, label, log) {
   const file = parseSource(filename, source);
   const inserts = [];
   const visit = node => {
-    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-      const at = (node.typeArguments ?? node.tagName).end;
-      inserts.push([at, ` __loc={${JSON.stringify(`${label}:${position(file, node)}`)}}`]);
+    if (node.type === 'JSXOpeningElement') {
+      const atOffset = (node.typeArguments ?? node.name).end;
+      inserts.push([atOffset, ` __loc={${JSON.stringify(`${label}:${position(file, node)}`)}}`]);
     }
-    ts.forEachChild(node, visit);
+    forEachChild(node, visit);
   };
   visit(file);
   return spliceInserts(source, inserts.sort((a, b) => b[0] - a[0]), log);
@@ -366,36 +557,77 @@ export function annotate(source, filename, label, log) {
 
 // Hooks that hold nothing per call site take no key.
 const keyless = new Set(['useContext', 'useView', 'useEnv', 'useNow']);
-const hookName = callee => ts.isIdentifier(callee) ? callee.text
-  : ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) ? callee.name.text : undefined;
+const hookName = callee =>
+  callee.type === 'Identifier'
+    ? callee.name
+    : callee.type === 'MemberExpression' && !callee.computed && callee.object.type === 'Identifier'
+      ? callee.property.name
+      : undefined;
 /** The name of the keyed hook `node` calls (`useX(…)`, `ns.useX(…)`), or undefined. */
 export function keyedHook(node) {
-  if (!ts.isCallExpression(node) || node.questionDotToken) return undefined;
-  const name = hookName(node.expression);
+  if (!node || node.type !== 'CallExpression' || isOptionalCall(node)) return undefined;
+  const name = hookName(node.callee);
   return name && /^use[A-Z0-9]/.test(name) && !keyless.has(name) ? name : undefined;
 }
 const unwrapped = node => {
-  while (ts.isParenthesizedExpression(node.parent) || ts.isAsExpression(node.parent) || ts.isSatisfiesExpression(node.parent) || ts.isNonNullExpression(node.parent)) node = node.parent;
+  while (
+    node.parent && (
+      node.parent.type === 'ParenthesizedExpression' ||
+      node.parent.type === 'TSAsExpression' ||
+      node.parent.type === 'TSSatisfiesExpression' ||
+      node.parent.type === 'TSNonNullExpression' ||
+      node.parent.type === 'ChainExpression'
+    )
+  ) {
+    node = node.parent;
+  }
   return node;
 };
 // A destructured result is named by what it takes, so `{ pending, run }` does not move with the calls before it.
-const patternName = name => {
-  if (ts.isIdentifier(name)) return name.text;
-  const object = ts.isObjectBindingPattern(name);
-  if (!object && !ts.isArrayBindingPattern(name)) return undefined;
-  const parts = [];
-  for (const element of name.elements) {
-    if (ts.isOmittedExpression(element)) { parts.push(''); continue; }
-    const property = object && !element.dotDotDotToken && element.propertyName;
-    const key = property ? (ts.isIdentifier(property) ? property.text : undefined) : patternName(element.name);
-    if (key === undefined) return undefined;
-    parts.push(element.dotDotDotToken ? `...${key}` : key);
+const patternName = pattern => {
+  if (!pattern) return undefined;
+  if (pattern.type === 'Identifier') return pattern.name;
+  if (pattern.type === 'AssignmentPattern') return patternName(pattern.left);
+  if (pattern.type === 'ObjectPattern') {
+    const parts = [];
+    for (const prop of pattern.properties) {
+      if (prop.type === 'RestElement') {
+        const key = patternName(prop.argument);
+        if (key === undefined) return undefined;
+        parts.push(`...${key}`);
+      } else if (prop.type === 'Property') {
+        const key = !prop.shorthand
+          ? (!prop.computed && prop.key.type === 'Identifier' ? prop.key.name : undefined)
+          : patternName(prop.value);
+        if (key === undefined) return undefined;
+        parts.push(key);
+      } else {
+        return undefined;
+      }
+    }
+    return `{${parts.sort().join(',')}}`;
   }
-  return object ? `{${parts.sort().join(',')}}` : `[${parts.join(',')}]`;
+  if (pattern.type === 'ArrayPattern') {
+    const parts = [];
+    for (const element of pattern.elements) {
+      if (!element) { parts.push(''); continue; }
+      if (element.type === 'RestElement') {
+        const key = patternName(element.argument);
+        if (key === undefined) return undefined;
+        parts.push(`...${key}`);
+      } else {
+        const key = patternName(element);
+        if (key === undefined) return undefined;
+        parts.push(key);
+      }
+    }
+    return `[${parts.join(',')}]`;
+  }
+  return undefined;
 };
 const assignedName = call => {
   const outer = unwrapped(call);
-  return ts.isVariableDeclaration(outer.parent) && outer.parent.initializer === outer ? patternName(outer.parent.name) : undefined;
+  return outer.parent?.type === 'VariableDeclarator' && outer.parent.init === outer ? patternName(outer.parent.id) : undefined;
 };
 
 /**
@@ -409,13 +641,13 @@ export function stampHooks(source, filename, log) {
   const owners = new Map();
   const visit = node => {
     if (keyedHook(node)) {
-      const owner = ts.findAncestor(node.parent, ts.isFunctionLike);
+      const owner = findAncestor(node.parent, isFunctionLike);
       if (owner) {
         if (!owners.has(owner)) owners.set(owner, []);
         owners.get(owner).push(node);
       }
     }
-    ts.forEachChild(node, visit);
+    forEachChild(node, visit);
   };
   visit(file);
   const inserts = [];
@@ -425,7 +657,7 @@ export function stampHooks(source, filename, log) {
     calls.forEach((call, ordinal) => {
       const name = assignedName(call);
       const key = name && counts.get(name) === 1 ? name : `#${ordinal}`;
-      inserts.push([call.getStart(file), `(__lxIn(${JSON.stringify(key)}), __lxOut(`], [call.end, '))']);
+      inserts.push([call.start, `(__lxIn(${JSON.stringify(key)}), __lxOut(`], [call.end, '))']);
     });
   }
   // From the end; at one position a call's close goes before an enclosing call's.
@@ -442,27 +674,38 @@ const signed = name => capitalized(name) || name === 'render' || /^use[A-Z0-9]/.
 export function signHooks(file) {
   const moduleNames = ownDeclarations(file);
   const functions = [];
-  const member = (path, value) => { if (isFunctionValue(value) || (value && ts.isMethodDeclaration(value))) functions.push([path, value]); };
-  for (const statement of file.statements) {
-    if (ts.isFunctionDeclaration(statement) && statement.name && signed(statement.name.text) && statement.body) functions.push([statement.name.text, statement]);
-    if (ts.isVariableStatement(statement) && (statement.declarationList.flags & ts.NodeFlags.Const))
-      for (const declaration of statement.declarationList.declarations) {
-        if (!ts.isIdentifier(declaration.name) || !declaration.initializer) continue;
-        const name = declaration.name.text, value = declaration.initializer;
+  const member = (path, value) => { if (isFunctionValue(value)) functions.push([path, value]); };
+  for (const rawStatement of file.body) {
+    const statement = rawStatement.type === 'ExportNamedDeclaration' || rawStatement.type === 'ExportDefaultDeclaration'
+      ? rawStatement.declaration
+      : rawStatement;
+    if (!statement) continue;
+    if (statement.type === 'FunctionDeclaration' && statement.id && signed(statement.id.name) && statement.body) {
+      functions.push([statement.id.name, statement]);
+    }
+    if (statement.type === 'VariableDeclaration' && statement.kind === 'const') {
+      for (const declaration of statement.declarations) {
+        if (declaration.id.type !== 'Identifier' || !declaration.init) continue;
+        const name = declaration.id.name, value = declaration.init;
         if (signed(name) && isFunctionValue(value)) functions.push([name, value]);
-        else if (capitalized(name) && ts.isObjectLiteralExpression(value))
-          for (const property of value.properties)
-            if (property.name && ts.isIdentifier(property.name) && capitalized(property.name.text))
-              member(`${name}.${property.name.text}`, ts.isPropertyAssignment(property) ? property.initializer : property);
+        else if (capitalized(name) && value.type === 'ObjectExpression') {
+          for (const property of value.properties) {
+            if (property.type === 'Property' && !property.computed && property.key.type === 'Identifier' && capitalized(property.key.name)) {
+              member(`${name}.${property.key.name}`, property.value);
+            }
+          }
+        }
       }
-    if (ts.isExpressionStatement(statement) && ts.isBinaryExpression(statement.expression) &&
-        statement.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
-      const { left, right } = statement.expression;
-      if (ts.isPropertyAccessExpression(left) && ts.isIdentifier(left.expression) && capitalized(left.name.text))
-        member(`${left.expression.text}.${left.name.text}`, right);
+    }
+    if (rawStatement.type === 'ExpressionStatement' && rawStatement.expression.type === 'AssignmentExpression' &&
+        rawStatement.expression.operator === '=') {
+      const { left, right } = rawStatement.expression;
+      if (left.type === 'MemberExpression' && !left.computed && left.object.type === 'Identifier' && capitalized(left.property.name)) {
+        member(`${left.object.name}.${left.property.name}`, right);
+      }
     }
   }
-  const text = node => node.getText(file).replace(/\s+/g, ' ');
+  const text = node => nodeText(node, file).replace(/\s+/g, ' ');
   const lines = [];
   for (const [path, fn] of functions) {
     const calls = [], hooks = new Set();
@@ -471,15 +714,17 @@ export function signHooks(file) {
       if (name) {
         const assigned = assignedName(node);
         calls.push(`${name}${assigned === undefined ? '' : `{${assigned}}`}${name === 'useLocal' ? `(${node.arguments.map(text).join(', ')})` : ''}`);
-        let root = node.expression;
-        while (ts.isPropertyAccessExpression(root)) root = root.expression;
-        const declared = ts.isIdentifier(root) ? moduleNames.get(root.text) : undefined;
+        let root = node.callee;
+        while (root.type === 'MemberExpression' && !root.computed) root = root.object;
+        const declared = root.type === 'Identifier' ? moduleNames.get(root.name) : undefined;
         // The View's own hooks carry no signature.
-        if (declared && !(ts.isImportDeclaration(declared.declaration) && viewImport.test(declared.declaration.moduleSpecifier.text))) hooks.add(text(node.expression));
+        if (declared && !(declared.declaration.type === 'ImportDeclaration' && viewImport.test(declared.declaration.source.value))) {
+          hooks.add(text(node.callee));
+        }
       }
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
-    ts.forEachChild(fn, visit);
+    forEachChild(fn, visit);
     if (!calls.length) continue;
     lines.push(`${path}.__lxsig = ${JSON.stringify(calls.join(' '))};`);
     if (hooks.size) lines.push(`${path}.__lxhooks = () => [${[...hooks].join(', ')}];`);
@@ -492,18 +737,31 @@ const iterating = new Set(['map', 'forEach', 'flatMap', 'filter', 'reduce', 'red
 function inLoop(call) {
   for (let node = call; node.parent; node = node.parent) {
     const parent = node.parent;
-    if ((ts.isForStatement(parent) && node !== parent.initializer) || ((ts.isForOfStatement(parent) || ts.isForInStatement(parent)) && node === parent.statement)
-        || ts.isWhileStatement(parent) || ts.isDoStatement(parent)) return true;
-    if (ts.isFunctionLike(node)) {
-      const host = unwrapped(node).parent;
-      return Boolean(host && ts.isCallExpression(host) && host.arguments.includes(unwrapped(node)) && ts.isPropertyAccessExpression(host.expression) && iterating.has(host.expression.name.text));
+    if (
+      (parent.type === 'ForStatement' && node !== parent.init) ||
+      ((parent.type === 'ForOfStatement' || parent.type === 'ForInStatement') && node === parent.body) ||
+      parent.type === 'WhileStatement' ||
+      parent.type === 'DoWhileStatement'
+    ) {
+      return true;
+    }
+    if (isFunctionLike(node)) {
+      const outer = unwrapped(node);
+      const host = outer.parent;
+      return Boolean(
+        host?.type === 'CallExpression' &&
+        host.arguments.includes(outer) &&
+        host.callee.type === 'MemberExpression' &&
+        !host.callee.computed &&
+        iterating.has(host.callee.property.name),
+      );
     }
   }
   return false;
 }
 
 const capitalized = name => /^[A-Z]/.test(name);
-const isFunctionValue = node => node && (ts.isArrowFunction(node) || ts.isFunctionExpression(node));
+const isFunctionValue = node => Boolean(node && (node.type === 'ArrowFunctionExpression' || node.type === 'FunctionExpression'));
 
 /**
  * Stamps each top-level component and each module-level context with `__lxid`,
@@ -517,32 +775,43 @@ export function identify(source, filename, label) {
   const module = label.replace(scriptModule, '');
   const names = [], made = [], volatile = [], moduleNames = ownDeclarations(file);
   const member = (path, value) => {
-    if (isFunctionValue(value) || (value && ts.isMethodDeclaration(value))) names.push(path);
+    if (isFunctionValue(value)) names.push(path);
   };
-  for (const statement of file.statements) {
-    if (ts.isFunctionDeclaration(statement) && statement.name && capitalized(statement.name.text) && statement.body) {
-      names.push(statement.name.text);
-      if (volatileComponent(statement, moduleNames)) volatile.push(statement.name.text);
+  for (const rawStatement of file.body) {
+    const statement = rawStatement.type === 'ExportNamedDeclaration' || rawStatement.type === 'ExportDefaultDeclaration'
+      ? rawStatement.declaration
+      : rawStatement;
+    if (!statement) continue;
+    if (statement.type === 'FunctionDeclaration' && statement.id && capitalized(statement.id.name) && statement.body) {
+      names.push(statement.id.name);
+      if (volatileComponent(statement, moduleNames)) volatile.push(statement.id.name);
     }
-    if (ts.isVariableStatement(statement) && (statement.declarationList.flags & ts.NodeFlags.Const))
-      for (const declaration of statement.declarationList.declarations) {
-        if (!ts.isIdentifier(declaration.name) || !declaration.initializer) continue;
-        const name = declaration.name.text, value = declaration.initializer;
+    if (statement.type === 'VariableDeclaration' && statement.kind === 'const') {
+      for (const declaration of statement.declarations) {
+        if (declaration.id.type !== 'Identifier' || !declaration.init) continue;
+        const name = declaration.id.name, value = declaration.init;
         if (capitalized(name) && isFunctionValue(value)) {
           names.push(name);
           if (volatileComponent(value, moduleNames)) volatile.push(name);
-        } else if (contextCall(value) && moduleContext(declaration)) names.push(name);
-        else if (capitalized(name) && ts.isCallExpression(value)) made.push(name);
-        else if (capitalized(name) && ts.isObjectLiteralExpression(value))
-          for (const property of value.properties)
-            if (property.name && ts.isIdentifier(property.name) && capitalized(property.name.text))
-              member(`${name}.${property.name.text}`, ts.isPropertyAssignment(property) ? property.initializer : property);
+        } else if (contextCall(value) && moduleContext(declaration)) {
+          names.push(name);
+        } else if (capitalized(name) && value.type === 'CallExpression') {
+          made.push(name);
+        } else if (capitalized(name) && value.type === 'ObjectExpression') {
+          for (const property of value.properties) {
+            if (property.type === 'Property' && property.kind === 'init' && !property.computed && property.key.type === 'Identifier' && capitalized(property.key.name)) {
+              member(`${name}.${property.key.name}`, property.value);
+            }
+          }
+        }
       }
-    if (ts.isExpressionStatement(statement) && ts.isBinaryExpression(statement.expression) &&
-        statement.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
-      const { left, right } = statement.expression;
-      if (ts.isPropertyAccessExpression(left) && ts.isIdentifier(left.expression) && capitalized(left.name.text))
-        member(`${left.expression.text}.${left.name.text}`, right);
+    }
+    if (rawStatement.type === 'ExpressionStatement' && rawStatement.expression.type === 'AssignmentExpression' &&
+        rawStatement.expression.operator === '=') {
+      const { left, right } = rawStatement.expression;
+      if (left.type === 'MemberExpression' && !left.computed && left.object.type === 'Identifier' && capitalized(left.property.name)) {
+        member(`${left.object.name}.${left.property.name}`, right);
+      }
     }
   }
   if (!names.length && !made.length) return source;
@@ -657,31 +926,48 @@ function report(problems, page) {
 /** Whether a callee is `cx` from `@lingxia/view` in `file`, under any local or namespace name. */
 function cxCallee(file) {
   const named = new Set(), namespaces = new Set();
-  for (const statement of file.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) || statement.moduleSpecifier.text !== '@lingxia/view') continue;
-    const bindings = statement.importClause?.namedBindings;
-    if (bindings && ts.isNamespaceImport(bindings)) namespaces.add(bindings.name.text);
-    else if (bindings) for (const element of bindings.elements) if ((element.propertyName ?? element.name).text === 'cx') named.add(element.name.text);
+  for (const statement of file.body) {
+    if (statement.type !== 'ImportDeclaration' || !isStringLiteral(statement.source) || statement.source.value !== '@lingxia/view' || statement.importKind === 'type') continue;
+    for (const spec of statement.specifiers) {
+      if (spec.importKind === 'type') continue;
+      if (spec.type === 'ImportNamespaceSpecifier') namespaces.add(spec.local.name);
+      else if (spec.type === 'ImportSpecifier') {
+        const imported = spec.imported.type === 'Identifier' ? spec.imported.name : spec.imported.value;
+        if (imported === 'cx') named.add(spec.local.name);
+      }
+    }
   }
-  return callee => ts.isIdentifier(callee) ? named.has(callee.text)
-    : ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) && namespaces.has(callee.expression.text) && callee.name.text === 'cx';
+  return callee =>
+    callee.type === 'Identifier'
+      ? named.has(callee.name)
+      : callee.type === 'MemberExpression' && !callee.computed && callee.object.type === 'Identifier' &&
+        namespaces.has(callee.object.name) && callee.property.name === 'cx';
 }
 
 // Identifier and shorthand keys of `cx` maps are class names no string literal spells; a computed key is run-time.
 function cxMapKeys(node, names) {
-  while (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isNonNullExpression(node)) node = node.expression;
-  if (ts.isArrayLiteralExpression(node)) for (const element of node.elements) cxMapKeys(element, names);
-  else if (ts.isConditionalExpression(node)) { cxMapKeys(node.whenTrue, names); cxMapKeys(node.whenFalse, names); }
-  else if (ts.isBinaryExpression(node) && [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(node.operatorToken.kind)) {
-    cxMapKeys(node.left, names); cxMapKeys(node.right, names);
-  } else if (ts.isObjectLiteralExpression(node))
-    for (const property of node.properties)
-      if ((ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property)) && ts.isIdentifier(property.name)) names.add(property.name.text);
+  node = unwrapExpression(node);
+  if (!node) return;
+  if (node.type === 'SpreadElement') cxMapKeys(node.argument, names);
+  else if (node.type === 'ArrayExpression') for (const element of node.elements) cxMapKeys(element, names);
+  else if (node.type === 'ConditionalExpression') { cxMapKeys(node.consequent, names); cxMapKeys(node.alternate, names); }
+  else if (node.type === 'LogicalExpression' && ['&&', '||', '??'].includes(node.operator)) {
+    cxMapKeys(node.left, names);
+    cxMapKeys(node.right, names);
+  } else if (node.type === 'ObjectExpression') {
+    for (const property of node.properties) {
+      if (property.type === 'Property' && !property.computed && !property.method && property.key.type === 'Identifier') {
+        names.add(property.key.name);
+      }
+    }
+  }
 }
 
-const pageConfig = node => ts.isVariableStatement(node) && ts.isSourceFile(node.parent) &&
-  node.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword) &&
-  node.declarationList.declarations.some(declaration => ts.isIdentifier(declaration.name) && declaration.name.text === 'config');
+const pageConfig = node =>
+  node.type === 'ExportNamedDeclaration' &&
+  node.parent?.type === 'Program' &&
+  node.declaration?.type === 'VariableDeclaration' &&
+  node.declaration.declarations.some(declaration => declaration.id.type === 'Identifier' && declaration.id.name === 'config');
 
 const analyses = new Map();
 let analysisHits = 0, analysisMisses = 0;
@@ -697,21 +983,26 @@ function analyze(path, contents, label, id, loader, dev, appColors, logic = true
   const cx = cxCallee(file);
   const collect = node => {
     // The page's `config` is chrome the CLI reads, never class names.
-    if (pageConfig(node)) return;
-    if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node))
-      for (const name of node.text.split(/\s+/)) if (name) names.add(name);
-    if (ts.isCallExpression(node) && cx(node.expression)) for (const argument of node.arguments) cxMapKeys(argument, names);
-    ts.forEachChild(node, collect);
+    if (pageConfig(node) || isTypeNode(node)) return;
+    if (isStringLiteral(node)) {
+      for (const name of node.value.split(/\s+/)) if (name) names.add(name);
+    } else if (node.type === 'TemplateElement') {
+      for (const name of (node.value.cooked ?? node.value.raw).split(/\s+/)) if (name) names.add(name);
+    }
+    if (node.type === 'CallExpression' && cx(node.callee)) {
+      for (const argument of node.arguments) cxMapKeys(argument, names);
+    }
+    forEachChild(node, collect);
   };
   collect(file);
   const stages = dev ? [] : undefined;
-  const stamped = stampHooks(eraseTranslate(contents, path), path, stages);
+  const stamped = stampHooks(eraseTranslate(contents, path, file), path, stages);
   // Source positions serve only error text, so release pages go without them.
   const sited = dev ? annotate(stamped, path, id, stages) : stamped;
   const transformed = stabilizeClosures(sited, path, id, stages, !loader.endsWith('x'));
   const annotated = identify(transformed, path, id) + (dev ? signHooks(file) : '');
   const analyzed = {
-    contents, file, names, problems: audit(contents, path, { appColors, logic }),
+    contents, file, names, problems: audit(contents, path, { appColors, logic, file }),
     annotated: dev ? annotated + insertionMapComment(contents, annotated, stages, basename(path)) : annotated,
   };
   analyses.delete(key);
@@ -799,21 +1090,6 @@ export function literalAliasHints(packageSheets, appSheets, labelOf = path => pa
   return hints;
 }
 
-/**
- * Compiles GPU pages. `pages` are page source paths relative to `root`, the pages of an lxapp whose
- * Views export `render`. Output is `<base>.js` beside a copy of the page config,
- * when the page has one; a page config naming a renderer is refused.
- * Returns the `VIEW_PERF`, `VIEW_STYLE_STATIC`, `VIEW_INERT` and entering/leaving `VIEW_TRANSFORM` warnings (also printed; they never stop the build), whether Tailwind ran
- * warm, how many files were analyzed afresh, `inputs` (each page's files outside node_modules, relative
- * to `root`), and `untracedClasses`: each place a className cannot be followed to literals
- * (`{ location, expression, reason }`).
- */
-/**
- * Required: `messages`, the compiled i18n `index.js` to bundle
- * (`null` without catalogues), and `inputsRecord`, the file a dev build records its inputs in.
- * `looks`, the theme's four resolved looks as wire color names to hex, lets text on a gradient
- * be measured against its stops. `minify` defaults to release builds with a shared chunk.
- */
 // A page renamed only in case still "exists" on a case-insensitive disk under its old name.
 function existsExactly(root, page) {
   let dir = root;

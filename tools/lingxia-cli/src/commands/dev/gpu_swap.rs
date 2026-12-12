@@ -2,11 +2,10 @@
 //! pages and swaps them into the running app, keeping page and Logic state.
 //! Anything else (Logic, config, a file no GPU page imports) rebuilds and restarts.
 
-use anyhow::{Context, Result, anyhow};
+use crate::lxapp::view::compiler::ViewCompiler;
+use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
@@ -134,33 +133,13 @@ pub(super) fn canonical(path: &Path) -> PathBuf {
         })
 }
 
-// A `prime` request compiles into a scratch directory, its record too: it only fills the warm caches.
-const COMPILER: &str = "import { buildPages } from '@lingxia/view/compiler';
-import { createInterface } from 'node:readline';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-for await (const line of createInterface({ input: process.stdin })) {
-  const { pages, output, catalogs, prime, messages, inputsRecord, looks, languages } = JSON.parse(line);
-  const target = prime ? await mkdtemp(join(tmpdir(), 'lingxia-prime-')) : output;
-  try {
-    const { warm, analysed, pages: builtPages } = await buildPages(process.cwd(), pages, target, catalogs, {
-      dev: true, messages, looks, languages, inputsRecord: prime ? join(target, 'gpu-inputs.json') : inputsRecord,
-    });
-    console.log(JSON.stringify({ ok: true, warm, analysed, pages: builtPages }));
-  } catch (error) { console.log(JSON.stringify({ ok: false, error: String(error?.message ?? error) })); }
-  finally { if (prime) await rm(target, { recursive: true, force: true }); }
-}";
-
-/// A page compiler kept warm for the session: loading it costs seconds, a page does not.
+/// A page compiler kept warm for the session: loading it once keeps Tailwind & analysis caches hot.
 pub(super) struct Compiler {
     dir: PathBuf,
     output: PathBuf,
     /// The session build's inputs record, which each compile updates.
     record: PathBuf,
-    child: Child,
-    stdin: ChildStdin,
-    stdout: BufReader<ChildStdout>,
+    inner: ViewCompiler,
 }
 
 /// How a compile ran: warm Tailwind, how many files it analysed afresh, and the pages compiled
@@ -176,22 +155,12 @@ impl Compiler {
     /// A compiler for the lxapp at `dir` that writes into `output`, the session's build of it.
     pub(super) fn spawn(dir: &Path, output: &Path) -> Result<Self> {
         let record = crate::lxapp::session_inputs_record(output);
-        let mut child = Command::new("node")
-            .args(["--input-type=module", "--eval", COMPILER])
-            .current_dir(dir)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .context("Failed to start the GPU page compiler")?;
-        let stdin = child.stdin.take().context("compiler stdin")?;
-        let stdout = BufReader::new(child.stdout.take().context("compiler stdout")?);
+        let inner = ViewCompiler::new(dir)?;
         Ok(Self {
             dir: dir.to_path_buf(),
             output: output.to_path_buf(),
             record,
-            child,
-            stdin,
-            stdout,
+            inner,
         })
     }
 
@@ -205,16 +174,17 @@ impl Compiler {
         let Ok(catalogs) = crate::lxapp::gpu_dev_inputs(&self.dir, &pages) else {
             return;
         };
-        let request = serde_json::json!({
-            "pages": pages,
-            "catalogs": catalogs,
-            "prime": true,
+        let Ok(scratch) = tempfile::tempdir() else {
+            return;
+        };
+        let options = serde_json::json!({
+            "dev": true,
             "messages": crate::lxapp::dev_messages(&self.dir),
+            "inputsRecord": scratch.path().join("gpu-inputs.json"),
         });
-        if writeln!(self.stdin, "{request}").is_ok() {
-            let mut line = String::new();
-            let _ = self.stdout.read_line(&mut line);
-        }
+        let _ = self
+            .inner
+            .build_pages(&self.dir, &pages, scratch.path(), &catalogs, &options);
     }
 
     /// The GPU pages the session build's inputs record holds.
@@ -249,49 +219,33 @@ impl Compiler {
     /// Recompile `pages` (`pages/x/index.tsx`) into the lxapp's build output.
     pub(super) fn compile(&mut self, pages: &[String]) -> Result<Compiled> {
         let catalogs = crate::lxapp::gpu_dev_inputs(&self.dir, &self.catalog_pages(pages))?;
-        let request = serde_json::json!({
-            "pages": pages,
-            "output": self.output,
-            "catalogs": catalogs,
+        let options = serde_json::json!({
+            "dev": true,
             "messages": crate::lxapp::dev_messages(&self.dir),
             "inputsRecord": self.record,
             "looks": crate::theme::project_looks(&self.dir),
             "languages": crate::lxapp::declared_languages(&self.dir),
         });
-        writeln!(self.stdin, "{request}").context("GPU page compiler exited")?;
-        let mut line = String::new();
-        self.stdout.read_line(&mut line)?;
-        let reply: serde_json::Value =
-            serde_json::from_str(&line).map_err(|_| anyhow!("GPU page compiler exited"))?;
-        if reply["ok"] == true {
-            let built_pages: Vec<String> = reply["pages"]
-                .as_array()
-                .map(|items| {
-                    items
-                        .iter()
-                        .filter_map(|v| v.as_str().map(str::to_owned))
-                        .collect()
-                })
-                .filter(|v: &Vec<String>| !v.is_empty())
-                .unwrap_or_else(|| pages.to_vec());
-            // The swap carries the View's `config` too; the runtime applies it to the open pages.
-            crate::lxapp::page_config::write(
-                &self.dir,
-                &self.output,
-                &built_pages,
-                crate::lxapp::page_config::logic_enabled(&self.dir),
-            )?;
-            Ok(Compiled {
-                warm: reply["warm"] == true,
-                analysed: reply["analysed"].as_u64().unwrap_or(0),
-                pages: built_pages,
-            })
+        let outcome =
+            self.inner
+                .build_pages(&self.dir, pages, &self.output, &catalogs, &options)?;
+        let built_pages = if outcome.pages.is_empty() {
+            pages.to_vec()
         } else {
-            Err(anyhow!(
-                "{}",
-                reply["error"].as_str().unwrap_or("compile failed")
-            ))
-        }
+            outcome.pages
+        };
+        // The swap carries the View's `config` too; the runtime applies it to the open pages.
+        crate::lxapp::page_config::write(
+            &self.dir,
+            &self.output,
+            &built_pages,
+            crate::lxapp::page_config::logic_enabled(&self.dir),
+        )?;
+        Ok(Compiled {
+            warm: outcome.warm,
+            analysed: outcome.analyzed,
+            pages: built_pages,
+        })
     }
 }
 
@@ -339,13 +293,6 @@ impl Compiler {
                 Ok(batch)
             }
         }
-    }
-}
-
-impl Drop for Compiler {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
     }
 }
 

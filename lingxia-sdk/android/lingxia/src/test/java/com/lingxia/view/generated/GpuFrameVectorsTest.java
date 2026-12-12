@@ -211,4 +211,23 @@ public class GpuFrameVectorsTest {
         assertEquals(GpuFrame.MENU_ACTION_SELECT_ALL, menu.actions()[0]);
         assertEquals(4, menu.anchor().length);
     }
+
+    @Test public void safeIntegerBoundsRejectOutOfRangeAndNegativeUnsignedValues() throws Exception {
+        assertEquals(9007199254740991L, new GpuFrame.AutomationCall(new JSONObject("{\"call\":9007199254740991}")).call());
+        assertEquals(-9007199254740991L, new GpuFrame.InputEdit(new JSONObject("{\"op\":\"replace\",\"text\":\"x\",\"cursor\":-9007199254740991,\"composing\":false}")).cursor().longValue());
+        for (String badCall : new String[]{"{\"call\":9007199254740992}", "{\"call\":-1}", "{\"call\":1.5}"}) {
+            try {
+                new GpuFrame.AutomationCall(new JSONObject(badCall)).call();
+                fail("expected safe integer rejection for " + badCall);
+            } catch (IllegalArgumentException expected) {}
+        }
+        try {
+            GpuFrame.InputRequest.query("/i:0:1", -1L);
+            fail("expected negative unsigned token rejection");
+        } catch (IllegalArgumentException expected) {}
+        try {
+            GpuFrame.InputRequest.query("/i:0:1", GpuFrame.MAX_SAFE_INTEGER + 1L);
+            fail("expected >MAX_SAFE_INTEGER token rejection");
+        } catch (IllegalArgumentException expected) {}
+    }
 }

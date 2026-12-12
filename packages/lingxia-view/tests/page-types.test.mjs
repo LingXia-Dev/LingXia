@@ -1,10 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import ts from 'typescript';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { moduleChecker, parseSource } from '../compiler/source.mjs';
+import { forEachChild, moduleChecker, nodeText, parseSource } from '../compiler/source.mjs';
 import { checkerOptions } from '../compiler/tsconfig.mjs';
 
 test("the audit's checker reads a page's generated ./$types beside it", async () => {
@@ -19,8 +18,8 @@ test("the audit's checker reads a page's generated ./$types beside it", async ()
     const checker = moduleChecker([file], checkerOptions(root));
     let found;
     const visit = node => {
-      if (ts.isPropertyAccessExpression(node) && node.getText() === 'data.count') found = checker.typeToString(checker.getTypeAtLocation(node));
-      ts.forEachChild(node, visit);
+      if (node.type === 'MemberExpression' && nodeText(node, file) === 'data.count') found = checker.typeStringAt(node);
+      forEachChild(node, visit);
     };
     visit(file);
     assert.equal(found, 'number');

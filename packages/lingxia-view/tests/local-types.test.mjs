@@ -79,3 +79,11 @@ test('a text cell is a Local<string> wherever one is taken', () => {
   assert.deepEqual(compile(`function Part(props: { bind: Local<string> }) { return <input bind={props.bind}/>; }
 export function F() { const text: Local<string> = useLocal(''); <Part bind={text}/>; <Part bind={useLocal('x')}/>; return null; }`).diagnostics, []);
 });
+
+test('useLocal rejects functions and built-in non-JSON objects (Set, Map, Date, RegExp, Promise)', () => {
+  for (const expr of ['() => 1', 'new Set([1])', 'new Map()', 'new Date()', '/abc/', 'Promise.resolve(1)']) {
+    const { diagnostics } = compile(`export function F() { useLocal(${expr}); return null; }`);
+    assert.equal(diagnostics.length, 1, `${expr}: ${diagnostics.join('\n')}`);
+  }
+});
+

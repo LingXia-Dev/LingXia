@@ -1023,7 +1023,7 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
 }
 
 @MainActor
-private final class LingXiaTerminalCanvasView: NSView, @MainActor NSTextInputClient {
+private final class LingXiaTerminalCanvasView: NSView {
     /// Padding on every side of the grid, in points.
     static let gridInset: CGFloat = 10
     var onInput: ((String) -> Void)?
@@ -2099,6 +2099,12 @@ private final class LingXiaTerminalCanvasView: NSView, @MainActor NSTextInputCli
     }
 
 }
+
+#if compiler(>=6.2)
+extension LingXiaTerminalCanvasView: @MainActor NSTextInputClient {}
+#else
+extension LingXiaTerminalCanvasView: @preconcurrency NSTextInputClient {}
+#endif
 
 private final class LingXiaPTYTerminalSession: @unchecked Sendable {
     private static let log = OSLog(subsystem: "LingXia", category: "MacTerminalPTY")

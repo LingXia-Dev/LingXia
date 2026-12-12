@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import ts from 'typescript';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -140,11 +139,11 @@ test('a spread of a Record at a call site writes no className prop', () => {
 test('class tracing reports a failure of its own instead of throwing', () => {
   const file = parseSource('page.tsx', `const a = 'p-1';\n<view className={a}/>`);
   const failing = new Proxy(sourceChecker(file), { get: () => () => { throw Error('boom'); } });
-  const expression = file.statements[1].expression.attributes.properties[0].initializer.expression;
+  const expression = file.body[1].expression.openingElement.attributes[0].value.expression;
   const result = traceClasses(failing, expression);
   assert.deepEqual(result.pieces, []);
   assert.match(result.untraced[0].reason, /^the class tracer failed on `a`: boom$/);
-  assert.ok(ts.isIdentifier(result.untraced[0].node));
+  assert.equal(result.untraced[0].node.type, 'Identifier');
 });
 
 test('a computed key checks every member of a map of class text, and of a map indexed again', () => {

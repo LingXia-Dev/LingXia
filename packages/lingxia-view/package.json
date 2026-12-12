@@ -2,6 +2,7 @@
   "name": "@lingxia/view",
   "version": "0.32.0",
   "type": "module",
+  "types": "./src/index.d.ts",
   "publishConfig": {
     "access": "public"
   },
@@ -32,7 +33,10 @@
       "types": "./src/testing/wire.d.ts",
       "default": "./src/testing/wire.js"
     },
-    "./compiler": "./compiler/index.mjs",
+    "./compiler": {
+      "types": "./compiler/index.d.ts",
+      "default": "./compiler/index.mjs"
+    },
     "./theme": {
       "types": "./src/theme.d.ts",
       "default": "./src/theme.js"
@@ -47,7 +51,10 @@
     "esbuild": "0.25.12",
     "postcss": "^8.5.31",
     "regexpu-core": "^6.5.5",
-    "tailwindcss": "4.3.3",
+    "rolldown": "^1.2.4",
+    "tailwindcss": "4.3.3"
+  },
+  "devDependencies": {
     "typescript": "^5.7.2"
   },
   "lingxia": {
