@@ -212,10 +212,12 @@ extension LxAppMedia {
             changeCallbackId: changeCallbackId,
             cacheDirectory: cacheDirectory
         )
+        // The shell checks this reference when Quick Look asks for panel control.
+        qlController = controller
         guard controller.show() else {
+            clearQLController(controller)
             return false
         }
-        qlController = controller
         if presentedCallbackId != 0 {
             let _ = onCallback(presentedCallbackId, true, "{}")
         }
@@ -418,14 +420,22 @@ final class MacQuickLookController: NSObject, @preconcurrency QLPreviewPanelData
             LXLog.error("Failed to acquire QLPreviewPanel", category: "MediaPreview")
             return false
         }
+        installCloseObserver(for: panel)
+        panel.updateController()
+        panel.makeKeyAndOrderFront(nil)
+        // A host without LxAppShell may manage the panel through its own responder.
+        if panel.dataSource !== self {
+            attach(to: panel)
+        }
+        return true
+    }
+
+    func attach(to panel: QLPreviewPanel) {
         panel.dataSource = self
         panel.delegate = self
-        installCloseObserver(for: panel)
         panel.reloadData()
         panel.currentPreviewItemIndex = normalizedIndex(startIndex)
         installIndexObserver(for: panel)
-        panel.makeKeyAndOrderFront(nil)
-        return true
     }
 
     /// Observe QuickLook's own page navigation. `.initial` also fires for the

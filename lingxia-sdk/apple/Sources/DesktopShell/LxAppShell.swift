@@ -2156,6 +2156,11 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     }
 
     override public func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated {
+            guard let panel else { return }
+            LxAppMedia.qlController?.attach(to: panel)
+            LxAppFile.qlController?.attach(to: panel)
+        }
     }
 
     override public func endPreviewPanelControl(_ panel: QLPreviewPanel!) {

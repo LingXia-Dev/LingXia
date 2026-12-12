@@ -1356,10 +1356,12 @@ enum LxAppFile {
         closeQLController()
 
         let controller = MacDocumentQuickLookController(fileURL: fileURL)
+        // The shell checks this reference when Quick Look asks for panel control.
+        qlController = controller
         guard controller.show() else {
+            clearQLController(controller)
             return false
         }
-        qlController = controller
         return true
     }
 
@@ -1514,13 +1516,21 @@ final class MacDocumentQuickLookController: NSObject, @preconcurrency QLPreviewP
         guard let panel = QLPreviewPanel.shared() else {
             return false
         }
+        installCloseObserver(for: panel)
+        panel.updateController()
+        panel.makeKeyAndOrderFront(nil)
+        // A host without LxAppShell may manage the panel through its own responder.
+        if panel.dataSource !== self {
+            attach(to: panel)
+        }
+        return true
+    }
+
+    func attach(to panel: QLPreviewPanel) {
         panel.dataSource = self
         panel.delegate = self
-        installCloseObserver(for: panel)
         panel.reloadData()
         panel.currentPreviewItemIndex = 0
-        panel.makeKeyAndOrderFront(nil)
-        return true
     }
 
     func finish(shouldClosePanel: Bool) {
