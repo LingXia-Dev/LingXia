@@ -56,9 +56,11 @@ export function createLighting({ scene, camera, renderer }) {
     /** Once per frame, so extra renders (the lake mirror) don't redraw the cascades. */
     beforeRender() {
       frame++;
-      // near cascades every frame, the far ones in turn
+      // near cascades every frame; the last every 4th frame on odd frames, any between on even ones, so the
+      // amortised cascades never redraw together
+      const last = csm.lights.length - 1;
       csm.lights.forEach((light, i) => {
-        light.shadow.needsUpdate = i < 2 || frame < 4 || (i === 2 ? frame % 2 === 0 : frame % 4 === 1);
+        light.shadow.needsUpdate = i < 2 || frame < 4 || (i === last ? frame % 4 === 1 : frame % 2 === 0);
       });
     },
     /** After the camera's fov, aspect or near/far change. */

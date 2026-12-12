@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { G, tunnelAO } from './gpu.js';
 
 let shared = null, sharedDouble = null;
+const GLOW_RANGE = 4;
 function makeMaterial(side) {
   const m = new THREE.MeshStandardNodeMaterial({ side });
   const colour = attribute('color', 'vec3');
@@ -14,7 +15,8 @@ function makeMaterial(side) {
   m.roughnessNode = surf.x;
   m.metalnessNode = surf.y;
   // glow: > 0 lamps that burn all day, < 0 lamps that come on toward evening
-  m.emissiveNode = colour.mul(surf.z.max(0).add(surf.z.negate().max(0).mul(G.lamps.mul(0.9).add(0.12))));
+  const glow = surf.z.mul(GLOW_RANGE);
+  m.emissiveNode = colour.mul(glow.max(0).add(glow.negate().max(0).mul(G.lamps.mul(0.9).add(0.12))));
   m.aoNode = tunnelAO;
   return m;
 }
@@ -31,7 +33,8 @@ export function paint(geometry, colour, { rough = 0.6, metal = 0, glow = 0, at =
   const count = geometry.attributes.position.count;
   g.setAttribute('position', geometry.attributes.position.clone());
   if (!geometry.attributes.normal) geometry.computeVertexNormals();
-  g.setAttribute('normal', geometry.attributes.normal.clone());
+  const normal = geometry.attributes.normal;
+  g.setAttribute('normal', normal.array instanceof Float32Array ? normal.clone() : float32(normal));
   if (geometry.index) g.setIndex(new THREE.BufferAttribute(Uint32Array.from(geometry.index.array), 1));
   else {
     const idx = new Uint32Array(count);
@@ -65,8 +68,29 @@ export function paint(geometry, colour, { rough = 0.6, metal = 0, glow = 0, at =
   return g;
 }
 
+// per-component accessors, so a normalized source converts too
+const AXES = ['X', 'Y', 'Z', 'W'];
+const float32 = (a) => {
+  const out = new THREE.Float32BufferAttribute(a.count * a.itemSize, a.itemSize);
+  for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) out[`set${AXES[c]}`](i, a[`get${AXES[c]}`](i));
+  return out;
+};
+// 16-bit normalized: an x3 attribute pads to 8 bytes a vertex on the GPU instead of 12
+const packed = (a, Type, scales = [1, 1, 1]) => {
+  const from = a.array, to = new Type(from.length);
+  const max = Type === Int16Array ? 32767 : 65535, lo = Type === Int16Array ? -1 : 0;
+  for (let i = 0; i < from.length; i++) to[i] = Math.round(Math.min(1, Math.max(lo, from[i] * scales[i % 3])) * max);
+  return new THREE.BufferAttribute(to, 3, true);
+};
+
+/** Merges painted parts, packing normals, colours and surface values. Glow is stored divided by GLOW_RANGE. */
 export function bake(list) {
   const g = mergeGeometries(list);
+  const { normal, color, surf } = g.attributes;
+  g.setAttribute('normal', packed(normal, Int16Array));
+  // a colour above 1 would clip in unorm16, so such a mesh keeps its floats
+  if (!color.array.some((v) => v > 1)) g.setAttribute('color', packed(color, Uint16Array));
+  if (surf) g.setAttribute('surf', packed(surf, Int16Array, [1, 1, 1 / GLOW_RANGE]));
   g.computeBoundingSphere();
   return g;
 }
