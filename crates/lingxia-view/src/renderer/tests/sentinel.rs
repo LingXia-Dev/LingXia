@@ -126,6 +126,17 @@ fn known_crashing_drivers_never_get_a_first_crash() {
 }
 
 #[test]
+fn only_the_tested_maleoon_compiler_can_enter_probation() {
+    let disk = Disk::default();
+    let patched = format!("{MALEOON}|lod0");
+    assert!(known_crashing(MALEOON));
+    assert!(known_crashing(&patched.replace("B221", "B222")));
+    assert!(known_crashing(&patched.replace("910", "920")));
+    crash_twice(&disk, &patched);
+    assert!(Sentinel::new(Box::new(disk)).blocked(&patched));
+}
+
+#[test]
 fn a_crash_on_a_driver_with_multi_line_build_info_blocks_it_on_relaunch() {
     let adreno = "Vulkan|5143:6030001|Adreno (TM) 630|Qualcomm Technologies Inc. Adreno Vulkan Driver|Driver Build: 781e7d0\nDate: 12/01/20\nCompiler Version: EV031.31.04.01\n|lingxia-view 0.28.0";
     let disk = Disk::default();

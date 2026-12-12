@@ -1880,7 +1880,7 @@ fn read_texture(
 /// update to any of them is tried again.
 #[doc(hidden)]
 pub fn adapter_record(info: &wgpu::AdapterInfo) -> String {
-    format!(
+    let record = format!(
         "{:?}|{:04x}:{:04x}|{}|{}|{}|lingxia-view {}",
         info.backend,
         info.vendor,
@@ -1889,8 +1889,17 @@ pub fn adapter_record(info: &wgpu::AdapterInfo) -> String {
         info.driver,
         info.driver_info,
         env!("CARGO_PKG_VERSION")
-    )
+    );
+    #[cfg(target_os = "android")]
+    if record.starts_with(super::sentinel::MALEOON_910) && maleoon::supports_lod_zero() {
+        // A compiler change gets its own probation, separate from the old driver's strikes.
+        return format!("{record}|lod0");
+    }
+    record
 }
+
+#[cfg(target_os = "android")]
+mod maleoon;
 
 /// The renderer's depth buffer for `surface`'s size.
 fn depth_view(surface: &RenderSurface<'_>, device: &wgpu::Device) -> wgpu::TextureView {

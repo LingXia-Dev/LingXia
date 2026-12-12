@@ -206,3 +206,19 @@ ToDo input growth and large-font Stream history, and
 restores the original preference in `finally`. Inspect the large-font screenshot
 for clipping. Android 12 device evidence does not verify Android 14's nonlinear
 mapping; its SDK34 Robolectric test is adapter evidence only.
+
+## Maleoon 910 on Android
+
+The ALT-AL10 driver V100R001C10B221 crashes when compiling the Vello strip
+shader with Naga 31.0.1. For a device run, fetch the native dependencies and
+run `node lingxia-sdk/android/tests/gpu/scripts/prepare-maleoon.mjs examples/lingxia-showcase`
+from the repository root before starting the usual release dev session.
+This adds local Naga and wgpu-hal patches to the host manifest. The next
+build updates its lockfile. Naga skips the redundant mip count query for
+a constant level zero. Coordinate checks and dynamic mip checks stay enabled.
+wgpu-hal omits the optional descriptor binding flags structure when all flags
+are zero. Otherwise opening a second device can crash the Vulkan driver.
+
+Check logcat for the Vulkan backend and run the Pond and Coaster page tests.
+Append `--remove` to the preparation command and rebuild to return to stock Naga.
+Keep the host manifest and lockfile overrides out of commits.
