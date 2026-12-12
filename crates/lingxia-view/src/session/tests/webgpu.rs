@@ -154,6 +154,33 @@ fn occlusion_bundles_compute_and_indirect_work_leave_their_results() {
     );
 }
 
+/// Refused WebGPU has no adapter, or an adapter whose devices fail; lifting the refusal
+/// restores both.
+#[test]
+fn refused_webgpu_has_no_adapter_or_devices_that_fail() {
+    use crate::webgpu::Refusal;
+    let Some(mut page) = page() else { return };
+    page.refuse_webgpu(Some(Refusal::Adapter));
+    let none = run(&mut page, "out.push(String(await gpu.requestAdapter()));");
+    page.refuse_webgpu(Some(Refusal::Device));
+    let failed = run(
+        &mut page,
+        "const a=await gpu.requestAdapter();out.push(a!==null);\
+         try{await a.requestDevice();out.push('opened')}catch(e){out.push(e.name,e.message)}",
+    );
+    page.refuse_webgpu(None);
+    let opened = run(
+        &mut page,
+        "const d=await (await gpu.requestAdapter()).requestDevice();out.push(d.limits.maxBindGroups>=4);d.destroy();",
+    );
+    assert_eq!(none, "null");
+    assert_eq!(
+        failed,
+        "true, OperationError, the test run refuses WebGPU (refuseWebGPU)"
+    );
+    assert_eq!(opened, "true");
+}
+
 #[test]
 fn a_device_needs_a_current_page() {
     let Some(mut page) = page() else { return };

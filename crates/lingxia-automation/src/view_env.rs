@@ -5,7 +5,7 @@
 //! belongs to the run and attempt that set it: the attempt's end, and every
 //! terminal transition of the run, clears it on the page.
 
-use crate::gpu::{GpuPageAutomation, TestEnvironment};
+use crate::gpu::{GpuPageAutomation, TestEnvironment, WebGpuRefusal};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Once, OnceLock, Weak};
@@ -373,9 +373,56 @@ fn take(keep: impl Fn(&Lease) -> bool) -> Vec<(Pin, Arc<dyn GpuPageAutomation>)>
     })
 }
 
+/// The run attempt that refuses WebGPU, until it ends. The refusal is the process's, not a
+/// page's: pages opened later are refused too.
+struct RunRefusal {
+    run_id: String,
+    attempt: Option<u64>,
+}
+
+fn run_refusal() -> &'static Mutex<Option<RunRefusal>> {
+    static REFUSAL: Mutex<Option<RunRefusal>> = Mutex::new(None);
+    &REFUSAL
+}
+
+/// `refuseWebGPU` for the run `ctx` belongs to; `None` lifts it.
+pub(crate) fn refuse_webgpu_in_run(
+    ctx: &rong::JSContext,
+    refusal: Option<WebGpuRefusal>,
+) -> Result<Value, String> {
+    let scope = ctx
+        .get_state::<ViewEnvRunScope>()
+        .cloned()
+        .ok_or("WebGPU is refused only inside a host automation run (lxdev test)")?;
+    let attempt = (scope.admit)()?;
+    let mut held = run_refusal().lock().unwrap_or_else(|err| err.into_inner());
+    if held
+        .as_ref()
+        .is_some_and(|held| held.run_id != scope.run_id)
+    {
+        return Err("E_BUSY: WebGPU is refused by another automation run".into());
+    }
+    crate::gpu::refuse_webgpu(refusal)?;
+    *held = refusal.map(|_| RunRefusal {
+        run_id: scope.run_id.clone(),
+        attempt,
+    });
+    Ok(Value::Null)
+}
+
+/// Lift the refusal when `ends` says its run or attempt is over.
+fn lift_refusal(ends: impl Fn(&RunRefusal) -> bool) {
+    let mut held = run_refusal().lock().unwrap_or_else(|err| err.into_inner());
+    if held.as_ref().is_some_and(ends) {
+        *held = None;
+        let _ = crate::gpu::refuse_webgpu(None);
+    }
+}
+
 /// Clear the pins attempt `attempt` of `run_id` set; answers how many pages.
 /// A page that fails to clear is already gone or disposing.
 pub(crate) async fn reclaim_attempt(run_id: &str, attempt: u64) -> usize {
+    lift_refusal(|held| held.run_id == run_id && held.attempt == Some(attempt));
     {
         let mut active = run_env_pin().lock().unwrap_or_else(|err| err.into_inner());
         if active
@@ -395,6 +442,7 @@ pub(crate) async fn reclaim_attempt(run_id: &str, attempt: u64) -> usize {
 /// Clear every pin of a run. Called on every terminal transition of the run,
 /// which may be on a thread without an async runtime.
 pub(crate) fn clear_run(run_id: &str) {
+    lift_refusal(|held| held.run_id == run_id);
     {
         let mut active = run_env_pin().lock().unwrap_or_else(|err| err.into_inner());
         if active.as_ref().is_some_and(|p| p.run_id == run_id) {
@@ -490,6 +538,31 @@ pub(crate) mod tests {
         futures::executor::block_on(set(run_id, attempt, instance, page.clone(), Some(DARK)))
             .unwrap();
         page
+    }
+
+    /// A refusal lasts until its own attempt or run ends; another attempt's or run's end
+    /// leaves it.
+    #[test]
+    fn only_its_own_attempt_or_run_lifts_a_webgpu_refusal() {
+        let lifted = Arc::new(Mutex::new(Vec::new()));
+        let seen = lifted.clone();
+        crate::gpu::set_refuse_webgpu(Arc::new(move |refusal| seen.lock().unwrap().push(refusal)));
+        let hold = |attempt| {
+            *run_refusal().lock().unwrap() = Some(RunRefusal {
+                run_id: "refusing".into(),
+                attempt: Some(attempt),
+            });
+        };
+        hold(2);
+        futures::executor::block_on(reclaim_attempt("refusing", 1));
+        clear_run("another");
+        assert!(lifted.lock().unwrap().is_empty());
+        futures::executor::block_on(reclaim_attempt("refusing", 2));
+        assert_eq!(*lifted.lock().unwrap(), [None]);
+        hold(3);
+        clear_run("refusing");
+        assert_eq!(*lifted.lock().unwrap(), [None, None]);
+        assert!(run_refusal().lock().unwrap().is_none());
     }
 
     #[test]

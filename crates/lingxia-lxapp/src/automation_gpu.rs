@@ -188,6 +188,36 @@ pub fn set_on_register(hook: OnRegister) {
     let _ = on_register_hook().set(hook);
 }
 
+/// What a test run makes WebGPU do in every page of the process.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WebGpuRefusal {
+    /// `requestAdapter()` resolves null.
+    Adapter,
+    /// `requestDevice()` rejects with OperationError.
+    Device,
+}
+
+type RefuseWebGpu = Arc<dyn Fn(Option<WebGpuRefusal>) + Send + Sync>;
+
+fn refuse_hook() -> &'static OnceLock<RefuseWebGpu> {
+    static HOOK: OnceLock<RefuseWebGpu> = OnceLock::new();
+    &HOOK
+}
+
+/// Install how this host refuses WebGPU; a host without GPU pages installs none.
+pub fn set_refuse_webgpu(hook: RefuseWebGpu) {
+    let _ = refuse_hook().set(hook);
+}
+
+/// Refuse WebGPU to every page of the process, or (`None`) stop refusing it.
+pub fn refuse_webgpu(refusal: Option<WebGpuRefusal>) -> Result<(), String> {
+    let hook = refuse_hook()
+        .get()
+        .ok_or("E_NOT_SUPPORTED: this host has no WebGPU to refuse")?;
+    hook(refusal);
+    Ok(())
+}
+
 /// All currently live registered GPU pages (`(instance_id, backend)`).
 pub fn active_pages() -> Vec<(String, Arc<dyn GpuPageAutomation>)> {
     let mut pages = registry().lock().unwrap_or_else(|e| e.into_inner());

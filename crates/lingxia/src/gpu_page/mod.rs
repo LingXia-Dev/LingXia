@@ -606,6 +606,14 @@ fn register(lease: Lease, native: Arc<dyn NativePage>, logic: bool) -> Arc<Endpo
             native: Arc::downgrade(&native),
         });
         let backend: Arc<dyn lingxia_automation::gpu::GpuPageAutomation> = automation.clone();
+        #[cfg(any(
+            target_os = "android",
+            target_os = "ios",
+            target_os = "macos",
+            target_env = "ohos",
+            windows
+        ))]
+        state::install_webgpu_refusal();
         lingxia_automation::gpu::register(&page, Arc::downgrade(&backend));
         automation
     };

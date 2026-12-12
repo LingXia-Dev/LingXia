@@ -120,6 +120,9 @@ impl Poller {
 pub(super) struct WebGpu {
     devices: HashMap<u32, Device>,
     next: u32,
+    /// A test's refusal for this page alone.
+    #[cfg(test)]
+    refusal: Option<crate::webgpu::Refusal>,
     /// Devices lost natively, with the message, until the page hears of them: wgpu's own losses
     /// and streams that failed to decode.
     lost: Arc<Mutex<Vec<(u32, String)>>>,
@@ -165,6 +168,8 @@ impl WebGpu {
         Rc::new(RefCell::new(WebGpu {
             devices: HashMap::new(),
             next: 0,
+            #[cfg(test)]
+            refusal: None,
             lost: Default::default(),
             last_decode: Default::default(),
             last_commands: 0,
@@ -185,11 +190,23 @@ impl WebGpu {
         }
     }
 
+    /// The refusal this page's WebGPU is under: its own in a test, else the process's.
+    fn refused(&self) -> Option<crate::webgpu::Refusal> {
+        #[cfg(test)]
+        if self.refusal.is_some() {
+            return self.refusal;
+        }
+        crate::webgpu::refused()
+    }
+
     fn request(&mut self, request: &str) -> serde_json::Value {
         let refuse = |name: &str, message: String| {
             trace(format_args!("requestDevice refused: {name}: {message}"));
             serde_json::json!({ "error": name, "message": message })
         };
+        if self.refused().is_some() {
+            return refuse("OperationError", crate::webgpu::REFUSED_WHY.into());
+        }
         let published = match adapter::published() {
             Ok(Some(published)) => published,
             Ok(None) => {
@@ -697,9 +714,17 @@ pub(super) fn install(
             .map(|_| ())
             .map_err(|e| e.to_string())
     };
+    let webgpu = Rc::clone(state);
     set(
         "__lingxiaGpuAdapter",
-        JSFunc::new(context, || -> String {
+        JSFunc::new(context, move || -> String {
+            if webgpu.borrow().refused() == Some(crate::webgpu::Refusal::Adapter) {
+                trace(format_args!(
+                    "requestAdapter: null: {}",
+                    crate::webgpu::REFUSED_WHY
+                ));
+                return "null".into();
+            }
             match adapter::published() {
                 Ok(Some(published)) => adapter::describe(&published).to_string(),
                 Ok(None) => String::new(),
@@ -710,9 +735,13 @@ pub(super) fn install(
             }
         }),
     )?;
+    let webgpu = Rc::clone(state);
     set(
         "__lingxiaGpuAdapterWhy",
-        JSFunc::new(context, || -> String {
+        JSFunc::new(context, move || -> String {
+            if webgpu.borrow().refused() == Some(crate::webgpu::Refusal::Adapter) {
+                return crate::webgpu::REFUSED_WHY.into();
+            }
             adapter::published().err().unwrap_or_default()
         }),
     )?;
@@ -1067,6 +1096,12 @@ impl super::ViewSession {
     /// The page's live WebGPU devices.
     pub fn webgpu_devices(&self) -> usize {
         self.webgpu.borrow().live()
+    }
+
+    /// Refuses WebGPU to this page alone, as a test run refuses it to every page.
+    #[cfg(test)]
+    pub(crate) fn refuse_webgpu(&self, refusal: Option<crate::webgpu::Refusal>) {
+        self.webgpu.borrow_mut().refusal = refusal;
     }
 
     /// Whether a canvas's ring was made since the last call.

@@ -16,3 +16,28 @@ pub(crate) mod names;
 #[cfg(feature = "gpu")]
 pub mod ring;
 pub mod stream;
+
+/// What a test run makes WebGPU do in this process; no page code can set it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// `requestAdapter()` resolves null.
+    Adapter,
+    /// `requestDevice()` rejects with OperationError.
+    Device,
+}
+
+static REFUSED: std::sync::Mutex<Option<Refusal>> = std::sync::Mutex::new(None);
+
+/// A test run refuses WebGPU to every page, or (`None`) stops refusing it.
+pub fn refuse(refusal: Option<Refusal>) {
+    *REFUSED.lock().unwrap_or_else(|p| p.into_inner()) = refusal;
+}
+
+#[cfg_attr(not(feature = "gpu"), allow(dead_code))]
+pub(crate) fn refused() -> Option<Refusal> {
+    *REFUSED.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// Why `requestAdapter()` resolved null or `requestDevice()` failed under a refusal.
+#[cfg_attr(not(feature = "gpu"), allow(dead_code))]
+pub(crate) const REFUSED_WHY: &str = "the test run refuses WebGPU (refuseWebGPU)";

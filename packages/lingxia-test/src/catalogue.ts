@@ -204,6 +204,7 @@ export const PAGE_DRIVER_API = [
   'key',
   'loseDevice',
   'pinState',
+  'refuseWebGPU',
   'pointer',
   'semanticAction',
   'press',

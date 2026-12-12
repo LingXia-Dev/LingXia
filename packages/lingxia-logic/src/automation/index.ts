@@ -1386,6 +1386,12 @@ export interface PageLostDevices {
   canvases: (string | null)[];
 }
 
+/** Options of `refuseWebGPU`. */
+export interface PageRefuseWebGPUOptions {
+  /** `'adapter'`: `requestAdapter()` resolves null; `'device'`: `requestDevice()` rejects; left out lifts it. */
+  refuse?: "adapter" | "device";
+}
+
 /** What `hud` left in force. */
 export interface PageHudState {
   /** The HUD is drawn. */
@@ -1589,6 +1595,13 @@ export interface PageDriver {
    * @throws {E_INVALID_ARG} `css` matches no WebGPU canvas.
    */
   loseDevice(options?: PageLoseDeviceOptions): Promise<PageLostDevices>;
+  /**
+   * Refuse WebGPU to every page for this test run, pages opened later included; the
+   * attempt's end and the run's end lift it. Only inside a host automation run.
+   * @throws {E_INVALID_ARG} `refuse` is neither `'adapter'` nor `'device'`.
+   * @throws {E_BUSY} Another automation run refuses it.
+   */
+  refuseWebGPU(options?: PageRefuseWebGPUOptions): Promise<null>;
   /**
    * Pin a GPU page's appearance and still its motion (reduced motion on, caret steady)
    * for this test run, or `clear`; device settings are untouched. The attempt's

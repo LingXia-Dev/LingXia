@@ -1753,6 +1753,12 @@ export class LiveFixture implements Fixture {
         if (match.count !== 1) throw new Error(`view.loseDevice: ${canvas.describe()} matches ${match.count} elements, not one`);
         return input.loseDevice({ ...target, css: canvas.selector, index: match.index });
       }),
+      refuseWebGPU: (refuse: "adapter" | "device" | null) => this.act("view.refuseWebGPU", String(refuse), async () => {
+        if (refuse !== null && refuse !== "adapter" && refuse !== "device") {
+          throw new TypeError("view.refuseWebGPU() takes 'adapter', 'device' or null");
+        }
+        await input.refuseWebGPU(refuse === null ? {} : { refuse });
+      }),
       tap: (at, options) => gestures.tap(at, options),
       swipe: (options) => gestures.swipe(options),
       drag: (locator, options) => gestures.drag(locator, options),

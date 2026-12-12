@@ -665,6 +665,12 @@ export interface TestView {
    * `aria-label`, else `null`. Rejects `E_NOT_SUPPORTED` on a WebView page.
    */
   loseDevice(canvas?: Locator): Promise<{ devices: number; canvases: (string | null)[] }>;
+  /**
+   * Refuse WebGPU for this attempt, to every page including those opened later: `'adapter'`
+   * makes `requestAdapter()` resolve null, `'device'` makes `requestDevice()` reject with an
+   * OperationError; `null` lifts it. The attempt's end lifts it too.
+   */
+  refuseWebGPU(refuse: "adapter" | "device" | null): Promise<void>;
   /** A real OS tap at a page CSS point or locator's settled center. */
   tap(at: GestureTarget, options?: TapOptions): Promise<GestureTrace>;
   /** A real swipe at page CSS pixels; see [Gestures]. */
