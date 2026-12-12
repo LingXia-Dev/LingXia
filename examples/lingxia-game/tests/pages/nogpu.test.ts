@@ -20,7 +20,7 @@ test('home marks both games unavailable without a WebGPU adapter', { start: { pa
   const view = t.app.view;
   await view.refuseWebGPU('adapter');
   // A fresh home asks again; pushed, since unloading the refusing page lifts the refusal.
-  await t.app.logic.eval(async () => { await lx.nav.go({ page: 'home' }); });
+  await t.app.logic.eval(async ({ lx }) => { await lx.nav.go({ page: 'home' }); });
   await expect(view.testId('home-unavailable')).toHaveCount(2, { timeout: 10_000 });
   await expect(view.testId('home-pond')).toBeDisabled();
   await expect(view.testId('home-coaster')).toBeDisabled();
