@@ -171,7 +171,16 @@ test('B6 a lost device or unmap() rejects a pending map with AbortError', async 
   const lost = b.mapAsync(1);
   d.destroy();
   assert.equal(await name(lost), 'AbortError');
-  assert.equal(await name(d.createBuffer({ size: 16, usage: 1 }).mapAsync(1)), 'AbortError', 'on a lost device');
+  // On a lost device the map is still pending until its failure steps: a second map rejects
+  // early with OperationError, and the first then with AbortError.
+  const late = d.createBuffer({ size: 16, usage: 1 }), first = name(late.mapAsync(1));
+  assert.equal(late.mapState, 'pending');
+  assert.equal(await name(late.mapAsync(1)), 'OperationError');
+  assert.equal(await first, 'AbortError', 'on a lost device');
+  assert.equal(late.mapState, 'unmapped');
+  const unmapped = d.createBuffer({ size: 16, usage: 1 }), cancel = unmapped.mapAsync(1);
+  unmapped.unmap();
+  assert.equal(await name(cancel), 'AbortError');
 });
 
 test('B7 writeBuffer ranges are checked in elements of a TypedArray, bytes otherwise', async t => {

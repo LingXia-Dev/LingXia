@@ -11145,12 +11145,11 @@ ${compose(hook, seen)}`;}
           if (!state2.dead) mapAsync(state2.stream, own2.id, 0, m, o, s);
           throw operationError(`mapAsync on a buffer that is ${__privateGet(this, _mapState)}`);
         }
-        if (state2.dead) return Promise.reject(abortError("the device is lost"));
-        const { id, answer } = request(state2);
+        const { id, answer } = state2.dead ? { id: state2.nextRequest++, answer: Promise.resolve({ lost: true }) } : request(state2);
         const rangeSize = s ?? Math.max(0, __privateGet(this, _size) - o);
         __privateSet(this, _mapState, "pending");
         __privateSet(this, _pending, id);
-        mapAsync(state2.stream, own2.id, id, m, o, s);
+        if (!state2.dead) mapAsync(state2.stream, own2.id, id, m, o, s);
         return answer.then((result2) => {
           if (__privateGet(this, _pending) !== id) throw abortError("the map was cancelled by unmap()");
           __privateSet(this, _pending, null);

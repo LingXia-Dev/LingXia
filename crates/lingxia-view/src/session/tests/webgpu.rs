@@ -141,6 +141,19 @@ fn every_reported_limit_is_granted_and_used_at_its_value() {
     );
 }
 
+/// Occlusion queries count only samples that pass, a render bundle replays in two passes, and
+/// direct, indirect and indexed-indirect work reads its arguments at their offsets.
+#[test]
+fn occlusion_bundles_compute_and_indirect_work_leave_their_results() {
+    let Some(mut page) = page() else { return };
+    let seen = run(&mut page, include_str!("webgpu_passes.js"));
+    assert_eq!(
+        seen,
+        "occlusion true true, bundle 0/255/0/255 0/255/0/255, compute 20 94, \
+         indirect 255/0/0/255 0/0/255/255, no error"
+    );
+}
+
 #[test]
 fn a_device_needs_a_current_page() {
     let Some(mut page) = page() else { return };
