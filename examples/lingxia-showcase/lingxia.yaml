@@ -86,6 +86,9 @@ resources:
     - type: lxapp
       appId: jinshu-showcase
       path: ../jinshu-showcase
+    - type: lxapp
+      appId: lingxia-game
+      path: ../lingxia-game
 
 surfaces:
   - lxapp: lingxia-showcase

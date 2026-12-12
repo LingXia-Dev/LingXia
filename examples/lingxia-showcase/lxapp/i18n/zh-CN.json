@@ -83,6 +83,9 @@
   "api.jinshuShowcase": {
     "defaultMessage": "打开锦书示例"
   },
+  "api.lingxiaGame": {
+    "defaultMessage": "打开游戏示例"
+  },
   "api.leaveguard": {
     "defaultMessage": "离开确认"
   },
