@@ -74,6 +74,35 @@ fn queue_operations_of_one_task_run_in_order() {
     assert_eq!(seen, "1, 2");
 }
 
+/// Writes share one staging upload yet land in the page's order, also around a write too large
+/// to stage; a map sees the writes before it, a destroy after a write is no error, and a write
+/// wgpu refuses errs in its own scope.
+#[test]
+fn staged_writes_keep_the_pages_order_and_errors() {
+    let Some(mut page) = page() else { return };
+    let seen = run(
+        &mut page,
+        "const d=await (await gpu.requestAdapter()).requestDevice();\
+         const dst=d.createBuffer({size:80000,usage:0xc}),read=d.createBuffer({size:16,usage:9});\
+         d.queue.writeBuffer(dst,0,new Uint32Array([1,1,1,1]));\
+         d.queue.writeBuffer(dst,0,new Uint32Array(20000).fill(2));\
+         d.queue.writeBuffer(dst,4,new Uint32Array([3]));\
+         const e=d.createCommandEncoder();e.copyBufferToBuffer(dst,0,read,0,16);d.queue.submit([e.finish()]);\
+         await read.mapAsync(1);out.push(new Uint32Array(read.getMappedRange()).join(''));read.unmap();\
+         const mapped=d.createBuffer({size:16,usage:9});d.queue.writeBuffer(mapped,0,new Uint32Array([5,6,7,8]));\
+         await mapped.mapAsync(1);out.push(new Uint32Array(mapped.getMappedRange()).join(''));\
+         d.pushErrorScope('validation');const gone=d.createBuffer({size:16,usage:8});\
+         d.queue.writeBuffer(gone,0,new Uint32Array(4));gone.destroy();out.push(String(await d.popErrorScope()));\
+         d.pushErrorScope('validation');d.queue.writeBuffer(d.createBuffer({size:16,usage:4}),0,new Uint32Array(4));\
+         out.push((await d.popErrorScope())?.constructor.name);\
+         for(const v of [7,8,9]){d.queue.writeBuffer(dst,0,new Uint32Array([v,v,v,v]));\
+           const e=d.createCommandEncoder();e.copyBufferToBuffer(dst,0,read,0,16);d.queue.submit([e.finish()]);\
+           await d.queue.onSubmittedWorkDone();await read.mapAsync(1);out.push(new Uint32Array(read.getMappedRange())[2]);read.unmap();}",
+    );
+    // The last three reuse staging buffers the GPU finished with.
+    assert_eq!(seen, "2322, 5678, null, GPUValidationError, 7, 8, 9");
+}
+
 #[test]
 fn refused_requests_reject_as_the_spec_says_and_the_cap_is_four() {
     let Some(mut page) = page() else { return };
@@ -436,16 +465,32 @@ fn finalization_registry_callbacks_run_on_this_engine() {
 #[test]
 #[ignore = "a benchmark: run it alone, in release"]
 fn webgpu_crossing_bench() {
+    crossing_bench(&["synthetic-500", "two-pass"], true);
+}
+
+/// The crossing benchmark's 500 draws run on the GPU: `decodeMedianMs` is then native decode and
+/// execution together, what a page's flush costs on the page thread.
+/// `cargo test -p lingxia-view --features gpu,audio --release --lib -- --ignored webgpu_execute_bench --nocapture`
+#[test]
+#[ignore = "a benchmark: run it alone, in release"]
+fn webgpu_execute_bench() {
+    crossing_bench(&["synthetic-500"], false);
+}
+
+fn crossing_bench(scenes: &[&str], decode_only: bool) {
     let Some(mut page) = page() else { return };
+    let shader = "struct U{m:vec4f}@group(0)@binding(0)var<uniform>a:U;@group(1)@binding(0)var<uniform>b:U;\
+        @vertex fn vs(@location(0)p:vec3f,@location(1)n:vec3f)->@builtin(position)vec4f{return vec4f(p+n*0.0,1.0)+(a.m+b.m)*0.0;}\
+        @fragment fn fs()->@location(0)vec4f{return vec4f(1.0);}";
     run(
         &mut page,
-        "const d=await (await gpu.requestAdapter()).requestDevice();const raw=__lingxiaWebGPUTest.raw;raw.decodeOnly(d,true);\
+        &("const d=await (await gpu.requestAdapter()).requestDevice();const raw=__lingxiaWebGPUTest.raw;raw.decodeOnly(d,DECODE_ONLY);\
          const buffer=(size,usage)=>raw.create(d,'createBuffer',{size,usage});\
          const uniforms=buffer(500*256,0x48),vertices=buffer(4096,0x28),normals=buffer(4096,0x28),indices=buffer(1024,0x18);\
          const layout=raw.create(d,'createBindGroupLayout',{entries:[{binding:0,visibility:3,buffer:{}}]});\
          const groups=[0,1].map(()=>raw.create(d,'createBindGroup',{layout,entries:[{binding:0,resource:{buffer:uniforms,size:256}}]}));\
-         const module=raw.create(d,'createShaderModule',{code:''});\
-         const pipeline=raw.create(d,'createRenderPipeline',0,{layout:'auto',vertex:{module,buffers:[{arrayStride:12,attributes:[{format:'float32x3',offset:0,shaderLocation:0}]},{arrayStride:12,attributes:[{format:'float32x3',offset:0,shaderLocation:1}]}]},fragment:{module,targets:[{format:'bgra8unorm'}]}});\
+         const module=raw.create(d,'createShaderModule',{code:SHADER});\
+         const pipeline=raw.create(d,'createRenderPipeline',0,{layout:raw.create(d,'createPipelineLayout',{bindGroupLayouts:[layout,layout]}),vertex:{module,buffers:[{arrayStride:12,attributes:[{format:'float32x3',offset:0,shaderLocation:0}]},{arrayStride:12,attributes:[{format:'float32x3',offset:0,shaderLocation:1}]}]},fragment:{module,targets:[{format:'bgra8unorm'}]}});\
          const view=raw.create(d,'createView',raw.create(d,'createTexture',{size:[64,64],format:'bgra8unorm',usage:0x10}),{});\
          const depth=raw.create(d,'createView',raw.create(d,'createTexture',{size:[64,64],format:'depth24plus',usage:0x10}),{});\
          raw.flush(d);\
@@ -464,12 +509,18 @@ fn webgpu_crossing_bench() {
            const t0=performance.now();scenes[this.name]();const t1=performance.now();const c=raw.counters(d);raw.flush(d);const t2=performance.now();const l=raw.counters(d);\
            if(at>=0){this.encode[at]=t1-t0-c.flushMs;this.cross[at]=c.crossMs+l.crossMs;this.total[at]=t2-t0;this.decode[at]=c.decodeMs+l.decodeMs;this.calls[at]=c.commands+l.commands;this.flushes[at]=c.flushes+l.flushes;}},\
           result(){const h=raw.heap();const enc=q(this.encode,.5),cr=q(this.cross,.5),tot=q(this.total,.5),per=q(this.calls,.5);\
-           return JSON.stringify({scene:this.name,engine:h.engine,callsPerFrame:per,flushesPerFrame:q(this.flushes,.5),encodeMedianMs:r(enc),crossMedianMs:r(cr),decodeMedianMs:r(q(this.decode,.5)),frameJsMedianMs:r(tot),frameJsP95Ms:r(q(this.total,.95)),bindingMedianMs:r(enc+cr),usPerCall:r(enc*1000/per),heapSource:h.source,heapGrowthBytes:h.bytes-this.heap0.bytes});}};",
+           return JSON.stringify({scene:this.name,engine:h.engine,callsPerFrame:per,flushesPerFrame:q(this.flushes,.5),encodeMedianMs:r(enc),crossMedianMs:r(cr),decodeMedianMs:r(q(this.decode,.5)),frameJsMedianMs:r(tot),frameJsP95Ms:r(q(this.total,.95)),bindingMedianMs:r(enc+cr),usPerCall:r(enc*1000/per),heapSource:h.source,heapGrowthBytes:h.bytes-this.heap0.bytes});}};\
+         d.pushErrorScope('validation');scenes['synthetic-500']();raw.flush(d);raw.poll();const error=await d.popErrorScope();if(error)throw new Error(error.message);")
+            .replace("DECODE_ONLY", &decode_only.to_string())
+            .replace("SHADER", &format!("{shader:?}")),
     );
-    for scene in ["synthetic-500", "two-pass"] {
+    for scene in scenes {
         page.eval(&format!("bench.start('{scene}')")).unwrap();
         for n in 0..660 {
             page.eval(&format!("bench.frame({n})")).unwrap();
+            if !decode_only {
+                page.eval("__lingxiaWebGPUTest.raw.poll()").unwrap();
+            }
         }
         println!("VIEW_WEBGPU_BENCH {}", js(&page, "bench.result()"));
     }

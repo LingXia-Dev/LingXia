@@ -120,6 +120,7 @@ enum Obj {
         mapped: Arc<Mutex<Option<(u64, u64)>>>,
         /// A map asked and not landed.
         pending: Arc<std::sync::atomic::AtomicBool>,
+        destroyed: std::sync::atomic::AtomicBool,
     },
     Texture(wgpu::Texture),
     View(wgpu::TextureView),
@@ -149,6 +150,26 @@ struct Scope {
     own: Option<GpuError>,
 }
 
+/// Largest `writeBuffer` staged with the others; a larger one goes to wgpu as it is.
+const STAGED_WRITE: u64 = 64 * 1024;
+
+/// `writeBuffer`s not yet uploaded: wgpu makes a staging buffer for each write (about 2.5 µs
+/// apiece), these share one, copied ahead of the next submit.
+#[derive(Default)]
+struct Writes {
+    bytes: Vec<u8>,
+    /// The target, its offset, and where in `bytes` the write starts and how long it is.
+    copies: Vec<(wgpu::Buffer, u64, u64, u64)>,
+}
+
+/// Staging buffers the GPU is done with, mapped for the next upload.
+type StagingPool = Arc<Mutex<Vec<wgpu::Buffer>>>;
+/// The smallest staging buffer made.
+const STAGING_MIN: u64 = 64 * 1024;
+/// The largest staging buffer the pool keeps, and how many it keeps: a burst's peak is let go.
+const STAGING_KEPT: u64 = 4 * 1024 * 1024;
+const STAGING_POOL: usize = 4;
+
 /// One page device: wgpu's device and queue, the object table, and what it reports.
 pub struct Exec {
     pub device: wgpu::Device,
@@ -165,6 +186,8 @@ pub struct Exec {
     /// Async pipelines built and not yet in `objects`.
     landed: Arc<Mutex<Vec<(u32, Option<Built>)>>>,
     compiler: Option<std::sync::mpsc::Sender<Box<dyn FnOnce() + Send>>>,
+    writes: Writes,
+    pool: StagingPool,
 }
 
 type Res<T> = Result<T, GpuError>;
@@ -200,6 +223,8 @@ impl Exec {
             bitmaps: None,
             landed: Arc::new(Mutex::new(Vec::new())),
             compiler: None,
+            writes: Writes::default(),
+            pool: Default::default(),
         }
     }
 
@@ -235,10 +260,86 @@ impl Exec {
             stream::release_consumed(&command, &mut self.ids);
             count += 1;
         }
+        self.submit_writes();
         if traced {
             timing.trace(count, started.elapsed());
         }
         Ok(count)
+    }
+
+    /// The staged writes as one copy from a staging buffer, with that buffer to recycle once
+    /// the copy is submitted; `None` when there are none.
+    fn upload(&mut self) -> Option<(wgpu::CommandBuffer, wgpu::Buffer)> {
+        if self.writes.copies.is_empty() {
+            return None;
+        }
+        let Writes { bytes, copies } = std::mem::take(&mut self.writes);
+        let used = bytes.len() as u64;
+        let staging = self.staging(used);
+        staging
+            .slice(..used)
+            .get_mapped_range_mut()
+            .ok()?
+            .copy_from_slice(&bytes);
+        staging.unmap();
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("LingXia writeBuffer"),
+            });
+        for (target, offset, at, size) in &copies {
+            encoder.copy_buffer_to_buffer(&staging, *at, target, *offset, *size);
+        }
+        Some((encoder.finish(), staging))
+    }
+
+    /// A mapped staging buffer of at least `size` bytes: the smallest the pool holds, else a new
+    /// one sized to a power of two so later uploads fit it.
+    fn staging(&mut self, size: u64) -> wgpu::Buffer {
+        let take = |pool: &StagingPool| {
+            let mut pool = pool.lock().unwrap_or_else(|p| p.into_inner());
+            let best = (0..pool.len())
+                .filter(|i| pool[*i].size() >= size)
+                .min_by_key(|i| pool[*i].size())?;
+            Some(pool.swap_remove(best))
+        };
+        if let Some(buffer) = take(&self.pool) {
+            return buffer;
+        }
+        // Buffers whose copies finished come back through a poll.
+        let _ = self.device.poll(wgpu::PollType::Poll);
+        take(&self.pool).unwrap_or_else(|| {
+            self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("LingXia writeBuffer staging"),
+                size: size.next_power_of_two().max(STAGING_MIN),
+                usage: wgpu::BufferUsages::MAP_WRITE | wgpu::BufferUsages::COPY_SRC,
+                mapped_at_creation: true,
+            })
+        })
+    }
+
+    /// Maps a submitted staging buffer back into the pool once the GPU is done with it; past
+    /// the pool's cap, or too large to keep, it is dropped.
+    fn recycle(&self, staging: wgpu::Buffer) {
+        if staging.size() > STAGING_KEPT {
+            return;
+        }
+        let pool = Arc::clone(&self.pool);
+        let kept = staging.clone();
+        staging.map_async(wgpu::MapMode::Write, .., move |result| {
+            let mut pool = pool.lock().unwrap_or_else(|p| p.into_inner());
+            if result.is_ok() && pool.len() < STAGING_POOL {
+                pool.push(kept);
+            }
+        });
+    }
+
+    /// Uploads the staged writes now: before anything that sees a buffer outside a submit.
+    fn submit_writes(&mut self) {
+        if let Some((upload, staging)) = self.upload() {
+            self.queue.submit([upload]);
+            self.recycle(staging);
+        }
     }
 
     /// An error the executor found: to the innermost validation scope, else uncaptured.
@@ -442,6 +543,7 @@ impl Exec {
                         size,
                         mapped: range,
                         pending: Default::default(),
+                        destroyed: Default::default(),
                     }),
                 )
             }
@@ -725,9 +827,17 @@ impl Exec {
                 self.insert(*set, made)
             }
             C::Destroy { object } => {
+                // Writes queued before the destroy still land.
+                self.submit_writes();
                 match self.obj(*object, "the object")? {
-                    Obj::Buffer { buffer, mapped, .. } => {
+                    Obj::Buffer {
+                        buffer,
+                        mapped,
+                        destroyed,
+                        ..
+                    } => {
                         *mapped.lock().unwrap_or_else(|p| p.into_inner()) = None;
+                        destroyed.store(true, std::sync::atomic::Ordering::Relaxed);
                         buffer.destroy();
                     }
                     Obj::Texture(texture) => texture.destroy(),
@@ -756,11 +866,14 @@ impl Exec {
                         exec.settle(Done::Map(request, Some(error)));
                     }
                 };
+                // The map reads what the writes before it wrote.
+                self.submit_writes();
                 let Ok(Obj::Buffer {
                     buffer: target,
                     size: whole,
                     mapped,
                     pending,
+                    ..
                 }) = self.obj(*buffer, "the buffer")
                 else {
                     settle(self, "OperationError");
@@ -1260,6 +1373,7 @@ impl Exec {
                 self.insert(*bundle, made)
             }
             C::Submit { buffers } => {
+                let upload = self.upload();
                 let mut taken = Vec::new();
                 let mut invalid = None;
                 for id in buffers.iter() {
@@ -1273,13 +1387,22 @@ impl Exec {
                         }
                     }
                 }
-                // One invalid buffer fails the whole submit, as the spec says.
+                // One invalid buffer fails the whole submit, as the spec says; the writes stand.
                 if invalid.is_some() {
+                    if let Some((upload, staging)) = upload {
+                        self.queue.submit([upload]);
+                        self.recycle(staging);
+                    }
                     return Err(GpuError::validation(
                         "submit of a command buffer that is invalid or already submitted",
                     ));
                 }
-                self.queue.submit(taken);
+                // The writes since the last submit land before this one's command buffers.
+                let (upload, staging) = upload.unzip();
+                self.queue.submit(upload.into_iter().chain(taken));
+                if let Some(staging) = staging {
+                    self.recycle(staging);
+                }
                 Ok(())
             }
             C::WriteBuffer {
@@ -1287,8 +1410,37 @@ impl Exec {
                 offset,
                 data,
             } => {
-                let target = self.buffer(*buffer)?.clone();
-                self.queue.write_buffer(&target, *offset, data);
+                let Obj::Buffer {
+                    buffer: target,
+                    size: whole,
+                    mapped,
+                    pending,
+                    destroyed,
+                } = self.obj(*buffer, "the buffer")?
+                else {
+                    return Err(GpuError::validation("not a buffer"));
+                };
+                let size = data.len() as u64;
+                use std::sync::atomic::Ordering::Relaxed;
+                // Only a write wgpu would take is staged: one it refuses reports as it did.
+                let staged = (1..=STAGED_WRITE).contains(&size)
+                    && size % 4 == 0
+                    && offset % 4 == 0
+                    && offset.checked_add(size).is_some_and(|end| end <= *whole)
+                    && target.usage().contains(wgpu::BufferUsages::COPY_DST)
+                    && mapped.lock().unwrap_or_else(|p| p.into_inner()).is_none()
+                    && !pending.load(Relaxed)
+                    && !destroyed.load(Relaxed);
+                let target = target.clone();
+                if staged {
+                    let at = self.writes.bytes.len() as u64;
+                    self.writes.bytes.extend_from_slice(data);
+                    self.writes.copies.push((target, *offset, at, size));
+                } else {
+                    // Behind the staged writes, which wgpu would otherwise run after it.
+                    self.submit_writes();
+                    self.queue.write_buffer(&target, *offset, data);
+                }
                 Ok(())
             }
             C::WriteTexture {
@@ -1375,6 +1527,7 @@ impl Exec {
                 Ok(())
             }
             C::OnSubmittedWorkDone { request } => {
+                self.submit_writes();
                 let done = Arc::clone(&self.done);
                 let waiting = Arc::clone(&self.waiting);
                 let request = *request;
