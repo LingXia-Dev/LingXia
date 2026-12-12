@@ -29,12 +29,12 @@ export function render({ data }: View) {
             data-testid="home-planet"
           >
             <image src="public/planet.png" alt="" className="w-full h-28 rounded-t-lg bg-[#142854] object-contain" />
-            <view className="gap-1.5 p-3">
+            <view className="grow gap-1.5 p-3">
               <view className="flex items-center justify-between gap-2">
                 <text className="font-display text-lg text-text">{t('planet.title')}</text>
               </view>
               <text className="text-sm text-muted">{t('home.planetAbout')}</text>
-              {noGpu ? <Unavailable /> : null}
+              <GameFooter game="planet" unavailable={noGpu} />
             </view>
           </ClickableCard>
           <ClickableCard
@@ -46,12 +46,12 @@ export function render({ data }: View) {
             data-testid="home-marble"
           >
             <canvas aria-label={t('marble.title')} className="w-full h-28 rounded-t-lg" paint={paintMarble} />
-            <view className="gap-1.5 p-3">
+            <view className="grow gap-1.5 p-3">
               <view className="flex items-center justify-between gap-2">
                 <text className="font-display text-lg text-text">{t('marble.title')}</text>
               </view>
               <text className="text-sm text-muted">{t('home.marbleAbout')}</text>
-              {noGpu ? <Unavailable /> : marble > 0 ? <text className="text-footnote text-accent">{t('pond.best', { score: marble })}</text> : null}
+              <GameFooter game="marble" unavailable={noGpu} result={marble > 0 ? t('pond.best', { score: marble }) : undefined} />
             </view>
           </ClickableCard>
           <ClickableCard
@@ -63,12 +63,12 @@ export function render({ data }: View) {
             data-testid="home-pond"
           >
             <canvas aria-label={t('home.pondPicture')} className="w-full h-28 rounded-t-lg" paint={paintPond} />
-            <view className="gap-1.5 p-3">
+            <view className="grow gap-1.5 p-3">
               <view className="flex items-center justify-between gap-2">
                 <text className="font-display text-lg text-text">{t('pond.title')}</text>
               </view>
               <text className="text-sm text-muted">{t('home.pondAbout')}</text>
-              {noGpu ? <Unavailable /> : pond > 0 ? <text className="text-footnote text-accent">{t('pond.best', { score: pond })}</text> : null}
+              <GameFooter game="pond" unavailable={noGpu} result={pond > 0 ? t('pond.best', { score: pond }) : undefined} />
             </view>
           </ClickableCard>
           <ClickableCard
@@ -80,17 +80,34 @@ export function render({ data }: View) {
             data-testid="home-coaster"
           >
             <canvas aria-label={t('home.coasterPicture')} className="w-full h-28 rounded-t-lg" paint={paintCoaster} />
-            <view className="gap-1.5 p-3">
+            <view className="grow gap-1.5 p-3">
               <view className="flex items-center justify-between gap-2">
                 <text className="font-display text-lg text-text">{t('coaster.title')}</text>
               </view>
               <text className="text-sm text-muted">{t('home.coasterAbout')}</text>
-              {noGpu ? <Unavailable /> : rides > 0 ? <text className="text-footnote text-accent">{t('home.rides', { count: rides })}</text> : null}
+              <GameFooter game="coaster" unavailable={noGpu} result={rides > 0 ? t('home.rides', { count: rides }) : undefined} />
             </view>
           </ClickableCard>
         </view>
       </view>
     </page>
+  );
+}
+
+function GameFooter({ game, unavailable, result }: {
+  game: 'planet' | 'marble' | 'pond' | 'coaster';
+  unavailable: boolean;
+  result?: string;
+}) {
+  return (
+    <view className="grow justify-end pt-1">
+      <view className="flex flex-wrap items-center gap-1.5">
+        {unavailable ? <Unavailable /> : result ? <text className="text-footnote text-accent">{result}</text> : null}
+        <text translate="no" data-testid={`engine-${game}`} className="ms-auto rounded-md bg-muted/10 px-1.5 py-0.5 text-xs font-semibold text-muted">
+          {game === 'pond' ? 'PixiJS' : 'three.js'}
+        </text>
+      </view>
+    </view>
   );
 }
 
