@@ -12120,6 +12120,7 @@ ${compose(hook, seen)}`;}
     for (const context of presenting) context.present();
     presenting.clear();
   });
+  var REPLACE = Symbol("replace the drawing buffer");
   var _canvas, _source, _config, _current, _id, _GPUCanvasContext_instances, expire_fn;
   var GPUCanvasContext = class {
     /**
@@ -12204,6 +12205,10 @@ ${compose(hook, seen)}`;}
       __privateSet(this, _current, null);
       if (!current3.state.dead) native2("Present")?.(current3.state.id, __privateGet(this, _id), current3.id, current3.slot);
     }
+    /** The canvas was sized: its drawing buffer is replaced, so the current texture expires. */
+    [REPLACE]() {
+      __privateMethod(this, _GPUCanvasContext_instances, expire_fn).call(this);
+    }
   };
   _canvas = new WeakMap();
   _source = new WeakMap();
@@ -12261,6 +12266,7 @@ ${compose(hook, seen)}`;}
       const next2 = value >>> 0;
       if (__privateGet(this, _contextType) === "2d") resize2DContext(__privateGet(this, _context), next2, __privateGet(this, _height));
       __privateSet(this, _width, next2);
+      if (__privateGet(this, _contextType) === "webgpu") __privateGet(this, _context)[REPLACE]();
     }
     get height() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       return __privateGet(this, _height);
@@ -12269,6 +12275,7 @@ ${compose(hook, seen)}`;}
       const next2 = value >>> 0;
       if (__privateGet(this, _contextType) === "2d") resize2DContext(__privateGet(this, _context), __privateGet(this, _width), next2);
       __privateSet(this, _height, next2);
+      if (__privateGet(this, _contextType) === "webgpu") __privateGet(this, _context)[REPLACE]();
     }
     getContext(type2, options3) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       if (__privateGet(this, _contextType) !== null && __privateGet(this, _contextType) !== type2) {

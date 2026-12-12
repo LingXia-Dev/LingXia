@@ -107,6 +107,24 @@ test('a task draws one texture at the canvas size, presented once at its end', a
   assert.equal(calls.filter(call => call.startsWith('present')).length, 2, 'a task that takes no texture presents nothing');
 });
 
+test('sizing an OffscreenCanvas replaces its drawing buffer: the texture of the task expires', async t => {
+  const calls = native(t);
+  const d = await device();
+  const canvas = new OffscreenCanvas(64, 64);
+  const context = canvas.getContext('webgpu');
+  context.configure({ device: d, format: 'bgra8unorm' });
+  const first = context.getCurrentTexture();
+  canvas.width = 128;
+  const second = context.getCurrentTexture();
+  assert.notEqual(second, first, 'a new texture in the same task');
+  assert.deepEqual([second.width, second.height], [128, 64]);
+  canvas.height = 64;
+  assert.notEqual(context.getCurrentTexture(), second, 'the same size still replaces it');
+  gpuTaskEnd();
+  const frames = calls.filter(call => /^(current|present)/.test(call)).map(call => call.split(' ')[0]);
+  assert.deepEqual(frames, ['current', 'present', 'current', 'present', 'current', 'present'], 'each replaced texture expired before the next');
+});
+
 test('the anti-leak rule: an ended context destroys its device once its disposer ran, unless another canvas draws with it', async t => {
   const calls = native(t);
   globalThis.__lingxiaWarn = () => {};

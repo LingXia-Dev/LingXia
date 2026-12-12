@@ -6,7 +6,7 @@ import { pageTimer } from './timers.js';
 import { EventTarget, DOMException } from './events.js';
 import { AbortController } from './abort.js';
 import { sited } from './errors.js';
-import { GPUCanvasContext, contextToken, unconfigureCanvas } from './webgpu/canvas.js';
+import { GPUCanvasContext, REPLACE, contextToken, unconfigureCanvas } from './webgpu/canvas.js';
 import { stateOf as deviceState } from './webgpu/device.js';
 import { OffscreenCanvasRenderingContext2D, create2DContext, resize2DContext, transfer2DToImageBitmap, convertToBlob2D, resetOffscreen2d } from './offscreen-canvas-2d.js';
 
@@ -49,12 +49,14 @@ export class OffscreenCanvas extends EventTarget {
     const next = value >>> 0;
     if (this.#contextType === '2d') resize2DContext(this.#context, next, this.#height);
     this.#width = next;
+    if (this.#contextType === 'webgpu') this.#context[REPLACE]();
   }
   get height() { return this.#height; }
   set height(value) {
     const next = value >>> 0;
     if (this.#contextType === '2d') resize2DContext(this.#context, this.#width, next);
     this.#height = next;
+    if (this.#contextType === 'webgpu') this.#context[REPLACE]();
   }
   getContext(type, options) {
     if (this.#contextType !== null && this.#contextType !== type) {

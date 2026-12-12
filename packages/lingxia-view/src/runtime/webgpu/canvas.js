@@ -24,6 +24,9 @@ onTaskEnd(() => {
   presenting.clear();
 });
 
+/** Replaces a context's drawing buffer; for its canvas only. */
+export const REPLACE = Symbol('replace the drawing buffer');
+
 export class GPUCanvasContext {
   #canvas; #source; #config = null; #current = null; #id;
   /**
@@ -115,6 +118,11 @@ export class GPUCanvasContext {
   #expire() {
     if (this.#current) this.present();
     presenting.delete(this);
+  }
+
+  /** The canvas was sized: its drawing buffer is replaced, so the current texture expires. */
+  [REPLACE]() {
+    this.#expire();
   }
 }
 
