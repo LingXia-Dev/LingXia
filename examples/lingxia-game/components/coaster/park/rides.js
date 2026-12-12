@@ -6,7 +6,8 @@ import { loadMesh } from '../core/baked.js';
 import { RIDES } from './map.js';
 import { seatedFigure } from '../people/body.js';
 import { Rng, PI, TAU } from '../core/math.js';
-import { moving } from '../core/gpu.js';
+import { moving, paced } from '../core/gpu.js';
+import { swarm } from '../core/batch.js';
 
 const BRIGHT = [0xe5383b, 0x1f7ae0, 0xffc400, 0x2bb673, 0xff7a1a, 0xff5fa2, 0x7a4fd8, 0x14b8c4];
 const WHITE = 0xf6f4ee, GOLD = 0xf2b632, RED = 0xd92b30;
@@ -43,7 +44,7 @@ function ferrisWheel(ctx) {
 
   const wheel = new THREE.Group();
   wheel.position.set(x, HUB, z);
-  scene.add(moving(wheel));
+  scene.add(wheel);
   const parts = new Parts();
   for (const dz of [-1.7, 1.7]) {
     parts.push(new THREE.TorusGeometry(R, 0.2, 8, 140), WHITE, { rough: 0.35, at: [0, 0, dz] });
@@ -87,19 +88,22 @@ function ferrisWheel(ctx) {
       const a = (k / 4) * TAU;
       sitter(c, Math.cos(a) * 0.66, -2.55, Math.sin(a) * 0.66, -a - PI / 2, rng);
     }
-    const mesh = moving(c.mesh({ double: true, name: 'cabin' }));
-    scene.add(mesh);
-    cabins.push(mesh);
+    cabins.push(c.mesh({ double: true }));
   }
-  updates.push((dt, time) => {
+  const tubs = swarm(cabins, 'cabin');
+  scene.add(moving(tubs.mesh));
+  const cabin = new THREE.Object3D();
+  moving(wheel);
+  updates.push(paced((dt, time) => {
     const spin = time * 0.075;
     wheel.rotation.z = spin;
-    cabins.forEach((cabin, i) => {
+    for (let i = 0; i < SEATS; i++) {
       const a = (i / SEATS) * TAU + spin;
       cabin.position.set(x + Math.cos(a) * R, HUB + Math.sin(a) * R, z);
       cabin.rotation.z = Math.sin(time * 0.9 + i) * 0.03;
-    });
-  });
+      tubs.place(i, cabin);
+    }
+  }, new THREE.Vector3(x, 0, z), ctx.camera));
 }
 
 // ---------------------------------------------------------------- the carousel
@@ -116,7 +120,7 @@ async function carousel(ctx, stage, body) {
 
   const turn = new THREE.Group();
   turn.position.set(x, 0, z);
-  scene.add(moving(turn));
+  scene.add(turn);
   const p = new Parts();
   p.list.push(paintFaces(new THREE.CylinderGeometry(R, R, 0.5, 64), (c) => (Math.floor((Math.atan2(c.z, c.x) / TAU + 1) * 32) % 2 ? 0xc98b52 : 0xb97b45), { rough: 0.55, at: [0, 0.55, 0] }));
   p.push(new THREE.TorusGeometry(R, 0.12, 8, 96), GOLD, { metal: 0.8, rough: 0.3, rotate: [PI / 2], at: [0, 0.8, 0] });
@@ -195,7 +199,8 @@ async function carousel(ctx, stage, body) {
   turn.add(riderMesh);
 
   const dummy = new THREE.Object3D();
-  updates.push((dt, time) => {
+  moving(turn);
+  updates.push(paced((dt, time) => {
     turn.rotation.y = -time * 0.34;
     for (const h of horses) {
       const y = 2.05 + Math.sin(time * 2.2 + h.phase) * 0.22;
@@ -213,7 +218,7 @@ async function carousel(ctx, stage, body) {
     });
     for (const m of meshes) m.instanceMatrix.needsUpdate = true;
     riderMesh.instanceMatrix.needsUpdate = true;
-  });
+  }, new THREE.Vector3(x, 0, z), ctx.camera));
 }
 
 // ---------------------------------------------------------------- chair swings
@@ -229,7 +234,7 @@ function swings(ctx) {
 
   const turn = new THREE.Group();
   turn.position.set(x, 12, z);
-  scene.add(moving(turn));
+  scene.add(turn);
   const top = new Parts();
   const crown = new THREE.LatheGeometry([[6.4, 0], [5.6, 0.5], [3.4, 1.2], [1.2, 2.4], [0.1, 3.0]].map(([r, y]) => new THREE.Vector2(r, y)), 64);
   top.list.push(paintFaces(crown, (c) => BRIGHT[[0, 2, 1, 3][Math.floor((Math.atan2(c.z, c.x) / TAU + 1) * 16) % 4]], { rough: 0.45 }));
@@ -250,11 +255,12 @@ function swings(ctx) {
     if (rng.chance(0.75)) sitter(top, sx * r1, y1 + 0.02, sz * r1, PI / 2 - a + PI / 2, rng);
   }
   turn.add(top.mesh({ double: true, name: 'swings' }));
-  updates.push((dt, time) => {
+  moving(turn);
+  updates.push(paced((dt, time) => {
     turn.rotation.y = -time * 0.55;
     turn.rotation.z = Math.sin(time * 0.55) * 0.04;
     turn.rotation.x = Math.cos(time * 0.55) * 0.04;
-  });
+  }, new THREE.Vector3(x, 0, z), ctx.camera));
 }
 
 // ---------------------------------------------------------------- drop tower
@@ -287,8 +293,9 @@ function dropTower(ctx) {
   }
   const gondola = car.mesh({ name: 'drop' });
   gondola.position.set(x, 3, z);
-  scene.add(moving(gondola));
-  updates.push((dt, time) => {
+  scene.add(gondola);
+  moving(gondola);
+  updates.push(paced((dt, time) => {
     const t = (time + 3) % 17;
     let y;
     if (t < 3) y = 2.4;
@@ -298,7 +305,7 @@ function dropTower(ctx) {
     else y = Math.max(2.4, 4 + Math.sin((t - 14.4) * 5) * 1.6 * Math.exp(-(t - 14.4) * 2));
     gondola.position.y = Math.max(2.4, y);
     gondola.rotation.y = time * 0.12;
-  });
+  }, new THREE.Vector3(x, 0, z), ctx.camera));
 }
 
 // ---------------------------------------------------------------- circus tent
@@ -349,17 +356,19 @@ function teacups(ctx) {
       const a = (k / 3) * TAU;
       sitter(c, Math.cos(a) * 0.7, 0.4, Math.sin(a) * 0.7, -a - PI / 2, rng);
     }
-    const mesh = moving(c.mesh({ double: true, name: 'cup' }));
-    scene.add(mesh);
-    cups.push(mesh);
+    cups.push(c.mesh({ double: true }));
   }
-  updates.push((dt, time) => {
-    cups.forEach((cup, i) => {
+  const spinning = swarm(cups, 'cup');
+  scene.add(moving(spinning.mesh));
+  const cup = new THREE.Object3D();
+  updates.push(paced((dt, time) => {
+    for (let i = 0; i < cups.length; i++) {
       const a = (i / 6) * TAU + time * 0.4;
       cup.position.set(x + Math.cos(a) * 5.4, 0.66, z + Math.sin(a) * 5.4);
       cup.rotation.y = time * (0.9 + (i % 3) * 0.35) * (i % 2 ? 1 : -1);
-    });
-  });
+      spinning.place(i, cup);
+    }
+  }, new THREE.Vector3(x, 0, z), ctx.camera));
 }
 
 /** Each ride a task of its own through `stage(label, fn)`. */

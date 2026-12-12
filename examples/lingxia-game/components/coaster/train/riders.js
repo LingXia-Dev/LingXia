@@ -103,7 +103,9 @@ export function createRiders({ scene, cars, ride }) {
         v.mesh = mesh;
         v.ids = Array.from({ length: v.count }, () => mesh.addInstance(ids.get(v.geo)));
       }
+      // the riders sit in the eye's lap: culling each part per pass costs more JS than drawing it
       mesh.sortObjects = false;
+      mesh.perObjectFrustumCulled = false;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;

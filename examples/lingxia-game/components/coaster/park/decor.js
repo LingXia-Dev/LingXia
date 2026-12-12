@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import { Fn, vec3, attribute, positionGeometry, positionLocal, positionPrevious, sin, abs } from 'three/tsl';
 import { Parts, paint, paintFaces, strut, bake } from '../core/kit.js';
 import { canvasTexture } from '../core/textures.js';
-import { G, QUALITY } from '../core/gpu.js';
+import { G, QUALITY, moving } from '../core/gpu.js';
 import { Rng, PI, TAU, fbm2 } from '../core/math.js';
 import { RIDES, PLAZAS, LAKE, lakeSDF, heightAt, SIGHTLINES } from './map.js';
 
@@ -292,8 +292,7 @@ function hotAir({ scene, updates }) {
     for (const [x, z] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) p.push(strut([x, -2.5, z], [x * 1.7, 0.1, z * 1.7], 0.05, 4), 0x4a3524);
     const mesh = p.mesh({ name: 'balloon', double: true, cast: false });
     mesh.scale.setScalar(spec.s);
-    mesh.layers.set(1);
-    scene.add(mesh);
+    scene.add(moving(mesh));
     return { mesh, at: spec.at, phase: n * 2.1 };
   });
   updates.push((dt, time) => {
@@ -329,8 +328,7 @@ function birds({ scene, updates }) {
     return lifted;
   })();
   mesh.frustumCulled = false;
-  mesh.layers.set(1);
-  scene.add(mesh);
+  scene.add(moving(mesh));
   const flock = Array.from({ length: n }, (_, i) => {
     const group = i < n * 0.6 ? [LAKE.x, 26, LAKE.z, 34] : [-30, 52, -90, 46];
     return { cx: group[0] + rng.range(-6, 6), cy: group[1] + rng.range(-5, 5), cz: group[2] + rng.range(-6, 6), r: group[3] + rng.range(-10, 6), a: rng.range(0, TAU), w: rng.range(0.16, 0.24) };

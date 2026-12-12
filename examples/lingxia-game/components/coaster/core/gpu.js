@@ -33,10 +33,32 @@ export const QUALITY = PHONE ? TIERS.low : TIERS.high;
 // things, which shadow up close only.
 export const MOVING = 3, MOVING_SMALL = 4;
 
-/** Puts `object` and its subtree on the moving layers; call after any `layers.set(2)`. */
+/** Puts `object` and its subtree on the moving layers, and keeps them out of static batching; call after any `layers.set(2)`. */
 export function moving(object) {
-  object.traverse((o) => o.layers.set(o.layers.isEnabled(2) ? MOVING_SMALL : MOVING));
+  object.traverse((o) => {
+    o.layers.set(o.layers.isEnabled(2) ? MOVING_SMALL : MOVING);
+    o.userData.moving = true;
+  });
   return object;
+}
+
+// ---------------------------------------------------------------- pace
+// The park runs lean when the first ride frames show this device over its JS budget: distant animation and
+// the far shadows refresh less often. `frame` counts world updates.
+export const PACE = { lean: false, frame: 0 };
+
+/**
+ * `fn(dt, time)` for something around `at`: when lean and more than `far` m from the eye, it runs every `every`th
+ * frame with the time that passed since its last run.
+ */
+export function paced(fn, at, camera, { far = 90, every = 3 } = {}) {
+  let owed = 0;
+  return (dt, time) => {
+    owed += dt;
+    if (PACE.lean && PACE.frame % every !== 0 && camera.position.distanceTo(at) > far) return;
+    fn(owed, time);
+    owed = 0;
+  };
 }
 
 // ---------------------------------------------------------------- the tunnel's shade

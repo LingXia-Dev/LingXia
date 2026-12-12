@@ -112,7 +112,7 @@ export function createLighting({ scene, camera, renderer }) {
   const hemi = new THREE.HemisphereLight(0xaed3ff, 0xb2a06a, 0.75);
   scene.add(hemi);
 
-  let frame = 0;
+  let frame = 0, farEvery = 4;
   return {
     sun,
     hemi,
@@ -131,16 +131,22 @@ export function createLighting({ scene, camera, renderer }) {
     /** Once per frame, so extra renders (the lake mirror) don't redraw the cascades. */
     beforeRender() {
       frame++;
-      // near cascades every frame; the last every 4th frame on odd frames, any between on even ones, so the
-      // amortised cascades never redraw together
+      // near cascades every frame; the last every 4th (lean: 8th) frame on odd frames, any between on even ones,
+      // so the amortised cascades never redraw together
       const last = csm.lights.length - 1;
       csm.lights.forEach((light, i) => {
-        light.shadow.needsUpdate = i < 2 || frame < 4 || (i === last ? frame % 4 === 1 : frame % 2 === 0);
+        light.shadow.needsUpdate = i < 2 || frame < 4 || (i === last ? frame % farEvery === 1 : frame % 2 === 0);
       });
     },
     /** After the camera's fov, aspect or near/far change. */
     cameraChanged() {
       csm.updateFrustums();
+    },
+    /** Lean pace: the far cascade at half the rate; small movers shadow only up close. A map is not resized here:
+     *  that leaves receivers bound to the destroyed one. */
+    lean() {
+      farEvery = 8;
+      for (let i = 1; i < csm.lights.length; i++) csm.lights[i].shadow.camera.layers.disable(MOVING_SMALL);
     },
     /** What the scene does around a bake: `{ before(), after() }`. */
     set bakeHooks(hooks) {

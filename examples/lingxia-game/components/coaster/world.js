@@ -13,7 +13,7 @@ import { createCrowd } from './park/crowd.js';
 import { createStation } from './park/station.js';
 import { createTunnel } from './park/tunnel.js';
 import { createDecor } from './park/decor.js';
-import { setTunnel } from './core/gpu.js';
+import { PACE, setTunnel } from './core/gpu.js';
 
 /** `stage(label, fn)` runs `fn` as a timed task of its own; `progress(step, fraction)` names the step by key. */
 export async function createWorld({ scene, renderer, camera, sky, track, ride, progress, stage }) {
@@ -56,6 +56,7 @@ export async function createWorld({ scene, renderer, camera, sky, track, ride, p
   return {
     ctx,
     update(dt, time) {
+      PACE.frame++;
       for (const fn of updates) fn(dt, time);
     },
   };

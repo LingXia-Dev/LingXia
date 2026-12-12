@@ -8,7 +8,7 @@ import {
 } from 'three/tsl';
 import { LAKE, WATER_LEVEL, heightAt } from './map.js';
 import { noiseTexture } from '../core/textures.js';
-import { G, QUALITY, moving } from '../core/gpu.js';
+import { G, QUALITY, moving, paced } from '../core/gpu.js';
 import { ellipsoid, limb, blend, surfaceNets } from '../core/sdf.js';
 import { merge, rod, rounded } from '../train/shapes.js';
 import { Parts } from '../core/kit.js';
@@ -208,7 +208,7 @@ function dock({ scene }) {
 export function createLake({ scene, camera, sky, updates }) {
   const rng = new Rng(88);
   water({ scene, camera, sky });
-  updates.push(boats({ scene, rng }));
+  updates.push(paced(boats({ scene, rng }), new THREE.Vector3(LAKE.x, 0, LAKE.z), camera));
   fountain({ scene, x: 82, z: -50 });
   dock({ scene });
 }

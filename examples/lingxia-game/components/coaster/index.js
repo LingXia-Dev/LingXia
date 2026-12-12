@@ -13,9 +13,13 @@ import { createPOV } from './camera/pov.js';
 import { createViews } from './camera/views.js';
 import { createDirector } from './camera/director.js';
 import { createSound } from './audio/live.js';
-import { G, MOVING, MOVING_SMALL, QUALITY } from './core/gpu.js';
+import { G, MOVING, MOVING_SMALL, PACE, QUALITY } from './core/gpu.js';
 import { buildCloudNoise, buildNoiseTexture } from './core/textures.js';
+import { batchStatic } from './core/batch.js';
 import { clamp, damp, deg } from './core/math.js';
+
+// A frame's JS that leaves room for the rest of a 60 Hz frame, and how many ride frames are timed against it.
+const JS_BUDGET = 11, PROBE_FRAMES = 60;
 
 /** The game: survives contexts. */
 export class Coaster {
@@ -76,6 +80,8 @@ export async function openCoaster({ canvas, width, height, scale, signal }, game
   await buildNoiseTexture(step);
   const sky = await step('sky', () => createSky({ renderer, scene }));
   const lighting = await step('lighting', () => createLighting({ scene, camera, renderer }));
+  // a replacement context keeps the pace this device was found to need
+  if (PACE.lean) lighting.lean();
   const tod = timeOfDay(clamp(game.h, 0, 1));
   const applyTime = (h) => {
     timeOfDay(h, tod);
@@ -92,6 +98,8 @@ export async function openCoaster({ canvas, width, height, scale, signal }, game
   ride.on((type) => { if (type === 'arrive' && game.mode !== 'title') hooks.lap(); });
   const world = await createWorld({ scene, renderer, camera, sky, track, ride, progress: hooks.progress, stage: step });
   lighting.bakeHooks = world.ctx.vegetation.forBake;
+  const batched = batchStatic(scene);
+  console.log(`[boot] batched ${batched.parts} still parts into ${batched.merged} meshes`);
   const train = world.ctx.train;
   const pov = createPOV({ ride, train });
   const director = createDirector({ ride, train, camera, pov });
@@ -191,6 +199,18 @@ export async function openCoaster({ canvas, width, height, scale, signal }, game
     `${(info.triangles / 1e6).toFixed(2)}M tris; tier ${QUALITY.name}; buffer ${canvas.width}x${canvas.height}`);
   hooks.progress('ready', 1);
 
+  // The first ride frames, after a few to settle, decide the pace: over the budget the park runs lean.
+  const probe = { settle: 15, frames: 0, cpu: 0 };
+  function measure(cpu) {
+    if (PACE.lean || probe.frames === PROBE_FRAMES || game.mode === 'title' || probe.settle-- > 0) return;
+    probe.cpu += cpu;
+    if (++probe.frames < PROBE_FRAMES) return;
+    const average = probe.cpu / probe.frames;
+    PACE.lean = average > JS_BUDGET;
+    if (PACE.lean) lighting.lean();
+    console.log(`[pace] ${PACE.lean ? 'lean' : 'full'}: ${PROBE_FRAMES} ride frames averaged ${average.toFixed(1)} ms of JS`);
+  }
+
   let last = performance.now();
   let disposed = false;
   renderer.setAnimationLoop(() => {
@@ -201,6 +221,7 @@ export async function openCoaster({ canvas, width, height, scale, signal }, game
     const c0 = performance.now();
     frame(dt);
     const cpu = performance.now() - c0;
+    measure(cpu);
     stats.frames++;
     stats.cpu += cpu;
     stats.worst = Math.max(stats.worst, cpu);

@@ -8,7 +8,7 @@ import {
 import { personGeometry, PART, JOINT } from '../people/body.js';
 import { PATHS, PLAZAS, STALLS, RIDES, lakeSDF } from './map.js';
 import { Rng, PI, TAU } from '../core/math.js';
-import { G, QUALITY, moving, tunnelAO } from '../core/gpu.js';
+import { G, QUALITY, moving, paced, tunnelAO } from '../core/gpu.js';
 import { debug } from '../core/debug.js';
 
 // four body types: what changes the silhouette. Everything else varies per instance.
@@ -397,8 +397,9 @@ export function createCrowd({ scene, updates, clearOfTrack, camera, seats = [] }
   });
 
   const frustum = new THREE.Frustum(), clip = new THREE.Matrix4(), sphere = new THREE.Sphere(new THREE.Vector3(), 2.2);
-  updates.push((dt) => {
-    for (const w of walkers) walk(w, dt);
+  // lean: people walk every other frame; who is on screen is still picked every frame
+  updates.push(paced((dt) => { for (const w of walkers) walk(w, dt); }, new THREE.Vector3(), camera, { far: -1, every: 2 }));
+  updates.push(() => {
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     const eye = camera.position;
