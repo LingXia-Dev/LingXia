@@ -108,46 +108,121 @@ limits! {
     "maxComputeWorkgroupsPerDimension" => max_compute_workgroups_per_dimension, Maximum;
 }
 
-/// Count limits an adapter reports no higher than the WebGPU default: engines size shaders and
-/// pools to them (Pixi's batcher takes `maxSampledTexturesPerShaderStage` textures, and the Mali
-/// reports 838,860, which runs it out of memory). A real value below the default stays.
-/// Capacity limits (texture, buffer and binding sizes) stay as the adapter reports them.
-const CLAMPED: &[&str] = &[
-    "maxSampledTexturesPerShaderStage",
-    "maxSamplersPerShaderStage",
-    "maxStorageBuffersPerShaderStage",
-    "maxStorageTexturesPerShaderStage",
-    "maxUniformBuffersPerShaderStage",
-    "maxBindingsPerBindGroup",
-    "maxDynamicUniformBuffersPerPipelineLayout",
-    "maxDynamicStorageBuffersPerPipelineLayout",
-    "maxComputeWorkgroupsPerDimension",
-];
+/// The most bindings a group may hold. A layout's descriptor pools are sized by its counts, and
+/// drivers that report a million per set (the Mali's 1.6 M) run out of memory long before it.
+const BINDINGS_PER_GROUP: u32 = 1000;
 
-/// What an adapter reports: its own limits, the count limits clamped down to the defaults, and
-/// `maxImmediateSize` 0 since immediates are not exposed. `requiredLimits` are checked against
-/// these, so a page never gets more than the adapter shows.
-pub(crate) fn adapter_limits(adapter: &wgpu::Limits) -> wgpu::Limits {
-    let defaults = wgpu::Limits::default();
+/// A Metal stage's buffer slots: 31, less the two wgpu-hal keeps for immediates and array sizes.
+/// Vertex, uniform and storage buffers share them, though wgpu-hal reports each as all 29.
+const METAL_BUFFERS: u32 = 29;
+
+/// What an adapter reports: the backend's own limits, less what one pipeline cannot use at once.
+/// A group holds at most [`BINDINGS_PER_GROUP`] and the per-stage counts shrink, largest first,
+/// until twice their sum fits in it (spec 4.2.1); Metal's buffer slots are split between the
+/// three kinds; no uniform binding is larger than the largest storage one, since shaders address
+/// both with u32 offsets; immediates are not exposed. `requiredLimits` are checked against these,
+/// so a page never gets more than the adapter shows.
+pub(crate) fn adapter_limits(adapter: &wgpu::Limits, backend: wgpu::Backend) -> wgpu::Limits {
+    let floor = wgpu::Limits::default();
     let mut limits = adapter.clone();
-    for name in CLAMPED {
-        if let (Some(real), Some(default)) = (limit(adapter, name), limit(&defaults, name)) {
-            set_limit(&mut limits, name, real.min(default));
+    if backend == wgpu::Backend::Metal {
+        // The defaults for vertex and uniform buffers; storage takes the rest of each stage.
+        let (vertex, uniform) = (
+            floor.max_vertex_buffers,
+            floor.max_uniform_buffers_per_shader_stage,
+        );
+        limits.max_vertex_buffers = limits.max_vertex_buffers.min(vertex);
+        limits.max_uniform_buffers_per_shader_stage =
+            limits.max_uniform_buffers_per_shader_stage.min(uniform);
+        limits.max_storage_buffers_per_shader_stage = limits
+            .max_storage_buffers_per_shader_stage
+            .min(METAL_BUFFERS - uniform);
+        limits.max_storage_buffers_in_vertex_stage = limits
+            .max_storage_buffers_in_vertex_stage
+            .min(METAL_BUFFERS - uniform - vertex);
+        limits.max_dynamic_uniform_buffers_per_pipeline_layout = limits
+            .max_dynamic_uniform_buffers_per_pipeline_layout
+            .min(uniform);
+    }
+    limits.max_bindings_per_bind_group = limits.max_bindings_per_bind_group.min(BINDINGS_PER_GROUP);
+    let mut counts = [
+        (
+            &mut limits.max_sampled_textures_per_shader_stage,
+            floor.max_sampled_textures_per_shader_stage,
+        ),
+        (
+            &mut limits.max_samplers_per_shader_stage,
+            floor.max_samplers_per_shader_stage,
+        ),
+        (
+            &mut limits.max_storage_buffers_per_shader_stage,
+            floor.max_storage_buffers_per_shader_stage,
+        ),
+        (
+            &mut limits.max_storage_textures_per_shader_stage,
+            floor.max_storage_textures_per_shader_stage,
+        ),
+        (
+            &mut limits.max_uniform_buffers_per_shader_stage,
+            floor.max_uniform_buffers_per_shader_stage,
+        ),
+    ];
+    // Water-fill: the highest level that fits, then what is left to the first counts cut to it.
+    let budget = u64::from(limits.max_bindings_per_bind_group / 2);
+    let fill = |level: u32, counts: &[(&mut u32, u32)]| -> u64 {
+        counts
+            .iter()
+            .map(|(count, at_least)| u64::from((**count).min(level).max(*at_least)))
+            .sum()
+    };
+    let top = counts.iter().map(|(count, _)| **count).max().unwrap_or(0);
+    if fill(top, &counts) > budget {
+        let (mut low, mut high) = (0, top);
+        while low < high {
+            let mid = low + (high - low).div_ceil(2);
+            if fill(mid, &counts) <= budget {
+                low = mid
+            } else {
+                high = mid - 1
+            }
+        }
+        let mut spare = budget.saturating_sub(fill(low, &counts));
+        for (count, at_least) in counts.iter_mut() {
+            let cut = **count > low && low >= *at_least;
+            **count = (**count).min(low).max(*at_least);
+            if cut && spare > 0 {
+                **count += 1;
+                spare -= 1;
+            }
         }
     }
-    // A stage's own storage limits never pass the clamped per-stage ones they refine.
-    limits.max_storage_buffers_in_vertex_stage = limits
-        .max_storage_buffers_in_vertex_stage
+    // A stage's own limits never pass the per-stage ones they refine.
+    for (in_stage, per_stage) in [
+        (
+            &mut limits.max_storage_buffers_in_vertex_stage,
+            limits.max_storage_buffers_per_shader_stage,
+        ),
+        (
+            &mut limits.max_storage_buffers_in_fragment_stage,
+            limits.max_storage_buffers_per_shader_stage,
+        ),
+        (
+            &mut limits.max_storage_textures_in_vertex_stage,
+            limits.max_storage_textures_per_shader_stage,
+        ),
+        (
+            &mut limits.max_storage_textures_in_fragment_stage,
+            limits.max_storage_textures_per_shader_stage,
+        ),
+    ] {
+        *in_stage = (*in_stage).min(per_stage);
+    }
+    limits.max_dynamic_storage_buffers_per_pipeline_layout = limits
+        .max_dynamic_storage_buffers_per_pipeline_layout
         .min(limits.max_storage_buffers_per_shader_stage);
-    limits.max_storage_buffers_in_fragment_stage = limits
-        .max_storage_buffers_in_fragment_stage
-        .min(limits.max_storage_buffers_per_shader_stage);
-    limits.max_storage_textures_in_vertex_stage = limits
-        .max_storage_textures_in_vertex_stage
-        .min(limits.max_storage_textures_per_shader_stage);
-    limits.max_storage_textures_in_fragment_stage = limits
-        .max_storage_textures_in_fragment_stage
-        .min(limits.max_storage_textures_per_shader_stage);
+    limits.max_uniform_buffer_binding_size = limits
+        .max_uniform_buffer_binding_size
+        .min(limits.max_storage_buffer_binding_size);
     limits.max_immediate_size = 0;
     limits
 }
@@ -219,6 +294,9 @@ pub(crate) fn device_limits(
             }
         }
     }
+    // wgpu's own shared budget of a stage's buffers (Metal's slots): the reported counts fit it.
+    limits.max_buffers_and_acceleration_structures_per_shader_stage =
+        adapter.max_buffers_and_acceleration_structures_per_shader_stage;
     Ok(limits)
 }
 
@@ -277,25 +355,96 @@ mod tests {
         assert_eq!(feature("wgpu-shader-f64"), None);
     }
 
+    /// The M4's limits as wgpu-hal reports them.
+    fn metal() -> wgpu::Limits {
+        wgpu::Limits {
+            max_bind_groups: 8,
+            max_bindings_per_bind_group: u32::MAX,
+            max_dynamic_uniform_buffers_per_pipeline_layout: 29,
+            max_dynamic_storage_buffers_per_pipeline_layout: 29,
+            max_sampled_textures_per_shader_stage: 96,
+            max_samplers_per_shader_stage: 16,
+            max_storage_buffers_per_shader_stage: 29,
+            max_storage_buffers_in_vertex_stage: 29,
+            max_storage_buffers_in_fragment_stage: 29,
+            max_storage_textures_per_shader_stage: 32,
+            max_storage_textures_in_vertex_stage: 32,
+            max_storage_textures_in_fragment_stage: 32,
+            max_uniform_buffers_per_shader_stage: 29,
+            max_vertex_buffers: 16,
+            max_uniform_buffer_binding_size: 9_534_832_640,
+            max_storage_buffer_binding_size: 4_294_967_292,
+            max_buffer_size: 9_534_832_640,
+            ..wgpu::Limits::default()
+        }
+    }
+
     #[test]
-    fn count_limits_are_clamped_down_to_the_defaults_and_capacities_stay() {
-        let mut real = wgpu::Limits::default();
-        real.max_sampled_textures_per_shader_stage = 838_860;
-        real.max_bindings_per_bind_group = 500;
-        real.max_storage_buffers_in_fragment_stage = 64;
-        real.max_storage_buffers_per_shader_stage = 64;
-        real.max_buffer_size = 1 << 40;
-        real.max_texture_dimension_2d = 16384;
-        let shown = adapter_limits(&real);
-        assert_eq!(shown.max_sampled_textures_per_shader_stage, 16);
+    fn metal_splits_its_buffer_slots_and_keeps_its_real_counts() {
+        let shown = adapter_limits(&metal(), wgpu::Backend::Metal);
+        let l = &shown;
         assert_eq!(
-            shown.max_bindings_per_bind_group, 500,
-            "a real value below the default stays"
+            [
+                l.max_vertex_buffers,
+                l.max_uniform_buffers_per_shader_stage,
+                l.max_storage_buffers_per_shader_stage,
+                l.max_storage_buffers_in_vertex_stage,
+                l.max_storage_buffers_in_fragment_stage,
+            ],
+            [8, 12, 17, 9, 17],
+            "vertex, uniform and storage buffers of one stage fit its 29 slots"
         );
-        assert_eq!(shown.max_storage_buffers_per_shader_stage, 8);
-        assert_eq!(shown.max_storage_buffers_in_fragment_stage, 8);
+        assert_eq!(
+            [
+                l.max_dynamic_uniform_buffers_per_pipeline_layout,
+                l.max_dynamic_storage_buffers_per_pipeline_layout,
+            ],
+            [12, 17]
+        );
+        assert_eq!(
+            [
+                l.max_sampled_textures_per_shader_stage,
+                l.max_samplers_per_shader_stage,
+                l.max_storage_textures_per_shader_stage,
+                l.max_bind_groups,
+                l.max_bindings_per_bind_group,
+            ],
+            [96, 16, 32, 8, 1000]
+        );
+        assert_eq!(l.max_uniform_buffer_binding_size, 4_294_967_292);
+        assert_eq!(l.max_buffer_size, 9_534_832_640, "capacities are real");
+        assert_eq!(l.max_immediate_size, 0);
+        // The same limits on Vulkan share no slots.
+        let vulkan = adapter_limits(&metal(), wgpu::Backend::Vulkan);
+        assert_eq!(vulkan.max_storage_buffers_per_shader_stage, 29);
+    }
+
+    #[test]
+    fn a_drivers_million_bindings_shrink_largest_first_to_what_a_group_holds() {
+        let mut real = wgpu::Limits::default();
+        real.max_bindings_per_bind_group = 1_677_721;
+        real.max_sampled_textures_per_shader_stage = 838_860;
+        real.max_samplers_per_shader_stage = 838_860;
+        real.max_storage_buffers_per_shader_stage = 35;
+        real.max_storage_buffers_in_fragment_stage = 35;
+        real.max_buffer_size = 1 << 40;
+        let shown = adapter_limits(&real, wgpu::Backend::Vulkan);
+        let counts = [
+            shown.max_sampled_textures_per_shader_stage,
+            shown.max_samplers_per_shader_stage,
+            shown.max_storage_buffers_per_shader_stage,
+            shown.max_storage_textures_per_shader_stage,
+            shown.max_uniform_buffers_per_shader_stage,
+        ];
+        assert_eq!(shown.max_bindings_per_bind_group, 1000);
+        assert_eq!(counts, [225, 224, 35, 4, 12], "twice the sum fits in 1000");
+        assert_eq!(shown.max_storage_buffers_in_fragment_stage, 35);
         assert_eq!(shown.max_buffer_size, 1 << 40, "capacities are real");
-        assert_eq!(shown.max_texture_dimension_2d, 16384);
+        // A real value below the default stays.
+        real.max_bindings_per_bind_group = 500;
+        let low = adapter_limits(&real, wgpu::Backend::Vulkan);
+        assert_eq!(low.max_bindings_per_bind_group, 500);
+        assert_eq!(low.max_sampled_textures_per_shader_stage, 100);
         // requiredLimits are checked against what the adapter shows, not what it has.
         let ask = |value: u64| {
             device_limits(
@@ -303,15 +452,8 @@ mod tests {
                 &[("maxSampledTexturesPerShaderStage".into(), value)],
             )
         };
-        assert!(ask(17).is_err());
-        assert_eq!(ask(16).unwrap().max_sampled_textures_per_shader_stage, 16);
-        assert_eq!(
-            CLAMPED
-                .iter()
-                .filter(|name| LIMITS.iter().any(|(known, _)| known == *name))
-                .count(),
-            9
-        );
+        assert!(ask(226).is_err());
+        assert_eq!(ask(225).unwrap().max_sampled_textures_per_shader_stage, 225);
     }
 
     #[test]

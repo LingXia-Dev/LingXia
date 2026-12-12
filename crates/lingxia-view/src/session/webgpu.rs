@@ -223,7 +223,10 @@ impl WebGpu {
             .flatten()
             .map(|(name, value)| (name.clone(), value.as_u64().unwrap_or(u64::MAX)))
             .collect();
-        let adapter_limits = names::adapter_limits(&published.adapter.limits());
+        let adapter_limits = names::adapter_limits(
+            &published.adapter.limits(),
+            published.adapter.get_info().backend,
+        );
         let limits = match names::device_limits(&adapter_limits, &requested) {
             Ok(limits) => limits,
             Err(error) => return refuse("OperationError", error.0),

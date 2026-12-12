@@ -127,6 +127,20 @@ fn refused_requests_reject_as_the_spec_says_and_the_cap_is_four() {
     assert_eq!(page.webgpu_devices(), 4);
 }
 
+/// A device asked for every limit the adapter reports gets each, and one pipeline uses them
+/// together: the counts, the last group, the highest binding, dynamic offsets at their
+/// alignment, workgroup size and storage, vertex and inter-stage counts, color attachments and
+/// each texture dimension's far end.
+#[test]
+fn every_reported_limit_is_granted_and_used_at_its_value() {
+    let Some(mut page) = page() else { return };
+    let seen = run(&mut page, include_str!("webgpu_limits.js"));
+    assert_eq!(
+        seen,
+        "same, bindings, 77, storage textures, workgroups, render, 9, 9, 9, 9, no error"
+    );
+}
+
 #[test]
 fn a_device_needs_a_current_page() {
     let Some(mut page) = page() else { return };
