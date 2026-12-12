@@ -223,14 +223,14 @@ pub fn set_audibility_observer(observer: AudibilityObserver) {
     let _ = AUDIBILITY_OBSERVER.set(observer);
 }
 
-fn entry_audible(key: &str, entry: &Entry) -> bool {
+fn entry_audible(key: &str, entry: &Entry, sampled: Option<&Status>) -> bool {
     if entry.parked || entry.url.starts_with("lx-webview://") || is_hidden(key) {
         return false;
     }
     match &entry.state {
         State::Ready(player) => {
-            let status = player.status();
-            !status.paused && !status.muted && status.volume > 0.0
+            let audible = |s: &Status| !s.paused && !s.muted && s.volume > 0.0;
+            sampled.map_or_else(|| audible(&player.status()), audible)
         }
         _ => false,
     }
@@ -266,7 +266,11 @@ fn report_audible(key: &str, audible: bool) {
 }
 
 fn sync_audible(key: &str, entry: &mut Entry) {
-    let raw = entry_audible(key, entry);
+    sync_audible_from(key, entry, None);
+}
+
+fn sync_audible_from(key: &str, entry: &mut Entry, sampled: Option<&Status>) {
+    let raw = entry_audible(key, entry, sampled);
     if entry.focus_paused {
         if !raw {
             entry.focus_paused = false;
@@ -685,15 +689,6 @@ pub(crate) fn status(key: &str) -> Option<Status> {
     let mut players = players();
     let entry = players.get_mut(key)?;
     note_layer_frame(key, entry);
-    if start_overdue(entry) {
-        let error = VideoError::new(
-            "VIDEO_NETWORK",
-            format!("no picture {} s after play", START_DEADLINE.as_secs()),
-        );
-        log::warn!(target: "lingxia_view", "video {key}: {}", error.message);
-        cancel_switch(entry);
-        set_state(entry, State::Failed(error));
-    }
     let mut status = match &entry.state {
         State::Ready(player) => player.status(),
         State::Opening => Status::default(),
@@ -702,6 +697,20 @@ pub(crate) fn status(key: &str) -> Option<Status> {
             ..Status::default()
         },
     };
+    if start_overdue(entry, &status) {
+        let error = VideoError::new(
+            "VIDEO_NETWORK",
+            format!("no picture {} s after play", START_DEADLINE.as_secs()),
+        );
+        log::warn!(target: "lingxia_view", "video {key}: {}", error.message);
+        cancel_switch(entry);
+        set_state(entry, State::Failed(error.clone()));
+        status = Status {
+            error: Some(error),
+            ..Status::default()
+        };
+    }
+    sync_audible_from(key, entry, Some(&status));
     // A hidden page's hold is not the page's pause: the player still reads as playing.
     if entry.resume {
         status.paused = false;
@@ -737,17 +746,16 @@ pub(crate) fn status(key: &str) -> Option<Status> {
         })
         .or_else(|| (status.video_height > 0).then(|| format!("{}p", status.video_height)))
         .unwrap_or_default();
-    sync_audible(key, entry);
     Some(status)
 }
 
 /// Times a play waiting for its first picture; only while pages poll, so a hidden page's wait does
 /// not count.
-fn start_overdue(entry: &mut Entry) -> bool {
-    let waiting = match &entry.state {
-        State::Ready(player) => entry.frame.is_none() && !entry.resume && !player.status().paused,
-        _ => false,
-    };
+fn start_overdue(entry: &mut Entry, status: &Status) -> bool {
+    let waiting = matches!(entry.state, State::Ready(_))
+        && entry.frame.is_none()
+        && !entry.resume
+        && !status.paused;
     let overdue;
     (entry.waiting, overdue) = start_wait(entry.waiting, waiting, Instant::now());
     overdue
@@ -1626,6 +1634,12 @@ fn open_player(key: &str) {
         Some(Err(error)) => State::Failed(error),
         None => State::Failed(VideoError::new("VIDEO_SOURCE", "no source")),
     };
+    // The first transport query can wait for the decoder after play. Keep it on the
+    // opener before taking the registry lock shared by every page and the render thread.
+    let mut initial = match &state {
+        State::Ready(player) if !url.starts_with("lx-webview://") => Some(player.status()),
+        _ => None,
+    };
     // Opens run in parallel: one overtaken by a newer source for the key closes unused.
     let current = source_of(key).map(|source| {
         let quality = players().get(key).and_then(wanted);
@@ -1647,10 +1661,12 @@ fn open_player(key: &str) {
                 // A reopened stream keeps its pin; auto never replaces it.
                 if entry.quality.is_some()
                     && source_of(key).is_some_and(|source| source.labels().is_empty())
-                    && let Err(error) = player.set_quality(entry.quality.as_deref())
                 {
-                    log::warn!(target: "lingxia_view", "video {key} quality: {}", error.message);
-                    entry.quality = None;
+                    initial = None;
+                    if let Err(error) = player.set_quality(entry.quality.as_deref()) {
+                        log::warn!(target: "lingxia_view", "video {key} quality: {}", error.message);
+                        entry.quality = None;
+                    }
                 }
                 // A reopened player picks up where its still left off.
                 let resume = stills()
@@ -1679,7 +1695,11 @@ fn open_player(key: &str) {
                         );
                     }
                 }
-                if is_hidden(key) && !player.status().paused {
+                if is_hidden(key)
+                    && !initial
+                        .as_ref()
+                        .map_or_else(|| player.status().paused, |s| s.paused)
+                {
                     entry.resume = true;
                     entry.pending.push(VideoOp::Pause);
                 }
@@ -1691,6 +1711,7 @@ fn open_player(key: &str) {
                     player.discard_first();
                 }
                 for op in entry.pending.drain(..) {
+                    initial = None;
                     if let Err(error) = player.command(&op) {
                         log::warn!(target: "lingxia_view", "video {key}: {}", error.message);
                     }
@@ -1699,7 +1720,7 @@ fn open_player(key: &str) {
             entry.url = url;
             wake = entry.frame.is_none() && matches!(state, State::Ready(_));
             let old = std::mem::replace(&mut entry.state, state);
-            sync_audible(key, entry);
+            sync_audible_from(key, entry, initial.as_ref());
             old
         }
         None => state,
@@ -4512,6 +4533,24 @@ mod opener_tests {
         fn has_new(&self) -> bool {
             false
         }
+
+        fn status(&self) -> Status {
+            if self.0.ends_with("/initial-status.mp4")
+                && STATUS_READS.fetch_add(1, Ordering::SeqCst) == 0
+            {
+                // Allow another test to briefly own the registry. A caller holding
+                // it across status() cannot release it until we return.
+                let until = Instant::now() + Duration::from_secs(1);
+                while Instant::now() < until {
+                    if PLAYERS.try_lock().is_ok() {
+                        STATUS_UNLOCKED.store(true, Ordering::SeqCst);
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
+            Status::default()
+        }
     }
 
     fn counted(url: &str) -> Result<Box<dyn Player>, String> {
@@ -4781,6 +4820,27 @@ mod opener_tests {
         let shown = opened(url) - 1 - hidden;
         assert_eq!(hidden, 0, "a hidden page's redraws reopen nothing");
         assert_eq!(shown, 1, "showing the page opens its player once");
+    }
+
+    static STATUS_READS: AtomicUsize = AtomicUsize::new(0);
+    static STATUS_UNLOCKED: AtomicBool = AtomicBool::new(false);
+
+    #[test]
+    fn initial_status_does_not_block_other_players() {
+        let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        let _ = TEST_OPENER.set(counted);
+        let key = crate::scene::video::key(7_700_099, "name:initial-status");
+        configure(&key, file("https://example.invalid/initial-status.mp4"));
+        settle();
+        assert!(STATUS_UNLOCKED.load(Ordering::SeqCst));
+        assert_eq!(STATUS_READS.load(Ordering::SeqCst), 1);
+        status(&key).unwrap();
+        assert_eq!(
+            STATUS_READS.load(Ordering::SeqCst),
+            2,
+            "one sample per poll"
+        );
+        forget(7_700_099);
     }
 
     #[test]
@@ -5102,7 +5162,7 @@ mod park_tests {
         assert!(status.paused && status.parked);
         let players = players();
         let entry = &players[&clip.key];
-        assert!(!entry.audible && !entry_audible(&clip.key, entry));
+        assert!(!entry.audible && !entry_audible(&clip.key, entry, None));
     }
 
     #[test]
