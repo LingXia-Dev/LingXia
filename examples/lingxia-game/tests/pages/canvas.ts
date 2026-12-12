@@ -6,6 +6,8 @@ type Locator = ReturnType<Fixture['app']['view']['testId']>;
 /** The WebGPU canvas drew a scene: its middle band, clear of the HUD, is more than one colour. */
 export async function drawsContent(t: Fixture, canvas: Locator) {
   const view = t.app.view;
+  // Opening the context can precede the compositor's first frame.
+  await t.waitFor(async () => (await view.metrics()).webgpu?.canvases.some(c => c.frames >= 2), { timeout: 5000 });
   const [box, viewport, shot] = await Promise.all([canvas.boundingBox(), view.viewport(), view.screenshot()]);
   const scale = shot.width / viewport.width;
   const top = box.y + box.height * 0.3;

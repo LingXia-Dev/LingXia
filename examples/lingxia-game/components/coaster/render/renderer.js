@@ -7,7 +7,17 @@ import { debug } from '../core/debug.js';
 export async function createRenderer({ canvas, trackTimestamp = false } = {}) {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', trackTimestamp });
   await renderer.init();
-  const info = renderer.backend.device?.adapterInfo;
+  // Three r187 can reuse a ShadowMaterial stage after releasing its GPU module
+  // between the warm-up and the first culled frame. The stage still has its WGSL.
+  const backend = renderer.backend;
+  const createPipeline = backend.createRenderPipeline;
+  backend.createRenderPipeline = function (object, promises) {
+    const { vertexProgram, fragmentProgram } = object.pipeline;
+    if (!this.get(vertexProgram).module) this.createProgram(vertexProgram);
+    if (!this.get(fragmentProgram).module) this.createProgram(fragmentProgram);
+    return createPipeline.call(this, object, promises);
+  };
+  const info = backend.device?.adapterInfo;
   debug(`[gpu] WebGPU ${info?.vendor ?? ''} ${info?.architecture ?? ''} ${info?.description ?? ''}`.trim());
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1;
