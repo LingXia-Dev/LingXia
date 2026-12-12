@@ -1,7 +1,7 @@
 {
   "name": "lingxia-game",
   "version": "0.1.0",
-  "description": "Three interactive WebGPU experiences built with PixiJS and three.js",
+  "description": "Four interactive WebGPU experiences built with PixiJS and three.js",
   "type": "module",
   "private": true,
   "license": "MIT",

@@ -21,6 +21,23 @@ export function render({ data }: View) {
         </view>
         <view className="grid grid-cols-2 gap-3">
           <ClickableCard
+            label={t('planet.title')}
+            description={noGpu ? t('home.unavailable') : t('home.planetAbout')}
+            to={{ page: 'planet' }}
+            disabled={noGpu}
+            padding="none"
+            data-testid="home-planet"
+          >
+            <image src="public/planet.png" alt="" className="w-full h-28 rounded-t-lg bg-[#142854] object-contain" />
+            <view className="gap-1.5 p-3">
+              <view className="flex items-center justify-between gap-2">
+                <text className="font-display text-lg text-text">{t('planet.title')}</text>
+              </view>
+              <text className="text-sm text-muted">{t('home.planetAbout')}</text>
+              {noGpu ? <Unavailable /> : null}
+            </view>
+          </ClickableCard>
+          <ClickableCard
             label={t('marble.title')}
             description={noGpu ? t('home.unavailable') : marble > 0 ? t('pond.best', { score: marble }) : t('home.marbleAbout')}
             to={{ page: 'marble' }}

@@ -1,8 +1,9 @@
 import { expect, test } from '@lingxia/test';
 
-test('home lists all three games and opens one', { start: { page: 'home' } }, async (t) => {
+test('home lists all four games and opens one', { start: { page: 'home' } }, async (t) => {
   const view = t.app.view;
   await expect(view.testId('home-pond')).toBeVisible();
+  await expect(view.testId('home-planet')).toBeVisible();
   await expect(view.testId('home-marble')).toBeVisible();
   await expect(view.testId('home-coaster')).toBeVisible();
   await view.testId('home-pond').click();

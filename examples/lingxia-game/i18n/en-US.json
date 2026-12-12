@@ -12,7 +12,7 @@
     "description": "Heading of the game list page."
   },
   "home.lead": {
-    "defaultMessage": "Ring the bells, feed the koi or ride the coaster.",
+    "defaultMessage": "Grow a forest, ring the bells, feed the koi or ride the coaster.",
     "description": "Line under the game list's heading."
   },
   "home.pondAbout": {
@@ -278,6 +278,66 @@
   "marble.right": {
     "defaultMessage": "Right flipper",
     "description": "Right-hand action button below the board."
+  },
+  "planet.title": {
+    "defaultMessage": "Pocket Planet",
+    "description": "Title of the planet game."
+  },
+  "home.planetAbout": {
+    "defaultMessage": "Grow a tiny forest and welcome the rabbits.",
+    "description": "Planet card summary."
+  },
+  "planet.stats": {
+    "defaultMessage": "Trees {count}   ·   Rabbits {animals}",
+    "description": "Numbers of planted trees and resident rabbits."
+  },
+  "planet.hint": {
+    "defaultMessage": "Drag to spin. Tap the grass to plant a tree.",
+    "description": "Initial instructions for the globe."
+  },
+  "planet.ocean": {
+    "defaultMessage": "Seeds need soil. Try a green patch.",
+    "description": "The player tapped the sea or beach."
+  },
+  "planet.waterHint": {
+    "defaultMessage": "Drag the cloud over a seedling to make it rain.",
+    "description": "Explains how to water a tree."
+  },
+  "planet.rain": {
+    "defaultMessage": "Rain helps nearby seedlings grow faster.",
+    "description": "Feedback while watering."
+  },
+  "planet.crowded": {
+    "defaultMessage": "No space here. Spin to find more grass.",
+    "description": "Occupied planting site."
+  },
+  "planet.grow": {
+    "defaultMessage": "Every three grown trees bring a rabbit.",
+    "description": "Explains the reward for growing trees."
+  },
+  "planet.rabbit": {
+    "defaultMessage": "A rabbit moved in! Spin to find it.",
+    "description": "A rabbit appeared."
+  },
+  "planet.full": {
+    "defaultMessage": "Your forest is complete. Try the night sky.",
+    "description": "The planting limit was reached."
+  },
+  "planet.sow": {
+    "defaultMessage": "Plant a tree",
+    "description": "Automatically find a spot on the near side."
+  },
+  "planet.water": {
+    "defaultMessage": "Make it rain",
+    "description": "Water a seedling."
+  },
+  "planet.day": {
+    "defaultMessage": "Switch to day",
+    "description": "Daylight toggle."
+  },
+  "planet.night": {
+    "defaultMessage": "Switch to night",
+    "description": "Night lighting toggle."
   },
   "marble.launchLeft": {
     "defaultMessage": "Launch left",

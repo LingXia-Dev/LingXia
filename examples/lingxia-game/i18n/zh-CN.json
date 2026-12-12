@@ -9,7 +9,7 @@
     "defaultMessage": "游戏"
   },
   "home.lead": {
-    "defaultMessage": "点亮音铃、投喂锦鲤，或坐过山车兜风。"
+    "defaultMessage": "种森林、点亮音铃、投喂锦鲤，或坐过山车兜风。"
   },
   "home.pondAbout": {
     "defaultMessage": "在鱼食沉底前喂饱锦鲤。每局一分钟。"
@@ -208,6 +208,51 @@
   },
   "marble.right": {
     "defaultMessage": "右挡板"
+  },
+  "planet.title": {
+    "defaultMessage": "口袋星球"
+  },
+  "home.planetAbout": {
+    "defaultMessage": "种一片小森林，等兔子来安家。"
+  },
+  "planet.stats": {
+    "defaultMessage": "树木 {count}   ·   兔子 {animals}"
+  },
+  "planet.hint": {
+    "defaultMessage": "拖动星球旋转，轻点草地种树。"
+  },
+  "planet.ocean": {
+    "defaultMessage": "种子需要泥土，试试绿色的草地。"
+  },
+  "planet.waterHint": {
+    "defaultMessage": "把云朵拖到树苗上方，给它下一场雨。"
+  },
+  "planet.rain": {
+    "defaultMessage": "雨水会让附近的树苗长得更快。"
+  },
+  "planet.crowded": {
+    "defaultMessage": "这里有点挤，转一转找块空地吧。"
+  },
+  "planet.grow": {
+    "defaultMessage": "每长成三棵树，就会来一只兔子。"
+  },
+  "planet.rabbit": {
+    "defaultMessage": "兔子搬来了！转转星球找找它。"
+  },
+  "planet.full": {
+    "defaultMessage": "森林已经长满，看看夜晚的星球吧。"
+  },
+  "planet.sow": {
+    "defaultMessage": "种一棵树"
+  },
+  "planet.water": {
+    "defaultMessage": "下一场雨"
+  },
+  "planet.day": {
+    "defaultMessage": "切到白天"
+  },
+  "planet.night": {
+    "defaultMessage": "切到夜晚"
   },
   "marble.launchLeft": {
     "defaultMessage": "向左发射"
