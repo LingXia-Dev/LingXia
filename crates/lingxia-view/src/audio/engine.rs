@@ -533,10 +533,18 @@ impl Engine {
     /// Tells the coordinator whether `app` plays now. `force` re-sends a play, which asks for
     /// focus again (a page shown after a permanent loss).
     pub fn report_with(&self, app: &str, force: bool) {
-        let playing = self.contexts_of(app).iter().any(|c| c.running());
+        let running = self.contexts_of(app).iter().any(|c| c.running());
+        // An app plays until the shared output stops: ending its session sooner halts the running
+        // output under the engine (iOS stops I/O on deactivation), so a quick return is silent.
+        let output = self
+            .output
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .started;
         let report = {
             let mut apps = self.apps.lock().unwrap_or_else(|p| p.into_inner());
             let entry = apps.entry(app.to_owned()).or_default();
+            let playing = running || (output && entry.reported.is_some_and(|(was, _)| was));
             let now = (playing, entry.session == "playback");
             let send = force && playing || entry.reported != Some(now);
             entry.reported = Some(now);
@@ -549,6 +557,14 @@ impl Engine {
                 playing,
             );
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn output_started(&self) -> bool {
+        self.output
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .started
     }
 
     pub fn report(&self, app: &str) {
@@ -708,6 +724,19 @@ fn pump() {
                 }
                 output.started = false;
                 output.idle_since = None;
+                drop(output);
+                // Only now does an app whose contexts stopped stop playing.
+                let apps: Vec<String> = engine
+                    .apps
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .iter()
+                    .filter(|(_, a)| a.reported.is_some_and(|(playing, _)| playing))
+                    .map(|(app, _)| app.clone())
+                    .collect();
+                for app in apps {
+                    engine.report(&app);
+                }
             }
         }
     }

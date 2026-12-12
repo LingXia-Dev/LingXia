@@ -220,3 +220,48 @@ fn a_page_compressor_reports_its_reduction() {
     )
     .unwrap();
 }
+
+/// An app plays until the shared output stops, not when its last context stops: ending its
+/// session sooner would halt the running output under the engine, and a page shown again in
+/// that moment would play into a stopped output.
+#[test]
+fn an_app_stops_playing_when_the_output_stops() {
+    static HEARD: Mutex<Vec<bool>> = Mutex::new(Vec::new());
+    fn observer(key: &str, _focus: &str, playing: bool) {
+        if key == "view:report-test" {
+            HEARD
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .push(playing);
+        }
+    }
+    let _alone = alone();
+    crate::audio::set_focus_observer(observer);
+    let heard = || HEARD.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    let wait = |what: &str, done: &dyn Fn() -> bool| {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !done() {
+            assert!(std::time::Instant::now() < deadline, "{what}");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    };
+    let mut page = page();
+    page.set_audio_app(Some("report-test"));
+    page.eval("globalThis.context = new AudioContext()")
+        .unwrap();
+    page.flush_audio();
+    wait("the app plays", &|| heard().last() == Some(&true));
+    wait("the output starts", &|| engine().output_started());
+    page.audio_visible(false).unwrap();
+    assert_eq!(
+        heard().last(),
+        Some(&true),
+        "hidden, the app still plays while the output runs"
+    );
+    wait("the output stops", &|| !engine().output_started());
+    wait("then the app stops playing", &|| {
+        heard().last() == Some(&false)
+    });
+    page.audio_visible(true).unwrap();
+    wait("shown again, it plays", &|| heard().last() == Some(&true));
+}
