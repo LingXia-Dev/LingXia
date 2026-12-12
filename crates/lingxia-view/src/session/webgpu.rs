@@ -129,16 +129,24 @@ impl WebGpu {
             memory_hints: wgpu::MemoryHints::MemoryUsage,
             ..Default::default()
         };
-        let (device, queue) =
-            match pollster::block_on(published.adapter.request_device(&descriptor)) {
-                Ok(opened) => opened,
-                Err(error) => {
-                    return refuse(
-                        "OperationError",
-                        format!("the device did not open: {error}"),
-                    );
-                }
-            };
+        // With the UI device's import extensions, so canvas slots can share memory with it.
+        #[cfg(any(target_os = "android", target_env = "ohos"))]
+        let importing = crate::renderer::gpu::video_device(&published.adapter, &descriptor);
+        #[cfg(not(any(target_os = "android", target_env = "ohos")))]
+        let importing = None;
+        let opened = match importing {
+            Some(opened) => Ok(opened),
+            None => pollster::block_on(published.adapter.request_device(&descriptor)),
+        };
+        let (device, queue) = match opened {
+            Ok(opened) => opened,
+            Err(error) => {
+                return refuse(
+                    "OperationError",
+                    format!("the device did not open: {error}"),
+                );
+            }
+        };
         self.next += 1;
         let id = self.next;
         let lost = Arc::clone(&self.lost);

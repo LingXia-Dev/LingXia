@@ -28,6 +28,9 @@ const PARK_AFTER: Duration = Duration::from_millis(100);
 #[cfg(any(test, feature = "gpu"))]
 const FRAME_FAILURES: u8 = 3;
 
+#[cfg(all(feature = "gpu", any(target_os = "android", target_env = "ohos")))]
+pub(crate) mod external;
+
 /// Bumped when a frame size changes: cached scenes encode the video's source region.
 #[cfg(feature = "gpu")]
 static EPOCH: AtomicU64 = AtomicU64::new(0);
@@ -4224,99 +4227,7 @@ pub unsafe fn import_hardware_buffer(
     buffer: *mut std::ffi::c_void,
     size: [u32; 2],
 ) -> Result<wgpu::Texture, String> {
-    use ash::{android::external_memory_android_hardware_buffer as ahb, vk};
-    unsafe {
-        let hal = device
-            .as_hal::<wgpu::hal::api::Vulkan>()
-            .ok_or("not a Vulkan device")?;
-        let instance = hal.shared_instance().raw_instance();
-        let raw = hal.raw_device();
-        let loader = ahb::Device::new(instance, raw);
-        let mut properties = vk::AndroidHardwareBufferPropertiesANDROID::default();
-        loader
-            .get_android_hardware_buffer_properties(buffer.cast(), &mut properties)
-            .map_err(|e| format!("AHardwareBuffer properties: {e}"))?;
-        let mut external = vk::ExternalMemoryImageCreateInfo::default()
-            .handle_types(vk::ExternalMemoryHandleTypeFlags::ANDROID_HARDWARE_BUFFER_ANDROID);
-        let info = vk::ImageCreateInfo::default()
-            .push_next(&mut external)
-            .image_type(vk::ImageType::TYPE_2D)
-            .format(vk::Format::R8G8B8A8_UNORM)
-            .extent(vk::Extent3D {
-                width: size[0],
-                height: size[1],
-                depth: 1,
-            })
-            .mip_levels(1)
-            .array_layers(1)
-            .samples(vk::SampleCountFlags::TYPE_1)
-            .tiling(vk::ImageTiling::OPTIMAL)
-            .usage(vk::ImageUsageFlags::SAMPLED)
-            .sharing_mode(vk::SharingMode::EXCLUSIVE)
-            .initial_layout(vk::ImageLayout::UNDEFINED);
-        let image = raw
-            .create_image(&info, None)
-            .map_err(|e| format!("vkCreateImage: {e}"))?;
-        let mut import =
-            vk::ImportAndroidHardwareBufferInfoANDROID::default().buffer(buffer.cast());
-        let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().image(image);
-        let allocate = vk::MemoryAllocateInfo::default()
-            .push_next(&mut import)
-            .push_next(&mut dedicated)
-            .allocation_size(properties.allocation_size)
-            .memory_type_index(properties.memory_type_bits.trailing_zeros());
-        let memory = match raw.allocate_memory(&allocate, None) {
-            Ok(memory) => memory,
-            Err(e) => {
-                raw.destroy_image(image, None);
-                return Err(format!("vkAllocateMemory: {e}"));
-            }
-        };
-        if let Err(e) = raw.bind_image_memory(image, memory, 0) {
-            raw.free_memory(memory, None);
-            raw.destroy_image(image, None);
-            return Err(format!("vkBindImageMemory: {e}"));
-        }
-        let extent = wgpu::Extent3d {
-            width: size[0],
-            height: size[1],
-            depth_or_array_layers: 1,
-        };
-        let hal_texture = hal.texture_from_raw(
-            image,
-            &wgpu::hal::TextureDescriptor {
-                label: Some("LingXia video frame"),
-                size: extent,
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Unorm,
-                usage: wgpu::TextureUses::RESOURCE,
-                memory_flags: wgpu::hal::MemoryFlags::empty(),
-                view_formats: Vec::new(),
-                texture_binding_view_dimension: Some(wgpu::TextureViewDimension::D2),
-            },
-            None,
-            wgpu::hal::vulkan::TextureMemory::Dedicated(memory),
-        );
-        drop(hal);
-        Ok(device.create_texture_from_hal::<wgpu::hal::api::Vulkan>(
-            hal_texture,
-            &wgpu::TextureDescriptor {
-                label: Some("LingXia video frame"),
-                size: extent,
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Unorm,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-                texture_binding_view_dimension: None,
-            },
-            wgpu::TextureUses::RESOURCE,
-            true,
-        ))
-    }
+    unsafe { external::import(device, buffer, &external::External::video(size)) }
 }
 
 /// The Vulkan extension that imports OH_NativeBuffers; ash has no binding for it.
@@ -4334,142 +4245,7 @@ pub unsafe fn import_native_buffer(
     buffer: *mut std::ffi::c_void,
     size: [u32; 2],
 ) -> Result<wgpu::Texture, String> {
-    use ash::vk;
-    use std::ffi::c_void;
-
-    // `vulkan_ohos.h`.
-    #[repr(C)]
-    struct NativeBufferProperties {
-        s_type: vk::StructureType,
-        p_next: *mut c_void,
-        allocation_size: vk::DeviceSize,
-        memory_type_bits: u32,
-    }
-    #[repr(C)]
-    struct ImportNativeBufferInfo {
-        s_type: vk::StructureType,
-        p_next: *const c_void,
-        buffer: *mut c_void,
-    }
-    type GetNativeBufferProperties = unsafe extern "system" fn(
-        vk::Device,
-        *const c_void,
-        *mut NativeBufferProperties,
-    ) -> vk::Result;
-    const NATIVE_BUFFER_PROPERTIES: vk::StructureType = vk::StructureType::from_raw(1000452001);
-    const IMPORT_NATIVE_BUFFER_INFO: vk::StructureType = vk::StructureType::from_raw(1000452003);
-    const NATIVE_BUFFER_HANDLE: vk::ExternalMemoryHandleTypeFlags =
-        vk::ExternalMemoryHandleTypeFlags::from_raw(0x2000);
-
-    unsafe {
-        let hal = device
-            .as_hal::<wgpu::hal::api::Vulkan>()
-            .ok_or("not a Vulkan device")?;
-        let instance = hal.shared_instance().raw_instance();
-        let raw = hal.raw_device();
-        let properties_fn = (instance.fp_v1_0().get_device_proc_addr)(
-            raw.handle(),
-            c"vkGetNativeBufferPropertiesOHOS".as_ptr(),
-        )
-        .ok_or("vkGetNativeBufferPropertiesOHOS is missing")?;
-        let properties_fn = std::mem::transmute::<
-            unsafe extern "system" fn(),
-            GetNativeBufferProperties,
-        >(properties_fn);
-        let mut properties = NativeBufferProperties {
-            s_type: NATIVE_BUFFER_PROPERTIES,
-            p_next: std::ptr::null_mut(),
-            allocation_size: 0,
-            memory_type_bits: 0,
-        };
-        let result = properties_fn(raw.handle(), buffer, &mut properties);
-        if result != vk::Result::SUCCESS {
-            return Err(format!("OH_NativeBuffer properties: {result}"));
-        }
-        let mut external =
-            vk::ExternalMemoryImageCreateInfo::default().handle_types(NATIVE_BUFFER_HANDLE);
-        let info = vk::ImageCreateInfo::default()
-            .push_next(&mut external)
-            .image_type(vk::ImageType::TYPE_2D)
-            .format(vk::Format::R8G8B8A8_UNORM)
-            .extent(vk::Extent3D {
-                width: size[0],
-                height: size[1],
-                depth: 1,
-            })
-            .mip_levels(1)
-            .array_layers(1)
-            .samples(vk::SampleCountFlags::TYPE_1)
-            .tiling(vk::ImageTiling::OPTIMAL)
-            .usage(vk::ImageUsageFlags::SAMPLED)
-            .sharing_mode(vk::SharingMode::EXCLUSIVE)
-            .initial_layout(vk::ImageLayout::UNDEFINED);
-        let image = raw
-            .create_image(&info, None)
-            .map_err(|e| format!("vkCreateImage: {e}"))?;
-        let import = ImportNativeBufferInfo {
-            s_type: IMPORT_NATIVE_BUFFER_INFO,
-            p_next: std::ptr::null(),
-            buffer,
-        };
-        let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().image(image);
-        dedicated.p_next = (&import as *const ImportNativeBufferInfo).cast();
-        let mut allocate = vk::MemoryAllocateInfo::default()
-            .allocation_size(properties.allocation_size)
-            .memory_type_index(properties.memory_type_bits.trailing_zeros());
-        allocate.p_next = (&dedicated as *const vk::MemoryDedicatedAllocateInfo).cast();
-        let memory = match raw.allocate_memory(&allocate, None) {
-            Ok(memory) => memory,
-            Err(e) => {
-                raw.destroy_image(image, None);
-                return Err(format!("vkAllocateMemory: {e}"));
-            }
-        };
-        if let Err(e) = raw.bind_image_memory(image, memory, 0) {
-            raw.free_memory(memory, None);
-            raw.destroy_image(image, None);
-            return Err(format!("vkBindImageMemory: {e}"));
-        }
-        let extent = wgpu::Extent3d {
-            width: size[0],
-            height: size[1],
-            depth_or_array_layers: 1,
-        };
-        let hal_texture = hal.texture_from_raw(
-            image,
-            &wgpu::hal::TextureDescriptor {
-                label: Some("LingXia video frame"),
-                size: extent,
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Unorm,
-                usage: wgpu::TextureUses::RESOURCE,
-                memory_flags: wgpu::hal::MemoryFlags::empty(),
-                view_formats: Vec::new(),
-                texture_binding_view_dimension: Some(wgpu::TextureViewDimension::D2),
-            },
-            None,
-            wgpu::hal::vulkan::TextureMemory::Dedicated(memory),
-        );
-        drop(hal);
-        Ok(device.create_texture_from_hal::<wgpu::hal::api::Vulkan>(
-            hal_texture,
-            &wgpu::TextureDescriptor {
-                label: Some("LingXia video frame"),
-                size: extent,
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Unorm,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-                texture_binding_view_dimension: None,
-            },
-            wgpu::TextureUses::RESOURCE,
-            true,
-        ))
-    }
+    unsafe { external::import(device, buffer, &external::External::video(size)) }
 }
 
 #[cfg(not(all(feature = "gpu", target_vendor = "apple")))]

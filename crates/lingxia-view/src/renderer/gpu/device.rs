@@ -295,11 +295,11 @@ impl Devices {
 /// Suballocated memory block size, GPU-local; host-visible blocks are half.
 const BLOCK: u64 = 8 << 20;
 
-/// A Vulkan device that can import video frames' platform buffers (AHardwareBuffer,
-/// OH_NativeBuffer), which wgpu leaves off; `None` elsewhere or when the driver lacks the
-/// extension.
+/// A Vulkan device that can import platform buffers (AHardwareBuffer, OH_NativeBuffer): video
+/// frames, and WebGPU canvas slots on both the page and the UI device. wgpu leaves the extensions
+/// off; `None` elsewhere or when the driver lacks them.
 #[cfg(any(target_os = "android", target_env = "ohos"))]
-fn video_device(
+pub(crate) fn video_device(
     adapter: &wgpu::Adapter,
     descriptor: &wgpu::DeviceDescriptor<'_>,
 ) -> Option<(wgpu::Device, wgpu::Queue)> {

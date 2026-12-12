@@ -152,7 +152,14 @@ impl RingMemory for MetalMemory {
         ))
     }
 
-    fn end_frame(&self, _: &MetalSlot, _: &wgpu::Device) -> Result<(), RingError> {
+    fn end_frame(
+        &self,
+        _: &MetalSlot,
+        _: &(),
+        _: &wgpu::Texture,
+        _: &wgpu::Device,
+        _: &wgpu::Queue,
+    ) -> Result<(), RingError> {
         Ok(())
     }
 

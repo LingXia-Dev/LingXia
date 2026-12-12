@@ -53,8 +53,9 @@ pub trait RingMemory: Send + Sync + 'static {
     /// a resize or a lost page device. What `wrap_page` made is released by `release_page`, never
     /// by drop.
     type Slot: Send + Sync + 'static;
-    /// What `wrap_page` made beyond the texture (GLES: the GL texture and `EGLImage`).
-    type PageBinding: Send + 'static;
+    /// What `wrap_page` made beyond the texture (GLES: the GL texture and `EGLImage`; Vulkan: the
+    /// slot's own texture when the page draws into one of another format).
+    type PageBinding: Clone + Send + 'static;
 
     /// A new slot. View worker.
     fn alloc(&self, device: &wgpu::Device, desc: &SlotDesc) -> Result<Self::Slot, RingError>;
@@ -76,10 +77,18 @@ pub trait RingMemory: Send + Sync + 'static {
         desc: &SlotDesc,
     ) -> Result<wgpu::Texture, RingError>;
 
-    /// After the page's last write to the slot in a frame, before its submit. View worker.
-    /// Metal: nothing. Vulkan: may record a transition to `SHADER_READ_ONLY_OPTIMAL` if the Mali
-    /// probe shows the driver needs an agreed layout. GLES: may flush or place a fence.
-    fn end_frame(&self, slot: &Self::Slot, device: &wgpu::Device) -> Result<(), RingError>;
+    /// After the page's last write to the slot in a frame, with `page` its page texture; what it
+    /// submits runs before the frame counts as done. View worker.
+    /// Metal: nothing. Vulkan: the copy into the slot if the page draws elsewhere, then a
+    /// transition to the sampled layout the UI import assumes. GLES: may flush or place a fence.
+    fn end_frame(
+        &self,
+        slot: &Self::Slot,
+        binding: &Self::PageBinding,
+        page: &wgpu::Texture,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> Result<(), RingError>;
 
     /// Releases what `wrap_page` made, after the page texture is dropped. View worker, page context
     /// current on GLES. Called for every successful `wrap_page`, also when the device is lost.
@@ -88,6 +97,8 @@ pub trait RingMemory: Send + Sync + 'static {
 
 #[cfg(target_vendor = "apple")]
 pub mod metal;
+#[cfg(any(target_os = "android", target_env = "ohos"))]
+pub mod vulkan;
 
 #[cfg(target_vendor = "apple")]
 type Memory = metal::MetalMemory;
@@ -96,17 +107,24 @@ fn memory() -> Option<Memory> {
     Some(metal::MetalMemory)
 }
 
-/// Platforms whose ring memory is not built yet (Vulkan and GLES slots come with their probe).
-#[cfg(not(target_vendor = "apple"))]
+#[cfg(any(target_os = "android", target_env = "ohos"))]
+type Memory = vulkan::VulkanMemory;
+#[cfg(any(target_os = "android", target_env = "ohos"))]
+fn memory() -> Option<Memory> {
+    Some(vulkan::VulkanMemory)
+}
+
+/// Platforms whose ring memory is not built yet (Windows, desktop Linux).
+#[cfg(not(any(target_vendor = "apple", target_os = "android", target_env = "ohos")))]
 type Memory = Unbuilt;
-#[cfg(not(target_vendor = "apple"))]
+#[cfg(not(any(target_vendor = "apple", target_os = "android", target_env = "ohos")))]
 fn memory() -> Option<Memory> {
     None
 }
 
-#[cfg(not(target_vendor = "apple"))]
+#[cfg(not(any(target_vendor = "apple", target_os = "android", target_env = "ohos")))]
 pub struct Unbuilt;
-#[cfg(not(target_vendor = "apple"))]
+#[cfg(not(any(target_vendor = "apple", target_os = "android", target_env = "ohos")))]
 impl RingMemory for Unbuilt {
     type Slot = ();
     type PageBinding = ();
@@ -130,7 +148,14 @@ impl RingMemory for Unbuilt {
             "no canvas ring on this platform yet".into(),
         ))
     }
-    fn end_frame(&self, _: &(), _: &wgpu::Device) -> Result<(), RingError> {
+    fn end_frame(
+        &self,
+        _: &(),
+        _: &(),
+        _: &wgpu::Texture,
+        _: &wgpu::Device,
+        _: &wgpu::Queue,
+    ) -> Result<(), RingError> {
         Ok(())
     }
     fn release_page(&self, _: &(), _: &wgpu::Device, _: ()) {}
@@ -405,20 +430,20 @@ impl Ring {
             if entry.state != State::Drawing {
                 return Err(RingError::Failed("the slot was not drawn this task".into()));
             }
-            let texture = entry.page.as_ref().map(|(texture, _)| texture.clone());
+            let page = entry.page.clone();
             (
                 seq,
                 Arc::clone(&entry.slot),
                 opaque,
                 device,
-                texture,
+                page,
                 generation,
             )
         };
-        if let Some(texture) = texture {
-            finish_frame(&texture, &device, queue, opaque);
-        }
-        self.memory.end_frame(&slot, &device)?;
+        let (texture, binding) = texture.ok_or(RingError::Lost)?;
+        finish_frame(&texture, &device, queue, opaque);
+        self.memory
+            .end_frame(&slot, &binding, &texture, &device, queue)?;
         let ring = Arc::clone(self);
         queue.on_submitted_work_done(move || {
             let mut inner = ring.lock();
@@ -769,6 +794,99 @@ fn finish_pipeline(
         cache: None,
     });
     cache.push((device.clone(), format, step, pipeline.clone()));
+    pipeline
+}
+
+/// Copies `from` into `to`, the same size, by a draw: formats may differ (a BGRA or float page
+/// texture into an RGBA8 slot), channels land where they belong.
+#[cfg_attr(
+    not(any(target_os = "android", target_env = "ohos", test)),
+    allow(dead_code)
+)]
+pub(crate) fn copy_frame(
+    device: &wgpu::Device,
+    encoder: &mut wgpu::CommandEncoder,
+    from: &wgpu::Texture,
+    to: &wgpu::Texture,
+) {
+    let pipeline = copy_pipeline(device, to.format());
+    let source = from.create_view(&wgpu::TextureViewDescriptor {
+        format: Some(from.format()),
+        ..Default::default()
+    });
+    let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("LingXia canvas copy"),
+        layout: &pipeline.get_bind_group_layout(0),
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: wgpu::BindingResource::TextureView(&source),
+        }],
+    });
+    let target = to.create_view(&wgpu::TextureViewDescriptor {
+        format: Some(to.format()),
+        ..Default::default()
+    });
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("LingXia canvas copy"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: &target,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        ..Default::default()
+    });
+    pass.set_pipeline(&pipeline);
+    pass.set_bind_group(0, &group, &[]);
+    pass.draw(0..3, 0..1);
+}
+
+/// Per device and target format, the full-screen pipeline of `copy_frame`.
+fn copy_pipeline(device: &wgpu::Device, format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
+    type Cached = (wgpu::Device, wgpu::TextureFormat, wgpu::RenderPipeline);
+    static CACHE: LazyLock<Mutex<Vec<Cached>>> = LazyLock::new(Default::default);
+    let mut cache = CACHE.lock().unwrap_or_else(|p| p.into_inner());
+    cache.retain(|(device, ..)| device.poll(wgpu::PollType::Poll).is_ok());
+    if let Some((.., pipeline)) = cache.iter().find(|(d, f, _)| d == device && *f == format) {
+        return pipeline.clone();
+    }
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("LingXia canvas copy"),
+        source: wgpu::ShaderSource::Wgsl(
+            "@group(0) @binding(0) var source: texture_2d<f32>;\n\
+             @vertex fn v(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {\n\
+             let p = array(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));\n\
+             return vec4f(p[i], 0.0, 1.0);\n}\n\
+             @fragment fn f(@builtin(position) at: vec4f) -> @location(0) vec4f {\n\
+             return textureLoad(source, vec2i(at.xy), 0);\n}"
+                .into(),
+        ),
+    });
+    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("LingXia canvas copy"),
+        layout: None,
+        vertex: wgpu::VertexState {
+            module: &module,
+            entry_point: Some("v"),
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        fragment: Some(wgpu::FragmentState {
+            module: &module,
+            entry_point: Some("f"),
+            compilation_options: Default::default(),
+            targets: &[Some(format.into())],
+        }),
+        multiview_mask: None,
+        cache: None,
+    });
+    cache.push((device.clone(), format, pipeline.clone()));
     pipeline
 }
 

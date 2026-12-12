@@ -287,3 +287,62 @@ fn f16(bits: u16) -> f32 {
         _ => (1.0 + fraction / 1024.0) * 2f32.powi(exponent - 15),
     }
 }
+
+/// A page texture of a format the slot does not have (BGRA, float) copies into an RGBA8 slot with
+/// each channel where it belongs; float values past 1 land as 1.
+#[test]
+fn a_frame_of_another_format_copies_into_an_rgba_slot_with_its_colours() {
+    let Some((device, queue, ..)) = devices() else {
+        return;
+    };
+    let texture = |format| {
+        device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width: 4,
+                height: 4,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        })
+    };
+    let slot = texture(wgpu::TextureFormat::Rgba8Unorm);
+    for (format, color) in [
+        (wgpu::TextureFormat::Bgra8Unorm, [1.0, 0.2, 0.0, 1.0]),
+        (wgpu::TextureFormat::Rgba16Float, [2.0, 0.2, 0.0, 0.6]),
+    ] {
+        let page = texture(format);
+        clear(
+            &device,
+            &queue,
+            &page,
+            wgpu::Color {
+                r: color[0],
+                g: color[1],
+                b: color[2],
+                a: color[3],
+            },
+        );
+        let mut encoder = device.create_command_encoder(&Default::default());
+        copy_frame(&device, &mut encoder, &page, &slot);
+        queue.submit([encoder.finish()]);
+        let alpha = if format == wgpu::TextureFormat::Bgra8Unorm {
+            255
+        } else {
+            153
+        };
+        assert_eq!(
+            pixel(&device, &queue, &slot),
+            [255, 51, 0, alpha],
+            "{format:?}"
+        );
+    }
+}

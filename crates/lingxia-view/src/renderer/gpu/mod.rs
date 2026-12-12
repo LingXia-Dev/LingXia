@@ -2,6 +2,8 @@ pub(crate) mod blur;
 pub mod color_filter;
 pub mod composite;
 mod device;
+#[cfg(any(target_os = "android", target_env = "ohos"))]
+pub(crate) use device::video_device;
 mod encode;
 pub use crate::hls;
 pub(crate) mod images;
