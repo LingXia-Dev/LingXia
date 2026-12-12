@@ -68,7 +68,8 @@ export class GPUDeviceLostInfo {
 }
 
 // Symbol slots, not #private: esbuild lowers #private to WeakMap helpers at our ES2020 target.
-const STATE = Symbol('state');
+const STATE = Symbol('state'), FEATURES = Symbol('features'), LIMITS = Symbol('limits');
+const INFO = Symbol('info'), QUEUE = Symbol('queue');
 
 export class GPUQueue {
   constructor(token, state, label) {
@@ -88,22 +89,21 @@ const states = new WeakMap();
 export const stateOf = device => states.get(device);
 
 export class GPUDevice extends EventTarget {
-  #features; #limits; #info; #queue;
   constructor(token, state, label, queueLabel) {
     if (token !== INTERNAL) throw TypeError('Illegal constructor');
     super();
     this[STATE] = state;
     states.set(this, state);
-    this.#features = new GPUSupportedFeatures(INTERNAL, state.features);
-    this.#limits = new GPUSupportedLimits(INTERNAL, state.limits);
-    this.#info = new GPUAdapterInfo(INTERNAL, state.info);
-    this.#queue = new GPUQueue(INTERNAL, state, queueLabel);
+    this[FEATURES] = new GPUSupportedFeatures(INTERNAL, state.features);
+    this[LIMITS] = new GPUSupportedLimits(INTERNAL, state.limits);
+    this[INFO] = new GPUAdapterInfo(INTERNAL, state.info);
+    this[QUEUE] = new GPUQueue(INTERNAL, state, queueLabel);
     this.label = label;
   }
-  get features() { return this.#features; }
-  get limits() { return this.#limits; }
-  get adapterInfo() { return this.#info; }
-  get queue() { return this.#queue; }
+  get features() { return this[FEATURES]; }
+  get limits() { return this[LIMITS]; }
+  get adapterInfo() { return this[INFO]; }
+  get queue() { return this[QUEUE]; }
   get lost() { return this[STATE].lost; }
   createBuffer(descriptor) { return objects.createBuffer(this[STATE], descriptor); }
   createTexture(descriptor) { return objects.createTexture(this[STATE], descriptor); }

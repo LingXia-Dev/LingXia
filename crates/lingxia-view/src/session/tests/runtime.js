@@ -11919,6 +11919,10 @@ ${compose(hook, seen)}`;}
   _reason2 = new WeakMap();
   _message2 = new WeakMap();
   var STATE2 = Symbol("state");
+  var FEATURES = Symbol("features");
+  var LIMITS = Symbol("limits");
+  var INFO = Symbol("info");
+  var QUEUE = Symbol("queue");
   var GPUQueue = class {
     constructor(token2, state2, label2) {
       if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
@@ -11945,34 +11949,29 @@ ${compose(hook, seen)}`;}
   var stateOf2 = (device) => {
     return states2.get(device);
   };
-  var _features2, _limits2, _info2, _queue;
   var GPUDevice = class extends TargetClass {
     constructor(token2, state2, label2, queueLabel) {
       if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
       super();
-      __privateAdd(this, _features2);
-      __privateAdd(this, _limits2);
-      __privateAdd(this, _info2);
-      __privateAdd(this, _queue);
       this[STATE2] = state2;
       states2.set(this, state2);
-      __privateSet(this, _features2, new GPUSupportedFeatures(INTERNAL, state2.features));
-      __privateSet(this, _limits2, new GPUSupportedLimits(INTERNAL, state2.limits));
-      __privateSet(this, _info2, new GPUAdapterInfo(INTERNAL, state2.info));
-      __privateSet(this, _queue, new GPUQueue(INTERNAL, state2, queueLabel));
+      this[FEATURES] = new GPUSupportedFeatures(INTERNAL, state2.features);
+      this[LIMITS] = new GPUSupportedLimits(INTERNAL, state2.limits);
+      this[INFO] = new GPUAdapterInfo(INTERNAL, state2.info);
+      this[QUEUE] = new GPUQueue(INTERNAL, state2, queueLabel);
       this.label = label2;
     }
     get features() {
-      return __privateGet(this, _features2);
+      return this[FEATURES];
     }
     get limits() {
-      return __privateGet(this, _limits2);
+      return this[LIMITS];
     }
     get adapterInfo() {
-      return __privateGet(this, _info2);
+      return this[INFO];
     }
     get queue() {
-      return __privateGet(this, _queue);
+      return this[QUEUE];
     }
     get lost() {
       return this[STATE2].lost;
@@ -12030,10 +12029,6 @@ ${compose(hook, seen)}`;}
       end2(this[STATE2], "destroyed", "the device was destroyed");
     }
   };
-  _features2 = new WeakMap();
-  _limits2 = new WeakMap();
-  _info2 = new WeakMap();
-  _queue = new WeakMap();
   handlerProperty(GPUDevice, "uncapturederror");
   function end2(state2, reason, message, collected4 = false) {
     if (state2.dead) return false;
