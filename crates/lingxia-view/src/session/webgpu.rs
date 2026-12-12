@@ -144,6 +144,8 @@ pub(super) struct WebGpu {
     bitmaps: crate::scene::bitmap::Bitmaps,
     /// Pollers to start after the task that asked for them.
     pollers: Vec<Poller>,
+    /// The page's app, whose pipeline cache its devices share.
+    app: Option<String>,
 }
 
 impl Drop for WebGpu {
@@ -180,7 +182,13 @@ impl WebGpu {
             warned: Default::default(),
             bitmaps: Arc::clone(bitmaps),
             pollers: Vec::new(),
+            app: None,
         }))
+    }
+
+    /// The page's app, named by its package: its devices share the app's pipeline cache.
+    pub(super) fn set_app(&mut self, app: Option<String>) {
+        self.app = app;
     }
 
     /// A canvas failure reaches the log once per page, whatever the page does with its error.
@@ -255,9 +263,11 @@ impl WebGpu {
                 "message": format!("this page has {DEVICE_CAP} live GPU devices, the most it may: destroy one in its disposer before requesting another"),
             });
         }
+        // The page does not see this one: it only lets the app's pipelines persist.
+        let cached = published.adapter.features() & wgpu::Features::PIPELINE_CACHE;
         let descriptor = wgpu::DeviceDescriptor {
             label: Some("LingXia page"),
-            required_features: features,
+            required_features: features | cached,
             required_limits: limits.clone(),
             memory_hints: wgpu::MemoryHints::MemoryUsage,
             ..Default::default()
@@ -288,6 +298,11 @@ impl WebGpu {
         self.next += 1;
         let id = self.next;
         trace(format_args!("device {id} opened {how}"));
+        let pipelines = crate::webgpu::pipeline_cache::open(
+            &device,
+            &published.adapter.get_info(),
+            self.app.as_deref(),
+        );
         let lost = Arc::clone(&self.lost);
         let words = self.words.clone();
         device.set_device_lost_callback(move |reason, message| {
@@ -305,7 +320,9 @@ impl WebGpu {
         self.devices.insert(
             id,
             Device {
-                exec: Exec::new(device, queue).with_bitmaps(Arc::clone(&self.bitmaps)),
+                exec: Exec::new(device, queue)
+                    .with_bitmaps(Arc::clone(&self.bitmaps))
+                    .with_pipeline_cache(pipelines),
                 decode_only: false,
                 stream: [None, None],
                 watch: Arc::new(Watch {

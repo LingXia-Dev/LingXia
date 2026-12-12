@@ -4,7 +4,8 @@ For contributors changing managed files, quotas, or cache maintenance. The
 author-facing contract is [`docs/skill/lxapp/files.md`](../skill/lxapp/files.md).
 
 LingXia manages three file areas per lxapp (userdata, usercache, temp) and two
-caches it fills for itself (the HTTP store and View bytecode). Invariants:
+caches it fills for itself (the HTTP store, View bytecode and WebGPU pipelines).
+Invariants:
 
 - A final file is never partial: downloads and `lx.fs` writes publish by rename.
 - Eviction touches only usercache and LingXia's own caches, never userdata.
@@ -158,6 +159,17 @@ a bad load. The header repeats key and length; a renamed or truncated file is
 removed on read. A read refreshes the file's mtime, and trimming drops the
 oldest files beyond 32 MB, never the one just written. On Windows the bootstrap
 names no directory, so bytecode stays in memory for the process.
+
+## WebGPU pipelines
+
+On Vulkan (Android, HarmonyOS) each lxapp's compiled pipelines persist under
+`lingxia/view-pipelines`, one file per lxapp and adapter key. The file carries
+a SHA-256 of its payload; a mismatch is removed on read, and wgpu opens the
+cache with `fallback: true`, so a foreign or stale blob is a miss, never an
+error. Right after pipelines are built a background thread reads the cache
+(a page may destroy its device any time later) and writes it only when the blob
+changed. A blob over 8 MB is dropped rather than grown; trimming keeps the
+directory under 32 MB, never dropping the file just written. `lx.control.cache.clear()` empties the directory.
 
 ## Host cache maintenance
 

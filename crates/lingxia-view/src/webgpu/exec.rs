@@ -186,6 +186,8 @@ pub struct Exec {
     /// Async pipelines built and not yet in `objects`.
     landed: Arc<Mutex<Vec<(u32, Option<Built>)>>>,
     compiler: Option<std::sync::mpsc::Sender<Box<dyn FnOnce() + Send>>>,
+    /// The app's pipeline cache, where the backend keeps one.
+    pipelines: Option<Arc<super::pipeline_cache::Persisted>>,
     writes: Writes,
     pool: StagingPool,
 }
@@ -223,9 +225,18 @@ impl Exec {
             bitmaps: None,
             landed: Arc::new(Mutex::new(Vec::new())),
             compiler: None,
+            pipelines: None,
             writes: Writes::default(),
             pool: Default::default(),
         }
+    }
+
+    pub(crate) fn with_pipeline_cache(
+        mut self,
+        pipelines: Option<Arc<super::pipeline_cache::Persisted>>,
+    ) -> Self {
+        self.pipelines = pipelines;
+        self
     }
 
     pub(crate) fn with_bitmaps(mut self, bitmaps: crate::scene::bitmap::Bitmaps) -> Self {
@@ -1617,7 +1628,14 @@ impl Exec {
     /// holds the page task; the pipeline lands before its promise settles.
     fn pipeline(&mut self, id: u32, request: u32, plan: Res<Plan>) -> Res<()> {
         if request == 0 {
-            return self.insert(id, plan.map(|plan| plan.build(&self.device).into()));
+            let cache = self.pipelines.as_deref().map(|p| p.cache());
+            let started = std::time::Instant::now();
+            let made = plan.map(|plan| plan.build(&self.device, cache).into());
+            trace_pipeline("built", started, cache.is_some());
+            if let Some(pipelines) = &self.pipelines {
+                pipelines.built();
+            }
+            return self.insert(id, made);
         }
         let plan = match plan {
             Ok(plan) => plan,
@@ -1630,6 +1648,7 @@ impl Exec {
         self.objects
             .insert(id, Obj::Invalid("its pipeline is still compiling"));
         let device = self.device.clone();
+        let pipelines = self.pipelines.clone();
         let (landed, done, waiting) = (
             Arc::clone(&self.landed),
             Arc::clone(&self.done),
@@ -1640,7 +1659,11 @@ impl Exec {
             let started = std::time::Instant::now();
             let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
             let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
-            let made = plan.build(&device);
+            let made = plan.build(&device, pipelines.as_deref().map(|p| p.cache()));
+            trace_pipeline("built off the page thread", started, pipelines.is_some());
+            if let Some(pipelines) = &pipelines {
+                pipelines.built();
+            }
             let internal = pollster::block_on(internal.pop());
             let validation = pollster::block_on(validation.pop());
             let error = match (internal, validation) {
@@ -1648,12 +1671,6 @@ impl Exec {
                 (_, Some(error)) => Some(("validation", GpuError::from_wgpu(error).message)),
                 _ => None,
             };
-            if cfg!(any(test, feature = "dev")) && started.elapsed().as_millis() >= 16 {
-                super::ring::trace(format_args!(
-                    "pipeline compiled off the page thread in {:.1} ms",
-                    started.elapsed().as_secs_f64() * 1e3
-                ));
-            }
             // A pipeline that did not compile is never handed out: its id stays invalid, quietly.
             let made = error.is_none().then_some(made);
             landed
@@ -2014,6 +2031,15 @@ struct RenderPlan {
     fragment: Option<(StagePlan, Vec<Option<wgpu::ColorTargetState>>)>,
 }
 
+/// Dev builds: each pipeline's build time, and whether a pipeline cache was in play.
+fn trace_pipeline(how: &str, started: std::time::Instant, cached: bool) {
+    super::ring::trace(format_args!(
+        "pipeline {how} in {:.1} ms, {}",
+        started.elapsed().as_secs_f64() * 1e3,
+        if cached { "with the cache" } else { "no cache" }
+    ));
+}
+
 /// A built pipeline: what the compile thread hands back.
 enum Built {
     Render(wgpu::RenderPipeline),
@@ -2040,7 +2066,7 @@ enum Plan {
 }
 
 impl Plan {
-    fn build(&self, device: &wgpu::Device) -> Built {
+    fn build(&self, device: &wgpu::Device, cache: Option<&wgpu::PipelineCache>) -> Built {
         match self {
             Plan::Compute {
                 label,
@@ -2055,7 +2081,7 @@ impl Plan {
                         module: &stage.module,
                         entry_point: stage.entry.as_deref(),
                         compilation_options: StagePlan::options(&constants),
-                        cache: None,
+                        cache,
                     }),
                 )
             }
@@ -2098,7 +2124,7 @@ impl Plan {
                         multisample: plan.multisample,
                         fragment,
                         multiview_mask: None,
-                        cache: None,
+                        cache,
                     }),
                 )
             }

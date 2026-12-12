@@ -277,6 +277,49 @@ fn a_triangle_draws_and_reads_back_through_map_async() {
     assert_eq!(seen, "mapped, 255/128/0/255, unmapped");
 }
 
+/// A garbage pipeline cache file is a miss: the device still opens and draws, and the file goes.
+#[test]
+fn a_garbage_pipeline_cache_file_still_opens_and_draws() {
+    let Some(mut page) = page() else { return };
+    let dir = std::env::temp_dir().join(format!(
+        "lingxia-view-pipelines-page-{}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    crate::webgpu::pipeline_cache::set_pipeline_cache_dir(dir.clone());
+    page.set_package_base(Some("lx://garbage-app/".into()))
+        .unwrap();
+    let info = crate::webgpu::adapter::publish_for_tests()
+        .unwrap()
+        .adapter
+        .get_info();
+    let planted = wgpu::util::pipeline_cache_key(&info).map(|key| {
+        let file = crate::webgpu::pipeline_cache::file_name(&key, Some("lx://garbage-app/"));
+        std::fs::write(dir.join(&file), b"not a pipeline cache").unwrap();
+        dir.join(file)
+    });
+    let seen = run(
+        &mut page,
+        "const d=await (await gpu.requestAdapter()).requestDevice();\
+         const module=d.createShaderModule({code:'@vertex fn v(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{var p=array(vec2f(-1,-1),vec2f(3,-1),vec2f(-1,3));return vec4f(p[i],0,1);}\\n@fragment fn f()->@location(0) vec4f{return vec4f(1,0.5,0,1);}'});\
+         const pipeline=d.createRenderPipeline({layout:'auto',vertex:{module},fragment:{module,targets:[{format:'rgba8unorm'}]}});\
+         const target=d.createTexture({size:[4,4],format:'rgba8unorm',usage:16|1});\
+         const read=d.createBuffer({size:256*4,usage:1|8});\
+         const e=d.createCommandEncoder();const p=e.beginRenderPass({colorAttachments:[{view:target.createView(),loadOp:'clear',storeOp:'store',clearValue:[0,0,1,1]}]});\
+         p.setPipeline(pipeline);p.draw(3);p.end();\
+         e.copyTextureToBuffer({texture:target},{buffer:read,bytesPerRow:256},[4,4]);d.queue.submit([e.finish()]);\
+         await read.mapAsync(1);out.push([...new Uint8Array(read.getMappedRange(0,4))].join('/'));",
+    );
+    assert_eq!(seen, "255/128/0/255");
+    if let Some(planted) = planted {
+        let left = std::fs::read(&planted).unwrap_or_default();
+        assert_ne!(
+            left, b"not a pipeline cache",
+            "the garbage file was dropped or replaced"
+        );
+    }
+}
+
 /// A task that encodes more than the stream's first memory holds grows it, shared or not, and
 /// every command crosses.
 #[test]

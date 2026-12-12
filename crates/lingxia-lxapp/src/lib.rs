@@ -80,7 +80,7 @@ pub use appservice::event_bus::{
 #[cfg(feature = "js-appservice")]
 pub use appservice::{PageSvc, lx_error_classes, register_logic_visibility_observer};
 pub use cache::product::{
-    ClearReport as ProductCacheClearReport, clear as clear_product_cache,
+    ClearReport as ProductCacheClearReport, VIEW_PIPELINES_DIR, clear as clear_product_cache,
     usage_bytes as product_cache_usage_bytes,
 };
 pub use cache::touch_access_time;

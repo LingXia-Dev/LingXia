@@ -1094,6 +1094,17 @@ pub(crate) fn install_stream_video() {
     stream_video::install();
 }
 
+/// WebGPU pipelines persist under `dir` where the backend keeps a cache (Vulkan).
+#[cfg(any(target_os = "android", target_env = "ohos"))]
+pub(crate) fn set_pipeline_cache_dir(dir: std::path::PathBuf) {
+    #[cfg(all(target_os = "android", feature = "android-gpu"))]
+    lingxia_view_android::lingxia_view::webgpu::pipeline_cache::set_pipeline_cache_dir(dir);
+    #[cfg(target_env = "ohos")]
+    lingxia_view_harmony::lingxia_view::webgpu::pipeline_cache::set_pipeline_cache_dir(dir);
+    #[cfg(all(target_os = "android", not(feature = "android-gpu")))]
+    let _ = dir;
+}
+
 /// Compiled View modules persist under `dir`, so a later open skips the QuickJS compile.
 pub(crate) fn set_bytecode_dir(dir: std::path::PathBuf) {
     #[cfg(target_os = "android")]

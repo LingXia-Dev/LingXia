@@ -856,6 +856,8 @@ impl ViewSession {
                 .set("__lingxiaPackageBase", base.as_str())
                 .map_err(|e| e.to_string())?;
         }
+        #[cfg(feature = "gpu")]
+        self.webgpu.borrow_mut().set_app(base.clone());
         self.package_base = base;
         Ok(())
     }

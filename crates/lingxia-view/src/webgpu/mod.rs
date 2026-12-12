@@ -14,6 +14,8 @@ pub mod generated;
 #[cfg(feature = "gpu")]
 pub(crate) mod names;
 #[cfg(feature = "gpu")]
+pub mod pipeline_cache;
+#[cfg(feature = "gpu")]
 pub mod ring;
 pub mod stream;
 

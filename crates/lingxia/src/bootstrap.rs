@@ -333,6 +333,13 @@ pub(crate) fn init_with_platform(
             .join("lingxia")
             .join("view-bytecode"),
     );
+    #[cfg(any(target_os = "android", target_env = "ohos"))]
+    crate::gpu_page::set_pipeline_cache_dir(
+        runtime
+            .app_cache_dir()
+            .join("lingxia")
+            .join(lxapp::VIEW_PIPELINES_DIR),
+    );
     #[cfg(feature = "devtool")]
     let app_config = crate::devtool::prepare_host_app_config(&runtime, load_bundled_app_config)
         .ok_or_else(|| crate::Error::internal("failed to load host app configuration"))?;
