@@ -67,6 +67,19 @@ test('writeBuffer copies each source as its own bytes, whatever kind came before
   assert.deepEqual(data, [...Array(8).fill([1, 2, 3, 4, 5, 6, 7, 8]), [5, 6, 7, 8]]);
 });
 
+test("a write that throws after setting its source range leaves the next write whole", () => {
+  const s = new Stream();
+  s.range(1, 1);
+  assert.throws(() => ops.writeBuffer(s, 1, -1, new Uint32Array([1, 2])), TypeError);
+  ops.writeBuffer(s, 1, 0, new Uint32Array([10, 20]));
+  s.range(1, 1);
+  assert.throws(() => ops.writeBuffer(s, 1, -1, new Uint32Array([1, 2])), TypeError);
+  ops.writeTexture(s, { texture: { $id: 2 } }, new Uint8Array([7, 8, 9, 10]), {}, [1, 1, 1], placeholders);
+  const [write, texture] = decode(s.words.subarray(0, s.length), s.arena);
+  assert.deepEqual(new Uint32Array(new Uint8Array(write.data).buffer), new Uint32Array([10, 20]));
+  assert.deepEqual(texture.data, [7, 8, 9, 10]);
+});
+
 test('unions take both IDL forms; sequences of the wrong length are TypeErrors (spec L17106–17227)', () => {
   const s = new Stream();
   const copy = size => ops.copyBufferToTexture(s, 1, { buffer: { $id: 2 } }, { texture: { $id: 3 } }, size, placeholders);

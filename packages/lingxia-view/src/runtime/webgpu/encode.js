@@ -106,6 +106,9 @@ export class Stream {
   rollback(start) {
     this.length = start;
     this.arenaLength = this.arenaMark;
+    // A source range belongs to the command that set it.
+    this.rangeStart = 0;
+    this.rangeCount = -1;
   }
 
   /** Empties the stream after its words crossed. */

@@ -1535,6 +1535,8 @@
     rollback(start) {
       this.length = start;
       this.arenaLength = this.arenaMark;
+      this.rangeStart = 0;
+      this.rangeCount = -1;
     }
     /** Empties the stream after its words crossed. */
     clear() {
