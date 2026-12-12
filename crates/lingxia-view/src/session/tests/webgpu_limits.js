@@ -20,7 +20,8 @@ const texel = (texture, origin) => read((e, back) => e.copyTextureToBuffer(
   { texture, origin }, { buffer: back, bytesPerRow: 256 }, [1, 1, 1]), 256);
 
 // One compute stage with every per-stage binding count, the dynamic ones at aligned offsets,
-// the last group and the highest binding number.
+// the last group and the highest binding number. Names never shadow a type: a uniform named
+// `u32` (the 33rd) would make every `array<u32>` an error.
 {
   const S = L.maxStorageBuffersPerShaderStage, U = L.maxUniformBuffersPerShaderStage;
   const T = L.maxSampledTexturesPerShaderStage, M = L.maxSamplersPerShaderStage;
@@ -36,46 +37,46 @@ const texel = (texture, origin) => read((e, back) => e.copyTextureToBuffer(
     const buffer = d.createBuffer({ size: alignS + size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
     d.queue.writeBuffer(buffer, alignS, new Uint32Array([i + 1]));
     storage.push(buffer);
-    wgsl.push(`@group(0) @binding(${binding}) var<storage, read_write> s${i}: array<u32>;`);
+    wgsl.push(`@group(0) @binding(${binding}) var<storage, read_write> sb${i}: array<u32>;`);
     first.push({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage', hasDynamicOffset: dynamic } });
     firstEntries.push({ binding, resource: { buffer, offset: dynamic ? 0 : alignS, size } });
-    if (i) body += `total += s${i}[0];\n`;
+    if (i) body += `total += sb${i}[0];\n`;
   }
   d.queue.writeBuffer(storage[0], alignS + SB - 4, new Uint32Array([77]));
   for (let j = 0; j < U; j++) {
     const dynamic = j >= U - DU, size = j ? 16 : UB;
     const buffer = d.createBuffer({ size: alignU + size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     d.queue.writeBuffer(buffer, alignU, new Uint32Array([j + 100]));
-    wgsl.push(`@group(${G - 1}) @binding(${j}) var<uniform> u${j}: vec4u;`);
+    wgsl.push(`@group(${G - 1}) @binding(${j}) var<uniform> ub${j}: vec4u;`);
     last.push({ binding: j, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: dynamic } });
     lastEntries.push({ binding: j, resource: { buffer, offset: dynamic ? 0 : alignU, size } });
-    body += `total += u${j}.x;\n`;
+    body += `total += ub${j}.x;\n`;
   }
   for (let k = 0; k < T; k++) {
     const binding = n++, texture = d.createTexture({ size: [1, 1], format: 'r32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     d.queue.writeTexture({ texture }, new Float32Array([k + 1000]), { bytesPerRow: 4 }, [1, 1]);
-    wgsl.push(`@group(0) @binding(${binding}) var t${k}: texture_2d<f32>;`);
+    wgsl.push(`@group(0) @binding(${binding}) var tx${k}: texture_2d<f32>;`);
     first.push({ binding, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'unfilterable-float' } });
     firstEntries.push({ binding, resource: texture.createView() });
-    body += `total += u32(textureLoad(t${k}, vec2i(0), 0).x);\n`;
+    body += `total += u32(textureLoad(tx${k}, vec2i(0), 0).x);\n`;
   }
   for (let k = 0; k < M; k++) {
     const binding = n++;
-    wgsl.push(`@group(0) @binding(${binding}) var m${k}: sampler;`);
+    wgsl.push(`@group(0) @binding(${binding}) var sp${k}: sampler;`);
     first.push({ binding, visibility: GPUShaderStage.COMPUTE, sampler: { type: 'non-filtering' } });
     firstEntries.push({ binding, resource: d.createSampler() });
-    body += `total += u32(textureSampleLevel(t0, m${k}, vec2f(0.5), 0.0).x);\n`;
+    body += `total += u32(textureSampleLevel(tx0, sp${k}, vec2f(0.5), 0.0).x);\n`;
   }
   let lastStorageTexture;
   for (let k = 0; k < W; k++) {
     const binding = n++;
     lastStorageTexture = d.createTexture({ size: [1, 1], format: 'r32uint', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC });
-    wgsl.push(`@group(0) @binding(${binding}) var w${k}: texture_storage_2d<r32uint, write>;`);
+    wgsl.push(`@group(0) @binding(${binding}) var wt${k}: texture_storage_2d<r32uint, write>;`);
     first.push({ binding, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'r32uint' } });
     firstEntries.push({ binding, resource: lastStorageTexture.createView() });
-    body += `textureStore(w${k}, vec2i(0), vec4u(${k + 1}u));\n`;
+    body += `textureStore(wt${k}, vec2i(0), vec4u(${k + 1}u));\n`;
   }
-  body += 's0[0] = total;\ns0[1] = s0[arrayLength(&s0) - 1u];\n';
+  body += 'sb0[0] = total;\nsb0[1] = sb0[arrayLength(&sb0) - 1u];\n';
   const module = d.createShaderModule({ code: `${wgsl.join('\n')}\n@compute @workgroup_size(1) fn main() {\n${body}}` });
   const layouts = [];
   for (let g = 0; g < G; g++) layouts.push(d.createBindGroupLayout({ entries: g === 0 ? first : g === G - 1 ? last : [] }));
