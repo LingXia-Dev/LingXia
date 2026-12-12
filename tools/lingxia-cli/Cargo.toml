@@ -114,7 +114,7 @@ oxc_codegen = "0.152"
 oxc_minifier = "0.152"
 oxc_allocator = "0.152"
 oxc_span = "0.152"
-oxc_ast = "0.152"
+oxc_ast = { version = "0.152", features = ["serialize"] }
 oxc_ast_visit = "0.152"
 oxc_syntax = "0.152"
 oxc_semantic = "0.152"
@@ -154,12 +154,12 @@ filetime = "0.2"
 # Match the desktop scanner's image-compatible decoder version.
 rxing = { version = "0.8.3", default-features = false }
 
-# The engine each host uses, so a bundle test runs on it (JavaScriptCore on macOS).
-[target.'cfg(target_os = "macos")'.dev-dependencies]
+# The compiler and bundle tests use the same engine on each host.
+[target.'cfg(target_os = "macos")'.dependencies]
 rong = { workspace = true, features = ["jscore"] }
 
-[target.'cfg(not(target_os = "macos"))'.dev-dependencies]
-rong = { workspace = true, features = ["quickjs"] }
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+rong = { workspace = true, features = ["quickjs", "quickjs-jit"] }
 
 [target.'cfg(windows)'.dependencies]
 junction = "2.1"

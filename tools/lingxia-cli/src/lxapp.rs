@@ -15,7 +15,7 @@ mod regex_lowering;
 mod renderer;
 mod ts_worker;
 mod typecheck;
-mod view;
+pub(crate) mod view;
 mod webview_use;
 
 use anyhow::Result;

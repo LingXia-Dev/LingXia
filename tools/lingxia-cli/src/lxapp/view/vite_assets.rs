@@ -866,7 +866,11 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [macos]
-  homeAppId: home
+  controlAppId: home
+surfaces:
+  - lxapp: home
+    role: main
+    launch: true
 macos: {}
 resources:
   bundles:

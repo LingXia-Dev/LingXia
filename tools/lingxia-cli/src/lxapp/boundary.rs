@@ -32,7 +32,9 @@ impl Side {
             "shared" => Some(Self::Shared),
             "logic" | "lxapp.ts" | "lxplugin.ts" => Some(Self::Logic),
             // A page's View is `.tsx` (or WebView's `entry.ts`); its `index.ts` and `.ts` helpers default to Logic.
-            "pages" if tsx => Some(Self::View),
+            "pages" if tsx || relative.extension().is_some_and(|ext| ext == "css") => {
+                Some(Self::View)
+            }
             "pages" if relative.file_name().is_some_and(|name| name == "entry.ts") => {
                 Some(Self::View)
             }
@@ -64,7 +66,15 @@ fn ignored_top_dir(name: &str) -> bool {
     name.starts_with('.')
         || matches!(
             name,
-            "node_modules" | "dist" | "target" | "tests" | "test" | "e2e" | "mocks" | "i18n" | "theme"
+            "node_modules"
+                | "dist"
+                | "target"
+                | "tests"
+                | "test"
+                | "e2e"
+                | "mocks"
+                | "i18n"
+                | "theme"
         )
 }
 
@@ -170,16 +180,17 @@ pub(crate) fn problems(root: &Path) -> Vec<String> {
                 continue;
             }
             for edge in edges {
-                let target_side = inferred_sides
-                    .get(&edge.target_relative)
-                    .copied()
-                    .or_else(|| {
-                        if is_page_neutral_helper(&edge.target_relative) {
-                            None
-                        } else {
-                            Side::of(&edge.target_relative)
-                        }
-                    });
+                let target_side =
+                    inferred_sides
+                        .get(&edge.target_relative)
+                        .copied()
+                        .or_else(|| {
+                            if is_page_neutral_helper(&edge.target_relative) {
+                                None
+                            } else {
+                                Side::of(&edge.target_relative)
+                            }
+                        });
                 if let Some(side @ (Side::Logic | Side::View)) = target_side {
                     inferred_sides.insert(file_rel.clone(), side);
                     changed = true;
@@ -231,18 +242,15 @@ pub(crate) fn problems(root: &Path) -> Vec<String> {
                 }
             }
 
-            let target_side = inferred_sides
-                .get(target_rel)
-                .copied()
-                .or_else(|| {
-                    if is_page_neutral_helper(target_rel) {
-                        // Across pages or from `components/`, an untainted `pages/<other>/*.ts`
-                        // file is still that other page's Logic helper unless shared in `shared/`.
-                        Some(Side::Logic)
-                    } else {
-                        Side::of(target_rel)
-                    }
-                });
+            let target_side = inferred_sides.get(target_rel).copied().or_else(|| {
+                if is_page_neutral_helper(target_rel) {
+                    // Across pages or from `components/`, an untainted `pages/<other>/*.ts`
+                    // file is still that other page's Logic helper unless shared in `shared/`.
+                    Some(Side::Logic)
+                } else {
+                    Side::of(target_rel)
+                }
+            });
             let Some(target_side) = target_side else {
                 continue;
             };
@@ -262,7 +270,12 @@ pub(crate) fn problems(root: &Path) -> Vec<String> {
 
 /// Resolves a relative or aliased module specifier to an existing source path when present on disk,
 /// else its lexical path (so tests that omit target files still classify directory-fenced paths).
-fn resolve_import(root: &Path, importer: &Path, specifier: &str, aliases: &Aliases) -> Option<PathBuf> {
+fn resolve_import(
+    root: &Path,
+    importer: &Path,
+    specifier: &str,
+    aliases: &Aliases,
+) -> Option<PathBuf> {
     if specifier.starts_with('.') {
         let raw = lexical(&importer.parent().unwrap_or(root).join(specifier));
         return Some(resolve_candidate(&raw));
@@ -529,6 +542,23 @@ mod tests {
     }
 
     #[test]
+    fn webview_page_styles_belong_to_the_view() {
+        let temp = project(&[
+            ("pages/home/index.tsx", "import './home.css';"),
+            ("pages/home/home.css", ".home { display: flex; }"),
+        ]);
+        assert!(problems(temp.path()).is_empty());
+        fs::write(
+            temp.path().join("pages/home/index.ts"),
+            "import './home.css';",
+        )
+        .unwrap();
+        let errors = problems(temp.path());
+        assert_eq!(errors.len(), 1);
+        assert!(errors[0].starts_with("pages/home/index.ts:"));
+    }
+
+    #[test]
     fn each_side_reaches_its_own_directory_and_shared() {
         let temp = project(&[
             (
@@ -587,7 +617,10 @@ mod tests {
     fn page_value_imports_cross_page_leaks_and_dynamic_imports_are_fenced() {
         let temp = project(&[
             ("logic/secret.ts", "export const secret = 1;\n"),
-            ("services/bridge.ts", "import { secret } from '../logic/secret';\nexport const s = secret;\n"),
+            (
+                "services/bridge.ts",
+                "import { secret } from '../logic/secret';\nexport const s = secret;\n",
+            ),
             ("pages/other/index.ts", "export const otherLogic = 1;\n"),
             ("pages/other/helper.ts", "export const otherHelper = 1;\n"),
             ("pages/home/index.ts", "export default { ok: true };\n"),
