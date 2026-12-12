@@ -16,6 +16,7 @@ const MAX_SCALE = 1.5;
 
 export function render({ actions }: View) {
   const env = useEnv();
+  const dusk = env.appearance === 'dark';
   const top = env.capsule ? env.capsule.y + env.capsule.height + 8 : 16;
   const rode = useAction(actions.rode);
   // The game outlives any one device: mode, time of day, sound, where the train is.
@@ -50,7 +51,7 @@ export function render({ actions }: View) {
   const round = 'size-11 rounded-full items-center justify-center active:opacity-80 pointer-events-auto';
 
   return (
-    <page className="bg-[#3f93e6]">
+    <page className={dusk ? 'bg-[#16264a]' : 'bg-[#3f93e6]'}>
       <view bleed className="grow grid grid-rows-[1fr] grid-cols-[1fr] *:col-start-1 *:row-start-1">
         <canvas
           context="webgpu"
@@ -191,7 +192,7 @@ export function render({ actions }: View) {
         ) : null}
 
         {noGpu.value ? <NeedsGpu game={t('coaster.title')} /> : loading ? (
-          <view className="items-center justify-center gap-4 px-5 bg-linear-180 from-[#0f5fcb] via-[#6fb6f2] to-[#cfe9fb]">
+          <view className={`items-center justify-center gap-4 px-5 bg-linear-180 ${dusk ? 'from-[#0b1633] via-[#243a6b] to-[#6b5a7e]' : 'from-[#0f5fcb] via-[#6fb6f2] to-[#cfe9fb]'}`}>
             <text role="heading" aria-level={1} className="font-display text-5xl text-white text-center">{t('coaster.title')}</text>
             <view className="w-64 h-2.5 rounded-lg bg-white/35">
               <view className="h-2.5 rounded-lg bg-[#e5252d]" style={{ width: `${Math.round(progress.value.fraction * 100)}%` }} />
