@@ -1,7 +1,7 @@
 import { defineStore } from '@lingxia/logic';
 
-/** Best results, kept across launches. */
+/** Game progress, kept across launches. */
 export const scores = defineStore(
-  { pond: 0, rides: 0 },
+  { pond: 0, rides: 0, marble: 0 },
   { persist: { key: 'scores' } },
 );

@@ -1,7 +1,6 @@
 import { t } from '@lingxia/view';
 import type { CanvasContext, CanvasSize } from '@lingxia/view';
 import { ClickableCard } from '@liulidesign/core/Card';
-import { Badge } from '@liulidesign/core/Badge';
 import { Icon } from '@liulidesign/core/Icon';
 import type { PageConfig } from '@lingxia/logic';
 import { useNoGpu } from '../../components/shared/gpu';
@@ -10,52 +9,69 @@ import type { View } from './$types';
 export const config = { navigationBar: 'none' } satisfies PageConfig;
 
 export function render({ data }: View) {
-  const { pond, rides } = data.scores;
-  // Both games draw with WebGPU: without it the cards stay, marked and not openable.
+  const { pond, rides, marble } = data.scores;
+  // All games draw with WebGPU: without it the cards stay, marked and not openable.
   const noGpu = useNoGpu().value;
   return (
     <page title={t('home.title')} className="p-4">
-      <view className="w-full gap-5 pt-2 md:max-w-[560px] md:self-center">
+      <view className="w-full gap-5 pt-2 md:max-w-[720px] md:self-center">
         <view className="gap-1">
           <text role="heading" aria-level={1} className="font-display text-display text-text">{t('home.heading')}</text>
-          <text className="text-body text-muted">{t('home.lead')}</text>
+          <text className="text-sm text-muted">{t('home.lead')}</text>
         </view>
-        <ClickableCard
-          label={t('pond.title')}
-          description={noGpu ? t('home.unavailable') : pond > 0 ? t('pond.best', { score: pond }) : t('home.pondAbout')}
-          to={{ page: 'pond' }}
-          disabled={noGpu}
-          padding="none"
-          data-testid="home-pond"
-        >
-          <canvas aria-label={t('home.pondPicture')} className="w-full h-36 rounded-t-lg" paint={paintPond} />
-          <view className="gap-1.5 p-4">
-            <view className="flex items-center justify-between gap-2">
-              <text className="font-display text-title text-text">{t('pond.title')}</text>
-              <Badge label="PixiJS" size="sm" hue={5} />
+        <view className="grid grid-cols-2 gap-3">
+          <ClickableCard
+            label={t('marble.title')}
+            description={noGpu ? t('home.unavailable') : marble > 0 ? t('pond.best', { score: marble }) : t('home.marbleAbout')}
+            to={{ page: 'marble' }}
+            disabled={noGpu}
+            padding="none"
+            data-testid="home-marble"
+          >
+            <canvas aria-label={t('marble.title')} className="w-full h-28 rounded-t-lg" paint={paintMarble} />
+            <view className="gap-1.5 p-3">
+              <view className="flex items-center justify-between gap-2">
+                <text className="font-display text-lg text-text">{t('marble.title')}</text>
+              </view>
+              <text className="text-sm text-muted">{t('home.marbleAbout')}</text>
+              {noGpu ? <Unavailable /> : marble > 0 ? <text className="text-footnote text-accent">{t('pond.best', { score: marble })}</text> : null}
             </view>
-            <text className="text-body text-muted">{t('home.pondAbout')}</text>
-            {noGpu ? <Unavailable /> : pond > 0 ? <text className="text-footnote text-accent">{t('pond.best', { score: pond })}</text> : null}
-          </view>
-        </ClickableCard>
-        <ClickableCard
-          label={t('coaster.title')}
-          description={noGpu ? t('home.unavailable') : t('home.coasterAbout')}
-          to={{ page: 'coaster' }}
-          disabled={noGpu}
-          padding="none"
-          data-testid="home-coaster"
-        >
-          <canvas aria-label={t('home.coasterPicture')} className="w-full h-36 rounded-t-lg" paint={paintCoaster} />
-          <view className="gap-1.5 p-4">
-            <view className="flex items-center justify-between gap-2">
-              <text className="font-display text-title text-text">{t('coaster.title')}</text>
-              <Badge label="three.js" size="sm" hue={1} />
+          </ClickableCard>
+          <ClickableCard
+            label={t('pond.title')}
+            description={noGpu ? t('home.unavailable') : pond > 0 ? t('pond.best', { score: pond }) : t('home.pondAbout')}
+            to={{ page: 'pond' }}
+            disabled={noGpu}
+            padding="none"
+            data-testid="home-pond"
+          >
+            <canvas aria-label={t('home.pondPicture')} className="w-full h-28 rounded-t-lg" paint={paintPond} />
+            <view className="gap-1.5 p-3">
+              <view className="flex items-center justify-between gap-2">
+                <text className="font-display text-lg text-text">{t('pond.title')}</text>
+              </view>
+              <text className="text-sm text-muted">{t('home.pondAbout')}</text>
+              {noGpu ? <Unavailable /> : pond > 0 ? <text className="text-footnote text-accent">{t('pond.best', { score: pond })}</text> : null}
             </view>
-            <text className="text-body text-muted">{t('home.coasterAbout')}</text>
-            {noGpu ? <Unavailable /> : rides > 0 ? <text className="text-footnote text-accent">{t('home.rides', { count: rides })}</text> : null}
-          </view>
-        </ClickableCard>
+          </ClickableCard>
+          <ClickableCard
+            label={t('coaster.title')}
+            description={noGpu ? t('home.unavailable') : t('home.coasterAbout')}
+            to={{ page: 'coaster' }}
+            disabled={noGpu}
+            padding="none"
+            data-testid="home-coaster"
+          >
+            <canvas aria-label={t('home.coasterPicture')} className="w-full h-28 rounded-t-lg" paint={paintCoaster} />
+            <view className="gap-1.5 p-3">
+              <view className="flex items-center justify-between gap-2">
+                <text className="font-display text-lg text-text">{t('coaster.title')}</text>
+              </view>
+              <text className="text-sm text-muted">{t('home.coasterAbout')}</text>
+              {noGpu ? <Unavailable /> : rides > 0 ? <text className="text-footnote text-accent">{t('home.rides', { count: rides })}</text> : null}
+            </view>
+          </ClickableCard>
+        </view>
       </view>
     </page>
   );
@@ -183,6 +199,31 @@ function paintCoaster(ctx: CanvasContext, { width, height }: CanvasSize) {
     const x = width * fx;
     ctx.beginPath();
     ctx.arc(x, y(x) - 6, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function paintMarble(ctx: CanvasContext, { width, height }: CanvasSize) {
+  ctx.fillStyle = '#243b65';
+  ctx.fillRect(0,0,width,height);
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#63e2d0';
+  ctx.beginPath();
+  ctx.moveTo(-4, height * 0.52);
+  ctx.bezierCurveTo(width * 0.32, -30, width * 0.55, height + 40, width + 4, height * 0.39);
+  ctx.stroke();
+  const r = Math.min(width * 0.125, height * 0.2);
+  for (const [x,y,color] of [[0.22,0.7,'#ff638c'],[0.76,0.29,'#ffb325'],[0.46,0.31,'#b8f0ff']] as const) {
+    const radius = color === '#b8f0ff' ? r * 0.68 : r;
+    ctx.fillStyle = color;
+    ctx.strokeStyle = '#fff0d5';
+    ctx.beginPath();
+    ctx.arc(width*x,height*y,radius,0,Math.PI*2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(width*x-radius*0.3,height*y-radius*0.3,radius*0.22,0,Math.PI*2);
     ctx.fill();
   }
 }

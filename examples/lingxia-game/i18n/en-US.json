@@ -12,7 +12,7 @@
     "description": "Heading of the game list page."
   },
   "home.lead": {
-    "defaultMessage": "Two small games drawn with WebGPU.",
+    "defaultMessage": "Ring the bells, feed the koi or ride the coaster.",
     "description": "Line under the game list's heading."
   },
   "home.pondAbout": {
@@ -226,5 +226,65 @@
   "home.unavailable": {
     "defaultMessage": "Needs a newer device",
     "description": "On a game's card when this device cannot run it."
+  },
+  "marble.title": {
+    "defaultMessage": "Marble Melody",
+    "description": "Game title on the card and board."
+  },
+  "home.marbleAbout": {
+    "defaultMessage": "Light all five bells for a 500-point domino bonus.",
+    "description": "Game summary shown on the home card."
+  },
+  "marble.hint": {
+    "defaultMessage": "Pull down and release to launch. Light all five bells.",
+    "description": "Gesture instructions below the board."
+  },
+  "marble.play": {
+    "defaultMessage": "Tap either side to flip the ball back up.",
+    "description": "Instructions while the marble is moving."
+  },
+  "marble.points": {
+    "defaultMessage": "Score {score}",
+    "description": "Live score in points."
+  },
+  "marble.shots": {
+    "defaultMessage": "Balls left · {count}",
+    "description": "Number of launches remaining."
+  },
+  "marble.result": {
+    "defaultMessage": "Final score",
+    "description": "Heading when all shots are spent."
+  },
+  "marble.failed": {
+    "defaultMessage": "Could not open the game",
+    "description": "Shown when the scene cannot load."
+  },
+  "marble.loading": {
+    "defaultMessage": "Getting ready…",
+    "description": "Shown while WebGPU prepares the scene."
+  },
+  "marble.mute": {
+    "defaultMessage": "Mute",
+    "description": "Button to silence game sounds."
+  },
+  "marble.unmute": {
+    "defaultMessage": "Unmute",
+    "description": "Button to enable game sounds."
+  },
+  "marble.left": {
+    "defaultMessage": "Left flipper",
+    "description": "Left-hand action button below the board."
+  },
+  "marble.right": {
+    "defaultMessage": "Right flipper",
+    "description": "Right-hand action button below the board."
+  },
+  "marble.launchLeft": {
+    "defaultMessage": "Launch left",
+    "description": "Launch the ball to the left before the flippers become active."
+  },
+  "marble.launchRight": {
+    "defaultMessage": "Launch right",
+    "description": "Launch the ball to the right before the flippers become active."
   }
 }

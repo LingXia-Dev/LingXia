@@ -9,7 +9,7 @@
     "defaultMessage": "游戏"
   },
   "home.lead": {
-    "defaultMessage": "两款用 WebGPU 绘制的小游戏。"
+    "defaultMessage": "点亮音铃、投喂锦鲤，或坐过山车兜风。"
   },
   "home.pondAbout": {
     "defaultMessage": "在鱼食沉底前喂饱锦鲤。每局一分钟。"
@@ -169,5 +169,50 @@
   },
   "home.unavailable": {
     "defaultMessage": "需要更新的设备"
+  },
+  "marble.title": {
+    "defaultMessage": "弹珠奇境"
+  },
+  "home.marbleAbout": {
+    "defaultMessage": "点亮五个音铃，推倒多米诺骨牌，奖励 500 分。"
+  },
+  "marble.hint": {
+    "defaultMessage": "下拉蓄力，松开发射。点亮全部五个音铃。"
+  },
+  "marble.play": {
+    "defaultMessage": "轻点左侧或右侧，挥动挡板救球。"
+  },
+  "marble.points": {
+    "defaultMessage": "得分 {score}"
+  },
+  "marble.shots": {
+    "defaultMessage": "余 {count} 次"
+  },
+  "marble.result": {
+    "defaultMessage": "本局得分"
+  },
+  "marble.failed": {
+    "defaultMessage": "游戏加载失败"
+  },
+  "marble.loading": {
+    "defaultMessage": "准备中…"
+  },
+  "marble.mute": {
+    "defaultMessage": "静音"
+  },
+  "marble.unmute": {
+    "defaultMessage": "取消静音"
+  },
+  "marble.left": {
+    "defaultMessage": "左挡板"
+  },
+  "marble.right": {
+    "defaultMessage": "右挡板"
+  },
+  "marble.launchLeft": {
+    "defaultMessage": "向左发射"
+  },
+  "marble.launchRight": {
+    "defaultMessage": "向右发射"
   }
 }
