@@ -19,6 +19,7 @@ export function render({ actions }: View) {
   const dusk = env.appearance === 'dark';
   const top = env.capsule ? env.capsule.y + env.capsule.height + 8 : 16;
   const rode = useAction(actions.rode);
+  const games = useAction(actions.games);
   // The game outlives any one device: mode, time of day, sound, where the train is.
   const game = useRef<Coaster | null>(null);
   game.current ??= new Coaster();
@@ -133,7 +134,7 @@ export function render({ actions }: View) {
         ) : null}
 
         <view className="flex justify-between items-start px-3 pointer-events-none" style={{ paddingTop: top }}>
-          <button aria-label={t('common.back')} to={{ back: 1 }} data-testid="coaster-back" className={`${round} bg-[#fff6dd]/90`}>
+          <button aria-label={t('common.back')} onClick={() => games.run()} data-testid="coaster-back" className={`${round} bg-[#fff6dd]/90`}>
             <Icon name="chevron-start" className="text-[#10305c]" />
           </button>
           {playing ? (
@@ -191,7 +192,7 @@ export function render({ actions }: View) {
           </view>
         ) : null}
 
-        {noGpu.value ? <NeedsGpu game={t('coaster.title')} /> : loading ? (
+        {noGpu.value ? <NeedsGpu game={t('coaster.title')} onBack={() => games.run()} /> : loading ? (
           <view className={`items-center justify-center gap-4 px-5 bg-linear-180 ${dusk ? 'from-[#0b1633] via-[#243a6b] to-[#6b5a7e]' : 'from-[#0f5fcb] via-[#6fb6f2] to-[#cfe9fb]'}`}>
             <text role="heading" aria-level={1} className="font-display text-5xl text-white text-center">{t('coaster.title')}</text>
             <view className="w-64 h-2.5 rounded-lg bg-white/35">

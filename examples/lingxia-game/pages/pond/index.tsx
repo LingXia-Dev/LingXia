@@ -20,6 +20,7 @@ export function render({ data, actions }: View) {
   const night = env.appearance === 'dark';
   const top = env.capsule ? env.capsule.y + env.capsule.height + 8 : 16;
   const record = useAction(actions.record);
+  const games = useAction(actions.games);
   const hud = useLocal<Hud>({ phase: 'ready', score: 0, streak: 0, left: ROUND, eaten: 0, startled: 0 });
   // Tests wait for the view: `data-state="open"` once onContext built it.
   const open = useLocal(false);
@@ -120,7 +121,7 @@ export function render({ data, actions }: View) {
         <view className="flex pointer-events-none ps-3" style={{ paddingTop: top }}>
           <button
             aria-label={t('common.back')}
-            to={{ back: 1 }}
+            onClick={() => games.run()}
             data-testid="pond-back"
             className="size-10 rounded-full items-center justify-center bg-black/25 active:opacity-70 pointer-events-auto"
           >
@@ -128,7 +129,7 @@ export function render({ data, actions }: View) {
           </button>
         </view>
 
-        {noGpu.value ? <NeedsGpu game={t('pond.title')} /> : null}
+        {noGpu.value ? <NeedsGpu game={t('pond.title')} onBack={() => games.run()} /> : null}
 
         {state.phase === 'ready' && open.value ? (
           <view className="pointer-events-none justify-end items-center px-6 pb-16 gap-2 bg-linear-0 from-black/40 via-black/10 via-35% to-transparent">
@@ -153,7 +154,7 @@ export function render({ data, actions }: View) {
               </view>
               <view className="gap-2">
                 <Button label={t('pond.again')} variant="primary" width="fill" onClick={() => game.start()} data-testid="pond-again" />
-                <Button label={t('pond.games')} variant="ghost" width="fill" to={{ back: 1 }} />
+                <Button label={t('pond.games')} variant="ghost" width="fill" onClick={() => games.run()} />
               </view>
             </Card>
           </view>

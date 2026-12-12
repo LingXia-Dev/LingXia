@@ -25,3 +25,13 @@ test('home marks both games unavailable without a WebGPU adapter', { start: { pa
   await expect(view.testId('home-pond')).toBeDisabled();
   await expect(view.testId('home-coaster')).toBeDisabled();
 });
+
+test('a game opened directly leads back to the list', { start: { page: 'pond' } }, async (t) => {
+  const view = t.app.view;
+  await view.refuseWebGPU('adapter');
+  // A fresh pond as the only page: nothing below it to go back to.
+  await t.app.logic.eval(async ({ lx }) => { await lx.nav.reset({ page: 'pond' }); });
+  await expect(view.testId('pond')).toHaveAttribute('data-state', 'unsupported', { timeout: 20_000 });
+  await view.testId('needs-gpu-back').click();
+  await expect(view.testId('home-pond')).toBeVisible();
+});
