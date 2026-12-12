@@ -274,7 +274,7 @@ impl RetainedLayout {
             let fresh = store
                 .get(*id)
                 .cloned()
-                .unwrap_or_else(|| Arc::new(crate::scene::canvas::Drawing::empty()));
+                .unwrap_or_else(crate::scene::canvas::Drawing::none);
             let fresh_inks = next.node_inks(node, &fresh, palette)?;
             if let Paint::Canvas { drawing, inks, .. } =
                 &mut Arc::make_mut(&mut next.commands)[command]

@@ -762,7 +762,7 @@ impl Renderer {
                     .canvases
                     .get(id)
                     .cloned()
-                    .unwrap_or_else(|| Arc::new(crate::scene::canvas::Drawing::empty()));
+                    .unwrap_or_else(crate::scene::canvas::Drawing::none);
                 let content = [
                     control_bounds[0] + layout.padding.left,
                     control_bounds[1] + layout.padding.top,

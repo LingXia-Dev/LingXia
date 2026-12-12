@@ -1381,6 +1381,7 @@ impl Presenter {
         &mut self,
         revision: u64,
         display: &crate::DisplayList,
+        damage: &[[u16; 4]],
     ) -> Result<Option<bool>, String> {
         let Some(slot) = self
             .prepared
@@ -1408,11 +1409,29 @@ impl Presenter {
         let (_, imported) = video::import_frames(&device, &queue, display);
         let import_us = crate::renderer::micros(started);
         let started = Instant::now();
-        if !self
+        let serves = self
             .video_plan
             .as_ref()
-            .is_some_and(|plan| plan.serves(revision, slot))
-        {
+            .is_some_and(|plan| plan.serves(revision, slot));
+        // Boxes that changed besides the players' frames go into the plan's layers; with no plan
+        // for the frame the target holds, the target outside the players would go stale.
+        if !damage.is_empty() {
+            let Some(plan) = self.video_plan.as_ref().filter(|_| serves) else {
+                return Ok(None);
+            };
+            let mut draw = video_quad::Draw {
+                device: &device,
+                queue: &queue,
+                renderer: &mut self.renderer,
+                glyph_cache: &mut self.glyph_cache,
+                images: &mut self.images,
+                page_glyphs: self.scenes.glyph_images().cloned().collect(),
+            };
+            if !video_quad::update(&mut draw, plan, display, damage)? {
+                return Ok(None);
+            }
+        }
+        if !serves {
             self.video_plan = None;
             let page_glyphs = self.scenes.glyph_images().cloned().collect();
             let mut draw = video_quad::Draw {
@@ -1432,7 +1451,7 @@ impl Presenter {
         let Some(plan) = &self.video_plan else {
             return Ok(None);
         };
-        if !imported {
+        if !imported && damage.is_empty() {
             return Ok(Some(false));
         }
         settle_video(&mut self.drawn, &mut self.quiet, true);
@@ -1444,9 +1463,10 @@ impl Presenter {
         Ok(Some(true))
     }
 
-    /// Draws `revision` as quads over the newest frame when `display` differs from it only in
-    /// its players' frames: a page drawing every refresh (a game's canvas) then costs no vello
-    /// render. False, with nothing changed, when it cannot.
+    /// Draws `revision` as quads over the newest frame, with what else changed drawn into the
+    /// quads' layers: a page drawing every refresh (a game's canvas) under a changing HUD then
+    /// costs no whole vello render. False, with nothing changed, when it cannot: a player moved,
+    /// a change reaches outside the players, or the frame needs composition.
     pub(crate) fn redraw_frames(
         &mut self,
         revision: u64,
@@ -1456,9 +1476,12 @@ impl Presenter {
             return Ok(false);
         };
         let kept = *kept;
-        if !display.animated.is_empty() || !display.same_but_frames(previous) {
+        if !display.animated.is_empty() {
             return Ok(false);
         }
+        let Some(damage) = display.damage_but_frames(previous) else {
+            return Ok(false);
+        };
         let Some(from) = self.prepared.iter().position(|held| *held == Some(kept)) else {
             return Ok(false);
         };
@@ -1477,11 +1500,18 @@ impl Presenter {
         }
         self.preparation_us = [0; 4];
         self.scene_cache_hit = false;
-        let drawn = self.redraw_video(revision, display);
+        let drawn = self.redraw_video(revision, display, &damage);
         if matches!(drawn, Ok(Some(_))) {
             self.drew_quads = true;
             if slot != from {
                 self.lists[slot] = self.lists[from].clone();
+                self.drawn[slot] = None;
+            }
+            // The slot now shows `display` where it changed: a later draw diffs against it.
+            if !damage.is_empty() {
+                if let Some(held) = &mut self.lists[slot] {
+                    held.list = Arc::new(display.clone());
+                }
                 self.drawn[slot] = None;
             }
         } else {
@@ -1938,7 +1968,7 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_that_changes_only_its_players_frames_keeps_the_last_frames_quads() {
+    fn the_players_frames_are_no_damage_to_a_renderer_drawing_them_on_its_own() {
         let video = |x: f32| crate::scene::paint::Paint::Video {
             player: "9/webgpu:1".into(),
             bounds: [x, 40.0, 80.0, 60.0],
@@ -1949,7 +1979,7 @@ mod tests {
         let mut shown = labelled("Count 1");
         shown.commands.push(video(10.0));
         let next = shown.clone();
-        assert!(next.same_but_frames(&shown));
+        assert_eq!(next.damage_but_frames(&shown), Some(vec![]));
         assert_ne!(
             next.damage_since(&shown, false),
             Some(vec![]),
@@ -1957,10 +1987,11 @@ mod tests {
         );
         let mut moved = shown.clone();
         *moved.commands.last_mut().unwrap() = video(20.0);
-        assert!(!moved.same_but_frames(&shown));
-        let mut covered = shown.clone();
-        covered.commands.extend(labelled("Count 2").commands);
-        assert!(!covered.same_but_frames(&shown));
+        // Old box from x 10, new to x 100, at scale 2 with a pixel of margin, in the frame.
+        assert_eq!(
+            moved.damage_but_frames(&shown),
+            Some(vec![[18, 78, 160, 120]])
+        );
     }
 
     #[test]

@@ -1039,6 +1039,14 @@ fn sweep(start: f64, end: f64, counterclockwise: bool) -> f64 {
 }
 
 impl Drawing {
+    /// The one shared empty drawing: a canvas nothing drew yet (a WebGPU one) then paints the
+    /// same each frame and damages nothing.
+    pub(crate) fn none() -> Arc<Self> {
+        static NONE: std::sync::LazyLock<Arc<Drawing>> =
+            std::sync::LazyLock::new(|| Arc::new(Drawing::empty()));
+        NONE.clone()
+    }
+
     /// Nothing drawn: a canvas no drawing reached yet.
     pub(crate) fn empty() -> Self {
         Self {

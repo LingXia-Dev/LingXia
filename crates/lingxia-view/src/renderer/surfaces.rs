@@ -561,7 +561,7 @@ pub(crate) fn rebind(id: u64) -> Result<(), String> {
             .is_ok_and(|(device, _)| super::gpu::timing::start(device));
     let _abandon = sampled.then_some(super::gpu::timing::Abandon);
     let started = std::time::Instant::now();
-    let quads = lock(&presenter)?.redraw_video(revision, &display);
+    let quads = lock(&presenter)?.redraw_video(revision, &display, &[]);
     let drawn = match quads {
         Ok(Some(true)) => {
             super::gpu::video::note_quads();

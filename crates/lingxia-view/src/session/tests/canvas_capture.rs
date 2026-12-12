@@ -259,6 +259,68 @@ fn page_frames_that_change_only_the_canvas_draw_it_as_quads_under_the_paints_abo
     assert!(near(shown.pixel(65, 65), veiled(shown.pixel(40, 30)[0])));
 }
 
+/// The shades canvas under a static blue badge at (10, 10) and, at (10, 70), a blue label whose
+/// count the canvas's animation frames bump every third frame.
+const COUNTED: &str = "function render(){const k=useLocal(0);globalThis.__bump=()=>k.set(k.value+1);\
+return h('view',{style:{flexGrow:1,backgroundColor:'#ffffff'}},h('canvas',{context:'webgpu','aria-label':'Shades',style:{width:100,height:100},onContext:async e=>{\
+const gpu=__lingxiaWebGPUTest.gpu;const d=await (await gpu.requestAdapter()).requestDevice();\
+const c=e.canvas.getContext('webgpu');c.configure({device:d,format:gpu.getPreferredCanvasFormat(),alphaMode:'opaque'});\
+let n=0,f=0;const draw=()=>{n=(n+1)%8;if(++f%3===0)globalThis.__bump();const en=d.createCommandEncoder();en.beginRenderPass({colorAttachments:[{view:c.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store',clearValue:{r:0.3+n*0.1,g:0,b:0,a:1}}]}).end();d.queue.submit([en.finish()]);requestAnimationFrame(draw)};\
+requestAnimationFrame(draw)}}),\
+h('view',{style:{position:'absolute',left:10,top:10,width:20,height:20,backgroundColor:'#0000ff'}}),\
+h('view',{style:{position:'absolute',left:10,top:70,width:70,height:24,backgroundColor:'#0000ff'}},h('text',{style:{color:'#ffffff',fontSize:14}},'Count '+k.value)))}";
+
+/// The red, green, blue and alpha of the device box `[x, y, w, h]` of a `width`-wide frame.
+fn region(frame: &(u32, u32, Vec<u8>), [x, y, w, h]: [u32; 4]) -> Vec<u8> {
+    let (width, _, pixels) = frame;
+    (y..y + h)
+        .flat_map(|row| {
+            let at = ((row * width + x) * 4) as usize;
+            pixels[at..at + (w * 4) as usize].to_vec()
+        })
+        .collect()
+}
+
+#[test]
+fn a_label_over_the_canvas_changes_into_the_quads_layers_and_draws_as_drawn_whole() {
+    let Some(mut shown) = Shown::open(COUNTED) else {
+        return;
+    };
+    let mut revision = shown.settle(true);
+    let label = [20, 140, 140, 48];
+    let (mut labels, mut shades) = (
+        std::collections::HashSet::new(),
+        std::collections::HashSet::new(),
+    );
+    for _ in 0..12 {
+        revision += 1;
+        let display = shown.frame(revision);
+        let drawn = shown.draw(revision, &display);
+        assert_eq!(
+            shown.present(revision, drawn),
+            (true, true),
+            "drawn as quads"
+        );
+        let [red, green, blue] = shown.pixel(40, 30);
+        assert!(red > 60 && green == 0 && blue == 0, "{red},{green},{blue}");
+        shades.insert(red);
+        assert_eq!(shown.pixel(20, 20), [0, 0, 255], "the badge");
+        // The label as on screen matches it drawn whole, pixel for pixel.
+        let on_screen = region(&surfaces::readback(shown.id).unwrap().unwrap(), label);
+        let whole = region(&surfaces::capture(shown.id).unwrap().unwrap(), label);
+        let worst = on_screen
+            .iter()
+            .zip(&whole)
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap();
+        assert!(worst <= 1, "the label is off by {worst}");
+        labels.insert(on_screen);
+    }
+    assert!(labels.len() >= 3, "the label's count changed on screen");
+    assert!(shades.len() > 1, "the canvas's frames reach the screen");
+}
+
 #[test]
 fn a_backdrop_over_the_canvas_draws_whole_with_each_canvas_frame() {
     let over = ",h('view',{style:{position:'absolute',left:50,top:50,width:30,height:30,backgroundColor:'rgba(255,255,255,0.5)',backdropFilter:'blur(4px)'}})";

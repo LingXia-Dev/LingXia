@@ -228,21 +228,6 @@ impl Region {
 }
 
 impl DisplayList {
-    /// Whether this frame draws as `previous` did but for its players' frames.
-    pub(crate) fn same_but_frames(&self, previous: &DisplayList) -> bool {
-        if !self.same_frame(previous) {
-            return false;
-        }
-        let (Ok((new, _)), Ok((old, _))) = (steps(self), steps(previous)) else {
-            return false;
-        };
-        new.len() == old.len()
-            && new
-                .iter()
-                .zip(&old)
-                .all(|(a, b)| self.same_step(previous, a, b, true))
-    }
-
     fn same_frame(&self, previous: &DisplayList) -> bool {
         (self.width, self.height, self.scale) == (previous.width, previous.height, previous.scale)
             && self.see_through == previous.see_through
@@ -287,12 +272,28 @@ impl DisplayList {
         previous: &DisplayList,
         kept_backdrops: bool,
     ) -> Option<Vec<[u16; 4]>> {
+        self.damage(previous, kept_backdrops, false)
+    }
+
+    /// [`Self::damage_since`] with the players' frames kept: what a renderer that draws them
+    /// on its own redraws.
+    pub(crate) fn damage_but_frames(&self, previous: &DisplayList) -> Option<Vec<[u16; 4]>> {
+        self.damage(previous, false, true)
+    }
+
+    fn damage(
+        &self,
+        previous: &DisplayList,
+        kept_backdrops: bool,
+        frames_kept: bool,
+    ) -> Option<Vec<[u16; 4]>> {
         if !self.same_frame(previous) {
             return None;
         }
         let (new, new_whole) = steps(self).ok()?;
         let (old, old_whole) = steps(previous).ok()?;
-        let unchanged = |step: &Step, other: &Step| self.same_step(previous, step, other, false);
+        let unchanged =
+            |step: &Step, other: &Step| self.same_step(previous, step, other, frames_kept);
         let prefix = new
             .iter()
             .zip(&old)
