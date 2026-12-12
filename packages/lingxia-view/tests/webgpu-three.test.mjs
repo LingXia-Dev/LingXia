@@ -90,7 +90,9 @@ function native(t) {
 async function done(promise) {
   let state = 'pending', value;
   promise.then(v => { state = 'ok'; value = v; }, e => { state = 'error'; value = e; });
-  for (let i = 0; i < 400 && state === 'pending'; i++) { runYields(); gpuTaskEnd(); await settle(); }
+  // Fast hosts can finish hundreds of setImmediate turns before the fixture's timer fires.
+  const deadline = Date.now() + 2000;
+  while (state === 'pending' && Date.now() < deadline) { runYields(); gpuTaskEnd(); await settle(); }
   if (state === 'error') throw value;
   if (state === 'pending') throw Error('still pending');
   return value;

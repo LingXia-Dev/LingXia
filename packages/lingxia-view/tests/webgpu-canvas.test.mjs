@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { h, prepare, commit, dispatch, reset } from '../src/internal.js';
 import { runYields, setPageTasks } from '../src/runtime/task.js';
 import { gpuCanvasVisible, OffscreenCanvas } from '../src/runtime/gpu-canvas.js';
+import { stateOf } from '../src/runtime/webgpu/device.js';
 import { loseGpu } from '../src/runtime/webgpu/index.js';
 import { gpu, gpuTaskEnd, resetGpuDevices, liveDevices, namespaces, interfaces, exposeWebGPU } from '../src/runtime/webgpu/index.js';
 import { decode as decodeWire } from './support/wire.mjs';
@@ -78,6 +79,51 @@ test('B10 getCurrentTexture before configure or after unconfigure is an InvalidS
   assert.equal(thrown(() => context.getCurrentTexture()), 'ok');
   context.unconfigure();
   assert.equal(thrown(() => context.getCurrentTexture()), 'InvalidStateError');
+});
+
+test('an offscreen context releases its ring on unconfigure and can draw again', async t => {
+  const calls = native(t);
+  const config = { device: await device(), format: 'bgra8unorm' };
+  const context = new OffscreenCanvas(4, 4).getContext('webgpu');
+  context.configure(config);
+  const first = context.getCurrentTexture();
+  const encoder = config.device.createCommandEncoder();
+  encoder.beginRenderPass({ colorAttachments: [{ view: first.createView(), loadOp: 'clear', storeOp: 'store' }] }).end();
+  config.device.queue.submit([encoder.finish()]);
+  context.unconfigure();
+  context.unconfigure();
+  const id = calls[0].split(' ')[2];
+  assert.deepEqual(calls.slice(-3), ['submit', `present ${id} 0`, `closed ${id}`]);
+  context.configure(config);
+  assert.notEqual(context.getCurrentTexture(), first);
+  gpuTaskEnd();
+  assert.equal(calls.at(-1), `present ${id} 0`);
+});
+
+test('collected canvas frames release their ids and an abandoned context closes its ring', { skip: !globalThis.gc }, async t => {
+  const calls = native(t);
+  const d = await device();
+  const ids = stateOf(d).ids;
+  const baseline = ids.live;
+  let context = new OffscreenCanvas(4, 4).getContext('webgpu');
+  context.configure({ device: d, format: 'bgra8unorm' });
+  const id = calls[0].split(' ')[2];
+  const kept = context.getCurrentTexture();
+  gpuTaskEnd();
+  for (let i = 0; i < 2048; i++) {
+    context.getCurrentTexture();
+    gpuTaskEnd();
+  }
+  context = null;
+  for (let i = 0; i < 30 && (ids.live > baseline + 1 || !calls.includes(`closed ${id}`)); i++) {
+    globalThis.gc();
+    await settle();
+    gpuTaskEnd();
+  }
+  assert.equal(ids.live, baseline + 1);
+  assert.equal(kept.width, 4);
+  assert.equal(calls.filter(call => call === 'drop').length, 2048);
+  assert.ok(calls.includes(`closed ${id}`));
 });
 
 test('a task draws one texture at the canvas size, presented once at its end', async t => {

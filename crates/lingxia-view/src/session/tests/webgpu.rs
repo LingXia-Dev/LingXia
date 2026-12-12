@@ -461,6 +461,34 @@ fn a_refused_configuration_leaves_no_old_one_to_draw_with() {
     );
 }
 
+#[test]
+fn a_presented_canvas_rejects_old_views_and_late_submissions() {
+    let Some(mut page) = page() else { return };
+    let seen = run(
+        &mut page,
+        r#"
+        const d = await (await gpu.requestAdapter()).requestDevice();
+        const ctx = new OffscreenCanvas(4,4).getContext('webgpu');
+        ctx.configure({device:d, format:'rgba8unorm'});
+        const record = view => {
+            const e = d.createCommandEncoder();
+            e.beginRenderPass({colorAttachments:[{view,loadOp:'clear',storeOp:'store'}]}).end();
+            return e.finish();
+        };
+        const view = ctx.getCurrentTexture().createView();
+        const late = record(view);
+        d.queue.submit([record(view)]);
+        await d.queue.onSubmittedWorkDone();
+        for (const make of [()=>late, ()=>record(view), ()=>record(ctx.getCurrentTexture().createView())]) {
+            d.pushErrorScope('validation');
+            d.queue.submit([make()]);
+            out.push((await d.popErrorScope())?.constructor.name ?? 'drawn');
+        }
+    "#,
+    );
+    assert_eq!(seen, "GPUValidationError, GPUValidationError, drawn");
+}
+
 /// A canvas frame crosses to the compositor with no copy: the page draws into a ring slot, the
 /// task's end presents it, and the UI device reads the same memory at the canvas's size.
 #[test]
@@ -901,6 +929,32 @@ fn a_hidden_page_settles_map_async_on_its_devices_poller() {
     }
     assert_eq!(js(&page, "out.join()"), "device,worked,7,done");
     assert!(wakes >= 1, "settled through the poller");
+}
+
+#[test]
+fn unconfigure_releases_offscreen_slots_and_frame_history() {
+    let Some(mut page) = page() else { return };
+    let scope = page.renderer.videos.scope();
+    let seen = run(
+        &mut page,
+        r#"
+        const device = await (await gpu.requestAdapter()).requestDevice();
+        const context = new OffscreenCanvas(8,8).getContext('webgpu');
+        for (let i = 0; i < 4; i++) {
+            context.configure({device,format:'rgba8unorm'});
+            context.getCurrentTexture();
+            __lingxiaGpuTaskEnd();
+            context.unconfigure();
+        }
+        await device.queue.onSubmittedWorkDone();
+        out.push('done');
+        "#,
+    );
+    assert_eq!(seen, "done");
+    let stats =
+        crate::session::webgpu::webgpu_stats(scope, std::time::Duration::from_secs(5)).unwrap();
+    assert!(stats["canvases"].as_array().unwrap().is_empty());
+    assert!(crate::webgpu::ring::existing(&crate::webgpu::ring::key(scope, -1)).is_none());
 }
 
 /// `page frame`'s WebGPU entry: absent until a device opens, then its devices, the bytes their

@@ -11581,7 +11581,7 @@ ${compose(hook, seen)}`;}
     }));
   }
   function adoptTexture(state2, id, label2, attributes) {
-    return new GPUTexture(INTERNAL, state2, KIND.texture, id, label2, Object.freeze(attributes));
+    return made4(GPUTexture, state2, KIND.texture, id, label2, Object.freeze(attributes));
   }
   function simple(Class, kind, op) {
     return (state2, descriptor) => {
@@ -12116,6 +12116,9 @@ ${compose(hook, seen)}`;}
   };
   var contextToken = INTERNAL;
   var presenting = /* @__PURE__ */ new Set();
+  var offscreen = typeof FinalizationRegistry === "function" ? new FinalizationRegistry((id) => {
+    return native2("CanvasClosed")?.(id);
+  }) : null;
   onTaskEnd(() => {
     for (const context of presenting) context.present();
     presenting.clear();
@@ -12167,13 +12170,22 @@ ${compose(hook, seen)}`;}
       __privateSet(this, _config, Object.freeze({ device, format, usage, viewFormats: Object.freeze(viewFormats), colorSpace, toneMapping: Object.freeze({ mode }), alphaMode }));
       if (state2.dead) return;
       flush(state2);
+      if (__privateGet(this, _id) < 0) {
+        offscreen?.unregister(this);
+        offscreen?.register(this, __privateGet(this, _id), this);
+      }
       native2("Configure")?.(state2.id, __privateGet(this, _id), JSON.stringify({ format, usage, viewFormats, alphaMode }));
     }
     unconfigure() {
       __privateMethod(this, _GPUCanvasContext_instances, expire_fn).call(this);
       if (!__privateGet(this, _config)) return;
       __privateSet(this, _config, null);
-      native2("Unconfigure")?.(__privateGet(this, _id));
+      if (__privateGet(this, _id) < 0) {
+        offscreen?.unregister(this);
+        native2("CanvasClosed")?.(__privateGet(this, _id));
+      } else {
+        native2("Unconfigure")?.(__privateGet(this, _id));
+      }
     }
     getConfiguration() {
       const config = __privateGet(this, _config);
@@ -12217,7 +12229,10 @@ ${compose(hook, seen)}`;}
   _id = new WeakMap();
   _GPUCanvasContext_instances = new WeakSet();
   expire_fn = function() {
-    if (__privateGet(this, _current)) this.present();
+    if (__privateGet(this, _current)) {
+      flush(__privateGet(this, _current).state);
+      this.present();
+    }
     presenting.delete(this);
   };
   function unconfigureCanvas(context) {
@@ -12323,9 +12338,9 @@ ${compose(hook, seen)}`;}
       get,
       configurable: true,
       set(value) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-        const want = axis === "width" ? state2.pixels[0] : state2.pixels[1], next2 = Number(value) >>> 0;
+        const want = record3.sent[axis === "width" ? 0 : 1], next2 = Number(value) >>> 0;
         if (Math.abs(next2 - want) > 1) {
-          warn6(`VIEW_WEBGPU: ${state2.name} set its ${axis} to ${next2} px, its box is ${want} px at scale ${state2.scale}: size the engine from onContext and onResize; the runtime sets the canvas size`);
+          warn6(`VIEW_WEBGPU: ${state2.name} set its ${axis} to ${next2} px, its box is ${want} px at scale ${record3.scale}: size the engine from onContext and onResize; the runtime sets the canvas size`);
           return;
         }
         record3[axis] = next2;

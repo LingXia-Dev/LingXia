@@ -19,6 +19,9 @@ const warn = message => globalThis.__lingxiaWarn?.(`VIEW_WEBGPU: ${message}`);
 export const contextToken = INTERNAL;
 // Contexts holding this task's texture: each presents once the task's streams have crossed.
 const presenting = new Set();
+// Only offscreen contexts own their ring. Mounted canvases keep the last frame until unmount.
+const offscreen = typeof FinalizationRegistry === 'function'
+  ? new FinalizationRegistry(id => native('CanvasClosed')?.(id)) : null;
 onTaskEnd(() => {
   for (const context of presenting) context.present();
   presenting.clear();
@@ -69,6 +72,10 @@ export class GPUCanvasContext {
     if (state.dead) return;
     // What the stream holds goes first: a configure error lands after the commands before it.
     flush(state);
+    if (this.#id < 0) {
+      offscreen?.unregister(this);
+      offscreen?.register(this, this.#id, this);
+    }
     native('Configure')?.(state.id, this.#id, JSON.stringify({ format, usage, viewFormats, alphaMode }));
   }
 
@@ -76,7 +83,12 @@ export class GPUCanvasContext {
     this.#expire();
     if (!this.#config) return;
     this.#config = null;
-    native('Unconfigure')?.(this.#id);
+    if (this.#id < 0) {
+      offscreen?.unregister(this);
+      native('CanvasClosed')?.(this.#id);
+    } else {
+      native('Unconfigure')?.(this.#id);
+    }
   }
 
   getConfiguration() {
@@ -116,7 +128,11 @@ export class GPUCanvasContext {
   }
 
   #expire() {
-    if (this.#current) this.present();
+    if (this.#current) {
+      // A resize or unconfigure can precede task end. Submit earlier draws before expiry.
+      flush(this.#current.state);
+      this.present();
+    }
     presenting.delete(this);
   }
 

@@ -181,12 +181,134 @@ const STAGING_MIN: u64 = 64 * 1024;
 const STAGING_KEPT: u64 = 4 * 1024 * 1024;
 const STAGING_POOL: usize = 4;
 
+/// The ring reuses its textures. Expire every handle that can still reach a slot, including
+/// commands recorded this task but submitted later. Consumed ids can be reused within the task.
+#[derive(Default)]
+struct CanvasFrames {
+    uses: HashMap<u32, std::collections::HashSet<u32>>,
+    parents: HashMap<u32, u32>,
+}
+
+impl CanvasFrames {
+    fn record(&mut self, command: &Command<'_>) {
+        use Command as C;
+        match command {
+            C::BeginRenderPass { pass, encoder, .. }
+            | C::BeginComputePass { pass, encoder, .. } => {
+                self.parents.insert(*pass, *encoder);
+            }
+            C::End { pass } | C::Drop { object: pass } => {
+                self.parents.remove(pass);
+            }
+            _ => {}
+        }
+        for ids in self.uses.values_mut() {
+            match command {
+                C::CreateView { view, texture, .. } if ids.contains(texture) => {
+                    ids.insert(*view);
+                }
+                C::CreateBindGroup { group, descriptor } => {
+                    if descriptor
+                        .get("entries")
+                        .list()
+                        .iter()
+                        .any(|entry| ids.contains(&entry.get("resource").get("resource").id()))
+                    {
+                        ids.insert(*group);
+                    }
+                }
+                C::BeginRenderPass {
+                    encoder,
+                    pass,
+                    descriptor,
+                } => {
+                    let color = descriptor
+                        .get("colorAttachments")
+                        .list()
+                        .iter()
+                        .filter_map(Read::opt)
+                        .any(|a| {
+                            ids.contains(&a.get("view").id())
+                                || a.get("resolveTarget")
+                                    .opt()
+                                    .is_some_and(|v| ids.contains(&v.id()))
+                        });
+                    if color
+                        || descriptor
+                            .get("depthStencilAttachment")
+                            .opt()
+                            .is_some_and(|a| ids.contains(&a.get("view").id()))
+                    {
+                        ids.extend([*encoder, *pass]);
+                    }
+                }
+                C::SetBindGroup { pass, group, .. } if ids.contains(group) => {
+                    ids.insert(*pass);
+                    if let Some(parent) = self.parents.get(pass) {
+                        ids.insert(*parent);
+                    }
+                }
+                C::ExecuteBundles { pass, bundles }
+                    if bundles.iter().any(|id| ids.contains(id)) =>
+                {
+                    ids.insert(*pass);
+                    if let Some(parent) = self.parents.get(pass) {
+                        ids.insert(*parent);
+                    }
+                }
+                C::CopyBufferToTexture {
+                    encoder,
+                    destination,
+                    ..
+                }
+                | C::CopyTextureToTexture {
+                    encoder,
+                    destination,
+                    ..
+                } if ids.contains(&destination.get("texture").id()) => {
+                    ids.insert(*encoder);
+                }
+                C::CopyTextureToBuffer {
+                    encoder, source, ..
+                }
+                | C::CopyTextureToTexture {
+                    encoder, source, ..
+                } if ids.contains(&source.get("texture").id()) => {
+                    ids.insert(*encoder);
+                }
+                C::Finish {
+                    encoder, buffer, ..
+                }
+                | C::FinishBundle {
+                    encoder,
+                    bundle: buffer,
+                    ..
+                } => {
+                    if ids.remove(encoder) {
+                        ids.insert(*buffer);
+                    }
+                }
+                C::End { pass } | C::Drop { object: pass } => {
+                    ids.remove(pass);
+                }
+                C::Submit { buffers } => {
+                    for id in *buffers {
+                        ids.remove(id);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
 /// One page device: wgpu's device and queue, the object table, and what it reports.
 pub struct Exec {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pub ids: KindTable,
     objects: HashMap<u32, Obj>,
+    frames: CanvasFrames,
     scopes: Vec<Scope>,
     uncaptured: Arc<Mutex<Vec<GpuError>>>,
     done: Arc<Mutex<Vec<Done>>>,
@@ -249,6 +371,7 @@ impl Exec {
             writes: Writes::default(),
             pool: Default::default(),
             ticks,
+            frames: Default::default(),
             undeclared_copy_dst: Default::default(),
         }
     }
@@ -284,6 +407,7 @@ impl Exec {
         while let Some(command) = commands.next(&mut self.ids) {
             let command = command?;
             let at = traced.then(std::time::Instant::now);
+            self.frames.record(&command);
             if let Err(error) = self.execute(&command) {
                 self.report(error);
             }
@@ -912,6 +1036,10 @@ impl Exec {
                         *mapped.lock().unwrap_or_else(|p| p.into_inner()) = None;
                         destroyed.store(true, std::sync::atomic::Ordering::Relaxed);
                         buffer.destroy();
+                    }
+                    // A canvas texture belongs to the ring even after its wrapper is destroyed.
+                    Obj::Texture(_) if self.frames.uses.contains_key(object) => {
+                        self.invalidate(*object, "a destroyed canvas texture");
                     }
                     Obj::Texture(texture) => texture.destroy(),
                     Obj::QuerySet(set, _) => set.destroy(),
@@ -1993,6 +2121,7 @@ impl Exec {
         if !self.adopt_texture_id(id) {
             return false;
         }
+        self.frames.uses.insert(id, [id].into());
         self.objects.insert(id, Obj::Texture(texture));
         true
     }
@@ -2061,10 +2190,16 @@ impl Exec {
         ))
     }
 
-    /// Marks object `id` invalid without dropping its id (an expired canvas texture).
+    /// Expire the frame without recycling ids still held by the page.
     pub fn invalidate(&mut self, id: u32, why: &'static str) {
-        if self.objects.contains_key(&id) {
-            self.objects.insert(id, Obj::Invalid(why));
+        if let Some(handles) = self.frames.uses.remove(&id) {
+            for handle in handles {
+                if let Some(object) = self.objects.get_mut(&handle) {
+                    *object = Obj::Invalid(why);
+                }
+            }
+        } else if let Some(object) = self.objects.get_mut(&id) {
+            *object = Obj::Invalid(why);
         }
     }
 }

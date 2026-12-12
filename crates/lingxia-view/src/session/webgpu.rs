@@ -930,8 +930,15 @@ pub(super) fn install(
         "__lingxiaGpuCanvasClosed",
         JSFunc::new(context, move |canvas: f64| {
             // The canvas left the page: its ring, and the frame it kept on show, go.
-            let key = crate::webgpu::ring::key(webgpu.borrow().scope, canvas as i64);
-            crate::webgpu::ring::forget(&key);
+            let scope = webgpu.borrow().scope;
+            let canvas = canvas as i64;
+            crate::webgpu::ring::forget(&crate::webgpu::ring::key(scope, canvas));
+            // Offscreen ids never repeat. Their frame histories otherwise outlive the ring.
+            if canvas < 0 {
+                stats(scope, |stats| {
+                    stats.frames.remove(&canvas);
+                });
+            }
         }),
     )?;
     let webgpu = Rc::clone(state);

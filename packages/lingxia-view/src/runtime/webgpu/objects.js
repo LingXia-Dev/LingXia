@@ -630,7 +630,7 @@ export function createTexture(state, descriptor) {
 
 /** A texture made outside the stream (a canvas slot), adopted under a fresh id. */
 export function adoptTexture(state, id, label, attributes) {
-  return new GPUTexture(INTERNAL, state, KIND.texture, id, label, Object.freeze(attributes));
+  return made(GPUTexture, state, KIND.texture, id, label, Object.freeze(attributes));
 }
 
 function simple(Class, kind, op) {
