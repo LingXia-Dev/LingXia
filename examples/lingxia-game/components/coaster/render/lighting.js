@@ -11,6 +11,15 @@ const PARK = new THREE.Box3(
 );
 
 /** The cascades' shadow times the baked one: their casters never overlap, so neither darkens twice. */
+// three gives every shadow map a colour target nobody samples: make it one byte a texel, and the depth 16-bit,
+// which over a shadow camera's range still resolves to millimetres.
+function slim(target) {
+  target.shadowMap.texture.format = THREE.RedFormat;
+  target.shadowMap.texture.type = THREE.UnsignedByteType;
+  target.depthTexture.type = THREE.UnsignedShortType;
+  return target;
+}
+
 class SunShadowNode extends CSMShadowNode {
   constructor(light, data, baked) {
     super(light, data);
@@ -20,11 +29,23 @@ class SunShadowNode extends CSMShadowNode {
   setup(builder) {
     return super.setup(builder).mul(this.baked);
   }
+
+  _init(builder) {
+    super._init(builder);
+    for (const node of this._shadowNodes) {
+      const setupRenderTarget = node.setupRenderTarget.bind(node);
+      node.setupRenderTarget = (shadow, b) => slim(setupRenderTarget(shadow, b));
+    }
+  }
 }
 
 /** A shadow drawn only when asked, with `hooks.before`/`after` around the drawing. */
 class BakedShadowNode extends THREE.ShadowNode {
   hooks = null;
+
+  setupRenderTarget(shadow, builder) {
+    return slim(super.setupRenderTarget(shadow, builder));
+  }
 
   updateShadow(frame) {
     this.hooks?.before();
