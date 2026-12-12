@@ -104,9 +104,11 @@ function contextCanvas(state, record) {
   const own = (axis, get) => ({
     get, configurable: true,
     set(value) {
-      const want = axis === 'width' ? state.pixels[0] : state.pixels[1], next = Number(value) >>> 0;
+      // Layout can advance while the engine awaits its device. Its attachments still
+      // use the last delivered size until deliverResize switches both axes together.
+      const want = record.sent[axis === 'width' ? 0 : 1], next = Number(value) >>> 0;
       if (Math.abs(next - want) > 1) {
-        warn(`VIEW_WEBGPU: ${state.name} set its ${axis} to ${next} px, its box is ${want} px at scale ${state.scale}: size the engine from onContext and onResize; the runtime sets the canvas size`);
+        warn(`VIEW_WEBGPU: ${state.name} set its ${axis} to ${next} px, its box is ${want} px at scale ${record.scale}: size the engine from onContext and onResize; the runtime sets the canvas size`);
         return;
       }
       record[axis] = next;

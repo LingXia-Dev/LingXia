@@ -167,6 +167,34 @@ test('a size write within 1 px takes effect while onContext is pending', async t
   assert.equal(canvas.width, 200, 'kept after settle');
 });
 
+for (const [height, scale] of [[679, 1.5], [650, 1.75]]) {
+  test(`a queued layout cannot reject the engine's first frame at scale ${scale}`, async t => {
+    const { warnings, state } = page(t);
+    let finish;
+    state.result = () => new Promise(resolve => { finish = resolve; });
+    const resizes = [];
+    state.props = { maxScale: scale, onResize: event => resizes.push(event.height) };
+    gpuCanvasVisible(true);
+    state.layout(390, height, 2);
+    await tasks();
+    const event = state.contexts[0];
+    // Host chrome changes the box while the engine is awaiting its device.
+    state.layout(390, height - 38, 2);
+    await tasks();
+    const { canvas } = event;
+    const depthHeight = Math.floor(event.height * event.scale);
+    canvas.height = depthHeight;
+    assert.equal(canvas.height, depthHeight);
+    assert.deepEqual(warnings, []);
+    finish();
+    await tasks();
+    assert.deepEqual(resizes, [height - 38]);
+    assert.equal(canvas.height, Math.round((height - 38) * scale));
+    canvas.height = depthHeight;
+    assert.equal(warnings.length, 1, 'the old size stops being valid once resize is delivered');
+  });
+}
+
 test('getContext for WebGL answers null and reports it; 2d answers null silently', async t => {
   const { warnings, state } = page(t);
   gpuCanvasVisible(true);
