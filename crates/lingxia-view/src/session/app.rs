@@ -573,4 +573,33 @@ mod tests {
             }
         });
     }
+
+    /// A discarded page's FinalizationRegistry cleanups that the engine had already deferred run
+    /// later from the worker's engine timers, against a closed context: they call nothing.
+    #[test]
+    fn cleanups_a_discarded_page_left_due_do_not_abort_the_worker() {
+        const CHURN: &str =
+            "(()=>{let a=[];for(let i=0;i<50000;i++)a.push({i,s:'x'+i});return a.length})()";
+        let mut app = ViewApp::new(4).unwrap();
+        let render = "function render(){return h('text',{},'open')}";
+        let closed = app.create(&source(render), false).unwrap();
+        app.page(closed)
+            .unwrap()
+            .eval(&format!(
+                "globalThis.bitmaps=new FinalizationRegistry(id=>__lingxiaBitmapClose(id));\
+                 for(let i=0;i<20000;i++)bitmaps.register({{i}},i);\
+                 for(let n=0;n<4;n++){CHURN};"
+            ))
+            .unwrap();
+        app.discard(closed);
+        let open = app.create(&source(render), false).unwrap();
+        let started = std::time::Instant::now();
+        while started.elapsed() < std::time::Duration::from_secs(3) {
+            app.page(open).unwrap().eval(CHURN).unwrap();
+            app.release_spare();
+            app.run_engine_timers();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(text(&mut app, open), "open");
+    }
 }
