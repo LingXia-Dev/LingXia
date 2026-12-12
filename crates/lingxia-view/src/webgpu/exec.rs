@@ -145,10 +145,20 @@ enum Obj {
 
 /// An error scope as the stream pushed it, beside wgpu's own.
 struct Scope {
-    guard: wgpu::ErrorScopeGuard,
+    /// Always `Some` but while a checkpoint re-pushes it.
+    guard: Option<wgpu::ErrorScopeGuard>,
     filter: u32,
-    /// A validation error the executor found itself, kept if wgpu reports none.
-    own: Option<GpuError>,
+    /// The scope's first error once one is known: wgpu's, taken at a checkpoint, or the
+    /// executor's own. Whatever the guard holds at the pop came after it.
+    first: Option<GpuError>,
+}
+
+fn wgpu_filter(filter: u32) -> wgpu::ErrorFilter {
+    match filter {
+        0 => wgpu::ErrorFilter::Validation,
+        1 => wgpu::ErrorFilter::OutOfMemory,
+        _ => wgpu::ErrorFilter::Internal,
+    }
 }
 
 /// Largest `writeBuffer` staged with the others; a larger one goes to wgpu as it is.
@@ -372,20 +382,36 @@ impl Exec {
             "out-of-memory" => 1,
             _ => 2,
         };
-        match self
-            .scopes
-            .iter_mut()
-            .rev()
-            .find(|scope| scope.filter == filter)
-        {
-            Some(scope) => {
-                scope.own.get_or_insert(error);
+        match self.scopes.iter().rposition(|scope| scope.filter == filter) {
+            Some(at) => {
+                if self.scopes[at].first.is_none() {
+                    // wgpu may already hold an earlier error for this scope: take it first.
+                    self.checkpoint(at);
+                }
+                self.scopes[at].first.get_or_insert(error);
             }
             None => self
                 .uncaptured
                 .lock()
                 .unwrap_or_else(|p| p.into_inner())
                 .push(error),
+        }
+    }
+
+    /// Pops wgpu's guards down to scope `at`, innermost first as wgpu requires, keeping what
+    /// each caught as that scope's first error when it has none, and pushes them again.
+    fn checkpoint(&mut self, at: usize) {
+        for scope in self.scopes[at..].iter_mut().rev() {
+            let caught = scope
+                .guard
+                .take()
+                .and_then(|guard| pollster::block_on(guard.pop()));
+            if scope.first.is_none() {
+                scope.first = caught.map(GpuError::from_wgpu);
+            }
+        }
+        for scope in &mut self.scopes[at..] {
+            scope.guard = Some(self.device.push_error_scope(wgpu_filter(scope.filter)));
         }
     }
 
@@ -1604,24 +1630,22 @@ impl Exec {
                 Ok(())
             }
             C::PushErrorScope { filter } => {
-                let wgpu_filter = match filter {
-                    0 => wgpu::ErrorFilter::Validation,
-                    1 => wgpu::ErrorFilter::OutOfMemory,
-                    _ => wgpu::ErrorFilter::Internal,
-                };
                 self.scopes.push(Scope {
-                    guard: self.device.push_error_scope(wgpu_filter),
+                    guard: Some(self.device.push_error_scope(wgpu_filter(*filter))),
                     filter: *filter,
-                    own: None,
+                    first: None,
                 });
                 Ok(())
             }
             C::PopErrorScope { request } => {
                 let result = match self.scopes.pop() {
-                    Some(scope) => {
-                        let reported =
-                            pollster::block_on(scope.guard.pop()).map(GpuError::from_wgpu);
-                        Ok(reported.or(scope.own))
+                    Some(mut scope) => {
+                        let later = scope
+                            .guard
+                            .take()
+                            .and_then(|guard| pollster::block_on(guard.pop()))
+                            .map(GpuError::from_wgpu);
+                        Ok(scope.first.or(later))
                     }
                     None => Err(()),
                 };

@@ -555,6 +555,25 @@ fn errors_reach_their_scope_or_uncapturederror() {
     assert_eq!(seen, "null, GPUValidationError, true, GPUValidationError");
 }
 
+/// A scope hands back its first error, whether the executor or wgpu found it.
+#[test]
+fn a_scope_pops_its_first_error() {
+    let Some(mut page) = page() else { return };
+    let seen = run(
+        &mut page,
+        "const d=await (await gpu.requestAdapter()).requestDevice();const o=await (await gpu.requestAdapter()).requestDevice();\
+         const other=o.createBuffer({size:16,usage:8});const bad=()=>d.createBuffer({size:16,usage:1|128});\
+         const foreign=()=>d.queue.writeBuffer(other,0,new Uint32Array(4));\
+         const first=e=>/another device/.test(e?.message??'')?'executor':e?'wgpu':'none';\
+         d.pushErrorScope('validation');foreign();bad();out.push(first(await d.popErrorScope()));\
+         d.pushErrorScope('validation');bad();foreign();out.push(first(await d.popErrorScope()));\
+         d.pushErrorScope('validation');d.pushErrorScope('out-of-memory');bad();foreign();\
+         out.push(first(await d.popErrorScope()),first(await d.popErrorScope()));\
+         o.destroy();d.destroy();",
+    );
+    assert_eq!(seen, "executor, wgpu, none, wgpu");
+}
+
 #[test]
 fn shader_errors_reject_async_pipelines_and_reach_compilation_info() {
     let Some(mut page) = page() else { return };
