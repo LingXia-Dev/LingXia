@@ -27,3 +27,23 @@ test('the coaster builds its park, draws and rides', {
 
   await t.step('it holds its frame rate', () => holdsFrameRate(t, 'coaster'));
 });
+
+test('photo sprint scores a shot and can restart at the summit', {
+  start: { page: 'coaster' }, timeout: 240_000,
+}, async t => {
+  const view = t.app.view;
+  const start = view.testId('photo-run');
+  await expect(start).toBeVisible({ timeout: 120_000 });
+  await start.click();
+  const shutter = view.testId('shutter');
+  await expect(shutter).toBeEnabled({ timeout: 15_000 });
+  await shutter.click();
+  await expect(shutter).toBeDisabled();
+  const score = view.testId('photo-score');
+  await expect(score).toHaveText(/[12] \/ 12/);
+  const again = view.testId('photo-again');
+  await expect(again).toBeVisible({ timeout: 90_000 });
+  await again.click();
+  await expect(score).toHaveText('0 / 12');
+  await expect(shutter).toBeVisible();
+});

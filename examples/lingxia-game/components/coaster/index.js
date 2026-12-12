@@ -169,7 +169,7 @@ export async function openCoaster({ canvas, width, height, scale, signal }, game
       hudAt = time;
       const s = ride.state;
       track.frame(s.s, frameOut);
-      hooks.hud({ speed: Math.round(s.v * 3.6), height: Math.max(0, Math.round(frameOut.pos.y)), lap: s.s / track.length });
+      hooks.hud({ speed: Math.round(s.v * 3.6), height: Math.max(0, Math.round(frameOut.pos.y)), lap: s.s / track.length, metres: s.s });
     }
   }
 
@@ -253,6 +253,11 @@ export async function openCoaster({ canvas, width, height, scale, signal }, game
       game.sound?.start();
       ride.reset(1.2);
       setMode(next);
+    },
+    startPhotos() {
+      game.sound?.start();
+      ride.holdAtTop(2);
+      setMode('ride');
     },
     toggleCamera() {
       if (game.mode === 'title') return this.begin('cinema');

@@ -18,7 +18,7 @@
     "defaultMessage": "锦鲤在荷塘里游动"
   },
   "home.coasterAbout": {
-    "defaultMessage": "夏日游乐园里的过山车，坐在前排，或从园中机位观看。"
+    "defaultMessage": "坐前排、从园区观景，或在疾驰中抓拍六个瞬间。"
   },
   "home.coasterPicture": {
     "defaultMessage": "绿色山丘上的红色过山车"
@@ -259,5 +259,47 @@
   },
   "marble.launchRight": {
     "defaultMessage": "向右发射"
+  },
+  "coaster.photo.start": {
+    "defaultMessage": "极速抓拍"
+  },
+  "coaster.photo.drop": {
+    "defaultMessage": "高空俯冲"
+  },
+  "coaster.photo.loop": {
+    "defaultMessage": "倒悬一刻"
+  },
+  "coaster.photo.roll": {
+    "defaultMessage": "螺旋翻转"
+  },
+  "coaster.photo.hills": {
+    "defaultMessage": "失重山丘"
+  },
+  "coaster.photo.lake": {
+    "defaultMessage": "掠过湖面"
+  },
+  "coaster.photo.exit": {
+    "defaultMessage": "冲出隧道"
+  },
+  "coaster.photo.result": {
+    "defaultMessage": "抓拍成绩"
+  },
+  "coaster.photo.perfect": {
+    "defaultMessage": "完美抓拍  +2"
+  },
+  "coaster.photo.good": {
+    "defaultMessage": "拍到了  +1"
+  },
+  "coaster.photo.aim": {
+    "defaultMessage": "白线进入金区时按快门"
+  },
+  "coaster.photo.wait": {
+    "defaultMessage": "准备抓拍…"
+  },
+  "coaster.photo.snap": {
+    "defaultMessage": "按快门"
+  },
+  "coaster.photo.continue": {
+    "defaultMessage": "继续乘坐"
   }
 }

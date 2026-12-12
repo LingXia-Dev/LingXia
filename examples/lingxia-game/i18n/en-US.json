@@ -24,7 +24,7 @@
     "description": "Accessible name of the koi pond card's picture."
   },
   "home.coasterAbout": {
-    "defaultMessage": "A summer ride through a theme park, from the front seat or the park's cameras.",
+    "defaultMessage": "Ride up front, watch from the park or time six shots at full speed.",
     "description": "What the rollercoaster is, on its card."
   },
   "home.coasterPicture": {
@@ -346,5 +346,61 @@
   "marble.launchRight": {
     "defaultMessage": "Launch right",
     "description": "Launch the ball to the right before the flippers become active."
+  },
+  "coaster.photo.start": {
+    "defaultMessage": "Photo sprint",
+    "description": "Photo sprint on the rollercoaster. Short label for the timed shutter challenge."
+  },
+  "coaster.photo.drop": {
+    "defaultMessage": "First plunge",
+    "description": "Photo sprint on the rollercoaster. Name of a track landmark."
+  },
+  "coaster.photo.loop": {
+    "defaultMessage": "Upside down",
+    "description": "Photo sprint on the rollercoaster. Name of a track landmark."
+  },
+  "coaster.photo.roll": {
+    "defaultMessage": "Barrel roll",
+    "description": "Photo sprint on the rollercoaster. Name of a track landmark."
+  },
+  "coaster.photo.hills": {
+    "defaultMessage": "Airtime hills",
+    "description": "Photo sprint on the rollercoaster. Name of a track landmark."
+  },
+  "coaster.photo.lake": {
+    "defaultMessage": "Lake skim",
+    "description": "Photo sprint on the rollercoaster. Name of a track landmark."
+  },
+  "coaster.photo.exit": {
+    "defaultMessage": "Back into daylight",
+    "description": "Photo sprint on the rollercoaster. Name of a track landmark."
+  },
+  "coaster.photo.result": {
+    "defaultMessage": "Six stops · Best shots",
+    "description": "Photo sprint on the rollercoaster. Short label for the timed shutter challenge."
+  },
+  "coaster.photo.perfect": {
+    "defaultMessage": "Perfect timing  +2",
+    "description": "Photo sprint on the rollercoaster. Short label for the timed shutter challenge."
+  },
+  "coaster.photo.good": {
+    "defaultMessage": "Got it  +1",
+    "description": "Photo sprint on the rollercoaster. Short label for the timed shutter challenge."
+  },
+  "coaster.photo.aim": {
+    "defaultMessage": "Tap in the gold zone",
+    "description": "Photo sprint on the rollercoaster. Short label for the timed shutter challenge."
+  },
+  "coaster.photo.wait": {
+    "defaultMessage": "Get ready…",
+    "description": "Photo sprint on the rollercoaster. Short label for the timed shutter challenge."
+  },
+  "coaster.photo.snap": {
+    "defaultMessage": "Take the shot",
+    "description": "Photo sprint on the rollercoaster. Short label for the timed shutter challenge."
+  },
+  "coaster.photo.continue": {
+    "defaultMessage": "Keep riding",
+    "description": "Photo sprint on the rollercoaster. Short label for the timed shutter challenge."
   }
 }

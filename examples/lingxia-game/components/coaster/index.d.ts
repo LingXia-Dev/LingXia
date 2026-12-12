@@ -2,7 +2,7 @@ import type { AudioContext, CanvasContextEvent, CanvasResizeEvent } from '@lingx
 
 export type Mode = 'title' | 'ride' | 'cinema';
 
-export interface Hud { speed: number; height: number; lap: number }
+export interface Hud { speed: number; height: number; lap: number; metres: number }
 
 /** A loading step, named for the progress line. */
 export type Step =
@@ -35,6 +35,7 @@ export declare class Coaster {
 export interface CoasterView {
   resize(event: Pick<CanvasResizeEvent, 'width' | 'height' | 'scale'>): void;
   begin(mode: 'ride' | 'cinema'): void;
+  startPhotos(): void;
   toggleCamera(): void;
   toggleSound(): void;
   setTime(h: number): void;
