@@ -1770,6 +1770,13 @@ impl PageInstance {
         }
     }
 
+    #[cfg(all(test, feature = "js-appservice"))]
+    pub(crate) fn complete_test_document_load(&self) {
+        self.notify_render_started_inner();
+        self.notify_render_finished_after_scripts();
+        self.notify_bridge_ready();
+    }
+
     pub(crate) fn notify_bridge_ready(&self) {
         let mut events_to_fire: Vec<(PageLifecycleEvent, Option<String>)> = Vec::new();
         {
@@ -2973,12 +2980,6 @@ impl PageInstance {
             // A reLaunch retires every instance before resolving its target;
             // minting one here would only build a page to destroy.
             None
-        } else if nav_type == NavigationType::Replace
-            && lxapp.resolve_entry_path(target_url) == self.path()
-        {
-            // Redirecting a page to itself keeps the instance and document;
-            // the entry re-runs onLoad against the updated query.
-            Some(lxapp.get_or_create_page(target_url))
         } else {
             Some(lxapp.create_page_for_entry(target_url))
         };
@@ -3137,11 +3138,14 @@ impl PageInstance {
         // 5. Dispatch lifecycle events for current and target pages
         match nav_type {
             NavigationType::Replace => {
-                // Replacing a page with itself never takes it off screen, so
-                // unloading or resetting would retire the live document and
-                // make its next `onLoad` unable to patch the view. The entry
-                // re-runs `onLoad` with the new query against that document.
-                if !Self::replace_reuses_document(&self.inner.id, &target_page.inner.id) {
+                // Public callers reject path-pinned singletons (tabs, headless
+                // services) before reaching here; guard against unloading the
+                // live instance if a future caller ever slips through.
+                debug_assert_ne!(
+                    self.inner.id, target_page.inner.id,
+                    "NavigationType::Replace must not land on the current page instance"
+                );
+                if self.inner.id != target_page.inner.id {
                     self.dispatch_lifecycle_event(PageLifecycleEvent::OnUnload);
                     lxapp.schedule_page_reset(self);
                 }
@@ -3184,10 +3188,6 @@ impl PageInstance {
         // Do not dispatch OnReady here. WebViewDelegate::on_page_finished() will do it.
 
         Ok(target_page)
-    }
-
-    fn replace_reuses_document(source: &PageInstanceId, target: &PageInstanceId) -> bool {
-        source == target
     }
 
     pub fn navigate_back(&self, delta: u32) -> Result<(), lingxia_error::Error> {
@@ -3914,33 +3914,6 @@ mod tests {
         state.reset = PageReset::None;
 
         assert_eq!(state.event, None);
-        assert!(!state.document_is_departing());
-    }
-
-    #[test]
-    fn same_instance_replace_keeps_the_document_live() {
-        let source = PageInstanceId::new();
-        let replacement = PageInstanceId::new();
-
-        assert!(PageInstance::replace_reuses_document(&source, &source));
-        assert!(!PageInstance::replace_reuses_document(
-            &source,
-            &replacement
-        ));
-
-        let mut state = test_page_state();
-        state.bridge_ready = true;
-        state.render_status = PageRenderStatus::Finished;
-        state.entry = EntryPhase::Loaded;
-        state.visibility = Visibility::Shown;
-        state.event = Some(PageLifecycleEvent::OnShow);
-
-        PageInstance::request_on_load(&mut state);
-        let mut events = Vec::new();
-        PageInstance::collect_ready_lifecycle_events(&mut state, &mut events);
-
-        assert_eq!(events[0].0, PageLifecycleEvent::OnLoad);
-        assert!(state.accepts_view_state_patches());
         assert!(!state.document_is_departing());
     }
 

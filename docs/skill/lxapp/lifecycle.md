@@ -119,7 +119,7 @@ but get no hook until first selected.
 | Action | Page entered | Page left |
 | --- | --- | --- |
 | `lx.nav.go({ page })` | New instance: `onLoad` → `onShow` → `onReady` | `onHide`, `data` kept |
-| `go(…, { replace: true })` to another page | New instance: `onLoad` → `onShow` → `onReady` | `onUnload` |
+| `go(…, { replace: true })` | New instance: `onLoad` → `onShow` → `onReady` | `onUnload` |
 | `lx.nav.back` | `onShow` only, `data` kept | Each popped page: `onUnload` |
 | `go(…, { reuse: true })`, an instance open | `onShow` only, `data` kept | Each page above it: `onUnload` |
 | `go({ tab })`, first visit | `onLoad` → `onShow` → `onReady` | Left tab: `onHide`; pushed pages: `onUnload` |

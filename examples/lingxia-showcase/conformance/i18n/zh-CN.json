@@ -28,5 +28,8 @@
   },
   "title.specWebview": {
     "defaultMessage": "网页组件测试页"
+  },
+  "title.specReplace": {
+    "defaultMessage": "同页替换测试页"
   }
 }

@@ -19,7 +19,7 @@ const PROBE: &str = "__startup_test_observation__";
 struct Fixture {
     app: Arc<LxApp>,
     host: Arc<TestHost>,
-    observations: mpsc::Receiver<HashMap<String, Value>>,
+    observations: mpsc::Receiver<(HashMap<String, Value>, Value)>,
     stop: Arc<AtomicBool>,
     worker: Option<JoinHandle<()>>,
     creates: Arc<AtomicUsize>,
@@ -29,6 +29,13 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
+        Self::with_script(format!(
+            "__registerPage({PATH:?}, {{ data: {{ startupMarker: 'logic-state-ready' }} }}); \
+             __registerPage({OTHER:?}, {{ data: {{}} }});"
+        ))
+    }
+
+    fn with_script(script: String) -> Self {
         let root = tempfile::tempdir().unwrap();
         let platform = Arc::new(
             lingxia_platform::Platform::new(
@@ -52,6 +59,7 @@ impl Fixture {
         );
         app.bind_arc();
         app.config().logic = Some(LxAppLogicEntry::Enabled(true));
+        app.launch_settled.send_replace(true);
         let (host, registration) = TestHost::install(&appid);
         let (observation_tx, observations) = mpsc::channel();
         let (ready_tx, ready_rx) = mpsc::sync_channel(0);
@@ -73,10 +81,7 @@ impl Fixture {
                 app::init(&ctx).unwrap();
                 page::init(&ctx).unwrap();
                 rong_modules::init(&ctx, RONG_MODULES).unwrap();
-                ctx.eval::<()>(Source::from_bytes(format!(
-                    "__registerPage({PATH:?}, {{ data: {{ startupMarker: 'logic-state-ready' }} }}); \
-                     __registerPage({OTHER:?}, {{ data: {{}} }});"
-                ))).unwrap();
+                ctx.eval::<()>(Source::from_bytes(script)).unwrap();
                 let mut current = Some(ctx.clone());
                 ready_tx.send(()).unwrap();
                 while !worker_stop.load(Ordering::SeqCst) {
@@ -93,13 +98,22 @@ impl Fixture {
                     }
                     lxapp_service_handler(0, runtime.clone(), message, &mut current).await;
                     if observe {
-                        let pages = with_page_svc_map(&ctx, |map| Ok(map.borrow().clone())).unwrap();
+                        let pages =
+                            with_page_svc_map(&ctx, |map| Ok(map.borrow().clone())).unwrap();
                         let mut snapshots = HashMap::new();
                         for (id, svc) in pages {
-                            let snapshot = svc.get_state_snapshot(Some("page"), false).await.unwrap();
-                            snapshots.insert(id, serde_json::from_str(&snapshot.into_json()).unwrap());
+                            let snapshot =
+                                svc.get_state_snapshot(Some("page"), false).await.unwrap();
+                            snapshots
+                                .insert(id, serde_json::from_str(&snapshot.into_json()).unwrap());
                         }
-                        observation_tx.send(snapshots).unwrap();
+                        let log_json: String = ctx
+                            .eval(Source::from_bytes(
+                                "JSON.stringify(globalThis.__testLog || [])",
+                            ))
+                            .unwrap();
+                        let log: Value = serde_json::from_str(&log_json).unwrap();
+                        observation_tx.send((snapshots, log)).unwrap();
                     }
                     tokio::task::yield_now().await;
                 }
@@ -119,7 +133,7 @@ impl Fixture {
         }
     }
 
-    fn snapshots(&self) -> HashMap<String, Value> {
+    fn observe(&self) -> (HashMap<String, Value>, Value) {
         // A no-op termination is a FIFO barrier through the real worker queue.
         self.app
             .executor
@@ -128,6 +142,10 @@ impl Fixture {
         self.observations
             .recv_timeout(Duration::from_secs(5))
             .unwrap()
+    }
+
+    fn snapshots(&self) -> HashMap<String, Value> {
+        self.observe().0
     }
 
     fn pending_page(&self, isolated: bool) -> PageInstance {
@@ -421,4 +439,184 @@ fn page_startup_relaunch_builds_exactly_one_page() {
         assert_eq!(pages, 1, "live instances, round {round}");
         (page, loads) = (next, after);
     }
+}
+
+#[test]
+fn page_startup_same_page_replace_creates_fresh_instance_and_unloads_old() {
+    let _host = crate::headless_webviews();
+    let f = Fixture::with_script(format!(
+        "globalThis.__seq = 0; \
+         globalThis.__testLog = []; \
+         __registerPage({PATH:?}, {{ \
+           data: {{ count: 0, label: 'initial' }}, \
+           onLoad(params) {{ \
+             if (!this.__inst) this.__inst = ++globalThis.__seq; \
+             globalThis.__testLog.push({{ \
+               event: 'load', \
+               inst: this.__inst, \
+               initialCount: this.data.count, \
+               initialLabel: this.data.label, \
+               step: params && params.step \
+             }}); \
+             this.setData({{ count: 42, label: 'mutated-' + (params && params.step) }}); \
+           }}, \
+           onUnload() {{ \
+             globalThis.__testLog.push({{ event: 'unload', inst: this.__inst }}); \
+           }} \
+         }}); \
+         __registerPage({OTHER:?}, {{ data: {{}} }});"
+    ));
+
+    let settle_loads = |after: usize| {
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while f.host.html_loads.load(Ordering::SeqCst) <= after
+            && std::time::Instant::now() < deadline
+        {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        f.host.html_loads.load(Ordering::SeqCst)
+    };
+
+    let first = f.app.create_page_for_entry(&format!("{PATH}?step=1"));
+    let loads = settle_loads(0);
+    f.app.push_to_page_stack(&first).unwrap();
+    first.dispatch_lifecycle_event(crate::PageLifecycleEvent::OnLoad);
+    first.complete_test_document_load();
+
+    let (snaps, log) = f.observe();
+    assert_eq!(
+        snaps[&first.instance_id_string()]["state"],
+        json!({ "count": 42, "label": "mutated-1" })
+    );
+    assert_eq!(
+        log,
+        json!([
+            { "event": "load", "inst": 1, "initialCount": 0, "initialLabel": "initial", "step": "1" }
+        ])
+    );
+    assert!(first.accepts_view_state_patches());
+    assert!(!first.document_is_departing());
+
+    // First same-page replace: mints a new instance, unloads the old one, and
+    // marks the retired document departing so nothing can patch it.
+    let second = first
+        .navigate_to_url(
+            &format!("{PATH}?step=2"),
+            crate::page::NavigationType::Replace,
+        )
+        .unwrap();
+    let loads = settle_loads(loads);
+    assert_ne!(second.instance_id(), first.instance_id());
+    assert_eq!(f.app.get_page_stack(), vec![second.instance_id_string()]);
+    assert!(
+        !first.accepts_view_state_patches(),
+        "retired WebView document must reject view state patches"
+    );
+    assert!(first.document_is_departing());
+
+    second.complete_test_document_load();
+    let (snaps, log) = f.observe();
+    assert_eq!(
+        snaps[&second.instance_id_string()]["state"],
+        json!({ "count": 42, "label": "mutated-2" })
+    );
+    assert_eq!(
+        log,
+        json!([
+            { "event": "load", "inst": 1, "initialCount": 0, "initialLabel": "initial", "step": "1" },
+            { "event": "unload", "inst": 1 },
+            { "event": "load", "inst": 2, "initialCount": 0, "initialLabel": "initial", "step": "2" }
+        ])
+    );
+
+    // Second consecutive same-page replace inside the 500ms reset window:
+    // even if the off-stack instance is adopted, flush_page_reset rebuilds its
+    // Logic service and document fresh before the new onLoad runs.
+    let third = second
+        .navigate_to_url(
+            &format!("{PATH}?step=3"),
+            crate::page::NavigationType::Replace,
+        )
+        .unwrap();
+    let _loads = settle_loads(loads);
+    assert_ne!(third.instance_id(), second.instance_id());
+    assert_eq!(f.app.get_page_stack(), vec![third.instance_id_string()]);
+    assert!(!second.accepts_view_state_patches());
+    assert!(second.document_is_departing());
+
+    third.complete_test_document_load();
+    let (snaps, log) = f.observe();
+    assert_eq!(
+        snaps[&third.instance_id_string()]["state"],
+        json!({ "count": 42, "label": "mutated-3" })
+    );
+    assert_eq!(
+        log,
+        json!([
+            { "event": "load", "inst": 1, "initialCount": 0, "initialLabel": "initial", "step": "1" },
+            { "event": "unload", "inst": 1 },
+            { "event": "load", "inst": 2, "initialCount": 0, "initialLabel": "initial", "step": "2" },
+            { "event": "unload", "inst": 2 },
+            { "event": "load", "inst": 3, "initialCount": 0, "initialLabel": "initial", "step": "3" }
+        ])
+    );
+}
+
+#[test]
+fn page_startup_same_page_replace_respects_nav_queue_order() {
+    let _host = crate::headless_webviews();
+    let f = Fixture::new();
+    let first = f.app.create_page_for_entry(PATH);
+    f.app.push_to_page_stack(&first).unwrap();
+
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let queue = &f.app.nav_queue;
+    let crate::nav_queue::Admission::Run(mut push_ticket) = queue.admit("push:other") else {
+        panic!("expected push ticket");
+    };
+    let crate::nav_queue::Admission::Run(mut replace_ticket) = queue.admit("replace:other?step=2")
+    else {
+        panic!("expected replace ticket");
+    };
+
+    rt.block_on(async {
+        push_ticket.turn().await;
+        assert!(
+            tokio::time::timeout(Duration::from_millis(20), replace_ticket.turn())
+                .await
+                .is_err(),
+            "same-page replace must wait while an earlier move is pending"
+        );
+    });
+
+    let pushed = first
+        .navigate_to_url(OTHER, crate::page::NavigationType::Forward)
+        .unwrap();
+    let pushed_id = pushed.instance_id_string();
+    assert_eq!(
+        f.app.get_page_stack(),
+        vec![first.instance_id_string(), pushed_id.clone()]
+    );
+    drop(push_ticket);
+
+    rt.block_on(async {
+        tokio::time::timeout(Duration::from_secs(1), replace_ticket.turn())
+            .await
+            .expect("replace runs once the pending move finishes");
+    });
+    let replaced = pushed
+        .navigate_to_url(
+            &format!("{OTHER}?step=2"),
+            crate::page::NavigationType::Replace,
+        )
+        .unwrap();
+    assert_ne!(replaced.instance_id_string(), pushed_id);
+    assert_eq!(
+        f.app.get_page_stack(),
+        vec![first.instance_id_string(), replaced.instance_id_string()]
+    );
+    drop(replace_ticket);
 }

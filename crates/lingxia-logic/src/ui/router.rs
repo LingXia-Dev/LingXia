@@ -692,8 +692,8 @@ fn describe_error(error: &JSValue) -> String {
         .unwrap_or_else(|| "unknown error".to_string())
 }
 
-/// Replace the current page. The new page takes over the opener and the
-/// result it is owed; replacing a page with its own route reloads it.
+/// Replace the current page. The new instance takes over the opener and the
+/// result it is owed, including when targeting the same route.
 async fn replace(ctx: &JSContext, name: String, params: Option<JSObject>) -> JSResult<()> {
     let lxapp = LxApp::from_ctx(ctx)?;
     let _ = lxapp
@@ -707,16 +707,11 @@ async fn replace(ctx: &JSContext, name: String, params: Option<JSObject>) -> JSR
         ));
     }
     let current = lxapp.current_page_svc_in_ctx(ctx).await?;
-    let to_self = current_page_path(&lxapp)
-        .ok()
-        .is_some_and(|path| lxapp.resolve_entry_path(&target_url) == path);
-    if !to_self {
-        let page_svc = lxapp
-            .create_page_for_entry_in_ctx(ctx, &target_url)
-            .await
-            .map_err(|e| js_internal_error(format!("Failed to create the page: {e}")))?;
-        current.hand_over_opener(&page_svc)?;
-    }
+    let page_svc = lxapp
+        .create_page_for_entry_in_ctx(ctx, &target_url)
+        .await
+        .map_err(|e| js_internal_error(format!("Failed to create the page: {e}")))?;
+    current.hand_over_opener(&page_svc)?;
     navigate_with_url(lxapp.clone(), target_url, NavigationType::Replace, false)
         .await
         .map_err(js_error)
@@ -1285,16 +1280,11 @@ async fn plugin_replace(
     lxapp.plugin_flow_base_index(&plugin_id).map_err(js_error)?;
     let target_url = plugin_page_url(&lxapp, &plugin_id, &name, params.as_ref())?;
     let current = lxapp.current_page_svc_in_ctx(ctx).await?;
-    let to_self = current_page_path(&lxapp)
-        .ok()
-        .is_some_and(|path| lxapp.resolve_entry_path(&target_url) == path);
-    if !to_self {
-        let page_svc = lxapp
-            .create_page_for_entry_in_ctx(ctx, &target_url)
-            .await
-            .map_err(|e| js_internal_error(format!("Failed to create the page: {e}")))?;
-        current.hand_over_opener(&page_svc)?;
-    }
+    let page_svc = lxapp
+        .create_page_for_entry_in_ctx(ctx, &target_url)
+        .await
+        .map_err(|e| js_internal_error(format!("Failed to create the page: {e}")))?;
+    current.hand_over_opener(&page_svc)?;
     navigate_with_url(lxapp.clone(), target_url, NavigationType::Replace, false)
         .await
         .map_err(js_error)

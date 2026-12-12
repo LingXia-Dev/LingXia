@@ -38,5 +38,9 @@
   "title.specWebview": {
     "defaultMessage": "WebView fixtures",
     "description": "Navigation bar title of the spec-webview page."
+  },
+  "title.specReplace": {
+    "defaultMessage": "Same-page replace fixture",
+    "description": "Navigation bar title of the spec-replace page."
   }
 }
