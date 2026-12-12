@@ -1534,9 +1534,9 @@ export declare class DOMException extends Error {
   readonly code: number;
 }
 /**
- * The standard `scheduler`, also a global. `yield()` resolves on the page's next task, ahead of
- * its next frame and while it is hidden: await it between chunks of long work to stay within the
- * task limit.
+ * The standard `scheduler`, also a global. `yield()` resolves on the page's next task, after the
+ * frame that is due if one is, and while it is hidden: await it between chunks of long work to stay
+ * within the task limit and keep frames presenting.
  */
 export declare const scheduler: { yield(): Promise<void> };
 /**
