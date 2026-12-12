@@ -15,7 +15,7 @@ import { createDirector } from './camera/director.js';
 import { createSound } from './audio/live.js';
 import { G, MOVING, MOVING_SMALL, PACE, QUALITY } from './core/gpu.js';
 import { buildCloudNoise, buildNoiseTexture } from './core/textures.js';
-import { batchStatic } from './core/batch.js';
+import { batchStatic, bundleStatic } from './core/batch.js';
 import { clamp, damp, deg } from './core/math.js';
 
 // A frame's JS that leaves room for the rest of a 60 Hz frame, and how many ride frames are timed against it.
@@ -83,6 +83,7 @@ export async function openCoaster({ canvas, width, height, scale, signal }, game
   // a replacement context keeps the pace this device was found to need
   if (PACE.lean) lighting.lean();
   const tod = timeOfDay(clamp(game.h, 0, 1));
+  let bundles = null;
   const applyTime = (h) => {
     timeOfDay(h, tod);
     G.sunDir.value.copy(tod.sunDir);
@@ -90,6 +91,7 @@ export async function openCoaster({ canvas, width, height, scale, signal }, game
     G.lamps.value = tod.lamps;
     sky.apply(tod);
     lighting.apply(tod);
+    bundles?.refresh();
   };
   await step('first light', () => applyTime(tod.h));
 
@@ -99,7 +101,8 @@ export async function openCoaster({ canvas, width, height, scale, signal }, game
   const world = await createWorld({ scene, renderer, camera, sky, track, ride, progress: hooks.progress, stage: step });
   lighting.bakeHooks = world.ctx.vegetation.forBake;
   const batched = batchStatic(scene);
-  console.log(`[boot] batched ${batched.parts} still parts into ${batched.merged} meshes`);
+  bundles = bundleStatic(scene);
+  console.log(`[boot] batched ${batched.parts} still parts into ${batched.merged} meshes; ${bundles.parts} still meshes in ${bundles.squares} bundles`);
   const train = world.ctx.train;
   const pov = createPOV({ ride, train });
   const director = createDirector({ ride, train, camera, pov });
@@ -207,7 +210,10 @@ export async function openCoaster({ canvas, width, height, scale, signal }, game
     if (++probe.frames < PROBE_FRAMES) return;
     const average = probe.cpu / probe.frames;
     PACE.lean = average > JS_BUDGET;
-    if (PACE.lean) lighting.lean();
+    if (PACE.lean) {
+      lighting.lean();
+      bundles.refresh();
+    }
     console.log(`[pace] ${PACE.lean ? 'lean' : 'full'}: ${PROBE_FRAMES} ride frames averaged ${average.toFixed(1)} ms of JS`);
   }
 

@@ -71,3 +71,53 @@ export function swarm(meshes, name) {
     },
   };
 }
+
+/**
+ * Records the still scenery into one BundleGroup per `cell` m square, so three replays each square's draws
+ * instead of walking them every pass. Left out: anything moving or `userData.live` (it changes what it draws),
+ * transparent or ordered. three does not cull inside a bundle, so each square is culled whole, per pass.
+ */
+export function bundleStatic(scene, { cell = 200 } = {}) {
+  scene.updateMatrixWorld(true);
+  const squares = new Map();
+  for (const o of [...scene.children]) {
+    if (!o.isMesh || o.isBatchedMesh || o.userData.moving || o.userData.live || o.children.length || !o.visible
+      || o.renderOrder !== 0 || o.material.transparent) continue;
+    const sphere = worldSphere(o);
+    const key = `${Math.floor(sphere.center.x / cell)},${Math.floor(sphere.center.z / cell)}`;
+    if (!squares.has(key)) {
+      const bundle = new THREE.BundleGroup();
+      bundle.name = `still ${key}`;
+      squares.set(key, { bundle, sphere: sphere.clone() });
+      scene.add(bundle);
+    }
+    const square = squares.get(key);
+    square.sphere.union(sphere);
+    square.bundle.attach(o);
+  }
+  const list = [...squares.values()];
+  const frustum = new THREE.Frustum(), clip = new THREE.Matrix4();
+  const previous = scene.onBeforeRender;
+  scene.onBeforeRender = (renderer, s, camera, ...rest) => {
+    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
+    for (const { bundle, sphere } of list) bundle.visible = frustum.intersectsSphere(sphere);
+    previous.call(scene, renderer, s, camera, ...rest);
+  };
+  return {
+    squares: list.length,
+    parts: list.reduce((n, { bundle }) => n + bundle.children.length, 0),
+    /** Records every square again: lights or quality changed what its draws were recorded with. */
+    refresh() {
+      for (const { bundle } of list) bundle.needsUpdate = true;
+    },
+  };
+}
+
+function worldSphere(o) {
+  if (o.isInstancedMesh) {
+    if (o.boundingSphere === null) o.computeBoundingSphere();
+    return o.boundingSphere.clone().applyMatrix4(o.matrixWorld);
+  }
+  if (o.geometry.boundingSphere === null) o.geometry.computeBoundingSphere();
+  return o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld);
+}

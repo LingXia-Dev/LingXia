@@ -291,6 +291,7 @@ export function createVegetation({ scene, map, track, camera, updates }) {
       mesh.receiveShadow = receive;
       mesh.name = name;
       mesh.count = 0;
+      mesh.userData.live = true;
       scene.add(mesh);
       return mesh;
     };

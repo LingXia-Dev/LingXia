@@ -102,6 +102,7 @@ export function createGrass({ scene, map, terrain, camera, updates }) {
   mesh.receiveShadow = true;
   mesh.layers.set(1);
   mesh.name = 'grass';
+  mesh.userData.live = true;
   scene.add(mesh);
   updates.push(() => { mesh.visible = camera.position.y < 22; });
 }
