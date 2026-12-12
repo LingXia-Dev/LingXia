@@ -808,7 +808,7 @@ export function copyExternalImageToTexture(state, source, destination, copySize)
   if (image instanceof ImageBitmap) { id = bitmapId(image); w = image.width; h = image.height; }
   else if (image instanceof ImageData) { w = image.width; h = image.height; }
   else if (image instanceof OffscreenCanvas) { w = image.width; h = image.height; }
-  else throw typeError('copyExternalImageToTexture: a View copies from an ImageBitmap or ImageData');
+  else throw typeError('copyExternalImageToTexture: a View copies from an ImageBitmap, ImageData or OffscreenCanvas');
   if (x + width > w || y + height > h || depth > 1)
     throw operationError(`copyExternalImageToTexture: the copy of ${width}×${height}×${depth} from (${x}, ${y}) reaches past the ${w}×${h} source`);
   if (image instanceof ImageBitmap && !id) throw invalidState('copyExternalImageToTexture: the ImageBitmap is closed');

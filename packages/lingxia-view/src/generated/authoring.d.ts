@@ -1360,6 +1360,13 @@ export type CanvasContextResult = void | (() => void) | Promise<void | (() => vo
  * `onContext`'s canvas: the project lib's `OffscreenCanvas` when it has one, else View's.
  * `getContext('webgpu')` answers its context; every other type, `'2d'`, `'webgl'` and `'webgl2'`
  * included, answers null.
+ *
+ * WebGPU here is the standard, less: no `importExternalTexture`; `copyExternalImageToTexture` takes
+ * an `ImageBitmap`, `ImageData` or 2D `OffscreenCanvas` (a WebGPU canvas throws `NotSupportedError`);
+ * `display-p3` and `toneMapping: 'extended'` draw as sRGB standard, with a warning; Metal lists no
+ * `timestamp-query`; a page holds at most 4 live devices (`OperationError`); `requestDevice()`
+ * outside `onContext` or a handler rejects `InvalidStateError`. Without Metal or Vulkan,
+ * `requestAdapter()` resolves null.
  */
 export type WebGPUCanvas = {
   getContext(type: "webgpu", options?: unknown): GPUCanvasContext;

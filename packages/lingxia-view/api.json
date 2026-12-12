@@ -27,7 +27,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1561"
+      "source": "src/generated/authoring.d.ts:1568"
     },
     {
       "path": "childrenToArray",
@@ -79,7 +79,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1553"
+      "source": "src/generated/authoring.d.ts:1560"
     },
     {
       "path": "clearTimeout",
@@ -104,7 +104,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1551"
+      "source": "src/generated/authoring.d.ts:1558"
     },
     {
       "path": "cloneElement",
@@ -264,7 +264,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1470"
+      "source": "src/generated/authoring.d.ts:1477"
     },
     {
       "path": "cx",
@@ -412,7 +412,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1462"
+      "source": "src/generated/authoring.d.ts:1469"
     },
     {
       "path": "format",
@@ -644,7 +644,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1397"
+      "source": "src/generated/authoring.d.ts:1404"
     },
     {
       "path": "queueMicrotask",
@@ -669,7 +669,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1555"
+      "source": "src/generated/authoring.d.ts:1562"
     },
     {
       "path": "requestAnimationFrame",
@@ -694,7 +694,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1560"
+      "source": "src/generated/authoring.d.ts:1567"
     },
     {
       "path": "reveal",
@@ -737,7 +737,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1542"
+      "source": "src/generated/authoring.d.ts:1549"
     },
     {
       "path": "setInterval",
@@ -772,7 +772,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1552"
+      "source": "src/generated/authoring.d.ts:1559"
     },
     {
       "path": "setTimeout",
@@ -807,7 +807,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1550"
+      "source": "src/generated/authoring.d.ts:1557"
     },
     {
       "path": "SizeClassScope",
@@ -1077,7 +1077,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1395"
+      "source": "src/generated/authoring.d.ts:1402"
     },
     {
       "path": "useChannel",
@@ -1510,7 +1510,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1749"
+      "source": "src/generated/authoring.d.ts:1756"
     },
     {
       "path": "useTimer",
@@ -1665,7 +1665,7 @@
       "summary": "A color the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`).",
       "description": "A color the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`).",
       "text": "`app.${string}`",
-      "source": "src/generated/authoring.d.ts:1814",
+      "source": "src/generated/authoring.d.ts:1821",
       "kind": "type",
       "fields": []
     },
@@ -1682,7 +1682,7 @@
       "name": "AudioBuffer",
       "summary": "Held natively; `getChannelData` hands out a copy whose writes a source takes when it gets or starts the buffer.",
       "description": "Held natively; `getChannelData` hands out a copy whose writes a source takes when it gets or starts the buffer.",
-      "source": "src/generated/authoring.d.ts:1711",
+      "source": "src/generated/authoring.d.ts:1718",
       "kind": "class",
       "fields": [
         {
@@ -1740,7 +1740,7 @@
       "name": "AudioBufferSourceNode",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:1692",
+      "source": "src/generated/authoring.d.ts:1699",
       "kind": "class",
       "fields": [
         {
@@ -1896,7 +1896,7 @@
       "name": "AudioContext",
       "summary": "The standard Web Audio `AudioContext`, also a global, for game sound: a graph the host mixes natively, in time with the frame.",
       "description": "The standard Web Audio `AudioContext`, also a global, for game sound: a graph the host mixes\nnatively, in time with the frame. It belongs to the page whose task makes it, after an `await`\nor in a timer too: silent while the page is hidden, playing again when it shows, and it dies\nwith the page. At module scope, where no page task runs, the constructor throws an\n`InvalidStateError`: make it in a handler or effect. Nodes: gain, stereo panner, panner (equal-power; `HRTF` is accepted and\nmixed equal-power), biquad filter, dynamics compressor (no lookahead), buffer source and\noscillator. No analyser, delay, convolver, worklet, media element source or\n`OfflineAudioContext`. A node connected to an `AudioParam` (an LFO) modulates it sample by\nsample on gain, stereo pan and oscillator frequency and detune, once a 128-frame quantum\nelsewhere. A page holds 128 MiB of decoded audio; long or cross-page music plays through\n`lx.audio` in Logic. Its state is `interrupted` while the page or lxapp is hidden or the system\ntook the audio; `resume()` then stays pending until it plays again, so never await it before\ndrawing.",
-      "source": "src/generated/authoring.d.ts:1577",
+      "source": "src/generated/authoring.d.ts:1584",
       "kind": "class",
       "fields": [
         {
@@ -2067,7 +2067,7 @@
       "summary": "",
       "description": "",
       "text": "\"suspended\" | \"running\" | \"interrupted\" | \"closed\"",
-      "source": "src/generated/authoring.d.ts:1605",
+      "source": "src/generated/authoring.d.ts:1612",
       "kind": "type",
       "fields": []
     },
@@ -2075,7 +2075,7 @@
       "name": "AudioDestinationNode",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:1634",
+      "source": "src/generated/authoring.d.ts:1641",
       "kind": "class",
       "fields": [
         {
@@ -2175,7 +2175,7 @@
       "name": "AudioListener",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:1721",
+      "source": "src/generated/authoring.d.ts:1728",
       "kind": "class",
       "fields": [
         {
@@ -2261,7 +2261,7 @@
       "name": "AudioNode",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:1606",
+      "source": "src/generated/authoring.d.ts:1613",
       "kind": "class",
       "fields": [
         {
@@ -2354,7 +2354,7 @@
       "name": "AudioParam",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:1619",
+      "source": "src/generated/authoring.d.ts:1626",
       "kind": "class",
       "fields": [
         {
@@ -2447,7 +2447,7 @@
       "name": "AudioScheduledSourceNode",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:1685",
+      "source": "src/generated/authoring.d.ts:1692",
       "kind": "class",
       "fields": [
         {
@@ -2561,7 +2561,7 @@
       "name": "AudioSession",
       "summary": "`navigator.audioSession`, one for the lxapp's View audio; Logic's `lx.audio` players keep their own focus. `auto`: Web Audio mixes with other apps and obeys the silent switch, and a playing `<video>` takes the device. `ambient` is the same. `playback` stops other apps' audio and plays through the silent switch; after another app takes the audio, it asks again when the page shows.",
       "description": "`navigator.audioSession`, one for the lxapp's View audio; Logic's `lx.audio` players keep their\nown focus. `auto`: Web Audio mixes with other apps and obeys the silent switch, and a playing\n`<video>` takes the device. `ambient` is the same. `playback` stops other apps' audio and\nplays through the silent switch; after another app takes the audio, it asks again when the\npage shows.",
-      "source": "src/generated/authoring.d.ts:1742",
+      "source": "src/generated/authoring.d.ts:1749",
       "kind": "class",
       "fields": [
         {
@@ -2613,7 +2613,7 @@
       "summary": "HTML autocomplete tokens for the system autofill and password manager.",
       "description": "HTML autocomplete tokens for the system autofill and password manager.",
       "text": "\"off\" | \"on\" | \"username\" | \"current-password\" | \"new-password\" | \"one-time-code\" | \"email\" | \"tel\" | \"name\" | \"given-name\" | \"family-name\" | \"street-address\" | \"postal-code\" | \"country\" | \"cc-number\" | \"cc-exp\" | \"cc-csc\" | \"bday\"",
-      "source": "src/generated/authoring.d.ts:1762",
+      "source": "src/generated/authoring.d.ts:1769",
       "kind": "type",
       "fields": []
     },
@@ -2631,7 +2631,7 @@
       "summary": "The only context kind there is.",
       "description": "The only context kind there is.",
       "text": "AudioContext",
-      "source": "src/generated/authoring.d.ts:1604",
+      "source": "src/generated/authoring.d.ts:1611",
       "kind": "type",
       "fields": []
     },
@@ -2648,7 +2648,7 @@
       "name": "BiquadFilterNode",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:1665",
+      "source": "src/generated/authoring.d.ts:1672",
       "kind": "class",
       "fields": [
         {
@@ -2777,7 +2777,7 @@
       "summary": "",
       "description": "",
       "text": "\"lowpass\" | \"highpass\" | \"bandpass\" | \"lowshelf\" | \"highshelf\" | \"peaking\" | \"notch\" | \"allpass\"",
-      "source": "src/generated/authoring.d.ts:1684",
+      "source": "src/generated/authoring.d.ts:1691",
       "kind": "type",
       "fields": []
     },
@@ -2883,7 +2883,7 @@
       "summary": "A transport failure any call can reject with, as the WebView bridge's `BRIDGE_ERROR` defines it.",
       "description": "A transport failure any call can reject with, as the WebView bridge's `BRIDGE_ERROR` defines it.",
       "text": "\"BRIDGE_NOT_READY\" | \"BRIDGE_PROTOCOL_MISMATCH\" | \"BRIDGE_HANDSHAKE_FAILED\" | \"BRIDGE_MALFORMED_MESSAGE\" | \"BRIDGE_METHOD_NOT_FOUND\" | \"BRIDGE_TOPIC_NOT_FOUND\" | \"BRIDGE_CAPABILITY_DENIED\" | \"BRIDGE_OUTBOX_FULL\" | \"BRIDGE_STREAM_OVERFLOW\" | \"BRIDGE_STREAM_CLOSED\" | \"BRIDGE_MESSAGE_TOO_LARGE\"",
-      "source": "src/generated/authoring.d.ts:1765",
+      "source": "src/generated/authoring.d.ts:1772",
       "kind": "type",
       "fields": []
     },
@@ -2937,7 +2937,7 @@
       "name": "Canvas",
       "summary": "A `<canvas>` handle for handlers: attach it with `ref`; it is never null.",
       "description": "A `<canvas>` handle for handlers: attach it with `ref`; it is never null.",
-      "source": "src/generated/authoring.d.ts:1371",
+      "source": "src/generated/authoring.d.ts:1378",
       "kind": "interface",
       "fields": [
         {
@@ -3703,7 +3703,7 @@
       "summary": "What a 2D context draws besides a source string.",
       "description": "What a 2D context draws besides a source string.",
       "text": "ImageBitmap | OffscreenCanvas",
-      "source": "src/generated/authoring.d.ts:1485",
+      "source": "src/generated/authoring.d.ts:1492",
       "kind": "type",
       "fields": []
     },
@@ -4044,7 +4044,7 @@
       "name": "ChoiceOption",
       "summary": "One choice of a `<select>`.",
       "description": "One choice of a `<select>`.",
-      "source": "src/generated/authoring.d.ts:1753",
+      "source": "src/generated/authoring.d.ts:1760",
       "kind": "interface",
       "fields": [
         {
@@ -4200,7 +4200,7 @@
       "summary": "Any CSS color: hex (3, 4, 6 or 8 digits), a named or system color, `transparent`, `currentColor`, a color function, `light-dark()` or `color-mix()`; or a theme role, a role at an alpha percent (`'accent/12'`) or an app color.",
       "description": "Any CSS color: hex (3, 4, 6 or 8 digits), a named or system color, `transparent`,\n`currentColor`, a color function, `light-dark()` or `color-mix()`; or a theme role, a role at an\nalpha percent (`'accent/12'`) or an app color. A role, an app color or a `light-dark()` or\n`color-mix()` of them follows light and dark; a fixed color paints as written in every look.\nWide gamut maps to sRGB. Relative color syntax is not supported.",
       "text": "ColorRole | `${ColorRole}/${number}` | AppColor | NamedColor | SystemColor | \"transparent\" | \"currentColor\" | `#${string}` | `${\"rgb\" | \"rgba\" | \"hsl\" | \"hsla\" | \"hwb\" | \"lab\" | \"lch\" | \"oklab\" | \"oklch\" | \"color\" | \"color-mix\" | \"light-dark\"}(${string})`",
-      "source": "src/generated/authoring.d.ts:1826",
+      "source": "src/generated/authoring.d.ts:1833",
       "kind": "type",
       "fields": []
     },
@@ -4318,7 +4318,7 @@
       "name": "DisabledDays",
       "summary": "Days a date picker will not choose: `weekdays` as `Weekday`s (1 = Monday … 7 = Sunday), and `dates` as `YYYY-MM-DD`, up to 366.",
       "description": "Days a date picker will not choose: `weekdays` as `Weekday`s (1 = Monday … 7 = Sunday), and `dates` as `YYYY-MM-DD`, up to 366.",
-      "source": "src/generated/authoring.d.ts:1751",
+      "source": "src/generated/authoring.d.ts:1758",
       "kind": "interface",
       "fields": [
         {
@@ -4341,7 +4341,7 @@
       "name": "DOMException",
       "summary": "The standard `DOMException`, also a global: the errors web APIs throw, told apart by `name`.",
       "description": "The standard `DOMException`, also a global: the errors web APIs throw, told apart by `name`.",
-      "source": "src/generated/authoring.d.ts:1531",
+      "source": "src/generated/authoring.d.ts:1538",
       "kind": "class",
       "fields": [
         {
@@ -4470,7 +4470,7 @@
       "name": "DynamicsCompressorNode",
       "summary": "The spec's soft-knee compressor with its makeup gain; no lookahead, so no added latency.",
       "description": "The spec's soft-knee compressor with its makeup gain; no lookahead, so no added latency.",
-      "source": "src/generated/authoring.d.ts:1674",
+      "source": "src/generated/authoring.d.ts:1681",
       "kind": "class",
       "fields": [
         {
@@ -4889,7 +4889,7 @@
       "name": "Env",
       "summary": "The page's environment (`view.env`): read-only, and a change re-renders the page.",
       "description": "The page's environment (`view.env`): read-only, and a change re-renders the page.",
-      "source": "src/generated/authoring.d.ts:1770",
+      "source": "src/generated/authoring.d.ts:1777",
       "kind": "interface",
       "fields": [
         {
@@ -5031,7 +5031,7 @@
       "name": "EventTarget",
       "summary": "The standard `EventTarget`, also a global; the engine's own when it has one.",
       "description": "The standard `EventTarget`, also a global; the engine's own when it has one.",
-      "source": "src/generated/authoring.d.ts:1495",
+      "source": "src/generated/authoring.d.ts:1502",
       "kind": "class",
       "fields": [
         {
@@ -5092,7 +5092,7 @@
       "summary": "A number of px, a length (`em` and `%` of the parent's size), or an absolute or relative keyword.",
       "description": "A number of px, a length (`em` and `%` of the parent's size), or an absolute or relative keyword.",
       "text": "number | `${number}${\"px\" | \"pt\" | \"em\" | \"rem\" | \"%\"}` | \"xx-small\" | \"x-small\" | \"small\" | \"medium\" | \"large\" | \"x-large\" | \"xx-large\" | \"xxx-large\" | \"smaller\" | \"larger\"",
-      "source": "src/generated/authoring.d.ts:1833",
+      "source": "src/generated/authoring.d.ts:1840",
       "kind": "type",
       "fields": []
     },
@@ -5101,7 +5101,7 @@
       "summary": "1 to 1000, a keyword, or `bolder`/`lighter` than the parent.",
       "description": "1 to 1000, a keyword, or `bolder`/`lighter` than the parent.",
       "text": "number | \"normal\" | \"bold\" | \"bolder\" | \"lighter\"",
-      "source": "src/generated/authoring.d.ts:1831",
+      "source": "src/generated/authoring.d.ts:1838",
       "kind": "type",
       "fields": []
     },
@@ -5267,7 +5267,7 @@
       "name": "GainNode",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:1637",
+      "source": "src/generated/authoring.d.ts:1644",
       "kind": "class",
       "fields": [
         {
@@ -5368,7 +5368,7 @@
       "summary": "A generic family: `sans-serif`, `serif` and `monospace` are the theme's faces; `system-ui` and `ui-*` the platform's.",
       "description": "A generic family: `sans-serif`, `serif` and `monospace` are the theme's faces; `system-ui` and `ui-*` the platform's.",
       "text": "\"serif\" | \"sans-serif\" | \"monospace\" | \"cursive\" | \"fantasy\" | \"system-ui\" | \"ui-serif\" | \"ui-sans-serif\" | \"ui-monospace\" | \"ui-rounded\" | \"emoji\" | \"math\" | \"fangsong\"",
-      "source": "src/generated/authoring.d.ts:1829",
+      "source": "src/generated/authoring.d.ts:1836",
       "kind": "type",
       "fields": []
     },
@@ -5400,7 +5400,7 @@
       "summary": "A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations.",
       "description": "A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations.",
       "text": "\"selection\" | \"short\" | \"long\"",
-      "source": "src/generated/authoring.d.ts:1767",
+      "source": "src/generated/authoring.d.ts:1774",
       "kind": "type",
       "fields": []
     },
@@ -5408,7 +5408,7 @@
       "name": "Headers",
       "summary": "The standard `Headers`, also a global; names are case-insensitive.",
       "description": "The standard `Headers`, also a global; names are case-insensitive.",
-      "source": "src/generated/authoring.d.ts:1403",
+      "source": "src/generated/authoring.d.ts:1410",
       "kind": "class",
       "fields": [
         {
@@ -5531,7 +5531,7 @@
       "name": "ImageBitmap",
       "summary": "The standard `ImageBitmap`, also a global: pixels held natively, never in JS; only `createImageBitmap` makes one. `close()` frees them at once: close a bitmap after uploading it, since an engine that keeps it (three's `texture.image`) holds the pixels twice.",
       "description": "The standard `ImageBitmap`, also a global: pixels held natively, never in JS; only\n`createImageBitmap` makes one. `close()` frees them at once: close a bitmap after uploading it,\nsince an engine that keeps it (three's `texture.image`) holds the pixels twice.",
-      "source": "src/generated/authoring.d.ts:1477",
+      "source": "src/generated/authoring.d.ts:1484",
       "kind": "class",
       "fields": [
         {
@@ -5561,7 +5561,7 @@
       "name": "ImageBitmapOptions",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:1486",
+      "source": "src/generated/authoring.d.ts:1493",
       "kind": "interface",
       "fields": [
         {
@@ -5613,7 +5613,7 @@
       "summary": "",
       "description": "",
       "text": "GlobalBlob | ImageData | ImageBitmap",
-      "source": "src/generated/authoring.d.ts:1483",
+      "source": "src/generated/authoring.d.ts:1490",
       "kind": "type",
       "fields": []
     },
@@ -6168,7 +6168,7 @@
       "summary": "A CSS named color; any case is taken.",
       "description": "A CSS named color; any case is taken.",
       "text": "\"aliceblue\" | \"antiquewhite\" | \"aqua\" | \"aquamarine\" | \"azure\" | \"beige\" | \"bisque\" | \"black\" | \"blanchedalmond\" | \"blue\" | \"blueviolet\" | \"brown\" | \"burlywood\" | \"cadetblue\" | \"chartreuse\" | \"chocolate\" | \"coral\" | \"cornflowerblue\" | \"cornsilk\" | \"crimson\" | \"cyan\" | \"darkblue\" | \"darkcyan\" | \"darkgoldenrod\" | \"darkgray\" | \"darkgreen\" | \"darkgrey\" | \"darkkhaki\" | \"darkmagenta\" | \"darkolivegreen\" | \"darkorange\" | \"darkorchid\" | \"darkred\" | \"darksalmon\" | \"darkseagreen\" | \"darkslateblue\" | \"darkslategray\" | \"darkslategrey\" | \"darkturquoise\" | \"darkviolet\" | \"deeppink\" | \"deepskyblue\" | \"dimgray\" | \"dimgrey\" | \"dodgerblue\" | \"firebrick\" | \"floralwhite\" | \"forestgreen\" | \"fuchsia\" | \"gainsboro\" | \"ghostwhite\" | \"gold\" | \"goldenrod\" | \"gray\" | \"green\" | \"greenyellow\" | \"grey\" | \"honeydew\" | \"hotpink\" | \"indianred\" | \"indigo\" | \"ivory\" | \"khaki\" | \"lavender\" | \"lavenderblush\" | \"lawngreen\" | \"lemonchiffon\" | \"lightblue\" | \"lightcoral\" | \"lightcyan\" | \"lightgoldenrodyellow\" | \"lightgray\" | \"lightgreen\" | \"lightgrey\" | \"lightpink\" | \"lightsalmon\" | \"lightseagreen\" | \"lightskyblue\" | \"lightslategray\" | \"lightslategrey\" | \"lightsteelblue\" | \"lightyellow\" | \"lime\" | \"limegreen\" | \"linen\" | \"magenta\" | \"maroon\" | \"mediumaquamarine\" | \"mediumblue\" | \"mediumorchid\" | \"mediumpurple\" | \"mediumseagreen\" | \"mediumslateblue\" | \"mediumspringgreen\" | \"mediumturquoise\" | \"mediumvioletred\" | \"midnightblue\" | \"mintcream\" | \"mistyrose\" | \"moccasin\" | \"navajowhite\" | \"navy\" | \"oldlace\" | \"olive\" | \"olivedrab\" | \"orange\" | \"orangered\" | \"orchid\" | \"palegoldenrod\" | \"palegreen\" | \"paleturquoise\" | \"palevioletred\" | \"papayawhip\" | \"peachpuff\" | \"peru\" | \"pink\" | \"plum\" | \"powderblue\" | \"purple\" | \"rebeccapurple\" | \"red\" | \"rosybrown\" | \"royalblue\" | \"saddlebrown\" | \"salmon\" | \"sandybrown\" | \"seagreen\" | \"seashell\" | \"sienna\" | \"silver\" | \"skyblue\" | \"slateblue\" | \"slategray\" | \"slategrey\" | \"snow\" | \"springgreen\" | \"steelblue\" | \"tan\" | \"teal\" | \"thistle\" | \"tomato\" | \"turquoise\" | \"violet\" | \"wheat\" | \"white\" | \"whitesmoke\" | \"yellow\" | \"yellowgreen\"",
-      "source": "src/generated/authoring.d.ts:1816",
+      "source": "src/generated/authoring.d.ts:1823",
       "kind": "type",
       "fields": []
     },
@@ -6176,7 +6176,7 @@
       "name": "OffscreenCanvas",
       "summary": "The standard `OffscreenCanvas`, also a global.",
       "description": "The standard `OffscreenCanvas`, also a global. The canvas `onContext` hands stands for its\n`<canvas>`: its size follows the box at `scale`. `getContext('2d')` returns a CPU-rasterized\n2D context (at most 4096 px a side and 12 megapixels, counted in the page's 256 MiB bitmap\nbudget); `getContext('webgpu')` answers a canvas's one WebGPU context; `'webgl'` and `'webgl2'`\nanswer null, as View has no WebGL.",
-      "source": "src/generated/authoring.d.ts:1518",
+      "source": "src/generated/authoring.d.ts:1525",
       "kind": "class",
       "fields": [
         {
@@ -6255,7 +6255,7 @@
       "name": "OffscreenCanvasRenderingContext2D",
       "summary": "The 2D rendering context of an `OffscreenCanvas`, also a global: the same drawing surface as `CanvasContext`, plus pixel readback (`getImageData`), `canvas` and a no-op `commit`.",
       "description": "The 2D rendering context of an `OffscreenCanvas`, also a global: the same drawing surface as\n`CanvasContext`, plus pixel readback (`getImageData`), `canvas` and a no-op `commit`.",
-      "source": "src/generated/authoring.d.ts:1504",
+      "source": "src/generated/authoring.d.ts:1511",
       "kind": "interface",
       "fields": [
         {
@@ -6847,7 +6847,7 @@
       "name": "OscillatorNode",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:1702",
+      "source": "src/generated/authoring.d.ts:1709",
       "kind": "class",
       "fields": [
         {
@@ -6983,7 +6983,7 @@
       "summary": "`custom` needs `setPeriodicWave`, which View audio lacks.",
       "description": "`custom` needs `setPeriodicWave`, which View audio lacks.",
       "text": "\"sine\" | \"square\" | \"sawtooth\" | \"triangle\" | \"custom\"",
-      "source": "src/generated/authoring.d.ts:1709",
+      "source": "src/generated/authoring.d.ts:1716",
       "kind": "type",
       "fields": []
     },
@@ -7104,7 +7104,7 @@
       "name": "PannerNode",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:1645",
+      "source": "src/generated/authoring.d.ts:1652",
       "kind": "class",
       "fields": [
         {
@@ -8171,7 +8171,7 @@
       "name": "Request",
       "summary": "The standard `Request`, also a global; `url` is resolved against `location.href`.",
       "description": "The standard `Request`, also a global; `url` is resolved against `location.href`.",
-      "source": "src/generated/authoring.d.ts:1426",
+      "source": "src/generated/authoring.d.ts:1433",
       "kind": "class",
       "fields": [
         {
@@ -8215,7 +8215,7 @@
       "name": "RequestInit",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:1416",
+      "source": "src/generated/authoring.d.ts:1423",
       "kind": "interface",
       "fields": [
         {
@@ -8266,7 +8266,7 @@
       "name": "Response",
       "summary": "The standard `Response`, also a global. `body` is null: a body arrives whole, never as a stream.",
       "description": "The standard `Response`, also a global. `body` is null: a body arrives whole, never as a stream.",
-      "source": "src/generated/authoring.d.ts:1435",
+      "source": "src/generated/authoring.d.ts:1442",
       "kind": "class",
       "fields": [
         {
@@ -8541,7 +8541,7 @@
       "name": "StereoPannerNode",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:1641",
+      "source": "src/generated/authoring.d.ts:1648",
       "kind": "class",
       "fields": [
         {
@@ -8713,7 +8713,7 @@
       "summary": "A CSS system color; each is a theme role (`Canvas` is `canvas`), so it follows light and dark.",
       "description": "A CSS system color; each is a theme role (`Canvas` is `canvas`), so it follows light and dark.",
       "text": "\"Canvas\" | \"CanvasText\" | \"AccentColor\" | \"AccentColorText\" | \"Field\" | \"FieldText\" | \"GrayText\" | \"Highlight\" | \"HighlightText\" | \"LinkText\" | \"VisitedText\" | \"ActiveText\" | \"Mark\" | \"MarkText\" | \"ButtonFace\" | \"ButtonText\" | \"ButtonBorder\" | \"SelectedItem\" | \"SelectedItemText\"",
-      "source": "src/generated/authoring.d.ts:1818",
+      "source": "src/generated/authoring.d.ts:1825",
       "kind": "type",
       "fields": []
     },
@@ -9617,9 +9617,9 @@
     {
       "name": "WebGPUCanvas",
       "summary": "`onContext`'s canvas: the project lib's `OffscreenCanvas` when it has one, else View's. `getContext('webgpu')` answers its context; every other type, `'2d'`, `'webgl'` and `'webgl2'` included, answers null.",
-      "description": "`onContext`'s canvas: the project lib's `OffscreenCanvas` when it has one, else View's.\n`getContext('webgpu')` answers its context; every other type, `'2d'`, `'webgl'` and `'webgl2'`\nincluded, answers null.",
+      "description": "`onContext`'s canvas: the project lib's `OffscreenCanvas` when it has one, else View's.\n`getContext('webgpu')` answers its context; every other type, `'2d'`, `'webgl'` and `'webgl2'`\nincluded, answers null.\n\nWebGPU here is the standard, less: no `importExternalTexture`; `copyExternalImageToTexture` takes\nan `ImageBitmap`, `ImageData` or 2D `OffscreenCanvas` (a WebGPU canvas throws `NotSupportedError`);\n`display-p3` and `toneMapping: 'extended'` draw as sRGB standard, with a warning; Metal lists no\n`timestamp-query`; a page holds at most 4 live devices (`OperationError`); `requestDevice()`\noutside `onContext` or a handler rejects `InvalidStateError`. Without Metal or Vulkan,\n`requestAdapter()` resolves null.",
       "text": "{ getContext(type: \"webgpu\", options?: unknown): GPUCanvasContext; getContext(type: string, options?: unknown): null; } & Omit<LibOffscreenCanvas, \"getContext\">",
-      "source": "src/generated/authoring.d.ts:1364",
+      "source": "src/generated/authoring.d.ts:1371",
       "kind": "type",
       "fields": []
     },

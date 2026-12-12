@@ -11760,7 +11760,7 @@ ${compose(hook, seen)}`;}
     } else if (image2 instanceof OffscreenCanvas) {
       w = image2.width;
       h2 = image2.height;
-    } else throw typeError("copyExternalImageToTexture: a View copies from an ImageBitmap or ImageData");
+    } else throw typeError("copyExternalImageToTexture: a View copies from an ImageBitmap, ImageData or OffscreenCanvas");
     if (x + width > w || y + height > h2 || depth > 1)
       throw operationError(`copyExternalImageToTexture: the copy of ${width}\xD7${height}\xD7${depth} from (${x}, ${y}) reaches past the ${w}\xD7${h2} source`);
     if (image2 instanceof ImageBitmap && !id) throw invalidState("copyExternalImageToTexture: the ImageBitmap is closed");
