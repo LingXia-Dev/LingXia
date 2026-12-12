@@ -35,4 +35,8 @@ export async function survivesDeviceLoss(t: Fixture, canvas: Locator, name: stri
   expect(lost.canvases).toContain(name);
   await expect(canvas).toHaveAttribute('data-state', 'open', { timeout: opened });
   await drawsContent(t, canvas);
+  // the page lost its device once and holds a single replacement
+  const { webgpu } = await t.app.view.metrics();
+  expect(webgpu?.lostTotal).toBe(1);
+  expect(webgpu?.devices).toBe(1);
 }
