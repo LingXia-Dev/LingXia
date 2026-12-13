@@ -3036,3 +3036,6 @@ export namespace JSX {
     "canvas": CanvasProps;
   }
 }
+
+// Only declarations written `export` are public: the brand consts are types' keys, not values.
+export {};

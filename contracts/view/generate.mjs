@@ -1003,6 +1003,9 @@ export namespace JSX {
 ${intrinsics}
   }
 }
+
+// Only declarations written \`export\` are public: the brand consts are types' keys, not values.
+export {};
 `;
 }
 
