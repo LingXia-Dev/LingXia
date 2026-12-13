@@ -179,3 +179,78 @@ export function render() {
   await screen.waitFor(() => assert.equal(screen.getByTestId('ready').text, 'yes'), { timeoutMs: 300, stepMs: 40 });
 }));
 
+test('requestLeave dispatches Back handlers in reverse order, skips them on Home, drives useConfirmLeave, and stops after unmount', () => withPage(`import { useLocal, useBackHandler, useConfirmLeave } from '@lingxia/view';
+function BackLayer({ name, onHit }: { name: string; onHit: (name: string) => void }) {
+  useBackHandler(() => { onHit(name); return true; });
+  return <text>{name}</text>;
+}
+export function render() {
+  const mounted = useLocal(true);
+  const log = useLocal<string[]>([]);
+  const guard = useConfirmLeave({ enabled: mounted.value });
+  const push = (name: string) => log.set(prev => [...prev, name]);
+  return <page>
+    <text data-testid="log">{log.value.join(',')}</text>
+    <text data-testid="leaving">{guard.leaving ?? 'none'}</text>
+    {mounted.value ? <view>
+      <BackLayer name="first" onHit={push} />
+      <BackLayer name="second" onHit={push} />
+    </view> : null}
+    <button onClick={guard.stay}>Stay</button>
+    <button onClick={guard.leave}>Leave</button>
+    <button onClick={() => mounted.set(false)}>Unmount</button>
+  </page>;
+}
+`, async screen => {
+  await screen.settle();
+  screen.takeRequests();
+
+  // Back hits the latest mounted BackHandler first (LIFO) and does not ask useConfirmLeave.
+  screen.requestLeave('back');
+  await screen.settle();
+  assert.equal(screen.getByTestId('log').text, 'second');
+  assert.equal(screen.getByTestId('leaving').text, 'none');
+  assert.equal(screen.takeRequests().filter(r => r.method === 'host.navigation.leave').length, 0);
+
+  // Home skips BackHandlers and asks useConfirmLeave.
+  screen.requestLeave('home');
+  await screen.settle();
+  assert.equal(screen.getByTestId('log').text, 'second');
+  assert.equal(screen.getByTestId('leaving').text, 'home');
+
+  // Stay cancels leaving without requesting navigation.leave.
+  screen.click(screen.getByRole('button', { name: 'Stay' }));
+  await screen.settle();
+  assert.equal(screen.getByTestId('leaving').text, 'none');
+  assert.equal(screen.takeRequests().filter(r => r.method === 'host.navigation.leave').length, 0);
+
+  // Confirming leave emits navigation.leave with the reason.
+  screen.requestLeave('home');
+  await screen.settle();
+  assert.equal(screen.getByTestId('leaving').text, 'home');
+  screen.click(screen.getByRole('button', { name: 'Leave' }));
+  await screen.settle();
+  assert.equal(screen.getByTestId('leaving').text, 'none');
+  assert.deepEqual(
+    screen.takeRequests().filter(r => r.method === 'host.navigation.leave').map(r => r.params),
+    [{ reason: 'home' }],
+  );
+
+  // escape('back') keeps overlay-only semantics and does not trigger leave guards.
+  assert.equal(screen.escape('back'), false);
+  assert.equal(screen.getByTestId('leaving').text, 'none');
+
+  // Unmounting removes both BackHandlers and the leave guard so Back leaves directly.
+  screen.click(screen.getByRole('button', { name: 'Unmount' }));
+  await screen.settle();
+  screen.takeRequests();
+  screen.requestLeave('back');
+  await screen.settle();
+  assert.equal(screen.getByTestId('log').text, 'second');
+  assert.deepEqual(
+    screen.takeRequests().filter(r => r.method === 'host.navigation.leave').map(r => r.params),
+    [{ reason: 'back' }],
+  );
+}));
+
+

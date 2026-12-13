@@ -328,6 +328,7 @@ export async function render(page, view, options) {
     reorder: (element, fromIndex, toIndex) => wire.reorder(nodeOf(element), fromIndex, toIndex),
 
     escape: reason => wire.escape(reason),
+    requestLeave: reason => wire.requestLeave(reason),
     command: keys => wire.command(keys),
     haptics: () => wire.haptics(),
     get clipboard() { return wire.clipboard; },

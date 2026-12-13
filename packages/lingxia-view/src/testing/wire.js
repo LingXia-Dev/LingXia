@@ -394,6 +394,8 @@ function screen(host, view, resolved) {
     /** The Back or Escape a device sends: closes the topmost overlay; false when none was open. */
     /** A close request, as Escape (or `back`, `dismiss`) sends it. */
     escape(reason = 'escape') { const closed = host.__lingxiaEscape(reason); handlerFailed(); refresh(); return closed; },
+    /** Simulates a host leave request (`"back"` or `"home"`), dispatching to `useBackHandler` and `useConfirmLeave`. */
+    requestLeave(reason = 'back') { host.__lingxiaRequestLeave(reason); handlerFailed(); bridge?.pump(); refresh(); },
     command(keys) { const ran = host.__lingxiaKeyCommand(keys); bridge?.pump(); refresh(); return ran; },
     /**
      * Moves the clock on by `ms`. Timers that come due on the way run at their own time, in
@@ -556,7 +558,12 @@ function serveBridge(host, actions = {}, channels = {}, clipboard) {
           for (const listener of [...open.get(message.id)?.data ?? []]) listener(copy(message.payload));
         } else if (message.kind === 'ch.close') {
           open.get(message.id)?.end(message.error === undefined ? undefined : copy(message.error));
-        } else if (!answersCopy(message, clipboard, receive)) unanswered.push(copy(message));
+        } else if (!answersCopy(message, clipboard, receive)) {
+          if (message.kind === 'req' && (message.method === 'host.navigation.setLeaveGuard' || message.method === 'host.navigation.leave')) {
+            receive({ v: 2, kind: 'res', id: message.id, ok: true });
+          }
+          unanswered.push(copy(message));
+        }
       }
     },
   };

@@ -192,6 +192,8 @@ export interface Screen {
 
   /** The Back or Escape a device sends: closes the topmost overlay; false when none was open. */
   escape(reason?: "escape" | "back" | "dismiss"): boolean;
+  /** Simulates a host leave request (`"back"` or `"home"`), dispatching to `useBackHandler` and `useConfirmLeave`. */
+  requestLeave(reason?: "back" | "home"): void;
   /** Runs the page's `useKeyCommand` for `"Mod+K"` or `"Alt+ArrowUp"`, as if no editor were focused; false when none bound and enabled takes it. */
   command(keys: `Mod+${string}` | `Alt+${string}`): boolean;
   /** The pulse a handler asked for with `haptics()` since the last call; `null` for none. */
