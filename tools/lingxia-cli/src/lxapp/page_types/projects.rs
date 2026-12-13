@@ -146,8 +146,11 @@ pub(super) fn render(root: &Path, kind: ProjectKind) -> Result<Projects> {
 
     // A `tests/tsconfig.json` makes the tests the user's own project. Tests run under Node or
     // `lxdev test`, so the installed `@types/*` apply; page Logic comes through its declarations.
+    // A `.tsx` there is View JSX: a harness page `render` loads, or a test run under tsx or Vitest.
     let mut tests = common();
     tests.extend([
+        ("jsx", json!("react-jsx")),
+        ("jsxImportSource", json!("@lingxia/view")),
         ("noEmit", json!(true)),
         ("allowImportingTsExtensions", json!(true)),
         ("incremental", json!(true)),
@@ -156,7 +159,11 @@ pub(super) fn render(root: &Path, kind: ProjectKind) -> Result<Projects> {
     let tests_include = if root.join("tests/tsconfig.json").is_file() {
         json!([])
     } else {
-        json!(["../tests/**/*.ts", "../types/**/*.d.ts"])
+        json!([
+            "../tests/**/*.ts",
+            "../tests/**/*.tsx",
+            "../types/**/*.d.ts"
+        ])
     };
     let tests = project(
         &user,
@@ -351,6 +358,8 @@ mod tests {
         assert!(includes(&view, "../shared/**/*.ts"));
         assert!(!includes(&view, "../logic/**/*.ts"));
         assert_eq!(view["references"][0]["path"], "./tsconfig.logic.json");
+        assert!(includes(&tests, "../tests/**/*.tsx"));
+        assert_eq!(tests["compilerOptions"]["jsxImportSource"], "@lingxia/view");
         assert_eq!(
             logic["compilerOptions"]["paths"]["@lingxia/native"],
             json!(["./native.logic.ts"])
