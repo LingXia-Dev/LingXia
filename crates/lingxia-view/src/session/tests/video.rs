@@ -110,3 +110,50 @@ fn a_hidden_page_holds_its_video_and_keeps_the_page_choice_of_play_or_pause() {
     crate::renderer::video_hidden(scope, false);
     assert!(!paused());
 }
+
+/// D5: a page's `<video src>` is a URL source whatever it says, the strings a WebGPU canvas's ring
+/// key or an old scheme would take included, so it never opens a canvas's frames.
+#[test]
+fn a_video_source_string_never_plays_a_webgpu_canvas() {
+    install(|_| Ok(Box::new(Fake::default())));
+    let srcs = [
+        "lx-webgpu://1/webgpu:-1",
+        " LX-WebGPU://1/webgpu:1",
+        "1/webgpu:-1",
+        "webgpu:-1",
+    ];
+    let videos = srcs
+        .iter()
+        .map(|src| format!("h('video',{{src:{src:?},style:{{width:16,height:9}}}})"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let module = crate::session::tests::source(&format!(
+        "function render(){{return h('view',{{}},{videos})}}"
+    ));
+    let mut page = ViewSession::new(&module).unwrap();
+    page.layout(200, 200, 1.0).unwrap();
+    let sources = crate::renderer::gpu::video::sources_of_scope(page.video_scope());
+    assert_eq!(sources.len(), srcs.len(), "{sources:?}");
+    assert!(
+        sources.iter().all(|(_, canvas)| !canvas),
+        "every <video src> is a URL source: {sources:?}"
+    );
+}
+
+/// A page's `<video src>` naming the embedded web view scheme is an ordinary URL source: it never
+/// plays a `<webview>`'s captures, which only the scene builder's typed source reaches.
+#[test]
+fn a_video_source_string_never_plays_a_webview() {
+    install(|_| Ok(Box::new(Fake::default())));
+    let module = crate::session::tests::source(
+        "function render(){return h('view',{},h('video',{src:'lx-webview://1/el:web',style:{width:16,height:9}}))}",
+    );
+    let mut page = ViewSession::new(&module).unwrap();
+    page.layout(200, 200, 1.0).unwrap();
+    let sources = crate::renderer::gpu::video::sources_of_scope(page.video_scope());
+    assert_eq!(sources.len(), 1, "{sources:?}");
+    assert!(
+        !crate::renderer::gpu::video::is_web_player(&sources[0].0),
+        "a <video src> string is not a web view's captures"
+    );
+}

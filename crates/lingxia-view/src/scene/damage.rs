@@ -228,6 +228,41 @@ impl Region {
 }
 
 impl DisplayList {
+    fn same_frame(&self, previous: &DisplayList) -> bool {
+        (self.width, self.height, self.scale) == (previous.width, previous.height, previous.scale)
+            && self.see_through == previous.see_through
+            && self.web_pictures == previous.web_pictures
+    }
+
+    /// An image or web view picture whose pixels changed under the same key, and a player's
+    /// frames, are not in the paints; `frames_kept` takes a player's paint as unchanged.
+    fn same_step(
+        &self,
+        previous: &DisplayList,
+        step: &Step,
+        other: &Step,
+        frames_kept: bool,
+    ) -> bool {
+        if step.reach != other.reach
+            || step.transform != other.transform
+            || step.paint != other.paint
+        {
+            return false;
+        }
+        let same = |key: &String| match (self.images.get(key), previous.images.get(key)) {
+            (Some(a), Some(b)) => a.same_pixels(b),
+            (None, None) => true,
+            _ => false,
+        };
+        match step.paint {
+            Paint::Image { src: key, .. } | Paint::WebHole { picture: key, .. } => same(key),
+            // A canvas resolves the images it names when it is drawn.
+            Paint::Canvas { drawing, .. } => drawing.0.image_sources().iter().all(same),
+            Paint::Video { .. } => frames_kept,
+            _ => true,
+        }
+    }
+
     /// The device boxes `[x0, y0, x1, y1]`, disjoint, that differ from `previous`'s frame,
     /// which a renderer keeping that frame redraws: none when nothing does, `None` when the
     /// whole frame must be. With `kept_backdrops`, a backdrop nothing beneath changed is not
@@ -237,37 +272,28 @@ impl DisplayList {
         previous: &DisplayList,
         kept_backdrops: bool,
     ) -> Option<Vec<[u16; 4]>> {
-        if (self.width, self.height, self.scale)
-            != (previous.width, previous.height, previous.scale)
-            || self.see_through != previous.see_through
-            || self.web_pictures != previous.web_pictures
-        {
+        self.damage(previous, kept_backdrops, false)
+    }
+
+    /// [`Self::damage_since`] with the players' frames kept: what a renderer that draws them
+    /// on its own redraws.
+    pub(crate) fn damage_but_frames(&self, previous: &DisplayList) -> Option<Vec<[u16; 4]>> {
+        self.damage(previous, false, true)
+    }
+
+    fn damage(
+        &self,
+        previous: &DisplayList,
+        kept_backdrops: bool,
+        frames_kept: bool,
+    ) -> Option<Vec<[u16; 4]>> {
+        if !self.same_frame(previous) {
             return None;
         }
         let (new, new_whole) = steps(self).ok()?;
         let (old, old_whole) = steps(previous).ok()?;
-        // An image or web view picture whose pixels changed under the same key, and a player's
-        // frames, are not in the paints.
-        let unchanged = |step: &Step, other: &Step| -> bool {
-            if step.reach != other.reach
-                || step.transform != other.transform
-                || step.paint != other.paint
-            {
-                return false;
-            }
-            let same = |key: &String| match (self.images.get(key), previous.images.get(key)) {
-                (Some(a), Some(b)) => a.same_pixels(b),
-                (None, None) => true,
-                _ => false,
-            };
-            match step.paint {
-                Paint::Image { src: key, .. } | Paint::WebHole { picture: key, .. } => same(key),
-                // A canvas resolves the images it names when it is drawn.
-                Paint::Canvas { drawing, .. } => drawing.0.image_sources().iter().all(same),
-                Paint::Video { .. } => false,
-                _ => true,
-            }
-        };
+        let unchanged =
+            |step: &Step, other: &Step| self.same_step(previous, step, other, frames_kept);
         let prefix = new
             .iter()
             .zip(&old)

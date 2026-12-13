@@ -52,6 +52,8 @@ impl ViewSession {
         );
         let swapped = (|| {
             self.module = self.execute(|| {
+                task::mark_module(&self.context, false)?;
+                self.standard_timers.module(false);
                 let module = self.modules.run_page(&self.context, source)?;
                 let missing: String = self
                     .context
@@ -69,6 +71,11 @@ impl ViewSession {
             seed_lowered(&self.context, &self.module);
             self.started(true)
         })();
+        // Old module or new, page code runs as the page's tasks again.
+        if !self.poisoned.get() {
+            self.eval("__lingxiaPageTasks(true)")?;
+        }
+        self.standard_timers.module(true);
         match swapped {
             Ok(()) => self.eval("__lingxiaHotSwap.settle()"),
             Err(error) => {
@@ -102,6 +109,7 @@ impl ViewSession {
             self.chunks.clone(),
         )?;
         self.exchange_isolate(&mut fresh);
+        self.set_package_base(self.package_base.clone())?;
         // The new isolate's boxes, scroll visibility and players start unmeasured: report each anew.
         let reported = (
             std::mem::take(&mut self.boxes),
@@ -160,7 +168,39 @@ impl ViewSession {
         std::mem::swap(&mut self.canvas_animating, &mut other.canvas_animating);
         // Timers and overlay wakes belong to their isolate too.
         std::mem::swap(&mut self.timers, &mut other.timers);
+        std::mem::swap(&mut self.standard_timers, &mut other.standard_timers);
+        std::mem::swap(&mut self.bitmaps, &mut other.bitmaps);
+        std::mem::swap(&mut self.bitmap_decodes, &mut other.bitmap_decodes);
+        std::mem::swap(
+            &mut self.offscreen2d_encodes,
+            &mut other.offscreen2d_encodes,
+        );
         std::mem::swap(&mut self.isolate, &mut other.isolate);
+        // Fetch ids are unique across isolates: one the old isolate started lands on nothing.
+        std::mem::swap(&mut self.fetches, &mut other.fetches);
+        std::mem::swap(&mut self.yield_wanted, &mut other.yield_wanted);
+        std::mem::swap(&mut self.task_window, &mut other.task_window);
+        // Devices belong to their isolate: the old one's go with it.
+        #[cfg(feature = "gpu")]
+        {
+            std::mem::swap(&mut self.webgpu, &mut other.webgpu);
+            std::mem::swap(&mut self.webgpu_pending, &mut other.webgpu_pending);
+            // Canvas rings are the page's, keyed by its renderer's scope: the new isolate draws
+            // into the rings the old one showed, whose frames stay on show until it does.
+            self.webgpu
+                .borrow_mut()
+                .set_scope(self.renderer.videos.scope());
+            other
+                .webgpu
+                .borrow_mut()
+                .set_scope(other.renderer.videos.scope());
+        }
+        #[cfg(feature = "audio")]
+        {
+            // Contexts belong to their isolate; the page's lxapp, visibility and wake stay.
+            std::mem::swap(&mut self.audio, &mut other.audio);
+            audio::carry(&other.audio, &self.audio);
+        }
         std::mem::swap(&mut self.renderer.canvases, &mut other.renderer.canvases);
         // Requests and answers carry the isolate's tokens; the old isolate's die with it.
         std::mem::swap(&mut self.canvas_pictures, &mut other.canvas_pictures);

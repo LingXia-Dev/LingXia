@@ -1322,7 +1322,8 @@ mod tests {
 
     #[test]
     fn an_attempt_end_clears_the_page_environment_it_pinned() {
-        use crate::view_env::tests::{DARK, pin, sent};
+        use crate::view_env::tests::{DARK, pin, sent, serial};
+        let _serial = serial();
         let runtime = AutomationRuntime::new().expect("automation runtime");
         let source = r#"
 (async () => {
@@ -1394,7 +1395,8 @@ mod tests {
 
     #[test]
     fn an_aborted_run_clears_the_page_environments_it_pinned() {
-        use crate::view_env::tests::{pin, wait_cleared};
+        use crate::view_env::tests::{pin, serial, wait_cleared};
+        let _serial = serial();
         let runtime = AutomationRuntime::new().expect("automation runtime");
         let started = start(&runtime, SLOW_PROGRAM, 30_000);
         let page = pin(&started.run_id, None, "env-manager-abort");
@@ -1413,7 +1415,8 @@ mod tests {
 
     #[test]
     fn a_lost_controller_clears_the_page_environments_its_run_pinned() {
-        use crate::view_env::tests::{DARK, pin, sent, wait_cleared};
+        use crate::view_env::tests::{DARK, pin, sent, serial, wait_cleared};
+        let _serial = serial();
         let runtime =
             AutomationRuntime::with_controller_lease(Duration::from_millis(500)).expect("runtime");
         let started = start(&runtime, SLOW_PROGRAM, 30_000);

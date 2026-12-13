@@ -1,11 +1,18 @@
 mod anchor_center;
 mod animation;
+#[cfg(feature = "audio")]
+mod audio;
 mod canvas;
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+mod canvas_capture;
 mod checked_style;
 mod decoration;
 mod drag;
 mod editor_runs;
+mod fetch;
 mod flex_direction;
+#[cfg(feature = "gpu")]
+mod hello_webgpu;
 mod host;
 mod images;
 mod inert;
@@ -14,18 +21,24 @@ mod large_page;
 mod list_append;
 mod list_end_resize;
 mod lowered;
+mod offscreen2d;
 mod popover_room;
 mod refusal;
-mod retransform;
 mod reorder;
+mod retransform;
 mod scroll_edge_extent;
 mod side_style;
 mod spotlight;
+mod std_timers;
 mod surface_lines;
+mod task;
 #[cfg(feature = "gpu")]
 mod video;
+#[cfg(feature = "gpu")]
+mod webgpu;
 mod webview;
 mod wire_patch;
+mod worker_scope;
 
 use super::*;
 use crate::interaction::view::{ClickInfo, Modifiers, PointerKind};
@@ -784,7 +797,7 @@ pub(crate) fn hot_chunks() -> crate::ChunkLoader {
 
 /// The checkpoint the compiler inserts at loop and function entries; specs that rely on
 /// interruption without native preemption write it where the compiler would.
-pub(crate) const CHECK: &str = "if(__lx_load(__lx_abort,0))throw __lx_abort;";
+pub(crate) const CHECK: &str = "if(--__lx_b<0&&__lx_cp())throw __lx_abort;";
 
 /// A page file as the compiler emits it, around the cjs `body`.
 pub(crate) fn page(body: &str) -> String {
@@ -805,7 +818,7 @@ pub(crate) fn manifest() -> serde_json::Value {
 pub(crate) fn script_module(body: &str, mut manifest: serde_json::Value) -> String {
     manifest["checkpoints"] = body.matches(CHECK).count().into();
     format!(
-        "// LingXia View module; {manifest}\n(function (require, module, exports, __lx_abort, __lx_load) {{\"use strict\";\n{body}\n}})"
+        "// LingXia View module; {manifest}\n(function (require, module, exports, __lx_abort) {{\"use strict\";\n{body}\n}})"
     )
 }
 
@@ -2030,7 +2043,7 @@ fn a_render_that_runs_out_of_time_names_the_element_it_was_building() {
     hard_deadline(|| {
         short_limit();
         let module = source(
-            "function Spin(){if(__lx_load(__lx_abort,0))throw __lx_abort;for(;;){if(__lx_load(__lx_abort,0))throw __lx_abort;}}\nfunction render(){return h('view',{__loc:'page.tsx:2:10'},h(Spin,{__loc:'page.tsx:3:5'}))}",
+            "function Spin(){if(--__lx_b<0&&__lx_cp())throw __lx_abort;for(;;){if(--__lx_b<0&&__lx_cp())throw __lx_abort;}}\nfunction render(){return h('view',{__loc:'page.tsx:2:10'},h(Spin,{__loc:'page.tsx:3:5'}))}",
         );
         let mut page = ViewSession::new(&module).unwrap();
         let error = page.layout(100, 100, 1.0).err().unwrap();
@@ -2125,7 +2138,7 @@ fn a_handler_that_runs_out_of_time_names_no_element() {
         // List rows resolve while encoding, after the page's own elements: the last of them must
         // not be blamed for a handler that spins later.
         let module = source(
-            "function render(){return h('view',{},h('button',{onClick:()=>{if(__lx_load(__lx_abort,0))throw __lx_abort;for(;;){if(__lx_load(__lx_abort,0))throw __lx_abort;}},style:{height:40}},'spin'),h(List,{style:{height:120},items:[1,2,3],getKey:i=>String(i),renderItem:i=>h('text',{__loc:'page.tsx:4:7',style:{height:40}},String(i))}))}",
+            "function render(){return h('view',{},h('button',{onClick:()=>{if(--__lx_b<0&&__lx_cp())throw __lx_abort;for(;;){if(--__lx_b<0&&__lx_cp())throw __lx_abort;}},style:{height:40}},'spin'),h(List,{style:{height:120},items:[1,2,3],getKey:i=>String(i),renderItem:i=>h('text',{__loc:'page.tsx:4:7',style:{height:40}},String(i))}))}",
         );
         let mut page = ViewSession::new(&module).unwrap();
         let frame = page.layout(200, 200, 1.0).unwrap();
@@ -2450,7 +2463,7 @@ fn composed_text_reaches_the_page_and_survives_blur_through_input_requests() {
     );
 }
 
-const BURNING: &str = "function render({data}){__burn(data.burn);if(data.hang)for(;;){if(__lx_load(__lx_abort,0))throw __lx_abort;}return h('text',{},String(data.label))}";
+const BURNING: &str = "function render({data}){__burn(data.burn);if(data.hang)for(;;){if(--__lx_b<0&&__lx_cp())throw __lx_abort;}return h('text',{},String(data.label))}";
 
 /// A page whose render burns `{data.burn}` ms of this thread's CPU time in a native call, so
 /// a target is exact whatever the engine's speed (the JIT tiering up mid-spec, a loaded host),

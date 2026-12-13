@@ -21,6 +21,8 @@ pub(crate) struct BackdropKey {
     pub beneath: Vec<Paint>,
     /// Each layer video's picture size beneath once its layer shows a frame: that clears its box.
     pub layers: Vec<Option<[u16; 2]>>,
+    /// The frames each player beneath has bound: a live canvas or video changes every one.
+    pub frames: Vec<u64>,
     pub clip: ClipSnapshot,
     pub blur: f32,
     pub saturation: f32,
@@ -68,6 +70,13 @@ pub(crate) fn keys(plan: &Plan, display: &crate::DisplayList) -> VecDeque<Backdr
                         Paint::Video { player, .. } => {
                             Some(crate::renderer::video::layer_size(player))
                         }
+                        _ => None,
+                    })
+                    .collect(),
+                frames: beneath
+                    .iter()
+                    .filter_map(|paint| match paint {
+                        Paint::Video { player, .. } => Some(crate::renderer::video::frames(player)),
                         _ => None,
                     })
                     .collect(),
@@ -259,6 +268,7 @@ pub(crate) fn test_key(index: u16) -> BackdropKey {
         images: Vec::new(),
         beneath: Vec::new(),
         layers: Vec::new(),
+        frames: Vec::new(),
         clip: ClipSnapshot {
             bounds: [0.0; 4],
             radius: 0.0,
@@ -283,6 +293,7 @@ mod tests {
             images: Vec::new(),
             beneath: vec![Paint::PopClip],
             layers: vec![None],
+            frames: vec![3],
             clip: ClipSnapshot {
                 bounds: [40.0, 400.0, 1000.0, 1500.0],
                 radius: 48.0,
@@ -301,7 +312,7 @@ mod tests {
         let mut cache = BackdropCache::default();
         cache.insert(key(), 1, 10, 100);
         assert_eq!(cache.get(&key()), Some(1), "an unchanged backdrop hits");
-        let changes: [fn(&mut BackdropKey); 8] = [
+        let changes: [fn(&mut BackdropKey); 9] = [
             |k| k.beneath.push(Paint::PopOpacity),
             |k| k.clip.bounds[1] = 380.0,
             |k| k.blur = 24.0,
@@ -311,6 +322,8 @@ mod tests {
             |k| k.images.push(("cover.png".into(), 7)),
             // A layer video beneath shows its first frame.
             |k| k.layers[0] = Some([1280, 720]),
+            // A player beneath binds its next frame.
+            |k| k.frames[0] = 4,
         ];
         for change in changes {
             let mut changed = key();

@@ -743,6 +743,59 @@ fn put_image_data_replaces_pixels_outside_the_clip_transform_and_alpha() {
 }
 
 #[test]
+fn bitmaps_and_canvases_draw_at_once_as_they_were_at_the_call() {
+    let mut page = ViewSession::new(&source(
+        "function render(){return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{paint:ctx=>{globalThis.paints=(globalThis.paints||0)+1;\
+         const s=new OffscreenCanvas(4,4).getContext('2d');s.fillStyle='#ff0000';s.fillRect(0,0,4,4);\
+         ctx.drawImage(s.canvas,0,0);s.fillStyle='#0000ff';s.fillRect(0,0,4,4);ctx.drawImage(s.canvas,10,0,8,8);\
+         const b=s.canvas.transferToImageBitmap();ctx.drawImage(b,20,0);ctx.drawImage(b,24,0);b.close();\
+         const t=new OffscreenCanvas(2,1).getContext('2d');t.fillStyle='#ff0000';t.fillRect(0,0,1,1);t.fillStyle='#0000ff';t.fillRect(1,0,1,1);\
+         ctx.fillStyle=ctx.createPattern(t.canvas,'repeat');t.fillStyle='#00ff00';t.fillRect(0,0,2,1);ctx.fillRect(0,30,40,10)},\
+         'aria-label':'Pad',style:{width:40,height:40}}))}",
+    ))
+    .unwrap();
+    let frame = painted(&mut page, 100, 100).unwrap().rasterize().unwrap();
+    let at =
+        |x: usize, y: usize| frame.pixels.data_as_u8_slice()[(y * 100 + x) * 4..][..4].to_vec();
+    assert_eq!(
+        at(1, 1),
+        [255, 0, 0, 255],
+        "the first frame, drawn red as at the call"
+    );
+    assert_eq!(
+        at(5, 5),
+        [255, 255, 255, 255],
+        "three arguments: its pixel size"
+    );
+    assert_eq!(
+        at(15, 5),
+        [0, 0, 255, 255],
+        "the later call draws blue, scaled"
+    );
+    assert_eq!(
+        at(21, 1),
+        [0, 0, 255, 255],
+        "a bitmap closed after the call"
+    );
+    assert_eq!(at(25, 1), [0, 0, 255, 255], "drawn twice from one hold");
+    assert_eq!(
+        at(0, 35),
+        [255, 0, 0, 255],
+        "the pattern as at createPattern"
+    );
+    assert_eq!(at(1, 35), [0, 0, 255, 255]);
+    // The drawing crossed: only each paint's pattern, until collected, holds pixels.
+    let paints = page
+        .execute(|| {
+            page.context
+                .eval::<f64>(rong::Source::from_bytes("globalThis.paints"))
+                .map_err(|e| crate::engine::js_error(&page.context, e))
+        })
+        .unwrap();
+    assert_eq!(page.bitmaps.lock().unwrap().holding(), paints as usize);
+}
+
+#[test]
 fn a_pattern_repeats_its_image_along_the_axes_it_names_once_bound() {
     let mut page = ViewSession::new(&source(
         "function render(){return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{paint:ctx=>{\

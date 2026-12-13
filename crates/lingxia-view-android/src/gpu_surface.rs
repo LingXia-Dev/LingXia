@@ -252,6 +252,7 @@ pub(super) fn prepare(
         "transientBytes": presenter.transient_bytes(),
         "compositeBytes": presenter.composite_bytes(),
         "sceneCacheHit": presenter.scene_cache_hit(),
+        "videoQuads": presenter.drew_quads(),
         "gpuDevices": presenter.context().device_count()?,
         "gpuRenderers": presenter.context().renderer_count()?,
     })))

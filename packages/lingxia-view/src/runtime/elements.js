@@ -23,6 +23,7 @@ import { recall, enter, leave, remember, noteEnv, noteRead } from './memo.js';
 import { isProvider, provide } from './context.js';
 import { playerName, videoStatus, videoError, fullscreenHandler } from './video.js';
 import { canvasCell, resolveCanvas, canvasLayout } from './canvas.js';
+import { canvasKind, resolveWebGPUCanvas } from './gpu-canvas.js';
 import { shownInDialog } from './fullscreen.js';
 import { enterScope } from './hot-swap.js';
 import { fieldText } from './calendar.js';
@@ -950,9 +951,9 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       if (onLayout !== undefined && typeof onLayout !== 'function') throw Error('VIEW_PROP: onLayout takes a function');
       const sized = tag === 'canvas' ? canvasCell(props, identity) : undefined;
       on('onLayout', (payload, timeStamp) => {
-        const { width, height, minContentWidth, maxContentWidth, truncated = false } = JSON.parse(payload);
+        const { width, height, minContentWidth, maxContentWidth, truncated = false, scale } = JSON.parse(payload);
         const size = { width, height, minContentWidth, maxContentWidth, truncated };
-        if (sized) canvasLayout(sized, width, height);
+        if (sized) canvasLayout(sized, width, height, scale);
         if (refCell) layoutReached(refCell, size);
         onLayout?.(Object.freeze({ ...size, timeStamp }));
       }, 'text');
@@ -1263,7 +1264,9 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     case 'canvas': {
       check.label(props.ariaLabel, 'VIEW_CANVAS', true);
       wire('ariaLabel', props.ariaLabel);
-      wire('canvasDrawing', resolveCanvas(props, identity));
+      const cell = canvasCell(props, identity);
+      const gpu = canvasKind(props, cell) === 'webgpu' ? resolveWebGPUCanvas(props, cell) : undefined;
+      wire('canvasDrawing', resolveCanvas(props, identity, gpu));
       break;
     }
     case 'vector': {

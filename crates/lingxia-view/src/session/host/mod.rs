@@ -26,6 +26,7 @@ mod dispatch;
 mod drag;
 mod edits;
 mod environment;
+mod fetch;
 mod fonts;
 mod frame_stats;
 mod glide;
@@ -42,6 +43,8 @@ mod panics;
 mod problems;
 mod pump;
 pub use pump::FRAME_GAP;
+#[cfg(feature = "audio")]
+mod audio;
 mod reveal;
 mod snap;
 mod telemetry;
@@ -115,6 +118,9 @@ pub struct FrameSnapshot {
     pub feedback: crate::interaction::chrome::FeedbackStyle,
     /// The presenter's own counters, reported with the metrics.
     counters: serde_json::Map<String, serde_json::Value>,
+    /// Where `page frame` finds the page's WebGPU stats, which change between frames.
+    #[cfg(feature = "gpu")]
+    gpu_scope: u64,
     /// The warning for a render in this frame that finished past its budget.
     overrun: Option<String>,
     /// `onFrame` runs of this frame that overran their budget.
@@ -433,6 +439,9 @@ struct Main<F> {
     /// `@font-face` fetches in flight, by token.
     fonts: std::collections::HashMap<u64, super::fonts::FontFace>,
     next_font: u64,
+    /// Page `fetch`es in flight: the page and its fetch id, by token.
+    fetches: std::collections::HashMap<u64, (PageTicket, u32)>,
+    next_fetch: u64,
     /// When the players' states were last turned into events.
     video_flushed: Option<Duration>,
     /// When playback time last reached the page, and the scroll revision seen then.
@@ -779,6 +788,8 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     images: ImageRequests::default(),
                     fonts: Default::default(),
                     next_font: 0,
+                    fetches: Default::default(),
+                    next_fetch: 0,
                     video_flushed: None,
                     video_time_flushed: None,
                     video_scroll_revision: 0,
@@ -1998,6 +2009,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
             Some("environment") => self.set_test_environment(request),
             Some("advanceMotion") => self.advance_motion(request),
             Some("advanceFrames") => self.advance_frames(request),
+            Some("loseDevice") => self.lose_device((!css.is_empty()).then_some((css, index))),
             Some("advanceTime") => self.advance_time(request),
             Some("pinState") => {
                 let hover = request["hover"]
@@ -2043,6 +2055,31 @@ impl<A: PlatformAdapter> ViewHost<A> {
 
     /// `{op: "advanceFrames", count, deltaMs}`: on a still page, run `count` canvas frames
     /// `deltaMs` apart, one presented frame each; poll `result` until the last has presented.
+    /// `{op: "loseDevice", css?, index?}`: lose the page's WebGPU devices, or only the one the
+    /// matched canvas draws with, and end the canvas contexts on them; each canvas opens one
+    /// replacement when the page is next about to show. Poll `result` for `{ devices, canvases }`.
+    fn lose_device(
+        &self,
+        target: Option<(&str, Option<usize>)>,
+    ) -> Result<serde_json::Value, String> {
+        let canvas = target
+            .map(|(css, index)| self.inner.main().interaction.canvas_target(css, index))
+            .transpose()?;
+        let call = self.automation_call()?;
+        self.inner.work(
+            Guard::Page(self.inner.lifecycle.page()),
+            move |_, session| session.lose_gpu_canvases(canvas),
+            move |inner, result| {
+                let result =
+                    result.unwrap_or_else(|| Err("E_PAGE_NOT_READY: the page went away".into()));
+                if let Some(slot) = inner.main().automation_calls.get_mut(&call) {
+                    *slot = Some(result);
+                }
+            },
+        );
+        Ok(serde_json::json!({ "call": call }))
+    }
+
     fn advance_frames(&self, request: &serde_json::Value) -> Result<serde_json::Value, String> {
         let count = request["count"]
             .as_u64()
@@ -2616,21 +2653,57 @@ impl<A: PlatformAdapter> Inner<A> {
             panics::watch();
             // No session means the load failed and showed why; a later job has nothing to run on.
             let id = *inner.page.lock().unwrap_or_else(|p| p.into_inner());
+            let (mut asked_frame, mut yielded) = (false, false);
             let result = id.filter(|_| inner.current(guard)).map(|id| {
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     let session = app.page(id)?;
                     inner.set_loudness(session);
                     session.set_shown_time(inner.shown_ms());
+                    crate::session::std_timers::set_host_now(inner.adapter.now());
+                    let framed = session.words.marked(crate::engine::words::FRAME);
                     let result = job(&inner, session);
+                    asked_frame = !framed && session.words.marked(crate::engine::words::FRAME);
                     if let Some(due) = session.take_timer_due() {
                         inner.timers_reported(due);
                     }
+                    if let Some(due) = session.take_standard_due() {
+                        inner.standard_reported(due);
+                    }
+                    let wanted = session.take_fetches();
+                    if !wanted.is_empty() {
+                        inner.fetches_wanted(wanted);
+                    }
+                    for decode in session.take_bitmap_decodes() {
+                        inner.decode_bitmap(decode);
+                    }
+                    for encode in session.take_offscreen2d_encodes() {
+                        inner.encode_offscreen2d(encode);
+                    }
+                    #[cfg(feature = "gpu")]
+                    for poller in session.take_gpu_pollers() {
+                        inner.poll_gpu(poller);
+                    }
+                    yielded = session.take_yield();
+                    #[cfg(feature = "audio")]
+                    inner.audio_after_job(session);
                     result
                 }))
                 .unwrap_or_else(|panic| Err(panics::describe(panic)))
             });
             let host = inner.clone();
-            inner.adapter.post(Box::new(move || done(&host, result)));
+            inner.adapter.post(Box::new(move || {
+                // A frame callback queued by a job that changed nothing: no frame would come
+                // for it unless one is already on its way.
+                if asked_frame && !host.main().animating {
+                    host.schedule();
+                }
+                done(&host, result);
+                // After `done`, whose frame for what the job changed then reaches the worker
+                // first: as in a browser, a yield's continuation waits behind a due frame.
+                if yielded {
+                    host.yield_asked();
+                }
+            }));
         };
         if background {
             self.worker.run_background(run);
@@ -2710,8 +2783,12 @@ impl<A: PlatformAdapter> Inner<A> {
                             host.adapter.console(level, message);
                         }
                     });
+                crate::session::std_timers::set_host_now(inner.adapter.now());
                 let created = app.create_with_console(&source, logic, Some(console))?;
                 let scope = app.page(created)?.webview_scope();
+                if let Some(due) = app.page(created)?.take_standard_due() {
+                    inner.standard_reported(due);
+                }
                 *slot = Some(created);
                 Ok(Some(scope))
             }))
@@ -2720,6 +2797,9 @@ impl<A: PlatformAdapter> Inner<A> {
             inner.adapter.post(Box::new(move || match result {
                 Ok(Some(scope)) if !host.main().disposed && host.lifecycle.loaded(page) => {
                     host.main().webviews.set_scope(scope);
+                    // The loaded page learns whether it shows: a WebGPU canvas opens only then.
+                    let visible = host.main().visible && !host.window_stopped();
+                    host.hide_videos(!visible);
                     host.adapter.loaded();
                     host.main().dirty = true;
                     host.main().spare_due = true;
@@ -2820,7 +2900,8 @@ impl<A: PlatformAdapter> Inner<A> {
         self.adapter.clear_webviews();
         self.deliver(effects);
         self.lifecycle.dispose();
-        for token in cancelled.into_iter().chain(self.take_font_fetches()) {
+        let cancelled = cancelled.into_iter().chain(self.take_fetch_tokens());
+        for token in cancelled.chain(self.take_font_fetches()) {
             self.adapter.cancel(token);
         }
         let inner = self.clone();
@@ -2840,6 +2921,18 @@ impl<A: PlatformAdapter> Inner<A> {
             };
             if let Ok(session) = app.page(id) {
                 crate::renderer::video_hidden(session.video_scope(), hidden);
+                // A hidden page's own contexts fall silent; shown, they play on.
+                #[cfg(feature = "audio")]
+                if let Err(error) = session.audio_visible(!hidden) {
+                    log::warn!(target: "lingxia_view", "VIEW_AUDIO: {error}");
+                }
+                // About to show: WebGPU canvases open contexts and take resizes as next tasks.
+                if let Err(error) = session.gpu_canvas_visible(!hidden) {
+                    log::warn!(target: "lingxia_view", "VIEW_CANVAS: {error}");
+                }
+                if session.take_yield() {
+                    inner.yield_asked();
+                }
             }
         });
     }

@@ -16,7 +16,7 @@ gpu = ["lingxia-view/gpu", "dep:raw-window-handle"]
 hot-swap = ["lingxia-view/hot-swap"]
 
 [dependencies]
-lingxia-view = { workspace = true }
+lingxia-view = { workspace = true, features = ["audio"] }
 jni = "0.22.4"
 roxmltree = "0.21.1"
 log = { workspace = true }

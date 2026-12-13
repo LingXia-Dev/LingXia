@@ -19,6 +19,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 mod adapter;
+mod audio;
 mod clipboard;
 mod composition;
 mod cursors;
@@ -535,6 +536,7 @@ impl Page {
         let worker = ViewWorker::shared(worker)?;
         let hwnd = create()?;
         video::install();
+        lingxia_view::audio::install_output(audio::open);
         let host = ViewHost::new(WindowsAdapter::new(token, shell, dispatcher), worker, logic);
         let _ = host.adapter().host.set(host.downgrade());
         host.adapter().hwnd.store(hwnd, Ordering::Release);

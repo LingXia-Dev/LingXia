@@ -16,6 +16,10 @@ pub(crate) const ERRORS: u32 = 256;
 pub(crate) const AUTOMATION: u32 = 512;
 pub(crate) const TIMERS: u32 = 1024;
 pub(crate) const LOCAL: u32 = 2048;
+/// Set exactly while `requestAnimationFrame` callbacks wait for a frame.
+pub(crate) const FRAME: u32 = 4096;
+/// Set when any 2D `OffscreenCanvas` has draw ops waiting to flush at task end.
+pub(crate) const OFFSCREEN_2D: u32 = 8192;
 /// What a bridge step takes.
 pub(crate) const BRIDGE: u32 = FAILURE | REQUESTS | ERRORS | AUTOMATION | TIMERS | LOCAL;
 
@@ -43,6 +47,11 @@ impl HostWords {
     /// Whether any of `bits` is marked: a take for them has something to hand over.
     pub(crate) fn marked(&self, bits: u32) -> bool {
         self.0.u32_at(0).load(Ordering::Relaxed) & bits != 0
+    }
+
+    /// Clears `bits` and returns whether any of them was set.
+    pub(crate) fn take(&self, bits: u32) -> bool {
+        self.0.u32_at(0).fetch_and(!bits, Ordering::Relaxed) & bits != 0
     }
 
     /// The environment reads the last render left.

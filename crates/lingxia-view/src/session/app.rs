@@ -2,6 +2,27 @@ use crate::ViewSession;
 use crate::engine::RongJS;
 use rong::JSEngine;
 use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
+
+static PACKAGE_BASES: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
+
+/// Registers or clears the package root URL (`lx://lxapp/<appid>/`, a plugin's own) that pages of
+/// a View worker key `fetch` against and name as `location.href`.
+pub fn set_app_package_base(worker_key: &str, base: Option<String>) {
+    let mut bases = PACKAGE_BASES.lock().unwrap_or_else(|p| p.into_inner());
+    match base {
+        Some(base) => bases.insert(worker_key.to_owned(), base),
+        None => bases.remove(worker_key),
+    };
+}
+
+fn app_package_base(worker_key: &str) -> Option<String> {
+    PACKAGE_BASES
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .get(worker_key)
+        .cloned()
+}
 
 /// Native-owned identity; never reuse an id after its context is discarded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -71,7 +92,7 @@ impl ViewApp {
             .next
             .checked_add(1)
             .ok_or("VIEW_LIMIT: page identities exhausted")?;
-        let session = ViewSession::open(
+        let mut session = ViewSession::open(
             self.runtime.clone(),
             self.budget.clone(),
             self.spare.take(),
@@ -89,6 +110,9 @@ impl ViewApp {
             }
             _ => (build, ran),
         });
+        session.set_package_base(self.worker_key.as_deref().and_then(app_package_base))?;
+        #[cfg(feature = "audio")]
+        session.set_audio_app(self.worker_key.as_deref());
         let id = ViewPageId(self.next);
         self.next = next;
         self.pages.insert(id, session);
@@ -249,7 +273,7 @@ mod tests {
         crate::session::tests::hard_deadline(|| {
             crate::session::tests::short_limit();
             let mut app = ViewApp::new(2).unwrap();
-            let bad = app.create(&source("function render(){return h('button',{onClick:()=>{const loop=()=>{if(__lx_load(__lx_abort,0))throw __lx_abort;Promise.resolve().then(loop)};loop()}},'run')}"), false).unwrap();
+            let bad = app.create(&source("function render(){return h('button',{onClick:()=>{const loop=()=>{if(--__lx_b<0&&__lx_cp())throw __lx_abort;Promise.resolve().then(loop)};loop()}},'run')}"), false).unwrap();
             let good = app
                 .create(
                     &source("function render(){return h('text',{},'healthy')}"),
@@ -548,5 +572,34 @@ mod tests {
                 assert!(!app.page(good).unwrap().abort.is_set());
             }
         });
+    }
+
+    /// A discarded page's FinalizationRegistry cleanups that the engine had already deferred run
+    /// later from the worker's engine timers, against a closed context: they call nothing.
+    #[test]
+    fn cleanups_a_discarded_page_left_due_do_not_abort_the_worker() {
+        const CHURN: &str =
+            "(()=>{let a=[];for(let i=0;i<50000;i++)a.push({i,s:'x'+i});return a.length})()";
+        let mut app = ViewApp::new(4).unwrap();
+        let render = "function render(){return h('text',{},'open')}";
+        let closed = app.create(&source(render), false).unwrap();
+        app.page(closed)
+            .unwrap()
+            .eval(&format!(
+                "globalThis.bitmaps=new FinalizationRegistry(id=>__lingxiaBitmapClose(id));\
+                 for(let i=0;i<20000;i++)bitmaps.register({{i}},i);\
+                 for(let n=0;n<4;n++){CHURN};"
+            ))
+            .unwrap();
+        app.discard(closed);
+        let open = app.create(&source(render), false).unwrap();
+        let started = std::time::Instant::now();
+        while started.elapsed() < std::time::Duration::from_secs(3) {
+            app.page(open).unwrap().eval(CHURN).unwrap();
+            app.release_spare();
+            app.run_engine_timers();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(text(&mut app, open), "open");
     }
 }

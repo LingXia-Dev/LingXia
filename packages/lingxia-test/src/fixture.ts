@@ -1350,6 +1350,7 @@ export class LiveFixture implements Fixture {
           stagesMs: frame.stagesMs,
           transition: frame.transition,
           contentArea: frame.contentArea,
+          webgpu: frame.webgpu,
         } satisfies TestMetrics;
       }),
       hud: (on: boolean, options?: { page?: string }) => this.act("app.hud", String(on), async () => {
@@ -1739,10 +1740,24 @@ export class LiveFixture implements Fixture {
           stagesMs: frame.stagesMs,
           transition: frame.transition,
           contentArea: frame.contentArea,
+          webgpu: frame.webgpu,
         } satisfies TestMetrics;
       }),
       hud: (on: boolean) => this.act("view.hud", on ? "on" : "off", async () => {
         await input.hud({ ...target, on });
+      }),
+      loseDevice: (canvas?: Locator) => this.act("view.loseDevice", canvas instanceof PageLocator ? canvas.describe() : "", async () => {
+        if (canvas === undefined) return input.loseDevice({ ...target });
+        if (!(canvas instanceof PageLocator)) throw new TypeError("view.loseDevice() takes a locator from this view");
+        const match = await canvas.resolve(undefined, "loseDevice");
+        if (match.count !== 1) throw new Error(`view.loseDevice: ${canvas.describe()} matches ${match.count} elements, not one`);
+        return input.loseDevice({ ...target, css: canvas.selector, index: match.index });
+      }),
+      refuseWebGPU: (refuse: "adapter" | "device" | null) => this.act("view.refuseWebGPU", String(refuse), async () => {
+        if (refuse !== null && refuse !== "adapter" && refuse !== "device") {
+          throw new TypeError("view.refuseWebGPU() takes 'adapter', 'device' or null");
+        }
+        await input.refuseWebGPU(refuse === null ? {} : { refuse });
       }),
       tap: (at, options) => gestures.tap(at, options),
       swipe: (options) => gestures.swipe(options),

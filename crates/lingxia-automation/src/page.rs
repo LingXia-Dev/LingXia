@@ -481,6 +481,39 @@ struct JSHudOptions {
     on: bool,
 }
 
+#[derive(FromJSObject)]
+struct JSLoseDeviceOptions {
+    page: Option<String>,
+    css: Option<String>,
+    index: Option<f64>,
+}
+
+#[derive(FromJSObject)]
+struct JSRefuseWebGpuOptions {
+    /// `'adapter'`, `'device'`, or absent to lift the refusal.
+    refuse: Option<String>,
+}
+
+#[cfg(feature = "runtime")]
+fn refuse_webgpu_in_run(
+    ctx: &JSContext,
+    refusal: Option<crate::gpu::WebGpuRefusal>,
+) -> Result<serde_json::Value, String> {
+    crate::view_env::refuse_webgpu_in_run(ctx, refusal)
+}
+
+#[cfg(not(feature = "runtime"))]
+fn refuse_webgpu_in_run(
+    _: &JSContext,
+    _: Option<crate::gpu::WebGpuRefusal>,
+) -> Result<serde_json::Value, String> {
+    Err(
+        "E_NOT_SUPPORTED: WebGPU is refused only inside a host automation run (lxdev test); \
+         this host is built without it"
+            .into(),
+    )
+}
+
 #[cfg(feature = "runtime")]
 async fn set_environment(
     ctx: &JSContext,
@@ -1031,6 +1064,43 @@ impl JSPageDriver {
         let value = auto::page_hud(&app, options.page.as_deref(), options.on)
             .await
             .map_err(fail(&app, options.page.as_deref()))?;
+        json_to_js(&ctx, &value)
+    }
+
+    /// Lose a GPU page's WebGPU devices, or only the one the `css` canvas draws with:
+    /// `{ devices, canvases }`.
+    #[js_method(rename = "loseDevice")]
+    async fn lose_device(&self, ctx: JSContext, options: JSLoseDeviceOptions) -> JSResult<JSValue> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        let index = options.index.map(|index| index.max(0.0) as usize);
+        let canvas = options.css.as_deref().map(|css| (css, index));
+        let value = auto::page_lose_device(&app, options.page.as_deref(), canvas)
+            .await
+            .map_err(fail(&app, options.page.as_deref()))?;
+        json_to_js(&ctx, &value)
+    }
+
+    /// Refuse WebGPU to every page for this test run: `'adapter'` makes `requestAdapter()`
+    /// resolve null, `'device'` makes `requestDevice()` reject; absent lifts it. The attempt's
+    /// end lifts it too.
+    #[js_method(rename = "refuseWebGPU")]
+    async fn refuse_webgpu(
+        &self,
+        ctx: JSContext,
+        options: JSRefuseWebGpuOptions,
+    ) -> JSResult<JSValue> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        let refusal = match options.refuse.as_deref() {
+            None => Ok(None),
+            Some("adapter") => Ok(Some(crate::gpu::WebGpuRefusal::Adapter)),
+            Some("device") => Ok(Some(crate::gpu::WebGpuRefusal::Device)),
+            Some(other) => Err(format!(
+                "E_INVALID_ARG: refuseWebGPU takes 'adapter' or 'device', not '{other}'"
+            )),
+        };
+        let value = refusal
+            .and_then(|refusal| refuse_webgpu_in_run(&ctx, refusal))
+            .map_err(fail(&app, None))?;
         json_to_js(&ctx, &value)
     }
 

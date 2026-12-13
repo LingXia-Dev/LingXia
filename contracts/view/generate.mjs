@@ -17,6 +17,7 @@ import {
   typedTrait,
 } from './schema.mjs';
 import { docs } from './docs.mjs';
+import { webgpuStream } from './webgpu.mjs';
 import { namedColors, systemColors } from '../../packages/lingxia-view/src/style/css-color.js';
 import { genericFamilies } from '../../packages/lingxia-view/src/style/font.js';
 
@@ -787,18 +788,22 @@ const jsdoc = entry => entry?.doc ? `\n  /** ${entry.doc} */ ` : '';
 const member = (prop, entry) => `${jsdoc(entry)}${propName(prop)}${entry.required ? '' : '?'}: ${entry.type};`;
 // A prop a form refuses keeps its doc, so the hover of a union member still has one.
 const refused = (prop, entry) => `${jsdoc(entry)}${propName(prop)}?: never;`;
+// Members join with spaces, and a member's doc starts a line: no line ends in one.
+const tidy = union => union.replace(/ +\n/g, '\n');
 
 /** `(without the key: its props never) | (one member per form of the key)`. */
 function traitUnion(element, entry) {
   const own = prop => element.props[prop];
   const keyType = own(entry.key).type;
   const props = entry.props.filter(own);
-  const absent = `{ ${jsdoc(own(entry.key))}${propName(entry.key)}?: ${/\bboolean\b/.test(keyType) ? 'false | undefined' : 'undefined'}; ${props.map(prop => refused(prop, own(prop))).join(' ')} }`;
+  const turned = (entry.refuses ?? []).filter(own);
+  const required = prop => entry.requires?.includes(prop) ? { ...own(prop), required: true } : own(prop);
+  const absent = `{ ${jsdoc(own(entry.key))}${propName(entry.key)}?: ${/\bboolean\b/.test(keyType) ? 'false | undefined' : 'undefined'}; ${[...props.map(prop => refused(prop, own(prop))), ...turned.map(prop => member(prop, own(prop)))].join(' ')} }`;
   const forms = entry.forms ?? [{ values: null }];
-  const present = forms.map(form => `{ ${jsdoc(own(entry.key))}${propName(entry.key)}: ${form.values ? form.values.map(value => JSON.stringify(value)).join(' | ') : keyType}; ${props.map(prop => form.without?.[prop] ? refused(prop, own(prop)) : member(prop, own(prop))).join(' ')} }`);
+  const present = forms.map(form => `{ ${jsdoc(own(entry.key))}${propName(entry.key)}: ${form.values ? form.values.map(value => JSON.stringify(value)).join(' | ') : keyType}; ${[...props.map(prop => form.without?.[prop] ? refused(prop, own(prop)) : member(prop, required(prop))), ...turned.map(prop => refused(prop, own(prop)))].join(' ')} }`);
   // Absent last and the widest form just before it: TypeScript blames the last member a
   // mistake comes closest to, so `open` alone asks for `popover`, not for `popover="manual"`.
-  return `(${[...present.reverse(), absent].join(' | ')})`;
+  return tidy(`(${[...present.reverse(), absent].join(' | ')})`);
 }
 
 /** `(one member per prop with its companions, the others never) | (none set)`. */
@@ -809,7 +814,7 @@ function exclusiveUnion(element, entry) {
   const one = prop => `{ ${member(prop, { ...element.props[prop], required: true })} ${companions(prop).map(other => member(other, { ...element.props[other], required: true })).join(' ')} ${never(all.filter(other => other !== prop && !companions(prop).includes(other)))} }`;
   // `orElse`: with none of the group set, that prop is required.
   const none = `{ ${never(all)}${entry.orElse ? ` ${member(entry.orElse, { ...element.props[entry.orElse], required: true })}` : ''} }`;
-  return `(${[...entry.props.map(one).reverse(), none].join(' | ')})`;
+  return tidy(`(${[...entry.props.map(one).reverse(), none].join(' | ')})`);
 }
 
 /** The roles `<tag>` may carry: every role whose rules all admit it. */
@@ -903,7 +908,7 @@ function authoring(source, api) {
     // A trait's key and props move out of the flat props into a union: without the key they are `never`.
     const traits = Object.values(table.trait).filter(entry => entry.on.includes(name) && typedTrait(element, entry));
     const groups = Object.values(table.exclusive).filter(entry => entry.on.includes(name));
-    const traitProps = new Set([...traits.flatMap(entry => [entry.key, ...entry.props]), ...groups.flatMap(entry => [...entry.props, ...Object.values(entry.with ?? {}).flat()])]);
+    const traitProps = new Set([...traits.flatMap(entry => [entry.key, ...entry.props, ...(entry.refuses ?? [])]), ...groups.flatMap(entry => [...entry.props, ...Object.values(entry.with ?? {}).flat()])]);
     const flat = Object.entries(element.props).filter(([prop]) => !traitProps.has(prop)).map(([prop, entry]) => member(prop, entry));
     // A prop whose own rules here refuse others (`<button to>`): with it they are `never`, and so are the roles it refuses.
     const keyed = Object.entries(schema.rules?.prop ?? {}).filter(([prop, list]) => element.props[prop] && list.some(rule => rule.on?.includes(name) && rule.without))
@@ -915,8 +920,8 @@ function authoring(source, api) {
         return `({ ${propName(prop)}?: undefined } | { ${member(prop, { ...element.props[prop], required: true })} role?: ${roles.length ? roles.map(entry => JSON.stringify(entry)).join(' | ') : 'never'}; `
           + `${refusedProps.map(other => refused(other, element.props[other])).join(' ')} })`;
       });
-    const unions = [...traits.map(entry => traitUnion(element, entry)), ...groups.map(entry => exclusiveUnion(element, entry)), ...keyed].join(' & ');
-    const base = `Omit<Props, ${omitted.map(prop => JSON.stringify(prop)).join(' | ')}> & { ${role}style?: ${type}Style; ${element.childrenDoc ? `\n  /** ${element.childrenDoc} */\n  ` : ''}children?: ${children};${flat.join('')}\n}${unions ? ` & ${unions}` : ''}`;
+    const unions = [...traits.map(entry => traitUnion(element, entry)), ...groups.map(entry => exclusiveUnion(element, entry)), ...keyed.map(tidy)].join(' & ');
+    const base = tidy(`Omit<Props, ${omitted.map(prop => JSON.stringify(prop)).join(' | ')}> & { ${role}style?: ${type}Style; ${element.childrenDoc ? `\n  /** ${element.childrenDoc} */\n  ` : ''}children?: ${children};${flat.join('')}\n}${unions ? ` & ${unions}` : ''}`);
     const binding = element.binding;
     // An element behind a component keeps its wire props off the public surface.
     const props = element.component ? `type ${type}ElementProps` : `export type ${type}Props`;
@@ -1085,16 +1090,33 @@ export const scaledFields = ${JSON.stringify(schema.scaledFields)};
 async function nativeTestRuntime(generated) {
   const entry = `import * as ui from './src/internal.js'; import { publishHost } from './src/host.js'; Object.assign(globalThis, ui, { __lingxiaPublish: publishHost });`;
   const fresh = new Map(Object.entries(generated).map(([path, contents]) => [join(repositoryRoot, path), contents]));
+  // Checkpointed as the page compiler links it: a stopped page keeps the state its cleanup would
+  // clear, and the WebGPU binding's own functions take none.
+  const { boundedRuntime, insertCheckpoints, isBoundedModule, markBounded } = await import(pathToFileURL(join(packageRoot, 'compiler/checkpoints.mjs')).href);
   const plugin = { name: 'fresh-contract', setup(builder) {
     builder.onResolve({ filter: /generated\/[^/]+\.js$/ }, ({ path, resolveDir }) => ({ path: resolve(resolveDir, path) }));
-    builder.onLoad({ filter: /generated[\\/][^\\/]+\.js$/ }, ({ path }) => fresh.has(path) ? { contents: fresh.get(path), loader: 'js' } : undefined);
+    builder.onLoad({ filter: /generated[\\/][^\\/]+\.js$/ }, async ({ path }) => {
+      if (!fresh.has(path)) return undefined;
+      const contents = fresh.get(path);
+      return { contents: await isBoundedModule(path) ? markBounded(contents) : contents, loader: 'js' };
+    });
   } };
   const result = await build({ stdin: { contents: entry, resolveDir: packageRoot }, bundle: true, write: false, format: 'iife',
     // Module comments name the linked path, not where a symlinked node_modules happens to point.
-    target: 'es2020', legalComments: 'none', preserveSymlinks: true, absWorkingDir: packageRoot, plugins: [plugin] });
-  // Checkpointed as the page compiler links it: a stopped page keeps the state its cleanup would clear.
-  const { insertCheckpoints } = await import(pathToFileURL(join(packageRoot, 'compiler/checkpoints.mjs')).href);
+    target: 'es2020', legalComments: 'none', preserveSymlinks: true, absWorkingDir: packageRoot, plugins: [plugin, boundedRuntime] });
   return header + insertCheckpoints(result.outputFiles[0].text).code;
+}
+
+/** The WebGPU round-trip cases, encoded by the runtime's encoder, for the Rust decoder's test. */
+async function webgpuCases(generated) {
+  const entry = `import { publish } from './tests/support/webgpu-cases.mjs'; publish();`;
+  const fresh = new Map(Object.entries(generated).map(([path, contents]) => [join(repositoryRoot, path), contents]));
+  const plugin = { name: 'fresh-contract', setup(builder) {
+    builder.onLoad({ filter: /generated[\\/][^\\/]+\.js$/ }, ({ path }) => fresh.has(path) ? { contents: fresh.get(path), loader: 'js' } : undefined);
+  } };
+  const result = await build({ stdin: { contents: entry, resolveDir: packageRoot }, bundle: true, write: false, format: 'iife',
+    target: 'es2020', legalComments: 'none', preserveSymlinks: true, absWorkingDir: packageRoot, plugins: [plugin] });
+  return '// Generated from contracts/view/webgpu-stream.json; do not edit.\n' + result.outputFiles[0].text;
 }
 
 const constant = name => screaming(name).replace(/__+/g, '_');
@@ -1638,10 +1660,10 @@ export let stalePalette;
 const WEBVIEW_CANVAS_TYPES = [
   'ColorRole', 'AppColor', 'NamedColor', 'SystemColor', 'Color',
   'CanvasMatrix', 'CanvasGradient', 'CanvasPattern', 'ImageData', 'CanvasImageOptions',
-  'CanvasPathMethods', 'Path2D', 'TextMetrics', 'CanvasCompositeOperation',
+  'CanvasImageSource', 'CanvasPathMethods', 'Path2D', 'TextMetrics', 'CanvasCompositeOperation',
   'CanvasContext', 'CanvasSize', 'CanvasFrame',
 ];
-const WEBVIEW_STDLIB_TYPES = new Set(['Partial', 'Readonly', 'ReadonlyArray', 'Record', 'ArrayLike', 'Uint8ClampedArray']);
+const WEBVIEW_STDLIB_TYPES = new Set(['Partial', 'Readonly', 'ReadonlyArray', 'Record', 'ArrayLike', 'Uint8ClampedArray', 'ImageBitmap', 'OffscreenCanvas']);
 
 /** Exact named declarations from `authoring`, with doc comments and closed type-reference verification. */
 function namedDeclarations(authoring, names) {
@@ -1718,6 +1740,8 @@ export async function generate(schema) {
   const resolved = await palette(schema);
   stalePalette = resolved.stale;
   Object.assign(generated, resolved.outputs ?? {});
+  Object.assign(generated, await webgpuStream());
+  generated['crates/lingxia-view/src/webgpu/cases.js'] = await webgpuCases(generated);
   generated['crates/lingxia-view/src/session/tests/runtime.js'] = await nativeTestRuntime(generated);
   Object.assign(generated, await docs(schema, generated));
   return generated;

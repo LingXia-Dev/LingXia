@@ -28,8 +28,9 @@ export interface CanvasGradient {
   addColorStop(offset: number, color: Color): void;
 }
 /**
- * `createPattern`'s image, tiled from its top-left in the user space of the fill. Nothing draws
- * until the source has loaded; then the canvas repaints.
+ * `createPattern`'s image, tiled from its top-left in the user space of the fill. A source string
+ * draws nothing until it has loaded, then the canvas repaints; a bitmap or canvas is frozen as it
+ * was at `createPattern`.
  */
 export interface CanvasPattern {
   /** `a`..`f` or `m11`..`m42`; a member left out is the identity's. */
@@ -45,6 +46,8 @@ export declare class ImageData {
 }
 /** `toImage`'s options: `scale` device pixels per px (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1. */
 export interface CanvasImageOptions { scale?: number; type?: "png" | "jpeg"; quality?: number }
+/** What a 2D context draws besides a source string. */
+export type CanvasImageSource = ImageBitmap | OffscreenCanvas;
 /** The path-building calls a context and a `Path2D` share. */
 export interface CanvasPathMethods {
   closePath(): void;
@@ -98,7 +101,7 @@ export type CanvasCompositeOperation = "source-over" | "source-in" | "source-out
  * The recording 2D context a canvas's `paint`, `paintFrame`, `draw` and `append` hand their
  * callback: a subset of the web's `CanvasRenderingContext2D`. A member that exists has the
  * standard's signature and behavior; a missing member does not exist here. The extensions: theme
- * roles and app colors as colors, `drawImage(src)` taking a source string, `points`, `rects` and
+ * roles and app colors as colors, `drawImage` also taking a source string, `points`, `rects` and
  * `lines`, the size as the callback's second argument, and `currentColor` as the default fill and stroke.
  * A call throws where the standard throws, with its error name and `code: 'VIEW_CANVAS'`; a color
  * or font the canvas cannot take is ignored, as the web ignores it, and reported once. Coordinates
@@ -110,8 +113,8 @@ export interface CanvasContext extends CanvasPathMethods {
   createLinearGradient(x0: number, y0: number, x1: number, y1: number): CanvasGradient;
   createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): CanvasGradient;
   createConicGradient(startAngle: number, x: number, y: number): CanvasGradient;
-  /** `src` is a source string, as `drawImage` takes; a pattern exists at once and draws once its image has loaded. */
-  createPattern(src: string, repetition: "repeat" | "repeat-x" | "repeat-y" | "no-repeat" | "" | null): CanvasPattern;
+  /** `image` is what `drawImage` takes; the pattern exists at once. */
+  createPattern(image: string | CanvasImageSource, repetition: "repeat" | "repeat-x" | "repeat-y" | "no-repeat" | "" | null): CanvasPattern;
   /**
    * Drawn under fills, strokes, text and images: a color, offset in canvas px whatever the
    * transform, blurred by `shadowBlur` (a deviation of half of it). A transparent color, or no
@@ -195,13 +198,18 @@ export interface CanvasContext extends CanvasPathMethods {
   fillText(text: string, x: number, y: number, maxWidth?: number): void;
   strokeText(text: string, x: number, y: number, maxWidth?: number): void;
   /**
-   * Draws an image by its source, the path or URL `<image src>` takes, not an image object: nothing
-   * shows until it has loaded, then the canvas repaints. Sizes and source rectangles are in the
-   * image's own pixels, as on the web.
+   * Draws a source string (the path or URL `<image src>` takes) once it has loaded, then the canvas
+   * repaints; a bitmap or canvas draws at once. Sizes and source rectangles are in the image's own
+   * pixels, as on the web, so the 3-argument form draws a bitmap or canvas at its pixel size.
+   *
+   * A bitmap or canvas draws as it is at the call: a later draw into the canvas, or `close()` on
+   * the bitmap, changes nothing already drawn, and a canvas draws a copy of itself. A canvas with
+   * no context draws transparent black. A closed bitmap or a canvas of zero width or height throws
+   * `InvalidStateError`; a WebGPU canvas throws `NotSupportedError`, as View draws none in 2D.
    */
-  drawImage(src: string, dx: number, dy: number): void;
-  drawImage(src: string, dx: number, dy: number, dw: number, dh: number): void;
-  drawImage(src: string, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number): void;
+  drawImage(image: string | CanvasImageSource, dx: number, dy: number): void;
+  drawImage(image: string | CanvasImageSource, dx: number, dy: number, dw: number, dh: number): void;
+  drawImage(image: string | CanvasImageSource, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number): void;
   imageSmoothingEnabled: boolean;
   /** `high` samples bicubic; `low` and `medium` bilinear. */
   imageSmoothingQuality: "low" | "medium" | "high";

@@ -105,6 +105,9 @@ pub mod product {
     /// if the host never writes there; when a registry provider does, a clear
     /// drops the files and they re-fetch on demand.
     const ICONS_DIR: &str = "icons";
+    /// WebGPU pipeline caches (`{cache}/lingxia/view-pipelines`): a cleared one rebuilds as
+    /// pages compile their pipelines again.
+    pub const VIEW_PIPELINES_DIR: &str = "view-pipelines";
     use lingxia_platform::traits::prelude::*;
     use std::fs;
     use std::path::PathBuf;
@@ -130,6 +133,8 @@ pub mod product {
         plugins: PathBuf,
         /// Staged update archives waiting to be applied.
         downloads: PathBuf,
+        /// WebGPU pipeline caches, one file per app and adapter.
+        pipelines: PathBuf,
     }
 
     fn roots() -> Option<Roots> {
@@ -145,6 +150,10 @@ pub mod product {
             installs: runtime.app_data_dir().join(LINGXIA_DIR).join(LXAPPS_DIR),
             plugins: runtime.app_data_dir().join(LINGXIA_DIR).join(PLUGINS_DIR),
             downloads: cache_dir.join("download"),
+            pipelines: runtime
+                .app_cache_dir()
+                .join(LINGXIA_DIR)
+                .join(VIEW_PIPELINES_DIR),
         })
     }
 
@@ -164,6 +173,7 @@ pub mod product {
             }
         }
         total += lingxia_service::storage::dir_size(&roots.icons);
+        total += lingxia_service::storage::dir_size(&roots.pipelines);
         total += lingxia_transfer::store::shared()
             .and_then(|store| store.size().ok())
             .unwrap_or(0);
@@ -306,6 +316,7 @@ pub mod product {
         let mut report = ClearReport::default();
         clear_private_storage(roots, &mut report);
         empty_dir(&roots.icons, &mut report);
+        empty_dir(&roots.pipelines, &mut report);
         if let Some(store) = lingxia_transfer::store::shared() {
             clear_http_store(&store, &mut report);
         }
@@ -578,6 +589,7 @@ pub mod product {
                 installs: root.path().join("installs"),
                 plugins: root.path().join("plugins"),
                 downloads: root.path().join("downloads"),
+                pipelines: root.path().join("pipelines"),
             };
             let appid = format!("app.lingxia.sweep-scope.{}", uuid::Uuid::new_v4());
             let old = FileTime::from_system_time(SystemTime::now() - Duration::from_secs(7200));
@@ -636,6 +648,7 @@ pub mod product {
                 installs: root.path().join("installs"),
                 plugins: root.path().join("plugins"),
                 downloads: root.path().join("downloads"),
+                pipelines: root.path().join("pipelines"),
             };
             let live_cache = roots.usercache.join("live");
             let idle_cache = roots.usercache.join("idle");
@@ -733,6 +746,7 @@ pub mod product {
                 installs: root.path().join("installs"),
                 plugins: root.path().join("plugins"),
                 downloads: root.path().join("downloads"),
+                pipelines: root.path().join("pipelines"),
             };
             fs::write(&roots.usercache, b"invalid").unwrap();
             let stale = roots.temp.join("app/stale");
@@ -743,6 +757,26 @@ pub mod product {
             assert_eq!(report.failures.len(), 1);
             assert!(!stale.exists());
             assert_eq!(report.freed_bytes, 4);
+        }
+
+        #[test]
+        fn a_clear_drops_the_webgpu_pipeline_caches() {
+            metadata::init_for_tests();
+            let root = tempfile::tempdir().unwrap();
+            let roots = Roots {
+                usercache: root.path().join("usercache"),
+                temp: root.path().join("temp"),
+                icons: root.path().join("icons"),
+                installs: root.path().join("installs"),
+                plugins: root.path().join("plugins"),
+                downloads: root.path().join("downloads"),
+                pipelines: root.path().join("pipelines"),
+            };
+            fs::create_dir_all(&roots.pipelines).unwrap();
+            fs::write(roots.pipelines.join("app-key.bin"), b"blob").unwrap();
+            let report = clear_managed_roots(&roots);
+            assert!(fs::read_dir(&roots.pipelines).unwrap().next().is_none());
+            assert!(report.freed_bytes >= 4);
         }
 
         #[test]

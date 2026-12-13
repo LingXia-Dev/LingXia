@@ -871,8 +871,16 @@ impl<A: PlatformAdapter> Inner<A> {
             "imageCacheBytes".into(),
             super::decode::retained_bytes().into(),
         );
+        counters.insert(
+            "imageBitmapBytes".into(),
+            session.image_bitmap_bytes().into(),
+        );
         if single_target {
             counters.insert("presenterSingleTarget".into(), true.into());
+        }
+        #[cfg(feature = "audio")]
+        if let Some(audio) = session.audio_stats() {
+            counters.insert("audio".into(), audio);
         }
         counters.insert("droppedActivations".into(), dropped_activations.into());
         counters.insert("activations".into(), activations.into());
@@ -900,6 +908,8 @@ impl<A: PlatformAdapter> Inner<A> {
             image_buckets,
             feedback,
             counters,
+            #[cfg(feature = "gpu")]
+            gpu_scope: session.renderer.videos.scope(),
             overrun: session.take_overrun(),
             canvas_overruns: session.take_canvas_overruns(),
             canvas_stepped: session.take_canvas_stepped(),

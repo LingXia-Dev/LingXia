@@ -10,6 +10,10 @@ import { parseColor, wireColor } from '../style/css-color.js';
 import { genericWire, parseFont, serializeFont, resolveWeight } from '../style/font.js';
 import { COORD, IDENTITY, Path2D, finite, flatten, matrixInit, pathData, pathMethods, pointInPath, pointInStroke, thrown, times } from './canvas-path.js';
 import { parseFilter } from './canvas-filter.js';
+import { commitGpuCanvases, gpuCanvasLayout, resetGpuCanvases, OffscreenCanvas, canvasContextOf } from './gpu-canvas.js';
+import { OffscreenCanvasRenderingContext2D, bitmapIdOf2D } from './offscreen-canvas-2d.js';
+import { ImageBitmap, bitmapId } from './image-bitmap.js';
+import { DOMException } from './events.js';
 
 export { Path2D };
 
@@ -23,7 +27,8 @@ export const OP = Object.freeze({
   TEXT_ALIGN: 35, TEXT_BASELINE: 36, DIRECTION: 37, FILL_TEXT: 38, STROKE_TEXT: 39, DRAW_IMAGE: 40,
   SMOOTHING: 41, FILL_RGBA: 42, STROKE_RGBA: 43, COMPOSITE: 44, PATH: 45, FILL_PATH: 46, STROKE_PATH: 47,
   CLIP_PATH: 48, LINES: 49, RESET: 50, TEXT_STYLE: 51, SHADOW_STYLE: 52, SHADOW_RGBA: 53, SHADOW: 54,
-  FILTER: 55, PATTERN: 56, FILL_PATTERN: 57, STROKE_PATTERN: 58, PUT_IMAGE: 59,
+  FILTER: 55, PATTERN: 56, FILL_PATTERN: 57, STROKE_PATTERN: 58, PUT_IMAGE: 59, DRAW_BITMAP: 60,
+  BITMAP_PATTERN: 61,
 });
 
 const SAVE_DEPTH = 64, DASHES = 16, GRADIENT_STOPS = 64, LINE_WIDTH = 1e4, RADIUS = 1e4, SCALE = 1e4;
@@ -92,6 +97,16 @@ function ignored(what, value, refusal) {
   fail(`VIEW_CANVAS: ${what} = ${show(value)} was ignored (${why}); the previous value stays. ${refusal.message}`);
 }
 
+/**
+ * A color for an OffscreenCanvas: CSS only. It has no element, so `currentColor` is opaque black,
+ * as the HTML standard has it; a theme token throws.
+ */
+function offscreenWire(wire, raw) {
+  if (typeof wire !== 'string' || wire.startsWith('#')) return wire;
+  if (wire === 'currentColor') return '#000000';
+  throw TypeError(`OffscreenCanvasRenderingContext2D: '${raw}' is a theme token; OffscreenCanvas takes CSS colors only`);
+}
+
 /** A color's wire form, or the refusal; `#rrggbb[aa]` travels inline, the rest in the table. */
 function wirePaint(value) {
   if (typeof value !== 'string') return { kind: 'invalid', message: `VIEW_COLOR: a color is a string, not ${value === null ? 'null' : typeof value}` };
@@ -112,7 +127,7 @@ function shownPaint(value) {
 // `addColorStop` sends the gradient again, as a live object paints its stops at fill time.
 const gradients = new WeakMap();
 const KINDS = { linear: 0, radial: 1, conic: 2 };
-function gradient(kind, geometry) {
+function gradient(kind, geometry, cssOnly = false) {
   const name = `create${kind[0].toUpperCase()}${kind.slice(1)}Gradient`;
   if (geometry.some(v => typeof v !== 'number' || !Number.isFinite(v))) throw thrown('TypeError', `${name} takes finite numbers`);
   if (kind === 'radial' && (geometry[2] < 0 || geometry[5] < 0)) throw thrown('IndexSizeError', `${name} takes radii of 0 or more`);
@@ -124,8 +139,9 @@ function gradient(kind, geometry) {
       if (offset < 0 || offset > 1) throw thrown('IndexSizeError', 'addColorStop takes an offset from 0 to 1');
       const wire = wirePaint(color);
       if (typeof wire !== 'string') throw thrown('SyntaxError', `addColorStop: ${show(color)} is not a color the canvas takes. ${wire.message}`);
+      const stop = cssOnly ? offscreenWire(wire, color) : wire;
       if (data.stops.length >= GRADIENT_STOPS) throw canvasError(`VIEW_CANVAS: a gradient takes at most ${GRADIENT_STOPS} color stops`);
-      data.stops.push([offset, wire]);
+      data.stops.push([offset, stop]);
       data.version++;
     },
   });
@@ -133,15 +149,43 @@ function gradient(kind, geometry) {
   return object;
 }
 
+// A bitmap or canvas source's pixels as they are now, held natively until a stream that draws
+// them crosses (or, `pinned`, until released): its token, 0 for a canvas with no context.
+function holdImage(image, what, pinned = false) {
+  let id;
+  if (image instanceof ImageBitmap) {
+    id = bitmapId(image);
+    if (!id) throw new DOMException(`${what}: the ImageBitmap is closed`, 'InvalidStateError');
+  } else if (image instanceof OffscreenCanvas) {
+    if (!image.width || !image.height) throw new DOMException(`${what}: the OffscreenCanvas has no pixels`, 'InvalidStateError');
+    const ctx = canvasContextOf(image);
+    if (ctx && !(ctx instanceof OffscreenCanvasRenderingContext2D)) {
+      throw new DOMException(`${what}: View draws no WebGPU canvas in 2D; read it back with copyTextureToBuffer, or draw it with WebGPU`, 'NotSupportedError');
+    }
+    // A 2D source flushes first, so a canvas drawing itself copies what it holds.
+    id = ctx ? bitmapIdOf2D(ctx) : 0;
+  } else {
+    throw thrown('TypeError', `VIEW_CANVAS: ${what} takes an image source string, an ImageBitmap or an OffscreenCanvas; got ${show(image)}`);
+  }
+  return id ? globalThis.__lingxiaBitmapHold?.(id, pinned) ?? 0 : 0;
+}
+const releaseHeld = tokens => { for (const token of tokens) globalThis.__lingxiaBitmapRelease?.(token); };
+
 // A pattern's source, repetition and transform; `version` moves with `setTransform`.
 const patterns = new WeakMap();
 const REPETITIONS = { repeat: 0, 'repeat-x': 1, 'repeat-y': 2, 'no-repeat': 3 };
+// A bitmap pattern holds its pixels from `createPattern` until it is collected.
+const heldPatterns = typeof FinalizationRegistry === 'function' ? new FinalizationRegistry(token => releaseHeld([token])) : null;
 function pattern(src, repetition) {
-  if (typeof src !== 'string') throw thrown('TypeError', `VIEW_CANVAS: createPattern takes an image source string; got ${show(src)}`);
-  if (!src.length || utf8(src) > limits.sourceBytes || src.includes('\0')) throw canvasError('VIEW_CANVAS: createPattern takes a source of 1..8192 bytes');
   const repeat = repetition === null || repetition === '' ? 0 : REPETITIONS[repetition];
-  if (repeat === undefined) throw thrown('SyntaxError', `createPattern: ${show(repetition)} is not a repetition`);
-  const data = { src, repeat, matrix: IDENTITY, version: 0 };
+  let token = null;
+  if (typeof src !== 'string') token = holdImage(src, 'createPattern', true);
+  else if (!src.length || utf8(src) > limits.sourceBytes || src.includes('\0')) throw canvasError('VIEW_CANVAS: createPattern takes a source of 1..8192 bytes');
+  if (repeat === undefined) {
+    if (token) releaseHeld([token]);
+    throw thrown('SyntaxError', `createPattern: ${show(repetition)} is not a repetition`);
+  }
+  const data = { src, token, repeat, matrix: IDENTITY, version: 0 };
   const object = Object.freeze({
     setTransform(matrix = {}) {
       const next = matrixInit(matrix);
@@ -151,6 +195,7 @@ function pattern(src, repetition) {
     },
   });
   patterns.set(object, data);
+  if (token) heldPatterns?.register(object, token);
   return object;
 }
 
@@ -161,6 +206,12 @@ const PUT_SIDE = 4096;
 export class ImageData {
   constructor(...args) {
     let data, width, height;
+    const settings = args[0] instanceof Uint8ClampedArray ? args[3] : args[2];
+    const space = settings?.colorSpace;
+    if (space !== undefined && space !== 'srgb') {
+      if (space !== 'display-p3') throw TypeError(`ImageData: '${space}' is not a color space`);
+      throw thrown('NotSupportedError', "ImageData: View's pixels are sRGB; 'display-p3' is not supported");
+    }
     if (args[0] instanceof Uint8ClampedArray) {
       [data, width, height] = args;
       if (!data.length || data.length % 4) throw thrown('InvalidStateError', 'ImageData takes a data length that is a nonzero multiple of 4');
@@ -187,8 +238,8 @@ export class ImageData {
 
 // The paint state the stream has set natively, which save and restore carry as the context does.
 const solid = Object.freeze([]);
-const initial = () => ({
-  fill: 'currentColor', stroke: 'currentColor', alpha: 1, width: 1, cap: 0, join: 0, miter: 10, dash: solid, dashOffset: 0, matrix: IDENTITY,
+const initial = (paint = 'currentColor') => ({
+  fill: paint, stroke: paint, alpha: 1, width: 1, cap: 0, join: 0, miter: 10, dash: solid, dashOffset: 0, matrix: IDENTITY,
   font: defaultFont, align: 0, baseline: 3, direction: 2, rtl: 0, smooth: true, quality: 0, composite: 0,
   letterSpacing: noSpacing, wordSpacing: noSpacing, kerning: 0, stretch: 'normal', caps: 0, rendering: 0,
   // What native starts from: smoothing on at low quality, and no letter or word spacing.
@@ -238,12 +289,17 @@ function metrics(raw, state) {
 const LIMIT = Symbol('canvas limit');
 const over = message => Object.assign(Error(message), { [LIMIT]: true });
 
-/** Records one paint callback from the default paint state; `args` follow the context. */
-export function record(paintFn, ...args) {
+const isIdentity = m => m[0] === 1 && m[1] === 0 && m[2] === 0 && m[3] === 1 && m[4] === 0 && m[5] === 0;
+
+/**
+ * Shared 2D context recorder for both `<canvas>` callbacks (`record`) and persistent
+ * `OffscreenCanvasRenderingContext2D` instances (flushed in batches via `take()`).
+ */
+export function createRecorder({ defaultPaint = 'currentColor', target = null, onCommand = null, cssOnly = false } = {}) {
   // Grown by doubling, so a mark set of a quarter of a million numbers is no boxed array.
   let ops = new Float64Array(256), length = 0;
-  const styles = [], styleIndex = new Map();
-  const texts = [], textIndex = new Map();
+  let styles = [], styleIndex = new Map();
+  let texts = [], textIndex = new Map();
   let textBytes = 0;
   const textOf = value => {
     let index = textIndex.get(value);
@@ -256,21 +312,57 @@ export function record(paintFn, ...args) {
     return index;
   };
   // ImageData pixels `putImageData` sent, cropped to the dirty rectangle.
-  const pixels = [];
+  let pixels = [];
   let pixelBytes = 0;
+  // Held pixels the stream draws, by token; `owned` are the ones it releases if it never crosses.
+  let holds = [], holdIndex = new Map(), owned = [], bitmapsHeld = new Map();
+  const heldSlot = token => {
+    let index = holdIndex.get(token);
+    if (index === undefined) { holdIndex.set(token, index = holds.length); holds.push(token); }
+    return index;
+  };
   // Gradients this stream defined, by object: the index and version it was sent at.
-  const defined = new Map();
+  let defined = new Map();
   let definitions = 0;
-  let commands = 0, marks = 0, styleBytes = 0, depth = 0, relative = false;
-  let state = initial(), sent = initial();
+  let commands = 0, marks = 0, styleBytes = 0, depth = 0, nativeDepth = 0, relative = false;
+  let matrixDirty = false, clipsDirty = false;
+  let state = initial(defaultPaint), sent = initial(defaultPaint);
   const stack = [];
+  // Active clips across flushes, each `{ ops, matrix, rule }`; stack entries record `clips.length`.
+  const clips = [];
+  // Default path ops in canvas space, for replaying `clip()` across flushes.
+  let defaultPath = [], defaultPathMatrix = IDENTITY;
   // Where the current default path starts in the stream, for the isPointIn* hit tests.
   let pathFrom = { at: 0, matrix: IDENTITY, stack: [] };
   // Path2Ds this stream defined, by object: the index and version it was sent at.
-  const paths = new Map();
+  let paths = new Map();
   let pathCount = 0;
   const command = () => {
     if (++commands > limits.canvasOps) throw over(`VIEW_CANVAS: a drawing records at most ${limits.canvasOps} commands`);
+    onCommand?.();
+  };
+  const replayClip = clip => {
+    command(); push(OP.PATH, clip.ops.length); pushAll(clip.ops);
+    const index = pathCount++;
+    command(); push(OP.SET_TRANSFORM, ...clip.matrix);
+    command(); push(OP.CLIP_PATH, index, clip.rule);
+  };
+  const ensureMatrix = () => {
+    if (clipsDirty) {
+      clipsDirty = false;
+      // Re-establish the save/restore stack and its clips before emitting the next draw.
+      let at = 0;
+      for (let i = 0; i < stack.length; i++) {
+        const until = stack[i][2];
+        while (at < until) replayClip(clips[at++]);
+        command(); push(OP.SAVE); nativeDepth++;
+      }
+      while (at < clips.length) replayClip(clips[at++]);
+      matrixDirty = true;
+    }
+    if (!matrixDirty) return;
+    matrixDirty = false;
+    command(); push(OP.SET_TRANSFORM, ...state.matrix);
   };
   // Arrays, not spread arguments: a mark set may hold a quarter of a million numbers.
   const pushAll = values => {
@@ -296,12 +388,14 @@ export function record(paintFn, ...args) {
   };
   const version = value => (gradients.get(value) ?? patterns.get(value))?.version;
   // A pattern's definition goes ahead of the first fill that uses it, again once transformed.
-  const patternsSent = new Map();
+  let patternsSent = new Map();
   let patternCount = 0;
   const definePattern = value => {
     const data = patterns.get(value), known = patternsSent.get(value);
     if (known?.version === data.version) return known.index;
-    command(); push(OP.PATTERN, textOf(data.src), data.repeat, ...data.matrix);
+    command();
+    if (data.token === null) push(OP.PATTERN, textOf(data.src), data.repeat, ...data.matrix);
+    else push(OP.BITMAP_PATTERN, heldSlot(data.token), data.repeat, ...data.matrix);
     const index = patternCount++;
     patternsSent.set(value, { index, version: data.version });
     return index;
@@ -386,6 +480,7 @@ export function record(paintFn, ...args) {
   };
   // Paint state reaches the stream only when a fill or stroke needs it.
   const sync = (stroking) => {
+    ensureMatrix();
     syncEffects();
     if (!stroking) {
       if (state.fill !== sent.fill || version(state.fill) !== sent.fillVersion) {
@@ -408,8 +503,16 @@ export function record(paintFn, ...args) {
     }
   };
   const all = values => { for (let i = 0; i < values.length; i++) if (!finite(values[i])) return false; return true; };
-  const op = (code, ...args) => { if (all(args)) { command(); push(code, ...args); } };
-  const path = pathMethods((code, ...args) => { command(); push(code, ...args); });
+  const op = (code, ...args) => { if (all(args)) { ensureMatrix(); command(); push(code, ...args); } };
+  const sameMatrix = (a, b) => a === b || (a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] && a[4] === b[4] && a[5] === b[5]);
+  const path = pathMethods((code, ...args) => {
+    ensureMatrix(); command(); push(code, ...args);
+    if (!sameMatrix(defaultPathMatrix, state.matrix)) {
+      defaultPath.push(OP.SET_TRANSFORM, ...state.matrix);
+      defaultPathMatrix = state.matrix;
+    }
+    defaultPath.push(code, ...args);
+  });
   const ruleOf = (rule, what) => {
     if (rule !== 'nonzero' && rule !== 'evenodd') throw thrown('TypeError', `${what} takes "nonzero" or "evenodd"`);
     return rule === 'evenodd' ? 1 : 0;
@@ -430,7 +533,12 @@ export function record(paintFn, ...args) {
     const next = code === OP.SET_TRANSFORM ? matrix : times(state.matrix, matrix);
     if (next.slice(0, 4).some(v => Math.abs(v) > SCALE) || Math.abs(next[4]) > COORD || Math.abs(next[5]) > COORD)
       throw canvasError(`VIEW_CANVAS: a transform scales past ${SCALE} or moves past ${COORD}`);
-    command(); push(code, ...matrix);
+    if (code === OP.SET_TRANSFORM || matrixDirty) {
+      matrixDirty = false;
+      command(); push(OP.SET_TRANSFORM, ...next);
+    } else {
+      command(); push(code, ...matrix);
+    }
     state.matrix = next;
   };
   const marksOf = (values, stride, what) => {
@@ -447,21 +555,22 @@ export function record(paintFn, ...args) {
     if (marks > limits.canvasMarks) throw over(`VIEW_CANVAS: a drawing adds at most ${limits.canvasMarks} marks`);
     return out;
   };
+  const css = (wire, raw) => (cssOnly ? offscreenWire(wire, raw) : wire);
   const setPaint = (key, what, value) => {
     if (gradients.has(value) || patterns.has(value)) { state[key] = value; return; }
-    const wire = wirePaint(value);
+    const wire = css(wirePaint(value), value);
     if (typeof wire === 'string') state[key] = wire; else ignored(what, value, wire);
   };
-  const ctx = Object.freeze({
+  const members = {
     get fillStyle() { return shownPaint(state.fill); }, set fillStyle(value) { setPaint('fill', 'fillStyle', value); },
-    createLinearGradient(x0, y0, x1, y1) { return gradient('linear', [x0, y0, x1, y1]); },
-    createRadialGradient(x0, y0, r0, x1, y1, r1) { return gradient('radial', [x0, y0, r0, x1, y1, r1]); },
-    createConicGradient(startAngle, x, y) { return gradient('conic', [startAngle, x, y]); },
+    createLinearGradient(x0, y0, x1, y1) { return gradient('linear', [x0, y0, x1, y1], cssOnly); },
+    createRadialGradient(x0, y0, r0, x1, y1, r1) { return gradient('radial', [x0, y0, r0, x1, y1, r1], cssOnly); },
+    createConicGradient(startAngle, x, y) { return gradient('conic', [startAngle, x, y], cssOnly); },
     // The image draws once loaded; until then a fill with the pattern draws nothing.
     createPattern(src, repetition) { return pattern(src, repetition); },
     get shadowColor() { return shownPaint(state.shadowColor); },
     set shadowColor(value) {
-      const wire = gradients.has(value) || patterns.has(value) ? { kind: 'invalid', message: 'VIEW_CANVAS: a shadow takes a color' } : wirePaint(value);
+      const wire = gradients.has(value) || patterns.has(value) ? { kind: 'invalid', message: 'VIEW_CANVAS: a shadow takes a color' } : css(wirePaint(value), value);
       if (typeof wire === 'string') state.shadowColor = wire; else ignored('shadowColor', value, wire);
     },
     get shadowBlur() { return state.shadowBlur; },
@@ -473,7 +582,11 @@ export function record(paintFn, ...args) {
     get filter() { return state.filter.shown; },
     set filter(value) {
       const parsed = parseFilter(value);
-      if (parsed.kind) ignored('filter', value, parsed); else state.filter = Object.freeze(parsed);
+      if (parsed.kind) { ignored('filter', value, parsed); return; }
+      if (cssOnly) {
+        for (const step of parsed.steps) for (const arg of step.slice(1)) css(arg, value);
+      }
+      state.filter = Object.freeze(parsed);
     },
     createImageData(...args) {
       if (args[0] instanceof ImageData) return new ImageData(args[0].width, args[0].height);
@@ -575,25 +688,56 @@ export function record(paintFn, ...args) {
       sync(true); command(); push(OP.LINES, values.length / 2); pushAll(values);
     },
     reset() {
-      while (depth) { depth--; command(); push(OP.RESTORE); }
-      stack.length = 0;
+      while (nativeDepth) { nativeDepth--; command(); push(OP.RESTORE); }
+      depth = 0; stack.length = 0; clips.length = 0; matrixDirty = false; clipsDirty = false;
+      defaultPath = []; defaultPathMatrix = IDENTITY;
       command(); push(OP.RESET);
-      state = initial(); sent = initial();
+      state = initial(defaultPaint); sent = initial(defaultPaint);
       pathFrom = { at: length, matrix: IDENTITY, stack: [] };
     },
-    // The source is an image path or URL, as `<image src>` takes; it draws once loaded.
+    // A string is an image path or URL, as `<image src>` takes, and draws once loaded; a bitmap
+    // or canvas draws its pixels as they are at the call.
     drawImage(src, ...args) {
       if (args.length !== 2 && args.length !== 4 && args.length !== 8)
         throw thrown('TypeError', `drawImage takes 3, 5 or 9 arguments; got ${args.length + 1}`);
-      if (typeof src !== 'string') throw thrown('TypeError', `VIEW_CANVAS: drawImage takes an image source string; got ${show(src)}`);
-      if (!src.length || utf8(src) > limits.sourceBytes || src.includes('\0')) throw canvasError('VIEW_CANVAS: drawImage takes a source of 1..8192 bytes');
+      const named = typeof src === 'string';
+      if (!named && !(src instanceof ImageBitmap || src instanceof OffscreenCanvas))
+        throw thrown('TypeError', `VIEW_CANVAS: drawImage takes an image source string, an ImageBitmap or an OffscreenCanvas; got ${show(src)}`);
+      if (named && (!src.length || utf8(src) > limits.sourceBytes || src.includes('\0'))) throw canvasError('VIEW_CANVAS: drawImage takes a source of 1..8192 bytes');
       if (!all(args)) return;
+      let slot;
+      if (!named) {
+        // A bitmap's pixels never change: one hold serves the stream.
+        const known = src instanceof ImageBitmap && bitmapId(src) ? bitmapsHeld.get(src) : undefined;
+        if (known !== undefined) slot = known;
+        else {
+          const token = holdImage(src, 'drawImage');
+          // A canvas with no context is transparent black: over the destination it changes
+          // nothing; other operators (copy, source-in, destination-in…) still act on its rectangle.
+          if (!token) {
+            if (state.composite !== 0) {
+              const [dx, dy, dw, dh] = args.length === 2 ? [args[0], args[1], src.width, src.height]
+                : args.length === 4 ? args : args.slice(4);
+              this.save();
+              this.fillStyle = '#00000000';
+              this.fillRect(dx, dy, dw, dh);
+              this.restore();
+            }
+            return;
+          }
+          owned.push(token);
+          slot = heldSlot(token);
+          if (src instanceof ImageBitmap) bitmapsHeld.set(src, slot);
+        }
+      }
+      ensureMatrix();
       syncEffects();
       // 0 draws pixels square; 1 to 3 smooth at the quality's low, medium or high.
       const smoothing = state.smooth ? 1 + state.quality : 0;
       if (smoothing !== sent.smoothing) { command(); push(OP.SMOOTHING, sent.smoothing = smoothing); }
       // Native reads the source rectangle first, then the destination's corner and size.
-      command(); push(OP.DRAW_IMAGE, textOf(src), args.length === 2 ? 0 : args.length === 4 ? 1 : 2, ...args);
+      const form = args.length === 2 ? 0 : args.length === 4 ? 1 : 2;
+      command(); push(named ? OP.DRAW_IMAGE : OP.DRAW_BITMAP, named ? textOf(src) : slot, form, ...args);
     },
     fillText(value, x, y, maxWidth) { text(OP.FILL_TEXT, value, x, y, maxWidth); },
     strokeText(value, x, y, maxWidth) { text(OP.STROKE_TEXT, value, x, y, maxWidth); },
@@ -613,15 +757,28 @@ export function record(paintFn, ...args) {
     },
     save() {
       if (depth >= SAVE_DEPTH) throw canvasError(`VIEW_CANVAS: save nests at most ${SAVE_DEPTH} deep`);
-      depth++;
-      stack.push([state, sent]); state = { ...state }; sent = { ...sent };
+      ensureMatrix();
+      depth++; nativeDepth++;
+      stack.push([state, sent, clips.length]); state = { ...state }; sent = { ...sent };
       command(); push(OP.SAVE);
     },
     restore() {
       // An unmatched restore does nothing, as on the web.
       if (!depth) return;
-      depth--; [state, sent] = stack.pop();
-      command(); push(OP.RESTORE);
+      depth--;
+      const [prevState, prevSent, savedClips] = stack.pop();
+      state = prevState;
+      clips.length = savedClips;
+      if (nativeDepth > 0) {
+        nativeDepth--;
+        command(); push(OP.RESTORE);
+        if (prevSent) sent = prevSent;
+        else { sent = initial(defaultPaint); matrixDirty = true; }
+      } else {
+        sent = initial(defaultPaint);
+        matrixDirty = !isIdentity(state.matrix);
+        clipsDirty = clips.length > 0;
+      }
     },
     translate(x, y) { transform(OP.TRANSFORM, [1, 0, 0, 1, x, y]); },
     scale(x, y) { transform(OP.TRANSFORM, [x, 0, 0, y, 0, 0]); },
@@ -639,6 +796,7 @@ export function record(paintFn, ...args) {
     resetTransform() { transform(OP.SET_TRANSFORM, [...IDENTITY]); },
     beginPath() {
       command(); push(OP.BEGIN_PATH);
+      defaultPath = []; defaultPathMatrix = IDENTITY;
       pathFrom = { at: length, matrix: state.matrix, stack: stack.map(([saved]) => saved.matrix) };
     },
     ...path,
@@ -658,8 +816,14 @@ export function record(paintFn, ...args) {
     clip(...args) {
       const shape = args[0] instanceof Path2D ? args.shift() : null;
       const rule = ruleOf(args[0] ?? 'nonzero', 'clip');
-      if (shape) { const index = definePath(shape); command(); push(OP.CLIP_PATH, index, rule); }
-      else { command(); push(OP.CLIP, rule); }
+      ensureMatrix();
+      if (shape) {
+        const index = definePath(shape); command(); push(OP.CLIP_PATH, index, rule);
+        clips.push({ ops: pathData(shape).ops.slice(), matrix: state.matrix, rule });
+      } else {
+        command(); push(OP.CLIP, rule);
+        clips.push({ ops: defaultPath.slice(), matrix: IDENTITY, rule });
+      }
     },
     fillRect(x, y, w, h) { if (all([x, y, w, h])) { sync(false); op(OP.FILL_RECT, x, y, w, h); } },
     strokeRect(x, y, w, h) { if (all([x, y, w, h])) { sync(true); op(OP.STROKE_RECT, x, y, w, h); } },
@@ -677,18 +841,59 @@ export function record(paintFn, ...args) {
       if (!values.length) return;
       sync(false); command(); push(OP.RECTS, values.length / 4); pushAll(values);
     },
-  });
-  paintFn(ctx, ...args);
-  while (depth) { depth--; command(); push(OP.RESTORE); }
-  // A copy of the used part: a typed array cannot be frozen, and nothing else holds this one.
-  return Object.freeze({ ops: ops.slice(0, length), styles: Object.freeze(styles), texts: Object.freeze(texts), pixels: Object.freeze(pixels), commands, marks, textBytes, relative });
+  };
+  const ctx = target ? Object.defineProperties(target, Object.getOwnPropertyDescriptors(members)) : Object.freeze(members);
+  const clearStream = (discard = true) => {
+    if (discard) releaseHeld(owned);
+    holds = []; holdIndex = new Map(); owned = []; bitmapsHeld = new Map();
+    ops = new Float64Array(256); length = 0;
+    styles = []; styleIndex = new Map();
+    texts = []; textIndex = new Map(); textBytes = 0;
+    pixels = []; pixelBytes = 0;
+    defined = new Map(); definitions = 0;
+    patternsSent = new Map(); patternCount = 0;
+    paths = new Map(); pathCount = 0;
+    commands = 0; marks = 0; styleBytes = 0; relative = false;
+    pathFrom = { at: 0, matrix: state.matrix, stack: stack.map(([saved]) => saved.matrix) };
+  };
+  const take = () => {
+    if (!length) return null;
+    while (nativeDepth) { nativeDepth--; command(); push(OP.RESTORE); }
+    const out = Object.freeze({ ops: ops.slice(0, length), styles: Object.freeze(styles), texts: Object.freeze(texts), pixels: Object.freeze(pixels), held: Float64Array.from(holds), owned: Object.freeze(owned), commands, marks, textBytes, relative });
+    clearStream(false);
+    sent = initial(defaultPaint);
+    for (let i = 0; i < stack.length; i++) stack[i][1] = null;
+    matrixDirty = !isIdentity(state.matrix);
+    clipsDirty = clips.length > 0;
+    return out;
+  };
+  const resetAll = () => {
+    depth = 0; nativeDepth = 0; stack.length = 0; clips.length = 0;
+    matrixDirty = false; clipsDirty = false;
+    defaultPath = []; defaultPathMatrix = IDENTITY;
+    state = initial(defaultPaint); sent = initial(defaultPaint);
+    clearStream();
+  };
+  return { ctx, take, resetAll, hasPending: () => length > 0 };
+}
+
+/** Records one paint callback from the default paint state; `args` follow the context. */
+export function record(paintFn, ...args) {
+  const { ctx, take, resetAll } = createRecorder();
+  try {
+    paintFn(ctx, ...args);
+    return take() ?? Object.freeze({ ops: new Float64Array(0), styles: Object.freeze([]), texts: Object.freeze([]), pixels: Object.freeze([]), held: new Float64Array(0), owned: Object.freeze([]), commands: 0, marks: 0, textBytes: 0, relative: false });
+  } catch (error) {
+    resetAll();
+    throw error;
+  }
 }
 
 const sameDrawing = (a, b) => {
   if (a === b) return true;
   if (!a || !b || a.ops.length !== b.ops.length || a.styles.length !== b.styles.length || a.texts.length !== b.texts.length) return false;
-  // Pixels are never compared: a put sends again.
-  if (a.pixels.length || b.pixels.length) return false;
+  // Pixels are never compared: a put or a held bitmap sends again.
+  if (a.pixels.length || b.pixels.length || a.held.length || b.held.length) return false;
   for (let i = 0; i < a.styles.length; i++) if (a.styles[i] !== b.styles[i]) return false;
   for (let i = 0; i < a.texts.length; i++) if (a.texts[i] !== b.texts[i]) return false;
   for (let i = 0; i < a.ops.length; i++) if (a.ops[i] !== b.ops[i]) return false;
@@ -697,7 +902,7 @@ const sameDrawing = (a, b) => {
 
 // Ids are never reused in an isolate, so a drawing for a canvas that is gone cannot reach another.
 let nextCanvas = 1;
-// Drawings waiting for native, in order: `[id, append, ops, styles, texts, pixels]`.
+// Drawings waiting for native, in order: `[id, append, ops, styles, texts, pixels, held, owned]`.
 let queue = [], queuedWork = 0;
 // A pixel weighs a sixteenth of a number against the frame's budget: it is copied, not decoded.
 const workOf = entry => entry[2].length + entry[5].reduce((sum, bytes) => sum + bytes.length / 64, 0);
@@ -707,12 +912,15 @@ const QUEUED = 8;
 function enqueue(id, append, drawing) {
   if (!append) {
     // A replacement supersedes whatever this canvas still had waiting.
+    for (const entry of queue) if (entry[0] === id) releaseHeld(entry[7]);
     queue = queue.filter(entry => entry[0] !== id);
     queuedWork = queue.reduce((sum, entry) => sum + workOf(entry), 0);
   }
-  const entry = [id, append ? 1 : 0, drawing.ops, drawing.styles, drawing.texts, drawing.pixels];
-  if (queuedWork + workOf(entry) > limits.canvasWork * QUEUED)
+  const entry = [id, append ? 1 : 0, drawing.ops, drawing.styles, drawing.texts, drawing.pixels, drawing.held, drawing.owned];
+  if (queuedWork + workOf(entry) > limits.canvasWork * QUEUED) {
+    releaseHeld(drawing.owned);
     throw over(`VIEW_CANVAS: more than ${QUEUED} frames of canvas drawing are waiting`);
+  }
   queue.push(entry);
   queuedWork += workOf(entry);
   globalThis.__lingxiaCanvasQueued?.();
@@ -803,7 +1011,7 @@ export function canvasCell(props, identity) {
 }
 
 /** Resolves a `<canvas>` in render: its id on the wire, its props for frames and layout. */
-export function resolveCanvas(props, identity) {
+export function resolveCanvas(props, identity, gpu) {
   const { paint, paintFrame, frameRate } = props;
   if (paint !== undefined && typeof paint !== 'function') throw Error('VIEW_CANVAS: paint takes a function (ctx, size) => void');
   if (paintFrame !== undefined && typeof paintFrame !== 'function') throw Error('VIEW_CANVAS: paintFrame takes a function (ctx, frame) => void');
@@ -814,7 +1022,9 @@ export function resolveCanvas(props, identity) {
   const { candidate } = render;
   const held = committed.get(cell);
   // Only a new `paintFrame` restarts one that threw.
-  const entry = { paint, paintFrame, rate: frameRate ?? 0, failed: paintFrame !== undefined && held?.paintFrame === paintFrame && held.failed };
+  // A WebGPU canvas's frames reach the compositor under its id.
+  if (gpu) gpu.id = canvas.id;
+  const entry = { paint, paintFrame, rate: frameRate ?? 0, failed: paintFrame !== undefined && held?.paintFrame === paintFrame && held.failed, gpu };
   // Every open component records it, so a subtree recalled without running keeps it.
   for (const set of [candidate.canvases, ...render.frames.map(frame => frame.canvases)]) set.set(cell, entry);
   if (paint) {
@@ -831,11 +1041,13 @@ export function commitCanvases(canvases, mounted) {
   // A canvas that left, or whose `paintFrame` went away, starts its clock at 0 again.
   for (const [cell] of committed) if (!animated(next.get(cell))) cell.canvas.clock = null;
   committed = next;
+  commitGpuCanvases(next);
   publishAnimating();
 }
 
 /** The content box a canvas was laid out at: `paint` and drawings waiting for a size run now. */
-export function canvasLayout(cell, width, height) {
+export function canvasLayout(cell, width, height, scale) {
+  if (cell?.canvasKind === 'webgpu') return gpuCanvasLayout(cell, width, height, scale);
   const canvas = cell?.canvas;
   if (!canvas || !Number.isFinite(width) || !Number.isFinite(height)) return;
   if (canvas.size?.width === width && canvas.size?.height === height) return;
@@ -910,7 +1122,9 @@ export function canvasRepaint(ids) {
 }
 
 export function resetCanvas() {
+  for (const entry of queue) releaseHeld(entry[7]);
   queue = []; queuedWork = 0; held = []; committed = new Map(); reported = new Set(); publishAnimating();
+  resetGpuCanvases();
   for (const [, pending] of pictures) pending.reject(Object.assign(Error('VIEW_CANVAS: the page was reset before the picture was ready'), { code: 'VIEW_CANVAS' }));
   pictures.clear();
 }
@@ -968,15 +1182,20 @@ export function useCanvas() {
     }
     return false;
   };
+  // A WebGPU canvas shows only what its engine draws: a 2D call on it would be dropped unseen.
+  const webgpu = what => cell.canvasKind === 'webgpu'
+    && `VIEW_CANVAS: ${what} draws a 2D canvas, and ${named(canvas)} has context="webgpu": draw with the engine onContext built`;
   const handle = cell.handle = Object.freeze(Object.defineProperties({
     draw(paintFn) {
       if (typeof paintFn !== 'function') throw Error('VIEW_CANVAS: draw takes a function (ctx, size) => void');
+      if (webgpu('draw')) throw Error(webgpu('draw'));
       if (!reach('draw')) return;
       if (!canvas.size) { canvas.waiting = [[false, paintFn]]; return; }
       paintNow(canvas, paintFn, false, 'draw');
     },
     append(paintFn) {
       if (typeof paintFn !== 'function') throw Error('VIEW_CANVAS: append takes a function (ctx, size) => void');
+      if (webgpu('append')) throw Error(webgpu('append'));
       if (!reach('append')) return;
       if (!canvas.size) { canvas.waiting.push([true, paintFn]); return; }
       appendNow(canvas, paintFn);
@@ -984,6 +1203,8 @@ export function useCanvas() {
     // The picture as an image file, once every image it draws has loaded.
     toImage(options) {
       if (render.active) throw Error('VIEW_CANVAS: toImage runs in a handler, not in render');
+      // Its frames are never rasterized on the CPU: the picture would be blank.
+      if (webgpu('toImage')) return Promise.reject(Object.assign(Error(webgpu('toImage')), { code: 'VIEW_CANVAS' }));
       return toImage(canvas, options);
     },
   }, elementMembers(cell, () => named(canvas))));

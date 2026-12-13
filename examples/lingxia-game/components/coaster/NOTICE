@@ -1,0 +1,6 @@
+Crimson Comet for LingXia
+
+A port of "rollercoaster" (Crimson Comet) by Prasenjit (StarKnightt),
+https://github.com/StarKnightt/rollercoaster, used under the MIT License
+(see LICENSE). The park, track, ride, camera and sound code under
+components/ is the original's, adapted to a LingXia GPU View page.

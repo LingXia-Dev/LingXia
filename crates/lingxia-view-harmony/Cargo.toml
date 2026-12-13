@@ -13,7 +13,7 @@ hot-swap = ["lingxia-view/hot-swap"]
 [target.'cfg(target_env = "ohos")'.dependencies]
 # Vulkan presentation through wgpu; a page whose attach fails, or whose driver the crash
 # sentinel blocks, rasterizes on the CPU.
-lingxia-view = { workspace = true, features = ["gpu"] }
+lingxia-view = { workspace = true, features = ["gpu", "audio"] }
 log = { workspace = true }
 serde_json = { workspace = true }
 libc = { workspace = true }

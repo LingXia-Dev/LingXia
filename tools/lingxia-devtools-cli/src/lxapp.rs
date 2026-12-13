@@ -343,8 +343,9 @@ pub enum PageCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Print a GPU page's presentation counters (frames, queue and eval time, image cache, reveal)
-    /// and its frame pacing (frame time percentiles, dropped, jank, input to present)
+    /// Print a GPU page's presentation counters (frames, queue and eval time, image cache, reveal),
+    /// its frame pacing (frame time percentiles, dropped, jank, input to present) and, under
+    /// `audio`, each AudioContext's state and nodes, and the bytes decoded
     Frame {
         /// Page name or runtime instance id; defaults to current page
         #[arg(long)]
@@ -363,6 +364,16 @@ pub enum PageCommand {
     Hud {
         #[arg(value_enum)]
         state: HudState,
+        /// Page name or runtime instance id; defaults to current page
+        #[arg(long)]
+        page: Option<String>,
+        /// LxApp context; defaults to current
+        #[arg(long, default_value = "current")]
+        app: String,
+    },
+    /// End each WebGPU canvas context on a GPU page as a lost device would: the page's
+    /// disposer runs and `onContext` opens the replacement when the page is next about to show
+    LoseDevice {
         /// Page name or runtime instance id; defaults to current page
         #[arg(long)]
         page: Option<String>,
@@ -955,6 +966,15 @@ pub fn execute_page(ws_url: &str, options: PageOptions) -> Result<()> {
                 ws_url,
                 methods::lxapp_page::HUD,
                 Some(json!({ "appid": app, "page": page, "on": state == HudState::On })),
+            )?
+            .unwrap_or(Value::Null);
+            print_json(&data, false)?;
+        }
+        PageCommand::LoseDevice { page, app } => {
+            let data = client::execute_command(
+                ws_url,
+                methods::lxapp_page::LOSE_DEVICE,
+                Some(json!({ "appid": app, "page": page })),
             )?
             .unwrap_or(Value::Null);
             print_json(&data, false)?;
@@ -1610,6 +1630,10 @@ mod tests {
                 state: HudState::On,
                 ..
             }
+        ));
+        assert!(matches!(
+            page_command(&["lose-device", "--page", "game"]),
+            PageCommand::LoseDevice { page: Some(page), .. } if page == "game"
         ));
         assert!(matches!(
             page_command(&["scroll-to", "#end"]),

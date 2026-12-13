@@ -6,7 +6,7 @@ import { resolveNode, listTag, resetStyleWarnings } from './elements.js';
 import { encodeTree, copyTree, retainCells, renderRow, wireReset } from './encode.js';
 import { validInputText, isFrozen, hostFiles } from './data.js';
 import { report, failHandler, loudFailures, resetActions, actionEpochNow, hasActionEpoch, syncPageTitle, reportHandlerFailure, pressEvent, timeEvent } from './actions.js';
-import { sited } from './errors.js';
+import { explainDom, sited } from './errors.js';
 import { resetOverlays } from './overlay.js';
 import { resetFrameMeasures } from './frames.js';
 import { resetReveals } from './reveal.js';
@@ -22,8 +22,12 @@ import { webFullscreenFallback, webFullscreenDrawn, resolveBareWeb, resetWebView
 import { now, spent } from './profile.js';
 import { commitClock, resetClock } from './clock.js';
 import { resetCanvas, commitCanvases } from './canvas.js';
+import { resetGpuDevices } from './webgpu/device.js';
+import { resetAnimationFrames } from './animation-frame.js';
+import { resetImageBitmaps } from './image-bitmap.js';
 import { commitRefs, resetRefs } from './element.js';
 import { resetTimers } from './timers.js';
+import { resetMotion } from './motion.js';
 import { resetKeyCommands } from './key-commands.js';
 import { resetScrollEdges } from './scroll-edge.js';
 import { enterScope } from './hot-swap.js';
@@ -73,7 +77,7 @@ function runCandidate(view, lookup, build, recall = null) {
   // not only the one that threw, so state that makes render fail cannot wedge each retry.
   // Recorded first: an interrupt cannot be caught, so this is the render's own error even if
   // native finds the time limit passed while it unwound.
-  catch (error) { render.thrown = error instanceof Error ? error.message : 'JavaScript threw a value'; discard(); throw error; }
+  catch (error) { explainDom(error); render.thrown = error instanceof Error ? error.message : 'JavaScript threw a value'; discard(); throw error; }
   finally { clearArena(); Object.assign(render, { active: false, scope: null, view: null, lookupLocals: null, collectors: [], recall: null, recallClosures: null, frames: [], site: null, sig: undefined }); }
 }
 
@@ -275,7 +279,7 @@ export function reset() {
   for (const resource of page.resources.values()) resource.dispose();
   page.resources.clear();
   resetActions();
-  resetOverlays(); resetPicker(); resetTopLayer(); resetFrameMeasures(); resetReveals(); resetHaptic(); resetEnvReads(); resetVideos(); resetWebViews(); resetSnaps(); resetStyleWarnings(); resetClock(); resetCanvas(); resetRefs(); resetTimers(); resetScrollEdges(); resetKeyCommands(); probes.clear();
+  resetOverlays(); resetPicker(); resetTopLayer(); resetFrameMeasures(); resetReveals(); resetHaptic(); resetEnvReads(); resetVideos(); resetWebViews(); resetSnaps(); resetStyleWarnings(); resetClock(); resetCanvas(); resetAnimationFrames(); resetImageBitmaps(); resetGpuDevices(); resetRefs(); resetTimers(); resetMotion(); resetScrollEdges(); resetKeyCommands(); probes.clear();
   wireReset();
 }
 

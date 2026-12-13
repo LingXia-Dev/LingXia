@@ -660,6 +660,15 @@ pub(crate) async fn lxapp_dev_page_hud(
     auto::page_hud(&app, page_name, on).await
 }
 
+/// End a GPU page's WebGPU canvas contexts as a lost device would.
+pub(crate) async fn lxapp_dev_page_lose_device(
+    appid: Option<&str>,
+    page_name: Option<&str>,
+) -> Result<serde_json::Value, String> {
+    let app = auto::resolve_lxapp(appid.unwrap_or("current"))?;
+    auto::page_lose_device(&app, page_name, None).await
+}
+
 /// Queries DOM nodes in the target page and returns a JSON description payload.
 pub(crate) async fn lxapp_dev_page_query(
     appid: Option<&str>,

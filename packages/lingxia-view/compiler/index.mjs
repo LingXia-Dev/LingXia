@@ -33,7 +33,7 @@ import {
   unwrapParens,
 } from './source.mjs';
 import { moduleManifest, wrapScript, PREFIX_LINES } from './compatibility.mjs';
-import { insertCheckpoints, reservedNames } from './checkpoints.mjs';
+import { boundedRuntime, insertCheckpoints, reservedNames } from './checkpoints.mjs';
 import { discoverSharedPackages, buildSharedChunk, packageProxySource, viewImport, viewModule } from './chunks.mjs';
 import { compileUtilities, tailwindWarm, appColorTheme, appColorClashes } from './tailwind.mjs';
 import { gradientTextProblems } from './gradient-text.mjs';
@@ -41,7 +41,8 @@ import { nearestSupported } from './suggest.mjs';
 import postcss from 'postcss';
 import { loadStylesheet, validateTokens, fontFaces } from './stylesheets.mjs';
 import { checkerOptions, viewTsconfig } from './tsconfig.mjs';
-import { appLogic, appSettings, authored, packageOf, sourceLabel, peerTokenPackages, viewPackage } from './packages.mjs';
+import { deniedGlobal } from './worker-scope.mjs';
+import { appLogic, appSettings, authored, namedSources, packageOf, sourceLabel, peerTokenPackages, viewPackage } from './packages.mjs';
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { colorProblem } from '../src/style/color.js';
 import { parseFont, parseFontLonghand } from '../src/style/font.js';
@@ -50,6 +51,7 @@ import { resolve, dirname, join, relative, isAbsolute, sep, basename } from 'nod
 import { fileURLToPath } from 'node:url';
 import { elements, kindOf, style as styleTable, commonProps, limits } from '../src/generated/contract.js';
 import { classElementProblem, appliesTo, gridProblem, gridRefuses, propHint, tagHint, styleValueProblem } from '../src/style/hints.js';
+import { AUDIO_NODES, AUDIO_MISSING_CONSTRUCTORS, AUDIO_MISSING_MEMBERS } from '../src/runtime/audio-nodes.js';
 
 const runtime = fileURLToPath(new URL('../src/internal.js', import.meta.url));
 const publicEntry = fileURLToPath(new URL('../src/index.js', import.meta.url));
@@ -493,6 +495,18 @@ export function audit(source, filename, { appColors, logic = true, file: parsedF
     if (contextCall(node) && !moduleContext(node.parent)) {
       reportNode(node, 'VIEW_CONTEXT: createContext belongs at module top level, as a const');
     }
+    // A global `lib.webworker` types that View lacks; a `typeof` feature test and a type are not uses.
+    if (
+      node.type === 'Identifier' &&
+      !(node.parent?.type === 'UnaryExpression' && node.parent.operator === 'typeof') &&
+      !typeOnly(node)
+    ) {
+      const problem = deniedGlobal(node.name);
+      if (problem && !isNonReferenceIdentifier(node)) {
+        const symbol = checker.getSymbolAtLocation(node);
+        if (!symbol || symbol.declare || Boolean(symbol.file?.isDeclarationFile)) reportNode(node, problem);
+      }
+    }
     if (node.type === 'Identifier' && ['window', 'document', 'HTMLElement', 'localStorage'].includes(node.name)) {
       if (!isNonReferenceIdentifier(node) && !checker.getSymbolAtLocation(node)) {
         reportNode(node, `VIEW_DOM: ${node.name} is unavailable in GPU Views`);
@@ -524,6 +538,98 @@ export function audit(source, filename, { appColors, logic = true, file: parsedF
   };
   visit(file);
   for (const { node, message } of reservedNames(file)) reportNode(node, message);
+  return problems;
+}
+
+/** Whether `node` sits in a type, which the build erases: an annotation, a type query, an `implements`. */
+function typeOnly(node) {
+  for (let at = node.parent; at && at.type !== 'Program'; at = at.parent) {
+    if (at.type === 'TSClassImplements') return true;
+    if (isTypeNode(at)) return true;
+  }
+  return false;
+}
+
+// Web Audio the View mixer lacks, from the runtime's node table: a call names it at build, as it
+// would be absent at run time.
+const MIXED = AUDIO_NODES.filter(node => node.mixed).map(node => node.name);
+const AUDIO_NODE_NAMES = `${MIXED.slice(0, -1).join(', ')} and ${MIXED.at(-1)}`;
+const MISSING_MEMBERS = new Set([...AUDIO_NODES.filter(node => !node.mixed).map(node => node.factory), ...AUDIO_MISSING_MEMBERS]);
+const MISSING_CLASSES = new Set([...AUDIO_NODES.filter(node => !node.mixed).map(node => node.constructor), ...AUDIO_MISSING_CONSTRUCTORS]);
+const MISSING_TEXT = new RegExp(`\\b(${[...MISSING_MEMBERS, ...MISSING_CLASSES].join('|')})\\b`);
+
+/**
+ * The first Web Audio member or class `text` calls that the mixer lacks: `ctx.createConvolver()`,
+ * `ctx.audioWorklet.addModule()`, `new ConvolverNode()`. Feature tests are not calls: `?.()`,
+ * `if (ctx.createConvolver)`, `typeof ConvolverNode`, `'createConvolver' in ctx`; and a file
+ * that reads the name without calling it counts as guarded.
+ */
+export function missingAudioCall(text) {
+  if (!MISSING_TEXT.test(text)) return undefined;
+  const source = parseSource('audio.tsx', text);
+  const called = [], guarded = new Set(), used = new Set();
+  const propName = node => node?.type === 'MemberExpression' && !node.computed && node.property.type === 'Identifier' ? node.property.name : undefined;
+  const nameOf = node => propName(node) ?? (node?.type === 'Identifier' ? node.name : undefined);
+  const visit = node => {
+    if (node.type === 'CallExpression' && !node.optional && node.callee.type === 'MemberExpression' && !node.callee.optional) {
+      const callee = node.callee;
+      const member = propName(callee);
+      if (member && MISSING_MEMBERS.has(member)) {
+        called.push(member);
+        used.add(callee);
+      } else if (callee.object.type === 'MemberExpression' && !callee.object.optional) {
+        const outer = propName(callee.object);
+        if (outer && MISSING_MEMBERS.has(outer)) {
+          // `ctx.audioWorklet.addModule()`.
+          called.push(outer);
+          used.add(callee.object);
+        }
+      }
+    } else if (node.type === 'NewExpression' && MISSING_CLASSES.has(nameOf(node.callee))) {
+      called.push(nameOf(node.callee));
+      used.add(node.callee);
+    } else if ((node.type === 'MemberExpression' || node.type === 'Identifier') && !used.has(node)) {
+      const name = nameOf(node);
+      const declared = node.type === 'Identifier' && node.parent?.type === 'MemberExpression' && !node.parent.computed && node.parent.property === node;
+      if (!declared && name && (MISSING_MEMBERS.has(name) || MISSING_CLASSES.has(name))) guarded.add(name);
+    } else if (node.type === 'BinaryExpression' && node.operator === 'in' && isStringLiteral(node.left)) {
+      guarded.add(stringValue(node.left));
+    }
+    forEachChild(node, visit);
+  };
+  visit(source);
+  return called.find(name => !guarded.has(name));
+}
+const AUDIO_LIBRARY = /[\\/]node_modules[\\/](@pixi[\\/]sound|howler)[\\/]/;
+const THREE = /[\\/]node_modules[\\/]three[\\/]/;
+const THREE_AUDIO_IMPORT = /import\s*\{[^}]*\bAudioContext\b[^}]*\}\s*from\s*['"]three['"]/;
+const THREE_AUDIO_USE = /\b(AudioListener|PositionalAudio)\b/;
+const THREE_SET_CONTEXT = /\bAudioContext\.setContext\s*\(/;
+/**
+ * The build problems of a page's Web Audio (`inputs` bundled, its own sources' text in
+ * `sources`): a member the mixer lacks, a DOM audio library, and three's audio unbound.
+ */
+export function audioProblems(page, inputs, sources = []) {
+  const problems = [];
+  const library = inputs.map(path => `/${path}`).find(path => AUDIO_LIBRARY.test(path));
+  if (library) {
+    const name = library.includes('howler') ? 'howler' : '@pixi/sound';
+    problems.push(`${page}: VIEW_MODULE: ${name} plays through DOM audio, which a View page lacks; play sound with AudioContext (decodeAudioData, a buffer source per play)`);
+  }
+  for (const text of sources) {
+    const missing = missingAudioCall(text);
+    if (missing) {
+      problems.push(`${page}: VIEW_AUDIO: ${missing} is not in View audio, which mixes ${AUDIO_NODE_NAMES} nodes`);
+      break;
+    }
+  }
+  if (inputs.some(path => THREE.test(`/${path}`))) {
+    if (sources.some(text => THREE_AUDIO_IMPORT.test(text))) {
+      problems.push(`${page}: VIEW_AUDIO: three's AudioContext is a holder for the context, not one; make the page's AudioContext and pass it to THREE.AudioContext.setContext`);
+    } else if (sources.some(text => THREE_AUDIO_USE.test(text)) && !sources.some(text => THREE_SET_CONTEXT.test(text))) {
+      problems.push(`${page}: VIEW_AUDIO: three's audio keeps one AudioContext for the module's life and would make its own; call THREE.AudioContext.setContext(context) with the page's context on every open`);
+    }
+  }
   return problems;
 }
 
@@ -1185,9 +1291,10 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       throw Error(`${page}: invalid GPU action metadata`);
     const candidates = new Set(), themes = new Map(), themeInputs = new Set(), sourceFiles = [], problems = [], fonts = [], bundledPackages = new Map(), sharedModules = new Set();
     let bundled;
+    // The host module first: its scope globals exist before page modules and their libraries run.
     const pageEntry = themeImport + (chunk
-      ? `import { render } from ${JSON.stringify(source)}; import { publishHost } from ${JSON.stringify(chunk.specifier)}; publishHost(render, ${JSON.stringify(catalog)}, ${JSON.stringify(base.split('\\').join('/'))});`
-      : `${messages}import { render } from ${JSON.stringify(source)}; import { publishHost } from ${JSON.stringify(host)}; export { configureClasses, configureFonts, configureI18n, configureRelease, configureSourceMap, enableHotSwap } from ${JSON.stringify(runtime)}; publishHost(render, ${JSON.stringify(catalog)}, ${JSON.stringify(base.split('\\').join('/'))});`);
+      ? `import { publishHost } from ${JSON.stringify(chunk.specifier)}; import { render } from ${JSON.stringify(source)}; publishHost(render, ${JSON.stringify(catalog)}, ${JSON.stringify(base.split('\\').join('/'))});`
+      : `${messages}import { publishHost } from ${JSON.stringify(host)}; import { render } from ${JSON.stringify(source)}; export { configureClasses, configureFonts, configureI18n, configureRelease, configureSourceMap, enableHotSwap } from ${JSON.stringify(runtime)}; publishHost(render, ${JSON.stringify(catalog)}, ${JSON.stringify(base.split('\\').join('/'))});`);
     const reimports = new Set();
     try {
       bundled = await build({
@@ -1201,7 +1308,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
         // Dev builds keep a source map so runtime errors name the author's line.
         metafile: true,
         ...(dev ? { sourcemap: 'external', absWorkingDir: root, outfile: join(root, 'page.js') } : {}),
-        plugins: [{ name: 'lingxia-view-language', setup(builder) {
+        plugins: [boundedRuntime, { name: 'lingxia-view-language', setup(builder) {
           // Any re-resolve carries pluginData; answering only the author's import keeps it from looping.
           if (themeEntry) builder.onResolve({ filter: /\.css$/ }, async args => {
             if (args.pluginData || !args.importer || args.importer === '<stdin>') return;
@@ -1333,6 +1440,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       for (const problem of gradientTextProblems(names, rulesByName, looks)) problems.push(`${location}: ${problem}`);
     }
     const ownFile = file => !file.fileName.includes(`${sep}node_modules${sep}`);
+    if (bundled) problems.push(...audioProblems(rel, Object.keys(bundled.metafile.inputs), sourceFiles.filter(ownFile).map(file => file.text)));
     const transformed = transformedHolderProblems(sourceFiles, checker, rulesByName, ownFile);
     problems.push(...transformed.errors);
     problems.push(...moduleJsxProblems(sourceFiles.filter(ownFile)));
@@ -1390,11 +1498,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       const { sources, mappings: built } = JSON.parse(map.text);
       const mappings = spliced.remap(built, PREFIX_LINES);
       // The lxapp's files and other packages' are named as in build problems; the View runtime stays anonymous.
-      const named = sources.map(path => {
-        const file = resolve(root, path);
-        return path === '<stdin>' || file.toLowerCase().startsWith(runtimeRoot) ? null : sourceLabel(root, file);
-      });
-      module += `__lxView.configureSourceMap(${JSON.stringify({ sources: named, mappings })});\n`;
+      module += `__lxView.configureSourceMap(${JSON.stringify({ ...namedSources(root, runtimeRoot, sources), mappings })});\n`;
       module += `__lxView.enableHotSwap();\n`;
     } else if (!dev) {
       module += `__lxView.configureI18n(false);\n__lxView.configureRelease();\n`;

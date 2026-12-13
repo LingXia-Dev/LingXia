@@ -15,23 +15,32 @@ use crate::engine::Hook as _;
 use crate::engine::{RongJS, decode_call};
 use crate::{DisplayList, Frame, Renderer};
 use rong::{JSEngine, Source};
-use std::{cell::Cell, collections::HashMap, sync::Arc, time::Duration};
+use std::{cell::Cell, collections::HashMap, rc::Rc, sync::Arc, time::Duration};
+#[cfg(feature = "audio")]
+mod audio;
+mod bitmaps;
 mod bridge;
 mod canvas;
 mod chrome;
 mod editing;
 mod environment;
 mod events;
+mod fetch;
 mod fonts;
 mod frame_animation;
 #[cfg(feature = "hot-swap")]
 mod hot_swap;
+mod offscreen2d;
+#[cfg(feature = "gpu")]
+mod webgpu;
 #[cfg(feature = "hot-swap")]
 pub use hot_swap::Swapped;
 mod images;
 mod prepare;
 mod selection;
 pub(crate) mod spare;
+pub(crate) mod std_timers;
+mod task;
 #[cfg(test)]
 pub(crate) mod tests;
 mod timers;
@@ -111,9 +120,9 @@ pub struct ViewSession {
     layout_revision: u64,
     /// The content size last reported to each `onLayout` element, by identity, and whether its
     /// text was cut.
-    boxes: HashMap<String, ([f32; 4], bool)>,
+    boxes: HashMap<String, ([f32; 5], bool)>,
     /// Sizes that changed in the committed layout and wait for delivery.
-    boxes_due: Vec<(String, ([f32; 4], bool))>,
+    boxes_due: Vec<(String, ([f32; 5], bool))>,
     /// What each `onVisibleChange` scroll last reported and last showed.
     visibility: visibility::Visibility,
     /// The first commit of the current layout revision.
@@ -218,8 +227,22 @@ pub struct ViewSession {
     dev_warnings: crate::engine::DevWarnings,
     /// The View's timers: the shown time a turn reads and the earliest due it reported.
     timers: Arc<timers::TimerLink>,
+    /// `setTimeout`, `setInterval` and the runtime's own waits, on rong's queue.
+    standard_timers: std_timers::StandardTimers,
     /// Which isolate runs the page; a hot swap brings another.
     isolate: u64,
+    /// The package root `location.href` names, set again on a swapped-in isolate.
+    package_base: Option<String>,
+    /// The page's `fetch`es in flight and their arrived bodies.
+    fetches: fetch::Shared,
+    /// The page's `ImageBitmap`s, and the blobs waiting to decode.
+    bitmaps: bitmaps::Bitmaps,
+    bitmap_decodes: bitmaps::Shared,
+    offscreen2d_encodes: offscreen2d::SharedEncodes,
+    /// Set when the page's `scheduler.yield()` asks for its next task.
+    yield_wanted: Rc<Cell<bool>>,
+    /// Set while an `onContext` of the page is pending: its tasks get the longer limit.
+    task_window: Rc<Cell<bool>>,
     /// Set by this page's isolate when it queues a `<canvas>` drawing.
     canvas_due: Arc<std::sync::atomic::AtomicBool>,
     /// Set by this page's isolate when the canvases its committed render animates change.
@@ -229,6 +252,15 @@ pub struct ViewSession {
     canvas_measure: canvas::Measure,
     /// `toImage` calls not answered yet, and where the host writes their pictures.
     canvas_pictures: canvas::Pictures,
+    /// The page's `AudioContext`s.
+    #[cfg(feature = "audio")]
+    audio: audio::AudioState,
+    /// The page's WebGPU devices.
+    #[cfg(feature = "gpu")]
+    webgpu: webgpu::WebGpuState,
+    /// Set when a WebGPU stream took its first command this task: it crosses at the task's end.
+    #[cfg(feature = "gpu")]
+    webgpu_pending: Rc<Cell<bool>>,
     canvas_writer: Option<crate::platform::PictureWriter>,
     /// Pictures answered in a frame, told to the page before the next render.
     canvas_answers: Vec<(f64, Result<String, String>)>,
@@ -322,6 +354,8 @@ const RUNTIME_HOOKS: &[&str] = &[
     "Commit",
     "Discard",
     "Reset",
+    "GpuCanvasVisible",
+    "GpuCanvasLose",
     "Dispatch",
     "CreateView",
     "SyncData",
@@ -337,11 +371,15 @@ const RUNTIME_HOOKS: &[&str] = &[
     "RequestLeave",
     "EnvReads",
     "SetNow",
+    "PageTasks",
+    "RunYields",
+    "LongTask",
     "TakeKeyCommands",
     "KeyCommand",
     "RunTimers",
     "TimerDue",
     "TimersChanged",
+    "TimerThrew",
     "AutomationAction",
     "TakeAutomationResults",
     "OverlayTimer",
@@ -527,6 +565,7 @@ impl ViewSession {
             dev_warnings,
             canvas_due,
             timer_link,
+            standard_timers,
             canvas_animating,
             renderer,
             canvas_measure,
@@ -534,6 +573,18 @@ impl ViewSession {
             abort,
             words,
             modules,
+            fetches,
+            bitmaps,
+            bitmap_decodes,
+            offscreen2d_encodes,
+            #[cfg(feature = "gpu")]
+            webgpu,
+            #[cfg(feature = "gpu")]
+            webgpu_pending,
+            task_window,
+            yield_wanted,
+            #[cfg(feature = "audio")]
+            audio,
             ..
         } = prepared;
         let (initialized, _) = budget.run(&abort, eval_limit(), eval_limit(), || {
@@ -549,6 +600,8 @@ impl ViewSession {
                 ));
             }
             <crate::engine::Active as crate::engine::Engine>::drain_jobs(&context)?;
+            task::mark_module(&context, true)?;
+            standard_timers.module(true);
             seed_lowered(&context, &module);
             let phases = context
                 .eval::<bool>(Source::from_bytes(
@@ -653,11 +706,25 @@ impl ViewSession {
             budget_warnings: Vec::new(),
             dev_warnings,
             timers: timer_link,
+            standard_timers,
             isolate: ISOLATES.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            package_base: None,
+            fetches,
+            bitmaps,
+            bitmap_decodes,
+            offscreen2d_encodes,
+            yield_wanted,
+            task_window,
             canvas_due,
             canvas_animating,
             canvas_measure,
             canvas_pictures,
+            #[cfg(feature = "audio")]
+            audio,
+            #[cfg(feature = "gpu")]
+            webgpu,
+            #[cfg(feature = "gpu")]
+            webgpu_pending,
             canvas_writer: None,
             canvas_answers: Vec::new(),
             canvas_deferred: Vec::new(),
@@ -698,6 +765,7 @@ impl ViewSession {
     /// Keep module globals and replicated Logic data, but release local state and input handles.
     pub fn reset(&mut self) -> Result<(), String> {
         self.eval("__lingxiaReset()")?;
+        self.clear_page_timers();
         *self.wire.borrow_mut() = Default::default();
         self.wire.borrow_mut().set_scales(self.scales.clone())?;
         self.animations.clear()?;
@@ -780,6 +848,20 @@ impl ViewSession {
             .map_err(|e| e.to_string())
     }
 
+    /// The package root a page's `fetch` resolves against, as `location.href`.
+    pub(crate) fn set_package_base(&mut self, base: Option<String>) -> Result<(), String> {
+        if let Some(base) = &base {
+            self.context
+                .global()
+                .set("__lingxiaPackageBase", base.as_str())
+                .map_err(|e| e.to_string())?;
+        }
+        #[cfg(feature = "gpu")]
+        self.webgpu.borrow_mut().set_app(base.clone());
+        self.package_base = base;
+        Ok(())
+    }
+
     fn eval(&self, source: &str) -> Result<(), String> {
         self.execute(|| {
             self.context
@@ -834,7 +916,12 @@ impl ViewSession {
             (true, false) => frame_budget(),
             (false, _) => eval_budget(),
         };
-        let limit = eval_limit();
+        let limit = if !frame && self.task_window.get() {
+            task::context_limit()
+        } else {
+            eval_limit()
+        };
+        let started = std::time::Instant::now();
         let (result, overrun) = self.budget.run(&self.abort, budget, limit, || {
             crate::engine::refresh_stack(&self.context);
             // One scope for the evaluation and the reads after it: on JavaScriptCore it is one
@@ -842,6 +929,10 @@ impl ViewSession {
             self.context.handle_scope(|| {
                 let value = work()?;
                 <crate::engine::Active as crate::engine::Engine>::drain_jobs(&self.context)?;
+                // Any 2D OffscreenCanvas and WebGPU commands cross before the task ends.
+                self.offscreen2d_task_end()?;
+                #[cfg(feature = "gpu")]
+                self.webgpu_task_end()?;
                 Ok(value)
             })
         });
@@ -860,6 +951,9 @@ impl ViewSession {
             }
             (_, _, result) => result,
         };
+        if !frame && result.is_ok() {
+            task::report_long(&self.context, started.elapsed());
+        }
         if result.is_err() {
             <crate::engine::Active as crate::engine::Engine>::discard_jobs(&self.context);
         }
@@ -872,6 +966,9 @@ impl ViewSession {
                 return Err(thrown);
             }
             self.poisoned.set(true);
+            // A native interrupt leaves the checkpoint budget unspent: what the page left queued
+            // reads the flag at its first checkpoint all the same.
+            let _ = self.context.eval::<()>(Source::from_bytes("__lx_b = 0"));
             // A render that ran out of time names the element it was building.
             let site = self
                 .context

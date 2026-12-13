@@ -55,6 +55,7 @@
   },
   "dependencies": {
     "@lingxia/logic": "~0.32.0",
+    "@webgpu/types": "0.1.74",
     "esbuild": "0.25.12",
     "postcss": "^8.5.31",
     "regexpu-core": "^6.5.5",
@@ -62,6 +63,9 @@
     "tailwindcss": "4.3.3"
   },
   "devDependencies": {
+    "@types/three": "0.187.0",
+    "pixi.js": "8.23.0",
+    "three": "0.187.0",
     "typescript": "^5.7.2"
   },
   "lingxia": {

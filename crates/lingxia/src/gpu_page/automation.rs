@@ -172,6 +172,31 @@ impl<T: ?Sized + Automated> GpuPageAutomation for GpuAutomation<T> {
         self.request(json!({"op": "hud", "on": on}))
     }
 
+    fn lose_device(&self, canvas: Option<(&str, Option<usize>)>) -> GpuFuture<Value> {
+        let reply = self.request(match canvas {
+            Some((css, index)) => json!({"op": "loseDevice", "css": css, "index": index}),
+            None => json!({"op": "loseDevice"}),
+        });
+        let native = self.native.clone();
+        Box::pin(async move {
+            let call = reply.await?["call"]
+                .as_u64()
+                .ok_or_else(|| "E_NOT_SUPPORTED: loseDevice answered no call".to_owned())?;
+            let poll = GpuAutomation { native };
+            let deadline = std::time::Instant::now() + ACT_SETTLE;
+            loop {
+                let mut reply = poll.request(json!({"op": "result", "call": call})).await?;
+                if reply["done"] == true {
+                    return Ok(reply["value"].take());
+                }
+                if std::time::Instant::now() >= deadline {
+                    return Err("E_TIMEOUT: loseDevice did not settle".into());
+                }
+                tokio::time::sleep(ACT_POLL).await;
+            }
+        })
+    }
+
     fn environment(&self, pin: Option<TestEnvironment>) -> GpuFuture<Value> {
         self.request(match pin {
             Some(pin) => json!({

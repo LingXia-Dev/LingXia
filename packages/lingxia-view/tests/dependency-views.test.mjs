@@ -243,6 +243,43 @@ test("tokens of a bundled package's peer dependencies load transitively, below t
   } finally { await rm(base, { recursive: true, force: true }); }
 });
 
+test('D10: a plain JavaScript library two pages share goes into the shared chunk as it is too', async () => {
+  // three/webgpu shared by two pages: its guarded `document`/`window` reads are its own, not the pages'.
+  const library = {
+    '../kit/package.json': JSON.stringify({ name: 'view-kit', type: 'module', exports: { './engine': './engine.js' } }),
+    '../kit/engine.js': [
+      "export function hidden() { return typeof document !== 'undefined' && document.hidden === true; }",
+      "if (typeof window !== 'undefined') window.__KIT__ = 1;",
+    ].join('\n') + '\n',
+    'page.tsx': "import { hidden } from 'view-kit/engine';\nexport function render() { return <view><text>{String(hidden())}</text></view>; }\n",
+    'other.tsx': "import { hidden } from 'view-kit/engine';\nexport function render() { return <view><text>{'other ' + hidden()}</text></view>; }\n",
+  };
+  await project(library, async root => {
+    await build(root, ['page.tsx', 'other.tsx'], join(root, 'dist'), {}, {});
+    await load(root);
+    assert.ok(records().some(record => record.text === 'false'));
+  }, { install: 'copy' });
+  // Page code still meets VIEW_DOM.
+  await project({ ...library, 'other.tsx': "export function render() { return <view><text>{String(document.title)}</text></view>; }\n" }, async root => {
+    await assert.rejects(build(root, ['page.tsx', 'other.tsx'], join(root, 'dist'), {}, {}), /other\.tsx:1:\d+: VIEW_DOM: document is unavailable/);
+  }, { install: 'copy' });
+});
+
+test('D10: a package with @lingxia/view only as a peer dependency is written for the View: its plain JS meets VIEW_DOM', async () => {
+  const files = {
+    '../kit/package.json': JSON.stringify({ name: 'view-kit', type: 'module', exports: { './engine': './engine.js' }, peerDependencies: { '@lingxia/view': '*' } }),
+    '../kit/engine.js': 'export function title() { return document.title; }\n',
+    'page.tsx': "import { title } from 'view-kit/engine';\nexport function render() { return <view><text>{title()}</text></view>; }\n",
+    'other.tsx': "import { title } from 'view-kit/engine';\nexport function render() { return <view><text>{'other ' + title()}</text></view>; }\n",
+  };
+  for (const chunks of [false, true]) {
+    await project(files, async root => {
+      await assert.rejects(build(root, ['page.tsx', 'other.tsx'], join(root, 'dist'), {}, { chunks }),
+        /view-kit\/engine\.js:1:\d+: VIEW_DOM: document is unavailable/, `chunks: ${chunks}`);
+    }, { install: 'copy' });
+  }
+});
+
 test('a plain JavaScript library bundles as it is: its hooks, loops and DOM guards are not the page\'s', async () => {
   // three.js has `useX` helpers called in loops and reads `window` behind `typeof` guards.
   const library = {

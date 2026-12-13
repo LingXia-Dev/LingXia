@@ -118,6 +118,7 @@ fn endpoint_with(
         "test".into(),
         None,
         no_chunks(),
+        "lx://lxapp/test/".into(),
         factory.clone(),
     );
     (register(lease, shell.clone(), logic), shell, token)
@@ -464,6 +465,7 @@ fn an_app_pack_outlives_the_pages_a_relaunch_replaces() {
             worker.into(),
             pack(),
             no_chunks(),
+            "lx://lxapp/test/".into(),
             factory.clone(),
         )
     };

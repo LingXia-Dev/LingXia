@@ -23,6 +23,7 @@ pub(super) struct Telemetry {
     eval_last_us: u64,
     eval_max_us: u64,
     animation_frames: usize,
+    frame_callbacks: usize,
     wakeups: u64,
     /// Frames dropped for finishing past the View budget since the module loaded.
     overruns: u64,
@@ -98,6 +99,7 @@ impl Telemetry {
             self.eval_max_us = self.eval_max_us.max(self.eval_last_us);
         }
         self.animation_frames = snapshot.metrics.animation_frames;
+        self.frame_callbacks = snapshot.metrics.frame_callbacks;
         if self.stages.len() == STAGE_SAMPLES {
             self.stages.pop_front();
         }
@@ -294,12 +296,44 @@ impl<A: PlatformAdapter> Inner<A> {
                 .unwrap_or_default();
             wall.saturating_sub(now.saturating_sub(at)).as_millis() as u64
         };
+        // Devices, their buffers and textures, losses, and each canvas's frames in the window.
+        #[cfg(feature = "gpu")]
+        let webgpu = main
+            .snapshot
+            .as_ref()
+            .and_then(|snapshot| {
+                crate::session::webgpu::webgpu_stats(
+                    snapshot.gpu_scope,
+                    window.unwrap_or(super::frame_stats::DEFAULT_WINDOW),
+                )
+            })
+            .map(|mut stats| {
+                // A headless OffscreenCanvas context has a negative id and no element to name.
+                if let Some(canvases) = stats["canvases"].as_array_mut() {
+                    canvases.retain(|canvas| canvas["canvas"].as_u64().is_some());
+                }
+                for canvas in stats["canvases"].as_array_mut().into_iter().flatten() {
+                    let id = canvas["canvas"].take();
+                    canvas["name"] = id
+                        .as_u64()
+                        .and_then(|id| main.interaction.canvas_name(id))
+                        .into();
+                    if let Some(canvas) = canvas.as_object_mut() {
+                        canvas.remove("canvas");
+                    }
+                }
+                stats
+            });
+        #[cfg(not(feature = "gpu"))]
+        let webgpu = serde_json::Value::Null;
         serde_json::json!({
             "composite": presenter("composite"),
             "backdropCache": presenter("backdropCache"),
             "passes": presenter("passes"),
             "presentUs": presenter("acquireEncodeSubmitPresentUs"),
             "video": crate::renderer::video_stats(),
+            // The page's AudioContexts, their owner and state, decoded bytes and output latency.
+            "audio": main.snapshot.as_ref().and_then(|snapshot| snapshot.counters.get("audio").cloned()),
             "renderer": "gpu",
             // Frame budgets hold for an optimized core only.
             "profile": if cfg!(debug_assertions) { "debug" } else { "release" },
@@ -336,7 +370,12 @@ impl<A: PlatformAdapter> Inner<A> {
             },
             "imageCacheBytes": bytes,
             "imageCacheEntries": entries,
+            // Bytes the page's live `ImageBitmap`s hold, inside their 256 MiB budget.
+            "imageBitmapBytes": main.snapshot.as_ref().and_then(|snapshot| snapshot.counters.get("imageBitmapBytes").cloned()).unwrap_or(0.into()),
+            // Devices, their buffers and textures, losses, and each canvas's frames in the window.
+            "webgpu": webgpu,
             "animationFrames": telemetry.animation_frames,
+            "frameCallbacks": telemetry.frame_callbacks,
             "wakeups": telemetry.wakeups,
             "reveal": main.reveal.metrics(telemetry.opened),
             "transition": telemetry.transition_metrics(),

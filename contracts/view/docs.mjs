@@ -4,7 +4,7 @@
 import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { readSchema, documented, typedTrait, elementStyle, rules, contractsRoot, packageRoot, repositoryRoot, resolveDependency, loadDependency } from './schema.mjs';
+import { readSchema, documented, published, raisedError, typedTrait, elementStyle, rules, contractsRoot, packageRoot, repositoryRoot, resolveDependency, loadDependency } from './schema.mjs';
 
 const ts = (await loadDependency('typescript')).default;
 const { build } = await loadDependency('esbuild');
@@ -552,7 +552,9 @@ const VALID_STAGES = new Set(['build', 'runtime', 'native']);
 const VALID_SEVERITIES = new Set(['error', 'warning', 'recovery']);
 
 export async function errors(schema) {
-  const tableEntries = schema.errors;
+  // Every code is checked against its sources; preview codes stay off the page.
+  const tableEntries = Object.fromEntries(Object.entries(schema.errors).map(([key, entry]) => [key, raisedError(entry)]));
+  const shown = published(schema).errors;
   if (!tableEntries || typeof tableEntries !== 'object') throw Error('docs.mjs: schema.json is missing the errors map');
   for (const [key, entry] of Object.entries(tableEntries)) {
     if (!Array.isArray(entry.stages) || !entry.stages.length || entry.stages.some(stage => !VALID_STAGES.has(stage)))
@@ -626,9 +628,9 @@ export async function errors(schema) {
   if (untested.length) throw Error(`docs.mjs: every error code needs a test that names it: ${untested.join(', ')}`);
 
   const order = ['build', 'runtime', 'native'];
-  const rows = Object.keys(tableEntries).sort((a, b) => a.localeCompare(b))
+  const rows = Object.keys(shown).sort((a, b) => a.localeCompare(b))
     .map(key => {
-      const entry = tableEntries[key];
+      const entry = shown[key];
       const stages = order.filter(stage => entry.stages.includes(stage)).join(', ');
       return [code(key), stages, entry.severity, entry.when, entry.fix];
     });
@@ -645,7 +647,7 @@ export async function errors(schema) {
  */
 export async function docs(source, generated) {
   generated ??= await (await import('./generate.mjs')).generate(source);
-  const schema = documented(source);
+  const full = documented(source), schema = published(full);
   const [system, { compileUtilities }] = await Promise.all([designSystem(), lowering(generated)]);
   // One lowering pass covers every utility and every variant probe.
   const names = system.getClassList().map(([name]) => name);
@@ -659,7 +661,7 @@ export async function docs(source, generated) {
     [`${base}/variants.md`]: variants(schema, system, rules),
     [`${base}/limits.md`]: limits(schema),
     'docs/internal/view-engine-limits.md': engineLimitsPage(schema),
-    [`${base}/errors.md`]: await errors(schema),
+    [`${base}/errors.md`]: await errors(full),
     [`${base}/environment.md`]: await environment(schema),
     [`${base}/semantics.md`]: semantics(schema),
     'packages/lingxia-view/api.json': (await import('./catalogue.mjs')).viewCatalogue(schema, generated, families),

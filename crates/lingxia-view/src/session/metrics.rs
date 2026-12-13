@@ -20,6 +20,8 @@ pub struct FrameMetrics {
     pub paints: usize,
     /// Visible presentations that showed animated values in the last second.
     pub animation_frames: usize,
+    /// Frames in the last second that ran `requestAnimationFrame` or canvas `onFrame` callbacks.
+    pub frame_callbacks: usize,
     /// Removed nodes still drawn while their exit transition runs.
     #[serde(skip_serializing_if = "is_zero")]
     pub ghosts: usize,

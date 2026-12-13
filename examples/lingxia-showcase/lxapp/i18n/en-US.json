@@ -111,6 +111,10 @@
     "defaultMessage": "Open Jinshu Showcase",
     "description": "API list entry (api-jinshu-showcase): opens the bundled Jinshu document showcase lxapp."
   },
+  "api.lingxiaGame": {
+    "defaultMessage": "Open LingXia Games",
+    "description": "API list entry (api-lingxia-game): opens the bundled game lxapp, a 2D koi pond and a 3D rollercoaster drawn with WebGPU."
+  },
   "api.leaveguard": {
     "defaultMessage": "Leave confirmation",
     "description": "API list entry (api-leaveguard)."

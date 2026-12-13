@@ -236,8 +236,16 @@ impl Devices {
         let adapter =
             wgpu::util::initialize_adapter_from_env_or_default(&self.instance, compatible)
                 .await
-                .ok()?;
-        self.open(adapter).await
+                .ok();
+        let opened = match adapter {
+            Some(adapter) => self.open(adapter).await,
+            None => None,
+        };
+        // With no device the View draws on the CPU, so pages get no WebGPU adapter.
+        if opened.is_none() {
+            crate::webgpu::adapter::publish_cpu();
+        }
+        opened
     }
 
     /// Opens a device on `adapter`; None when it falls short of the renderer's limits.
@@ -281,6 +289,8 @@ impl Devices {
                 }
             },
         };
+        // Page WebGPU devices open on the adapter the UI device runs on.
+        crate::webgpu::adapter::publish(&self.instance, &adapter);
         self.devices.push(DeviceHandle {
             adapter,
             device,
@@ -293,11 +303,11 @@ impl Devices {
 /// Suballocated memory block size, GPU-local; host-visible blocks are half.
 const BLOCK: u64 = 8 << 20;
 
-/// A Vulkan device that can import video frames' platform buffers (AHardwareBuffer,
-/// OH_NativeBuffer), which wgpu leaves off; `None` elsewhere or when the driver lacks the
-/// extension.
+/// A Vulkan device that can import platform buffers (AHardwareBuffer, OH_NativeBuffer): video
+/// frames, and WebGPU canvas slots on both the page and the UI device. wgpu leaves the extensions
+/// off; `None` elsewhere or when the driver lacks them.
 #[cfg(any(target_os = "android", target_env = "ohos"))]
-fn video_device(
+pub(crate) fn video_device(
     adapter: &wgpu::Adapter,
     descriptor: &wgpu::DeviceDescriptor<'_>,
 ) -> Option<(wgpu::Device, wgpu::Queue)> {

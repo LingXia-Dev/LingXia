@@ -1166,8 +1166,8 @@ pub async fn web_ref_selector(
 }
 
 /// A GPU page's presentation counters: `{ renderer, page, commit, firstPresentAt,
-/// lastPresentAt, frames, workerQueueUs, evalMs, imageCacheBytes,
-/// imageCacheEntries, animationFrames, wakeups, reveal: { deadlines, watchdogs, windowCovered,
+/// lastPresentAt, frames, workerQueueUs, evalMs, imageCacheBytes, imageCacheEntries,
+/// imageBitmapBytes, animationFrames, frameCallbacks, wakeups, reveal: { deadlines, watchdogs, windowCovered,
 /// covers, snapshotShown, lastCoverMs, lastReveal }, hud, pacing }`, `pacing` over the last
 /// `window_ms`. A WebView page has none.
 pub async fn page_frame(
@@ -1190,6 +1190,19 @@ pub async fn page_hud(
     match gpu::backend(app, page_name)? {
         Some(page) => page.hud(on).await,
         None => Err("E_NOT_SUPPORTED: the frame HUD is for GPU pages".into()),
+    }
+}
+
+/// Lose a GPU page's WebGPU devices, or only the one the `canvas` match draws with:
+/// `{ devices, canvases }`.
+pub async fn page_lose_device(
+    app: &Arc<LxApp>,
+    page_name: Option<&str>,
+    canvas: Option<(&str, Option<usize>)>,
+) -> Result<Value, String> {
+    match gpu::backend(app, page_name)? {
+        Some(page) => page.lose_device(canvas).await,
+        None => Err("E_NOT_SUPPORTED: WebGPU canvases are on GPU pages".into()),
     }
 }
 

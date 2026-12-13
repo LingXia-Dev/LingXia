@@ -5,6 +5,31 @@
   "version": "0.32.0",
   "members": [
     {
+      "path": "cancelAnimationFrame",
+      "kind": "function",
+      "entry": "@lingxia/view",
+      "summary": "Cancels a `requestAnimationFrame` callback that has not run.",
+      "description": "Cancels a `requestAnimationFrame` callback that has not run.",
+      "signatures": [
+        {
+          "text": "cancelAnimationFrame(id: number): void",
+          "parameters": [
+            {
+              "name": "id",
+              "type": "number",
+              "required": true
+            }
+          ],
+          "returns": "void"
+        }
+      ],
+      "type": null,
+      "types": [],
+      "tags": {},
+      "examples": [],
+      "source": "src/generated/authoring.d.ts:1588"
+    },
+    {
       "path": "childrenToArray",
       "kind": "function",
       "entry": "@lingxia/view",
@@ -30,6 +55,56 @@
       "tags": {},
       "examples": [],
       "source": "src/generated/authoring.d.ts:26"
+    },
+    {
+      "path": "clearInterval",
+      "kind": "function",
+      "entry": "@lingxia/view",
+      "summary": "Cancels a `setInterval`.",
+      "description": "Cancels a `setInterval`.",
+      "signatures": [
+        {
+          "text": "clearInterval(id?: number): void",
+          "parameters": [
+            {
+              "name": "id",
+              "type": "number",
+              "required": false
+            }
+          ],
+          "returns": "void"
+        }
+      ],
+      "type": null,
+      "types": [],
+      "tags": {},
+      "examples": [],
+      "source": "src/generated/authoring.d.ts:1579"
+    },
+    {
+      "path": "clearTimeout",
+      "kind": "function",
+      "entry": "@lingxia/view",
+      "summary": "Cancels a `setTimeout`.",
+      "description": "Cancels a `setTimeout`.",
+      "signatures": [
+        {
+          "text": "clearTimeout(id?: number): void",
+          "parameters": [
+            {
+              "name": "id",
+              "type": "number",
+              "required": false
+            }
+          ],
+          "returns": "void"
+        }
+      ],
+      "type": null,
+      "types": [],
+      "tags": {},
+      "examples": [],
+      "source": "src/generated/authoring.d.ts:1575"
     },
     {
       "path": "cloneElement",
@@ -119,6 +194,77 @@
       "tags": {},
       "examples": [],
       "source": "src/generated/authoring.d.ts:352"
+    },
+    {
+      "path": "createImageBitmap",
+      "kind": "function",
+      "entry": "@lingxia/view",
+      "summary": "The standard `createImageBitmap`, also a global: decodes a `Blob` (PNG, JPEG, WebP, a GIF's first frame) off the page's thread, or copies an `ImageData` or `ImageBitmap`.",
+      "description": "The standard `createImageBitmap`, also a global: decodes a `Blob` (PNG, JPEG, WebP, a GIF's\nfirst frame) off the page's thread, or copies an `ImageData` or `ImageBitmap`. One bitmap is at\nmost 4096 px a side and 12 megapixels. A page's live bitmaps share 256 MiB: past it the promise\nrejects with a QuotaExceededError; data that does not decode rejects with an InvalidStateError.\n`colorSpaceConversion` always behaves as `'none'`: color profiles are not applied.",
+      "signatures": [
+        {
+          "text": "createImageBitmap(image: ImageBitmapSource, options?: ImageBitmapOptions): Promise<ImageBitmap>",
+          "parameters": [
+            {
+              "name": "image",
+              "type": "ImageBitmapSource",
+              "required": true
+            },
+            {
+              "name": "options",
+              "type": "ImageBitmapOptions",
+              "required": false
+            }
+          ],
+          "returns": "Promise<ImageBitmap>"
+        },
+        {
+          "text": "createImageBitmap(image: ImageBitmapSource, sx: number, sy: number, sw: number, sh: number, options?: ImageBitmapOptions): Promise<ImageBitmap>",
+          "parameters": [
+            {
+              "name": "image",
+              "type": "ImageBitmapSource",
+              "required": true
+            },
+            {
+              "name": "sx",
+              "type": "number",
+              "required": true
+            },
+            {
+              "name": "sy",
+              "type": "number",
+              "required": true
+            },
+            {
+              "name": "sw",
+              "type": "number",
+              "required": true
+            },
+            {
+              "name": "sh",
+              "type": "number",
+              "required": true
+            },
+            {
+              "name": "options",
+              "type": "ImageBitmapOptions",
+              "required": false
+            }
+          ],
+          "returns": "Promise<ImageBitmap>"
+        }
+      ],
+      "type": null,
+      "types": [
+        "ImageBitmap",
+        "ImageBitmapOptions",
+        "ImageBitmapSource",
+        "ImageData"
+      ],
+      "tags": {},
+      "examples": [],
+      "source": "src/generated/authoring.d.ts:1486"
     },
     {
       "path": "cx",
@@ -234,6 +380,41 @@
       "source": "src/generated/authoring.d.ts:394"
     },
     {
+      "path": "fetch",
+      "kind": "function",
+      "entry": "@lingxia/view",
+      "summary": "The standard `fetch`, also a global, `GET`/`HEAD` only: a package path (`public/a.glb`, `/public/a.glb`) or a URL under `location.href`, the package root; an http(s) URL the app's network policy allows, through the host's HTTP cache; a managed `lx://` URI; a `data:` URL; or a `blob:` URL from `URL.createObjectURL`.",
+      "description": "The standard `fetch`, also a global, `GET`/`HEAD` only: a package path (`public/a.glb`,\n`/public/a.glb`) or a URL under `location.href`, the package root; an http(s) URL the app's\nnetwork policy allows, through the host's HTTP cache; a managed `lx://` URI; a `data:` URL; or a\n`blob:` URL from `URL.createObjectURL`. A body over 64 MiB rejects with a TypeError; a missing file\nor an HTTP 404 answers 404; any other failure rejects with a TypeError.",
+      "signatures": [
+        {
+          "text": "fetch(input: string | Request, init?: RequestInit): Promise<Response>",
+          "parameters": [
+            {
+              "name": "input",
+              "type": "string | Request",
+              "required": true
+            },
+            {
+              "name": "init",
+              "type": "RequestInit",
+              "required": false
+            }
+          ],
+          "returns": "Promise<Response>"
+        }
+      ],
+      "type": null,
+      "types": [
+        "Headers",
+        "Request",
+        "RequestInit",
+        "Response"
+      ],
+      "tags": {},
+      "examples": [],
+      "source": "src/generated/authoring.d.ts:1478"
+    },
+    {
       "path": "format",
       "kind": "property",
       "entry": "@lingxia/view",
@@ -244,7 +425,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/index.d.ts:8"
+      "source": "src/index.d.ts:9"
     },
     {
       "path": "Fragment",
@@ -453,6 +634,69 @@
       "source": "src/generated/authoring.d.ts:385"
     },
     {
+      "path": "performance",
+      "kind": "property",
+      "entry": "@lingxia/view",
+      "summary": "The standard `performance`, also a global: `now()` in ms since the page's isolate started, never running backwards.",
+      "description": "The standard `performance`, also a global: `now()` in ms since the page's isolate started, never running backwards.",
+      "signatures": [],
+      "type": "{ readonly timeOrigin: number; now(): number }",
+      "types": [],
+      "tags": {},
+      "examples": [],
+      "source": "src/generated/authoring.d.ts:1412"
+    },
+    {
+      "path": "queueMicrotask",
+      "kind": "function",
+      "entry": "@lingxia/view",
+      "summary": "The standard `queueMicrotask`, also a global: runs `callback` before the current task ends.",
+      "description": "The standard `queueMicrotask`, also a global: runs `callback` before the current task ends.",
+      "signatures": [
+        {
+          "text": "queueMicrotask(callback: () => void): void",
+          "parameters": [
+            {
+              "name": "callback",
+              "type": "() => void",
+              "required": true
+            }
+          ],
+          "returns": "void"
+        }
+      ],
+      "type": null,
+      "types": [],
+      "tags": {},
+      "examples": [],
+      "source": "src/generated/authoring.d.ts:1581"
+    },
+    {
+      "path": "requestAnimationFrame",
+      "kind": "function",
+      "entry": "@lingxia/view",
+      "summary": "The standard `requestAnimationFrame`, also a global: `callback` runs once, at the page's next frame, with that frame's time.",
+      "description": "The standard `requestAnimationFrame`, also a global: `callback` runs once, at the page's next\nframe, with that frame's time. A hidden page's callbacks wait until it shows.",
+      "signatures": [
+        {
+          "text": "requestAnimationFrame(callback: (time: number) => void): number",
+          "parameters": [
+            {
+              "name": "callback",
+              "type": "(time: number) => void",
+              "required": true
+            }
+          ],
+          "returns": "number"
+        }
+      ],
+      "type": null,
+      "types": [],
+      "tags": {},
+      "examples": [],
+      "source": "src/generated/authoring.d.ts:1586"
+    },
+    {
       "path": "reveal",
       "kind": "function",
       "entry": "@lingxia/view",
@@ -481,6 +725,89 @@
       "tags": {},
       "examples": [],
       "source": "src/generated/authoring.d.ts:978"
+    },
+    {
+      "path": "scheduler",
+      "kind": "property",
+      "entry": "@lingxia/view",
+      "summary": "The standard `scheduler`, also a global. `yield()` resolves on the page's next task, after the frame that is due if one is, and while it is hidden: await it between chunks of long work to stay within the task limit and keep frames presenting.",
+      "description": "The standard `scheduler`, also a global. `yield()` resolves on the page's next task, after the\nframe that is due if one is, and while it is hidden: await it between chunks of long work to stay\nwithin the task limit and keep frames presenting.",
+      "signatures": [],
+      "type": "{ yield(): Promise<void> }",
+      "types": [],
+      "tags": {},
+      "examples": [],
+      "source": "src/generated/authoring.d.ts:1565"
+    },
+    {
+      "path": "setInterval",
+      "kind": "function",
+      "entry": "@lingxia/view",
+      "summary": "Runs `handler` every `timeout` ms until cleared.",
+      "description": "Runs `handler` every `timeout` ms until cleared.",
+      "signatures": [
+        {
+          "text": "setInterval<A extends any[]>(handler: (...args: A) => void, timeout?: number, ...args: A): number",
+          "parameters": [
+            {
+              "name": "handler",
+              "type": "(...args: A) => void",
+              "required": true
+            },
+            {
+              "name": "timeout",
+              "type": "number",
+              "required": false
+            },
+            {
+              "name": "args",
+              "type": "A",
+              "required": true
+            }
+          ],
+          "returns": "number"
+        }
+      ],
+      "type": null,
+      "types": [],
+      "tags": {},
+      "examples": [],
+      "source": "src/generated/authoring.d.ts:1577"
+    },
+    {
+      "path": "setTimeout",
+      "kind": "function",
+      "entry": "@lingxia/view",
+      "summary": "The standard timers, also globals, with the web's ordering, nesting clamp and ids.",
+      "description": "The standard timers, also globals, with the web's ordering, nesting clamp and ids. A callback runs\nas a task of the page whose code made the timer, and the page's timers end with it; one made at\nmodule scope belongs to the module and outlives a page. While the page is hidden its timers run\nat most once a second. In a component, prefer `useTimer`/`useEvery`, which follow the page's\nshown time and end with the component; for motion use the animation API or `requestAnimationFrame`.",
+      "signatures": [
+        {
+          "text": "setTimeout<A extends any[]>(handler: (...args: A) => void, timeout?: number, ...args: A): number",
+          "parameters": [
+            {
+              "name": "handler",
+              "type": "(...args: A) => void",
+              "required": true
+            },
+            {
+              "name": "timeout",
+              "type": "number",
+              "required": false
+            },
+            {
+              "name": "args",
+              "type": "A",
+              "required": true
+            }
+          ],
+          "returns": "number"
+        }
+      ],
+      "type": null,
+      "types": [],
+      "tags": {},
+      "examples": [],
+      "source": "src/generated/authoring.d.ts:1573"
     },
     {
       "path": "SizeClassScope",
@@ -750,7 +1077,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1358"
+      "source": "src/generated/authoring.d.ts:1410"
     },
     {
       "path": "useChannel",
@@ -1183,7 +1510,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1360"
+      "source": "src/generated/authoring.d.ts:1789"
     },
     {
       "path": "useTimer",
@@ -1338,7 +1665,7 @@
       "summary": "A color the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`).",
       "description": "A color the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`).",
       "text": "`app.${string}`",
-      "source": "src/generated/authoring.d.ts:1425",
+      "source": "src/generated/authoring.d.ts:1854",
       "kind": "type",
       "fields": []
     },
@@ -1352,11 +1679,941 @@
       "fields": []
     },
     {
+      "name": "AudioBuffer",
+      "summary": "Held natively; `getChannelData` hands out a copy whose writes a source takes when it gets or starts the buffer.",
+      "description": "Held natively; `getChannelData` hands out a copy whose writes a source takes when it gets or starts the buffer.",
+      "source": "src/generated/authoring.d.ts:1750",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "sampleRate",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "length",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "duration",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfChannels",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "getChannelData",
+          "type": "(channel: number) => Float32Array",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "copyFromChannel",
+          "type": "(destination: Float32Array, channel: number, startInChannel?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "copyToChannel",
+          "type": "(source: Float32Array, channel: number, startInChannel?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "AudioBufferSourceNode",
+      "summary": "The standard Web Audio node that plays an `AudioBuffer`.",
+      "description": "The standard Web Audio node that plays an `AudioBuffer`.",
+      "source": "src/generated/authoring.d.ts:1730",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "buffer",
+          "type": "AudioBuffer | null",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "loop",
+          "type": "boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "loopStart",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "loopEnd",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "playbackRate",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "detune",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "start",
+          "type": "(when?: number, offset?: number, duration?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "onended",
+          "type": "((this: AudioScheduledSourceNode, event: Event) => void) | null",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "stop",
+          "type": "(when?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "context",
+          "type": "AudioContext",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfInputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfOutputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCount",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCountMode",
+          "type": "\"max\" | \"clamped-max\" | \"explicit\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelInterpretation",
+          "type": "\"speakers\" | \"discrete\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "connect",
+          "type": "(destination: T, output?: number, input?: number) => T",
+          "required": true,
+          "summary": "A node or param of the same context; the listener's params take no input.",
+          "description": "A node or param of the same context; the listener's params take no input."
+        },
+        {
+          "name": "connect",
+          "type": "(destination: AudioParam, output?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "disconnect",
+          "type": "(destination?: AudioNode | AudioParam | number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "AudioContext",
+      "summary": "The standard Web Audio `AudioContext`, also a global, for game sound: a graph the host mixes natively, in time with the frame.",
+      "description": "The standard Web Audio `AudioContext`, also a global, for game sound: a graph the host mixes\nnatively, in time with the frame. It belongs to the page whose task makes it, after an `await`\nor in a timer too: silent while the page is hidden, playing again when it shows, and it dies\nwith the page. At module scope, where no page task runs, the constructor throws an\n`InvalidStateError`: make it in `onContext` or an event handler. Nodes: gain, stereo panner, panner (equal-power; `HRTF` is accepted and\nmixed equal-power), biquad filter, dynamics compressor (no lookahead), buffer source and\noscillator. No analyser, delay, convolver, worklet, media element source or\n`OfflineAudioContext`. A node connected to an `AudioParam` (an LFO) modulates it sample by\nsample on gain, stereo pan and oscillator frequency and detune, once a 128-frame quantum\nelsewhere. A page holds 128 MiB of decoded audio; long or cross-page music plays through\n`lx.audio` in Logic. Its state is `interrupted` while the page or lxapp is hidden or the system\ntook the audio; `resume()` then stays pending until it plays again, so never await it before\ndrawing.",
+      "source": "src/generated/authoring.d.ts:1604",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "sampleRate",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "currentTime",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "baseLatency",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "outputLatency",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "state",
+          "type": "AudioContextState",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "destination",
+          "type": "AudioDestinationNode",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "listener",
+          "type": "AudioListener",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "onstatechange",
+          "type": "((this: AudioContext, event: Event) => void) | null",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "resume",
+          "type": "() => Promise<void>",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "suspend",
+          "type": "() => Promise<void>",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "close",
+          "type": "() => Promise<void>",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "createGain",
+          "type": "() => GainNode",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "createStereoPanner",
+          "type": "() => StereoPannerNode",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "createPanner",
+          "type": "() => PannerNode",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "createBiquadFilter",
+          "type": "() => BiquadFilterNode",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "createDynamicsCompressor",
+          "type": "() => DynamicsCompressorNode",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "createBufferSource",
+          "type": "() => AudioBufferSourceNode",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "createOscillator",
+          "type": "() => OscillatorNode",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "createBuffer",
+          "type": "(numberOfChannels: number, length: number, sampleRate: number) => AudioBuffer",
+          "required": true,
+          "summary": "One or two channels.",
+          "description": "One or two channels."
+        },
+        {
+          "name": "decodeAudioData",
+          "type": "(data: ArrayBuffer, success?: (buffer: AudioBuffer) => void, error?: (error: Error) => void) => Promise<AudioBuffer>",
+          "required": true,
+          "summary": "wav, ogg (Vorbis), mp3 or flac, decoded off the View worker and resampled to the context's rate; anything else rejects with `EncodingError`.",
+          "description": "wav, ogg (Vorbis), mp3 or flac, decoded off the View worker and resampled to the context's rate; anything else rejects with `EncodingError`."
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "AudioContextState",
+      "summary": "The standard `AudioContext.state`.",
+      "description": "The standard `AudioContext.state`.",
+      "text": "\"suspended\" | \"running\" | \"interrupted\" | \"closed\"",
+      "source": "src/generated/authoring.d.ts:1633",
+      "kind": "type",
+      "fields": []
+    },
+    {
+      "name": "AudioDestinationNode",
+      "summary": "The standard Web Audio output: what reaches it, the host mixes and plays.",
+      "description": "The standard Web Audio output: what reaches it, the host mixes and plays.",
+      "source": "src/generated/authoring.d.ts:1665",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "maxChannelCount",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "context",
+          "type": "AudioContext",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfInputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfOutputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCount",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCountMode",
+          "type": "\"max\" | \"clamped-max\" | \"explicit\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelInterpretation",
+          "type": "\"speakers\" | \"discrete\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "connect",
+          "type": "(destination: T, output?: number, input?: number) => T",
+          "required": true,
+          "summary": "A node or param of the same context; the listener's params take no input.",
+          "description": "A node or param of the same context; the listener's params take no input."
+        },
+        {
+          "name": "connect",
+          "type": "(destination: AudioParam, output?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "disconnect",
+          "type": "(destination?: AudioNode | AudioParam | number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "AudioListener",
+      "summary": "The standard Web Audio listener `PannerNode`s place sounds around.",
+      "description": "The standard Web Audio listener `PannerNode`s place sounds around.",
+      "source": "src/generated/authoring.d.ts:1761",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "positionX",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "positionY",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "positionZ",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "forwardX",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "forwardY",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "forwardZ",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "upX",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "upY",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "upZ",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "setPosition",
+          "type": "(x: number, y: number, z: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "setOrientation",
+          "type": "(x: number, y: number, z: number, xUp: number, yUp: number, zUp: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "AudioNode",
+      "summary": "The standard Web Audio node every node of the graph extends.",
+      "description": "The standard Web Audio node every node of the graph extends.",
+      "source": "src/generated/authoring.d.ts:1635",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "context",
+          "type": "AudioContext",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfInputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfOutputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCount",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCountMode",
+          "type": "\"max\" | \"clamped-max\" | \"explicit\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelInterpretation",
+          "type": "\"speakers\" | \"discrete\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "connect",
+          "type": "(destination: T, output?: number, input?: number) => T",
+          "required": true,
+          "summary": "A node or param of the same context; the listener's params take no input.",
+          "description": "A node or param of the same context; the listener's params take no input."
+        },
+        {
+          "name": "connect",
+          "type": "(destination: AudioParam, output?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "disconnect",
+          "type": "(destination?: AudioNode | AudioParam | number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "AudioParam",
+      "summary": "The standard Web Audio parameter: a value set now or scheduled on the context clock.",
+      "description": "The standard Web Audio parameter: a value set now or scheduled on the context clock.",
+      "source": "src/generated/authoring.d.ts:1649",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "value",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "defaultValue",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "minValue",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "maxValue",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "automationRate",
+          "type": "\"a-rate\" | \"k-rate\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "setValueAtTime",
+          "type": "(value: number, startTime: number) => AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "linearRampToValueAtTime",
+          "type": "(value: number, endTime: number) => AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "exponentialRampToValueAtTime",
+          "type": "(value: number, endTime: number) => AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "setTargetAtTime",
+          "type": "(target: number, startTime: number, timeConstant: number) => AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "setValueCurveAtTime",
+          "type": "(values: Float32Array | readonly number[], startTime: number, duration: number) => AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "cancelScheduledValues",
+          "type": "(cancelTime: number) => AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "cancelAndHoldAtTime",
+          "type": "(cancelTime: number) => AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "AudioScheduledSourceNode",
+      "summary": "The standard Web Audio source started and stopped on the context clock.",
+      "description": "The standard Web Audio source started and stopped on the context clock.",
+      "source": "src/generated/authoring.d.ts:1722",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "onended",
+          "type": "((this: AudioScheduledSourceNode, event: Event) => void) | null",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "start",
+          "type": "(when?: number) => void",
+          "required": true,
+          "summary": "Once per node: make a new source for each play.",
+          "description": "Once per node: make a new source for each play."
+        },
+        {
+          "name": "stop",
+          "type": "(when?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "context",
+          "type": "AudioContext",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfInputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfOutputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCount",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCountMode",
+          "type": "\"max\" | \"clamped-max\" | \"explicit\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelInterpretation",
+          "type": "\"speakers\" | \"discrete\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "connect",
+          "type": "(destination: T, output?: number, input?: number) => T",
+          "required": true,
+          "summary": "A node or param of the same context; the listener's params take no input.",
+          "description": "A node or param of the same context; the listener's params take no input."
+        },
+        {
+          "name": "connect",
+          "type": "(destination: AudioParam, output?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "disconnect",
+          "type": "(destination?: AudioNode | AudioParam | number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "AudioSession",
+      "summary": "`navigator.audioSession`, one for the lxapp's View audio; Logic's `lx.audio` players keep their own focus. `auto`: Web Audio mixes with other apps and obeys the silent switch, and a playing `<video>` takes the device. `ambient` is the same. `playback` stops other apps' audio and plays through the silent switch; after another app takes the audio, it asks again when the page shows.",
+      "description": "`navigator.audioSession`, one for the lxapp's View audio; Logic's `lx.audio` players keep their\nown focus. `auto`: Web Audio mixes with other apps and obeys the silent switch, and a playing\n`<video>` takes the device. `ambient` is the same. `playback` stops other apps' audio and\nplays through the silent switch; after another app takes the audio, it asks again when the\npage shows.",
+      "source": "src/generated/authoring.d.ts:1782",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "type",
+          "type": "\"auto\" | \"ambient\" | \"playback\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "state",
+          "type": "\"active\" | \"inactive\" | \"interrupted\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "onstatechange",
+          "type": "((this: AudioSession, event: Event) => void) | null",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
       "name": "AutoComplete",
       "summary": "HTML autocomplete tokens for the system autofill and password manager.",
       "description": "HTML autocomplete tokens for the system autofill and password manager.",
       "text": "\"off\" | \"on\" | \"username\" | \"current-password\" | \"new-password\" | \"one-time-code\" | \"email\" | \"tel\" | \"name\" | \"given-name\" | \"family-name\" | \"street-address\" | \"postal-code\" | \"country\" | \"cc-number\" | \"cc-exp\" | \"cc-csc\" | \"bday\"",
-      "source": "src/generated/authoring.d.ts:1373",
+      "source": "src/generated/authoring.d.ts:1802",
       "kind": "type",
       "fields": []
     },
@@ -1370,11 +2627,157 @@
       "fields": []
     },
     {
+      "name": "BaseAudioContext",
+      "summary": "The only context kind there is.",
+      "description": "The only context kind there is.",
+      "text": "AudioContext",
+      "source": "src/generated/authoring.d.ts:1631",
+      "kind": "type",
+      "fields": []
+    },
+    {
       "name": "BindingProps",
       "summary": "How a control holds its value: `bind` a local it writes; `value` with `onChange` to control it; or `defaultValue` to start it and let it keep its own. `onChange` takes the bare value, because the control writes that value back.",
       "description": "How a control holds its value: `bind` a local it writes; `value` with `onChange` to control it;\nor `defaultValue` to start it and let it keep its own. `onChange` takes the bare value, because the\ncontrol writes that value back.",
       "text": "| { bind: Local<T>; value?: never; defaultValue?: never; onChange?: (value: T) => void } | { bind?: never; value?: T; defaultValue?: never; onChange?: (value: T) => void } | { bind?: never; value?: never; defaultValue: T; onChange?: (value: T) => void }",
       "source": "src/generated/authoring.d.ts:324",
+      "kind": "type",
+      "fields": []
+    },
+    {
+      "name": "BiquadFilterNode",
+      "summary": "The standard Web Audio second-order filter.",
+      "description": "The standard Web Audio second-order filter.",
+      "source": "src/generated/authoring.d.ts:1700",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "type",
+          "type": "BiquadFilterType",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "frequency",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "detune",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "Q",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "gain",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "context",
+          "type": "AudioContext",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfInputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfOutputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCount",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCountMode",
+          "type": "\"max\" | \"clamped-max\" | \"explicit\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelInterpretation",
+          "type": "\"speakers\" | \"discrete\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "connect",
+          "type": "(destination: T, output?: number, input?: number) => T",
+          "required": true,
+          "summary": "A node or param of the same context; the listener's params take no input.",
+          "description": "A node or param of the same context; the listener's params take no input."
+        },
+        {
+          "name": "connect",
+          "type": "(destination: AudioParam, output?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "disconnect",
+          "type": "(destination?: AudioNode | AudioParam | number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "BiquadFilterType",
+      "summary": "The standard `BiquadFilterNode.type`.",
+      "description": "The standard `BiquadFilterNode.type`.",
+      "text": "\"lowpass\" | \"highpass\" | \"bandpass\" | \"lowshelf\" | \"highshelf\" | \"peaking\" | \"notch\" | \"allpass\"",
+      "source": "src/generated/authoring.d.ts:1720",
       "kind": "type",
       "fields": []
     },
@@ -1480,7 +2883,7 @@
       "summary": "A transport failure any call can reject with, as the WebView bridge's `BRIDGE_ERROR` defines it.",
       "description": "A transport failure any call can reject with, as the WebView bridge's `BRIDGE_ERROR` defines it.",
       "text": "\"BRIDGE_NOT_READY\" | \"BRIDGE_PROTOCOL_MISMATCH\" | \"BRIDGE_HANDSHAKE_FAILED\" | \"BRIDGE_MALFORMED_MESSAGE\" | \"BRIDGE_METHOD_NOT_FOUND\" | \"BRIDGE_TOPIC_NOT_FOUND\" | \"BRIDGE_CAPABILITY_DENIED\" | \"BRIDGE_OUTBOX_FULL\" | \"BRIDGE_STREAM_OVERFLOW\" | \"BRIDGE_STREAM_CLOSED\" | \"BRIDGE_MESSAGE_TOO_LARGE\"",
-      "source": "src/generated/authoring.d.ts:1376",
+      "source": "src/generated/authoring.d.ts:1805",
       "kind": "type",
       "fields": []
     },
@@ -1533,8 +2936,8 @@
     {
       "name": "Canvas",
       "summary": "A `<canvas>` handle for handlers: attach it with `ref`; it is never null.",
-      "description": "A `<canvas>` handle for handlers: attach it with `ref`; it is never null.",
-      "source": "src/generated/authoring.d.ts:1334",
+      "description": "A `<canvas>` handle for handlers: attach it with `ref`; it is never null. On a\n`context=\"webgpu\"` canvas only its element members work: `draw` and `append` throw and\n`toImage` rejects, with `VIEW_CANVAS`.",
+      "source": "src/generated/authoring.d.ts:1386",
       "kind": "interface",
       "fields": [
         {
@@ -1586,15 +2989,15 @@
       "summary": "How a drawing combines with what is under it, as the canvas `globalCompositeOperation` takes it.",
       "description": "How a drawing combines with what is under it, as the canvas `globalCompositeOperation` takes it.",
       "text": "\"source-over\" | \"source-in\" | \"source-out\" | \"source-atop\" | \"destination-over\" | \"destination-in\" | \"destination-out\" | \"destination-atop\" | \"lighter\" | \"copy\" | \"xor\" | \"multiply\" | \"screen\" | \"overlay\" | \"darken\" | \"lighten\" | \"color-dodge\" | \"color-burn\" | \"hard-light\" | \"soft-light\" | \"difference\" | \"exclusion\" | \"hue\" | \"saturation\" | \"color\" | \"luminosity\" | \"plus-lighter\"",
-      "source": "src/generated/authoring.d.ts:1204",
+      "source": "src/generated/authoring.d.ts:1205",
       "kind": "type",
       "fields": []
     },
     {
       "name": "CanvasContext",
       "summary": "The recording 2D context a canvas's `paint`, `paintFrame`, `draw` and `append` hand their callback: a subset of the web's `CanvasRenderingContext2D`.",
-      "description": "The recording 2D context a canvas's `paint`, `paintFrame`, `draw` and `append` hand their\ncallback: a subset of the web's `CanvasRenderingContext2D`. A member that exists has the\nstandard's signature and behavior; a missing member does not exist here. The extensions: theme\nroles and app colors as colors, `drawImage(src)` taking a source string, `points`, `rects` and\n`lines`, the size as the callback's second argument, and `currentColor` as the default fill and stroke.\nA call throws where the standard throws, with its error name and `code: 'VIEW_CANVAS'`; a color\nor font the canvas cannot take is ignored, as the web ignores it, and reported once. Coordinates\nare px from the content box's top-left. Each callback starts from the default state; no\npixels are read back (`getImageData` does not exist; `toImage` writes the picture to a file).",
-      "source": "src/generated/authoring.d.ts:1219",
+      "description": "The recording 2D context a canvas's `paint`, `paintFrame`, `draw` and `append` hand their\ncallback: a subset of the web's `CanvasRenderingContext2D`. A member that exists has the\nstandard's signature and behavior; a missing member does not exist here. The extensions: theme\nroles and app colors as colors, `drawImage` also taking a source string, `points`, `rects` and\n`lines`, the size as the callback's second argument, and `currentColor` as the default fill and stroke.\nA call throws where the standard throws, with its error name and `code: 'VIEW_CANVAS'`; a color\nor font the canvas cannot take is ignored, as the web ignores it, and reported once. Coordinates\nare px from the content box's top-left. Each callback starts from the default state; no\npixels are read back (`getImageData` does not exist; `toImage` writes the picture to a file).",
+      "source": "src/generated/authoring.d.ts:1220",
       "kind": "interface",
       "fields": [
         {
@@ -1634,10 +3037,10 @@
         },
         {
           "name": "createPattern",
-          "type": "(src: string, repetition: \"repeat\" | \"repeat-x\" | \"repeat-y\" | \"no-repeat\" | \"\" | null) => CanvasPattern",
+          "type": "(image: string | CanvasImageSource, repetition: \"repeat\" | \"repeat-x\" | \"repeat-y\" | \"no-repeat\" | \"\" | null) => CanvasPattern",
           "required": true,
-          "summary": "`src` is a source string, as `drawImage` takes; a pattern exists at once and draws once its image has loaded.",
-          "description": "`src` is a source string, as `drawImage` takes; a pattern exists at once and draws once its image has loaded."
+          "summary": "`image` is what `drawImage` takes; the pattern exists at once.",
+          "description": "`image` is what `drawImage` takes; the pattern exists at once."
         },
         {
           "name": "shadowColor",
@@ -2026,21 +3429,21 @@
         },
         {
           "name": "drawImage",
-          "type": "(src: string, dx: number, dy: number) => void",
+          "type": "(image: string | CanvasImageSource, dx: number, dy: number) => void",
           "required": true,
-          "summary": "Draws an image by its source, the path or URL `<image src>` takes, not an image object: nothing shows until it has loaded, then the canvas repaints.",
-          "description": "Draws an image by its source, the path or URL `<image src>` takes, not an image object: nothing\nshows until it has loaded, then the canvas repaints. Sizes and source rectangles are in the\nimage's own pixels, as on the web."
+          "summary": "Draws a source string (the path or URL `<image src>` takes) once it has loaded, then the canvas repaints; a bitmap or canvas draws at once.",
+          "description": "Draws a source string (the path or URL `<image src>` takes) once it has loaded, then the canvas\nrepaints; a bitmap or canvas draws at once. Sizes and source rectangles are in the image's own\npixels, as on the web, so the 3-argument form draws a bitmap or canvas at its pixel size.\n\nA bitmap or canvas draws as it is at the call: a later draw into the canvas, or `close()` on\nthe bitmap, changes nothing already drawn, and a canvas draws a copy of itself. A canvas with\nno context draws transparent black. A closed bitmap or a canvas of zero width or height throws\n`InvalidStateError`; a WebGPU canvas throws `NotSupportedError`, as View draws none in 2D."
         },
         {
           "name": "drawImage",
-          "type": "(src: string, dx: number, dy: number, dw: number, dh: number) => void",
+          "type": "(image: string | CanvasImageSource, dx: number, dy: number, dw: number, dh: number) => void",
           "required": true,
           "summary": "",
           "description": ""
         },
         {
           "name": "drawImage",
-          "type": "(src: string, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number) => void",
+          "type": "(image: string | CanvasImageSource, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number) => void",
           "required": true,
           "summary": "",
           "description": ""
@@ -2153,10 +3556,70 @@
       ]
     },
     {
+      "name": "CanvasContextEvent",
+      "summary": "A `<canvas context=\"webgpu\">` is ready for its next context: configure `canvas.getContext('webgpu')` with a device.",
+      "description": "A `<canvas context=\"webgpu\">` is ready for its next context: configure\n`canvas.getContext('webgpu')` with a device. The event's canvas always has its context, so it\nneeds no null check. Each call of `onContext` has a new `canvas`. `signal` aborts when this\ncontext ends: the canvas closes, its device is lost, or the runtime abandons a pending\n`onContext`. Hand it to `fetch` and loaders. When a context ends, its device is destroyed after\nthe disposer unless another live WebGPU canvas or a configured `OffscreenCanvas` draws with it:\nrequest a device per context. The canvas has no `style`: size an engine with its drawing-buffer\ncall (three's `setDrawingBufferSize`), never one that writes `canvas.style`.",
+      "source": "src/generated/authoring.d.ts:1355",
+      "kind": "interface",
+      "fields": [
+        {
+          "name": "canvas",
+          "type": "WebGPUCanvas",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "signal",
+          "type": "AbortSignal",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "scale",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "width",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "height",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "timeStamp",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "CanvasContextResult",
+      "summary": "What `onContext` returns: nothing, or the disposer of what it built, at once or once it is built.",
+      "description": "What `onContext` returns: nothing, or the disposer of what it built, at once or once it is built.",
+      "text": "void | (() => void) | Promise<void | (() => void)>",
+      "source": "src/generated/authoring.d.ts:1360",
+      "kind": "type",
+      "fields": []
+    },
+    {
       "name": "CanvasFrame",
       "summary": "One `paintFrame` call: the content box, the canvas's own `timeMs` (0 on its first frame, advancing only by delivered frames) and `deltaMs` since its previous frame (0 first, at most 100).",
       "description": "One `paintFrame` call: the content box, the canvas's own `timeMs` (0 on its first frame,\nadvancing only by delivered frames) and `deltaMs` since its previous frame (0 first, at most 100).",
-      "source": "src/generated/authoring.d.ts:1332",
+      "source": "src/generated/authoring.d.ts:1338",
       "kind": "interface",
       "fields": [
         {
@@ -2209,7 +3672,7 @@
       "name": "CanvasImageOptions",
       "summary": "`toImage`'s options: `scale` device pixels per px (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1.",
       "description": "`toImage`'s options: `scale` device pixels per px (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1.",
-      "source": "src/generated/authoring.d.ts:1158",
+      "source": "src/generated/authoring.d.ts:1159",
       "kind": "interface",
       "fields": [
         {
@@ -2234,6 +3697,15 @@
           "description": ""
         }
       ]
+    },
+    {
+      "name": "CanvasImageSource",
+      "summary": "What a 2D context draws besides a source string.",
+      "description": "What a 2D context draws besides a source string.",
+      "text": "ImageBitmap | OffscreenCanvas",
+      "source": "src/generated/authoring.d.ts:1502",
+      "kind": "type",
+      "fields": []
     },
     {
       "name": "CanvasMatrix",
@@ -2346,7 +3818,7 @@
       "name": "CanvasPathMethods",
       "summary": "The path-building calls a context and a `Path2D` share.",
       "description": "The path-building calls a context and a `Path2D` share.",
-      "source": "src/generated/authoring.d.ts:1160",
+      "source": "src/generated/authoring.d.ts:1161",
       "kind": "interface",
       "fields": [
         {
@@ -2424,8 +3896,8 @@
     {
       "name": "CanvasPattern",
       "summary": "`createPattern`'s image, tiled from its top-left in the user space of the fill.",
-      "description": "`createPattern`'s image, tiled from its top-left in the user space of the fill. Nothing draws\nuntil the source has loaded; then the canvas repaints.",
-      "source": "src/generated/authoring.d.ts:1145",
+      "description": "`createPattern`'s image, tiled from its top-left in the user space of the fill. A source string\ndraws nothing until it has loaded, then the canvas repaints; a bitmap or canvas is frozen as it\nwas at `createPattern`.",
+      "source": "src/generated/authoring.d.ts:1146",
       "kind": "interface",
       "fields": [
         {
@@ -2438,10 +3910,47 @@
       ]
     },
     {
+      "name": "CanvasResizeEvent",
+      "summary": "A WebGPU canvas's content box changed, or its `scale`: the device pixels per px its drawing buffer takes, at most `maxScale`, which is an engine's `resolution` or pixel ratio.",
+      "description": "A WebGPU canvas's content box changed, or its `scale`: the device pixels per px its drawing\nbuffer takes, at most `maxScale`, which is an engine's `resolution` or pixel ratio. Never for an\nempty box.",
+      "source": "src/generated/authoring.d.ts:1344",
+      "kind": "interface",
+      "fields": [
+        {
+          "name": "scale",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "width",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "height",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "timeStamp",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
       "name": "CanvasSize",
       "summary": "A canvas's content box in px.",
       "description": "A canvas's content box in px.",
-      "source": "src/generated/authoring.d.ts:1327",
+      "source": "src/generated/authoring.d.ts:1333",
       "kind": "interface",
       "fields": [
         {
@@ -2535,7 +4044,7 @@
       "name": "ChoiceOption",
       "summary": "One choice of a `<select>`.",
       "description": "One choice of a `<select>`.",
-      "source": "src/generated/authoring.d.ts:1364",
+      "source": "src/generated/authoring.d.ts:1793",
       "kind": "interface",
       "fields": [
         {
@@ -2691,7 +4200,7 @@
       "summary": "Any CSS color: hex (3, 4, 6 or 8 digits), a named or system color, `transparent`, `currentColor`, a color function, `light-dark()` or `color-mix()`; or a theme role, a role at an alpha percent (`'accent/12'`) or an app color.",
       "description": "Any CSS color: hex (3, 4, 6 or 8 digits), a named or system color, `transparent`,\n`currentColor`, a color function, `light-dark()` or `color-mix()`; or a theme role, a role at an\nalpha percent (`'accent/12'`) or an app color. A role, an app color or a `light-dark()` or\n`color-mix()` of them follows light and dark; a fixed color paints as written in every look.\nWide gamut maps to sRGB. Relative color syntax is not supported.",
       "text": "ColorRole | `${ColorRole}/${number}` | AppColor | NamedColor | SystemColor | \"transparent\" | \"currentColor\" | `#${string}` | `${\"rgb\" | \"rgba\" | \"hsl\" | \"hsla\" | \"hwb\" | \"lab\" | \"lch\" | \"oklab\" | \"oklch\" | \"color\" | \"color-mix\" | \"light-dark\"}(${string})`",
-      "source": "src/generated/authoring.d.ts:1437",
+      "source": "src/generated/authoring.d.ts:1866",
       "kind": "type",
       "fields": []
     },
@@ -2809,7 +4318,7 @@
       "name": "DisabledDays",
       "summary": "Days a date picker will not choose: `weekdays` as `Weekday`s (1 = Monday … 7 = Sunday), and `dates` as `YYYY-MM-DD`, up to 366.",
       "description": "Days a date picker will not choose: `weekdays` as `Weekday`s (1 = Monday … 7 = Sunday), and `dates` as `YYYY-MM-DD`, up to 366.",
-      "source": "src/generated/authoring.d.ts:1362",
+      "source": "src/generated/authoring.d.ts:1791",
       "kind": "interface",
       "fields": [
         {
@@ -2823,6 +4332,36 @@
           "name": "dates",
           "type": "readonly string[]",
           "required": false,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "DOMException",
+      "summary": "The standard `DOMException`, also a global: the errors web APIs throw, told apart by `name`.",
+      "description": "The standard `DOMException`, also a global: the errors web APIs throw, told apart by `name`.",
+      "source": "src/generated/authoring.d.ts:1554",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "message",
+          "type": "string",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "code",
+          "type": "number",
+          "required": true,
           "summary": "",
           "description": ""
         }
@@ -2921,6 +4460,141 @@
         {
           "name": "timeStamp",
           "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "DynamicsCompressorNode",
+      "summary": "The spec's soft-knee compressor with its makeup gain; no lookahead, so no added latency.",
+      "description": "The spec's soft-knee compressor with its makeup gain; no lookahead, so no added latency.",
+      "source": "src/generated/authoring.d.ts:1709",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "threshold",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "knee",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "ratio",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "attack",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "release",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "reduction",
+          "type": "number",
+          "required": true,
+          "summary": "The gain reduction now, in dB (0 or less).",
+          "description": "The gain reduction now, in dB (0 or less)."
+        },
+        {
+          "name": "context",
+          "type": "AudioContext",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfInputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfOutputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCount",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCountMode",
+          "type": "\"max\" | \"clamped-max\" | \"explicit\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelInterpretation",
+          "type": "\"speakers\" | \"discrete\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "connect",
+          "type": "(destination: T, output?: number, input?: number) => T",
+          "required": true,
+          "summary": "A node or param of the same context; the listener's params take no input.",
+          "description": "A node or param of the same context; the listener's params take no input."
+        },
+        {
+          "name": "connect",
+          "type": "(destination: AudioParam, output?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "disconnect",
+          "type": "(destination?: AudioNode | AudioParam | number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
           "required": true,
           "summary": "",
           "description": ""
@@ -3215,7 +4889,7 @@
       "name": "Env",
       "summary": "The page's environment (`view.env`): read-only, and a change re-renders the page.",
       "description": "The page's environment (`view.env`): read-only, and a change re-renders the page.",
-      "source": "src/generated/authoring.d.ts:1381",
+      "source": "src/generated/authoring.d.ts:1810",
       "kind": "interface",
       "fields": [
         {
@@ -3354,6 +5028,36 @@
       ]
     },
     {
+      "name": "EventTarget",
+      "summary": "The standard `EventTarget`, also a global; the engine's own when it has one.",
+      "description": "The standard `EventTarget`, also a global; the engine's own when it has one.",
+      "source": "src/generated/authoring.d.ts:1513",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
       "name": "FocusChangeEvent",
       "summary": "Focus reaching or leaving an element. `focusVisible`: focus shows, as `focus-visible:` paints it (an editor always; a control when a key, switch or assistive tool moved it).",
       "description": "Focus reaching or leaving an element. `focusVisible`: focus shows, as `focus-visible:` paints it (an editor always; a control when a key, switch or assistive tool moved it).",
@@ -3388,7 +5092,7 @@
       "summary": "A number of px, a length (`em` and `%` of the parent's size), or an absolute or relative keyword.",
       "description": "A number of px, a length (`em` and `%` of the parent's size), or an absolute or relative keyword.",
       "text": "number | `${number}${\"px\" | \"pt\" | \"em\" | \"rem\" | \"%\"}` | \"xx-small\" | \"x-small\" | \"small\" | \"medium\" | \"large\" | \"x-large\" | \"xx-large\" | \"xxx-large\" | \"smaller\" | \"larger\"",
-      "source": "src/generated/authoring.d.ts:1444",
+      "source": "src/generated/authoring.d.ts:1873",
       "kind": "type",
       "fields": []
     },
@@ -3397,7 +5101,7 @@
       "summary": "1 to 1000, a keyword, or `bolder`/`lighter` than the parent.",
       "description": "1 to 1000, a keyword, or `bolder`/`lighter` than the parent.",
       "text": "number | \"normal\" | \"bold\" | \"bolder\" | \"lighter\"",
-      "source": "src/generated/authoring.d.ts:1442",
+      "source": "src/generated/authoring.d.ts:1871",
       "kind": "type",
       "fields": []
     },
@@ -3560,11 +5264,111 @@
       ]
     },
     {
+      "name": "GainNode",
+      "summary": "The standard Web Audio node that scales its input by `gain`.",
+      "description": "The standard Web Audio node that scales its input by `gain`.",
+      "source": "src/generated/authoring.d.ts:1669",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "gain",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "context",
+          "type": "AudioContext",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfInputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfOutputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCount",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCountMode",
+          "type": "\"max\" | \"clamped-max\" | \"explicit\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelInterpretation",
+          "type": "\"speakers\" | \"discrete\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "connect",
+          "type": "(destination: T, output?: number, input?: number) => T",
+          "required": true,
+          "summary": "A node or param of the same context; the listener's params take no input.",
+          "description": "A node or param of the same context; the listener's params take no input."
+        },
+        {
+          "name": "connect",
+          "type": "(destination: AudioParam, output?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "disconnect",
+          "type": "(destination?: AudioNode | AudioParam | number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
       "name": "GenericFamily",
       "summary": "A generic family: `sans-serif`, `serif` and `monospace` are the theme's faces; `system-ui` and `ui-*` the platform's.",
       "description": "A generic family: `sans-serif`, `serif` and `monospace` are the theme's faces; `system-ui` and `ui-*` the platform's.",
       "text": "\"serif\" | \"sans-serif\" | \"monospace\" | \"cursive\" | \"fantasy\" | \"system-ui\" | \"ui-serif\" | \"ui-sans-serif\" | \"ui-monospace\" | \"ui-rounded\" | \"emoji\" | \"math\" | \"fangsong\"",
-      "source": "src/generated/authoring.d.ts:1440",
+      "source": "src/generated/authoring.d.ts:1869",
       "kind": "type",
       "fields": []
     },
@@ -3596,9 +5400,81 @@
       "summary": "A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations.",
       "description": "A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations.",
       "text": "\"selection\" | \"short\" | \"long\"",
-      "source": "src/generated/authoring.d.ts:1378",
+      "source": "src/generated/authoring.d.ts:1807",
       "kind": "type",
       "fields": []
+    },
+    {
+      "name": "Headers",
+      "summary": "The standard `Headers`, also a global; names are case-insensitive.",
+      "description": "The standard `Headers`, also a global; names are case-insensitive.",
+      "source": "src/generated/authoring.d.ts:1418",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "append",
+          "type": "(name: string, value: string) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "set",
+          "type": "(name: string, value: string) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "get",
+          "type": "(name: string) => string | null",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "has",
+          "type": "(name: string) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "delete",
+          "type": "(name: string) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "forEach",
+          "type": "(callback: (value: string, name: string, headers: Headers) => void) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "entries",
+          "type": "() => IterableIterator<[string, string]>",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "keys",
+          "type": "() => IterableIterator<string>",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "values",
+          "type": "() => IterableIterator<string>",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
     },
     {
       "name": "HingeRect",
@@ -3652,10 +5528,100 @@
       ]
     },
     {
+      "name": "ImageBitmap",
+      "summary": "The standard `ImageBitmap`, also a global: pixels held natively, never in JS; only `createImageBitmap` makes one. `close()` frees them at once: close a bitmap after uploading it, since an engine that keeps it (three's `texture.image`) holds the pixels twice.",
+      "description": "The standard `ImageBitmap`, also a global: pixels held natively, never in JS; only\n`createImageBitmap` makes one. `close()` frees them at once: close a bitmap after uploading it,\nsince an engine that keeps it (three's `texture.image`) holds the pixels twice.",
+      "source": "src/generated/authoring.d.ts:1493",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "width",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "height",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "close",
+          "type": "() => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "ImageBitmapOptions",
+      "summary": "The standard options of `createImageBitmap`.",
+      "description": "The standard options of `createImageBitmap`.",
+      "source": "src/generated/authoring.d.ts:1504",
+      "kind": "interface",
+      "fields": [
+        {
+          "name": "imageOrientation",
+          "type": "\"from-image\" | \"flipY\" | \"none\"",
+          "required": false,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "premultiplyAlpha",
+          "type": "\"default\" | \"premultiply\" | \"none\"",
+          "required": false,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "colorSpaceConversion",
+          "type": "\"default\" | \"none\"",
+          "required": false,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "resizeWidth",
+          "type": "number",
+          "required": false,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "resizeHeight",
+          "type": "number",
+          "required": false,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "resizeQuality",
+          "type": "\"pixelated\" | \"low\" | \"medium\" | \"high\"",
+          "required": false,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "ImageBitmapSource",
+      "summary": "What `createImageBitmap` decodes or copies.",
+      "description": "What `createImageBitmap` decodes or copies.",
+      "text": "GlobalBlob | ImageData | ImageBitmap",
+      "source": "src/generated/authoring.d.ts:1500",
+      "kind": "type",
+      "fields": []
+    },
+    {
       "name": "ImageData",
       "summary": "The standard's `ImageData`, also a global: `width` × `height` RGBA pixels, unpremultiplied, in sRGB.",
       "description": "The standard's `ImageData`, also a global: `width` × `height` RGBA pixels, unpremultiplied, in sRGB. Past `canvasPixelBytes` it throws a RangeError, as an allocation past memory does.",
-      "source": "src/generated/authoring.d.ts:1150",
+      "source": "src/generated/authoring.d.ts:1151",
       "kind": "class",
       "fields": [
         {
@@ -4202,9 +6168,139 @@
       "summary": "A CSS named color; any case is taken.",
       "description": "A CSS named color; any case is taken.",
       "text": "\"aliceblue\" | \"antiquewhite\" | \"aqua\" | \"aquamarine\" | \"azure\" | \"beige\" | \"bisque\" | \"black\" | \"blanchedalmond\" | \"blue\" | \"blueviolet\" | \"brown\" | \"burlywood\" | \"cadetblue\" | \"chartreuse\" | \"chocolate\" | \"coral\" | \"cornflowerblue\" | \"cornsilk\" | \"crimson\" | \"cyan\" | \"darkblue\" | \"darkcyan\" | \"darkgoldenrod\" | \"darkgray\" | \"darkgreen\" | \"darkgrey\" | \"darkkhaki\" | \"darkmagenta\" | \"darkolivegreen\" | \"darkorange\" | \"darkorchid\" | \"darkred\" | \"darksalmon\" | \"darkseagreen\" | \"darkslateblue\" | \"darkslategray\" | \"darkslategrey\" | \"darkturquoise\" | \"darkviolet\" | \"deeppink\" | \"deepskyblue\" | \"dimgray\" | \"dimgrey\" | \"dodgerblue\" | \"firebrick\" | \"floralwhite\" | \"forestgreen\" | \"fuchsia\" | \"gainsboro\" | \"ghostwhite\" | \"gold\" | \"goldenrod\" | \"gray\" | \"green\" | \"greenyellow\" | \"grey\" | \"honeydew\" | \"hotpink\" | \"indianred\" | \"indigo\" | \"ivory\" | \"khaki\" | \"lavender\" | \"lavenderblush\" | \"lawngreen\" | \"lemonchiffon\" | \"lightblue\" | \"lightcoral\" | \"lightcyan\" | \"lightgoldenrodyellow\" | \"lightgray\" | \"lightgreen\" | \"lightgrey\" | \"lightpink\" | \"lightsalmon\" | \"lightseagreen\" | \"lightskyblue\" | \"lightslategray\" | \"lightslategrey\" | \"lightsteelblue\" | \"lightyellow\" | \"lime\" | \"limegreen\" | \"linen\" | \"magenta\" | \"maroon\" | \"mediumaquamarine\" | \"mediumblue\" | \"mediumorchid\" | \"mediumpurple\" | \"mediumseagreen\" | \"mediumslateblue\" | \"mediumspringgreen\" | \"mediumturquoise\" | \"mediumvioletred\" | \"midnightblue\" | \"mintcream\" | \"mistyrose\" | \"moccasin\" | \"navajowhite\" | \"navy\" | \"oldlace\" | \"olive\" | \"olivedrab\" | \"orange\" | \"orangered\" | \"orchid\" | \"palegoldenrod\" | \"palegreen\" | \"paleturquoise\" | \"palevioletred\" | \"papayawhip\" | \"peachpuff\" | \"peru\" | \"pink\" | \"plum\" | \"powderblue\" | \"purple\" | \"rebeccapurple\" | \"red\" | \"rosybrown\" | \"royalblue\" | \"saddlebrown\" | \"salmon\" | \"sandybrown\" | \"seagreen\" | \"seashell\" | \"sienna\" | \"silver\" | \"skyblue\" | \"slateblue\" | \"slategray\" | \"slategrey\" | \"snow\" | \"springgreen\" | \"steelblue\" | \"tan\" | \"teal\" | \"thistle\" | \"tomato\" | \"turquoise\" | \"violet\" | \"wheat\" | \"white\" | \"whitesmoke\" | \"yellow\" | \"yellowgreen\"",
-      "source": "src/generated/authoring.d.ts:1427",
+      "source": "src/generated/authoring.d.ts:1856",
       "kind": "type",
       "fields": []
+    },
+    {
+      "name": "OffscreenCanvas",
+      "summary": "The standard `OffscreenCanvas`, also a global.",
+      "description": "The standard `OffscreenCanvas`, also a global. The canvas `onContext` hands stands for its\n`<canvas>`: its size follows the box at `scale`. `getContext('2d')` returns a CPU-rasterized\n2D context (at most 4096 px a side and 12 megapixels, counted in the page's 256 MiB bitmap\nbudget); `getContext('webgpu')` answers a canvas's one WebGPU context; `'webgl'` and `'webgl2'`\nanswer null, as View has no WebGL.",
+      "source": "src/generated/authoring.d.ts:1541",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "width",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "height",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "getContext",
+          "type": "(type: \"2d\", options?: { alpha?: boolean; willReadFrequently?: boolean }) => OffscreenCanvasRenderingContext2D | null",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "getContext",
+          "type": "(type: \"webgpu\", options?: unknown) => GPUCanvasContext | null",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "getContext",
+          "type": "(type: string, options?: unknown) => null",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "transferToImageBitmap",
+          "type": "() => ImageBitmap",
+          "required": true,
+          "summary": "Snapshots the canvas's pixels into an `ImageBitmap` and clears the canvas.",
+          "description": "Snapshots the canvas's pixels into an `ImageBitmap` and clears the canvas."
+        },
+        {
+          "name": "convertToBlob",
+          "type": "(options?: { type?: string; quality?: number }) => Promise<Blob>",
+          "required": true,
+          "summary": "Encodes the canvas as a `Blob` (`image/png` by default, or `image/jpeg`).",
+          "description": "Encodes the canvas as a `Blob` (`image/png` by default, or `image/jpeg`)."
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "OffscreenCanvasRenderingContext2D",
+      "summary": "The 2D rendering context of an `OffscreenCanvas`, also a global: the same drawing surface as `CanvasContext`, plus pixel readback (`getImageData`), `canvas` and a no-op `commit`.",
+      "description": "The 2D rendering context of an `OffscreenCanvas`, also a global: the same drawing surface as\n`CanvasContext`, plus pixel readback (`getImageData`), `canvas` and a no-op `commit`.",
+      "source": "src/generated/authoring.d.ts:1522",
+      "kind": "interface",
+      "fields": [
+        {
+          "name": "canvas",
+          "type": "OffscreenCanvas",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "fillStyle",
+          "type": "string | CanvasGradient | CanvasPattern",
+          "required": true,
+          "summary": "A CSS color, gradient or pattern; theme tokens throw `TypeError`, and `currentColor` is opaque black, as the canvas has no element.",
+          "description": "A CSS color, gradient or pattern; theme tokens throw `TypeError`, and `currentColor` is opaque black, as the canvas has no element. Default `#000000`."
+        },
+        {
+          "name": "strokeStyle",
+          "type": "string | CanvasGradient | CanvasPattern",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "shadowColor",
+          "type": "string",
+          "required": true,
+          "summary": "A CSS color.",
+          "description": "A CSS color."
+        },
+        {
+          "name": "commit",
+          "type": "() => void",
+          "required": true,
+          "summary": "No-op; draws flush to the backing store automatically.",
+          "description": "No-op; draws flush to the backing store automatically."
+        },
+        {
+          "name": "getImageData",
+          "type": "(sx: number, sy: number, sw: number, sh: number, settings?: { colorSpace?: \"srgb\" | \"display-p3\" }) => ImageData",
+          "required": true,
+          "summary": "Reads a rectangle of straight RGBA8 pixels in sRGB from the backing store.",
+          "description": "Reads a rectangle of straight RGBA8 pixels in sRGB from the backing store."
+        }
+      ]
     },
     {
       "name": "OpenProps",
@@ -4212,6 +6308,150 @@
       "description": "Whether an overlay shows: `bind` a boolean local it writes, or `open` with `onOpenChange` to follow\nit. A `<dialog>` takes one of the two; a `<popover>` with neither is opened and closed by its invokers.",
       "text": "| { bind: Local<boolean>; open?: never } | { bind?: never; open: boolean }",
       "source": "src/generated/authoring.d.ts:338",
+      "kind": "type",
+      "fields": []
+    },
+    {
+      "name": "OscillatorNode",
+      "summary": "The standard Web Audio periodic waveform source.",
+      "description": "The standard Web Audio periodic waveform source.",
+      "source": "src/generated/authoring.d.ts:1741",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "type",
+          "type": "OscillatorType",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "frequency",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "detune",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "onended",
+          "type": "((this: AudioScheduledSourceNode, event: Event) => void) | null",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "start",
+          "type": "(when?: number) => void",
+          "required": true,
+          "summary": "Once per node: make a new source for each play.",
+          "description": "Once per node: make a new source for each play."
+        },
+        {
+          "name": "stop",
+          "type": "(when?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "context",
+          "type": "AudioContext",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfInputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfOutputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCount",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCountMode",
+          "type": "\"max\" | \"clamped-max\" | \"explicit\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelInterpretation",
+          "type": "\"speakers\" | \"discrete\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "connect",
+          "type": "(destination: T, output?: number, input?: number) => T",
+          "required": true,
+          "summary": "A node or param of the same context; the listener's params take no input.",
+          "description": "A node or param of the same context; the listener's params take no input."
+        },
+        {
+          "name": "connect",
+          "type": "(destination: AudioParam, output?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "disconnect",
+          "type": "(destination?: AudioNode | AudioParam | number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "OscillatorType",
+      "summary": "`custom` needs `setPeriodicWave`, which View audio lacks.",
+      "description": "`custom` needs `setPeriodicWave`, which View audio lacks.",
+      "text": "\"sine\" | \"square\" | \"sawtooth\" | \"triangle\" | \"custom\"",
+      "source": "src/generated/authoring.d.ts:1748",
       "kind": "type",
       "fields": []
     },
@@ -4322,6 +6562,211 @@
         {
           "name": "actions",
           "type": "ViewActions<A, E>",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "PannerNode",
+      "summary": "The standard Web Audio node that places a sound in space around the listener.",
+      "description": "The standard Web Audio node that places a sound in space around the listener.",
+      "source": "src/generated/authoring.d.ts:1679",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "panningModel",
+          "type": "\"equalpower\" | \"HRTF\"",
+          "required": true,
+          "summary": "`HRTF` mixes equal-power.",
+          "description": "`HRTF` mixes equal-power."
+        },
+        {
+          "name": "distanceModel",
+          "type": "\"linear\" | \"inverse\" | \"exponential\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "refDistance",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "maxDistance",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "rolloffFactor",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "coneInnerAngle",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "coneOuterAngle",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "coneOuterGain",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "positionX",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "positionY",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "positionZ",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "orientationX",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "orientationY",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "orientationZ",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "setPosition",
+          "type": "(x: number, y: number, z: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "setOrientation",
+          "type": "(x: number, y: number, z: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "context",
+          "type": "AudioContext",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfInputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfOutputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCount",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCountMode",
+          "type": "\"max\" | \"clamped-max\" | \"explicit\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelInterpretation",
+          "type": "\"speakers\" | \"discrete\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "connect",
+          "type": "(destination: T, output?: number, input?: number) => T",
+          "required": true,
+          "summary": "A node or param of the same context; the listener's params take no input.",
+          "description": "A node or param of the same context; the listener's params take no input."
+        },
+        {
+          "name": "connect",
+          "type": "(destination: AudioParam, output?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "disconnect",
+          "type": "(destination?: AudioNode | AudioParam | number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
           "required": true,
           "summary": "",
           "description": ""
@@ -4441,7 +6886,7 @@
       "name": "Path2D",
       "summary": "The standard's `Path2D`, also a global: empty, a copy of another, or SVG path data (drawn up to its first error).",
       "description": "The standard's `Path2D`, also a global: empty, a copy of another, or SVG path data (drawn up to\nits first error). A drawing sends a path once and names it at each use.",
-      "source": "src/generated/authoring.d.ts:1175",
+      "source": "src/generated/authoring.d.ts:1176",
       "kind": "class",
       "fields": [
         {
@@ -5191,6 +7636,215 @@
       ]
     },
     {
+      "name": "Request",
+      "summary": "The standard `Request`, also a global; `url` is resolved against `location.href`.",
+      "description": "The standard `Request`, also a global; `url` is resolved against `location.href`.",
+      "source": "src/generated/authoring.d.ts:1442",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "url",
+          "type": "string",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "method",
+          "type": "string",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "headers",
+          "type": "Headers",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "signal",
+          "type": "{ readonly aborted: boolean; readonly reason: unknown }",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "clone",
+          "type": "() => Request",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "RequestInit",
+      "summary": "The standard options of `fetch` and `new Request`.",
+      "description": "The standard options of `fetch` and `new Request`.",
+      "source": "src/generated/authoring.d.ts:1432",
+      "kind": "interface",
+      "fields": [
+        {
+          "name": "method",
+          "type": "string",
+          "required": false,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "headers",
+          "type": "Headers | ReadonlyArray<readonly [string, string]> | Readonly<Record<string, string>>",
+          "required": false,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "signal",
+          "type": "{ readonly aborted: boolean; readonly reason: unknown } | null",
+          "required": false,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "credentials",
+          "type": "string",
+          "required": false,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "mode",
+          "type": "string",
+          "required": false,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "cache",
+          "type": "string",
+          "required": false,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "Response",
+      "summary": "The standard `Response`, also a global. `body` is null: a body arrives whole, never as a stream.",
+      "description": "The standard `Response`, also a global. `body` is null: a body arrives whole, never as a stream.",
+      "source": "src/generated/authoring.d.ts:1451",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "ok",
+          "type": "boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "status",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "statusText",
+          "type": "string",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "headers",
+          "type": "Headers",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "url",
+          "type": "string",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "type",
+          "type": "\"basic\" | \"default\"",
+          "required": true,
+          "summary": "`basic` for a fetched response, `default` for one made with `new`.",
+          "description": "`basic` for a fetched response, `default` for one made with `new`."
+        },
+        {
+          "name": "redirected",
+          "type": "boolean",
+          "required": true,
+          "summary": "Always false: the host follows redirects and reports the URL asked for.",
+          "description": "Always false: the host follows redirects and reports the URL asked for."
+        },
+        {
+          "name": "body",
+          "type": "null",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "bodyUsed",
+          "type": "boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "arrayBuffer",
+          "type": "() => Promise<ArrayBuffer>",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "bytes",
+          "type": "() => Promise<Uint8Array>",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "text",
+          "type": "() => Promise<string>",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "json",
+          "type": "() => Promise<any>",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "blob",
+          "type": "() => Promise<GlobalBlob>",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "clone",
+          "type": "() => Response",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
       "name": "RichMessageKey",
       "summary": "A key of a message with tags, as `t.rich` takes.",
       "description": "A key of a message with tags, as `t.rich` takes.",
@@ -5352,6 +8006,106 @@
       ]
     },
     {
+      "name": "StereoPannerNode",
+      "summary": "The standard Web Audio node that pans its input between left and right.",
+      "description": "The standard Web Audio node that pans its input between left and right.",
+      "source": "src/generated/authoring.d.ts:1674",
+      "kind": "class",
+      "fields": [
+        {
+          "name": "pan",
+          "type": "AudioParam",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "context",
+          "type": "AudioContext",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfInputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "numberOfOutputs",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCount",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelCountMode",
+          "type": "\"max\" | \"clamped-max\" | \"explicit\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "channelInterpretation",
+          "type": "\"speakers\" | \"discrete\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "connect",
+          "type": "(destination: T, output?: number, input?: number) => T",
+          "required": true,
+          "summary": "A node or param of the same context; the listener's params take no input.",
+          "description": "A node or param of the same context; the listener's params take no input."
+        },
+        {
+          "name": "connect",
+          "type": "(destination: AudioParam, output?: number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "disconnect",
+          "type": "(destination?: AudioNode | AudioParam | number) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "addEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | AddEventListenerOptions) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "removeEventListener",
+          "type": "(type: string, listener: EventListener | EventListenerObject | null, options?: boolean | { capture?: boolean }) => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "dispatchEvent",
+          "type": "(event: Event) => boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
       "name": "Stream",
       "summary": "Read its items with `for await`; `result` settles with the return value (`null` for none, as a call's), or rejects with the failure.",
       "description": "Read its items with `for await`; `result` settles with the return value (`null` for none, as a call's), or rejects with the failure.",
@@ -5427,7 +8181,7 @@
       "summary": "A CSS system color; each is a theme role (`Canvas` is `canvas`), so it follows light and dark.",
       "description": "A CSS system color; each is a theme role (`Canvas` is `canvas`), so it follows light and dark.",
       "text": "\"Canvas\" | \"CanvasText\" | \"AccentColor\" | \"AccentColorText\" | \"Field\" | \"FieldText\" | \"GrayText\" | \"Highlight\" | \"HighlightText\" | \"LinkText\" | \"VisitedText\" | \"ActiveText\" | \"Mark\" | \"MarkText\" | \"ButtonFace\" | \"ButtonText\" | \"ButtonBorder\" | \"SelectedItem\" | \"SelectedItemText\"",
-      "source": "src/generated/authoring.d.ts:1429",
+      "source": "src/generated/authoring.d.ts:1858",
       "kind": "type",
       "fields": []
     },
@@ -5453,7 +8207,7 @@
       "name": "TextMetrics",
       "summary": "What `measureText` reads, as the standard defines each field, from the shaped line in the current font, alignment and baseline.",
       "description": "What `measureText` reads, as the standard defines each field, from the shaped line in the\ncurrent font, alignment and baseline. The em box splits the font size in the font's own\nascent-to-descent ratio; the hanging baseline is four fifths of the ascent and the ideographic\none the descent, as text draws.",
-      "source": "src/generated/authoring.d.ts:1195",
+      "source": "src/generated/authoring.d.ts:1196",
       "kind": "interface",
       "fields": [
         {
@@ -6327,6 +9081,15 @@
           "description": ""
         }
       ]
+    },
+    {
+      "name": "WebGPUCanvas",
+      "summary": "`onContext`'s canvas: the project lib's `OffscreenCanvas` when it has one, else View's. `getContext('webgpu')` answers its context; every other type, `'2d'`, `'webgl'` and `'webgl2'` included, answers null.",
+      "description": "`onContext`'s canvas: the project lib's `OffscreenCanvas` when it has one, else View's.\n`getContext('webgpu')` answers its context; every other type, `'2d'`, `'webgl'` and `'webgl2'`\nincluded, answers null.\n\nWebGPU here is the standard, less: no `importExternalTexture`; `copyExternalImageToTexture` takes\nan `ImageBitmap`, `ImageData` or 2D `OffscreenCanvas` (a WebGPU canvas throws `NotSupportedError`);\n`display-p3` and `toneMapping: 'extended'` draw as sRGB standard, with a warning; Metal lists no\n`timestamp-query`; a page holds at most 4 live devices (`OperationError`); `requestDevice()`\noutside `onContext` or a handler rejects `InvalidStateError`; a canvas texture takes no\n`STORAGE_BINDING` usage. Without Metal or Vulkan (Direct3D 12 on Windows),\n`requestAdapter()` resolves null, and where the platform has no WebGPU `navigator.gpu` is\nabsent: read it as `navigator.gpu?.`.",
+      "text": "{ getContext(type: \"webgpu\", options?: unknown): GPUCanvasContext; getContext(type: string, options?: unknown): null; } & Omit<LibOffscreenCanvas, \"getContext\">",
+      "source": "src/generated/authoring.d.ts:1375",
+      "kind": "type",
+      "fields": []
     },
     {
       "name": "WebView",
@@ -11580,6 +14343,18 @@
       "fix": "Use animate-* utilities with valid @keyframes in the theme stylesheet and keep definitions within animationBytes."
     },
     {
+      "name": "VIEW_AUDIO",
+      "kind": "error",
+      "stages": [
+        "build",
+        "runtime",
+        "native"
+      ],
+      "severity": "error",
+      "when": "Page code used a Web Audio member View audio lacks (createAnalyser, createDelay, createConvolver, audioWorklet, createMediaElementSource, OfflineAudioContext), imported @pixi/sound or howler, imported AudioContext from three or never called THREE.AudioContext.setContext; at run time an AudioContext was made at module scope, where no page task runs, a page opened a second live AudioContext, a resume() waited 2 s, the device had no audio output, or a source's first sound was measured.",
+      "fix": "Use the supported nodes (gain, stereo panner, panner, biquad filter, dynamics compressor, buffer source, oscillator) on one AudioContext, made once in onContext or an event handler; play long or cross-page music through lx.audio in Logic; call THREE.AudioContext.setContext(context) on every open; never await resume()."
+    },
+    {
       "name": "VIEW_BACK",
       "kind": "error",
       "stages": [
@@ -11825,11 +14600,12 @@
       "name": "VIEW_DOM",
       "kind": "error",
       "stages": [
-        "build"
+        "build",
+        "runtime"
       ],
       "severity": "error",
-      "when": "A DOM global (window, document, localStorage, HTMLElement) is referenced in View code.",
-      "fix": "Remove DOM access; use useEnv() in the View or move platform/storage calls to Logic."
+      "when": "A DOM global (window, document, localStorage, HTMLElement) is referenced in View code. In a dev build, a ReferenceError for document or window at run time also logs this as a warning naming the package; the error itself is unchanged.",
+      "fix": "Remove DOM access; use useEnv() in the View or move platform/storage calls to Logic. For a library, use its worker build or adapter: View pages are a worker scope."
     },
     {
       "name": "VIEW_ENVIRONMENT",
@@ -11923,6 +14699,16 @@
       "severity": "warning",
       "when": "The platform presenter kept refusing frames prepared ahead and fell back to one frame at a time.",
       "fix": "No authoring change required; inspect host presenter logs if frame pacing degrades."
+    },
+    {
+      "name": "VIEW_GLOBAL",
+      "kind": "error",
+      "stages": [
+        "build"
+      ],
+      "severity": "error",
+      "when": "View code uses a global that TypeScript's lib.webworker types but a View page does not have (WebSocket, indexedDB, importScripts…). The list is read from a real View isolate.",
+      "fix": "Follow the error's hint: most such work belongs in Logic, reached through an action."
     },
     {
       "name": "VIEW_GPU_LOST",
@@ -12205,8 +14991,8 @@
         "build"
       ],
       "severity": "warning",
-      "when": "More than 50 literal rows sit outside <List>, an opacity/backdrop layer repeats per row, or a bundled image exceeds 2048 px or 8 MiB.",
-      "fix": "Use <List> for long lists, move backdrop/opacity to the container or use a translucent role, and downsize large images."
+      "when": "More than 50 literal rows sit outside <List>, an opacity/backdrop layer repeats per row, a bundled image exceeds 2048 px or 8 MiB, or a component's render body calls setTimeout or setInterval.",
+      "fix": "Use <List> for long lists, move backdrop/opacity to the container or use a translucent role, downsize large images, and start timers with useTimer/useEvery or from a handler."
     },
     {
       "name": "VIEW_POPOVER",
@@ -12278,7 +15064,7 @@
         "build"
       ],
       "severity": "error",
-      "when": "View code names __lx_abort or __lx_load, the page's abort check, or reads arguments outside a function, which reaches them.",
+      "when": "View code names __lx_abort, __lx_b or __lx_cp, the page's abort check, or reads arguments outside a function, which reaches them.",
       "fix": "Rename the binding; use rest parameters instead of arguments."
     },
     {
@@ -20516,9 +23302,22 @@
     "AdjustEvent",
     "AppColor",
     "ArrowChord",
+    "AudioBuffer",
+    "AudioBufferSourceNode",
+    "AudioContext",
+    "AudioContextState",
+    "AudioDestinationNode",
+    "AudioListener",
+    "AudioNode",
+    "AudioParam",
+    "AudioScheduledSourceNode",
+    "AudioSession",
     "AutoComplete",
     "BackgroundGradient",
+    "BaseAudioContext",
     "BindingProps",
+    "BiquadFilterNode",
+    "BiquadFilterType",
     "BleedEdge",
     "BoxShadow",
     "BoxSize",
@@ -20531,13 +23330,17 @@
     "Canvas",
     "CanvasCompositeOperation",
     "CanvasContext",
+    "CanvasContextEvent",
+    "CanvasContextResult",
     "CanvasFrame",
     "CanvasGradient",
     "CanvasImageOptions",
+    "CanvasImageSource",
     "CanvasMatrix",
     "CanvasPathMethods",
     "CanvasPattern",
     "CanvasProps",
+    "CanvasResizeEvent",
     "CanvasRole",
     "CanvasSize",
     "CanvasStyle",
@@ -20559,6 +23362,7 @@
     "ComponentResult",
     "Context",
     "ContextMenuEvent",
+    "DOMException",
     "DataAttributes",
     "DateOptions",
     "DateParts",
@@ -20574,6 +23378,7 @@
     "DurationOptions",
     "DurationParts",
     "DurationUnit",
+    "DynamicsCompressorNode",
     "Edges",
     "EditingKeyName",
     "Editor",
@@ -20584,6 +23389,7 @@
     "ElementHandle",
     "ElementMembers",
     "Env",
+    "EventTarget",
     "FocusChangeEvent",
     "FontSize",
     "FontWeight",
@@ -20591,10 +23397,15 @@
     "Fragment",
     "FrameStats",
     "FullscreenChangeEvent",
+    "GainNode",
     "GenericFamily",
     "GradientStop",
     "HapticKind",
+    "Headers",
     "HingeRect",
+    "ImageBitmap",
+    "ImageBitmapOptions",
+    "ImageBitmapSource",
     "ImageData",
     "ImageError",
     "ImageErrorCode",
@@ -20639,7 +23450,11 @@
     "MessageRuns",
     "NamedColor",
     "NumberOptions",
+    "OffscreenCanvas",
+    "OffscreenCanvasRenderingContext2D",
     "OpenProps",
+    "OscillatorNode",
+    "OscillatorType",
     "PackageWords",
     "PageChannel",
     "PageConfig",
@@ -20648,6 +23463,7 @@
     "PageStyle",
     "PageTurnEvent",
     "PageView",
+    "PannerNode",
     "PasteEvent",
     "PastedFile",
     "Path2D",
@@ -20671,6 +23487,9 @@
     "RelativeTimeOptions",
     "RelativeTimeUnit",
     "ReorderEvent",
+    "Request",
+    "RequestInit",
+    "Response",
     "RichMessageKey",
     "Ring",
     "RunChild",
@@ -20690,6 +23509,7 @@
     "SliderStyle",
     "SpanProps",
     "SpanStyle",
+    "StereoPannerNode",
     "Stream",
     "StreamActionResource",
     "StreamReadResource",
@@ -20744,6 +23564,7 @@
     "VisibleItem",
     "VolumeChangeEvent",
     "WallTime",
+    "WebGPUCanvas",
     "WebView",
     "WebViewBlockedEvent",
     "WebViewError",
@@ -20758,15 +23579,20 @@
     "Weekday",
     "WheelInputEvent",
     "WithoutValue",
+    "cancelAnimationFrame",
     "childrenToArray",
+    "clearInterval",
+    "clearTimeout",
     "cloneElement",
     "copy",
     "createContext",
+    "createImageBitmap",
     "cx",
     "dateParts",
     "elementKey",
     "elementType",
     "errorText",
+    "fetch",
     "format",
     "fromDateParts",
     "haptics",
@@ -20775,7 +23601,13 @@
     "keyCaps",
     "measureFrames",
     "packageText",
+    "performance",
+    "queueMicrotask",
+    "requestAnimationFrame",
     "reveal",
+    "scheduler",
+    "setInterval",
+    "setTimeout",
     "t",
     "useAbortSignal",
     "useAction",

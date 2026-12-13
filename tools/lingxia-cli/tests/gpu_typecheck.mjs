@@ -75,15 +75,26 @@ missingProjects(app);
 ok(cli, ['gen', 'types'], app);
 ok(process.execPath, [tsc, '-b'], app);
 
-// Logic globals stay out of the View program.
+// The View program is a worker scope: lib.webworker types its globals, with no DOM and no Logic
+// globals; a worker global View lacks is the build's VIEW_GLOBAL.
 const view = path.join(app, 'pages/home/index.tsx');
 const source = fs.readFileSync(view, 'utf8');
-fs.writeFileSync(view, `${source}\nexport const leak = () => setTimeout(() => lx.ui.toast({ title: 'x' }), 1);\n`);
+fs.writeFileSync(view, `${source}\nexport const frame = () => requestAnimationFrame(time => performance.now() - time + Number(!!navigator.gpu));\n`);
+try {
+  ok(process.execPath, [tsc, '-b'], app);
+} finally {
+  fs.writeFileSync(view, source);
+}
+fs.writeFileSync(view, `${source}\nexport const leak = () => setTimeout(() => lx.ui.toast({ title: String(document) }), 1);\n`);
 try {
   const result = run(process.execPath, [tsc, '-b'], app);
   assert.notEqual(result.status, 0, result.output);
-  assert.match(result.output, /index\.tsx.*Cannot find name 'setTimeout'/, result.output);
+  assert.doesNotMatch(result.output, /Cannot find name 'setTimeout'/, result.output);
   assert.match(result.output, /index\.tsx.*Cannot find name 'lx'/, result.output);
+  assert.match(result.output, /index\.tsx.*Cannot find name 'document'/, result.output);
+  const check = run(cli, ['check'], app);
+  assert.notEqual(check.status, 0, check.output);
+  assert.match(check.output, /pages\/home\/index\.tsx:\d+:\d+: VIEW_GLOBAL: View has no setTimeout; /, check.output);
 } finally {
   fs.writeFileSync(view, source);
 }

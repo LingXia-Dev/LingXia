@@ -5,7 +5,7 @@ use std::{io::Cursor, sync::Arc};
 
 pub const MAX_DIMENSION: u32 = 4096;
 pub const MAX_PIXELS: u64 = 4 * 1024 * 1024;
-const MAX_SOURCE_PIXELS: u64 = 12 * 1024 * 1024;
+pub const MAX_SOURCE_PIXELS: u64 = 12 * 1024 * 1024;
 const FORMATS: &str = "use PNG, JPEG, WebP, GIF or SVG";
 
 /// Why a picture did not load: what `<image onError>` hears.
@@ -227,46 +227,7 @@ impl Bitmap {
         if is_svg(bytes) {
             return Self::rasterize_svg(bytes, bucket);
         }
-        let format = ::image::guess_format(bytes).map_err(|_| {
-            ImageError::new(
-                ImageErrorCode::Format,
-                format!("this image format is not supported; {FORMATS}"),
-            )
-        })?;
-        // Feature unification must not silently broaden the accepted formats.
-        // GIF decodes its first frame; animation is not supported.
-        if !matches!(
-            format,
-            ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP | ImageFormat::Gif
-        ) {
-            return Err(ImageError::new(
-                ImageErrorCode::Format,
-                format!("{format:?} is not supported; {FORMATS}"),
-            ));
-        }
-        let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
-        let mut limits = Limits::default();
-        limits.max_image_width = Some(MAX_DIMENSION);
-        limits.max_image_height = Some(MAX_DIMENSION);
-        limits.max_alloc = Some(64 * 1024 * 1024);
-        reader.limits(limits);
-        let mut decoder = reader.into_decoder().map_err(image_error)?;
-        let (width, height) = decoder.dimensions();
-        if width == 0 || height == 0 {
-            return Err(ImageError::new(
-                ImageErrorCode::Decode,
-                "the image has no pixels",
-            ));
-        }
-        if u64::from(width) * u64::from(height) > MAX_SOURCE_PIXELS {
-            return Err(ImageError::new(
-                ImageErrorCode::TooLarge,
-                format!("the image is {width}×{height}; the limit is {MAX_SOURCE_PIXELS} pixels"),
-            ));
-        }
-        let orientation = decoder.orientation().map_err(image_error)?;
-        let mut decoded = DynamicImage::from_decoder(decoder).map_err(image_error)?;
-        decoded.apply_orientation(orientation);
+        let (mut decoded, _) = decode_raster(bytes)?;
         let (width, height) = (f64::from(decoded.width()), f64::from(decoded.height()));
         // Keep UHD sources useful without increasing the retained texture budget.
         let budget = (MAX_PIXELS as f64 / (width * height)).sqrt();
@@ -397,6 +358,73 @@ fn need(bucket: Bucket, [width, height]: [f64; 2]) -> f64 {
 }
 
 /// SVG is text, so it is recognised by its root element rather than a signature.
+/// A PNG, JPEG, WebP or GIF (first frame) at its full size, within the decode limits, with its EXIF
+/// orientation applied; and whether it carries an ICC profile other than sRGB, which no decode applies.
+pub(crate) fn decode_raster(bytes: &[u8]) -> Result<(DynamicImage, bool), ImageError> {
+    if bytes.is_empty() {
+        return Err(ImageError::new(
+            ImageErrorCode::Decode,
+            "the image is empty",
+        ));
+    }
+    if bytes.len() > crate::protocol::limits::IMAGE_BYTES {
+        return Err(ImageError::new(
+            ImageErrorCode::TooLarge,
+            format!(
+                "the image is {} bytes; the limit is {}",
+                bytes.len(),
+                crate::protocol::limits::IMAGE_BYTES
+            ),
+        ));
+    }
+    let format = ::image::guess_format(bytes).map_err(|_| {
+        ImageError::new(
+            ImageErrorCode::Format,
+            format!("this image format is not supported; {FORMATS}"),
+        )
+    })?;
+    // Feature unification must not silently broaden the accepted formats.
+    // GIF decodes its first frame; animation is not supported.
+    if !matches!(
+        format,
+        ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP | ImageFormat::Gif
+    ) {
+        return Err(ImageError::new(
+            ImageErrorCode::Format,
+            format!("{format:?} is not supported; {FORMATS}"),
+        ));
+    }
+    let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(MAX_DIMENSION);
+    limits.max_image_height = Some(MAX_DIMENSION);
+    limits.max_alloc = Some(64 * 1024 * 1024);
+    reader.limits(limits);
+    let mut decoder = reader.into_decoder().map_err(image_error)?;
+    let (width, height) = decoder.dimensions();
+    if width == 0 || height == 0 {
+        return Err(ImageError::new(
+            ImageErrorCode::Decode,
+            "the image has no pixels",
+        ));
+    }
+    if u64::from(width) * u64::from(height) > MAX_SOURCE_PIXELS {
+        return Err(ImageError::new(
+            ImageErrorCode::TooLarge,
+            format!("the image is {width}×{height}; the limit is {MAX_SOURCE_PIXELS} pixels"),
+        ));
+    }
+    let orientation = decoder.orientation().map_err(image_error)?;
+    let profiled = decoder
+        .icc_profile()
+        .ok()
+        .flatten()
+        .is_some_and(|icc| !icc.windows(4).any(|w| w == b"sRGB"));
+    let mut decoded = DynamicImage::from_decoder(decoder).map_err(image_error)?;
+    decoded.apply_orientation(orientation);
+    Ok((decoded, profiled))
+}
+
 fn is_svg(bytes: &[u8]) -> bool {
     let head = &bytes[..bytes.len().min(1024)];
     let head = head.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(head);
@@ -426,6 +454,11 @@ pub enum Fit {
     /// taken at another box size shows unscaled until one at the new size lands.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     Natural,
+    /// At its own size from the top-left, this many thousandths of a pixel per unit, clipped by
+    /// the box: a WebGPU canvas's buffer at its canvas's scale, a pixel per device pixel when that
+    /// is the device's (D1), never scaled to the box.
+    #[cfg_attr(not(feature = "gpu"), allow(dead_code))]
+    Pixels(u16),
 }
 
 /// Image rectangle aligned at `position` box fractions; the caller clips to the node bounds.
@@ -462,6 +495,11 @@ pub fn placement_at(
         // own size, cropped by a smaller box, never scaled.
         Fit::Natural if texels > 0.0 => (iw / f64::from(texels), ih / f64::from(texels)),
         Fit::Natural => return Err("VIEW_IMAGE: invalid image geometry".into()),
+        Fit::Pixels(milli) if milli > 0 => {
+            let per = f64::from(milli) / 1000.0;
+            (iw / per, ih / per)
+        }
+        Fit::Pixels(_) => return Err("VIEW_IMAGE: invalid image geometry".into()),
         _ => {
             let scale = if fit == Fit::Cover {
                 (width / iw).max(height / ih)
@@ -521,6 +559,34 @@ mod tests {
             [10.0, 20.0, 100.0, 200.0]
         );
         assert!(placement_at([300, 600], [0.0; 4], Fit::Natural, [0.0, 0.0], 0.0).is_err());
+    }
+
+    /// D1: a WebGPU canvas's buffer shows a pixel per device pixel from the box's top-left, an
+    /// edge pixel cropped or left when the engine's own rounding is a pixel off, never scaled.
+    #[test]
+    fn a_gpu_canvas_shows_its_buffer_one_to_one_from_the_top_left() {
+        // A 100.5 x 50.3 pt box at scale 2: three floors to 201 x 100 px, Pixi rounds to 201 x 101.
+        let bounds = [10.0, 20.0, 100.5, 50.3];
+        for (size, shown) in [([201, 100], [100.5, 50.0]), ([201, 101], [100.5, 50.5])] {
+            assert_eq!(
+                placement_at(size, bounds, Fit::Pixels(2000), [0.0, 0.0], 3.0).unwrap(),
+                [10.0, 20.0, shown[0], shown[1]],
+                "its own scale, not the display's; the box clips what is over"
+            );
+        }
+        // `maxScale` 2 on a 3x screen: 1.5 device pixels a buffer pixel, still from the top-left.
+        assert_eq!(
+            placement_at(
+                [200, 100],
+                [0.0, 0.0, 100.0, 50.0],
+                Fit::Pixels(2000),
+                [0.5, 0.5],
+                3.0
+            )
+            .unwrap(),
+            [0.0, 0.0, 100.0, 50.0]
+        );
+        assert!(placement_at([2, 2], [0.0; 4], Fit::Pixels(0), [0.0, 0.0], 1.0).is_err());
     }
 
     #[test]

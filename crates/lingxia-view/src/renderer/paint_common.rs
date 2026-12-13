@@ -374,9 +374,6 @@ macro_rules! paint_canvas {
                     alpha,
                     smooth,
                 } => {
-                    let Some(name) = drawing.image_sources().get(*src) else {
-                        continue;
-                    };
                     let sampler = ImageSampler {
                         quality: match smooth {
                             0 => ImageQuality::Low,
@@ -386,7 +383,16 @@ macro_rules! paint_canvas {
                         alpha: alpha.clamp(0.0, 1.0),
                         ..Default::default()
                     };
-                    let Some((paint, decoded, natural)) = ($image)(name.as_str(), sampler) else {
+                    let found = match *src {
+                        crate::scene::canvas::Src::Named(index) => drawing
+                            .image_sources()
+                            .get(index)
+                            .and_then(|name| ($image)(name.as_str(), sampler)),
+                        crate::scene::canvas::Src::Held(index) => drawing
+                            .picture(index)
+                            .and_then(|bitmap| ($bitmap)(bitmap, sampler)),
+                    };
+                    let Some((paint, decoded, natural)) = found else {
                         continue;
                     };
                     let Some((rect, placed)) = crate::scene::canvas::image_placement(
@@ -415,9 +421,6 @@ macro_rules! paint_canvas {
                     context.set_paint_transform(placed);
                 }
                 CanvasPaint::Pattern(pattern, alpha) => {
-                    let Some(name) = drawing.image_sources().get(pattern.src) else {
-                        continue;
-                    };
                     let (x, y) = (
                         pattern.repeat == 0 || pattern.repeat == 1,
                         pattern.repeat == 0 || pattern.repeat == 2,
@@ -429,7 +432,16 @@ macro_rules! paint_canvas {
                         quality: ImageQuality::Medium,
                         alpha,
                     };
-                    let Some((paint, decoded, natural)) = ($image)(name.as_str(), sampler) else {
+                    let found = match pattern.src {
+                        crate::scene::canvas::Src::Named(index) => drawing
+                            .image_sources()
+                            .get(index)
+                            .and_then(|name| ($image)(name.as_str(), sampler)),
+                        crate::scene::canvas::Src::Held(index) => drawing
+                            .picture(index)
+                            .and_then(|bitmap| ($bitmap)(bitmap, sampler)),
+                    };
+                    let Some((paint, decoded, natural)) = found else {
                         continue;
                     };
                     let (w, h) = (natural[0], natural[1]);

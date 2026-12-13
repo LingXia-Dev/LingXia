@@ -1,0 +1,32 @@
+{
+  "name": "lingxia-game",
+  "version": "0.1.0",
+  "description": "Four interactive WebGPU experiences built with PixiJS and three.js",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "prepare": "lingxia-prepare",
+    "build": "lingxia build",
+    "typecheck": "lingxia check",
+    "test": "node --experimental-strip-types --test tests/logic/*.test.ts",
+    "test:device": "lxdev test tests/pages/",
+    "bake": "node scripts/bake-meshes.mjs"
+  },
+  "dependencies": {
+    "@lingxia/logic": "file:../../packages/lingxia-logic",
+    "@lingxia/view": "file:../../packages/lingxia-view",
+    "@liulidesign/core": "file:../../packages/liuli/core",
+    "pixi.js": "8.23.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@lingxia/test": "file:../../packages/lingxia-test",
+    "@types/node": "^22.20.8",
+    "@types/three": "0.187.0",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=22.6"
+  }
+}

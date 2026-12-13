@@ -71,8 +71,10 @@ const PATTERN: u64 = 56;
 const FILL_PATTERN: u64 = 57;
 const STROKE_PATTERN: u64 = 58;
 const PUT_IMAGE: u64 = 59;
+const DRAW_BITMAP: u64 = 60;
+const BITMAP_PATTERN: u64 = 61;
 /// The highest op code.
-const LAST_OP: u64 = PUT_IMAGE;
+const LAST_OP: u64 = BITMAP_PATTERN;
 /// Functions one `filter` value draws, each a layer.
 const FILTER_STEPS: usize = 8;
 const BLUR_MAX: f64 = 1e3;
@@ -154,11 +156,19 @@ pub(crate) enum Ink {
     Pattern { index: usize, transform: Affine },
 }
 
+/// What an image or a pattern draws: one of the drawing's sources, which the image pipeline
+/// loads, or pixels it holds from a bitmap or canvas.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Src {
+    Named(usize),
+    Held(usize),
+}
+
 /// `createPattern`: an image of the drawing's sources, its repetition (`repeat`, `repeat-x`,
 /// `repeat-y`, `no-repeat`) and its own transform in the user space of the fill.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Pattern {
-    pub src: usize,
+    pub src: Src,
     pub repeat: u8,
     pub matrix: Affine,
 }
@@ -396,7 +406,7 @@ pub(crate) enum Item {
     /// `drawImage`: the drawing's image `src`, its `source` rectangle in the image's own pixels
     /// (all of it when `None`) at `at`, `size` points large (its own size when `None`).
     Image {
-        src: usize,
+        src: Src,
         source: Option<[f64; 4]>,
         at: [f64; 2],
         size: Option<[f64; 2]>,
@@ -428,6 +438,7 @@ pub(crate) struct Source {
     names: Arc<[String]>,
     texts: Arc<[String]>,
     pixels: Arc<[Vec<u8>]>,
+    held: Arc<[Option<crate::scene::image::Bitmap>]>,
     base: FontBase,
     appending: bool,
 }
@@ -438,6 +449,8 @@ pub(crate) struct Stream<'a> {
     pub names: &'a [String],
     pub texts: &'a [String],
     pub pixels: &'a [Vec<u8>],
+    /// The bitmaps and canvases it draws, as they were at the call; `None` paints nothing.
+    pub held: &'a [Option<crate::scene::image::Bitmap>],
 }
 
 /// The items one `draw` or `append` added, after those of the drawing it extended.
@@ -481,6 +494,8 @@ pub(crate) struct Drawing {
     patterns: Vec<Pattern>,
     /// The sources `drawImage` and `createPattern` name, each once.
     images: Vec<String>,
+    /// The held pixels they draw, each once.
+    pictures: Vec<crate::scene::image::Bitmap>,
     /// Some chunk draws text: a font that loads shapes it again.
     text: bool,
     /// Path elements the items paint, for the frame cost estimate.
@@ -1024,6 +1039,14 @@ fn sweep(start: f64, end: f64, counterclockwise: bool) -> f64 {
 }
 
 impl Drawing {
+    /// The one shared empty drawing: a canvas nothing drew yet (a WebGPU one) then paints the
+    /// same each frame and damages nothing.
+    pub(crate) fn none() -> Arc<Self> {
+        static NONE: std::sync::LazyLock<Arc<Drawing>> =
+            std::sync::LazyLock::new(|| Arc::new(Drawing::empty()));
+        NONE.clone()
+    }
+
     /// Nothing drawn: a canvas no drawing reached yet.
     pub(crate) fn empty() -> Self {
         Self {
@@ -1032,6 +1055,7 @@ impl Drawing {
             gradients: Vec::new(),
             patterns: Vec::new(),
             images: Vec::new(),
+            pictures: Vec::new(),
             text: false,
             elements: 0,
             totals: Totals::default(),
@@ -1103,6 +1127,7 @@ impl Drawing {
                 names: &source.names,
                 texts: &source.texts,
                 pixels: &source.pixels,
+                held: &source.held,
             };
             drawing = drawing.decode(&stream, source.appending, source.base, shaper)?;
         }
@@ -1115,13 +1140,20 @@ impl Drawing {
         !self.images.is_empty() || self.text
     }
 
-    /// The pixels the items carry: putImageData's and a flattened raster.
+    /// The pixels the drawing carries: putImageData's, a flattened raster and held bitmaps.
     #[cfg(any(test, feature = "gpu"))]
     pub(crate) fn bitmaps(&self) -> impl Iterator<Item = &crate::scene::image::Bitmap> {
-        self.items().filter_map(|item| match item {
-            Item::Pixels { bitmap, .. } | Item::Raster { bitmap, .. } => Some(bitmap),
-            _ => None,
-        })
+        self.items()
+            .filter_map(|item| match item {
+                Item::Pixels { bitmap, .. } | Item::Raster { bitmap, .. } => Some(bitmap),
+                _ => None,
+            })
+            .chain(&self.pictures)
+    }
+
+    /// The held pixels `src` names, if it names some.
+    pub(crate) fn picture(&self, index: usize) -> Option<&crate::scene::image::Bitmap> {
+        self.pictures.get(index)
     }
 
     /// Decodes one recorded stream and its colour table into a drawing of its own.
@@ -1189,6 +1221,7 @@ impl Drawing {
             names,
             texts,
             pixels: &[],
+            held: &[],
         };
         self.extend_stream(&stream, appending, base, shaper)
     }
@@ -1206,6 +1239,7 @@ impl Drawing {
             names,
             texts,
             pixels,
+            held,
         } = *stream;
         let over = |what: String| {
             if appending {
@@ -1277,6 +1311,22 @@ impl Drawing {
         let mut patterns = self.patterns.clone();
         let mut pattern_slots: Vec<usize> = Vec::new();
         let mut images = self.images.clone();
+        let mut pictures = self.pictures.clone();
+        // A stream's held pixel slot in the drawing's list, each bitmap once.
+        let mut picture = |index: usize| -> Result<Option<usize>, String> {
+            let Some(bitmap) = held.get(index).ok_or("VIEW_CANVAS: unknown bitmap")? else {
+                return Ok(None);
+            };
+            Ok(Some(
+                match pictures.iter().position(|known| known == bitmap) {
+                    Some(slot) => slot,
+                    None => {
+                        pictures.push(bitmap.clone());
+                        pictures.len() - 1
+                    }
+                },
+            ))
+        };
         let mut has_text = self.text;
         totals.pixel_bytes += pixels.iter().map(Vec::len).sum::<usize>();
         if totals.pixel_bytes > limits::CANVAS_PIXEL_BYTES {
@@ -1742,7 +1792,19 @@ impl Drawing {
                         }
                     };
                     patterns.push(Pattern {
-                        src,
+                        src: Src::Named(src),
+                        repeat,
+                        matrix,
+                    });
+                    pattern_slots.push(patterns.len() - 1);
+                }
+                BITMAP_PATTERN => {
+                    let index = reader.count(held.len().saturating_sub(1))?;
+                    let slot = picture(index)?;
+                    let repeat = reader.count(3)? as u8;
+                    let matrix = bounded(affine(&mut reader)?)?;
+                    patterns.push(Pattern {
+                        src: Src::Held(slot.unwrap_or(usize::MAX)),
                         repeat,
                         matrix,
                     });
@@ -1937,22 +1999,33 @@ impl Drawing {
                     state = initial.clone();
                     path = Path::new();
                 }
-                DRAW_IMAGE => {
-                    let index = reader.count(texts.len().saturating_sub(1))?;
-                    let src = texts.get(index).ok_or("VIEW_CANVAS: unknown image")?;
-                    if src.is_empty() || src.len() > limits::SOURCE_BYTES || src.contains('\0') {
-                        return Err("VIEW_CANVAS: invalid image source".into());
-                    }
+                DRAW_IMAGE | DRAW_BITMAP => {
+                    let src = if code == DRAW_IMAGE {
+                        let index = reader.count(texts.len().saturating_sub(1))?;
+                        let src = texts.get(index).ok_or("VIEW_CANVAS: unknown image")?;
+                        if src.is_empty() || src.len() > limits::SOURCE_BYTES || src.contains('\0')
+                        {
+                            return Err("VIEW_CANVAS: invalid image source".into());
+                        }
+                        Some(Src::Named(
+                            match images.iter().position(|known| known == src) {
+                                Some(slot) => slot,
+                                None => {
+                                    images.push(src.clone());
+                                    images.len() - 1
+                                }
+                            },
+                        ))
+                    } else {
+                        let index = reader.count(held.len().saturating_sub(1))?;
+                        picture(index)?.map(Src::Held)
+                    };
                     let form = reader.count(2)?;
                     let source = (form == 2).then(|| numbers::<4>(&mut reader)).transpose()?;
                     let at = numbers::<2>(&mut reader)?;
                     let size = (form >= 1).then(|| numbers::<2>(&mut reader)).transpose()?;
-                    let src = match images.iter().position(|known| known == src) {
-                        Some(slot) => slot,
-                        None => {
-                            images.push(src.clone());
-                            images.len() - 1
-                        }
+                    let Some(src) = src else {
+                        continue;
                     };
                     elements += 5;
                     charge(&mut totals, 5.0)?;
@@ -2066,6 +2139,7 @@ impl Drawing {
                     names: Arc::from(names),
                     texts: Arc::from(texts),
                     pixels: Arc::from(pixels),
+                    held: Arc::from(held),
                     base,
                     appending,
                 }),
@@ -2077,6 +2151,7 @@ impl Drawing {
             gradients,
             patterns,
             images,
+            pictures,
             text: has_text,
             elements: self.elements + elements,
             totals,
@@ -3080,9 +3155,15 @@ mod tests {
         assert_eq!(
             forms,
             [
-                (0, None, [1., 2.], None, 1),
-                (0, None, [1., 2.], Some([3., 4.]), 1),
-                (1, Some([0., 0., 5., 5.]), [1., 2.], Some([3., 4.]), 0),
+                (Src::Named(0), None, [1., 2.], None, 1),
+                (Src::Named(0), None, [1., 2.], Some([3., 4.]), 1),
+                (
+                    Src::Named(1),
+                    Some([0., 0., 5., 5.]),
+                    [1., 2.],
+                    Some([3., 4.]),
+                    0
+                ),
             ]
         );
         for bad in [vec![40., 0., 3., 0., 0.], vec![40., 0., 1., 0., 0., 1.]] {

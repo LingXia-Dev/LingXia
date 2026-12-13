@@ -867,7 +867,7 @@ fn removed_images_cancel_their_transport_and_failures_stop_input() {
         );
         // A timed-out View job poisons the session; the host offers a reload.
         host.load(source(
-        "function render(){return h('button',{onClick:()=>{if(__lx_load(__lx_abort,0))throw __lx_abort;while(true){if(__lx_load(__lx_abort,0))throw __lx_abort;}},style:{height:60}},'spin')}",
+        "function render(){return h('button',{onClick:()=>{if(--__lx_b<0&&__lx_cp())throw __lx_abort;while(true){if(--__lx_b<0&&__lx_cp())throw __lx_abort;}},style:{height:60}},'spin')}",
     ));
         platform.settle(&[&host]);
         tap(&host, 20.0, 20.0);
@@ -986,7 +986,7 @@ fn a_page_discarded_at_the_limit_reloads_when_shown_again() {
         let host = platform.host(
         &worker,
         &source(
-            "function render(){return h('button',{onClick:()=>{if(__lx_load(__lx_abort,0))throw __lx_abort;while(true){if(__lx_load(__lx_abort,0))throw __lx_abort;}},style:{height:60}},'spin')}",
+            "function render(){return h('button',{onClick:()=>{if(--__lx_b<0&&__lx_cp())throw __lx_abort;while(true){if(--__lx_b<0&&__lx_cp())throw __lx_abort;}},style:{height:60}},'spin')}",
         ),
         false,
     );
@@ -1266,7 +1266,11 @@ fn a_page_draws_in_its_first_frame_what_another_page_of_its_app_decoded() {
     let next = platform.host(&worker, &source(SHARED_IMAGE), false);
     next.set_visible(true);
     platform.settle(&[&next]);
-    assert_eq!(loaded_images(&next), 1, "the first frame draws the decoded pixels");
+    assert_eq!(
+        loaded_images(&next),
+        1,
+        "the first frame draws the decoded pixels"
+    );
     assert_eq!(
         next.adapter().log.lock().unwrap().fetched.len(),
         1,
@@ -1275,7 +1279,11 @@ fn a_page_draws_in_its_first_frame_what_another_page_of_its_app_decoded() {
     let elsewhere = platform.host(&other_app, &source(SHARED_IMAGE), false);
     elsewhere.set_visible(true);
     platform.settle(&[&elsewhere]);
-    assert_eq!(loaded_images(&elsewhere), 0, "another app resolves the source itself");
+    assert_eq!(
+        loaded_images(&elsewhere),
+        0,
+        "another app resolves the source itself"
+    );
 }
 
 #[test]
@@ -3817,6 +3825,8 @@ fn automation_requests_query_and_act_through_the_core_driver() {
         "imageCacheBytes",
         "imageCacheEntries",
         "animationFrames",
+        "frameCallbacks",
+        "imageBitmapBytes",
         "wakeups",
     ] {
         assert!(!frame[key].is_null(), "{key} in {frame}");
@@ -9778,3 +9788,144 @@ mod menu_drag;
 
 #[path = "cursor.rs"]
 mod cursor;
+
+/// A page's `fetch` reaches the platform loader as a `fetch:` source, read under the fetch cap,
+/// and its body comes back whole past the image cap.
+#[test]
+fn a_page_fetch_asks_the_loader_for_a_fetch_source_and_takes_the_body() {
+    let worker = ViewWorker::spawn("test-fetch").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source(
+            "let asked=false;function render(){const got=useLocal('-');if(!asked){asked=true;fetch('public/scene.glb').then(r=>r.arrayBuffer()).then(b=>got.set(String(b.byteLength)));}return h('text',{},got.value)}",
+        ),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let (token, source) = host.adapter().log.lock().unwrap().fetched[0].clone();
+    assert_eq!(source, "fetch:public/scene.glb");
+    host.image_loaded(token, Ok(vec![0; 9 << 20]));
+    platform.settle(&[&host]);
+    platform.settle(&[&host]);
+    assert_eq!(last(&host), ["9437184"]);
+}
+
+#[cfg(feature = "audio")]
+#[test]
+fn the_frame_request_lists_the_page_audio_contexts() {
+    let worker = ViewWorker::spawn("test-audio-frame").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source(
+            "function render(){const n=useLocal(0);return h('button',{onClick:()=>{globalThis.made??=new AudioContext();n.set(n.value+1)},style:{height:60}},'tap '+n.value)}",
+        ),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    tap(&host, 20.0, 20.0);
+    platform.settle(&[&host]);
+    run_frames(&platform, &host, 3);
+    let frame = host
+        .automation_request(&serde_json::json!({"op": "frame"}))
+        .unwrap();
+    assert!(
+        frame["audio"]["contexts"][0]["state"].is_string(),
+        "{frame}"
+    );
+}
+
+/// Plays a platform main loop for `host` until `done` or `limit`: posted work runs as it comes,
+/// and a vsync asked for arrives on a 16 ms grid, as a display link's would.
+fn run_display(
+    platform: &Platform,
+    host: &ViewHost<Fake>,
+    limit: Duration,
+    done: impl Fn() -> bool,
+) {
+    let start = std::time::Instant::now();
+    let interval = Duration::from_millis(16);
+    let mut tick = start + interval;
+    while start.elapsed() < limit && !done() {
+        while let Some(left) = tick.checked_duration_since(std::time::Instant::now()) {
+            match platform.tasks.recv_timeout(left) {
+                Ok(task) => task(),
+                Err(_) => break,
+            }
+        }
+        tick += interval;
+        *host.adapter().clock.lock().unwrap() = start.elapsed();
+        platform.advance(interval);
+        if std::mem::take(&mut host.adapter().log.lock().unwrap().vsync) {
+            host.vsync();
+        }
+    }
+}
+
+#[test]
+fn a_frame_due_presents_between_stages_a_yield_separates() {
+    let worker = ViewWorker::spawn("test-view").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source(
+            "function render(){const n=useLocal(0);return h('button',{'data-testid':'go',style:{height:60},onClick:async()=>{for(let i=1;i<=10;i++){const end=Date.now()+50;while(Date.now()<end);n.set(i);await scheduler.yield()}}},`n ${n.value}`)}",
+        ),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    tap(&host, 40.0, 30.0);
+    run_display(&platform, &host, Duration::from_secs(10), || {
+        last(&host) == ["n 10"]
+    });
+    let mut shown: Vec<u32> = host
+        .adapter()
+        .log
+        .lock()
+        .unwrap()
+        .presented
+        .iter()
+        .filter_map(|labels| labels.first()?.strip_prefix("n ")?.parse().ok())
+        .collect();
+    shown.dedup();
+    // As in a browser, the frame each 50 ms stage leaves due presents before the next stage runs.
+    assert_eq!(shown, (0..=10).collect::<Vec<_>>());
+}
+
+/// A task that runs on its own, changing no state, and only queues `requestAnimationFrame`
+/// still gets the next frame: a callback queued before the page asked for frames is not lost.
+#[test]
+fn a_frame_callback_queued_by_a_task_that_changed_nothing_runs() {
+    for (name, start) in [
+        ("a yield", "await scheduler.yield()"),
+        ("a timer", "await new Promise(r=>setTimeout(r,0))"),
+        (
+            "a timer set after a long run",
+            "let x=0;for(let i=0;i<2e6;i++)x+=i;await new Promise(r=>setTimeout(r,0))",
+        ),
+    ] {
+        let worker = ViewWorker::spawn("test-view").unwrap();
+        let platform = Platform::new(&[&worker]);
+        let host = platform.host(
+            &worker,
+            &source(&format!(
+                "function render(){{const n=useLocal(0);return h('view',{{}},h('button',{{'data-testid':'go',onClick:()=>{{(async()=>{{{start};requestAnimationFrame(()=>n.set(1))}})()}},style:{{height:60}}}},`n ${{n.value}}`))}}"
+            )),
+            false,
+        );
+        host.set_visible(true);
+        platform.settle(&[&host]);
+        assert_eq!(last(&host), ["n 0"]);
+        tap(&host, 40.0, 30.0);
+        platform.settle(&[&host]);
+        // A page's timer is due at the host's clock plus the real time its task had run: under
+        // load a 0 ms timeout lands well past a few ms of this fake clock.
+        platform.advance_clocked(&[&host], Duration::from_secs(1));
+        platform.settle(&[&host]);
+        assert_eq!(last(&host), ["n 1"], "{name}: its frame callback ran");
+    }
+}

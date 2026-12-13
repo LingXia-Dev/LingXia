@@ -119,6 +119,7 @@ export function createWorld(options = {}) {
   const evalCalls = new Map();
   let instances = 0;
   let hudOn = false;
+  let webgpu = null;
   /** What `page.environment` was sent, in order. */
   const environments = [];
   // Every landing is a new page instance, as navigation is on a real host.
@@ -344,7 +345,7 @@ export function createWorld(options = {}) {
         renderer: "gpu", page: "1", commit: 3, firstPresentAt: 42, lastPresentAt: 900, frames: worldFrames?.() ?? 120,
         profile: "release", firstPresentEpochMs: null, lastPresentEpochMs: null, content: null,
         owed: worldOwed ? worldOwed() : false, chromeSnapshot: 0, transition: null,
-        budget: { overruns: 0 }, composite: null, backdropCache: null, stagesMs: null,
+        budget: { overruns: 0 }, composite: null, backdropCache: null, stagesMs: null, webgpu,
         workerQueueUs: { last: 0, p50: 0, max: 0 }, evalMs: { last: 0, max: 0 }, imageCacheBytes: 0,
         imageCacheEntries: 0, animationFrames: 0, wakeups: 0, hud: hudOn, nodes: 42,
         pointer: gestureHost.pointer ?? null,
@@ -558,6 +559,8 @@ export function createWorld(options = {}) {
     elements,
     app,
     get hud() { return hudOn; },
+    get webgpu() { return webgpu; },
+    set webgpu(value) { webgpu = value; },
     environments,
     pointerMoves,
     pins,

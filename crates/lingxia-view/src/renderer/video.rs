@@ -4,7 +4,7 @@
 //! the frame clears. Players nothing drew for 2 s stop and close on the opener thread.
 use crate::scene::image::Fit;
 use crate::scene::paint::Paint;
-use crate::scene::video::{Settings, Source, Status, VideoError, VideoOp};
+use crate::scene::video::{Media, Settings, Source, Status, VideoError, VideoOp};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex, MutexGuard, mpsc};
@@ -27,6 +27,9 @@ const PARK_AFTER: Duration = Duration::from_millis(100);
 /// path that cannot work would otherwise fail and redraw at frame rate.
 #[cfg(any(test, feature = "gpu"))]
 const FRAME_FAILURES: u8 = 3;
+
+#[cfg(all(feature = "gpu", any(target_os = "android", target_env = "ohos")))]
+pub(crate) mod external;
 
 /// Bumped when a frame size changes: cached scenes encode the video's source region.
 #[cfg(feature = "gpu")]
@@ -224,7 +227,7 @@ pub fn set_audibility_observer(observer: AudibilityObserver) {
 }
 
 fn entry_audible(key: &str, entry: &Entry, sampled: Option<&Status>) -> bool {
-    if entry.parked || entry.url.starts_with("lx-webview://") || is_hidden(key) {
+    if entry.parked || entry.web || is_hidden(key) {
         return false;
     }
     match &entry.state {
@@ -354,6 +357,54 @@ pub(crate) fn open_nothing_real() {
     let _ = TEST_OPENER.set(|_| Ok(Box::new(Blank)));
 }
 
+/// A WebGPU canvas's player: never closed idle, hidden or parked, so its last frame stays on
+/// show; the canvas's ring holds no decoder to save.
+fn is_canvas(entry: &Entry) -> bool {
+    entry.canvas
+}
+
+/// The player of a WebGPU canvas's ring.
+fn open_canvas(ring: &str) -> Result<Box<dyn Player>, String> {
+    #[cfg(feature = "gpu")]
+    return crate::webgpu::ring::open_player(ring);
+    #[cfg(not(feature = "gpu"))]
+    Err(format!(
+        "VIDEO_UNSUPPORTED: no WebGPU canvas {ring} without the gpu feature"
+    ))
+}
+
+/// Whether `key` plays a WebGPU canvas's frames.
+fn plays_canvas(key: &str) -> bool {
+    matches!(sources().get(key), Some(Ok(Media::Canvas(_))))
+}
+
+static WEBVIEW_OPENER: std::sync::OnceLock<Opener> = std::sync::OnceLock::new();
+
+/// Installs the player of a `<webview>`'s captures, opened by its player key; a platform without
+/// one shows a web view another way.
+pub fn install_webview(opener: Opener) {
+    let _ = WEBVIEW_OPENER.set(opener);
+}
+
+fn open_webview(key: &str) -> Result<Box<dyn Player>, String> {
+    match WEBVIEW_OPENER.get() {
+        Some(opener) => opener(key),
+        None => Err("VIDEO_UNSUPPORTED: an embedded web view needs the GPU renderer".into()),
+    }
+}
+
+/// The keys of page scope `scope`'s sources, each with whether it plays a canvas, for tests.
+#[cfg(test)]
+pub(crate) fn sources_of_scope(scope: u64) -> Vec<(String, bool)> {
+    let mut keys: Vec<(String, bool)> = sources()
+        .iter()
+        .filter(|(key, _)| scope_of(key) == Some(scope))
+        .map(|(key, media)| (key.clone(), matches!(media, Ok(Media::Canvas(_)))))
+        .collect();
+    keys.sort();
+    keys
+}
+
 fn open(source: &str) -> Result<Box<dyn Player>, String> {
     #[cfg(test)]
     if (source.starts_with("https://example.invalid/") || TEST_OPENS_ALL.load(Ordering::SeqCst))
@@ -380,7 +431,7 @@ enum State {
 }
 
 /// What each page's last scene asked of its players, by key.
-static SOURCES: LazyLock<Mutex<HashMap<String, Result<Source, VideoError>>>> =
+static SOURCES: LazyLock<Mutex<HashMap<String, Result<Media, VideoError>>>> =
     LazyLock::new(Default::default);
 
 /// Closing a player can block on its decoder, so it ends off the caller's thread; when no
@@ -411,20 +462,31 @@ fn cancel_switch(entry: &mut Entry) {
     }
 }
 
-fn sources() -> MutexGuard<'static, HashMap<String, Result<Source, VideoError>>> {
+fn sources() -> MutexGuard<'static, HashMap<String, Result<Media, VideoError>>> {
     SOURCES.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 /// A scene asks `key` to play `source`: a new URL reopens the player, which keeps showing its
 /// last frame until the new one's first.
-pub(crate) fn configure(key: &str, source: Result<Source, VideoError>) {
+pub(crate) fn configure(key: &str, source: Result<Media, VideoError>) {
     let mut sources = sources();
     let previous = sources.get(key).cloned();
     if previous.as_ref() == Some(&source) {
         return;
     }
-    let url =
-        |source: &Result<Source, VideoError>| source.as_ref().ok().map(|s| s.variants.clone());
+    // What the player opens; a change of props alone keeps it.
+    #[derive(PartialEq)]
+    enum Opens {
+        Urls(Vec<(String, String)>),
+        Canvas(String),
+        WebView(String),
+    }
+    let url = |source: &Result<Media, VideoError>| match source {
+        Ok(Media::Url(source)) => Some(Opens::Urls(source.variants.clone())),
+        Ok(Media::Canvas(ring)) => Some(Opens::Canvas(ring.clone())),
+        Ok(Media::WebView(key)) => Some(Opens::WebView(key.clone())),
+        Err(_) => None,
+    };
     let reopen = previous
         .as_ref()
         .is_some_and(|previous| url(previous) != url(&source));
@@ -514,8 +576,12 @@ fn ms(duration: std::time::Duration) -> f64 {
     (duration.as_secs_f64() * 10_000.0).round() / 10.0
 }
 
+/// Player `key`'s URL source; `None` for a canvas, which has no URL, quality or props.
 fn source_of(key: &str) -> Option<Source> {
-    sources().get(key)?.as_ref().ok().cloned()
+    match sources().get(key)? {
+        Ok(Media::Url(source)) => Some(source.clone()),
+        _ => None,
+    }
 }
 
 /// Why a player open was asked, as the open log line names it.
@@ -673,11 +739,7 @@ fn log_open(key: &str, reason: Reason, delay: Duration, count: u64) {
 }
 
 fn settings_of(key: &str) -> Option<Settings> {
-    sources()
-        .get(key)?
-        .as_ref()
-        .ok()
-        .map(|s| s.settings.clone())
+    source_of(key).map(|source| source.settings)
 }
 
 /// A play that shows no picture in this long fails as a network error, so the page can retry or
@@ -1195,6 +1257,10 @@ struct Entry {
     auto_decided: bool,
     /// Not opened yet: auto picks its file by the box, which no draw has laid out.
     box_wait: bool,
+    /// Plays a WebGPU canvas's ring, not a URL.
+    canvas: bool,
+    /// Plays a `<webview>`'s captures: never parked or closed idle, and never audible.
+    web: bool,
     switch: Option<Switch>,
     /// When the last frame was imported.
     #[cfg_attr(not(feature = "gpu"), allow(dead_code))]
@@ -1230,6 +1296,8 @@ impl Entry {
             auto: None,
             auto_decided: false,
             box_wait: false,
+            canvas: false,
+            web: false,
             switch: None,
             imported: None,
             resume: false,
@@ -1358,7 +1426,8 @@ static OPENER: LazyLock<Mutex<mpsc::Sender<(Instant, Job)>>> = LazyLock::new(|| 
                         .filter(|(key, entry)| {
                             // A frame still drawn keeps its player, hidden or not: closing it
                             // would only reopen it at the next draw.
-                            !entry.url.starts_with("lx-webview://")
+                            !entry.web
+                                && !is_canvas(entry)
                                 && entry.drawn.elapsed() > IDLE
                                 && (!is_hidden(key) || hidden_long(key))
                         })
@@ -1451,6 +1520,30 @@ fn keep_still(key: &str, entry: &mut Entry) {
             playing,
         },
     ));
+}
+
+/// Memory runs low: hidden pages' decoders close now rather than after [`HIDDEN_IDLE`],
+/// leaving stills; shown again, each reopens at its place.
+pub(crate) fn release_hidden() {
+    let closed: Vec<Entry> = {
+        let mut players = players();
+        let keys: Vec<String> = players
+            .iter()
+            .filter(|(key, entry)| !entry.web && !is_canvas(entry) && is_hidden(key))
+            .map(|(key, _)| key.clone())
+            .collect();
+        keys.iter()
+            .filter_map(|key| {
+                let mut entry = players.remove(key)?;
+                silence(key, &mut entry);
+                keep_still(key, &mut entry);
+                Some(entry)
+            })
+            .collect()
+    };
+    if !closed.is_empty() {
+        drop_elsewhere(closed);
+    }
 }
 
 /// Whether `key`'s page has been hidden longer than its decoders are kept.
@@ -1606,7 +1699,15 @@ fn open_player(key: &str) {
     let quality = players().get(key).and_then(wanted);
     let mut url = String::new();
     let mut state = match source {
-        Some(Ok(source)) => {
+        Some(Ok(Media::Canvas(ring))) => match open_canvas(&ring) {
+            Ok(player) => State::Ready(player),
+            Err(error) => State::Failed(VideoError::from_message(&error)),
+        },
+        Some(Ok(Media::WebView(key))) => match open_webview(&key) {
+            Ok(player) => State::Ready(player),
+            Err(error) => State::Failed(VideoError::from_message(&error)),
+        },
+        Some(Ok(Media::Url(source))) => {
             url = source.url(quality.as_deref()).to_owned();
             let starts_paused = is_hidden(key)
                 || stills()
@@ -2029,7 +2130,8 @@ fn out_of_view(
         if !entry.seen
             || scope_of(key) != Some(scope)
             || drawn.binary_search(&key.as_str()).is_ok()
-            || entry.url.starts_with("lx-webview://")
+            || entry.web
+            || is_canvas(entry)
         {
             continue;
         }
@@ -2216,21 +2318,19 @@ pub(crate) fn has_new(display: &crate::DisplayList) -> bool {
 
 fn touch<'a>(players: &'a mut HashMap<String, Entry>, key: &str) -> Option<&'a mut Entry> {
     if !players.contains_key(key) {
-        let webview_url = source_of(key)
-            .map(|s| s.url(None).to_owned())
-            .filter(|u| u.starts_with("lx-webview://"));
+        let web = plays_webview(key);
         // Its decoder closed for a long hide, or its page closed: no new player for it.
-        if (hidden_long(key) && webview_url.is_none()) || is_gone(key) {
+        if (hidden_long(key) && !web) || is_gone(key) {
             return None;
         }
         let now = Instant::now();
         let mut box_wait = false;
-        let (state, url, synchronous) = if let Some(url) = webview_url {
-            let state = match open(&url) {
+        let (state, url, synchronous) = if web {
+            let state = match open_webview(key) {
                 Ok(player) => State::Ready(player),
                 Err(error) => State::Failed(VideoError::from_message(&error)),
             };
-            (state, url, true)
+            (state, String::new(), true)
         } else {
             let mut state = State::Opening;
             let reason = if still_size(key).is_some() {
@@ -2247,6 +2347,8 @@ fn touch<'a>(players: &'a mut HashMap<String, Entry>, key: &str) -> Option<&'a m
         };
         let mut entry = Entry::new(state, url, now);
         entry.box_wait = box_wait;
+        entry.canvas = plays_canvas(key);
+        entry.web = web;
         entry.phases[0] = CONFIGURED
             .lock()
             .unwrap_or_else(|p| p.into_inner())
@@ -2493,11 +2595,20 @@ fn note_layer_frame(key: &str, entry: &mut Entry) {
 /// Player `key` shows on a platform layer under the page.
 /// Whether `key` plays a `<webview>`'s captures rather than a video.
 pub(crate) fn is_web_player(key: &str) -> bool {
-    source_of(key).is_some_and(|source| source.url(None).starts_with("lx-webview://"))
+    plays_webview(key)
+}
+
+fn plays_webview(key: &str) -> bool {
+    matches!(sources().get(key), Some(Ok(Media::WebView(_))))
 }
 
 pub(crate) fn on_layer(key: &str) -> bool {
     players().get(key).is_some_and(is_layer)
+}
+
+/// The frames player `key` has bound: a texture's pixels change with no image of their own.
+pub(crate) fn frames(key: &str) -> u64 {
+    players().get(key).map_or(0, |entry| entry.frames)
 }
 
 /// The picture size of layer player `key` once its layer shows a frame: the frame clears its box
@@ -4151,99 +4262,7 @@ pub unsafe fn import_hardware_buffer(
     buffer: *mut std::ffi::c_void,
     size: [u32; 2],
 ) -> Result<wgpu::Texture, String> {
-    use ash::{android::external_memory_android_hardware_buffer as ahb, vk};
-    unsafe {
-        let hal = device
-            .as_hal::<wgpu::hal::api::Vulkan>()
-            .ok_or("not a Vulkan device")?;
-        let instance = hal.shared_instance().raw_instance();
-        let raw = hal.raw_device();
-        let loader = ahb::Device::new(instance, raw);
-        let mut properties = vk::AndroidHardwareBufferPropertiesANDROID::default();
-        loader
-            .get_android_hardware_buffer_properties(buffer.cast(), &mut properties)
-            .map_err(|e| format!("AHardwareBuffer properties: {e}"))?;
-        let mut external = vk::ExternalMemoryImageCreateInfo::default()
-            .handle_types(vk::ExternalMemoryHandleTypeFlags::ANDROID_HARDWARE_BUFFER_ANDROID);
-        let info = vk::ImageCreateInfo::default()
-            .push_next(&mut external)
-            .image_type(vk::ImageType::TYPE_2D)
-            .format(vk::Format::R8G8B8A8_UNORM)
-            .extent(vk::Extent3D {
-                width: size[0],
-                height: size[1],
-                depth: 1,
-            })
-            .mip_levels(1)
-            .array_layers(1)
-            .samples(vk::SampleCountFlags::TYPE_1)
-            .tiling(vk::ImageTiling::OPTIMAL)
-            .usage(vk::ImageUsageFlags::SAMPLED)
-            .sharing_mode(vk::SharingMode::EXCLUSIVE)
-            .initial_layout(vk::ImageLayout::UNDEFINED);
-        let image = raw
-            .create_image(&info, None)
-            .map_err(|e| format!("vkCreateImage: {e}"))?;
-        let mut import =
-            vk::ImportAndroidHardwareBufferInfoANDROID::default().buffer(buffer.cast());
-        let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().image(image);
-        let allocate = vk::MemoryAllocateInfo::default()
-            .push_next(&mut import)
-            .push_next(&mut dedicated)
-            .allocation_size(properties.allocation_size)
-            .memory_type_index(properties.memory_type_bits.trailing_zeros());
-        let memory = match raw.allocate_memory(&allocate, None) {
-            Ok(memory) => memory,
-            Err(e) => {
-                raw.destroy_image(image, None);
-                return Err(format!("vkAllocateMemory: {e}"));
-            }
-        };
-        if let Err(e) = raw.bind_image_memory(image, memory, 0) {
-            raw.free_memory(memory, None);
-            raw.destroy_image(image, None);
-            return Err(format!("vkBindImageMemory: {e}"));
-        }
-        let extent = wgpu::Extent3d {
-            width: size[0],
-            height: size[1],
-            depth_or_array_layers: 1,
-        };
-        let hal_texture = hal.texture_from_raw(
-            image,
-            &wgpu::hal::TextureDescriptor {
-                label: Some("LingXia video frame"),
-                size: extent,
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Unorm,
-                usage: wgpu::TextureUses::RESOURCE,
-                memory_flags: wgpu::hal::MemoryFlags::empty(),
-                view_formats: Vec::new(),
-                texture_binding_view_dimension: Some(wgpu::TextureViewDimension::D2),
-            },
-            None,
-            wgpu::hal::vulkan::TextureMemory::Dedicated(memory),
-        );
-        drop(hal);
-        Ok(device.create_texture_from_hal::<wgpu::hal::api::Vulkan>(
-            hal_texture,
-            &wgpu::TextureDescriptor {
-                label: Some("LingXia video frame"),
-                size: extent,
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Unorm,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-                texture_binding_view_dimension: None,
-            },
-            wgpu::TextureUses::RESOURCE,
-            true,
-        ))
-    }
+    unsafe { external::import(device, buffer, &external::External::video(size)) }
 }
 
 /// The Vulkan extension that imports OH_NativeBuffers; ash has no binding for it.
@@ -4261,142 +4280,7 @@ pub unsafe fn import_native_buffer(
     buffer: *mut std::ffi::c_void,
     size: [u32; 2],
 ) -> Result<wgpu::Texture, String> {
-    use ash::vk;
-    use std::ffi::c_void;
-
-    // `vulkan_ohos.h`.
-    #[repr(C)]
-    struct NativeBufferProperties {
-        s_type: vk::StructureType,
-        p_next: *mut c_void,
-        allocation_size: vk::DeviceSize,
-        memory_type_bits: u32,
-    }
-    #[repr(C)]
-    struct ImportNativeBufferInfo {
-        s_type: vk::StructureType,
-        p_next: *const c_void,
-        buffer: *mut c_void,
-    }
-    type GetNativeBufferProperties = unsafe extern "system" fn(
-        vk::Device,
-        *const c_void,
-        *mut NativeBufferProperties,
-    ) -> vk::Result;
-    const NATIVE_BUFFER_PROPERTIES: vk::StructureType = vk::StructureType::from_raw(1000452001);
-    const IMPORT_NATIVE_BUFFER_INFO: vk::StructureType = vk::StructureType::from_raw(1000452003);
-    const NATIVE_BUFFER_HANDLE: vk::ExternalMemoryHandleTypeFlags =
-        vk::ExternalMemoryHandleTypeFlags::from_raw(0x2000);
-
-    unsafe {
-        let hal = device
-            .as_hal::<wgpu::hal::api::Vulkan>()
-            .ok_or("not a Vulkan device")?;
-        let instance = hal.shared_instance().raw_instance();
-        let raw = hal.raw_device();
-        let properties_fn = (instance.fp_v1_0().get_device_proc_addr)(
-            raw.handle(),
-            c"vkGetNativeBufferPropertiesOHOS".as_ptr(),
-        )
-        .ok_or("vkGetNativeBufferPropertiesOHOS is missing")?;
-        let properties_fn = std::mem::transmute::<
-            unsafe extern "system" fn(),
-            GetNativeBufferProperties,
-        >(properties_fn);
-        let mut properties = NativeBufferProperties {
-            s_type: NATIVE_BUFFER_PROPERTIES,
-            p_next: std::ptr::null_mut(),
-            allocation_size: 0,
-            memory_type_bits: 0,
-        };
-        let result = properties_fn(raw.handle(), buffer, &mut properties);
-        if result != vk::Result::SUCCESS {
-            return Err(format!("OH_NativeBuffer properties: {result}"));
-        }
-        let mut external =
-            vk::ExternalMemoryImageCreateInfo::default().handle_types(NATIVE_BUFFER_HANDLE);
-        let info = vk::ImageCreateInfo::default()
-            .push_next(&mut external)
-            .image_type(vk::ImageType::TYPE_2D)
-            .format(vk::Format::R8G8B8A8_UNORM)
-            .extent(vk::Extent3D {
-                width: size[0],
-                height: size[1],
-                depth: 1,
-            })
-            .mip_levels(1)
-            .array_layers(1)
-            .samples(vk::SampleCountFlags::TYPE_1)
-            .tiling(vk::ImageTiling::OPTIMAL)
-            .usage(vk::ImageUsageFlags::SAMPLED)
-            .sharing_mode(vk::SharingMode::EXCLUSIVE)
-            .initial_layout(vk::ImageLayout::UNDEFINED);
-        let image = raw
-            .create_image(&info, None)
-            .map_err(|e| format!("vkCreateImage: {e}"))?;
-        let import = ImportNativeBufferInfo {
-            s_type: IMPORT_NATIVE_BUFFER_INFO,
-            p_next: std::ptr::null(),
-            buffer,
-        };
-        let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().image(image);
-        dedicated.p_next = (&import as *const ImportNativeBufferInfo).cast();
-        let mut allocate = vk::MemoryAllocateInfo::default()
-            .allocation_size(properties.allocation_size)
-            .memory_type_index(properties.memory_type_bits.trailing_zeros());
-        allocate.p_next = (&dedicated as *const vk::MemoryDedicatedAllocateInfo).cast();
-        let memory = match raw.allocate_memory(&allocate, None) {
-            Ok(memory) => memory,
-            Err(e) => {
-                raw.destroy_image(image, None);
-                return Err(format!("vkAllocateMemory: {e}"));
-            }
-        };
-        if let Err(e) = raw.bind_image_memory(image, memory, 0) {
-            raw.free_memory(memory, None);
-            raw.destroy_image(image, None);
-            return Err(format!("vkBindImageMemory: {e}"));
-        }
-        let extent = wgpu::Extent3d {
-            width: size[0],
-            height: size[1],
-            depth_or_array_layers: 1,
-        };
-        let hal_texture = hal.texture_from_raw(
-            image,
-            &wgpu::hal::TextureDescriptor {
-                label: Some("LingXia video frame"),
-                size: extent,
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Unorm,
-                usage: wgpu::TextureUses::RESOURCE,
-                memory_flags: wgpu::hal::MemoryFlags::empty(),
-                view_formats: Vec::new(),
-                texture_binding_view_dimension: Some(wgpu::TextureViewDimension::D2),
-            },
-            None,
-            wgpu::hal::vulkan::TextureMemory::Dedicated(memory),
-        );
-        drop(hal);
-        Ok(device.create_texture_from_hal::<wgpu::hal::api::Vulkan>(
-            hal_texture,
-            &wgpu::TextureDescriptor {
-                label: Some("LingXia video frame"),
-                size: extent,
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Unorm,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-                texture_binding_view_dimension: None,
-            },
-            wgpu::TextureUses::RESOURCE,
-            true,
-        ))
-    }
+    unsafe { external::import(device, buffer, &external::External::video(size)) }
 }
 
 #[cfg(not(all(feature = "gpu", target_vendor = "apple")))]
@@ -4745,12 +4629,12 @@ mod opener_tests {
         BY_URL.lock().unwrap().get(url).copied().unwrap_or(0)
     }
 
-    fn file(url: &str) -> Result<Source, VideoError> {
+    fn file(url: &str) -> Result<Media, VideoError> {
         files(&[("", url)])
     }
 
-    fn files(variants: &[(&str, &str)]) -> Result<Source, VideoError> {
-        Ok(Source {
+    fn files(variants: &[(&str, &str)]) -> Result<Media, VideoError> {
+        Ok(Media::Url(Source {
             variants: variants
                 .iter()
                 .map(|(label, url)| (label.to_string(), url.to_string()))
@@ -4762,7 +4646,7 @@ mod opener_tests {
                 rate: 1.0,
                 volume: 1.0,
             },
-        })
+        }))
     }
 
     /// Opens so far, once the opener has run what was asked (past one backoff step).
@@ -4841,6 +4725,38 @@ mod opener_tests {
             "one sample per poll"
         );
         forget(7_700_099);
+    }
+
+    #[test]
+    fn a_memory_warning_closes_only_hidden_pages_players_and_showing_reopens_them() {
+        let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        let _ = TEST_OPENER.set(counted);
+        let (hidden_scope, shown_scope) = (7_700_011, 7_700_012);
+        let hidden = crate::scene::video::key(hidden_scope, "name:warned");
+        let shown = crate::scene::video::key(shown_scope, "name:front");
+        let (hidden_url, shown_url) = (
+            "https://example.invalid/warned.mp4",
+            "https://example.invalid/front.mp4",
+        );
+        configure(&hidden, file(hidden_url));
+        configure(&shown, file(shown_url));
+        settle();
+        set_hidden(hidden_scope, true);
+        release_hidden();
+        assert!(
+            !players().contains_key(&hidden),
+            "the hidden page's player closed at once"
+        );
+        assert!(
+            players().contains_key(&shown),
+            "the shown page's player stays"
+        );
+        set_hidden(hidden_scope, false);
+        redraw(&hidden);
+        opens();
+        settle();
+        assert_eq!(opened(hidden_url), 2, "showing the page reopens its player");
+        assert_eq!(opened(shown_url), 1);
     }
 
     #[test]

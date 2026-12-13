@@ -19,7 +19,8 @@ pub mod video;
 pub struct DrawStats {
     /// Scene, encode, submit and present µs.
     pub gpu_us: [u64; 4],
-    /// The presenter's counters for the draw: `composite`, `backdropCache`, `passes`.
+    /// The presenter's counters for the draw: `composite`, `backdropCache`, `passes`,
+    /// `videoQuads`.
     pub presenter: Option<serde_json::Value>,
 }
 
@@ -45,7 +46,7 @@ pub(crate) fn video_layout(key: &str, height: f32) {
 /// The page's scene asks player `key` to play `source`.
 pub(crate) fn video_configure(
     key: &str,
-    source: Result<crate::scene::video::Source, crate::scene::video::VideoError>,
+    source: Result<crate::scene::video::Media, crate::scene::video::VideoError>,
 ) {
     video::configure(key, source);
 }
@@ -68,6 +69,11 @@ pub(crate) fn video_on_layer(key: &str) -> bool {
 /// The page of video scope `scope` hid or showed.
 pub(crate) fn video_hidden(scope: u64, hidden: bool) {
     video::set_hidden(scope, hidden);
+}
+
+/// Memory runs low: hidden pages' video decoders close now.
+pub(crate) fn video_release_hidden() {
+    video::release_hidden();
 }
 
 /// The page of video scope `scope` closed.

@@ -11,6 +11,7 @@ const CLIPS: usize = 6;
 const VIDEOS: usize = 4;
 
 /// Where a video lands on the target, in device pixels.
+#[derive(Clone)]
 struct Placement {
     index: usize,
     player: String,
@@ -23,6 +24,42 @@ struct Placement {
     /// Clips open at the video and their paint transforms, and its paint transform.
     open: Vec<(ClipSnapshot, Affine)>,
     transform: Affine,
+}
+
+impl Placement {
+    /// Lands where `other` does: the same player, picture, clips and transform.
+    fn same_place(&self, other: &Placement) -> bool {
+        self.player == other.player
+            && self.content == other.content
+            && self.clips == other.clips
+            && self.area == other.area
+            && self.open == other.open
+            && self.transform == other.transform
+    }
+
+    /// What lies under the video: the commands before it.
+    fn under(&self) -> super::scene::Segment {
+        super::scene::Segment {
+            animated: false,
+            range: 0..self.index,
+            background: true,
+            clips: Vec::new(),
+            transform: Affine::IDENTITY,
+            open_at_end: self.open.len(),
+        }
+    }
+
+    /// What lies over the video: the commands after it, inside the clips open at it.
+    fn over(&self, count: usize) -> super::scene::Segment {
+        super::scene::Segment {
+            animated: false,
+            range: self.index + 1..count,
+            background: false,
+            clips: self.open.clone(),
+            transform: self.transform,
+            open_at_end: 0,
+        }
+    }
 }
 
 /// A device transform that only scales and translates, as `[sx, sy, tx, ty]`.
@@ -188,6 +225,7 @@ struct Quad {
     uniforms: wgpu::BindGroup,
     layers: wgpu::Texture,
     over: wgpu::BindGroup,
+    placement: Placement,
 }
 
 /// The quads of one drawn revision, valid while its target slot holds it.
@@ -201,6 +239,15 @@ pub(crate) struct Plan {
 impl Plan {
     pub(crate) fn serves(&self, revision: u64, slot: usize) -> bool {
         self.revision == revision && self.slot == slot && self.epoch == super::video::epoch()
+    }
+
+    /// The plan of `from` serves `to` in `slot`, a frame that draws as `from` did but for its
+    /// players' frames.
+    pub(crate) fn relabel(&mut self, from: u64, to: u64, slot: usize) {
+        if self.revision == from {
+            self.revision = to;
+            self.slot = slot;
+        }
     }
 }
 
@@ -422,8 +469,13 @@ pub(crate) fn plan(
     if height > limit {
         return Ok(None);
     }
+    let count = display.commands.len();
+    let parts: Vec<_> = placements
+        .iter()
+        .flat_map(|p| [(p.under(), p.area), (p.over(count), p.area)])
+        .collect();
     let layers = (width > 0)
-        .then(|| render(draw, display, &placements, [width, height as u16]))
+        .then(|| render(draw, display, &parts, [width, height as u16]))
         .transpose()?;
     let target = [f32::from(display.width), f32::from(display.height)];
     let mut quads = Vec::new();
@@ -465,6 +517,7 @@ pub(crate) fn plan(
             uniforms,
             over: pipelines.texture(draw.device, &layers.create_view(&Default::default())),
             layers: layers.clone(),
+            placement: placement.clone(),
         });
         row += 2 * placement.area[3];
     }
@@ -476,12 +529,117 @@ pub(crate) fn plan(
     }))
 }
 
-/// Each video's under layer (the commands before it) and over layer (those after it, inside
-/// the clips open at it), stacked as rows of one texture `size` wide and high.
+/// Draws the device boxes `[x0, y0, x1, y1]` of `display` again into the plan's layers, the
+/// plan then serving `display`: false, with the layers as they were, when a player moved or a
+/// box reaches outside every player's area.
+pub(crate) fn update(
+    draw: &mut Draw<'_>,
+    plan: &Plan,
+    display: &crate::DisplayList,
+    boxes: &[[u16; 4]],
+) -> Result<bool, String> {
+    let Some(placements) = placements(display) else {
+        return Ok(false);
+    };
+    let placements: Vec<_> = placements
+        .into_iter()
+        .filter(|p| p.area[2] > 0 && p.area[3] > 0)
+        .collect();
+    if placements.len() != plan.quads.len()
+        || placements
+            .iter()
+            .zip(&plan.quads)
+            .any(|(p, quad)| !p.same_place(&quad.placement))
+    {
+        return Ok(false);
+    }
+    // Each box as `[x, y, w, h]` with the quad whose area holds it.
+    let mut held = Vec::new();
+    for &[x0, y0, x1, y1] in boxes {
+        let inside = plan.quads.iter().position(|quad| {
+            let [x, y, w, h] = quad.area;
+            x <= x0 && y <= y0 && x1 <= x + w && y1 <= y + h
+        });
+        let Some(index) = inside else {
+            return Ok(false);
+        };
+        held.push((index, [x0, y0, x1 - x0, y1 - y0]));
+    }
+    held.retain(|(_, b)| b[2] > 0 && b[3] > 0);
+    if held.is_empty() {
+        return Ok(true);
+    }
+    let count = display.commands.len();
+    let parts: Vec<_> = held
+        .iter()
+        .flat_map(|&(index, b)| {
+            let placement = &placements[index];
+            [(placement.under(), b), (placement.over(count), b)]
+        })
+        .collect();
+    let width = held.iter().map(|(_, b)| b[2]).max().unwrap_or(0);
+    let height: u32 = held.iter().map(|(_, b)| 2 * u32::from(b[3])).sum();
+    if height
+        > draw
+            .device
+            .limits()
+            .max_texture_dimension_2d
+            .min(u32::from(u16::MAX))
+    {
+        return Ok(false);
+    }
+    let drawn = render(draw, display, &parts, [width, height as u16])?;
+    let mut encoder = draw
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("LingXia video layers update"),
+        });
+    let mut row = 0u32;
+    for &(index, [x, y, w, h]) in &held {
+        let quad = &plan.quads[index];
+        let [ax, ay, _, ah] = quad.area.map(u32::from);
+        let at = [
+            u32::from(x) - ax,
+            u32::from(quad.under_row) + u32::from(y) - ay,
+        ];
+        // The under rows, then the over rows `ah` below them.
+        for layer in [0, ah] {
+            encoder.copy_texture_to_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &drawn,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d { x: 0, y: row, z: 0 },
+                    aspect: wgpu::TextureAspect::All,
+                },
+                wgpu::TexelCopyTextureInfo {
+                    texture: &quad.layers,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d {
+                        x: at[0],
+                        y: at[1] + layer,
+                        z: 0,
+                    },
+                    aspect: wgpu::TextureAspect::All,
+                },
+                wgpu::Extent3d {
+                    width: w.into(),
+                    height: h.into(),
+                    depth_or_array_layers: 1,
+                },
+            );
+            row += u32::from(h);
+        }
+    }
+    draw.queue.submit([encoder.finish()]);
+    Ok(true)
+}
+
+/// Each segment drawn over its device area `[x, y, w, h]`, the areas stacked as rows of one
+/// texture `size` wide and high from the top.
 fn render(
     draw: &mut Draw<'_>,
     display: &crate::DisplayList,
-    placements: &[Placement],
+    parts: &[(super::scene::Segment, [u16; 4])],
     size: [u16; 2],
 ) -> Result<wgpu::Texture, String> {
     let images = display
@@ -497,7 +655,6 @@ fn render(
     let mut scene = vello_gpu::Scene::new(size[0], size[1]);
     let mut glyph_images = std::collections::HashMap::new();
     let glyph_cache = &mut *draw.glyph_cache;
-    let count = display.commands.len();
     draw.renderer
         .with_resources(draw.device, draw.queue, size[0], size[1], |resources| {
             let mut glyphs = super::text::Glyphs {
@@ -505,35 +662,17 @@ fn render(
                 atlas: Some(resources),
             };
             let mut row = 0;
-            for placement in placements {
-                let under = super::scene::Segment {
-                    animated: false,
-                    range: 0..placement.index,
-                    background: true,
-                    clips: Vec::new(),
-                    transform: Affine::IDENTITY,
-                    open_at_end: placement.open.len(),
-                };
-                let over = super::scene::Segment {
-                    animated: false,
-                    range: placement.index + 1..count,
-                    background: false,
-                    clips: placement.open.clone(),
-                    transform: placement.transform,
-                    open_at_end: 0,
-                };
-                for segment in [&under, &over] {
-                    display.sparse_area(
-                        &mut glyphs,
-                        &mut scene,
-                        &images,
-                        &mut glyph_images,
-                        segment,
-                        placement.area,
-                        row,
-                    )?;
-                    row += placement.area[3];
-                }
+            for (segment, area) in parts {
+                display.sparse_area(
+                    &mut glyphs,
+                    &mut scene,
+                    &images,
+                    &mut glyph_images,
+                    segment,
+                    *area,
+                    row,
+                )?;
+                row += area[3];
             }
             Ok::<_, String>(())
         })??;
@@ -557,7 +696,8 @@ fn render(
         format: wgpu::TextureFormat::Rgba8Unorm,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT
             | wgpu::TextureUsages::TEXTURE_BINDING
-            | wgpu::TextureUsages::COPY_SRC,
+            | wgpu::TextureUsages::COPY_SRC
+            | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
         texture_binding_view_dimension: None,
     });

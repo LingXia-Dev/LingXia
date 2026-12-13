@@ -407,6 +407,9 @@ pub fn prepare(
                 lock(&presenter)?.configure_for_prepare(width, height, transparent)?;
                 continue;
             }
+            if held.redraw_frames(revision, display)? {
+                break (work, held);
+            }
             held.begin_prepare(
                 display,
                 width,
@@ -443,6 +446,7 @@ pub fn prepare(
             serde_json::json!(presenter.pass_timings_us())
         },
         "sceneCacheHit": presenter.scene_cache_hit(),
+        "videoQuads": presenter.drew_quads(),
         "gpuDevices": presenter.context().device_count()?,
         "gpuRenderers": presenter.context().renderer_count()?,
     })))
@@ -557,7 +561,7 @@ pub(crate) fn rebind(id: u64) -> Result<(), String> {
             .is_ok_and(|(device, _)| super::gpu::timing::start(device));
     let _abandon = sampled.then_some(super::gpu::timing::Abandon);
     let started = std::time::Instant::now();
-    let quads = lock(&presenter)?.redraw_video(revision, &display);
+    let quads = lock(&presenter)?.redraw_video(revision, &display, &[]);
     let drawn = match quads {
         Ok(Some(true)) => {
             super::gpu::video::note_quads();

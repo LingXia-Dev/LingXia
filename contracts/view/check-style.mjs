@@ -5,7 +5,7 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cssColorLists, physical, standardProps, hasParts, instants, statusDomains, pastOrProgressive, booleanVerb, british, britishIn, copiedLiterals, eventTense, facts, isStandardProp, kebab, kindParameters, nameFindings, sharedEvents, standardTypes, statuses, timeName, vocabularies, webNames, webTwins, words } from '../naming/rules.mjs';
+import { cssColorLists, physical, standardProps, hasParts, instants, statusDomains, pastOrProgressive, booleanVerb, british, britishIn, copiedLiterals, eventTense, facts, handlerResults, isStandardProp, kebab, kindParameters, nameFindings, sharedEvents, standardTypes, statuses, timeName, vocabularies, webNames, webTwins, words } from '../naming/rules.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const baselinePath = join(root, 'contracts/view/style-baseline.json');
@@ -195,7 +195,8 @@ for (const prop of api.props) {
   if (!awaited && !/^on[A-Z]/.test(prop.name)) continue;
   for (const variant of prop.variants) {
     const shape = parameters(variant.type);
-    if (shape && (shape.count !== 1 || shape.returns !== (awaited ? 'void | Promise<unknown>' : 'void'))) { find('handler-shape', `prop ${prop.name}`); break; }
+    const returns = handlerResults.get(prop.name)?.[0] ?? (awaited ? 'void | Promise<unknown>' : 'void');
+    if (shape && (shape.count !== 1 || shape.returns !== returns)) { find('handler-shape', `prop ${prop.name}`); break; }
   }
 }
 
@@ -392,13 +393,16 @@ for (const key of kindParameters.keys()) if (!api.members.some(member => member.
 for (const key of webTwins.keys()) if (!fields.some(field => field.name === key || `${field.owner}.${field.name}` === key)) find('stale-exception', `webTwins ${key}`);
 for (const key of eventTense.keys()) if (!used.has(`eventTense ${key}`)) find('stale-exception', `eventTense ${key}`);
 for (const key of webNames.keys()) if (!used.has(`webNames ${key}`)) find('stale-exception', `webNames ${key}`);
-for (const key of standardTypes.keys()) if (!typeNamed.has(key)) find('stale-exception', `standardTypes ${key}`);
+for (const key of standardTypes.keys()) if (!typeNamed.has(key) && !used.has(`standardTypes ${key}`)) find('stale-exception', `standardTypes ${key}`);
 for (const key of facts.keys()) if (key.includes('.') && !used.has(`facts ${key}`)) find('stale-exception', `facts ${key}`);
 for (const key of cssColorLists.keys()) if (!used.has(`cssColorLists ${key}`) || !britishIn(read(key)).some(word => british.get(word).startsWith('gray'))) find('stale-exception', `cssColorLists ${key}`);
 for (const key of physical.keys()) if (typeNamed.has(key.split('.')[0]) && !fields.some(field => `${field.owner}.${field.name}` === key)) find('stale-exception', `physical ${key}`);
 for (const key of standardProps.keys()) if (!api.props.some(prop => prop.name === key)) find('stale-exception', `standardProps ${key}`);
 for (const key of hasParts.keys()) if (key.startsWith('prop ') && !used.has(`hasParts ${key}`)) find('stale-exception', `hasParts ${key}`);
 for (const key of sharedEvents.keys()) if (!api.props.some(prop => prop.name === key)) find('stale-exception', `sharedEvents ${key}`);
+// A prop still in preview is left out of api.json, so its exception is looked up in the schema.
+const previewProps = new Set(Object.values(JSON.parse(read('contracts/view/schema.json')).elements).flatMap(element => Object.entries(element.props).filter(([, entry]) => entry.preview).map(([name]) => name)));
+for (const key of handlerResults.keys()) if (!api.props.some(prop => prop.name === key) && !previewProps.has(key)) find('stale-exception', `handlerResults ${key}`);
 
 const current = [...new Set(findings)].sort();
 if (planted) {

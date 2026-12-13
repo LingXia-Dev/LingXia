@@ -4,7 +4,9 @@ import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promis
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { audit, buildPages, identify, literalAliasHints } from '../compiler/index.mjs';
+import { audioProblems, audit, buildPages, identify, literalAliasHints } from '../compiler/index.mjs';
+import { AUDIO_NODES } from '../src/runtime/audio-nodes.js';
+import { AudioContext } from '../src/runtime/audio.js';
 import { build } from './support/build.mjs';
 import { viewScript } from '../compiler/compatibility.mjs';
 import { stabilizeClosures } from '../compiler/stable-closures.mjs';
@@ -32,9 +34,43 @@ async function load(root, name = 'page') {
 }
 const describePage = (view = { data: {}, env: {} }) => globalThis.__lingxiaDescribe(globalThis.__lingxiaRender, view);
 
+test('Web Audio: missing members, DOM audio libraries and unbound three audio fail the build', () => {
+  const page = 'pages/play/index.tsx';
+  assert.deepEqual(audioProblems(page, ['src/a.ts'], ['const g = context.createGain(); g.connect(context.destination);']), []);
+  assert.match(audioProblems(page, [], ['const a = context.createAnalyser();'])[0], /VIEW_AUDIO: createAnalyser is not in View audio, which mixes gain, stereo panner/);
+  assert.match(audioProblems(page, [], ['new OfflineAudioContext(2, 48000, 48000)'])[0], /VIEW_AUDIO: OfflineAudioContext/);
+  assert.match(audioProblems(page, ['node_modules/@pixi/sound/lib/index.mjs'], [])[0], /VIEW_MODULE: @pixi\/sound plays through DOM audio/);
+  assert.match(audioProblems(page, ['node_modules/howler/dist/howler.js'], [])[0], /VIEW_MODULE: howler/);
+  const three = ['node_modules/three/build/three.module.js'];
+  assert.match(audioProblems(page, three, ["import { AudioContext } from 'three';"])[0], /VIEW_AUDIO: three's AudioContext is a holder/);
+  assert.match(audioProblems(page, three, ['const listener = new THREE.AudioListener();'])[0], /setContext\(context\) with the page's context on every open/);
+  assert.deepEqual(audioProblems(page, three, ['THREE.AudioContext.setContext(context); new THREE.AudioListener();']), []);
+});
+
+test('Web Audio: only a call to a missing member or class fails; feature tests and guarded files pass', () => {
+  const page = 'pages/play/index.tsx';
+  const fails = text => audioProblems(page, [], [text])[0]?.match(/VIEW_AUDIO: (\w+) is not/)?.[1];
+  assert.equal(fails('const reverb = context.createConvolver();'), 'createConvolver');
+  assert.equal(fails('const reverb = new ConvolverNode(context);'), 'ConvolverNode');
+  assert.equal(fails("context.audioWorklet.addModule('dsp.js');"), 'audioWorklet');
+  for (const text of [
+    '// context.createConvolver() would add reverb',
+    "const hint = 'createConvolver()';",
+    'if (context.createConvolver) context.createConvolver();',
+    'const reverb = context.createConvolver?.();',
+    "if (typeof ConvolverNode === 'function') new ConvolverNode(context);",
+    "if ('createConvolver' in context) context.createConvolver();",
+  ]) assert.equal(fails(text), undefined, text);
+  // The supported factories come from the same table the runtime installs.
+  for (const { factory, mixed } of AUDIO_NODES) {
+    assert.equal(fails(`context.${factory}();`), mixed ? undefined : factory, factory);
+    assert.equal(typeof AudioContext.prototype[factory], mixed ? 'function' : 'undefined', factory);
+  }
+});
+
 test('a compiled entry runs only on a host of its exact View contract, refusing before author code runs', () => {
   const source = viewScript('0.25.1', {}, 'globalThis.didRender = true;');
-  const run = context => runInNewContext(source, context)(() => {}, { exports: {} }, {}, new Uint32Array(1), Atomics.load);
+  const run = context => runInNewContext(source, context)(() => {}, { exports: {} }, {}, new Uint32Array(1));
   for (const host of [undefined, { viewAbi }, { contract: viewContract },
     { viewAbi, contract: '0000000000000000' },
     // A host of the previous ABI refuses these bundles: the wire ids moved.
@@ -922,6 +958,30 @@ export function render() {
     assert.match(codes[3][1], /opacity-50 composites/);
     assert.match(codes[4][1], /huge.png is 4000×3000/);
     assert.match(codes[5][1], /heavy.png is 9.0 MiB; images above 8.0 MiB fail to load/);
+  });
+});
+
+test('setTimeout or setInterval in a render body warns; in a handler, a helper or module code it does not', async () => {
+  await project({
+    'page.tsx': `// A module timer, and one a helper starts: neither runs per render.
+const started = setTimeout(() => {}, 10);
+const poll = () => { setInterval(() => {}, 1000); };
+function Clock() {
+  setInterval(() => {}, 1000);
+  const later = () => setTimeout(() => {}, 5);
+  return <button onClick={() => setTimeout(later, 5)}><text>Go</text></button>;
+}
+function useBlink() { globalThis.setTimeout(() => {}, 5); return 0; }
+export function render() {
+  useBlink();
+  return <Clock />;
+}`,
+  }, async (root, build) => {
+    const { warnings } = await build();
+    await load(root);
+    const lines = warnings.filter(line => line.includes('render body'));
+    assert.deepEqual(lines.map(line => line.split(': ')[0]), ['page.tsx:5:3', 'page.tsx:9:23']);
+    assert.match(lines[0], /setInterval in Clock's render body starts another timer on every render; use useTimer\/useEvery/);
   });
 });
 

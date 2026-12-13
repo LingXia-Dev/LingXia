@@ -403,6 +403,15 @@ struct Video {
     started: u64,
 }
 
+/// A View lxapp's Web Audio, one participant per lxapp.
+struct WebAudio {
+    focus: Focus,
+    playing: bool,
+    started: u64,
+    /// Silenced by the coordinator, and why: an OS interruption gives it back when it ends.
+    interrupted: Option<InterruptionReason>,
+}
+
 struct Owner {
     tx: UnboundedSender<HostEvent>,
     /// Players are foreground only: a hidden owner cannot start one.
@@ -421,6 +430,7 @@ pub struct Coordinator {
     players: HashMap<u64, Player>,
     sounds: HashMap<u64, Sound>,
     videos: HashMap<String, Video>,
+    web_audio: HashMap<String, WebAudio>,
     next_req: u64,
     next_start: u64,
 }
@@ -444,6 +454,7 @@ impl Coordinator {
             players: HashMap::new(),
             sounds: HashMap::new(),
             videos: HashMap::new(),
+            web_audio: HashMap::new(),
             next_req: 1,
             next_start: 1,
         }
@@ -538,6 +549,20 @@ impl Coordinator {
                     started: v.started,
                 }),
         );
+        live.extend(
+            self.web_audio
+                .values()
+                .filter(|w| w.playing && w.interrupted.is_none())
+                .map(|w| Requirement {
+                    focus: w.focus,
+                    // Game sound mixes and obeys the silent switch; a `playback` session is media.
+                    obey_silent_switch: w.focus == Focus::Mix,
+                    output: OutputRequest::Auto,
+                    proximity: false,
+                    owns_output: w.focus == Focus::Exclusive,
+                    started: w.started,
+                }),
+        );
         let spec = session::compute(&live, self.route.output, self.proximity_near);
         if spec != self.session {
             self.session = spec;
@@ -546,7 +571,12 @@ impl Coordinator {
     }
 
     /// Rule 2: one `exclusive` participant plays at a time across the host.
-    fn take_exclusive_focus(&mut self, except_player: Option<u64>, except_video: Option<&str>) {
+    fn take_exclusive_focus(
+        &mut self,
+        except_player: Option<u64>,
+        except_video: Option<&str>,
+        except_web: Option<&str>,
+    ) {
         let losers: Vec<u64> = self
             .players
             .iter()
@@ -578,6 +608,33 @@ impl Coordinator {
         for component_id in videos {
             self.videos.remove(&component_id);
             self.send(Command::VideoPause { component_id });
+        }
+        self.interrupt_web_audio(
+            |key, w| w.focus == Focus::Exclusive && Some(key) != except_web,
+            InterruptionReason::FocusTaken,
+        );
+    }
+
+    /// Silences the Web Audio participants `which` picks, for `reason`.
+    fn interrupt_web_audio(
+        &mut self,
+        which: impl Fn(&str, &WebAudio) -> bool,
+        reason: InterruptionReason,
+    ) {
+        let keys: Vec<String> = self
+            .web_audio
+            .iter()
+            .filter(|(key, w)| w.interrupted.is_none() && which(key, w))
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in keys {
+            if let Some(web) = self.web_audio.get_mut(&key) {
+                web.interrupted = Some(reason);
+            }
+            self.send(Command::WebAudioInterrupt {
+                key,
+                interrupted: true,
+            });
         }
     }
 
@@ -928,7 +985,7 @@ impl Coordinator {
         }
         let exclusive = player.options.focus == Focus::Exclusive;
         if exclusive {
-            self.take_exclusive_focus(Some(id), None);
+            self.take_exclusive_focus(Some(id), None, None);
         }
         let started = self.start_seq();
         let Some(player) = self.players.get_mut(&id) else {
@@ -1268,7 +1325,7 @@ impl Coordinator {
             .get(&id)
             .is_some_and(|s| s.loaded && s.options.focus == Focus::Exclusive);
         if exclusive && !hidden {
-            self.take_exclusive_focus(None, None);
+            self.take_exclusive_focus(None, None, None);
         }
         let Some(sound) = self.sounds.get_mut(&id) else {
             return;
@@ -1453,6 +1510,11 @@ impl Coordinator {
                 component_id,
                 playing,
             } => self.on_video(component_id, playing),
+            NativeEvent::WebAudio {
+                key,
+                focus,
+                playing,
+            } => self.on_web_audio(key, focus, playing),
         }
     }
 
@@ -1730,6 +1792,10 @@ impl Coordinator {
                 self.videos.remove(&component_id);
                 self.send(Command::VideoPause { component_id });
             }
+            self.interrupt_web_audio(
+                |_, w| w.focus == Focus::Exclusive,
+                InterruptionReason::FocusTaken,
+            );
         }
         let changed = route != self.route;
         if changed || lost {
@@ -1812,9 +1878,33 @@ impl Coordinator {
                     self.videos.remove(&component_id);
                     self.send(Command::VideoPause { component_id });
                 }
+                self.interrupt_web_audio(|_, _| true, reason);
                 self.apply_session();
             }
             InterruptionPhase::Ended => {
+                // Web Audio silenced by the OS comes back with it; a lost focus waits for the page.
+                let keys: Vec<String> = self
+                    .web_audio
+                    .iter()
+                    .filter(|(_, w)| {
+                        w.interrupted.is_some_and(|r| {
+                            !matches!(
+                                r,
+                                InterruptionReason::FocusTaken | InterruptionReason::AppHidden
+                            )
+                        })
+                    })
+                    .map(|(key, _)| key.clone())
+                    .collect();
+                for key in keys {
+                    if let Some(web) = self.web_audio.get_mut(&key) {
+                        web.interrupted = None;
+                    }
+                    self.send(Command::WebAudioInterrupt {
+                        key,
+                        interrupted: false,
+                    });
+                }
                 let ids: Vec<u64> = self
                     .players
                     .iter()
@@ -1892,7 +1982,7 @@ impl Coordinator {
         if playing {
             let already = self.videos.get(&component_id).is_some_and(|v| v.live);
             if !already {
-                self.take_exclusive_focus(None, Some(&component_id));
+                self.take_exclusive_focus(None, Some(&component_id), None);
             }
             let started = if already {
                 self.videos.get(&component_id).map_or(0, |v| v.started)
@@ -1909,6 +1999,37 @@ impl Coordinator {
         } else {
             self.videos.remove(&component_id);
         }
+        self.apply_session();
+    }
+
+    /// The mixer reports an lxapp's Web Audio. Sounding again after a loss means the page took
+    /// it back (it showed, or resumed): the interruption is over.
+    fn on_web_audio(&mut self, key: String, focus: Focus, playing: bool) {
+        let was = self
+            .web_audio
+            .get(&key)
+            .map(|w| (w.playing && w.interrupted.is_none(), w.focus));
+        if playing && focus == Focus::Exclusive && was != Some((true, Focus::Exclusive)) {
+            self.take_exclusive_focus(None, None, Some(&key));
+        }
+        let started = match was {
+            Some((true, _)) => self.web_audio[&key].started,
+            _ => self.start_seq(),
+        };
+        let interrupted = if playing {
+            None
+        } else {
+            self.web_audio.get(&key).and_then(|w| w.interrupted)
+        };
+        self.web_audio.insert(
+            key,
+            WebAudio {
+                focus,
+                playing,
+                started,
+                interrupted,
+            },
+        );
         self.apply_session();
     }
 }

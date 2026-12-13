@@ -127,6 +127,39 @@ impl ViewInteraction {
         query::query_within(&projection, selector, within, index, all, max_text)
     }
 
+    /// Canvas `id`'s name in the presented frame: its `data-testid`, else its `aria-label`.
+    pub fn canvas_name(&self, id: u64) -> Option<String> {
+        let node = self
+            .frame
+            .as_ref()?
+            .nodes
+            .iter()
+            .find(|node| node.canvas == Some(id))?;
+        Some(node.test_id.clone())
+            .filter(|name| !name.is_empty())
+            .or_else(|| node.accessibility_label.clone())
+    }
+
+    /// The id of the `<canvas>` that is the `index`th match of `selector`.
+    pub fn canvas_target(&self, selector: &str, index: Option<usize>) -> Result<u64, String> {
+        let frame = self
+            .frame
+            .as_ref()
+            .ok_or("E_PAGE_NOT_READY: no presented frame")?;
+        let projection = self
+            .semantics()
+            .ok_or("E_PAGE_NOT_READY: no presented frame")?;
+        let position = index.unwrap_or(0);
+        let node = *query::select(&projection, selector)?
+            .get(position)
+            .ok_or_else(|| {
+                format!("E_NOT_FOUND: Element not found: {selector} (index {position})")
+            })?;
+        frame.nodes[node].canvas.ok_or_else(|| {
+            format!("E_INVALID_ARG: loseDevice takes a <canvas context=\"webgpu\">, not {selector}")
+        })
+    }
+
     /// What a pointer resting on the `index`th match of `selector` hovers: the nearest element
     /// with a `hover:` style and the nearest `interestFor` trigger, each the match or around it.
     pub fn hover_target(

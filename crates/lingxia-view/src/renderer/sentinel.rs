@@ -272,10 +272,16 @@ fn one_line(adapter: &str) -> String {
     adapter.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Drivers whose shader compiler crashes on wgpu's bounds-checked shaders.
-/// Huawei Maleoon (vendor 0x19e5) Vulkan segfaults in `cmpbe_v2_compile_multiple_shaders`.
+pub(super) const MALEOON_910: &str =
+    "Vulkan|19e5:10001000|Maleoon 910|Maleoon 910|V100R001C10B221|";
+
+/// Drivers whose shader compiler or descriptor-layout path crashes on stock wgpu.
+/// Huawei Maleoon (vendor 0x19e5) Vulkan requires both the constant-lod0 shader workaround and
+/// the empty-binding-flags descriptor-layout workaround.
 fn known_crashing(adapter: &str) -> bool {
-    adapter.starts_with("Vulkan|19e5:") && adapter.contains("|Maleoon")
+    adapter.starts_with("Vulkan|19e5:")
+        && adapter.contains("|Maleoon")
+        && !(adapter.starts_with(MALEOON_910) && adapter.ends_with("|lod0+bflags+flatac"))
 }
 
 static INSTALLED: OnceLock<Sentinel> = OnceLock::new();

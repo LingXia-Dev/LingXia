@@ -170,10 +170,12 @@ export interface GpuFrameFrameMetrics {
   nodes: number;
   paints: number;
   animationFrames: number;
+  frameCallbacks: number;
   ghosts?: number | null;
   layoutMotions?: number | null;
   cost: GpuFrameFrameCost;
   imageCacheBytes?: number | null;
+  imageBitmapBytes?: number | null;
   presenterSingleTarget?: boolean | null;
   activations?: number | null;
   droppedActivations?: number | null;
@@ -597,7 +599,9 @@ export interface GpuFrameAutomationFrame {
   evalMs: GpuFrameEvalTimes;
   imageCacheBytes: number;
   imageCacheEntries: number;
+  imageBitmapBytes: number;
   animationFrames: number;
+  frameCallbacks: number;
   wakeups: number;
   /** Raw: the reveal watchdog's diagnostics; no adapter reads it. */
   reveal: Object;
@@ -620,7 +624,23 @@ export interface GpuFrameAutomationFrame {
   transition?: GpuFrameTransitionMetrics | null;
   /** Raw: the GPU video players' diagnostics (first-frame phases, rebinds, quality switches); its shape follows the video renderer, and no adapter reads it. */
   video?: Object | null;
+  audio?: Object | null;
+  webgpu?: GpuFrameWebGpuStats | null;
   content?: GpuFrameAutomationContent | null;
+}
+
+/** `WebGpuStats` in the frame contract. */
+export interface GpuFrameWebGpuStats {
+  devices: number;
+  allocatedBytes: number;
+  lostTotal: number;
+  canvases: GpuFrameWebGpuCanvasStats[];
+}
+
+/** `WebGpuCanvasStats` in the frame contract. */
+export interface GpuFrameWebGpuCanvasStats {
+  name?: string | null;
+  frames: number;
 }
 
 /** `AutomationContent` in the frame contract. */

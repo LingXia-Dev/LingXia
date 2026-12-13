@@ -773,6 +773,101 @@ fn video_and_players_share_exclusive_focus() {
     assert!(h.coordinator.videos.is_empty());
 }
 
+fn web_audio(key: &str, focus: Focus, playing: bool) -> NativeEvent {
+    NativeEvent::WebAudio {
+        key: key.into(),
+        focus,
+        playing,
+    }
+}
+
+#[test]
+fn game_web_audio_mixes_and_obeys_the_silent_switch() {
+    let mut h = Harness::new(phone());
+    h.native(NativeEvent::Video {
+        component_id: "gpu:v1".into(),
+        playing: true,
+    });
+    h.take();
+    h.native(web_audio("view:pond", Focus::Mix, true));
+    let sent = h.take();
+    assert!(!sent.iter().any(|c| matches!(
+        c,
+        Command::VideoPause { .. } | Command::WebAudioInterrupt { .. }
+    )));
+    h.native(NativeEvent::Video {
+        component_id: "gpu:v1".into(),
+        playing: false,
+    });
+    assert!(matches!(
+        h.take()[..],
+        [Command::Session {
+            active: true,
+            focus: Some(Focus::Mix),
+            obey_silent_switch: true,
+            ..
+        }]
+    ));
+}
+
+#[test]
+fn a_playback_session_takes_focus_and_loses_it_until_it_sounds_again() {
+    let mut h = Harness::new(phone());
+    let mut p = h.player(1, 7, PlayerOptions::default());
+    h.loaded(&mut p, vec![entry("a")]);
+    h.playing(&mut p);
+    h.take();
+    h.native(web_audio("view:lumen", Focus::Exclusive, true));
+    assert_eq!(p.status(), PlayerStatus::Paused);
+    h.take();
+    h.command(&p, PlayerCommand::Play);
+    assert!(h.take().contains(&Command::WebAudioInterrupt {
+        key: "view:lumen".into(),
+        interrupted: true,
+    }));
+    // A focus loss outlives an OS interruption's end.
+    h.native(NativeEvent::Interruption {
+        phase: InterruptionPhase::Ended,
+        reason: InterruptionReason::Call,
+        should_resume: true,
+    });
+    assert!(
+        !h.take()
+            .iter()
+            .any(|c| matches!(c, Command::WebAudioInterrupt { .. }))
+    );
+    // The page shown again sounds again: focus moves back.
+    h.native(web_audio("view:lumen", Focus::Exclusive, true));
+    assert_eq!(p.status(), PlayerStatus::Paused);
+    assert!(h.coordinator.web_audio["view:lumen"].interrupted.is_none());
+}
+
+#[test]
+fn an_os_interruption_silences_web_audio_and_gives_it_back() {
+    let mut h = Harness::new(phone());
+    h.native(web_audio("view:pond", Focus::Mix, true));
+    h.take();
+    h.native(NativeEvent::Interruption {
+        phase: InterruptionPhase::Began,
+        reason: InterruptionReason::Call,
+        should_resume: false,
+    });
+    assert!(h.take().contains(&Command::WebAudioInterrupt {
+        key: "view:pond".into(),
+        interrupted: true,
+    }));
+    h.native(web_audio("view:pond", Focus::Mix, false));
+    h.native(NativeEvent::Interruption {
+        phase: InterruptionPhase::Ended,
+        reason: InterruptionReason::Call,
+        should_resume: true,
+    });
+    assert!(h.take().contains(&Command::WebAudioInterrupt {
+        key: "view:pond".into(),
+        interrupted: false,
+    }));
+}
+
 #[test]
 fn sounds_mix_steal_voices_and_report_ends() {
     let mut h = Harness::new(phone());

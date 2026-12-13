@@ -20,13 +20,13 @@ export function moduleManifest(compiler, extra = {}) {
 
 /**
  * The classic script every View file is: its completion value is the function the host calls with
- * `(require, module, module.exports, abort, Atomics.load)`. `body` already holds its checkpoints; the whole script
+ * `(require, module, module.exports, abort)`. `body` already holds its checkpoints; the whole script
  * must hold exactly `manifest.checkpoints` of them.
  */
 export function wrapScript(manifest, body) {
   const json = JSON.stringify(manifest);
   const text = `// LingXia View module; ${json}
-(function (require, module, exports, __lx_abort, __lx_load) {"use strict"; {const host = globalThis.__lingxiaViewHost; if (!host || host.viewAbi !== ${manifest.viewAbi} || host.contract !== ${JSON.stringify(manifest.contract)}) throw Error('VIEW_COMPAT: this View bundle needs View contract ${manifest.viewAbi}/${manifest.contract}, but the native host has ' + (host ? host.viewAbi + '/' + host.contract : 'none') + '; build the lxapp and the app with the same LingXia version');}
+(function (require, module, exports, __lx_abort) {"use strict"; {const host = globalThis.__lingxiaViewHost; if (!host || host.viewAbi !== ${manifest.viewAbi} || host.contract !== ${JSON.stringify(manifest.contract)}) throw Error('VIEW_COMPAT: this View bundle needs View contract ${manifest.viewAbi}/${manifest.contract}, but the native host has ' + (host ? host.viewAbi + '/' + host.contract : 'none') + '; build the lxapp and the app with the same LingXia version');}
 ${body}${body.endsWith('\n') ? '' : '\n'}})
 `;
   const found = countCheckpoints(text);

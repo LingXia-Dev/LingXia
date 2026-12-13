@@ -4,6 +4,7 @@ import { LX_ERROR_CODES } from '@lingxia/logic/error';
 // sites and components they passed through.
 export function located(error, frame) {
   const base = error instanceof Error ? error : Error(String(error));
+  explainDom(base);
   if (!base.uiFrames) {
     base.uiFrames = []; base.uiMessage = base.message;
     // The author line that threw, when the build kept a source map (dev builds).
@@ -58,17 +59,22 @@ export function resourceError(error, onInternal) {
   return Object.freeze({ name: 'LxError', code: 'E_INTERNAL', message, data: Object.freeze({ code, message }) });
 }
 
-// Dev builds carry the page bundle's source map: `{ sources, mappings }`, with
-// the View runtime's sources left out (`null`), decoded on the first error.
-let sourceMap = null, decoded = null;
-export function configureSourceMap(map) { sourceMap = map; decoded = null; }
-export const configuredSourceMap = () => sourceMap;
+// Dev builds carry each script's source map: the page's (`page.js`) and the shared chunk's
+// (`lx:view/…`), `{ sources, packages, mappings }`, with the View runtime's sources left out
+// (`null`) and each source's package name (`null` for the lxapp's own); decoded on the first error.
+const PAGE = 'page.js';
+const CHUNK = /^lx:view\//;
+const maps = new Map();
+export function configureSourceMap(map, script = PAGE) {
+  if (map) maps.set(script, { map, decoded: null }); else maps.delete(script);
+}
+export const configuredSourceMap = () => maps.get(PAGE)?.map ?? null;
 
 const base64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-function decode() {
+function decode(mappings) {
   const lines = [];
   let source = 0, line = 0, column = 0;
-  for (const text of sourceMap.mappings.split(';')) {
+  for (const text of mappings.split(';')) {
     const segments = [];
     let generated = 0;
     for (const segment of text.split(',')) {
@@ -91,24 +97,58 @@ function decode() {
   return lines;
 }
 
+// A frame's script is what precedes `:line:col`, after the engine's `(` (V8, QuickJS) or `@` (JavaScriptCore).
+const FRAME = /^(.*?):(\d+):(\d+)\)?\s*$/;
+function mapped(line) {
+  const match = FRAME.exec(line);
+  if (!match) return undefined;
+  const script = match[1].slice(Math.max(match[1].lastIndexOf('('), match[1].lastIndexOf('@'), match[1].search(/\S+$/) - 1) + 1);
+  // A chunk frame maps only through the chunk's own map; any other script is the page.
+  const entry = maps.get(script) ?? (CHUNK.test(script) ? undefined : maps.get(PAGE));
+  if (!entry) return undefined;
+  entry.decoded ??= decode(entry.map.mappings);
+  const segments = entry.decoded[Number(match[2]) - 1];
+  if (!segments?.length) return undefined;
+  const column = Number(match[3]) - 1;
+  let best = segments[0];
+  for (const segment of segments) if (segment[0] <= column) best = segment;
+  const file = entry.map.sources[best[1]];
+  if (!file) return undefined;
+  return { site: `${file}:${best[2] + 1}:${best[3] + 1 + Math.max(0, column - best[0])}`, pkg: entry.map.packages?.[best[1]] ?? null };
+}
+
+/** The lxapp's or a package's frames of `stack`, outermost last, the View runtime's left out. */
+function authorFrames(stack) {
+  if (!maps.size || typeof stack !== 'string') return [];
+  return stack.split('\n').map(mapped).filter(Boolean);
+}
+
 /** `file:line:col` of the first stack frame outside the View runtime: the lxapp's or a package's. */
 export function authorSite(stack) {
-  if (!sourceMap || typeof stack !== 'string') return undefined;
-  decoded ??= decode();
-  for (const match of stack.matchAll(/:(\d+):(\d+)\)?\s*$/gm)) {
-    const segments = decoded[Number(match[1]) - 1];
-    if (!segments?.length) continue;
-    const column = Number(match[2]) - 1;
-    let best = segments[0];
-    for (const segment of segments) if (segment[0] <= column) best = segment;
-    const file = sourceMap.sources[best[1]];
-    if (file) return `${file}:${best[2] + 1}:${best[3] + 1 + Math.max(0, column - best[0])}`;
-  }
-  return undefined;
+  return authorFrames(stack)[0]?.site;
+}
+
+const DOM_NAME = /^(?:'?(document|window)'? is not defined|Can't find variable: (document|window))$/;
+const explained = new WeakSet();
+
+/**
+ * Dev builds: a `ReferenceError` for `document` or `window` is a library taking its DOM path in a
+ * worker scope. The error stays as it is; a `VIEW_DOM` warning names the package and the frames.
+ */
+export function explainDom(error) {
+  if (!maps.size || !(error instanceof Error) || error.name !== 'ReferenceError' || explained.has(error)) return;
+  const name = DOM_NAME.exec(error.uiMessage ?? error.message);
+  if (!name) return;
+  explained.add(error);
+  const frames = authorFrames(error.stack);
+  const pkg = frames.find(frame => frame.pkg)?.pkg;
+  const trace = frames.length ? frames.map(frame => `  at ${frame.site}`).join('\n') : String(error.stack ?? '');
+  globalThis.__lingxiaWarn?.(`VIEW_DOM: ${name[1] ?? name[2]} is not defined${pkg ? ` in package ${pkg}` : ''}: View pages are a worker scope; use the library's worker build/adapter\n${trace}`);
 }
 
 /** An error thrown outside render (a handler) gains its author line too. */
 export function sited(error) {
+  explainDom(error);
   if (!(error instanceof Error) || error.uiFrames) return error;
   const site = authorSite(error.stack);
   if (!site) return error;

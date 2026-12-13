@@ -53,6 +53,9 @@ impl<A: PlatformAdapter> Inner<A> {
         if token & super::fonts::FONT_TOKEN != 0 {
             return self.font_loaded(token, bytes);
         }
+        if token & super::fetch::FETCH_TOKEN != 0 {
+            return self.fetch_arrived(token, bytes);
+        }
         let request = {
             let mut main = self.main();
             match main.images.request(token) {

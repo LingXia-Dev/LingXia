@@ -2,6 +2,8 @@ pub(crate) mod blur;
 pub mod color_filter;
 pub mod composite;
 mod device;
+#[cfg(any(target_os = "android", target_env = "ohos"))]
+pub(crate) use device::video_device;
 mod encode;
 pub use crate::hls;
 pub(crate) mod images;
@@ -469,6 +471,7 @@ impl PrepareJob {
 }
 
 /// What a target slot holds drawn: a list, into the target or the slot's composited output.
+#[derive(Clone)]
 struct Held {
     list: Arc<crate::DisplayList>,
     composed: bool,
@@ -605,6 +608,8 @@ pub struct Presenter {
     /// Built off the render thread on first need: compiling them would stall a frame.
     video_pipelines: Arc<std::sync::OnceLock<video_quad::Pipelines>>,
     video_pipelines_started: bool,
+    /// The last frame prepared drew its videos as quads over the frame before.
+    drew_quads: bool,
 }
 
 #[cfg(target_vendor = "apple")]
@@ -896,6 +901,7 @@ impl Presenter {
             video_plan: None,
             video_pipelines: Default::default(),
             video_pipelines_started: false,
+            drew_quads: false,
         })
     }
 
@@ -936,6 +942,7 @@ impl Presenter {
             video_plan: None,
             video_pipelines: Default::default(),
             video_pipelines_started: false,
+            drew_quads: false,
         })
     }
 
@@ -991,6 +998,11 @@ impl Presenter {
         height: u32,
         revision: u64,
     ) -> Result<bool, String> {
+        if !self.needs_configure(width, height, display.composites_with_alpha())
+            && self.redraw_frames(revision, display)?
+        {
+            return Ok(true);
+        }
         self.prepare_inner(
             display,
             width,
@@ -1192,9 +1204,15 @@ impl Presenter {
         self.preparation_us = job.preparation_us;
         self.scene_cache_hit = job.scene_cache_hit;
         self.prepared[job.slot] = Some(job.revision);
+        self.drew_quads = false;
         self.drawn[job.slot] = job.drawn;
         self.lists[job.slot] = job.list;
         Ok(true)
+    }
+
+    /// Whether the last frame prepared drew only its videos, as quads over the frame before.
+    pub fn drew_quads(&self) -> bool {
+        self.drew_quads
     }
 
     /// The last composited frame's work, `None` when the frame drew without composition.
@@ -1363,6 +1381,7 @@ impl Presenter {
         &mut self,
         revision: u64,
         display: &crate::DisplayList,
+        damage: &[[u16; 4]],
     ) -> Result<Option<bool>, String> {
         let Some(slot) = self
             .prepared
@@ -1390,11 +1409,29 @@ impl Presenter {
         let (_, imported) = video::import_frames(&device, &queue, display);
         let import_us = crate::renderer::micros(started);
         let started = Instant::now();
-        if !self
+        let serves = self
             .video_plan
             .as_ref()
-            .is_some_and(|plan| plan.serves(revision, slot))
-        {
+            .is_some_and(|plan| plan.serves(revision, slot));
+        // Boxes that changed besides the players' frames go into the plan's layers; with no plan
+        // for the frame the target holds, the target outside the players would go stale.
+        if !damage.is_empty() {
+            let Some(plan) = self.video_plan.as_ref().filter(|_| serves) else {
+                return Ok(None);
+            };
+            let mut draw = video_quad::Draw {
+                device: &device,
+                queue: &queue,
+                renderer: &mut self.renderer,
+                glyph_cache: &mut self.glyph_cache,
+                images: &mut self.images,
+                page_glyphs: self.scenes.glyph_images().cloned().collect(),
+            };
+            if !video_quad::update(&mut draw, plan, display, damage)? {
+                return Ok(None);
+            }
+        }
+        if !serves {
             self.video_plan = None;
             let page_glyphs = self.scenes.glyph_images().cloned().collect();
             let mut draw = video_quad::Draw {
@@ -1414,7 +1451,7 @@ impl Presenter {
         let Some(plan) = &self.video_plan else {
             return Ok(None);
         };
-        if !imported {
+        if !imported && damage.is_empty() {
             return Ok(Some(false));
         }
         settle_video(&mut self.drawn, &mut self.quiet, true);
@@ -1424,6 +1461,95 @@ impl Presenter {
         }
         self.preparation_us = [plan_us, import_us, crate::renderer::micros(started), 0];
         Ok(Some(true))
+    }
+
+    /// Draws `revision` as quads over the newest frame, with what else changed drawn into the
+    /// quads' layers: a page drawing every refresh (a game's canvas) under a changing HUD then
+    /// costs no whole vello render. False, with nothing changed, when it cannot: a player moved,
+    /// a change reaches outside the players, or the frame needs composition.
+    pub(crate) fn redraw_frames(
+        &mut self,
+        revision: u64,
+        display: &crate::DisplayList,
+    ) -> Result<bool, String> {
+        let Some((kept, previous)) = &self.retained else {
+            return Ok(false);
+        };
+        let kept = *kept;
+        if !display.animated.is_empty() {
+            return Ok(false);
+        }
+        let Some(damage) = display.damage_but_frames(previous) else {
+            return Ok(false);
+        };
+        let Some(from) = self.prepared.iter().position(|held| *held == Some(kept)) else {
+            return Ok(false);
+        };
+        // A frame still waiting to present keeps its target: a copy of it is drawn over.
+        let slot = if self.presented == Some(kept) {
+            from
+        } else {
+            1 - from
+        };
+        if slot != from && !self.copy_target(from, slot)? {
+            return Ok(false);
+        }
+        let replaced = self.prepared[slot].replace(revision);
+        if let Some(plan) = &mut self.video_plan {
+            plan.relabel(kept, revision, slot);
+        }
+        self.preparation_us = [0; 4];
+        self.scene_cache_hit = false;
+        let drawn = self.redraw_video(revision, display, &damage);
+        if matches!(drawn, Ok(Some(_))) {
+            self.drew_quads = true;
+            if slot != from {
+                self.lists[slot] = self.lists[from].clone();
+                self.drawn[slot] = None;
+            }
+            // The slot now shows `display` where it changed: a later draw diffs against it.
+            if !damage.is_empty() {
+                if let Some(held) = &mut self.lists[slot] {
+                    held.list = Arc::new(display.clone());
+                }
+                self.drawn[slot] = None;
+            }
+        } else {
+            // The copy replaced what the slot held.
+            self.prepared[slot] = if slot == from { replaced } else { None };
+            if slot != from {
+                self.lists[slot] = None;
+                self.drawn[slot] = None;
+            }
+            if let Some(plan) = &mut self.video_plan {
+                plan.relabel(revision, kept, from);
+            }
+        }
+        drawn.map(|drawn| drawn.is_some())
+    }
+
+    /// Copies target slot `from` into slot `to`; false when either holds a composited frame.
+    fn copy_target(&self, from: usize, to: usize) -> Result<bool, String> {
+        if self.composed[from].is_some() || self.composed[to].is_some() {
+            return Ok(false);
+        }
+        let Some(surface) = &self.surface else {
+            return Ok(false);
+        };
+        let (Some(source), Some(target)) = (surface.target(from), surface.target(to)) else {
+            return Ok(false);
+        };
+        let (device, queue) = self.device_queue()?;
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("LingXia frame copy"),
+        });
+        encoder.copy_texture_to_texture(
+            source.texture().as_image_copy(),
+            target.texture().as_image_copy(),
+            source.texture().size(),
+        );
+        queue.submit([encoder.finish()]);
+        Ok(true)
     }
 
     /// Gives a lent frame back, unless a newer one was kept meanwhile.
@@ -1754,7 +1880,7 @@ fn read_texture(
 /// update to any of them is tried again.
 #[doc(hidden)]
 pub fn adapter_record(info: &wgpu::AdapterInfo) -> String {
-    format!(
+    let record = format!(
         "{:?}|{:04x}:{:04x}|{}|{}|{}|lingxia-view {}",
         info.backend,
         info.vendor,
@@ -1763,8 +1889,20 @@ pub fn adapter_record(info: &wgpu::AdapterInfo) -> String {
         info.driver,
         info.driver_info,
         env!("CARGO_PKG_VERSION")
-    )
+    );
+    #[cfg(target_os = "android")]
+    if record.starts_with(super::sentinel::MALEOON_910) && maleoon::has_workarounds() {
+        // Both compiler and Vulkan layout workarounds must be linked to enter probation.
+        return format!("{record}|lod0+bflags+flatac");
+    }
+    record
 }
+
+#[cfg(any(
+    target_os = "android",
+    all(test, not(any(target_vendor = "apple", target_arch = "wasm32")))
+))]
+mod maleoon;
 
 /// The renderer's depth buffer for `surface`'s size.
 fn depth_view(surface: &RenderSurface<'_>, device: &wgpu::Device) -> wgpu::TextureView {
@@ -1839,6 +1977,33 @@ mod tests {
         kept.run(&after).unwrap();
         assert!(kept.pass_us.is_empty());
         assert_eq!(read(&kept), partial);
+    }
+
+    #[test]
+    fn the_players_frames_are_no_damage_to_a_renderer_drawing_them_on_its_own() {
+        let video = |x: f32| crate::scene::paint::Paint::Video {
+            player: "9/webgpu:1".into(),
+            bounds: [x, 40.0, 80.0, 60.0],
+            radius: 0.0,
+            fit: Default::default(),
+            position: [0.5, 0.5],
+        };
+        let mut shown = labelled("Count 1");
+        shown.commands.push(video(10.0));
+        let next = shown.clone();
+        assert_eq!(next.damage_but_frames(&shown), Some(vec![]));
+        assert_ne!(
+            next.damage_since(&shown, false),
+            Some(vec![]),
+            "a whole draw still redraws the player's box"
+        );
+        let mut moved = shown.clone();
+        *moved.commands.last_mut().unwrap() = video(20.0);
+        // Old box from x 10, new to x 100, at scale 2 with a pixel of margin, in the frame.
+        assert_eq!(
+            moved.damage_but_frames(&shown),
+            Some(vec![[18, 78, 160, 120]])
+        );
     }
 
     #[test]

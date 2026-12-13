@@ -23,6 +23,7 @@ import type {
   PageCompositeStats,
   PageStageMedians,
   PageTransition,
+  PageWebGpu,
   LxAppDriver,
   ModalAnswer,
   ModalRecord,
@@ -657,6 +658,19 @@ export interface TestView {
   metrics(options?: { windowMs?: number }): Promise<TestMetrics>;
   /** Draw the renderer's frame-statistics HUD over this GPU page, or stop. */
   hud(on: boolean): Promise<void>;
+  /**
+   * Lose this GPU page's WebGPU devices as a driver loss would, or only the one `canvas` draws
+   * with. Losing a canvas's device ends every canvas on that device; each reopens when the page
+   * next shows. Answers the devices lost and each ended canvas's `data-testid`, else its
+   * `aria-label`, else `null`. Rejects `E_NOT_SUPPORTED` on a WebView page.
+   */
+  loseDevice(canvas?: Locator): Promise<{ devices: number; canvases: (string | null)[] }>;
+  /**
+   * Refuse WebGPU for this attempt, to every page including those opened later: `'adapter'`
+   * makes `requestAdapter()` resolve null, `'device'` makes `requestDevice()` reject with an
+   * OperationError; `null` lifts it. The attempt's end lifts it too.
+   */
+  refuseWebGPU(refuse: "adapter" | "device" | null): Promise<void>;
   /** A real OS tap at a page CSS point or locator's settled center. */
   tap(at: GestureTarget, options?: TapOptions): Promise<GestureTrace>;
   /** A real swipe at page CSS pixels; see [Gestures]. */
@@ -1352,6 +1366,8 @@ export interface TestMetrics extends PageFramePacing {
   transition: PageTransition | null;
   /** The page clear of system bars and host chrome, in page points, and the floor colour it shows there when empty; `null` before the first frame. */
   contentArea: { area: { left: number; top: number; width: number; height: number }; canvas: string } | null;
+  /** The page's WebGPU devices, their bytes and losses, and each canvas's frames in the window; `null` until it requests a device. */
+  webgpu: PageWebGpu | null;
 }
 
 /** A checkpoint of the app's isolated data. */

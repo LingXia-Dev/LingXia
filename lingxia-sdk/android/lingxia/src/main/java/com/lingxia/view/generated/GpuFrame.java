@@ -152,6 +152,8 @@ public final class GpuFrame {
         public long paints() { return GpuFrame.readLong(json, "paints", true, true); }
         /** `animationFrames`: usize */
         public long animationFrames() { return GpuFrame.readLong(json, "animationFrames", true, true); }
+        /** `frameCallbacks`: usize */
+        public long frameCallbacks() { return GpuFrame.readLong(json, "frameCallbacks", true, true); }
         /** `ghosts`: usize? */
         public Long ghosts() { return GpuFrame.readLong(json, "ghosts", false, true); }
         /** `layoutMotions`: usize? */
@@ -160,6 +162,8 @@ public final class GpuFrame {
         public FrameCost cost() { JSONObject o = GpuFrame.readObject(json, "cost", true); return o == null ? null : new FrameCost(o); }
         /** `imageCacheBytes`: u64? */
         public Long imageCacheBytes() { return GpuFrame.readLong(json, "imageCacheBytes", false, true); }
+        /** `imageBitmapBytes`: u64? */
+        public Long imageBitmapBytes() { return GpuFrame.readLong(json, "imageBitmapBytes", false, true); }
         /** `presenterSingleTarget`: bool? */
         public Boolean presenterSingleTarget() { return GpuFrame.readBoolean(json, "presenterSingleTarget", false); }
         /** `activations`: u64? */
@@ -946,8 +950,12 @@ public final class GpuFrame {
         public long imageCacheBytes() { return GpuFrame.readLong(json, "imageCacheBytes", true, true); }
         /** `imageCacheEntries`: usize */
         public long imageCacheEntries() { return GpuFrame.readLong(json, "imageCacheEntries", true, true); }
+        /** `imageBitmapBytes`: u64 */
+        public long imageBitmapBytes() { return GpuFrame.readLong(json, "imageBitmapBytes", true, true); }
         /** `animationFrames`: usize */
         public long animationFrames() { return GpuFrame.readLong(json, "animationFrames", true, true); }
+        /** `frameCallbacks`: usize */
+        public long frameCallbacks() { return GpuFrame.readLong(json, "frameCallbacks", true, true); }
         /** `wakeups`: u64 */
         public long wakeups() { return GpuFrame.readLong(json, "wakeups", true, true); }
         /** `reveal`: any. Raw: the reveal watchdog's diagnostics; no adapter reads it. */
@@ -986,8 +994,34 @@ public final class GpuFrame {
         public TransitionMetrics transition() { JSONObject o = GpuFrame.readObject(json, "transition", false); return o == null ? null : new TransitionMetrics(o); }
         /** `video`: any?. Raw: the GPU video players' diagnostics (first-frame phases, rebinds, quality switches); its shape follows the video renderer, and no adapter reads it. */
         public Object video() { return GpuFrame.readAny(json, "video", false); }
+        /** `audio`: any? */
+        public Object audio() { return GpuFrame.readAny(json, "audio", false); }
+        /** `webgpu`: WebGpuStats? */
+        public WebGpuStats webgpu() { JSONObject o = GpuFrame.readObject(json, "webgpu", false); return o == null ? null : new WebGpuStats(o); }
         /** `content`: AutomationContent? */
         public AutomationContent content() { JSONObject o = GpuFrame.readObject(json, "content", false); return o == null ? null : new AutomationContent(o); }
+    }
+
+    public static final class WebGpuStats {
+        public final JSONObject json;
+        public WebGpuStats(JSONObject json) { this.json = json; }
+        /** `devices`: usize */
+        public long devices() { return GpuFrame.readLong(json, "devices", true, true); }
+        /** `allocatedBytes`: u64 */
+        public long allocatedBytes() { return GpuFrame.readLong(json, "allocatedBytes", true, true); }
+        /** `lostTotal`: u64 */
+        public long lostTotal() { return GpuFrame.readLong(json, "lostTotal", true, true); }
+        /** `canvases`: WebGpuCanvasStats[] */
+        public WebGpuCanvasStats[] canvases() { return (WebGpuCanvasStats[]) GpuFrame.array(GpuFrame.readArray(json, "canvases", true), 1, "WebGpuCanvasStats", false); }
+    }
+
+    public static final class WebGpuCanvasStats {
+        public final JSONObject json;
+        public WebGpuCanvasStats(JSONObject json) { this.json = json; }
+        /** `name`: string? */
+        public String name() { return GpuFrame.readString(json, "name", false); }
+        /** `frames`: usize */
+        public long frames() { return GpuFrame.readLong(json, "frames", true, true); }
     }
 
     public static final class AutomationContent {
@@ -1605,6 +1639,8 @@ public final class GpuFrame {
             case "AutomationSticky": return AutomationSticky.class;
             case "AutomationQueryAll": return AutomationQueryAll.class;
             case "AutomationFrame": return AutomationFrame.class;
+            case "WebGpuStats": return WebGpuStats.class;
+            case "WebGpuCanvasStats": return WebGpuCanvasStats.class;
             case "AutomationContent": return AutomationContent.class;
             case "FrameBudget": return FrameBudget.class;
             case "StageMedians": return StageMedians.class;
@@ -1668,6 +1704,8 @@ public final class GpuFrame {
             case "AutomationSticky": return new AutomationSticky(json);
             case "AutomationQueryAll": return new AutomationQueryAll(json);
             case "AutomationFrame": return new AutomationFrame(json);
+            case "WebGpuStats": return new WebGpuStats(json);
+            case "WebGpuCanvasStats": return new WebGpuCanvasStats(json);
             case "AutomationContent": return new AutomationContent(json);
             case "FrameBudget": return new FrameBudget(json);
             case "StageMedians": return new StageMedians(json);

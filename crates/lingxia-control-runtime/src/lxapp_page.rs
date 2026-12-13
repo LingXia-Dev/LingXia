@@ -203,6 +203,14 @@ fn handle_lxapp_page_command_impl(
             ))
             .map(Some)
         }
+        methods::lxapp_page::LOSE_DEVICE => {
+            let args: LoseDeviceArgs = parse_args(handler, args)?;
+            run_async(crate::devtool::lxapp_dev_page_lose_device(
+                args.appid.as_deref(),
+                args.page.as_deref(),
+            ))
+            .map(Some)
+        }
         methods::lxapp_page::QUERY => {
             let args: QueryArgs = parse_args(handler, args)?;
             let max_text = args
@@ -628,6 +636,14 @@ struct FrameArgs {
     page: Option<String>,
     #[serde(default)]
     window_ms: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct LoseDeviceArgs {
+    #[serde(default)]
+    appid: Option<String>,
+    #[serde(default)]
+    page: Option<String>,
 }
 
 #[derive(Deserialize)]

@@ -1,17 +1,21 @@
 //! Script modules. Every page, chunk and catalogue file is a classic script whose completion
-//! value is `function (require, module, exports, __lx_abort, __lx_load)`; the host calls it. `require`
+//! value is `function (require, module, exports, __lx_abort)`; the host calls it. `require`
 //! serves only `lx:view/*` chunks and caches their exports per context.
 use super::{JSContext, JSFunc, JSValue};
 use rong::Source;
 use std::{cell::RefCell, rc::Rc};
 
-/// Returns `run(fn)`, which calls a module function and returns its exports. `require` stays
+/// Declares the checkpoints' realm-global `__lx_b` and `__lx_cp`, which View code cannot name,
+/// and returns `run(fn)`, which calls a module function and returns its exports. `require` stays
 /// reachable for catalogues as a fixed `__lingxiaRequire`; `abort` only through the closures.
 /// `Atomics.load` is taken before guest code runs, so a page cannot replace its own check.
-const BOOT: &str = r#"(function (load, abort) {
+const BOOT: &str = r#"let __lx_b = 0, __lx_cp;
+(function (load, abort) {
 "use strict";
 const check = Atomics.load, cache = new Map(), loading = new Set();
-const run = (fn) => { const module = { exports: {} }; fn(require, module, module.exports, abort, check); return module.exports; };
+// A set flag empties the budget for good, so every later checkpoint throws again.
+__lx_cp = () => { if (check(abort, 0) !== 0) { __lx_b = 0; return true; } __lx_b = CHECKS; return false; };
+const run = (fn) => { const module = { exports: {} }; fn(require, module, module.exports, abort); return module.exports; };
 function require(id) {
   id = String(id);
   if (cache.has(id)) return cache.get(id);
@@ -23,6 +27,10 @@ function require(id) {
 Object.defineProperty(globalThis, "__lingxiaRequire", { value: require });
 return run;
 })"#;
+
+/// Checkpoints passed between two reads of the abort flag: an empty loop still stops within
+/// microseconds of it, on every engine.
+const CHECKS_PER_READ: u32 = 1000;
 
 /// Dynamic code would run without checkpoints. Constructors keep their prototypes, so
 /// `instanceof Function` still holds.
@@ -100,7 +108,9 @@ impl Modules {
         )
         .map_err(|e| e.to_string())?;
         let boot: JSFunc = context
-            .eval(Source::from_bytes(BOOT))
+            .eval(Source::from_bytes(
+                BOOT.replace("CHECKS", &CHECKS_PER_READ.to_string()),
+            ))
             .map_err(|e| super::js_error(context, e))?;
         let run: JSFunc = boot
             .call(None, (load, abort))

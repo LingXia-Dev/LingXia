@@ -28,6 +28,10 @@ public enum GpuOverlays {
                     gpuOverlayRelease()
                 })
             }
+            // Low memory: hidden pages give up what they rebuild when shown, as on Android.
+            observers.append(center.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { _ in
+                gpuMemoryPressure()
+            })
         }
     }
 

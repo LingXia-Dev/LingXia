@@ -1,0 +1,263 @@
+{
+ "name": "three-triangle",
+ "objects": [
+  {
+   "kind": "textureView"
+  },
+  {
+   "kind": "textureView"
+  },
+  {
+   "kind": "buffer",
+   "size": 128
+  },
+  {
+   "kind": "buffer",
+   "size": 80
+  },
+  {
+   "kind": "renderPipeline"
+  },
+  {
+   "kind": "bindGroup"
+  },
+  {
+   "kind": "bindGroup"
+  },
+  {
+   "kind": "buffer",
+   "size": 36
+  },
+  {
+   "kind": "buffer",
+   "size": 36
+  },
+  {
+   "kind": "textureView"
+  },
+  {
+   "kind": "textureView"
+  },
+  {
+   "kind": "buffer",
+   "size": 144
+  },
+  {
+   "kind": "buffer",
+   "size": 64
+  },
+  {
+   "kind": "renderPipeline"
+  },
+  {
+   "kind": "bindGroup"
+  },
+  {
+   "kind": "bindGroup"
+  },
+  {
+   "kind": "buffer",
+   "size": 36
+  }
+ ],
+ "frame": [
+  [
+   "beginRenderPass",
+   {
+    "label": "",
+    "colorAttachments": [
+     {
+      "view": {
+       "$": 0
+      },
+      "clearValue": {
+       "r": 0.0069954101845983935,
+       "g": 0.0069954101845983935,
+       "b": 0.010329823026364548,
+       "a": 1
+      },
+      "loadOp": "clear",
+      "storeOp": "store"
+     }
+    ],
+    "depthStencilAttachment": {
+     "view": {
+      "$": 1
+     },
+     "depthLoadOp": "clear",
+     "depthStoreOp": "store",
+     "depthClearValue": 1,
+     "depthReadOnly": false,
+     "stencilClearValue": 0,
+     "stencilReadOnly": false
+    },
+    "maxDrawCount": 50000000
+   }
+  ],
+  [
+   "writeBuffer",
+   {
+    "$": 2
+   },
+   0,
+   {
+    "bytes": 128
+   }
+  ],
+  [
+   "writeBuffer",
+   {
+    "$": 3
+   },
+   0,
+   {
+    "bytes": 80
+   }
+  ],
+  [
+   "setPipeline",
+   {
+    "$": 4
+   }
+  ],
+  [
+   "setBindGroup",
+   0,
+   {
+    "$": 5
+   }
+  ],
+  [
+   "setBindGroup",
+   1,
+   {
+    "$": 6
+   }
+  ],
+  [
+   "setVertexBuffer",
+   0,
+   {
+    "$": 7
+   }
+  ],
+  [
+   "setVertexBuffer",
+   1,
+   {
+    "$": 8
+   }
+  ],
+  [
+   "draw",
+   3,
+   1,
+   0,
+   0
+  ],
+  [
+   "end"
+  ],
+  [
+   "finish"
+  ],
+  [
+   "submit",
+   [
+    {}
+   ]
+  ],
+  [
+   "beginRenderPass",
+   {
+    "label": "",
+    "colorAttachments": [
+     {
+      "view": {
+       "$": 9
+      },
+      "loadOp": "load",
+      "storeOp": "store"
+     }
+    ],
+    "depthStencilAttachment": {
+     "view": {
+      "$": 10
+     },
+     "depthLoadOp": "load",
+     "depthStoreOp": "store",
+     "depthReadOnly": false,
+     "stencilClearValue": 0,
+     "stencilReadOnly": false
+    },
+    "maxDrawCount": 50000000
+   }
+  ],
+  [
+   "writeBuffer",
+   {
+    "$": 11
+   },
+   0,
+   {
+    "bytes": 136
+   }
+  ],
+  [
+   "writeBuffer",
+   {
+    "$": 12
+   },
+   0,
+   {
+    "bytes": 64
+   }
+  ],
+  [
+   "setPipeline",
+   {
+    "$": 13
+   }
+  ],
+  [
+   "setBindGroup",
+   0,
+   {
+    "$": 14
+   }
+  ],
+  [
+   "setBindGroup",
+   1,
+   {
+    "$": 15
+   }
+  ],
+  [
+   "setVertexBuffer",
+   0,
+   {
+    "$": 16
+   }
+  ],
+  [
+   "draw",
+   3,
+   1,
+   0,
+   0
+  ],
+  [
+   "end"
+  ],
+  [
+   "finish"
+  ],
+  [
+   "submit",
+   [
+    {}
+   ]
+  ]
+ ]
+}

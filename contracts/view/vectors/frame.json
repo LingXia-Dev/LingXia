@@ -556,6 +556,7 @@
       },
       "value": {
         "animationFrames": 0,
+        "frameCallbacks": 0,
         "backdropCache": null,
         "budget": {
           "overruns": 0
@@ -584,6 +585,7 @@
         "hud": false,
         "imageCacheBytes": 0,
         "imageCacheEntries": 0,
+        "imageBitmapBytes": 0,
         "lastPresentAt": 0,
         "lastPresentEpochMs": 0,
         "nodes": 19,
@@ -694,6 +696,7 @@
       },
       "value": {
         "animationFrames": 0,
+        "frameCallbacks": 0,
         "backdropCache": null,
         "budget": {
           "overruns": 0
@@ -722,6 +725,7 @@
         "hud": false,
         "imageCacheBytes": 0,
         "imageCacheEntries": 0,
+        "imageBitmapBytes": 0,
         "lastPresentAt": 0,
         "lastPresentEpochMs": 0,
         "nodes": 19,
@@ -1682,6 +1686,7 @@
     "metrics": {
       "activations": 0,
       "animationFrames": 0,
+      "frameCallbacks": 0,
       "buildUs": 0,
       "composeUs": 0,
       "cost": {

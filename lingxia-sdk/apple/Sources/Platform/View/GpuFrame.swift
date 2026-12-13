@@ -137,10 +137,12 @@ public struct GpuFrameFrameMetrics: Decodable, Sendable {
     public let nodes: UInt64
     public let paints: UInt64
     public let animationFrames: UInt64
+    public let frameCallbacks: UInt64
     public let ghosts: UInt64?
     public let layoutMotions: UInt64?
     public let cost: GpuFrameFrameCost
     public let imageCacheBytes: UInt64?
+    public let imageBitmapBytes: UInt64?
     public let presenterSingleTarget: Bool?
     public let activations: UInt64?
     public let droppedActivations: UInt64?
@@ -172,10 +174,12 @@ public struct GpuFrameFrameMetrics: Decodable, Sendable {
         case nodes = "nodes"
         case paints = "paints"
         case animationFrames = "animationFrames"
+        case frameCallbacks = "frameCallbacks"
         case ghosts = "ghosts"
         case layoutMotions = "layoutMotions"
         case cost = "cost"
         case imageCacheBytes = "imageCacheBytes"
+        case imageBitmapBytes = "imageBitmapBytes"
         case presenterSingleTarget = "presenterSingleTarget"
         case activations = "activations"
         case droppedActivations = "droppedActivations"
@@ -964,7 +968,9 @@ public struct GpuFrameAutomationFrame: Decodable, Sendable {
     public let evalMs: GpuFrameEvalTimes
     public let imageCacheBytes: UInt64
     public let imageCacheEntries: UInt64
+    public let imageBitmapBytes: UInt64
     public let animationFrames: UInt64
+    public let frameCallbacks: UInt64
     public let wakeups: UInt64
     /// Raw: the reveal watchdog's diagnostics; no adapter reads it.
     public let reveal: GpuJSON
@@ -987,6 +993,8 @@ public struct GpuFrameAutomationFrame: Decodable, Sendable {
     public let transition: GpuFrameTransitionMetrics?
     /// Raw: the GPU video players' diagnostics (first-frame phases, rebinds, quality switches); its shape follows the video renderer, and no adapter reads it.
     public let video: GpuJSON?
+    public let audio: GpuJSON?
+    public let webgpu: GpuFrameWebGpuStats?
     public let content: GpuFrameAutomationContent?
 
     enum CodingKeys: String, CodingKey {
@@ -1003,7 +1011,9 @@ public struct GpuFrameAutomationFrame: Decodable, Sendable {
         case evalMs = "evalMs"
         case imageCacheBytes = "imageCacheBytes"
         case imageCacheEntries = "imageCacheEntries"
+        case imageBitmapBytes = "imageBitmapBytes"
         case animationFrames = "animationFrames"
+        case frameCallbacks = "frameCallbacks"
         case wakeups = "wakeups"
         case reveal = "reveal"
         case hud = "hud"
@@ -1023,7 +1033,35 @@ public struct GpuFrameAutomationFrame: Decodable, Sendable {
         case stagesMs = "stagesMs"
         case transition = "transition"
         case video = "video"
+        case audio = "audio"
+        case webgpu = "webgpu"
         case content = "content"
+    }
+}
+
+/// `WebGpuStats` in the frame contract.
+public struct GpuFrameWebGpuStats: Decodable, Sendable {
+    public let devices: UInt64
+    public let allocatedBytes: UInt64
+    public let lostTotal: UInt64
+    public let canvases: [GpuFrameWebGpuCanvasStats]
+
+    enum CodingKeys: String, CodingKey {
+        case devices = "devices"
+        case allocatedBytes = "allocatedBytes"
+        case lostTotal = "lostTotal"
+        case canvases = "canvases"
+    }
+}
+
+/// `WebGpuCanvasStats` in the frame contract.
+public struct GpuFrameWebGpuCanvasStats: Decodable, Sendable {
+    public let name: String?
+    public let frames: UInt64
+
+    enum CodingKeys: String, CodingKey {
+        case name = "name"
+        case frames = "frames"
     }
 }
 

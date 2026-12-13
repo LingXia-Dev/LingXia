@@ -51,9 +51,36 @@ pub(crate) fn validate(source: &str) -> Result<Manifest, String> {
     Ok(manifest)
 }
 
+/// The system the page runs on, for `navigator.userAgent`.
+const PLATFORM: &str = if cfg!(target_env = "ohos") {
+    "HarmonyOS"
+} else if cfg!(target_os = "ios") {
+    "iOS"
+} else if cfg!(target_os = "macos") {
+    "macOS"
+} else if cfg!(target_os = "android") {
+    "Android"
+} else if cfg!(windows) {
+    "Windows"
+} else {
+    std::env::consts::OS
+};
+
+/// The system as `navigator.userAgent` names it: Android reads as Linux, so engines that sniff
+/// the agent for "Android" (three's texture-compare workaround) take the standard path. Pages
+/// tell the platform from the View environment, which keeps "Android".
+fn ua_platform(platform: &'static str) -> &'static str {
+    if platform == "Android" {
+        "Linux"
+    } else {
+        platform
+    }
+}
+
 pub(crate) fn install(context: &super::JSContext) -> Result<(), String> {
     let host = serde_json::json!({
         "viewAbi": ABI, "contract": CONTRACT, "version": env!("CARGO_PKG_VERSION"),
+        "platform": PLATFORM, "uaPlatform": ua_platform(PLATFORM),
     });
     context
         .eval::<()>(Source::from_bytes(format!(
@@ -65,6 +92,18 @@ pub(crate) fn install(context: &super::JSContext) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_user_agent_never_names_android() {
+        for platform in ["HarmonyOS", "iOS", "macOS", "Android", "Windows", "linux"] {
+            assert!(
+                !ua_platform(platform).to_lowercase().contains("android"),
+                "{platform}"
+            );
+        }
+        assert_eq!(ua_platform("Android"), "Linux");
+        assert_eq!(ua_platform("iOS"), "iOS");
+    }
 
     #[test]
     fn only_a_module_of_this_exact_contract_loads_and_it_is_checked_before_any_code_runs() {

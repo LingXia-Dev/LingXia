@@ -69,6 +69,8 @@ export const webTwins = new Map([
   ['Video.duration', 'HTMLMediaElement, in seconds'],
   ['VideoMetadata.duration', 'HTMLMediaElement, in seconds'],
   ['LoadedMetadataEvent.duration', 'HTMLMediaElement, in seconds'],
+  ['AudioBuffer.duration', 'the Web Audio API, in seconds'],
+  ['AudioContext.currentTime', 'the Web Audio API, in seconds'],
 ]);
 
 // Instants in epoch ms: a time, not a duration, so no Ms suffix. By `Owner.name`.
@@ -184,6 +186,12 @@ export const standardTypes = new Map([
   ...['CanvasCompositeOperation', 'CanvasContext', 'CanvasGradient', 'CanvasMatrix', 'CanvasPathMethods', 'CanvasPattern', 'ImageData', 'Path2D', 'TextMetrics']
     .map(name => [name, 'the Canvas 2D API']),
   ...['ArrowChord', 'EditingKeyName', 'EditorKeyName', 'KeyCommandKey', 'KeyCommandName', 'KeyLetter'].map(name => [name, "KeyboardEvent's key names"]),
+  ...['AudioContext', 'AudioContextState', 'AudioNode', 'AudioParam', 'AudioBuffer', 'AudioScheduledSourceNode', 'AudioBufferSourceNode',
+    'OscillatorNode', 'GainNode', 'StereoPannerNode', 'PannerNode', 'BiquadFilterNode', 'BiquadFilterType', 'DynamicsCompressorNode',
+    'AudioDestinationNode', 'AudioListener'].map(name => [name, 'the Web Audio API']),
+  ...['fetch', 'RequestInit'].map(name => [name, 'the Fetch standard']),
+  ...['ImageBitmapOptions', 'ImageBitmapSource', 'OffscreenCanvas', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval',
+    'requestAnimationFrame', 'cancelAnimationFrame'].map(name => [name, 'the HTML standard']),
   ['BackgroundGradient', "CSS's gradient syntax"],
   ['VectorPath', "SVG's path data"],
 ]);
@@ -214,6 +222,11 @@ export const sharedEvents = new Map([
   ['onSeeked', ['VideoTimeEvent', 'the media events that carry the playback time']],
   ['onPointer', ['PointerInputEvent', "the web's PointerEvent has another shape"]],
   ['onWheel', ['WheelInputEvent', "the web's WheelEvent has another shape"]],
+]);
+
+// Handlers that return a value, against rules 2 and 3: the type they return, and why.
+export const handlerResults = new Map([
+  ['onContext', ['CanvasContextResult', "rules 2 and 3: runs once per context and returns that context's disposer, as an effect does"]],
 ]);
 
 // A boolean says what is, not what to do: these verb prefixes make it an instruction.

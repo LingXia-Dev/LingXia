@@ -894,3 +894,117 @@ fn a_popover_flips_from_the_layout_at_rest_during_an_animated_scroll() {
     assert_ne!(angle(&start), angle(&moving));
     assert_ne!(angle(&moving), angle(&flipped));
 }
+
+/// `requestAnimationFrame` is a View global driven by the page's frames: callbacks run once at the
+/// next frame of a shown page, all with that frame's `performance.now()` timestamp; one queued
+/// inside a callback waits for the frame after; a cancelled one never runs; a covered page keeps
+/// them.
+#[test]
+fn request_animation_frame_runs_at_the_next_frame_of_a_shown_page() {
+    let source = tests::source("function render(){return h('view',{})}");
+    let mut page = ViewSession::new(&source).unwrap();
+    page.set_animation_surface(Some(SurfaceTicket::new(1)), ms(0))
+        .unwrap();
+    let read = |page: &ViewSession| -> String {
+        page.execute(|| {
+            page.context
+                .eval::<String>(rong::Source::from_bytes("seen.join(',')"))
+                .map_err(|e| crate::engine::js_error(&page.context, e))
+        })
+        .unwrap()
+    };
+    assert_eq!(page.view_animation_wakeup(ms(1)).unwrap(), Wakeup::None);
+    page.eval(
+        "globalThis.seen=[];\
+         requestAnimationFrame(t=>{seen.push(typeof t,t<=performance.now());globalThis.first=t;\
+           requestAnimationFrame(t2=>seen.push('next',t2>=first));});\
+         requestAnimationFrame(t=>seen.push(t===first?'same':'other'));\
+         cancelAnimationFrame(requestAnimationFrame(()=>seen.push('cancelled')));",
+    )
+    .unwrap();
+    assert_eq!(
+        page.view_animation_wakeup(ms(1)).unwrap(),
+        Wakeup::NextFrame
+    );
+    page.set_animation_covered(true);
+    page.canvas_frame(ms(16)).unwrap();
+    assert_eq!(read(&page), "", "a covered page keeps its callbacks");
+    page.set_animation_covered(false);
+    page.canvas_frame(ms(32)).unwrap();
+    assert_eq!(read(&page), "number,true,same");
+    assert_eq!(
+        page.view_animation_wakeup(ms(33)).unwrap(),
+        Wakeup::NextFrame
+    );
+    page.canvas_frame(ms(48)).unwrap();
+    assert_eq!(read(&page), "number,true,same,next,true");
+    assert_eq!(page.view_animation_wakeup(ms(49)).unwrap(), Wakeup::None);
+}
+
+/// `requestAnimationFrame` callbacks queued before the page's first show, and while it is hidden,
+/// wait for its next shown frame, and their timestamp is on `performance.now()`'s clock: no
+/// earlier than when they were queued, no later than when they ran.
+#[test]
+fn request_animation_frame_waits_for_the_first_show_and_while_hidden() {
+    let source = tests::source("function render(){return h('view',{})}");
+    let mut page = ViewSession::new(&source).unwrap();
+    let read = |page: &ViewSession| -> String {
+        page.execute(|| {
+            page.context
+                .eval::<String>(rong::Source::from_bytes("seen.join(',')"))
+                .map_err(|e| crate::engine::js_error(&page.context, e))
+        })
+        .unwrap()
+    };
+    let queue = "globalThis.seen=[];{const before=performance.now();\
+         requestAnimationFrame(t=>seen.push(t>=before&&t<=performance.now()));}";
+    page.eval(queue).unwrap();
+    assert_eq!(page.view_animation_wakeup(ms(1)).unwrap(), Wakeup::None);
+    page.canvas_frame(ms(16)).unwrap();
+    assert_eq!(read(&page), "", "kept before the first show");
+    let surface = Some(SurfaceTicket::new(1));
+    page.set_animation_surface(surface, ms(20)).unwrap();
+    assert_eq!(
+        page.view_animation_wakeup(ms(20)).unwrap(),
+        Wakeup::NextFrame
+    );
+    page.canvas_frame(ms(32)).unwrap();
+    assert_eq!(read(&page), "true", "runs at the first shown frame");
+
+    page.set_animation_target(surface, false, ms(40)).unwrap();
+    page.eval(queue).unwrap();
+    assert_eq!(page.view_animation_wakeup(ms(41)).unwrap(), Wakeup::None);
+    page.canvas_frame(ms(48)).unwrap();
+    assert_eq!(read(&page), "", "kept while hidden");
+    page.set_animation_target(surface, true, ms(60)).unwrap();
+    assert_eq!(
+        page.view_animation_wakeup(ms(60)).unwrap(),
+        Wakeup::NextFrame
+    );
+    page.canvas_frame(ms(64)).unwrap();
+    assert_eq!(read(&page), "true", "runs when shown again");
+}
+
+/// `frameCallbacks` counts the frames of the last second that ran script frame callbacks; frames
+/// with nothing queued add none.
+#[test]
+fn frame_callbacks_count_the_frames_that_ran_them_over_a_second() {
+    let source = tests::source("function render(){return h('view',{})}");
+    let mut page = ViewSession::new(&source).unwrap();
+    page.set_animation_surface(Some(SurfaceTicket::new(1)), ms(0))
+        .unwrap();
+    page.eval("globalThis.on=true;const tick=()=>{if(on)requestAnimationFrame(tick)};tick();")
+        .unwrap();
+    let mut counted = 0;
+    for frame in 1..=60 {
+        page.canvas_frame(ms(frame * 16)).unwrap();
+        counted = page.frame_callbacks(ms(frame * 16));
+    }
+    assert_eq!(counted, 60);
+    page.eval("on=false").unwrap();
+    for frame in 61..=130 {
+        page.canvas_frame(ms(frame * 16)).unwrap();
+        counted = page.frame_callbacks(ms(frame * 16));
+    }
+    assert_eq!(counted, 0, "a second of frames without callbacks");
+}

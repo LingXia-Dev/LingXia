@@ -33,6 +33,18 @@ impl Default for Settings {
     }
 }
 
+/// What a player plays: a page's `<video>` source, or a WebGPU canvas's frames.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Media {
+    Url(Source),
+    /// The ring key of a WebGPU canvas. Only the scene builder makes one, for the canvas it
+    /// lays out, so no source string a page writes can reach a canvas's frames.
+    Canvas(String),
+    /// An embedded `<webview>`'s captures, by its player key. Only the scene builder makes one, so
+    /// no `<video src>` a page writes can play a web view.
+    WebView(String),
+}
+
 /// One player's source and props, as the last scene built them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Source {
@@ -321,7 +333,9 @@ pub fn auto_cap(
             && match fit {
                 Fit::Contain => sx.min(sy) <= UPSCALE_SLACK,
                 Fit::Cover => sx.max(sy) <= UPSCALE_SLACK,
-                Fit::Fill | Fit::Natural => sx <= UPSCALE_SLACK && sy <= UPSCALE_SLACK,
+                Fit::Fill | Fit::Natural | Fit::Pixels(_) => {
+                    sx <= UPSCALE_SLACK && sy <= UPSCALE_SLACK
+                }
             }
     };
     renditions

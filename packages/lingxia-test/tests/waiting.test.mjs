@@ -985,6 +985,10 @@ test("t.app.metrics reads frame pacing with the presentation counters and t.app.
     assert.equal(metrics.firstPresentAt, 42);
     assert.equal(metrics.framesTotal, 120);
     assert.equal(metrics.reveal.count, 1);
+    assert.equal(metrics.webgpu, null, "no device requested");
+    world.webgpu = { devices: 1, allocatedBytes: 4096, lostTotal: 2, canvases: [{ name: "game", frames: 300 }] };
+    assert.deepEqual((await t.app.metrics()).webgpu, world.webgpu);
+    assert.equal((await t.app.view.metrics()).webgpu.lostTotal, 2);
     assert.equal((await t.app.metrics({ windowMs: 2000 })).windowMs, 2000);
     await assert.rejects(t.app.metrics({ windowMs: 0 }), TypeError);
     await t.app.hud(true);

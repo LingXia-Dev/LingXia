@@ -19,6 +19,8 @@ pub(super) struct Queued {
     texts: Vec<String>,
     /// `putImageData`'s pixels, unpremultiplied RGBA.
     pixels: Vec<Vec<u8>>,
+    /// The bitmaps and canvases it draws, held at the call.
+    held: Vec<Option<crate::scene::image::Bitmap>>,
 }
 
 /// A `toImage` waiting for its canvas's images to load.
@@ -76,6 +78,26 @@ pub(super) type Measure = Arc<Mutex<Measurer>>;
 
 /// A cache this large is dropped whole: a page measuring ever new strings stays bounded.
 const MEASURED: usize = 4096;
+
+impl crate::scene::canvas::Shaper for Measurer {
+    fn shape(
+        &mut self,
+        text: &str,
+        font: &crate::scene::canvas::Font,
+        rtl: bool,
+    ) -> crate::scene::canvas::Shaped {
+        crate::text::shape::shape_canvas(
+            &mut self.fonts,
+            &mut self.contexts,
+            self.locale,
+            &self.faces,
+            &self.theme,
+            text,
+            font,
+            rtl,
+        )
+    }
+}
 
 impl Measurer {
     pub(super) fn new(renderer: &crate::layout::Renderer) -> Self {
@@ -350,6 +372,12 @@ pub(super) struct Frames {
     stepped: bool,
     overruns: u32,
     said: [Option<std::time::Instant>; 2],
+    /// `requestAnimationFrame` callbacks held back by the page's state were traced.
+    held_traced: std::cell::Cell<bool>,
+    /// The frame being prepared ran `requestAnimationFrame` or `onFrame` callbacks.
+    called: bool,
+    /// When frames that ran callbacks were prepared, over the last second.
+    called_at: std::collections::VecDeque<Duration>,
 }
 
 impl Frames {
@@ -386,6 +414,20 @@ impl ViewSession {
     /// When an animated canvas wants a frame: it shows on a visible, uncovered page and its
     /// `onFrame` is due. One that came on screen since the last frame asks for the next.
     pub(super) fn canvas_wakeup(&self, now: Duration) -> Result<Wakeup, String> {
+        // `requestAnimationFrame` callbacks wait for the next frame of a shown page.
+        if self.words.marked(crate::engine::words::FRAME) {
+            if self.frames_run() {
+                return Ok(Wakeup::NextFrame);
+            }
+            #[cfg(feature = "gpu")]
+            if !self.canvas_frames.held_traced.replace(true) {
+                crate::webgpu::ring::trace(format_args!(
+                    "requestAnimationFrame held: page visible {}, covered {}",
+                    self.animations.visible(),
+                    self.animations.covered()
+                ));
+            }
+        }
         let shown = self.animated_shown();
         if !self.frames_run() || shown.is_empty() {
             return Ok(Wakeup::None);
@@ -437,6 +479,20 @@ impl ViewSession {
         std::mem::take(&mut self.canvas_frames.stepped)
     }
 
+    /// Frames prepared in the second before `now` that ran script frame callbacks; counts the
+    /// frame being prepared if it ran any.
+    pub(super) fn frame_callbacks(&mut self, now: Duration) -> usize {
+        let frames = &mut self.canvas_frames;
+        let since = now.saturating_sub(Duration::from_secs(1));
+        while frames.called_at.front().is_some_and(|at| *at <= since) {
+            frames.called_at.pop_front();
+        }
+        if std::mem::take(&mut frames.called) && frames.called_at.len() < 1024 {
+            frames.called_at.push_back(now);
+        }
+        frames.called_at.len()
+    }
+
     /// Frame-budget overruns of `onFrame` since the last call.
     pub fn take_canvas_overruns(&mut self) -> u32 {
         std::mem::take(&mut self.canvas_frames.overruns)
@@ -445,6 +501,7 @@ impl ViewSession {
     /// Before a frame takes the canvas queue: runs `onFrame` of each animated canvas it shows,
     /// at `time`, the frame's timeline time, and learns when one is next due.
     pub(super) fn canvas_frame(&mut self, time: Duration) -> Result<(), String> {
+        self.canvas_frames.called = self.animation_frame()?;
         let ids = if self.frames_run() {
             self.animated_shown()
         } else {
@@ -470,6 +527,7 @@ impl ViewSession {
         } else {
             (ms, false)
         };
+        frames.called = true;
         let list = ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
         let source = format!("__lingxiaCanvasFrame({ms}, [{list}], {first_only})");
         let started = std::time::Instant::now();
@@ -506,6 +564,28 @@ impl ViewSession {
         Ok(())
     }
 
+    /// Runs the `requestAnimationFrame` callbacks queued before this frame, on a shown page;
+    /// tells whether any ran.
+    pub(super) fn animation_frame(&mut self) -> Result<bool, String> {
+        if !self.frames_run() || !self.words.marked(crate::engine::words::FRAME) {
+            return Ok(false);
+        }
+        let ran = self.execute(|| {
+            self.context
+                .eval::<f64>(Source::from_bytes("__lingxiaAnimationFrame()"))
+                .map_err(|e| crate::engine::js_error(&self.context, e))
+        });
+        match ran {
+            Ok(_) => Ok(true),
+            // An interrupted page is discarded as for a render.
+            Err(error) if error.starts_with("VIEW_TIMEOUT:") => Err(error),
+            Err(error) => {
+                log::error!(target: "lingxia_view", "VIEW_FRAME: an animation frame failed: {error}");
+                Ok(true)
+            }
+        }
+    }
+
     pub fn has_picture_writer(&self) -> bool {
         self.canvas_writer.is_some()
     }
@@ -529,7 +609,7 @@ impl ViewSession {
         settled: bool,
     ) -> Result<bool, String> {
         if self.canvas_due.swap(false, Ordering::AcqRel) {
-            let taken = match self.execute(|| read_queue(&self.context)) {
+            let taken = match self.execute(|| read_queue(&self.context, &self.bitmaps)) {
                 Ok(taken) => taken,
                 // Only the runtime fills the queue; a malformed one costs the drawings, not the page.
                 Err(error) => {
@@ -601,6 +681,7 @@ impl ViewSession {
                 names: &queued.styles,
                 texts: &queued.texts,
                 pixels: &queued.pixels,
+                held: &queued.held,
             };
             let mut held = self
                 .renderer
@@ -906,7 +987,7 @@ impl ViewSession {
 }
 
 /// The picture as PNG, or as JPEG over black as the standard composes a format without alpha.
-fn encode_picture(
+pub(super) fn encode_picture(
     pixels: crate::pixmap::Pixmap,
     jpeg: bool,
     quality: f64,
@@ -967,7 +1048,7 @@ fn placed(record: &Record) -> String {
 }
 
 /// The queue, walked out of the isolate with every count bounded before it sizes anything.
-fn read_queue(context: &JSContext) -> Result<Vec<Queued>, String> {
+fn read_queue(context: &JSContext, store: &super::bitmaps::Bitmaps) -> Result<Vec<Queued>, String> {
     let fail = |e: rong::RongJSError| crate::engine::js_error(context, e);
     let queue: JSArray = context.hook("__lingxiaTakeCanvas").map_err(fail)?;
     let len = queue.len().map_err(|e| e.to_string())?;
@@ -977,7 +1058,7 @@ fn read_queue(context: &JSContext) -> Result<Vec<Queued>, String> {
     let mut taken = Vec::with_capacity(len as usize);
     for index in 0..len {
         let entry = array(queue.get_value(index).map_err(fail)?)?;
-        if entry.len().map_err(|e| e.to_string())? != 6 {
+        if entry.len().map_err(|e| e.to_string())? != 8 {
             return Err("VIEW_CANVAS: malformed queued drawing".into());
         }
         let id = entry
@@ -1009,6 +1090,7 @@ fn read_queue(context: &JSContext) -> Result<Vec<Queued>, String> {
                 limits::CANVAS_TEXT_BYTES,
             )?,
             pixels: pixel_buffers(entry.get_value(5).map_err(fail)?, context)?,
+            held: super::bitmaps::held(&numbers(entry.get_value(6).map_err(fail)?)?, store),
         });
     }
     Ok(taken)
@@ -1023,7 +1105,7 @@ fn array(value: JSValue) -> Result<JSArray, String> {
 
 /// A drawing's numbers, copied out of its Float64Array once its length is known to fit. Every
 /// engine reads a typed array's bytes in place, so no value is converted one by one.
-fn numbers(value: JSValue) -> Result<Vec<f64>, String> {
+pub(super) fn numbers(value: JSValue) -> Result<Vec<f64>, String> {
     let ops = value
         .into_object()
         .and_then(JSTypedArray::<f64>::from_object)
@@ -1044,7 +1126,7 @@ fn numbers(value: JSValue) -> Result<Vec<f64>, String> {
 }
 
 /// `putImageData`'s buffers, their total bounded before any is copied.
-fn pixel_buffers(value: JSValue, context: &JSContext) -> Result<Vec<Vec<u8>>, String> {
+pub(super) fn pixel_buffers(value: JSValue, context: &JSContext) -> Result<Vec<Vec<u8>>, String> {
     let fail = |e: rong::RongJSError| crate::engine::js_error(context, e);
     let list = array(value)?;
     let len = list.len().map_err(|e| e.to_string())?;
@@ -1073,7 +1155,11 @@ fn pixel_buffers(value: JSValue, context: &JSContext) -> Result<Vec<Vec<u8>>, St
 
 /// A drawing's colour or text table, its count bounded by `bytes` before it is read; the
 /// decoder bounds the bytes.
-fn strings(value: JSValue, context: &JSContext, bytes: usize) -> Result<Vec<String>, String> {
+pub(super) fn strings(
+    value: JSValue,
+    context: &JSContext,
+    bytes: usize,
+) -> Result<Vec<String>, String> {
     let fail = |e: rong::RongJSError| crate::engine::js_error(context, e);
     let styles = array(value)?;
     let len = styles.len().map_err(|e| e.to_string())?;

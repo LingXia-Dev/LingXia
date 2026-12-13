@@ -107,6 +107,12 @@ pub trait GpuPageAutomation: Send + Sync {
     fn hud(&self, _on: bool) -> GpuFuture<Value> {
         Box::pin(async { Err("E_NOT_SUPPORTED: this GPU page binding has no HUD".to_owned()) })
     }
+    /// Lose the page's WebGPU devices, or only the one the `(css, index)` canvas draws with,
+    /// ending the canvases on them: `{ devices, canvases }`, each replacement opening when the
+    /// page is next about to show.
+    fn lose_device(&self, _canvas: Option<(&str, Option<usize>)>) -> GpuFuture<Value> {
+        Box::pin(async { Err("E_NOT_SUPPORTED: this GPU page binding has no WebGPU".to_owned()) })
+    }
     /// Pin the page's theme and still its motion for a test, or clear (`None`).
     /// Answers as [`Self::environment_facts`].
     fn environment(&self, _pin: Option<TestEnvironment>) -> GpuFuture<Value> {
@@ -180,6 +186,36 @@ fn on_register_hook() -> &'static OnceLock<OnRegister> {
 /// Install a callback invoked whenever a GPU page registers with automation.
 pub fn set_on_register(hook: OnRegister) {
     let _ = on_register_hook().set(hook);
+}
+
+/// What a test run makes WebGPU do in every page of the process.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WebGpuRefusal {
+    /// `requestAdapter()` resolves null.
+    Adapter,
+    /// `requestDevice()` rejects with OperationError.
+    Device,
+}
+
+type RefuseWebGpu = Arc<dyn Fn(Option<WebGpuRefusal>) + Send + Sync>;
+
+fn refuse_hook() -> &'static OnceLock<RefuseWebGpu> {
+    static HOOK: OnceLock<RefuseWebGpu> = OnceLock::new();
+    &HOOK
+}
+
+/// Install how this host refuses WebGPU; a host without GPU pages installs none.
+pub fn set_refuse_webgpu(hook: RefuseWebGpu) {
+    let _ = refuse_hook().set(hook);
+}
+
+/// Refuse WebGPU to every page of the process, or (`None`) stop refusing it.
+pub fn refuse_webgpu(refusal: Option<WebGpuRefusal>) -> Result<(), String> {
+    let hook = refuse_hook()
+        .get()
+        .ok_or("E_NOT_SUPPORTED: this host has no WebGPU to refuse")?;
+    hook(refusal);
+    Ok(())
 }
 
 /// All currently live registered GPU pages (`(instance_id, backend)`).

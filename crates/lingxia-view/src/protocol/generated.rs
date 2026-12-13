@@ -1,13 +1,13 @@
 // Generated from contracts/view/schema.json; do not edit.
 //! Wire ids are dense per ABI; native validation stays independent of the JS runtime.
 
-pub const VIEW_ABI: u32 = 6;
+pub const VIEW_ABI: u32 = 7;
 
 /// Largest integer magnitude JSON frame messages carry losslessly across IEEE-754 double and signed 64-bit decoders.
 pub const MAX_FRAME_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
 /// The exact View contract: a bundle loads only on a host built from the same schema.
-pub const VIEW_CONTRACT: &str = "f7c6ccbcb27c9410";
+pub const VIEW_CONTRACT: &str = "e0cc6d1fa8c443af";
 
 /// `haptics(kind)`'s kinds, from Logic's `HapticKind`.
 pub const HAPTIC_KINDS: &[&str] = &["selection", "short", "long"];

@@ -133,6 +133,22 @@ pub(crate) fn message_to_view(message: GpuViewMessage) -> ToView {
     }
 }
 
+/// Test runs refuse WebGPU through the View's own switch, never reachable from a page.
+#[cfg(feature = "automation")]
+pub(crate) fn install_webgpu_refusal() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        use lingxia_automation::gpu::WebGpuRefusal;
+        use lingxia_view::webgpu::Refusal;
+        lingxia_automation::gpu::set_refuse_webgpu(std::sync::Arc::new(|refusal| {
+            lingxia_view::webgpu::refuse(refusal.map(|refusal| match refusal {
+                WebGpuRefusal::Adapter => Refusal::Adapter,
+                WebGpuRefusal::Device => Refusal::Device,
+            }));
+        }));
+    });
+}
+
 /// Dev sessions: the View says how each module swap ended, for the swap waiting on it.
 #[cfg(feature = "devtool")]
 pub(crate) fn install_swap_reporter() {

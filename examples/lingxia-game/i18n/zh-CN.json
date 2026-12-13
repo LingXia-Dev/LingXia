@@ -1,0 +1,305 @@
+{
+  "common.back": {
+    "defaultMessage": "返回"
+  },
+  "home.title": {
+    "defaultMessage": "游戏"
+  },
+  "home.heading": {
+    "defaultMessage": "游戏"
+  },
+  "home.lead": {
+    "defaultMessage": "种森林、点亮音铃、投喂锦鲤，或坐过山车兜风。"
+  },
+  "home.pondAbout": {
+    "defaultMessage": "在鱼食沉底前喂饱锦鲤。每局一分钟。"
+  },
+  "home.pondPicture": {
+    "defaultMessage": "锦鲤在荷塘里游动"
+  },
+  "home.coasterAbout": {
+    "defaultMessage": "坐前排、从园区观景，或在疾驰中抓拍六个瞬间。"
+  },
+  "home.coasterPicture": {
+    "defaultMessage": "绿色山丘上的红色过山车"
+  },
+  "home.rides": {
+    "defaultMessage": "{count, plural, other {已乘坐 # 次}}"
+  },
+  "pond.title": {
+    "defaultMessage": "锦鲤池"
+  },
+  "pond.canvas": {
+    "defaultMessage": "锦鲤池：{score} 分，已吃掉 {eaten} 粒鱼食。点水面投食，点锦鲤会把它吓跑。"
+  },
+  "pond.howTo": {
+    "defaultMessage": "点水面投下鱼食。锦鲤连续吃到，得分更高。每局 {seconds} 秒。"
+  },
+  "pond.left": {
+    "defaultMessage": "{seconds} 秒"
+  },
+  "pond.streak": {
+    "defaultMessage": "连击 ×{streak}"
+  },
+  "pond.best": {
+    "defaultMessage": "最高 {score}"
+  },
+  "pond.newBest": {
+    "defaultMessage": "新纪录！"
+  },
+  "pond.over": {
+    "defaultMessage": "时间到"
+  },
+  "pond.summary": {
+    "defaultMessage": "{eaten, plural, other {吃掉 # 粒鱼食}}"
+  },
+  "pond.again": {
+    "defaultMessage": "再玩一局"
+  },
+  "pond.games": {
+    "defaultMessage": "返回游戏列表"
+  },
+  "coaster.title": {
+    "defaultMessage": "赤焰彗星"
+  },
+  "coaster.canvas": {
+    "defaultMessage": "赤焰彗星过山车。拖动可环顾四周。"
+  },
+  "coaster.park": {
+    "defaultMessage": "阳光乐园"
+  },
+  "coaster.lead": {
+    "defaultMessage": "一个夏日午后，坐在第一排。爬上链条坡，越过顶点，地面迎面扑来。"
+  },
+  "coaster.ride": {
+    "defaultMessage": "坐上去"
+  },
+  "coaster.watch": {
+    "defaultMessage": "在园中观看"
+  },
+  "coaster.hint": {
+    "defaultMessage": "请打开声音。拖动可环顾四周。"
+  },
+  "coaster.kmh": {
+    "defaultMessage": "公里/时"
+  },
+  "coaster.up": {
+    "defaultMessage": "米高"
+  },
+  "coaster.cameras": {
+    "defaultMessage": "电影机位"
+  },
+  "coaster.golden": {
+    "defaultMessage": "黄金时刻"
+  },
+  "coaster.mute": {
+    "defaultMessage": "静音"
+  },
+  "coaster.notice.cinema": {
+    "defaultMessage": "电影机位"
+  },
+  "coaster.notice.seat": {
+    "defaultMessage": "前排视角 · 拖动环顾"
+  },
+  "coaster.notice.soundOn": {
+    "defaultMessage": "声音已开"
+  },
+  "coaster.notice.soundOff": {
+    "defaultMessage": "声音已关"
+  },
+  "coaster.failed": {
+    "defaultMessage": "抱歉，这台设备无法启动过山车。{reason}"
+  },
+  "coaster.step.gates": {
+    "defaultMessage": "打开园门"
+  },
+  "coaster.step.lawns": {
+    "defaultMessage": "修剪草坪"
+  },
+  "coaster.step.weld": {
+    "defaultMessage": "焊接轨道"
+  },
+  "coaster.step.supports": {
+    "defaultMessage": "竖起支架"
+  },
+  "coaster.step.palms": {
+    "defaultMessage": "种下棕榈"
+  },
+  "coaster.step.grass": {
+    "defaultMessage": "长出青草"
+  },
+  "coaster.step.lake": {
+    "defaultMessage": "注满湖水"
+  },
+  "coaster.step.rides": {
+    "defaultMessage": "启动游乐设施"
+  },
+  "coaster.step.stands": {
+    "defaultMessage": "小吃摊开张"
+  },
+  "coaster.step.crowd": {
+    "defaultMessage": "游客入园"
+  },
+  "coaster.step.station": {
+    "defaultMessage": "建造站台"
+  },
+  "coaster.step.tunnel": {
+    "defaultMessage": "挖掘隧道"
+  },
+  "coaster.step.flags": {
+    "defaultMessage": "挂起彩旗"
+  },
+  "coaster.step.train": {
+    "defaultMessage": "列车出库"
+  },
+  "coaster.step.polish": {
+    "defaultMessage": "擦亮车厢，最后一步要几秒钟"
+  },
+  "coaster.step.ready": {
+    "defaultMessage": "准备就绪"
+  },
+  "gpu.title": {
+    "defaultMessage": "此设备无法运行"
+  },
+  "gpu.body": {
+    "defaultMessage": "{game}使用 WebGPU 绘制，需要比这台更新的设备。"
+  },
+  "gpu.back": {
+    "defaultMessage": "返回游戏列表"
+  },
+  "home.unavailable": {
+    "defaultMessage": "需要更新的设备"
+  },
+  "marble.title": {
+    "defaultMessage": "弹珠奇境"
+  },
+  "home.marbleAbout": {
+    "defaultMessage": "点亮五个音铃，推倒多米诺骨牌，奖励 500 分。"
+  },
+  "marble.hint": {
+    "defaultMessage": "下拉蓄力，松开发射。点亮全部五个音铃。"
+  },
+  "marble.play": {
+    "defaultMessage": "轻点左侧或右侧，挥动挡板救球。"
+  },
+  "marble.points": {
+    "defaultMessage": "得分 {score}"
+  },
+  "marble.shots": {
+    "defaultMessage": "余 {count} 次"
+  },
+  "marble.result": {
+    "defaultMessage": "本局得分"
+  },
+  "marble.failed": {
+    "defaultMessage": "游戏加载失败"
+  },
+  "marble.loading": {
+    "defaultMessage": "准备中…"
+  },
+  "marble.mute": {
+    "defaultMessage": "静音"
+  },
+  "marble.unmute": {
+    "defaultMessage": "取消静音"
+  },
+  "marble.left": {
+    "defaultMessage": "左挡板"
+  },
+  "marble.right": {
+    "defaultMessage": "右挡板"
+  },
+  "planet.title": {
+    "defaultMessage": "口袋星球"
+  },
+  "home.planetAbout": {
+    "defaultMessage": "种一片小森林，等兔子来安家。"
+  },
+  "planet.stats": {
+    "defaultMessage": "树木 {count}   ·   兔子 {animals}"
+  },
+  "planet.hint": {
+    "defaultMessage": "拖动星球旋转，轻点草地种树。"
+  },
+  "planet.ocean": {
+    "defaultMessage": "种子需要泥土，试试绿色的草地。"
+  },
+  "planet.waterHint": {
+    "defaultMessage": "把云朵拖到树苗上方，给它下一场雨。"
+  },
+  "planet.rain": {
+    "defaultMessage": "雨水会让附近的树苗长得更快。"
+  },
+  "planet.crowded": {
+    "defaultMessage": "这里有点挤，转一转找块空地吧。"
+  },
+  "planet.grow": {
+    "defaultMessage": "每长成三棵树，就会来一只兔子。"
+  },
+  "planet.rabbit": {
+    "defaultMessage": "兔子搬来了！转转星球找找它。"
+  },
+  "planet.full": {
+    "defaultMessage": "森林已经长满，看看夜晚的星球吧。"
+  },
+  "planet.sow": {
+    "defaultMessage": "种一棵树"
+  },
+  "planet.water": {
+    "defaultMessage": "下一场雨"
+  },
+  "planet.day": {
+    "defaultMessage": "切到白天"
+  },
+  "planet.night": {
+    "defaultMessage": "切到夜晚"
+  },
+  "marble.launchLeft": {
+    "defaultMessage": "向左发射"
+  },
+  "marble.launchRight": {
+    "defaultMessage": "向右发射"
+  },
+  "coaster.photo.start": {
+    "defaultMessage": "极速抓拍"
+  },
+  "coaster.photo.drop": {
+    "defaultMessage": "高空俯冲"
+  },
+  "coaster.photo.loop": {
+    "defaultMessage": "倒悬一刻"
+  },
+  "coaster.photo.roll": {
+    "defaultMessage": "螺旋翻转"
+  },
+  "coaster.photo.hills": {
+    "defaultMessage": "失重山丘"
+  },
+  "coaster.photo.lake": {
+    "defaultMessage": "掠过湖面"
+  },
+  "coaster.photo.exit": {
+    "defaultMessage": "冲出隧道"
+  },
+  "coaster.photo.result": {
+    "defaultMessage": "抓拍成绩"
+  },
+  "coaster.photo.perfect": {
+    "defaultMessage": "完美抓拍  +2"
+  },
+  "coaster.photo.good": {
+    "defaultMessage": "拍到了  +1"
+  },
+  "coaster.photo.aim": {
+    "defaultMessage": "白线进入金区时按快门"
+  },
+  "coaster.photo.wait": {
+    "defaultMessage": "准备抓拍…"
+  },
+  "coaster.photo.snap": {
+    "defaultMessage": "按快门"
+  },
+  "coaster.photo.continue": {
+    "defaultMessage": "继续乘坐"
+  }
+}

@@ -1,5 +1,7 @@
 //! Experimental UI language core. No page-stack or host authority dependencies.
 pub(crate) mod animation;
+#[cfg(feature = "audio")]
+pub mod audio;
 pub mod engine;
 pub(crate) mod error;
 pub mod hls;
@@ -14,6 +16,7 @@ pub mod semantics;
 pub mod session;
 pub mod text;
 pub mod theme;
+pub mod webgpu;
 
 /// A JSON literal as the structured wire value it stands for.
 #[cfg(test)]
@@ -33,7 +36,13 @@ pub use scene::webview::{WebViewFailure, WebViewInbound, WebViewMount, WebViewNo
 #[cfg(feature = "hot-swap")]
 pub use session::Swapped;
 pub use session::ViewSession;
-pub use session::app::{ViewApp, ViewPageId};
+pub use session::app::{ViewApp, ViewPageId, set_app_package_base};
 pub use session::host::{ViewHost, ViewWorker};
 pub use session::image_requests::{ImageRequest, ImageRequests, ImageSource};
 pub use session::metrics::{FrameMetrics, ViewPhases};
+
+/// The system runs low on memory: hidden pages close their video decoders now, each reopening
+/// when its page shows. Call with the platform's memory warning.
+pub fn memory_pressure() {
+    renderer::video_release_hidden();
+}
