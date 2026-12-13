@@ -399,11 +399,12 @@ export type MessageKey = keyof LxAppMessages extends never ? string : Exclude<ke
 export type RichMessageKey = keyof LxAppMessages extends never ? string : keyof LxAppMessageTags & keyof LxAppMessages & string;
 
 /** An untagged key whose message takes no required arguments: `t` takes one a generic lookup picks (`WORDS[value]`). */
-type BareMessageKey = keyof LxAppMessages extends never
+export type BareMessageKey = keyof LxAppMessages extends never
   ? string
   : { [K in keyof LxAppMessages & string]: K extends keyof LxAppMessageTags ? never : {} extends LxAppMessages[K] ? K : never }[keyof LxAppMessages & string];
 
-type MessageArgs<K extends MessageKey | RichMessageKey> = keyof LxAppMessages extends never
+/** The trailing argument tuple for `t(key, ...args)` (empty or optional when the message has no required arguments). */
+export type MessageArgs<K extends MessageKey | RichMessageKey> = keyof LxAppMessages extends never
   ? [args?: Readonly<Record<string, unknown>>]
   : K extends keyof LxAppMessages
     ? {} extends LxAppMessages[K]

@@ -1,4 +1,4 @@
-import { t, type MessageKey, type RichMessageKey, type TagContents } from '../../src/index.js';
+import { t, type BareMessageKey, type MessageArgs, type MessageKey, type RichMessageKey, type TagContents } from '../../src/index.js';
 
 // As the build generates the registry: the import loads the package it augments.
 import type {} from '@lingxia/logic';
@@ -66,3 +66,20 @@ export const inView = <view>{t.rich('terms.only', { link })}</view>;
 export const taggedKey: MessageKey = 'terms.read';
 const richKey: RichMessageKey = 'terms.only';
 export const richLabel: string = t.plain(richKey);
+
+// Pure label tables accept only parameterless keys (`BareMessageKey`) and pass directly to `t`.
+const pureLabels: Record<'on' | 'off', BareMessageKey> = { on: 'status.on', off: 'status.off' };
+export const pureLooked: string = t(pureLabels[state]);
+// @ts-expect-error a `BareMessageKey` rejects keys that require arguments
+export const bareNeedsArgs: BareMessageKey = 'cart.count';
+
+// Mixed tables pair each key with its checked `MessageArgs<K>` without casting `t`.
+type MixedWord = BareMessageKey | { readonly speak: () => string };
+const word = <K extends MessageKey>(key: K, ...args: MessageArgs<K>): MixedWord => ({ speak: () => t(key, ...args) });
+const speakWord = (w: MixedWord): string => (typeof w === 'string' ? t(w) : w.speak());
+export const mixedBare: string = speakWord('home.title');
+export const mixedArgs: string = speakWord(word('cart.count', { count: 2 }));
+// @ts-expect-error missing required argument for `cart.count`
+export const mixedMissing = word('cart.count');
+// @ts-expect-error wrong argument type for `cart.count`
+export const mixedWrong = word('cart.count', { count: 'two' });
