@@ -88,6 +88,12 @@ export function literalAliasHints(
   labelOf?: (path: string) => string,
 ): string[];
 
+/** The first Web Audio member or class `text` calls that View's mixer lacks; feature tests do not count. */
+export function missingAudioCall(text: string): string | undefined;
+
+/** A page's Web Audio build problems: `inputs` are its bundled paths, `sources` its own files' text. */
+export function audioProblems(page: string, inputs: readonly string[], sources?: readonly string[]): string[];
+
 /** Discovers an lxapp or lxplugin's pages under `pages/` in runtime registration order (entry first). */
 export function lxappPages(root: string, manifestName?: string): DiscoveredPage[];
 
