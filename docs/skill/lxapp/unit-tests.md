@@ -32,6 +32,9 @@ await notes.unmount();
   or stop it when `page.signal` aborts.
 - Page timers run on the mount's clock: `await notes.advance(ms)` runs what is
   due; `hide()`/`show()` pause and resume `every`.
+- `mount(page, { visible: false })` is a preloaded tab: only `setup` runs, and
+  the first `show()` runs `onLoad`, `onShow`, `onReady`. `focused: false` opens
+  it in an unfocused window; `setFocused` changes it.
 - A hook or page timer that fails unhandled lands in `notes.failures` and makes
   `unmount` reject; pass `unhandled: 'allow'` to assert them.
 - `liveValue(initial)` is a `Live` to give `createLxMock`; its `set` plays the

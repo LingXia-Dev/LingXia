@@ -893,3 +893,26 @@ test("mount supports page.close(result), opener, surface, navigationBar, and ori
   }
 });
 
+
+test("visible: false mounts a preloaded tab, and its first show enters it", async () => {
+  const calls: string[] = [];
+  const page = definePage({
+    setup(page) {
+      page.visible.watch((v) => calls.push(`visible ${v}`));
+      page.focused.watch((f) => calls.push(`focused ${f}`));
+      return {
+        onLoad(params) { calls.push(`load ${JSON.stringify(params)}`); },
+        onShow() { calls.push("show"); },
+        onReady() { calls.push("ready"); },
+      };
+    },
+  });
+  const mounted = await mount(page, { visible: false, focused: false, params: { tab: 1 } });
+  assert.deepEqual(calls, ["visible false", "focused false"]);
+  await mounted.show();
+  assert.deepEqual(calls.slice(2), ['load {"tab":1}', "visible true", "show", "ready"]);
+  mounted.setFocused(true);
+  await mounted.show();
+  assert.deepEqual(calls.slice(6), ["focused true", "show"]);
+  await mounted.unmount();
+});

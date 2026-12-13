@@ -86,6 +86,17 @@ export interface MountOptions<Params, Messages = never> {
    * ```
    */
   env?: Partial<PageEnvContext>;
+  /**
+   * `false` opens it as a preloaded tab: `setup` runs with `page.visible` false, and `onLoad`,
+   * `onShow` and `onReady` wait for the first `show()`.
+   * @default true
+   */
+  visible?: boolean;
+  /**
+   * Whether the host window has focus as the page opens, for `page.focused`; `setFocused` changes it.
+   * @default true
+   */
+  focused?: boolean;
   /** Mock `page.opener` channel for pages opened by another page. */
   opener?: MountOpener<Messages>;
   /** Mock `page.surface` handle for pages presented in an aside, float, or window surface. */
@@ -131,7 +142,10 @@ export interface MountedPage<D extends PageDefinition> {
   readonly navigationBar: readonly NavigationBarPatch[];
   /** Current orientation lock set via `page.orientation.lock(...)`, or `null` when unlocked. */
   readonly orientation: DeviceOrientation | null;
-  /** Run `onShow`; `{ params }` is a tab switch with params, as `lx.nav.go({ tab, params })` hands them over. */
+  /**
+   * Run `onShow`; `{ params }` is a tab switch with params, as `lx.nav.go({ tab, params })` hands them over.
+   * The first show of a page mounted with `visible: false` enters it: `onLoad`, `onShow`, then `onReady`.
+   */
   show(options?: { params?: ParamsOf<D> }): Promise<void>;
   /** Run `onHide`. */
   hide(): Promise<void>;

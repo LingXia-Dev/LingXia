@@ -151,12 +151,17 @@ function manualClock(getToken) {
 
 export async function mount(definition, options = {}) {
   const hasExplicitLx = Object.prototype.hasOwnProperty.call(options, "lx") && options.lx !== undefined;
-  const { params = {}, plugins, name = "page", leakedTimers = "fail", unhandled = "fail", opener, surface } = options;
+  const {
+    params = {}, plugins, name = "page", leakedTimers = "fail", unhandled = "fail", opener, surface,
+    visible = true, focused = true,
+  } = options;
   const lx = hasExplicitLx ? options.lx : importedLx;
   if (unhandled !== "fail" && unhandled !== "allow") throw new TypeError("mount: unhandled is 'fail' or 'allow'");
   if (options.env !== undefined && (options.env === null || typeof options.env !== "object")) {
     throw new TypeError("mount: env is an object of the fields to change");
   }
+  if (typeof visible !== "boolean") throw new TypeError("mount: visible is a boolean");
+  if (typeof focused !== "boolean") throw new TypeError("mount: focused is a boolean");
   if (opener !== undefined && (opener === null || typeof opener !== "object")) {
     throw new TypeError("mount: opener must be an object ({ send?, onMessage? })");
   }
@@ -277,12 +282,23 @@ export async function mount(definition, options = {}) {
     if (typeof fn === "function") await owner.run(token, () => fn.apply(svc, args));
   };
 
+  // A device's first entry: Load, Show, Ready. A preloaded tab (`visible: false`) ran only `setup`
+  // and waits for its first show; a tab switch with params loads with them.
+  let entered = false;
+  const enter = async (showOptions) => {
+    entered = true;
+    await hook("onLoad", showOptions.params ?? params);
+    await hook("onShow", showOptions);
+    await hook("onReady");
+  };
+
   const path = `pages/${name}/index`;
   try {
     const instanceId = `mount-${++mounted}`;
     scope.__registerDefinedPage(path, definition);
+    scope.__lxSetHostFocus(focused);
     svc = owner.run(token, () =>
-      scope.__LX_CREATE_PAGE__(path, path, instanceId, false, JSON.stringify({ name, params })),
+      scope.__LX_CREATE_PAGE__(path, path, instanceId, false, JSON.stringify({ name, params, visible })),
     );
     svc._bindResult().then((outcome) => {
       settledResult = Object.freeze(outcome);
@@ -304,9 +320,7 @@ export async function mount(definition, options = {}) {
         },
       });
     }
-    await hook("onLoad", params);
-    await hook("onShow", {});
-    await hook("onReady");
+    if (visible) await enter({});
   } catch (error) {
     release();
     throw error;
@@ -341,7 +355,7 @@ export async function mount(definition, options = {}) {
     get orientation() {
       return currentOrientation;
     },
-    show: (options = {}) => hook("onShow", options),
+    show: (options = {}) => (entered ? hook("onShow", options) : enter(options)),
     refresh: async () => {
       refusesRefresh();
       await hook("onRefresh");
