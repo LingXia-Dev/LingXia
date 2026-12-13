@@ -55,6 +55,8 @@ export function render({ data, actions }: View) {
   const completed = todos.filter(todo => todo.completed).length;
   const active = todos.length - completed;
   const visible = todos.filter(todo => filter === 'all' || (filter === 'completed' ? todo.completed : !todo.completed));
+  // The footer packs count, a 3-way SegmentedControl, and Clear completed in one row; keep it
+  // stacked until >768px rather than `env.sizeClass === 'regular'` (600px) so longer locales do not crowd.
   const wide = env.viewport.width > 768;
   const submit = () => {
     const text = draft.value.trim();

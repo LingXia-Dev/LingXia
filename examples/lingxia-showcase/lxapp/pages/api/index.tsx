@@ -150,6 +150,7 @@ export function render({ data, actions }: View) {
               <Card key={group.id} padding="none">
                 <button
                   data-testid={`api-${group.id}-section`}
+                  aria-expanded={Boolean(expanded.value[group.id])}
                   aria-label={t('api.sectionState', { name: t(group.label), state: expanded.value[group.id] ? 'expanded' : 'collapsed' })}
                   onClick={() => toggle(group.id)}
                   className="px-4 py-4 rounded-2xl bg-transparent text-text text-left active:bg-surface-sunken"

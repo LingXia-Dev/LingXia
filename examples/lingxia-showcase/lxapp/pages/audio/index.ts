@@ -89,7 +89,15 @@ export default definePage({
       page.update((d) => {
         d.playback = state.playback;
         d.index = index;
-        d.tracks = state.queue.map((item, i) => ({ id: item.id ?? String(i), title: item.title ?? item.id ?? '' }));
+        const tracksChanged =
+          d.tracks.length !== state.queue.length
+          || state.queue.some((item, i) => {
+            const cur = d.tracks[i];
+            return cur.id !== (item.id ?? String(i)) || cur.title !== (item.title ?? item.id ?? '');
+          });
+        if (tracksChanged) {
+          d.tracks = state.queue.map((item, i) => ({ id: item.id ?? String(i), title: item.title ?? item.id ?? '' }));
+        }
         // `next()` rejects past the last item unless the queue repeats.
         d.hasNext = index >= 0 && (state.repeat === 'all' || index + 1 < state.queue.length);
         d.trackTitle = state.item?.title ?? '';

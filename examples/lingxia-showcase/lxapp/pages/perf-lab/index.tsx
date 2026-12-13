@@ -3,9 +3,6 @@ import { Button } from '@liulidesign/core/Button';
 import { Section } from '@liulidesign/core/Section';
 import { judgeFrames, judgeInput, judgeReveal, type Verdict } from '../../components/perf-judge';
 import type { View } from './$types';
-import type { PageConfig } from '@lingxia/view';
-
-export const config = { title: { message: 'title.perfLab' } } satisfies PageConfig;
 
 type PerfScene = Exclude<View['data']['running'], ''>;
 type PerfRow = View['data']['rows'][number];
@@ -89,7 +86,7 @@ export function render({ data, actions }: View) {
     running.set(false);
   };
   return (
-    <page data-testid="perf-lab" data-scene={scene.value} data-count={String(count)} data-verdict={verdict.value} data-reduced-motion={String(env.reducedMotion)} className="bg-canvas text-text">
+    <page title={t('title.perfLab')} data-testid="perf-lab" data-scene={scene.value} data-count={String(count)} data-verdict={verdict.value} data-reduced-motion={String(env.reducedMotion)} className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
         <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
           <view className="flex-row gap-2 flex-wrap">

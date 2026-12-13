@@ -1,4 +1,4 @@
-import { cx, t, useChannel, useLocal } from '@lingxia/view';
+import { cx, format, t, useChannel, useLocal } from '@lingxia/view';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
 import { Card } from '@liulidesign/core/Card';
@@ -78,7 +78,7 @@ export function render({ actions }: View) {
             </view>
             {latest.value && (
               <text data-testid="channel-last-time" className="text-xs text-muted">
-                {new Date(latest.value.timestamp).toLocaleTimeString()}
+                {format.date(latest.value.timestamp, 'timeSeconds')}
               </text>
             )}
           </Card>
@@ -96,7 +96,7 @@ export function render({ actions }: View) {
                         <text className="text-sm font-mono">{`$${tick.price.toFixed(2)}`}</text>
                         <view className="flex-row items-center gap-3">
                           <text className={cx('text-sm font-medium', changeClass(tick.change))}>{formatChange(tick.change)}</text>
-                          <text className="text-xs text-muted">{new Date(tick.timestamp).toLocaleTimeString()}</text>
+                          <text className="text-xs text-muted">{format.date(tick.timestamp, 'timeSeconds')}</text>
                         </view>
                       </view>
                     ))}
