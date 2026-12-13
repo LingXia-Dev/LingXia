@@ -5,7 +5,7 @@ Authoring runtime, state management, localization helpers, and Node testing harn
 ## Entry Points
 
 - **`@lingxia/logic`** — Core Logic authoring surface:
-  - `lx`: Host capability namespaces (`lx.net`, `lx.storage`, `lx.nav`, `lx.fs`, `lx.ui`, `lx.device`, `lx.app`, etc.; scoped to `PluginLx` inside an `lxplugin`).
+  - `lx`: Host capability namespaces (`lx.network`, `lx.storage`, `lx.nav`, `lx.fs`, `lx.ui`, `lx.device`, `lx.app`, etc.; scoped to `PluginLx` inside an `lxplugin`).
   - `defineApp(config)`: Application lifecycle entry (`lxapp.ts`).
   - `definePage(definition)` & `type<T>()`: Page state, followed `Live` bindings, lifecycle hooks, and View-callable `actions`.
   - `defineStore(initial, options?)` & `derive(sources, compute)`: Shared reactive JSON state across pages, with optional persistence (`persist: { key }` or `{ load, save }`) and structural copy-on-write `store.update(...)`.
@@ -20,7 +20,7 @@ Authoring runtime, state management, localization helpers, and Node testing harn
 ## Quick Example
 
 ```ts
-import { definePage, defineStore, lx, type } from '@lingxia/logic';
+import { definePage, defineStore, type } from '@lingxia/logic';
 
 export const cart = defineStore({ items: [] as string[] });
 
@@ -37,7 +37,7 @@ export default definePage({
         async checkout() {
           page.set({ loading: true });
           try {
-            await lx.net.request({ url: 'https://api.example.com/checkout', method: 'POST' });
+            await fetch('https://api.example.com/checkout', { method: 'POST' });
             await page.close();
           } finally {
             page.set({ loading: false });

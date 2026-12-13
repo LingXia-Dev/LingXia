@@ -5,7 +5,7 @@ Authoring runtime, JSX types, compiler, and Node test harness for LingXia GPU Vi
 ## Entrypoints
 
 - `@lingxia/view` — JSX elements (`<page>`, `<view>`, `<text>`, `<button>`, `<List>`, `<canvas>`, `<video>`, `<webview>`, …), state and resource hooks (`useLocal`, `useRead`, `useAction`, `useChannel`, `useEnv`, `useView`), localization (`t`, `packageText`, `errorText`), and utilities (`cx`, `haptics`, `copy`).
-- `@lingxia/view/theme` — theme pack construction and validation (`defineTheme`).
+- `@lingxia/view/theme` — the default palette (`defaultPalette`) and the slot a role takes on a surface (`roleUnder`).
 - `@lingxia/view/testing` — accessible role/text/test-id Node test harness (`render`, `defaultEnv`).
 - `@lingxia/view/compiler` — GPU View page compiler and static auditor (`buildPages`, `audit`).
 
@@ -31,7 +31,7 @@ export function render({ data, actions }: View) {
 ```ts
 import { render } from '@lingxia/view/testing';
 
-const screen = await render('./pages/home/view.tsx', {
+const screen = await render('./pages/home/index.tsx', {
   data: { title: 'Hello' },
 });
 screen.click(screen.getByRole('button', { name: 'Toggle' }));
