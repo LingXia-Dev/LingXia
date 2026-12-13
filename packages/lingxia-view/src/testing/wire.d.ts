@@ -27,13 +27,14 @@ export type ServedChannel = PageChannel<unknown, unknown>;
  * `env` defaults to `defaultEnv()`; the fields given replace its own. `actions` and `channels` play
  * Logic's side of the page bridge: each name is in the page's action catalog, so `useRead`,
  * `useAction` and `useChannel` take it. An action is called with a copy of its params as the page
- * sends it; its value (or promise) answers, and an `async function*` streams its yields. A channel
+ * sends it and `{ signal }`, which aborts when the page cancels the call, as Logic's action gets them;
+ * its value (or promise) answers, and an `async function*` streams its yields. A channel
  * handler is called once per open with the params and Logic's end, as the Logic action is.
  */
 /** A file a test pastes or drops: its name (typed by its extension), or the copy's fields; `path` defaults to a fresh `lx://temp/…`, `size` to 1024. */
 export type TestFile = string | { name?: string; type?: string; size?: number; path?: string };
 export interface ViewInput {
-  data?: Record<string, unknown>; env?: Partial<Env>; actions?: Record<string, (params: any) => unknown>;
+  data?: Record<string, unknown>; env?: Partial<Env>; actions?: Record<string, (params: any, context: { readonly signal: AbortSignal }) => unknown>;
   channels?: Record<string, (params: unknown, channel: ServedChannel) => void>;
   /** The clock `useNow` and event `timeStamp`s read, epoch ms; it moves only by `advance`. Defaults to when `render` ran. */
   now?: number;

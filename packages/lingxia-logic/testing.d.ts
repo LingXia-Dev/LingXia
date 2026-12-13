@@ -11,7 +11,7 @@ import type {
   SignalOptions,
   UnhandledFailure,
 } from "./dist/index.js";
-import type { PageApi, PageDefinition } from "@lingxia/logic/page";
+import type { ActionContext, PageApi, PageDefinition } from "@lingxia/logic/page";
 import type { LiveValue } from "./dist/testing/mock.js";
 
 export { createLxMock, liveValue } from "./dist/testing/mock.js";
@@ -34,7 +34,13 @@ type Declared<D> = D extends { readonly __lxPage: infer P } ? P : never;
 type ParamsOf<D> = Declared<D> extends { readonly params: infer P } ? P : never;
 type ResultOf<D> = Declared<D> extends { readonly result: infer R } ? R : never;
 type MessagesOf<D> = Declared<D> extends { readonly messages: infer M } ? M : never;
-type ActionsOf<D> = Declared<D> extends { readonly actions: infer A } ? A : never;
+type ActionsOf<D> = Declared<D> extends { readonly actions: infer A } ? { readonly [K in keyof A]: MountedAction<A[K]> } : never;
+/** An action as a test calls it: an `ActionContext` it takes second may be left out, and `mount` passes one. */
+type MountedAction<F> = F extends (...args: infer P) => infer R
+  ? P extends [infer Payload, ActionContext]
+    ? ([Payload] extends [void] ? (payload?: Payload, context?: ActionContext) => R : (payload: Payload, context?: ActionContext) => R)
+    : F
+  : F;
 type DataOf<D> = D extends { readonly data: infer Data } ? Data : never;
 type ApiOf<D> = Declared<D> extends { readonly params: infer P; readonly result: infer R; readonly messages: infer M }
   ? PageApi<DataOf<D>, P, R, M>
@@ -99,7 +105,10 @@ export interface MountOptions<Params, Messages = never> {
 export interface MountedPage<D extends PageDefinition> {
   /** The page's current `data`, after every `page.update` so far. */
   readonly data: DeepReadonly<DataOf<D>>;
-  /** The page's actions as it wrote them: a sync action returns, an async generator streams. */
+  /**
+   * The page's actions as it wrote them: a sync action returns, an async generator streams. One
+   * called without a second argument gets `{ signal }` as from the View, a signal that never aborts.
+   */
   readonly actions: ActionsOf<D>;
   /** The object `setup` received. */
   readonly page: ApiOf<D>;

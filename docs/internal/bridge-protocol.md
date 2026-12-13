@@ -160,7 +160,9 @@ after `cancel` or `ch.close`.
 - `res` is terminal for unary/streaming requests (no `event` may follow). For subscriptions, `res`
   confirms establishment and events follow until close.
 - `cancel` is best-effort; the initiator SHOULD still expect a terminal `res` (commonly
-  `E_ABORT`).
+  `E_ABORT`). For a page action the host answers `E_ABORT` at once and aborts the `signal` of the
+  `{ signal }` context the action took as its second argument; an `async *` action also gets
+  `return()`. Logic work that ignores the signal runs on, and its result is dropped.
 - A failed `res` carries `{ code, message, reason?, data? }`: `code` is always a string, `message`
   is English for a log, `reason` names the business case. Numeric codes never reach the wire.
 

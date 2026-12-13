@@ -165,8 +165,8 @@ type FailureCode<C extends string> = string extends C ? unknown
 type FailureCodeError<C extends string> = { "LingXia type error": `'${C}' is not an error code: use an E_ code LingXia defines, or the app's own in upper snake case without E_, BRIDGE_ or VIEW_` };
 
 /**
- * What a call takes after its payload, as `fetch` does. `signal` aborting cancels the call: Logic is
- * told, as a stream's `cancel()` tells it, and the call rejects with the signal's `reason`.
+ * What a call takes after its payload, as `fetch` does. `signal` aborting cancels the call: the
+ * signal the Logic action takes in its `ActionContext` aborts, and the call rejects with the signal's `reason`.
  */
 export interface CallOptions { readonly signal?: AbortSignal }
 /**
@@ -448,7 +448,7 @@ export type ActionResource<P extends unknown[], R, E = LxError> = (
    * A press handler by itself. Unmounting cancels the call in flight; a call after it resolves `E_ABORT`.
    */
   run: Callable<P, Promise<ActionOutcome<R, E>>>;
-  /** Cancels the call in flight: Logic is told, and `status` is `canceled`. */
+  /** Cancels the call in flight: the action's `ActionContext` signal aborts, and `status` is `canceled`. */
   cancel(): void;
 };
 /** `useAction` on a streaming action: `value` is the latest item, `result` the return once `done`. */

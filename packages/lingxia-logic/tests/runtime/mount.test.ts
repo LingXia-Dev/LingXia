@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { definePage, defineStore, derive, lx, LxError, requirePlugin, type, type PageLike } from "@lingxia/logic";
+import { definePage, defineStore, derive, lx, LxError, requirePlugin, type, type ActionContext, type PageLike } from "@lingxia/logic";
 import { createLxMock, liveValue, mount, setLx, type LxMockOverrides } from "@lingxia/logic/testing";
 import { lxNow } from "./fixtures/lx-now.mjs";
 import attachPage from "./fixtures/attach-page.ts";
@@ -710,6 +710,34 @@ test("a page without onRefresh refuses a refresh, as a device without pullToRefr
       // @ts-expect-error mounted.data is read-only, as page.data is
       mounted.data.n = 1;
     });
+  } finally {
+    await mounted.unmount();
+  }
+});
+
+test("a mounted action gets { signal } as from the View, or the context the test passes", async () => {
+  const heard: unknown[] = [];
+  const page = definePage({
+    data: {},
+    actions: {
+      async search(query: string, { signal }: ActionContext) {
+        heard.push([query, signal.aborted]);
+        await new Promise<void>((resolve) => signal.aborted ? resolve() : signal.addEventListener("abort", () => resolve()));
+        heard.push("stopped");
+      },
+      refresh(_: void, { signal }: ActionContext) {
+        heard.push(typeof signal.aborted === "boolean");
+      },
+    },
+  });
+  const mounted = await mount(page, { lx: createLxMock() });
+  try {
+    mounted.actions.refresh();
+    const controller = new AbortController();
+    const running = mounted.actions.search("tea", { signal: controller.signal });
+    controller.abort();
+    await running;
+    assert.deepEqual(heard, [true, ["tea", false], "stopped"]);
   } finally {
     await mounted.unmount();
   }

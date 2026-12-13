@@ -654,6 +654,18 @@ impl PendingRequestGuard {
     ) -> (oneshot::Receiver<()>, Self) {
         Arc::new(PendingRequestRegistry::default()).register(id.to_owned(), work_id)
     }
+
+    /// As `detached_for_test`, with a function that cancels the request as the View's `cancel` does.
+    #[cfg(test)]
+    pub(crate) fn cancelable_for_test(
+        id: &str,
+        work_id: SessionWorkId,
+    ) -> (oneshot::Receiver<()>, Self, impl Fn()) {
+        let registry = Arc::new(PendingRequestRegistry::default());
+        let (cancel_rx, guard) = registry.register(id.to_owned(), work_id);
+        let id = id.to_owned();
+        (cancel_rx, guard, move || registry.cancel(work_id, &id))
+    }
 }
 
 impl Drop for PendingRequestGuard {

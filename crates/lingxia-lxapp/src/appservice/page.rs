@@ -393,6 +393,33 @@ async fn await_channel_call_or_cancel<T>(
     }
 }
 
+/// An action's second argument, `{ signal }`, and the controller that aborts it when the View
+/// cancels the call, so Logic stops the work instead of finishing into a call nobody awaits.
+struct ActionCall {
+    controller: JSObject,
+    abort: JSFunc,
+    context: JSObject,
+}
+
+impl ActionCall {
+    fn abort(&self) {
+        let _ = self.abort.call::<_, ()>(Some(self.controller.clone()), ());
+    }
+}
+
+fn action_call(ctx: &JSContext) -> JSResult<ActionCall> {
+    let controller: JSObject = ctx.eval(Source::from_bytes("new AbortController()"))?;
+    let abort: JSFunc = controller.get("abort")?;
+    let signal: JSValue = controller.get("signal")?;
+    let context = JSObject::new(ctx);
+    context.set("signal", signal)?;
+    Ok(ActionCall {
+        controller,
+        abort,
+        context,
+    })
+}
+
 /// The JS argument for a View's params; absent or `null` passes none.
 fn payload_arg(ctx: &JSContext, payload: Option<Payload>) -> Option<JSValue> {
     payload
@@ -618,18 +645,15 @@ impl PageSvc {
             ));
         };
 
-        let call_arg = payload_arg(&ctx, params);
+        let call_arg = payload_arg(&ctx, params).unwrap_or_else(|| JSValue::undefined(&ctx));
+        let call = action_call(&ctx).map_err(|e| rpc_error_thrown(&ctx, e))?;
 
-        let fut = async {
-            match call_arg {
-                Some(val) => js_func.call_async::<_, JSValue>(None, (val,)).await,
-                None => js_func.call_async::<_, JSValue>(None, ()).await,
-            }
-        };
+        let fut = js_func.call_async::<_, JSValue>(None, (call_arg, call.context.clone()));
 
         let value = tokio::select! {
             biased;
             _ = &mut cancel_rx => {
+                call.abort();
                 return Err(RpcError::new(code::ABORT, None));
             }
             res = fut => {
@@ -641,7 +665,7 @@ impl PageSvc {
         };
 
         if let Some(iterator) = maybe_get_async_iterator(&ctx, &value)? {
-            return self
+            let streamed = self
                 .consume_async_iterator(
                     req_id,
                     iterator,
@@ -650,6 +674,10 @@ impl PageSvc {
                     outbound.as_ref(),
                 )
                 .await;
+            if streamed.as_ref().is_err_and(|e| e.code == code::ABORT) {
+                call.abort();
+            }
+            return streamed;
         }
 
         js_payload(value, gpu)

@@ -37,6 +37,22 @@ export default definePage({
 - The call is synchronous; replication is asynchronous. `await page.flush()`
   waits until the View has everything written so far.
 
+## Canceled calls
+
+Every action gets `{ signal }: ActionContext` after its payload; it aborts when the View cancels the
+call (`useRead` re-reading, `useAction().cancel()`, the call's own `signal`, an unmount). The View's
+call has already rejected, so the action's result goes nowhere: pass `signal` to `fetch` and `lx.*`,
+and check it before writing to `page` or a store, or a stale answer overwrites a newer one.
+
+```ts
+async search(query: string, { signal }: ActionContext) {
+  const res = await fetch(`${API}/search?q=${query}`, { signal });
+  const hits = await res.json();
+  if (!signal.aborted) page.set({ hits });
+},
+async clear(_: void, { signal }: ActionContext) {},  // no payload: the first parameter is `void`
+```
+
 ## Stream
 
 A View-started operation that yields chunks and ends: `request → events* →

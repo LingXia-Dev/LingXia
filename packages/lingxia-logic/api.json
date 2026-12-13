@@ -5,6 +5,7 @@
   "version": "0.32.0",
   "exports": {
     "@lingxia/logic": [
+      "ActionContext",
       "ActionSheetOptions",
       "ActionSheetResult",
       "ActivateTarget",
@@ -385,6 +386,7 @@
       "type"
     ],
     "@lingxia/logic/page": [
+      "ActionContext",
       "DateParts",
       "Declared",
       "ErrorOf",
@@ -1008,7 +1010,7 @@
       "examples": [
         "import { defineApp } from '@lingxia/logic';\n\nexport default defineApp({\n  onLaunch() {},\n  onOpen(link) {\n    return link.query.id ? { page: 'detail', params: { id: link.query.id } } : undefined;\n  },\n});"
       ],
-      "source": "src/page.ts:483"
+      "source": "src/page.ts:520"
     },
     {
       "path": "definePage",
@@ -1031,6 +1033,7 @@
         }
       ],
       "types": [
+        "ActionContext",
         "AppErrorCode",
         "Declared",
         "DeviceOrientation",
@@ -1059,7 +1062,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:427"
+      "source": "src/page.ts:464"
     },
     {
       "path": "definePlugin",
@@ -9089,6 +9092,21 @@
   ],
   "types": [
     {
+      "name": "ActionContext",
+      "summary": "What an action gets after its payload, from the View's call: `signal` aborts when the View cancels it (`useRead` re-reading, `useAction().cancel()`, its own `{ signal }`, an unmount).",
+      "description": "What an action gets after its payload, from the View's call: `signal` aborts when the View\ncancels it (`useRead` re-reading, `useAction().cancel()`, its own `{ signal }`, an unmount).\nPass it on to `fetch` and `lx.*`, and check it before writing a result back:\n\n```ts\nimport { definePage, type ActionContext } from '@lingxia/logic';\n\nexport default definePage({\n  data: { hits: [] as string[] },\n  setup: (page) => ({\n    actions: {\n      async search(query: string, { signal }: ActionContext) {\n        const res = await fetch(`https://example.com/search?q=${query}`, { signal });\n        const hits: string[] = await res.json();\n        if (!signal.aborted) page.set({ hits });\n      },\n      // Without a payload, the first parameter is `void`.\n      async clear(_: void, { signal }: ActionContext) {\n        if (!signal.aborted) page.set({ hits: [] });\n      },\n    },\n  }),\n});\n```",
+      "fields": [
+        {
+          "name": "signal",
+          "type": "AbortSignal",
+          "required": true,
+          "summary": "Aborts when the View cancels the call; the View's call has already rejected by then.",
+          "description": "Aborts when the View cancels the call; the View's call has already rejected by then."
+        }
+      ],
+      "source": "src/page.ts:297"
+    },
+    {
       "name": "ActionSheetOptions",
       "summary": "The choices `lx.ui.actionSheet` shows.",
       "description": "The choices `lx.ui.actionSheet` shows.",
@@ -12844,7 +12862,7 @@
       "description": "The page's error map, as a type error when a key is not an app code.",
       "text": "[ NotAppCode<Errors> ] extends [ never ] ? unknown : { 'LingXia type error': `'${NotAppCode<Errors> & string}' is not an app error code: write upper snake case without E_, BRIDGE_ or VIEW_`; }",
       "fields": [],
-      "source": "src/page.ts:317"
+      "source": "src/page.ts:354"
     },
     {
       "name": "ErrorOf",
@@ -12852,7 +12870,7 @@
       "description": "What a page definition's actions fail with: its `PageError`.",
       "text": "P extends { readonly __lxPage: { readonly errors: infer T; }; } ? T : never",
       "fields": [],
-      "source": "src/page.ts:362"
+      "source": "src/page.ts:399"
     },
     {
       "name": "ExactApp",
@@ -12902,7 +12920,7 @@
           "description": "Sees each failure nothing handled, one call at a time and never inside the failing stack;\nit observes only (the return is ignored). Development builds still fail loudly. Its own\nthrow is logged, not reported again."
         }
       ],
-      "source": "src/page.ts:457"
+      "source": "src/page.ts:494"
     },
     {
       "name": "ExternalPageName",
@@ -13501,7 +13519,7 @@
       "summary": "A followed key that is also in `data`, as a type error.",
       "description": "A followed key that is also in `data`, as a type error.",
       "fields": [],
-      "source": "src/page.ts:392"
+      "source": "src/page.ts:429"
     },
     {
       "name": "ForbidSetupAndActions",
@@ -13509,7 +13527,7 @@
       "description": "Rejects passing both `setup` and top-level `actions`.",
       "text": "unknown extends S ? unknown : unknown extends A ? unknown : { setup?: { 'LingXia type error': 'give setup or actions, not both; with setup, return actions from it'; }; }",
       "fields": [],
-      "source": "src/page.ts:514"
+      "source": "src/page.ts:551"
     },
     {
       "name": "FsCopyOptions",
@@ -15234,7 +15252,7 @@
       "description": "The messages a page definition declares.",
       "text": "P extends { readonly __lxPage: { readonly messages: infer T; }; } ? T : never",
       "fields": [],
-      "source": "src/page.ts:360"
+      "source": "src/page.ts:397"
     },
     {
       "name": "MoreAction",
@@ -16549,7 +16567,7 @@
           "description": "Settles once, when either side ends the channel. Never rejects."
         }
       ],
-      "source": "src/page.ts:326"
+      "source": "src/page.ts:363"
     },
     {
       "name": "PageChannel.closed",
@@ -16564,7 +16582,7 @@
           "description": "The failure it ended in; absent when it ended cleanly."
         }
       ],
-      "source": "src/page.ts:340"
+      "source": "src/page.ts:377"
     },
     {
       "name": "PageDeclarations",
@@ -16614,7 +16632,7 @@
           "description": "Data keys that show a `Live` (a store, `store.pick(…)`, a host `Live`), current from the first\nframe until the page unloads: `follow: { plan: session.pick(s => s.plan) }`. Read-only in\n`update` and `set`; change the source instead."
         }
       ],
-      "source": "src/page.ts:365"
+      "source": "src/page.ts:402"
     },
     {
       "name": "PageDefinition",
@@ -16630,7 +16648,7 @@
         },
         {
           "name": "actions",
-          "type": "{ readonly [K in keyof (unknown extends A ? SetupActions : A extends (...args: never[]) => unknown ? DirectActions : A)]: (unknown extends A ? SetupActions : A extends (...args: never[]) => unknown ? DirectActions : A)[K] extends (...args: infer P) => infer R ? R extends AsyncIterable<unknown> ? (unknown extends A ? SetupActions : A extends (...args: never[]) => unknown ? DirectActions : A)[K] : (...args: P) => Promise<Awaited<R>> : never; }",
+          "type": "{ readonly [K in keyof (unknown extends A ? SetupActions : A extends (...args: never[]) => unknown ? DirectActions : A)]: (unknown extends A ? SetupActions : A extends (...args: never[]) => unknown ? DirectActions : A)[K] extends (...args: infer P) => infer R ? R extends AsyncIterable<unknown> ? (...args: P extends [infer Payload, ActionContext] ? 0 extends 1 & Payload ? [payload?: any] : [Payload] extends [void] ? [] : undefined extends Payload ? [payload?: Payload | undefined] : [payload: Payload] : P) => R : (...args: P extends [infer Payload, ActionContext] ? 0 extends 1 & Payload ? [payload?: any] : [Payload] extends [void] ? [] : undefined extends Payload ? [payload?: Payload | undefined] : [payload: Payload] : P) => Promise<Awaited<R>> : never; }",
           "required": true,
           "summary": "The page's actions, as the View calls them.",
           "description": "The page's actions, as the View calls them."
@@ -16643,7 +16661,7 @@
           "description": "What the page declares, for the type system only."
         }
       ],
-      "source": "src/page.ts:277"
+      "source": "src/page.ts:314"
     },
     {
       "name": "PageDefinition.__lxPage",
@@ -16686,7 +16704,7 @@
           "description": "What its actions fail with: its declared codes, then the framework's; `unknown` for any page."
         }
       ],
-      "source": "src/page.ts:283"
+      "source": "src/page.ts:320"
     },
     {
       "name": "PageEnvContext",
@@ -16716,7 +16734,7 @@
       "description": "A failure a page's action can reject with, as the View receives it: each code `errors` declares\nwith its `data`, and every framework code. Narrow it with `isLxError(error, code)`.",
       "text": "{ [C in keyof Errors & string]: Received<DeclaredFailure<C, Errors[C]>>; }[keyof Errors & string] | { [C in LxErrorCode]: Received<LxFailure<C>>; }[LxErrorCode]",
       "fields": [],
-      "source": "src/page.ts:301"
+      "source": "src/page.ts:338"
     },
     {
       "name": "PageEveryOptions",
@@ -17217,7 +17235,7 @@
       "description": "The params a page definition declares.",
       "text": "P extends { readonly __lxPage: { readonly params: infer T; }; } ? T : never",
       "fields": [],
-      "source": "src/page.ts:356"
+      "source": "src/page.ts:393"
     },
     {
       "name": "PermissionApi",
@@ -18556,7 +18574,7 @@
       "description": "Picks `actions` when given directly, else the `actions` returned from `setup`.",
       "text": "unknown extends A ? SetupActions : A extends (...args: never[]) => unknown ? DirectActions : A",
       "fields": [],
-      "source": "src/page.ts:502"
+      "source": "src/page.ts:539"
     },
     {
       "name": "ResolvedPlugin",
@@ -18572,7 +18590,7 @@
       "description": "The result a page definition declares.",
       "text": "P extends { readonly __lxPage: { readonly result: infer T; }; } ? T : never",
       "fields": [],
-      "source": "src/page.ts:358"
+      "source": "src/page.ts:395"
     },
     {
       "name": "RouteTarget",
@@ -21455,7 +21473,7 @@
       "description": "A page's data with its followed keys.",
       "text": "[ keyof Follow ] extends [ never ] ? Data : Data & FollowedData<Follow>",
       "fields": [],
-      "source": "src/page.ts:400"
+      "source": "src/page.ts:437"
     },
     {
       "name": "WorkspaceApi",
@@ -21654,7 +21672,7 @@
           "description": "Builds the actions once per instance (`page => ({ … })`), or gives a plain object of action functions when they need no `page`. Not with `setup`."
         }
       ],
-      "source": "src/page.ts:439"
+      "source": "src/page.ts:476"
     },
     {
       "name": "definePage(definition).actions",
@@ -21669,7 +21687,7 @@
           "description": ""
         }
       ],
-      "source": "src/page.ts:499"
+      "source": "src/page.ts:536"
     },
     {
       "name": "lx.clipboard.read()",

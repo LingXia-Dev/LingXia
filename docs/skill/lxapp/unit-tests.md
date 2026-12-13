@@ -37,6 +37,8 @@ await notes.unmount();
 - `liveValue(initial)` is a `Live` to give `createLxMock`; its `set` plays the
   host reporting a change. `notes.env` is one for `page.env`: start it with
   `mount(page, { env })`, change it with `notes.env.set(...)`.
+- An action gets `{ signal }` second unless the test passes one: `notes.actions.search('tea', { signal })`
+  then `controller.abort()` plays the View canceling it.
 - `await notes.refresh()` is a pull to refresh; it rejects `E_INVALID_STATE` on a page without `onRefresh`. `await using notes = await mount(…)`
   unmounts at the end of the scope.
 
@@ -69,7 +71,8 @@ handler's: `click(el, { detail: 2, shiftKey: true })`, `wheel(el, { …, deltaY 
   `screen.advance(ms)` moves it, running each `useTimer`/`useEvery` at its own
   time.
 - `render(page, { actions: { load: async params => … }, channels: { feed(params, channel) { … } } })`
-  serves the page's actions (`async function*` streams) and `useChannel`; `await screen.settle()`
+  serves the page's actions (`async function*` streams; each also gets `{ signal }`, aborted when the
+  page cancels) and `useChannel`; `await screen.settle()`
   after a step lets the answers and frames run.
 - `screen.hold(el, ms)` holds a `<button repeat>`: a press, one every 100 ms
   for `ms` on the same clock, then the release.

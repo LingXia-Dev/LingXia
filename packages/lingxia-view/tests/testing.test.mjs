@@ -156,6 +156,37 @@ export function render() {
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test('a served action gets { signal } second, and the page canceling it aborts the signal', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'lingxia-view-testing-signal-'));
+  try {
+    await writeFile(join(root, 'lxapp.json'), '{}');
+    await writeFile(join(root, 'page.tsx'), `import { useAction, useView } from '@lingxia/view';
+export function render() {
+  const { actions } = useView();
+  const search = useAction(actions.search);
+  return <view>
+    <text data-testid="state">{search.status}</text>
+    <button data-testid="go" onClick={() => search.run('tea')}>Go</button>
+    <button data-testid="stop" onClick={() => search.cancel()}>Stop</button>
+  </view>;
+}
+`);
+    const heard = [];
+    const screen = await render(join(root, 'page.tsx'), { actions: {
+      search: (query, { signal }) => new Promise(resolve => {
+        heard.push(query);
+        signal.addEventListener('abort', () => { heard.push('aborted'); resolve(); });
+      }),
+    } });
+    screen.press(screen.getByTestId('go'));
+    await screen.settle();
+    screen.press(screen.getByTestId('stop'));
+    await screen.settle();
+    assert.deepEqual(heard, ['tea', 'aborted']);
+    assert.equal(textOf(screen.getByTestId('state')), 'canceled');
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test('a page\'s copy lands on screen.clipboard, and its promise settles as on a device', async () => {
   const root = await mkdtemp(join(tmpdir(), 'lingxia-view-testing-copy-'));
   try {

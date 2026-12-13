@@ -313,9 +313,14 @@ export async function mount(definition, options = {}) {
   }
 
   // Called as the page wrote them, so a sync action stays sync and an async generator streams.
+  // As the runtime does, the payload comes with `{ signal }` unless the test passes its own second
+  // argument (a context, or a channel for a channel action).
   const actions = {};
   for (const [key, fn] of Object.entries(svc.config.actions || {})) {
-    actions[key] = (...args) => owned(token, owner.run(token, () => fn.apply(undefined, args)));
+    actions[key] = (...args) => {
+      const call = args.length >= 2 ? args : [args[0], { signal: new AbortController().signal }];
+      return owned(token, owner.run(token, () => fn.apply(undefined, call)));
+    };
   }
   const mountedPage = {
     get data() {

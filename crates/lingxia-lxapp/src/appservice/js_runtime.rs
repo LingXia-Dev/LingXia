@@ -2157,6 +2157,144 @@ mod worker_assignment_tests {
             .await;
     }
 
+    /// The View canceling a unary action aborts the `signal` the action takes second, so Logic
+    /// stops the work rather than finishing into a call nobody awaits.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_canceled_action_aborts_its_signal() {
+        use crate::bridge::{AppServiceCommand, PendingRequestGuard, SessionWorkId};
+        use rong::{JSEngine, RongJS, Source};
+        tokio::task::LocalSet::new()
+            .run_until(async {
+                let root = tempfile::tempdir().unwrap();
+                let platform = Arc::new(
+                    lingxia_platform::Platform::new(
+                        root.path().join("data").display().to_string(),
+                        root.path().join("cache").display().to_string(),
+                        "en-US".to_string(),
+                    )
+                    .unwrap(),
+                );
+                let appid = format!("app.lingxia.action-signal.{}", uuid::Uuid::new_v4());
+                crate::lxapp::register_synthetic_lxapp(appid.clone());
+                let app = crate::lxapp::TestApp(Arc::new(
+                    crate::LxApp::new_with_session_class_for_test(
+                        appid.clone(),
+                        platform,
+                        crate::appservice::LxAppWorkers::init(1).unwrap(),
+                        crate::lxapp::AppSessionClass::StandardApp,
+                    )
+                    .unwrap(),
+                ));
+                app.bind_arc();
+                let runtime = RongJS::runtime();
+                let ctx = runtime.context();
+                super::register_app_ctx(&ctx, &app);
+                super::app::init(&ctx).unwrap();
+                super::page::init(&ctx).unwrap();
+                rong_modules::init(&ctx, super::RONG_MODULES).unwrap();
+                let page = crate::page::PageInstance::new_headless(
+                    appid.clone(),
+                    "pages/home/index".to_string(),
+                    &app,
+                );
+                let instance = page.instance_id_string();
+                app.state
+                    .lock()
+                    .unwrap()
+                    .pages_by_id
+                    .lock()
+                    .unwrap()
+                    .insert(instance.clone(), page);
+                let script = format!(
+                    "__registerApp({{ onLaunch() {{}} }}); \
+                     __registerPage('pages/home/index', {{ data: {{}}, actions: {{ \
+                       search(query, {{ signal }}) {{ \
+                         globalThis.__query = query; \
+                         return new Promise((resolve) => {{ \
+                           signal.addEventListener('abort', () => {{ globalThis.__aborted = signal.reason.name; resolve(); }}); \
+                         }}); \
+                       }} }} }}); \
+                     __LX_CREATE_PAGE__('pages/home/index', null, {instance:?});"
+                );
+                ctx.eval::<()>(Source::from_bytes(script)).unwrap();
+                let mut current = Some(ctx);
+                let bridge_message = |message| super::ServiceMessage::CallPageSvc {
+                    lxapp: app.clone(),
+                    path: "pages/home/index".to_string(),
+                    page_instance_id: Some(instance.clone()),
+                    source: super::PageSvcSource::Bridge {
+                        message: Box::new(message),
+                    },
+                };
+                let work_id = SessionWorkId::for_test(1);
+                super::lxapp_service_handler(
+                    0,
+                    runtime.clone(),
+                    bridge_message(AppServiceCommand::BeginSessionWork { work_id }),
+                    &mut current,
+                )
+                .await;
+                let (cancel_rx, pending_request, cancel) =
+                    PendingRequestGuard::cancelable_for_test("s1", work_id);
+                super::lxapp_service_handler(
+                    0,
+                    runtime.clone(),
+                    bridge_message(AppServiceCommand::Req {
+                        work_id: Some(work_id),
+                        outbound: None,
+                        id: "s1".to_string(),
+                        method: "search".to_string(),
+                        params: Some(crate::bridge::Payload::Json("\"tea\"".to_string())),
+                        cancel_rx,
+                        pending_request,
+                        sent_us: 0,
+                    }),
+                    &mut current,
+                )
+                .await;
+                // Cancel only once the action runs: a cancel before it starts never calls it.
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                let started = super::ServiceMessage::Eval {
+                    capture_calls: false,
+                    lxapp: app.clone(),
+                    script: "(async () => { \
+                       while (globalThis.__query === undefined) await new Promise((r) => setTimeout(r, 1)); \
+                       return true; \
+                     })()"
+                        .to_string(),
+                    tx,
+                };
+                super::lxapp_service_handler(0, runtime.clone(), started, &mut current).await;
+                tokio::time::timeout(Duration::from_secs(5), rx)
+                    .await
+                    .expect("the action started")
+                    .unwrap()
+                    .unwrap();
+                cancel();
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                let wait = super::ServiceMessage::Eval {
+                    capture_calls: false,
+                    lxapp: app.clone(),
+                    script: "(async () => { \
+                       while (globalThis.__aborted === undefined) await new Promise((r) => setTimeout(r, 1)); \
+                       return [globalThis.__query, globalThis.__aborted]; \
+                     })()"
+                        .to_string(),
+                    tx,
+                };
+                super::lxapp_service_handler(0, runtime.clone(), wait, &mut current).await;
+                assert_eq!(
+                    tokio::time::timeout(Duration::from_secs(5), rx)
+                        .await
+                        .expect("the action heard the cancel")
+                        .unwrap()
+                        .unwrap(),
+                    "[\"tea\",\"AbortError\"]"
+                );
+            })
+            .await;
+    }
+
     /// Counts the Logic contexts whose last Rust owner let go.
     #[derive(Clone)]
     struct ReleaseProbe(Arc<std::sync::atomic::AtomicUsize>);

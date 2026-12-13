@@ -264,9 +264,46 @@ export interface PageEveryOptions {
 /** Page actions as the View calls them: each resolves to its result. */
 type ViewCallable<A> = {
   readonly [K in keyof A]: A[K] extends (...args: infer P) => infer R
-    ? R extends AsyncIterable<unknown> ? A[K] : (...args: P) => Promise<Awaited<R>>
+    ? R extends AsyncIterable<unknown> ? (...args: ViewArgs<P>) => R : (...args: ViewArgs<P>) => Promise<Awaited<R>>
     : never;
 };
+
+/**
+ * What an action gets after its payload, from the View's call: `signal` aborts when the View
+ * cancels it (`useRead` re-reading, `useAction().cancel()`, its own `{ signal }`, an unmount).
+ * Pass it on to `fetch` and `lx.*`, and check it before writing a result back:
+ *
+ * ```ts
+ * import { definePage, type ActionContext } from '@lingxia/logic';
+ *
+ * export default definePage({
+ *   data: { hits: [] as string[] },
+ *   setup: (page) => ({
+ *     actions: {
+ *       async search(query: string, { signal }: ActionContext) {
+ *         const res = await fetch(`https://example.com/search?q=${query}`, { signal });
+ *         const hits: string[] = await res.json();
+ *         if (!signal.aborted) page.set({ hits });
+ *       },
+ *       // Without a payload, the first parameter is `void`.
+ *       async clear(_: void, { signal }: ActionContext) {
+ *         if (!signal.aborted) page.set({ hits: [] });
+ *       },
+ *     },
+ *   }),
+ * });
+ * ```
+ */
+export interface ActionContext {
+  /** Aborts when the View cancels the call; the View's call has already rejected by then. */
+  readonly signal: AbortSignal;
+}
+
+/** The View's arguments for an action: its payload alone, without the `ActionContext` the runtime adds. */
+type ViewArgs<P> = P extends [infer Payload, ActionContext]
+  ? (0 extends 1 & Payload ? [payload?: any]
+    : [Payload] extends [void] ? [] : undefined extends Payload ? [payload?: Payload] : [payload: Payload])
+  : P;
 
 /**
  * What `definePage` returns, the page's type. `View<typeof page>` and

@@ -477,16 +477,19 @@ function serveBridge(host, actions = {}, channels = {}, clipboard) {
   const open = new Map(), running = new Map(), unanswered = [];
   let handled = 0;
   const answer = (id, settled) => { if (running.delete(id)) receive({ v: 2, kind: 'res', id, ...settled }); };
+  // As Logic's runtime does: the payload, then `{ signal }`, which aborts when the page cancels.
   const call = message => {
+    const controller = new AbortController();
     let result;
-    try { result = actions[message.method](copy(message.params)); } catch (error) { return receive({ v: 2, kind: 'res', id: message.id, ok: false, error: wireError(error) }); }
+    try { result = actions[message.method](copy(message.params), { signal: controller.signal }); } catch (error) { return receive({ v: 2, kind: 'res', id: message.id, ok: false, error: wireError(error) }); }
     if (typeof result?.then !== 'function') return receive({ v: 2, kind: 'res', id: message.id, ok: true, result: copy(result) });
-    running.set(message.id, {});
+    running.set(message.id, { controller });
     result.then(value => answer(message.id, { ok: true, result: copy(value) }), error => answer(message.id, { ok: false, error: wireError(error) }));
   };
   const stream = async message => {
-    const items = actions[message.method](copy(message.params));
-    running.set(message.id, items);
+    const controller = new AbortController();
+    const items = actions[message.method](copy(message.params), { signal: controller.signal });
+    running.set(message.id, { controller, items });
     try {
       for (let seq = 0; ; seq++) {
         const next = await items.next();
@@ -508,9 +511,10 @@ function serveBridge(host, actions = {}, channels = {}, clipboard) {
         if (message.kind === 'req' && Object.hasOwn(actions, message.method)) {
           if (isStream(actions[message.method])) stream(message); else call(message);
         } else if (message.kind === 'cancel' && running.has(message.id)) {
-          const items = running.get(message.id);
+          const { controller, items } = running.get(message.id);
           running.delete(message.id);
-          items.return?.(undefined);
+          controller.abort();
+          items?.return?.(undefined);
         } else if (message.kind === 'ch.open') {
           if (!Object.hasOwn(channels, message.topic))
             throw Error(`render: the page opens ${message.topic} as a channel; serve it under channels, as ${message.topic}(params, channel) { … }`);
