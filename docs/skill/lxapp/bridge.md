@@ -15,6 +15,12 @@ Never push per-chunk or per-event data with `page.update`. Logic subscribes to
 external systems itself and surfaces results through `page.update`; View never
 gets subscription APIs.
 
+Payloads, params and results cross as JSON, by one rule for a call, `useRead`
+and `useChannel`: an `undefined` field is left out, so `{ q: text || undefined }`
+is `{}`. An action whose payload is not JSON (a `Date`, `Map`, class instance)
+is a type error where the View calls it; send a timestamp. A missing result,
+an `async *` return included, arrives as `null`.
+
 ## State
 
 ```ts
@@ -146,7 +152,9 @@ const session = useChannel(actions.syncSession, {
 
 It opens on mount and reopens when `params` change; `connect()` opens it again
 after `close()` or a failure. `send` throws `BRIDGE_STREAM_CLOSED` while disconnected. A handler whose
-payload is required needs `params` (a type error otherwise).
+payload is required needs `params` (a type error otherwise). New `params` start a new session:
+`value` and `error` read `null` until its own message. Only a `(params, channel)` action opens one;
+a GPU component handed one types it `ChannelAction<Params, Receive, Send>` from `@lingxia/view`.
 
 ## Errors
 
