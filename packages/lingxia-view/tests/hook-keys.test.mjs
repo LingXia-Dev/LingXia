@@ -79,6 +79,42 @@ export function render() {
   assert.match(hooks[3], /page\.tsx:7:\d+: VIEW_HOOK: makeBadge calls useLocal in a loop/);
 });
 
+test('repeated calls to a non-hook helper in the same render are diagnosed by audit; single calls, use* hooks, and exclusive branches are allowed', () => {
+  const repeated = audit(`import { useLocal } from '@lingxia/view';
+function makeField() { return useLocal(''); }
+export function render() {
+  const a = makeField();
+  const b = makeField();
+  return <text>{a.value + b.value}</text>;
+}`, 'page.tsx').filter(p => p.includes('VIEW_HOOK'));
+  assert.equal(repeated.length, 1, repeated.join('\n'));
+  assert.match(repeated[0], /page\.tsx:5:\d+: VIEW_HOOK: makeField calls useLocal and runs again in the same render \(first at 4:\d+\)/);
+  assert.match(repeated[0], /rename it to useMakeField/);
+
+  // Allowed: renamed to use*, single call, mutually exclusive if/else, ternary, switch, early return
+  const allowed = audit(`import { useLocal } from '@lingxia/view';
+function useField() { return useLocal(''); }
+function makeSingle() { return useLocal(''); }
+function makeBranched() { return useLocal(''); }
+function makeTernary() { return useLocal(''); }
+function makeEarly() { return useLocal(''); }
+export function render({ data }: { data: { mode: string; flag: boolean } }) {
+  const u1 = useField();
+  const u2 = useField();
+  const s = makeSingle();
+  let b;
+  if (data.flag) { b = makeBranched(); } else { b = makeBranched(); }
+  const t = data.flag ? makeTernary() : makeTernary();
+  if (data.mode === 'early') {
+    const e1 = makeEarly();
+    return <text>{u1.value + u2.value + s.value + b.value + t.value + e1.value}</text>;
+  }
+  const e2 = makeEarly();
+  return <text>{e2.value}</text>;
+}`, 'page.tsx').filter(p => p.includes('VIEW_HOOK'));
+  assert.deepEqual(allowed, []);
+});
+
 test('uncompiled code is keyed by call order, so the runtime tests keep working without the compiler', () => {
   let a, b;
   render(() => { a = useLocal(1); b = useLocal(2); return h('page', {}); });

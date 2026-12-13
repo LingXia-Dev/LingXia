@@ -286,10 +286,54 @@ function isNonReferenceIdentifier(node) {
   return false;
 }
 
+function nodePathFrom(root, target) {
+  const path = [];
+  for (let cur = target; cur && cur !== root; cur = cur.parent) path.push(cur);
+  path.push(root);
+  path.reverse();
+  return path;
+}
+
+function alwaysExits(node) {
+  if (!node) return false;
+  if (node.type === 'ReturnStatement' || node.type === 'ThrowStatement') return true;
+  if (node.type === 'BlockStatement') {
+    return node.body.some(alwaysExits);
+  }
+  if (node.type === 'IfStatement') {
+    return Boolean(node.alternate) && alwaysExits(node.consequent) && alwaysExits(node.alternate);
+  }
+  return false;
+}
+
+function mutuallyExclusiveCalls(ownerBody, earlier, later) {
+  const pathA = nodePathFrom(ownerBody, earlier);
+  const pathB = nodePathFrom(ownerBody, later);
+  let i = 0;
+  while (i < pathA.length && i < pathB.length && pathA[i] === pathB[i]) i++;
+  if (i === 0 || i >= pathA.length || i >= pathB.length) return false;
+  const lca = pathA[i - 1], childA = pathA[i], childB = pathB[i];
+  if (lca.type === 'IfStatement' || lca.type === 'ConditionalExpression') {
+    return (childA === lca.consequent && childB === lca.alternate) || (childA === lca.alternate && childB === lca.consequent);
+  }
+  if (lca.type === 'SwitchStatement') return childA !== childB;
+  if (lca.type === 'BlockStatement') {
+    // If `earlier` is inside a branch of `childA` that always exits (e.g. `if (c) { return makeField(); }`),
+    // execution cannot reach `later` in the same block.
+    for (let k = i; k < pathA.length; k++) {
+      const step = pathA[k];
+      if (step.type === 'ReturnStatement' || step.type === 'ThrowStatement') return true;
+      if (step.type === 'BlockStatement' && k > i && alwaysExits(step)) return true;
+    }
+  }
+  return false;
+}
+
 export function audit(source, filename, { appColors, logic = true, file: parsedFile } = {}) {
   const file = parsedFile ?? parseSource(filename, source);
   const checker = sourceChecker(file);
   const hookByFn = collectHookCallers(file, checker);
+  const hookHelperCalls = new Map();
   const problems = [];
   const reportNode = (node, message) => problems.push(`${filename}:${position(file, node)}: ${message}`);
   // `color`, `offsetColor`, `fill` and `stroke` string literals anywhere in a style or prop value.
@@ -474,11 +518,26 @@ export function audit(source, filename, { appColors, logic = true, file: parsedF
     if (hook && inLoop(node)) {
       reportNode(node, `VIEW_HOOK: ${hook} runs in a loop, so its passes would share one state; render each item as a keyed component that calls it`);
     } else if (node.type === 'CallExpression' && !isOptionalCall(node)) {
+      const target = localFunctionTarget(checker, node.callee);
+      const indirect = target && hookByFn.get(target);
       if (inLoop(node)) {
-        const target = localFunctionTarget(checker, node.callee);
-        const indirect = target && hookByFn.get(target);
         if (indirect) {
           reportNode(node, `VIEW_HOOK: ${nodeText(node.callee, file)} calls ${indirect} in a loop, so its passes would share one state; render each item as a keyed component that calls it`);
+        }
+      } else if (!hook && indirect) {
+        const owner = findAncestor(node.parent, isFunctionLike);
+        if (owner?.body) {
+          let byTarget = hookHelperCalls.get(owner);
+          if (!byTarget) hookHelperCalls.set(owner, byTarget = new Map());
+          let seen = byTarget.get(target);
+          if (!seen) byTarget.set(target, seen = []);
+          const first = seen.find(prev => !mutuallyExclusiveCalls(owner.body, prev, node));
+          if (first) {
+            const calleeName = nodeText(node.callee, file);
+            const suggested = `use${calleeName.replace(/^_+/, '').replace(/^./, c => c.toUpperCase()) || 'Hook'}`;
+            reportNode(node, `VIEW_HOOK: ${calleeName} calls ${indirect} and runs again in the same render (first at ${position(file, first)}), so both calls share one hook site; rename it to ${suggested} so each call site gets its own key`);
+          }
+          seen.push(node);
         }
       }
       if (node.callee.type === 'MemberExpression' && !node.callee.computed && iterating.has(node.callee.property.name)) {
