@@ -123,9 +123,9 @@ export interface ActionFailure<E> { readonly [actionErrors]?: E }
 
 /** What a subscription takes: `signal` aborting removes the handler. */
 export interface SignalOptions { readonly signal?: AbortSignal }
-/** Read its items with `for await`; `result` settles with the return value, or rejects with the failure. */
+/** Read its items with `for await`; `result` settles with the return value (`null` for none, as a call's), or rejects with the failure. */
 export interface Stream<T = unknown, R = unknown> extends AsyncIterable<ReadonlyData<T>> {
-  readonly id: string; readonly result: Promise<ReadonlyData<R>>; cancel(): void;
+  readonly id: string; readonly result: Promise<Settled<R>>; cancel(): void;
 }
 /**
  * The View side of a channel: receives `T` from Logic and sends `S`. Read it with `for await`, which a
@@ -425,7 +425,7 @@ export type StreamReadResource<T, R, E = LxError> = (
   | Unpending<{ readonly status: "idle"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: false; readonly error: null }>
   | { readonly status: "pending"; readonly pending: true; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: boolean; readonly error: null }
   | { readonly status: "streaming"; readonly pending: true; readonly value: ReadonlyData<T>; readonly result: null; readonly stale: false; readonly error: null }
-  | Unpending<{ readonly status: "done"; readonly value: ReadonlyData<T> | null; readonly result: ReadonlyData<R>; readonly stale: boolean; readonly error: null }>
+  | Unpending<{ readonly status: "done"; readonly value: ReadonlyData<T> | null; readonly result: Settled<R>; readonly stale: boolean; readonly error: null }>
   | Unpending<{ readonly status: "failed"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: boolean; readonly error: E }>
 ) & { reload(): Promise<void> };
 /** Options of `useRead`: the payload (`params`, compared as JSON), and `enabled: false` to hold off loading. */
@@ -460,7 +460,7 @@ export type StreamActionResource<P extends unknown[], T, R, E = LxError> = (
   | Unpending<{ readonly status: "idle"; readonly value: null; readonly result: null; readonly error: null }>
   | { readonly status: "pending"; readonly pending: true; readonly value: null; readonly result: null; readonly error: null }
   | { readonly status: "streaming"; readonly pending: true; readonly value: ReadonlyData<T>; readonly result: null; readonly error: null }
-  | Unpending<{ readonly status: "done"; readonly value: ReadonlyData<T> | null; readonly result: ReadonlyData<R>; readonly error: null }>
+  | Unpending<{ readonly status: "done"; readonly value: ReadonlyData<T> | null; readonly result: Settled<R>; readonly error: null }>
   | Unpending<{ readonly status: "failed"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly error: E }>
   | Unpending<{ readonly status: "canceled"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly error: null }>
 ) & {

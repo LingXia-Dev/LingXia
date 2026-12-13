@@ -16,6 +16,8 @@ const page = definePage({
     async ticker(_params: unknown, _channel: PageChannel<number, string>) {},
     async lone(_channel: PageChannel<number, string>) {},
     async rename(_id: string, _title: string) {},
+    async *ticks(): AsyncGenerator<number, string | undefined> { yield 1; return undefined; },
+    async *count(): AsyncGenerator<number, void> { yield 1; },
   },
 });
 
@@ -30,12 +32,24 @@ export function Users({ actions }: View<typeof page>) {
     void missing;
     const nothing: null = await actions.touch();
     void nothing;
+    // A stream's return crosses as a call's does: no value is null.
+    const last = await actions.ticks().result;
+    void (last satisfies string | null);
+    // @ts-expect-error the View never receives undefined
+    const lastMissing: string | undefined = await actions.ticks().result;
+    void lastMissing;
+    const none: null = await actions.count().result;
+    void none;
   };
   const read = useRead(actions.find, { params: 'a' });
   if (read.status === 'done') void (read.value satisfies { readonly name: string } | null);
   const run = useAction(actions.find);
   if (run.status === 'done') void (run.value satisfies { readonly name: string } | null);
   const refresh = useAction(actions.refresh);
+  const ticking = useAction(actions.ticks);
+  if (ticking.status === 'done') void (ticking.result satisfies string | null);
+  const reading = useRead(actions.ticks);
+  if (reading.status === 'done') void (reading.result satisfies string | null);
   const track = useAction(actions.track);
   void track.run({ detail: 2 });
   void useRead(actions.track, { params: { source: 'x' } });

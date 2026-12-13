@@ -5345,8 +5345,8 @@
     },
     {
       "name": "Stream",
-      "summary": "Read its items with `for await`; `result` settles with the return value, or rejects with the failure.",
-      "description": "Read its items with `for await`; `result` settles with the return value, or rejects with the failure.",
+      "summary": "Read its items with `for await`; `result` settles with the return value (`null` for none, as a call's), or rejects with the failure.",
+      "description": "Read its items with `for await`; `result` settles with the return value (`null` for none, as a call's), or rejects with the failure.",
       "source": "src/generated/authoring.d.ts:127",
       "kind": "interface",
       "fields": [
@@ -5359,7 +5359,7 @@
         },
         {
           "name": "result",
-          "type": "Promise<ReadonlyData<R>>",
+          "type": "Promise<Settled<R>>",
           "required": true,
           "summary": "",
           "description": ""
@@ -5377,7 +5377,7 @@
       "name": "StreamActionResource",
       "summary": "`useAction` on a streaming action: `value` is the latest item, `result` the return once `done`.",
       "description": "`useAction` on a streaming action: `value` is the latest item, `result` the return once `done`.",
-      "text": "( | Unpending<{ readonly status: \"idle\"; readonly value: null; readonly result: null; readonly error: null }> | { readonly status: \"pending\"; readonly pending: true; readonly value: null; readonly result: null; readonly error: null } | { readonly status: \"streaming\"; readonly pending: true; readonly value: ReadonlyData<T>; readonly result: null; readonly error: null } | Unpending<{ readonly status: \"done\"; readonly value: ReadonlyData<T> | null; readonly result: ReadonlyData<R>; readonly error: null }> | Unpending<{ readonly status: \"failed\"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly error: E }> | Unpending<{ readonly status: \"canceled\"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly error: null }> ) & { /** Starts the stream, canceling one running; `{ signal }` after the payload as for `run` above. Never rejects: resolves with the return value, or the failure (`E_ABORT` when canceled). */ run: Callable<P, Promise<ActionOutcome<R, E>>>; cancel(): void; }",
+      "text": "( | Unpending<{ readonly status: \"idle\"; readonly value: null; readonly result: null; readonly error: null }> | { readonly status: \"pending\"; readonly pending: true; readonly value: null; readonly result: null; readonly error: null } | { readonly status: \"streaming\"; readonly pending: true; readonly value: ReadonlyData<T>; readonly result: null; readonly error: null } | Unpending<{ readonly status: \"done\"; readonly value: ReadonlyData<T> | null; readonly result: Settled<R>; readonly error: null }> | Unpending<{ readonly status: \"failed\"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly error: E }> | Unpending<{ readonly status: \"canceled\"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly error: null }> ) & { /** Starts the stream, canceling one running; `{ signal }` after the payload as for `run` above. Never rejects: resolves with the return value, or the failure (`E_ABORT` when canceled). */ run: Callable<P, Promise<ActionOutcome<R, E>>>; cancel(): void; }",
       "source": "src/generated/authoring.d.ts:459",
       "kind": "type",
       "fields": []
@@ -5386,7 +5386,7 @@
       "name": "StreamReadResource",
       "summary": "`useRead` on a streaming action: `value` is the latest item, `result` the stream's return once `done`.",
       "description": "`useRead` on a streaming action: `value` is the latest item, `result` the stream's return once `done`.",
-      "text": "( | Unpending<{ readonly status: \"idle\"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: false; readonly error: null }> | { readonly status: \"pending\"; readonly pending: true; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: boolean; readonly error: null } | { readonly status: \"streaming\"; readonly pending: true; readonly value: ReadonlyData<T>; readonly result: null; readonly stale: false; readonly error: null } | Unpending<{ readonly status: \"done\"; readonly value: ReadonlyData<T> | null; readonly result: ReadonlyData<R>; readonly stale: boolean; readonly error: null }> | Unpending<{ readonly status: \"failed\"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: boolean; readonly error: E }> ) & { reload(): Promise<void> }",
+      "text": "( | Unpending<{ readonly status: \"idle\"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: false; readonly error: null }> | { readonly status: \"pending\"; readonly pending: true; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: boolean; readonly error: null } | { readonly status: \"streaming\"; readonly pending: true; readonly value: ReadonlyData<T>; readonly result: null; readonly stale: false; readonly error: null } | Unpending<{ readonly status: \"done\"; readonly value: ReadonlyData<T> | null; readonly result: Settled<R>; readonly stale: boolean; readonly error: null }> | Unpending<{ readonly status: \"failed\"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: boolean; readonly error: E }> ) & { reload(): Promise<void> }",
       "source": "src/generated/authoring.d.ts:424",
       "kind": "type",
       "fields": []
