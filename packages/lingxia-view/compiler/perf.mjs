@@ -320,12 +320,19 @@ function dimensions(bytes) {
 }
 
 // The name a function is declared or bound to.
-const declaredName = fn => (ts.isFunctionDeclaration(fn) || ts.isFunctionExpression(fn)) && fn.name ? fn.name.text
-  : ts.isVariableDeclaration(fn.parent) && fn.parent.initializer === fn && ts.isIdentifier(fn.parent.name) ? fn.parent.name.text : '';
+const declaredName = fn =>
+  (fn.type === 'FunctionDeclaration' || fn.type === 'FunctionExpression') && fn.id
+    ? fn.id.name
+    : fn.parent?.type === 'VariableDeclarator' && fn.parent.init === fn && fn.parent.id.type === 'Identifier'
+      ? fn.parent.id.name
+      : '';
 const timerCall = call => {
-  const callee = call.expression;
-  const name = ts.isIdentifier(callee) ? callee.text
-    : ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) && callee.expression.text === 'globalThis' ? callee.name.text : '';
+  const callee = call.callee;
+  const name = callee.type === 'Identifier'
+    ? callee.name
+    : callee.type === 'MemberExpression' && !callee.computed && callee.object.type === 'Identifier' && callee.object.name === 'globalThis' && callee.property.type === 'Identifier'
+      ? callee.property.name
+      : '';
   return name === 'setTimeout' || name === 'setInterval' ? name : '';
 };
 
@@ -334,15 +341,15 @@ function renderTimers(files) {
   const warnings = [];
   for (const file of files) {
     const visit = node => {
-      const name = ts.isCallExpression(node) && timerCall(node);
+      const name = node.type === 'CallExpression' && timerCall(node);
       if (name) {
         let owner = node.parent;
-        while (owner && !ts.isSourceFile(owner) && !functionLike(owner) && !ts.isArrowFunction(owner) && !ts.isMethodDeclaration(owner)) owner = owner.parent;
-        const own = owner && functionLike(owner) ? declaredName(owner) : '';
+        while (owner && owner.type !== 'Program' && !isFunctionLike(owner)) owner = owner.parent;
+        const own = owner && isFunctionLike(owner) ? declaredName(owner) : '';
         if (/^[A-Z]/.test(own) || /^use[A-Z0-9]/.test(own))
-          warnings.push(`${at(node)}: VIEW_PERF: ${name} in ${own}'s render body starts another timer on every render; use useTimer/useEvery, or start it from a handler or onContext`);
+          warnings.push(`${at(file, node)}: VIEW_PERF: ${name} in ${own}'s render body starts another timer on every render; use useTimer/useEvery, or start it from a handler or onContext`);
       }
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(file);
   }
