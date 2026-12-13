@@ -7,7 +7,7 @@ and real input need a device. Options and results are documented
 on the `@lingxia/logic/testing` and `@lingxia/view/testing` declarations.
 
 Name tests `*.test.ts`: `node --experimental-strip-types --test` runs them on
-Node 22.6 or later (a scaffold's `engines.node`). Node strips types but runs no
+Node 22.12 or later (a scaffold's `engines.node`). Node strips types but runs no
 JSX, so render a page by path rather than writing `.test.tsx`; for JSX in a
 test, use tsx or Vitest.
 

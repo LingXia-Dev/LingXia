@@ -7,7 +7,7 @@
   "author": "",
   "license": "MIT",
   "engines": {
-    "node": ">=22.6"
+    "node": ">=22.12"
   },
   "scripts": {
     "prepare": "lingxia-prepare",

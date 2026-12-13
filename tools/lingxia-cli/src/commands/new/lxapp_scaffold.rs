@@ -630,8 +630,8 @@ mod tests {
                 // `npm install` writes the generated types, so a fresh clone type-checks.
                 assert_eq!(package["scripts"]["prepare"], "lingxia-prepare");
                 let test_script = package["scripts"]["test"].as_str().unwrap();
-                // Node strips the types of `.test.ts` from 22.6.
-                assert_eq!(package["engines"]["node"], ">=22.6");
+                // Node strips the types of `.test.ts` from 22.6; the View compiler's Rolldown needs 22.12.
+                assert_eq!(package["engines"]["node"], ">=22.12");
                 let device_script = if mode.enabled() {
                     assert!(test_script.contains("tests/logic/"), "{test_script}");
                     package["scripts"]["test:device"].as_str().unwrap()
