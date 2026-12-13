@@ -5311,9 +5311,9 @@
     },
     {
       "name": "Settled",
-      "summary": "What a unary action settles with: `null` for one that returns nothing, as JSON carries it.",
-      "description": "What a unary action settles with: `null` for one that returns nothing, as JSON carries it.",
-      "text": "[R] extends [void] ? null : ReadonlyData<R>",
+      "summary": "What a unary action settles with: `undefined`, or nothing returned, arrives `null`, as JSON carries it.",
+      "description": "What a unary action settles with: `undefined`, or nothing returned, arrives `null`, as JSON carries it.",
+      "text": "[R] extends [void] ? null : ReadonlyData<Exclude<R, undefined | void>> | (undefined extends R ? null : never)",
       "source": "src/generated/authoring.d.ts:389",
       "kind": "type",
       "fields": []
@@ -6209,7 +6209,7 @@
       "name": "ViewActions",
       "summary": "A page's actions as the View calls them: a Promise of the result, or a `Stream` for an `async *` action.",
       "description": "A page's actions as the View calls them: a Promise of the result, or a `Stream` for an `async *`\naction. Each carries `E`, what it fails with, for the resource hooks. One without a payload is a\npress handler by itself, `onClick={actions.refresh}`, and is called without the press.",
-      "text": "{ readonly [K in keyof A]: A[K] extends (...args: infer P) => AsyncGenerator<infer T, infer R, any> ? (P extends [] | [unknown?] ? Callable<P, Stream<T, R>> & ActionFailure<E> : never) : A[K] extends (...args: infer P) => Promise<infer R> ? (P extends [] | [unknown?] ? Callable<P, Promise<ReadonlyData<R>>> & ActionFailure<E> : P extends [any, PageChannel<any, any>] ? A[K] & ActionFailure<E> : never) : A[K] extends (...args: infer P) => unknown ? (P extends [] | [unknown?] | [any, PageChannel<any, any>] ? A[K] & ActionFailure<E> : never) : A[K] }",
+      "text": "{ readonly [K in keyof A]: A[K] extends (...args: infer P) => AsyncGenerator<infer T, infer R, any> ? (P extends [] | [unknown?] ? Callable<P, Stream<T, R>> & ActionFailure<E> : never) : A[K] extends (...args: infer P) => Promise<infer R> ? (P extends [] | [unknown?] ? Callable<P, Promise<Settled<R>>> & ActionFailure<E> : P extends [any, PageChannel<any, any>] ? A[K] & ActionFailure<E> : never) : A[K] extends (...args: infer P) => unknown ? (P extends [] | [unknown?] | [any, PageChannel<any, any>] ? A[K] & ActionFailure<E> : never) : A[K] }",
       "source": "src/generated/authoring.d.ts:179",
       "kind": "type",
       "fields": []

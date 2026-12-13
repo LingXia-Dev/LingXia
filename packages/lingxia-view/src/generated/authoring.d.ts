@@ -180,7 +180,7 @@ export type ViewActions<A, E = LxError> = { readonly [K in keyof A]:
   A[K] extends (...args: infer P) => AsyncGenerator<infer T, infer R, any>
     ? (P extends [] | [unknown?] ? Callable<P, Stream<T, R>> & ActionFailure<E> : never)
   : A[K] extends (...args: infer P) => Promise<infer R>
-    ? (P extends [] | [unknown?] ? Callable<P, Promise<ReadonlyData<R>>> & ActionFailure<E>
+    ? (P extends [] | [unknown?] ? Callable<P, Promise<Settled<R>>> & ActionFailure<E>
       : P extends [any, PageChannel<any, any>] ? A[K] & ActionFailure<E> : never)
   : A[K] extends (...args: infer P) => unknown
     ? (P extends [] | [unknown?] | [any, PageChannel<any, any>] ? A[K] & ActionFailure<E> : never)
@@ -385,8 +385,8 @@ type RichArgs<K extends RichMessageKey> = keyof LxAppMessages extends never
       & { readonly [Tag in LxAppMessageTags[K] & string]: (contents: TagContents) => JSX.Element }
     : never;
 
-/** What a unary action settles with: `null` for one that returns nothing, as JSON carries it. */
-export type Settled<R> = [R] extends [void] ? null : ReadonlyData<R>;
+/** What a unary action settles with: `undefined`, or nothing returned, arrives `null`, as JSON carries it. */
+export type Settled<R> = [R] extends [void] ? null : ReadonlyData<Exclude<R, undefined | void>> | (undefined extends R ? null : never);
 type Unpending<S> = S & { readonly pending: false };
 /** Drops `value` from every member of a resource union: what a resource with `onData` gives. */
 export type WithoutValue<T> = T extends unknown ? Omit<T, "value"> : never;
