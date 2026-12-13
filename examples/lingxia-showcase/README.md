@@ -26,8 +26,8 @@ Once per clone, from this directory, with `lingxia` and `lxdev` on `PATH` (at th
 # The @lingxia packages every lxapp links to, built once
 (cd ../../packages && npm install && npm run build)
 # Each lxapp lingxia.yaml bundles; installing writes its types (`./$types`)
-for dir in lxapp conformance browser terminal-settings ../lingxia-showcase-web ../jinshu-showcase; do
-  (cd "$dir" && npm install)
+for dir in lxapp conformance browser terminal-settings ../lingxia-showcase-web ../jinshu-showcase ../lingxia-game; do
+  (cd "$dir" && npm install) || break
 done
 ```
 
@@ -51,6 +51,7 @@ Checks that need no device:
 ```sh
 cd lxapp && npm run typecheck
 node --experimental-strip-types --test ../tests/*.test.mjs
+cargo test -p lingxia-example-echo --features testing
 ```
 
 Device probes and renderer fixtures live with the Android SDK tests in
