@@ -169,12 +169,16 @@ type FailureCodeError<C extends string> = { "LingXia type error": `'${C}' is not
  * told, as a stream's `cancel()` tells it, and the call rejects with the signal's `reason`.
  */
 export interface CallOptions { readonly signal?: AbortSignal }
-/** A call with its payload, then its options: `actions.load({ page }, { signal })`, or `actions.refresh({ signal })` without a payload. */
-type Callable<P extends unknown[], T> = ((...args: [...P, options: CallOptions]) => T) & ((...args: P) => T);
+/**
+ * A call with its payload, then its options: `actions.load({ page }, { signal })`, or `actions.refresh({ signal })` without a payload.
+ * One whose payload is optional is a press handler too: the press is dropped, so it runs without a payload.
+ */
+type Callable<P extends unknown[], T> = ([] extends P ? (press: ClickEvent) => T : unknown)
+  & ((...args: [...P, options: CallOptions]) => T) & ((...args: P) => T);
 /**
  * A page's actions as the View calls them: a Promise of the result, or a `Stream` for an `async *`
- * action. Each carries `E`, what it fails with, for the resource hooks. One without a payload is a
- * press handler by itself, `onClick={actions.refresh}`, and is called without the press.
+ * action. Each carries `E`, what it fails with, for the resource hooks. One without a payload, or with
+ * an optional one, is a press handler by itself, `onClick={actions.refresh}`, and is called without the press.
  */
 export type ViewActions<A, E = LxError> = { readonly [K in keyof A]:
   A[K] extends (...args: infer P) => AsyncGenerator<infer T, infer R, any>
