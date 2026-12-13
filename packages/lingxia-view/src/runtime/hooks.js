@@ -1,6 +1,6 @@
 import { applyPatch, immutable, shared } from './data.js';
 import { render, page, outsideRender } from './state.js';
-import { actionInfo, currentActions, leaveGuards, report } from './actions.js';
+import { actionInfo, callParams, currentActions, leaveGuards, report } from './actions.js';
 import { actionResource, readResource } from './resources.js';
 import { channelResource } from './channel-resource.js';
 import { noteRead, noteView, noteContext, noteEnv } from './memo.js';
@@ -306,7 +306,7 @@ export function useRead(action, settings) {
   if (arguments.length > 2) throw Error('VIEW_READ: useRead takes (action, { params, enabled })');
   const { params, enabled = true } = options(settings, ['params', 'enabled'], 'VIEW_READ', '{ params?, enabled? }');
   const target = pageAction(action, 'VIEW_READ', ['call', 'stream']);
-  const payload = params === undefined ? undefined : immutable(params);
+  const payload = callParams(params, 'read', target?.name ?? 'useRead');
   const resource = own(key, { status: 'idle', stale: false, value: null, result: null, error: null }, 'read', state => readResource(state, report),
     { action: target?.action, stream: target?.stream, paused: !enabled, params: payload, key: JSON.stringify(payload) });
   return view(resource, target?.stream ? ['status', 'stale', 'value', 'result', 'error'] : ['status', 'stale', 'value', 'error'],
@@ -331,7 +331,7 @@ export function useChannel(action, settings) {
   if (arguments.length > 2) throw Error('VIEW_CHANNEL: useChannel takes (action, { params, onData })');
   const { params: given, onData } = options(settings, ['params', 'onData'], 'VIEW_CHANNEL', '{ params?, onData? }');
   const target = pageAction(action, 'VIEW_CHANNEL', ['call']);
-  const params = given === undefined ? undefined : immutable(given);
+  const params = callParams(given, 'channel', target?.name ?? 'useChannel');
   const resource = own(key, { status: 'closed', value: null, error: null }, 'channel',
     state => channelResource(state, report),
     { topic: target?.name, params, key: JSON.stringify(params), onData, channels: render.view.channels });

@@ -11662,8 +11662,8 @@
         "runtime"
       ],
       "severity": "error",
-      "when": "A useChannel call, channel handler, payload or frame is invalid.",
-      "fix": "Pass a channel action from view.actions and { params, onData } with acyclic JSON params and a function."
+      "when": "A useChannel call, channel handler, payload or frame is invalid; a payload that is not JSON names its field.",
+      "fix": "Pass a channel action from view.actions and { params, onData } with acyclic JSON params and a function; convert the named field. A field left undefined is omitted, as a direct call omits it."
     },
     {
       "name": "VIEW_CHECK",
@@ -12239,8 +12239,8 @@
         "runtime"
       ],
       "severity": "error",
-      "when": "A useRead call received an action not from view.actions or options other than { params, enabled }.",
-      "fix": "Call useRead(action, { params, enabled }) with an action from view.actions and JSON params."
+      "when": "A useRead call received an action not from view.actions, options other than { params, enabled }, or params that are not JSON (the message names the field).",
+      "fix": "Call useRead(action, { params, enabled }) with an action from view.actions and JSON params; convert the named field, such as a Date to its timestamp. A field left undefined is omitted, as a direct call omits it."
     },
     {
       "name": "VIEW_REF",

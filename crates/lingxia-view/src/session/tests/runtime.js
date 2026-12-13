@@ -4735,8 +4735,7 @@
     if (array || isObj) {
       const here = path ? path.startsWith("[") ? `argument${path}` : `argument.${path}` : "argument";
       if (ancestors.has(value)) {
-        const code = budget.what === "action" ? "VIEW_ACTION" : "VIEW_CHANNEL";
-        throw Error(`${code}: ${budget.who} payload field ${here} refers back to ${ancestors.get(value)}; send a value without cycles`);
+        throw Error(`${codeOf(budget.what)}: ${budget.who} payload field ${here} refers back to ${ancestors.get(value)}; send a value without cycles`);
       }
       ancestors.set(value, here);
       try {
@@ -4757,14 +4756,16 @@
     }
     throw refuse(path, kindOf2(value));
   }
+  var codeOf = (what) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return what === "read" ? "VIEW_READ" : what === "action" ? "VIEW_ACTION" : "VIEW_CHANNEL"};
   var bounded = (value, what, who) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return payload(
     value,
-    (path, kind) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Error(`${what === "action" ? "VIEW_ACTION" : "VIEW_CHANNEL"}: ${who} payload ${path ? `field ${path}` : "value"} is not JSON (${kind})`)},
+    (path, kind) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Error(`${codeOf(what)}: ${who} payload ${path ? `field ${path}` : "value"} is not JSON (${kind})`)},
     "",
     0,
     { left: 65536, what, who },
     /* @__PURE__ */ new Map()
   )};
+  var callParams = (value, what, who) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value === void 0 ? void 0 : bounded(value, what, who)};
   var show2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof value === "number") return String(value);
     try {
@@ -5884,7 +5885,7 @@ ${compose(hook, seen)}`;}
     if (arguments.length > 2) throw Error("VIEW_READ: useRead takes (action, { params, enabled })");
     const { params, enabled: enabled2 = true } = options2(settings, ["params", "enabled"], "VIEW_READ", "{ params?, enabled? }");
     const target = pageAction(action, "VIEW_READ", ["call", "stream"]);
-    const payload2 = params === void 0 ? void 0 : immutable(params);
+    const payload2 = callParams(params, "read", target?.name ?? "useRead");
     const resource = own(
       key,
       { status: "idle", stale: false, value: null, result: null, error: null },
@@ -5913,7 +5914,7 @@ ${compose(hook, seen)}`;}
     if (arguments.length > 2) throw Error("VIEW_CHANNEL: useChannel takes (action, { params, onData })");
     const { params: given, onData } = options2(settings, ["params", "onData"], "VIEW_CHANNEL", "{ params?, onData? }");
     const target = pageAction(action, "VIEW_CHANNEL", ["call"]);
-    const params = given === void 0 ? void 0 : immutable(given);
+    const params = callParams(given, "channel", target?.name ?? "useChannel");
     const resource = own(
       key,
       { status: "closed", value: null, error: null },

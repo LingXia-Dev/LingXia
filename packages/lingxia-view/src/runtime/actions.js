@@ -154,8 +154,7 @@ function payload(value, refuse, path, depth, budget, ancestors) {
   if (array || isObj) {
     const here = path ? (path.startsWith('[') ? `argument${path}` : `argument.${path}`) : 'argument';
     if (ancestors.has(value)) {
-      const code = budget.what === 'action' ? 'VIEW_ACTION' : 'VIEW_CHANNEL';
-      throw Error(`${code}: ${budget.who} payload field ${here} refers back to ${ancestors.get(value)}; send a value without cycles`);
+      throw Error(`${codeOf(budget.what)}: ${budget.who} payload field ${here} refers back to ${ancestors.get(value)}; send a value without cycles`);
     }
     ancestors.set(value, here);
     try {
@@ -175,9 +174,12 @@ function payload(value, refuse, path, depth, budget, ancestors) {
   }
   throw refuse(path, kindOf(value));
 }
+const codeOf = what => what === 'read' ? 'VIEW_READ' : what === 'action' ? 'VIEW_ACTION' : 'VIEW_CHANNEL';
 const bounded = (value, what, who) => payload(value, (path, kind) =>
-  Error(`${what === 'action' ? 'VIEW_ACTION' : 'VIEW_CHANNEL'}: ${who} payload ${path ? `field ${path}` : 'value'} is not JSON (${kind})`),
+  Error(`${codeOf(what)}: ${who} payload ${path ? `field ${path}` : 'value'} is not JSON (${kind})`),
   '', 0, { left: 65536, what, who }, new Map());
+/** What a call, a read or a channel sends for `params`, by one rule, so moving between them keeps it. */
+export const callParams = (value, what, who) => value === undefined ? undefined : bounded(value, what, who);
 
 const show = value => {
   if (typeof value === 'number') return String(value);
