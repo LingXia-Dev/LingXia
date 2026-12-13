@@ -1,7 +1,11 @@
 import { expect, test } from '@lingxia/test';
 import { drawsContent, survivesDeviceLoss } from './canvas';
 
-test('marble plays on the board and keeps the round after device loss', { start: { page: 'home' } }, async t => {
+test('marble plays on the board and keeps the round after device loss', {
+  start: { page: 'home' },
+  // three logs the loss the test causes as an error.
+  expectErrors: ['WebGPU Device Lost'],
+}, async t => {
   const view = t.app.view;
   await view.testId('home-marble').click();
   const board = view.testId('marble');

@@ -1,7 +1,11 @@
 import { expect, test } from '@lingxia/test';
 import { drawsContent, survivesDeviceLoss } from './canvas';
 
-test('plant, water and switch to night on Pocket Planet', { start: { page: 'home' } }, async t => {
+test('plant, water and switch to night on Pocket Planet', {
+  start: { page: 'home' },
+  // three logs the loss the test causes as an error.
+  expectErrors: ['WebGPU Device Lost'],
+}, async t => {
   const view = t.app.view;
   await view.testId('home-planet').click();
   const planet = view.testId('planet');
