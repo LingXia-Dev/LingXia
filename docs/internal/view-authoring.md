@@ -189,7 +189,10 @@ controlled editor's value always comes back through `onChange`, so it keeps it.
 Signatures live in the `contracts/view/` TypeScript declarations; these are the rules the types
 cannot state.
 
-- `useView()` returns the page View (`data`, `actions`, `channels`);
+- `useView()` returns the page View (`data`, `actions`, `channels`); its
+  default action table is `{}`, so only `useView<typeof page>()` (or an
+  explicit table) can name an action and a typo is a tsc error, not
+  `VIEW_ACTION` at run time.
   `useEnv()` is the only way to read the environment. A component reading
   only `useEnv()` re-runs when a field it read changes, not on data changes;
   reading the View (`data`, `actions`, its keys) re-runs the component, and

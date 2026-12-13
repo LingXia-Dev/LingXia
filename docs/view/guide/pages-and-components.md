@@ -123,8 +123,9 @@ A `<List>` row and a component inside `<text>` still return one element.
 ## Components
 
 A component is a function from props to one element, `null`, `undefined` or a boolean (nothing).
-Components receive props only. Read the page View inside one with `useView()`; pass typed data
-down as props when the component needs its type. A component that needs only the environment reads
+Components receive props only. Read the page View inside one with `useView<typeof page>()`,
+after `import type page from './index'`: an untyped `useView()` has no actions, so a misspelled
+action fails in the editor. A shared component takes the actions and data it needs as props. A component that needs only the environment reads
 `useEnv()`: it then re-runs only when an environment field it read changes, not on every
 `view.data` change as a `useView()` reader does.
 

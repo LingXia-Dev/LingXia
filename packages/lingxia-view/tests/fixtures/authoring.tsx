@@ -1,4 +1,4 @@
-import { cx, List, useEnv, useLocal, useRead, useAction, useChannel, useConfirmLeave, useElement, useEditor, useCanvas, useView, type Channel, type PageChannel, type Stream, type Props, type ViewProps, type VectorProps, type ButtonProps, type View, type Local, type JSX, type BindingProps, type RangeBindingProps, type OpenProps, type ViewActions } from '../../src/index.js';
+import { cx, List, useEnv, useLocal, useRead, useAction, useChannel, useConfirmLeave, useElement, useEditor, useCanvas, useView, type Channel, type PageChannel, type Stream, type Props, type ViewProps, type VectorProps, type ButtonProps, type View, type PageView, type Local, type JSX, type BindingProps, type RangeBindingProps, type OpenProps, type ViewActions } from '../../src/index.js';
 
 // A role is typed per element, so a component forwarding to a <view> takes ViewProps.
 function Card(props: ViewProps) { return <view {...props}/>; }
@@ -272,6 +272,17 @@ export async function readonlyResources() {
   useChannel(typedView.actions.feed, {params: {room: 'a'}});
   // @ts-expect-error actions with more than one argument are not callable from the View
   typedView.actions.bad('a', 1);
+  // @ts-expect-error a typed View refuses an action name its Logic lacks
+  typedView.actions.sav('ok');
+  // @ts-expect-error a required payload is required
+  typedView.actions.save();
+  // Untyped, the View has no actions: a misspelling fails here, not at run time.
+  // @ts-expect-error an untyped useView() has no actions
+  useView().actions.misspelled({ wrong: 1 });
+  // @ts-expect-error an untyped View has no actions
+  ((view: View) => view.actions.save);
+  // @ts-expect-error an untyped PageView has no actions
+  ((view: PageView) => view.actions.save);
   const textCell = useLocal('hello');
   // @ts-expect-error a cell holds state; focus is on an element or editor handle
   textCell.focus();

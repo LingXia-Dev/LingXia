@@ -224,14 +224,14 @@ type ChannelOnly<P> = P extends [infer C] ? (0 extends 1 & C ? false : [C] exten
 type ChannelParamsFirst = { "LingXia type error": "a channel action takes its params first: ticker(_params: unknown, channel: PageChannel<Send, Receive>)" };
 type OnePayload = { "LingXia type error": "an action takes one payload: pass several values as one object, rename({ id, title })" };
 /** What a page's `render` and `useView()` get: its Logic `data` and `actions`. The environment is `useEnv()`'s. */
-export interface PageView<A = Readonly<Record<string, (payload?: unknown) => Promise<unknown>>>, D = Record<string, unknown>, E = LxError> {
+export interface PageView<A = {}, D = Record<string, unknown>, E = LxError> {
   readonly data: ReadonlyData<D>; readonly actions: ViewActions<A, E>;
 }
 /**
  * The View of a page. A page takes it typed from its Logic, `import type { View } from './$types'`;
  * `View<typeof page>` and `View<Actions, Data>` are the same type spelled out.
  */
-export type View<A = Readonly<Record<string, (payload?: unknown) => Promise<unknown>>>, D = Record<string, unknown>> =
+export type View<A = {}, D = Record<string, unknown>> =
   A extends { readonly __lxPage: unknown; readonly data: infer PD; readonly actions: infer PA }
     ? PageView<PA, PD, ActionErrorOf<A>> : PageView<A, D>;
 /**
@@ -242,8 +242,12 @@ export type ActionErrorOf<P> = P extends { readonly __lxPage: { readonly errors:
   ? (unknown extends PE ? LxError : PE | TransportError) : LxError;
 /** The page's environment, the one way to read it: a component re-runs when a field it read changes. */
 export declare function useEnv(): Env;
-/** The View of the page being rendered; components needing typed data take it as props. */
-export declare function useView<A = Readonly<Record<string, (payload?: unknown) => Promise<unknown>>>, D = Record<string, unknown>>(): View<A, D>;
+/**
+ * The View of the page being rendered. Untyped it has no actions, so a misspelled name fails in tsc:
+ * type it with the page's Logic, `useView<typeof page>()` after `import type page from './index'`,
+ * or pass a shared component the actions it needs as props.
+ */
+export declare function useView<A = {}, D = Record<string, unknown>>(): View<A, D>;
 
 declare const localCell: unique symbol;
 /**
