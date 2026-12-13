@@ -12,16 +12,12 @@ export async function hasAdapter(): Promise<boolean> {
   }
 }
 
-/** After a game failed to open: true when the device itself is the reason, so a "needs a newer device" screen is right. */
+/**
+ * After a game failed to open: true when the platform has no WebGPU adapter, so a "needs a newer
+ * device" screen is right. Any other failure is the game's own and should surface.
+ */
 export async function gpuMissing(): Promise<boolean> {
-  try {
-    const adapter = await navigator.gpu?.requestAdapter();
-    if (!adapter) return true;
-    (await adapter.requestDevice()).destroy();
-    return false;
-  } catch {
-    return true;
-  }
+  return !(await hasAdapter());
 }
 
 /**

@@ -6,7 +6,7 @@ import { pageTimer } from './timers.js';
 import { EventTarget, DOMException } from './events.js';
 import { AbortController } from './abort.js';
 import { sited } from './errors.js';
-import { GPUCanvasContext, REPLACE, contextToken, unconfigureCanvas } from './webgpu/canvas.js';
+import { GPUCanvasContext, REPLACE, contextToken, offscreenDrawsWith, unconfigureCanvas } from './webgpu/canvas.js';
 import { stateOf as deviceState } from './webgpu/device.js';
 import { OffscreenCanvasRenderingContext2D, create2DContext, resize2DContext, transfer2DToImageBitmap, convertToBlob2D, resetOffscreen2d } from './offscreen-canvas-2d.js';
 
@@ -111,7 +111,10 @@ function contextCanvas(state, record) {
         warn(`VIEW_WEBGPU: ${state.name} set its ${axis} to ${next} px, its box is ${want} px at scale ${record.scale}: size the engine from onContext and onResize; the runtime sets the canvas size`);
         return;
       }
+      if (record[axis] === next) return;
       record[axis] = next;
+      // As OffscreenCanvas's own setter: the drawing buffer is replaced, the current texture expires.
+      record.context?.[REPLACE]();
     },
   });
   Object.defineProperties(canvas, {
@@ -278,13 +281,14 @@ function dispose(state, record) {
   trigger();
 }
 
-// Anti-leak rule: an ended context's device is destroyed unless another live canvas draws with
-// it, so a page that forgets `device.destroy()` never runs into the cap of four.
+// Anti-leak rule: an ended context's device is destroyed unless another live canvas, or a
+// configured OffscreenCanvas, draws with it, so a page that forgets `device.destroy()` never runs
+// into the cap of four.
 function releaseDevice(record) {
   const device = record.context?.device ?? record.device;
   if (record.context) unconfigureCanvas(record.context);
   record.device = null;
-  if (!device) return;
+  if (!device || offscreenDrawsWith(device)) return;
   for (const other of live.values()) {
     const { record: theirs } = other;
     if (theirs && theirs !== record && !theirs.ended && theirs.context?.device === device) return;

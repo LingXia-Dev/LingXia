@@ -78,7 +78,6 @@ export function render({ actions, data }: View) {
           className="w-full h-full"
           maxScale={MAX_SCALE}
           onContext={async event => {
-            // Before any await: made inside onContext, the AudioContext is the page's.
             game.current!.wake(() => new AudioContext());
             try {
               const drawn = await openCoaster(event, game.current!, {

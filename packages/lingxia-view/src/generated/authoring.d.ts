@@ -1348,7 +1348,9 @@ export interface CanvasResizeEvent extends CanvasSize, TimeStamped { readonly sc
  * needs no null check. Each call of `onContext` has a new `canvas`. `signal` aborts when this
  * context ends: the canvas closes, its device is lost, or the runtime abandons a pending
  * `onContext`. Hand it to `fetch` and loaders. When a context ends, its device is destroyed after
- * the disposer unless another live WebGPU canvas draws with it: request a device per context.
+ * the disposer unless another live WebGPU canvas or a configured `OffscreenCanvas` draws with it:
+ * request a device per context. The canvas has no `style`: size an engine with its drawing-buffer
+ * call (three's `setDrawingBufferSize`), never one that writes `canvas.style`.
  */
 export interface CanvasContextEvent extends CanvasResizeEvent {
   readonly canvas: WebGPUCanvas;
@@ -1365,8 +1367,10 @@ export type CanvasContextResult = void | (() => void) | Promise<void | (() => vo
  * an `ImageBitmap`, `ImageData` or 2D `OffscreenCanvas` (a WebGPU canvas throws `NotSupportedError`);
  * `display-p3` and `toneMapping: 'extended'` draw as sRGB standard, with a warning; Metal lists no
  * `timestamp-query`; a page holds at most 4 live devices (`OperationError`); `requestDevice()`
- * outside `onContext` or a handler rejects `InvalidStateError`. Without Metal or Vulkan,
- * `requestAdapter()` resolves null.
+ * outside `onContext` or a handler rejects `InvalidStateError`; a canvas texture takes no
+ * `STORAGE_BINDING` usage. Without Metal or Vulkan (Direct3D 12 on Windows),
+ * `requestAdapter()` resolves null, and where the platform has no WebGPU `navigator.gpu` is
+ * absent: read it as `navigator.gpu?.`.
  */
 export type WebGPUCanvas = {
   getContext(type: "webgpu", options?: unknown): GPUCanvasContext;
@@ -1374,7 +1378,11 @@ export type WebGPUCanvas = {
 } & Omit<LibOffscreenCanvas, "getContext">;
 /** The lib's `OffscreenCanvas` when the project has one, else View's. */
 type LibOffscreenCanvas = typeof globalThis extends { OffscreenCanvas: { prototype: infer C } } ? C : OffscreenCanvas;
-/** A `<canvas>` handle for handlers: attach it with `ref`; it is never null. */
+/**
+ * A `<canvas>` handle for handlers: attach it with `ref`; it is never null. On a
+ * `context="webgpu"` canvas only its element members work: `draw` and `append` throw and
+ * `toImage` rejects, with `VIEW_CANVAS`.
+ */
 export interface Canvas extends ElementMembers {
   readonly [handleKind]: "canvas";
   /**

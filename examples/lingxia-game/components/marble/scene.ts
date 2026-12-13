@@ -50,7 +50,7 @@ function starShape() {
 export async function openBoard(event: CanvasContextEvent, world: World, changed: () => void) {
   const scene = new T.Scene();
   scene.background = new T.Color(0x182549);
-  const renderer = new T.WebGPURenderer({ canvas: event.canvas as unknown as OffscreenCanvas, antialias: true });
+  const renderer = new T.WebGPURenderer({ canvas: event.canvas, antialias: true });
   const camera = new T.OrthographicCamera(0, 360, 540, 0, 1, 1300);
   camera.position.z = 700;
   const light = new T.DirectionalLight(0xfff8ef, 2.05);

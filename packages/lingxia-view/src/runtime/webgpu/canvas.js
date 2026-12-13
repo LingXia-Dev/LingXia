@@ -5,7 +5,7 @@ import { dictionary, enumValue, invalidState, required, typeError, u32 } from '.
 import { ENUM_INDEX } from './generated/stream.js';
 import { native } from './native.js';
 import { stateOf as deviceState, GPUDevice } from './device.js';
-import { adoptTexture, checkFormat, flush, onTaskEnd, pendingStream } from './objects.js';
+import { adoptTexture, bindingViewDimension, checkFormat, flush, onTaskEnd, pendingStream } from './objects.js';
 
 // Spec L15403: the formats a canvas takes.
 const CANVAS_FORMATS = new Set(['bgra8unorm', 'rgba8unorm', 'rgba16float']);
@@ -22,6 +22,20 @@ const presenting = new Set();
 // Only offscreen contexts own their ring. Mounted canvases keep the last frame until unmount.
 const offscreen = typeof FinalizationRegistry === 'function'
   ? new FinalizationRegistry(id => native('CanvasClosed')?.(id)) : null;
+// Configured offscreen contexts, weakly: the anti-leak rule spares a device one still draws with.
+const drawing = new Set();
+const weak = typeof WeakRef === 'function' ? context => new WeakRef(context) : null;
+
+/** Whether a configured `OffscreenCanvas` context draws with `device`. */
+export function offscreenDrawsWith(device) {
+  for (const ref of drawing) {
+    const context = ref.deref();
+    if (!context) drawing.delete(ref);
+    else if (context.device === device) return true;
+  }
+  return false;
+}
+
 onTaskEnd(() => {
   for (const context of presenting) context.present();
   presenting.clear();
@@ -31,7 +45,7 @@ onTaskEnd(() => {
 export const REPLACE = Symbol('replace the drawing buffer');
 
 export class GPUCanvasContext {
-  #canvas; #source; #config = null; #current = null; #id;
+  #canvas; #source; #config = null; #current = null; #id; #weak = null;
   /**
    * `source` answers the canvas's drawing-buffer size and its scale: `{ id, size(), scale() }`,
    * `id` the `<canvas>` id its frames show under.
@@ -75,6 +89,7 @@ export class GPUCanvasContext {
     if (this.#id < 0) {
       offscreen?.unregister(this);
       offscreen?.register(this, this.#id, this);
+      if (weak) drawing.add(this.#weak ??= weak(this));
     }
     native('Configure')?.(state.id, this.#id, JSON.stringify({ format, usage, viewFormats, alphaMode }));
   }
@@ -85,6 +100,7 @@ export class GPUCanvasContext {
     this.#config = null;
     if (this.#id < 0) {
       offscreen?.unregister(this);
+      if (this.#weak) drawing.delete(this.#weak);
       native('CanvasClosed')?.(this.#id);
     } else {
       native('Unconfigure')?.(this.#id);
@@ -112,7 +128,7 @@ export class GPUCanvasContext {
     if (state.scopes.length > 0) flush(state);
     const id = state.ids.allocImmediate();
     const slot = state.dead ? -1 : native('CurrentTexture')?.(state.id, this.#id, id, width, height, this.#source.scale()) ?? -1;
-    const texture = adoptTexture(state, id, '', { width, height, depthOrArrayLayers: 1, mipLevelCount: 1, sampleCount: 1, dimension: '2d', format, usage, textureBindingViewDimension: '2d' });
+    const texture = adoptTexture(state, id, '', { width, height, depthOrArrayLayers: 1, mipLevelCount: 1, sampleCount: 1, dimension: '2d', format, usage, textureBindingViewDimension: bindingViewDimension(state, undefined, '2d', 1) });
     this.#current = { texture, slot, state, id };
     presenting.add(this);
     // The task's end presents it, whether or not anything else was encoded.

@@ -104,10 +104,10 @@ GPU page drawing while anything played and still lost `ended`.
 Game sound is the exception, and it is not an element: Web Audio's
 `AudioContext` in page code, mixed natively in time with the frame. Its
 lifetime is the page's, not Logic's, and the two differ on purpose: an
-`AudioContext` made synchronously in a page call (a handler, a render) stops
-while its page is hidden and resumes when the page shows; an `lx.audio` player
-never resumes on its own. An `AudioContext` made outside a page call (module
-scope, a timer, after an `await`) follows the lxapp's visibility instead. All
+`AudioContext` made in any task of its page (a handler, `onContext`, a timer,
+after an `await`) stops while its page is hidden and resumes when the page
+shows; an `lx.audio` player never resumes on its own. At module scope, where no
+page task runs, the constructor throws `InvalidStateError`. All
 of an lxapp's contexts are one participant in the coordinator: `auto` and
 `ambient` mix and obey the silent switch, a playing `<video>` takes the device
 from them, and a `playback` session takes it from others and, after losing it,

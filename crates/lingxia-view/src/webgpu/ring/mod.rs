@@ -40,8 +40,8 @@ impl std::fmt::Display for RingError {
 /// The platform memory behind a WebGPU canvas's ring: one image both devices wrap, no copy.
 ///
 /// Threads: `alloc`, `wrap_page`, `end_frame` and `release_page` run on the View worker, the page
-/// device's thread. `wrap_ui` runs on the render thread that owns the UI device. Metal and Vulkan
-/// only: a View on GLES or the CPU gives pages no WebGPU adapter. `Slot` is `Send + Sync`: it
+/// device's thread. `wrap_ui` runs on the render thread that owns the UI device. Metal, Vulkan,
+/// or Direct3D 12 on Windows only: a View on GLES or the CPU gives pages no WebGPU adapter. `Slot` is `Send + Sync`: it
 /// crosses from the worker to the render thread inside the compositor's frame.
 pub trait RingMemory: Send + Sync + 'static {
     /// One slot's platform memory (`MTLTexture`, `AHardwareBuffer`, `OH_NativeBuffer`).

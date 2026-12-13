@@ -4,7 +4,7 @@ import { EventTarget, handlerProperty } from '../events.js';
 import { INTERNAL, GPUSupportedFeatures } from './setlike.js';
 import { GPUSupportedLimits, GPUAdapterInfo } from './gpu.js';
 import { Ids, track } from './ids.js';
-import { invalidState, operationError, string } from './idl.js';
+import { invalidState, operationError, usv } from './idl.js';
 import { inPageTask, scheduler } from '../task.js';
 import { endPendingGpuContexts } from '../gpu-canvas.js';
 import { Stream } from './encode.js';
@@ -69,14 +69,16 @@ export class GPUDeviceLostInfo {
 
 // Symbol slots, not #private: esbuild lowers #private to WeakMap helpers at our ES2020 target.
 const STATE = Symbol('state'), FEATURES = Symbol('features'), LIMITS = Symbol('limits');
-const INFO = Symbol('info'), QUEUE = Symbol('queue');
+const INFO = Symbol('info'), QUEUE = Symbol('queue'), LABEL = Symbol('label');
 
 export class GPUQueue {
   constructor(token, state, label) {
     if (token !== INTERNAL) throw TypeError('Illegal constructor');
     this[STATE] = state;
-    this.label = label;
+    this[LABEL] = label;
   }
+  get label() { return this[LABEL]; }
+  set label(value) { this[LABEL] = usv(value, 'label'); }
   submit(commandBuffers) { objects.submit(this[STATE], commandBuffers); }
   writeBuffer(buffer, bufferOffset, data, dataOffset, size) { objects.writeBuffer(this[STATE], buffer, bufferOffset, data, dataOffset, size); }
   writeTexture(destination, data, dataLayout, size) { objects.writeTexture(this[STATE], destination, data, dataLayout, size); }
@@ -98,8 +100,10 @@ export class GPUDevice extends EventTarget {
     this[LIMITS] = new GPUSupportedLimits(INTERNAL, state.limits);
     this[INFO] = new GPUAdapterInfo(INTERNAL, state.info);
     this[QUEUE] = new GPUQueue(INTERNAL, state, queueLabel);
-    this.label = label;
+    this[LABEL] = label;
   }
+  get label() { return this[LABEL]; }
+  set label(value) { this[LABEL] = usv(value, 'label'); }
   get features() { return this[FEATURES]; }
   get limits() { return this[LIMITS]; }
   get adapterInfo() { return this[INFO]; }
@@ -172,7 +176,7 @@ export function openDevice({ features, limits, label, queueLabel }) {
   }
   const state = new DeviceState(answer.device, answer.features, answer.limits, answer.info);
   live.set(state.id, state);
-  const device = new GPUDevice(INTERNAL, state, string(label, 'label'), queueLabel);
+  const device = new GPUDevice(INTERNAL, state, usv(label, 'label'), queueLabel);
   state.device = typeof WeakRef === 'function' ? new WeakRef(device) : device;
   // A collected device wrapper ends its device: nothing can reach it any more.
   track(device, { collected: () => end(state, 'unknown', 'the GPUDevice was collected', true) }, state.id);

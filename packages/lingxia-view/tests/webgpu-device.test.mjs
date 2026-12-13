@@ -117,7 +117,7 @@ test('requestDevice converts its descriptor: unknown features and out-of-range l
   assert.equal(await name(adapter.requestDevice({ requiredFeatures: ['no-such-feature'] })), 'TypeError');
   assert.equal(await name(adapter.requestDevice({ requiredFeatures: 7 })), 'TypeError', 'not a sequence');
   assert.equal(await name(adapter.requestDevice({ requiredLimits: { maxBindGroups: -1 } })), 'TypeError');
-  assert.equal(await name(adapter.requestDevice({ requiredLimits: { maxBufferSize: 2 ** 53 } })), 'TypeError');
+  assert.equal(await name(adapter.requestDevice({ requiredLimits: { maxBufferSize: 2 ** 64 } })), 'TypeError');
   assert.equal(await name(adapter.requestDevice({ requiredFeatures: ['timestamp-query'] })), 'TypeError', 'native refused');
   assert.equal(await name(adapter.requestDevice({ requiredLimits: { noSuchLimit: 1 } })), 'OperationError');
   assert.equal(calls.length, 2, 'conversion errors never reach native');
@@ -207,7 +207,8 @@ test('[EnforceRange] and restricted floats throw TypeError; fast paths keep inte
   assert.throws(() => u32(1n), TypeError);
   assert.equal(u64(2 ** 40), 2 ** 40);
   assert.equal(u64(2 ** 53 - 1), 2 ** 53 - 1);
-  assert.throws(() => u64(2 ** 53), TypeError);
+  assert.equal(u64(2 ** 60), 2 ** 60, 'WebIDL takes every finite double below 2^64');
+  assert.throws(() => u64(2 ** 64), TypeError);
   assert.equal(i32(-5), -5);
   assert.throws(() => i32(2 ** 31), TypeError);
   assert.equal(enforceRange(-0.5, 0, 1, 'x'), 0);

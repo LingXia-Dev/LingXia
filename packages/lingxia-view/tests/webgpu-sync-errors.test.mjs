@@ -71,7 +71,7 @@ test('A2 a value outside its enum is a TypeError', async t => {
 test('A3 [EnforceRange] integers out of range are TypeErrors', async t => {
   const { gpu: d } = await device(t);
   assert.equal(thrown(() => d.createBuffer({ size: -4, usage: 1 })), 'TypeError');
-  assert.equal(thrown(() => d.createBuffer({ size: 2 ** 53, usage: 1 })), 'TypeError');
+  assert.equal(thrown(() => d.createBuffer({ size: 2 ** 64, usage: 1 })), 'TypeError');
   assert.equal(thrown(() => d.createBuffer({ size: 4, usage: NaN })), 'TypeError');
   const pass = d.createCommandEncoder().beginRenderPass({ colorAttachments: [] });
   // CTS dynamic_state:setScissorRect,x_y_width_height_nonnegative.

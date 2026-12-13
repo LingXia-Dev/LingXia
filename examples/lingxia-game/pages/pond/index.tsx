@@ -72,8 +72,8 @@ export function render({ data, actions }: View) {
             else game.drop(event.x, event.y);
           }}
           onContext={async event => {
-            // Before any await: made inside onContext, the AudioContext is the page's. It lives
-            // beside the world, so a lost device keeps the water playing.
+            // Made in a page task, the AudioContext is the page's. It lives beside the world,
+            // so a lost device keeps the water playing.
             if (!sfx.current) {
               const made = sfx.current = new Sfx(new AudioContext(), {
                 splash: 'public/sounds/splash.wav', water: 'public/sounds/water.wav',

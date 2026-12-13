@@ -1182,15 +1182,20 @@ export function useCanvas() {
     }
     return false;
   };
+  // A WebGPU canvas shows only what its engine draws: a 2D call on it would be dropped unseen.
+  const webgpu = what => cell.canvasKind === 'webgpu'
+    && `VIEW_CANVAS: ${what} draws a 2D canvas, and ${named(canvas)} has context="webgpu": draw with the engine onContext built`;
   const handle = cell.handle = Object.freeze(Object.defineProperties({
     draw(paintFn) {
       if (typeof paintFn !== 'function') throw Error('VIEW_CANVAS: draw takes a function (ctx, size) => void');
+      if (webgpu('draw')) throw Error(webgpu('draw'));
       if (!reach('draw')) return;
       if (!canvas.size) { canvas.waiting = [[false, paintFn]]; return; }
       paintNow(canvas, paintFn, false, 'draw');
     },
     append(paintFn) {
       if (typeof paintFn !== 'function') throw Error('VIEW_CANVAS: append takes a function (ctx, size) => void');
+      if (webgpu('append')) throw Error(webgpu('append'));
       if (!reach('append')) return;
       if (!canvas.size) { canvas.waiting.push([true, paintFn]); return; }
       appendNow(canvas, paintFn);
@@ -1198,6 +1203,8 @@ export function useCanvas() {
     // The picture as an image file, once every image it draws has loaded.
     toImage(options) {
       if (render.active) throw Error('VIEW_CANVAS: toImage runs in a handler, not in render');
+      // Its frames are never rasterized on the CPU: the picture would be blank.
+      if (webgpu('toImage')) return Promise.reject(Object.assign(Error(webgpu('toImage')), { code: 'VIEW_CANVAS' }));
       return toImage(canvas, options);
     },
   }, elementMembers(cell, () => named(canvas))));

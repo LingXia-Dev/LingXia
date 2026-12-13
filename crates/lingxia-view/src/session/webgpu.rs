@@ -491,7 +491,32 @@ impl WebGpu {
                 .u32_at(1)
                 .fetch_and(!bits, std::sync::atomic::Ordering::Relaxed);
         }
+        self.renew_news();
         lost
+    }
+
+    /// Sets the news bits again for whatever still has news after a take cleared some: ids 32
+    /// apart share a bit, so a clear for one may have hidden another's.
+    fn renew_news(&self) {
+        let Some(words) = &self.words else {
+            return;
+        };
+        let mut bits = self
+            .devices
+            .iter()
+            .filter(|(_, device)| device.exec.has_news())
+            .fold(0u32, |bits, (id, _)| bits | 1 << (id & 31));
+        bits = self
+            .lost
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .fold(bits, |bits, (id, _)| bits | 1 << (id & 31));
+        if bits != 0 {
+            words
+                .u32_at(1)
+                .fetch_or(bits, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 
     pub(super) fn live(&self) -> usize {
@@ -692,10 +717,12 @@ impl WebGpu {
                 .u32_at(1)
                 .fetch_and(!(1 << (id & 31)), std::sync::atomic::Ordering::Relaxed);
         }
-        match self.devices.get(&id) {
+        let taken = match self.devices.get(&id) {
             Some(device) => device.exec.take().to_string(),
             None => String::new(),
-        }
+        };
+        self.renew_news();
+        taken
     }
 }
 

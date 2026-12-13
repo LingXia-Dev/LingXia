@@ -70,7 +70,7 @@ function pieces(parent: T.Object3D, geometry: T.BufferGeometry, count: number, g
 
 export async function openPlanet(event: CanvasContextEvent, world: Planet) {
   const scene = new T.Scene();
-  const renderer = new T.WebGPURenderer({ canvas:event.canvas as unknown as OffscreenCanvas, antialias:true });
+  const renderer = new T.WebGPURenderer({ canvas:event.canvas, antialias:true });
   const camera = new T.OrthographicCamera(-1,1,1,-1,0.1,18);
   camera.position.z = 6;
   const globeGroup = new T.Group(), land = globe();

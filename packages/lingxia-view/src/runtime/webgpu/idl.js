@@ -3,6 +3,8 @@
 import { DOMException } from '../events.js';
 
 export const MAX_SAFE = 2 ** 53 - 1;
+// The largest double below 2^64: `[EnforceRange] unsigned long long` takes every finite one.
+const MAX_U64 = 2 ** 64 - 2 ** 11;
 const FLT_MAX = 3.4028234663852886e38;
 
 export const typeError = message => TypeError(message);
@@ -30,8 +32,8 @@ export function enforceRange(value, min, max, what) {
 export const u32 = (value, what) => typeof value === 'number' && (value >>> 0) === value ? value : enforceRange(value, 0, 0xffffffff, what);
 /** `[EnforceRange] long`. */
 export const i32 = (value, what) => typeof value === 'number' && (value | 0) === value ? value : enforceRange(value, -0x80000000, 0x7fffffff, what);
-/** `[EnforceRange] unsigned long long`: JS numbers reach 2^53 − 1. */
-export const u64 = (value, what) => typeof value === 'number' && (value >>> 0) === value ? value : enforceRange(value, 0, MAX_SAFE, what);
+/** `[EnforceRange] unsigned long long`: past 2^53 a number crosses as its nearest double. */
+export const u64 = (value, what) => typeof value === 'number' && (value >>> 0) === value ? value : enforceRange(value, 0, MAX_U64, what);
 
 /** A restricted `double`: NaN and ±Infinity throw. */
 export function double(value, what) {
@@ -54,6 +56,13 @@ export function string(value, what) {
   if (typeof value === 'string') return value;
   if (typeof value === 'symbol') throw typeError(`${what}: a Symbol is not a string`);
   return String(value);
+}
+
+/** `USVString`: a lone surrogate becomes U+FFFD. */
+export function usv(value, what) {
+  const s = string(value, what);
+  if (typeof s.toWellFormed === 'function') return s.toWellFormed();
+  return /[\ud800-\udfff]/.test(s) ? s.replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '\ufffd') : s;
 }
 
 /** An enum value: anything else is a TypeError (spec L1522). */

@@ -1,6 +1,6 @@
 // `navigator.gpu`: the page side of the adapter the View renderer chose for this process.
 import { INTERNAL, GPUSupportedFeatures, WGSLLanguageFeatures } from './setlike.js';
-import { GPU_FEATURE_NAMES, POWER_PREFERENCES, bool, dictionary, enumValue, operationError, promising, record, sequence, string, u64 } from './idl.js';
+import { GPU_FEATURE_NAMES, POWER_PREFERENCES, bool, dictionary, enumValue, operationError, promising, record, sequence, string, u64, usv } from './idl.js';
 import { openDevice } from './device.js';
 import { scheduler } from '../task.js';
 import { hostWait } from '../host-wait.js';
@@ -69,13 +69,13 @@ export class GPUAdapter {
   requestDevice(descriptor) {
     return promising(() => {
       const desc = dictionary(descriptor, 'GPUAdapter.requestDevice');
-      const label = desc.label === undefined ? '' : string(desc.label, 'GPUDeviceDescriptor.label');
+      const label = desc.label === undefined ? '' : usv(desc.label, 'GPUDeviceDescriptor.label');
       const features = desc.requiredFeatures === undefined ? []
         : sequence(desc.requiredFeatures, (value, what) => enumValue(value, GPU_FEATURE_NAMES, what), 'GPUDeviceDescriptor.requiredFeatures');
       const limits = desc.requiredLimits === undefined ? []
         : record(desc.requiredLimits, (value, what) => value === undefined ? undefined : u64(value, what), 'GPUDeviceDescriptor.requiredLimits');
       const queue = dictionary(desc.defaultQueue, 'GPUDeviceDescriptor.defaultQueue');
-      const queueLabel = queue.label === undefined ? '' : string(queue.label, 'GPUQueueDescriptor.label');
+      const queueLabel = queue.label === undefined ? '' : usv(queue.label, 'GPUQueueDescriptor.label');
       // A consumed adapter opens no second device (L2955; CTS requestDevice:stale).
       if (this.#consumed) throw operationError('this GPUAdapter already opened a device: request a new adapter');
       // The core level enables core-features-and-limits without asking (spec: requestDevice).

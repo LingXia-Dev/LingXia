@@ -56,7 +56,7 @@ export class PondView {
     const koi = await Assets.load<Texture>('public/images/koi.png');
     const renderer = new WebGPURenderer();
     await renderer.init({
-      canvas: canvas as never, width, height, resolution: scale, background: look.current.night ? WATER.night : WATER.day,
+      canvas, width, height, resolution: scale, background: look.current.night ? WATER.night : WATER.day,
     });
     return new PondView(renderer, koi, world, look);
   }

@@ -2,12 +2,13 @@
 // pipelines reject with, and a shader module's compilation messages.
 import { Event, DOMException } from '../events.js';
 import { INTERNAL } from './setlike.js';
+import { dictionary, string } from './idl.js';
 
 export class GPUError {
   #message;
   constructor(message) {
     if (new.target === GPUError) throw TypeError('Illegal constructor');
-    this.#message = String(message);
+    this.#message = string(message, 'GPUError: message');
   }
   get message() { return this.#message; }
 }
@@ -26,9 +27,13 @@ const REASONS = new Set(['validation', 'internal']);
 export class GPUPipelineError extends DOMException {
   #reason;
   constructor(message = '', options) {
-    super(String(message), 'GPUPipelineError');
-    const reason = options?.reason;
+    // WebIDL converts every argument before the object exists.
+    const text = string(message, 'GPUPipelineError: message');
+    const init = dictionary(options, 'GPUPipelineError: options');
+    if (init.reason === undefined) throw TypeError(`GPUPipelineError: 'reason' is required`);
+    const reason = string(init.reason, 'GPUPipelineError: reason');
     if (!REASONS.has(reason)) throw TypeError(`GPUPipelineError: reason must be 'validation' or 'internal'`);
+    super(text, 'GPUPipelineError');
     this.#reason = reason;
   }
   get reason() { return this.#reason; }

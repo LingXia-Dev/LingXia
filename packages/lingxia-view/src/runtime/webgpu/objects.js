@@ -6,7 +6,7 @@ import { KIND } from './generated/stream.js';
 import { FOREIGN } from './encode.js';
 import { INTERNAL } from './setlike.js';
 import { track } from './ids.js';
-import { abortError, dictionary, enumValue, invalidState, operationError, promising, rangeError, required, string, typeError, u32, u64 } from './idl.js';
+import { abortError, dictionary, enumValue, invalidState, operationError, promising, rangeError, required, sequence, string, typeError, u32, u64, usv } from './idl.js';
 import { GPUCompilationInfo, GPUPipelineError, GPUUncapturedErrorEvent, gpuError } from './errors.js';
 
 import { native, words, newsBit, PENDING } from './native.js';
@@ -37,7 +37,7 @@ export class GPUObjectBase {
     this[SLOT] = new Slot(state, kind, id, label);
   }
   get label() { return this[SLOT].label; }
-  set label(value) { this[SLOT].label = string(value, 'label'); }
+  set label(value) { this[SLOT].label = usv(value, 'label'); }
 
   /** An argument's id: a TypeError for anything but an object of the kinds in `mask`. */
   static ref(o, mask, nullable, state, what) {
@@ -247,7 +247,20 @@ function kindClass(name) {
   return Class;
 }
 
-const labelOf = descriptor => descriptor !== null && typeof descriptor === 'object' && descriptor.label !== undefined ? string(descriptor.label, 'label') : '';
+const labelOf = descriptor => {
+  const label = descriptor !== null && typeof descriptor === 'object' ? descriptor.label : undefined;
+  return label === undefined ? '' : usv(label, 'label');
+};
+
+// A sequence member is read once: an iterable that is not an array (a Set, a generator) becomes
+// one here, so the checks before the encode and the encode itself see the same items.
+const listed = value => value !== null && typeof value === 'object' && !Array.isArray(value) && typeof value[Symbol.iterator] === 'function' ? Array.from(value) : value;
+/** `dict` with `key` read once and listed; `dict` itself when that changes nothing. */
+function withListed(dict, key) {
+  if (dict === null || typeof dict !== 'object') return dict;
+  const value = dict[key], list = listed(value);
+  return list === value ? dict : Object.create(dict, { [key]: { value: list, enumerable: true } });
+}
 
 const MAP_READ = 1, MAP_WRITE = 2;
 const B = kind => 1 << KIND[kind];
@@ -614,19 +627,30 @@ export function createBuffer(state, descriptor) {
 }
 
 export function createTexture(state, descriptor) {
-  const d = dictionary(descriptor, 'createTexture');
+  const given = dictionary(descriptor, 'createTexture');
+  // Each member is read once, and the encode and the texture's attributes see the same values.
+  const d = {
+    label: given.label, size: listed(given.size), mipLevelCount: given.mipLevelCount, sampleCount: given.sampleCount,
+    dimension: given.dimension, format: given.format, usage: given.usage, viewFormats: listed(given.viewFormats),
+    textureBindingViewDimension: given.textureBindingViewDimension,
+  };
   const format = required(d, 'format', 'createTexture');
   checkFormat(state, format, 'createTexture: format');
-  if (d.viewFormats !== undefined && d.viewFormats !== null && typeof d.viewFormats[Symbol.iterator] === 'function')
-    for (const viewFormat of d.viewFormats) checkFormat(state, viewFormat, 'createTexture: viewFormats');
+  if (Array.isArray(d.viewFormats)) for (const viewFormat of d.viewFormats) checkFormat(state, viewFormat, 'createTexture: viewFormats');
   const id = create(state, id => ops.createTexture(state.stream, id, d, state.ctx));
   const size = extentOf(d.size, 'createTexture: size');
   const dimension = d.dimension === undefined ? '2d' : String(d.dimension);
   return made(GPUTexture, state, KIND.texture, id, labelOf(d), Object.freeze({
     ...size, mipLevelCount: d.mipLevelCount === undefined ? 1 : u32(d.mipLevelCount, 'mipLevelCount'),
     sampleCount: d.sampleCount === undefined ? 1 : u32(d.sampleCount, 'sampleCount'), dimension, format: String(format),
-    usage: u32(d.usage, 'usage'), textureBindingViewDimension: d.textureBindingViewDimension ?? (dimension === '2d' ? (size.depthOrArrayLayers === 1 ? '2d' : '2d-array') : dimension),
+    usage: u32(d.usage, 'usage'), textureBindingViewDimension: bindingViewDimension(state, d.textureBindingViewDimension, dimension, size.depthOrArrayLayers),
   }));
+}
+
+/** Spec: undefined on a core device; elsewhere the descriptor's, else the one `dimension` implies. */
+export function bindingViewDimension(state, given, dimension, layers) {
+  if (state.features.includes('core-features-and-limits')) return undefined;
+  return given ?? (dimension === '2d' ? (layers === 1 ? '2d' : '2d-array') : dimension);
 }
 
 /** A texture made outside the stream (a canvas slot), adopted under a fresh id. */
@@ -644,19 +668,41 @@ function simple(Class, kind, op) {
 export const createSampler = simple(GPUSampler, KIND.sampler, 'createSampler');
 export const createPipelineLayout = simple(GPUPipelineLayout, KIND.pipelineLayout, 'createPipelineLayout');
 export const createBindGroup = simple(GPUBindGroup, KIND.bindGroup, 'createBindGroup');
-export const createShaderModule = simple(GPUShaderModule, KIND.shaderModule, 'createShaderModule');
+const PIPELINE_LAYOUT = B('pipelineLayout');
+export function createShaderModule(state, descriptor) {
+  const d = withListed(dictionary(descriptor, 'createShaderModule'), 'compilationHints');
+  // Hints are type-checked only (spec: createShaderModule): native never sees them.
+  const hints = d.compilationHints;
+  if (hints !== undefined) {
+    if (!Array.isArray(hints)) throw typeError('createShaderModule: compilationHints must be a sequence');
+    hints.forEach((hint, i) => {
+      const what = `createShaderModule: compilationHints[${i}]`, h = dictionary(hint, what);
+      usv(required(h, 'entryPoint', what), `${what}.entryPoint`);
+      const { layout } = h;
+      if (layout === undefined || layout === 'auto') return;
+      if (typeof layout === 'string') throw typeError(`${what}.layout: '${layout}' is neither a GPUPipelineLayout nor 'auto'`);
+      ref(layout, PIPELINE_LAYOUT, false, state, `${what}.layout`);
+    });
+  }
+  const id = create(state, id => ops.createShaderModule(state.stream, id, d, state.ctx));
+  return made(GPUShaderModule, state, KIND.shaderModule, id, labelOf(d));
+}
 
 export function createBindGroupLayout(state, descriptor) {
-  const d = dictionary(descriptor, 'createBindGroupLayout');
+  const d = withListed(dictionary(descriptor, 'createBindGroupLayout'), 'entries');
   if (Array.isArray(d.entries)) for (const entry of d.entries) if (entry?.storageTexture?.format !== undefined) checkFormat(state, entry.storageTexture.format, 'createBindGroupLayout: storageTexture.format');
   const id = create(state, id => ops.createBindGroupLayout(state.stream, id, d, state.ctx));
   return made(GPUBindGroupLayout, state, KIND.bindGroupLayout, id, labelOf(d));
 }
 
 const SRC1 = new Set(['src1', 'one-minus-src1', 'src1-alpha', 'one-minus-src1-alpha']);
-function checkRenderPipeline(state, d) {
+/** Checks what the spec throws for; answers `d` with its fragment targets listed. */
+function checkRenderPipeline(state, given) {
+  let d = given;
+  const fragment = withListed(d.fragment, 'targets');
+  if (fragment !== d.fragment) d = Object.create(d, { fragment: { value: fragment, enumerable: true } });
   const targets = d.fragment?.targets;
-  if (targets !== undefined && targets !== null && typeof targets[Symbol.iterator] === 'function') {
+  if (Array.isArray(targets)) {
     for (const target of targets) {
       if (!target) continue;
       if (target.format !== undefined) checkFormat(state, target.format, 'createRenderPipeline: fragment.targets.format');
@@ -669,11 +715,11 @@ function checkRenderPipeline(state, d) {
     }
   }
   if (d.depthStencil?.format !== undefined) checkFormat(state, d.depthStencil.format, 'createRenderPipeline: depthStencil.format');
+  return d;
 }
 
 export function createRenderPipeline(state, descriptor) {
-  const d = dictionary(descriptor, 'createRenderPipeline');
-  checkRenderPipeline(state, d);
+  const d = checkRenderPipeline(state, dictionary(descriptor, 'createRenderPipeline'));
   const id = create(state, id => ops.createRenderPipeline(state.stream, id, 0, d, state.ctx));
   return made(GPURenderPipeline, state, KIND.renderPipeline, id, labelOf(d));
 }
@@ -688,8 +734,8 @@ export function createComputePipeline(state, descriptor) {
 export function createPipelineAsync(state, descriptor, render) {
   return promising(() => {
     const op = render ? 'createRenderPipeline' : 'createComputePipeline';
-    const d = dictionary(descriptor, `${op}Async`);
-    if (render) checkRenderPipeline(state, d);
+    const given = dictionary(descriptor, `${op}Async`);
+    const d = render ? checkRenderPipeline(state, given) : given;
     const Class = render ? GPURenderPipeline : GPUComputePipeline, kind = render ? KIND.renderPipeline : KIND.computePipeline;
     if (state.dead) {
       // A lost device resolves with a pipeline, as the spec says (L8501).
@@ -718,8 +764,8 @@ export function createCommandEncoder(state, descriptor) {
 }
 
 export function createRenderBundleEncoder(state, descriptor) {
-  const d = dictionary(descriptor, 'createRenderBundleEncoder');
-  if (d.colorFormats !== undefined && d.colorFormats !== null && typeof d.colorFormats[Symbol.iterator] === 'function')
+  const d = withListed(dictionary(descriptor, 'createRenderBundleEncoder'), 'colorFormats');
+  if (Array.isArray(d.colorFormats))
     for (const format of d.colorFormats) if (format !== null && format !== undefined) checkFormat(state, format, 'createRenderBundleEncoder: colorFormats');
   if (d.depthStencilFormat !== undefined) checkFormat(state, d.depthStencilFormat, 'createRenderBundleEncoder: depthStencilFormat');
   const id = create(state, id => ops.createRenderBundleEncoder(state.stream, id, d, state.ctx));
@@ -761,8 +807,12 @@ export function popErrorScope(state) {
 }
 
 /** `queue.writeBuffer()`, with the content-timeline checks of spec L14346–14358. */
+// WebIDL: a BufferSource over a detached buffer is a TypeError, also where nothing would be copied.
+const detached = data => (isView(data) ? data.buffer : data).detached === true;
+
 export function writeBuffer(state, buffer, bufferOffset, data, dataOffset = 0, size = undefined) {
   const id = ref(buffer, BUFFER, false, state, 'writeBuffer: buffer');
+  if (detached(data)) throw typeError('writeBuffer: data is detached');
   let elements, bytesPer;
   if (isView(data) && !(data instanceof DataView)) { elements = data.length; bytesPer = data.BYTES_PER_ELEMENT; }
   else if (data instanceof DataView) { elements = data.byteLength; bytesPer = 1; }
@@ -783,12 +833,40 @@ export function writeBuffer(state, buffer, bufferOffset, data, dataOffset = 0, s
 export function writeTexture(state, destination, data, dataLayout, size) {
   if (!(ArrayBuffer.isView(data) || data instanceof ArrayBuffer || (typeof SharedArrayBuffer === 'function' && data instanceof SharedArrayBuffer)))
     throw typeError('writeTexture: data must be an ArrayBuffer or a view of one');
-  ops.writeTexture(state.stream, destination, data, dataLayout, size, state.ctx);
+  if (detached(data)) throw typeError('writeTexture: data is detached');
+  const narrow = texelRange(data, dataLayout, size);
+  if (narrow) ops.writeTexture(state.stream, destination, narrow[0], narrow[1], narrow[2], state.ctx);
+  else ops.writeTexture(state.stream, destination, data, dataLayout, size, state.ctx);
   bound(state);
 }
 
+// Below this a source crosses whole: narrowing it costs more than the bytes it saves.
+const NARROW_BYTES = 64 << 10;
+const whole = value => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
+
+/**
+ * `[bytes, layout, size]` covering only what a writeTexture reads: an engine's large staging
+ * buffer, written a region at a time through `offset`, never crosses whole. An upper bound (texel
+ * rows, not block rows); null for anything unusual, which crosses as given and validates natively.
+ */
+function texelRange(data, layout, size) {
+  const total = data.byteLength;
+  if (total < NARROW_BYTES || layout === null || typeof layout !== 'object') return null;
+  if (size === null || typeof size !== 'object' || (!Array.isArray(size) && typeof size[Symbol.iterator] === 'function')) return null;
+  const offset = layout.offset === undefined ? 0 : layout.offset, perRow = layout.bytesPerRow, perImage = layout.rowsPerImage;
+  if (!whole(offset) || offset > total || (perRow !== undefined && !whole(perRow)) || (perImage !== undefined && !whole(perImage))) return null;
+  const [height, depth] = Array.isArray(size) ? [size.length > 1 ? size[1] : 1, size.length > 2 ? size[2] : 1]
+    : [size.height === undefined ? 1 : size.height, size.depthOrArrayLayers === undefined ? 1 : size.depthOrArrayLayers];
+  if (perRow === undefined || !whole(height) || !whole(depth) || depth === 0 || height === 0) return null;
+  const reach = perRow * ((perImage ?? height) * (depth - 1) + height);
+  if (!Number.isSafeInteger(reach) || reach >= total - offset) return null;
+  const bytes = new Uint8Array(isView(data) ? data.buffer : data, (isView(data) ? data.byteOffset : 0) + offset, reach);
+  return [bytes, { offset: 0, bytesPerRow: perRow, rowsPerImage: perImage }, size];
+}
+
 /** `queue.submit()`: the command buffers are consumed; the stream crosses at the task's end. */
-export function submit(state, buffers) {
+export function submit(state, given) {
+  const buffers = listed(given);
   ops.submit(state.stream, buffers, state.ctx);
   for (let i = 0; i < buffers.length; i++) if (isObject(buffers[i]) && stateOf(buffers[i]) === state) retire(buffers[i]);
   bound(state);
@@ -799,8 +877,14 @@ export function submit(state, buffers) {
  * with no context copies transparent black, as the standard's empty bitmap, and one with a WebGPU
  * context is refused. A flush point: the copy reads its source at the call.
  */
+const COLOR_SPACES = new Set(['srgb', 'display-p3']);
+let warnedColorSpace = false;
+
 export function copyExternalImageToTexture(state, source, destination, copySize) {
   const info = dictionary(source, 'copyExternalImageToTexture: source');
+  const target = dictionary(destination, 'copyExternalImageToTexture: destination');
+  const colorSpace = target.colorSpace === undefined ? 'srgb' : enumValue(target.colorSpace, COLOR_SPACES, 'copyExternalImageToTexture: destination.colorSpace');
+  if (colorSpace !== 'srgb' && !warnedColorSpace) { warnedColorSpace = true; warn('copyExternalImageToTexture: a destination colorSpace other than srgb copies as srgb'); }
   const image = required(info, 'source', 'copyExternalImageToTexture: source');
   const [x, y] = origin2D(info.origin);
   const flipY = !!info.flipY;

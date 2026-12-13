@@ -230,6 +230,7 @@
 
   // src/runtime/webgpu/idl.js
   var MAX_SAFE = 2 ** 53 - 1;
+  var MAX_U64 = 2 ** 64 - 2 ** 11;
   var FLT_MAX = 34028234663852886e22;
   var typeError = (message) => TypeError(message);
   function number(value, what) {
@@ -245,7 +246,7 @@
   }
   var u32 = (value, what) => typeof value === "number" && value >>> 0 === value ? value : enforceRange(value, 0, 4294967295, what);
   var i32 = (value, what) => typeof value === "number" && (value | 0) === value ? value : enforceRange(value, -2147483648, 2147483647, what);
-  var u64 = (value, what) => typeof value === "number" && value >>> 0 === value ? value : enforceRange(value, 0, MAX_SAFE, what);
+  var u64 = (value, what) => typeof value === "number" && value >>> 0 === value ? value : enforceRange(value, 0, MAX_U64, what);
   function double(value, what) {
     const x = typeof value === "number" ? value : number(value, what);
     if (!Number.isFinite(x)) throw typeError(`${what}: ${x} is not a finite number`);

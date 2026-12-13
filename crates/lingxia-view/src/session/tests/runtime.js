@@ -5806,25 +5806,25 @@ ${compose(hook, seen)}`;}
   function viewTracked(view2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     let proxy = trackedViews.get(view2);
     if (proxy) return proxy;
-    const whole = () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const whole2 = () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       render.readsView = true;
       noteView();
     };
     proxy = new Proxy(view2, {
       get(target, key, receiver) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-        whole();
+        whole2();
         return Reflect.get(target, key, receiver);
       },
       has(target, key) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-        whole();
+        whole2();
         return Reflect.has(target, key);
       },
       ownKeys(target) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-        whole();
+        whole2();
         return Reflect.ownKeys(target);
       },
       getOwnPropertyDescriptor(target, key) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-        whole();
+        whole2();
         return Reflect.getOwnPropertyDescriptor(target, key);
       },
       set() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
@@ -6231,12 +6231,12 @@ ${compose(hook, seen)}`;}
   function duration(ms, what, least) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0)
       throw Error(`VIEW_TIMER: ${what} takes a duration in ms from ${least} to ${timerMs}; got ${show3(ms)}`);
-    const whole = Math.round(ms);
-    if (whole > timerMs)
+    const whole2 = Math.round(ms);
+    if (whole2 > timerMs)
       throw Error(`VIEW_TIMER: ${what} waits at most ${timerMs} ms; for a longer wait keep the deadline and read useNow, or wait in Logic`);
-    if (whole < least)
-      throw Error(`VIEW_TIMER: useEvery repeats at most every ${everyMs} ms; got ${whole}. Faster repetition is motion: a transition, a spring, animate-* or a canvas paintFrame`);
-    return whole;
+    if (whole2 < least)
+      throw Error(`VIEW_TIMER: useEvery repeats at most every ${everyMs} ms; got ${whole2}. Faster repetition is motion: a transition, a spring, animate-* or a canvas paintFrame`);
+    return whole2;
   }
   function room(what) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (list.length >= maxTimers)
@@ -8432,6 +8432,7 @@ ${compose(hook, seen)}`;}
 
   // src/runtime/webgpu/idl.js
   var MAX_SAFE = 2 ** 53 - 1;
+  var MAX_U64 = 2 ** 64 - 2 ** 11;
   var FLT_MAX = 34028234663852886e22;
   var typeError = (message) => {
     return TypeError(message);
@@ -8466,7 +8467,7 @@ ${compose(hook, seen)}`;}
     return typeof value === "number" && (value | 0) === value ? value : enforceRange(value, -2147483648, 2147483647, what);
   };
   var u64 = (value, what) => {
-    return typeof value === "number" && value >>> 0 === value ? value : enforceRange(value, 0, MAX_SAFE, what);
+    return typeof value === "number" && value >>> 0 === value ? value : enforceRange(value, 0, MAX_U64, what);
   };
   function double(value, what) {
     const x = typeof value === "number" ? value : number2(value, what);
@@ -8485,6 +8486,11 @@ ${compose(hook, seen)}`;}
     if (typeof value === "string") return value;
     if (typeof value === "symbol") throw typeError(`${what}: a Symbol is not a string`);
     return String(value);
+  }
+  function usv(value, what) {
+    const s = string(value, what);
+    if (typeof s.toWellFormed === "function") return s.toWellFormed();
+    return /[\ud800-\udfff]/.test(s) ? s.replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "\uFFFD") : s;
   }
   function enumValue(value, values, what) {
     const s = typeof value === "string" ? value : string(value, what);
@@ -9941,7 +9947,7 @@ ${compose(hook, seen)}`;}
     requestDevice(descriptor) {
       return promising(() => {
         const desc = dictionary(descriptor, "GPUAdapter.requestDevice");
-        const label2 = desc.label === void 0 ? "" : string(desc.label, "GPUDeviceDescriptor.label");
+        const label2 = desc.label === void 0 ? "" : usv(desc.label, "GPUDeviceDescriptor.label");
         const features = desc.requiredFeatures === void 0 ? [] : sequence2(desc.requiredFeatures, (value, what) => {
           return enumValue(value, GPU_FEATURE_NAMES, what);
         }, "GPUDeviceDescriptor.requiredFeatures");
@@ -9949,7 +9955,7 @@ ${compose(hook, seen)}`;}
           return value === void 0 ? void 0 : u64(value, what);
         }, "GPUDeviceDescriptor.requiredLimits");
         const queue3 = dictionary(desc.defaultQueue, "GPUDeviceDescriptor.defaultQueue");
-        const queueLabel = queue3.label === void 0 ? "" : string(queue3.label, "GPUQueueDescriptor.label");
+        const queueLabel = queue3.label === void 0 ? "" : usv(queue3.label, "GPUQueueDescriptor.label");
         if (__privateGet(this, _consumed)) throw operationError("this GPUAdapter already opened a device: request a new adapter");
         if (__privateGet(this, _featureLevel) === "core" && __privateGet(this, _features).has("core-features-and-limits") && !features.includes("core-features-and-limits"))
           features.push("core-features-and-limits");
@@ -10506,7 +10512,7 @@ ${compose(hook, seen)}`;}
     constructor(message) {
       __privateAdd(this, _message);
       if (new.target === _GPUError) throw TypeError("Illegal constructor");
-      __privateSet(this, _message, String(message));
+      __privateSet(this, _message, string(message, "GPUError: message"));
     }
     get message() {
       return __privateGet(this, _message);
@@ -10538,10 +10544,13 @@ ${compose(hook, seen)}`;}
   var _reason;
   var GPUPipelineError = class extends DOMExceptionClass {
     constructor(message = "", options3) {
-      super(String(message), "GPUPipelineError");
-      __privateAdd(this, _reason);
-      const reason = options3?.reason;
+      const text = string(message, "GPUPipelineError: message");
+      const init = dictionary(options3, "GPUPipelineError: options");
+      if (init.reason === void 0) throw TypeError(`GPUPipelineError: 'reason' is required`);
+      const reason = string(init.reason, "GPUPipelineError: reason");
       if (!REASONS.has(reason)) throw TypeError(`GPUPipelineError: reason must be 'validation' or 'internal'`);
+      super(text, "GPUPipelineError");
+      __privateAdd(this, _reason);
       __privateSet(this, _reason, reason);
     }
     get reason() {
@@ -10853,10 +10862,10 @@ ${compose(hook, seen)}`;}
   function flush2DContext(ctx) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     dirty.delete(ctx);
     const state2 = ctx[STATE];
-    const drawing = state2.recorder.take();
-    if (!drawing) return;
+    const drawing2 = state2.recorder.take();
+    if (!drawing2) return;
     checkNative(
-      requireNative("Flush", "OffscreenCanvasRenderingContext2D")(state2.id, drawing.ops, drawing.styles, drawing.texts, drawing.pixels, drawing.held),
+      requireNative("Flush", "OffscreenCanvasRenderingContext2D")(state2.id, drawing2.ops, drawing2.styles, drawing2.texts, drawing2.pixels, drawing2.held),
       "OffscreenCanvasRenderingContext2D"
     );
   }
@@ -10943,7 +10952,7 @@ ${compose(hook, seen)}`;}
       return this[SLOT].label;
     }
     set label(value) {
-      this[SLOT].label = string(value, "label");
+      this[SLOT].label = usv(value, "label");
     }
     /** An argument's id: a TypeError for anything but an object of the kinds in `mask`. */
     static ref(o, mask, nullable, state2, what) {
@@ -11129,8 +11138,17 @@ ${compose(hook, seen)}`;}
     return Class;
   }
   var labelOf = (descriptor) => {
-    return descriptor !== null && typeof descriptor === "object" && descriptor.label !== void 0 ? string(descriptor.label, "label") : "";
+    const label2 = descriptor !== null && typeof descriptor === "object" ? descriptor.label : void 0;
+    return label2 === void 0 ? "" : usv(label2, "label");
   };
+  var listed = (value) => {
+    return value !== null && typeof value === "object" && !Array.isArray(value) && typeof value[Symbol.iterator] === "function" ? Array.from(value) : value;
+  };
+  function withListed(dict, key) {
+    if (dict === null || typeof dict !== "object") return dict;
+    const value = dict[key], list2 = listed(value);
+    return list2 === value ? dict : Object.create(dict, { [key]: { value: list2, enumerable: true } });
+  }
   var MAP_WRITE = 2;
   var B = (kind) => {
     return 1 << KIND[kind];
@@ -11580,11 +11598,21 @@ ${compose(hook, seen)}`;}
     return made4(GPUBuffer, state2, KIND.buffer, id, labelOf(d), size, usage, block);
   }
   function createTexture2(state2, descriptor) {
-    const d = dictionary(descriptor, "createTexture");
+    const given = dictionary(descriptor, "createTexture");
+    const d = {
+      label: given.label,
+      size: listed(given.size),
+      mipLevelCount: given.mipLevelCount,
+      sampleCount: given.sampleCount,
+      dimension: given.dimension,
+      format: given.format,
+      usage: given.usage,
+      viewFormats: listed(given.viewFormats),
+      textureBindingViewDimension: given.textureBindingViewDimension
+    };
     const format = required(d, "format", "createTexture");
     checkFormat(state2, format, "createTexture: format");
-    if (d.viewFormats !== void 0 && d.viewFormats !== null && typeof d.viewFormats[Symbol.iterator] === "function")
-      for (const viewFormat of d.viewFormats) checkFormat(state2, viewFormat, "createTexture: viewFormats");
+    if (Array.isArray(d.viewFormats)) for (const viewFormat of d.viewFormats) checkFormat(state2, viewFormat, "createTexture: viewFormats");
     const id = create(state2, (id2) => {
       return createTexture(state2.stream, id2, d, state2.ctx);
     });
@@ -11597,8 +11625,12 @@ ${compose(hook, seen)}`;}
       dimension: dimension4,
       format: String(format),
       usage: u32(d.usage, "usage"),
-      textureBindingViewDimension: d.textureBindingViewDimension ?? (dimension4 === "2d" ? size.depthOrArrayLayers === 1 ? "2d" : "2d-array" : dimension4)
+      textureBindingViewDimension: bindingViewDimension(state2, d.textureBindingViewDimension, dimension4, size.depthOrArrayLayers)
     }));
+  }
+  function bindingViewDimension(state2, given, dimension4, layers) {
+    if (state2.features.includes("core-features-and-limits")) return void 0;
+    return given ?? (dimension4 === "2d" ? layers === 1 ? "2d" : "2d-array" : dimension4);
   }
   function adoptTexture(state2, id, label2, attributes) {
     return made4(GPUTexture, state2, KIND.texture, id, label2, Object.freeze(attributes));
@@ -11615,9 +11647,28 @@ ${compose(hook, seen)}`;}
   var createSampler2 = simple(GPUSampler, KIND.sampler, "createSampler");
   var createPipelineLayout2 = simple(GPUPipelineLayout, KIND.pipelineLayout, "createPipelineLayout");
   var createBindGroup2 = simple(GPUBindGroup, KIND.bindGroup, "createBindGroup");
-  var createShaderModule2 = simple(GPUShaderModule, KIND.shaderModule, "createShaderModule");
+  var PIPELINE_LAYOUT = B("pipelineLayout");
+  function createShaderModule2(state2, descriptor) {
+    const d = withListed(dictionary(descriptor, "createShaderModule"), "compilationHints");
+    const hints = d.compilationHints;
+    if (hints !== void 0) {
+      if (!Array.isArray(hints)) throw typeError("createShaderModule: compilationHints must be a sequence");
+      hints.forEach((hint, i) => {
+        const what = `createShaderModule: compilationHints[${i}]`, h2 = dictionary(hint, what);
+        usv(required(h2, "entryPoint", what), `${what}.entryPoint`);
+        const { layout } = h2;
+        if (layout === void 0 || layout === "auto") return;
+        if (typeof layout === "string") throw typeError(`${what}.layout: '${layout}' is neither a GPUPipelineLayout nor 'auto'`);
+        ref(layout, PIPELINE_LAYOUT, false, state2, `${what}.layout`);
+      });
+    }
+    const id = create(state2, (id2) => {
+      return createShaderModule(state2.stream, id2, d, state2.ctx);
+    });
+    return made4(GPUShaderModule, state2, KIND.shaderModule, id, labelOf(d));
+  }
   function createBindGroupLayout2(state2, descriptor) {
-    const d = dictionary(descriptor, "createBindGroupLayout");
+    const d = withListed(dictionary(descriptor, "createBindGroupLayout"), "entries");
     if (Array.isArray(d.entries)) {
       for (const entry of d.entries) if (entry?.storageTexture?.format !== void 0) checkFormat(state2, entry.storageTexture.format, "createBindGroupLayout: storageTexture.format");
     }
@@ -11627,9 +11678,12 @@ ${compose(hook, seen)}`;}
     return made4(GPUBindGroupLayout, state2, KIND.bindGroupLayout, id, labelOf(d));
   }
   var SRC1 = /* @__PURE__ */ new Set(["src1", "one-minus-src1", "src1-alpha", "one-minus-src1-alpha"]);
-  function checkRenderPipeline(state2, d) {
+  function checkRenderPipeline(state2, given) {
+    let d = given;
+    const fragment = withListed(d.fragment, "targets");
+    if (fragment !== d.fragment) d = Object.create(d, { fragment: { value: fragment, enumerable: true } });
     const targets = d.fragment?.targets;
-    if (targets !== void 0 && targets !== null && typeof targets[Symbol.iterator] === "function") {
+    if (Array.isArray(targets)) {
       for (const target of targets) {
         if (!target) continue;
         if (target.format !== void 0) checkFormat(state2, target.format, "createRenderPipeline: fragment.targets.format");
@@ -11641,10 +11695,10 @@ ${compose(hook, seen)}`;}
       }
     }
     if (d.depthStencil?.format !== void 0) checkFormat(state2, d.depthStencil.format, "createRenderPipeline: depthStencil.format");
+    return d;
   }
   function createRenderPipeline2(state2, descriptor) {
-    const d = dictionary(descriptor, "createRenderPipeline");
-    checkRenderPipeline(state2, d);
+    const d = checkRenderPipeline(state2, dictionary(descriptor, "createRenderPipeline"));
     const id = create(state2, (id2) => {
       return createRenderPipeline(state2.stream, id2, 0, d, state2.ctx);
     });
@@ -11660,8 +11714,8 @@ ${compose(hook, seen)}`;}
   function createPipelineAsync(state2, descriptor, render2) {
     return promising(() => {
       const op = render2 ? "createRenderPipeline" : "createComputePipeline";
-      const d = dictionary(descriptor, `${op}Async`);
-      if (render2) checkRenderPipeline(state2, d);
+      const given = dictionary(descriptor, `${op}Async`);
+      const d = render2 ? checkRenderPipeline(state2, given) : given;
       const Class = render2 ? GPURenderPipeline : GPUComputePipeline, kind = render2 ? KIND.renderPipeline : KIND.computePipeline;
       if (state2.dead) {
         const id2 = create(state2, () => {
@@ -11692,8 +11746,8 @@ ${compose(hook, seen)}`;}
     return new GPUCommandEncoder(INTERNAL, state2, KIND.commandEncoder, id, labelOf(descriptor));
   }
   function createRenderBundleEncoder2(state2, descriptor) {
-    const d = dictionary(descriptor, "createRenderBundleEncoder");
-    if (d.colorFormats !== void 0 && d.colorFormats !== null && typeof d.colorFormats[Symbol.iterator] === "function") {
+    const d = withListed(dictionary(descriptor, "createRenderBundleEncoder"), "colorFormats");
+    if (Array.isArray(d.colorFormats)) {
       for (const format of d.colorFormats) if (format !== null && format !== void 0) checkFormat(state2, format, "createRenderBundleEncoder: colorFormats");
     }
     if (d.depthStencilFormat !== void 0) checkFormat(state2, d.depthStencilFormat, "createRenderBundleEncoder: depthStencilFormat");
@@ -11733,8 +11787,12 @@ ${compose(hook, seen)}`;}
       });
     });
   }
+  var detached = (data) => {
+    return (isView2(data) ? data.buffer : data).detached === true;
+  };
   function writeBuffer2(state2, buffer, bufferOffset, data, dataOffset = 0, size = void 0) {
     const id = ref(buffer, BUFFER2, false, state2, "writeBuffer: buffer");
+    if (detached(data)) throw typeError("writeBuffer: data is detached");
     let elements2, bytesPer;
     if (isView2(data) && !(data instanceof DataView)) {
       elements2 = data.length;
@@ -11757,16 +11815,45 @@ ${compose(hook, seen)}`;}
   function writeTexture2(state2, destination, data, dataLayout, size) {
     if (!(ArrayBuffer.isView(data) || data instanceof ArrayBuffer || typeof SharedArrayBuffer === "function" && data instanceof SharedArrayBuffer))
       throw typeError("writeTexture: data must be an ArrayBuffer or a view of one");
-    writeTexture(state2.stream, destination, data, dataLayout, size, state2.ctx);
+    if (detached(data)) throw typeError("writeTexture: data is detached");
+    const narrow = texelRange(data, dataLayout, size);
+    if (narrow) writeTexture(state2.stream, destination, narrow[0], narrow[1], narrow[2], state2.ctx);
+    else writeTexture(state2.stream, destination, data, dataLayout, size, state2.ctx);
     bound(state2);
   }
-  function submit2(state2, buffers2) {
+  var NARROW_BYTES = 64 << 10;
+  var whole = (value) => {
+    return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 4294967295;
+  };
+  function texelRange(data, layout, size) {
+    const total = data.byteLength;
+    if (total < NARROW_BYTES || layout === null || typeof layout !== "object") return null;
+    if (size === null || typeof size !== "object" || !Array.isArray(size) && typeof size[Symbol.iterator] === "function") return null;
+    const offset = layout.offset === void 0 ? 0 : layout.offset, perRow = layout.bytesPerRow, perImage = layout.rowsPerImage;
+    if (!whole(offset) || offset > total || perRow !== void 0 && !whole(perRow) || perImage !== void 0 && !whole(perImage)) return null;
+    const [height, depth] = Array.isArray(size) ? [size.length > 1 ? size[1] : 1, size.length > 2 ? size[2] : 1] : [size.height === void 0 ? 1 : size.height, size.depthOrArrayLayers === void 0 ? 1 : size.depthOrArrayLayers];
+    if (perRow === void 0 || !whole(height) || !whole(depth) || depth === 0 || height === 0) return null;
+    const reach2 = perRow * ((perImage ?? height) * (depth - 1) + height);
+    if (!Number.isSafeInteger(reach2) || reach2 >= total - offset) return null;
+    const bytes = new Uint8Array(isView2(data) ? data.buffer : data, (isView2(data) ? data.byteOffset : 0) + offset, reach2);
+    return [bytes, { offset: 0, bytesPerRow: perRow, rowsPerImage: perImage }, size];
+  }
+  function submit2(state2, given) {
+    const buffers2 = listed(given);
     submit(state2.stream, buffers2, state2.ctx);
     for (let i = 0; i < buffers2.length; i++) if (isObject(buffers2[i]) && stateOf(buffers2[i]) === state2) retire(buffers2[i]);
     bound(state2);
   }
+  var COLOR_SPACES = /* @__PURE__ */ new Set(["srgb", "display-p3"]);
+  var warnedColorSpace = false;
   function copyExternalImageToTexture2(state2, source3, destination, copySize) {
     const info = dictionary(source3, "copyExternalImageToTexture: source");
+    const target = dictionary(destination, "copyExternalImageToTexture: destination");
+    const colorSpace = target.colorSpace === void 0 ? "srgb" : enumValue(target.colorSpace, COLOR_SPACES, "copyExternalImageToTexture: destination.colorSpace");
+    if (colorSpace !== "srgb" && !warnedColorSpace) {
+      warnedColorSpace = true;
+      warn3("copyExternalImageToTexture: a destination colorSpace other than srgb copies as srgb");
+    }
     const image2 = required(info, "source", "copyExternalImageToTexture: source");
     const [x, y] = origin2D(info.origin);
     const flipY = !!info.flipY;
@@ -11954,11 +12041,18 @@ ${compose(hook, seen)}`;}
   var LIMITS = Symbol("limits");
   var INFO = Symbol("info");
   var QUEUE = Symbol("queue");
+  var LABEL = Symbol("label");
   var GPUQueue = class {
     constructor(token2, state2, label2) {
       if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
       this[STATE2] = state2;
-      this.label = label2;
+      this[LABEL] = label2;
+    }
+    get label() {
+      return this[LABEL];
+    }
+    set label(value) {
+      this[LABEL] = usv(value, "label");
     }
     submit(commandBuffers) {
       submit2(this[STATE2], commandBuffers);
@@ -11990,7 +12084,13 @@ ${compose(hook, seen)}`;}
       this[LIMITS] = new GPUSupportedLimits(INTERNAL, state2.limits);
       this[INFO] = new GPUAdapterInfo(INTERNAL, state2.info);
       this[QUEUE] = new GPUQueue(INTERNAL, state2, queueLabel);
-      this.label = label2;
+      this[LABEL] = label2;
+    }
+    get label() {
+      return this[LABEL];
+    }
+    set label(value) {
+      this[LABEL] = usv(value, "label");
     }
     get features() {
       return this[FEATURES];
@@ -12096,7 +12196,7 @@ ${compose(hook, seen)}`;}
     }
     const state2 = new DeviceState(answer.device, answer.features, answer.limits, answer.info);
     live.set(state2.id, state2);
-    const device = new GPUDevice(INTERNAL, state2, string(label2, "label"), queueLabel);
+    const device = new GPUDevice(INTERNAL, state2, usv(label2, "label"), queueLabel);
     state2.device = typeof WeakRef === "function" ? new WeakRef(device) : device;
     track(device, { collected: () => {
       return end2(state2, "unknown", "the GPUDevice was collected", true);
@@ -12126,7 +12226,7 @@ ${compose(hook, seen)}`;}
   // src/runtime/webgpu/canvas.js
   var CANVAS_FORMATS = /* @__PURE__ */ new Set(["bgra8unorm", "rgba8unorm", "rgba16float"]);
   var ALPHA_MODES = /* @__PURE__ */ new Set(["opaque", "premultiplied"]);
-  var COLOR_SPACES = /* @__PURE__ */ new Set(["srgb", "display-p3"]);
+  var COLOR_SPACES2 = /* @__PURE__ */ new Set(["srgb", "display-p3"]);
   var TONE_MAPPINGS = /* @__PURE__ */ new Set(["standard", "extended"]);
   var TEXTURE_FORMATS = ENUM_INDEX[0];
   var RENDER_ATTACHMENT = 16;
@@ -12139,12 +12239,24 @@ ${compose(hook, seen)}`;}
   var offscreen = typeof FinalizationRegistry === "function" ? new FinalizationRegistry((id) => {
     return native2("CanvasClosed")?.(id);
   }) : null;
+  var drawing = /* @__PURE__ */ new Set();
+  var weak = typeof WeakRef === "function" ? (context) => {
+    return new WeakRef(context);
+  } : null;
+  function offscreenDrawsWith(device) {
+    for (const ref2 of drawing) {
+      const context = ref2.deref();
+      if (!context) drawing.delete(ref2);
+      else if (context.device === device) return true;
+    }
+    return false;
+  }
   onTaskEnd(() => {
     for (const context of presenting) context.present();
     presenting.clear();
   });
   var REPLACE = Symbol("replace the drawing buffer");
-  var _canvas, _source, _config, _current, _id, _GPUCanvasContext_instances, expire_fn;
+  var _canvas, _source, _config, _current, _id, _weak, _GPUCanvasContext_instances, expire_fn;
   var GPUCanvasContext = class {
     /**
      * `source` answers the canvas's drawing-buffer size and its scale: `{ id, size(), scale() }`,
@@ -12157,6 +12269,7 @@ ${compose(hook, seen)}`;}
       __privateAdd(this, _config, null);
       __privateAdd(this, _current, null);
       __privateAdd(this, _id);
+      __privateAdd(this, _weak, null);
       if (token2 !== INTERNAL) throw TypeError("Illegal constructor");
       __privateSet(this, _canvas, canvas);
       __privateSet(this, _source, source3);
@@ -12181,7 +12294,7 @@ ${compose(hook, seen)}`;}
         return name2;
       });
       const alphaMode = d.alphaMode === void 0 ? "opaque" : enumValue(d.alphaMode, ALPHA_MODES, "configure: alphaMode");
-      const colorSpace = d.colorSpace === void 0 ? "srgb" : enumValue(d.colorSpace, COLOR_SPACES, "configure: colorSpace");
+      const colorSpace = d.colorSpace === void 0 ? "srgb" : enumValue(d.colorSpace, COLOR_SPACES2, "configure: colorSpace");
       const toneMapping = dictionary(d.toneMapping, "configure: toneMapping");
       const mode = toneMapping.mode === void 0 ? "standard" : enumValue(toneMapping.mode, TONE_MAPPINGS, "configure: toneMapping.mode");
       if (colorSpace !== "srgb") warn5("a canvas colorSpace other than srgb draws as srgb");
@@ -12193,6 +12306,7 @@ ${compose(hook, seen)}`;}
       if (__privateGet(this, _id) < 0) {
         offscreen?.unregister(this);
         offscreen?.register(this, __privateGet(this, _id), this);
+        if (weak) drawing.add(__privateGet(this, _weak) ?? __privateSet(this, _weak, weak(this)));
       }
       native2("Configure")?.(state2.id, __privateGet(this, _id), JSON.stringify({ format, usage, viewFormats, alphaMode }));
     }
@@ -12202,6 +12316,7 @@ ${compose(hook, seen)}`;}
       __privateSet(this, _config, null);
       if (__privateGet(this, _id) < 0) {
         offscreen?.unregister(this);
+        if (__privateGet(this, _weak)) drawing.delete(__privateGet(this, _weak));
         native2("CanvasClosed")?.(__privateGet(this, _id));
       } else {
         native2("Unconfigure")?.(__privateGet(this, _id));
@@ -12224,7 +12339,7 @@ ${compose(hook, seen)}`;}
       if (state2.scopes.length > 0) flush(state2);
       const id = state2.ids.allocImmediate();
       const slot2 = state2.dead ? -1 : native2("CurrentTexture")?.(state2.id, __privateGet(this, _id), id, width, height, __privateGet(this, _source).scale()) ?? -1;
-      const texture = adoptTexture(state2, id, "", { width, height, depthOrArrayLayers: 1, mipLevelCount: 1, sampleCount: 1, dimension: "2d", format, usage, textureBindingViewDimension: "2d" });
+      const texture = adoptTexture(state2, id, "", { width, height, depthOrArrayLayers: 1, mipLevelCount: 1, sampleCount: 1, dimension: "2d", format, usage, textureBindingViewDimension: bindingViewDimension(state2, void 0, "2d", 1) });
       __privateSet(this, _current, { texture, slot: slot2, state: state2, id });
       presenting.add(this);
       pendingStream(state2);
@@ -12247,6 +12362,7 @@ ${compose(hook, seen)}`;}
   _config = new WeakMap();
   _current = new WeakMap();
   _id = new WeakMap();
+  _weak = new WeakMap();
   _GPUCanvasContext_instances = new WeakSet();
   expire_fn = function() {
     if (__privateGet(this, _current)) {
@@ -12363,7 +12479,9 @@ ${compose(hook, seen)}`;}
           warn6(`VIEW_WEBGPU: ${state2.name} set its ${axis} to ${next2} px, its box is ${want} px at scale ${record3.scale}: size the engine from onContext and onResize; the runtime sets the canvas size`);
           return;
         }
+        if (record3[axis] === next2) return;
         record3[axis] = next2;
+        record3.context?.[REPLACE]();
       }
     })};
     Object.defineProperties(canvas, {
@@ -12553,7 +12671,7 @@ ${compose(hook, seen)}`;}
     const device = record3.context?.device ?? record3.device;
     if (record3.context) unconfigureCanvas(record3.context);
     record3.device = null;
-    if (!device) return;
+    if (!device || offscreenDrawsWith(device)) return;
     for (const other of live2.values()) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const { record: theirs } = other;
       if (theirs && theirs !== record3 && !theirs.ended && theirs.context?.device === device) return;
@@ -13919,15 +14037,15 @@ ${compose(hook, seen)}`;}
   var queuedWork = 0;
   var workOf = (entry) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return entry[2].length + entry[5].reduce((sum, bytes) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return sum + bytes.length / 64}, 0)};
   var QUEUED = 8;
-  function enqueue(id, append, drawing) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+  function enqueue(id, append, drawing2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (!append) {
       for (const entry2 of queue2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (entry2[0] === id) releaseHeld(entry2[7]);}
       queue2 = queue2.filter((entry2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return entry2[0] !== id});
       queuedWork = queue2.reduce((sum, entry2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return sum + workOf(entry2)}, 0);
     }
-    const entry = [id, append ? 1 : 0, drawing.ops, drawing.styles, drawing.texts, drawing.pixels, drawing.held, drawing.owned];
+    const entry = [id, append ? 1 : 0, drawing2.ops, drawing2.styles, drawing2.texts, drawing2.pixels, drawing2.held, drawing2.owned];
     if (queuedWork + workOf(entry) > limits.canvasWork * QUEUED) {
-      releaseHeld(drawing.owned);
+      releaseHeld(drawing2.owned);
       throw over2(`VIEW_CANVAS: more than ${QUEUED} frames of canvas drawing are waiting`);
     }
     queue2.push(entry);
@@ -13950,14 +14068,14 @@ ${compose(hook, seen)}`;}
   }
   var canvasOf = (cell, name2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return cell.canvas ?? (cell.canvas = { id: nextCanvas++, name: name2, size: null, shown: null, clock: null, waiting: [], warned: false })};
   var named6 = (canvas) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return canvas.name === void 0 || /^[#~]/.test(canvas.name.split("/").pop()) ? "a canvas" : `canvas ${JSON.stringify(canvas.name)}`};
-  function replace(canvas, drawing, force = false) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    if (!force && !drawing.relative && sameDrawing(drawing, canvas.shown)) return;
-    enqueue(canvas.id, false, drawing);
-    canvas.shown = drawing;
+  function replace(canvas, drawing2, force = false) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    if (!force && !drawing2.relative && sameDrawing(drawing2, canvas.shown)) return;
+    enqueue(canvas.id, false, drawing2);
+    canvas.shown = drawing2;
   }
-  function add(canvas, drawing) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    if (!drawing.ops.length) return;
-    enqueue(canvas.id, true, drawing);
+  function add(canvas, drawing2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    if (!drawing2.ops.length) return;
+    enqueue(canvas.id, true, drawing2);
     canvas.shown = null;
   }
   function withinLimits(canvas, what, run) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
@@ -14156,9 +14274,11 @@ ${compose(hook, seen)}`;}
       }
       return false;
     };
+    const webgpu = (what) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return cell.canvasKind === "webgpu" && `VIEW_CANVAS: ${what} draws a 2D canvas, and ${named6(canvas)} has context="webgpu": draw with the engine onContext built`};
     const handle2 = cell.handle = Object.freeze(Object.defineProperties({
       draw(paintFn) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         if (typeof paintFn !== "function") throw Error("VIEW_CANVAS: draw takes a function (ctx, size) => void");
+        if (webgpu("draw")) throw Error(webgpu("draw"));
         if (!reach2("draw")) return;
         if (!canvas.size) {
           canvas.waiting = [[false, paintFn]];
@@ -14168,6 +14288,7 @@ ${compose(hook, seen)}`;}
       },
       append(paintFn) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         if (typeof paintFn !== "function") throw Error("VIEW_CANVAS: append takes a function (ctx, size) => void");
+        if (webgpu("append")) throw Error(webgpu("append"));
         if (!reach2("append")) return;
         if (!canvas.size) {
           canvas.waiting.push([true, paintFn]);
@@ -14178,6 +14299,7 @@ ${compose(hook, seen)}`;}
       // The picture as an image file, once every image it draws has loaded.
       toImage(options3) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         if (render.active) throw Error("VIEW_CANVAS: toImage runs in a handler, not in render");
+        if (webgpu("toImage")) return Promise.reject(Object.assign(Error(webgpu("toImage")), { code: "VIEW_CANVAS" }));
         return toImage(canvas, options3);
       }
     }, elementMembers(cell, () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return named6(canvas)})));
