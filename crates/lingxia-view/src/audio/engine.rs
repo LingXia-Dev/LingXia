@@ -408,6 +408,44 @@ struct Output {
     idle_since: Option<Instant>,
 }
 
+impl Output {
+    fn reopen(&mut self, open: impl FnOnce() -> Box<dyn Stream>) {
+        if let Some(mut stream) = self.stream.take() {
+            stream.stop();
+        }
+        self.stream = Some(open());
+        self.started = false;
+    }
+
+    fn ensure_started(&mut self, open: impl FnOnce() -> Box<dyn Stream>) {
+        if self.started {
+            return;
+        }
+        match self.stream.as_mut().map(|s| s.start()) {
+            Some(Ok(())) => self.started = true,
+            Some(Err(error)) => {
+                // Android invalidates stopped AAudio streams across device sleep without firing
+                // the active-stream error callback, so `start()` is the first notice it died.
+                log::warn!(
+                    target: "lingxia_view",
+                    "VIEW_AUDIO: the audio output did not start ({error}); reopening it"
+                );
+                self.reopen(open);
+                if let Some(stream) = self.stream.as_mut() {
+                    match stream.start() {
+                        Ok(()) => self.started = true,
+                        Err(retry) => log::warn!(
+                            target: "lingxia_view",
+                            "VIEW_AUDIO: the reopened audio output did not start: {retry}"
+                        ),
+                    }
+                }
+            }
+            None => {}
+        }
+    }
+}
+
 pub struct Engine {
     mixer: Arc<Mutex<Mixer>>,
     output: Mutex<Output>,
@@ -697,24 +735,11 @@ fn pump() {
         let failed = output.stream.as_ref().is_some_and(|s| s.failed());
         if failed {
             log::warn!(target: "lingxia_view", "VIEW_AUDIO: the audio output went away; reopening it");
-            if let Some(mut stream) = output.stream.take() {
-                stream.stop();
-            }
-            output.stream = Some(open(&engine.mixer).0);
-            output.started = false;
+            output.reopen(|| open(&engine.mixer).0);
         }
         if running {
             output.idle_since = None;
-            if !output.started {
-                let started = output.stream.as_mut().map(|s| s.start());
-                match started {
-                    Some(Ok(())) => output.started = true,
-                    Some(Err(error)) => {
-                        log::warn!(target: "lingxia_view", "VIEW_AUDIO: the audio output did not start: {error}")
-                    }
-                    None => {}
-                }
-            }
+            output.ensure_started(|| open(&engine.mixer).0);
         } else if output.started {
             // Polled every 250 ms: the stream stops once the grace has passed.
             let since = *output.idle_since.get_or_insert_with(Instant::now);
@@ -739,5 +764,120 @@ fn pump() {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod output_tests {
+    use super::{Output, Stream};
+    use std::sync::{Arc, Mutex};
+
+    struct FakeStream {
+        name: &'static str,
+        start_ok: bool,
+        events: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl Stream for FakeStream {
+        fn rate(&self) -> f64 {
+            48_000.0
+        }
+
+        fn start(&mut self) -> Result<(), String> {
+            self.events
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .push(format!("start:{}", self.name));
+            if self.start_ok {
+                Ok(())
+            } else {
+                Err("AAudio start: AAUDIO_ERROR_INVALID_STATE".into())
+            }
+        }
+
+        fn stop(&mut self) {
+            self.events
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .push(format!("stop:{}", self.name));
+        }
+    }
+
+    impl Drop for FakeStream {
+        fn drop(&mut self) {
+            self.events
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .push(format!("drop:{}", self.name));
+        }
+    }
+
+    #[test]
+    fn a_stopped_stream_that_fails_to_restart_closes_before_reopening_and_starts() {
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let mut output = Output {
+            stream: Some(Box::new(FakeStream {
+                name: "stale",
+                start_ok: false,
+                events: events.clone(),
+            })),
+            started: false,
+            idle_since: None,
+        };
+        let open_events = events.clone();
+        output.ensure_started(|| {
+            open_events
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .push("open:fresh".into());
+            Box::new(FakeStream {
+                name: "fresh",
+                start_ok: true,
+                events: open_events,
+            })
+        });
+        assert!(output.started);
+        assert_eq!(
+            *events.lock().unwrap_or_else(|p| p.into_inner()),
+            vec![
+                "start:stale",
+                "stop:stale",
+                "drop:stale",
+                "open:fresh",
+                "start:fresh",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_reopened_stream_that_still_cannot_start_retries_next_tick() {
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let mut output = Output {
+            stream: Some(Box::new(FakeStream {
+                name: "stale",
+                start_ok: false,
+                events: events.clone(),
+            })),
+            started: false,
+            idle_since: None,
+        };
+        let blocked = events.clone();
+        output.ensure_started(|| {
+            Box::new(FakeStream {
+                name: "still_blocked",
+                start_ok: false,
+                events: blocked,
+            })
+        });
+        assert!(!output.started);
+        let recovered = events.clone();
+        output.ensure_started(|| {
+            Box::new(FakeStream {
+                name: "recovered",
+                start_ok: true,
+                events: recovered,
+            })
+        });
+        assert!(output.started);
     }
 }

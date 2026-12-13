@@ -11,6 +11,8 @@ const SHARING_MODE_SHARED: i32 = 1;
 const FORMAT_PCM_FLOAT: i32 = 2;
 const USAGE_GAME: i32 = 14;
 const CALLBACK_RESULT_CONTINUE: i32 = 0;
+const STATE_STOPPING: i32 = 9;
+const STOP_TIMEOUT_NS: i64 = 50_000_000;
 const RATE: i32 = 48000;
 
 unsafe extern "C" {
@@ -38,6 +40,7 @@ struct Api {
     delete_builder: unsafe extern "C" fn(*mut Builder) -> i32,
     start: unsafe extern "C" fn(*mut AStream) -> i32,
     stop: unsafe extern "C" fn(*mut AStream) -> i32,
+    wait_for_state_change: unsafe extern "C" fn(*mut AStream, i32, *mut i32, i64) -> i32,
     close: unsafe extern "C" fn(*mut AStream) -> i32,
     sample_rate: unsafe extern "C" fn(*mut AStream) -> i32,
     burst: unsafe extern "C" fn(*mut AStream) -> i32,
@@ -79,6 +82,7 @@ fn api() -> Option<&'static Api> {
             delete_builder: load!(c"AAudioStreamBuilder_delete"),
             start: load!(c"AAudioStream_requestStart"),
             stop: load!(c"AAudioStream_requestStop"),
+            wait_for_state_change: load!(c"AAudioStream_waitForStateChange"),
             close: load!(c"AAudioStream_close"),
             sample_rate: load!(c"AAudioStream_getSampleRate"),
             burst: load!(c"AAudioStream_getFramesPerBurst"),
@@ -195,7 +199,17 @@ impl Stream for AAudio {
         }
     }
     fn stop(&mut self) {
-        unsafe { (self.api.stop)(self.stream) };
+        unsafe {
+            if (self.api.stop)(self.stream) == 0 {
+                let mut next = 0;
+                let _ = (self.api.wait_for_state_change)(
+                    self.stream,
+                    STATE_STOPPING,
+                    &mut next,
+                    STOP_TIMEOUT_NS,
+                );
+            }
+        }
     }
     fn failed(&self) -> bool {
         unsafe { &*self.callback }.failed.load(Ordering::Acquire)
