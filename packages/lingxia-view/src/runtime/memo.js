@@ -107,8 +107,9 @@ function recallTimed(scope, tag, props, children, parent) {
   const record = render.recall?.get(scope);
   if (!record || record.tag !== tag || tag.__lxVolatile || !sameView(record.view, viewStamp(render.view)) || !sameEnv(record.env, render.view)) return undefined;
   if (record.layer && !layerStill(record.layer)) return undefined;
-  for (const cell of record.reads) if (page.updates.has(cell)) return undefined;
-  for (const cell of record.cells.values()) if (page.updates.has(cell)) return undefined;
+  const dirty = render.candidate?.dirty;
+  for (const cell of record.reads) if (page.updates.has(cell) || dirty?.has(cell)) return undefined;
+  for (const cell of record.cells.values()) if (page.updates.has(cell) || dirty?.has(cell)) return undefined;
   const budget = { left: compareBudget };
   if (!withoutReads(() => sameFields(props, record.props, record.arena, budget) && same(children, record.children, record.arena, budget) &&
       sameContext(parent, record.parent, record.arena) && sameContexts(record.contextReads, parent.contexts, record.arena, budget) &&

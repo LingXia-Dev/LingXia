@@ -268,6 +268,7 @@ function options(value, keys, code, shape) {
   return value;
 }
 
+const resourceCells = new WeakMap();
 function own(key, initial, kind, create, definition) {
   const binding = local(key, initial, kind);
   const { key: id, cell } = bindings.get(binding);
@@ -276,8 +277,22 @@ function own(key, initial, kind, create, definition) {
     if (page.locals.get(id) === cell || render.candidate?.locals.get(id) === cell) binding.set(value);
   } };
   const resource = page.resources.get(cell) ?? create(state);
+  resourceCells.set(resource, cell);
   render.candidate.resources.set(cell, { resource, definition });
   return resource;
+}
+
+function readResourceState(resource) {
+  if (render.active && !comparing) {
+    const cell = resourceCells.get(resource);
+    if (cell) noteRead(cell);
+  }
+  return resource.state;
+}
+
+function markResourceDirty(resource) {
+  const cell = resourceCells.get(resource);
+  if (cell && render.candidate) (render.candidate.dirty ??= new Set()).add(cell);
 }
 
 const guard = (what, fn) => (...args) => { outsideRender(what); return fn(...args); };
@@ -295,8 +310,8 @@ function view(resource, fields, methods) {
 }
 function build(resource, fields, methods) {
   const out = {};
-  for (const field of fields) Object.defineProperty(out, field, { enumerable: true, get: () => resource.state[field] });
-  Object.defineProperty(out, 'pending', { enumerable: true, get: () => inFlight(resource.state.status) });
+  for (const field of fields) Object.defineProperty(out, field, { enumerable: true, get: () => readResourceState(resource)[field] });
+  Object.defineProperty(out, 'pending', { enumerable: true, get: () => inFlight(readResourceState(resource).status) });
   return Object.freeze(Object.assign(out, methods));
 }
 
@@ -335,7 +350,7 @@ export function useChannel(action, settings) {
   const resource = own(key, { status: 'closed', value: null, error: null }, 'channel',
     state => channelResource(state, report),
     { topic: target?.name, params, key: JSON.stringify(params), onData, channels: render.view.channels });
-  resource.render({ topic: target?.name, key: JSON.stringify(params) });
+  if (resource.render({ topic: target?.name, key: JSON.stringify(params) })) markResourceDirty(resource);
   return view(resource, onData ? ['status', 'error'] : ['status', 'value', 'error'], () => ({
     connect: guard('channel resource mutation', resource.connect),
     close: guard('channel resource mutation', resource.close),
@@ -350,8 +365,8 @@ export function useConfirmLeave(settings) {
   const resource = own(key, { leaving: null, error: null }, 'leave', leaveGuards.resource, { enabled });
   if (views.has(resource)) return views.get(resource);
   const out = Object.freeze({
-    get leaving() { return resource.state.leaving; },
-    get error() { return resource.state.error; },
+    get leaving() { return readResourceState(resource).leaving; },
+    get error() { return readResourceState(resource).error; },
     leave: guard('leave mutation', resource.leave), stay: guard('leave mutation', resource.stay),
     request: guard('leave mutation', resource.request),
   });

@@ -48,7 +48,10 @@ export function channelResource(state, report) {
       const ahead = render.active && rendered !== undefined && definition && rendered !== sessionOf(definition);
       return ahead ? fresh : snapshot;
     },
-    render(next) { rendered = sessionOf(next); },
+    render(next) {
+      rendered = sessionOf(next);
+      return Boolean(definition && rendered !== sessionOf(definition));
+    },
     connect,
     close,
     send(value) {

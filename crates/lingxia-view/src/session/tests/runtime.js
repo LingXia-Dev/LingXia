@@ -1793,8 +1793,9 @@ ${trace2}`);
     const record3 = render.recall?.get(scope2);
     if (!record3 || record3.tag !== tag || tag.__lxVolatile || !sameView(record3.view, viewStamp(render.view)) || !sameEnv(record3.env, render.view)) return void 0;
     if (record3.layer && !layerStill(record3.layer)) return void 0;
-    for (const cell of record3.reads) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (page.updates.has(cell)) return void 0;}
-    for (const cell of record3.cells.values()) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (page.updates.has(cell)) return void 0;}
+    const dirty2 = render.candidate?.dirty;
+    for (const cell of record3.reads) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (page.updates.has(cell) || dirty2?.has(cell)) return void 0;}
+    for (const cell of record3.cells.values()) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (page.updates.has(cell) || dirty2?.has(cell)) return void 0;}
     const budget = { left: compareBudget };
     if (!withoutReads(() => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return sameFields(props, record3.props, record3.arena, budget) && same2(children, record3.children, record3.arena, budget) && sameContext(parent, record3.parent, record3.arena) && sameContexts(record3.contextReads, parent.contexts, record3.arena, budget) && (!record3.lists || sameChain(parent.contexts, record3.parent.contexts, record3.arena, budget))})) return void 0;
     if (record3.layer) replayLayer(record3.layer);
@@ -5544,6 +5545,7 @@ ${trace2}`);
       },
       render(next2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         rendered = sessionOf(next2);
+        return Boolean(definition && rendered !== sessionOf(definition));
       },
       connect,
       close: close2,
@@ -5905,6 +5907,7 @@ ${compose(hook, seen)}`;}
     if (value.onData !== void 0 && typeof value.onData !== "function") throw Error(`${code}: onData is a function`);
     return value;
   }
+  var resourceCells = /* @__PURE__ */ new WeakMap();
   function own(key, initial2, kind, create2, definition) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const binding = local2(key, initial2, kind);
     const { key: id, cell } = bindings.get(binding);
@@ -5914,8 +5917,21 @@ ${compose(hook, seen)}`;}
       if (page.locals.get(id) === cell || render.candidate?.locals.get(id) === cell) binding.set(value);
     } };
     const resource = page.resources.get(cell) ?? create2(state2);
+    resourceCells.set(resource, cell);
     render.candidate.resources.set(cell, { resource, definition });
     return resource;
+  }
+  function readResourceState(resource) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    if (render.active && !comparing) {
+      const cell = resourceCells.get(resource);
+      if (cell) noteRead(cell);
+    }
+    return resource.state;
+  }
+  function markResourceDirty(resource) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    var _a2;
+    const cell = resourceCells.get(resource);
+    if (cell && render.candidate) ((_a2 = render.candidate).dirty ?? (_a2.dirty = /* @__PURE__ */ new Set())).add(cell);
   }
   var guard = (what, fn) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return (...args) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     outsideRender(what);
@@ -5932,8 +5948,8 @@ ${compose(hook, seen)}`;}
   }
   function build(resource, fields3, methods) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const out = {};
-    for (const field2 of fields3) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;Object.defineProperty(out, field2, { enumerable: true, get: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return resource.state[field2]} });}
-    Object.defineProperty(out, "pending", { enumerable: true, get: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return inFlight(resource.state.status)} });
+    for (const field2 of fields3) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;Object.defineProperty(out, field2, { enumerable: true, get: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return readResourceState(resource)[field2]} });}
+    Object.defineProperty(out, "pending", { enumerable: true, get: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return inFlight(readResourceState(resource).status)} });
     return Object.freeze(Object.assign(out, methods));
   }
   function useRead(action, settings) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
@@ -5978,7 +5994,7 @@ ${compose(hook, seen)}`;}
       (state2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return channelResource(state2, report)},
       { topic: target?.name, params, key: JSON.stringify(params), onData, channels: render.view.channels }
     );
-    resource.render({ topic: target?.name, key: JSON.stringify(params) });
+    if (resource.render({ topic: target?.name, key: JSON.stringify(params) })) markResourceDirty(resource);
     return view(resource, onData ? ["status", "error"] : ["status", "value", "error"], () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return ({
       connect: guard("channel resource mutation", resource.connect),
       close: guard("channel resource mutation", resource.close),
@@ -5992,10 +6008,10 @@ ${compose(hook, seen)}`;}
     if (views.has(resource)) return views.get(resource);
     const out = Object.freeze({
       get leaving() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-        return resource.state.leaving;
+        return readResourceState(resource).leaving;
       },
       get error() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-        return resource.state.error;
+        return readResourceState(resource).error;
       },
       leave: guard("leave mutation", resource.leave),
       stay: guard("leave mutation", resource.stay),
