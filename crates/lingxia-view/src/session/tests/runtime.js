@@ -5436,7 +5436,7 @@
 
   // src/runtime/channel-resource.js
   function channelResource(state2, report2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    let definition, channel, ticket = 0, mounted = false;
+    let definition, channel, ticket = 0, mounted = false, rendered;
     let snapshot = state2.value;
     const update = (patch) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       snapshot = { ...snapshot, ...patch };
@@ -5479,9 +5479,14 @@
         }
       }
     };
+    const fresh2 = { status: "connecting", value: null, error: null };
     return {
       get state() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        return snapshot;
+        const ahead = render.active && rendered !== void 0 && definition && rendered !== sessionOf(definition);
+        return ahead ? fresh2 : snapshot;
+      },
+      render(next) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        rendered = sessionOf(next);
       },
       connect,
       close,
@@ -5491,13 +5496,16 @@
       },
       commit(next) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const changed2 = !definition || definition.topic !== next.topic || definition.key !== next.key || definition.channels !== next.channels;
+        const newSession = !definition || sessionOf(definition) !== sessionOf(next);
         definition = next;
+        rendered = void 0;
         if (changed2) {
           try {
             close();
           } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
             report2(error);
           }
+          if (newSession && (snapshot.value !== null || snapshot.error !== null)) update({ value: null, error: null });
           mounted = true;
           connect().catch(report2);
         }
@@ -5512,6 +5520,7 @@
       }
     };
   }
+  var sessionOf = ({ topic, key }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return `${topic}\0${key}`};
 
   // src/runtime/hot-swap.js
   var enabled = false;
@@ -5912,6 +5921,7 @@ ${compose(hook, seen)}`;}
       (state2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return channelResource(state2, report)},
       { topic: target?.name, params, key: JSON.stringify(params), onData, channels: render.view.channels }
     );
+    resource.render({ topic: target?.name, key: JSON.stringify(params) });
     return view(resource, onData ? ["status", "error"] : ["status", "value", "error"], () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({
       connect: guard("channel resource mutation", resource.connect),
       close: guard("channel resource mutation", resource.close),

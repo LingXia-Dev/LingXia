@@ -137,3 +137,51 @@ test('a send-only channel needs no onData and requires explicit params', async (
   assert.equal(requests()[0].payload, 'hello');
   assert.throws(() => describe(() => { useChannel(useView().actions.ticker, { onData: 'nope' }); return h('text'); }, view), /VIEW_CHANNEL: onData is a function/);
 });
+
+test("a new session starts empty: room B never reads room A's message, at render or after", async () => {
+  const view = setup(); let room = 'A'; let seen;
+  const render = () => {
+    const session = useChannel(useView().actions.ticker, { params: { room } });
+    seen = { status: session.status, value: session.value, error: session.error };
+    return h('text', {}, String(session.value));
+  };
+  describe(render, view); const [a] = requests();
+  ack(a.id); await flush();
+  receiveActionResponse({ v: 2, kind: 'ch.data', id: a.id, seq: 0, payload: 'A' });
+  describe(render, view); assert.deepEqual(seen, { status: 'connected', value: 'A', error: null });
+
+  room = 'B';
+  describe(render, view);
+  assert.deepEqual(seen, { status: 'connecting', value: null, error: null }, 'the render that names B');
+  const [closeA, b] = requests(); assert.equal(closeA.kind, 'ch.close'); assert.equal(b.kind, 'ch.open');
+  describe(render, view); assert.deepEqual(seen, { status: 'connecting', value: null, error: null }, 'before B acknowledges');
+  ack(b.id); await flush();
+  describe(render, view); assert.deepEqual(seen, { status: 'connected', value: null, error: null }, 'after, with no B message yet');
+  assert.equal(receiveActionResponse({ v: 2, kind: 'ch.data', id: a.id, seq: 1, payload: 'late A' }), false);
+  receiveActionResponse({ v: 2, kind: 'ch.data', id: b.id, seq: 0, payload: 'B' });
+  describe(render, view); assert.equal(seen.value, 'B');
+
+  room = 'C';
+  describe(render, view); const [, c] = requests();
+  ack(c.id, { ok: false, error: { code: 'FAILED', message: 'no room' } }); await flush();
+  describe(render, view); assert.equal(seen.status, 'failed'); assert.equal(seen.value, null);
+
+  room = 'A';
+  describe(render, view);
+  assert.deepEqual(seen, { status: 'connecting', value: null, error: null }, "back to A: neither B's message nor C's error");
+  const [a2] = requests(); ack(a2.id); await flush();
+  receiveActionResponse({ v: 2, kind: 'ch.data', id: a2.id, seq: 0, payload: 'A again' });
+  describe(render, view); assert.equal(seen.value, 'A again');
+});
+
+test('with onData, each session delivers only its own messages, once', async () => {
+  const view = setup(); let room = 'A'; const got = [];
+  const render = () => { useChannel(useView().actions.ticker, { params: { room }, onData: v => got.push(v) }); return h('text'); };
+  describe(render, view); const [a] = requests(); ack(a.id); await flush();
+  receiveActionResponse({ v: 2, kind: 'ch.data', id: a.id, seq: 0, payload: 'A' });
+  room = 'B'; describe(render, view); const [, b] = requests();
+  receiveActionResponse({ v: 2, kind: 'ch.data', id: a.id, seq: 1, payload: 'late A' });
+  ack(b.id); await flush();
+  receiveActionResponse({ v: 2, kind: 'ch.data', id: b.id, seq: 0, payload: 'B' });
+  assert.deepEqual(got, ['A', 'B']);
+});

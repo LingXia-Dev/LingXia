@@ -335,6 +335,7 @@ export function useChannel(action, settings) {
   const resource = own(key, { status: 'closed', value: null, error: null }, 'channel',
     state => channelResource(state, report),
     { topic: target?.name, params, key: JSON.stringify(params), onData, channels: render.view.channels });
+  resource.render({ topic: target?.name, key: JSON.stringify(params) });
   return view(resource, onData ? ['status', 'error'] : ['status', 'value', 'error'], () => ({
     connect: guard('channel resource mutation', resource.connect),
     close: guard('channel resource mutation', resource.close),

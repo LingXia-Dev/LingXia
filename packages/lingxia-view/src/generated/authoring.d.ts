@@ -492,7 +492,11 @@ type ChannelOptions<P> = undefined extends P ? [options?: { params?: P }] : [opt
 type ChannelDataOptions<P, T> = undefined extends P
   ? [options: { params?: P; onData: (message: ReadonlyData<T>) => void }]
   : [options: { params: P; onData: (message: ReadonlyData<T>) => void }];
-/** Opens a two-way Logic channel after commit, and again when `params` change; unmounting closes it. */
+/**
+ * Opens a two-way Logic channel after commit, and again when `params` change; unmounting closes it.
+ * New `params` start a new session: from the render that passes them, `value` and `error` are `null`
+ * until that session's own message or failure.
+ */
 export declare function useChannel<P, T, S, E = LxError>(action: ((params: P, channel: PageChannel<T, S>) => unknown) & ActionFailure<E>, ...options: ChannelDataOptions<P, T>): WithoutValue<ChannelResource<T, S, E>>;
 export declare function useChannel<P, T, S, E = LxError>(action: ((params: P, channel: PageChannel<T, S>) => unknown) & ActionFailure<E>, ...options: ChannelOptions<P>): ChannelResource<T, S, E>;
 

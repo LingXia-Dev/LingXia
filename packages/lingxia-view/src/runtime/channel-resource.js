@@ -1,8 +1,11 @@
 import { bridgeError, resourceError } from './errors.js';
+import { render } from './state.js';
 
 // A committed local cell owns the connection; abandoned candidates never open it.
+// A session is a topic and its params: a new one starts with no value and no error, and a render
+// that names one before its commit already reads it so, never the last session's message.
 export function channelResource(state, report) {
-  let definition, channel, ticket = 0, mounted = false;
+  let definition, channel, ticket = 0, mounted = false, rendered;
   let snapshot = state.value;
   const update = patch => { snapshot = { ...snapshot, ...patch }; state.set(snapshot); };
   const close = () => {
@@ -39,8 +42,13 @@ export function channelResource(state, report) {
       }
     }
   };
+  const fresh = { status: 'connecting', value: null, error: null };
   return {
-    get state() { return snapshot; },
+    get state() {
+      const ahead = render.active && rendered !== undefined && definition && rendered !== sessionOf(definition);
+      return ahead ? fresh : snapshot;
+    },
+    render(next) { rendered = sessionOf(next); },
     connect,
     close,
     send(value) {
@@ -50,9 +58,12 @@ export function channelResource(state, report) {
     commit(next) {
       const changed = !definition || definition.topic !== next.topic ||
         definition.key !== next.key || definition.channels !== next.channels;
+      const newSession = !definition || sessionOf(definition) !== sessionOf(next);
       definition = next;
+      rendered = undefined;
       if (changed) {
         try { close(); } catch (error) { report(error); }
+        if (newSession && (snapshot.value !== null || snapshot.error !== null)) update({ value: null, error: null });
         mounted = true;
         connect().catch(report);
       }
@@ -63,3 +74,5 @@ export function channelResource(state, report) {
     },
   };
 }
+
+const sessionOf = ({ topic, key }) => `${topic}\u0000${key}`;
