@@ -41,11 +41,12 @@ test('a route in a private module is registered on this platform', {
   app: SHOWCASE_APP_ID,
   start: { page: 'native' },
 }, async (t) => {
-  const call = (route: string) => t.app.logic.eval(async (_scope, route) => {
-    const bridge = (globalThis as { __lingxiaNative?: { invoke(route: string): Promise<unknown> } }).__lingxiaNative;
-    if (!bridge) throw new Error('no native bridge in Logic');
-    return await bridge.invoke(route);
-  }, route);
-  expect(await call('showcase.ping')).toBe('pong');
-  expect(typeof await call('showcase.uptime')).toBe('number');
+  const result = await t.app.logic.eval(async ({ currentPage }) => {
+    const page = currentPage() as { native?: { showcase?: { ping(): Promise<string>; uptime(): Promise<number> } } } | undefined;
+    const showcase = page?.native?.showcase;
+    if (!showcase) throw new Error('no generated showcase native client on currentPage');
+    return { ping: await showcase.ping(), uptime: await showcase.uptime() };
+  });
+  expect(result.ping).toBe('pong');
+  expect(typeof result.uptime).toBe('number');
 });

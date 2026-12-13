@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bundlePage, mountPage } from './page-harness.mjs';
-
-const source = bundlePage('../lxapp/pages/media/index.ts');
+import { createLxMock, mount } from '../lxapp/node_modules/@lingxia/logic/testing.js';
+import mediaPage from '../lxapp/pages/media/index.ts';
 
 function deferred() {
   let resolve, reject;
@@ -31,53 +30,70 @@ function compressionTask(signal) {
   return task;
 }
 
-function fixture() {
+async function fixture() {
   const tasks = [], previews = [];
-  const lx = {
+  const lx = createLxMock({
     media: {
       compressVideo(path, options) { const task = compressionTask(options.signal); tasks.push(task); return task; },
-      preview(sources, options) { const result = deferred(); previews.push({ sources, options, result }); options.signal.addEventListener('abort', () => result.reject(Object.assign(new Error('aborted'), { code: 'E_ABORT' }))); return { result: result.promise }; },
+      preview(sources, options) {
+        const result = deferred();
+        previews.push({ sources, options, result });
+        options.signal.addEventListener('abort', () => result.reject(Object.assign(new Error('aborted'), { code: 'E_ABORT' })));
+        return { result: result.promise };
+      },
     },
-  };
-  const page = mountPage(source, { lx, console });
-  return { page, tasks, previews };
+  });
+  const mounted = await mount(mediaPage, { lx });
+  return { mounted, tasks, previews };
 }
 
 const collect = async (stream) => { const seen = []; for await (const item of stream) seen.push(item); return seen; };
 
 test('video compression streams its progress and returns the result', async () => {
-  const f = fixture();
-  const stream = f.page.compressVideo({ path: 'lx://temp/in.mp4', options: { quality: 'low' } });
-  const seen = collect(stream);
-  await new Promise(resolve => setImmediate(resolve));
-  f.tasks[0].step(0.25);
-  await new Promise(resolve => setImmediate(resolve));
-  f.tasks[0].finish({ path: 'lx://temp/out.mp4' });
-  assert.deepEqual(await seen, [25]);
+  const f = await fixture();
+  try {
+    const stream = f.mounted.actions.compressVideo({ path: 'lx://temp/in.mp4', options: { quality: 'low' } });
+    const seen = collect(stream);
+    await new Promise(resolve => setImmediate(resolve));
+    f.tasks[0].step(0.25);
+    await new Promise(resolve => setImmediate(resolve));
+    f.tasks[0].finish({ path: 'lx://temp/out.mp4' });
+    assert.deepEqual(await seen, [25]);
+  } finally {
+    await f.mounted.unmount();
+  }
 });
 
 test('cancel, hide and unload each stop the running compression and preview', async () => {
   for (const stop of ['cancel', 'hide', 'unload']) {
-    const f = fixture();
-    const compressing = collect(f.page.compressVideo({ path: 'lx://temp/in.mp4', options: {} }));
-    const previewing = f.page.preview({ sources: [{ path: 'lx://temp/a.jpg' }], advance: 'wait' });
-    await new Promise(resolve => setImmediate(resolve));
-    if (stop === 'cancel') { f.page.cancelCompression(); f.page.cancelPreview(); }
-    if (stop === 'hide') f.page.onHide();
-    if (stop === 'unload') f.page.onUnload();
-    await assert.rejects(compressing, { code: 'E_ABORT' }, stop);
-    await assert.rejects(previewing, { code: 'E_ABORT' }, stop);
-    assert.ok(f.tasks[0].cancels >= 1, stop);
+    const f = await fixture();
+    try {
+      const compressing = collect(f.mounted.actions.compressVideo({ path: 'lx://temp/in.mp4', options: {} }));
+      const previewing = f.mounted.actions.preview({ sources: [{ path: 'lx://temp/a.jpg' }], advance: 'wait' });
+      await new Promise(resolve => setImmediate(resolve));
+      if (stop === 'cancel') { f.mounted.actions.cancelCompression(); f.mounted.actions.cancelPreview(); }
+      if (stop === 'hide') await f.mounted.hide();
+      if (stop === 'unload') await f.mounted.unmount();
+      await assert.rejects(compressing, { code: 'E_ABORT' }, stop);
+      await assert.rejects(previewing, { code: 'E_ABORT' }, stop);
+      assert.ok(f.tasks[0].cancels >= 1, stop);
+    } finally {
+      await f.mounted.unmount();
+    }
   }
 });
 
 test('a second preview closes the first', async () => {
-  const f = fixture();
-  const first = f.page.preview({ sources: [{ path: 'lx://temp/a.jpg' }], advance: 'wait' });
-  const second = f.page.preview({ sources: [{ path: 'lx://temp/a.jpg' }, { path: 'lx://temp/b.jpg' }], advance: 'next', showIndexIndicator: false });
-  await assert.rejects(first, { code: 'E_ABORT' });
-  assert.equal(f.previews[1].sources.length, 2);
-  assert.equal(f.previews[1].options.showIndexIndicator, false);
-  f.previews[1].result.resolve({ reason: 'user', index: 1, source: { path: 'lx://temp/b.jpg', kind: 'image' } });
-  assert.equal((await second).index, 1);
+  const f = await fixture();
+  try {
+    const first = f.mounted.actions.preview({ sources: [{ path: 'lx://temp/a.jpg' }], advance: 'wait' });
+    const second = f.mounted.actions.preview({ sources: [{ path: 'lx://temp/a.jpg' }, { path: 'lx://temp/b.jpg' }], advance: 'next', showIndexIndicator: false });
+    await assert.rejects(first, { code: 'E_ABORT' });
+    assert.equal(f.previews[1].sources.length, 2);
+    assert.equal(f.previews[1].options.showIndexIndicator, false);
+    f.previews[1].result.resolve({ reason: 'user', index: 1, source: { path: 'lx://temp/b.jpg', kind: 'image' } });
+    assert.equal((await second).index, 1);
+  } finally {
+    await f.mounted.unmount();
+  }
 });

@@ -1,17 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bundlePage, mountPage } from './page-harness.mjs';
+import { createLxMock, mount, setLx } from '../lxapp/node_modules/@lingxia/logic/testing.js';
 
-const source = bundlePage('../lxapp/pages/api/index.ts');
+setLx(createLxMock({ host: { info: { formFactor: 'mobile' } } }));
+const { default: apiPage } = await import('../lxapp/pages/api/index.ts');
+
 const WEBSITE = 'https://www.deepseek.com/';
 
-function fixture({ choice = null, confirm = false, fail } = {}) {
+async function fixture({ choice = null, confirm = false, fail } = {}) {
   const calls = [];
   const record = name => async (...args) => {
     calls.push([name, ...structuredClone(args)]);
     if (fail === name) throw Object.assign(new Error('unavailable'), { code: 'E_UNAVAILABLE' });
   };
-  const lx = {
+  const lx = createLxMock({
     app: { t: key => key },
     host: { info: { formFactor: 'mobile' } },
     control: { exit: record('exit') },
@@ -21,8 +23,9 @@ function fixture({ choice = null, confirm = false, fail } = {}) {
       actionSheet: async () => (choice ? { status: 'ok', id: choice } : { status: 'canceled' }),
       confirm: async () => confirm,
     },
-  };
-  return { page: mountPage(source, { lx }), calls };
+  });
+  const mounted = await mount(apiPage, { lx });
+  return { mounted, calls };
 }
 
 test('each website destination opens the page there, and a cancel opens nothing', async () => {
@@ -32,37 +35,63 @@ test('each website destination opens the page there, and a cancel opens nothing'
     external: [['external', WEBSITE]],
   };
   for (const choice of ['self', 'aside', 'external', null]) {
-    const { page, calls } = fixture({ choice });
-    await page.openWebsite();
-    assert.deepEqual(calls, choice ? expected[choice] : [], String(choice));
+    const { mounted, calls } = await fixture({ choice });
+    try {
+      await mounted.actions.openWebsite();
+      assert.deepEqual(calls, choice ? expected[choice] : [], String(choice));
+    } finally {
+      await mounted.unmount();
+    }
   }
 });
 
 test('a failed open rejects so the View can say why', async () => {
-  const { page } = fixture({ choice: 'external', fail: 'external' });
-  await assert.rejects(page.openWebsite(), { code: 'E_UNAVAILABLE' });
-  const app = fixture({ fail: 'go' });
-  await assert.rejects(app.page.openApp({ app: 'liuli-gallery' }), { code: 'E_UNAVAILABLE' });
+  const external = await fixture({ choice: 'external', fail: 'external' });
+  try {
+    await assert.rejects(external.mounted.actions.openWebsite(), { code: 'E_UNAVAILABLE' });
+  } finally {
+    await external.mounted.unmount();
+  }
+  const app = await fixture({ fail: 'go' });
+  try {
+    await assert.rejects(app.mounted.actions.openApp({ app: 'liuli-gallery' }), { code: 'E_UNAVAILABLE' });
+  } finally {
+    await app.mounted.unmount();
+  }
 });
 
 test('another app opens at the target the entry names', async () => {
-  const { page, calls } = fixture();
-  await page.openApp({ app: 'lingxia-showcase-web', page: 'chat' });
-  assert.deepEqual(calls, [['go', { app: 'lingxia-showcase-web', page: 'chat' }]]);
+  const { mounted, calls } = await fixture();
+  try {
+    await mounted.actions.openApp({ app: 'lingxia-showcase-web', page: 'chat' });
+    assert.deepEqual(calls, [['go', { app: 'lingxia-showcase-web', page: 'chat' }]]);
+  } finally {
+    await mounted.unmount();
+  }
 });
 
 test('the app exits only once the person confirms', async () => {
-  const declined = fixture({ confirm: false });
-  await declined.page.exitApp();
-  assert.deepEqual(declined.calls, []);
-  const confirmed = fixture({ confirm: true });
-  await confirmed.page.exitApp();
-  assert.deepEqual(confirmed.calls, [['exit']]);
+  const declined = await fixture({ confirm: false });
+  try {
+    await declined.mounted.actions.exitApp();
+    assert.deepEqual(declined.calls, []);
+  } finally {
+    await declined.mounted.unmount();
+  }
+  const confirmed = await fixture({ confirm: true });
+  try {
+    await confirmed.mounted.actions.exitApp();
+    assert.deepEqual(confirmed.calls, [['exit']]);
+  } finally {
+    await confirmed.mounted.unmount();
+  }
 });
 
-test('each load of the tab is counted', () => {
-  const { page } = fixture();
-  page.onLoad({});
-  page.onLoad({});
-  assert.equal(page.data.loadCount, 2);
+test('loading the tab counts one load', async () => {
+  const { mounted } = await fixture();
+  try {
+    assert.equal(mounted.data.loadCount, 1);
+  } finally {
+    await mounted.unmount();
+  }
 });
