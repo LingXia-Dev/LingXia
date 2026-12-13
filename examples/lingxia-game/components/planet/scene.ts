@@ -357,6 +357,23 @@ export async function openPlanet(event: CanvasContextEvent, world: Planet) {
     // Match the canvas and depth buffer before an asynchronous device request can span a relayout.
     resize(event);
     await renderer.init();
+    // Three r187 can reuse a stage after releasing its GPU module between compileAsync and the
+    // first render pass. The stage still has its WGSL.
+    const backend = renderer.backend as unknown as {
+      createRenderPipeline: (
+        object: { pipeline: { vertexProgram: unknown; fragmentProgram: unknown } },
+        promises: unknown,
+      ) => unknown;
+      get: (program: unknown) => { module?: unknown } | undefined;
+      createProgram: (program: unknown) => void;
+    };
+    const createPipeline = backend.createRenderPipeline;
+    backend.createRenderPipeline = function (object, promises) {
+      const { vertexProgram, fragmentProgram } = object.pipeline;
+      if (!this.get(vertexProgram)?.module) this.createProgram(vertexProgram);
+      if (!this.get(fragmentProgram)?.module) this.createProgram(fragmentProgram);
+      return createPipeline.call(this, object, promises);
+    };
     draw();
     await renderer.compileAsync(scene,camera);
     if (!event.signal.aborted) frame = requestAnimationFrame(animate);
