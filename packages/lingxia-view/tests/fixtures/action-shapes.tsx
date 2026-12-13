@@ -1,6 +1,7 @@
 // How a Logic action's signature reaches the View: what it settles with across the bridge.
 import { definePage } from '@lingxia/logic';
-import { useAction, useRead, type View } from '../../src/index.js';
+import type { PageChannel } from '@lingxia/logic/page';
+import { useAction, useChannel, useRead, type View } from '../../src/index.js';
 
 type User = { name: string };
 const page = definePage({
@@ -11,6 +12,10 @@ const page = definePage({
     async touch() {},
     async refresh(_options?: { force?: boolean }) {},
     async track(_event: { source?: string; detail?: number }) {},
+    async anything(_payload: any) {},
+    async ticker(_params: unknown, _channel: PageChannel<number, string>) {},
+    async lone(_channel: PageChannel<number, string>) {},
+    async rename(_id: string, _title: string) {},
   },
 });
 
@@ -31,6 +36,16 @@ export function Users({ actions }: View<typeof page>) {
   const run = useAction(actions.find);
   if (run.status === 'done') void (run.value satisfies { readonly name: string } | null);
   const refresh = useAction(actions.refresh);
+  void actions.anything({ any: 1 });
+  // Params come first, and a channel without any takes no options.
+  const ticker = useChannel(actions.ticker);
+  void ticker;
+  // @ts-expect-error a lone channel parameter names the (params, channel) shape
+  useChannel(actions.lone);
+  // @ts-expect-error a second payload is reported, not a silent never
+  void actions.rename('a', 'b');
+  void (actions.lone satisfies { "LingXia type error": string });
+  void (actions.rename satisfies { "LingXia type error": string });
   return (
     <view>
       <button onClick={() => void check()}>Check</button>

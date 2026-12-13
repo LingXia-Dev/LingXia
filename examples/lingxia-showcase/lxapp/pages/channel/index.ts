@@ -21,10 +21,7 @@ export default definePage({
   },
   setup(page) {
     const actions = {
-      tickerSession(
-        _params: Record<string, unknown>,
-        ch: PageChannel<ServerMessage, ClientCommand>,
-      ) {
+      tickerSession(_params: unknown, ch: PageChannel<ServerMessage, ClientCommand>) {
         let activeSymbol = 'AAPL';
         let timer: ReturnType<typeof setInterval> | null = null;
         let lastPrice = SYMBOLS[activeSymbol].base;

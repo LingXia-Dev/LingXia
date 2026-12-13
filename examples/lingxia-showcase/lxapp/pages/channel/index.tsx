@@ -16,7 +16,6 @@ export function render({ actions }: View) {
   const history = useLocal<TickerUpdate[]>([]);
   const latest = useLocal<TickerUpdate | null>(null);
   const channel = useChannel(actions.tickerSession, {
-    params: {},
     onData(message) {
       if (message.type === 'init') {
         symbols.set(message.symbols);

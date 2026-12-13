@@ -188,13 +188,19 @@ type Callable<P extends unknown[], T> = ([] extends P ? (press: ClickEvent) => T
  */
 export type ViewActions<A, E = LxError> = { readonly [K in keyof A]:
   A[K] extends (...args: infer P) => AsyncGenerator<infer T, infer R, any>
-    ? (P extends [] | [unknown?] ? Callable<P, Stream<T, R>> & ActionFailure<E> : never)
+    ? (P extends [] | [unknown?] ? Callable<P, Stream<T, R>> & ActionFailure<E> : OnePayload)
   : A[K] extends (...args: infer P) => Promise<infer R>
-    ? (P extends [] | [unknown?] ? Callable<P, Promise<Settled<R>>> & ActionFailure<E>
-      : P extends [any, PageChannel<any, any>] ? A[K] & ActionFailure<E> : never)
+    ? (ChannelOnly<P> extends true ? ChannelParamsFirst
+      : P extends [] | [unknown?] ? Callable<P, Promise<Settled<R>>> & ActionFailure<E>
+      : P extends [any, PageChannel<any, any>] ? A[K] & ActionFailure<E> : OnePayload)
   : A[K] extends (...args: infer P) => unknown
-    ? (P extends [] | [unknown?] | [any, PageChannel<any, any>] ? A[K] & ActionFailure<E> : never)
+    ? (ChannelOnly<P> extends true ? ChannelParamsFirst
+      : P extends [] | [unknown?] | [any, PageChannel<any, any>] ? A[K] & ActionFailure<E> : OnePayload)
   : A[K] };
+// A lone `PageChannel` parameter would otherwise read as a unary action's payload.
+type ChannelOnly<P> = P extends [infer C] ? (0 extends 1 & C ? false : [C] extends [PageChannel<any, any>] ? true : false) : false;
+type ChannelParamsFirst = { "LingXia type error": "a channel action takes its params first: ticker(_params: unknown, channel: PageChannel<Send, Receive>)" };
+type OnePayload = { "LingXia type error": "an action takes one payload: pass several values as one object, rename({ id, title })" };
 /** What a page's `render` and `useView()` get: its Logic `data` and `actions`. The environment is `useEnv()`'s. */
 export interface PageView<A = Readonly<Record<string, (payload?: unknown) => Promise<unknown>>>, D = Record<string, unknown>, E = LxError> {
   readonly data: ReadonlyData<D>; readonly actions: ViewActions<A, E>;
