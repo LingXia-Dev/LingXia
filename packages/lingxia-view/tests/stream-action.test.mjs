@@ -112,3 +112,20 @@ test('a stream refuses a second iterator', () => {
   assert.throws(() => stream[Symbol.asyncIterator](), /VIEW_STREAM: only one iterator is allowed/);
   stream.cancel(); frames();
 });
+
+test("onData throwing settles that run with the same failure, and sends one cancel", async () => {
+  const view = setup(); let stream; let fail = true;
+  describe(() => { stream = useAction(view.actions.ticks, { onData() { if (fail) throw Error('parse'); } }); return h('text'); }, view);
+  const running = stream.run(); const [request] = frames(); event(request.id, 0, 1);
+  const outcome = await running;
+  assert.equal(outcome.ok, false);
+  assert.deepEqual(outcome.error, stream.error);
+  assert.equal(outcome.error.message, 'parse');
+  assert.deepEqual(frames().map(f => f.kind), ['cancel']);
+
+  // A user cancel is still E_ABORT; and an old failure never reaches the next run's state.
+  fail = false;
+  const canceled = stream.run(); const [next] = frames(); event(next.id, 0, 1);
+  stream.cancel(); const result = await canceled;
+  assert.equal(result.error.code, 'E_ABORT'); assert.equal(stream.status, 'canceled'); assert.equal(stream.error, null);
+});

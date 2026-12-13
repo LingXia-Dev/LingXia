@@ -5350,6 +5350,7 @@
     };
     const runStream = async (current3, params, signal) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       update({ status: "pending", value: null, result: null, error: null });
+      let local3;
       try {
         const opened2 = stream = definition.action(params, { signal });
         onStreamData(opened2, (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -5359,19 +5360,22 @@
             try {
               definition.onData(value);
             } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+              local3 = resourceError(error, report2);
               stop();
               ticket++;
-              update({ status: "failed", error: resourceError(error, report2) });
+              update({ status: "failed", error: local3 });
             }
           } else update({ status: "streaming", value: settle2(value) });
         });
         const result2 = settle2(await opened2.result);
+        if (local3) return Object.freeze({ ok: false, error: local3 });
         if (mounted && current3 === ticket) {
           stream = void 0;
           update({ status: "done", result: result2 });
         }
         return Object.freeze({ ok: true, value: result2 });
       } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (local3) return Object.freeze({ ok: false, error: local3 });
         const failure2 = failureOf(error, signal);
         if (mounted && current3 === ticket) {
           stream = void 0;

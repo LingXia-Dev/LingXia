@@ -91,6 +91,9 @@ export function actionResource(state, report) {
   };
   const runStream = async (current, params, signal) => {
     update({ status: 'pending', value: null, result: null, error: null });
+    // `onData` throwing fails this run; the cancel it sends only stops the stream upstream, so
+    // the run settles with that failure, not with the cancel.
+    let local;
     try {
       const opened = stream = definition.action(params, { signal });
       onStreamData(opened, value => {
@@ -98,13 +101,18 @@ export function actionResource(state, report) {
         if (definition.onData) {
           if (snapshot.status !== 'streaming') update({ status: 'streaming' });
           try { definition.onData(value); }
-          catch (error) { stop(); ticket++; update({ status: 'failed', error: resourceError(error, report) }); }
+          catch (error) {
+            local = resourceError(error, report);
+            stop(); ticket++; update({ status: 'failed', error: local });
+          }
         } else update({ status: 'streaming', value: settle(value) });
       });
       const result = settle(await opened.result);
+      if (local) return Object.freeze({ ok: false, error: local });
       if (mounted && current === ticket) { stream = undefined; update({ status: 'done', result }); }
       return Object.freeze({ ok: true, value: result });
     } catch (error) {
+      if (local) return Object.freeze({ ok: false, error: local });
       const failure = failureOf(error, signal);
       if (mounted && current === ticket) {
         stream = undefined;
