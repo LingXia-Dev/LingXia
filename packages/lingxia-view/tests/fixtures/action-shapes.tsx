@@ -36,6 +36,9 @@ export function Users({ actions }: View<typeof page>) {
   const run = useAction(actions.find);
   if (run.status === 'done') void (run.value satisfies { readonly name: string } | null);
   const refresh = useAction(actions.refresh);
+  const track = useAction(actions.track);
+  void track.run({ detail: 2 });
+  void useRead(actions.track, { params: { source: 'x' } });
   void actions.anything({ any: 1 });
   // Params come first, and a channel without any takes no options.
   const ticker = useChannel(actions.ticker);
@@ -53,6 +56,11 @@ export function Users({ actions }: View<typeof page>) {
       <button onClick={actions.refresh}>Refresh</button>
       <button onClick={refresh.run}>Refresh</button>
       <button onClick={() => void actions.track({ source: 'list' })}>Track</button>
+      {/* A required payload is never filled by the press, even one a ClickEvent would satisfy. */}
+      {/* @ts-expect-error the press is dropped, so track would run without its payload */}
+      <button onClick={actions.track}>Track</button>
+      {/* @ts-expect-error as above, through the hook */}
+      <button onClick={track.run}>Track</button>
     </view>
   );
 }

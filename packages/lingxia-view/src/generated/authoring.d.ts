@@ -174,7 +174,11 @@ export interface CallOptions { readonly signal?: AbortSignal }
  * One whose payload is optional is a press handler too: the press is dropped, so it runs without a payload.
  */
 type Callable<P extends unknown[], T> = ([] extends P ? (press: ClickEvent) => T : unknown)
-  & ((...args: [...P, options: CallOptions]) => T) & ((...args: P) => T);
+  & ((...args: [...NotAPress<P>, options: CallOptions]) => T) & ((...args: NotAPress<P>) => T);
+type NotAPress<P extends unknown[]> = P extends [infer X]
+  ? (0 extends 1 & X ? P : X extends object ? (ClickEvent extends X ? [payload: X & { readonly [pressed]?: never }] : P) : P)
+  : P;
+declare const pressed: unique symbol;
 /**
  * A page's actions as the View calls them: a Promise of the result, or a `Stream` for an `async *`
  * action. Each carries `E`, what it fails with, for the resource hooks. One without a payload, or with
@@ -507,6 +511,8 @@ export interface ClickEvent extends TimeStamped {
   readonly source: "touch" | "mouse" | "pen" | "keyboard" | "assistive";
   /** A `<text>` with an `id` beside or inside the control, under the pointer, and the UTF-16 offset into its shown text a caret there takes; absent for a key or assistive press. */
   readonly text?: { readonly id: string; readonly offset: number };
+  /** Type only: a press handler is never an action whose required payload it would fill. */
+  readonly [pressed]?: true;
 }
 /** Focus reaching or leaving an element. `focusVisible`: focus shows, as `focus-visible:` paints it (an editor always; a control when a key, switch or assistive tool moved it). */
 export interface FocusChangeEvent extends TimeStamped {
