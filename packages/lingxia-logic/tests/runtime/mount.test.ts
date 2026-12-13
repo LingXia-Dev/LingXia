@@ -696,6 +696,25 @@ test("refresh runs onRefresh as a pull does and rejects with its failure", async
   }
 });
 
+test("a page without onRefresh refuses a refresh, as a device without pullToRefresh does", async () => {
+  const page = definePage({
+    data: { n: 0 },
+    setup: (api) => ({ actions: { pull: () => api.refresh() } }),
+  });
+  const mounted = await mount(page, { lx: createLxMock() });
+  try {
+    await assert.rejects(mounted.refresh(), (error: LxError) => error.code === "E_INVALID_STATE");
+    await assert.rejects(Promise.resolve().then(() => mounted.actions.pull()), (error: LxError) => error.code === "E_INVALID_STATE");
+    // Typed only: never called.
+    void (() => {
+      // @ts-expect-error mounted.data is read-only, as page.data is
+      mounted.data.n = 1;
+    });
+  } finally {
+    await mounted.unmount();
+  }
+});
+
 test("env starts as mount says and a set reaches page.env watchers", async () => {
   const seen: string[] = [];
   const page = definePage({

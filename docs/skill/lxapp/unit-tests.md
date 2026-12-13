@@ -37,7 +37,7 @@ await notes.unmount();
 - `liveValue(initial)` is a `Live` to give `createLxMock`; its `set` plays the
   host reporting a change. `notes.env` is one for `page.env`: start it with
   `mount(page, { env })`, change it with `notes.env.set(...)`.
-- `await notes.refresh()` is a pull to refresh. `await using notes = await mount(…)`
+- `await notes.refresh()` is a pull to refresh; it rejects `E_INVALID_STATE` on a page without `onRefresh`. `await using notes = await mount(…)`
   unmounts at the end of the scope.
 
 ## GPU View: `render`

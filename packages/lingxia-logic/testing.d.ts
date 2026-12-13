@@ -1,4 +1,5 @@
 import type {
+  DeepReadonly,
   DeviceOrientation,
   Lx,
   MessageIn,
@@ -97,7 +98,7 @@ export interface MountOptions<Params, Messages = never> {
 /** A page `mount` opened in Node. */
 export interface MountedPage<D extends PageDefinition> {
   /** The page's current `data`, after every `page.update` so far. */
-  readonly data: DataOf<D>;
+  readonly data: DeepReadonly<DataOf<D>>;
   /** The page's actions as it wrote them: a sync action returns, an async generator streams. */
   readonly actions: ActionsOf<D>;
   /** The object `setup` received. */
@@ -124,7 +125,10 @@ export interface MountedPage<D extends PageDefinition> {
   hide(): Promise<void>;
   /** Change the host window's focus state for `page.focused` watchers. */
   setFocused(focused: boolean): void;
-  /** Pull to refresh: run `onRefresh` as a pull does; rejects with what it throws. */
+  /**
+   * Pull to refresh: run `onRefresh` as a pull does; rejects with what it throws, and with
+   * `E_INVALID_STATE` when the page has no `onRefresh`, as a device does without `pullToRefresh`.
+   */
   refresh(): Promise<void>;
   /**
    * Move the page's clock on by `ms`: each `page.after`/`page.every` due by then runs, in order,

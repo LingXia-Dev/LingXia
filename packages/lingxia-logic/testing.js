@@ -206,6 +206,7 @@ export async function mount(definition, options = {}) {
     },
     // As the host does: the indicator shows, then onRefresh runs; a failure reaches page.refresh().
     startRefresh() {
+      refusesRefresh();
       Promise.resolve().then(() => hook("onRefresh")).catch(() => {});
     },
     stopRefresh() {},
@@ -264,6 +265,12 @@ export async function mount(definition, options = {}) {
       untrackTimers();
     }
     return leaked;
+  };
+  // As the host does for a View config without `pullToRefresh`, which a page sets only with `onRefresh`.
+  const refusesRefresh = () => {
+    if (svc?.config[Symbol.for("lingxia.pageRefreshes")] === false) {
+      throw new LxError("page.refresh: this page's View config does not set pullToRefresh: true", { code: "E_INVALID_STATE" });
+    }
   };
   const hook = async (key, ...args) => {
     const fn = svc.config[key];
@@ -330,7 +337,10 @@ export async function mount(definition, options = {}) {
       return currentOrientation;
     },
     show: (options = {}) => hook("onShow", options),
-    refresh: () => hook("onRefresh"),
+    refresh: async () => {
+      refusesRefresh();
+      await hook("onRefresh");
+    },
     advance: (ms) => clock.advance(ms),
     get failures() {
       return failures.slice();

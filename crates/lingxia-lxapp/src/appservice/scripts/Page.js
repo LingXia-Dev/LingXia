@@ -88,6 +88,8 @@
     // Only hooks and the `actions` object reach the service, so a page's own
     // names never shadow the runtime's members.
     const svcConfig = { actions: {} };
+    const refreshes = Symbol.for("lingxia.pageRefreshes");
+    if (refreshes in pageConfig) Object.defineProperty(svcConfig, refreshes, { value: pageConfig[refreshes] });
     for (const [key, value] of Object.entries(pageConfig)) {
       if (key === "data" || key === "route") continue;
       if (key === "actions") {
@@ -787,6 +789,8 @@
     // The indicator goes away when the hook settles; a page without one
     // still gets it put away.
     const userRefresh = config.onRefresh;
+    // Read by `@lingxia/logic/testing`, which has no View config: a page refreshes only with `onRefresh`.
+    Object.defineProperty(config, Symbol.for("lingxia.pageRefreshes"), { value: Boolean(userRefresh) });
     if (typeof identity.pullToRefresh === "boolean" && identity.pullToRefresh !== Boolean(userRefresh)) {
       const page = identity.name || pagePath;
       const message = identity.pullToRefresh
