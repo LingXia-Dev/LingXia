@@ -1,6 +1,7 @@
 // Small procedural textures made at load. Tileable value noise in four channels.
 import * as THREE from 'three/webgpu';
 import { Rng, smoothstep } from './math.js';
+import { cloudVolumeOnGpu, groundNoiseOnGpu } from './noise-gpu.js';
 
 function lattice(period, seed) {
   const rng = new Rng(seed);
@@ -54,9 +55,14 @@ function worleySlab(out, size, cells, seed, z0, z1) {
  * Builds the cloud volume in slabs, each a task of its own through `stage(label, fn)`: as one task
  * it runs for seconds on a phone. `cloudNoise3D` then answers from the cache.
  */
-export async function buildCloudNoise(stage) {
+export async function buildCloudNoise(stage, device) {
   if (cloudCached) return cloudCached;
   const size = CLOUD;
+  const computed = device && await stage('cloud noise (compute)', () => cloudVolumeOnGpu(device, size, CLOUD_OCTAVES).catch((e) => {
+    console.warn(`[boot] cloud noise compute failed, building it in JS: ${e?.message ?? e}`);
+    return null;
+  }));
+  if (computed) return (cloudCached = cloudTexture(computed, size));
   const octaves = CLOUD_OCTAVES.map(() => new Float32Array(size * size * size));
   for (let o = 0; o < octaves.length; o++) {
     for (let slab = 0; slab < CLOUD_SLABS; slab++) {
@@ -74,13 +80,17 @@ export async function buildCloudNoise(stage) {
     data[i * 4 + 2] = byte(high[i]);
     data[i * 4 + 3] = 255;
   }
+  cloudCached = cloudTexture(data, size);
+  return cloudCached;
+}
+
+function cloudTexture(data, size) {
   const t = new THREE.Data3DTexture(data, size, size, size);
   t.format = THREE.RGBAFormat;
   t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping;
   t.magFilter = t.minFilter = THREE.LinearFilter;
   t.unpackAlignment = 1;
   t.needsUpdate = true;
-  cloudCached = t;
   return t;
 }
 
@@ -91,12 +101,23 @@ export function cloudNoise3D() {
 }
 
 let cached = null;
+// Per channel: the base lattice period and how many octaves double it.
+const GROUND = [[4, 5], [8, 4], [32, 3], [64, 2]];
 /** The ground's tiling value noise, a channel per task through `stage(label, fn)`. */
-export async function buildNoiseTexture(stage) {
+export async function buildNoiseTexture(stage, device) {
   if (cached) return cached;
   const size = 256;
+  const computed = device && await stage('ground noise (compute)', () => groundNoiseOnGpu(device, size, GROUND.map(([base, octaves], c) => {
+    const layers = [];
+    for (let o = 0; o < octaves; o++) layers.push([Math.min(size, base << o), 11 + c * 31 + o * 7, 0.5 ** o]);
+    return layers;
+  })).catch((e) => {
+    console.warn(`[boot] ground noise compute failed, building it in JS: ${e?.message ?? e}`);
+    return null;
+  }));
+  if (computed) return (cached = groundTexture(computed, size));
   const data = new Uint8Array(size * size * 4);
-  const channels = [[4, 5], [8, 4], [32, 3], [64, 2]].map(([base, octaves], c) => {
+  const channels = GROUND.map(([base, octaves], c) => {
     const layers = [];
     for (let o = 0; o < octaves; o++) {
       const period = Math.min(size, base << o);
@@ -124,6 +145,11 @@ export async function buildNoiseTexture(stage) {
       for (let i = 0; i < raw.length; i++) data[i * 4 + c] = Math.round(((raw[i] - min) / (max - min)) * 255);
     });
   }
+  cached = groundTexture(data, size);
+  return cached;
+}
+
+function groundTexture(data, size) {
   const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter;
@@ -131,7 +157,6 @@ export async function buildNoiseTexture(stage) {
   t.generateMipmaps = true;
   t.anisotropy = 8;
   t.needsUpdate = true;
-  cached = t;
   return t;
 }
 

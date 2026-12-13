@@ -76,8 +76,8 @@ export async function openCoaster({ canvas, width, height, scale, signal }, game
   for (const layer of [1, 2, MOVING, MOVING_SMALL]) camera.layers.enable(layer);
   scene.add(camera);
 
-  await buildCloudNoise(step);
-  await buildNoiseTexture(step);
+  await buildCloudNoise(step, renderer.backend.device);
+  await buildNoiseTexture(step, renderer.backend.device);
   const sky = await step('sky', () => createSky({ renderer, scene }));
   const lighting = await step('lighting', () => createLighting({ scene, camera, renderer }));
   // a replacement context keeps the pace this device was found to need
