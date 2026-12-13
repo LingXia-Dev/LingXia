@@ -68,7 +68,7 @@ handler's: `click(el, { detail: 2, shiftKey: true })`, `wheel(el, { …, deltaY 
 - `render(page, { now })` pins the clock `useNow` and event `timeStamp`s read; only
   `screen.advance(ms)` moves it, running each `useTimer`/`useEvery` at its own
   time.
-- `render(page, { actions: { load: async params => … }, channels: { feed(channel, params) { … } } })`
+- `render(page, { actions: { load: async params => … }, channels: { feed(params, channel) { … } } })`
   serves the page's actions (`async function*` streams) and `useChannel`; `await screen.settle()`
   after a step lets the answers and frames run.
 - `screen.hold(el, ms)` holds a `<button repeat>`: a press, one every 100 ms

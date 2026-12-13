@@ -512,6 +512,8 @@ function serveBridge(host, actions = {}, channels = {}, clipboard) {
           running.delete(message.id);
           items.return?.(undefined);
         } else if (message.kind === 'ch.open') {
+          if (!Object.hasOwn(channels, message.topic))
+            throw Error(`render: the page opens ${message.topic} as a channel; serve it under channels, as ${message.topic}(params, channel) { … }`);
           const data = new Set();
           let seq = 0, settle;
           const closed = new Promise(resolve => { settle = resolve; });
@@ -524,7 +526,7 @@ function serveBridge(host, actions = {}, channels = {}, clipboard) {
           };
           open.set(message.id, { data, end });
           receive({ v: 2, kind: 'ch.ack', id: message.id, ok: true });
-          channels[message.topic]({
+          channels[message.topic](copy(message.params), {
             closed,
             send(payload) {
               if (!open.has(message.id)) throw Object.assign(Error('Channel is closed'), { code: 'BRIDGE_STREAM_CLOSED' });
@@ -543,7 +545,7 @@ function serveBridge(host, actions = {}, channels = {}, clipboard) {
               signal?.addEventListener('abort', off, { once: true });
               return off;
             },
-          }, copy(message.params));
+          });
         } else if (message.kind === 'ch.data') {
           for (const listener of [...open.get(message.id)?.data ?? []]) listener(copy(message.payload));
         } else if (message.kind === 'ch.close') {

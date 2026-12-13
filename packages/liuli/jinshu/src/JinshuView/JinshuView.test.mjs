@@ -277,7 +277,7 @@ export function render() {
   return <page><Reader /></page>;
 }
 `,
-    { ...(env ? { env } : {}), channels: { syncDoc: (channel, params) => source.serve(params, channel) } },
+    { ...(env ? { env } : {}), channels: { syncDoc: (params, channel) => source.serve(params, channel) } },
   );
   await screen.settle();
   return screen;

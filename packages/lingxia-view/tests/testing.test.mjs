@@ -82,7 +82,7 @@ export function render() {
 `);
     const heard = [], opened = [];
     let logic;
-    const screen = await render(join(root, 'page.tsx'), { channels: { feed(channel, params) {
+    const screen = await render(join(root, 'page.tsx'), { channels: { feed(params, channel) {
       logic = channel; opened.push(params);
       channel.onData(payload => { heard.push(payload); channel.send(`echo ${payload}`); });
       channel.send('welcome');
@@ -100,6 +100,24 @@ export function render() {
     screen.press(screen.getByTestId('away'));
     assert.deepEqual(screen.takeRequests().map(message => message.method), ['nav.go']);
     assert.throws(() => screen.rerender({ channels: {} }), /served from the first render/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('a channel served as an action names where to serve it', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'lingxia-view-testing-channel-as-action-'));
+  try {
+    await writeFile(join(root, 'lxapp.json'), '{}');
+    await writeFile(join(root, 'page.tsx'), `import { useChannel, useView } from '@lingxia/view';
+export function render() {
+  const { actions } = useView();
+  const feed = useChannel(actions.feed);
+  return <text>{feed.status}</text>;
+}
+`);
+    await assert.rejects(async () => {
+      const screen = await render(join(root, 'page.tsx'), { actions: { feed() {} } });
+      await screen.settle();
+    }, /opens feed as a channel; serve it under channels/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 

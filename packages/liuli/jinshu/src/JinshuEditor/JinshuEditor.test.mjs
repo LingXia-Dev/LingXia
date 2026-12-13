@@ -76,7 +76,7 @@ export function render() {
     {
       env,
       actions: { ask: async args => void asked.push(JSON.parse(JSON.stringify(args))) },
-      channels: { syncDoc: (channel, params) => source.serve(params, channel) },
+      channels: { syncDoc: (params, channel) => source.serve(params, channel) },
     },
   );
   const settle = () => screen.settle();
@@ -114,7 +114,7 @@ export function render() {
   </scroll></page>;
 }
 `,
-    { env: desk, channels: { syncDoc: (channel, params) => source.serve(params, channel) } },
+    { env: desk, channels: { syncDoc: (params, channel) => source.serve(params, channel) } },
   );
   await screen.settle();
   // The nav's scope is the page's own `useId()`.
@@ -705,7 +705,7 @@ export function render() {
   );
 }
 `,
-    { env: desk, channels: { syncDoc: (channel, params) => source.serve(params, channel) } },
+    { env: desk, channels: { syncDoc: (params, channel) => source.serve(params, channel) } },
   );
   await screen.settle();
   screen.press(byLabel(screen, 'Edit block p'));
@@ -841,7 +841,7 @@ function Doc() {
 }
 export function render() { return <page><Doc /></page>; }
 `,
-      { env: desk, channels: { syncDoc: channel } },
+      { env: desk, channels: { syncDoc: (_params, served) => channel(served) } },
     );
     const waiting = await mount(() => {});
     await waiting.settle();
