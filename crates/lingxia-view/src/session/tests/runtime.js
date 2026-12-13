@@ -567,7 +567,7 @@
     if (data !== void 0) error.data = data;
     return error;
   }
-  var hostFailure = ({ code, reason, message }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.freeze(reason ? { code, reason, message } : { code, message })};
+  var hostFailure = ({ code, reason, message }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.freeze(reason ? { name: errorName(code), code, reason, message } : { name: errorName(code), code, message })};
   var GRAMMAR = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/;
   var FRAMEWORK = new Set(LX_ERROR_CODES);
   var codeShaped = (code) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof code === "string" && GRAMMAR.test(code)};
@@ -7213,7 +7213,7 @@ ${compose(hook, seen)}`;}
     if (!raw) return null;
     const [code, reason] = failures[raw.code] ?? failures.VIDEO_SOURCE;
     const message = String(raw.message ?? "").replace(/^VIDEO_[A-Z_]+:\s*/, "") || code;
-    return Object.freeze(reason ? { code, reason, message, recoverable: !!raw.recoverable } : { code, message, recoverable: !!raw.recoverable });
+    return Object.freeze(reason ? { name: "LxError", code, reason, message, recoverable: !!raw.recoverable } : { name: "LxError", code, message, recoverable: !!raw.recoverable });
   }
   var fullscreenPlayer = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return fullscreenName};
   function resetVideos() {if(__lx_load(__lx_abort,0))throw __lx_abort;

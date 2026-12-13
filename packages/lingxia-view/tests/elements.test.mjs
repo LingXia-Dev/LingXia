@@ -16,7 +16,7 @@ test('image lifecycle callbacks are committed handles and retry keys are bounded
   prepare(render, {}); discard();
   assert.equal(dispatch(props.onImageLoad), true); assert.equal(loads, 1);
   assert.equal(dispatch(props.onImageError, JSON.stringify({ code: 'E_NOT_SUPPORTED', reason: 'imageFormatUnsupported', message: 'Bmp is not supported' })), true); assert.equal(errors, 1);
-  assert.deepEqual(heard.error, { code: 'E_NOT_SUPPORTED', reason: 'imageFormatUnsupported', message: 'Bmp is not supported' }); assert.equal(typeof heard.timeStamp, 'number'); assert.ok(Object.isFrozen(heard));
+  assert.deepEqual(heard.error, { name: 'LxError', code: 'E_NOT_SUPPORTED', reason: 'imageFormatUnsupported', message: 'Bmp is not supported' }); assert.equal(typeof heard.timeStamp, 'number'); assert.ok(Object.isFrozen(heard));
   describe(render, {}); assert.equal(dispatch(props.onImageLoad), false);
   for (const retryKey of [3, 'x'.repeat(257), '\0']) throwsOn(() => h('image', { src: 'photo.png', retryKey }), /VIEW_IMAGE/);
   throwsOn(() => h('image', { src: 'photo.png', onError: true }), /VIEW_IMAGE/);
@@ -678,12 +678,12 @@ test('a player\'s failure reaches the page as a framework code with its reason',
     error: { code: 'VIDEO_BUSY', message: 'VIDEO_BUSY: the stream allows one session', recoverable: true } };
   const [video] = decode(describe(() => { hero = useVideo(); return h('video', { player: hero, src: 'lx-stream://cam', onError: event => seen.push(event) }); }, {}));
   assert.equal(dispatch(video.props.onVideoEvent, JSON.stringify({ status, events: [{ type: 'error' }], timeStamp: 5 })), true);
-  const expected = { code: 'E_QUOTA', reason: 'videoSessionLimit', message: 'the stream allows one session', recoverable: true };
+  const expected = { name: 'LxError', code: 'E_QUOTA', reason: 'videoSessionLimit', message: 'the stream allows one session', recoverable: true };
   assert.deepEqual({ ...hero.error }, expected);
   assert.deepEqual({ ...seen[0], error: { ...seen[0].error } }, { error: expected, timeStamp: 5 });
   const network = { ...status, error: { code: 'VIDEO_NETWORK', message: 'VIDEO_NETWORK: no picture', recoverable: true } };
   dispatch(video.props.onVideoEvent, JSON.stringify({ status: network, events: [] }));
-  assert.deepEqual({ ...hero.error }, { code: 'E_NETWORK', message: 'no picture', recoverable: true }, 'a code that says it all has no reason');
+  assert.deepEqual({ ...hero.error }, { name: 'LxError', code: 'E_NETWORK', message: 'no picture', recoverable: true }, 'a code that says it all has no reason');
 });
 
 test('keepFocus marks a button whose press leaves the focused editor editing', () => {

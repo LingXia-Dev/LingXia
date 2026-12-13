@@ -38,7 +38,8 @@ export function videoError(raw) {
   if (!raw) return null;
   const [code, reason] = failures[raw.code] ?? failures.VIDEO_SOURCE;
   const message = String(raw.message ?? '').replace(/^VIDEO_[A-Z_]+:\s*/, '') || code;
-  return Object.freeze(reason ? { code, reason, message, recoverable: !!raw.recoverable } : { code, message, recoverable: !!raw.recoverable });
+  // A player's codes are never E_ABORT or E_TIMEOUT, so the name is always LxError.
+  return Object.freeze(reason ? { name: 'LxError', code, reason, message, recoverable: !!raw.recoverable } : { name: 'LxError', code, message, recoverable: !!raw.recoverable });
 }
 
 /** The name of the player shown full screen, or null. */

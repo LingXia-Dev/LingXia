@@ -98,13 +98,13 @@ test('<webview> fans out load, message, blocked and error events and updates use
   list = decode(describe(page, {}));
   assert.equal(handle.title, 'Terms');
   assert.equal(handle.url, 'docs/terms.html#s2');
-  assert.deepEqual(handle.error, { code: 'E_QUOTA', reason: 'messageBacklogFull', message: 'dropped oldest' });
+  assert.deepEqual(handle.error, { name: 'LxError', code: 'E_QUOTA', reason: 'messageBacklogFull', message: 'dropped oldest' });
   assert.deepEqual(seen, [
     ['load', { url: 'docs/terms.html#s2', title: 'Terms' }],
     ['message', { data: { boom: true }, origin: 'lxapp' }],
     ['message', { data: { lat: 31.23 }, origin: 'https://maps.example.com' }],
     ['blocked', { url: 'tel:12345' }],
-    ['error', { error: { code: 'E_QUOTA', reason: 'messageBacklogFull', message: 'dropped oldest' } }],
+    ['error', { error: { name: 'LxError', code: 'E_QUOTA', reason: 'messageBacklogFull', message: 'dropped oldest' } }],
   ]);
 });
 
