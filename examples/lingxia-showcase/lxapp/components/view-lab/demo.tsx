@@ -2,8 +2,7 @@
 import { t, useEnv, type Child, type Component, type PageView } from '@lingxia/view';
 import { chrome, count, demos, groups, missing, type GroupId, type Words } from './text';
 
-const anyKey = t as (key: string, args?: Readonly<Record<string, unknown>>) => string;
-const speak = (words: Words): string => (typeof words === 'string' ? anyKey(words) : anyKey(words.key, words.args));
+const speak = (words: Words): string => (typeof words === 'string' ? t(words) : words.speak());
 
 /** Speaks lab words in the page's language. */
 export function useSay() {
@@ -76,7 +75,7 @@ export function GroupPage<G extends GroupId, V extends PageView<any, any>>({ id,
       {missing[id].length > 0 ? (
         <view data-testid="view-group-missing" className="gap-1 px-1 pt-2">
           <text className="text-xs font-semibold text-muted">{t(chrome.missing)}</text>
-          {missing[id].map(item => <text key={item as string} className="text-xs text-faint">{t(item)}</text>)}
+          {missing[id].map(item => <text key={item} className="text-xs text-faint">{t(item)}</text>)}
         </view>
       ) : null}
       {/* A demo's fixed element sits over the screen's bottom edge; the page ends with room for it, past the safe area. */}

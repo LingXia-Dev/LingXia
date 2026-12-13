@@ -1,12 +1,14 @@
 // The View catalogue's words, as keys into i18n/: its groups, each demo's stable id for specs, its
 // title and the one sentence saying what to try, and what each group does not show yet.
 
-/** A catalogue key, or a key with its arguments; `useSay()` speaks either. */
-export type Words = string | { readonly key: string; readonly args: Readonly<Record<string, unknown>> };
-const m = (key: string, args: Readonly<Record<string, unknown>>): Words => ({ key, args });
+import { t, type BareMessageKey, type MessageArgs, type MessageKey } from '@lingxia/view';
+
+/** A parameterless catalogue key, or a typed key+args thunk; `useSay()` speaks either. */
+export type Words = BareMessageKey | { readonly speak: () => string };
+const m = <K extends MessageKey>(key: K, ...args: MessageArgs<K>): Words => ({ speak: () => t(key, ...args) });
 export type GroupId = 'drawing' | 'media' | 'web' | 'controls' | 'layout' | 'text' | 'input' | 'gestures' | 'pointer' | 'overlays' | 'scrolling' | 'motion' | 'appearance' | 'accessibility';
 
-export const groups: readonly { id: GroupId; page: `view-${GroupId}`; title: Words; line: Words }[] = [
+export const groups: readonly { id: GroupId; page: `view-${GroupId}`; title: BareMessageKey; line: BareMessageKey }[] = [
   { id: 'drawing', page: 'view-drawing', title: 'lab.group.drawing.title', line: 'lab.group.drawing.line' },
   { id: 'media', page: 'view-media', title: 'lab.group.media.title', line: 'lab.group.media.line' },
   { id: 'web', page: 'view-web', title: 'lab.group.web.title', line: 'lab.group.web.line' },
@@ -152,10 +154,10 @@ export const demos = {
     drawIn: { testId: 'motion-draw', title: 'lab.demo.motion.drawIn.title', try: 'lab.demo.motion.drawIn.try' },
     reduce: { testId: 'motion-reduce', title: 'lab.demo.motion.reduce.title', try: 'lab.demo.motion.reduce.try' },
   },
-} as const satisfies Record<GroupId, Record<string, { testId: string; title: Words; try: Words }>>;
+} as const satisfies Record<GroupId, Record<string, { testId: string; title: BareMessageKey; try: BareMessageKey }>>;
 
 /** What View provides in a group and the catalogue has no demo of yet. */
-export const missing: Record<GroupId, readonly Words[]> = {
+export const missing: Record<GroupId, readonly BareMessageKey[]> = {
   drawing: [],
   media: [],
   web: [],
