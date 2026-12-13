@@ -451,6 +451,69 @@ test("a persisted store saves one at a time with the newest value, and saved rep
   assert.equal(counter.get(), 4, "the value holds whatever the save did");
 });
 
+test("overlapping loads: only the newest publishes, whichever finishes first", async () => {
+  const loads: ReturnType<typeof deferred<number>>[] = [];
+  const counter = defineStore(0, { persist: { load: () => { const d = deferred<number>(); loads.push(d); return d.promise; }, save: async () => {} } });
+  const values: number[] = [];
+  counter.watch(v => values.push(v));
+  const newer = counter.reload();
+  await tick();
+  loads[1].resolve(2);
+  assert.deepEqual(await newer, { ok: true });
+  loads[0].resolve(1);
+  assert.deepEqual(await counter.ready, { ok: true });
+  assert.equal(counter.get(), 2);
+  assert.deepEqual(values, [0, 2]);
+  assert.deepEqual(counter.loaded.get(), { ok: true });
+
+  // The newest failing keeps the value; an older success after it publishes nothing.
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const older = counter.reload();
+    const newest = counter.reload();
+    await tick();
+    loads[3].reject(new Error("gone"));
+    assert.equal((await newest).ok, false);
+    loads[2].resolve(9);
+    await older;
+  } finally { console.warn = warn; }
+  assert.equal(counter.get(), 2);
+  assert.equal(counter.loaded.get()?.ok, false);
+});
+
+test("a reload reads after the queued saves, and keeps a change its save did not store", async () => {
+  let stored = 0;
+  const saving = deferred();
+  let failSave = false;
+  const counter = defineStore(0, {
+    persist: {
+      load: async () => stored,
+      save: async v => { await saving.promise; if (failSave) throw new Error("full"); stored = v; },
+    },
+  });
+  await counter.ready;
+  counter.set(1);
+  const reloading = counter.reload();
+  await tick();
+  counter.set(2);                       // an edit while the reload waits for the save
+  saving.resolve();
+  assert.deepEqual(await reloading, { ok: true });
+  assert.equal(counter.get(), 2);
+  assert.equal(stored, 2);
+  assert.deepEqual(counter.saved.get(), { ok: true });
+
+  failSave = true;
+  counter.set(3);
+  const warn = console.warn;
+  console.warn = () => {};
+  let result;
+  try { result = await counter.reload(); } finally { console.warn = warn; }
+  assert.equal(result.ok, false);
+  assert.equal(counter.get(), 3, "the unsaved change is kept");
+  assert.equal(stored, 2);
+});
+
 test("persist: { key } reads and writes one lx.storage key", async () => {
   const stored = new Map<string, unknown>([["theme", "dark"]]);
   setLx(createLxMock({

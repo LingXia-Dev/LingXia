@@ -1144,7 +1144,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/store.ts:476"
+      "source": "src/store.ts:479"
     },
     {
       "path": "derive",
@@ -1177,7 +1177,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/store.ts:675"
+      "source": "src/store.ts:695"
     },
     {
       "path": "fromDateParts",
@@ -17338,7 +17338,7 @@
       "description": "`defineStore`'s persisted options, or a missing-argument error when the value is not JSON data.",
       "text": "[ T ] extends [ JsonData<T> ] ? [ options: PersistedStoreOptions<NoInfer<T>> ] : [ store_value_must_be_JSON_data: never ]",
       "fields": [],
-      "source": "src/store.ts:85"
+      "source": "src/store.ts:88"
     },
     {
       "name": "PersistResult",
@@ -17364,8 +17364,8 @@
           "name": "reload",
           "type": "() => Promise<PersistResult>",
           "required": true,
-          "summary": "Load again, as `ready` did.",
-          "description": "Load again, as `ready` did."
+          "summary": "Load again, after the saves already queued.",
+          "description": "Load again, after the saves already queued. Of overlapping loads only the newest changes the\nvalue; one finding a change its save did not store keeps it and settles `{ ok: false }`."
         },
         {
           "name": "loaded",

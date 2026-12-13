@@ -69,7 +69,10 @@ export interface PersistedStore<T> extends Store<T> {
    * settles wins over the loaded value.
    */
   readonly ready: Promise<PersistResult>;
-  /** Load again, as `ready` did. */
+  /**
+   * Load again, after the saves already queued. Of overlapping loads only the newest changes the
+   * value; one finding a change its save did not store keeps it and settles `{ ok: false }`.
+   */
   reload(): Promise<PersistResult>;
   /**
    * The last finished load, `null` while one runs: a page follows it for its loading and
@@ -505,10 +508,15 @@ export function defineStore<T>(initial: T, ...rest: unknown[]): Store<T> | Persi
   let saving = false;
   let dirty = false;
   let savedValue: PersistResult = { ok: true };
+  // A local change no save has stored yet: a load never overwrites it.
+  let unsaved = false;
+  let idle: (() => void)[] = [];
+  const saved = () => (saving ? new Promise<void>((resolve) => idle.push(resolve)) : Promise.resolve());
   const savedWatchers = new Watchers<PersistResult>('defineStore().saved.watch');
   function scheduleSave() {
     if (!adapter) return;
     dirty = true;
+    unsaved = true;
     if (!saving) {
       saving = true;
       void Promise.resolve().then(runSave);
@@ -529,24 +537,36 @@ export function defineStore<T>(initial: T, ...rest: unknown[]): Store<T> | Persi
       .then((result) => {
         savedValue = result;
         savedWatchers.notify(result);
-        if (dirty) runSave();
-        else saving = false;
+        if (dirty) return runSave();
+        if (result.ok) unsaved = false;
+        saving = false;
+        const waiting = idle;
+        idle = [];
+        for (const resolve of waiting) resolve();
       });
   }
   let loadedValue: PersistResult | null = null;
   let loads = 0;
   const loadedWatchers = new Watchers<PersistResult | null>('defineStore().loaded.watch');
+  // A load reads after the saves queued before it, so it reads what they stored. Only the newest
+  // load publishes, and only when nothing changed here while it read; an older one settles alone.
   function load(): Promise<PersistResult> {
-    const before = changes;
     const attempt = ++loads;
     if (loadedValue !== null) {
       loadedValue = null;
       loadedWatchers.notify(null);
     }
-    return Promise.resolve()
-      .then(() => adapter!.load())
+    const before = changes;
+    const pending = unsaved;
+    return saved()
+      .then(() => {
+        if (pending && unsaved && !savedValue.ok) {
+          throw Object.assign(new Error(`${label}: kept the change its save did not store`), { cause: savedValue.error });
+        }
+        return adapter!.load();
+      })
       .then((stored): PersistResult => {
-        if (stored !== undefined && changes === before) {
+        if (stored !== undefined && changes === before && attempt === loads) {
           replace(frozenJson(stored, `${label}: the loaded value`) as DeepReadonly<T>, true);
         }
         return { ok: true };
