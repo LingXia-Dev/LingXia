@@ -1,7 +1,13 @@
 {
   "name": "@lingxia/view",
   "version": "0.32.0",
+  "description": "GPU Views for LingXia lxapps: the View runtime, its JSX, the build-time compiler and the Node test host",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LingXia-Dev/LingXia.git",
+    "directory": "packages/lingxia-view"
+  },
   "types": "./src/index.d.ts",
   "publishConfig": {
     "access": "public"
@@ -10,6 +16,7 @@
     "src/",
     "compiler/",
     "messages/",
+    "schemas/",
     "api.json"
   ],
   "exports": {
@@ -51,7 +58,7 @@
     "esbuild": "0.25.12",
     "postcss": "^8.5.31",
     "regexpu-core": "^6.5.5",
-    "rolldown": "^1.2.4",
+    "rolldown": "1.2.4",
     "tailwindcss": "4.3.3"
   },
   "devDependencies": {
@@ -67,5 +74,9 @@
     "@lingxia/test": {
       "optional": true
     }
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
   }
 }
