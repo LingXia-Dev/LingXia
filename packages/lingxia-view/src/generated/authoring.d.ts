@@ -203,8 +203,14 @@ export interface PageView<A = Readonly<Record<string, (payload?: unknown) => Pro
  * `View<typeof page>` and `View<Actions, Data>` are the same type spelled out.
  */
 export type View<A = Readonly<Record<string, (payload?: unknown) => Promise<unknown>>>, D = Record<string, unknown>> =
-  A extends { readonly __lxPage: infer L; readonly data: infer PD; readonly actions: infer PA }
-    ? PageView<PA, PD, L extends { readonly errors: infer PE } ? (unknown extends PE ? LxError : PE | TransportError) : LxError> : PageView<A, D>;
+  A extends { readonly __lxPage: unknown; readonly data: infer PD; readonly actions: infer PA }
+    ? PageView<PA, PD, ActionErrorOf<A>> : PageView<A, D>;
+/**
+ * What a page's actions fail with in the View: its declared codes, the framework's and the
+ * transport's. A page's `./$types` exports it as `ActionError`, for a `catch` or an error component.
+ */
+export type ActionErrorOf<P> = P extends { readonly __lxPage: { readonly errors: infer PE } }
+  ? (unknown extends PE ? LxError : PE | TransportError) : LxError;
 /** The page's environment, the one way to read it: a component re-runs when a field it read changes. */
 export declare function useEnv(): Env;
 /** The View of the page being rendered; components needing typed data take it as props. */

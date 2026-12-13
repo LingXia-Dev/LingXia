@@ -52,9 +52,10 @@ async function chapters() {
 }
 
 // What `lingxia build` generates beside each page, with the Logic as `page.ts`.
-const pageTypes = `import type { View as PageView } from '@lingxia/view';
+const pageTypes = `import type { ActionErrorOf, View as PageView } from '@lingxia/view';
 import type page from './page';
 export type View = PageView<typeof page>;
+export type ActionError = ActionErrorOf<typeof page>;
 `;
 
 async function writePage(dir, block) {

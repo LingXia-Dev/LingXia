@@ -342,7 +342,7 @@ fn render_view_types(dir: &Path, logic: Option<&str>) -> String {
     // `.lingxia/types/`, then one step per directory of the page.
     let up = "../".repeat(2 + dir.components().count());
     // Types only: the Logic module imports its `lx`, so no Logic global enters the View program.
-    out.push_str("import type { View as PageView } from \"@lingxia/view\";\n");
+    out.push_str("import type { ActionErrorOf, View as PageView } from \"@lingxia/view\";\n");
     out.push_str("import type { MessagesOf, ParamsOf, ResultOf } from \"@lingxia/logic\";\n");
     out.push_str(&format!(
         "import type page from {:?};\n\n",
@@ -353,6 +353,10 @@ fn render_view_types(dir: &Path, logic: Option<&str>) -> String {
     out.push_str("export type Params = ParamsOf<typeof page>;\n");
     out.push_str("export type Result = ResultOf<typeof page>;\n");
     out.push_str("export type Messages = MessagesOf<typeof page>;\n");
+    out.push_str(
+        "/** What this page's actions fail with, for a `catch` or an error component. */\n",
+    );
+    out.push_str("export type ActionError = ActionErrorOf<typeof page>;\n");
     out
 }
 

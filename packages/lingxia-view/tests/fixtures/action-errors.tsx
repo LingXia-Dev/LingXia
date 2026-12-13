@@ -1,7 +1,7 @@
 // A page's declared error codes reach its View typed, through `View<typeof page>` and the hooks.
 import { definePage, LxError, type } from '@lingxia/logic';
 import type { PageChannel } from '@lingxia/logic/page';
-import { isLxError, useAction, useChannel, useRead, type View } from '../../src/index.js';
+import { isLxError, useAction, useChannel, useRead, type ActionErrorOf, type View } from '../../src/index.js';
 
 const page = definePage({
   errors: type<{ OUT_OF_STOCK: { sku: string } }>(),
@@ -57,3 +57,11 @@ if (isLxError(caught, 'ANY_APP_CODE')) {
   const data: unknown = caught.data;
   void [code, data];
 }
+
+// What `./$types` exports as `ActionError`: the page's codes, the framework's and the transport's.
+type ActionError = ActionErrorOf<typeof page>;
+declare const failed: ActionError;
+if (isLxError(failed, 'OUT_OF_STOCK')) void (failed.data.sku satisfies string);
+if (isLxError(failed, 'BRIDGE_STREAM_CLOSED')) void failed.message;
+// @ts-expect-error OUT_OF_STOKC is not a code this page fails with
+if (isLxError(failed, 'OUT_OF_STOKC')) void 0;
