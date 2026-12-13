@@ -398,6 +398,25 @@ test("following a derive over a persisted store before its load is no early read
   }
 });
 
+test("a persisted store's loaded is null while a load runs, then its result, for every follower", async () => {
+  const first = deferred<number>();
+  const again = deferred<number>();
+  let calls = 0;
+  const counter = defineStore(0, { persist: { load: () => (calls++ === 0 ? first.promise : again.promise), save: async () => {} } });
+  const seen: unknown[] = [];
+  counter.loaded.watch(l => seen.push(l));
+  assert.equal(counter.loaded.get(), null);
+  first.resolve(1);
+  await counter.ready;
+  const reloading = counter.reload();
+  assert.equal(counter.loaded.get(), null);
+  again.reject(new Error("gone"));
+  const warn = console.warn;
+  console.warn = () => {};
+  try { await reloading; } finally { console.warn = warn; }
+  assert.deepEqual(seen.map(l => (l === null ? null : (l as { ok: boolean }).ok)), [null, true, null, false]);
+});
+
 test("a persisted store saves one at a time with the newest value, and saved reports each finished save", async () => {
   const first = deferred();
   const saves: number[] = [];

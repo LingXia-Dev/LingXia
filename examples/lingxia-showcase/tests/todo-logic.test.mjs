@@ -27,6 +27,7 @@ function fixture(seed = {}) {
 test('saved tasks load, and the first change saves them as one value', async () => {
   const f = fixture({ 'todo:state': { todos: [{ id: 'old', text: 'Saved', completed: false }], currentFilter: 'completed' } });
   await f.page.onLoad();
+  await settle();
   assert.equal(f.page.data.loading, false);
   assert.equal(f.page.data.currentFilter, 'completed');
   assert.deepEqual(f.page.data.todos.map(todo => todo.id), ['old']);
@@ -39,6 +40,7 @@ test('saved tasks load, and the first change saves them as one value', async () 
 test('a change shows at once; a failed save is reported and the next save clears it', async () => {
   const f = fixture();
   await f.page.onLoad();
+  await settle();
   f.writeFailure = true;
   f.page.addTodo({ text: '  Keep me  ' });
   assert.deepEqual(f.page.data.todos.map(todo => todo.text), ['Keep me']);
@@ -55,6 +57,7 @@ test('a failed load is reported and a reload restores the saved tasks', async ()
   const f = fixture({ 'todo:state': { todos: [{ id: 'kept', text: 'Saved', completed: true }], currentFilter: 'all' } });
   f.readFailure = true;
   await f.page.onLoad();
+  await settle();
   assert.equal(f.page.data.loadFailed, true);
   assert.equal(f.page.data.todos.length, 0);
   f.readFailure = false;
@@ -67,12 +70,14 @@ test('a failed load is reported and a reload restores the saved tasks', async ()
 test('a saved value of the wrong shape counts as a failed load', async () => {
   const f = fixture({ 'todo:state': { todos: [{ id: 1 }] } });
   await f.page.onLoad();
+  await settle();
   assert.equal(f.page.data.loadFailed, true);
 });
 
 test('edits made while a save is in flight land as one later save of the newest value', async () => {
   const f = fixture();
   await f.page.onLoad();
+  await settle();
   f.page.addTodo({ text: 'One' });
   f.page.addTodo({ text: 'Two' });
   const id = f.page.data.todos[0].id;

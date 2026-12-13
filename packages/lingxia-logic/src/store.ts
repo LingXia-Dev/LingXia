@@ -71,6 +71,11 @@ export interface PersistedStore<T> extends Store<T> {
   readonly ready: Promise<PersistResult>;
   /** Load again, as `ready` did. */
   reload(): Promise<PersistResult>;
+  /**
+   * The last finished load, `null` while one runs: a page follows it for its loading and
+   * load-failed states, `derive([store.loaded], l => l === null)`, and every page sees a `reload`.
+   */
+  readonly loaded: Live<PersistResult | null>;
   /** The last finished save. Saves run one at a time, each with the newest value. */
   readonly saved: Live<PersistResult>;
 }
@@ -528,8 +533,16 @@ export function defineStore<T>(initial: T, ...rest: unknown[]): Store<T> | Persi
         else saving = false;
       });
   }
+  let loadedValue: PersistResult | null = null;
+  let loads = 0;
+  const loadedWatchers = new Watchers<PersistResult | null>('defineStore().loaded.watch');
   function load(): Promise<PersistResult> {
     const before = changes;
+    const attempt = ++loads;
+    if (loadedValue !== null) {
+      loadedValue = null;
+      loadedWatchers.notify(null);
+    }
     return Promise.resolve()
       .then(() => adapter!.load())
       .then((stored): PersistResult => {
@@ -541,6 +554,14 @@ export function defineStore<T>(initial: T, ...rest: unknown[]): Store<T> | Persi
       .then((result) => result, (error: unknown): PersistResult => {
         console.warn(`${label}: loading failed; it keeps its value`, error);
         return { ok: false, error };
+      })
+      .then((result) => {
+        // Overlapping loads: only the newest reports, so `null` holds until it finishes.
+        if (attempt === loads) {
+          loadedValue = result;
+          loadedWatchers.notify(result);
+        }
+        return result;
       });
   }
   const refuseInRecipe = (method: string) => {
@@ -628,6 +649,11 @@ export function defineStore<T>(initial: T, ...rest: unknown[]): Store<T> | Persi
     ...store,
     ready,
     reload: load,
+    loaded: Object.freeze({
+      get: () => loadedValue,
+      watch: (callback: (result: PersistResult | null) => unknown, watchOptions?: SignalOptions) =>
+        loadedWatchers.add(() => loadedValue, callback, watchOptions),
+    }),
     saved: Object.freeze({
       get: () => savedValue,
       watch: (callback: (result: PersistResult) => unknown, watchOptions?: SignalOptions) =>

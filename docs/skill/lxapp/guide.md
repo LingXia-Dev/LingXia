@@ -241,6 +241,8 @@ export default definePage({
   write it through its source, never `page.update`.
 - `persist` loads at definition and saves each change, one save at a time with the newest value;
   a change made before the load wins, `saved` reports the last save and `reload()` reads storage again.
+  `loaded` is the last load, `null` while one runs: follow
+  `derive([store.loaded], l => l === null)` for a loading state instead of awaiting `ready` in `onLoad`.
 - `onError(failure)` in `defineApp({})` sees each failure nothing handled (View handlers, page hooks and timers,
   App hooks, store callbacks, module code), one call at a time; it only observes. `failure.source.kind` is
   `viewHandler`, `hook`, `app`, or `callback` (`source.api` names it): every listener and `onSelect` may be

@@ -25,22 +25,17 @@ const tasks = defineStore<Tasks>({ todos: [], currentFilter: 'all' }, {
 const editTodos = (change: (todos: Todo[]) => Todo[]) => tasks.update(d => { d.todos = change(d.todos); });
 
 export default definePage({
-  data: { loading: true, loadFailed: false },
   follow: {
     todos: tasks.pick(s => s.todos),
     currentFilter: tasks.pick(s => s.currentFilter),
+    loading: derive([tasks.loaded], loaded => loaded === null),
+    loadFailed: derive([tasks.loaded], loaded => loaded?.ok === false),
     saveFailed: derive([tasks.saved], saved => !saved.ok),
   },
   setup: page => ({
-    async onLoad() {
-      const { ok } = await tasks.ready;
-      page.set({ loading: false, loadFailed: !ok });
-    },
     actions: {
       async reload() {
-        page.set({ loading: true });
-        const { ok } = await tasks.reload();
-        page.set({ loading: false, loadFailed: !ok });
+        await tasks.reload();
       },
       addTodo({ text }: { text: string }) {
         editTodos(todos => [...todos, { id: crypto.randomUUID(), text: text.trim(), completed: false }]);

@@ -1143,7 +1143,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/store.ts:471"
+      "source": "src/store.ts:476"
     },
     {
       "path": "derive",
@@ -1176,7 +1176,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/store.ts:646"
+      "source": "src/store.ts:675"
     },
     {
       "path": "fromDateParts",
@@ -17374,7 +17374,7 @@
       "description": "`defineStore`'s persisted options, or a missing-argument error when the value is not JSON data.",
       "text": "[ T ] extends [ JsonData<T> ] ? [ options: PersistedStoreOptions<NoInfer<T>> ] : [ store_value_must_be_JSON_data: never ]",
       "fields": [],
-      "source": "src/store.ts:80"
+      "source": "src/store.ts:85"
     },
     {
       "name": "PersistResult",
@@ -17402,6 +17402,13 @@
           "required": true,
           "summary": "Load again, as `ready` did.",
           "description": "Load again, as `ready` did."
+        },
+        {
+          "name": "loaded",
+          "type": "Live<PersistResult | null>",
+          "required": true,
+          "summary": "The last finished load, `null` while one runs: a page follows it for its loading and load-failed states, `derive([store.loaded], l => l === null)`, and every page sees a `reload`.",
+          "description": "The last finished load, `null` while one runs: a page follows it for its loading and\nload-failed states, `derive([store.loaded], l => l === null)`, and every page sees a `reload`."
         },
         {
           "name": "saved",
