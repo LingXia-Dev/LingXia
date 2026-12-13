@@ -1,10 +1,7 @@
-import { createContext, useContext, type PageChannel, type JSX } from '@lingxia/view';
+import { createContext, useContext, type ChannelAction, type JSX } from '@lingxia/view';
 import type { ChannelClientMessage, ChannelParams, ChannelServerMessage } from './source/types';
 
-export type JinshuChannelAction = (
-  params: ChannelParams,
-  channel: PageChannel<ChannelServerMessage, ChannelClientMessage>,
-) => unknown;
+export type JinshuChannelAction = ChannelAction<ChannelParams, ChannelServerMessage, ChannelClientMessage, unknown>;
 
 const JinshuChannelContext = createContext<JinshuChannelAction | null>(null);
 

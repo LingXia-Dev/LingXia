@@ -18,6 +18,9 @@ const page = definePage({
     async rename(_id: string, _title: string) {},
     async *ticks(): AsyncGenerator<number, string | undefined> { yield 1; return undefined; },
     async *count(): AsyncGenerator<number, void> { yield 1; },
+    async ping() {},
+    save(d: Date) { return d.getTime(); },
+    items(): AsyncIterable<number> { return (async function* () { yield 1; })(); },
   },
 });
 
@@ -57,6 +60,17 @@ export function Users({ actions }: View<typeof page>) {
   // Params come first, and a channel without any takes no options.
   const ticker = useChannel(actions.ticker);
   void ticker;
+  // @ts-expect-error a Date payload cannot cross the bridge
+  void actions.save(new Date());
+  void (actions.save satisfies { "LingXia type error": string });
+  // @ts-expect-error only a (params, channel) action opens a channel
+  useChannel(actions.ping);
+  // An action returning any async iterable is a stream; one not written async * declares no return.
+  const items = useAction(actions.items);
+  if (items.status === 'streaming') void (items.value satisfies number);
+  void (items.result satisfies unknown);
+  const firstItems = useRead(actions.items);
+  void firstItems;
   // @ts-expect-error a lone channel parameter names the (params, channel) shape
   useChannel(actions.lone);
   // @ts-expect-error a second payload is reported, not a silent never

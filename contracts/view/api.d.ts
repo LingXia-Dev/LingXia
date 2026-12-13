@@ -192,16 +192,33 @@ declare const pressed: unique symbol;
  * an optional one, is a press handler by itself, `onClick={actions.refresh}`, and is called without the press.
  */
 export type ViewActions<A, E = LxError> = { readonly [K in keyof A]:
-  A[K] extends (...args: infer P) => AsyncGenerator<infer T, infer R, any>
-    ? (P extends [] | [unknown?] ? Callable<P, Stream<T, R>> & ActionFailure<E> : OnePayload)
+  JsonPayload<A[K]> extends false ? PayloadNotJson<K>
+  : A[K] extends (...args: infer P) => AsyncIterable<infer T>
+    ? (P extends [] | [unknown?] ? Callable<P, Stream<T, StreamReturn<ReturnType<A[K]>>>> & ActionFailure<E> : OnePayload)
   : A[K] extends (...args: infer P) => Promise<infer R>
     ? (ChannelOnly<P> extends true ? ChannelParamsFirst
       : P extends [] | [unknown?] ? Callable<P, Promise<Settled<R>>> & ActionFailure<E>
-      : P extends [any, PageChannel<any, any>] ? A[K] & ActionFailure<E> : OnePayload)
+      : P extends [any, PageChannel<any, any>] ? A[K] & ActionFailure<E> & ChannelMark : OnePayload)
   : A[K] extends (...args: infer P) => unknown
     ? (ChannelOnly<P> extends true ? ChannelParamsFirst
-      : P extends [] | [unknown?] | [any, PageChannel<any, any>] ? A[K] & ActionFailure<E> : OnePayload)
+      : P extends [any, PageChannel<any, any>] ? A[K] & ActionFailure<E> & ChannelMark
+      : P extends [] | [unknown?] ? A[K] & ActionFailure<E> : OnePayload)
   : A[K] };
+// A payload crosses the bridge as JSON; one that cannot, a `Date` say, is named at its first call.
+type JsonPayload<F> = F extends (...args: infer P) => unknown
+  ? (P extends [] ? true : [Exclude<P[0], undefined | void>] extends [LocalData<Exclude<P[0], undefined | void>>] ? true : false)
+  : true;
+type PayloadNotJson<K> = { "LingXia type error": `${K & string}'s payload is not JSON data: take a timestamp for a Date, an array for a Map or Set, a plain object for a class instance` };
+// An `async *` action's return; another async iterable declares none, so it is `unknown`.
+type StreamReturn<I> = I extends AsyncGenerator<any, infer R, any> ? (0 extends 1 & R ? unknown : R) : unknown;
+declare const channelAction: unique symbol;
+type ChannelMark = { readonly [channelAction]: true };
+/**
+ * A page action taking `(params, channel)` as the View has it, the one kind `useChannel` opens: a
+ * component that opens a channel it is given takes this, `channel: ChannelAction<{ doc: string }, Update, Edit>`.
+ */
+export type ChannelAction<P = unknown, T = unknown, S = unknown, E = LxError> =
+  ((params: P, channel: PageChannel<T, S>) => unknown) & ActionFailure<E> & ChannelMark;
 // A lone `PageChannel` parameter would otherwise read as a unary action's payload.
 type ChannelOnly<P> = P extends [infer C] ? (0 extends 1 & C ? false : [C] extends [PageChannel<any, any>] ? true : false) : false;
 type ChannelParamsFirst = { "LingXia type error": "a channel action takes its params first: ticker(_params: unknown, channel: PageChannel<Send, Receive>)" };
@@ -505,8 +522,8 @@ type ChannelDataOptions<P, T> = undefined extends P
  * New `params` start a new session: from the render that passes them, `value` and `error` are `null`
  * until that session's own message or failure.
  */
-export declare function useChannel<P, T, S, E = LxError>(action: ((params: P, channel: PageChannel<T, S>) => unknown) & ActionFailure<E>, ...options: ChannelDataOptions<P, T>): WithoutValue<ChannelResource<T, S, E>>;
-export declare function useChannel<P, T, S, E = LxError>(action: ((params: P, channel: PageChannel<T, S>) => unknown) & ActionFailure<E>, ...options: ChannelOptions<P>): ChannelResource<T, S, E>;
+export declare function useChannel<P, T, S, E = LxError>(action: ChannelAction<P, T, S, E>, ...options: ChannelDataOptions<P, T>): WithoutValue<ChannelResource<T, S, E>>;
+export declare function useChannel<P, T, S, E = LxError>(action: ChannelAction<P, T, S, E>, ...options: ChannelOptions<P>): ChannelResource<T, S, E>;
 
 /** When the host took the event, in epoch ms (the base of `Date.now()`). */
 export interface TimeStamped { readonly timeStamp: number }

@@ -1,4 +1,4 @@
-import { cx, List, useEnv, useLocal, useRead, useAction, useChannel, useConfirmLeave, useElement, useEditor, useCanvas, useView, type Channel, type PageChannel, type Stream, type Props, type ViewProps, type VectorProps, type ButtonProps, type View, type Local, type JSX, type BindingProps, type RangeBindingProps, type OpenProps } from '../../src/index.js';
+import { cx, List, useEnv, useLocal, useRead, useAction, useChannel, useConfirmLeave, useElement, useEditor, useCanvas, useView, type Channel, type PageChannel, type Stream, type Props, type ViewProps, type VectorProps, type ButtonProps, type View, type Local, type JSX, type BindingProps, type RangeBindingProps, type OpenProps, type ViewActions } from '../../src/index.js';
 
 // A role is typed per element, so a component forwarding to a <view> takes ViewProps.
 function Card(props: ViewProps) { return <view {...props}/>; }
@@ -221,7 +221,7 @@ interface Payload { items: { title: string }[] }
 declare const load: () => Promise<Payload>;
 declare const watch: () => Stream<Payload, Payload>;
 declare const channel: Channel<Payload>;
-declare const updates: (params: { room: string }, channel: PageChannel<Payload, string>) => void;
+declare const updates: ViewActions<{ updates: (params: { room: string }, channel: PageChannel<Payload, string>) => void }>['updates'];
 export async function readonlyResources() {
   const request = useRead(load);
   // @ts-expect-error request snapshots are frozen
