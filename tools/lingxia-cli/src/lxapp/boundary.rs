@@ -133,6 +133,8 @@ pub(crate) fn problems(root: &Path) -> Vec<String> {
     let mut sources: BTreeMap<PathBuf, String> = BTreeMap::new();
     let mut edges_by_file: BTreeMap<PathBuf, Vec<ImportEdge>> = BTreeMap::new();
     let mut inferred_sides: BTreeMap<PathBuf, Side> = BTreeMap::new();
+    // Value imports of the View runtime, which resolve outside the project.
+    let mut view_imports: BTreeMap<PathBuf, Vec<(u32, String)>> = BTreeMap::new();
 
     for file in &files {
         let Ok(relative) = file.strip_prefix(root).map(Path::to_path_buf) else {
@@ -150,6 +152,15 @@ pub(crate) fn problems(root: &Path) -> Vec<String> {
         };
         let mut edges = Vec::new();
         for (offset, specifier, type_only) in specifiers(file, &source) {
+            if is_view_package(&specifier) {
+                if !type_only {
+                    view_imports
+                        .entry(relative.clone())
+                        .or_default()
+                        .push((offset, specifier));
+                }
+                continue;
+            }
             let Some(target) = resolve_import(root, file, &specifier, &aliases) else {
                 continue;
             };
@@ -168,6 +179,11 @@ pub(crate) fn problems(root: &Path) -> Vec<String> {
         }
         sources.insert(relative.clone(), source);
         edges_by_file.insert(relative, edges);
+    }
+
+    // A module that runs `@lingxia/view` is the View's, like one that imports `components/`.
+    for file_rel in view_imports.keys() {
+        inferred_sides.entry(file_rel.clone()).or_insert(Side::View);
     }
 
     // Propagate Logic/View sides backwards through unclassified `.ts` modules (custom top-level
@@ -204,6 +220,23 @@ pub(crate) fn problems(root: &Path) -> Vec<String> {
     }
 
     let mut problems = Vec::new();
+    for (relative, imports) in &view_imports {
+        let Some(side @ (Side::Logic | Side::Shared)) = inferred_sides.get(relative).copied()
+        else {
+            continue;
+        };
+        let Some(source) = sources.get(relative) else {
+            continue;
+        };
+        for (offset, specifier) in imports {
+            let (line, column) = position(source, *offset);
+            problems.push(format!(
+                "{}:{line}:{column}: {}",
+                slash(relative),
+                message(side, specifier, Side::View)
+            ));
+        }
+    }
     for (relative, edges) in &edges_by_file {
         let Some(&side) = inferred_sides.get(relative) else {
             continue;
@@ -266,6 +299,11 @@ pub(crate) fn problems(root: &Path) -> Vec<String> {
         }
     }
     problems
+}
+
+/// `@lingxia/view` and its subpaths: the View's runtime, which Logic never bundles.
+fn is_view_package(specifier: &str) -> bool {
+    specifier == "@lingxia/view" || specifier.starts_with("@lingxia/view/")
 }
 
 /// Resolves a relative or aliased module specifier to an existing source path when present on disk,
@@ -539,6 +577,36 @@ mod tests {
             fs::write(path, source).unwrap();
         }
         temp
+    }
+
+    #[test]
+    fn logic_and_shared_never_run_the_view_package() {
+        let temp = project(&[
+            (
+                "pages/home/index.ts",
+                "import { cx } from '@lingxia/view';\nimport type { ReadonlyData } from '@lingxia/view';\nimport { label } from './label';",
+            ),
+            (
+                "pages/home/label.ts",
+                "import { t } from '@lingxia/view';\nexport const label = t;",
+            ),
+            (
+                "pages/home/index.tsx",
+                "import { useLocal } from '@lingxia/view';",
+            ),
+            ("shared/util.ts", "export * from '@lingxia/view/theme';"),
+            ("components/Row.tsx", "import { cx } from '@lingxia/view';"),
+        ]);
+        let mut errors = problems(temp.path());
+        errors.sort();
+        assert_eq!(
+            errors,
+            vec![
+                "pages/home/index.ts:1:20: `@lingxia/view` is only available in the View. Move what Logic needs into shared/ (types and pure functions).".to_string(),
+                "pages/home/index.ts:3:23: `./label` is only available in the View. Move what Logic needs into shared/ (types and pure functions).".to_string(),
+                "shared/util.ts:1:15: `@lingxia/view/theme` is only available in the View; shared/ is imported by both sides, so it imports only shared/.".to_string(),
+            ]
+        );
     }
 
     #[test]
