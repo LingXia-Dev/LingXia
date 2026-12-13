@@ -322,8 +322,9 @@ export function useRead(action, settings) {
   const { params, enabled = true } = options(settings, ['params', 'enabled'], 'VIEW_READ', '{ params?, enabled? }');
   const target = pageAction(action, 'VIEW_READ', ['call', 'stream']);
   const payload = callParams(params, 'read', target?.name ?? 'useRead');
-  const resource = own(key, { status: 'idle', stale: false, value: null, result: null, error: null }, 'read', state => readResource(state, report),
-    { action: target?.action, stream: target?.stream, paused: !enabled, params: payload, key: JSON.stringify(payload) });
+  const definition = { action: target?.action, stream: target?.stream, paused: !enabled, params: payload, key: JSON.stringify(payload) };
+  const resource = own(key, { status: 'idle', stale: false, value: null, result: null, error: null }, 'read', state => readResource(state, report), definition);
+  if (resource.render(definition)) markResourceDirty(resource);
   return view(resource, target?.stream ? ['status', 'stale', 'value', 'result', 'error'] : ['status', 'stale', 'value', 'error'],
     () => ({ reload: guard('read reload', resource.reload) }));
 }

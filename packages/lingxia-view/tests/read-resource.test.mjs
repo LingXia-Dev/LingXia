@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { decode } from './support/wire.mjs';
 import { h, prepare, prepareWindows, commit, discard, describe, reset, configureActions, createView, useRead, takeActionRequests, receiveActionResponse, hasLocalUpdates } from '../src/internal.js';
+const texts = buffer => decode(buffer).filter(node => node.tag === 'text').map(node => node.text);
 const frames = () => takeActionRequests().map(JSON.parse);
 const flush = async () => { await Promise.resolve(); await Promise.resolve(); };
 const setup = () => { reset(); configureActions({ __names: ['probe', 'ticks'], __modes: { probe: 'call', ticks: 'stream' } }); return createView({}, {}); };
@@ -132,4 +134,63 @@ test('a request on a streaming action holds its latest item, then its result', a
   assert.deepEqual([request.status, request.value, request.pending], ['streaming', 2, true]);
   answer(frame.id, 'end'); await flush();
   assert.deepEqual([request.status, request.value, request.result, request.pending], ['done', 2, 'end', false]);
+});
+
+test('changing params hides the previous query value before commit, keeps it on discard, and updates child readers', async () => {
+  const view = setup();
+  let id = 1, request;
+  function Detail({ read }) {
+    return h('text', {}, `${read.status}:${read.stale}:${read.value ?? ''}`);
+  }
+  const render = () => {
+    request = useRead(view.actions.probe, { params: { id } });
+    return h('view', {}, h('text', {}, `id=${id}`), h(Detail, { read: request }));
+  };
+
+  // Query 1 completes
+  describe(render, view);
+  const [f1] = frames();
+  answer(f1.id, 'detail-1'); await flush();
+  assert.deepEqual(texts(describe(render, view)), ['id=1', 'done:false:detail-1']);
+
+  // Switch to Query 2, prepare only (before commit)
+  id = 2;
+  const preview = prepare(render, view);
+  assert.deepEqual(frames(), [], 'no request fires before commit');
+  assert.deepEqual(texts(preview), ['id=2', 'pending:false:'], 'pre-commit render hides Query 1 value');
+
+  // Discarding the candidate keeps Query 1 intact
+  discard();
+  assert.deepEqual(frames(), []);
+  assert.deepEqual([request.status, request.stale, request.value], ['done', false, 'detail-1']);
+  id = 1;
+  assert.deepEqual(texts(describe(render, view)), ['id=1', 'done:false:detail-1']);
+
+  // Commit Query 2
+  id = 2;
+  const beforeCommit = prepare(render, view);
+  assert.deepEqual(texts(beforeCommit), ['id=2', 'pending:false:']);
+  commit();
+  const [f2] = frames();
+  assert.deepEqual(f2.params, { id: 2 });
+  assert.deepEqual([request.status, request.stale, request.value], ['pending', false, null]);
+  answer(f2.id, 'detail-2'); await flush();
+  assert.deepEqual(texts(describe(render, view)), ['id=2', 'done:false:detail-2']);
+});
+
+test('reloading a streaming read that emits no items preserves the prior value with stale: true', async () => {
+  const view = setup(); let request;
+  const render = () => { request = useRead(view.actions.ticks, { params: { from: 1 } }); return h('text'); };
+  describe(render, view);
+  const [f1] = frames();
+  receiveActionResponse({ v: 2, kind: 'event', id: f1.id, seq: 0, payload: 'old' });
+  answer(f1.id, 'r1'); await flush();
+  assert.deepEqual([request.status, request.value, request.result, request.stale], ['done', 'old', 'r1', false]);
+
+  // Same-params reload where the new stream returns immediately without emitting any item
+  const p = request.reload();
+  const [f2] = frames();
+  assert.deepEqual([request.status, request.value, request.result, request.stale], ['pending', 'old', null, true]);
+  answer(f2.id, 'r2'); await p;
+  assert.deepEqual([request.status, request.value, request.result, request.stale], ['done', 'old', 'r2', true]);
 });

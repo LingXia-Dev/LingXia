@@ -2,14 +2,22 @@ import { bridgeError, resourceError } from './errors.js';
 import { callArguments } from './actions.js';
 import { abortReason } from './abort.js';
 import { onStreamData } from './stream.js';
+import { render } from './state.js';
 
 const aborted = error => error?.code === 'E_ABORT';
 const settle = value => value ?? null;
 
-// Only committed definitions start work; tickets invalidate late results. A reload keeps the
-// previous value visible and marks it stale until the new one lands.
+// Only committed definitions start work; tickets invalidate late results. A same-query reload
+// keeps the previous value visible and marks it stale until a new value lands (including an empty
+// stream reload, which finishes `done` with the prior item still marked `stale`). A new query
+// (different action or params) hides the previous query's value immediately during render and
+// clears it on commit.
+const sameReadQuery = (a, b) => a.action === b.action && a.key === b.key;
+const freshPending = Object.freeze({ status: 'pending', stale: false, value: null, result: null, error: null });
+const freshIdle = Object.freeze({ status: 'idle', stale: false, value: null, result: null, error: null });
+
 export function readResource(state, report) {
-  let definition, mounted = false, ticket = 0, stream, call, snapshot = state.value;
+  let definition, mounted = false, ticket = 0, stream, call, snapshot = state.value, rendered;
   const update = patch => { snapshot = { ...snapshot, ...patch }; state.set(snapshot); };
   // A load superseded or unmounted is canceled, so Logic stops working on it.
   const stop = () => {
@@ -50,16 +58,28 @@ export function readResource(state, report) {
     }
   };
   return {
-    get state() { return snapshot; },
+    get state() {
+      if (render.active && rendered && definition && !sameReadQuery(rendered, definition)) {
+        return rendered.paused || !rendered.action ? freshIdle : freshPending;
+      }
+      return snapshot;
+    },
+    render(next) {
+      rendered = next;
+      return Boolean(definition && !sameReadQuery(next, definition));
+    },
     reload,
     commit(next) {
-      const changed = !definition || definition.action !== next.action || definition.key !== next.key || definition.paused !== next.paused;
-      definition = next; mounted = true;
+      const prev = definition;
+      const queryChanged = Boolean(prev && !sameReadQuery(prev, next));
+      const changed = !prev || queryChanged || prev.paused !== next.paused;
+      definition = next; mounted = true; rendered = undefined;
       if (!changed) return;
       ticket++;
       stop();
+      if (queryChanged) snapshot = { status: 'idle', stale: false, value: null, result: null, error: null };
       if (next.paused) {
-        if (snapshot.status === 'pending' || snapshot.status === 'streaming') update({ status: 'idle', stale: false });
+        if (queryChanged || snapshot.status === 'pending' || snapshot.status === 'streaming') update({ status: 'idle', stale: false });
       } else if (next.action) void reload();
       else update({ status: 'idle', stale: false, value: null, result: null, error: null });
     },

@@ -5308,8 +5308,11 @@ ${trace2}`);
   // src/runtime/resources.js
   var aborted = (error) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return error?.code === "E_ABORT"};
   var settle2 = (value) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return value ?? null};
+  var sameReadQuery = (a, b) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return a.action === b.action && a.key === b.key};
+  var freshPending = Object.freeze({ status: "pending", stale: false, value: null, result: null, error: null });
+  var freshIdle = Object.freeze({ status: "idle", stale: false, value: null, result: null, error: null });
   function readResource(state2, report2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    let definition, mounted = false, ticket = 0, stream, call2, snapshot = state2.value;
+    let definition, mounted = false, ticket = 0, stream, call2, snapshot = state2.value, rendered;
     const update = (patch) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       snapshot = { ...snapshot, ...patch };
       state2.set(snapshot);
@@ -5360,18 +5363,29 @@ ${trace2}`);
     };
     return {
       get state() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+        if (render.active && rendered && definition && !sameReadQuery(rendered, definition)) {
+          return rendered.paused || !rendered.action ? freshIdle : freshPending;
+        }
         return snapshot;
+      },
+      render(next2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+        rendered = next2;
+        return Boolean(definition && !sameReadQuery(next2, definition));
       },
       reload,
       commit(next2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-        const changed2 = !definition || definition.action !== next2.action || definition.key !== next2.key || definition.paused !== next2.paused;
+        const prev = definition;
+        const queryChanged = Boolean(prev && !sameReadQuery(prev, next2));
+        const changed2 = !prev || queryChanged || prev.paused !== next2.paused;
         definition = next2;
         mounted = true;
+        rendered = void 0;
         if (!changed2) return;
         ticket++;
         stop();
+        if (queryChanged) snapshot = { status: "idle", stale: false, value: null, result: null, error: null };
         if (next2.paused) {
-          if (snapshot.status === "pending" || snapshot.status === "streaming") update({ status: "idle", stale: false });
+          if (queryChanged || snapshot.status === "pending" || snapshot.status === "streaming") update({ status: "idle", stale: false });
         } else if (next2.action) void reload();
         else update({ status: "idle", stale: false, value: null, result: null, error: null });
       },
@@ -5958,13 +5972,9 @@ ${compose(hook, seen)}`;}
     const { params, enabled: enabled2 = true } = options2(settings, ["params", "enabled"], "VIEW_READ", "{ params?, enabled? }");
     const target = pageAction(action, "VIEW_READ", ["call", "stream"]);
     const payload2 = callParams(params, "read", target?.name ?? "useRead");
-    const resource = own(
-      key,
-      { status: "idle", stale: false, value: null, result: null, error: null },
-      "read",
-      (state2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return readResource(state2, report)},
-      { action: target?.action, stream: target?.stream, paused: !enabled2, params: payload2, key: JSON.stringify(payload2) }
-    );
+    const definition = { action: target?.action, stream: target?.stream, paused: !enabled2, params: payload2, key: JSON.stringify(payload2) };
+    const resource = own(key, { status: "idle", stale: false, value: null, result: null, error: null }, "read", (state2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return readResource(state2, report)}, definition);
+    if (resource.render(definition)) markResourceDirty(resource);
     return view(
       resource,
       target?.stream ? ["status", "stale", "value", "result", "error"] : ["status", "stale", "value", "error"],
