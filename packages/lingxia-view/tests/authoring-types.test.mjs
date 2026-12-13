@@ -87,6 +87,19 @@ test("an action's signature reaches the View as the bridge carries it", () => {
   }));
 });
 
+test("a test's environment is checked against Env", () => {
+  const filename = fileURLToPath(new URL('./fixtures/testing-types.ts', import.meta.url));
+  const program = ts.createProgram([filename], {
+    strict: true, noEmit: true, types: [], skipLibCheck: true, target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    ...jsxOptions,
+  });
+  const diagnostics = ts.getPreEmitDiagnostics(program);
+  assert.equal(diagnostics.length, 0, ts.formatDiagnosticsWithColorAndContext(diagnostics, {
+    getCurrentDirectory: () => '', getCanonicalFileName: value => value, getNewLine: () => '\n',
+  }));
+});
+
 test("t's key and arguments are checked against the lxapp's catalogue", () => {
   const filename = fileURLToPath(new URL('./fixtures/message-key.tsx', import.meta.url));
   const program = ts.createProgram([filename], {

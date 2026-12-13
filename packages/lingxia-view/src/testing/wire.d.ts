@@ -3,7 +3,7 @@
  * and untyped events. Unstable, for the engine and component libraries; an lxapp's tests use
  * `@lingxia/view/testing`.
  */
-import type { HapticKind, PageChannel } from "../index.js";
+import type { Env, HapticKind, PageChannel } from "../index.js";
 
 /** A decoded wire node: the element, its test id, own text and the props it sent, by field name. */
 export interface WireNode {
@@ -33,7 +33,7 @@ export type ServedChannel = PageChannel<unknown, unknown>;
 /** A file a test pastes or drops: its name (typed by its extension), or the copy's fields; `path` defaults to a fresh `lx://temp/…`, `size` to 1024. */
 export type TestFile = string | { name?: string; type?: string; size?: number; path?: string };
 export interface ViewInput {
-  data?: Record<string, unknown>; env?: Record<string, unknown>; actions?: Record<string, (params: any) => unknown>;
+  data?: Record<string, unknown>; env?: Partial<Env>; actions?: Record<string, (params: any) => unknown>;
   channels?: Record<string, (params: unknown, channel: ServedChannel) => void>;
   /** The clock `useNow` and event `timeStamp`s read, epoch ms; it moves only by `advance`. Defaults to when `render` ran. */
   now?: number;
@@ -138,7 +138,7 @@ export interface Screen {
 }
 
 /** A phone: 390×844 light, ltr, `en-US`, coarse pointer, no insets; `overrides` replace fields. */
-export function defaultEnv(overrides?: Record<string, unknown>): Record<string, unknown>;
+export function defaultEnv(overrides?: Partial<Env>): Env;
 
 /**
  * Builds a GPU page with the View compiler and renders it in Node. With `points`, every node's props

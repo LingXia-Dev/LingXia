@@ -4,7 +4,7 @@
  * `type`, `press`, `selectOption`). Roles and names are the ones the engine gives a screen reader
  * and `t.app.view.getByRole`.
  */
-import type { HapticKind, VideoErrorCode, WebViewErrorCode, WebViewErrorReason } from "../index.js";
+import type { Env, HapticKind, VideoErrorCode, WebViewErrorCode, WebViewErrorReason } from "../index.js";
 import type { ServedChannel, TestFile, ViewInput } from "./wire.js";
 
 /** Roles `getByRole` finds; kept in parity with `@lingxia/test`'s `LocatorRole`. */
@@ -217,7 +217,7 @@ export interface Screen {
 }
 
 /** A phone: 390×844 light, ltr, `en-US`, coarse pointer, no insets; `overrides` replace fields. */
-export function defaultEnv(overrides?: Record<string, unknown>): Record<string, unknown>;
+export function defaultEnv(overrides?: Partial<Env>): Env;
 
 /**
  * Builds a GPU page with the View compiler and renders it in Node. `root` is its project (default: the
