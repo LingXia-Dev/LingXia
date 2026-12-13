@@ -1010,7 +1010,7 @@
       "examples": [
         "import { defineApp } from '@lingxia/logic';\n\nexport default defineApp({\n  onLaunch() {},\n  onOpen(link) {\n    return link.query.id ? { page: 'detail', params: { id: link.query.id } } : undefined;\n  },\n});"
       ],
-      "source": "src/page.ts:520"
+      "source": "src/page.ts:524"
     },
     {
       "path": "definePage",
@@ -1021,7 +1021,7 @@
       "description": "Define a page. Declare what it takes and returns at the top, then its\nbehaviour in one of two forms. `setup(page)` is the form for lifecycle\nhooks and per-instance state: it runs once per instance, before `onLoad`,\nand returns its hooks and `actions`. `actions: page => ({ … })` is the\nshort form for a page with only actions; it also runs once per instance.\n\n```ts\nexport default definePage({\n  params: type<{ id: string }>(),\n  data: { order: null as Order | null },\n  setup(page) {\n    return {\n      async onLoad({ id }) { const order = await load(id); page.update(d => { d.order = order; }); },\n      actions: { close() { return page.close(); } },\n    };\n  },\n});\n\nexport default definePage({\n  data: { count: 0 },\n  actions: page => ({ bump() { page.update(d => { d.count += 1; }); } }),\n});\n```",
       "signatures": [
         {
-          "text": "definePage<Data extends object = {}, Params = UndeclaredParams, Result = never, Messages = never, SetupActions extends object = {}, DirectActions extends object = {}, R = {}, Follow extends FollowMap = {}, Errors extends object = {}, S = unknown, A = unknown>(definition: PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & { setup?: S & ((page: PageApi<Data, Params, Result, Messages, Follow>) => PageSetup<Params, SetupActions> & R & ExactSetup<R> & SyncSetup<R>); actions?: A & PageActionsInput<PageApi<Data, Params, Result, Messages, Follow>, DirectActions>; } & ForbidSetupAndActions<NoInfer<S>, NoInfer<A>>): PageDefinition<WithFollowed<Data, Follow>, ResolvedPageActions<SetupActions, DirectActions, A>, Params, Result, Messages, Errors>",
+          "text": "definePage<Data extends object = {}, Params = UndeclaredParams, Result = never, Messages = never, SetupActions extends object = {}, DirectActions extends object = {}, R = {}, Follow extends FollowMap = {}, Errors extends object = {}, S = unknown, A = unknown>(definition: PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & { setup?: S & ((page: PageApi<Data, Params, Result, Messages, Follow>) => PageSetup<Params, SetupActions> & R & ExactSetup<R> & SyncSetup<R>); actions?: A & PageActionsInput<PageApi<Data, Params, Result, Messages, Follow>, DirectActions>; } & ForbidSetupAndActions<NoInfer<S>, NoInfer<A>>): PageDefinition<WithFollowed<Data, Follow>, ResolvedPageActions<SetupActions, DirectActions, A>, Params, Result, Messages, Errors, Data, Follow>",
           "parameters": [
             {
               "name": "definition",
@@ -1029,7 +1029,7 @@
               "required": true
             }
           ],
-          "returns": "PageDefinition<[keyof Follow] extends [never] ? Data : Data & { [K in keyof Follow]: Follow[K] extends Live<infer V> ? V : never; }, unknown extends A ? SetupActions : A extends (...args: never[]) => unknown ? DirectActions : A, Params, Result, Messages, Errors>"
+          "returns": "PageDefinition<[keyof Follow] extends [never] ? Data : Data & { [K in keyof Follow]: Follow[K] extends Live<infer V> ? V : never; }, unknown extends A ? SetupActions : A extends (...args: never[]) => unknown ? DirectActions : A, Params, Result, Messages, Errors, Data, Follow>"
         }
       ],
       "types": [
@@ -1062,7 +1062,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:464"
+      "source": "src/page.ts:468"
     },
     {
       "path": "definePlugin",
@@ -12862,7 +12862,7 @@
       "description": "The page's error map, as a type error when a key is not an app code.",
       "text": "[ NotAppCode<Errors> ] extends [ never ] ? unknown : { 'LingXia type error': `'${NotAppCode<Errors> & string}' is not an app error code: write upper snake case without E_, BRIDGE_ or VIEW_`; }",
       "fields": [],
-      "source": "src/page.ts:354"
+      "source": "src/page.ts:358"
     },
     {
       "name": "ErrorOf",
@@ -12870,7 +12870,7 @@
       "description": "What a page definition's actions fail with: its `PageError`.",
       "text": "P extends { readonly __lxPage: { readonly errors: infer T; }; } ? T : never",
       "fields": [],
-      "source": "src/page.ts:399"
+      "source": "src/page.ts:403"
     },
     {
       "name": "ExactApp",
@@ -12920,7 +12920,7 @@
           "description": "Sees each failure nothing handled, one call at a time and never inside the failing stack;\nit observes only (the return is ignored). Development builds still fail loudly. Its own\nthrow is logged, not reported again."
         }
       ],
-      "source": "src/page.ts:494"
+      "source": "src/page.ts:498"
     },
     {
       "name": "ExternalPageName",
@@ -13519,7 +13519,7 @@
       "summary": "A followed key that is also in `data`, as a type error.",
       "description": "A followed key that is also in `data`, as a type error.",
       "fields": [],
-      "source": "src/page.ts:429"
+      "source": "src/page.ts:433"
     },
     {
       "name": "ForbidSetupAndActions",
@@ -13527,7 +13527,7 @@
       "description": "Rejects passing both `setup` and top-level `actions`.",
       "text": "unknown extends S ? unknown : unknown extends A ? unknown : { setup?: { 'LingXia type error': 'give setup or actions, not both; with setup, return actions from it'; }; }",
       "fields": [],
-      "source": "src/page.ts:551"
+      "source": "src/page.ts:555"
     },
     {
       "name": "FsCopyOptions",
@@ -15252,7 +15252,7 @@
       "description": "The messages a page definition declares.",
       "text": "P extends { readonly __lxPage: { readonly messages: infer T; }; } ? T : never",
       "fields": [],
-      "source": "src/page.ts:397"
+      "source": "src/page.ts:401"
     },
     {
       "name": "MoreAction",
@@ -16567,7 +16567,7 @@
           "description": "Settles once, when either side ends the channel. Never rejects."
         }
       ],
-      "source": "src/page.ts:363"
+      "source": "src/page.ts:367"
     },
     {
       "name": "PageChannel.closed",
@@ -16582,7 +16582,7 @@
           "description": "The failure it ended in; absent when it ended cleanly."
         }
       ],
-      "source": "src/page.ts:377"
+      "source": "src/page.ts:381"
     },
     {
       "name": "PageDeclarations",
@@ -16632,7 +16632,7 @@
           "description": "Data keys that show a `Live` (a store, `store.pick(…)`, a host `Live`), current from the first\nframe until the page unloads: `follow: { plan: session.pick(s => s.plan) }`. Read-only in\n`update` and `set`; change the source instead."
         }
       ],
-      "source": "src/page.ts:402"
+      "source": "src/page.ts:406"
     },
     {
       "name": "PageDefinition",
@@ -16655,7 +16655,7 @@
         },
         {
           "name": "__lxPage",
-          "type": "{ readonly params: Params; readonly result: Result; readonly messages: Messages; readonly actions: unknown extends A ? SetupActions : A extends (...args: never[]) => unknown ? DirectActions : A; readonly errors: unknown extends Errors ? Errors : PageError<Errors>; }",
+          "type": "{ readonly params: Params; readonly result: Result; readonly messages: Messages; readonly actions: unknown extends A ? SetupActions : A extends (...args: never[]) => unknown ? DirectActions : A; readonly errors: unknown extends Errors ? Errors : PageError<Errors>; readonly ownData: Data; readonly follow: Follow; }",
           "required": true,
           "summary": "What the page declares, for the type system only.",
           "description": "What the page declares, for the type system only."
@@ -16702,6 +16702,20 @@
           "required": true,
           "summary": "What its actions fail with: its declared codes, then the framework's; `unknown` for any page.",
           "description": "What its actions fail with: its declared codes, then the framework's; `unknown` for any page."
+        },
+        {
+          "name": "ownData",
+          "type": "Data",
+          "required": true,
+          "summary": "Its `data` without the followed keys, which only `page.update` and `page.set` change.",
+          "description": "Its `data` without the followed keys, which only `page.update` and `page.set` change."
+        },
+        {
+          "name": "follow",
+          "type": "Follow",
+          "required": true,
+          "summary": "Its `follow` map.",
+          "description": "Its `follow` map."
         }
       ],
       "source": "src/page.ts:320"
@@ -16734,7 +16748,7 @@
       "description": "A failure a page's action can reject with, as the View receives it: each code `errors` declares\nwith its `data`, and every framework code. Narrow it with `isLxError(error, code)`.",
       "text": "{ [C in keyof Errors & string]: Received<DeclaredFailure<C, Errors[C]>>; }[keyof Errors & string] | { [C in LxErrorCode]: Received<LxFailure<C>>; }[LxErrorCode]",
       "fields": [],
-      "source": "src/page.ts:338"
+      "source": "src/page.ts:342"
     },
     {
       "name": "PageEveryOptions",
@@ -17235,7 +17249,7 @@
       "description": "The params a page definition declares.",
       "text": "P extends { readonly __lxPage: { readonly params: infer T; }; } ? T : never",
       "fields": [],
-      "source": "src/page.ts:393"
+      "source": "src/page.ts:397"
     },
     {
       "name": "PermissionApi",
@@ -18574,7 +18588,7 @@
       "description": "Picks `actions` when given directly, else the `actions` returned from `setup`.",
       "text": "unknown extends A ? SetupActions : A extends (...args: never[]) => unknown ? DirectActions : A",
       "fields": [],
-      "source": "src/page.ts:539"
+      "source": "src/page.ts:543"
     },
     {
       "name": "ResolvedPlugin",
@@ -18590,7 +18604,7 @@
       "description": "The result a page definition declares.",
       "text": "P extends { readonly __lxPage: { readonly result: infer T; }; } ? T : never",
       "fields": [],
-      "source": "src/page.ts:395"
+      "source": "src/page.ts:399"
     },
     {
       "name": "RouteTarget",
@@ -21473,7 +21487,7 @@
       "description": "A page's data with its followed keys.",
       "text": "[ keyof Follow ] extends [ never ] ? Data : Data & FollowedData<Follow>",
       "fields": [],
-      "source": "src/page.ts:437"
+      "source": "src/page.ts:441"
     },
     {
       "name": "WorkspaceApi",
@@ -21672,7 +21686,7 @@
           "description": "Builds the actions once per instance (`page => ({ … })`), or gives a plain object of action functions when they need no `page`. Not with `setup`."
         }
       ],
-      "source": "src/page.ts:476"
+      "source": "src/page.ts:480"
     },
     {
       "name": "definePage(definition).actions",
@@ -21687,7 +21701,7 @@
           "description": ""
         }
       ],
-      "source": "src/page.ts:536"
+      "source": "src/page.ts:540"
     },
     {
       "name": "lx.clipboard.read()",

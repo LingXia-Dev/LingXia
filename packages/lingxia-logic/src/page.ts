@@ -311,7 +311,7 @@ type ViewArgs<P> = P extends [infer Payload, ActionContext]
  * reads params and result. `data` holds the initial data at run time; the
  * rest is type-only.
  */
-export interface PageDefinition<Data = unknown, Actions = unknown, Params = unknown, Result = unknown, Messages = unknown, Errors = unknown> {
+export interface PageDefinition<Data = unknown, Actions = unknown, Params = unknown, Result = unknown, Messages = unknown, Errors = unknown, OwnData = Data, Follow = {}> {
   /** The page's initial data. */
   readonly data: Data;
   /** The page's actions, as the View calls them. */
@@ -328,6 +328,10 @@ export interface PageDefinition<Data = unknown, Actions = unknown, Params = unkn
     readonly actions: Actions;
     /** What its actions fail with: its declared codes, then the framework's; `unknown` for any page. */
     readonly errors: unknown extends Errors ? unknown : PageError<Errors>;
+    /** Its `data` without the followed keys, which only `page.update` and `page.set` change. */
+    readonly ownData: OwnData;
+    /** Its `follow` map. */
+    readonly follow: Follow;
   };
 }
 
@@ -478,7 +482,7 @@ export function definePage<
   setup?: S & ((page: PageApi<Data, Params, Result, Messages, Follow>) => PageSetup<Params, SetupActions> & R & ExactSetup<R> & SyncSetup<R>);
   /** Builds the actions once per instance (`page => ({ … })`), or gives a plain object of action functions when they need no `page`. Not with `setup`. */
   actions?: A & PageActionsInput<PageApi<Data, Params, Result, Messages, Follow>, DirectActions>;
-} & ForbidSetupAndActions<NoInfer<S>, NoInfer<A>>): PageDefinition<WithFollowed<Data, Follow>, ResolvedPageActions<SetupActions, DirectActions, A>, Params, Result, Messages, Errors>;
+} & ForbidSetupAndActions<NoInfer<S>, NoInfer<A>>): PageDefinition<WithFollowed<Data, Follow>, ResolvedPageActions<SetupActions, DirectActions, A>, Params, Result, Messages, Errors, Data, Follow>;
 export function definePage(definition: { setup?: unknown; actions?: unknown }): unknown {
   if (definition === null || typeof definition !== 'object') {
     throw new TypeError('definePage takes { params?, result?, messages?, errors?, data?, setup? or actions? }');

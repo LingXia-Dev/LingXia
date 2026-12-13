@@ -42,8 +42,11 @@ type MountedAction<F> = F extends (...args: infer P) => infer R
     : F
   : F;
 type DataOf<D> = D extends { readonly data: infer Data } ? Data : never;
-type ApiOf<D> = Declared<D> extends { readonly params: infer P; readonly result: infer R; readonly messages: infer M }
-  ? PageApi<DataOf<D>, P, R, M>
+// The page's own API: `update` and `set` reach its data, never a followed key.
+type ApiOf<D> = Declared<D> extends {
+  readonly params: infer P; readonly result: infer R; readonly messages: infer M; readonly ownData: infer O; readonly follow: infer F;
+}
+  ? PageApi<O, P, R, M, F>
   : never;
 
 /** Mock opener handle exposed at `page.opener` when testing a page opened via `lx.nav.open`. */
