@@ -371,6 +371,33 @@ test("a persisted store loads once, keeps initial when empty or failing, and a c
   assert.deepEqual(saves, [{ n: 1 }], "a loaded value is never written back");
 });
 
+test("following a derive over a persisted store before its load is no early read, and a failed load is logged", async () => {
+  const warnings: unknown[][] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => { warnings.push(args); };
+  try {
+    const slow = deferred<{ n: number }>();
+    const counts = defineStore({ n: 0 }, { persist: { load: () => slow.promise, save: async () => {} }, name: "counts" });
+    const doubled = derive([counts], c => c.n * 2);
+    const seen: number[] = [];
+    const stop = doubled.watch(v => seen.push(v));
+    slow.resolve({ n: 2 });
+    await counts.ready;
+    stop();
+    assert.deepEqual(seen, [0, 4]);
+    assert.deepEqual(warnings, [], "derive reads its sources through watch");
+
+    const boom = new Error("disk");
+    const failing = defineStore(0, { persist: { load: async () => { throw boom; }, save: async () => {} }, name: "failing" });
+    await failing.ready;
+    assert.equal(warnings.length, 1);
+    assert.equal(/failing.*loading failed/.test(String(warnings[0][0])), true);
+    assert.equal(warnings[0][1], boom);
+  } finally {
+    console.warn = warn;
+  }
+});
+
 test("a persisted store saves one at a time with the newest value, and saved reports each finished save", async () => {
   const first = deferred();
   const saves: number[] = [];

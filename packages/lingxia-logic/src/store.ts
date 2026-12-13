@@ -538,7 +538,10 @@ export function defineStore<T>(initial: T, ...rest: unknown[]): Store<T> | Persi
         }
         return { ok: true };
       })
-      .then((result) => result, (error: unknown): PersistResult => ({ ok: false, error }));
+      .then((result) => result, (error: unknown): PersistResult => {
+        console.warn(`${label}: loading failed; it keeps its value`, error);
+        return { ok: false, error };
+      });
   }
   const refuseInRecipe = (method: string) => {
     if (inRecipe()) throw new Error(`${label}: store.${method} cannot be called inside a page.update or store.update recipe`);
@@ -658,8 +661,9 @@ export function derive<const Sources extends readonly Live<unknown>[], U>(
   const watchers: Watchers<U> = new Watchers<U>(
     'derive().watch',
     () => {
-      values = sources.map((source) => source.get());
-      result = run(values);
+      // Each `watch` hands over its current value at once, so no `get` runs: a persisted
+      // store's `get` before its load settled would warn of a read nothing made.
+      values = new Array(sources.length);
       let ready = false;
       stops = sources.map((source, index) => source.watch((value) => {
         values[index] = value;
@@ -675,6 +679,13 @@ export function derive<const Sources extends readonly Live<unknown>[], U>(
         result = next;
         watchers.notify(result);
       }));
+      try {
+        result = run(values);
+      } catch (error) {
+        for (const stop of stops) stop();
+        stops = [];
+        throw error;
+      }
       ready = true;
     },
     () => {
