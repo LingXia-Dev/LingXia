@@ -35,8 +35,8 @@ network-observer = [
     "rong_http?/network-observer",
     "lingxia-transfer/network-observer",
 ]
-# Report promise rejections nothing handled to `App.onError`. Needs the rong release that adds
-# rejection tracking (after 0.8.0); off until the workspace moves to it.
+# Report promise rejections nothing handled to `App.onError`. Off here; the
+# `standard` profile of `lingxia` turns it on.
 rejection-tracking = ["js-appservice"]
 js-appservice = [
     "dep:rong",
