@@ -5,6 +5,7 @@ import { local, cellOf, hookKey, siteName } from './hooks.js';
 import { render, page, outsideRender } from './state.js';
 import { report } from './actions.js';
 import { sited, hostFailure } from './errors.js';
+import { noteField, noteRead } from './memo.js';
 
 const fields = ['url', 'title', 'error', 'fullscreen'];
 const empty = Object.freeze({ url: '', title: '', error: null, fullscreen: false });
@@ -90,7 +91,10 @@ export function useWebView() {
   if (cell.webHandle) return cell.webHandle;
   const handle = cell.webHandle = {};
   for (const field of fields) Object.defineProperty(handle, field, { enumerable: true, get() {
-    if (render.active) reader.read.add(field);
+    if (render.active) {
+      noteField(reader.read, field);
+      if (field === 'fullscreen') noteRead(cell);
+    }
     return field === 'fullscreen' ? fullscreenSession === session : binding.value[field];
   } });
   Object.assign(handle, {

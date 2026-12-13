@@ -7356,7 +7356,10 @@ ${compose(hook, seen)}`;}
     if (cell.videoHandle && players.get(cell.videoHandle) === name2) return cell.videoHandle;
     const handle2 = cell.videoHandle = {};
     for (const field2 of fields) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;Object.defineProperty(handle2, field2, { enumerable: true, get() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-      if (render.active) noteField(reader.read, field2);
+      if (render.active) {
+        noteField(reader.read, field2);
+        if (field2 === "fullscreen") noteRead(cell);
+      }
       return field2 === "fullscreen" ? fullscreenName === name2 : binding.value[field2];
     } });}
     const { key: id } = cellOf(binding);
@@ -15102,7 +15105,10 @@ ${compose(hook, seen)}`;}
     if (cell.webHandle) return cell.webHandle;
     const handle2 = cell.webHandle = {};
     for (const field2 of fields2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;Object.defineProperty(handle2, field2, { enumerable: true, get() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-      if (render.active) reader.read.add(field2);
+      if (render.active) {
+        noteField(reader.read, field2);
+        if (field2 === "fullscreen") noteRead(cell);
+      }
       return field2 === "fullscreen" ? fullscreenSession === session2 : binding.value[field2];
     } });}
     Object.assign(handle2, {

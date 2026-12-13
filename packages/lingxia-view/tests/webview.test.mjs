@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { h, describe, dispatch, reset, useLocal, useWebView } from '../src/internal.js';
+import { h, describe, dispatch, reset, useLocal, useWebView, hasLocalUpdates } from '../src/internal.js';
 import { audit } from '../compiler/index.mjs';
 import { decode } from './support/wire.mjs';
 import { escapeOverlay } from '../src/runtime/overlay.js';
@@ -186,4 +186,75 @@ test('web-initiated HTML5 fullscreen uses a bare <dialog> fallback with no extra
   list = decode(describe(page, {}));
   assert.equal(by(list, 'lx-fullscreen-webview'), undefined);
   assert.deepEqual(changes, [true, false]);
+});
+
+test('recalled child preserves webView field subscriptions and ignores unread fields', () => {
+  reset();
+  let tick;
+  function TitleBadge({ web }) {
+    return h('text', { 'data-testid': 'title' }, web.title || 'empty');
+  }
+  const page = () => {
+    const web = useWebView();
+    tick = useLocal(0);
+    return h('page', {},
+      h('text', {}, String(tick.value)),
+      h(TitleBadge, { web }),
+      h('webview', { 'data-testid': 'doc', webView: web, src: 'docs/terms.html', 'aria-label': 'Doc' }),
+    );
+  };
+  let list = decode(describe(page, {}));
+  assert.equal(by(list, 'title').text, 'empty');
+
+  // Extra parent render recalls TitleBadge; subscription to `title` must survive recall.
+  tick.set(1);
+  list = decode(describe(page, {}));
+  assert.equal(hasLocalUpdates(), false);
+
+  const webNode = by(list, 'doc');
+  // Unread field change (`url` only) must not trigger a local update.
+  dispatch(webNode.props.onWebEvent, JSON.stringify({ events: [{ type: 'load', url: 'docs/v2.html', title: '' }] }));
+  assert.equal(hasLocalUpdates(), false, 'changing only an unread field skips rerender');
+
+  // Subscribed field change (`title`) must trigger a local update and update the child.
+  dispatch(webNode.props.onWebEvent, JSON.stringify({ events: [{ type: 'load', url: 'docs/v2.html', title: 'Terms' }] }));
+  assert.equal(hasLocalUpdates(), true, 'recalled child keeps title subscription');
+  list = decode(describe(page, {}));
+  assert.equal(by(list, 'title').text, 'Terms');
+});
+
+test('child reading webView.fullscreen updates on enter, exit, and switching webviews', () => {
+  reset();
+  let first, second;
+  function FsBadge({ id, web }) {
+    return h('text', { 'data-testid': id }, String(web.fullscreen));
+  }
+  const page = () => {
+    first = useWebView();
+    second = useWebView();
+    return h('page', {},
+      h(FsBadge, { id: 'fs-a', web: first }),
+      h(FsBadge, { id: 'fs-b', web: second }),
+      h('webview', { 'data-testid': 'w-a', webView: first, src: 'a.html', 'aria-label': 'A' }),
+      h('webview', { 'data-testid': 'w-b', webView: second, src: 'b.html', 'aria-label': 'B' }),
+    );
+  };
+  let list = decode(describe(page, {}));
+  assert.equal(by(list, 'fs-a').text, 'false');
+  assert.equal(by(list, 'fs-b').text, 'false');
+
+  first.requestFullscreen();
+  list = decode(describe(page, {}));
+  assert.equal(by(list, 'fs-a').text, 'true');
+  assert.equal(by(list, 'fs-b').text, 'false');
+
+  second.requestFullscreen();
+  list = decode(describe(page, {}));
+  assert.equal(by(list, 'fs-a').text, 'false');
+  assert.equal(by(list, 'fs-b').text, 'true');
+
+  second.exitFullscreen();
+  list = decode(describe(page, {}));
+  assert.equal(by(list, 'fs-a').text, 'false');
+  assert.equal(by(list, 'fs-b').text, 'false');
 });

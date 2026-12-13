@@ -117,3 +117,44 @@ test('a list row that draws the full screen dialog gets no second one', () => {
   delete globalThis.__lingxiaVideoCommand;
   delete globalThis.__lingxiaVideoOrientation;
 });
+
+test('child reading player.fullscreen updates on enter, exit, and switching players', () => {
+  reset();
+  globalThis.__lingxiaVideoCommand = () => '';
+  globalThis.__lingxiaVideoOrientation = () => '';
+  let first, second;
+  function FsBadge({ id, player }) {
+    return h('text', { 'data-testid': id }, String(player.fullscreen));
+  }
+  const page = () => {
+    first = useVideo();
+    second = useVideo();
+    return h('view', {},
+      h(FsBadge, { id: 'fs-a', player: first }),
+      h(FsBadge, { id: 'fs-b', player: second }),
+      h('video', { player: first, src: 'a.mp4' }),
+      h('video', { player: second, src: 'b.mp4' }),
+    );
+  };
+  let list = decode(describe(page, {}));
+  assert.equal(by(list, 'fs-a').text, 'false');
+  assert.equal(by(list, 'fs-b').text, 'false');
+
+  first.requestFullscreen();
+  list = decode(describe(page, {}));
+  assert.equal(by(list, 'fs-a').text, 'true');
+  assert.equal(by(list, 'fs-b').text, 'false');
+
+  second.requestFullscreen();
+  list = decode(describe(page, {}));
+  assert.equal(by(list, 'fs-a').text, 'false');
+  assert.equal(by(list, 'fs-b').text, 'true');
+
+  second.exitFullscreen();
+  list = decode(describe(page, {}));
+  assert.equal(by(list, 'fs-a').text, 'false');
+  assert.equal(by(list, 'fs-b').text, 'false');
+
+  delete globalThis.__lingxiaVideoCommand;
+  delete globalThis.__lingxiaVideoOrientation;
+});
