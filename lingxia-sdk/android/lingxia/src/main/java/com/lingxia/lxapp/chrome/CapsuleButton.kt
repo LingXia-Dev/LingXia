@@ -70,13 +70,10 @@ internal class CapsuleButton(
         val density = resources.displayMetrics.density
         val dividerWidth = (LxAppTheme.Metrics.CAPSULE_DIVIDER_WIDTH_DP * density).toInt().coerceAtLeast(1)
         val dividerHeight = (LxAppTheme.Metrics.CAPSULE_DIVIDER_HEIGHT_DP * density).toInt()
-        val horizontalMargin = (LxAppTheme.Metrics.CAPSULE_PADDING_HORIZONTAL_DP * density).toInt()
 
         return View(context).apply {
             layoutParams = LayoutParams(dividerWidth, dividerHeight).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                marginStart = horizontalMargin
-                marginEnd = horizontalMargin
             }
         }
     }

@@ -3,11 +3,14 @@ package com.lingxia.lxapp.chrome
 internal object LxAppTheme {
 
     object Metrics {
-        const val CAPSULE_HEIGHT_DP = 36f
-        const val CAPSULE_BUTTON_WIDTH_DP = 44f
+        // The iOS and Harmony capsule: 4 + 38 + 0.5 + 38 + 4 = 84.5 by 32, icons in 28 by 20.
+        const val CAPSULE_HEIGHT_DP = 32f
+        const val CAPSULE_BUTTON_WIDTH_DP = 38f
         const val CAPSULE_DIVIDER_WIDTH_DP = 0.5f
         const val CAPSULE_DIVIDER_HEIGHT_DP = 20f
-        const val CAPSULE_PADDING_HORIZONTAL_DP = 2f
+        const val CAPSULE_PADDING_HORIZONTAL_DP = 4f
+        const val CAPSULE_ICON_WIDTH_DP = 28f
+        const val CAPSULE_ICON_HEIGHT_DP = 20f
 
         const val CAPSULE_TRAILING_MARGIN_DP = 12f
 
