@@ -9,7 +9,7 @@ import { ToastRegion, useToast } from '@liulidesign/core/Toast';
 import { ClearDataDialog } from '../../components/ClearDataDialog';
 import { SiteIcon } from '../../components/SiteIcon';
 import type { View } from './$types';
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/view';
 
 export const config = { title: { message: 'history.title' } } satisfies PageConfig;
 

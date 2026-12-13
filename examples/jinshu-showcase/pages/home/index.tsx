@@ -2,7 +2,7 @@ import type { View } from '@lingxia/view';
 import type { JinshuDocument } from '@liulidesign/jinshu/schema';
 import { Library } from '../../components/library';
 import type { DocRow } from '../../shared/agent';
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/view';
 
 export const config = { navigationBar: 'none', title: '锦书' } satisfies PageConfig;
 

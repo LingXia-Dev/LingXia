@@ -48,6 +48,9 @@
     "./internal/registry": {
       "types": "./dist/internal/registry.d.ts"
     },
+    "./internal/page-config": {
+      "types": "./dist/internal/page-config.d.ts"
+    },
     "./globals": {
       "types": "./dist/logic-globals.d.ts"
     },

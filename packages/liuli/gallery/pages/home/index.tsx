@@ -2,7 +2,7 @@ import { useEnv, type View } from '@lingxia/view';
 import { Content } from '../../content/home';
 import { GalleryPage } from '../../components/Layout';
 import { Workspace } from '../../components/Workspace';
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/view';
 
 export const config = { navigationBar: 'none', title: 'Liuli' } satisfies PageConfig;
 

@@ -3,7 +3,7 @@ import { Button } from '@liulidesign/core/Button';
 import { Card } from '@liulidesign/core/Card';
 import { TextInput } from '@liulidesign/core/TextInput';
 import type { View } from './$types';
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/view';
 
 export const config = { navigationBar: 'none' } satisfies PageConfig;
 

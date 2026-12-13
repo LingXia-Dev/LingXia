@@ -2,7 +2,7 @@ import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Canvas, useEnv, type CanvasHandle } from '@lingxia/webview/react';
 import { drawOrbit, drawStroke, drawWeek } from '../../shared/draw/week.ts';
 import '../../tailwind.css';
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/webview';
 
 export const config = { title: { message: 'title.canvas' } } satisfies PageConfig;
 

@@ -15,7 +15,7 @@ import { ToastRegion, useToast } from '@liulidesign/core/Toast';
 import { hostOf, originOf } from '../../shared/format';
 import { SiteIcon } from '../../components/SiteIcon';
 import type { View } from './$types';
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/view';
 
 export const config = { title: { message: 'bookmarks.title' } } satisfies PageConfig;
 

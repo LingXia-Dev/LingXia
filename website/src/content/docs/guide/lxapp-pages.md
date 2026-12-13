@@ -18,7 +18,7 @@ pages/notes/
 Every directory under `pages/` with an `index.tsx` is a page, named by its directory; nothing registers it. The View can export the chrome the host draws before Logic runs, written as a literal:
 
 ```tsx
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/view';
 
 export const config = { navigationBar: 'none', orientation: 'portrait' } satisfies PageConfig;
 ```

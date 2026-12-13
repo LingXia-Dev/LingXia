@@ -1,7 +1,7 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
 import { Content } from '../../content/category-inputs';
 import { GalleryPage } from '../../components/Layout';
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/view';
 
 export const config = { title: { message: 'category.inputs.title' } } satisfies PageConfig;
 

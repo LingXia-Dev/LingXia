@@ -1,6 +1,6 @@
 import { useEnv, useLocal, useWebView, type WebViewBlockedEvent, type WebViewErrorEvent, type WebViewLoadEvent, type WebViewMessageEvent } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/view';
 
 export const config = { title: { message: 'title.specWebview' } } satisfies PageConfig;
 

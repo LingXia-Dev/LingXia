@@ -18,3 +18,4 @@ export {
   type View,
 } from "./runtime/index.js";
 export * from "./canvas/index.js";
+export type { PageConfig } from "@lingxia/logic/internal/page-config";

@@ -12,7 +12,7 @@ import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
 import { formatTimestamp } from '@liulidesign/core/Timestamp';
 import { formatBytes, hostOf } from '../../shared/format';
 import type { View } from './$types';
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/view';
 
 export const config = { title: { message: 'downloads.title' } } satisfies PageConfig;
 

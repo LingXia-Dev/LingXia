@@ -2,7 +2,7 @@ import React from 'react';
 import { useView } from '@lingxia/webview/react';
 import '../../app.css';
 import type page from './index.ts';
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/webview';
 
 export const config = { navigationBar: 'none' } satisfies PageConfig;
 

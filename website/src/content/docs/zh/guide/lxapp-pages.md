@@ -18,7 +18,7 @@ pages/notes/
 `pages/` 下每个含有 `index.tsx` 的目录就是一个页面，以目录名命名，无需注册。视图可以导出宿主在逻辑运行前绘制的界面配置，必须写成字面量：
 
 ```tsx
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/view';
 
 export const config = { navigationBar: 'none', orientation: 'portrait' } satisfies PageConfig;
 ```

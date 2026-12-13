@@ -15,7 +15,7 @@ import { Slider } from '@liulidesign/core/Slider';
 import { Switch } from '@liulidesign/core/Switch';
 import { ToastRegion, useToast } from '@liulidesign/core/Toast';
 import type { View } from './$types';
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/view';
 
 export const config = { title: { message: 'app.title' } } satisfies PageConfig;
 

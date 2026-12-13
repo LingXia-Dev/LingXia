@@ -446,7 +446,7 @@ function pageWrapper(page, title, { isFilled = false } = {}) {
     `// ${generated}`,
     `import { Content } from '../../content/${page}';`,
     "import { GalleryPage } from '../../components/Layout';",
-    "import type { PageConfig } from '@lingxia/logic';",
+    "import type { PageConfig } from '@lingxia/view';",
     '',
     `export const config = { title: ${shown} } satisfies PageConfig;`,
     '',

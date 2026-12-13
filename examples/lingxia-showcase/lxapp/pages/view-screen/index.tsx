@@ -3,7 +3,7 @@ import { Button } from '@liulidesign/core/Button';
 import { useSay } from '../../components/view-lab/demo';
 import { ScreenFacts } from '../../components/view-lab/screen';
 import { labels } from '../../components/view-lab/text';
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/view';
 
 export const config = { navigationBar: 'none' } satisfies PageConfig;
 

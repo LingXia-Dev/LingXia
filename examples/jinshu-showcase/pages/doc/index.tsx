@@ -4,7 +4,7 @@ import type { JinshuChannelAction } from '@liulidesign/jinshu/JinshuView';
 import type { JinshuPageState } from '@liulidesign/jinshu/source';
 import { Workspace, type DocMode } from '../../components/workspace';
 import type { RunLog, ScenarioId, ShownFile } from '../../shared/agent';
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/view';
 
 export const config = { navigationBar: 'none', title: '文档' } satisfies PageConfig;
 

@@ -71,7 +71,7 @@ A page is a directory under `pages/` with an `index.tsx`, named by the directory
 pages. `index.tsx` can export the page's chrome as `config`, which the host applies before Logic runs:
 
 ```ts
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/view';
 
 export const config = { title: 'Groceries' } satisfies PageConfig;
 ```

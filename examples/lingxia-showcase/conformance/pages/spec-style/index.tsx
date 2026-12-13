@@ -1,6 +1,6 @@
 import type { Color, FontSize } from '@lingxia/view';
 import type { View } from './$types';
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/view';
 
 export const config = {
   title: { message: 'title.specStyle' },

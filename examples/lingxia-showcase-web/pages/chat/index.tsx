@@ -11,7 +11,7 @@ import {
   type ResolvedTheme,
 } from '../../shared/lib/theme';
 import '../../tailwind.css';
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/webview';
 
 export const config = { title: 'AI Chat' } satisfies PageConfig;
 

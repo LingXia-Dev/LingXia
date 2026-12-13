@@ -244,7 +244,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/index.d.ts:7"
+      "source": "src/index.d.ts:8"
     },
     {
       "path": "Fragment",
@@ -20488,7 +20488,8 @@
     "DurationParts": "@lingxia/logic/format",
     "DurationOptions": "@lingxia/logic/format",
     "UnitScaleOptions": "@lingxia/logic/format",
-    "TimeShape": "@lingxia/logic/format"
+    "TimeShape": "@lingxia/logic/format",
+    "PageConfig": "@lingxia/logic/internal/page-config"
   },
   "exports": [
     "ActionFailure",
@@ -20622,6 +20623,7 @@
     "OpenProps",
     "PackageWords",
     "PageChannel",
+    "PageConfig",
     "PageProps",
     "PageRole",
     "PageStyle",

@@ -1,6 +1,6 @@
 import React from 'react';
 import '../../tailwind.css';
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/webview';
 
 export const config = { title: { message: 'title.video' } } satisfies PageConfig;
 

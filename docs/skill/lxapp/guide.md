@@ -375,7 +375,7 @@ through page data ([Adaptive UI](./adaptive-ui.md#title-bleed-and-folds)). The V
 which the host applies before Logic runs, and the title of a WebView page:
 
 ```tsx
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/view';  // a WebView page: from '@lingxia/webview'
 
 export const config = {
   navigationBar: 'native',            // 'none': the page draws its own header

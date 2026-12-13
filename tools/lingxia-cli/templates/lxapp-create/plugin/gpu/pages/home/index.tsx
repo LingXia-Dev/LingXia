@@ -1,6 +1,6 @@
 import { t, useAction, useLocal } from '@lingxia/view';
 import type { View } from './$types';
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/view';
 
 export const config = { navigationBar: 'none' } satisfies PageConfig;
 

@@ -450,7 +450,7 @@ mod tests {
     fn a_view_exports_its_config_as_a_literal() {
         let (_dir, config) = page(
             "pages/player/index.tsx",
-            "import type { PageConfig } from '@lingxia/logic';\n\
+            "import type { PageConfig } from '@lingxia/view';\n\
              export const config = {\n  navigationBar: 'none',\n  title: { message: 'title.player' },\n  \
              orientation: 'landscape' as const,\n  maxTextScale: 1.3,\n  pullToRefresh: true,\n} satisfies PageConfig;\n\
              export function render() { return null; }\n",

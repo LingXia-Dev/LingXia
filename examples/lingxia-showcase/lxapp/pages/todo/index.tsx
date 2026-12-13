@@ -5,7 +5,7 @@ import { EmptyState } from '@liulidesign/core/EmptyState';
 import { Icon } from '@liulidesign/core/Icon';
 import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
 import type { View } from './$types';
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/view';
 
 export const config = { navigationBar: 'none' } satisfies PageConfig;
 

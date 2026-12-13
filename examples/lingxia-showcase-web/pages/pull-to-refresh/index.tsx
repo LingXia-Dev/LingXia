@@ -1,7 +1,7 @@
 import { useView } from '@lingxia/webview/react';
 import type page from './index.ts';
 import '../../tailwind.css';
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/webview';
 
 export const config = {
   title: { message: 'title.pulltorefresh' },
