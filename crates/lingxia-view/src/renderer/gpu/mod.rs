@@ -1891,14 +1891,17 @@ pub fn adapter_record(info: &wgpu::AdapterInfo) -> String {
         env!("CARGO_PKG_VERSION")
     );
     #[cfg(target_os = "android")]
-    if record.starts_with(super::sentinel::MALEOON_910) && maleoon::supports_lod_zero() {
-        // A compiler change gets its own probation, separate from the old driver's strikes.
-        return format!("{record}|lod0");
+    if record.starts_with(super::sentinel::MALEOON_910) && maleoon::has_workarounds() {
+        // Both compiler and Vulkan layout workarounds must be linked to enter probation.
+        return format!("{record}|lod0+bflags+flatac");
     }
     record
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(
+    target_os = "android",
+    all(test, not(any(target_vendor = "apple", target_arch = "wasm32")))
+))]
 mod maleoon;
 
 /// The renderer's depth buffer for `surface`'s size.

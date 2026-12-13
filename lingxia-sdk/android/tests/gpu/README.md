@@ -215,10 +215,14 @@ run `node lingxia-sdk/android/tests/gpu/scripts/prepare-maleoon.mjs examples/lin
 from the repository root before starting the usual release dev session.
 This adds local Naga and wgpu-hal patches to the host manifest. The next
 build updates its lockfile. Naga skips the redundant mip count query for
-a constant level zero. Coordinate checks and dynamic mip checks stay enabled.
-wgpu-hal omits the optional descriptor binding flags structure when all flags
-are zero. Otherwise opening a second device can crash the Vulkan driver.
+a constant level zero and flattens wrapped storage-buffer `OpAccessChain`s
+so `OpAtomic*` does not receive a chained access chain. Coordinate checks
+and dynamic mip checks stay enabled. wgpu-hal omits the optional descriptor
+binding flags structure when all flags are zero. Otherwise opening a second
+device or compiling storage atomics can crash the Vulkan driver. The renderer
+probes all three linked workarounds in memory before letting this driver
+enter probation; missing any patch keeps it on fallback.
 
 Check logcat for the Vulkan backend and run the Pond and Coaster page tests.
-Append `--remove` to the preparation command and rebuild to return to stock Naga.
-Keep the host manifest and lockfile overrides out of commits.
+Append `--remove` to the preparation command and rebuild to return to stock
+dependencies. Keep the host manifest and lockfile overrides out of commits.

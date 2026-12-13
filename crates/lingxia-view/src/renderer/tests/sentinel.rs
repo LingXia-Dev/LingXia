@@ -126,10 +126,22 @@ fn known_crashing_drivers_never_get_a_first_crash() {
 }
 
 #[test]
-fn only_the_tested_maleoon_compiler_can_enter_probation() {
+fn only_the_tested_maleoon_driver_with_all_workarounds_can_enter_probation() {
     let disk = Disk::default();
-    let patched = format!("{MALEOON}|lod0");
+    let patched = format!("{MALEOON}|lod0+bflags+flatac");
     assert!(known_crashing(MALEOON));
+    assert!(
+        known_crashing(&format!("{MALEOON}|lod0")),
+        "Naga lod0 alone leaves second-device layout creation crashing"
+    );
+    assert!(
+        known_crashing(&format!("{MALEOON}|bflags")),
+        "wgpu-hal alone leaves Vello shader compilation crashing"
+    );
+    assert!(
+        known_crashing(&format!("{MALEOON}|lod0+bflags")),
+        "missing flattened OpAccessChain leaves storage-buffer atomics crashing"
+    );
     assert!(known_crashing(&patched.replace("B221", "B222")));
     assert!(known_crashing(&patched.replace("910", "920")));
     crash_twice(&disk, &patched);
