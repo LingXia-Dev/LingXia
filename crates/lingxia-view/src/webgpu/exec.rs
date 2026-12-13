@@ -132,10 +132,10 @@ enum Obj {
     RenderPipeline(wgpu::RenderPipeline),
     ComputePipeline(wgpu::ComputePipeline),
     Encoder(wgpu::CommandEncoder),
-    RenderPass(wgpu::RenderPass<'static>),
-    ComputePass(wgpu::ComputePass<'static>),
+    RenderPass(Box<wgpu::RenderPass<'static>>),
+    ComputePass(Box<wgpu::ComputePass<'static>>),
     CommandBuffer(wgpu::CommandBuffer),
-    BundleEncoder(wgpu::RenderBundleEncoder<'static>),
+    BundleEncoder(Box<wgpu::RenderBundleEncoder<'static>>),
     Bundle(wgpu::RenderBundle),
     /// A query set, and whether it holds timestamps.
     QuerySet(wgpu::QuerySet, bool),
@@ -164,13 +164,98 @@ fn wgpu_filter(filter: u32) -> wgpu::ErrorFilter {
 /// Largest `writeBuffer` staged with the others; a larger one goes to wgpu as it is.
 const STAGED_WRITE: u64 = 64 * 1024;
 
-/// `writeBuffer`s not yet uploaded: wgpu makes a staging buffer for each write (about 2.5 µs
-/// apiece), these share one, copied ahead of the next submit.
+/// One ordered step in a batched queue submission.
+enum BatchStep {
+    Upload(std::ops::Range<usize>),
+    Cmd(wgpu::CommandBuffer),
+}
+
+/// `writeBuffer`s and `submit`s accumulated within a flush: wgpu makes a staging buffer per
+/// write and a Vulkan submission per submit, so batching them into one staging buffer and one
+/// `queue.submit` preserves exact order while cutting copies and kernel submissions.
 #[derive(Default)]
 struct Writes {
     bytes: Vec<u8>,
     /// The target, its offset, and where in `bytes` the write starts and how long it is.
     copies: Vec<(wgpu::Buffer, u64, u64, u64)>,
+    /// Index in `copies` where the current upload slice starts.
+    upload_base: usize,
+    batch: Vec<BatchStep>,
+}
+
+/// Dense object table matching `KindTable`'s monotonic small IDs, with a `HashMap` overflow for
+/// sparse high IDs. Avoids SipHash on every render-pass command.
+#[derive(Default)]
+struct ObjectTable {
+    dense: Vec<Option<Obj>>,
+    sparse: HashMap<u32, Obj>,
+    live: usize,
+}
+
+const DENSE_OBJECT_CAP: u32 = 65_536;
+
+impl ObjectTable {
+    fn get(&self, id: &u32) -> Option<&Obj> {
+        let id = *id;
+        if id < DENSE_OBJECT_CAP {
+            self.dense.get(id as usize).and_then(Option::as_ref)
+        } else {
+            self.sparse.get(&id)
+        }
+    }
+
+    fn get_mut(&mut self, id: &u32) -> Option<&mut Obj> {
+        let id = *id;
+        if id < DENSE_OBJECT_CAP {
+            self.dense.get_mut(id as usize).and_then(Option::as_mut)
+        } else {
+            self.sparse.get_mut(&id)
+        }
+    }
+
+    fn insert(&mut self, id: u32, obj: Obj) {
+        if id < DENSE_OBJECT_CAP {
+            let idx = id as usize;
+            if idx >= self.dense.len() {
+                self.dense.resize_with(idx + 1, || None);
+            }
+            if self.dense[idx].replace(obj).is_none() {
+                self.live += 1;
+            }
+        } else if self.sparse.insert(id, obj).is_none() {
+            self.live += 1;
+        }
+    }
+
+    fn remove(&mut self, id: &u32) -> Option<Obj> {
+        let id = *id;
+        let removed = if id < DENSE_OBJECT_CAP {
+            self.dense.get_mut(id as usize).and_then(Option::take)
+        } else {
+            self.sparse.remove(&id)
+        };
+        if removed.is_some() {
+            self.live -= 1;
+        }
+        removed
+    }
+
+    fn extend(&mut self, iter: impl IntoIterator<Item = (u32, Obj)>) {
+        for (id, obj) in iter {
+            self.insert(id, obj);
+        }
+    }
+
+    fn len(&self) -> usize {
+        self.live
+    }
+
+    fn values(&self) -> impl Iterator<Item = &Obj> {
+        self.dense
+            .iter()
+            .filter_map(Option::as_ref)
+            .chain(self.sparse.values())
+    }
 }
 
 /// Staging buffers the GPU is done with, mapped for the next upload.
@@ -307,7 +392,7 @@ pub struct Exec {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pub ids: KindTable,
-    objects: HashMap<u32, Obj>,
+    objects: ObjectTable,
     frames: CanvasFrames,
     scopes: Vec<Scope>,
     uncaptured: Arc<Mutex<Vec<GpuError>>>,
@@ -359,7 +444,7 @@ impl Exec {
             device,
             queue,
             ids: KindTable::default(),
-            objects: HashMap::new(),
+            objects: ObjectTable::default(),
             scopes: Vec::new(),
             uncaptured,
             done: Arc::new(Mutex::new(Vec::new())),
@@ -406,7 +491,14 @@ impl Exec {
         let started = std::time::Instant::now();
         while let Some(command) = commands.next(&mut self.ids) {
             let command = command?;
-            let at = traced.then(std::time::Instant::now);
+            let at = (traced
+                && matches!(
+                    command,
+                    Command::CreateShaderModule { .. }
+                        | Command::CreateRenderPipeline { .. }
+                        | Command::CreateComputePipeline { .. }
+                ))
+            .then(std::time::Instant::now);
             self.frames.record(&command);
             if let Err(error) = self.execute(&command) {
                 self.report(error);
@@ -424,30 +516,60 @@ impl Exec {
         Ok(count)
     }
 
-    /// The staged writes as one copy from a staging buffer, with that buffer to recycle once
-    /// the copy is submitted; `None` when there are none.
-    fn upload(&mut self) -> Option<(wgpu::CommandBuffer, wgpu::Buffer)> {
-        if self.writes.copies.is_empty() {
-            return None;
+    /// Submits all batched writes and command buffers in exact order using one staging buffer
+    /// and one `queue.submit`, preserving capacity for subsequent flushes.
+    fn submit_writes(&mut self) {
+        if self.writes.copies.len() > self.writes.upload_base {
+            let range = self.writes.upload_base..self.writes.copies.len();
+            self.writes.batch.push(BatchStep::Upload(range));
+            self.writes.upload_base = self.writes.copies.len();
         }
-        let Writes { bytes, copies } = std::mem::take(&mut self.writes);
-        let used = bytes.len() as u64;
-        let staging = self.staging(used);
-        staging
-            .slice(..used)
-            .get_mapped_range_mut()
-            .ok()?
-            .copy_from_slice(&bytes);
-        staging.unmap();
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("LingXia writeBuffer"),
-            });
-        for (target, offset, at, size) in &copies {
-            encoder.copy_buffer_to_buffer(&staging, *at, target, *offset, *size);
+        if self.writes.batch.is_empty() {
+            return;
         }
-        Some((encoder.finish(), staging))
+        let staging = if !self.writes.bytes.is_empty() {
+            let used = self.writes.bytes.len() as u64;
+            let staging = self.staging(used);
+            let mapped = staging.slice(..used).get_mapped_range_mut();
+            if let Ok(mut view) = mapped {
+                view.copy_from_slice(&self.writes.bytes);
+                drop(view);
+                staging.unmap();
+                Some(staging)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let mut to_submit = Vec::with_capacity(self.writes.batch.len());
+        for step in self.writes.batch.drain(..) {
+            match step {
+                BatchStep::Upload(range) => {
+                    if let Some(staging) = staging.as_ref() {
+                        let mut encoder =
+                            self.device
+                                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                                    label: Some("LingXia writeBuffer"),
+                                });
+                        for (target, offset, at, size) in &self.writes.copies[range] {
+                            encoder.copy_buffer_to_buffer(staging, *at, target, *offset, *size);
+                        }
+                        to_submit.push(encoder.finish());
+                    }
+                }
+                BatchStep::Cmd(cb) => to_submit.push(cb),
+            }
+        }
+        self.writes.bytes.clear();
+        self.writes.copies.clear();
+        self.writes.upload_base = 0;
+        if !to_submit.is_empty() {
+            self.queue.submit(to_submit);
+        }
+        if let Some(staging) = staging {
+            self.recycle(staging);
+        }
     }
 
     /// A mapped staging buffer of at least `size` bytes: the smallest the pool holds, else a new
@@ -491,14 +613,6 @@ impl Exec {
         });
     }
 
-    /// Uploads the staged writes now: before anything that sees a buffer outside a submit.
-    fn submit_writes(&mut self) {
-        if let Some((upload, staging)) = self.upload() {
-            self.queue.submit([upload]);
-            self.recycle(staging);
-        }
-    }
-
     /// An error the executor found: to the innermost validation scope, else uncaptured.
     pub fn report(&mut self, error: GpuError) {
         let filter = match error.kind {
@@ -525,6 +639,7 @@ impl Exec {
     /// Pops wgpu's guards down to scope `at`, innermost first as wgpu requires, keeping what
     /// each caught as that scope's first error when it has none, and pushes them again.
     fn checkpoint(&mut self, at: usize) {
+        self.submit_writes();
         for scope in self.scopes[at..].iter_mut().rev() {
             let caught = scope
                 .guard
@@ -993,7 +1108,7 @@ impl Exec {
                             })
                         })
                         .transpose()?;
-                    Ok(Obj::BundleEncoder(
+                    Ok(Obj::BundleEncoder(Box::new(
                         self.device.create_render_bundle_encoder(
                             &wgpu::RenderBundleEncoderDescriptor {
                                 label: label(d.get("label")),
@@ -1003,7 +1118,7 @@ impl Exec {
                                 multiview: None,
                             },
                         ),
-                    ))
+                    )))
                 })();
                 self.insert(*encoder, made)
             }
@@ -1168,7 +1283,7 @@ impl Exec {
             } => {
                 let writes = self.timestamp_writes(descriptor)?;
                 let made = match self.objects.get_mut(encoder) {
-                    Some(Obj::Encoder(e)) => Ok(Obj::ComputePass(
+                    Some(Obj::Encoder(e)) => Ok(Obj::ComputePass(Box::new(
                         e.begin_compute_pass(&wgpu::ComputePassDescriptor {
                             label: label(descriptor.get("label")),
                             timestamp_writes: writes.as_ref().map(|(query_set, beginning, end)| {
@@ -1180,7 +1295,7 @@ impl Exec {
                             }),
                         })
                         .forget_lifetime(),
-                    )),
+                    ))),
                     _ => Err(GpuError::validation(
                         "beginComputePass on an invalid encoder",
                     )),
@@ -1589,8 +1704,7 @@ impl Exec {
                 self.insert(*bundle, made)
             }
             C::Submit { buffers } => {
-                let upload = self.upload();
-                let mut taken = Vec::new();
+                let mut taken = Vec::with_capacity(buffers.len());
                 let mut invalid = None;
                 for id in buffers.iter() {
                     match self.objects.remove(id) {
@@ -1605,19 +1719,19 @@ impl Exec {
                 }
                 // One invalid buffer fails the whole submit, as the spec says; the writes stand.
                 if invalid.is_some() {
-                    if let Some((upload, staging)) = upload {
-                        self.queue.submit([upload]);
-                        self.recycle(staging);
-                    }
+                    self.submit_writes();
                     return Err(GpuError::validation(
                         "submit of a command buffer that is invalid or already submitted",
                     ));
                 }
                 // The writes since the last submit land before this one's command buffers.
-                let (upload, staging) = upload.unzip();
-                self.queue.submit(upload.into_iter().chain(taken));
-                if let Some(staging) = staging {
-                    self.recycle(staging);
+                if self.writes.copies.len() > self.writes.upload_base {
+                    let range = self.writes.upload_base..self.writes.copies.len();
+                    self.writes.batch.push(BatchStep::Upload(range));
+                    self.writes.upload_base = self.writes.copies.len();
+                }
+                for cb in taken {
+                    self.writes.batch.push(BatchStep::Cmd(cb));
                 }
                 Ok(())
             }
@@ -1641,8 +1755,8 @@ impl Exec {
                 use std::sync::atomic::Ordering::Relaxed;
                 // Only a write wgpu would take is staged: one it refuses reports as it did.
                 let staged = (1..=STAGED_WRITE).contains(&size)
-                    && size % 4 == 0
-                    && offset % 4 == 0
+                    && size.is_multiple_of(4)
+                    && offset.is_multiple_of(4)
                     && offset.checked_add(size).is_some_and(|end| end <= *whole)
                     && target.usage().contains(wgpu::BufferUsages::COPY_DST)
                     && mapped.lock().unwrap_or_else(|p| p.into_inner()).is_none()
@@ -1652,7 +1766,16 @@ impl Exec {
                 if staged {
                     let at = self.writes.bytes.len() as u64;
                     self.writes.bytes.extend_from_slice(data);
-                    self.writes.copies.push((target, *offset, at, size));
+                    if self.writes.copies.len() > self.writes.upload_base
+                        && let Some(last) = self.writes.copies.last_mut()
+                        && last.0 == target
+                        && last.1 + last.3 == *offset
+                        && last.2 + last.3 == at
+                    {
+                        last.3 += size;
+                    } else {
+                        self.writes.copies.push((target, *offset, at, size));
+                    }
                 } else {
                     // Behind the staged writes, which wgpu would otherwise run after it.
                     self.submit_writes();
@@ -1666,6 +1789,7 @@ impl Exec {
                 layout,
                 size,
             } => {
+                self.submit_writes();
                 let texture = self.texture(destination.get("texture").id())?.clone();
                 let copy = texture_copy(destination, &texture);
                 self.queue
@@ -1680,6 +1804,7 @@ impl Exec {
                 destination,
                 size,
             } => {
+                self.submit_writes();
                 use crate::webgpu::external_image;
                 let texture = self.texture(destination.get("texture").id())?.clone();
                 let copy = texture_copy(destination, &texture);
@@ -1758,6 +1883,7 @@ impl Exec {
                 Ok(())
             }
             C::PushErrorScope { filter } => {
+                self.submit_writes();
                 self.scopes.push(Scope {
                     guard: Some(self.device.push_error_scope(wgpu_filter(*filter))),
                     filter: *filter,
@@ -1766,6 +1892,7 @@ impl Exec {
                 Ok(())
             }
             C::PopErrorScope { request } => {
+                self.submit_writes();
                 let result = match self.scopes.pop() {
                     Some(mut scope) => {
                         let later = scope
@@ -2080,7 +2207,7 @@ impl Exec {
                 "beginRenderPass on an invalid encoder",
             ));
         };
-        Ok(Obj::RenderPass(
+        Ok(Obj::RenderPass(Box::new(
             e.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label,
                 color_attachments: &attachments,
@@ -2096,7 +2223,7 @@ impl Exec {
                 multiview_mask: None,
             })
             .forget_lifetime(),
-        ))
+        )))
     }
 
     /// The page's live objects, for stats and tests.
