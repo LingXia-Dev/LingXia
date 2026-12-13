@@ -1853,6 +1853,43 @@ impl Exec {
                     format,
                 );
                 let row = size.width * format.block_copy_size(None).unwrap_or(4);
+                #[cfg(target_os = "windows")]
+                if texture.dimension() == wgpu::TextureDimension::D2
+                    && texture.sample_count() == 1
+                    && texture
+                        .usage()
+                        .contains(wgpu::TextureUsages::RENDER_ATTACHMENT)
+                    && copy.origin.x == 0
+                    && copy.origin.y == 0
+                    && size.width == (texture.width() >> copy.mip_level).max(1)
+                    && size.height == (texture.height() >> copy.mip_level).max(1)
+                {
+                    // Intel D3D12 placed render-target textures can inherit stale CCS fast-clear
+                    // metadata from recycled heap memory; a zero clear before CopyTextureRegion
+                    // resets the compression surface so all-zero tiles stay transparent.
+                    let view = texture.create_view(&wgpu::TextureViewDescriptor {
+                        dimension: Some(wgpu::TextureViewDimension::D2),
+                        base_mip_level: copy.mip_level,
+                        mip_level_count: Some(1),
+                        base_array_layer: copy.origin.z,
+                        array_layer_count: Some(1),
+                        ..Default::default()
+                    });
+                    let mut encoder = self.device.create_command_encoder(&Default::default());
+                    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                            view: &view,
+                            depth_slice: None,
+                            resolve_target: None,
+                            ops: wgpu::Operations {
+                                load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                                store: wgpu::StoreOp::Store,
+                            },
+                        })],
+                        ..Default::default()
+                    });
+                    self.queue.submit([encoder.finish()]);
+                }
                 self.queue.write_texture(
                     copy,
                     &data,
