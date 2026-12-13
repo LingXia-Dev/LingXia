@@ -5,7 +5,8 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from './support/build.mjs';
-import { webworkerGlobals, workerScope, deniedGlobal } from '../compiler/worker-scope.mjs';
+import { workerScope, deniedGlobal } from '../compiler/worker-scope.mjs';
+import { webworkerGlobals } from '../scripts/webworker-globals.mjs';
 import { DENIED_HINTS } from '../compiler/denied-hints.mjs';
 
 test("the table's lib.webworker names are this TypeScript's (scripts/worker-scope.mjs regenerates them)", () => {

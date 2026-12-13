@@ -4,7 +4,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { WORKER_SCOPE, webworkerGlobals } from '../compiler/worker-scope.mjs';
+import { WORKER_SCOPE } from '../compiler/worker-scope.mjs';
+import { webworkerGlobals } from './webworker-globals.mjs';
 
 const current = JSON.parse(readFileSync(WORKER_SCOPE, 'utf8'));
 const webworker = webworkerGlobals();
