@@ -5,11 +5,26 @@
 /** A device's id allocator: u32, 0 is none, freed ids are reused. */
 export class Ids {
   #free = [];
+  #pending = [];
   #next = 1;
-  alloc() { return this.#free.length ? this.#free.pop() : this.#next++; }
-  release(id) { this.#free.push(id); }
+  /** Allocates an id for an in-stream command (may reuse ids released earlier in the same stream). */
+  alloc() {
+    if (this.#pending.length) return this.#pending.pop();
+    return this.#free.length ? this.#free.pop() : this.#next++;
+  }
+  /** Allocates an id for an immediate native call that runs ahead of the buffered stream. */
+  allocImmediate() { return this.#free.length ? this.#free.pop() : this.#next++; }
+  /** Releases an id; in-stream commands may reuse it now, immediate calls wait until flush. */
+  release(id) { this.#pending.push(id); }
+  /** Moves released ids to `#free` once the stream carrying their drop/consume has flushed. */
+  commit() {
+    const pending = this.#pending;
+    if (!pending.length) return;
+    for (let i = 0; i < pending.length; i++) this.#free.push(pending[i]);
+    pending.length = 0;
+  }
   /** Ids handed out and not released. */
-  get live() { return this.#next - 1 - this.#free.length; }
+  get live() { return this.#next - 1 - this.#free.length - this.#pending.length; }
 }
 
 // Held per wrapper: its device's state and its id, never the wrapper itself.

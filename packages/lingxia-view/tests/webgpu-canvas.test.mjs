@@ -359,3 +359,51 @@ for (const cause of ['lose-device', 'a fault']) {
     assert.ok(calls.filter(call => call.startsWith('current')).length > drawn, 'the replacement draws');
   });
 }
+
+test('getCurrentTexture avoids mid-frame flush without error scopes and never reuses un-flushed ids', async t => {
+  const calls = native(t);
+  let flushes = 0;
+  const adoptedIds = [];
+  const origFlush = globalThis.__lingxiaGpuFlush;
+  globalThis.__lingxiaGpuFlush = (...args) => { flushes++; return origFlush(...args); };
+  const origCurrent = globalThis.__lingxiaGpuCurrentTexture;
+  globalThis.__lingxiaGpuCurrentTexture = (device, canvas, id, width, height, scale) => {
+    adoptedIds.push(id);
+    return origCurrent(device, canvas, id, width, height, scale);
+  };
+  const d = await device();
+  const context = new OffscreenCanvas(4, 4).getContext('webgpu');
+  context.configure({ device: d, format: 'bgra8unorm' });
+  flushes = 0;
+
+  // Frame 1: offscreen submit before getCurrentTexture (like shadow pass -> post/canvas pass).
+  const enc1 = d.createCommandEncoder();
+  const cb1 = enc1.finish();
+  d.queue.submit([cb1]);
+  assert.equal(flushes, 0, 'first submit stays buffered');
+  const tex1 = context.getCurrentTexture();
+  assert.equal(flushes, 0, 'getCurrentTexture does not flush mid-frame without an error scope');
+  assert.ok(adoptedIds[0] > 2, 'adopted canvas texture id does not collide with un-flushed retired encoder/cb ids');
+  const enc2 = d.createCommandEncoder();
+  enc2.beginRenderPass({ colorAttachments: [{ view: tex1.createView(), loadOp: 'clear', storeOp: 'store' }] }).end();
+  d.queue.submit([enc2.finish()]);
+  gpuTaskEnd();
+  assert.equal(flushes, 1, 'entire multi-pass frame crosses in a single flush');
+
+  // Frame 2: after flush committed retired ids, getCurrentTexture reuses an already-flushed id.
+  flushes = 0;
+  const highWater = stateOf(d).ids.live;
+  context.getCurrentTexture();
+  assert.ok(adoptedIds[1] < adoptedIds[0] + 4, 'retired ids become reusable after flush');
+  assert.equal(stateOf(d).ids.live, highWater + 1);
+  gpuTaskEnd();
+
+  // With an active error scope, getCurrentTexture flushes first so the scope is active on native.
+  flushes = 0;
+  d.pushErrorScope('validation');
+  context.getCurrentTexture();
+  assert.equal(flushes, 1, 'active error scope triggers flush before getCurrentTexture');
+  assert.ok(calls.lastIndexOf('pushErrorScope') < calls.findLastIndex(c => c.startsWith('current')));
+  d.popErrorScope();
+  gpuTaskEnd();
+});

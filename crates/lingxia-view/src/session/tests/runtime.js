@@ -10029,24 +10029,40 @@ ${compose(hook, seen)}`;}
   var gpu = new GPU(INTERNAL);
 
   // src/runtime/webgpu/ids.js
-  var _free, _next;
+  var _free, _pending, _next;
   var Ids = class {
     constructor() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       __privateAdd(this, _free, []);
+      __privateAdd(this, _pending, []);
       __privateAdd(this, _next, 1);
     }
+    /** Allocates an id for an in-stream command (may reuse ids released earlier in the same stream). */
     alloc() {
+      if (__privateGet(this, _pending).length) return __privateGet(this, _pending).pop();
       return __privateGet(this, _free).length ? __privateGet(this, _free).pop() : __privateWrapper(this, _next)._++;
     }
+    /** Allocates an id for an immediate native call that runs ahead of the buffered stream. */
+    allocImmediate() {
+      return __privateGet(this, _free).length ? __privateGet(this, _free).pop() : __privateWrapper(this, _next)._++;
+    }
+    /** Releases an id; in-stream commands may reuse it now, immediate calls wait until flush. */
     release(id) {
-      __privateGet(this, _free).push(id);
+      __privateGet(this, _pending).push(id);
+    }
+    /** Moves released ids to `#free` once the stream carrying their drop/consume has flushed. */
+    commit() {
+      const pending4 = __privateGet(this, _pending);
+      if (!pending4.length) return;
+      for (let i = 0; i < pending4.length; i++) __privateGet(this, _free).push(pending4[i]);
+      pending4.length = 0;
     }
     /** Ids handed out and not released. */
     get live() {
-      return __privateGet(this, _next) - 1 - __privateGet(this, _free).length;
+      return __privateGet(this, _next) - 1 - __privateGet(this, _free).length - __privateGet(this, _pending).length;
     }
   };
   _free = new WeakMap();
+  _pending = new WeakMap();
   _next = new WeakMap();
   var registry = typeof FinalizationRegistry === "function" ? new FinalizationRegistry((held5) => {
     return held5.owner.collected(held5.id);
@@ -10989,7 +11005,10 @@ ${compose(hook, seen)}`;}
   function flush(state2) {
     pending2.delete(state2);
     const s = state2.stream;
-    if (s.length === 0) return;
+    if (s.length === 0) {
+      state2.ids.commit();
+      return;
+    }
     const counting = state2.counters, t0 = counting ? performance.now() : 0;
     const answer = state2.dead ? 0 : s.shared ? native2("FlushShared")(state2.id, s.length * 4, s.arenaLength) : native2("Flush")?.(state2.id, s.wordBytes, s.length * 4, s.arena, s.arenaLength) ?? 0;
     if (counting) {
@@ -11001,6 +11020,7 @@ ${compose(hook, seen)}`;}
       counting.flushMs += performance.now() - t0;
     }
     s.clear();
+    state2.ids.commit();
     if (answer === 0) return;
     state2.onFlushAnswer?.();
     if (!state2.dead) {
@@ -11122,14 +11142,14 @@ ${compose(hook, seen)}`;}
   var BIND_GROUP = B("bindGroup");
   var QUERY_SET = B("querySet");
   var RENDER_BUNDLE = B("renderBundle");
-  var _size, _usage, _mapState, _pending, _mapping;
+  var _size, _usage, _mapState, _pending2, _mapping;
   var GPUBuffer = class extends GPUObjectBase {
     constructor(token2, state2, kind, id, label2, size, usage, block) {
       super(token2, state2, kind, id, label2);
       __privateAdd(this, _size);
       __privateAdd(this, _usage);
       __privateAdd(this, _mapState, "unmapped");
-      __privateAdd(this, _pending, null);
+      __privateAdd(this, _pending2, null);
       __privateAdd(this, _mapping, null);
       __privateSet(this, _size, size);
       __privateSet(this, _usage, usage);
@@ -11160,11 +11180,11 @@ ${compose(hook, seen)}`;}
         const { id, answer } = state2.dead ? { id: state2.nextRequest++, answer: Promise.resolve({ lost: true }) } : request(state2);
         const rangeSize = s ?? Math.max(0, __privateGet(this, _size) - o);
         __privateSet(this, _mapState, "pending");
-        __privateSet(this, _pending, id);
+        __privateSet(this, _pending2, id);
         if (!state2.dead) mapAsync(state2.stream, own2.id, id, m, o, s);
         return answer.then((result2) => {
-          if (__privateGet(this, _pending) !== id) throw abortError("the map was canceled by unmap()");
-          __privateSet(this, _pending, null);
+          if (__privateGet(this, _pending2) !== id) throw abortError("the map was canceled by unmap()");
+          __privateSet(this, _pending2, null);
           if (result2.lost) {
             __privateSet(this, _mapState, "unmapped");
             throw abortError("the device is lost");
@@ -11203,9 +11223,9 @@ ${compose(hook, seen)}`;}
     }
     unmap() {
       const own2 = this[SLOT], state2 = own2.state;
-      if (__privateGet(this, _pending) !== null) {
-        const id = __privateGet(this, _pending);
-        __privateSet(this, _pending, null);
+      if (__privateGet(this, _pending2) !== null) {
+        const id = __privateGet(this, _pending2);
+        __privateSet(this, _pending2, null);
         __privateSet(this, _mapState, "unmapped");
         settle4(state2, { request: id, map: "AbortError" });
         if (!state2.dead) unmap(state2.stream, own2.id);
@@ -11234,7 +11254,7 @@ ${compose(hook, seen)}`;}
   _size = new WeakMap();
   _usage = new WeakMap();
   _mapState = new WeakMap();
-  _pending = new WeakMap();
+  _pending2 = new WeakMap();
   _mapping = new WeakMap();
   var TEXTURE_ATTRIBUTES = ["width", "height", "depthOrArrayLayers", "mipLevelCount", "sampleCount", "dimension", "format", "usage", "textureBindingViewDimension"];
   var _attributes;
@@ -12201,8 +12221,8 @@ ${compose(hook, seen)}`;}
       const { device, format, usage } = __privateGet(this, _config);
       const state2 = stateOf2(device);
       const [width, height] = __privateGet(this, _source).size();
-      const id = state2.ids.alloc();
-      flush(state2);
+      if (state2.scopes.length > 0) flush(state2);
+      const id = state2.ids.allocImmediate();
       const slot2 = state2.dead ? -1 : native2("CurrentTexture")?.(state2.id, __privateGet(this, _id), id, width, height, __privateGet(this, _source).scale()) ?? -1;
       const texture = adoptTexture(state2, id, "", { width, height, depthOrArrayLayers: 1, mipLevelCount: 1, sampleCount: 1, dimension: "2d", format, usage, textureBindingViewDimension: "2d" });
       __privateSet(this, _current, { texture, slot: slot2, state: state2, id });

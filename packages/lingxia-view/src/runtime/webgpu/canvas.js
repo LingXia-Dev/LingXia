@@ -106,10 +106,11 @@ export class GPUCanvasContext {
     const { device, format, usage } = this.#config;
     const state = deviceState(device);
     const [width, height] = this.#source.size();
-    const id = state.ids.alloc();
-    // Native adopts the slot under the id at once: what the stream still holds (a drop of the
-    // id's last holder) crosses first.
-    flush(state);
+    // Native adopts the slot under `id` immediately; `allocImmediate` skips ids whose drop or
+    // consume is still buffered in the stream, so `id` is fresh without flushing mid-frame.
+    // Only flush when an error scope is open so any acquisition error lands inside it.
+    if (state.scopes.length > 0) flush(state);
+    const id = state.ids.allocImmediate();
     const slot = state.dead ? -1 : native('CurrentTexture')?.(state.id, this.#id, id, width, height, this.#source.scale()) ?? -1;
     const texture = adoptTexture(state, id, '', { width, height, depthOrArrayLayers: 1, mipLevelCount: 1, sampleCount: 1, dimension: '2d', format, usage, textureBindingViewDimension: '2d' });
     this.#current = { texture, slot, state, id };

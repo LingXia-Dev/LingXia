@@ -105,7 +105,7 @@ export function gpuTaskEnd() {
 export function flush(state) {
   pending.delete(state);
   const s = state.stream;
-  if (s.length === 0) return;
+  if (s.length === 0) { state.ids.commit(); return; }
   // The bench's counters, when on: what crossed, and how long the crossing and decode took.
   const counting = state.counters, t0 = counting ? performance.now() : 0;
   // Shared memory crosses as two lengths: native reads words and arena where they are.
@@ -120,6 +120,7 @@ export function flush(state) {
     counting.flushMs += performance.now() - t0;
   }
   s.clear();
+  state.ids.commit();
   if (answer === 0) return;
   state.onFlushAnswer?.();
   // What native settled reaches the page at the next poll, a later task as the spec queues it:
