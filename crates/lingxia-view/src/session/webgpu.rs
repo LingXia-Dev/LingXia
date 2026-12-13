@@ -782,7 +782,7 @@ pub(super) fn install(
     set(
         "__lingxiaGpuPreferredFormat",
         JSFunc::new(context, || -> String {
-            if cfg!(target_vendor = "apple") {
+            if cfg!(any(target_vendor = "apple", target_os = "windows")) {
                 "bgra8unorm"
             } else {
                 "rgba8unorm"

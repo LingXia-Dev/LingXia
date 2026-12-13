@@ -33,7 +33,7 @@ const texel = (texture, origin) => read((e, back) => e.copyTextureToBuffer(
   let n = 0, body = 'var total = 0u;\n';
   const storage = [];
   for (let i = 0; i < S; i++) {
-    const binding = i === S - 1 ? L.maxBindingsPerBindGroup - 1 : n++, dynamic = i < DS, size = i ? 16 : SB;
+    const binding = i === S - 1 ? L.maxBindingsPerBindGroup - 1 : n++, dynamic = i >= S - DS, size = i ? 16 : SB;
     const buffer = d.createBuffer({ size: alignS + size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
     d.queue.writeBuffer(buffer, alignS, new Uint32Array([i + 1]));
     storage.push(buffer);

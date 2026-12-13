@@ -24,7 +24,7 @@ fn run(page: &mut ViewSession, body: &str) -> String {
         "globalThis.out=[];(async()=>{{const gpu=__lingxiaWebGPUTest.gpu;{body}}})().catch(e=>out.push('threw '+e.name+': '+e.message)).finally(()=>out.push('done'))"
     ))
     .unwrap();
-    for _ in 0..2000 {
+    for i in 0..2000 {
         while page.take_yield() {
             page.run_yields().unwrap();
         }
@@ -33,7 +33,11 @@ fn run(page: &mut ViewSession, body: &str) -> String {
         if js(page, "String(out.at(-1)==='done')") == "true" {
             break;
         }
-        std::thread::sleep(std::time::Duration::from_millis(1));
+        if i < 50 {
+            std::thread::yield_now();
+        } else {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
     }
     js(page, "out.slice(0,-1).join(', ')")
 }
@@ -117,9 +121,10 @@ fn refused_requests_reject_as_the_spec_says_and_the_cap_is_four() {
          out.push(await name(a.requestDevice({requiredLimits:{maxBindGroups:1e6}})));\
          out.push(await name(a.requestDevice({requiredLimits:{noSuchLimit:1}})));\
          out.push(await name(a.requestDevice({requiredLimits:{maxBindGroups:-1}})));\
+         globalThis.keep=[];\
+         out.push(await a.requestDevice().then(d=>(keep.push(d),'ok'),e=>e.name));\
          out.push(await name(a.requestDevice()));\
-         out.push(await name(a.requestDevice()));\
-         for(let i=0;i<3;i++)await (await gpu.requestAdapter()).requestDevice();\
+         for(let i=0;i<3;i++)keep.push(await (await gpu.requestAdapter()).requestDevice());\
          out.push(await name((await gpu.requestAdapter()).requestDevice()));",
     );
     assert_eq!(
@@ -269,7 +274,7 @@ fn lose_device_loses_every_live_device_as_unknown() {
     let Some(mut page) = page() else { return };
     run(
         &mut page,
-        "const d=await (await gpu.requestAdapter()).requestDevice();\
+        "globalThis.d=await (await gpu.requestAdapter()).requestDevice();\
          globalThis.lost=d.lost.then(info=>info.reason+': '+info.message);",
     );
     assert_eq!(page.webgpu_devices(), 1);
@@ -968,7 +973,7 @@ fn webgpu_stats_count_devices_bytes_losses_and_presents() {
     let seen = run(
         &mut page,
         "globalThis.d=await (await gpu.requestAdapter()).requestDevice();\
-         d.createBuffer({size:256,usage:0x08});d.createTexture({size:[4,4],format:'rgba8unorm',usage:0x10,mipLevelCount:2});\
+         globalThis.kept=[d.createBuffer({size:256,usage:0x08}),d.createTexture({size:[4,4],format:'rgba8unorm',usage:0x10,mipLevelCount:2})];\
          const context=new OffscreenCanvas(8,8).getContext('webgpu');context.configure({device:d,format:'bgra8unorm'});\
          for(let i=0;i<2;i++){const e=d.createCommandEncoder();e.beginRenderPass({colorAttachments:[{view:context.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store'}]}).end();d.queue.submit([e.finish()]);__lingxiaGpuTaskEnd();}\
          await d.queue.onSubmittedWorkDone();out.push(1)",

@@ -26,9 +26,12 @@ fn built(pages: &[&str]) -> Option<Vec<String>> {
         .iter()
         .map(|page| format!("pages/{page}/index.tsx"))
         .collect();
+    let compiler = std::path::Path::new(ROOT).join("packages/lingxia-view/compiler/index.mjs");
     let script = format!(
-        "const {{ buildPages }} = await import('{ROOT}/packages/lingxia-view/compiler/index.mjs'); \
+        "const {{ pathToFileURL }} = await import('node:url'); \
+         const {{ buildPages }} = await import(pathToFileURL({:?}).href); \
          await buildPages({:?}, {list:?}, {:?}, {{}}, {{ dev: true, chunks: false, messages: null, inputsRecord: {:?} }});",
+        compiler,
         fixture,
         out.join("dist"),
         out.join("inputs.json"),
@@ -245,6 +248,17 @@ fn shown(page: &ViewSession) -> Result<([u32; 2], [u8; 4], [u8; 4]), String> {
 
 #[test]
 fn every_hello_webgpu_page_runs() {
+    // ViewWorker runs on an 8 MiB stack; Windows debug test threads default to 1-2 MiB, which
+    // overflows QuickJS's stack budget inside Three.js TSL shader compilation.
+    std::thread::Builder::new()
+        .stack_size(8 << 20)
+        .spawn(run_every_hello_webgpu_page)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+fn run_every_hello_webgpu_page() {
     if crate::webgpu::adapter::publish_for_tests().is_none() {
         return;
     }

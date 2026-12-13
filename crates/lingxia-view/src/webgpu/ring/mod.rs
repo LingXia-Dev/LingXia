@@ -92,6 +92,8 @@ pub trait RingMemory: Send + Sync + 'static {
     fn release_page(&self, slot: &Self::Slot, device: &wgpu::Device, binding: Self::PageBinding);
 }
 
+#[cfg(target_os = "windows")]
+pub mod dx12;
 #[cfg(target_vendor = "apple")]
 pub mod metal;
 #[cfg(any(target_os = "android", target_env = "ohos"))]
@@ -111,17 +113,44 @@ fn memory() -> Option<Memory> {
     Some(vulkan::VulkanMemory)
 }
 
-/// Platforms whose ring memory is not built yet (Windows, desktop Linux).
-#[cfg(not(any(target_vendor = "apple", target_os = "android", target_env = "ohos")))]
+#[cfg(target_os = "windows")]
+type Memory = dx12::Dx12Memory;
+#[cfg(target_os = "windows")]
+fn memory() -> Option<Memory> {
+    Some(dx12::Dx12Memory)
+}
+
+/// Platforms whose ring memory is not built yet (desktop Linux).
+#[cfg(not(any(
+    target_vendor = "apple",
+    target_os = "android",
+    target_env = "ohos",
+    target_os = "windows"
+)))]
 type Memory = Unbuilt;
-#[cfg(not(any(target_vendor = "apple", target_os = "android", target_env = "ohos")))]
+#[cfg(not(any(
+    target_vendor = "apple",
+    target_os = "android",
+    target_env = "ohos",
+    target_os = "windows"
+)))]
 fn memory() -> Option<Memory> {
     None
 }
 
-#[cfg(not(any(target_vendor = "apple", target_os = "android", target_env = "ohos")))]
+#[cfg(not(any(
+    target_vendor = "apple",
+    target_os = "android",
+    target_env = "ohos",
+    target_os = "windows"
+)))]
 pub struct Unbuilt;
-#[cfg(not(any(target_vendor = "apple", target_os = "android", target_env = "ohos")))]
+#[cfg(not(any(
+    target_vendor = "apple",
+    target_os = "android",
+    target_env = "ohos",
+    target_os = "windows"
+)))]
 impl RingMemory for Unbuilt {
     type Slot = ();
     type PageBinding = ();
@@ -865,10 +894,7 @@ fn finish_pipeline(
 
 /// Copies `from` into `to`, the same size, by a draw: formats may differ (a BGRA or float page
 /// texture into an RGBA8 slot), channels land where they belong.
-#[cfg_attr(
-    not(any(target_os = "android", target_env = "ohos", test)),
-    allow(dead_code)
-)]
+#[cfg(any(test, target_os = "android", target_env = "ohos"))]
 pub(crate) fn copy_frame(
     device: &wgpu::Device,
     encoder: &mut wgpu::CommandEncoder,
@@ -911,6 +937,7 @@ pub(crate) fn copy_frame(
 }
 
 /// Per device and target format, the full-screen pipeline of `copy_frame`.
+#[cfg(any(test, target_os = "android", target_env = "ohos"))]
 fn copy_pipeline(device: &wgpu::Device, format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
     type Cached = (wgpu::Device, wgpu::TextureFormat, wgpu::RenderPipeline);
     static CACHE: LazyLock<Mutex<Vec<Cached>>> = LazyLock::new(Default::default);
@@ -997,5 +1024,5 @@ impl crate::renderer::video::Player for Player {
     }
 }
 
-#[cfg(all(test, target_vendor = "apple"))]
+#[cfg(all(test, any(target_vendor = "apple", target_os = "windows")))]
 mod tests;

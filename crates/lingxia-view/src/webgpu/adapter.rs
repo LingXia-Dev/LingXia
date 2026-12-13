@@ -12,7 +12,7 @@ enum State {
     /// The renderer has not opened a device yet.
     Waiting,
     Open(Published),
-    /// The renderer draws on the CPU or on GLES: WebGPU is Metal and Vulkan only.
+    /// The renderer draws on the CPU or on GLES: WebGPU needs Metal, Vulkan or Direct3D 12.
     None(String),
 }
 
@@ -25,10 +25,16 @@ pub fn publish(instance: &wgpu::Instance, adapter: &wgpu::Adapter) {
         return;
     }
     *state = match adapter.get_info().backend {
-        wgpu::Backend::Metal | wgpu::Backend::Vulkan => State::Open(Published {
+        wgpu::Backend::Dx12 if cfg!(target_os = "windows") => State::Open(Published {
             instance: instance.clone(),
             adapter: adapter.clone(),
         }),
+        wgpu::Backend::Metal | wgpu::Backend::Vulkan if !cfg!(target_os = "windows") => {
+            State::Open(Published {
+                instance: instance.clone(),
+                adapter: adapter.clone(),
+            })
+        }
         wgpu::Backend::Gl => State::None(needs("GLES")),
         backend => State::None(needs(&format!("{backend:?}"))),
     };
@@ -36,7 +42,11 @@ pub fn publish(instance: &wgpu::Instance, adapter: &wgpu::Adapter) {
 
 /// Why `requestAdapter()` resolves null where the View renders on `backend`.
 fn needs(backend: &str) -> String {
-    format!("WebGPU needs Vulkan or Metal; this device runs View on {backend}")
+    if cfg!(target_os = "windows") {
+        format!("WebGPU on Windows needs Direct3D 12; this device runs View on {backend}")
+    } else {
+        format!("WebGPU needs Metal or Vulkan; this device runs View on {backend}")
+    }
 }
 
 /// The renderer draws on the CPU: `requestAdapter()` resolves null.
@@ -93,7 +103,11 @@ pub(crate) fn publish_for_tests() -> Option<Published> {
     OPENED
         .get_or_init(|| {
             let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-                backends: wgpu::Backends::METAL | wgpu::Backends::VULKAN,
+                backends: if cfg!(target_os = "windows") {
+                    wgpu::Backends::DX12
+                } else {
+                    wgpu::Backends::METAL | wgpu::Backends::VULKAN
+                },
                 ..wgpu::InstanceDescriptor::new_without_display_handle()
             });
             let adapter = pollster::block_on(instance.request_adapter(&Default::default())).ok()?;

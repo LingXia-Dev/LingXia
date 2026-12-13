@@ -94,8 +94,8 @@ objc2 = { version = "0.6", optional = true }
 objc2-metal = { version = "0.3.2", optional = true, default-features = false, features = ["std", "MTLTexture", "MTLResource", "MTLAllocation", "MTLDevice"] }
 
 [target.'cfg(windows)'.dependencies]
-# The View JS budget measures the worker thread's CPU time.
-windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Threading"] }
+# The View JS budget measures the worker thread's CPU time; WebGPU shares canvas slots across D3D12 devices.
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Threading", "Win32_Graphics_Direct3D12", "Win32_Graphics_Dxgi_Common"] }
 
 [target.'cfg(unix)'.dependencies]
 # The View JS budget measures the worker thread's CPU time.
