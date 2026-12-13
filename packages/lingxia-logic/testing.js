@@ -15,7 +15,7 @@ const {
 export { setLx, setPluginMock, clearPluginMocks };
 import { liveValue } from "./dist/testing/mock.js";
 
-export { createLxMock, liveValue } from "./dist/testing/mock.js";
+export { createChannelMock, createLxMock, liveValue } from "./dist/testing/mock.js";
 
 // The page runtime the Logic worker runs, copied in by `npm run build`.
 let runtimeSource;

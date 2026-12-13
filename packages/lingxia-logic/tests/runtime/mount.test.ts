@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { definePage, defineStore, derive, lx, LxError, requirePlugin, type, type ActionContext, type PageLike } from "@lingxia/logic";
-import { createLxMock, liveValue, mount, setLx, type LxMockOverrides } from "@lingxia/logic/testing";
+import { definePage, defineStore, derive, lx, LxError, requirePlugin, type, type ActionContext, type PageChannel, type PageLike } from "@lingxia/logic";
+import { createChannelMock, createLxMock, liveValue, mount, setLx, type LxMockOverrides } from "@lingxia/logic/testing";
 import { lxNow } from "./fixtures/lx-now.mjs";
 import attachPage from "./fixtures/attach-page.ts";
 import kindsPage, { trace } from "./fixtures/kinds-page.ts";
@@ -738,6 +738,34 @@ test("a mounted action gets { signal } as from the View, or the context the test
     controller.abort();
     await running;
     assert.deepEqual(heard, [true, ["tea", false], "stopped"]);
+  } finally {
+    await mounted.unmount();
+  }
+});
+
+test("a channel action runs against createChannelMock, played from the View's side", async () => {
+  const page = definePage({
+    data: {},
+    actions: {
+      async echo(params: { prefix: string }, channel: PageChannel<string, string>) {
+        channel.onData((text) => {
+          if (text === "bye") channel.close({ code: "E_INVALID_STATE", message: "done" });
+          else channel.send(`${params.prefix}${text}`);
+        });
+      },
+    },
+  });
+  const mounted = await mount(page, { lx: createLxMock() });
+  try {
+    const mock = createChannelMock<string, string>();
+    await mounted.actions.echo({ prefix: "> " }, mock.channel);
+    mock.push("hi");
+    assert.deepEqual(mock.sent, ["> hi"]);
+    mock.push("bye");
+    assert.equal(mock.isClosed, true);
+    assert.equal(mock.error?.code, "E_INVALID_STATE");
+    assert.equal((await mock.channel.closed).error?.code, "E_INVALID_STATE");
+    assert.throws(() => mock.push("late"), (error: { code: string }) => error.code === "BRIDGE_STREAM_CLOSED");
   } finally {
     await mounted.unmount();
   }

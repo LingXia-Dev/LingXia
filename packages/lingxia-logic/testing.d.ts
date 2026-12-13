@@ -14,8 +14,8 @@ import type {
 import type { ActionContext, PageApi, PageDefinition } from "@lingxia/logic/page";
 import type { LiveValue } from "./dist/testing/mock.js";
 
-export { createLxMock, liveValue } from "./dist/testing/mock.js";
-export type { LiveValue, LxMockOverrides } from "./dist/testing/mock.js";
+export { createChannelMock, createLxMock, liveValue } from "./dist/testing/mock.js";
+export type { ChannelMock, LiveValue, LxMockOverrides } from "./dist/testing/mock.js";
 
 /** Replaces the `lx` that Logic modules imported from `@lingxia/logic` see, in a Node test. */
 export declare function setLx(value: Lx | undefined): void;

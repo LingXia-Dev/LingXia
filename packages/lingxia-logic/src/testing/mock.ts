@@ -1,4 +1,5 @@
 import type { Live, Lx, SignalOptions } from '../index.js';
+import type { PageChannel } from '../page.js';
 import { LxError } from '../error.js';
 import { LX_MOCK_SHAPE } from './lx-mock-shape.js';
 
@@ -101,5 +102,89 @@ export function liveValue<T>(initial: T): LiveValue<T> {
       value = next;
       for (const entry of [...watchers]) if (watchers.has(entry)) entry(value);
     },
+  });
+}
+
+/** The View's end of a channel `createChannelMock` makes, and what Logic sent through it. */
+export interface ChannelMock<Send = unknown, Receive = unknown> {
+  /** Logic's end: pass it as the channel action's second argument, `mounted.actions.ticker(params, mock.channel)`. */
+  readonly channel: PageChannel<Send, Receive>;
+  /** Each payload Logic sent, oldest first. */
+  readonly sent: readonly Send[];
+  /** The View sends `payload`: every `onData` handler hears it. Throws once the channel is closed. */
+  push(payload: Receive): void;
+  /** The View closes the channel: `closed` settles without an error. */
+  close(): void;
+  /** Whether either side ended it. */
+  readonly isClosed: boolean;
+  /** The failure Logic closed it with, if it did. */
+  readonly error: LxError | undefined;
+}
+
+/**
+ * A channel to test a `PageChannel` action with, played from the View's side.
+ *
+ * ```ts
+ * const mock = createChannelMock<Tick, string>();
+ * void mounted.actions.ticker({}, mock.channel);
+ * mock.push('AAPL');
+ * assert.equal(mock.sent.at(-1)?.symbol, 'AAPL');
+ * ```
+ */
+export function createChannelMock<Send = unknown, Receive = unknown>(): ChannelMock<Send, Receive> {
+  const sent: Send[] = [];
+  // As the bridge carries a payload: a JSON copy.
+  const copy = <T>(value: T): T => (value === undefined ? value : JSON.parse(JSON.stringify(value)));
+  const handlers = new Set<(payload: Receive) => void>();
+  let isClosed = false;
+  let error: LxError | undefined;
+  let settle!: (outcome: { readonly error?: LxError }) => void;
+  const closed = new Promise<{ readonly error?: LxError }>((resolve) => { settle = resolve; });
+  const end = (failure?: LxError) => {
+    if (isClosed) return false;
+    isClosed = true;
+    error = failure;
+    handlers.clear();
+    settle(Object.freeze(failure === undefined ? {} : { error: failure }));
+    return true;
+  };
+  const refuseClosed = (what: string) => {
+    // A transport code, which an app's `new LxError` refuses: built as the host builds it.
+    if (isClosed) throw Object.assign(new LxError(`${what}: the channel is closed`, { code: 'E_INVALID_STATE' }), { code: 'BRIDGE_STREAM_CLOSED' });
+  };
+  const channel = {
+    send(payload: Send) {
+      refuseClosed('channel.send');
+      sent.push(copy(payload));
+    },
+    close(failure?: { code: string; message?: string; reason?: string; data?: unknown }) {
+      end(failure === undefined ? undefined : new LxError(failure.message ?? failure.code, {
+        code: failure.code, reason: failure.reason, data: failure.data,
+      } as never));
+    },
+    onData(handler: (payload: Receive) => void, options?: SignalOptions) {
+      const signal = options?.signal;
+      if (isClosed || signal?.aborted) return () => {};
+      const entry = (payload: Receive) => handler(payload);
+      const off = () => {
+        handlers.delete(entry);
+        signal?.removeEventListener('abort', off);
+      };
+      handlers.add(entry);
+      signal?.addEventListener('abort', off, { once: true });
+      return off;
+    },
+    closed,
+  } as unknown as PageChannel<Send, Receive>;
+  return Object.freeze({
+    channel: Object.freeze(channel),
+    get sent() { return sent.slice(); },
+    push(payload: Receive) {
+      refuseClosed('push');
+      for (const handler of [...handlers]) handler(copy(payload));
+    },
+    close() { end(); },
+    get isClosed() { return isClosed; },
+    get error() { return error; },
   });
 }
