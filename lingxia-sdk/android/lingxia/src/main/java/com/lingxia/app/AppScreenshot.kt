@@ -40,6 +40,11 @@ object AppScreenshot {
     private const val TAG = "LingXia.AppScreenshot"
     private const val FORMAT_PNG = 0
     private const val FORMAT_RGBA_PREMUL = 1
+    private const val FORMAT_JPEG = 2
+    private const val QUALITY_LOW = 0
+    private const val QUALITY_MEDIUM = 1
+    private const val QUALITY_HIGH = 2
+    private const val LOW_MAX_EDGE = 1280
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val bgHandler: Handler by lazy {
@@ -52,6 +57,11 @@ object AppScreenshot {
 
     @JvmStatic
     fun captureWindow(callbackId: Long) {
+        captureWindow(callbackId, QUALITY_HIGH)
+    }
+
+    @JvmStatic
+    fun captureWindow(callbackId: Long, quality: Int) {
         mainHandler.post {
             var bitmap: Bitmap? = null
             try {
@@ -95,7 +105,7 @@ object AppScreenshot {
                             { result ->
                                 try {
                                     if (result == PixelCopy.SUCCESS) {
-                                        deliverBitmap(callbackId, created, surfaces)
+                                        deliverBitmap(callbackId, created, surfaces, quality)
                                     } else {
                                         if (!created.isRecycled) created.recycle()
                                         deliverError(callbackId, "PixelCopy failed: result=$result")
@@ -119,7 +129,7 @@ object AppScreenshot {
                     val canvas = Canvas(created)
                     decorView.draw(canvas)
                     bitmap = null
-                    bgHandler.post { deliverBitmap(callbackId, created, surfaces) }
+                    bgHandler.post { deliverBitmap(callbackId, created, surfaces, quality) }
                 }
             } catch (e: Throwable) {
                 bitmap?.let { if (!it.isRecycled) it.recycle() }
@@ -156,7 +166,8 @@ object AppScreenshot {
         return surfaces
     }
 
-    private fun deliverBitmap(callbackId: Long, bitmap: Bitmap, surfaces: JSONArray) {
+    private fun deliverBitmap(callbackId: Long, bitmap: Bitmap, surfaces: JSONArray, quality: Int) {
+        var scaled: Bitmap? = null
         try {
             val width = bitmap.width
             val height = bitmap.height
@@ -173,6 +184,40 @@ object AppScreenshot {
                     height,
                     rawBytes,
                     surfaces.toString(),
+                    "",
+                )
+            } else if (quality == QUALITY_LOW || quality == QUALITY_MEDIUM) {
+                // No SurfaceView to composite: encode JPEG directly with Android's libjpeg-turbo.
+                val target = if (quality == QUALITY_LOW) {
+                    val maxEdge = Math.max(width, height)
+                    if (maxEdge > LOW_MAX_EDGE) {
+                        val scale = LOW_MAX_EDGE.toFloat() / maxEdge.toFloat()
+                        val targetW = Math.max(1, Math.round(width * scale))
+                        val targetH = Math.max(1, Math.round(height * scale))
+                        Bitmap.createScaledBitmap(bitmap, targetW, targetH, true).also { scaled = it }
+                    } else {
+                        bitmap
+                    }
+                } else {
+                    bitmap
+                }
+                val jpegQ = if (quality == QUALITY_LOW) 60 else 82
+                val stream = ByteArrayOutputStream(
+                    Math.max(32 * 1024, target.width * target.height / 16),
+                )
+                val ok = target.compress(Bitmap.CompressFormat.JPEG, jpegQ, stream)
+                if (!ok) {
+                    deliverError(callbackId, "Bitmap.compress(JPEG) returned false")
+                    return
+                }
+                NativeApi.onAppScreenshotResult(
+                    callbackId,
+                    true,
+                    FORMAT_JPEG,
+                    target.width,
+                    target.height,
+                    stream.toByteArray(),
+                    "",
                     "",
                 )
             } else {
@@ -198,6 +243,7 @@ object AppScreenshot {
         } catch (e: Throwable) {
             deliverError(callbackId, "Screenshot encode failed: ${e.message ?: e.toString()}")
         } finally {
+            scaled?.let { if (it !== bitmap && !it.isRecycled) it.recycle() }
             if (!bitmap.isRecycled) bitmap.recycle()
         }
     }

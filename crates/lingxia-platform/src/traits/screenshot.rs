@@ -185,7 +185,17 @@ pub fn encode_screenshot_image(
             let raw = image.as_raw();
             let mut rgb = Vec::with_capacity((width as usize) * (height as usize) * 3);
             for px in raw.chunks_exact(4) {
-                rgb.extend_from_slice(&px[..3]);
+                let a = px[3];
+                if a == 255 {
+                    rgb.extend_from_slice(&px[..3]);
+                } else if a == 0 {
+                    rgb.extend_from_slice(&[0, 0, 0]);
+                } else {
+                    let a = u16::from(a);
+                    rgb.push(((u16::from(px[0]) * a + 127) / 255) as u8);
+                    rgb.push(((u16::from(px[1]) * a + 127) / 255) as u8);
+                    rgb.push(((u16::from(px[2]) * a + 127) / 255) as u8);
+                }
             }
             let mut out = Vec::with_capacity((width as usize * height as usize) / 16);
             image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, jpeg_q)
@@ -323,9 +333,8 @@ pub(crate) fn composite_rgba_surfaces_with_quality(
 }
 
 /// Raw RGBA `window` (straight or premultiplied alpha) with each surface's newest frame
-/// drawn beneath it, encoded once as a fast PNG. Avoids the PNG-encode -> PNG-decode
-/// roundtrip when the platform already holds raw window pixels.
-#[cfg(any(target_os = "android", test))]
+/// drawn beneath it, encoded once as a fast PNG.
+#[cfg(test)]
 pub(crate) fn composite_rgba_surfaces(
     window: image::RgbaImage,
     surfaces: &[CapturedSurface],

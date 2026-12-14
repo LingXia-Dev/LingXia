@@ -81,6 +81,8 @@ pub struct DevExecuteOptions {
     pub device: Option<String>,
     pub platform_arg: Option<String>,
     pub reinstall: bool,
+    /// `--build-only`: build the dev-bridge host artifact without a device or dev server.
+    pub build_only: bool,
     /// `--installed` / `--no-launch`: run the host app already on the phone.
     pub installed: Option<InstalledHost>,
     pub env_version: Option<String>,
@@ -158,6 +160,7 @@ fn host_only_flag(options: &DevExecuteOptions, runner_requested: bool) -> Option
         (runner_requested, "`-p runner`"),
         (options.headless, "`--headless`"),
         (options.reinstall, "`--reinstall`"),
+        (options.build_only, "`--build-only`"),
         (
             options.installed.is_some(),
             "`--installed` or `--no-launch`",
@@ -240,6 +243,28 @@ fn persistent_device_token() -> Result<String> {
 /// A phone reached through a reverse rule. The app dials a port fixed by its application
 /// id, so an app built from any checkout of the project finds this session; the rule
 /// carries it to whatever port the server got here, so a busy port strands no app either.
+/// Deterministic loopback WebSocket URL a dev-host build embeds in `app.json`
+/// so `lingxia dev --installed` can connect to it without rebuilding the host.
+///
+/// Android and Harmony reverse-forward from `dev_port(application_id, platform)`
+/// on the device; desktop/iOS connect directly to `dev_port(project_root, platform)`.
+pub(crate) fn dev_host_ws_url(
+    project_root: &Path,
+    config: &LingXiaConfig,
+    platform: &PlatformType,
+    resolved_env: &crate::config::ResolvedEnv,
+) -> Result<String> {
+    let platform_name = platform.as_str();
+    let key = match platform {
+        PlatformType::Android | PlatformType::Harmony => {
+            config.resolved_package_id_with_suffix(platform_name, resolved_env)?
+        }
+        _ => project_root.to_string_lossy().into_owned(),
+    };
+    let port = server::dev_port(&key, platform_name);
+    Ok(loopback_ws_url(port))
+}
+
 fn start_forwarded_server(
     ctx: &DevContext,
     platform_name: &str,
@@ -759,15 +784,79 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
         stop_requested,
     };
 
-    let result = match platform_type {
-        PlatformType::Android => android::execute_android(ctx),
-        PlatformType::Ios => ios::execute_ios(ctx),
-        PlatformType::MacOs => macos::execute_macos(ctx),
-        PlatformType::Harmony => harmony::execute_harmony(ctx),
-        PlatformType::Windows => windows::execute_windows(ctx),
+    let result = if options.build_only {
+        execute_build_only(ctx, platform_type)
+    } else {
+        match platform_type {
+            PlatformType::Android => android::execute_android(ctx),
+            PlatformType::Ios => ios::execute_ios(ctx),
+            PlatformType::MacOs => macos::execute_macos(ctx),
+            PlatformType::Harmony => harmony::execute_harmony(ctx),
+            PlatformType::Windows => windows::execute_windows(ctx),
+        }
     };
     drop(provider_guard);
     result
+}
+
+fn execute_build_only(ctx: DevContext, platform_type: PlatformType) -> Result<()> {
+    let platform = platform::detector::create_platform(&platform_type)?;
+    let dev_ws_url = dev_host_ws_url(
+        &ctx.project_root,
+        &ctx.config,
+        &platform_type,
+        &ctx.resolved_env,
+    )?;
+    println!(
+        "  {} Dev host ({}): {} (devtools + dev-bridge)",
+        "•".cyan(),
+        platform_type.as_str(),
+        dev_ws_url
+    );
+    let build_targets = if matches!(platform_type, PlatformType::Android) {
+        crate::platform::android_abis::resolve_android_targets_from_abis(&[])?
+    } else {
+        Vec::new()
+    };
+    let build_config = BuildConfig {
+        project_root: ctx.project_root.clone(),
+        profile: ctx.build_profile,
+        targets: build_targets,
+        lingxia_config: Some(ctx.config.clone()),
+        ipa: false,
+        package: false,
+        dmg: false,
+        android_aab: false,
+        macos_arch: None,
+        native_features: dev_native_features(
+            &ctx.config,
+            platform_type.as_str(),
+            &ctx.extra_native_features,
+        ),
+        resolved_env: ctx.resolved_env.clone(),
+        skip_native_build: false,
+        native_only: false,
+    };
+    prepare_configured_host_assets(
+        &ctx.project_root,
+        &ctx.config,
+        ctx.build_profile,
+        ctx.progress.as_deref(),
+        false,
+        std::slice::from_ref(&platform_type),
+        true,
+        Some(&dev_ws_url),
+        &ctx.resolved_env,
+        None,
+    )?;
+    let artifacts = platform.build(&build_config)?;
+    println!(
+        "\n{} {} → {}",
+        "✓".green(),
+        platform_type.as_str(),
+        artifacts.path().display()
+    );
+    Ok(())
 }
 
 #[cfg(target_os = "windows")]
@@ -811,6 +900,12 @@ fn refuse_invalid_command(
         return Ok(());
     }
     if let Some(target) = runner_target {
+        if options.build_only {
+            return Err(anyhow!(
+                "`--build-only` builds a dev-session-capable host app; run it in a host project \
+                 (with `lingxia.yaml`)."
+            ));
+        }
         if options.installed.is_some() {
             return Err(anyhow!(
                 "`--installed` runs a host app already on a phone; the desktop Runner is not \
@@ -1955,6 +2050,7 @@ mod tests {
             device: None,
             platform_arg: None,
             reinstall,
+            build_only: false,
             installed: Some(InstalledHost { launch: false }),
             env_version: None,
             extra_native_features: Vec::new(),
@@ -2369,6 +2465,7 @@ mod tests {
             device: Some("pixel".into()),
             platform_arg: Some("android".into()),
             reinstall: false,
+            build_only: false,
             installed: None,
             env_version: None,
             extra_native_features: Vec::new(),

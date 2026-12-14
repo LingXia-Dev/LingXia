@@ -17,7 +17,16 @@ use tokio::sync::oneshot;
 
 const FORMAT_PNG: i32 = 0;
 const FORMAT_RGBA_PREMUL: i32 = 1;
+const FORMAT_JPEG: i32 = 2;
 const SCREENSHOT_TIMEOUT: Duration = Duration::from_secs(15);
+
+fn quality_code(quality: ScreenshotQuality) -> i32 {
+    match quality {
+        ScreenshotQuality::Low => 0,
+        ScreenshotQuality::Medium => 1,
+        ScreenshotQuality::High => 2,
+    }
+}
 
 struct ScreenshotCallbackPayload {
     ok: bool,
@@ -71,6 +80,7 @@ pub fn deliver_app_screenshot_result(
 async fn capture_android_payload(
     platform: &Platform,
     window_id: Option<&str>,
+    quality: ScreenshotQuality,
 ) -> Result<ScreenshotCallbackPayload, Error> {
     // One window: an id that is not its own is refused, not ignored.
     if window_id.is_some() {
@@ -91,8 +101,11 @@ async fn capture_android_payload(
             env.call_static_method(
                 screenshot_class,
                 jni_str!("captureWindow"),
-                jni_sig!("(J)V"),
-                &[JValue::Long(request_id as i64)],
+                jni_sig!("(JI)V"),
+                &[
+                    JValue::Long(request_id as i64),
+                    JValue::Int(quality_code(quality)),
+                ],
             )?;
             Ok(())
         })
@@ -163,7 +176,20 @@ impl NativeScreenshot for Platform {
         window_id: Option<&str>,
         quality: ScreenshotQuality,
     ) -> Result<EncodedScreenshot, Error> {
-        let payload = capture_android_payload(self, window_id).await?;
+        let payload = capture_android_payload(self, window_id, quality).await?;
+
+        if payload.format == FORMAT_JPEG
+            && payload.surfaces_json.is_empty()
+            && payload.width > 0
+            && payload.height > 0
+        {
+            return Ok(EncodedScreenshot {
+                bytes: payload.bytes,
+                quality,
+                width: payload.width,
+                height: payload.height,
+            });
+        }
 
         if payload.format == FORMAT_PNG
             && payload.surfaces_json.is_empty()

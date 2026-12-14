@@ -140,6 +140,15 @@ struct DevOptions {
     #[arg(long)]
     reinstall: bool,
 
+    /// Build the dev-session-capable host app (with `devtools` / `dev-bridge` and
+    /// deterministic `devWsUrl`) without connecting a device, installing, or starting
+    /// the dev server. Pair with `lingxia dev --installed` after installing the artifact.
+    #[arg(
+        long,
+        conflicts_with_all = ["installed", "no_launch", "background", "headless", "reinstall"]
+    )]
+    build_only: bool,
+
     /// Run the host app already installed on the phone: no native build or install. The
     /// lxapps still build from this tree and the app reloads them when it connects. Refused
     /// when the app is not installed, or its View cannot render the lxapps' GPU pages
@@ -1387,6 +1396,7 @@ fn run() -> Result<()> {
                 device: listen_device.or(dev_options.device),
                 platform_arg: listen_platform.or(dev_options.platform),
                 reinstall: dev_options.reinstall,
+                build_only: dev_options.build_only,
                 installed: (dev_options.installed || dev_options.no_launch).then_some(
                     commands::dev::InstalledHost {
                         launch: !dev_options.no_launch,
