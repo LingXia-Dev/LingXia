@@ -9,12 +9,64 @@ struct LxAppNetworkAccessGuard {
 }
 
 impl NetworkAccessGuard for LxAppNetworkAccessGuard {
+    // The policy here; the address the connector actually connects to is judged below, so
+    // a name that resolves publicly now and privately a moment later never reaches the LAN.
     fn check_access(&self, uri: &Uri) -> Result<(), HttpError> {
-        check(&self.lxapp, uri)
+        check_policy(&self.lxapp, uri)?;
+        check_literal_target(uri)
+    }
+
+    fn check_resolved_address(&self, host: &str, address: IpAddr) -> Result<(), HttpError> {
+        check_resolved(host, address)
     }
 }
 
-fn check(lxapp: &LxApp, uri: &Uri) -> Result<(), HttpError> {
+/// For a request the lxapp did not make, such as one the host's own media viewer sends for a URL
+/// Logic already authorized: no plain text outside a dev session, and only public addresses.
+struct PublicOnlyGuard;
+
+impl NetworkAccessGuard for PublicOnlyGuard {
+    fn check_access(&self, uri: &Uri) -> Result<(), HttpError> {
+        if let Some(denied) = plain_text_denied(uri, crate::is_dev_session()) {
+            return Err(HttpError::access_denied(denied));
+        }
+        check_literal_target(uri)
+    }
+
+    fn check_resolved_address(&self, host: &str, address: IpAddr) -> Result<(), HttpError> {
+        check_resolved(host, address)
+    }
+}
+
+/// [`PublicOnlyGuard`]: plain text only in a dev session, and only public addresses.
+pub fn public_only_guard() -> Arc<dyn NetworkAccessGuard> {
+    Arc::new(PublicOnlyGuard)
+}
+
+/// An IP literal never meets the resolver, so it is judged here.
+fn check_literal_target(uri: &Uri) -> Result<(), HttpError> {
+    let host = uri.host().unwrap_or_default();
+    let unbracketed = host
+        .strip_prefix('[')
+        .and_then(|h| h.strip_suffix(']'))
+        .unwrap_or(host);
+    match unbracketed.parse::<IpAddr>() {
+        Ok(address) => check_resolved(host, address),
+        Err(_) => Ok(()),
+    }
+}
+
+fn check_resolved(host: &str, address: IpAddr) -> Result<(), HttpError> {
+    if is_public_network_address(address) || is_dev_fixture_target(host, crate::is_dev_session()) {
+        return Ok(());
+    }
+    Err(HttpError::access_denied(format!(
+        "Network access denied: domain '{host}' resolves to non-public address {address}"
+    )))
+}
+
+/// Scheme, domain grant and session: everything but where the host resolves to.
+fn check_policy(lxapp: &LxApp, uri: &Uri) -> Result<(), HttpError> {
     if let Some(denied) = plain_text_denied(uri, crate::is_dev_session()) {
         return Err(HttpError::access_denied(denied));
     }
@@ -29,6 +81,13 @@ fn check(lxapp: &LxApp, uri: &Uri) -> Result<(), HttpError> {
             "Network access denied: domain '{host}' is not allowed by lxapp security policy"
         )));
     }
+    Ok(())
+}
+
+/// [`check_policy`] and where the host resolves to now, for a fetcher that resolves on its own.
+fn check(lxapp: &LxApp, uri: &Uri) -> Result<(), HttpError> {
+    check_policy(lxapp, uri)?;
+    let host = uri.host().unwrap_or_default();
     ensure_public_target(
         host,
         uri.port_u16().unwrap_or(0),

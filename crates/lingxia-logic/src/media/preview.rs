@@ -736,18 +736,19 @@ fn classify_preview_path(raw: &str) -> Result<PreviewPath, String> {
 /// one media API that skips `resolve_accessible_path` would also be the one
 /// that skips the network grant.
 fn authorize_remote_preview_url(lxapp: &LxApp, url: String) -> JSResult<String> {
-    let Some((_, host)) = split_url_scheme_host(&url) else {
+    if split_url_scheme_host(&url).is_none() {
         return Err(js_invalid_parameter_error(
             "media.preview item path must be an http(s) URL with a host",
         ));
-    };
-    if !lxapp.is_domain_allowed(host) {
-        return Err(js_error_from_business_code_with_detail(
-            3000,
-            format!("domain '{host}' is not allowed by lxapp security policy"),
-        ));
     }
-    Ok(url)
+    use lxapp::network_access::{UrlCheckError, check_url_policy};
+    match check_url_policy(lxapp, &url) {
+        Ok(()) => Ok(url),
+        Err(UrlCheckError::Denied(detail)) => {
+            Err(js_error_from_business_code_with_detail(3000, detail))
+        }
+        Err(error) => Err(js_invalid_parameter_error(error.message())),
+    }
 }
 
 fn resolve_preview_path(lxapp: &LxApp, raw: &str) -> JSResult<String> {

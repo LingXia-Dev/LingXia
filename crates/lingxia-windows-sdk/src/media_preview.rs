@@ -340,11 +340,13 @@ fn resolve_image_source(path: &str) -> Option<ImageSource> {
         let store = lingxia_transfer::store::shared()?;
         let mut request = lingxia_transfer::store::FetchRequest::new(path, "host:media-preview");
         request.max_bytes = REMOTE_IMAGE_MAX_BYTES;
-        // App-supplied media URLs; plain http stays loadable as it was.
+        // Logic authorized the URL for its lxapp; the host's fetch of it still reaches only
+        // public addresses, and plain http only in a dev session.
         request.allow_http = true;
+        request.guard = Some(lxapp::network_access::public_only_guard());
         request.stale_on_error = true;
         return match store.fetch_bytes_blocking(request) {
-            Ok(bytes) => Some(ImageSource::Bytes(bytes.to_vec())),
+            Ok(bytes) => Some(ImageSource::Bytes(Vec::from(bytes))),
             Err(error) => {
                 log::warn!("previewMedia: failed to download {path}: {error}");
                 None
