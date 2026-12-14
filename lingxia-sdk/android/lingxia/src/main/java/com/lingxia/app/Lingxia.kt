@@ -135,6 +135,7 @@ object Lingxia {
             // A dev session's bundle comes over the network; fetch it off the main
             // thread so the cover keeps drawing and input is never held.
             val ctx = activity.applicationContext
+            com.lingxia.lxapp.DevPairingManager.bootstrapBeforePrefetch(ctx, activity.intent)
             Thread({
                 try {
                     NativeApi.prepareDevBundles(ctx.filesDir.absolutePath, ctx.cacheDir.absolutePath, ctx.assets, ctx, getPreferredLanguages())
@@ -143,6 +144,7 @@ object Lingxia {
                 }
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     initializeRuntime(activity)
+                    com.lingxia.lxapp.DevPairingManager.startBrowsing(ctx)
                     openHomeFrom(activity)
                 }
             }, "lingxia-dev-bundles").start()
@@ -562,6 +564,7 @@ object Lingxia {
      */
     @JvmStatic
     fun handleAppLink(intent: Intent?) {
+        com.lingxia.lxapp.DevPairingManager.handleIntent(intent)
         if (!appLinkDeliveryEnabled) return
         val data = intent?.data ?: return
         if (intent.action != Intent.ACTION_VIEW || data.scheme != "https") return

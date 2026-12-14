@@ -140,6 +140,12 @@ internal object NativeApi {
     external fun devMark(compact: Boolean): String
 
     /**
+     * Live mobile dev-bridge pairing status: 0=disabled, 1=unpaired, 2=disconnected, 3=connected.
+     */
+    @JvmStatic
+    external fun devPairingStatus(): Int
+
+    /**
      * A theme role as `#RRGGBB`: [appId]'s theme, or the host's for an empty id; empty
      * without a host theme or for an unknown role.
      */

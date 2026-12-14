@@ -16,6 +16,7 @@ import common from '@ohos.app.ability.common';
 import deviceInfo from '@ohos.deviceInfo';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { LxApp } from '../lxapp/LxApp';
+import { DevPairingManager } from '../lxapp/DevPairingManager';
 import { LxAppPush } from '../lxapp/APIs/LxAppPush';
 import { PermissionManager } from './PermissionManager';
 import { PermissionGate, PermissionGates } from './PermissionGate';
@@ -179,6 +180,8 @@ export class Lingxia {
 
     // Get application-level file system paths (not module-specific)
     const appContext = context!.getApplicationContext();
+    DevPairingManager.bootstrap(appContext);
+    DevPairingManager.startBrowsing(appContext);
     const dataDir = appContext.filesDir;
     const cacheDir = appContext.cacheDir;
     const resourceManager = context!.resourceManager;
@@ -696,6 +699,9 @@ export class Lingxia {
   public static handleWant(want: Want): void {
     try {
       if (!want) { return; }
+      if (DevPairingManager.handleWant(want)) {
+        return;
+      }
       if (want.uri && typeof want.uri === 'string' && want.uri.startsWith('https://')) {
         if (LxApp.getInstance().getHomeAppId() === null) {
           Lingxia.pendingLaunchLink = want.uri;
