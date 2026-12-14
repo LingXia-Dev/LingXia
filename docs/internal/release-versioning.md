@@ -138,6 +138,10 @@ The project half compares major.minor only. Applying a newer line updates:
   custom manifests are left alone;
 - Harmony's cached HAR under `~/.lingxia/sdk/harmony/<ver>/`.
 
+Each platform's cache, and each project's `.lingxia/source-sdk/<platform>/`,
+keeps the SDK just installed and the one used last before it; installing
+removes the rest, so moving between versions or local trees does not grow it.
+
 Framework workspace checkouts use source paths and are not re-fetched.
 Skipping the project half non-interactively exits non-zero. On Windows,
 CLI self-replacement and the project half are deferred until exit; the command
