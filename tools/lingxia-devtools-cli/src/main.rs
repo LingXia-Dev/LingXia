@@ -7,6 +7,7 @@ mod lxapp;
 mod mock;
 mod network;
 mod network_devtools;
+mod pinned;
 mod project;
 mod runner;
 mod screenshot;
@@ -179,6 +180,10 @@ fn main_here() {
 
 fn run() -> Result<()> {
     let cwd = std::env::current_dir()?;
+    // Before parsing: the pinned lxdev may know commands this one does not.
+    if let Some(code) = pinned::delegate(&std::env::args_os().collect::<Vec<_>>(), &cwd)? {
+        std::process::exit(code);
+    }
     let argv = test_preset::carry_last_failed(std::env::args_os().collect(), &cwd);
     let argv = test_preset::expand(argv, &cwd)?;
     let cli = Cli::try_parse_from(&argv)?;

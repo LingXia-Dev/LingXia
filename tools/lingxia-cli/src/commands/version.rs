@@ -15,6 +15,7 @@ pub(crate) fn render_json(verbose: bool) -> String {
         return serde_json::json!({
             "version": env!("CARGO_PKG_VERSION"),
             "buildVersion": env!("LINGXIA_BUILD_VERSION"),
+            "pinnedBy": pinned_by(),
         })
         .to_string();
     }
@@ -25,6 +26,7 @@ pub(crate) fn render_json(verbose: bool) -> String {
     serde_json::json!({
         "version": env!("CARGO_PKG_VERSION"),
         "buildVersion": env!("LINGXIA_BUILD_VERSION"),
+        "pinnedBy": pinned_by(),
         "commitHash": env!("LINGXIA_COMMIT_HASH"),
         "commitDate": env!("LINGXIA_COMMIT_DATE"),
         "commitDirty": !env!("LINGXIA_COMMIT_DIRTY").is_empty(),
@@ -42,8 +44,16 @@ pub(crate) fn render_json(verbose: bool) -> String {
     .to_string()
 }
 
+/// The `.lingxia-version` that chose this CLI, when one did.
+fn pinned_by() -> Option<String> {
+    std::env::var_os(crate::toolchain::PINNED_ENV).map(|file| file.to_string_lossy().into_owned())
+}
+
 pub(crate) fn render(verbose: bool) -> String {
     let mut output = format!("{}\n", version_line());
+    if let Some(file) = pinned_by() {
+        output.push_str(&format!("pinned by {file}\n"));
+    }
     if !verbose {
         return output;
     }

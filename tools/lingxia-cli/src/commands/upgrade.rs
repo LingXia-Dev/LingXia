@@ -279,6 +279,7 @@ fn pinned_status(target: &str) -> Result<UpdateStatus> {
             latest_tag: String::new(),
             release_repo: update::release_repo_for_current_install(),
             update_available: false,
+            newer_line: None,
         });
     }
     Ok(UpdateStatus {
@@ -287,6 +288,7 @@ fn pinned_status(target: &str) -> Result<UpdateStatus> {
         latest_tag: format!("lingxia-cli-v{requested}"),
         release_repo: update::release_repo_for_current_install(),
         update_available: true,
+        newer_line: None,
     })
 }
 

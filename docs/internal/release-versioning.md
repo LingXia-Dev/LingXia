@@ -102,6 +102,13 @@ resolve via `~M.m.0`; Cargo dependencies use `~M.m.P`, floored at the base patch
 so they cannot resolve older than the paired SDK. A new minor requires a new CLI;
 `lingxia new` warns when GitHub has a newer release.
 
+The CLI installs patches of its own line on its own, once a day (never under `CI`); a newer line
+only with `lingxia upgrade`, and it says once a day that one exists. A project's
+`.lingxia-version` names its CLI line or release: `lingxia` and `lxdev` of
+another version run that one (newest patch of the line, checked daily) from
+`~/.lingxia/cli/versions/`, so raising the build-target floor never breaks a
+project the global CLI moved past. A checkout build ignores the pin.
+
 ## Agent skill
 
 The skill is embedded in the CLI and has no independent version or release.

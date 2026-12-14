@@ -183,6 +183,10 @@ pub fn execute(
             template_provider::write_project_lock(provider, &staged_dir)?;
         }
         setup_ai_tooling(&staged_dir);
+        // The project builds with this CLI's line until `lingxia upgrade` moves it.
+        if let Some(pin) = crate::toolchain::Pin::line_of(env!("CARGO_PKG_VERSION")) {
+            crate::toolchain::write_pin(&staged_dir, &pin)?;
+        }
         let kept = target::adopt(&staged_dir, &target_dir)?;
         if !kept.is_empty() {
             println!("  {} Kept your existing {}", "✓".green(), kept.join(", "));
@@ -223,6 +227,10 @@ pub fn execute(
             &scaffold_versions.bridge,
         )?;
         setup_ai_tooling(&staged_dir);
+        // The project builds with this CLI's line until `lingxia upgrade` moves it.
+        if let Some(pin) = crate::toolchain::Pin::line_of(env!("CARGO_PKG_VERSION")) {
+            crate::toolchain::write_pin(&staged_dir, &pin)?;
+        }
         let kept = target::adopt(&staged_dir, &target_dir)?;
         if !kept.is_empty() {
             println!("  {} Kept your existing {}", "✓".green(), kept.join(", "));

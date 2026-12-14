@@ -158,9 +158,31 @@ pub fn execute(root: &Path, check: bool, yes: bool) -> Result<i32> {
     }
     let prepared = build_plan(root)?;
     report_plan(root, &prepared);
+    let pin = pin_edit(root, prepared.cli_line);
+    if let Some((from, to)) = &pin {
+        println!(
+            "  {}  {} -> {to}",
+            crate::toolchain::PIN_FILE,
+            from.as_deref().unwrap_or("none")
+        );
+    }
 
     if !prepared.line_behind() {
-        if !prepared.sdk_pending() && prepared.min_runtime_edits.is_empty() {
+        // The pins already follow this CLI: the pin file follows them, as minRuntime does.
+        if let Some((_, to)) = &pin
+            && !check
+        {
+            crate::toolchain::write_pin(root, to)?;
+            println!(
+                "{} {} set to {to}.",
+                "✓".green(),
+                crate::toolchain::PIN_FILE
+            );
+        }
+        if !prepared.sdk_pending()
+            && prepared.min_runtime_edits.is_empty()
+            && (pin.is_none() || !check)
+        {
             println!("  {}", "up to date".green());
             return Ok(0);
         }
@@ -209,7 +231,40 @@ pub fn execute(root: &Path, check: bool, yes: bool) -> Result<i32> {
     }
 
     apply_plan(root, &prepared)?;
+    if let Some((_, to)) = &pin {
+        crate::toolchain::write_pin(root, to)?;
+        println!(
+            "{} {} set to {to}.",
+            "✓".green(),
+            crate::toolchain::PIN_FILE
+        );
+    }
     Ok(0)
+}
+
+/// The project's `.lingxia-version` moved to `cli_line`: (what it says, the line pin), when it
+/// names another line or is missing. An exact release on the same line is the user's and stays.
+fn pin_edit(
+    root: &Path,
+    cli_line: Option<(u64, u64)>,
+) -> Option<(Option<String>, crate::toolchain::Pin)> {
+    let (major, minor) = cli_line?;
+    let file = root.join(crate::toolchain::PIN_FILE);
+    let current = file
+        .is_file()
+        .then(|| crate::toolchain::read_pin(&file).ok())
+        .flatten();
+    let same_line = match &current {
+        Some(crate::toolchain::Pin::Line(a, b)) => (*a, *b) == (major, minor),
+        Some(crate::toolchain::Pin::Exact(v)) => (v.major, v.minor) == (major, minor),
+        None => false,
+    };
+    (!same_line).then(|| {
+        (
+            current.map(|pin| pin.to_string()),
+            crate::toolchain::Pin::Line(major, minor),
+        )
+    })
 }
 
 fn build_plan(root: &Path) -> Result<UpgradePlan> {

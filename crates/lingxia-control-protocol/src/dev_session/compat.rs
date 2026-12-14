@@ -30,6 +30,11 @@ pub fn speaks_dev_protocol(version: u32) -> bool {
     (MIN_DEV_SESSION_PROTOCOL_VERSION..=super::DEV_SESSION_PROTOCOL_VERSION).contains(&version)
 }
 
+/// The project file naming the CLI line (`0.33`) or release (`0.33.2`) it builds with.
+pub const CLI_PIN_FILE: &str = ".lingxia-version";
+/// Set on a `lingxia` or `lxdev` started for a project's pin, to the pin file: it runs as it is.
+pub const PINNED_CLI_ENV: &str = "LINGXIA_CLI_PINNED";
+
 /// The protocol versions this build speaks, for messages: `2` or `2..=3`.
 pub fn protocol_span() -> String {
     if MIN_DEV_SESSION_PROTOCOL_VERSION == super::DEV_SESSION_PROTOCOL_VERSION {

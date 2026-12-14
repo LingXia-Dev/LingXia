@@ -190,11 +190,20 @@ Inside a project it also installs the skills its direct npm dependencies offer
 (Liuli's, for one) into `.agents/skills/<name>/`, kept out of git; automatic
 runs write nothing when `CI` is set.
 
+## The CLI a project builds with
+
+`.lingxia-version` (written by `lingxia new`, nearest one up from the working
+directory) names a line (`0.33`) or an exact release (`0.33.2`). Any other
+`lingxia` or `lxdev` runs that one instead, installed under
+`~/.lingxia/cli/versions/` on first use. Commit the file; to move the project,
+run `lingxia upgrade` in it, not an edit. A checkout build of the CLI ignores it.
+The CLI updates itself only to patches of its own line.
+
 ## `lingxia upgrade`
 
-Updates the CLI, `lxdev` and the Runner, then, inside a project, moves its
-LingXia pins (npm, crates, platform SDKs, `minRuntime`) to the CLI's
-major.minor line after a prompt. Exit 10 means something is still behind:
+Updates the CLI, `lxdev` and the Runner to the newest release, then, inside a
+project, moves its LingXia pins (npm, crates, platform SDKs, `minRuntime`,
+`.lingxia-version`) to the CLI's major.minor line after a prompt. Exit 10 means something is still behind:
 re-run. Host code a new line retired is listed, not rewritten, and
 `lingxia build` refuses the host until it is changed.
 

@@ -38,6 +38,7 @@ mod sdk_text;
 mod splash;
 mod state_root;
 mod theme;
+mod toolchain;
 mod update;
 mod versions;
 mod wallet;
@@ -716,6 +717,11 @@ Data goes to stdout; messages go to stderr."
 
     /// Write this binary's agent skill over the installed copy. Run through a
     /// newly installed binary, the only process that carries the new skill.
+    /// Print the directory of the CLI the current directory's .lingxia-version pins, installing
+    /// it first; print nothing when this CLI is the one. `lxdev` asks before it delegates.
+    #[command(name = "__pinned-cli", hide = true)]
+    PinnedCli,
+
     #[command(name = "__sync-skill", hide = true)]
     SyncSkill {
         /// Write a copy where none exists (`upgrade`); otherwise only an
@@ -1056,6 +1062,10 @@ fn main() -> Result<()> {
 /// A renamed command names its replacement instead of running: there are no aliases.
 fn run() -> Result<()> {
     let raw_args: Vec<String> = std::env::args().collect();
+    // Before parsing: the pinned CLI may know commands this one does not.
+    if let Some(code) = toolchain::delegate(&raw_args)? {
+        std::process::exit(code);
+    }
     let cli = match Cli::try_parse_from(&raw_args) {
         Ok(cli) => cli,
         Err(err) => {
@@ -1081,7 +1091,7 @@ fn run() -> Result<()> {
         && !raw_args.iter().any(|arg| {
             matches!(
                 arg.as_str(),
-                "upgrade" | "__sync-skill" | "__refresh-templates" | "--json"
+                "upgrade" | "__sync-skill" | "__refresh-templates" | "__pinned-cli" | "--json"
             )
         })
         && update::maybe_auto_update();
@@ -1093,6 +1103,7 @@ fn run() -> Result<()> {
     if !matches!(
         cli.command,
         Commands::SyncSkill { .. }
+            | Commands::PinnedCli
             | Commands::Skill { .. }
             | Commands::RefreshTemplates { .. }
             | Commands::Upgrade { .. }
@@ -1438,6 +1449,11 @@ fn run() -> Result<()> {
                 }
             } else {
                 commands::doctor::execute(platform, json)?;
+            }
+        }
+        Commands::PinnedCli => {
+            if let Some((dir, _)) = toolchain::pinned_dir(&std::env::current_dir()?)? {
+                println!("{}", dir.display());
             }
         }
         Commands::SyncSkill { create } => {
