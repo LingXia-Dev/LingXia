@@ -1489,6 +1489,47 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onCallback(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+/// Binary callback for `AppScreenshot.captureWindow`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_onAppScreenshotResult(
+    mut env: EnvUnowned,
+    _class: JClass,
+    callback_id: jlong,
+    ok: jboolean,
+    format: jint,
+    width: jint,
+    height: jint,
+    bytes: jni::objects::JByteArray,
+    surfaces_json: JString,
+    error: JString,
+) {
+    env.with_env(|env| -> Result<(), jni::errors::Error> {
+        let id = callback_id as u64;
+        let data = if bytes.is_null() {
+            Vec::new()
+        } else {
+            env.convert_byte_array(&bytes)?
+        };
+        let surfaces = if surfaces_json.is_null() {
+            String::new()
+        } else {
+            surfaces_json.try_to_string(env)?
+        };
+        let err_str = if error.is_null() {
+            String::new()
+        } else {
+            error.try_to_string(env)?
+        };
+        if !lingxia_platform::deliver_app_screenshot_result(
+            id, ok, format, width, height, data, surfaces, err_str,
+        ) {
+            warn!("[Android] AppScreenshot callback not found for id={}", id);
+        }
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
 /// Notify native layer that app entered foreground
 /// This should be called from LxAppActivity.onStart
 #[unsafe(no_mangle)]

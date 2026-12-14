@@ -522,6 +522,23 @@ internal object NativeApi {
     external fun onCallback(id: Long, success: Boolean, data: String): Boolean
 
     /**
+     * Binary callback for [AppScreenshot.captureWindow]. Avoids Base64 + JSON overhead
+     * and lets GPU/CPU surface compositing consume raw RGBA pixels directly.
+     * @param format 0 = PNG bytes, 1 = premultiplied RGBA_8888 raw pixels
+     */
+    @JvmStatic
+    external fun onAppScreenshotResult(
+        callbackId: Long,
+        ok: Boolean,
+        format: Int,
+        width: Int,
+        height: Int,
+        bytes: ByteArray,
+        surfacesJson: String,
+        error: String
+    )
+
+    /**
      * Returns a bitmask of host app capabilities.
      * Check against Lingxia.CAP_* constants to determine enabled host capabilities.
      */

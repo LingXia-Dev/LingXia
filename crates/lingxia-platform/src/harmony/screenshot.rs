@@ -55,28 +55,33 @@ impl NativeScreenshot for Platform {
         })
         .await?;
 
-        let envelope: ScreenshotEnvelope = serde_json::from_str(&envelope_json).map_err(|e| {
-            Error::internal(format!(
-                "Failed to parse app screenshot envelope: {} (payload: {})",
-                e, envelope_json
-            ))
-        })?;
-        if !envelope.ok {
-            return Err(Error::internal(
-                envelope
-                    .error
-                    .unwrap_or_else(|| "unknown error".to_string()),
-            ));
-        }
-        let data = envelope
-            .data
-            .ok_or_else(|| Error::internal("envelope ok=true but no data".to_string()))?;
-        let capture = base64::engine::general_purpose::STANDARD
-            .decode(data.trim())
-            .map_err(|e| {
-                Error::internal(format!("Failed to decode app screenshot base64: {}", e))
-            })?;
-        composite_surfaces(capture, &envelope.surfaces)
+        tokio::task::spawn_blocking(move || -> Result<Vec<u8>, Error> {
+            let envelope: ScreenshotEnvelope =
+                serde_json::from_str(&envelope_json).map_err(|e| {
+                    Error::internal(format!(
+                        "Failed to parse app screenshot envelope: {} (payload: {})",
+                        e, envelope_json
+                    ))
+                })?;
+            if !envelope.ok {
+                return Err(Error::internal(
+                    envelope
+                        .error
+                        .unwrap_or_else(|| "unknown error".to_string()),
+                ));
+            }
+            let data = envelope
+                .data
+                .ok_or_else(|| Error::internal("envelope ok=true but no data".to_string()))?;
+            let capture = base64::engine::general_purpose::STANDARD
+                .decode(data.trim())
+                .map_err(|e| {
+                    Error::internal(format!("Failed to decode app screenshot base64: {}", e))
+                })?;
+            composite_surfaces(capture, &envelope.surfaces)
+        })
+        .await
+        .map_err(|e| Error::internal(format!("app screenshot worker failed: {e}")))?
     }
 
     async fn resolve_app_window(&self, window_id: Option<&str>) -> Result<WindowInfo, Error> {

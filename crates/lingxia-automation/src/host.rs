@@ -217,13 +217,19 @@ impl JSLxAppManager {
             .take_app_screenshot(options.window.as_deref())
             .await
             .map_err(|err| auto_err(err.to_string()))?;
-        // These hosts run specs on QuickJS, where unfiltering a phone screenshot byte by byte takes seconds.
-        #[cfg(any(target_os = "android", target_os = "windows"))]
-        let bytes = lingxia_platform::traits::screenshot::unfiltered_png(bytes);
-        let (width, height) = png_dimensions(&bytes).unwrap_or((0, 0));
+        let (width, height, base64) = tokio::task::spawn_blocking(move || {
+            // These hosts run specs on QuickJS, where unfiltering a phone screenshot byte by byte takes seconds.
+            #[cfg(any(target_os = "android", target_os = "windows"))]
+            let bytes = lingxia_platform::traits::screenshot::unfiltered_png(bytes);
+            let (width, height) = png_dimensions(&bytes).unwrap_or((0, 0));
+            let base64 = general_purpose::STANDARD.encode(&bytes);
+            (width, height, base64)
+        })
+        .await
+        .map_err(|err| auto_err(format!("screenshot encode worker failed: {err}")))?;
         Ok(JSAppScreenshot {
             format: "png".to_string(),
-            base64: general_purpose::STANDARD.encode(&bytes),
+            base64,
             width,
             height,
         })

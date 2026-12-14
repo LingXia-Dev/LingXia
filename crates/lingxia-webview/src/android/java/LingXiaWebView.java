@@ -8,6 +8,7 @@ import android.graphics.Canvas;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.Looper;
 import android.util.Base64;
 import android.util.Log;
@@ -2056,11 +2057,30 @@ public class LingXiaWebView extends WebView {
     native void onEvaluateJavascriptResult(long requestId, String token, String value, String error);
     native void onScreenshotResult(long requestId, byte[] pngBytes, String error);
 
+    private static volatile Handler sScreenshotBgHandler;
+
+    private static Handler getScreenshotBgHandler() {
+        Handler existing = sScreenshotBgHandler;
+        if (existing != null) {
+            return existing;
+        }
+        synchronized (LingXiaWebView.class) {
+            if (sScreenshotBgHandler == null) {
+                HandlerThread thread = new HandlerThread("LingXia.WebViewShot");
+                thread.setDaemon(true);
+                thread.start();
+                sScreenshotBgHandler = new Handler(thread.getLooper());
+            }
+            return sScreenshotBgHandler;
+        }
+    }
+
     /**
      * Capture the WebView's visible content into a PNG byte[].
      * Result is delivered asynchronously via {@link #onScreenshotResult}.
-     * Implementation: PixelCopy from the containing window on API 26+, with
-     * draw(Canvas) as a fallback, then compress to PNG.
+     * Implementation: PixelCopy from the containing window on API 26+ (callback and PNG
+     * compression run on a background HandlerThread so the UI thread is never blocked),
+     * with draw(Canvas) as a fallback.
      * Caller (Rust side) is expected to hold the requestId in a pending map.
      */
     public void captureScreenshot(final long requestId) {
@@ -2102,11 +2122,16 @@ public class LingXiaWebView extends WebView {
                                             } else {
                                                 bitmap.recycle();
                                                 Log.w(TAG, "PixelCopy screenshot failed: result=" + result);
-                                                captureScreenshotByDraw(requestId, width, height);
+                                                ensureMainThread(new Runnable() {
+                                                    @Override
+                                                    public void run() {
+                                                        captureScreenshotByDraw(requestId, width, height);
+                                                    }
+                                                });
                                             }
                                         }
                                     },
-                                    new Handler(Looper.getMainLooper())
+                                    getScreenshotBgHandler()
                                 );
                                 return;
                             } catch (Throwable pixelCopyError) {
@@ -2141,10 +2166,15 @@ public class LingXiaWebView extends WebView {
             int liveHeight = getHeight();
             if (liveWidth <= 0) liveWidth = width;
             if (liveHeight <= 0) liveHeight = height;
-            Bitmap bitmap = Bitmap.createBitmap(liveWidth, liveHeight, Bitmap.Config.ARGB_8888);
+            final Bitmap bitmap = Bitmap.createBitmap(liveWidth, liveHeight, Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(bitmap);
             draw(canvas);
-            deliverScreenshotBitmap(requestId, bitmap);
+            getScreenshotBgHandler().post(new Runnable() {
+                @Override
+                public void run() {
+                    deliverScreenshotBitmap(requestId, bitmap);
+                }
+            });
         } catch (Throwable error) {
             try {
                 onScreenshotResult(requestId, new byte[0],

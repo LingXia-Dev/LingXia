@@ -154,6 +154,180 @@ pub(crate) fn composite_surfaces(
     let window = image::load_from_memory_with_format(&capture, image::ImageFormat::Png)
         .map_err(|e| Error::internal(format!("app screenshot decode: {e}")))?
         .into_rgba8();
+    composite_window_with_frames(window, frames)
+}
+
+/// Raw RGBA `window` (straight or premultiplied alpha) with each surface's newest frame
+/// drawn beneath it, encoded once as a fast PNG. Avoids the PNG-encode -> PNG-decode
+/// roundtrip when the platform already holds raw window pixels.
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn composite_rgba_surfaces(
+    mut window: image::RgbaImage,
+    surfaces: &[CapturedSurface],
+    premultiplied: bool,
+) -> Result<Vec<u8>, Error> {
+    if premultiplied {
+        unpremultiply_rgba_in_place(window.as_mut());
+    }
+    let frames: Vec<_> = SURFACE_FRAMES
+        .get()
+        .map(|source| {
+            surfaces
+                .iter()
+                .filter(|surface| surface.width > 0 && surface.height > 0)
+                .filter_map(|surface| source(surface.handle).map(|frame| (surface, frame)))
+                .collect()
+        })
+        .unwrap_or_default();
+    if frames.is_empty() {
+        return encode_fast_png(&window);
+    }
+    composite_window_with_frames(window, frames)
+}
+
+#[cfg(any(target_os = "android", test))]
+fn unpremultiply_rgba_in_place(rgba: &mut [u8]) {
+    for pixel in rgba.chunks_exact_mut(4) {
+        let alpha = u16::from(pixel[3]);
+        if alpha != 0 && alpha != 255 {
+            for channel in &mut pixel[..3] {
+                *channel = ((u16::from(*channel) * 255 + alpha / 2) / alpha).min(255) as u8;
+            }
+        }
+    }
+}
+
+#[cfg(any(target_os = "android", target_env = "ohos", test))]
+fn encode_fast_png(image: &image::RgbaImage) -> Result<Vec<u8>, Error> {
+    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+    let mut png = Vec::with_capacity((image.width() as usize * image.height() as usize) / 8);
+    // `FilterType::Sub` turns solid UI runs into zeros so `CompressionType::Fast` (fdeflate)
+    // stays fast while keeping PNG size ~150-300 KB instead of multi-MB.
+    PngEncoder::new_with_quality(&mut png, CompressionType::Fast, FilterType::Sub)
+        .write_image(
+            image.as_raw(),
+            image.width(),
+            image.height(),
+            image::ExtendedColorType::Rgba8,
+        )
+        .map_err(|e| Error::internal(format!("app screenshot encode: {e}")))?;
+    Ok(png)
+}
+
+#[cfg(any(target_os = "android", target_env = "ohos", test))]
+fn surfaces_overlap(frames: &[(&CapturedSurface, (u32, u32, Vec<u8>))]) -> bool {
+    for (i, (a, _)) in frames.iter().enumerate() {
+        let ax1 = i64::from(a.x) + i64::from(a.width);
+        let ay1 = i64::from(a.y) + i64::from(a.height);
+        for (b, _) in &frames[i + 1..] {
+            let bx1 = i64::from(b.x) + i64::from(b.width);
+            let by1 = i64::from(b.y) + i64::from(b.height);
+            if i64::from(a.x) < bx1
+                && ax1 > i64::from(b.x)
+                && i64::from(a.y) < by1
+                && ay1 > i64::from(b.y)
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Composites `frame` (straight RGBA) *under* `window` (straight RGBA) in-place at `(dst_x, dst_y)`.
+#[cfg(any(target_os = "android", target_env = "ohos", test))]
+fn composite_under_in_place(
+    window: &mut image::RgbaImage,
+    frame: &image::RgbaImage,
+    dst_x: i32,
+    dst_y: i32,
+) {
+    let win_w = window.width() as i64;
+    let win_h = window.height() as i64;
+    let frm_w = frame.width() as i64;
+    let frm_h = frame.height() as i64;
+    let dx = i64::from(dst_x);
+    let dy = i64::from(dst_y);
+
+    let x0 = dx.max(0);
+    let y0 = dy.max(0);
+    let x1 = (dx + frm_w).min(win_w);
+    let y1 = (dy + frm_h).min(win_h);
+    if x0 >= x1 || y0 >= y1 {
+        return;
+    }
+
+    let win_stride = (window.width() as usize) * 4;
+    let frm_stride = (frame.width() as usize) * 4;
+    let win_raw = window.as_mut();
+    let frm_raw = frame.as_raw();
+    let src_x0 = (x0 - dx) as usize;
+    let dst_x0 = x0 as usize;
+    let span = (x1 - x0) as usize;
+
+    for y in y0..y1 {
+        let win_row = &mut win_raw[(y as usize) * win_stride + dst_x0 * 4..][..span * 4];
+        let frm_row = &frm_raw[((y - dy) as usize) * frm_stride + src_x0 * 4..][..span * 4];
+        for (top, bot) in win_row.chunks_exact_mut(4).zip(frm_row.chunks_exact(4)) {
+            let ta = top[3];
+            if ta == 255 {
+                continue;
+            }
+            if ta == 0 {
+                top.copy_from_slice(bot);
+                continue;
+            }
+            let ba = u32::from(bot[3]);
+            if ba == 0 {
+                continue;
+            }
+            let ta = u32::from(ta);
+            let inv_ta = 255 - ta;
+            let out_a_255 = ta * 255 + ba * inv_ta;
+            let out_a = (out_a_255 + 127) / 255;
+            if out_a == 0 {
+                top.copy_from_slice(&[0, 0, 0, 0]);
+            } else {
+                let half = out_a_255 / 2;
+                let top_w = ta * 255;
+                let bot_w = ba * inv_ta;
+                top[0] = ((u32::from(top[0]) * top_w + u32::from(bot[0]) * bot_w + half)
+                    / out_a_255) as u8;
+                top[1] = ((u32::from(top[1]) * top_w + u32::from(bot[1]) * bot_w + half)
+                    / out_a_255) as u8;
+                top[2] = ((u32::from(top[2]) * top_w + u32::from(bot[2]) * bot_w + half)
+                    / out_a_255) as u8;
+                top[3] = out_a as u8;
+            }
+        }
+    }
+}
+
+#[cfg(any(target_os = "android", target_env = "ohos", test))]
+fn composite_window_with_frames(
+    mut window: image::RgbaImage,
+    frames: Vec<(&CapturedSurface, (u32, u32, Vec<u8>))>,
+) -> Result<Vec<u8>, Error> {
+    if !surfaces_overlap(&frames) {
+        for (surface, (width, height, rgba)) in frames {
+            let Some(frame) = image::RgbaImage::from_raw(width, height, rgba) else {
+                continue;
+            };
+            let frame = if (width, height) == (surface.width, surface.height) {
+                frame
+            } else {
+                image::imageops::resize(
+                    &frame,
+                    surface.width,
+                    surface.height,
+                    image::imageops::FilterType::Triangle,
+                )
+            };
+            composite_under_in_place(&mut window, &frame, surface.x, surface.y);
+        }
+        return encode_fast_png(&window);
+    }
+
     let mut composed = image::RgbaImage::new(window.width(), window.height());
     for (surface, (width, height, rgba)) in frames {
         let Some(frame) = image::RgbaImage::from_raw(width, height, rgba) else {
@@ -172,17 +346,8 @@ pub(crate) fn composite_surfaces(
         };
         image::imageops::replace(&mut composed, &frame, surface.x.into(), surface.y.into());
     }
-    image::imageops::overlay(&mut composed, &window, 0, 0);
-    let mut png = Vec::new();
-    image::codecs::png::PngEncoder::new(&mut png)
-        .write_image(
-            composed.as_raw(),
-            composed.width(),
-            composed.height(),
-            image::ExtendedColorType::Rgba8,
-        )
-        .map_err(|e| Error::internal(format!("app screenshot encode: {e}")))?;
-    Ok(png)
+    composite_under_in_place(&mut window, &composed, 0, 0);
+    encode_fast_png(&window)
 }
 
 #[async_trait]
@@ -264,6 +429,42 @@ mod tests {
             composite_surfaces(png(&window), &surfaces[1..]).unwrap(),
             png(&window),
             "no frame leaves the capture as it was"
+        );
+    }
+
+    #[test]
+    fn premultiplied_rgba_window_composites_semi_transparent_chrome_over_surface() {
+        set_surface_frames(|handle| {
+            (handle == 7).then(|| (2, 2, [[0u8, 0, 255, 255]; 4].concat()))
+        });
+        // 4x4 premultiplied window: top row opaque red, second row 50% red (premul [128,0,0,128]), rest clear.
+        let mut window = image::RgbaImage::new(4, 4);
+        for x in 0..4 {
+            window.put_pixel(x, 0, image::Rgba([255, 0, 0, 255]));
+            window.put_pixel(x, 1, image::Rgba([128, 0, 0, 128]));
+        }
+        let surfaces = [CapturedSurface {
+            handle: 7,
+            x: 0,
+            y: 0,
+            width: 4,
+            height: 4,
+        }];
+        let out = composite_rgba_surfaces(window, &surfaces, true).unwrap();
+        let out = image::load_from_memory(&out).unwrap().into_rgba8();
+        assert_eq!(out.get_pixel(1, 0).0, [255, 0, 0, 255], "opaque chrome");
+        let blended = out.get_pixel(1, 1).0;
+        assert!(
+            (blended[0] as i32 - 128).abs() <= 2
+                && blended[1] == 0
+                && (blended[2] as i32 - 127).abs() <= 2
+                && blended[3] == 255,
+            "semi-transparent premultiplied chrome blends over blue surface: got {blended:?}"
+        );
+        assert_eq!(
+            out.get_pixel(2, 3).0,
+            [0, 0, 255, 255],
+            "clear hole shows surface"
         );
     }
 }

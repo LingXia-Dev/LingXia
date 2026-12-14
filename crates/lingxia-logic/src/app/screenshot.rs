@@ -78,13 +78,17 @@ async fn app_screenshot(
     };
 
     let path = generate_output_path(&lxapp.temp_dir)?;
-    fs::write(&path, &bytes).map_err(|err| {
-        let _ = fs::remove_file(&path);
-        crate::fs::storage::write_error_to_js(
-            err,
-            &format!("screenshot failed to write {}", path.display()),
-        )
-    })?;
+    let write_path = path.clone();
+    tokio::task::spawn_blocking(move || fs::write(&write_path, &bytes))
+        .await
+        .map_err(|err| js_internal_error(format!("screenshot write worker failed: {err}")))?
+        .map_err(|err| {
+            let _ = fs::remove_file(&path);
+            crate::fs::storage::write_error_to_js(
+                err,
+                &format!("screenshot failed to write {}", path.display()),
+            )
+        })?;
     ensure_temp_output_quota(&lxapp, &path)?;
 
     let uri = lxapp
