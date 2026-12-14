@@ -245,8 +245,8 @@ pub(crate) fn showcase_hot_page(
 /// A save that adds a line to `ControlsDemo`, the component above the plan select on `view-controls`.
 pub(crate) const SIBLING_EDIT: (&str, &str, &str) = (
     "components/view-lab/elements.tsx",
-    "<Readout testId=\"lab-controls-values\"",
-    "<text className=\"text-xs\">Edited</text>\n      <Readout testId=\"lab-controls-values\"",
+    "<Readout data-testid=\"lab-controls-values\"",
+    "<text className=\"text-xs\">Edited</text>\n      <Readout data-testid=\"lab-controls-values\"",
 );
 
 /// The page module, and with `chunks` the dist's `_view` files by path.

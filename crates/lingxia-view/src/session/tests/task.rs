@@ -90,6 +90,7 @@ fn a_webgpu_canvas_opens_on_a_shown_page_and_a_lost_device_reopens_it() {
 
 /// A task that submits without yielding past the plain limit finishes in the long window, its
 /// stream crossing as it fills; once onContext settles the plain limit holds again.
+#[cfg(feature = "gpu")]
 #[test]
 fn a_task_that_submits_without_yielding_keeps_the_long_window() {
     if crate::webgpu::adapter::publish_for_tests().is_none() {
