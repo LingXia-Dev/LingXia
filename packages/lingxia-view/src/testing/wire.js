@@ -126,7 +126,8 @@ export async function render(page, view = {}, { root, points: resolved = false, 
 
 // Each `node --test` file runs in its own process, so compiled pages are kept on disk, keyed by
 // the View package's own sources, the page and its catalogue, and checked against every input the
-// build read. `LINGXIA_VIEW_TEST_CACHE=off` builds every time.
+// build read. `LINGXIA_VIEW_TEST_CACHE=off` builds every time. Records sit in a directory per
+// package digest: a changed package makes every record stale, so writing one removes the others.
 let packageDigest;
 function viewPackageDigest() {
   if (packageDigest) return packageDigest;
@@ -147,8 +148,9 @@ const digestOf = path => { try { return createHash('sha256').update(readFileSync
 async function built(root, entry, messages) {
   const { buildPages } = await import('../../compiler/index.mjs');
   const cached = process.env.LINGXIA_VIEW_TEST_CACHE !== 'off';
-  const key = createHash('sha256').update(JSON.stringify([viewPackageDigest(), entry, messages && relative(root, messages)])).digest('hex').slice(0, 32);
-  const dir = join(root, '.lingxia/cache/view-test'), record = join(dir, `${key}.json`);
+  const digest = viewPackageDigest().slice(0, 16);
+  const key = createHash('sha256').update(JSON.stringify([entry, messages && relative(root, messages)])).digest('hex').slice(0, 32);
+  const cacheRoot = join(root, '.lingxia/cache/view-test'), dir = join(cacheRoot, digest), record = join(dir, `${key}.json`);
   if (cached && existsSync(record)) {
     const { inputs, module } = JSON.parse(await readFile(record, 'utf8'));
     if (Object.entries(inputs).every(([path, digest]) => digestOf(resolve(root, path)) === digest)) return module;
@@ -167,6 +169,9 @@ async function built(root, entry, messages) {
       const temp = `${record}.${process.pid}`;
       await writeFile(temp, JSON.stringify({ inputs, module }));
       await rename(temp, record);
+      for (const other of readdirSync(cacheRoot)) {
+        if (other !== digest) await rm(join(cacheRoot, other), { recursive: true, force: true });
+      }
     }
     return module;
   } finally { await rm(out, { recursive: true, force: true }); }
