@@ -407,11 +407,13 @@ pub(super) fn install(
             if let Some(bid) = entry.bitmap_id {
                 return f64::from(bid);
             }
-            if !entry.alpha && entry.width > 0 && entry.height > 0 {
-                if let Ok(bid) = allocate_blank(&bitmaps, entry.width, entry.height, false) {
-                    entry.bitmap_id = Some(bid);
-                    return f64::from(bid);
-                }
+            if !entry.alpha
+                && entry.width > 0
+                && entry.height > 0
+                && let Ok(bid) = allocate_blank(&bitmaps, entry.width, entry.height, false)
+            {
+                entry.bitmap_id = Some(bid);
+                return f64::from(bid);
             }
             0.0
         }),

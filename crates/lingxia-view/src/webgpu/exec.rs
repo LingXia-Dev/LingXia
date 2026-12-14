@@ -387,6 +387,9 @@ impl CanvasFrames {
     }
 }
 
+/// Async pipelines built and not yet in the object table, by id.
+type Landed = Arc<Mutex<Vec<(u32, Option<Built>)>>>;
+
 /// One page device: wgpu's device and queue, the object table, and what it reports.
 pub struct Exec {
     pub device: wgpu::Device,
@@ -402,7 +405,7 @@ pub struct Exec {
     /// The page's `ImageBitmap`s, the sources of `copyExternalImageToTexture`.
     bitmaps: Option<crate::scene::bitmap::Bitmaps>,
     /// Async pipelines built and not yet in `objects`.
-    landed: Arc<Mutex<Vec<(u32, Option<Built>)>>>,
+    landed: Landed,
     compiler: Option<CompilePool>,
     /// The app's pipeline cache, where the backend keeps one.
     pipelines: Option<Arc<super::pipeline_cache::Persisted>>,
@@ -704,8 +707,8 @@ impl Exec {
         let range = (*mapped.lock().unwrap_or_else(|p| p.into_inner()))
             .ok_or_else(|| GpuError::validation("the buffer is not mapped"))?;
         // wgpu panics on a range it would refuse: check what it checks first.
-        if offset % 8 != 0
-            || size % 4 != 0
+        if !offset.is_multiple_of(8)
+            || !size.is_multiple_of(4)
             || offset < range.0
             || offset.checked_add(size).is_none_or(|end| end > range.1)
         {

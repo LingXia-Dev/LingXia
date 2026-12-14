@@ -100,7 +100,7 @@ impl Ticks {
         let count = range.end.saturating_sub(range.start);
         let size = u64::from(count) * 8;
         let valid = buffer.usage().contains(wgpu::BufferUsages::QUERY_RESOLVE)
-            && offset % wgpu::QUERY_RESOLVE_BUFFER_ALIGNMENT == 0
+            && offset.is_multiple_of(wgpu::QUERY_RESOLVE_BUFFER_ALIGNMENT)
             && offset
                 .checked_add(size)
                 .is_some_and(|end| end <= buffer.size());
