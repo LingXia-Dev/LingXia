@@ -1112,6 +1112,7 @@ fn run() -> Result<()> {
         // The new binary already wrote its skill; this one would roll it back.
         if !replaced {
             pin::sync_project_skill_if_pinned();
+            toolchain::sync_project_skill();
             // `dev` starts the developer's loop, so it installs what dependencies newly offer.
             commands::package_skills::sync_for_run(matches!(cli.command, Commands::Dev { .. }));
         }
@@ -1239,6 +1240,7 @@ fn run() -> Result<()> {
                 Some(dir) => dir,
                 None => std::env::current_dir()?,
             };
+            toolchain::refuse_other_pin(&dir)?;
             let host_problems = match config::LingXiaConfig::load(&dir) {
                 Ok(host) => platform::ios::check_host(&dir, &host),
                 Err(_) => Vec::new(),
@@ -1296,6 +1298,7 @@ fn run() -> Result<()> {
                 Some(dir) => dir,
                 None => std::env::current_dir()?,
             };
+            toolchain::refuse_other_pin(&dir)?;
             let hosted = dir.join("lxapp");
             let dir = if !dir.join("lxapp.json").is_file() && hosted.join("lxapp.json").is_file() {
                 hosted

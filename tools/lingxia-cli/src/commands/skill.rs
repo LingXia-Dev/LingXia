@@ -492,15 +492,40 @@ pub fn sync_project_skill(project_root: &Path, source_skill: &Path, setup: bool)
     collect_disk_files(source_skill, source_skill, &mut files)
         .with_context(|| format!("Failed to read {}", source_skill.display()))?;
     files.sort_by(|left, right| left.0.cmp(&right.0));
+    write_project_skill(
+        project_root,
+        &files,
+        setup,
+        "# The pinned LingXia skill (lingxia.lock)",
+    )
+}
+
+/// The skill this CLI carries, in the project at `root`: the CLI a `.lingxia-version` selects
+/// describes itself there, whatever line the home copy is on. Answers whether it wrote.
+pub fn sync_project_skill_embedded(project_root: &Path) -> Result<bool> {
+    write_project_skill(
+        project_root,
+        &embedded_files(),
+        true,
+        "# The LingXia skill of the CLI .lingxia-version selects",
+    )
+}
+
+fn write_project_skill(
+    project_root: &Path,
+    files: &[(PathBuf, Vec<u8>)],
+    setup: bool,
+    ignore_comment: &str,
+) -> Result<bool> {
     let dest = skills_root(project_root).join(SKILL_DIR_NAME);
     if !setup && !dest.join("SKILL.md").is_file() {
         return Ok(false);
     }
     let current = read_manifest(&dest)
         .and_then(|m| m.get("digest").and_then(|d| d.as_str()).map(str::to_string));
-    let written = current.as_deref() != Some(digest_of(&files).as_str());
+    let written = current.as_deref() != Some(digest_of(files).as_str());
     if written {
-        write_skill(&dest, &files)?;
+        write_skill(&dest, files)?;
     }
     if !setup {
         return Ok(written);
@@ -511,7 +536,7 @@ pub fn sync_project_skill(project_root: &Path, source_skill: &Path, setup: bool)
     ignore_in_git(
         project_root,
         &[".agents/skills/lingxia/", ".claude/skills/lingxia"],
-        "# The pinned LingXia skill (lingxia.lock)",
+        ignore_comment,
     )?;
     Ok(written)
 }

@@ -54,6 +54,11 @@ pub fn execute(check: bool, version: Option<String>, yes: bool, cli_only: bool) 
         crate::commands::project_upgrade::find_project_root()
     };
     let cli = run_cli_step(check, version.as_deref(), project_root.is_some(), cli_only)?;
+    if !check {
+        for removed in crate::toolchain::prune_idle() {
+            println!("Removed lingxia {removed}: no project ran it for 30 days.");
+        }
+    }
 
     // Never silently rewrite ~/.agents/skills/lingxia on upgrade; direct users
     // to the explicit `lingxia skill install` command instead.

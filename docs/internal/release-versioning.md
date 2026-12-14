@@ -107,7 +107,11 @@ only with `lingxia upgrade`, and it says once a day that one exists. A project's
 `.lingxia-version` names its CLI line or release: `lingxia` and `lxdev` of
 another version run that one (newest patch of the line, checked daily) from
 `~/.lingxia/cli/versions/`, so raising the build-target floor never breaks a
-project the global CLI moved past. A checkout build ignores the pin.
+project the global CLI moved past. A checkout build ignores the pin. Only the
+working directory selects: `check <dir>` and `i18n add … <dir>` refuse a `<dir>`
+pinning another line. A pinned project keeps the running CLI's skill in its
+`.agents/skills/lingxia` (unless `lingxia.lock` owns it), and `lingxia upgrade`
+removes pinned CLIs idle for 30 days (`.last-used`, touched on each delegation).
 
 ## Agent skill
 

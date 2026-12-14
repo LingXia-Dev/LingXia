@@ -197,7 +197,10 @@ directory) names a line (`0.33`) or an exact release (`0.33.2`). Any other
 `lingxia` or `lxdev` runs that one instead, installed under
 `~/.lingxia/cli/versions/` on first use. Commit the file; to move the project,
 run `lingxia upgrade` in it, not an edit. A checkout build of the CLI ignores it.
-The CLI updates itself only to patches of its own line.
+The CLI updates itself only to patches of its own line. Which CLI runs follows
+the working directory only: a command pointed at another project's directory
+that pins another line is refused; run it from there. In a pinned project the
+skill of the CLI running there is kept in `.agents/skills/lingxia` (git-ignored).
 
 ## `lingxia upgrade`
 

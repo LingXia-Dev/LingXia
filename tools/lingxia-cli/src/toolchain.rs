@@ -101,8 +101,94 @@ pub fn delegate(args: &[String]) -> Result<Option<i32>> {
         return Ok(None);
     };
     let (dir, file) = dir;
+    mark_used(&dir);
     let exe = dir.join(update::binary_file_name("lingxia"));
     run(&exe, &args[1..], &file).map(Some)
+}
+
+/// Refuses a command pointed at `dir` from elsewhere when `dir`'s pin names another CLI: which
+/// CLI runs follows the working directory alone, so the fix is to run it from there.
+pub fn refuse_other_pin(dir: &Path) -> Result<()> {
+    if !crate::runner_cache::CliBuild::current().release {
+        return Ok(());
+    }
+    let Some(file) = find_pin_file(dir) else {
+        return Ok(());
+    };
+    let pin = read_pin(&file)?;
+    let current = Version::parse(env!("CARGO_PKG_VERSION")).context("parse the CLI version")?;
+    if pin.admits(&current) {
+        return Ok(());
+    }
+    let root = file.parent().unwrap_or(dir);
+    bail!(
+        "{} pins lingxia {pin}, and this is lingxia {current}: run the command from {}, where \
+         lingxia runs the CLI it pins",
+        file.display(),
+        root.display()
+    )
+}
+
+/// In a project with a `.lingxia-version` (and no `lingxia.lock`, whose commit owns the skill),
+/// keeps `.agents/skills/lingxia` the skill of the CLI running there, so an agent reads the
+/// docs of the line the project builds with, not the home copy's.
+pub fn sync_project_skill() {
+    // A CI job's checkout gets nothing written into it.
+    if std::env::var_os("CI").is_some() {
+        return;
+    }
+    let Ok(cwd) = std::env::current_dir() else {
+        return;
+    };
+    let Some(file) = find_pin_file(&cwd) else {
+        return;
+    };
+    let Some(root) = file.parent() else {
+        return;
+    };
+    if crate::pin::read(root).is_ok_and(|lock| lock.is_some()) {
+        return;
+    }
+    match crate::commands::skill::sync_project_skill_embedded(root) {
+        Ok(true) => eprintln!(
+            "Updated the project's LingXia skill to lingxia {} ({PIN_FILE}).",
+            env!("CARGO_PKG_VERSION")
+        ),
+        Ok(false) => {}
+        Err(err) => eprintln!("warning: could not sync the project's LingXia skill: {err}"),
+    }
+}
+
+/// When a pinned CLI last ran: `lingxia upgrade` removes ones idle for [`IDLE_DAYS`].
+const LAST_USED: &str = ".last-used";
+const IDLE_DAYS: u64 = 30;
+
+fn mark_used(dir: &Path) {
+    let _ = fs::write(dir.join(LAST_USED), b"");
+}
+
+/// Removes the pinned CLIs no project ran for [`IDLE_DAYS`]; answers the versions removed. A
+/// project that pins one again installs it again.
+pub fn prune_idle() -> Vec<Version> {
+    match versions_root() {
+        Ok(root) => prune_idle_in(&root, std::time::SystemTime::now()),
+        Err(_) => Vec::new(),
+    }
+}
+
+fn prune_idle_in(root: &Path, now: std::time::SystemTime) -> Vec<Version> {
+    let idle = std::time::Duration::from_secs(IDLE_DAYS * 24 * 60 * 60);
+    installed(root)
+        .into_iter()
+        .filter(|version| {
+            let dir = root.join(version.to_string());
+            let used = fs::metadata(dir.join(LAST_USED))
+                .or_else(|_| fs::metadata(&dir))
+                .and_then(|metadata| metadata.modified());
+            used.is_ok_and(|used| now.duration_since(used).is_ok_and(|age| age > idle))
+                && fs::remove_dir_all(&dir).is_ok()
+        })
+        .collect()
 }
 
 /// The installed directory of the CLI the pin above `cwd` names, with the pin file; `None` when
@@ -283,6 +369,29 @@ mod tests {
         assert!(runs_here(&args(&["lingxia", "__sync-skill"])));
         assert!(!runs_here(&args(&["lingxia", "build", "--release"])));
         assert!(!runs_here(&args(&["lingxia"])));
+    }
+
+    #[test]
+    fn a_pinned_cli_no_project_ran_for_a_month_is_removed() {
+        let root = tempfile::tempdir().unwrap();
+        for version in ["0.33.1", "0.33.2"] {
+            let dir = root.path().join(version);
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join(update::binary_file_name("lingxia")), b"").unwrap();
+            mark_used(&dir);
+        }
+        let day = std::time::Duration::from_secs(24 * 60 * 60);
+        let old = std::time::SystemTime::now() - day * 31;
+        fs::File::options()
+            .write(true)
+            .open(root.path().join("0.33.1").join(LAST_USED))
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+        let removed = prune_idle_in(root.path(), std::time::SystemTime::now());
+        assert_eq!(removed, vec![Version::new(0, 33, 1)]);
+        assert!(!root.path().join("0.33.1").exists());
+        assert!(root.path().join("0.33.2").exists());
     }
 
     #[test]
