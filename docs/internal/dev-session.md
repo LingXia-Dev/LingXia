@@ -249,9 +249,8 @@ never run: a checkout CLI names the install script.
 A checkout CLI running a Runner not built from its commit prints a one-line
 note once per CLI/Runner pair (`.foreign-build-noted` beside the Runner).
 
-`LINGXIA_SKIP_COMPAT=1` turns the project, Runner and `lxdev` session
-pre-checks into warnings; no check error names it, and the dev-session
-handshake still refuses.
+The project, Runner and `lxdev` session pre-checks have no override: a check
+that misreads a project is fixed in the check.
 `doctor --project` shows the same verdict for a standalone lxapp.
 
 ### Runner installs

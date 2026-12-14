@@ -1365,13 +1365,6 @@ pub(crate) fn check_versions(info: &SessionInfo, entry: &Path) -> Result<()> {
     if errors.is_empty() {
         return Ok(());
     }
-    if compat::skip_requested() {
-        // stderr: `--json` output stays clean.
-        for error in &errors {
-            eprintln!("{} {error} ({}=1)", "warning:".yellow(), compat::SKIP_ENV);
-        }
-        return Ok(());
-    }
     Err(anyhow!("{}", errors.join("\n")))
 }
 

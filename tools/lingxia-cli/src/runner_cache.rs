@@ -359,16 +359,6 @@ fn verdict(cli: &CliBuild, stamp: Option<&RunnerBuild>) -> Verdict {
     }
 }
 
-/// `LINGXIA_SKIP_COMPAT=1` runs the Runner anyway; its `hello` still decides.
-fn refuse_or_warn(message: String, path: PathBuf) -> Result<PathBuf> {
-    if compat::skip_requested() {
-        crate::compat::warn_skipped(&[message]);
-        Ok(path)
-    } else {
-        Err(anyhow!("{message}"))
-    }
-}
-
 /// The Runner of this CLI's version: any build of that version whose dev
 /// protocol this CLI speaks, the release asset included. A release CLI
 /// replaces one it cannot drive; a checkout CLI names the script that builds
@@ -390,21 +380,18 @@ pub fn ensure_matching_runner() -> Result<PathBuf> {
                 );
                 ensure_runner(&cli.version, true)?
             }
-            Verdict::Rebuild(message) => refuse_or_warn(message, runner_path(&dir))?,
-            Verdict::NotOurs(why) => refuse_or_warn(
-                format!(
-                    "The Runner at {} was not downloaded by this CLI: {why}. Remove that directory \
-                     to fetch the release Runner, or rebuild it with {}",
-                    dir.display(),
-                    local_install_command()
-                ),
-                runner_path(&dir),
-            )?,
+            Verdict::Rebuild(message) => bail!("{message}"),
+            Verdict::NotOurs(why) => bail!(
+                "The Runner at {} was not downloaded by this CLI: {why}. Remove that directory \
+                 to fetch the release Runner, or rebuild it with {}",
+                dir.display(),
+                local_install_command()
+            ),
         }
     } else {
         let path = ensure_runner(&cli.version, false)?;
         match verdict(&cli, read_stamp(&dir).as_ref()) {
-            Verdict::Rebuild(message) => refuse_or_warn(message, path)?,
+            Verdict::Rebuild(message) => bail!("{message}"),
             _ => path,
         }
     };

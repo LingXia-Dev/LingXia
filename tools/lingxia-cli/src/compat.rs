@@ -39,18 +39,7 @@ pub fn ensure_project(project_root: &Path) -> Result<()> {
     if errors.is_empty() {
         return Ok(());
     }
-    if compat::skip_requested() {
-        warn_skipped(&errors);
-        return Ok(());
-    }
     Err(anyhow!("{}", errors.join("\n")))
-}
-
-/// What `LINGXIA_SKIP_COMPAT` let through, so a skipped check stays visible.
-pub fn warn_skipped(errors: &[String]) {
-    for error in errors {
-        eprintln!("{} {error} ({}=1)", "warning:".yellow(), compat::SKIP_ENV);
-    }
 }
 
 /// `lingxia doctor --project`: runs the exact same compatibility + Runner checks

@@ -30,21 +30,6 @@ pub fn speaks_dev_protocol(version: u32) -> bool {
     (MIN_DEV_SESSION_PROTOCOL_VERSION..=super::DEV_SESSION_PROTOCOL_VERSION).contains(&version)
 }
 
-/// Set to `1` to turn the pre-flight checks into warnings when one misreads a
-/// project. Not named in check errors: the supported window never needs it.
-/// The dev-session handshake still refuses a protocol it does not speak.
-pub const SKIP_ENV: &str = "LINGXIA_SKIP_COMPAT";
-
-/// Whether [`SKIP_ENV`] asks to warn instead of fail.
-pub fn skip_requested() -> bool {
-    std::env::var(SKIP_ENV).is_ok_and(|value| is_truthy(&value))
-}
-
-fn is_truthy(value: &str) -> bool {
-    let value = value.trim();
-    !value.is_empty() && value != "0" && !value.eq_ignore_ascii_case("false")
-}
-
 /// The protocol versions this build speaks, for messages: `2` or `2..=3`.
 pub fn protocol_span() -> String {
     if MIN_DEV_SESSION_PROTOCOL_VERSION == super::DEV_SESSION_PROTOCOL_VERSION {
@@ -509,16 +494,6 @@ mod tests {
             .unwrap_err()
             .message;
         assert!(err.contains("host SDK 0.24.0"), "{err}");
-    }
-
-    #[test]
-    fn the_skip_switch_reads_like_a_flag() {
-        for on in ["1", "true", "yes"] {
-            assert!(is_truthy(on), "{on}");
-        }
-        for off in ["", " ", "0", "false", "FALSE"] {
-            assert!(!is_truthy(off), "{off:?}");
-        }
     }
 
     #[test]

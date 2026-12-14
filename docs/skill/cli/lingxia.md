@@ -89,7 +89,6 @@ web page in a hidden Runner.
   `@lingxia/*` packages follow its `minRuntime`; a host's SDK pins must agree,
   and no embedded lxapp may be newer than the host. The message names the fix;
   `lingxia doctor --project` prints the window and the pins.
-  `LINGXIA_SKIP_COMPAT=1` turns a misread check into a warning.
 - **Control app.** The Runner draws no capsule on a host's `controlAppId` lxapp, as
   the host does.
 - **Installed app.** `--installed` / `--no-launch` serve the app already on the phone and
