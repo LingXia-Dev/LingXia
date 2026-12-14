@@ -71,6 +71,14 @@ on Windows). The PowerShell installer adds that directory to your user `PATH`
 automatically; open a new terminal afterward so the change is picked up.
 `install.sh` does not edit your profile; if `~/.local/bin` isn't already on
 `PATH` it prints the `export PATH=...` line to add to your shell profile.
+`LINGXIA_VERSION` picks a release (`0.33.2`) or a line (`0.33`, its newest
+patch); a version already installed is left alone unless `LINGXIA_FORCE=1`.
+
+The CLI updates itself to new patches of its line. A new line installs only
+with `lingxia upgrade`. Each project also names its line in `.lingxia-version`
+(written by `lingxia new`): run in that project, `lingxia` and `lxdev` use that
+line's newest patch, installed on first use, so upgrading the global CLI never
+moves a project. `lingxia upgrade` inside a project moves it, after a prompt.
 
 ---
 

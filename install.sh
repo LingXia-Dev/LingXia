@@ -11,8 +11,10 @@
 #
 # Environment overrides:
 #   LINGXIA_REPO         GitHub repo (default: LingXia-Dev/LingXia)
-#   LINGXIA_VERSION      Version to install, e.g. 0.8.0 or 0.31.0-preview.1
-#                        (default: latest stable CLI release; previews only by name)
+#   LINGXIA_VERSION      Version to install: a release (0.33.2, 0.31.0-preview.1) or a
+#                        line (0.33, its newest patch); default: the latest stable
+#                        release. Previews install only by name.
+#   LINGXIA_FORCE        Set to 1 to reinstall a version that is already installed
 #   LINGXIA_INSTALL_DIR  Install directory (default: $HOME/.local/bin)
 #   LINGXIA_NO_SKILL     Set to 1 to leave the agent skill alone
 
@@ -105,26 +107,59 @@ BINARIES="lingxia lxdev"
 # newest release of ANY component. Instead we list releases (newest-first) and
 # take the first whose tag starts with "lingxia-cli-v" and carries no
 # prerelease suffix: a preview installs only when LINGXIA_VERSION names it.
+# Stable CLI versions in the repo, one per line.
+stable_versions() {
+  # Every component releases here, so an old CLI line can sit pages deep.
+  page=1
+  while [ "$page" -le 10 ]; do
+    batch="$(fetch "https://api.github.com/repos/$REPO/releases?per_page=100&page=$page")"
+    printf '%s\n' "$batch"
+    [ "$(printf '%s' "$batch" | grep -c '"tag_name"')" -ge 100 ] || break
+    page=$((page + 1))
+  done \
+    | grep -o '"tag_name"[[:space:]]*:[[:space:]]*"'"$TAG_PREFIX"'[^"]*"' \
+    | sed -e 's/.*"'"$TAG_PREFIX"'//' -e 's/"$//' \
+    | grep -v -- '-'
+}
+
+# The newest of the versions on stdin, by major.minor.patch.
+newest() {
+  sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1
+}
+
 resolve_version() {
-  if [ -n "${LINGXIA_VERSION:-}" ]; then
-    echo "$LINGXIA_VERSION"
-    return
-  fi
-  tag="$(
-    fetch "https://api.github.com/repos/$REPO/releases" \
-      | grep -o '"tag_name"[[:space:]]*:[[:space:]]*"'"$TAG_PREFIX"'[^"]*"' \
-      | grep -v '"'"$TAG_PREFIX"'[^"]*-[^"]*"' \
-      | head -n 1 \
-      | sed -e 's/.*"'"$TAG_PREFIX"'/'"$TAG_PREFIX"'/' -e 's/"$//'
-  )"
-  [ -n "$tag" ] || err "could not find a $TAG_PREFIX release in $REPO"
-  echo "${tag#"$TAG_PREFIX"}"
+  case "${LINGXIA_VERSION:-}" in
+    "")
+      version="$(stable_versions | newest)"
+      [ -n "$version" ] || err "could not find a $TAG_PREFIX release in $REPO"
+      echo "$version"
+      ;;
+    *.*.*) echo "$LINGXIA_VERSION" ;;
+    *.*)
+      line="$LINGXIA_VERSION"
+      version="$(stable_versions | grep "^$line\." | newest)"
+      [ -n "$version" ] || err "no lingxia release is on the $line line in $REPO"
+      echo "$version"
+      ;;
+    *) err "LINGXIA_VERSION=$LINGXIA_VERSION is not a release (0.33.2) or a line (0.33)" ;;
+  esac
 }
 
 VERSION="$(resolve_version)"
 TAG="${TAG_PREFIX}${VERSION}"
 BASE_URL="https://github.com/$REPO/releases/download/$TAG"
 SHASUMS="SHASUMS256-${VERSION}.txt"
+
+# Already there: nothing to download. `lingxia --version` prints `lingxia <version> (...)`.
+installed_version() {
+  [ -x "$INSTALL_DIR/lingxia${EXT}" ] && [ -f "$INSTALL_DIR/lxdev${EXT}" ] || return 0
+  # Set so a .lingxia-version around the working directory does not answer instead.
+  LINGXIA_CLI_PINNED=install "$INSTALL_DIR/lingxia${EXT}" --version 2>/dev/null | awk '{ print $2 }'
+}
+if [ "${LINGXIA_FORCE:-0}" != "1" ] && [ "$(installed_version)" = "$VERSION" ]; then
+  info "lingxia $VERSION is already installed in $INSTALL_DIR (LINGXIA_FORCE=1 reinstalls it)"
+  exit 0
+fi
 
 info "Installing lingxia $VERSION ($OS/$ARCH) from $REPO"
 

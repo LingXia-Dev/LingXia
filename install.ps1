@@ -20,8 +20,10 @@
 
 .NOTES
   Environment:
-    LINGXIA_VERSION      Version to install, e.g. 0.8.0 or 0.31.0-preview.1
-                         (default: latest stable CLI release; previews only by name)
+    LINGXIA_VERSION      Version to install: a release (0.33.2, 0.31.0-preview.1) or a
+                         line (0.33, its newest patch); default: the latest stable
+                         release. Previews install only by name.
+    LINGXIA_FORCE        Set to 1 to reinstall a version that is already installed
     LINGXIA_NO_SKILL     Set to 1 to leave the agent skill alone
 #>
 
@@ -91,28 +93,59 @@ $Binaries = @('lingxia', 'lxdev')
 # --- Resolve version ---------------------------------------------------------
 # The repo ships several components, each with its own tag prefix (e.g.
 # lingxia-cli-v*, sdk-v*), so /releases/latest is NOT reliable -- it returns the
-# newest release of ANY component. Instead we list releases (newest-first) and
-# take the first whose tag starts with "lingxia-cli-v" and carries no
-# prerelease suffix: a preview installs only when LINGXIA_VERSION names it.
+# newest release of ANY component. Instead we list the stable "lingxia-cli-v"
+# releases and take the newest by version: a preview installs only when
+# LINGXIA_VERSION names it, and a line (0.33) takes its newest patch.
 function Resolve-Version {
-    if ($env:LINGXIA_VERSION) { return $env:LINGXIA_VERSION }
+    $requested = $env:LINGXIA_VERSION
+    if ($requested -match '^\d+\.\d+\.\d+') { return $requested }
+    if ($requested -and $requested -notmatch '^\d+\.\d+$') {
+        Stop-WithError "LINGXIA_VERSION=$requested is not a release (0.33.2) or a line (0.33)"
+    }
 
+    # Every component releases here, so an old CLI line can sit pages deep.
     try {
-        $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases" `
-            -Headers @{ 'User-Agent' = 'lingxia-installer'; 'Accept' = 'application/vnd.github+json' }
+        $releases = @()
+        foreach ($page in 1..10) {
+            $batch = @(Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases?per_page=100&page=$page" `
+                -Headers @{ 'User-Agent' = 'lingxia-installer'; 'Accept' = 'application/vnd.github+json' })
+            $releases += $batch
+            if ($batch.Count -lt 100) { break }
+        }
     } catch {
         Stop-WithError "failed to query releases for $Repo : $($_.Exception.Message)"
     }
 
-    $release = $releases | Where-Object { $_.tag_name -like "$TagPrefix*" -and $_.tag_name.Substring($TagPrefix.Length) -notlike '*-*' } | Select-Object -First 1
-    if (-not $release) { Stop-WithError "could not find a $TagPrefix release in $Repo" }
-    return $release.tag_name.Substring($TagPrefix.Length)
+    $versions = $releases |
+        Where-Object { $_.tag_name -like "$TagPrefix*" } |
+        ForEach-Object { $_.tag_name.Substring($TagPrefix.Length) } |
+        Where-Object { $_ -match '^\d+\.\d+\.\d+$' }
+    if ($requested) { $versions = $versions | Where-Object { $_ -like "$requested.*" } }
+    $newest = $versions | Sort-Object { [version]$_ } | Select-Object -Last 1
+    if (-not $newest) {
+        if ($requested) { Stop-WithError "no lingxia release is on the $requested line in $Repo" }
+        Stop-WithError "could not find a $TagPrefix release in $Repo"
+    }
+    return $newest
 }
 
 $Version = Resolve-Version
 $Tag     = "$TagPrefix$Version"
 $BaseUrl = "https://github.com/$Repo/releases/download/$Tag"
 $Shasums = "SHASUMS256-$Version.txt"
+
+# Already there: nothing to download. `lingxia --version` prints `lingxia <version> (...)`.
+$InstalledExe = Join-Path $InstallDir 'lingxia.exe'
+if ($env:LINGXIA_FORCE -ne '1' -and (Test-Path $InstalledExe) -and (Test-Path (Join-Path $InstallDir 'lxdev.exe'))) {
+    # Set so a .lingxia-version around the working directory does not answer instead.
+    $env:LINGXIA_CLI_PINNED = 'install'
+    try { $installed = (& $InstalledExe --version 2>$null | Select-Object -First 1) -split ' ' | Select-Object -Index 1 }
+    finally { Remove-Item Env:LINGXIA_CLI_PINNED -ErrorAction SilentlyContinue }
+    if ($installed -eq $Version) {
+        Write-Info "lingxia $Version is already installed in $InstallDir (LINGXIA_FORCE=1 reinstalls it)"
+        return
+    }
+}
 
 Write-Info "Installing lingxia $Version (windows/$Arch) from $Repo"
 
