@@ -297,14 +297,15 @@ fn build_pairing_candidates(
         .unwrap_or_default();
 
     // 1. USB-injected one-time bootstrap (Path B: adb reverse, hdc rport, or iOS devicectl env).
-    if let Some(usb_token) = crate::pairing::peek_usb_bootstrap() {
+    // Its key is pinned like a paired CLI's, so a LAN peer cannot stand in for the CLI.
+    if let Some(usb) = crate::pairing::peek_usb_bootstrap() {
         if let Some(port) = usb_port {
             candidates.push(DialCandidate {
                 host_port: format!("127.0.0.1:{port}"),
                 mode: AuthMode::Bootstrap,
-                expected_cli_id: None,
-                expected_cli_key: None,
-                token: usb_token.clone(),
+                expected_cli_id: Some(usb.cli_id.clone()),
+                expected_cli_key: Some(usb.cli_key.clone()),
+                token: usb.token.clone(),
                 is_usb_bootstrap: true,
                 is_prepaired_bootstrap: false,
             });
@@ -313,21 +314,21 @@ fn build_pairing_candidates(
             candidates.push(DialCandidate {
                 host_port: host.clone(),
                 mode: AuthMode::Bootstrap,
-                expected_cli_id: None,
-                expected_cli_key: None,
-                token: usb_token.clone(),
+                expected_cli_id: Some(usb.cli_id.clone()),
+                expected_cli_key: Some(usb.cli_key.clone()),
+                token: usb.token.clone(),
                 is_usb_bootstrap: true,
                 is_prepaired_bootstrap: false,
             });
         }
-        for svc in &discovered {
+        for svc in discovered.iter().filter(|s| s.cli_id == usb.cli_id) {
             for addr in &svc.addrs {
                 candidates.push(DialCandidate {
                     host_port: crate::pairing::format_host_port(addr, svc.port),
                     mode: AuthMode::Bootstrap,
-                    expected_cli_id: None,
-                    expected_cli_key: None,
-                    token: usb_token.clone(),
+                    expected_cli_id: Some(usb.cli_id.clone()),
+                    expected_cli_key: Some(usb.cli_key.clone()),
+                    token: usb.token.clone(),
                     is_usb_bootstrap: true,
                     is_prepaired_bootstrap: false,
                 });
@@ -468,21 +469,11 @@ fn perform_mutual_auth(
             server_nonce,
             signature,
         } => (cli_id, cli_key, server_nonce, signature),
+        // Not `revoked`: nothing has shown this peer is the CLI yet, and the CLI revokes
+        // only after the challenge.
         DevSessionMessage::AuthResult {
-            ok: false,
-            error,
-            revoked,
-            ..
+            ok: false, error, ..
         } => {
-            if revoked {
-                if candidate.is_prepaired_bootstrap {
-                    crate::pairing::mark_bootstrap_consumed(&candidate.token);
-                } else if candidate.is_usb_bootstrap {
-                    crate::pairing::clear_usb_bootstrap();
-                } else if let Some(cid) = candidate.expected_cli_id.as_deref() {
-                    let _ = crate::pairing::unpair_cli(cid);
-                }
-            }
             return Err(error.unwrap_or_else(|| "auth rejected before challenge".to_string()));
         }
         other => return Err(format!("unexpected auth message: {other:?}")),
@@ -535,7 +526,9 @@ fn perform_mutual_auth(
     };
 
     if !ok {
-        if revoked {
+        // Only from a CLI whose key this device already trusted: anyone may sign a challenge
+        // with a key of their own, and a forged revoke would wipe the pairing.
+        if revoked && candidate.expected_cli_key.is_some() {
             if candidate.is_prepaired_bootstrap {
                 crate::pairing::mark_bootstrap_consumed(&candidate.token);
             } else if candidate.is_usb_bootstrap {

@@ -265,7 +265,7 @@ fn start_forwarded_server_lan(
         .resolved_package_id_with_suffix(platform_name, &ctx.resolved_env)?;
     let server = server::start_server_fixed_with_stop(
         &ctx.project_root,
-        "[::]",
+        "0.0.0.0",
         platform_name,
         ctx.resolved_env.version,
         ctx.stop_requested.clone(),
@@ -1925,10 +1925,6 @@ fn lan_addrs() -> Vec<String> {
         addrs.push("127.0.0.1".to_string());
     }
     addrs
-}
-
-fn loopback_ws_url(port: u16) -> String {
-    format!("ws://127.0.0.1:{port}")
 }
 
 /// This Mac's `<LocalHostName>.local`, which an iOS device resolves over mDNS.

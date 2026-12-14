@@ -33,10 +33,11 @@ pub(super) fn execute_ios(ctx: DevContext) -> Result<()> {
         return Err(NeedsPairingError::new("ios").into());
     }
 
-    // Bind `[::]` (accepts IPv4 + IPv6 LAN). Mobile peers authenticate via Ed25519 + HMAC
-    // mutual auth; local `lxdev` connects over loopback without a query token.
-    let mut server = start_platform_server(&ctx, "[::]", platform_name, None)?;
-    let host_ws_url = loopback_ws_url(server.port());
+    // Bind every IPv4 interface: the phone dials the LAN address the CLI advertises. Mobile
+    // peers authenticate via Ed25519 + HMAC mutual auth; local `lxdev` connects with the
+    // session token its ws URL carries.
+    let mut server = start_platform_server(&ctx, "0.0.0.0", platform_name, None)?;
+    let host_ws_url = server.ws_url();
     let session = server.session().clone();
 
     let is_installed = ctx.installed.is_some();

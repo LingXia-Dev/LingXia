@@ -103,6 +103,8 @@ internal object DevPairingManager {
         val appCtx = context.applicationContext
         try {
             val wifi = appCtx.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+            // A refresh browses again: the lock it took before goes first, or each one stays held.
+            multicastLock?.takeIf { it.isHeld }?.release()
             multicastLock = wifi?.createMulticastLock("lingxia-dev-mdns")?.apply {
                 setReferenceCounted(false)
                 acquire()

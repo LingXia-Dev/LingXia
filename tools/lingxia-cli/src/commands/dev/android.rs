@@ -1,6 +1,6 @@
 use super::forward::DevPortForward;
 use super::*;
-use lingxia_control_protocol::dev_pairing::random_token;
+use lingxia_control_protocol::dev_pairing::{random_token, usb_bootstrap_payload};
 use lingxia_host_config::DevPairingConfig;
 
 pub(super) fn execute_android(mut ctx: DevContext) -> Result<()> {
@@ -57,7 +57,7 @@ pub(super) fn execute_android(mut ctx: DevContext) -> Result<()> {
     if ctx.installed.is_some() && usb_device.is_none() && !has_paired_android && ctx.background {
         return Err(NeedsPairingError::new("android").into());
     }
-    // Bind `[::]` so both USB reverse (`127.0.0.1`) and wireless LAN/mDNS work.
+    // Bind every IPv4 interface so both USB reverse (`127.0.0.1`) and wireless LAN work.
     let (mut server, ports) = start_forwarded_server_lan(&ctx, platform_name)?;
     let host_ws_url = server.ws_url();
     let session = server.session().clone();
@@ -125,7 +125,10 @@ pub(super) fn execute_android(mut ctx: DevContext) -> Result<()> {
                     application_id: Some(application_id.clone()),
                     main_activity: None,
                     restart: false,
-                    dev_bootstrap: Some(usb_bootstrap.clone()),
+                    dev_bootstrap: Some(usb_bootstrap_payload(
+                        &usb_bootstrap,
+                        &identity.cli_key_b64(),
+                    )),
                 }) {
                     eprintln!("  ! USB bootstrap launch failed ({err}); opening wireless pairing");
                     if !open_window

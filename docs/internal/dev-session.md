@@ -153,14 +153,26 @@ Ed25519 identity (`$LINGXIA_HOME/dev/identity`) and a paired-device table
 (Ed25519 signature + HMAC-SHA256 device token) on both WebSocket and HTTP
 bundle endpoints (`X-LingXia-*` headers; `?token=` is rejected). Local builds
 bake a single-use bootstrap token in `app.json` (`devPairing`); `--no-build`
-Android/HarmonyOS launches inject a single-use bootstrap token over USB
-(`lxDevBootstrap`); wireless prebuilt hosts display a 2-minute 6-digit PIN on
+Android/HarmonyOS launches inject a single-use bootstrap over USB
+(`lxDevBootstrap`, iOS `LX_DEV_BOOTSTRAP`) as `<token>.<cli_key>`: the app
+pins that key as it pins a paired CLI's and refuses a bootstrap without one,
+so a LAN peer cannot stand in for the CLI; wireless prebuilt hosts display a 2-minute 6-digit PIN on
 the phone that the developer enters in the CLI (`lingxia dev pair` or
 `lingxia dev -p <platform>`, SPAKE2, max 3 attempts). When `pair` flips from `0`
 to `1`, the mDNS advertiser re-registers under a `-pair` suffix so mobile OS
 browsers emit a fresh `serviceFound` event. One session binds one device at a
 time. The LAN address skips VPN and container ranges (`LINGXIA_DEV_HOST`
 overrides).
+
+Dev is IPv4 only: the mobile listener binds `0.0.0.0` (never `[::]`, which
+would also listen on the machine's public IPv6 address and is v6-only on
+Windows), the CLI advertises an IPv4 `ip=`, and phones dial IPv4 addresses.
+A session listening past loopback mints a
+session token: a plain `Hello` (`lxdev`, a controller) must come from loopback
+and carry it, because `adb reverse`/`hdc rport` make every app on the phone
+loopback too. `ws_url` in the session record carries the token. The phone
+acts on `revoked` only after verifying the challenge against a CLI key it
+already trusted; the CLI sends no revoke before the challenge.
 
 Android and HarmonyOS runtimes send an `app_state` event
 (`{"foreground": bool}`) on connect and on each change. While it reports

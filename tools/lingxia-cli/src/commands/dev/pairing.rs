@@ -11,7 +11,7 @@ use lingxia_control_protocol::dev_session::DEV_SESSION_PROTOCOL_VERSION;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
@@ -424,8 +424,7 @@ fn try_android_usb_auto_connect(
         host: server.port(),
     };
     let forward = super::forward::DevPortForward::android(Some(&serial), ports).ok()?;
-    let token = dev_pairing::random_token();
-    server.set_usb_bootstrap(Some(host_pkg.clone()), token.clone());
+    let token = server.set_usb_bootstrap(Some(host_pkg.clone()), dev_pairing::random_token())?;
 
     for _ in 0..5 {
         if server.runtime_connected() {
@@ -473,8 +472,7 @@ fn try_harmony_usb_auto_connect(
         host: server.port(),
     };
     let forward = super::forward::DevPortForward::harmony(Some(&serial), ports).ok()?;
-    let token = dev_pairing::random_token();
-    server.set_usb_bootstrap(Some(host_bundle.clone()), token.clone());
+    let token = server.set_usb_bootstrap(Some(host_bundle.clone()), dev_pairing::random_token())?;
 
     for _ in 0..5 {
         if server.runtime_connected() {
@@ -566,8 +564,7 @@ fn try_ios_usb_auto_connect(
         return None;
     }
 
-    let token = dev_pairing::random_token();
-    server.set_usb_bootstrap(host_hint, token.clone());
+    let token = server.set_usb_bootstrap(host_hint, dev_pairing::random_token())?;
     let env_json = serde_json::json!({
         "LINGXIA_DEV_HOST": endpoints.join(","),
         "LX_DEV_BOOTSTRAP": token,
@@ -874,7 +871,7 @@ pub fn execute_pair(platform: Option<String>) -> Result<()> {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
 
     let server =
-        super::server::start_server_at_with_roots(&cwd, &cwd, "[::]", 0, stop.clone(), None)?;
+        super::server::start_server_at_with_roots(&cwd, &cwd, "0.0.0.0", 0, stop.clone(), None)?;
     let (pin_rx, paired_rx) = server.enable_pairing_interactive(
         identity,
         None,
@@ -988,22 +985,41 @@ fn write_private_file(path: &Path, bytes: &[u8]) -> Result<()> {
         fs::create_dir_all(parent)
             .with_context(|| format!("Failed to create {}", parent.display()))?;
     }
-    let tmp = path.with_extension("tmp");
-    fs::write(&tmp, bytes).with_context(|| format!("Failed to write {}", tmp.display()))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600))
-            .with_context(|| format!("Failed to chmod 0600 {}", tmp.display()))?;
-    }
-    fs::rename(&tmp, path)
-        .with_context(|| format!("Failed to rename {} to {}", tmp.display(), path.display()))?;
+    // A temp file is created 0600 (the key is never readable by others, even briefly) and
+    // under its own name, so two sessions saving at once do not write into one file.
+    let parent = path.parent().unwrap_or(Path::new("."));
+    let mut tmp = tempfile::NamedTempFile::new_in(parent)
+        .with_context(|| format!("Failed to create a temp file in {}", parent.display()))?;
+    tmp.write_all(bytes)
+        .with_context(|| format!("Failed to write {}", tmp.path().display()))?;
+    tmp.persist(path)
+        .with_context(|| format!("Failed to save {}", path.display()))?;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_private_file_is_replaced_owner_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("devices.json");
+        write_private_file(&path, b"one").unwrap();
+        write_private_file(&path, b"two").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"two");
+        assert_eq!(
+            fs::read_dir(dir.path()).unwrap().count(),
+            1,
+            "no temp file stays"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+    }
 
     #[test]
     fn identity_persists_and_reloads() {

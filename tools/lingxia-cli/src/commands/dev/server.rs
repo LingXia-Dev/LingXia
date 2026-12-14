@@ -87,14 +87,18 @@ pub(crate) type PairingChannels = (
 );
 
 impl DevServerHandle {
-    /// Connectable ws URL for same-machine peers. A physical-device server
-    /// may bind `0.0.0.0`, which is not a destination address, so render it as
-    /// loopback for local `lxdev`.
+    /// Connectable ws URL for same-machine peers, with the session token when it has one.
+    /// A physical-device server binds `0.0.0.0`, which is not a destination address, so
+    /// render it as loopback for local `lxdev`.
     pub fn ws_url(&self) -> String {
-        if self.ws_addr.ip().is_unspecified() {
+        let url = if self.ws_addr.ip().is_unspecified() {
             format!("ws://127.0.0.1:{}", self.ws_addr.port())
         } else {
             format!("ws://{}", self.ws_addr)
+        };
+        match &self.state.auth_token {
+            Some(token) => lingxia_control_protocol::dev_session::ws_url_with_token(&url, token),
+            None => url,
         }
     }
 
@@ -170,13 +174,23 @@ impl DevServerHandle {
         }
     }
 
-    pub(crate) fn set_usb_bootstrap(&self, host_id: Option<String>, token: String) {
-        if let Some(pairing) = self.state.pairing.get() {
-            if let Some(hid) = host_id {
-                *pairing.host_id.lock().unwrap_or_else(|e| e.into_inner()) = Some(hid);
-            }
-            pairing.set_bootstrap(token);
+    /// Arms `token` as the session's one-time bootstrap. The payload a USB launch hands the
+    /// app, `None` before pairing is enabled.
+    pub(crate) fn set_usb_bootstrap(
+        &self,
+        host_id: Option<String>,
+        token: String,
+    ) -> Option<String> {
+        let pairing = self.state.pairing.get()?;
+        if let Some(hid) = host_id {
+            *pairing.host_id.lock().unwrap_or_else(|e| e.into_inner()) = Some(hid);
         }
+        let payload = lingxia_control_protocol::dev_pairing::usb_bootstrap_payload(
+            &token,
+            &pairing.identity.cli_key_b64(),
+        );
+        pairing.set_bootstrap(token);
+        Some(payload)
     }
 
     pub fn runtime_connected(&self) -> bool {
@@ -475,7 +489,9 @@ impl PairingServerState {
         device_id == f || device_id.starts_with(f) || device_name.eq_ignore_ascii_case(f)
     }
 
-    fn claim_device(&self, device_id: &str, device_name: &str) -> Result<(), String> {
+    /// Binds the session to `device_id` until the returned claim drops, however the
+    /// connection ends.
+    fn claim_device(&self, device_id: &str, device_name: &str) -> Result<DeviceClaim<'_>, String> {
         if !self.matches_device_filter(device_id, device_name) {
             return Err(format!(
                 "This session is restricted to device '{}'; '{}' ({}) is not allowed.",
@@ -495,7 +511,10 @@ impl PairingServerState {
             ));
         }
         *guard = Some((device_id.to_string(), device_name.to_string()));
-        Ok(())
+        Ok(DeviceClaim {
+            pairing: self,
+            device_id: device_id.to_string(),
+        })
     }
 
     fn release_device(&self, device_id: &str) {
@@ -503,6 +522,18 @@ impl PairingServerState {
         if guard.as_ref().is_some_and(|(id, _)| id == device_id) {
             *guard = None;
         }
+    }
+}
+
+/// A device's hold on its session; see [`PairingServerState::claim_device`].
+struct DeviceClaim<'a> {
+    pairing: &'a PairingServerState,
+    device_id: String,
+}
+
+impl Drop for DeviceClaim<'_> {
+    fn drop(&mut self) {
+        self.pairing.release_device(&self.device_id);
     }
 }
 
@@ -2152,6 +2183,15 @@ pub fn start_server_on_with_stop(
     )
 }
 
+/// The token a plain Hello must present. Past loopback anyone on the network could say Hello,
+/// and adb/hdc reverse makes every app on the phone loopback: such a session mints one, which
+/// `ws_url` gives this machine's `lxdev`.
+fn session_token(given: Option<String>, addr: SocketAddr) -> Option<String> {
+    given.or_else(|| {
+        (!addr.ip().is_loopback()).then(lingxia_control_protocol::dev_pairing::random_token)
+    })
+}
+
 fn start_server_on_with_roots(
     session_root: &Path,
     content_root: &Path,
@@ -2176,6 +2216,7 @@ fn start_server_on_with_roots(
     let ws_addr = listener
         .local_addr()
         .context("Failed to resolve dev websocket address")?;
+    let auth_token = session_token(auth_token, ws_addr);
     let writer = Arc::new(SessionLogWriter::new(&session)?);
     // The one prepare a dev session runs: before the first build, then the
     // companion keeps generated inputs live and watcher rebuilds skip it.
@@ -2449,6 +2490,13 @@ fn handle_connection(
     writer: &SessionLogWriter,
     state: &Arc<DevServerState>,
 ) -> Result<()> {
+    // A peer that never finishes its request or handshake must not hold a thread for good.
+    stream
+        .set_read_timeout(Some(PRE_AUTH_TIMEOUT))
+        .context("Failed to set the dev connection read timeout")?;
+    stream
+        .set_write_timeout(Some(PRE_AUTH_TIMEOUT))
+        .context("Failed to set the dev connection write timeout")?;
     if !is_websocket_request(&stream)? {
         return handle_http_connection(stream, state.as_ref());
     }
@@ -2457,6 +2505,13 @@ fn handle_connection(
 
     // Mobile dev-bridge pairing & mutual auth paths.
     if let Some(pairing) = state.pairing.get() {
+        if let DevSessionMessage::PairInit { device_id, .. }
+        | DevSessionMessage::AuthInit { device_id, .. } = &first
+            && !lingxia_control_protocol::dev_pairing::is_device_id(device_id)
+        {
+            let _ = websocket.close(None);
+            return Err(anyhow!("Rejected a device with a malformed id"));
+        }
         match first {
             DevSessionMessage::PairInit {
                 version,
@@ -2484,7 +2539,7 @@ fn handle_connection(
                 mode,
                 cli_id,
             } => {
-                let Some(bound_id) = handle_mutual_auth(
+                let Some(claim) = handle_mutual_auth(
                     &mut websocket,
                     pairing,
                     version,
@@ -2507,11 +2562,9 @@ fn handle_connection(
                     build: peer_build,
                 } = hello
                 else {
-                    pairing.release_device(&bound_id);
                     return Err(anyhow!("Expected Runtime Hello after mutual auth"));
                 };
                 if !lingxia_control_protocol::dev_session::compat::speaks_dev_protocol(version) {
-                    pairing.release_device(&bound_id);
                     let _ = websocket.close(None);
                     return Err(anyhow!(
                         "Unsupported dev session protocol version {version}; this CLI speaks {}",
@@ -2520,14 +2573,17 @@ fn handle_connection(
                 }
                 state.runtime_rejected.store(false, Ordering::Release);
                 if state.report_view_wire(peer_build.as_ref()) {
-                    pairing.release_device(&bound_id);
                     return Ok(());
                 }
+                admit(&mut websocket)?;
                 state.set_runtime_build(peer_build);
                 state.runtime_connected_now();
-                super::pairing::write_bound_device(Some(state.output.root()), Some(&bound_id));
+                super::pairing::write_bound_device(
+                    Some(state.output.root()),
+                    Some(&claim.device_id),
+                );
                 let res = handle_devtool_connection(websocket, writer, state);
-                pairing.release_device(&bound_id);
+                drop(claim);
                 super::pairing::write_bound_device(Some(state.output.root()), None);
                 return res;
             }
@@ -2543,7 +2599,19 @@ fn handle_connection(
                 ));
             }
             other => {
-                // Controller (`lxdev`) on loopback still connects directly with Hello.
+                // A paired session listens on every interface: a plain Hello is this
+                // machine's `lxdev`, from loopback and with the session token.
+                let local = websocket
+                    .get_ref()
+                    .peer_addr()
+                    .is_ok_and(|addr| addr.ip().to_canonical().is_loopback());
+                if !local {
+                    let _ = websocket.close(None);
+                    return Err(anyhow!(
+                        "Rejected a dev websocket client from another machine: a paired session \
+                         takes controllers only on loopback"
+                    ));
+                }
                 return handle_hello_connection(websocket, handshake_token, other, writer, state);
             }
         }
@@ -2589,6 +2657,7 @@ fn handle_hello_connection(
             "Rejected dev websocket client with a missing or wrong session token"
         ));
     }
+    admit(&mut websocket)?;
     match role {
         DevSessionRole::Runtime => {
             state.runtime_rejected.store(false, Ordering::Release);
@@ -2737,8 +2806,22 @@ fn handle_pair_handshake(
         return Ok(());
     }
 
-    // Close pairing window, issue fresh deviceToken bound to device_id, and persist.
-    pairing.pairing_open.store(false, Ordering::Release);
+    // Close pairing window, issue fresh deviceToken bound to device_id, and persist. Taken
+    // at once: handshakes queued behind the PIN prompt may not grant once another paired
+    // or the window locked.
+    if !pairing.pairing_open.swap(false, Ordering::AcqRel) {
+        let _ = send_wire_message(
+            websocket,
+            &DevSessionMessage::PairResult {
+                ok: false,
+                encrypted_grant: None,
+                aead_nonce: None,
+                error: Some("Pairing window is closed".to_string()),
+            },
+        );
+        let _ = websocket.close(None);
+        return Ok(());
+    }
     pairing.close_pairing_window_mdns();
 
     let device_token = random_token();
@@ -2785,10 +2868,11 @@ fn handle_pair_handshake(
     Ok(())
 }
 
+/// The authenticated device's claim on the session; `None` when it was turned away.
 #[allow(clippy::too_many_arguments)]
-fn handle_mutual_auth(
+fn handle_mutual_auth<'a>(
     websocket: &mut WebSocket<TcpStream>,
-    pairing: &PairingServerState,
+    pairing: &'a PairingServerState,
     version: u32,
     device_id: String,
     device_name: String,
@@ -2796,7 +2880,7 @@ fn handle_mutual_auth(
     client_nonce: String,
     mode: lingxia_control_protocol::dev_session::AuthMode,
     expected_cli_id: Option<String>,
-) -> Result<Option<String>> {
+) -> Result<Option<DeviceClaim<'a>>> {
     use lingxia_control_protocol::dev_pairing::{
         encrypt_bootstrap_device_token, random_nonce, random_token, verify_auth_proof,
     };
@@ -2909,19 +2993,22 @@ fn handle_mutual_auth(
                     "Rejected device '{device_name}' ({device_id}): invalid HMAC proof"
                 ));
             }
-            if let Err(reason) = pairing.claim_device(&device_id, &device_name) {
-                let _ = send_wire_message(
-                    websocket,
-                    &DevSessionMessage::AuthResult {
-                        ok: false,
-                        encrypted_device_token: None,
-                        aead_nonce: None,
-                        error: Some(reason.clone()),
-                        revoked: false,
-                    },
-                );
-                return Err(anyhow!("{reason}"));
-            }
+            let claim = match pairing.claim_device(&device_id, &device_name) {
+                Ok(claim) => claim,
+                Err(reason) => {
+                    let _ = send_wire_message(
+                        websocket,
+                        &DevSessionMessage::AuthResult {
+                            ok: false,
+                            encrypted_device_token: None,
+                            aead_nonce: None,
+                            error: Some(reason.clone()),
+                            revoked: false,
+                        },
+                    );
+                    return Err(anyhow!("{reason}"));
+                }
+            };
             let _ = pairing.devices.touch_last_seen(&device_id);
             send_wire_message(
                 websocket,
@@ -2939,7 +3026,7 @@ fn handle_mutual_auth(
                 platform,
                 &device_id[..device_id.len().min(8)]
             );
-            Ok(Some(device_id))
+            Ok(Some(claim))
         }
         AuthMode::Bootstrap => {
             let bootstrap_token = {
@@ -2979,19 +3066,22 @@ fn handle_mutual_auth(
                     "Rejected bootstrap auth from '{device_name}' ({device_id}): token invalid or already used"
                 ));
             };
-            if let Err(reason) = pairing.claim_device(&device_id, &device_name) {
-                let _ = send_wire_message(
-                    websocket,
-                    &DevSessionMessage::AuthResult {
-                        ok: false,
-                        encrypted_device_token: None,
-                        aead_nonce: None,
-                        error: Some(reason.clone()),
-                        revoked: false,
-                    },
-                );
-                return Err(anyhow!("{reason}"));
-            }
+            let claim = match pairing.claim_device(&device_id, &device_name) {
+                Ok(claim) => claim,
+                Err(reason) => {
+                    let _ = send_wire_message(
+                        websocket,
+                        &DevSessionMessage::AuthResult {
+                            ok: false,
+                            encrypted_device_token: None,
+                            aead_nonce: None,
+                            error: Some(reason.clone()),
+                            revoked: false,
+                        },
+                    );
+                    return Err(anyhow!("{reason}"));
+                }
+            };
             let new_device_token = random_token();
             let (ct, nonce) = encrypt_bootstrap_device_token(
                 &bootstrap_token,
@@ -3035,7 +3125,7 @@ fn handle_mutual_auth(
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .send((device_name, platform));
-            Ok(Some(device_id))
+            Ok(Some(claim))
         }
     }
 }
@@ -3043,6 +3133,28 @@ fn handle_mutual_auth(
 /// Capture the session credential from the HTTP upgrade target. Protocol
 /// messages carry identity and capabilities, never transport credentials.
 #[allow(clippy::result_large_err)] // Tungstenite fixes this type in its callback contract.
+/// How long a peer that has not authenticated may take per read or write.
+const PRE_AUTH_TIMEOUT: Duration = Duration::from_secs(10);
+/// The largest message a peer that has not authenticated may send: a hello, a pairing step.
+const PRE_AUTH_MAX_MESSAGE_BYTES: usize = 64 * 1024;
+
+/// Lifts the pre-auth bounds once `websocket`'s peer is admitted: a session idles for as long
+/// as it likes and carries frames up to the session limit.
+fn admit(websocket: &mut WebSocket<TcpStream>) -> Result<()> {
+    let stream = websocket.get_mut();
+    stream
+        .set_read_timeout(None)
+        .context("Failed to clear the dev websocket read timeout")?;
+    stream
+        .set_write_timeout(None)
+        .context("Failed to clear the dev websocket write timeout")?;
+    websocket.set_config(|config| {
+        config.max_frame_size = Some(DEV_SESSION_MAX_MESSAGE_BYTES);
+        config.max_message_size = Some(DEV_SESSION_MAX_MESSAGE_BYTES);
+    });
+    Ok(())
+}
+
 fn accept_websocket(stream: TcpStream) -> Result<(WebSocket<TcpStream>, Option<String>)> {
     let mut handshake_token = None;
     let mut websocket = accept_hdr(stream, |request: &Request, response: Response| {
@@ -3051,9 +3163,10 @@ fn accept_websocket(stream: TcpStream) -> Result<(WebSocket<TcpStream>, Option<S
         Ok(response)
     })
     .map_err(|err| anyhow!("Failed to accept websocket: {err}"))?;
+    // Until `admit`: a peer anyone on the network can be may not hold 40 MiB of memory.
     websocket.set_config(|config| {
-        config.max_frame_size = Some(DEV_SESSION_MAX_MESSAGE_BYTES);
-        config.max_message_size = Some(DEV_SESSION_MAX_MESSAGE_BYTES);
+        config.max_frame_size = Some(PRE_AUTH_MAX_MESSAGE_BYTES);
+        config.max_message_size = Some(PRE_AUTH_MAX_MESSAGE_BYTES);
     });
     Ok((websocket, handshake_token))
 }
@@ -3083,10 +3196,13 @@ fn handle_http_connection(mut stream: TcpStream, state: &DevServerState) -> Resu
         .map(|(path, _)| path)
         .unwrap_or(raw_target);
 
+    // A paired device's request is answered with a MAC it checks: see `sign_http_response`.
+    let mut signer = None;
     if let Some(pairing) = state.pairing.get() {
-        if !verify_paired_http_request(&request, pairing, method, target) {
+        let Some(signed) = verify_paired_http_request(&request, pairing, method, target) else {
             return write_http_error(&mut stream, 403, "Forbidden");
-        }
+        };
+        signer = Some(signed);
     } else {
         let presented = lingxia_control_protocol::dev_session::token_from_ws_url(raw_target);
         if !state.authorizes(presented.as_deref()) {
@@ -3095,21 +3211,41 @@ fn handle_http_connection(mut stream: TcpStream, state: &DevServerState) -> Resu
     }
     // The runtime reads 404 as "not published here" and keeps its own
     // source; any other failure is an error it reports and backs off from.
-    match handle_dev_lxapp_http_request(state, target) {
-        Ok(Some((content_type, body))) => {
-            write_http_response(&mut stream, 200, content_type, &body)
-        }
-        Ok(None) => write_http_error(&mut stream, 404, "Not Found"),
-        Err(err) => write_http_error(&mut stream, 400, &err.to_string()),
-    }
+    let (status, content_type, body) = match handle_dev_lxapp_http_request(state, target) {
+        Ok(Some((content_type, body))) => (200, content_type, body),
+        Ok(None) => (404, "text/plain; charset=utf-8", b"Not Found".to_vec()),
+        Err(err) => (
+            400,
+            "text/plain; charset=utf-8",
+            err.to_string().into_bytes(),
+        ),
+    };
+    let response_auth = match signer {
+        Some((token, nonce)) => Some(
+            lingxia_control_protocol::dev_pairing::sign_http_response(
+                &token, &nonce, status, &body,
+            )
+            .map_err(|err| anyhow!(err))?,
+        ),
+        None => None,
+    };
+    write_signed_http_response(
+        &mut stream,
+        status,
+        content_type,
+        &body,
+        response_auth.as_deref(),
+    )
 }
 
+/// The paired device's token and the request's nonce, which sign the response; `None` when
+/// the request is not a paired device's.
 fn verify_paired_http_request(
     raw_request: &str,
     pairing: &PairingServerState,
     method: &str,
     path: &str,
-) -> bool {
+) -> Option<(String, String)> {
     use lingxia_control_protocol::dev_pairing::{
         HTTP_HEADER_AUTH, HTTP_HEADER_DEVICE, HTTP_HEADER_NONCE, HTTP_HEADER_TIMESTAMP,
         HttpAuthHeaders, verify_http_request,
@@ -3136,10 +3272,10 @@ fn verify_paired_http_request(
     let (Some(device_id), Some(timestamp), Some(nonce), Some(auth)) =
         (device_id, timestamp, nonce, auth)
     else {
-        return false;
+        return None;
     };
     let Ok(Some(record)) = pairing.devices.find_by_id(&device_id) else {
-        return false;
+        return None;
     };
     let now_secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -3152,6 +3288,7 @@ fn verify_paired_http_request(
         auth,
     };
     verify_http_request(&record.device_token, method, path, &headers, now_secs)
+        .then_some((record.device_token, headers.nonce))
 }
 
 fn read_http_request_head(stream: &mut TcpStream) -> Result<String> {
@@ -3350,6 +3487,16 @@ fn write_http_response(
     content_type: &str,
     body: &[u8],
 ) -> Result<()> {
+    write_signed_http_response(stream, status, content_type, body, None)
+}
+
+fn write_signed_http_response(
+    stream: &mut TcpStream,
+    status: u16,
+    content_type: &str,
+    body: &[u8],
+    response_auth: Option<&str>,
+) -> Result<()> {
     let reason = match status {
         200 => "OK",
         400 => "Bad Request",
@@ -3364,8 +3511,15 @@ fn write_http_response(
          Content-Length: {}\r\n\
          Access-Control-Allow-Origin: *\r\n\
          Cache-Control: no-store\r\n\
+         {}\
          Connection: close\r\n\r\n",
-        body.len()
+        body.len(),
+        response_auth
+            .map(|auth| format!(
+                "{}: {auth}\r\n",
+                lingxia_control_protocol::dev_pairing::HTTP_HEADER_RESPONSE_AUTH
+            ))
+            .unwrap_or_default(),
     )
     .context("Failed to write HTTP response headers")?;
     stream
@@ -4214,13 +4368,13 @@ mod tests {
     use super::{
         AttachedLxapp, DevServerState, RelayWait, TEST_RUN_LEASE, accept_websocket, dev_port,
         handle_watch_request, persist_runtime_events, read_wire_message, resolve_lxapp_dir,
-        route_runtime_message, send_wire_message, wait_for_result,
+        route_runtime_message, send_wire_message, session_token, wait_for_result,
     };
     use lingxia_control_protocol::dev_session::{
         DEV_SESSION_PROTOCOL_VERSION, DevSessionMessage, DevSessionRole, WatchPauseArgs,
         capabilities,
     };
-    use std::net::TcpListener;
+    use std::net::{SocketAddr, TcpListener};
     use std::path::PathBuf;
     use std::sync::atomic::AtomicBool;
     use std::sync::{Arc, mpsc};
@@ -5375,6 +5529,15 @@ mod tests {
     }
 
     #[test]
+    fn a_session_past_loopback_needs_a_token() {
+        let lan: SocketAddr = "0.0.0.0:0".parse().unwrap();
+        let local: SocketAddr = "127.0.0.1:0".parse().unwrap();
+        assert!(session_token(None, lan).is_some_and(|token| !token.is_empty()));
+        assert_eq!(session_token(None, local), None);
+        assert_eq!(session_token(Some("t".into()), lan).as_deref(), Some("t"));
+    }
+
+    #[test]
     fn websocket_upgrade_captures_token_independently_of_hello() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
@@ -5486,12 +5649,29 @@ mod large_frame_tests {
         let server = std::thread::spawn(move || {
             let (stream, _) = listener.accept().unwrap();
             let (mut socket, _) = super::accept_websocket(stream).unwrap();
+            super::admit(&mut socket).unwrap();
             assert_eq!(socket.read().unwrap().to_text().unwrap().len(), bytes);
         });
         let (mut socket, _) = tungstenite::connect(format!("ws://{address}")).unwrap();
         socket
             .send(tungstenite::Message::Text("a".repeat(bytes).into()))
             .unwrap();
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn a_peer_not_yet_admitted_may_not_send_a_large_frame() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let (mut socket, _) = super::accept_websocket(stream).unwrap();
+            assert!(socket.read().is_err());
+        });
+        let (mut socket, _) = tungstenite::connect(format!("ws://{address}")).unwrap();
+        let _ = socket.send(tungstenite::Message::Text(
+            "a".repeat(super::PRE_AUTH_MAX_MESSAGE_BYTES + 1).into(),
+        ));
         server.join().unwrap();
     }
 }

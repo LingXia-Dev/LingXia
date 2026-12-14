@@ -11,6 +11,9 @@ const LINGXIA_DIR: &str = "lingxia";
 const DEV_LXAPPS_DIR: &str = "dev-lxapps";
 const LOCAL_MANIFEST_FILE: &str = ".lingxia-dev-manifest.json";
 const HTTP_TIMEOUT: Duration = Duration::from_secs(3);
+/// The largest response a sync reads: a bundle well past any dev lxapp, short of exhausting
+/// the phone.
+const MAX_RESPONSE_BYTES: u64 = 512 * 1024 * 1024;
 /// More changed files than this come as one archive instead of one request each.
 const PER_FILE_MAX: usize = 4;
 /// The largest zstd window a dev bundle archive may use (the dev server's).
@@ -389,6 +392,7 @@ fn http_get(
         "GET {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n",
         parsed.path, parsed.host_header
     );
+    let mut request_nonce = None;
     if let Some(auth) = auth {
         let sign_path = parsed
             .path
@@ -419,6 +423,7 @@ fn http_get(
             lingxia_control_protocol::dev_pairing::HTTP_HEADER_AUTH,
             headers.auth,
         );
+        request_nonce = Some(headers.nonce);
     }
     request.push_str("\r\n");
     stream
@@ -426,9 +431,50 @@ fn http_get(
         .map_err(|err| format!("failed to send request {}: {}", url, err))?;
     let mut response = Vec::new();
     stream
+        .take(MAX_RESPONSE_BYTES + 1)
         .read_to_end(&mut response)
         .map_err(|err| format!("failed to read response {}: {}", url, err))?;
-    parse_http_response(url, &response)
+    if response.len() as u64 > MAX_RESPONSE_BYTES {
+        return Err(format!(
+            "response from {url} is over {MAX_RESPONSE_BYTES} bytes"
+        ));
+    }
+    let (status, body) = parse_http_response(url, &response)?;
+    // A signed request's answer must be the paired CLI's: whoever now holds a remembered
+    // address, or sits on the path, could otherwise serve this app code.
+    if let (Some(auth), Some(nonce)) = (auth, request_nonce) {
+        let signed = response_header(
+            &response,
+            lingxia_control_protocol::dev_pairing::HTTP_HEADER_RESPONSE_AUTH,
+        )
+        .is_some_and(|mac| {
+            lingxia_control_protocol::dev_pairing::verify_http_response(
+                &auth.device_token,
+                &nonce,
+                status,
+                &body,
+                mac,
+            )
+        });
+        if !signed {
+            return Err(format!(
+                "response from {url} is not signed by the paired CLI"
+            ));
+        }
+    }
+    Ok((status, body))
+}
+
+/// The value of header `name` in a raw response, if it has one.
+fn response_header<'a>(response: &'a [u8], name: &str) -> Option<&'a str> {
+    let end = response
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")?;
+    let head = std::str::from_utf8(&response[..end]).ok()?;
+    head.lines().skip(1).find_map(|line| {
+        let (key, value) = line.split_once(':')?;
+        key.trim().eq_ignore_ascii_case(name).then(|| value.trim())
+    })
 }
 
 /// One request's timeout: the per-request bound, cut to what the deadline leaves.
@@ -605,6 +651,16 @@ mod tests {
         assert!(short <= Duration::from_millis(500) && !short.is_zero());
         assert_eq!(request_timeout(now), None);
         assert_eq!(request_timeout(now - Duration::from_secs(1)), None);
+    }
+
+    #[test]
+    fn a_response_header_is_found_in_any_case() {
+        let response = b"HTTP/1.1 200 OK\r\nx-lingxia-response-auth: mac\r\n\r\nbody";
+        assert_eq!(
+            super::response_header(response, "X-LingXia-Response-Auth"),
+            Some("mac")
+        );
+        assert_eq!(super::response_header(response, "X-Other"), None);
     }
 
     #[test]

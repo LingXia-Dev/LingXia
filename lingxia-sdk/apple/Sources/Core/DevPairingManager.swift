@@ -319,8 +319,8 @@ final class DevPairingManager: NSObject, NetServiceBrowserDelegate, NetServiceDe
                 guard let base = buf.baseAddress else { return "" }
                 return String(cString: base)
             }
-            // Skip link-local IPv6 scope suffixes when IPv4 is available.
-            if str.hasPrefix("fe80:") { return nil }
+            // Dev is IPv4 only: the CLI listens on `0.0.0.0`.
+            if str.contains(":") { return nil }
             return str
         }
     }

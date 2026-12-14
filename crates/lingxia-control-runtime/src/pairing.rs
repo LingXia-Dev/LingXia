@@ -114,7 +114,7 @@ struct PairingRuntime {
     fallback_dir: RwLock<Option<PathBuf>>,
     state: Mutex<Option<StoredPairingState>>,
     discovered: RwLock<BTreeMap<String, DiscoveredCli>>,
-    usb_bootstrap: Mutex<Option<String>>,
+    usb_bootstrap: Mutex<Option<UsbBootstrap>>,
     device_name: RwLock<Option<String>>,
     last_error: RwLock<Option<String>>,
     active_pin: Mutex<Option<ActivePinSession>>,
@@ -306,21 +306,43 @@ pub fn discovered_clis() -> Vec<DiscoveredCli> {
         .collect()
 }
 
-/// Inject a one-time USB bootstrap token received from an Android Intent extra
-/// (`lxDevBootstrap`) or HarmonyOS Want parameter (`lxDevBootstrap`).
-pub fn inject_usb_bootstrap(token: String) {
-    let trimmed = token.trim().to_string();
-    if trimmed.is_empty() {
+/// A USB launch's one-time token and the key of the CLI it is for.
+#[derive(Clone)]
+pub(crate) struct UsbBootstrap {
+    pub token: String,
+    pub cli_id: String,
+    pub cli_key: String,
+}
+
+/// Inject a one-time USB bootstrap received from an Android Intent extra or HarmonyOS Want
+/// parameter (`lxDevBootstrap`), or iOS `LX_DEV_BOOTSTRAP`. One without the CLI's key is
+/// refused: any peer could then answer it.
+pub fn inject_usb_bootstrap(payload: String) {
+    let parsed = lingxia_control_protocol::dev_pairing::parse_usb_bootstrap(&payload).and_then(
+        |(token, cli_key)| {
+            let cli_id =
+                lingxia_control_protocol::dev_pairing::cli_id_from_key_b64(cli_key).ok()?;
+            Some(UsbBootstrap {
+                token: token.to_string(),
+                cli_id,
+                cli_key: cli_key.to_string(),
+            })
+        },
+    );
+    let Some(bootstrap) = parsed else {
+        if !payload.trim().is_empty() {
+            log::warn!("Ignored a USB dev bootstrap without a valid CLI key; update `lingxia`");
+        }
         return;
-    }
+    };
     *runtime()
         .usb_bootstrap
         .lock()
-        .unwrap_or_else(|e| e.into_inner()) = Some(trimmed);
+        .unwrap_or_else(|e| e.into_inner()) = Some(bootstrap);
     notify_bridge();
 }
 
-pub(crate) fn peek_usb_bootstrap() -> Option<String> {
+pub(crate) fn peek_usb_bootstrap() -> Option<UsbBootstrap> {
     runtime()
         .usb_bootstrap
         .lock()
@@ -563,7 +585,15 @@ fn clear_pin_if_id(id: u64) {
     }
 }
 
+/// What `pair_with_pin` fails with when the peer's SPAKE2 confirm shows it does not hold
+/// this PIN: a wrong PIN typed in the terminal, or a guess.
+const WRONG_PIN: &str = "Wrong PIN";
+/// Wrong PINs one code survives, as the CLI allows: each peer that proves nothing is a
+/// guess at the code, and a LAN peer could otherwise guess for the whole window.
+const MAX_WRONG_PINS: u32 = 3;
+
 fn run_pin_session_worker(id: u64, code: String, expires_at: Instant, cancelled: Arc<AtomicBool>) {
+    let mut wrong = 0;
     loop {
         if cancelled.load(Ordering::Relaxed) || Instant::now() >= expires_at {
             clear_pin_if_id(id);
@@ -600,7 +630,15 @@ fn run_pin_session_worker(id: u64, code: String, expires_at: Instant, cancelled:
                         clear_pin_if_id(id);
                         return;
                     }
-                    if err.contains("Wrong PIN") || err.contains("invalid pairing code") {
+                    if err == WRONG_PIN {
+                        wrong += 1;
+                        if wrong >= MAX_WRONG_PINS {
+                            set_last_error(Some(
+                                "Pairing stopped after 3 wrong PINs; start it again".to_string(),
+                            ));
+                            clear_pin_if_id(id);
+                            return;
+                        }
                         set_pin_status(id, "Wrong PIN — try again in terminal");
                         std::thread::sleep(Duration::from_millis(300));
                         break;
@@ -692,8 +730,13 @@ fn pair_with_pin(
         return Err("unexpected message waiting for PairResult".to_string());
     };
 
-    if !ok || !server_ok {
-        let msg = error.unwrap_or_else(|| "invalid pairing code".to_string());
+    // The confirm, not the peer's word, says whether it holds the PIN.
+    if !server_ok {
+        set_last_error(Some(WRONG_PIN.to_string()));
+        return Err(WRONG_PIN.to_string());
+    }
+    if !ok {
+        let msg = error.unwrap_or_else(|| "pairing rejected by CLI".to_string());
         set_last_error(Some(msg.clone()));
         return Err(msg);
     }
@@ -849,4 +892,25 @@ fn fallback_file_path() -> Option<PathBuf> {
         .unwrap_or_else(|e| e.into_inner())
         .as_ref()
         .map(|dir| dir.join(PAIRING_FILE_NAME))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lingxia_control_protocol::dev_pairing::{CliIdentity, usb_bootstrap_payload};
+
+    #[test]
+    fn a_usb_bootstrap_pins_the_cli_it_names() {
+        clear_usb_bootstrap();
+        inject_usb_bootstrap("bare-token".to_string());
+        assert!(peek_usb_bootstrap().is_none(), "no key, no bootstrap");
+
+        let identity = CliIdentity::generate();
+        inject_usb_bootstrap(usb_bootstrap_payload("tok", &identity.cli_key_b64()));
+        let usb = peek_usb_bootstrap().unwrap();
+        assert_eq!(usb.token, "tok");
+        assert_eq!(usb.cli_id, identity.cli_id());
+        assert_eq!(usb.cli_key, identity.cli_key_b64());
+        clear_usb_bootstrap();
+    }
 }

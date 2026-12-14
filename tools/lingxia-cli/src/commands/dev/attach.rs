@@ -8,8 +8,8 @@
 
 use super::lxapp_watch::read_app_id;
 use super::{
-    PlatformType, log_store, loopback_ws_url, pairing, platform_session_name, print_dev_banner,
-    server, stop_dev_server, take_over_target_session,
+    PlatformType, log_store, pairing, platform_session_name, print_dev_banner, server,
+    stop_dev_server, take_over_target_session,
 };
 use anyhow::{Context, Result, anyhow};
 use colored::Colorize;
@@ -125,7 +125,7 @@ fn host_and_attach(request: AttachRequest) -> Result<()> {
         platform,
         PlatformType::Ios | PlatformType::Android | PlatformType::Harmony
     );
-    let bind_host = if is_mobile { "[::]" } else { "127.0.0.1" };
+    let bind_host = if is_mobile { "0.0.0.0" } else { "127.0.0.1" };
     let port = server::dev_port(&source.to_string_lossy(), platform_name);
     let mut server = server::start_server_at_with_roots(
         &source,
@@ -175,7 +175,7 @@ fn host_and_attach(request: AttachRequest) -> Result<()> {
         paired_rx = Some(prx);
     }
 
-    let host_ws_url = loopback_ws_url(server.port());
+    let host_ws_url = server.ws_url();
     let registration = log_store::register_session_with_content(
         &source,
         server.session(),

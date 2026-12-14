@@ -28,6 +28,8 @@ pub const HTTP_HEADER_DEVICE: &str = "X-LingXia-Device";
 pub const HTTP_HEADER_TIMESTAMP: &str = "X-LingXia-Timestamp";
 pub const HTTP_HEADER_NONCE: &str = "X-LingXia-Nonce";
 pub const HTTP_HEADER_AUTH: &str = "X-LingXia-Auth";
+/// The CLI's MAC over a signed request's response: see [`sign_http_response`].
+pub const HTTP_HEADER_RESPONSE_AUTH: &str = "X-LingXia-Response-Auth";
 
 /// Maximum clock skew accepted for HTTP bundle HMAC timestamps.
 pub const HTTP_AUTH_MAX_SKEW_SECS: i64 = 300;
@@ -207,6 +209,19 @@ pub fn random_token() -> String {
     URL_SAFE_NO_PAD.encode(bytes)
 }
 
+/// What a USB launch hands the app (`lxDevBootstrap`, `LX_DEV_BOOTSTRAP`): the one-time
+/// token and the CLI's public key, so the app trusts only that CLI with it. Neither
+/// base64url half holds a `.`.
+pub fn usb_bootstrap_payload(token: &str, cli_key_b64: &str) -> String {
+    format!("{token}.{cli_key_b64}")
+}
+
+/// The token and CLI key of a [`usb_bootstrap_payload`]; `None` when either is missing.
+pub fn parse_usb_bootstrap(payload: &str) -> Option<(&str, &str)> {
+    let (token, cli_key) = payload.trim().split_once('.')?;
+    (!token.is_empty() && !cli_key.is_empty()).then_some((token, cli_key))
+}
+
 /// Generate a random 256-bit nonce encoded as base64url (no pad).
 pub fn random_nonce() -> String {
     random_token()
@@ -217,6 +232,12 @@ pub fn random_device_id() -> String {
     let mut bytes = [0u8; 16];
     rand::rngs::OsRng.fill_bytes(&mut bytes);
     hex_encode(&bytes)
+}
+
+/// Whether `id` has the form [`random_device_id`] gives. A peer's id is checked before
+/// it is logged, cut or stored.
+pub fn is_device_id(id: &str) -> bool {
+    (8..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// Generate a random 6-digit pairing code (`000000..=999999`).
@@ -560,7 +581,8 @@ pub fn verify_http_request(
     headers: &HttpAuthHeaders,
     now_unix_secs: i64,
 ) -> bool {
-    if (now_unix_secs - headers.timestamp).abs() > HTTP_AUTH_MAX_SKEW_SECS {
+    // `abs_diff`: the timestamp is the peer's, and `now - i64::MIN` overflows.
+    if now_unix_secs.abs_diff(headers.timestamp) > HTTP_AUTH_MAX_SKEW_SECS as u64 {
         return false;
     }
     if headers.nonce.is_empty() || headers.device_id.is_empty() {
@@ -602,6 +624,43 @@ fn compute_http_hmac(
     mac.update(b"\n");
     mac.update(device_id.as_bytes());
     Ok(URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes()))
+}
+
+const HTTP_RESPONSE_DOMAIN: &[u8] = b"lingxia-dev-http-response-v1";
+
+/// `HMAC-SHA256(device_token, domain ‖ request nonce ‖ status ‖ SHA-256(body))`: proves a
+/// response came from the CLI the device paired with, for this request. Without it any host
+/// at a remembered address, or on the path, could serve the device a bundle.
+pub fn sign_http_response(
+    device_token_b64: &str,
+    request_nonce: &str,
+    status: u16,
+    body: &[u8],
+) -> Result<String, String> {
+    let token_bytes = URL_SAFE_NO_PAD
+        .decode(device_token_b64.trim())
+        .map_err(|err| format!("invalid device token: {err}"))?;
+    let mut mac =
+        HmacSha256::new_from_slice(&token_bytes).map_err(|err| format!("HMAC key error: {err}"))?;
+    mac.update(HTTP_RESPONSE_DOMAIN);
+    mac.update(&(request_nonce.len() as u64).to_be_bytes());
+    mac.update(request_nonce.as_bytes());
+    mac.update(&status.to_be_bytes());
+    mac.update(&Sha256::digest(body));
+    Ok(URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes()))
+}
+
+/// Whether `auth` is [`sign_http_response`] of this response to the request sent with
+/// `request_nonce`.
+pub fn verify_http_response(
+    device_token_b64: &str,
+    request_nonce: &str,
+    status: u16,
+    body: &[u8],
+    auth: &str,
+) -> bool {
+    sign_http_response(device_token_b64, request_nonce, status, body)
+        .is_ok_and(|expected| ct_eq_b64(&expected, auth))
 }
 
 // ---------------------------------------------------------------------------
@@ -689,6 +748,59 @@ fn hex_encode(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_device_id_is_hex() {
+        assert!(is_device_id(&random_device_id()));
+        assert!(!is_device_id("abcdefg\u{e9}12"));
+        assert!(!is_device_id("abc"));
+        assert!(!is_device_id(&"a".repeat(65)));
+    }
+
+    #[test]
+    fn an_extreme_timestamp_is_out_of_skew() {
+        let token = random_token();
+        for timestamp in [i64::MIN, i64::MAX] {
+            let mut headers = sign_http_request("dev", &token, "GET", "/a", 0).unwrap();
+            headers.timestamp = timestamp;
+            assert!(!verify_http_request(
+                &token,
+                "GET",
+                "/a",
+                &headers,
+                1_700_000_000
+            ));
+        }
+    }
+
+    #[test]
+    fn a_response_mac_binds_the_request_status_and_body() {
+        let token = random_token();
+        let auth = sign_http_response(&token, "n1", 200, b"bundle").unwrap();
+        assert!(verify_http_response(&token, "n1", 200, b"bundle", &auth));
+        assert!(!verify_http_response(&token, "n2", 200, b"bundle", &auth));
+        assert!(!verify_http_response(&token, "n1", 404, b"bundle", &auth));
+        assert!(!verify_http_response(&token, "n1", 200, b"bundlx", &auth));
+        assert!(!verify_http_response(
+            &random_token(),
+            "n1",
+            200,
+            b"bundle",
+            &auth
+        ));
+    }
+
+    #[test]
+    fn a_usb_bootstrap_carries_its_cli_key() {
+        let identity = CliIdentity::generate();
+        let payload = usb_bootstrap_payload("tok", &identity.cli_key_b64());
+        assert_eq!(
+            parse_usb_bootstrap(&payload),
+            Some(("tok", identity.cli_key_b64().as_str()))
+        );
+        assert_eq!(parse_usb_bootstrap("tok"), None);
+        assert_eq!(parse_usb_bootstrap("tok."), None);
+    }
+
     use super::*;
 
     #[test]
