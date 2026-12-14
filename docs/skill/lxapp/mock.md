@@ -1,7 +1,7 @@
 # Mocks: who answers the app's calls
 
-The app calls `fetch`, a native route (`native.notes.list()`), or a Worker
-Function. In development, for each call:
+The app calls `fetch` (Logic's, or a GPU page's of an http(s) URL), a native
+route (`native.notes.list()`), or a Worker Function. In development, for each call:
 
 ```text
 test route  >  scenario rule  >  selection → mock handler (mocks/) | real backend

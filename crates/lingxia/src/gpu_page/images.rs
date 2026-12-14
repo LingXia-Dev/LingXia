@@ -3,8 +3,24 @@
 use super::{Token, page_of};
 use tokio::sync::oneshot;
 
-/// The View host names a `fetch` body with this prefix: it reads under the fetch cap.
+/// The View host names a `fetch` body with this prefix: it reads under the fetch cap. A `HEAD`
+/// is `fetch-head:`. Both are `lingxia_view::platform::FETCH_SOURCE`'s.
 const FETCH_SOURCE: &str = "fetch:";
+const FETCH_HEAD_SOURCE: &str = "fetch-head:";
+/// Ends a `fetch` answer: body, type, type length (u16 LE), status (u16 LE), this. The View
+/// host's `fetch_answer` reads it back; the platform adapters between carry the bytes as they are.
+const FETCH_TRAILER: &[u8; 4] = b"LXF1";
+
+fn fetch_answer(response: lxapp::host::ViewFetchResponse) -> Vec<u8> {
+    let mut bytes = response.body;
+    let content_type = response.content_type.unwrap_or_default();
+    let content_type = &content_type.as_bytes()[..content_type.len().min(u16::MAX as usize)];
+    bytes.extend_from_slice(content_type);
+    bytes.extend_from_slice(&(content_type.len() as u16).to_le_bytes());
+    bytes.extend_from_slice(&response.status.to_le_bytes());
+    bytes.extend_from_slice(FETCH_TRAILER);
+    bytes
+}
 
 /// An in-flight load; dropping it cancels the load.
 pub(crate) struct ImageLoad {
@@ -29,9 +45,12 @@ pub(crate) fn load_image(
             // Sent or dropped: either way the owner gave up on this load.
             _ = cancelled => return,
             result = async {
-                match source.strip_prefix(FETCH_SOURCE) {
-                    Some(body) => page.load_gpu_fetch_bytes(body).await,
-                    None => page.load_gpu_image_bytes(&source).await,
+                if let Some(body) = source.strip_prefix(FETCH_HEAD_SOURCE) {
+                    page.load_gpu_fetch(body, true).await.map(fetch_answer)
+                } else if let Some(body) = source.strip_prefix(FETCH_SOURCE) {
+                    page.load_gpu_fetch(body, false).await.map(fetch_answer)
+                } else {
+                    page.load_gpu_image_bytes(&source).await
                 }
             } => result,
         };

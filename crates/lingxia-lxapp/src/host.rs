@@ -47,8 +47,14 @@ pub use page_state::{PageCallGuard, PageState, clear_page_state, track_page_call
 mod embedded_document_probe;
 #[cfg(all(feature = "automation", feature = "js-appservice"))]
 mod native_mocks;
+mod view_fetch;
 #[cfg(all(feature = "automation", feature = "js-appservice"))]
 pub use native_mocks::{NativeMockHook, register_native_mock_hook};
+pub(crate) use view_fetch::view_fetch_hook;
+pub use view_fetch::{
+    ViewFetchFuture, ViewFetchHook, ViewFetchResponse, ViewFetchResult, ViewFetchStep,
+    register_view_fetch_hook,
+};
 mod navigation;
 pub(crate) use navigation::follow_link_without_logic;
 mod navigator;

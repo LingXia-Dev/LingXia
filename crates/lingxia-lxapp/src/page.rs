@@ -2621,17 +2621,54 @@ impl PageInstance {
         }
     }
 
-    /// A body a GPU page's `fetch` reads: a package file, managed `lx://` URI, or granted
-    /// http(s) URL, under the fetch cap.
-    pub async fn load_gpu_fetch_bytes(
-        &self,
-        source: &str,
-    ) -> Result<Vec<u8>, lingxia_error::Error> {
+    /// What a GPU page's `fetch` reads: a package file, managed `lx://` URI, or granted http(s)
+    /// URL, under the fetch cap; `head` asks a URL for its headers alone. In a dev build a test
+    /// route, scenario or mock may answer an http(s) request after the grant, before the store.
+    pub async fn load_gpu_fetch(&self, source: &str, head: bool) -> crate::host::ViewFetchResult {
+        use crate::host::{ViewFetchResponse, ViewFetchStep};
         let kind = crate::lxapp::GpuFile::Fetch;
-        if source.starts_with("https://") || source.starts_with("http://") {
-            return self.load_gpu_remote_bytes(source, kind).await;
+        if !(source.starts_with("https://") || source.starts_with("http://")) {
+            let body = self.gpu_file_bytes(source, kind)?;
+            return Ok(ViewFetchResponse {
+                status: 200,
+                content_type: None,
+                body: if head { Vec::new() } else { body },
+            });
         }
-        self.gpu_file_bytes(source, kind)
+        let request = self.gpu_remote_request(source, kind)?;
+        let app = self.owning_lxapp();
+        let method = if head { "HEAD" } else { "GET" };
+        let then = match crate::host::view_fetch_hook()
+            .and_then(|hook| hook.intercept(&app, method, source))
+        {
+            Some(step) => match step.await {
+                ViewFetchStep::Answer(answer) => return answer,
+                ViewFetchStep::Network(then) => Some(then),
+            },
+            None => None,
+        };
+        let real = if head {
+            lingxia_transfer::store::head(&request)
+                .await
+                .map(|meta| ViewFetchResponse {
+                    status: meta.status,
+                    content_type: meta.content_type,
+                    body: Vec::new(),
+                })
+                .map_err(store_error)
+        } else {
+            self.gpu_remote_fetch(request, kind)
+                .await
+                .map(|(body, content_type)| ViewFetchResponse {
+                    status: 200,
+                    content_type,
+                    body,
+                })
+        };
+        match then {
+            Some(then) => then(real),
+            None => real,
+        }
     }
 
     fn gpu_file_bytes(
@@ -2670,6 +2707,19 @@ impl PageInstance {
         source: &str,
         kind: crate::lxapp::GpuFile,
     ) -> Result<Vec<u8>, lingxia_error::Error> {
+        let request = self.gpu_remote_request(source, kind)?;
+        self.gpu_remote_fetch(request, kind)
+            .await
+            .map(|(body, _)| body)
+    }
+
+    /// The store request for a granted http(s) URL; refused here, before any cache hit, when
+    /// the owning app's policy refuses it now.
+    fn gpu_remote_request(
+        &self,
+        source: &str,
+        kind: crate::lxapp::GpuFile,
+    ) -> Result<lingxia_transfer::store::FetchRequest, lingxia_error::Error> {
         if self.renderer() != PageRenderer::Gpu
             || source.len() > view_limits::SOURCE_BYTES
             || source.contains('\0')
@@ -2680,19 +2730,14 @@ impl PageInstance {
             )));
         }
         let app = self.owning_lxapp();
-        let uri: rong_rt::http::Uri = source.parse().map_err(|_| {
-            lingxia_error::Error::invalid_arg(format!("invalid {} URL", kind.name()))
+        // Scheme, grant and session, judged now: a cache hit answers to the policy as it is.
+        crate::network_access::check_url_policy(&app, source).map_err(|error| {
+            lingxia_error::Error::invalid_arg(format!(
+                "{} URL is not allowed: {}",
+                kind.name(),
+                error.message()
+            ))
         })?;
-        // Cache hits must still pass the current owning app's grant.
-        if app.session.is_cancelled() || !uri.host().is_some_and(|host| app.is_domain_allowed(host))
-        {
-            return Err(lingxia_error::Error::invalid_arg(format!(
-                "{} URL is not allowed",
-                kind.name()
-            )));
-        }
-        let store = lingxia_transfer::store::shared()
-            .ok_or_else(|| lingxia_error::Error::internal("HTTP store unavailable"))?;
         // A plugin's pages keep their bytes apart from the host lxapp's, as its files are.
         let partition = match self.plugin_id() {
             Some(plugin_id) => format!("{}/plugin:{plugin_id}", app.appid),
@@ -2707,29 +2752,29 @@ impl PageInstance {
         // what the origin says now, or fails, as the Web's does.
         request.stale_on_error = !matches!(kind, crate::lxapp::GpuFile::Fetch);
         request.guard = Some(crate::network_access::guard(app.clone()));
-        let bytes = store.fetch_bytes(request).await.map_err(|error| {
-            use lingxia_transfer::store::FetchErrorKind;
-            match error.kind {
-                FetchErrorKind::Status(404 | 410) => lingxia_error::Error::not_found(error.message),
-                FetchErrorKind::TooLarge => lingxia_error::Error::invalid_data(error.message),
-                FetchErrorKind::Timeout => lingxia_error::Error::timeout(error.message),
-                FetchErrorKind::StorageFull => {
-                    lingxia_service::storage::StorageShort::unknown().into()
-                }
-                FetchErrorKind::InvalidUrl | FetchErrorKind::InsecureScheme => {
-                    lingxia_error::Error::invalid_arg(error.message)
-                }
-                _ => lingxia_error::Error::network(error.to_string()),
-            }
-        })?;
-        if app.session.is_cancelled() {
+        Ok(request)
+    }
+
+    /// The body and its type, through the store.
+    async fn gpu_remote_fetch(
+        &self,
+        request: lingxia_transfer::store::FetchRequest,
+        kind: crate::lxapp::GpuFile,
+    ) -> Result<(Vec<u8>, Option<String>), lingxia_error::Error> {
+        let store = lingxia_transfer::store::shared()
+            .ok_or_else(|| lingxia_error::Error::internal("HTTP store unavailable"))?;
+        let mut body = Vec::new();
+        let meta = store
+            .fetch_into(request, &mut body)
+            .await
+            .map_err(store_error)?;
+        if self.owning_lxapp().session.is_cancelled() {
             return Err(lingxia_error::Error::internal(format!(
                 "{} owner has closed",
                 kind.name()
             )));
         }
-        // The store's buffer is handed over, not copied.
-        Ok(Vec::from(bytes))
+        Ok((body, meta.content_type))
     }
 
     /// The URL the platform player opens for `<video src>`: a granted http(s) URL as is, a
@@ -3758,6 +3803,21 @@ fn data_image_bytes(source: &str) -> Result<Vec<u8>, lingxia_error::Error> {
     base64::engine::general_purpose::STANDARD_NO_PAD
         .decode(trimmed.unwrap_or(&compact))
         .map_err(|_| invalid())
+}
+
+/// A store failure as the error a page's load reports.
+fn store_error(error: lingxia_transfer::store::FetchError) -> lingxia_error::Error {
+    use lingxia_transfer::store::FetchErrorKind;
+    match error.kind {
+        FetchErrorKind::Status(404 | 410) => lingxia_error::Error::not_found(error.message),
+        FetchErrorKind::TooLarge => lingxia_error::Error::invalid_data(error.message),
+        FetchErrorKind::Timeout => lingxia_error::Error::timeout(error.message),
+        FetchErrorKind::StorageFull => lingxia_service::storage::StorageShort::unknown().into(),
+        FetchErrorKind::InvalidUrl | FetchErrorKind::InsecureScheme => {
+            lingxia_error::Error::invalid_arg(error.message)
+        }
+        _ => lingxia_error::Error::network(error.to_string()),
+    }
 }
 
 #[cfg(test)]

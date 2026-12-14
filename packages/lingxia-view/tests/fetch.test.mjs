@@ -7,11 +7,18 @@ function host(t, files) {
   const asked = [], arrived = new Map();
   let next = 0;
   globalThis.__lingxiaPackageBase = 'lx://lxapp/demo/';
-  globalThis.__lingxiaFetch = source => { asked.push(source); return ++next; };
+  const heads = [];
+  globalThis.__lingxiaFetch = (source, head) => { asked.push(source); heads.push(head === true); return ++next; };
   globalThis.__lingxiaTakeBytes = id => { const bytes = arrived.get(id) ?? null; arrived.delete(id); return bytes; };
   t.after(() => { for (const name of ['__lingxiaPackageBase', '__lingxiaFetch', '__lingxiaTakeBytes']) delete globalThis[name]; });
   return {
     asked,
+    heads,
+    /** Answers `id` as the shell does for an http(s) response: `body` with `status` and `type`. */
+    respond(id, body, status, type) {
+      arrived.set(id, new Uint8Array(body).buffer);
+      fetchDone(id, null, status, type);
+    },
     answer(id, error) {
       const source = asked[id - 1];
       if (error === undefined && files[source]) arrived.set(id, new Uint8Array(files[source]).buffer);
@@ -58,6 +65,7 @@ test('http(s) and lx:// URLs go to the host as given; HEAD answers without a bod
   const remote = fetch('https://cdn.example.com/m.glb?v=1');
   const managed = fetch('lx://userdata/save.json', { method: 'HEAD' });
   assert.deepEqual(io.asked, ['https://cdn.example.com/m.glb?v=1', 'lx://userdata/save.json']);
+  assert.deepEqual(io.heads, [false, true], 'HEAD asks the shell for headers alone');
   io.answer(1);
   io.answer(2);
   const got = await remote;
@@ -141,4 +149,27 @@ test('Response wraps any body, a Blob read when the body is', async () => {
   const headers = new Headers([['B', '1'], ['a', '2']]);
   headers.append('b', '3');
   assert.deepEqual([...headers], [['a', '2'], ['b', '1, 3']]);
+});
+
+test('an http(s) answer keeps the status and type the origin gave', async t => {
+  const io = host(t, {});
+  const failing = fetch('https://api.example.com/levels.json');
+  io.respond(1, new TextEncoder().encode('busy'), 503, 'text/plain');
+  const response = await failing;
+  assert.equal(response.status, 503);
+  assert.equal(response.ok, false);
+  assert.equal(response.headers.get('content-type'), 'text/plain');
+  assert.equal(await response.text(), 'busy');
+});
+
+test('what this fetch would not send rejects instead of going unsaid', async t => {
+  const io = host(t, {});
+  await assert.rejects(fetch('https://api.example.com/me', { headers: { Authorization: 'Bearer x' } }), error => error instanceof TypeError && /authorization header is never sent.*Logic/.test(error.message));
+  await assert.rejects(fetch('https://api.example.com/me', { credentials: 'include' }), /credentials are never sent/);
+  await assert.rejects(fetch('https://api.example.com/me', { method: 'POST' }), /POST is not supported.*useAction/);
+  assert.equal(io.asked.length, 0);
+  // What engines' loaders pass: no headers, Accept, the default credentials.
+  fetch('public/a.bin', { headers: {}, credentials: 'same-origin' });
+  fetch('public/b.bin', { headers: new Headers({ Accept: '*/*' }), credentials: 'omit' });
+  assert.deepEqual(io.asked, ['public/a.bin', 'public/b.bin']);
 });

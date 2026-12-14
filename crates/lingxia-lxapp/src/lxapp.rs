@@ -7268,7 +7268,18 @@ mod manifest_reload_tests {
         let mib = 1 << 20;
         let model: Vec<u8> = (0..9 * mib).map(|i| (i % 251) as u8).collect();
         std::fs::write(temp.path().join("model.glb"), &model).unwrap();
-        assert_eq!(page.load_gpu_fetch_bytes("model.glb").await.unwrap(), model);
+        assert_eq!(
+            page.load_gpu_fetch("model.glb", false).await.unwrap().body,
+            model
+        );
+        // HEAD reads no body.
+        assert!(
+            page.load_gpu_fetch("model.glb", true)
+                .await
+                .unwrap()
+                .body
+                .is_empty()
+        );
         assert!(
             page.load_gpu_image_bytes("model.glb")
                 .await
@@ -7282,16 +7293,20 @@ mod manifest_reload_tests {
         };
         sized("scene.bin", 63 * mib as u64);
         assert_eq!(
-            page.load_gpu_fetch_bytes("scene.bin").await.unwrap().len(),
+            page.load_gpu_fetch("scene.bin", false)
+                .await
+                .unwrap()
+                .body
+                .len(),
             63 * mib
         );
         sized("huge.bin", 64 * mib as u64 + 1);
-        let error = page.load_gpu_fetch_bytes("huge.bin").await.unwrap_err();
+        let error = page.load_gpu_fetch("huge.bin", false).await.unwrap_err();
         assert_eq!(error.code(), lingxia_error::code::QUOTA);
         assert!(error.to_string().contains("fetch resource exceeds 64 MiB"));
         // A remote body passes the same grant as an image's.
         assert!(
-            page.load_gpu_fetch_bytes("http://127.0.0.1/scene.bin")
+            page.load_gpu_fetch("http://127.0.0.1/scene.bin", false)
                 .await
                 .unwrap_err()
                 .to_string()

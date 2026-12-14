@@ -15,8 +15,8 @@ static NEXT_FETCH: AtomicU32 = AtomicU32::new(1);
 /// The page's fetches, by the id it holds.
 #[derive(Default)]
 pub(super) struct Fetches {
-    /// Asked for and not yet handed to the host.
-    wanted: Vec<(u32, String)>,
+    /// Asked for and not yet handed to the host: id, source, and whether it is a `HEAD`.
+    wanted: Vec<(u32, String, bool)>,
     /// In flight; an id the page gave up on meanwhile is dropped on arrival.
     loading: HashSet<u32>,
     /// Arrived bytes, until the page takes them in the call that tells it.
@@ -31,13 +31,16 @@ pub(super) fn install(context: &JSContext, fetches: &Shared) -> Result<(), Strin
     global
         .set(
             "__lingxiaFetch",
-            JSFunc::new(context, move |path: String| {
-                let id = NEXT_FETCH.fetch_add(1, Ordering::Relaxed);
-                let mut fetches = asked.borrow_mut();
-                fetches.wanted.push((id, path));
-                fetches.loading.insert(id);
-                f64::from(id)
-            })
+            JSFunc::new(
+                context,
+                move |path: String, head: rong::function::Optional<bool>| {
+                    let id = NEXT_FETCH.fetch_add(1, Ordering::Relaxed);
+                    let mut fetches = asked.borrow_mut();
+                    fetches.wanted.push((id, path, head.0.unwrap_or(false)));
+                    fetches.loading.insert(id);
+                    f64::from(id)
+                },
+            )
             .map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string())?;
@@ -61,30 +64,49 @@ pub(super) fn install(context: &JSContext, fetches: &Shared) -> Result<(), Strin
 }
 
 impl super::ViewSession {
-    /// The files the page asked for since the last call, by id.
-    pub fn take_fetches(&self) -> Vec<(u32, String)> {
+    /// The files the page asked for since the last call, by id, with whether each is a `HEAD`.
+    pub fn take_fetches(&self) -> Vec<(u32, String, bool)> {
         std::mem::take(&mut self.fetches.borrow_mut().wanted)
     }
 
     /// A file the page fetched arrived or failed with the transport's `IMAGE_*: message`: the
     /// page hears it, and takes the bytes as an `ArrayBuffer` in that call.
     pub fn fetch_loaded(&mut self, id: u32, bytes: Result<Vec<u8>, String>) -> Result<(), String> {
+        self.fetch_answered(
+            id,
+            bytes.map(|body| crate::platform::FetchAnswer {
+                body,
+                status: 200,
+                content_type: None,
+            }),
+        )
+    }
+
+    /// A fetch answered with its status and type, or failed with the transport's
+    /// `IMAGE_*: message`.
+    pub fn fetch_answered(
+        &mut self,
+        id: u32,
+        answer: Result<crate::platform::FetchAnswer, String>,
+    ) -> Result<(), String> {
         let fetches = Rc::clone(&self.fetches);
-        let error = {
+        let (error, status, content_type) = {
             let mut fetches = fetches.borrow_mut();
             if !fetches.loading.remove(&id) {
                 return Ok(());
             }
-            match bytes {
-                Ok(bytes) => {
-                    fetches.arrived.insert(id, bytes);
-                    "null".to_owned()
+            match answer {
+                Ok(answer) => {
+                    fetches.arrived.insert(id, answer.body);
+                    let content_type = serde_json::to_string(&answer.content_type)
+                        .unwrap_or_else(|_| "null".into());
+                    ("null".to_owned(), answer.status, content_type)
                 }
-                Err(error) => fetch_error(&error).to_string(),
+                Err(error) => (fetch_error(&error).to_string(), 0, "null".to_owned()),
             }
         };
         let result = self.eval(&format!(
-            "typeof __lingxiaFetchDone === 'function' && __lingxiaFetchDone({id}, {error})"
+            "typeof __lingxiaFetchDone === 'function' && __lingxiaFetchDone({id}, {error}, {status}, {content_type})"
         ));
         // Bytes the page did not take (it threw, or no longer waits) are not kept.
         fetches.borrow_mut().arrived.remove(&id);

@@ -149,6 +149,12 @@ flowchart LR
     makes (Logic `fetch`, View `fetch`, images, media, downloads): the host caches some of what
     it fetches, so a network on the way must not be able to rewrite it. Host-owned fetches
     (registry icons, favicons, update packages) are outside this policy.
+  - A GPU page's `fetch` of an http(s) URL is judged by the policy (scheme, grant, session)
+    before the HTTP store is consulted, then passes the dev build's `ViewFetchHook` (test
+    routes, scenarios, mocks, capture) before the store, so nothing those answer is stored.
+    The shell frames the answer for the View host with its status and type
+    (`lingxia_view::platform::FETCH_TRAILER`); a `HEAD` is `fetch-head:` and never touches
+    the store.
   - **Dev-session relaxation**: private IPs are allowed in dev sessions **only** when the request
     host is a literal IP address (and still permitted by `trusted_domains`). A domain resolving to
     a LAN IP is still rejected even in dev mode.

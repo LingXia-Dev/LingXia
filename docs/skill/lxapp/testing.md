@@ -167,10 +167,12 @@ const slow = await t.app.logic.eval({ timeout: 30_000 }, async ({ lx }, key: str
 
 ## Faking the network
 
-`t.app.network` answers the app's Logic `fetch` and `lx.network.sse`, so tests reach
-error, loading and streaming states through the real data layer; never add test
-hooks to product code. WebView requests are not routed, and hosts outside the
-app's [network grant](../native/permissions.md) are never faked.
+`t.app.network` answers the app's Logic `fetch` and `lx.network.sse`, and a GPU page's
+`fetch` of an http(s) URL, so tests reach error, loading and streaming states through
+the real data layer; never add test hooks to product code. A page's `fetch` reads a
+body whole: a route's `sse`, or a mock's `sse`, `hang` or `patchJson`, rejects it.
+WebView requests and `<image>`/`<video>` sources are not routed, and hosts outside
+the app's [network grant](../native/permissions.md) are never faked.
 
 ```ts
 test('rename shows the not-implemented error', async (t) => {

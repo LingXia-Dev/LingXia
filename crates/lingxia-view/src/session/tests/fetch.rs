@@ -25,7 +25,7 @@ fn the_page_takes_arrived_bytes_once_and_hears_failures() {
     assert_eq!(
         wanted
             .iter()
-            .map(|(_, path)| path.as_str())
+            .map(|(_, path, _)| path.as_str())
             .collect::<Vec<_>>(),
         ["public/serpent.glb", "public/none.bin"]
     );
@@ -51,7 +51,7 @@ fn bytes_the_page_does_not_take_are_dropped() {
     );
     let mut page = ViewSession::new(&module).unwrap();
     assert_eq!(got(&mut page), "waiting");
-    let (id, _) = page.take_fetches().remove(0);
+    let (id, _, _) = page.take_fetches().remove(0);
     page.fetch_loaded(id, Ok(vec![0; 16])).unwrap();
     assert_eq!(got(&mut page), "null");
 }
@@ -65,7 +65,7 @@ fn a_page_fetches_a_package_file_as_a_standard_response() {
     page.set_package_base(Some("lx://lxapp/demo/".into()))
         .unwrap();
     assert_eq!(got(&mut page), "waiting");
-    let (id, want) = page.take_fetches().remove(0);
+    let (id, want, _) = page.take_fetches().remove(0);
     assert_eq!(want, "public/level.json");
     page.fetch_loaded(id, Ok(b"{\"level\":3}".to_vec()))
         .unwrap();
@@ -95,7 +95,11 @@ fn a_failed_fetch_arrives_with_the_transports_code() {
     );
     let mut page = ViewSession::new(&module).unwrap();
     got(&mut page);
-    let ids: Vec<u32> = page.take_fetches().into_iter().map(|(id, _)| id).collect();
+    let ids: Vec<u32> = page
+        .take_fetches()
+        .into_iter()
+        .map(|(id, _, _)| id)
+        .collect();
     for (id, error) in ids.into_iter().zip([
         "E_NOT_FOUND: gone",
         "E_QUOTA: image resource exceeds 8 MiB",
@@ -129,5 +133,42 @@ fn a_fetch_body_past_the_image_cap_arrives_whole_and_one_past_the_fetch_cap_name
     assert_eq!(
         got(&mut page),
         "9437184 7 | TypeError fetch: lx://lxapp/demo/public/huge.bin is larger than 64 MiB, the most one fetch reads"
+    );
+}
+
+#[test]
+fn a_fetch_answers_with_the_status_and_type_the_shell_framed() {
+    let module = crate::session::tests::source(
+        "let asked=false;function render(){const got=useLocal('-');if(!asked){asked=true;fetch('https://api.example.com/a').then(async r=>got.set(r.status+' '+r.ok+' '+r.headers.get('content-type')+' '+await r.text()));}return h('text',{'data-testid':'got'},got.value)}",
+    );
+    let mut page = ViewSession::new(&module).unwrap();
+    assert_eq!(got(&mut page), "-");
+    let (id, source, head) = page.take_fetches().remove(0);
+    assert_eq!(
+        (source.as_str(), head),
+        ("https://api.example.com/a", false)
+    );
+    let mut framed = b"oops".to_vec();
+    framed.extend_from_slice(b"text/plain");
+    framed.extend_from_slice(&10u16.to_le_bytes());
+    framed.extend_from_slice(&503u16.to_le_bytes());
+    framed.extend_from_slice(crate::platform::FETCH_TRAILER);
+    page.fetch_answered(id, Ok(crate::platform::FetchAnswer::from_shell(framed)))
+        .unwrap();
+    got(&mut page);
+    assert_eq!(got(&mut page), "503 false text/plain oops");
+}
+
+#[test]
+fn a_head_fetch_asks_the_shell_for_headers_alone() {
+    let module = crate::session::tests::source(
+        "let asked=false;function render(){if(!asked){asked=true;fetch('https://cdn.example.com/m.glb',{method:'HEAD'});}return h('text',{'data-testid':'got'},'-')}",
+    );
+    let mut page = ViewSession::new(&module).unwrap();
+    got(&mut page);
+    let (_, source, head) = page.take_fetches().remove(0);
+    assert_eq!(
+        (source.as_str(), head),
+        ("https://cdn.example.com/m.glb", true)
     );
 }

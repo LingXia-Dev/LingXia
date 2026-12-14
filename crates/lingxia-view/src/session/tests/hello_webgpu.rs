@@ -103,7 +103,7 @@ fn frames(
 /// The host's part between frames: package files from the fixture, and image decodes.
 fn serve(page: &mut ViewSession) {
     let fixture = std::path::Path::new(ROOT).join("lingxia-sdk/fixtures/hello-webgpu");
-    for (id, path) in page.take_fetches() {
+    for (id, path, _) in page.take_fetches() {
         let bytes = std::fs::read(fixture.join(&path)).map_err(|e| e.to_string());
         page.fetch_loaded(id, bytes).unwrap();
     }

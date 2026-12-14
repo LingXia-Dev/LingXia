@@ -104,6 +104,46 @@ pub trait EnvironmentSource {
 
 /// The prefix of a source [`ImageProvider::fetch`] reads as a page `fetch` body: up to 64 MiB.
 pub const FETCH_SOURCE: &str = "fetch:";
+/// [`FETCH_SOURCE`] for a `HEAD`: the headers alone.
+pub const FETCH_HEAD_SOURCE: &str = "fetch-head:";
+
+/// A page `fetch`'s answer as the shell sends it: the body, then its type, the type's length
+/// (u16 LE), the status (u16 LE) and this mark. Bytes without the mark are a whole `200` body.
+pub const FETCH_TRAILER: &[u8; 4] = b"LXF1";
+
+/// What a fetch brought: the body, its status and type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FetchAnswer {
+    pub body: Vec<u8>,
+    pub status: u16,
+    pub content_type: Option<String>,
+}
+
+impl FetchAnswer {
+    /// Reads [`FETCH_TRAILER`]'s framing back off `bytes`, without copying the body.
+    pub fn from_shell(mut bytes: Vec<u8>) -> Self {
+        let framed = bytes.len() >= 8 && bytes.ends_with(FETCH_TRAILER);
+        if framed {
+            let n = bytes.len();
+            let status = u16::from_le_bytes([bytes[n - 6], bytes[n - 5]]);
+            let type_len = u16::from_le_bytes([bytes[n - 8], bytes[n - 7]]) as usize;
+            if let Some(type_start) = (n - 8).checked_sub(type_len) {
+                let content_type = String::from_utf8_lossy(&bytes[type_start..n - 8]).into_owned();
+                bytes.truncate(type_start);
+                return Self {
+                    body: bytes,
+                    status,
+                    content_type: (!content_type.is_empty()).then_some(content_type),
+                };
+            }
+        }
+        Self {
+            body: bytes,
+            status: 200,
+            content_type: None,
+        }
+    }
+}
 
 /// Loads authorized image bytes without blocking; completion arrives through
 /// [`crate::session::host::ViewHost::image_loaded`] with the same id.

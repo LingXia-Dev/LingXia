@@ -915,6 +915,67 @@ async fn network(
     result
 }
 
+/// A `HEAD` request: the status, type and declared length of what a GET would bring, through
+/// the request's guard, never the store.
+pub async fn head(request: &FetchRequest) -> Result<FetchMeta, FetchError> {
+    check_url(request)?;
+    let mut builder = HttpRequest::builder()
+        .method(http::Method::HEAD)
+        .uri(&request.url)
+        .header(header::USER_AGENT, rong_rt::get_user_agent());
+    for (name, value) in &request.headers {
+        builder = builder.header(name, value);
+    }
+    let mut http_request = builder
+        .body(
+            Empty::<Bytes>::new()
+                .map_err(|never| match never {})
+                .boxed(),
+        )
+        .map_err(|e| FetchError::new(FetchErrorKind::InvalidUrl, e.to_string()))?;
+    crate::tag_network_kind(&mut http_request, crate::TransferKind::Download);
+    let (_abort, abort) = tokio::sync::oneshot::channel::<()>();
+    let mut options = RequestOptions::new().with_abort(abort);
+    if let Some(connect) = request.connect_timeout {
+        options = options.with_connect_timeout(connect);
+    }
+    if let Some(guard) = &request.guard {
+        options = options.with_network_access_guard(guard.clone());
+    }
+    let exchange = async {
+        let response = host_http::send_stream(http_request, options)
+            .await
+            .map_err(|e| FetchError::new(FetchErrorKind::Network, e.to_string()))?;
+        if !response.status.is_success() {
+            return Err(FetchError::new(
+                FetchErrorKind::Status(response.status.as_u16()),
+                format!("HTTP {}", response.status),
+            ));
+        }
+        Ok(FetchMeta {
+            status: response.status.as_u16(),
+            content_type: header_string(&response.headers, header::CONTENT_TYPE),
+            size: response
+                .headers
+                .get(header::CONTENT_LENGTH)
+                .and_then(|value| value.to_str().ok()?.parse().ok())
+                .unwrap_or(0),
+            source: Source::Network,
+        })
+    };
+    crate::scope_network_owner(&request.partition, async {
+        tokio::time::timeout(request.timeout, exchange)
+            .await
+            .unwrap_or_else(|_| {
+                Err(FetchError::new(
+                    FetchErrorKind::Timeout,
+                    "request timed out",
+                ))
+            })
+    })
+    .await
+}
+
 /// The staging file a resumable download of `path` continues from.
 pub fn partial_path(path: &Path) -> PathBuf {
     path.with_extension("part")

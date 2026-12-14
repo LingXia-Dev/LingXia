@@ -18527,10 +18527,18 @@ ${site}` : ""}`);
     if (/^(https?|lx):\/\//i.test(url)) return { source: url, url };
     return null;
   }
+  var FOR_DATA = "a View page fetches resources; fetch data in Logic and read it with useRead or useAction";
+  function refuseUnsent(request2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    if (request2.method !== "GET" && request2.method !== "HEAD") throw networkError(`${request2.method} is not supported: ${FOR_DATA}`);
+    for (const [name2] of request2.headers) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      if (name2 !== "accept") throw networkError(`the ${name2} header is never sent: ${FOR_DATA}`);
+    }
+    if (request2.credentials === "include") throw networkError(`credentials are never sent: ${FOR_DATA}`);
+  }
   function fetch(input, init) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     return new Promise((resolve, reject) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const request2 = new Request(input, init);
-      if (request2.method !== "GET" && request2.method !== "HEAD") throw networkError(`${request2.method} is not supported; fetch reads with GET or HEAD`);
+      refuseUnsent(request2);
       const { signal } = request2;
       signal.throwIfAborted();
       const url = request2.url, head = request2.method === "HEAD";
@@ -18548,7 +18556,7 @@ ${site}` : ""}`);
       if (!target) throw networkError(`${url} cannot be fetched; View pages fetch package files, http(s) and lx:// URLs, and data: and blob: URLs`);
       const ask = globalThis.__lingxiaFetch;
       if (typeof ask !== "function") throw networkError("fetching needs the native renderer");
-      const id = ask(target.source);
+      const id = ask(target.source, head);
       const abort = () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         fetching.delete(id);
         reject(signal.reason);
@@ -18557,7 +18565,7 @@ ${site}` : ""}`);
       fetching.set(id, { resolve, reject, target, head, done: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return signal.removeEventListener("abort", abort)} });
     });
   }
-  function fetchDone(id, error) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+  function fetchDone(id, error, status, contentType) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const wait = fetching.get(id);
     fetching.delete(id);
     if (!wait) return;
@@ -18571,7 +18579,9 @@ ${site}` : ""}`);
     }
     const buffer = globalThis.__lingxiaTakeBytes?.(id);
     if (!(buffer instanceof ArrayBuffer)) return wait.reject(networkError(`${url} arrived but could not be read`));
-    wait.resolve(arrived(wait.head ? null : new Uint8Array(buffer), 200, "OK", url, typeOf(source3), buffer.byteLength));
+    const code = Number.isInteger(status) && status >= 200 && status <= 599 ? status : 200;
+    const type2 = typeof contentType === "string" && contentType ? contentType : typeOf(source3);
+    wait.resolve(arrived(wait.head ? null : new Uint8Array(buffer), code, code === 200 ? "OK" : "", url, type2, buffer.byteLength));
   }
 
   // src/runtime/audio-nodes.js

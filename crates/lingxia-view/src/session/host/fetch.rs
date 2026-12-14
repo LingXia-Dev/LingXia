@@ -9,7 +9,7 @@ pub(super) const FETCH_TOKEN: u64 = 1 << 61;
 
 impl<A: PlatformAdapter> Inner<A> {
     /// Worker, after View code ran: the files the page asked for since the last call.
-    pub(super) fn fetches_wanted(self: &Arc<Self>, wanted: Vec<(u32, String)>) {
+    pub(super) fn fetches_wanted(self: &Arc<Self>, wanted: Vec<(u32, String, bool)>) {
         let page = self.lifecycle.page();
         let inner = self.clone();
         self.adapter.post(Box::new(move || {
@@ -20,11 +20,16 @@ impl<A: PlatformAdapter> Inner<A> {
                 }
                 wanted
                     .into_iter()
-                    .map(|(id, path)| {
+                    .map(|(id, path, head)| {
                         main.next_fetch += 1;
                         let token = FETCH_TOKEN | main.next_fetch;
                         main.fetches.insert(token, (page, id));
-                        (token, format!("{}{path}", crate::platform::FETCH_SOURCE))
+                        let prefix = if head {
+                            crate::platform::FETCH_HEAD_SOURCE
+                        } else {
+                            crate::platform::FETCH_SOURCE
+                        };
+                        (token, format!("{prefix}{path}"))
                     })
                     .collect::<Vec<_>>()
             };
@@ -40,7 +45,9 @@ impl<A: PlatformAdapter> Inner<A> {
         };
         self.work(
             Guard::Page(page),
-            move |_, session| session.fetch_loaded(id, bytes),
+            move |_, session| {
+                session.fetch_answered(id, bytes.map(crate::platform::FetchAnswer::from_shell))
+            },
             |inner, result| match result {
                 Some(Ok(())) => {
                     inner.main().dirty = true;

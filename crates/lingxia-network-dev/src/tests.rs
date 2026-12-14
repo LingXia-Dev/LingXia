@@ -308,6 +308,11 @@ mod interceptor {
                         },
                     )?;
                     ctx.global().set("__mockLoad", mock_load)?;
+                    // The bridge a GPU page's mocked `fetch` runs in Logic.
+                    let bridge: JSFunc = ctx.eval(Source::from_bytes(
+                        super::super::view_fetch::VIEW_MOCK_BRIDGE,
+                    ))?;
+                    ctx.global().set("__viewMockBridge", bridge)?;
                     let mock_reset = JSFunc::new(&ctx, move || {
                         registry::with_registry(|routes| {
                             routes.release_mock_holds(Some(appid));
@@ -760,6 +765,68 @@ ${{error && error.stack}}` }});
         registry::with_registry(|routes| {
             assert!(routes.mocks.set(APP).unwrap().errors.is_empty());
         });
+        clear_run(OWNER);
+        registry::with_registry(|routes| {
+            routes.mocks.sets.retain(|set| set.appid != APP);
+        });
+    }
+
+    #[test]
+    fn a_pages_mocked_fetch_runs_the_logic_handler_and_carries_its_answer_back() {
+        let _serial = serial();
+        const APP: &str = "network-view-mocks";
+        const OWNER: &str = "network-view-mocks-run";
+        let out = eval_with_interceptor(
+            APP,
+            OWNER,
+            r#"(async () => {
+          const keys = ['GET **/levels', 'GET **/down', 'GET **/real', 'GET **/held', 'GET **/broken'];
+          __mockLoad(`({
+            'GET **/levels': () => ({ json: { level: 3 } }),
+            'GET **/down': () => ({ status: 500, body: 'down', delayMs: 5 }),
+            'GET **/real': () => ({ continue: true }),
+            'GET **/held': () => ({ hang: true }),
+            'GET **/broken': () => { throw new Error('nope'); },
+          })`, keys, JSON.stringify({ mock: 'all' }));
+          const ask = (key, url) => new Promise(resolve => __viewMockBridge(key, 'GET', url, 0,
+            (kind, detail, status, type, body) => resolve({
+              kind, detail, status, type,
+              text: body ? new TextDecoder().decode(new Uint8Array(body)) : null,
+            })));
+          const out = {};
+          out.levels = await ask(keys[0], 'https://api.test/levels');
+          out.down = await ask(keys[1], 'https://api.test/down');
+          out.real = (await ask(keys[2], 'https://api.test/real')).kind;
+          out.held = await ask(keys[3], 'https://api.test/held');
+          out.broken = await ask(keys[4], 'https://api.test/broken');
+          __mockReset();
+          return JSON.stringify(out);
+        })()"#,
+        );
+        let out: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(out["levels"]["kind"], "answer");
+        assert_eq!(out["levels"]["status"], 200);
+        assert_eq!(out["levels"]["type"], "application/json");
+        assert_eq!(out["levels"]["text"], r#"{"level":3}"#);
+        assert_eq!(
+            (&out["down"]["status"], &out["down"]["text"]),
+            (&serde_json::json!(500), &serde_json::json!("down"))
+        );
+        assert_eq!(out["real"], "real");
+        assert_eq!(out["held"]["kind"], "failed");
+        assert!(
+            out["held"]["detail"]
+                .as_str()
+                .unwrap()
+                .contains("reads whole")
+        );
+        assert_eq!(out["broken"]["kind"], "failed");
+        assert!(
+            out["broken"]["detail"]
+                .as_str()
+                .unwrap()
+                .contains("threw: nope")
+        );
         clear_run(OWNER);
         registry::with_registry(|routes| {
             routes.mocks.sets.retain(|set| set.appid != APP);
@@ -2777,5 +2844,129 @@ mod reclaim {
         );
         assert!(!pending(run_id));
         registry::with_registry(|routes| routes.clear_run(run_id));
+    }
+}
+
+/// GPU pages' `fetch` under the same routes as Logic's, steered in Rust.
+mod view_fetch_steering {
+    use super::super::view_fetch::{Owner, steer};
+    use super::super::*;
+    use lxapp::host::{ViewFetchResponse, ViewFetchStep};
+    use serde_json::{Value, json};
+
+    const APPID: &str = "view-fetch-test";
+    const RUN: &str = "view-fetch-run";
+
+    struct Page;
+
+    impl Owner for Page {
+        fn appid(&self) -> &str {
+            APPID
+        }
+        fn allows(&self, host: &str) -> bool {
+            host != "blocked.test"
+        }
+        fn run_in_logic(
+            &self,
+            _job: Box<dyn FnOnce(JSContext) + Send>,
+        ) -> Result<(), lingxia_error::Error> {
+            Err(lingxia_error::Error::internal("no Logic here"))
+        }
+    }
+
+    fn route(pattern: &str, action: Value) {
+        let spec = RouteSpec::new(
+            UrlMatcher::glob(pattern).unwrap(),
+            None,
+            None,
+            parse_answers(&action, None).unwrap(),
+        );
+        registry::with_registry(|routes| routes.install(RUN, APPID, spec, || true)).unwrap();
+    }
+
+    fn fetch(url: &str) -> ViewFetchStep {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(steer(Arc::new(Page), "GET".into(), url.into()))
+    }
+
+    fn real(body: &str) -> ViewFetchResponse {
+        ViewFetchResponse {
+            status: 200,
+            content_type: Some("application/json".into()),
+            body: body.as_bytes().to_vec(),
+        }
+    }
+
+    #[test]
+    fn a_route_answers_a_pages_fetch_before_the_network_and_the_run_logs_it() {
+        let _serial = super::interceptor::serial();
+        route(
+            "https://cdn.test/levels/*",
+            json!({ "status": 503, "json": { "busy": true } }),
+        );
+        route("https://cdn.test/gone", json!({ "abort": "failed" }));
+
+        let ViewFetchStep::Answer(Ok(busy)) = fetch("https://cdn.test/levels/1") else {
+            panic!("a fulfill route answers without the network");
+        };
+        assert_eq!(busy.status, 503);
+        assert_eq!(busy.content_type.as_deref(), Some("application/json"));
+        assert_eq!(
+            serde_json::from_slice::<Value>(&busy.body).unwrap(),
+            json!({ "busy": true })
+        );
+        let ViewFetchStep::Answer(Err(gone)) = fetch("https://cdn.test/gone") else {
+            panic!("an abort route rejects");
+        };
+        assert!(gone.message().contains("aborted by test route"), "{gone}");
+        // Nothing routes it: the network answers, and the page gets what it brought.
+        let ViewFetchStep::Network(then) = fetch("https://cdn.test/model.json") else {
+            panic!("an unrouted request reaches the network");
+        };
+        assert_eq!(then(Ok(real("{}"))).unwrap(), real("{}"));
+        // A route never answers a host the app's policy refuses.
+        route(
+            "https://blocked.test/**",
+            json!({ "status": 200, "body": "no" }),
+        );
+        assert!(matches!(
+            fetch("https://blocked.test/x"),
+            ViewFetchStep::Network(_)
+        ));
+
+        let actions: Vec<_> = registry::with_registry(|routes| routes.requests(RUN, APPID))
+            .iter()
+            .map(|entry| (entry.method.clone(), entry.action))
+            .collect();
+        assert_eq!(
+            &actions[..3],
+            [
+                ("GET".to_string(), "fulfill"),
+                ("GET".to_string(), "abort"),
+                ("GET".to_string(), "continue"),
+            ]
+        );
+        clear_run(RUN);
+    }
+
+    #[test]
+    fn a_patch_route_rewrites_what_the_network_brought() {
+        let _serial = super::interceptor::serial();
+        route(
+            "https://cdn.test/config.json",
+            json!({ "continue": true, "patchJson": { "level": 9 } }),
+        );
+        let ViewFetchStep::Network(then) = fetch("https://cdn.test/config.json") else {
+            panic!("a patch reaches the network first");
+        };
+        let patched = then(Ok(real(r#"{"level":1,"name":"a"}"#))).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&patched.body).unwrap(),
+            json!({ "level": 9, "name": "a" })
+        );
+        clear_run(RUN);
     }
 }

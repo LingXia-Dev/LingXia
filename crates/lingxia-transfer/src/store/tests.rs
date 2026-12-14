@@ -899,3 +899,19 @@ fn walk_bodies(root: &Path) -> Vec<PathBuf> {
         .filter(|path| path.extension().is_some_and(|ext| ext == "body"))
         .collect()
 }
+
+#[tokio::test]
+async fn head_asks_for_the_headers_alone_and_leaves_the_store_alone() {
+    let origin = Origin::start(|_, _| {
+        Some(
+            b"HTTP/1.1 200 OK\r\nContent-Type: model/gltf-binary\r\nContent-Length: 4096\r\nConnection: close\r\n\r\n"
+                .to_vec(),
+        )
+    })
+    .await;
+    let meta = head(&request(&origin, "/a.glb")).await.unwrap();
+    assert_eq!(
+        (meta.status, meta.content_type.as_deref(), meta.size),
+        (200, Some("model/gltf-binary"), 4096)
+    );
+}

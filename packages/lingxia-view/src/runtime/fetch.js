@@ -252,15 +252,28 @@ function hostSource(url) {
   return null;
 }
 
+const FOR_DATA = 'a View page fetches resources; fetch data in Logic and read it with useRead or useAction';
+
+/** Refuses what this `fetch` would not send, rather than leaving it out unsaid. */
+function refuseUnsent(request) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') throw networkError(`${request.method} is not supported: ${FOR_DATA}`);
+  for (const [name] of request.headers) {
+    if (name !== 'accept') throw networkError(`the ${name} header is never sent: ${FOR_DATA}`);
+  }
+  if (request.credentials === 'include') throw networkError(`credentials are never sent: ${FOR_DATA}`);
+}
+
 /**
- * The standard `fetch`, GET and HEAD: a package file (a path from the package root, or a URL under
- * `location.href`), an http(s) URL the app's network policy allows, a managed `lx://` URI, or a
- * `data:` or `blob:` URL. A body over `FETCH_BYTES` rejects; a missing file or a 404 answers 404.
+ * The standard `fetch` for reading resources, GET and HEAD: a package file (a path from the
+ * package root, or a URL under `location.href`), an http(s) URL the app's network policy allows,
+ * a managed `lx://` URI, or a `data:` or `blob:` URL. It sends no headers but `Accept` and no
+ * credentials, and rejects a request that asks for them. A body over `FETCH_BYTES` rejects; a
+ * missing file answers 404; an http(s) response keeps its status and type.
  */
 export function fetch(input, init) {
   return new Promise((resolve, reject) => {
     const request = new Request(input, init);
-    if (request.method !== 'GET' && request.method !== 'HEAD') throw networkError(`${request.method} is not supported; fetch reads with GET or HEAD`);
+    refuseUnsent(request);
     const { signal } = request;
     signal.throwIfAborted();
     const url = request.url, head = request.method === 'HEAD';
@@ -278,7 +291,7 @@ export function fetch(input, init) {
     if (!target) throw networkError(`${url} cannot be fetched; View pages fetch package files, http(s) and lx:// URLs, and data: and blob: URLs`);
     const ask = globalThis.__lingxiaFetch;
     if (typeof ask !== 'function') throw networkError('fetching needs the native renderer');
-    const id = ask(target.source);
+    const id = ask(target.source, head);
     const abort = () => { fetching.delete(id); reject(signal.reason); };
     signal.addEventListener('abort', abort, { once: true });
     fetching.set(id, { resolve, reject, target, head, done: () => signal.removeEventListener('abort', abort) });
@@ -286,10 +299,11 @@ export function fetch(input, init) {
 }
 
 /**
- * Native: fetch `id` arrived (take its bytes now) or failed with `error`, `{ code, message }`:
- * `code` is `not-found`, `too-large`, `network` or `refused`.
+ * Native: fetch `id` arrived (take its bytes now) with its `status` and `contentType` when the
+ * shell knows them, or failed with `error`, `{ code, message }`: `code` is `not-found`,
+ * `too-large`, `network` or `refused`.
  */
-export function fetchDone(id, error) {
+export function fetchDone(id, error, status, contentType) {
   const wait = fetching.get(id);
   fetching.delete(id);
   if (!wait) return;
@@ -303,5 +317,7 @@ export function fetchDone(id, error) {
   }
   const buffer = globalThis.__lingxiaTakeBytes?.(id);
   if (!(buffer instanceof ArrayBuffer)) return wait.reject(networkError(`${url} arrived but could not be read`));
-  wait.resolve(arrived(wait.head ? null : new Uint8Array(buffer), 200, 'OK', url, typeOf(source), buffer.byteLength));
+  const code = Number.isInteger(status) && status >= 200 && status <= 599 ? status : 200;
+  const type = typeof contentType === 'string' && contentType ? contentType : typeOf(source);
+  wait.resolve(arrived(wait.head ? null : new Uint8Array(buffer), code, code === 200 ? 'OK' : '', url, type, buffer.byteLength));
 }

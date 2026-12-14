@@ -1,5 +1,6 @@
 //! The development and test network layer: interception of an lxapp's
-//! Logic `fetch` and `Rong.SSE` (`NetworkDriver`, mocks, scenarios), and the
+//! Logic `fetch` and `Rong.SSE` and its GPU pages' `fetch` of http(s) URLs
+//! (`NetworkDriver`, mocks, scenarios; the pages' in `view_fetch`), and the
 //! traffic observer behind `lxdev network`. Development hosts and host
 //! automation runs only; a shipped product never links it.
 //!
@@ -28,10 +29,12 @@ pub mod observer;
 mod registry;
 mod scenario;
 mod test_scenario;
+mod view_fetch;
 
 pub use lingxia_control_protocol::mock::MockMode;
 pub use native::NativeMocks;
 pub use test_scenario::{JSMockDriver, JSScenario};
+pub use view_fetch::ViewFetches;
 
 /// What the automation front-end decides for the JS drivers: how a message
 /// becomes its coded error, and whether the calling context may drive an
@@ -1950,6 +1953,67 @@ pub(crate) struct LogicTarget {
 
 type Resolve = Rc<dyn Fn(&JSContext) -> Option<LogicTarget>>;
 
+/// The route and the mock selection for one request of `appid`, warning the dev session as a
+/// scenario answers or misses: the decision Logic's and GPU pages' `fetch` both follow.
+pub(crate) fn decide_request(
+    appid: &str,
+    allowed: impl Fn(&str) -> bool,
+    method: &str,
+    url: &str,
+    sent: impl FnOnce() -> SentRequest,
+    call: u64,
+) -> (Option<RouteAction>, MockDecision) {
+    let host = url
+        .parse::<http::Uri>()
+        .ok()
+        .and_then(|uri| uri.host().map(str::to_string));
+    let allowed = || host.as_deref().is_some_and(&allowed);
+    let (decision, dev_label, dev_no_match, next) = registry::with_registry(|routes| {
+        let (decision, no_match, next) =
+            routes.decide_call(appid, method, url, sent, allowed, call);
+        let dev_label = decision
+            .as_ref()
+            .filter(|decision| decision.owner == registry::DEV_SESSION_OWNER)
+            .and_then(|_| routes.dev.as_ref().map(dev::label));
+        let dev_no_match = no_match
+            .filter(|no_match| {
+                no_match
+                    .owners
+                    .iter()
+                    .any(|owner| owner == registry::DEV_SESSION_OWNER)
+            })
+            .and_then(|no_match| {
+                routes
+                    .dev
+                    .as_ref()
+                    .map(|dev| format!("dev scenario {}: {}", dev::label(dev), no_match.message))
+            });
+        (decision, dev_label, dev_no_match, next)
+    });
+    if let Some(message) = dev_no_match {
+        dev::warn(appid, message);
+    }
+    if let MockDecision::Unhandled {
+        detail,
+        first: true,
+    } = &next
+    {
+        dev::warn(appid, detail.clone());
+    }
+    let action = decision.map(|decision| decision.action);
+    if let (Some(label), Some(action)) = (dev_label, &action) {
+        dev::warn(
+            appid,
+            format!(
+                "dev scenario {label} answered {method} {} with {}",
+                capture::redact_url(url, capture::REDACTED),
+                dev::describe(action)
+            ),
+        );
+    }
+    (action, next)
+}
+
 /// The Rust half of the Logic interceptors, as one JS object.
 fn interceptor_host(ctx: &JSContext, resolve: Resolve) -> JSResult<JSObject> {
     let host = JSObject::new(ctx);
@@ -1972,63 +2036,17 @@ fn interceptor_host(ctx: &JSContext, resolve: Resolve) -> JSResult<JSObject> {
                 let Some(target) = decide_target(&ctx) else {
                     return Ok(JSValue::undefined(&ctx));
                 };
-                let host = url
-                    .parse::<http::Uri>()
-                    .ok()
-                    .and_then(|uri| uri.host().map(str::to_string));
-                let allowed = || host.as_deref().is_some_and(|host| (target.allowed)(host));
-                let sent = || {
-                    let headers = serde_json::from_str(&headers).unwrap_or_default();
-                    SentRequest::new(headers, body, overflow)
-                };
-                let (decision, dev_label, dev_no_match, next) = registry::with_registry(|routes| {
-                    let (decision, no_match, next) = routes.decide_call(
-                        &target.appid,
-                        &method,
-                        &url,
-                        sent,
-                        allowed,
-                        call as u64,
-                    );
-                    let dev_label = decision
-                        .as_ref()
-                        .filter(|decision| decision.owner == registry::DEV_SESSION_OWNER)
-                        .and_then(|_| routes.dev.as_ref().map(dev::label));
-                    let dev_no_match = no_match
-                        .filter(|no_match| {
-                            no_match
-                                .owners
-                                .iter()
-                                .any(|owner| owner == registry::DEV_SESSION_OWNER)
-                        })
-                        .and_then(|no_match| {
-                            routes.dev.as_ref().map(|dev| {
-                                format!("dev scenario {}: {}", dev::label(dev), no_match.message)
-                            })
-                        });
-                    (decision, dev_label, dev_no_match, next)
-                });
-                if let Some(message) = dev_no_match {
-                    dev::warn(&target.appid, message);
-                }
-                if let MockDecision::Unhandled {
-                    detail,
-                    first: true,
-                } = &next
-                {
-                    dev::warn(&target.appid, detail.clone());
-                }
-                let action = decision.map(|decision| decision.action);
-                if let (Some(label), Some(action)) = (dev_label, &action) {
-                    dev::warn(
-                        &target.appid,
-                        format!(
-                            "dev scenario {label} answered {method} {} with {}",
-                            capture::redact_url(&url, capture::REDACTED),
-                            dev::describe(action)
-                        ),
-                    );
-                }
+                let (action, next) = decide_request(
+                    &target.appid,
+                    |host| (target.allowed)(host),
+                    &method,
+                    &url,
+                    || {
+                        let headers = serde_json::from_str(&headers).unwrap_or_default();
+                        SentRequest::new(headers, body, overflow)
+                    },
+                    call as u64,
+                );
                 match action {
                     None | Some(RouteAction::Continue) => next_js(&ctx, next, None),
                     Some(RouteAction::Abort(kind)) => Err(fetch_failed(kind)),
@@ -2399,7 +2417,7 @@ pub(crate) fn install_sse_interceptor(
 }
 
 /// Apply a route's merge patch to a real response body.
-fn apply_patch_json(patch: &str, body: &str) -> Result<String, String> {
+pub(crate) fn apply_patch_json(patch: &str, body: &str) -> Result<String, String> {
     let patch: Value =
         serde_json::from_str(patch).map_err(|err| format!("invalid patch: {err}"))?;
     let mut target: Value = serde_json::from_str(body)
