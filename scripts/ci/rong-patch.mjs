@@ -41,9 +41,18 @@ export function withBlock(manifest, text) {
   return lines.join("\n");
 }
 
+/** `manifest` without its rong patch block. */
+export function withoutBlock(manifest) {
+  const current = block(manifest);
+  if (!current) return manifest;
+  const lines = manifest.split("\n");
+  lines.splice(current.start, current.end - current.start);
+  return lines.join("\n");
+}
+
 function main() {
+  // Without a block rong comes from crates.io, and no nested workspace may patch it either.
   const source = block(readFileSync(join(repo, "Cargo.toml"), "utf8"));
-  if (!source) throw Error(`Cargo.toml: no rong patch block starting "${START}"`);
   const write = process.argv.includes("--write");
   const nested = execFileSync("git", ["ls-files", "*Cargo.toml"], { cwd: repo, encoding: "utf8" })
     .split("\n")
@@ -54,7 +63,7 @@ function main() {
   for (const path of PATCHED) {
     const file = join(repo, path);
     const manifest = readFileSync(file, "utf8");
-    const expected = withBlock(manifest, source.text);
+    const expected = source ? withBlock(manifest, source.text) : withoutBlock(manifest);
     if (manifest === expected) continue;
     if (write) writeFileSync(file, expected);
     else problems.push(`${path}: its rong patch differs from Cargo.toml's; run node scripts/ci/rong-patch.mjs --write`);
@@ -63,7 +72,7 @@ function main() {
     console.error(problems.join("\n"));
     process.exit(1);
   }
-  console.log(`rong patch: ${PATCHED.length} nested workspaces match Cargo.toml`);
+  console.log(`rong patch: ${PATCHED.length} nested workspaces match Cargo.toml${source ? "" : " (no rong patch)"}`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();
