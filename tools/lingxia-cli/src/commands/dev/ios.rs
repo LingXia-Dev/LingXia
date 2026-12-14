@@ -1,44 +1,70 @@
 use super::*;
+use lingxia_control_protocol::dev_pairing::random_token;
+use lingxia_host_config::DevPairingConfig;
 
 pub(super) fn execute_ios(ctx: DevContext) -> Result<()> {
     let platform_name = platform_session_name(PlatformType::Ios);
-    let installed_id = match ctx.installed {
-        Some(_) => ctx
-            .config
-            .resolved_package_id_with_suffix("ios", &ctx.resolved_env)?,
-        None => String::new(),
-    };
+    let bundle_id = ctx
+        .config
+        .resolved_package_id_with_suffix("ios", &ctx.resolved_env)?;
     // devicectl copies files out of an app's data, not its bundle, so app.json is unread.
     take_over_after_installed_check(
         ctx.installed.map(|_| PlatformType::Ios),
         || {
-            platform::apple::devicectl::app_installed(&installed_id, ctx.device.as_deref()).map(
+            platform::apple::devicectl::app_installed(&bundle_id, ctx.device.as_deref()).map(
                 |found| match found {
                     true => InstalledApp::Unreadable,
                     false => InstalledApp::Missing,
                 },
             )
         },
-        &installed_id,
+        &bundle_id,
         ctx.device.as_deref().unwrap_or("the device"),
         || take_over_target_session(&ctx.project_root, platform_name),
     )?;
     let platform = platform::ios::IosPlatform::new();
     let stop_requested = ctx.stop_requested.clone();
-    // The iOS device reaches the host over Wi-Fi, so this bind is open and
-    // carries the persistent session token. `[::]` takes IPv4 too: the
-    // device's mDNS lookup of this Mac may answer with an IPv6 address.
-    let auth_token = persistent_device_token()?;
-    let mut server = start_platform_server(&ctx, "[::]", platform_name, Some(auth_token.clone()))?;
-    let host_ws_url = lingxia_control_protocol::dev_session::ws_url_with_token(
-        &loopback_ws_url(server.port()),
-        &auth_token,
-    );
-    let device_ws_url = lingxia_control_protocol::dev_session::ws_url_with_token(
-        &lan_ws_url(server.port())?,
-        &auth_token,
-    );
+    let identity = pairing::load_or_create_identity()?;
+    let devices_store = pairing::PairedDevicesStore::open_default()?;
+    let has_paired_ios = devices_store.has_any_for_platform("ios")?;
+
+    // `--background` fails fast when an installed iOS app has no paired device yet.
+    if ctx.installed.is_some() && !has_paired_ios && ctx.background {
+        return Err(NeedsPairingError::new("ios").into());
+    }
+
+    // Bind `[::]` (accepts IPv4 + IPv6 LAN). Mobile peers authenticate via Ed25519 + HMAC
+    // mutual auth; local `lxdev` connects over loopback without a query token.
+    let mut server = start_platform_server(&ctx, "[::]", platform_name, None)?;
+    let host_ws_url = loopback_ws_url(server.port());
     let session = server.session().clone();
+
+    let is_installed = ctx.installed.is_some();
+    let (bootstrap, dev_pairing_cfg, open_window) = if is_installed {
+        (None, None, !has_paired_ios)
+    } else {
+        // Path A: pre-pair local build with a single-use bootstrap token.
+        let bs = random_token();
+        let cfg = DevPairingConfig {
+            host_id: Some(bundle_id.clone()),
+            cli_id: Some(identity.cli_id()),
+            cli_key: Some(identity.cli_key_b64()),
+            bootstrap: Some(bs.clone()),
+        };
+        (Some(bs), Some(cfg), false)
+    };
+
+    let open_window = open_window && pairing::is_interactive_stdin();
+    let (pin_rx, _paired_rx) = server.enable_pairing_interactive(
+        identity.clone(),
+        Some(bundle_id.clone()),
+        Some("ios".to_string()),
+        ctx.device.clone(),
+        bootstrap,
+        true,
+        open_window,
+    )?;
+
     let app_name = ctx
         .config
         .app
@@ -46,23 +72,25 @@ pub(super) fn execute_ios(ctx: DevContext) -> Result<()> {
         .map(|app| app.product_name.clone())
         .unwrap_or_else(|| "this app".to_string());
     let device = ctx.device.clone();
-    let installed = ctx.installed.is_some();
     let unconnected_hint = move || {
         ios_unconnected_hint(
             &app_name,
             platform::apple::devicectl::cable_only(device.as_deref()),
-            installed,
+            is_installed,
         )
     };
 
     let run_result = (|| -> Result<()> {
         let platforms_to_build = vec![PlatformType::Ios];
-        prepare_dev_host_assets(&ctx, &server, &platforms_to_build, Some(&device_ws_url))?;
+        prepare_dev_host_assets_with_pairing(
+            &ctx,
+            &server,
+            &platforms_to_build,
+            None,
+            dev_pairing_cfg.as_ref(),
+        )?;
 
         if let Some(installed) = ctx.installed {
-            let bundle_id = ctx
-                .config
-                .resolved_package_id_with_suffix("ios", &ctx.resolved_env)?;
             server.expect_installed_host();
             let _session_registration = log_store::register_session(
                 &ctx.project_root,
@@ -72,23 +100,36 @@ pub(super) fn execute_ios(ctx: DevContext) -> Result<()> {
             )?;
             if installed.launch {
                 println!("{}", "Step 1/1: Launching...".bold());
-                platform.run(&RunConfig {
-                    package_id: bundle_id.clone(),
-                    application_id: None,
-                    main_activity: None,
-                    device_id: ctx.device.clone(),
-                    restart: false,
-                })?;
+                if pairing::try_usb_auto_connect(
+                    "ios",
+                    ctx.device.as_deref(),
+                    &ctx.project_root,
+                    &server,
+                )
+                .is_none()
+                {
+                    platform.run(&RunConfig {
+                        package_id: bundle_id.clone(),
+                        application_id: None,
+                        main_activity: None,
+                        device_id: ctx.device.clone(),
+                        restart: false,
+                        dev_bootstrap: None,
+                    })?;
+                }
+            } else if open_window {
+                pairing::print_waiting_for_pair();
             } else {
                 print_installed_waiting(&bundle_id, server.port());
-                println!(
-                    "    An app built from another checkout of this project dials a different \
-                     port and never connects here."
-                );
             }
             print_mobile_dev_started("iOS", &[("Bundle ID", bundle_id.as_str())]);
             ctx.watch_embedded_lxapps(&mut server);
-            wait_for_interrupt_hinting(stop_requested, &server, unconnected_hint)?;
+            wait_for_interrupt_hinting_with_pairing(
+                stop_requested,
+                &server,
+                &pin_rx,
+                unconnected_hint,
+            )?;
             return finish_installed(&server);
         }
 
@@ -125,7 +166,7 @@ pub(super) fn execute_ios(ctx: DevContext) -> Result<()> {
             application_id: None,
             quiet: false,
         };
-        let bundle_id = platform.install_app(&install_config)?;
+        let installed_bundle_id = platform.install_app(&install_config)?;
 
         println!();
 
@@ -135,15 +176,16 @@ pub(super) fn execute_ios(ctx: DevContext) -> Result<()> {
             log_store::register_session(&ctx.project_root, &session, platform_name, &host_ws_url)?;
 
         let run_config = RunConfig {
-            package_id: bundle_id.clone(),
+            package_id: installed_bundle_id.clone(),
             application_id: None,
             main_activity: None,
             device_id: ctx.device.clone(),
             restart: false,
+            dev_bootstrap: None,
         };
         platform.run(&run_config)?;
 
-        print_mobile_dev_started("iOS", &[("Bundle ID", bundle_id.as_str())]);
+        print_mobile_dev_started("iOS", &[("Bundle ID", installed_bundle_id.as_str())]);
         ctx.watch_embedded_lxapps(&mut server);
         wait_for_interrupt_hinting(stop_requested, &server, unconnected_hint)?;
         Ok(())

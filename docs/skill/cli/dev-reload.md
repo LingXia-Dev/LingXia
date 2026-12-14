@@ -51,24 +51,18 @@ window and starts Logic again).
 
 ## Develop on a device
 
-`lingxia dev listen` builds an lxapp (not a host project) and reloads it on save
-in a host app already installed; nothing is built or installed for the host.
-`--help` gives the two forms: `--port` from the app's dev tab makes this the
-session the app dials, and without it it joins the running `lingxia dev` host
-session.
+In a standalone lxapp (`lxapp.json`, no `lingxia.yaml`), `lingxia dev` starts the
+desktop Runner; `lingxia dev -p android|ios|harmony` pushes the lxapp to an
+installed mobile dev host and reloads on save (pairing first if needed);
+`lingxia dev --session <name>` attaches to a running host session.
 
-- `-p` says how the app gets here: android and harmony over USB (the port is
-  forwarded), ios over Wi-Fi, macos and windows on loopback. The iOS host must
-  be one built on this machine; it dials this Mac by its Bonjour name, so an
-  address change needs no rebuild.
 - A busy port fails, naming the session holding it.
-- Joining refuses an lxapp already in that host's `resources.bundles` (saving
+- `--session` refuses an lxapp already in that host's `resources.bundles` (saving
   it already reloads it). It runs `lingxia:prepare` but no companion; build
   output appears in the host session's terminal. Only the same user can join.
 - A relaunched app opens the lxapp again; one you closed stays closed; a save
   the app missed while away reloads when it reconnects.
-- `lxdev` run in this lxapp's directory reaches that host session, and `lxdev test` there tests
-  this lxapp whatever is in front.
-- Ctrl+C closes this lxapp and drops its watch; a host session this command did
-  not start stays. A new `listen` closes the lxapp of the one it replaces. Do not
-  pass `--background`.
+- `lxdev` run in this lxapp's directory reaches that session, and `lxdev test`
+  there tests this lxapp whatever is in front.
+- Ctrl+C closes this lxapp and drops its watch; a host session attached via
+  `--session` stays running.

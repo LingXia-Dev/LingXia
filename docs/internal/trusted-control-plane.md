@@ -255,3 +255,6 @@ pins it to exactly these routes.
 - The authority-escape gate and `lingxia`'s facade-boundary tests
   are the compile-time regression line for reaching an authority from outside
   bootstrap. Keep new authority types behind them.
+- Mobile dev-bridge pairing (status pill, native PIN pairing card, USB bootstrap,
+  mDNS discovery, and credential storage) is a pure-native trust surface gated
+  under `dev-bridge`: it is never exposed to any lxapp or `lx.*` route.

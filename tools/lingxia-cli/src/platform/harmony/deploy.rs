@@ -171,6 +171,13 @@ impl HarmonyPlatform {
             .arg(ability)
             .arg("-b")
             .arg(&package_id);
+        if let Some(token) = config
+            .dev_bootstrap
+            .as_deref()
+            .filter(|t| !t.trim().is_empty())
+        {
+            cmd.arg("--ps").arg("lxDevBootstrap").arg(token);
+        }
 
         let output = cmd
             .output()

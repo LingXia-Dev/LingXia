@@ -141,24 +141,30 @@ struct DevOptions {
     #[arg(long)]
     reinstall: bool,
 
-    /// Build an Android or HarmonyOS host with the dev bridge and a fixed dev address,
-    /// without a device, install or dev server; install it, then `lingxia dev --installed`.
+    /// Build a portable mobile dev host (android, ios, harmony) with dev-bridge
+    /// pairing and no baked address; install it on a device, then run `lingxia dev -p <platform>`.
     #[arg(
         long,
-        conflicts_with_all = ["installed", "no_launch", "background", "headless", "reinstall"]
+        conflicts_with_all = ["no_build", "no_launch", "background", "headless", "reinstall"]
     )]
     build_only: bool,
 
-    /// Run the host app already installed on the phone: no native build or install. The
-    /// lxapps still build from this tree and the app reloads them when it connects. Refused
-    /// when the app is not installed, or its View cannot render the lxapps' GPU pages
+    /// In a host app directory (`lingxia.yaml`), skip native build/install and push
+    /// all bundles to an already-installed mobile dev host.
     #[arg(long)]
-    installed: bool,
+    no_build: bool,
 
-    /// With `--installed`, and implying it: do not launch the app either. The session waits
-    /// for the app to connect when someone opens it
-    #[arg(long)]
+    /// With `--no-build`: do not launch the app automatically; wait for someone to open it
+    #[arg(long, requires = "no_build")]
     no_launch: bool,
+
+    /// Attach a standalone lxapp (`lxapp.json`) to an already-running host dev session
+    #[arg(long, value_name = "SESSION")]
+    session: Option<String>,
+
+    /// Build and watch a standalone lxapp without opening it automatically on the device
+    #[arg(long)]
+    no_open: bool,
 
     /// Hide the desktop Runner window; only for an http(s) URL TARGET
     #[arg(long)]
@@ -203,42 +209,17 @@ enum DevAction {
         /// TARGET@<project-dir>, or id prefix. Omit it when only one is running
         session: Option<String>,
     },
-    /// Develop this lxapp on a device whose host app is already installed.
-    ///
-    /// Run it in an lxapp directory (`lxapp.json`, no `lingxia.yaml`). The
-    /// session builds the lxapp, opens it once, and rebuilds and reloads it
-    /// on save until this command exits. Nothing is built, installed, or
-    /// launched for the host.
-    #[command(after_help = "Examples:\n  \
-        lingxia dev listen -p ios --port 39231   be the session the app dials\n  \
-        lingxia dev listen                       join a running host session")]
-    Listen {
-        /// Target platform (android, ios, macos, harmony, windows). Auto-detected if omitted.
+    /// Pair a mobile device wirelessly (enter the 6-digit PIN shown on the phone)
+    Pair {
+        /// Restrict pairing to a specific platform (android, ios, harmony)
         #[arg(short = 'p', long, value_parser = platform_value_parser())]
         platform: Option<String>,
-        /// Device ID (required if multiple devices connected)
-        #[arg(short = 'd', long)]
-        device: Option<String>,
-        /// Release build of the lxapp (debug is the default)
-        #[arg(long)]
-        release: bool,
-        /// Name the session: `lxdev --session NAME` and `lingxia dev stop NAME` select it by name
-        #[arg(long, value_name = "NAME")]
-        name: Option<String>,
-        /// The port on the host app's dev tab. This command is then the
-        /// session that app dials; `-p` says how it gets here. Omit it to
-        /// attach to a `lingxia dev` session that is already running.
-        #[arg(long)]
-        port: Option<u16>,
-        /// Running host session to attach to, when more than one is running
-        /// (without `--port`). A name, target, TARGET@<project-dir>,
-        /// ordinal, or id prefix.
-        #[arg(long)]
-        session: Option<String>,
-        /// Build and watch the lxapp without opening it or bringing the app
-        /// forward. Saves rebuild it; open it from the app.
-        #[arg(long)]
-        no_open: bool,
+    },
+    /// List paired mobile dev devices, or revoke one with --unpair
+    Devices {
+        /// Revoke a paired device by device ID prefix or device name
+        #[arg(long, value_name = "DEVICE")]
+        unpair: Option<String>,
     },
 }
 
@@ -1372,49 +1353,31 @@ fn run() -> Result<()> {
             }
         },
         Commands::Dev { dev_options } => {
-            let (action, listen_platform, listen_device, listen_release, listen_name) =
-                match dev_options.action {
-                    Some(DevAction::Stop { session }) => (
-                        Some(commands::dev::DevSessionAction::Stop { session }),
-                        None,
-                        None,
-                        false,
-                        None,
-                    ),
-                    Some(DevAction::Listen {
-                        platform,
-                        device,
-                        release,
-                        name,
-                        port,
-                        session,
-                        no_open,
-                    }) => (
-                        Some(commands::dev::DevSessionAction::Listen {
-                            port,
-                            session,
-                            open: !no_open,
-                        }),
-                        platform,
-                        device,
-                        release,
-                        name,
-                    ),
-                    None => (None, None, None, false, None),
-                };
+            let action = match dev_options.action {
+                Some(DevAction::Stop { session }) => {
+                    Some(commands::dev::DevSessionAction::Stop { session })
+                }
+                Some(DevAction::Pair { platform }) => {
+                    Some(commands::dev::DevSessionAction::Pair { platform })
+                }
+                Some(DevAction::Devices { unpair }) => {
+                    Some(commands::dev::DevSessionAction::Devices { unpair })
+                }
+                None => None,
+            };
             commands::dev::execute(commands::dev::DevExecuteOptions {
                 target: dev_options.target,
-                release: dev_options.build_options.release || listen_release,
+                release: dev_options.build_options.release,
                 progress: dev_options.build_options.progress,
-                device: listen_device.or(dev_options.device),
-                platform_arg: listen_platform.or(dev_options.platform),
+                device: dev_options.device,
+                platform_arg: dev_options.platform,
                 reinstall: dev_options.reinstall,
                 build_only: dev_options.build_only,
-                installed: (dev_options.installed || dev_options.no_launch).then_some(
-                    commands::dev::InstalledHost {
+                installed: dev_options
+                    .no_build
+                    .then_some(commands::dev::InstalledHost {
                         launch: !dev_options.no_launch,
-                    },
-                ),
+                    }),
                 env_version: dev_options.build_options.env_version,
                 extra_native_features: dev_options.build_options.native_features,
                 with_provider: dev_options.build_options.with_provider,
@@ -1423,12 +1386,21 @@ fn run() -> Result<()> {
                 background: dev_options.background,
                 json: dev_options.json,
                 fresh: dev_options.fresh,
-                name: listen_name.or(dev_options.name),
+                name: dev_options.name,
                 mock: dev_options
                     .mock
                     .as_deref()
                     .and_then(lingxia_control_protocol::mock::MockMode::parse),
+                session: dev_options.session,
+                open: !dev_options.no_open,
                 action,
+            })
+            .map_err(|err| {
+                if err.is::<commands::dev::NeedsPairingError>() {
+                    eprintln!("Error: {err}");
+                    std::process::exit(commands::dev::pairing::EXIT_CODE_NEEDS_PAIRING);
+                }
+                err
             })?;
         }
         Commands::DevBroker => {
@@ -1945,32 +1917,35 @@ mod cli_tests {
     }
 
     #[test]
-    fn dev_listen_parses_platform_and_port() {
-        let cli = Cli::try_parse_from([
-            "lingxia",
-            "dev",
-            "listen",
-            "-p",
-            "android",
-            "--port",
-            "39447",
-            "--release",
-        ])
-        .unwrap();
+    fn dev_pair_and_devices_parse() {
+        let cli =
+            Cli::try_parse_from(["lingxia", "dev", "-p", "android", "--no-build", "--release"])
+                .unwrap();
         let Commands::Dev { dev_options } = cli.command else {
+            panic!("expected dev command");
+        };
+        assert_eq!(dev_options.platform.as_deref(), Some("android"));
+        assert!(dev_options.no_build);
+        assert!(dev_options.build_options.release);
+        assert!(Cli::try_parse_from(["lingxia", "dev", "--installed"]).is_err());
+        assert!(Cli::try_parse_from(["lingxia", "dev", "--pair"]).is_err());
+        assert!(Cli::try_parse_from(["lingxia", "dev", "listen", "--port", "39000"]).is_err());
+        let pair_cmd = Cli::try_parse_from(["lingxia", "dev", "pair", "-p", "harmony"]).unwrap();
+        let Commands::Dev { dev_options } = pair_cmd.command else {
             panic!("expected dev command");
         };
         assert!(matches!(
             dev_options.action,
-            Some(DevAction::Listen {
-                ref platform,
-                device: None,
-                release: true,
-                name: None,
-                port: Some(39447),
-                session: None,
-                no_open: false,
-            }) if platform.as_deref() == Some("android")
+            Some(DevAction::Pair { platform: Some(ref p) }) if p == "harmony"
+        ));
+        let dev_list =
+            Cli::try_parse_from(["lingxia", "dev", "devices", "--unpair", "Pixel"]).unwrap();
+        let Commands::Dev { dev_options } = dev_list.command else {
+            panic!("expected dev command");
+        };
+        assert!(matches!(
+            dev_options.action,
+            Some(DevAction::Devices { unpair: Some(ref s) }) if s == "Pixel"
         ));
     }
 
@@ -1978,7 +1953,6 @@ mod cli_tests {
     fn dev_stop_rejects_leaked_global_flags_and_account_commands_parse() {
         assert!(Cli::try_parse_from(["lingxia", "dev", "stop", "--background"]).is_err());
         assert!(Cli::try_parse_from(["lingxia", "dev", "stop", "--name", "demo"]).is_err());
-        assert!(Cli::try_parse_from(["lingxia", "dev", "listen", "--background"]).is_err());
         assert!(Cli::try_parse_from(["lingxia", "account", "forget", "-p", "windows"]).is_ok());
         assert!(Cli::try_parse_from(["lingxia", "account", "list", "apple", "teams"]).is_ok());
         assert!(Cli::try_parse_from(["lingxia", "account", "list", "harmony", "profiles"]).is_ok());
@@ -2022,33 +1996,14 @@ mod cli_tests {
     }
 
     #[test]
-    fn listen_no_open_parses() {
-        let cli = Cli::try_parse_from(["lingxia", "dev", "listen", "--no-open"]).unwrap();
-        let Commands::Dev { dev_options } = cli.command else {
-            panic!("expected dev command");
-        };
-        assert!(matches!(
-            dev_options.action,
-            Some(DevAction::Listen { no_open: true, .. })
-        ));
-    }
-
-    #[test]
-    fn attach_listen_parses_session() {
+    fn dev_session_and_no_open_parse() {
         let cli =
-            Cli::try_parse_from(["lingxia", "dev", "listen", "--session", "mark-win"]).unwrap();
+            Cli::try_parse_from(["lingxia", "dev", "--session", "mark-win", "--no-open"]).unwrap();
         let Commands::Dev { dev_options } = cli.command else {
             panic!("expected dev command");
         };
-        assert!(matches!(
-            dev_options.action,
-            Some(DevAction::Listen {
-                port: None,
-                session: Some(session),
-                no_open: false,
-                ..
-            }) if session == "mark-win"
-        ));
+        assert_eq!(dev_options.session.as_deref(), Some("mark-win"));
+        assert!(dev_options.no_open);
     }
 
     #[test]

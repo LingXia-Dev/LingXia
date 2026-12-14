@@ -1,81 +1,152 @@
 use super::forward::DevPortForward;
 use super::*;
+use lingxia_control_protocol::dev_pairing::random_token;
+use lingxia_host_config::DevPairingConfig;
 
 pub(super) fn execute_android(mut ctx: DevContext) -> Result<()> {
     let platform_name = platform_session_name(PlatformType::Android);
     let platform = platform::android::AndroidPlatform::new();
-    let (device_id, build_target) =
-        platform::android::resolve_dev_device_target(ctx.device.as_deref())?;
-    let application_id = match ctx.installed {
-        Some(_) => ctx
-            .config
-            .resolved_package_id_with_suffix("android", &ctx.resolved_env)?,
-        None => String::new(),
+    let application_id = ctx
+        .config
+        .resolved_package_id_with_suffix("android", &ctx.resolved_env)?;
+    // For `--installed` / `--pair`, USB is optional: if no adb device is attached,
+    // fall back to wireless mDNS + PIN pairing seamlessly.
+    let usb_device = if ctx.installed.is_some() {
+        platform::android::resolve_dev_device_target(ctx.device.as_deref()).ok()
+    } else {
+        Some(platform::android::resolve_dev_device_target(
+            ctx.device.as_deref(),
+        )?)
     };
-    take_over_after_installed_check(
-        ctx.installed.map(|_| PlatformType::Android),
-        || {
-            if !platform::android::app_installed(Some(&device_id), &application_id)? {
-                return Ok(InstalledApp::Missing);
-            }
-            platform::android::installed_app_json(Some(&device_id), &application_id)
-                .map(InstalledApp::from_app_json)
-        },
-        &application_id,
-        &device_id,
-        || take_over_target_session(&ctx.project_root, platform_name),
-    )?;
-    println!(
-        "  {} Android device {} ({})",
-        "→".cyan(),
-        device_id,
-        build_target
-    );
-    ctx.device = Some(device_id);
-    let build_targets = vec![build_target];
+    if let Some((ref device_id, ref build_target)) = usb_device {
+        take_over_after_installed_check(
+            ctx.installed.map(|_| PlatformType::Android),
+            || {
+                if !platform::android::app_installed(Some(device_id), &application_id)? {
+                    return Ok(InstalledApp::Missing);
+                }
+                platform::android::installed_app_json(Some(device_id), &application_id)
+                    .map(InstalledApp::from_app_json)
+            },
+            &application_id,
+            device_id,
+            || take_over_target_session(&ctx.project_root, platform_name),
+        )?;
+        println!(
+            "  {} Android device {} ({})",
+            "→".cyan(),
+            device_id,
+            build_target
+        );
+        ctx.device = Some(device_id.clone());
+    } else {
+        take_over_target_session(&ctx.project_root, platform_name)?;
+        println!(
+            "  {} No USB Android device detected — running in wireless mode (mDNS + PIN)",
+            "•".cyan()
+        );
+    }
+    let build_targets = usb_device
+        .as_ref()
+        .map(|(_, t)| vec![t.clone()])
+        .unwrap_or_default();
     let stop_requested = ctx.stop_requested.clone();
-    let (mut server, ports) = start_forwarded_server(&ctx, platform_name)?;
+    let identity = pairing::load_or_create_identity()?;
+    let devices_store = pairing::PairedDevicesStore::open_default()?;
+    let has_paired_android = devices_store.has_any_for_platform("android")?;
+    if ctx.installed.is_some() && usb_device.is_none() && !has_paired_android && ctx.background {
+        return Err(NeedsPairingError::new("android").into());
+    }
+    // Bind `[::]` so both USB reverse (`127.0.0.1`) and wireless LAN/mDNS work.
+    let (mut server, ports) = start_forwarded_server_lan(&ctx, platform_name)?;
     let host_ws_url = server.ws_url();
-    let device_ws_url = loopback_ws_url(ports.device);
     let session = server.session().clone();
 
+    let is_installed = ctx.installed.is_some();
+    let usb_bootstrap = random_token();
+    let dev_pairing_cfg = if is_installed {
+        None
+    } else {
+        // Path A: pre-pair local build with a single-use bootstrap token.
+        Some(DevPairingConfig {
+            host_id: Some(application_id.clone()),
+            cli_id: Some(identity.cli_id()),
+            cli_key: Some(identity.cli_key_b64()),
+            bootstrap: Some(usb_bootstrap.clone()),
+        })
+    };
+
+    let open_window =
+        usb_device.is_none() && !has_paired_android && pairing::is_interactive_stdin();
+    let (pin_rx, _paired_rx) = server.enable_pairing_interactive(
+        identity.clone(),
+        Some(application_id.clone()),
+        Some("android".to_string()),
+        None,
+        Some(usb_bootstrap.clone()),
+        true,
+        open_window,
+    )?;
+
     let run_result = (|| -> Result<()> {
+        // Set up adb reverse early for `--installed` when USB is attached so an
+        // already-paired app reconnects immediately while embedded lxapps prepare.
+        let early_forward = if ctx.installed.is_some() && usb_device.is_some() {
+            Some(DevPortForward::android(ctx.device.as_deref(), ports)?)
+        } else {
+            None
+        };
+
         let platforms_to_build = vec![PlatformType::Android];
-        prepare_dev_host_assets(&ctx, &server, &platforms_to_build, Some(&device_ws_url))?;
+        prepare_dev_host_assets_with_pairing(
+            &ctx,
+            &server,
+            &platforms_to_build,
+            None,
+            dev_pairing_cfg.as_ref(),
+        )?;
 
         if let Some(installed) = ctx.installed {
             let package_id = ctx.config.resolved_package_id("android")?;
-            let application_id = ctx
-                .config
-                .resolved_package_id_with_suffix("android", &ctx.resolved_env)?;
             server.expect_installed_host();
-            let steps = if installed.launch { 2 } else { 1 };
-            println!(
-                "{}",
-                format!("Step 1/{steps}: Preparing dev connection...").bold()
-            );
-            let _forward = DevPortForward::android(ctx.device.as_deref(), ports)?;
+            let _forward = early_forward;
             let _session_registration = log_store::register_session(
                 &ctx.project_root,
                 &session,
                 platform_name,
                 &host_ws_url,
             )?;
-            if installed.launch {
-                println!("{}", "Step 2/2: Launching app...".bold());
-                platform.run(&RunConfig {
+            if installed.launch && usb_device.is_some() {
+                println!("{}", "Launching app...".bold());
+                // Path B: inject single-use bootstrap token via adb am start --es lxDevBootstrap.
+                if let Err(err) = platform.run(&RunConfig {
                     device_id: ctx.device.clone(),
                     package_id,
                     application_id: Some(application_id.clone()),
                     main_activity: None,
                     restart: false,
-                })?;
+                    dev_bootstrap: Some(usb_bootstrap.clone()),
+                }) {
+                    eprintln!("  ! USB bootstrap launch failed ({err}); opening wireless pairing");
+                    if !open_window
+                        && pairing::is_interactive_stdin()
+                        && server.open_pairing_window_now()
+                    {
+                        pairing::print_waiting_for_pair();
+                    }
+                }
+            } else if open_window {
+                pairing::print_waiting_for_pair();
             } else {
-                print_installed_waiting(&application_id, ports.device);
+                println!(
+                    "  {} Waiting for {} to connect...",
+                    "•".cyan(),
+                    application_id.cyan()
+                );
             }
             print_mobile_dev_started("Android", &[]);
             ctx.watch_embedded_lxapps(&mut server);
-            wait_for_interrupt(stop_requested)?;
+            wait_for_interrupt_with_pairing(stop_requested, &pin_rx)?;
             return finish_installed(&server);
         }
 
@@ -109,9 +180,6 @@ pub(super) fn execute_android(mut ctx: DevContext) -> Result<()> {
         // Step 2: Install
         println!("{}", "Step 2/4: Installing...".bold());
         let package_id = ctx.config.resolved_package_id("android")?;
-        let application_id = ctx
-            .config
-            .resolved_package_id_with_suffix("android", &ctx.resolved_env)?;
         let install_config = InstallConfig {
             project_root: ctx.project_root.clone(),
             artifact_path: Some(artifact_path.to_path_buf()),
@@ -142,6 +210,7 @@ pub(super) fn execute_android(mut ctx: DevContext) -> Result<()> {
             application_id: Some(application_id),
             main_activity: None,
             restart: false,
+            dev_bootstrap: None,
         };
 
         platform.run(&run_config)?;
