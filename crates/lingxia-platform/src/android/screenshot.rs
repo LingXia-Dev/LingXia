@@ -93,6 +93,17 @@ async fn capture_android_payload(
         .lock()
         .map_err(|_| Error::internal("Android screenshot pending map poisoned".to_string()))?
         .insert(request_id, tx);
+    // A caller that stops waiting, by timeout or by dropping this future, takes its entry
+    // with it: a capture that never calls back strands nothing.
+    struct Pending(u64);
+    impl Drop for Pending {
+        fn drop(&mut self) {
+            if let Ok(mut map) = pending_requests().lock() {
+                map.remove(&self.0);
+            }
+        }
+    }
+    let _pending = Pending(request_id);
 
     let dispatch_result = (|| -> Result<(), Error> {
         let screenshot_class: &JClass = super::get_cached_class(super::CachedClass::AppScreenshot)
@@ -112,12 +123,7 @@ async fn capture_android_payload(
         .map_err(|e| Error::internal(format!("Failed to dispatch captureWindow: {}", e)))
     })();
 
-    if let Err(err) = dispatch_result {
-        if let Ok(mut map) = pending_requests().lock() {
-            map.remove(&request_id);
-        }
-        return Err(err);
-    }
+    dispatch_result?;
 
     let payload = match tokio::time::timeout(SCREENSHOT_TIMEOUT, rx).await {
         Ok(Ok(payload)) => payload,
@@ -126,12 +132,7 @@ async fn capture_android_payload(
                 "app screenshot request was canceled".to_string(),
             ));
         }
-        Err(_) => {
-            if let Ok(mut map) = pending_requests().lock() {
-                map.remove(&request_id);
-            }
-            return Err(Error::internal("app screenshot timed out".to_string()));
-        }
+        Err(_) => return Err(Error::internal("app screenshot timed out".to_string())),
     };
 
     if !payload.ok {
