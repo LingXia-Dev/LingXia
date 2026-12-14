@@ -91,6 +91,9 @@ Without a registry provider, constrain named apps in the Runner's environment:
 LINGXIA_RUNNER_LXAPP_PERMISSIONS='{"com.example.reader":{"domains":["api.example.com"]}}' lingxia dev
 ```
 
+Whatever the grant, an lxapp reaches plain `http://` and `ws://` only in a dev
+session; a release refuses them, so serve its resources over https.
+
 The JSON maps app ids to `{"domains": [...], "privileges": [...]}`. An omitted
 field is unconstrained, `[]` denies, and an unlisted app stays unrestricted
 (list it with empty arrays to test a denial). Malformed JSON denies every app.

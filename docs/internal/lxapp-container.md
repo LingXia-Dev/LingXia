@@ -145,6 +145,10 @@ flowchart LR
   - Every request and redirect is checked against session cancellation, domain allowlist, and a
     DNS-rebinding guard that rejects if *any* resolved IP is non-public (loopback, RFC1918,
     link-local, ULA, multicast, or IPv4-mapped private IPv6).
+  - Plain `http://` and `ws://` are refused outside a dev session, for every request an lxapp
+    makes (Logic `fetch`, View `fetch`, images, media, downloads): the host caches some of what
+    it fetches, so a network on the way must not be able to rewrite it. Host-owned fetches
+    (registry icons, favicons, update packages) are outside this policy.
   - **Dev-session relaxation**: private IPs are allowed in dev sessions **only** when the request
     host is a literal IP address (and still permitted by `trusted_domains`). A domain resolving to
     a LAN IP is still rejected even in dev mode.

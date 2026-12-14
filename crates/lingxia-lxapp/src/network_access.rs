@@ -15,6 +15,9 @@ impl NetworkAccessGuard for LxAppNetworkAccessGuard {
 }
 
 fn check(lxapp: &LxApp, uri: &Uri) -> Result<(), HttpError> {
+    if let Some(denied) = plain_text_denied(uri, crate::is_dev_session()) {
+        return Err(HttpError::access_denied(denied));
+    }
     let Some(host) = uri.host() else {
         return Err(HttpError::access_denied(
             "Network access denied: URL has no host",
@@ -53,6 +56,9 @@ pub fn check_url_policy(lxapp: &LxApp, url: &str) -> Result<(), UrlCheckError> {
     let uri: Uri = url
         .parse()
         .map_err(|_| UrlCheckError::InvalidUrl(format!("'{url}' is not a valid URL")))?;
+    if let Some(denied) = plain_text_denied(&uri, crate::is_dev_session()) {
+        return Err(UrlCheckError::Denied(denied));
+    }
     let Some(host) = uri.host() else {
         return Err(UrlCheckError::InvalidUrl("URL has no host".to_string()));
     };
@@ -115,6 +121,23 @@ pub fn check_url(lxapp: &LxApp, url: &str) -> Result<(), HttpError> {
         HttpError::access_denied(format!("Network access denied: '{url}' is not a valid URL"))
     })?;
     check(lxapp, &uri)
+}
+
+/// Plain `http`/`ws` only reaches a dev session's servers: anywhere else a network on the way can
+/// read or rewrite what the lxapp receives, and the host caches some of it.
+fn plain_text_denied(uri: &Uri, dev_session: bool) -> Option<String> {
+    let scheme = uri.scheme_str()?;
+    if dev_session || !(scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("ws")) {
+        return None;
+    }
+    Some(format!(
+        "Network access denied: {scheme}:// is refused outside a dev session; use {}://",
+        if scheme.eq_ignore_ascii_case("ws") {
+            "wss"
+        } else {
+            "https"
+        }
+    ))
 }
 
 /// A dev-session fixture is reached by IP literal, where there is no DNS step
@@ -198,7 +221,17 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{ensure_public_target, is_dev_fixture_target};
+    use super::{ensure_public_target, is_dev_fixture_target, plain_text_denied};
+
+    #[test]
+    fn plain_text_reaches_only_a_dev_session() {
+        let uri = |url: &str| url.parse::<super::Uri>().unwrap();
+        assert!(plain_text_denied(&uri("http://cdn.example.com/a.png"), false).is_some());
+        assert!(plain_text_denied(&uri("ws://chat.example.com/"), false).is_some());
+        assert!(plain_text_denied(&uri("https://cdn.example.com/a.png"), false).is_none());
+        assert!(plain_text_denied(&uri("wss://chat.example.com/"), false).is_none());
+        assert!(plain_text_denied(&uri("http://127.0.0.1:8117/"), true).is_none());
+    }
 
     #[test]
     fn rejects_private_and_loopback_literal_targets() {
