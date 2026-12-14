@@ -66,7 +66,7 @@ export const PREFERENCE_API = ['get', 'set', 'watch'] as const;
 export const CONTROL_UPDATE_API = ['check', 'claim'] as const;
 export const TAB_BAR_API = ['update'] as const;
 export const UI_API = ['actionSheet', 'alert', 'confirm', 'toast'] as const;
-export const PICK_API = ['capture', 'code', 'directory', 'file', 'files', 'media'] as const;
+export const PICK_API = ['capture', 'code', 'directory', 'file', 'files', 'media', 'saveFile'] as const;
 export const DEVICE_API = [
   'haptics',
   'hourCycle',
@@ -98,6 +98,7 @@ export const FILE_SYSTEM_API = [
   'copy',
   'exists',
   'file',
+  'handle',
   'mkdir',
   'readDir',
   'remove',
