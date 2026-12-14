@@ -167,8 +167,8 @@ pub async fn save_file_handle_desktop(
     };
     let path = handle.path().to_path_buf();
     let payload = request.payload;
-    let saved = crate::rt::blocking(move || crate::path_file_handle::save_new_path(&path, payload))
-        .await?;
+    let saved =
+        crate::rt::blocking(move || crate::path_file_handle::save_new_path(&path, payload)).await?;
     Ok(UserChoice::Chosen(saved))
 }
 

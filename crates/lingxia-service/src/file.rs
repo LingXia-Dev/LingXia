@@ -4,8 +4,8 @@ pub use lingxia_platform::traits::file::{
     FileDialogFilter, Files, OpenFile, PickDirectory, PickFiles, PickedFiles, PickedPath,
 };
 pub use lingxia_platform::traits::file_handle::{
-    DialogStartIn, FileHandleGrant, FileHandleStamp, FileHandles, OpenFileHandle,
-    OpenedFileHandle, SaveFileHandle, SavePayload,
+    DialogStartIn, FileHandleGrant, FileHandleStamp, FileHandles, OpenFileHandle, OpenedFileHandle,
+    SaveFileHandle, SavePayload,
 };
 use std::path::Path;
 
@@ -80,5 +80,7 @@ pub async fn read_file_reference(
     dest: &Path,
     max_bytes: Option<u64>,
 ) -> Result<u64> {
-    runtime.read_file_reference(reference, dest, max_bytes).await
+    runtime
+        .read_file_reference(reference, dest, max_bytes)
+        .await
 }

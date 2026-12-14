@@ -23,7 +23,9 @@ impl ScratchFile {
         fs::create_dir_all(&dir)
             .map_err(|e| Error::io(format!("create scratch dir failed: {e}")))?;
         let seq = SCRATCH_SEQ.fetch_add(1, Ordering::Relaxed);
-        Ok(Self(dir.join(format!("{prefix}-{}-{seq}", std::process::id()))))
+        Ok(Self(
+            dir.join(format!("{prefix}-{}-{seq}", std::process::id())),
+        ))
     }
 }
 

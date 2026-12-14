@@ -404,7 +404,10 @@ struct Instance {
 enum Curve {
     Ease(Easing),
     /// Each numeric channel starts with its own velocity, in units per second.
-    Spring { spring: Spring, velocity: Channels },
+    Spring {
+        spring: Spring,
+        velocity: Channels,
+    },
 }
 
 /// The numeric channels a spring moves one by one, at most a transform's five: sampled every
@@ -579,7 +582,8 @@ impl Instance {
                     (Some(from), Some(to)) => {
                         // Every channel shares the basis at `t`: one `exp` and `sin_cos`.
                         let [a, b, ..] = spring.basis(t);
-                        let moved = from.map(|i, from| to[i] + (from - to[i]) * a + velocity[i] * b);
+                        let moved =
+                            from.map(|i, from| to[i] + (from - to[i]) * a + velocity[i] * b);
                         Ok(match with_channels(&self.to, &moved) {
                             // Opacity has no overshoot to show.
                             Value::Number(v) => {

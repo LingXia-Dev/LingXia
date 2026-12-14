@@ -321,11 +321,15 @@ unsafe extern "system" fn owner_event(
     let hook = hook.0 as isize;
     // This hook's own overlay: another overlay on the same owner hears the event on its own hook.
     let Some((owner, page, region, closed, hidden)) = OWNED.with(|owned| {
-        owned
-            .borrow()
-            .values()
-            .find(|o| o.hook == hook)
-            .map(|o| (o.owner, o.page.upgrade(), o.region, o.closed.clone(), o.hidden))
+        owned.borrow().values().find(|o| o.hook == hook).map(|o| {
+            (
+                o.owner,
+                o.page.upgrade(),
+                o.region,
+                o.closed.clone(),
+                o.hidden,
+            )
+        })
     }) else {
         return;
     };

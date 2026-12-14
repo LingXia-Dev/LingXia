@@ -47,11 +47,11 @@ pub mod control_session;
 #[cfg(any(target_os = "android", target_env = "ohos"))]
 mod declared_panel;
 pub mod extension_channel;
+#[cfg(any(target_os = "windows", test))]
+mod extension_modules;
 #[cfg(any(target_os = "ios", target_os = "android", target_env = "ohos"))]
 pub(crate) mod file_handle_bridge;
 pub mod path_file_handle;
-#[cfg(any(target_os = "windows", test))]
-mod extension_modules;
 pub(crate) mod rt;
 #[cfg(feature = "dev")]
 pub mod system_answer;
@@ -156,6 +156,8 @@ pub use apple::apply_staged_macos_update;
 
 #[cfg(target_os = "windows")]
 pub use windows::close_windows_url_surface_for_browser_tab;
+#[cfg(all(target_os = "windows", not(feature = "fake")))]
+pub use windows::ensure_toast_activator;
 #[cfg(target_os = "windows")]
 pub use windows::{NativeExtensionModule, NativeExtensionReply, register_native_extension};
 #[cfg(target_os = "windows")]
@@ -165,8 +167,6 @@ pub use windows::{
     remove_toast_registration, replay_windows_exclusive_update_ready,
     set_windows_host_appearance_dark, sync_windows_ui,
 };
-#[cfg(all(target_os = "windows", not(feature = "fake")))]
-pub use windows::ensure_toast_activator;
 
 /// A fake platform registers nothing with the OS.
 #[cfg(all(target_os = "windows", feature = "fake"))]

@@ -1,14 +1,13 @@
 use super::app::Platform;
 #[cfg(target_os = "macos")]
 use super::ffi::reveal_in_file_manager;
-use super::ffi::{open_document_external, review_document};
 #[cfg(target_os = "ios")]
 use super::ffi::{file_handle_call, pick_directory, pick_file};
+use super::ffi::{open_document_external, review_document};
 use crate::traits::UserChoice;
 use crate::traits::file::{Files, OpenFile, PickDirectory, PickFiles, PickedFiles, PickedPath};
 use crate::traits::file_handle::{
-    FileHandleGrant, FileHandleStamp, FileHandles, OpenFileHandle, OpenedFileHandle,
-    SaveFileHandle,
+    FileHandleGrant, FileHandleStamp, FileHandles, OpenFileHandle, OpenedFileHandle, SaveFileHandle,
 };
 use lingxia_error::Error;
 #[cfg(target_os = "ios")]
@@ -314,8 +313,10 @@ impl FileHandles for Platform {
     ) -> Result<FileHandleStamp, Error> {
         if grant.0.starts_with('/') {
             let path = std::path::PathBuf::from(&grant.0);
-            return crate::rt::blocking(move || crate::path_file_handle::replace_path(&path, &data))
-                .await;
+            return crate::rt::blocking(move || {
+                crate::path_file_handle::replace_path(&path, &data)
+            })
+            .await;
         }
         let cache_dir = crate::traits::host::HostEnv::app_cache_dir(self);
         let src = crate::file_handle_bridge::ScratchFile::allocate(&cache_dir, "write")?;

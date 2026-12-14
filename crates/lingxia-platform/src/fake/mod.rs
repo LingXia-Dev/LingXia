@@ -322,9 +322,7 @@ impl FakePlatform {
 
     /// Registers bytes for a simulated platform file reference (`content://`, `datashare://`).
     pub fn register_file_reference(&self, reference: impl Into<String>, bytes: Vec<u8>) {
-        self.state()
-            .file_references
-            .insert(reference.into(), bytes);
+        self.state().file_references.insert(reference.into(), bytes);
     }
 
     /// Registers a simulated external file handle entry under `grant`.
@@ -848,7 +846,9 @@ impl Files for FakePlatform {
                 .file_references
                 .get(reference)
                 .cloned()
-                .ok_or_else(|| Error::not_found(format!("platform file reference not found: {reference}")))?;
+                .ok_or_else(|| {
+                    Error::not_found(format!("platform file reference not found: {reference}"))
+                })?;
             if let Some(limit) = max_bytes
                 && bytes.len() as u64 > limit
             {
@@ -873,7 +873,8 @@ impl FileHandles for FakePlatform {
     fn open_file_handle(
         &self,
         _req: OpenFileHandle,
-    ) -> impl Future<Output = Result<crate::traits::UserChoice<OpenedFileHandle>, Error>> + Send {
+    ) -> impl Future<Output = Result<crate::traits::UserChoice<OpenedFileHandle>, Error>> + Send
+    {
         let result = self.other("open_file_handle").and_then(|()| {
             let mut state = self.state();
             let Some(grant) = state.next_open_handle.take() else {
@@ -981,7 +982,9 @@ impl FileHandles for FakePlatform {
                 return Err(Error::permission_denied("access revoked").with_reason("accessRevoked"));
             }
             if !entry.writable {
-                return Err(Error::permission_denied("file is read-only").with_reason("fileReadOnly"));
+                return Err(
+                    Error::permission_denied("file is read-only").with_reason("fileReadOnly")
+                );
             }
             entry.bytes = data;
             if let Some(ns) = entry.modified_ns.as_mut() {

@@ -204,7 +204,12 @@ pub fn try_pick_file(
 /// Platform-edge hook for `open_file_handle` (`pick.file({ mode: 'readwrite' })`).
 pub fn try_open_file_handle(
     request: &crate::traits::file_handle::OpenFileHandle,
-) -> Option<Result<crate::traits::UserChoice<crate::traits::file_handle::OpenedFileHandle>, lingxia_error::Error>> {
+) -> Option<
+    Result<
+        crate::traits::UserChoice<crate::traits::file_handle::OpenedFileHandle>,
+        lingxia_error::Error,
+    >,
+> {
     let answer = take("pick.file.readwrite")?;
     record(
         "pick.file.readwrite",

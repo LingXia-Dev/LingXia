@@ -364,7 +364,10 @@ impl crate::traits::file_handle::FileHandles for Platform {
         &self,
         _req: crate::traits::file_handle::OpenFileHandle,
     ) -> impl Future<
-        Output = Result<crate::traits::UserChoice<crate::traits::file_handle::OpenedFileHandle>, Error>,
+        Output = Result<
+            crate::traits::UserChoice<crate::traits::file_handle::OpenedFileHandle>,
+            Error,
+        >,
     > + Send {
         async { not_supported("open_file_handle") }
     }
@@ -396,9 +399,8 @@ impl crate::traits::file_handle::FileHandles for Platform {
         &self,
         _grant: &crate::traits::file_handle::FileHandleGrant,
         _max_bytes: u64,
-    ) -> impl Future<
-        Output = Result<(Vec<u8>, crate::traits::file_handle::FileHandleStamp), Error>,
-    > + Send {
+    ) -> impl Future<Output = Result<(Vec<u8>, crate::traits::file_handle::FileHandleStamp), Error>> + Send
+    {
         async { not_supported("read_file_handle") }
     }
 

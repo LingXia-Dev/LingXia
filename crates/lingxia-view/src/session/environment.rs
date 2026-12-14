@@ -111,7 +111,8 @@ impl ViewSession {
             value["hourCycle"] = serde_json::json!(crate::platform::calendar::hour_cycle(&lang));
         }
         if value.get("firstWeekday").is_none() {
-            value["firstWeekday"] = serde_json::json!(crate::platform::calendar::first_weekday(&lang));
+            value["firstWeekday"] =
+                serde_json::json!(crate::platform::calendar::first_weekday(&lang));
         }
         // Direction follows the lxapp's text and is exposed as `env.direction`.
         let rtl = crate::text::fonts::right_to_left(&lang);

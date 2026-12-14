@@ -574,7 +574,10 @@ fn an_lfo_modulates_a_gain_per_sample_until_disconnected() {
     let (left, _, _) = render(&mut g, 2);
     for (i, sample) in left.iter().enumerate() {
         let expected = (2.0 * std::f64::consts::PI * 375.0 * i as f64 / RATE).sin();
-        assert!(close(*sample, expected, 1e-5), "{i}: {sample} vs {expected}");
+        assert!(
+            close(*sample, expected, 1e-5),
+            "{i}: {sample} vs {expected}"
+        );
     }
     g.disconnect_param(4, 3, 0);
     let (left, _, _) = render(&mut g, 1);
@@ -644,7 +647,11 @@ fn an_unreachable_lfo_renders_nothing_and_still_ends_on_time() {
 
 fn compressor(threshold: f32, knee: f32, ratio: f32, attack: f32) -> Kind {
     let mut c = Compressor::new();
-    for (param, value) in c.params.iter_mut().zip([threshold, knee, ratio, attack, 0.25]) {
+    for (param, value) in c
+        .params
+        .iter_mut()
+        .zip([threshold, knee, ratio, attack, 0.25])
+    {
         param.set_intrinsic(value);
     }
     Kind::Compressor(Box::new(c))
@@ -652,7 +659,9 @@ fn compressor(threshold: f32, knee: f32, ratio: f32, attack: f32) -> Kind {
 
 fn reduction(g: &mut Graph, id: u32) -> f32 {
     match &g.node_mut(id).unwrap().kind {
-        Kind::Compressor(c) => f32::from_bits(c.reduction.load(std::sync::atomic::Ordering::Relaxed)),
+        Kind::Compressor(c) => {
+            f32::from_bits(c.reduction.load(std::sync::atomic::Ordering::Relaxed))
+        }
         _ => unreachable!(),
     }
 }
@@ -680,7 +689,11 @@ fn a_compressor_reduces_loud_input_and_makes_up_gain() {
     g.connect(3, DESTINATION);
     let (left, _, _) = render(&mut g, 2);
     let expected = 10f64.powf((-18.0 + 10.8) / 20.0);
-    assert!(left[QUANTUM..].iter().all(|s| close(*s, expected, 1e-4)), "{}", left[200]);
+    assert!(
+        left[QUANTUM..].iter().all(|s| close(*s, expected, 1e-4)),
+        "{}",
+        left[200]
+    );
     assert!(close(reduction(&mut g, 3), -18.0, 1e-4));
 
     let mut g = graph();
@@ -702,6 +715,9 @@ fn a_compressor_attack_eases_the_reduction_in() {
     g.connect(2, 3);
     g.connect(3, DESTINATION);
     let (left, _, _) = render(&mut g, 4);
-    assert!(left.windows(2).all(|w| w[1] <= w[0] + 1e-7), "falls monotonically");
+    assert!(
+        left.windows(2).all(|w| w[1] <= w[0] + 1e-7),
+        "falls monotonically"
+    );
     assert!(left[0] > 2.0 * left[511], "{} vs {}", left[0], left[511]);
 }

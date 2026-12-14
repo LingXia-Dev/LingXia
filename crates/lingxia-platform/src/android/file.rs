@@ -148,10 +148,7 @@ async fn android_file_handle_call(op: &str, args: serde_json::Value) -> Result<S
     let args_json = serde_json::to_string(&args)
         .map_err(|e| Error::internal(format!("serialize fileHandleCall args failed: {e}")))?;
     let op = op.to_string();
-    crate::rt::native_call(|callback_id| {
-        file_handle_call_impl(callback_id, &op, &args_json)
-    })
-    .await
+    crate::rt::native_call(|callback_id| file_handle_call_impl(callback_id, &op, &args_json)).await
 }
 
 fn file_handle_call_impl(callback_id: u64, op: &str, args_json: &str) -> Result<(), Error> {
@@ -269,8 +266,10 @@ impl crate::traits::file_handle::FileHandles for Platform {
     ) -> Result<crate::traits::file_handle::FileHandleStamp, Error> {
         if grant.0.starts_with('/') {
             let path = std::path::PathBuf::from(&grant.0);
-            return crate::rt::blocking(move || crate::path_file_handle::replace_path(&path, &data))
-                .await;
+            return crate::rt::blocking(move || {
+                crate::path_file_handle::replace_path(&path, &data)
+            })
+            .await;
         }
         let cache_dir = crate::traits::host::HostEnv::app_cache_dir(self);
         let src = crate::file_handle_bridge::ScratchFile::allocate(&cache_dir, "write")?;
@@ -490,9 +489,7 @@ fn read_file_reference_impl(
             )?
             .z()?;
         if !accepted {
-            return Err(Error::internal(
-                "failed to start Android readFileReference",
-            ));
+            return Err(Error::internal("failed to start Android readFileReference"));
         }
         Ok(())
     })

@@ -11,8 +11,8 @@ use crate::traits::file::{
     FileDialogFilter, Files, OpenFile, PickDirectory, PickFiles, PickedFiles, PickedPath,
 };
 use crate::traits::file_handle::{
-    DialogStartIn, FileHandleGrant, FileHandleStamp, FileHandles, OpenFileHandle,
-    OpenedFileHandle, SaveFileHandle,
+    DialogStartIn, FileHandleGrant, FileHandleStamp, FileHandles, OpenFileHandle, OpenedFileHandle,
+    SaveFileHandle,
 };
 use lingxia_error::Error;
 

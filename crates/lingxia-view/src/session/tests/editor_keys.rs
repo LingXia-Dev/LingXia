@@ -511,7 +511,11 @@ fn plain_arrows_run_page_commands_only_when_nothing_focused_uses_them() {
     assert!(!bench.host.editor_key(Key::Right), "the editor keeps it");
     bench.settle();
     page_key(Key::Left);
-    assert_eq!(bench.text("log"), "next prev ", "no command runs while it edits");
+    assert_eq!(
+        bench.text("log"),
+        "next prev ",
+        "no command runs while it edits"
+    );
 }
 
 #[test]

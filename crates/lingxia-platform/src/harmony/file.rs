@@ -235,8 +235,10 @@ impl crate::traits::file_handle::FileHandles for Platform {
     ) -> Result<crate::traits::file_handle::FileHandleStamp, Error> {
         if grant.0.starts_with('/') {
             let path = std::path::PathBuf::from(&grant.0);
-            return crate::rt::blocking(move || crate::path_file_handle::replace_path(&path, &data))
-                .await;
+            return crate::rt::blocking(move || {
+                crate::path_file_handle::replace_path(&path, &data)
+            })
+            .await;
         }
         let cache_dir = crate::traits::host::HostEnv::app_cache_dir(self);
         let src = crate::file_handle_bridge::ScratchFile::allocate(&cache_dir, "write")?;
