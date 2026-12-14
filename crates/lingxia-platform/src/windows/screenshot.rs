@@ -1,5 +1,4 @@
 use std::ffi::c_void;
-use std::io::Cursor;
 
 use async_trait::async_trait;
 use lingxia_webview::runtime as webview_runtime;
@@ -210,14 +209,20 @@ fn hwnd_from_window_id(raw: &str) -> Result<windows::Win32::Foundation::HWND, Er
 }
 
 async fn capture_window_png(window_id: usize) -> Result<Vec<u8>, Error> {
-    let (width, height, mut image) = capture_window_native_rgba(hwnd_from_usize(window_id))?;
-    for (snapshot, webview_png) in visible_webview_screenshots_for_window(window_id).await {
-        overlay_webview_screenshot(&mut image, &snapshot, &webview_png)?;
-    }
-    overlay_gpu_pages(&mut image, hwnd_from_usize(window_id));
-    overlay_window_screenshots(&mut image, hwnd_from_usize(window_id))?;
-    overlay_surface_captures(&mut image, window_id);
-    encode_rgba_png(width, height, image)
+    let webviews = visible_webview_screenshots_for_window(window_id).await;
+    tokio::task::spawn_blocking(move || -> Result<Vec<u8>, Error> {
+        let hwnd = hwnd_from_usize(window_id);
+        let (width, height, mut image) = capture_window_native_rgba(hwnd)?;
+        for (snapshot, webview_image) in webviews {
+            overlay_webview_screenshot(&mut image, &snapshot, webview_image)?;
+        }
+        overlay_gpu_pages(&mut image, hwnd);
+        overlay_window_screenshots(&mut image, hwnd)?;
+        overlay_surface_captures(&mut image, window_id);
+        encode_rgba_png(width, height, image)
+    })
+    .await
+    .map_err(|err| Error::internal(format!("Windows screenshot worker failed: {err}")))?
 }
 
 /// Paint in the rectangles the compositor owns. `BitBlt` cannot see them, so
@@ -522,11 +527,16 @@ fn content_window_rect(
     })
 }
 
+enum CapturedWebViewImage {
+    Rgba(image::RgbaImage),
+    Png(Vec<u8>),
+}
+
 async fn visible_webview_screenshots_for_window(
     window_id: usize,
 ) -> Vec<(
     lingxia_windows_contract::WindowsWebViewWindowSnapshot,
-    Vec<u8>,
+    CapturedWebViewImage,
 )> {
     let mut captures = Vec::new();
     for webtag in webview_runtime::list_webviews() {
@@ -550,15 +560,14 @@ async fn visible_webview_screenshots_for_window(
                     .map_err(|err| err.to_string())
                     .and_then(|capture| {
                         bgra_top_down_image(capture.width, capture.height, &capture.bgra)
-                            .and_then(|image| encode_rgba_png(capture.width, capture.height, image))
                             .map_err(|err| err.to_string())
                     })
             })
             .transpose();
 
         match composition_capture {
-            Ok(Some(bytes)) => {
-                captures.push((snapshot, bytes));
+            Ok(Some(image)) => {
+                captures.push((snapshot, CapturedWebViewImage::Rgba(image)));
                 continue;
             }
             Ok(None) => {}
@@ -573,7 +582,7 @@ async fn visible_webview_screenshots_for_window(
             continue;
         };
         match webview.take_screenshot().await {
-            Ok(bytes) => captures.push((snapshot, bytes)),
+            Ok(bytes) => captures.push((snapshot, CapturedWebViewImage::Png(bytes))),
             Err(err) => log::warn!(
                 "failed to capture Windows WebView screenshot for {}: {}",
                 webtag.key(),
@@ -594,7 +603,7 @@ async fn visible_webview_screenshots_for_window(
 fn overlay_webview_screenshot(
     base: &mut image::RgbaImage,
     snapshot: &lingxia_windows_contract::WindowsWebViewWindowSnapshot,
-    webview_png: &[u8],
+    webview_image: CapturedWebViewImage,
 ) -> Result<(), Error> {
     if snapshot.content_left < 0 || snapshot.content_top < 0 {
         return Ok(());
@@ -610,15 +619,22 @@ fn overlay_webview_screenshot(
         return Ok(());
     }
 
-    let webview = image::load_from_memory(webview_png)
-        .map_err(|err| Error::internal(format!("failed to decode WebView PNG: {err}")))?
-        .into_rgba8();
-    let mut webview = image::imageops::resize(
-        &webview,
-        width,
-        height,
-        image::imageops::FilterType::Lanczos3,
-    );
+    let webview = match webview_image {
+        CapturedWebViewImage::Rgba(image) => image,
+        CapturedWebViewImage::Png(bytes) => image::load_from_memory(&bytes)
+            .map_err(|err| Error::internal(format!("failed to decode WebView PNG: {err}")))?
+            .into_rgba8(),
+    };
+    let mut webview = if webview.width() == width && webview.height() == height {
+        webview
+    } else {
+        image::imageops::resize(
+            &webview,
+            width,
+            height,
+            image::imageops::FilterType::Lanczos3,
+        )
+    };
     // CapturePreview sees content pre-clip; reproduce the live surface's
     // composition-clip corners so screenshots match the screen.
     mask_corner_alpha(&mut webview, snapshot.content_corner_radii);
@@ -878,6 +894,9 @@ fn bgra_top_down_image(width: u32, height: u32, bgra: &[u8]) -> Result<image::Rg
 }
 
 fn encode_rgba_png(width: u32, height: u32, image: image::RgbaImage) -> Result<Vec<u8>, Error> {
+    use image::ImageEncoder as _;
+    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+
     if image.width() != width || image.height() != height {
         return Err(Error::internal(format!(
             "screenshot image dimensions changed during composition: expected {width}x{height}, got {}x{}",
@@ -885,11 +904,16 @@ fn encode_rgba_png(width: u32, height: u32, image: image::RgbaImage) -> Result<V
             image.height()
         )));
     }
-    let mut out = Cursor::new(Vec::new());
-    image::DynamicImage::ImageRgba8(image)
-        .write_to(&mut out, image::ImageFormat::Png)
+    let mut out = Vec::with_capacity((width as usize * height as usize) / 8);
+    PngEncoder::new_with_quality(&mut out, CompressionType::Fast, FilterType::Sub)
+        .write_image(
+            image.as_raw(),
+            width,
+            height,
+            image::ExtendedColorType::Rgba8,
+        )
         .map_err(|err| Error::internal(format!("failed to encode PNG: {err}")))?;
-    Ok(out.into_inner())
+    Ok(out)
 }
 
 fn window_title(hwnd: windows::Win32::Foundation::HWND) -> String {

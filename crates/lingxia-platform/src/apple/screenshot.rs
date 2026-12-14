@@ -72,35 +72,25 @@ unsafe extern "C" {
 /// preview used to come back as a black PNG.
 #[cfg(target_os = "ios")]
 async fn take_app_screenshot_ios() -> Result<Vec<u8>, Error> {
-    use dispatch2::DispatchQueue;
-
     const SNAPSHOT_TIMEOUT: Duration = Duration::from_secs(8);
-    let (tx, rx) = oneshot::channel::<Result<Vec<u8>, String>>();
-    let tx_state = Arc::new(Mutex::new(Some(tx)));
-    let tx_state_for_block = Arc::clone(&tx_state);
-
-    DispatchQueue::main().exec_async(move || {
-        let sender = tx_state_for_block
-            .lock()
-            .ok()
-            .and_then(|mut guard| guard.take());
-        let Some(sender) = sender else { return };
-
+    // Call off the main thread: `lingxia_ios_capture_app_png` hops to the main
+    // queue only for `LxAppScreenshot.image()` and runs `UIImage.pngData()` on
+    // the calling thread, keeping the UI responsive during PNG encoding.
+    let task = tokio::task::spawn_blocking(|| -> Result<Vec<u8>, String> {
         let mut len: usize = 0;
         let ptr = unsafe { lingxia_ios_capture_app_png(&mut len) };
         if ptr.is_null() || len == 0 {
             if !ptr.is_null() {
                 unsafe { lingxia_ios_capture_app_png_free(ptr, len) };
             }
-            let _ = sender.send(Err("iOS app screenshot returned no pixels".to_string()));
-            return;
+            return Err("iOS app screenshot returned no pixels".to_string());
         }
         let bytes = unsafe { std::slice::from_raw_parts(ptr, len).to_vec() };
         unsafe { lingxia_ios_capture_app_png_free(ptr, len) };
-        let _ = sender.send(Ok(bytes));
+        Ok(bytes)
     });
 
-    match timeout(SNAPSHOT_TIMEOUT, rx).await {
+    match timeout(SNAPSHOT_TIMEOUT, task).await {
         Ok(Ok(Ok(bytes))) => Ok(bytes),
         Ok(Ok(Err(err))) => Err(Error::internal(err)),
         Ok(Err(_)) => Err(Error::internal(
@@ -418,7 +408,12 @@ async fn take_app_screenshot_macos(window_id: Option<&str>) -> Result<Vec<u8>, E
         None => None,
     };
 
-    let (tx, rx) = oneshot::channel::<Result<Vec<u8>, String>>();
+    struct SendRep(objc2::rc::Retained<AnyObject>);
+    // SAFETY: `NSBitmapImageRep` is created on the main thread, exclusively owned
+    // by this wrapper, and only read to encode PNG on a background worker thread.
+    unsafe impl Send for SendRep {}
+
+    let (tx, rx) = oneshot::channel::<Result<SendRep, String>>();
     let tx_state = Arc::new(Mutex::new(Some(tx)));
     let tx_state_for_block = Arc::clone(&tx_state);
 
@@ -533,47 +528,56 @@ async fn take_app_screenshot_macos(window_id: Option<&str>) -> Result<Vec<u8>, E
             let _ = sender.send(Err("could not create the window's bitmap".to_string()));
             return;
         };
-        let bitmap_rep = objc2::rc::Retained::as_ptr(&rep) as *mut AnyObject;
-
-        let empty_props_class = class!(NSDictionary);
-        let empty_props: *mut AnyObject = msg_send![empty_props_class, dictionary];
-        let png_data: *mut AnyObject = msg_send![
-            bitmap_rep,
-            representationUsingType: NS_BITMAP_PNG,
-            properties: empty_props
-        ];
-        if png_data.is_null() {
-            let _ = sender.send(Err(
-                "NSBitmapImageRep failed to produce PNG data".to_string()
-            ));
-            return;
-        }
-        let length: usize = msg_send![png_data, length];
-        let bytes_ptr: *const u8 = {
-            let sel = objc2::sel!(bytes);
-            let func: unsafe extern "C" fn(
-                *mut AnyObject,
-                objc2::runtime::Sel,
-            ) -> *const core::ffi::c_void =
-                core::mem::transmute(objc2::ffi::objc_msgSend as *const ());
-            func(png_data, sel).cast()
-        };
-        if bytes_ptr.is_null() || length == 0 {
-            let _ = sender.send(Err("PNG data was empty".to_string()));
-            return;
-        }
-        let bytes = std::slice::from_raw_parts(bytes_ptr, length).to_vec();
-        let _ = sender.send(Ok(bytes));
+        let _ = sender.send(Ok(SendRep(rep)));
     });
 
-    match timeout(SNAPSHOT_TIMEOUT, rx).await {
-        Ok(Ok(Ok(bytes))) => Ok(bytes),
-        Ok(Ok(Err(err))) => Err(Error::internal(err)),
-        Ok(Err(_)) => Err(Error::internal(
-            "app screenshot request was canceled".to_string(),
-        )),
-        Err(_) => Err(Error::internal("app screenshot timed out".to_string())),
-    }
+    let rep = match timeout(SNAPSHOT_TIMEOUT, rx).await {
+        Ok(Ok(Ok(rep))) => rep,
+        Ok(Ok(Err(err))) => return Err(Error::internal(err)),
+        Ok(Err(_)) => {
+            return Err(Error::internal(
+                "app screenshot request was canceled".to_string(),
+            ));
+        }
+        Err(_) => return Err(Error::internal("app screenshot timed out".to_string())),
+    };
+
+    // Encode PNG off the main thread so large Retina windows never stall UI frames.
+    // Wrap in an autoreleasepool because Tokio blocking threads have none by default.
+    tokio::task::spawn_blocking(move || {
+        objc2::rc::autoreleasepool(|_| unsafe {
+            let rep = rep;
+            let bitmap_rep = objc2::rc::Retained::as_ptr(&rep.0) as *mut AnyObject;
+            let empty_props_class = class!(NSDictionary);
+            let empty_props: *mut AnyObject = msg_send![empty_props_class, dictionary];
+            let png_data: *mut AnyObject = msg_send![
+                bitmap_rep,
+                representationUsingType: NS_BITMAP_PNG,
+                properties: empty_props
+            ];
+            if png_data.is_null() {
+                return Err(Error::internal(
+                    "NSBitmapImageRep failed to produce PNG data".to_string(),
+                ));
+            }
+            let length: usize = msg_send![png_data, length];
+            let bytes_ptr: *const u8 = {
+                let sel = objc2::sel!(bytes);
+                let func: unsafe extern "C" fn(
+                    *mut AnyObject,
+                    objc2::runtime::Sel,
+                ) -> *const core::ffi::c_void =
+                    core::mem::transmute(objc2::ffi::objc_msgSend as *const ());
+                func(png_data, sel).cast()
+            };
+            if bytes_ptr.is_null() || length == 0 {
+                return Err(Error::internal("PNG data was empty".to_string()));
+            }
+            Ok(std::slice::from_raw_parts(bytes_ptr, length).to_vec())
+        })
+    })
+    .await
+    .map_err(|e| Error::internal(format!("app screenshot encode worker failed: {e}")))?
 }
 
 #[cfg(target_os = "macos")]

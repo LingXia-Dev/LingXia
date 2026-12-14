@@ -5,13 +5,13 @@ import android.graphics.Canvas
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
-import android.util.Base64
 import android.view.PixelCopy
 import com.lingxia.app.Lingxia
-import com.lingxia.lxapp.LxApp
 import com.lingxia.app.NativeApi
 import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
 import android.view.View
 import android.view.ViewGroup
 import com.lingxia.view.GpuView
@@ -30,18 +30,40 @@ import org.json.JSONObject
  * capture is at the host-app scope: an lxapp is one tenant inside the
  * window we're snapshotting, not the unit of capture itself.
  *
- * On API 26+ uses `PixelCopy.request(Window, Rect, Bitmap, Listener, Handler)`,
- * which honors hardware-accelerated layers (e.g. <video>, WebGL).
- * On older devices falls back to `View.draw(Canvas)` — hardware layers
- * may render blank under that path.
+ * On API 26+ uses `PixelCopy.request(Window, Rect, Bitmap, Listener, Handler)`
+ * with a dedicated background HandlerThread so pixel copy delivery, PNG encoding,
+ * and JNI transfer never block the UI thread.
+ * When GPU/CPU `GpuView` surfaces are present, raw premultiplied RGBA pixels are
+ * sent directly over JNI so native compositing avoids a redundant PNG encode+decode.
  */
 object AppScreenshot {
     private const val TAG = "LingXia.AppScreenshot"
+    private const val FORMAT_PNG = 0
+    private const val FORMAT_RGBA_PREMUL = 1
+    private const val FORMAT_JPEG = 2
+    private const val QUALITY_LOW = 0
+    private const val QUALITY_MEDIUM = 1
+    private const val QUALITY_HIGH = 2
+    private const val LOW_MAX_EDGE = 1280
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val bgHandler: Handler by lazy {
+        val thread = HandlerThread("LingXia.Screenshot").apply {
+            isDaemon = true
+            start()
+        }
+        Handler(thread.looper)
+    }
 
     @JvmStatic
     fun captureWindow(callbackId: Long) {
-        val mainHandler = Handler(Looper.getMainLooper())
+        captureWindow(callbackId, QUALITY_HIGH)
+    }
+
+    @JvmStatic
+    fun captureWindow(callbackId: Long, quality: Int) {
         mainHandler.post {
+            var bitmap: Bitmap? = null
             try {
                 val activity = Lingxia.getLastResumedActivity()
                 if (activity == null) {
@@ -60,7 +82,8 @@ object AppScreenshot {
                     deliverError(callbackId, "decor view has zero size (${width}x${height})")
                     return@post
                 }
-                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                val created = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                bitmap = created
                 val surfaces = gpuSurfaces(decorView)
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -72,30 +95,44 @@ object AppScreenshot {
                         location[0] + width,
                         location[1] + height,
                     )
-                    PixelCopy.request(
-                        window,
-                        srcRect,
-                        bitmap,
-                        { result ->
-                            try {
-                                if (result == PixelCopy.SUCCESS) {
-                                    deliverBitmap(callbackId, bitmap, surfaces)
-                                } else {
-                                    bitmap.recycle()
-                                    deliverError(callbackId, "PixelCopy failed: result=$result")
+                    // Ownership transfers to the PixelCopy listener on bgHandler.
+                    bitmap = null
+                    try {
+                        PixelCopy.request(
+                            window,
+                            srcRect,
+                            created,
+                            { result ->
+                                try {
+                                    if (result == PixelCopy.SUCCESS) {
+                                        deliverBitmap(callbackId, created, surfaces, quality)
+                                    } else {
+                                        if (!created.isRecycled) created.recycle()
+                                        deliverError(callbackId, "PixelCopy failed: result=$result")
+                                    }
+                                } catch (e: Throwable) {
+                                    if (!created.isRecycled) created.recycle()
+                                    LxLog.e(TAG, "Failed to forward PixelCopy result", e)
+                                    deliverError(
+                                        callbackId,
+                                        "PixelCopy delivery failed: ${e.message ?: e.toString()}",
+                                    )
                                 }
-                            } catch (e: Throwable) {
-                                LxLog.e(TAG, "Failed to forward PixelCopy result", e)
-                            }
-                        },
-                        mainHandler,
-                    )
+                            },
+                            bgHandler,
+                        )
+                    } catch (e: Throwable) {
+                        if (!created.isRecycled) created.recycle()
+                        deliverError(callbackId, "PixelCopy.request threw: ${e.message ?: e.toString()}")
+                    }
                 } else {
-                    val canvas = Canvas(bitmap)
+                    val canvas = Canvas(created)
                     decorView.draw(canvas)
-                    deliverBitmap(callbackId, bitmap, surfaces)
+                    bitmap = null
+                    bgHandler.post { deliverBitmap(callbackId, created, surfaces, quality) }
                 }
             } catch (e: Throwable) {
+                bitmap?.let { if (!it.isRecycled) it.recycle() }
                 deliverError(callbackId, "captureWindow threw: ${e.message ?: e.toString()}")
             }
         }
@@ -129,36 +166,102 @@ object AppScreenshot {
         return surfaces
     }
 
-    private fun deliverBitmap(callbackId: Long, bitmap: Bitmap, surfaces: JSONArray) {
+    private fun deliverBitmap(callbackId: Long, bitmap: Bitmap, surfaces: JSONArray, quality: Int) {
+        var scaled: Bitmap? = null
         try {
-            val stream = ByteArrayOutputStream(
-                Math.max(64 * 1024, bitmap.width * bitmap.height / 4),
-            )
-            val ok = bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
-            bitmap.recycle()
-            if (!ok) {
-                deliverError(callbackId, "Bitmap.compress(PNG) returned false")
-                return
+            val width = bitmap.width
+            val height = bitmap.height
+            if (surfaces.length() > 0) {
+                // Native will composite SurfaceView frames beneath this window; pass raw
+                // premultiplied RGBA_8888 pixels to skip a redundant PNG encode + decode.
+                val rawBytes = ByteArray(bitmap.byteCount)
+                bitmap.copyPixelsToBuffer(ByteBuffer.wrap(rawBytes))
+                NativeApi.onAppScreenshotResult(
+                    callbackId,
+                    true,
+                    FORMAT_RGBA_PREMUL,
+                    width,
+                    height,
+                    rawBytes,
+                    surfaces.toString(),
+                    "",
+                )
+            } else if (quality == QUALITY_LOW || quality == QUALITY_MEDIUM) {
+                // No SurfaceView to composite: encode JPEG directly with Android's libjpeg-turbo.
+                val target = if (quality == QUALITY_LOW) {
+                    val maxEdge = Math.max(width, height)
+                    if (maxEdge > LOW_MAX_EDGE) {
+                        val scale = LOW_MAX_EDGE.toFloat() / maxEdge.toFloat()
+                        val targetW = Math.max(1, Math.round(width * scale))
+                        val targetH = Math.max(1, Math.round(height * scale))
+                        Bitmap.createScaledBitmap(bitmap, targetW, targetH, true).also { scaled = it }
+                    } else {
+                        bitmap
+                    }
+                } else {
+                    bitmap
+                }
+                val jpegQ = if (quality == QUALITY_LOW) 60 else 82
+                val stream = ByteArrayOutputStream(
+                    Math.max(32 * 1024, target.width * target.height / 16),
+                )
+                val ok = target.compress(Bitmap.CompressFormat.JPEG, jpegQ, stream)
+                if (!ok) {
+                    deliverError(callbackId, "Bitmap.compress(JPEG) returned false")
+                    return
+                }
+                NativeApi.onAppScreenshotResult(
+                    callbackId,
+                    true,
+                    FORMAT_JPEG,
+                    target.width,
+                    target.height,
+                    stream.toByteArray(),
+                    "",
+                    "",
+                )
+            } else {
+                val stream = ByteArrayOutputStream(
+                    Math.max(64 * 1024, width * height / 4),
+                )
+                val ok = bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+                if (!ok) {
+                    deliverError(callbackId, "Bitmap.compress(PNG) returned false")
+                    return
+                }
+                NativeApi.onAppScreenshotResult(
+                    callbackId,
+                    true,
+                    FORMAT_PNG,
+                    width,
+                    height,
+                    stream.toByteArray(),
+                    "",
+                    "",
+                )
             }
-            val b64 = Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
-            deliverEnvelope(callbackId, JSONObject().put("ok", true).put("data", b64).put("surfaces", surfaces))
         } catch (e: Throwable) {
-            deliverError(callbackId, "PNG encode failed: ${e.message ?: e.toString()}")
-        }
-    }
-
-    /// Always send `success=true` with a JSON envelope so failure strings
-    /// survive `lingxia/src/ffi/android.rs::on_callback`'s `success=false`
-    /// branch, which discards the message and reports business code 1000.
-    private fun deliverEnvelope(callbackId: Long, envelope: JSONObject) {
-        try {
-            NativeApi.onCallback(callbackId, true, envelope.toString())
-        } catch (callbackError: Throwable) {
-            LxLog.e(TAG, "Failed to deliver screenshot envelope", callbackError)
+            deliverError(callbackId, "Screenshot encode failed: ${e.message ?: e.toString()}")
+        } finally {
+            scaled?.let { if (it !== bitmap && !it.isRecycled) it.recycle() }
+            if (!bitmap.isRecycled) bitmap.recycle()
         }
     }
 
     private fun deliverError(callbackId: Long, reason: String) {
-        deliverEnvelope(callbackId, JSONObject().put("ok", false).put("error", reason))
+        try {
+            NativeApi.onAppScreenshotResult(
+                callbackId,
+                false,
+                FORMAT_PNG,
+                0,
+                0,
+                ByteArray(0),
+                "",
+                reason,
+            )
+        } catch (callbackError: Throwable) {
+            LxLog.e(TAG, "Failed to deliver screenshot error", callbackError)
+        }
     }
 }

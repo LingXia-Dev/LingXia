@@ -181,10 +181,16 @@ impl PageScratch {
             .iter()
             .filter_map(std::sync::Weak::upgrade)
             .find(|page| page.id == id)?;
-        let kept = page.scratch.lock().unwrap_or_else(|p| p.into_inner());
-        kept.previous.as_ref()?;
-        let pixels = kept.pixmap.as_ref()?;
-        let mut rgba = pixels.data_as_u8_slice().to_vec();
+        let (width, height, mut rgba) = {
+            let kept = page.scratch.lock().unwrap_or_else(|p| p.into_inner());
+            kept.previous.as_ref()?;
+            let pixels = kept.pixmap.as_ref()?;
+            (
+                u32::from(pixels.width()),
+                u32::from(pixels.height()),
+                pixels.data_as_u8_slice().to_vec(),
+            )
+        };
         for pixel in rgba.chunks_exact_mut(4) {
             let alpha = u16::from(pixel[3]);
             if alpha != 0 && alpha != 255 {
@@ -193,7 +199,7 @@ impl PageScratch {
                 }
             }
         }
-        Some((u32::from(pixels.width()), u32::from(pixels.height()), rgba))
+        Some((width, height, rgba))
     }
 
     /// Memory pressure: every live page drops what its CPU frames reuse.

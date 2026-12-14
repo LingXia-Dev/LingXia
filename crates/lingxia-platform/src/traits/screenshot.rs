@@ -52,6 +52,36 @@ pub fn pick_app_window(
         .ok_or_else(|| Error::internal("no app window is available".to_string()))
 }
 
+/// Quality preset for app screenshots (`lx.control.screenshot`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ScreenshotQuality {
+    /// Fast, compact JPEG (q=60, longest edge capped at 1280 px).
+    #[default]
+    Low,
+    /// Balanced full-resolution JPEG (q=82).
+    Medium,
+    /// Lossless full-resolution PNG.
+    High,
+}
+
+impl ScreenshotQuality {
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Low | Self::Medium => "jpg",
+            Self::High => "png",
+        }
+    }
+}
+
+/// Encoded screenshot payload and dimensions.
+#[derive(Debug, Clone)]
+pub struct EncodedScreenshot {
+    pub bytes: Vec<u8>,
+    pub quality: ScreenshotQuality,
+    pub width: u32,
+    pub height: u32,
+}
+
 /// Capture a PNG snapshot of the host app's window(s).
 ///
 /// Conceptually one level above `WebViewController::take_screenshot`: the
@@ -77,16 +107,132 @@ pub trait NativeScreenshot: Send + Sync {
     /// When `window_id` is `None`, the platform picks a sensible default
     /// (key/focused window on desktop; the sole window on mobile).
     async fn take_app_screenshot(&self, window_id: Option<&str>) -> Result<Vec<u8>, Error>;
+
+    /// Capture the app's window using a [`ScreenshotQuality`] preset.
+    ///
+    /// Platforms with raw pixel access (e.g. Android) override this to encode directly
+    /// without a PNG intermediate; others transcode off the async executor via `spawn_blocking`.
+    async fn take_app_screenshot_with_quality(
+        &self,
+        window_id: Option<&str>,
+        quality: ScreenshotQuality,
+    ) -> Result<EncodedScreenshot, Error> {
+        let png = self.take_app_screenshot(window_id).await?;
+        if quality == ScreenshotQuality::High {
+            let (width, height) = png_dimensions(&png).ok_or_else(|| {
+                Error::internal("app screenshot returned invalid PNG dimensions".to_string())
+            })?;
+            return Ok(EncodedScreenshot {
+                bytes: png,
+                quality,
+                width,
+                height,
+            });
+        }
+        tokio::task::spawn_blocking(move || transcode_png_screenshot(png, quality))
+            .await
+            .map_err(|e| Error::internal(format!("app screenshot encode worker failed: {e}")))?
+    }
 }
 
-#[cfg(any(
-    target_os = "android",
-    target_os = "windows",
-    target_env = "ohos",
-    test
-))]
 use image::ImageEncoder as _;
 use lingxia_error::Error;
+
+/// Read width/height from a PNG IHDR chunk.
+pub fn png_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+    if bytes.len() < 24 || &bytes[0..8] != PNG_SIGNATURE || &bytes[12..16] != b"IHDR" {
+        return None;
+    }
+    let width = u32::from_be_bytes(bytes[16..20].try_into().ok()?);
+    let height = u32::from_be_bytes(bytes[20..24].try_into().ok()?);
+    (width > 0 && height > 0).then_some((width, height))
+}
+
+/// Encode an RGBA image according to `quality`.
+pub fn encode_screenshot_image(
+    image: image::RgbaImage,
+    quality: ScreenshotQuality,
+) -> Result<EncodedScreenshot, Error> {
+    const LOW_MAX_EDGE: u32 = 1280;
+    let image = if quality == ScreenshotQuality::Low {
+        let max_edge = image.width().max(image.height());
+        if max_edge > LOW_MAX_EDGE {
+            let scale = (LOW_MAX_EDGE as f32) / (max_edge as f32);
+            let target_w = ((image.width() as f32) * scale).round().max(1.0) as u32;
+            let target_h = ((image.height() as f32) * scale).round().max(1.0) as u32;
+            image::imageops::resize(
+                &image,
+                target_w,
+                target_h,
+                image::imageops::FilterType::Triangle,
+            )
+        } else {
+            image
+        }
+    } else {
+        image
+    };
+    let (width, height) = (image.width(), image.height());
+    let bytes = match quality {
+        ScreenshotQuality::High => encode_fast_png(&image)?,
+        ScreenshotQuality::Low | ScreenshotQuality::Medium => {
+            let jpeg_q = match quality {
+                ScreenshotQuality::Low => 60,
+                ScreenshotQuality::Medium => 82,
+                ScreenshotQuality::High => unreachable!(),
+            };
+            let raw = image.as_raw();
+            let mut rgb = Vec::with_capacity((width as usize) * (height as usize) * 3);
+            for px in raw.chunks_exact(4) {
+                let a = px[3];
+                if a == 255 {
+                    rgb.extend_from_slice(&px[..3]);
+                } else if a == 0 {
+                    rgb.extend_from_slice(&[0, 0, 0]);
+                } else {
+                    let a = u16::from(a);
+                    rgb.push(((u16::from(px[0]) * a + 127) / 255) as u8);
+                    rgb.push(((u16::from(px[1]) * a + 127) / 255) as u8);
+                    rgb.push(((u16::from(px[2]) * a + 127) / 255) as u8);
+                }
+            }
+            let mut out = Vec::with_capacity((width as usize * height as usize) / 16);
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, jpeg_q)
+                .write_image(&rgb, width, height, image::ExtendedColorType::Rgb8)
+                .map_err(|e| Error::internal(format!("app screenshot jpeg encode: {e}")))?;
+            out
+        }
+    };
+    Ok(EncodedScreenshot {
+        bytes,
+        quality,
+        width,
+        height,
+    })
+}
+
+/// Decode a PNG screenshot and re-encode according to `quality`.
+pub fn transcode_png_screenshot(
+    png: Vec<u8>,
+    quality: ScreenshotQuality,
+) -> Result<EncodedScreenshot, Error> {
+    if quality == ScreenshotQuality::High {
+        let (width, height) = png_dimensions(&png).ok_or_else(|| {
+            Error::internal("app screenshot returned invalid PNG dimensions".to_string())
+        })?;
+        return Ok(EncodedScreenshot {
+            bytes: png,
+            quality,
+            width,
+            height,
+        });
+    }
+    let image = image::load_from_memory_with_format(&png, image::ImageFormat::Png)
+        .map_err(|e| Error::internal(format!("app screenshot decode: {e}")))?
+        .into_rgba8();
+    encode_screenshot_image(image, quality)
+}
 
 /// A GPU surface inside a window capture, in the capture's pixels. Window captures leave the
 /// surface out (it is composited by the system), so its newest frame is drawn in beneath.
@@ -154,6 +300,197 @@ pub(crate) fn composite_surfaces(
     let window = image::load_from_memory_with_format(&capture, image::ImageFormat::Png)
         .map_err(|e| Error::internal(format!("app screenshot decode: {e}")))?
         .into_rgba8();
+    composite_window_with_frames(window, frames)
+}
+
+/// Raw RGBA `window` (straight or premultiplied alpha) with each surface's newest frame
+/// drawn beneath it, encoded once according to `quality`.
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn composite_rgba_surfaces_with_quality(
+    mut window: image::RgbaImage,
+    surfaces: &[CapturedSurface],
+    premultiplied: bool,
+    quality: ScreenshotQuality,
+) -> Result<EncodedScreenshot, Error> {
+    if premultiplied {
+        unpremultiply_rgba_in_place(window.as_mut());
+    }
+    let frames: Vec<_> = SURFACE_FRAMES
+        .get()
+        .map(|source| {
+            surfaces
+                .iter()
+                .filter(|surface| surface.width > 0 && surface.height > 0)
+                .filter_map(|surface| source(surface.handle).map(|frame| (surface, frame)))
+                .collect()
+        })
+        .unwrap_or_default();
+    if frames.is_empty() {
+        return encode_screenshot_image(window, quality);
+    }
+    let composed = composite_window_into_image(window, frames);
+    encode_screenshot_image(composed, quality)
+}
+
+/// Raw RGBA `window` (straight or premultiplied alpha) with each surface's newest frame
+/// drawn beneath it, encoded once as a fast PNG.
+#[cfg(test)]
+pub(crate) fn composite_rgba_surfaces(
+    window: image::RgbaImage,
+    surfaces: &[CapturedSurface],
+    premultiplied: bool,
+) -> Result<Vec<u8>, Error> {
+    Ok(composite_rgba_surfaces_with_quality(
+        window,
+        surfaces,
+        premultiplied,
+        ScreenshotQuality::High,
+    )?
+    .bytes)
+}
+
+#[cfg(any(target_os = "android", test))]
+fn unpremultiply_rgba_in_place(rgba: &mut [u8]) {
+    for pixel in rgba.chunks_exact_mut(4) {
+        let alpha = u16::from(pixel[3]);
+        if alpha != 0 && alpha != 255 {
+            for channel in &mut pixel[..3] {
+                *channel = ((u16::from(*channel) * 255 + alpha / 2) / alpha).min(255) as u8;
+            }
+        }
+    }
+}
+
+fn encode_fast_png(image: &image::RgbaImage) -> Result<Vec<u8>, Error> {
+    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+    let mut png = Vec::with_capacity((image.width() as usize * image.height() as usize) / 8);
+    // `FilterType::Sub` turns solid UI runs into zeros so `CompressionType::Fast` (fdeflate)
+    // stays fast while keeping PNG size ~150-300 KB instead of multi-MB.
+    PngEncoder::new_with_quality(&mut png, CompressionType::Fast, FilterType::Sub)
+        .write_image(
+            image.as_raw(),
+            image.width(),
+            image.height(),
+            image::ExtendedColorType::Rgba8,
+        )
+        .map_err(|e| Error::internal(format!("app screenshot encode: {e}")))?;
+    Ok(png)
+}
+
+#[cfg(any(target_os = "android", target_env = "ohos", test))]
+fn surfaces_overlap(frames: &[(&CapturedSurface, (u32, u32, Vec<u8>))]) -> bool {
+    for (i, (a, _)) in frames.iter().enumerate() {
+        let ax1 = i64::from(a.x) + i64::from(a.width);
+        let ay1 = i64::from(a.y) + i64::from(a.height);
+        for (b, _) in &frames[i + 1..] {
+            let bx1 = i64::from(b.x) + i64::from(b.width);
+            let by1 = i64::from(b.y) + i64::from(b.height);
+            if i64::from(a.x) < bx1
+                && ax1 > i64::from(b.x)
+                && i64::from(a.y) < by1
+                && ay1 > i64::from(b.y)
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Composites `frame` (straight RGBA) *under* `window` (straight RGBA) in-place at `(dst_x, dst_y)`.
+#[cfg(any(target_os = "android", target_env = "ohos", test))]
+fn composite_under_in_place(
+    window: &mut image::RgbaImage,
+    frame: &image::RgbaImage,
+    dst_x: i32,
+    dst_y: i32,
+) {
+    let win_w = window.width() as i64;
+    let win_h = window.height() as i64;
+    let frm_w = frame.width() as i64;
+    let frm_h = frame.height() as i64;
+    let dx = i64::from(dst_x);
+    let dy = i64::from(dst_y);
+
+    let x0 = dx.max(0);
+    let y0 = dy.max(0);
+    let x1 = (dx + frm_w).min(win_w);
+    let y1 = (dy + frm_h).min(win_h);
+    if x0 >= x1 || y0 >= y1 {
+        return;
+    }
+
+    let win_stride = (window.width() as usize) * 4;
+    let frm_stride = (frame.width() as usize) * 4;
+    let win_raw = window.as_mut();
+    let frm_raw = frame.as_raw();
+    let src_x0 = (x0 - dx) as usize;
+    let dst_x0 = x0 as usize;
+    let span = (x1 - x0) as usize;
+
+    for y in y0..y1 {
+        let win_row = &mut win_raw[(y as usize) * win_stride + dst_x0 * 4..][..span * 4];
+        let frm_row = &frm_raw[((y - dy) as usize) * frm_stride + src_x0 * 4..][..span * 4];
+        for (top, bot) in win_row.chunks_exact_mut(4).zip(frm_row.chunks_exact(4)) {
+            let ta = top[3];
+            if ta == 255 {
+                continue;
+            }
+            if ta == 0 {
+                top.copy_from_slice(bot);
+                continue;
+            }
+            let ba = u32::from(bot[3]);
+            if ba == 0 {
+                continue;
+            }
+            let ta = u32::from(ta);
+            let inv_ta = 255 - ta;
+            let out_a_255 = ta * 255 + ba * inv_ta;
+            let out_a = (out_a_255 + 127) / 255;
+            if out_a == 0 {
+                top.copy_from_slice(&[0, 0, 0, 0]);
+            } else {
+                let half = out_a_255 / 2;
+                let top_w = ta * 255;
+                let bot_w = ba * inv_ta;
+                top[0] = ((u32::from(top[0]) * top_w + u32::from(bot[0]) * bot_w + half)
+                    / out_a_255) as u8;
+                top[1] = ((u32::from(top[1]) * top_w + u32::from(bot[1]) * bot_w + half)
+                    / out_a_255) as u8;
+                top[2] = ((u32::from(top[2]) * top_w + u32::from(bot[2]) * bot_w + half)
+                    / out_a_255) as u8;
+                top[3] = out_a as u8;
+            }
+        }
+    }
+}
+
+#[cfg(any(target_os = "android", target_env = "ohos", test))]
+fn composite_window_into_image(
+    mut window: image::RgbaImage,
+    frames: Vec<(&CapturedSurface, (u32, u32, Vec<u8>))>,
+) -> image::RgbaImage {
+    if !surfaces_overlap(&frames) {
+        for (surface, (width, height, rgba)) in frames {
+            let Some(frame) = image::RgbaImage::from_raw(width, height, rgba) else {
+                continue;
+            };
+            let frame = if (width, height) == (surface.width, surface.height) {
+                frame
+            } else {
+                image::imageops::resize(
+                    &frame,
+                    surface.width,
+                    surface.height,
+                    image::imageops::FilterType::Triangle,
+                )
+            };
+            composite_under_in_place(&mut window, &frame, surface.x, surface.y);
+        }
+        return window;
+    }
+
     let mut composed = image::RgbaImage::new(window.width(), window.height());
     for (surface, (width, height, rgba)) in frames {
         let Some(frame) = image::RgbaImage::from_raw(width, height, rgba) else {
@@ -172,17 +509,17 @@ pub(crate) fn composite_surfaces(
         };
         image::imageops::replace(&mut composed, &frame, surface.x.into(), surface.y.into());
     }
-    image::imageops::overlay(&mut composed, &window, 0, 0);
-    let mut png = Vec::new();
-    image::codecs::png::PngEncoder::new(&mut png)
-        .write_image(
-            composed.as_raw(),
-            composed.width(),
-            composed.height(),
-            image::ExtendedColorType::Rgba8,
-        )
-        .map_err(|e| Error::internal(format!("app screenshot encode: {e}")))?;
-    Ok(png)
+    composite_under_in_place(&mut window, &composed, 0, 0);
+    window
+}
+
+#[cfg(any(target_os = "android", target_env = "ohos", test))]
+fn composite_window_with_frames(
+    window: image::RgbaImage,
+    frames: Vec<(&CapturedSurface, (u32, u32, Vec<u8>))>,
+) -> Result<Vec<u8>, Error> {
+    let composed = composite_window_into_image(window, frames);
+    encode_fast_png(&composed)
 }
 
 #[async_trait]
@@ -265,5 +602,60 @@ mod tests {
             png(&window),
             "no frame leaves the capture as it was"
         );
+    }
+
+    #[test]
+    fn premultiplied_rgba_window_composites_semi_transparent_chrome_over_surface() {
+        set_surface_frames(|handle| {
+            (handle == 7).then(|| (2, 2, [[0u8, 0, 255, 255]; 4].concat()))
+        });
+        // 4x4 premultiplied window: top row opaque red, second row 50% red (premul [128,0,0,128]), rest clear.
+        let mut window = image::RgbaImage::new(4, 4);
+        for x in 0..4 {
+            window.put_pixel(x, 0, image::Rgba([255, 0, 0, 255]));
+            window.put_pixel(x, 1, image::Rgba([128, 0, 0, 128]));
+        }
+        let surfaces = [CapturedSurface {
+            handle: 7,
+            x: 0,
+            y: 0,
+            width: 4,
+            height: 4,
+        }];
+        let out = composite_rgba_surfaces(window, &surfaces, true).unwrap();
+        let out = image::load_from_memory(&out).unwrap().into_rgba8();
+        assert_eq!(out.get_pixel(1, 0).0, [255, 0, 0, 255], "opaque chrome");
+        let blended = out.get_pixel(1, 1).0;
+        assert!(
+            (blended[0] as i32 - 128).abs() <= 2
+                && blended[1] == 0
+                && (blended[2] as i32 - 127).abs() <= 2
+                && blended[3] == 255,
+            "semi-transparent premultiplied chrome blends over blue surface: got {blended:?}"
+        );
+        assert_eq!(
+            out.get_pixel(2, 3).0,
+            [0, 0, 255, 255],
+            "clear hole shows surface"
+        );
+    }
+
+    #[test]
+    fn screenshot_quality_presets_encode_expected_formats_and_sizes() {
+        let img = image::RgbaImage::from_pixel(1080, 2160, image::Rgba([240, 244, 248, 255]));
+        let low = encode_screenshot_image(img.clone(), ScreenshotQuality::Low).unwrap();
+        assert_eq!(&low.bytes[..2], &[0xFF, 0xD8], "low is JPEG");
+        assert_eq!(low.width, 640);
+        assert_eq!(low.height, 1280);
+
+        let med = encode_screenshot_image(img.clone(), ScreenshotQuality::Medium).unwrap();
+        assert_eq!(&med.bytes[..2], &[0xFF, 0xD8], "medium is JPEG");
+        assert_eq!(med.width, 1080);
+        assert_eq!(med.height, 2160);
+
+        let high = encode_screenshot_image(img, ScreenshotQuality::High).unwrap();
+        assert_eq!(&high.bytes[..4], b"\x89PNG", "high is PNG");
+        assert_eq!(high.width, 1080);
+        assert_eq!(high.height, 2160);
     }
 }

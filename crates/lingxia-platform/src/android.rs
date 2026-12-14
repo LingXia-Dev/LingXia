@@ -29,6 +29,7 @@ pub use device::{
 };
 #[cfg(not(any(test, feature = "fake")))]
 pub(crate) use extension::{cancel_extension_call, deliver_extension_call};
+pub use screenshot::deliver_app_screenshot_result;
 
 static JAVA_VM: OnceLock<JavaVM> = OnceLock::new();
 static APPLICATION_CONTEXT: OnceLock<Global<JObject<'static>>> = OnceLock::new();

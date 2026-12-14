@@ -142,8 +142,9 @@ pub fn os_label() -> &'static str {
 
 #[cfg(target_os = "android")]
 pub use android::{
-    CachedClass, get_android_id, get_api_level, get_system_property, has_telephony_feature,
-    init_cached_class, initialize_jni, read_external_storage_text, write_external_storage_text,
+    CachedClass, deliver_app_screenshot_result, get_android_id, get_api_level, get_system_property,
+    has_telephony_feature, init_cached_class, initialize_jni, read_external_storage_text,
+    write_external_storage_text,
 };
 
 pub use control_session::{

@@ -26,7 +26,9 @@ use super::gesture::{
 use super::keyboard::{AppKeyboardRequest, AppKeyboardResult, NativeKeyboard};
 use super::mouse::{AppMouseRequest, AppMouseResult, NativeMouse};
 use super::pull_to_refresh::NativePullRefresh;
-use super::screenshot::{NativeScreenshot, NativeWindowRaise, WindowInfo};
+use super::screenshot::{
+    EncodedScreenshot, NativeScreenshot, NativeWindowRaise, ScreenshotQuality, WindowInfo,
+};
 use super::stream_decoder::NativeStreamDecoders;
 use super::ui::{
     LaunchHandoff, ManagedSurfaceFuture, ManagedSurfaceProviderDestroyRequest,
@@ -424,6 +426,12 @@ pub trait Automation: Send + Sync + 'static {
         &self,
         window_id: Option<&str>,
     ) -> impl Future<Output = Result<Vec<u8>, Error>> + Send;
+    /// Screenshot encoded with a [`ScreenshotQuality`] preset.
+    fn take_app_screenshot_with_quality(
+        &self,
+        window_id: Option<&str>,
+        quality: ScreenshotQuality,
+    ) -> impl Future<Output = Result<EncodedScreenshot, Error>> + Send;
     fn gesture_inputs(&self) -> Vec<GestureInput>;
     fn webview_page_gestures(&self) -> bool;
     fn host_capabilities(&self) -> Vec<HostCapability>;
@@ -468,6 +476,13 @@ impl<P: NativeScreenshot + NativeGesture + Send + Sync + 'static> Automation for
     }
     async fn take_app_screenshot(&self, window_id: Option<&str>) -> Result<Vec<u8>, Error> {
         NativeScreenshot::take_app_screenshot(self, window_id).await
+    }
+    async fn take_app_screenshot_with_quality(
+        &self,
+        window_id: Option<&str>,
+        quality: ScreenshotQuality,
+    ) -> Result<EncodedScreenshot, Error> {
+        NativeScreenshot::take_app_screenshot_with_quality(self, window_id, quality).await
     }
     fn gesture_inputs(&self) -> Vec<GestureInput> {
         NativeGesture::gesture_inputs(self)
