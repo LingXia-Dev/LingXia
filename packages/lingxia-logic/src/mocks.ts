@@ -148,8 +148,8 @@ type ExactHandlerResult<R> = R extends PromiseLike<infer A> ? PromiseLike<ExactA
 type ExactMocks<M> = {
   [K in keyof M]: K extends `native ${string}`
     ? M[K]
-    : M[K] extends (...args: infer A) => infer R
-      ? (...args: A) => ExactHandlerResult<R>
+    : M[K] extends (...args: never[]) => infer R
+      ? (...args: Parameters<MockHandler>) => ExactHandlerResult<R>
       : ExactAnswer<M[K]>;
 };
 
