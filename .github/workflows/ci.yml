@@ -910,6 +910,10 @@ jobs:
         if: matrix.platform == 'linux-x64'
         run: node tools/lingxia-cli/tests/view_build.mjs ./target/${{ matrix.target }}/release/lingxia
 
+      - name: Test the View compiler engine from a packed @lingxia/view
+        if: matrix.platform == 'linux-x64'
+        run: node tools/lingxia-cli/tests/view_engine.mjs ./target/${{ matrix.target }}/release/lingxia
+
       - name: Upload CLI binary
         uses: actions/upload-artifact@v6
         with:
