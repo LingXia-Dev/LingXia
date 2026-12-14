@@ -66,15 +66,14 @@ export class DevServiceMarkWindow {
     if (DevServiceMarkWindow.opened) {
       return;
     }
-    let label = '';
-    const pairingStatus = DevPairingManager.pairingStatus();
+    let markState: number = 0;
     try {
-      label = devMark(true);
+      markState = devMark();
     } catch (error) {
       LxLog.e(TAG, `dev service mark failed: ${error}`);
       return;
     }
-    if (label.length === 0 && pairingStatus === 0) {
+    if (markState === 0) {
       return;
     }
     const stage = Lingxia.windowStage;
@@ -82,7 +81,7 @@ export class DevServiceMarkWindow {
       LxLog.e(TAG, 'windowStage missing');
       return;
     }
-    const interactive = pairingStatus > 0 && DevPairingManager.isAvailable();
+    const interactive = markState >= 2 && DevPairingManager.isAvailable();
     DevServiceMarkWindow.interactive = interactive;
     DevServiceMarkWindow.opened = true;
     try {
@@ -235,7 +234,7 @@ struct DevPairingDialog {
   private enterPinMode(): void {
     this.pairingMode = true;
     this.statusTitle = 'Dev · Pair';
-    const pin = DevPairingManager.startPin('');
+    const pin = DevPairingManager.startPin();
     if (pin.length > 0) {
       this.activePin = pin;
     }
@@ -327,20 +326,24 @@ struct DevPairingDialog {
 @Entry({ routeName: ROUTE })
 @Component
 struct DevServiceMarkPage {
-  @State label: string = '';
-  @State pairingStatus: number = 0;
+  @State markState: number = 0;
   private pollTimer: number = -1;
   private pairingDialog: CustomDialogController | null = null;
 
   aboutToAppear(): void {
-    this.label = devMark(true);
-    this.pairingStatus = DevPairingManager.pairingStatus();
+    try {
+      this.markState = devMark();
+    } catch (_) {
+      this.markState = 0;
+    }
     if (DevPairingManager.isAvailable()) {
       this.pollTimer = setInterval(() => {
-        const next = DevPairingManager.pairingStatus();
-        if (next !== this.pairingStatus) {
-          this.pairingStatus = next;
-        }
+        try {
+          const next: number = devMark();
+          if (next !== this.markState) {
+            this.markState = next;
+          }
+        } catch (_) {}
       }, 500);
     }
   }
@@ -353,43 +356,41 @@ struct DevServiceMarkPage {
   }
 
   private dotOnly(): boolean {
-    return this.pairingStatus === 2 || this.pairingStatus === 3;
+    return this.markState === 3 || this.markState === 4;
   }
 
   private displayLabel(): string {
-    if (this.pairingStatus === 1) { return 'PAIR'; }
+    if (this.markState === 2) { return 'PAIR'; }
     if (this.dotOnly()) { return ''; }
-    return this.label;
+    return 'DEV';
   }
 
   private chipColor(): string {
-    if (this.pairingStatus === 1) { return '#D97706'; }
+    if (this.markState === 2) { return '#D97706'; }
     if (this.dotOnly()) { return '#D91F1F1F'; }
     return '#C62828';
   }
 
   private dotColor(): string {
-    if (this.pairingStatus === 2) { return '#EF4444'; }
-    if (this.pairingStatus === 3) { return '#22C55E'; }
+    if (this.markState === 3) { return '#EF4444'; }
+    if (this.markState === 4) { return '#22C55E'; }
     return '#FFFFFF';
   }
 
   private textWidth(): number {
-    const text = this.displayLabel();
-    return text.length <= 3 ? 36 : text.length * 8 + 4;
+    return this.markState === 2 ? 44 : 36;
   }
 
   private tabHeight(): number {
     if (this.dotOnly()) { return 24; }
-    const text = this.displayLabel();
-    return text.length <= 3 ? 60 : this.textWidth() + 28;
+    return this.markState === 2 ? 64 : 60;
   }
 
   private openPairingMenu(): void {
     if (!DevServiceMarkWindow.isInteractive()) {
       return;
     }
-    const unpaired = this.pairingStatus === 1;
+    const unpaired = this.markState === 2;
     DevServiceMarkWindow.expandForDialog(false).then(() => {
       this.pairingDialog = new CustomDialogController({
         builder: DevPairingDialog({
@@ -429,7 +430,7 @@ struct DevServiceMarkPage {
             .rotate({ angle: -90 })
             .position({
               x: (24 - this.textWidth()) / 2,
-              y: (this.tabHeight() - 16) / 2 + (this.displayLabel().length <= 3 ? 7 : 8)
+              y: (this.tabHeight() - 16) / 2 + 7
             })
         }
       }

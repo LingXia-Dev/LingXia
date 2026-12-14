@@ -310,26 +310,13 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_splashMinDurationMs(
     jlong::try_from(lingxia_host_config::splash_min_duration().as_millis()).unwrap_or(jlong::MAX)
 }
 
-/// Touch-through dev mark text. Empty when the mark stays hidden.
-/// `compact` is the phone tab: a session port replaces `DEV`.
+/// Dev mark state: 0=hidden, 1=DEV, 2=PAIR, 3=disconnected, 4=connected.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_lingxia_app_NativeApi_devMark<'a>(
-    mut env: EnvUnowned<'a>,
-    _class: JClass<'a>,
-    compact: jboolean,
-) -> JString<'a> {
-    let label = lingxia_host_config::dev_mark(compact).unwrap_or_default();
-    env.with_env(|env| env.new_string(label))
-        .resolve::<LogErrorAndDefault>()
-}
-
-/// Live mobile dev-bridge pairing status: 0=disabled, 1=unpaired, 2=disconnected, 3=connected.
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_lingxia_app_NativeApi_devPairingStatus(
+pub extern "system" fn Java_com_lingxia_app_NativeApi_devMark(
     _env: EnvUnowned,
     _class: JClass,
 ) -> jint {
-    lingxia_host_config::dev_pairing_status() as jint
+    lingxia_host_config::dev_mark() as jint
 }
 
 #[unsafe(no_mangle)]

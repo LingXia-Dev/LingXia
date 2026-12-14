@@ -387,10 +387,9 @@ declare module 'liblingxia.so' {
   export function getCurrentLxapp(): CurrentLxApp;
 
   /**
-   * Touch-through dev mark text, empty when hidden. `compact` is the phone
-   * tab: a session port replaces `DEV`.
+   * Dev mark state: 0=hidden, 1=DEV, 2=PAIR, 3=disconnected, 4=connected.
    */
-  export function devMark(compact: boolean): string;
+  export function devMark(): number;
 
   /**
    * Get runtime session id for a specific LxApp.

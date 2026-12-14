@@ -32,9 +32,8 @@ internal object DevServiceMark {
     fun attach(activity: Activity) {
         if (activity.isFinishing || activity.isDestroyed) return
         if (!NativeApi.ensureLoaded()) return
-        val pairingStatus = runCatching { NativeApi.devPairingStatus() }.getOrDefault(0)
-        val label = NativeApi.devMark(true)
-        if (label.isEmpty() && pairingStatus == 0) return
+        val markState = runCatching { NativeApi.devMark() }.getOrDefault(0)
+        if (markState == 0) return
         shown[activity]?.let { existing ->
             if (existing.isAttachedToWindow) return
             shown.remove(activity)
@@ -51,8 +50,8 @@ internal object DevServiceMark {
             })
             return
         }
-        val interactive = pairingStatus > 0 && DevPairingManager.isAvailable()
-        val mark = chip(activity, label, pairingStatus, interactive)
+        val interactive = markState >= 2 && DevPairingManager.isAvailable()
+        val mark = chip(activity, markState, interactive)
         var flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         if (!interactive) {
@@ -78,7 +77,7 @@ internal object DevServiceMark {
             return
         }
         shown[activity] = mark.view
-        shownStatus[activity] = pairingStatus
+        shownStatus[activity] = markState
         if (interactive) {
             scheduleStatusWatch(activity)
         }
@@ -93,7 +92,7 @@ internal object DevServiceMark {
                     watchers.remove(activity)
                     return
                 }
-                val current = runCatching { NativeApi.devPairingStatus() }.getOrDefault(0)
+                val current = runCatching { NativeApi.devMark() }.getOrDefault(0)
                 if (shownStatus[activity] != current) {
                     refresh(activity)
                     return
@@ -145,24 +144,22 @@ internal object DevServiceMark {
 
     private fun chip(
         activity: Activity,
-        label: String,
-        pairingStatus: Int,
+        markState: Int,
         interactive: Boolean,
     ): MarkChip {
-        val bgColor = when (pairingStatus) {
-            1 -> Color.parseColor("#D97706") // Unpaired: PAIR
-            2, 3 -> Color.parseColor("#D91F1F1F") // Connected/Disconnected: dark dot pill
-            else -> Color.parseColor("#C62828") // DEV / port
+        val bgColor = when (markState) {
+            2 -> Color.parseColor("#D97706") // Pair
+            3, 4 -> Color.parseColor("#D91F1F1F") // Disconnected / Connected dot pill
+            else -> Color.parseColor("#C62828") // DEV
         }
-        val displayLabel = when (pairingStatus) {
-            1 -> "PAIR"
-            2, 3 -> ""
-            else -> label
+        val displayLabel = when (markState) {
+            2 -> "PAIR"
+            3, 4 -> ""
+            else -> "DEV"
         }
-        val dotOnly = pairingStatus == 2 || pairingStatus == 3
-        val word = displayLabel.length <= 3
-        val textWidthDp = if (word) 36 else displayLabel.length * 8 + 4
-        val tabHeightDp = if (dotOnly) 24 else if (word) 60 else textWidthDp + 28
+        val dotOnly = markState == 3 || markState == 4
+        val textWidthDp = if (markState == 2) 44 else 36
+        val tabHeightDp = if (dotOnly) 24 else if (markState == 2) 64 else 60
         val tab = FrameLayout(activity).apply {
             background = GradientDrawable().apply {
                 setColor(bgColor)
@@ -180,9 +177,9 @@ internal object DevServiceMark {
                 setOnClickListener { DevPairingManager.showPairingPanel(activity) }
             }
         }
-        val dotColor = when (pairingStatus) {
-            2 -> Color.parseColor("#EF4444") // Disconnected: red dot
-            3 -> Color.parseColor("#22C55E") // Connected: green dot
+        val dotColor = when (markState) {
+            3 -> Color.parseColor("#EF4444") // Disconnected: red dot
+            4 -> Color.parseColor("#22C55E") // Connected: green dot
             else -> Color.WHITE
         }
         val dotGravity = if (dotOnly) Gravity.CENTER else Gravity.TOP or Gravity.CENTER_HORIZONTAL
@@ -200,7 +197,7 @@ internal object DevServiceMark {
                 text = displayLabel
                 gravity = Gravity.CENTER
                 rotation = -90f
-                translationY = dp(activity, if (word) 7 else 8).toFloat()
+                translationY = dp(activity, 7).toFloat()
                 setTextColor(Color.WHITE)
                 setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11f)
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)

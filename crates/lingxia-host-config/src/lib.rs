@@ -31,9 +31,9 @@ fn runner_identity(registered: bool, marker: Option<&str>) -> bool {
 pub mod service_env;
 pub mod update;
 pub use service_env::{
-    DevPairingStatus, ServiceEnvError, ServiceEnvSnapshot, ServiceEnvSwitch, build_lingxia_server,
-    can_toggle_service_env, dev_mark, dev_pairing_status, prepare_restore, prepare_switch,
-    prepare_toggle, service_app_link_hosts, service_env, service_lingxia_server,
+    DevMark, DevPairingStatus, ServiceEnvError, ServiceEnvSnapshot, ServiceEnvSwitch,
+    build_lingxia_server, can_toggle_service_env, dev_mark, dev_pairing_status, prepare_restore,
+    prepare_switch, prepare_toggle, service_app_link_hosts, service_env, service_lingxia_server,
     set_dev_pairing_status, snapshot as service_env_snapshot, toggle_target,
 };
 pub use update::UpdateChannel;

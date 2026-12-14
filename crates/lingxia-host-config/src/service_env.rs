@@ -155,6 +155,22 @@ pub fn dev_pairing_status() -> DevPairingStatus {
     }
 }
 
+/// Visual state of the host dev mark overlay across all platforms.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum DevMark {
+    /// Hidden (Runner, or release prod build on prod cloud server).
+    Hidden = 0,
+    /// Non-clickable red `DEV` badge (prod build on `dev` cloud server, or desktop `lingxia dev`).
+    Dev = 1,
+    /// Clickable amber `PAIR` pill (mobile `dev-bridge` build with no paired CLI).
+    Pair = 2,
+    /// Clickable dark pill with red dot (mobile `dev-bridge` build, paired & offline).
+    Disconnected = 3,
+    /// Clickable dark pill with green dot (mobile `dev-bridge` build, paired & connected).
+    Connected = 4,
+}
+
 fn dev_service_mark(build_env: AppEnv, service_env: AppEnv) -> bool {
     build_env == AppEnv::Prod && service_env == AppEnv::Dev
 }
@@ -170,24 +186,22 @@ fn dev_session_port() -> Option<u16> {
         .and_then(dev_ws_port)
 }
 
-/// Text of the touch-through dev mark, or `None` when it stays hidden.
+/// Visual state of the host dev mark overlay.
 ///
-/// Shown as `"DEV"` whenever the app runs against the dev service environment
-/// or under a local dev session (`devWsUrl`), or `"PAIR"` / `"●"` when mobile
-/// `dev-bridge` pairing is active. Runners never show the mark; their dev
-/// connection remains active.
-pub fn dev_mark(compact: bool) -> Option<String> {
+/// Runners always return [`DevMark::Hidden`]; mobile `dev-bridge` builds return
+/// their live pairing state; desktop `lingxia dev` sessions and prod builds
+/// switched to the `dev` service environment return [`DevMark::Dev`].
+pub fn dev_mark() -> DevMark {
     if crate::runner_active() {
-        return None;
+        return DevMark::Hidden;
     }
     match dev_pairing_status() {
-        DevPairingStatus::Unpaired => return Some("PAIR".to_string()),
-        DevPairingStatus::Connected | DevPairingStatus::Disconnected => {
-            return Some("●".to_string());
-        }
+        DevPairingStatus::Unpaired => return DevMark::Pair,
+        DevPairingStatus::Disconnected => return DevMark::Disconnected,
+        DevPairingStatus::Connected => return DevMark::Connected,
         DevPairingStatus::Disabled => {}
     }
-    dev_mark_from(dev_service_banner(), dev_session_port(), compact)
+    dev_mark_from(dev_service_banner(), dev_session_port())
 }
 
 fn dev_ws_port(url: &str) -> Option<u16> {
@@ -203,8 +217,12 @@ fn dev_ws_port(url: &str) -> Option<u16> {
     (port != 0).then_some(port)
 }
 
-fn dev_mark_from(service: bool, port: Option<u16>, _compact: bool) -> Option<String> {
-    (service || port.is_some()).then(|| "DEV".to_string())
+fn dev_mark_from(service: bool, port: Option<u16>) -> DevMark {
+    if service || port.is_some() {
+        DevMark::Dev
+    } else {
+        DevMark::Hidden
+    }
 }
 
 /// Effective cloud server for discovery, auth, MQTT, and product HTTP.
@@ -929,26 +947,10 @@ mod tests {
 
     #[test]
     fn dev_mark_shows_dev_for_service_or_session() {
-        assert_eq!(dev_mark_from(false, None, true), None);
-        assert_eq!(dev_mark_from(false, None, false), None);
-        assert_eq!(dev_mark_from(true, None, true).as_deref(), Some("DEV"));
-        assert_eq!(dev_mark_from(true, None, false).as_deref(), Some("DEV"));
-        assert_eq!(
-            dev_mark_from(false, Some(39123), true).as_deref(),
-            Some("DEV")
-        );
-        assert_eq!(
-            dev_mark_from(false, Some(39123), false).as_deref(),
-            Some("DEV")
-        );
-        assert_eq!(
-            dev_mark_from(true, Some(39123), true).as_deref(),
-            Some("DEV")
-        );
-        assert_eq!(
-            dev_mark_from(true, Some(39123), false).as_deref(),
-            Some("DEV")
-        );
+        assert_eq!(dev_mark_from(false, None), DevMark::Hidden);
+        assert_eq!(dev_mark_from(true, None), DevMark::Dev);
+        assert_eq!(dev_mark_from(false, Some(39123)), DevMark::Dev);
+        assert_eq!(dev_mark_from(true, Some(39123)), DevMark::Dev);
     }
 
     #[test]

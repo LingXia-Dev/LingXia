@@ -1,26 +1,12 @@
 import Foundation
 
 @_silgen_name("lingxia_dev_mark")
-private func lingxiaDevMark(_ compact: Int32, _ out: UnsafeMutablePointer<UInt8>?, _ outLen: Int32) -> Int32
-
-@_silgen_name("lingxia_dev_pairing_status")
-private func lingxiaDevPairingStatus() -> Int32
-
-/// Touch-through dev mark. `nil` keeps it hidden.
-/// `compact` is the phone tab: a session port replaces `DEV`.
-private func devMark(compact: Bool) -> String? {
-    let needed = lingxiaDevMark(compact ? 1 : 0, nil, 0)
-    guard needed > 0 else { return nil }
-    var buffer = [UInt8](repeating: 0, count: Int(needed))
-    let written = lingxiaDevMark(compact ? 1 : 0, &buffer, needed)
-    guard written == needed else { return nil }
-    return String(bytes: buffer, encoding: .utf8)
-}
+private func lingxiaDevMark() -> Int32
 
 /// A dev session or dev service drives this process: lxapp code and automation ask for its
 /// windows, not only the user.
 enum DevSession {
-    static var attached: Bool { devMark(compact: false) != nil }
+    static var attached: Bool { lingxiaDevMark() != 0 }
 }
 
 #if os(iOS)
@@ -36,7 +22,7 @@ enum DevServiceMarkWindow {
     private static var watching = false
 
     static func attachIfNeeded() {
-        guard devMark(compact: true) != nil || lingxiaDevPairingStatus() > 0 else { return }
+        guard lingxiaDevMark() != 0 else { return }
         watchScenes()
         for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
             attach(to: scene)
@@ -100,12 +86,12 @@ private final class DevServiceMarkViewController: UIViewController {
     private var chipHeightConstraint: NSLayoutConstraint?
     private var dotTopConstraint: NSLayoutConstraint?
     private var dotCenterYConstraint: NSLayoutConstraint?
-    private var lastPairingStatus: Int32 = -1
+    private var lastMarkState: Int32 = -1
     private var statusObserver: NSObjectProtocol?
     private var statusTimer: Timer?
 
     var isPairingInteractive: Bool {
-        lingxiaDevPairingStatus() > 0 && DevPairingManager.shared.isAvailable
+        lingxiaDevMark() >= 2 && DevPairingManager.shared.isAvailable
     }
 
     func invalidateWatchers() {
@@ -201,38 +187,37 @@ private final class DevServiceMarkViewController: UIViewController {
     }
 
     private func applyCurrentState() {
-        let pairingStatus = lingxiaDevPairingStatus()
-        guard pairingStatus != lastPairingStatus else { return }
-        lastPairingStatus = pairingStatus
-        let dotOnly = pairingStatus == 2 || pairingStatus == 3
+        let markState = lingxiaDevMark()
+        guard markState != lastMarkState else { return }
+        lastMarkState = markState
+        let dotOnly = markState == 3 || markState == 4
         dotTopConstraint?.isActive = !dotOnly
         dotCenterYConstraint?.isActive = dotOnly
-        switch pairingStatus {
-        case 1: // Unpaired -> PAIR (clickable)
+        switch markState {
+        case 2: // Pair -> clickable PAIR
             chipView.backgroundColor = UIColor(red: 217.0 / 255.0, green: 119.0 / 255.0, blue: 6.0 / 255.0, alpha: 0.95)
             dotView.backgroundColor = .white
             labelView.text = "PAIR"
             labelView.isHidden = false
             chipHeightConstraint?.constant = 64
-        case 2: // Disconnected -> red dot (clickable)
+        case 3: // Disconnected -> clickable red dot
             chipView.backgroundColor = UIColor(white: 0.12, alpha: 0.85)
             dotView.backgroundColor = UIColor(red: 239.0 / 255.0, green: 68.0 / 255.0, blue: 68.0 / 255.0, alpha: 1)
             labelView.text = nil
             labelView.isHidden = true
             chipHeightConstraint?.constant = 24
-        case 3: // Connected -> green dot (clickable)
+        case 4: // Connected -> clickable green dot
             chipView.backgroundColor = UIColor(white: 0.12, alpha: 0.85)
             dotView.backgroundColor = UIColor(red: 34.0 / 255.0, green: 197.0 / 255.0, blue: 94.0 / 255.0, alpha: 1)
             labelView.text = nil
             labelView.isHidden = true
             chipHeightConstraint?.constant = 24
-        default: // Disabled -> non-clickable DEV / port mark
+        default: // Dev (1) -> non-clickable DEV mark
             chipView.backgroundColor = UIColor(red: 198.0 / 255.0, green: 40.0 / 255.0, blue: 40.0 / 255.0, alpha: 1)
             dotView.backgroundColor = .white
-            let text = devMark(compact: true) ?? "DEV"
-            labelView.text = text
+            labelView.text = "DEV"
             labelView.isHidden = false
-            chipHeightConstraint?.constant = text.count <= 3 ? 60 : CGFloat(text.count * 8 + 32)
+            chipHeightConstraint?.constant = 60
         }
     }
 }
@@ -250,7 +235,7 @@ enum DevServiceMarkWindow {
     private static var watching = false
 
     static func attachIfNeeded() {
-        guard devMark(compact: false) != nil else { return }
+        guard lingxiaDevMark() != 0 else { return }
         watch()
         guard let app = NSApp else { return }
         for window in app.windows {
@@ -293,16 +278,14 @@ enum DevServiceMarkWindow {
     }
 
     private static func attach(to window: NSWindow) {
-        guard let label = devMark(compact: false) else { return }
+        guard lingxiaDevMark() != 0 else { return }
         guard hostsMark(window) else { return }
         let id = ObjectIdentifier(window)
         if marks[id] != nil {
             raise(on: window)
             return
         }
-        // Size the panel to the chip: a content view is resized to its
-        // panel, so a fixed rect would clip a long label such as a port.
-        let chip = ChipView(label: label)
+        let chip = ChipView(label: "DEV")
         let panel = NSPanel(
             contentRect: NSRect(origin: .zero, size: chip.frame.size),
             styleMask: [.borderless, .nonactivatingPanel],

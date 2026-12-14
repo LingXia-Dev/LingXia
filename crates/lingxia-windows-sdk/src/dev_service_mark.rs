@@ -53,10 +53,11 @@ pub(crate) fn sync(hwnd: HWND) {
     if !is_host(hwnd) {
         return;
     }
-    let Some(label) = lingxia_host_config::dev_mark(false) else {
+    if lingxia_host_config::dev_mark() == lingxia_host_config::DevMark::Hidden {
         destroy(hwnd);
         return;
-    };
+    }
+    let label = "DEV";
     if !unsafe { IsWindowVisible(hwnd) }.as_bool() || unsafe { IsIconic(hwnd) }.as_bool() {
         destroy(hwnd);
         return;
@@ -72,7 +73,7 @@ pub(crate) fn sync(hwnd: HWND) {
         return;
     }
     let dpi = window_dpi(hwnd);
-    let (width, height) = chip_size(dpi, &label);
+    let (width, height) = chip_size(dpi, label);
     let x = frame.right - width - px(dpi, 16);
     let y = frame.bottom - height - px(dpi, 16);
     let owner = handle(hwnd);
@@ -92,7 +93,7 @@ pub(crate) fn sync(hwnd: HWND) {
         let Some(window) = create(hwnd, x, y, width, height) else {
             return;
         };
-        if !paint(from_handle(window), width, height, dpi, &label) {
+        if !paint(from_handle(window), width, height, dpi, label) {
             unsafe {
                 let _ = DestroyWindow(from_handle(window));
             }

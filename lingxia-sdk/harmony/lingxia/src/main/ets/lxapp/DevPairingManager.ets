@@ -17,7 +17,6 @@ interface DevPairingNativeApi {
   devPairingUnpair?: (cliId: string) => string;
   devPairingStartPin?: () => string;
   devPairingCancelPin?: () => void;
-  devPairingStatus?: () => number;
 }
 
 const nativeApi: DevPairingNativeApi = nativeLib as DevPairingNativeApi;
@@ -38,17 +37,6 @@ export class DevPairingManager {
 
   static isAvailable(): boolean {
     return typeof nativeApi.devPairingInitStorage === 'function';
-  }
-
-  static pairingStatus(): number {
-    if (typeof nativeApi.devPairingStatus === 'function') {
-      try {
-        return nativeApi.devPairingStatus();
-      } catch (_) {
-        return 0;
-      }
-    }
-    return 0;
   }
 
   static bootstrap(context: common.Context): void {
