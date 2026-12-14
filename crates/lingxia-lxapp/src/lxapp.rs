@@ -1781,6 +1781,16 @@ struct LxAppMoreActionState {
     items: Vec<LxAppMoreAction>,
 }
 
+/// A session's temp directory name. Session ids restart at 1 in every process, so the name
+/// also carries this process's tag: a killed run's directory is never taken over by the
+/// next run's session of the same app, its files and staged downloads with it, but swept.
+fn session_temp_dir_name(session_id: u64) -> String {
+    static PROCESS_TAG: OnceLock<String> = OnceLock::new();
+    let tag =
+        PROCESS_TAG.get_or_init(|| uuid::Uuid::new_v4().simple().to_string()[..12].to_string());
+    format!("{tag}-{session_id}")
+}
+
 impl LxAppSession {
     pub(crate) fn new() -> Self {
         // Process-wide monotonically increasing session id.
@@ -3089,19 +3099,20 @@ impl LxApp {
                 .join(&dir_name),
         };
         let _ = std::fs::create_dir_all(&temp_base_dir);
+        let session_dir = session_temp_dir_name(self.session_id());
         if let Ok(entries) = std::fs::read_dir(&temp_base_dir) {
             for entry in entries.flatten() {
                 let path = entry.path();
                 let stale = path
                     .file_name()
                     .and_then(|name| name.to_str())
-                    .is_some_and(|name| name != self.session_id().to_string());
+                    .is_some_and(|name| name != session_dir);
                 if stale && path.is_dir() && !crate::cache::is_protected_from_cleanup(&path) {
                     let _ = std::fs::remove_dir_all(path);
                 }
             }
         }
-        self.temp_dir = temp_base_dir.join(self.session_id().to_string());
+        self.temp_dir = temp_base_dir.join(&session_dir);
         self.temp_cleanup_protection =
             Some(crate::cache::protect_from_cleanup([self.temp_dir.clone()]));
         if !self.temp_dir.exists() {
@@ -5869,6 +5880,23 @@ impl std::ops::Deref for TestApp {
 impl Drop for TestApp {
     fn drop(&mut self) {
         let _ = self.0.shutdown_with_options(true);
+    }
+}
+
+#[cfg(test)]
+mod session_temp_tests {
+    use super::session_temp_dir_name;
+
+    #[test]
+    fn a_session_temp_dir_is_this_processs_alone() {
+        let first = session_temp_dir_name(1);
+        assert_eq!(first, session_temp_dir_name(1), "stable within the process");
+        assert_ne!(
+            first, "1",
+            "never the bare id a killed run's session also had"
+        );
+        assert_ne!(first, session_temp_dir_name(2));
+        assert!(first.ends_with("-1"), "{first}");
     }
 }
 

@@ -92,6 +92,10 @@ they hold only for writes made through `allocateBytes`. Caches count as room onl
 volume they live on, and room is always made on the volume of the write that
 needs it.
 
+Session ids restart in every process, so a session's temp directory name also carries a
+per-process tag: a killed run's temp, staged downloads included, is swept at the next start
+of that lxapp, never inherited by its new session.
+
 Room comes, in order, from garbage (temp of ended sessions, installs and staged
 archives no record points at), the HTTP store, then usercache LRU across lxapps;
 userdata and a write's own source and destination never. A write takes room
