@@ -294,6 +294,10 @@ mod tests {
             raised.extend(quoted_after(&code, ".with_reason("));
             raised.extend(quoted_after(&code, "js_state_error("));
         }
+        // File handles fail in the platform crate, which Logic only forwards.
+        for (_, code) in sources(&root.join("../lingxia-platform/src"), &[".rs"]) {
+            raised.extend(quoted_after(&code, ".with_reason("));
+        }
         let surface = std::fs::read_to_string(root.join("src/surface.rs")).unwrap();
         let body = &surface[surface.find("const fn reason(self)").unwrap()..];
         raised.extend(quoted_after(
