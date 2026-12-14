@@ -210,16 +210,21 @@ rong::js_api! {
      * platform pick: the key/main window on desktop, the sole window on mobile.
      */
     windowId?: string;
+    /**
+     * Quality preset. Defaults to `'low'` (fast, compact JPEG capped at 1280px).
+     * `'medium'` writes a full-resolution JPEG; `'high'` writes a lossless PNG.
+     */
+    quality?: 'low' | 'medium' | 'high';
 }"###;
 
-        /// The PNG `lx.control.screenshot` wrote.
+        /// The image `lx.control.screenshot` wrote.
         type ScreenshotResult = r###"{
-    /** `lx://` path of the captured PNG in the lxapp temp directory. */
+    /** `lx://` path of the captured image in the lxapp temp directory. */
     path: string;
-    /** Image width in pixels, when the runtime could read it from the PNG. */
-    width?: number;
-    /** Image height in pixels, when the runtime could read it from the PNG. */
-    height?: number;
+    /** Image width in pixels. */
+    width: number;
+    /** Image height in pixels. */
+    height: number;
 }"###;
 
         /// A JSON value: what a navigation route parameter may hold. Not a way

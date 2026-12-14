@@ -1,7 +1,9 @@
 use super::app::Platform;
 use super::with_env;
 use crate::traits::screenshot::{
-    CapturedSurface, NativeScreenshot, WindowInfo, composite_rgba_surfaces, composite_surfaces,
+    CapturedSurface, EncodedScreenshot, NativeScreenshot, ScreenshotQuality, WindowInfo,
+    composite_rgba_surfaces_with_quality, composite_surfaces, png_dimensions,
+    transcode_png_screenshot,
 };
 use async_trait::async_trait;
 use jni::objects::{JClass, JValue};
@@ -66,6 +68,71 @@ pub fn deliver_app_screenshot_result(
     true
 }
 
+async fn capture_android_payload(
+    platform: &Platform,
+    window_id: Option<&str>,
+) -> Result<ScreenshotCallbackPayload, Error> {
+    // One window: an id that is not its own is refused, not ignored.
+    if window_id.is_some() {
+        platform.resolve_app_window(window_id).await?;
+    }
+
+    let request_id = NEXT_REQUEST_ID.fetch_add(1, Ordering::Relaxed);
+    let (tx, rx) = oneshot::channel();
+    pending_requests()
+        .lock()
+        .map_err(|_| Error::internal("Android screenshot pending map poisoned".to_string()))?
+        .insert(request_id, tx);
+
+    let dispatch_result = (|| -> Result<(), Error> {
+        let screenshot_class: &JClass = super::get_cached_class(super::CachedClass::AppScreenshot)
+            .map_err(|e| Error::internal(e.to_string()))?;
+        with_env(|env| -> Result<(), Error> {
+            env.call_static_method(
+                screenshot_class,
+                jni_str!("captureWindow"),
+                jni_sig!("(J)V"),
+                &[JValue::Long(request_id as i64)],
+            )?;
+            Ok(())
+        })
+        .map_err(|e| Error::internal(format!("Failed to dispatch captureWindow: {}", e)))
+    })();
+
+    if let Err(err) = dispatch_result {
+        if let Ok(mut map) = pending_requests().lock() {
+            map.remove(&request_id);
+        }
+        return Err(err);
+    }
+
+    let payload = match tokio::time::timeout(SCREENSHOT_TIMEOUT, rx).await {
+        Ok(Ok(payload)) => payload,
+        Ok(Err(_)) => {
+            return Err(Error::internal(
+                "app screenshot request was canceled".to_string(),
+            ));
+        }
+        Err(_) => {
+            if let Ok(mut map) = pending_requests().lock() {
+                map.remove(&request_id);
+            }
+            return Err(Error::internal("app screenshot timed out".to_string()));
+        }
+    };
+
+    if !payload.ok {
+        let msg = if payload.error.is_empty() {
+            "unknown error".to_string()
+        } else {
+            payload.error
+        };
+        return Err(Error::internal(msg));
+    }
+
+    Ok(payload)
+}
+
 #[async_trait]
 impl NativeScreenshot for Platform {
     async fn list_app_windows(&self) -> Result<Vec<WindowInfo>, Error> {
@@ -85,70 +152,35 @@ impl NativeScreenshot for Platform {
     }
 
     async fn take_app_screenshot(&self, window_id: Option<&str>) -> Result<Vec<u8>, Error> {
-        // One window: an id that is not its own is refused, not ignored.
-        if window_id.is_some() {
-            self.resolve_app_window(window_id).await?;
+        Ok(self
+            .take_app_screenshot_with_quality(window_id, ScreenshotQuality::High)
+            .await?
+            .bytes)
+    }
+
+    async fn take_app_screenshot_with_quality(
+        &self,
+        window_id: Option<&str>,
+        quality: ScreenshotQuality,
+    ) -> Result<EncodedScreenshot, Error> {
+        let payload = capture_android_payload(self, window_id).await?;
+
+        if payload.format == FORMAT_PNG
+            && payload.surfaces_json.is_empty()
+            && quality == ScreenshotQuality::High
+        {
+            let (width, height) = png_dimensions(&payload.bytes).ok_or_else(|| {
+                Error::internal("app screenshot returned invalid PNG dimensions".to_string())
+            })?;
+            return Ok(EncodedScreenshot {
+                bytes: payload.bytes,
+                quality,
+                width,
+                height,
+            });
         }
 
-        let request_id = NEXT_REQUEST_ID.fetch_add(1, Ordering::Relaxed);
-        let (tx, rx) = oneshot::channel();
-        pending_requests()
-            .lock()
-            .map_err(|_| Error::internal("Android screenshot pending map poisoned".to_string()))?
-            .insert(request_id, tx);
-
-        let dispatch_result = (|| -> Result<(), Error> {
-            let screenshot_class: &JClass =
-                super::get_cached_class(super::CachedClass::AppScreenshot)
-                    .map_err(|e| Error::internal(e.to_string()))?;
-            with_env(|env| -> Result<(), Error> {
-                env.call_static_method(
-                    screenshot_class,
-                    jni_str!("captureWindow"),
-                    jni_sig!("(J)V"),
-                    &[JValue::Long(request_id as i64)],
-                )?;
-                Ok(())
-            })
-            .map_err(|e| Error::internal(format!("Failed to dispatch captureWindow: {}", e)))
-        })();
-
-        if let Err(err) = dispatch_result {
-            if let Ok(mut map) = pending_requests().lock() {
-                map.remove(&request_id);
-            }
-            return Err(err);
-        }
-
-        let payload = match tokio::time::timeout(SCREENSHOT_TIMEOUT, rx).await {
-            Ok(Ok(payload)) => payload,
-            Ok(Err(_)) => {
-                return Err(Error::internal(
-                    "app screenshot request was canceled".to_string(),
-                ));
-            }
-            Err(_) => {
-                if let Ok(mut map) = pending_requests().lock() {
-                    map.remove(&request_id);
-                }
-                return Err(Error::internal("app screenshot timed out".to_string()));
-            }
-        };
-
-        if !payload.ok {
-            let msg = if payload.error.is_empty() {
-                "unknown error".to_string()
-            } else {
-                payload.error
-            };
-            return Err(Error::internal(msg));
-        }
-
-        if payload.format == FORMAT_PNG && payload.surfaces_json.is_empty() {
-            return Ok(payload.bytes);
-        }
-
-        tokio::task::spawn_blocking(move || -> Result<Vec<u8>, Error> {
+        tokio::task::spawn_blocking(move || -> Result<EncodedScreenshot, Error> {
             let surfaces: Vec<CapturedSurface> = if payload.surfaces_json.is_empty() {
                 Vec::new()
             } else {
@@ -166,9 +198,16 @@ impl NativeScreenshot for Platform {
                                     payload.width, payload.height
                                 ))
                             })?;
-                    composite_rgba_surfaces(window, &surfaces, true)
+                    composite_rgba_surfaces_with_quality(window, &surfaces, true, quality)
                 }
-                FORMAT_PNG => composite_surfaces(payload.bytes, &surfaces),
+                FORMAT_PNG => {
+                    let png = if surfaces.is_empty() {
+                        payload.bytes
+                    } else {
+                        composite_surfaces(payload.bytes, &surfaces)?
+                    };
+                    transcode_png_screenshot(png, quality)
+                }
                 other => Err(Error::internal(format!(
                     "unsupported app screenshot format: {other}"
                 ))),
