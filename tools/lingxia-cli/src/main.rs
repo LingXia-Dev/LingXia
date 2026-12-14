@@ -141,9 +141,8 @@ struct DevOptions {
     #[arg(long)]
     reinstall: bool,
 
-    /// Build the dev-session-capable host app (with `devtools` / `dev-bridge` and
-    /// deterministic `devWsUrl`) without connecting a device, installing, or starting
-    /// the dev server. Pair with `lingxia dev --installed` after installing the artifact.
+    /// Build an Android or HarmonyOS host with the dev bridge and a fixed dev address,
+    /// without a device, install or dev server; install it, then `lingxia dev --installed`.
     #[arg(
         long,
         conflicts_with_all = ["installed", "no_launch", "background", "headless", "reinstall"]

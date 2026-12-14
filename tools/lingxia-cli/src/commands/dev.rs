@@ -173,6 +173,20 @@ fn host_only_flag(options: &DevExecuteOptions, runner_requested: bool) -> Option
     .find_map(|(set, flag)| set.then_some(flag))
 }
 
+/// Only a forwarded phone dials a loopback address a later session serves: an iOS device
+/// dials the Mac over the LAN with a session token, and a desktop app has no installed copy
+/// for `--installed` to attach to.
+fn refuse_build_only(platform: &PlatformType) -> Result<()> {
+    if matches!(platform, PlatformType::Android | PlatformType::Harmony) {
+        return Ok(());
+    }
+    Err(anyhow!(
+        "`--build-only` builds a host that `lingxia dev --installed` reaches over a forwarded \
+         port (android, harmony); on {} run `lingxia dev` itself.",
+        platform.as_str()
+    ))
+}
+
 /// What `--installed` cannot honour: a desktop app has no installed copy to run, and
 /// `--reinstall` has nothing to reinstall. Native features and providers also come from the
 /// environment, so they are ignored rather than refused.
@@ -240,31 +254,24 @@ fn persistent_device_token() -> Result<String> {
 
 /// The dev server: on its fixed port, which an `--installed` app must find, so a busy port
 /// fails it rather than moving.
-/// A phone reached through a reverse rule. The app dials a port fixed by its application
-/// id, so an app built from any checkout of the project finds this session; the rule
-/// carries it to whatever port the server got here, so a busy port strands no app either.
-/// Deterministic loopback WebSocket URL a dev-host build embeds in `app.json`
-/// so `lingxia dev --installed` can connect to it without rebuilding the host.
-///
-/// Android and Harmony reverse-forward from `dev_port(application_id, platform)`
-/// on the device; desktop/iOS connect directly to `dev_port(project_root, platform)`.
-pub(crate) fn dev_host_ws_url(
-    project_root: &Path,
+/// The dev address a `--build-only` host embeds: the device port a forwarded session
+/// reverse-maps, fixed by the application id, so `lingxia dev --installed` reaches it.
+fn dev_host_ws_url(
     config: &LingXiaConfig,
     platform: &PlatformType,
     resolved_env: &crate::config::ResolvedEnv,
 ) -> Result<String> {
     let platform_name = platform.as_str();
-    let key = match platform {
-        PlatformType::Android | PlatformType::Harmony => {
-            config.resolved_package_id_with_suffix(platform_name, resolved_env)?
-        }
-        _ => project_root.to_string_lossy().into_owned(),
-    };
-    let port = server::dev_port(&key, platform_name);
-    Ok(loopback_ws_url(port))
+    let application_id = config.resolved_package_id_with_suffix(platform_name, resolved_env)?;
+    Ok(loopback_ws_url(server::dev_port(
+        &application_id,
+        platform_name,
+    )))
 }
 
+/// A phone reached through a reverse rule. The app dials a port fixed by its application
+/// id, so an app built from any checkout of the project finds this session; the rule
+/// carries it to whatever port the server got here, so a busy port strands no app either.
 fn start_forwarded_server(
     ctx: &DevContext,
     platform_name: &str,
@@ -726,6 +733,9 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
     if options.installed.is_some() {
         refuse_installed(&platform_type, &options)?;
     }
+    if options.build_only {
+        refuse_build_only(&platform_type)?;
+    }
 
     let resolved_env =
         crate::commands::build::resolve_build_env(&config, options.env_version.as_deref())?;
@@ -801,12 +811,7 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
 
 fn execute_build_only(ctx: DevContext, platform_type: PlatformType) -> Result<()> {
     let platform = platform::detector::create_platform(&platform_type)?;
-    let dev_ws_url = dev_host_ws_url(
-        &ctx.project_root,
-        &ctx.config,
-        &platform_type,
-        &ctx.resolved_env,
-    )?;
+    let dev_ws_url = dev_host_ws_url(&ctx.config, &platform_type, &ctx.resolved_env)?;
     println!(
         "  {} Dev host ({}): {} (devtools + dev-bridge)",
         "•".cyan(),
@@ -2041,6 +2046,22 @@ mod tests {
         refuse_mock_outside_dev(Some(MockMode::None), Some("prod")).unwrap();
         refuse_mock_outside_dev(None, Some("prod")).unwrap();
     }
+
+    #[test]
+    fn build_only_builds_only_a_host_a_forwarded_port_reaches() {
+        for platform in [PlatformType::Android, PlatformType::Harmony] {
+            refuse_build_only(&platform).unwrap();
+        }
+        for platform in [
+            PlatformType::Ios,
+            PlatformType::MacOs,
+            PlatformType::Windows,
+        ] {
+            let error = refuse_build_only(&platform).unwrap_err();
+            assert!(error.to_string().contains("forwarded port"), "{error}");
+        }
+    }
+
     #[test]
     fn installed_runs_only_a_phone_app_as_it_is() {
         let options = |reinstall| DevExecuteOptions {

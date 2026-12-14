@@ -93,7 +93,8 @@ web page in a hidden Runner.
   the host does.
 - **Installed app.** `--installed` / `--no-launch` serve the app already on the phone and
   refuse an Android app built without a dev address (`lingxia build`); iOS and HarmonyOS
-  cannot be read, so the session says so and waits.
+  cannot be read, so the session says so and waits. `--build-only` (Android, HarmonyOS)
+  builds such a host without a device, for installing elsewhere.
 - **Devices.** Android and Harmony get reverse port forwarding. iOS devices
   connect over the LAN, so the device must reach the Mac; set
   `LINGXIA_DEV_HOST` to override the detected address.
