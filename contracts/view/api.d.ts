@@ -1394,9 +1394,8 @@ export type WebGPUCanvas = {
 /** The lib's `OffscreenCanvas` when the project has one, else View's. */
 type LibOffscreenCanvas = typeof globalThis extends { OffscreenCanvas: { prototype: infer C } } ? C : OffscreenCanvas;
 /**
- * A `<canvas>` handle for handlers: attach it with `ref`; it is never null. On a
- * `context="webgpu"` canvas only its element members work: `draw` and `append` throw and
- * `toImage` rejects, with `VIEW_CANVAS`.
+ * A 2D `<canvas>` handle for handlers: attach it with `ref`; it is never null. A
+ * `context="webgpu"` canvas takes `useElement()` instead: its engine draws through `onContext`.
  */
 export interface Canvas extends ElementMembers {
   readonly [handleKind]: "canvas";

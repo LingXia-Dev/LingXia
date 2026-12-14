@@ -214,12 +214,16 @@ export function useElement() {
  * Attaches the handle in `props.ref` to the element resolving now: the matching kind, one element
  * per handle. Wires its id (the author's or the handle's own) and any pending focus request.
  */
-export function attachRef(tag, props, wire, binding) {
+export function attachRef(tag, props, wire, binding, canvasMode) {
   const kind = kinds.get(props.ref), cell = sources.get(props.ref);
   const editor = tag === 'input' || tag === 'textarea', list = tag === 'list';
   const name = list ? '<List>' : `<${tag}>`;
-  if (tag === 'canvas' ? kind !== 'canvas' : kind !== 'element' && !(kind === 'editor' && editor) && !(kind === 'list' && list))
-    throw Error(tag === 'canvas' ? 'VIEW_CANVAS: ref takes the handle useCanvas() returns'
+  // A canvas's handle follows the kind it mounted as: a WebGPU canvas has no 2D drawing to record.
+  const gpu = canvasMode === 'webgpu';
+  if (tag === 'canvas' ? kind !== (gpu ? 'element' : 'canvas') : kind !== 'element' && !(kind === 'editor' && editor) && !(kind === 'list' && list))
+    throw Error(tag === 'canvas' ? (gpu
+      ? `VIEW_CANVAS: a context="webgpu" canvas takes useElement() as its ref; ${kind === 'canvas' ? "useCanvas() draws a 2D canvas, and this one's engine draws through onContext" : 'it has no 2D handle'}`
+      : `VIEW_CANVAS: ref takes the handle useCanvas() returns${kind === 'element' ? '; useElement() fits a context="webgpu" canvas' : ''}`)
       : kind === 'canvas' ? `VIEW_REF: a useCanvas handle attaches to a <canvas>; a ${name} takes useElement()`
       : kind === 'editor' ? `VIEW_REF: a useEditor handle attaches to an <input> or <textarea>; a ${name} takes useElement()`
       : kind === 'list' ? `VIEW_REF: a useList handle attaches to a <List>; a ${name} takes useElement()`

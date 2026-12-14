@@ -1,7 +1,7 @@
 // The event's canvas goes straight into the engines, with no cast, under either lib.
 import { WebGPURenderer } from 'three/webgpu';
 import { Application, autoDetectRenderer } from 'pixi.js';
-import type { CanvasContextEvent, CanvasResizeEvent } from '../../src/index.js';
+import { useCanvas, useElement, type CanvasContextEvent, type CanvasProps, type CanvasResizeEvent } from '../../src/index.js';
 
 export async function openThree(event: CanvasContextEvent) {
   const renderer = new WebGPURenderer({ canvas: event.canvas, antialias: true });
@@ -27,8 +27,24 @@ export function contexts(event: CanvasContextEvent) {
 }
 
 export function page(resize: (event: CanvasResizeEvent) => void) {
+  const game = useElement();
+  const pad = useCanvas();
+  // A WebGPU canvas's ref is an element handle: its box, never a 2D draw.
+  const gpuProps: CanvasProps = { context: 'webgpu', 'aria-label': 'preview', ref: game, onContext() {} };
+  game.box?.width;
+  // @ts-expect-error an element handle has no 2D drawing
+  game.draw(() => {});
+  // @ts-expect-error a WebGPU canvas does not take a useCanvas handle
+  const crossed: CanvasProps = { context: 'webgpu', 'aria-label': 'preview', ref: pad, onContext() {} };
+  // @ts-expect-error a 2D canvas takes useCanvas, not useElement
+  const flatCrossed: CanvasProps = { 'aria-label': 'chart', ref: game };
   return (
     <page>
+      <canvas {...gpuProps}/>
+      <canvas aria-label="Pad" ref={pad}/>
+      {/* @ts-expect-error a WebGPU canvas does not take a useCanvas handle */}
+      <canvas context="webgpu" aria-label="Crossed" ref={pad} onContext={openThree}/>
+      {[crossed, flatCrossed].length}
       <canvas context="webgpu" aria-label="Game" onContext={openThree} onResize={resize} maxScale={2}/>
       <canvas context="webgpu" aria-label="Fish" onContext={async event => { await openPixi(event); }}/>
       {/* @ts-expect-error a WebGPU canvas is drawn by its engine, not by paint */}

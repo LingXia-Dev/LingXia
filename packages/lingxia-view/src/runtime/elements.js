@@ -832,7 +832,8 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       interestTrigger(props, identity, parent.popovers ?? [], true);
       wire('interestFor', props.interestFor);
     }
-    refCell = props.ref === undefined ? undefined : attachRef(tag, props, wire, binding);
+    refCell = props.ref === undefined ? undefined
+      : attachRef(tag, props, wire, binding, tag === 'canvas' ? canvasKind(props, canvasCell(props, identity)) : undefined);
     if (refCell?.focusCount > (refCell?.focusLeft ?? 0)) wire('focusRequest', refCell.focusCount);
     if (props.drag !== undefined) dragElement(tag, props, wire, on, style.release, `${identity}#drag`);
     // A snapping scroll's index: `snapIndex` from the page's own state, told back through `onSnapIndexChange`.

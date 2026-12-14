@@ -797,10 +797,12 @@ function traitUnion(element, entry) {
   const keyType = own(entry.key).type;
   const props = entry.props.filter(own);
   const turned = (entry.refuses ?? []).filter(own);
+  // A prop the key retypes: the element's type without the key, the trait's with it.
+  const retyped = Object.keys(entry.types ?? {}).filter(own);
   const required = prop => entry.requires?.includes(prop) ? { ...own(prop), required: true } : own(prop);
-  const absent = `{ ${jsdoc(own(entry.key))}${propName(entry.key)}?: ${/\bboolean\b/.test(keyType) ? 'false | undefined' : 'undefined'}; ${[...props.map(prop => refused(prop, own(prop))), ...turned.map(prop => member(prop, own(prop)))].join(' ')} }`;
+  const absent = `{ ${jsdoc(own(entry.key))}${propName(entry.key)}?: ${/\bboolean\b/.test(keyType) ? 'false | undefined' : 'undefined'}; ${[...props.map(prop => refused(prop, own(prop))), ...turned.map(prop => member(prop, own(prop))), ...retyped.map(prop => member(prop, own(prop)))].join(' ')} }`;
   const forms = entry.forms ?? [{ values: null }];
-  const present = forms.map(form => `{ ${jsdoc(own(entry.key))}${propName(entry.key)}: ${form.values ? form.values.map(value => JSON.stringify(value)).join(' | ') : keyType}; ${[...props.map(prop => form.without?.[prop] ? refused(prop, own(prop)) : member(prop, required(prop))), ...turned.map(prop => refused(prop, own(prop)))].join(' ')} }`);
+  const present = forms.map(form => `{ ${jsdoc(own(entry.key))}${propName(entry.key)}: ${form.values ? form.values.map(value => JSON.stringify(value)).join(' | ') : keyType}; ${[...props.map(prop => form.without?.[prop] ? refused(prop, own(prop)) : member(prop, required(prop))), ...turned.map(prop => refused(prop, own(prop))), ...retyped.map(prop => member(prop, { ...own(prop), type: entry.types[prop] }))].join(' ')} }`);
   // Absent last and the widest form just before it: TypeScript blames the last member a
   // mistake comes closest to, so `open` alone asks for `popover`, not for `popover="manual"`.
   return tidy(`(${[...present.reverse(), absent].join(' | ')})`);
@@ -908,7 +910,7 @@ function authoring(source, api) {
     // A trait's key and props move out of the flat props into a union: without the key they are `never`.
     const traits = Object.values(table.trait).filter(entry => entry.on.includes(name) && typedTrait(element, entry));
     const groups = Object.values(table.exclusive).filter(entry => entry.on.includes(name));
-    const traitProps = new Set([...traits.flatMap(entry => [entry.key, ...entry.props, ...(entry.refuses ?? [])]), ...groups.flatMap(entry => [...entry.props, ...Object.values(entry.with ?? {}).flat()])]);
+    const traitProps = new Set([...traits.flatMap(entry => [entry.key, ...entry.props, ...(entry.refuses ?? []), ...Object.keys(entry.types ?? {})]), ...groups.flatMap(entry => [...entry.props, ...Object.values(entry.with ?? {}).flat()])]);
     const flat = Object.entries(element.props).filter(([prop]) => !traitProps.has(prop)).map(([prop, entry]) => member(prop, entry));
     // A prop whose own rules here refuse others (`<button to>`): with it they are `never`, and so are the roles it refuses.
     const keyed = Object.entries(schema.rules?.prop ?? {}).filter(([prop, list]) => element.props[prop] && list.some(rule => rule.on?.includes(name) && rule.without))

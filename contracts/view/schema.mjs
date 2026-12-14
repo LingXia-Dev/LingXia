@@ -59,6 +59,9 @@ export function rules(schema, common) {
     // `requires`: members the key needs; `refuses`: other props of the element the key turns away.
     for (const member of entry.requires ?? []) if (!entry.props.includes(member)) throw Error(`schema.json: rules.trait.${name}: requires ${member}, which is not one of its props`);
     for (const other of entry.refuses ?? []) if (!entry.on.every(tag => schema.elements[tag].props[other])) throw Error(`schema.json: rules.trait.${name}: refuses ${other}, which an element lacks`);
+    // `types`: an element prop the key's forms take at another type (`<canvas context="webgpu" ref>`).
+    for (const other of Object.keys(entry.types ?? {})) if (!entry.on.every(tag => schema.elements[tag].props[other]) || entry.props.includes(other) || entry.refuses?.includes(other))
+      throw Error(`schema.json: rules.trait.${name}: types ${other}, which an element lacks or the trait already lists`);
     if (entry.requires?.length && !entry.missing) throw Error(`schema.json: rules.trait.${name}: requires needs a missing message`);
     if (entry.refuses?.length && !entry.refused) throw Error(`schema.json: rules.trait.${name}: refuses needs a refused message`);
     out.trait[name] = entry;

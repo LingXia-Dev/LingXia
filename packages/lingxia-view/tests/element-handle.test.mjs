@@ -84,3 +84,33 @@ test('focus() from the handler that brings its element on focuses it as it arriv
   open.set(true); handle.focus();
   assert.equal(byId(render(view), 'first').props.focusRequest, 2, 'a new one is');
 });
+
+test('a canvas takes the handle of the kind it mounted as: useCanvas for 2D, useElement for WebGPU', () => {
+  const gpu = (ref, key) => h('canvas', { key, ref, context: 'webgpu', 'aria-label': 'Game', 'data-testid': 'game', onContext() {} });
+  assert.throws(() => render(() => h('page', {}, gpu(useCanvas()))),
+    /VIEW_CANVAS: a context="webgpu" canvas takes useElement\(\) as its ref; useCanvas\(\) draws a 2D canvas/);
+  reset();
+  assert.throws(() => render(() => h('page', {}, h('canvas', { ref: useElement(), 'aria-label': 'A' }))),
+    /VIEW_CANVAS: ref takes the handle useCanvas\(\) returns; useElement\(\) fits a context="webgpu" canvas/);
+  reset();
+
+  let game;
+  const nodes = render(() => { game = useElement(); return h('page', {}, gpu(game)); });
+  dispatch(byId(nodes, 'game').props.onLayout, JSON.stringify({ width: 80, height: 60, minContentWidth: 0, maxContentWidth: 0, scale: 2 }));
+  assert.equal(game.box.width, 80, 'a WebGPU canvas reports its box through useElement');
+  assert.equal(game.draw, undefined, 'and has no 2D drawing');
+  reset();
+
+  // The kind is read at mount: a new key remounts the canvas as the other kind, with that kind's handle.
+  let mode = 'webgpu', pad, element;
+  const view = () => {
+    pad = useCanvas(); element = useElement();
+    return h('page', {}, mode === 'webgpu' ? gpu(element, 'g') : h('canvas', { key: '2d', ref: pad, 'aria-label': 'Pad', 'data-testid': 'pad' }));
+  };
+  render(view);
+  mode = '2d';
+  const remounted = render(view);
+  assert.ok(byId(remounted, 'pad'), 'the 2D canvas mounted under its key');
+  mode = 'webgpu';
+  assert.ok(byId(render(view), 'game'), 'and back');
+});

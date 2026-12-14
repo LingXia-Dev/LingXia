@@ -222,8 +222,8 @@ export function render() {
 
 In render `focus()` and `reveal()` throw `VIEW_RENDER`. A call after the element left the page does nothing (dev
 builds log it). A handle attaches to one element (`VIEW_REF` on a second) of its kind: a `useCanvas()`
-handle (which also has `focus`, `reveal` and `box`) goes only on a `<canvas>`, and a `<canvas>` takes
-only that; the wrong one is a type error, and refused at run time with `VIEW_REF` (`VIEW_CANVAS` on a
+handle (which also has `focus`, `reveal` and `box`) goes only on a 2D `<canvas>`, and a 2D `<canvas>` takes
+only that (a `context="webgpu"` canvas takes `useElement()`); the wrong one is a type error, and refused at run time with `VIEW_REF` (`VIEW_CANVAS` on a
 `<canvas>`).
 
 ### `useElement`, `onLayout` or `reveal(id)`

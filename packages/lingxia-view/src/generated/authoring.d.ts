@@ -1384,9 +1384,8 @@ export type WebGPUCanvas = {
 /** The lib's `OffscreenCanvas` when the project has one, else View's. */
 type LibOffscreenCanvas = typeof globalThis extends { OffscreenCanvas: { prototype: infer C } } ? C : OffscreenCanvas;
 /**
- * A `<canvas>` handle for handlers: attach it with `ref`; it is never null. On a
- * `context="webgpu"` canvas only its element members work: `draw` and `append` throw and
- * `toImage` rejects, with `VIEW_CANVAS`.
+ * A 2D `<canvas>` handle for handlers: attach it with `ref`; it is never null. A
+ * `context="webgpu"` canvas takes `useElement()` instead: its engine draws through `onContext`.
  */
 export interface Canvas extends ElementMembers {
   readonly [handleKind]: "canvas";
@@ -2716,7 +2715,7 @@ type ListElementProps = Omit<Props, "style" | "children" | "role" | "ref"> & { r
   /** Renders the row at an index; only rows near the screen are rendered. */ row: (index: number) => JSX.Element;
   /** The height of the row at an index, when rows differ; rows are measured otherwise. */ height?: (index: number) => number;
   /** Where the list opens and rests: `"end"` at its last row, following rows added there; `{ index, align }` with that row at the top or bottom. A new value moves it again; `useList().scrollToIndex` moves it from a handler. */ anchor?: "end" | { index: number; align: "start" | "end" };
-  /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: ElementHandle | ListHandle;
+  /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a 2D `<canvas>` takes `useCanvas()` (a `context="webgpu"` one keeps `useElement()`), an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: ElementHandle | ListHandle;
   /** A stable key per row, so state and position follow an item when rows move. */ itemKeys?: readonly string[];
   /** Edges as state: called once on mount with both edges, then when the scroll reaches or leaves either. When the content's extent changes (rows added, removed or resized) and the scroll is still at an edge, that edge is reported again, at most once a frame, with `reason: "layout"`; an unchanged extent reports nothing, so a load that brings no rows cannot loop. A handler may return a Promise: while it is pending, its edge is not reported again, and when it settles the edge is reported once if the extent changed meanwhile and the scroll is still there. */ scrollEdgeAction?: (event: ScrollEdgeEvent) => void | Promise<unknown>;
   /** Called with the children on screen (an element with an `id`, or a `List` row by its key) when that set, a child's ratio by a quarter step, or the current child changes, and once with exact values when the scroll comes to rest. */ onVisibleChange?: (event: VisibleChangeEvent) => void;
@@ -2749,7 +2748,7 @@ export type InputRole = "combobox" | "spinbutton";
 export type InputProps = Omit<Props, "style" | "children" | "role" | "ref"> & { role?: InputRole; style?: InputStyle;
   /** As `<textarea>`'s; only on `type` text, search, email and tel (a mask or a display form replaces the text runs would describe). A line break draws as one space; its offsets still count it. */
   children?: RunChild;
-  /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: ElementHandle | Editor;
+  /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a 2D `<canvas>` takes `useCanvas()` (a `context="webgpu"` one keeps `useElement()`), an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: ElementHandle | Editor;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: LayoutEvent) => void;
   /** The value of a `progressbar`, a `spinbutton` or an `onAdjust` element, between `aria-valuemin` and `aria-valuemax`; leave it out while a progressbar's amount is unknown. On an `onAdjust` element it is the value arrows and a screen reader step. */ "aria-valuenow"?: number;
   /** The lowest value; 0 unless set. */ "aria-valuemin"?: number;
@@ -2787,7 +2786,7 @@ export type TextareaRole = never;
 export type TextareaProps = Omit<Props, "style" | "children" | "role" | "ref"> & { role?: TextareaRole; style?: TextareaStyle;
   /** Styled runs over the value: strings and `<span>`s whose text, in order, is exactly `value`. They change how the value is drawn, never what it is: events, offsets and undo stay in `value`. Needs `value` or `bind`; derive them in render from the same value, since runs from an older value throw `VIEW_PROP`. No `<link>`: a tap in an editor places the caret. A `<span shorthand>` run hides away from the caret. */
   children?: RunChild;
-  /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: ElementHandle | Editor;
+  /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a 2D `<canvas>` takes `useCanvas()` (a `context="webgpu"` one keeps `useElement()`), an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: ElementHandle | Editor;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: LayoutEvent) => void;
   /** The id of the option the editor's keys point at while focus stays in the text; a screen reader hears that option as it changes. */ "aria-activedescendant"?: string;
   /** On a `role="combobox"` or an editor whose keys move through a list: the ids (1..8, space-separated) of the list it opens. Assistive tech and automation read them; an id that names no element is left out. */ "aria-controls"?: string;
@@ -2989,7 +2988,6 @@ export type CanvasProps = Omit<Props, "style" | "children" | "role" | "ref"> & {
   /** Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`. */ onPinch?: (event: PinchEvent) => void;
   /** Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in px. `undefined` gives the wheel back to the page. */ onWheel?: (event: WheelInputEvent) => void;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: LayoutEvent) => void;
-  /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: Canvas;
   /** The accessible name, spoken in place of its text. */ "aria-label": string;
 } & ({
   /** `"webgpu"` makes a WebGPU canvas, drawn by an engine through `onContext`; read at mount, a new `key` reopens it. */ context: "webgpu";
@@ -2998,14 +2996,16 @@ export type CanvasProps = Omit<Props, "style" | "children" | "role" | "ref"> & {
   /** The most device pixels per px a WebGPU canvas draws at; default 2. */ maxScale?: number;
   /** Records the picture: on each render, a resize and a text-size change, once laid out; an identical recording changes nothing. */ paint?: never;
   /** Records a whole picture each presented frame while the page is shown and the canvas is on screen; removing it keeps the last frame. */ paintFrame?: never;
-  /** The most frames a second `paintFrame` runs at; default the display's rate. */ frameRate?: never; } | {
+  /** The most frames a second `paintFrame` runs at; default the display's rate. */ frameRate?: never;
+  /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a 2D `<canvas>` takes `useCanvas()` (a `context="webgpu"` one keeps `useElement()`), an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: ElementHandle; } | {
   /** `"webgpu"` makes a WebGPU canvas, drawn by an engine through `onContext`; read at mount, a new `key` reopens it. */ context?: undefined;
   /** Builds the engine on each new context's canvas, as the page is about to show and again after a loss, with the latest render's handler; returns its disposer. */ onContext?: never;
   /** Called before the next frame when a WebGPU canvas's box or scale changed, with the latest of both. */ onResize?: never;
   /** The most device pixels per px a WebGPU canvas draws at; default 2. */ maxScale?: never;
   /** Records the picture: on each render, a resize and a text-size change, once laid out; an identical recording changes nothing. */ paint?: (ctx: CanvasContext, size: CanvasSize) => void;
   /** Records a whole picture each presented frame while the page is shown and the canvas is on screen; removing it keeps the last frame. */ paintFrame?: (ctx: CanvasContext, frame: CanvasFrame) => void;
-  /** The most frames a second `paintFrame` runs at; default the display's rate. */ frameRate?: number; });
+  /** The most frames a second `paintFrame` runs at; default the display's rate. */ frameRate?: number;
+  /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a 2D `<canvas>` takes `useCanvas()` (a `context="webgpu"` one keeps `useElement()`), an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: Canvas; });
 
 /** The JSX types `@lingxia/view/jsx-runtime` names for `jsxImportSource: "@lingxia/view"`. */
 export namespace JSX {

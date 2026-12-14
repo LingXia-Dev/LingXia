@@ -850,7 +850,7 @@
     "onResize": "Called before the next frame when a WebGPU canvas's box or scale changed, with the latest of both.",
     "maxScale": "The most device pixels per px a WebGPU canvas draws at; default 2.",
     "frameRate": "The most frames a second `paintFrame` runs at; default the display's rate.",
-    "ref": "The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`.",
+    "ref": "The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a 2D `<canvas>` takes `useCanvas()` (a `context=\"webgpu\"` one keeps `useElement()`), an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`.",
     "to": "The page a press navigates to, with its params. On a `<link>`, a run inside `<text>`; a block that navigates is `<button to>`.",
     "sources": "The same video at several qualities; not with `src`.",
     "poster": "An image shown until the first frame.",
@@ -946,7 +946,7 @@
     "trait": {
       "drag": {"key": "drag", "on": ["view", "button", "dialog", "popover"], "props": ["dragSnapPoints", "snapBind", "snapIndex", "onSnapIndexChange", "onDragStart", "onDragEnd"], "error": "{prop} belongs to an element with drag; add drag=\"x\" or drag=\"y\""},
       "pointer": {"key": "onPointer", "on": ["view", "button", "vector", "canvas", "popover"], "props": ["multiPointer", "pointerHold"], "error": "{prop} needs onPointer on the same element; add onPointer or remove {prop}"},
-      "webgpu": {"key": "context", "on": ["canvas"], "preview": true, "props": ["onContext", "onResize", "maxScale"], "requires": ["onContext"], "refuses": ["paint", "paintFrame", "frameRate"], "error": "{prop} belongs to a WebGPU canvas; add context=\"webgpu\" or remove {prop}", "missing": "a WebGPU canvas needs onContext, which builds the engine on its canvas", "refused": "{prop} draws a 2D canvas, and context=\"webgpu\" makes this one a WebGPU canvas; draw in the engine's own requestAnimationFrame loop, or remove context"}
+      "webgpu": {"key": "context", "on": ["canvas"], "preview": true, "props": ["onContext", "onResize", "maxScale"], "requires": ["onContext"], "refuses": ["paint", "paintFrame", "frameRate"], "types": {"ref": "ElementHandle"}, "error": "{prop} belongs to a WebGPU canvas; add context=\"webgpu\" or remove {prop}", "missing": "a WebGPU canvas needs onContext, which builds the engine on its canvas", "refused": "{prop} draws a 2D canvas, and context=\"webgpu\" makes this one a WebGPU canvas; draw in the engine's own requestAnimationFrame loop, or remove context"}
     },
     "exclusive": {
       "snap": {"on": ["view", "button", "dialog", "popover", "scroll"], "props": ["snapBind", "snapIndex"], "with": {"snapIndex": ["onSnapIndexChange"]},
