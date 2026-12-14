@@ -146,6 +146,7 @@ fn start_preview(
     };
 
     let request = PreviewMedia {
+        appid: Some(lxapp.appid.clone()),
         items,
         start_index,
         advance,

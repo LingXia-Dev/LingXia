@@ -250,6 +250,18 @@ pub mod media;
 pub mod navigation;
 /// Network status and change subscriptions.
 pub mod network;
+/// The desktop media preview, drawn on the window overlay surface.
+#[cfg(all(
+    feature = "standard",
+    any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_env = "ohos",
+        target_os = "windows"
+    )
+))]
+mod preview;
 /// Provider traits and registration helpers.
 pub mod provider;
 mod runtime;

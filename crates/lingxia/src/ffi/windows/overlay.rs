@@ -43,6 +43,7 @@ fn overlays() -> MutexGuard<'static, HashMap<i64, OverlayLogic>> {
 /// Install the window feedback layer over Windows overlays; called once at startup.
 pub(super) fn install() {
     let _ = FEEDBACK.set(crate::feedback::install(Arc::new(WinOverlays)));
+    crate::preview::install(Arc::new(WinOverlays));
 }
 
 /// The overlay thread, started on first use: it pumps messages for every overlay window.
@@ -96,6 +97,7 @@ fn closed(window: WindowId) {
     if let Some(feedback) = FEEDBACK.get() {
         feedback.window_closed(window);
     }
+    crate::preview::window_closed(window);
 }
 
 struct WinOverlays;
@@ -115,6 +117,7 @@ impl WindowOverlays for WinOverlays {
         &self,
         window: WindowId,
         module: &'static str,
+        cover: crate::feedback::OverlayCover,
         logic: OverlayLogic,
     ) -> Result<Box<dyn OverlaySurface>, String> {
         if let Some(error) = NO_GPU.get() {
@@ -138,7 +141,14 @@ impl WindowOverlays for WinOverlays {
                 Arc::new(OverlayShell),
                 WORKER,
                 owner,
-                lingxia_windows_contract::presentation_region,
+                match cover {
+                    crate::feedback::OverlayCover::Page => {
+                        lingxia_windows_contract::presentation_region
+                    }
+                    crate::feedback::OverlayCover::Window => {
+                        lingxia_windows_contract::window_region
+                    }
+                },
                 gone,
             ) {
                 Ok(overlay) => {
@@ -274,16 +284,15 @@ impl Shell for OverlayShell {
     fn top_layer(&self, _: i64, _: bool) {}
     fn load_image(
         &self,
-        _: i64,
-        _: String,
+        token: i64,
+        source: String,
         done: Box<dyn FnOnce(Result<Vec<u8>, String>) + Send>,
     ) -> Box<dyn Send> {
-        // The layer's page shows no images; dropping `done` is a cancelled load.
-        drop(done);
-        Box::new(())
+        // Only the media preview's items load: an overlay has no lxapp to resolve others under.
+        Box::new(crate::gpu_page::load_image(token, source, done))
     }
-    fn video_url(&self, _: i64, _: &str) -> Result<String, String> {
-        Err("the window overlay plays no video".into())
+    fn video_url(&self, token: i64, source: &str) -> Result<String, String> {
+        crate::gpu_page::video_url(token, source)
     }
     fn sync_webviews(&self, _: i64, _: &[WebViewMount]) {}
     fn picture_webviews(&self, _: i64, _: &[String], _: f32) {}

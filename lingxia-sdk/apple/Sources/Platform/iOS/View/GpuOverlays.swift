@@ -40,7 +40,7 @@ public enum GpuOverlays {
         hosts.values.forEach { $0.restack() }
     }
 
-    static func open(token: Int64, window: UInt64) -> Bool {
+    static func open(token: Int64, window: UInt64, whole: Bool) -> Bool {
         MainActor.assumeIsolated {
             guard window == Self.window, let host = GpuOverlayHost(token: token) else { return false }
             hosts[token] = host

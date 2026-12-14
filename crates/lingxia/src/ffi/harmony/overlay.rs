@@ -70,6 +70,7 @@ impl WindowOverlays for HarmonyOverlays {
         &self,
         window: WindowId,
         module: &'static str,
+        _: crate::feedback::OverlayCover,
         logic: OverlayLogic,
     ) -> Result<Box<dyn OverlaySurface>, String> {
         let token = NEXT.fetch_sub(1, Ordering::Relaxed);

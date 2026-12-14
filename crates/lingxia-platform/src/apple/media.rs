@@ -37,6 +37,12 @@ struct PreviewMediaRequestPayload {
 
 impl MediaPicker for Platform {
     fn start_native_preview(&self, request: PreviewMediaRequest) -> Result<(), Error> {
+        // The host draws the preview on its window overlay; nothing native is left to show it.
+        if cfg!(target_os = "macos") {
+            return Err(Error::not_supported(
+                "media.preview on macOS needs the host's window overlay",
+            ));
+        }
         if request.items.is_empty() {
             return Err(Error::internal(
                 "previewMedia requires at least one item".to_string(),
@@ -84,6 +90,9 @@ impl MediaPicker for Platform {
     }
 
     fn close_native_preview(&self, callback_id: u64) -> Result<(), Error> {
+        if cfg!(target_os = "macos") {
+            return Err(Error::not_supported("no native media preview on macOS"));
+        }
         if cancel_preview_media(callback_id) {
             Ok(())
         } else {

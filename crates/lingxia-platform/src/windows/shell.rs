@@ -17,7 +17,6 @@ use super::surface::WindowsUrlSurfaceWebTag;
 use crate::traits::PlatformFuture;
 use crate::traits::app_runtime::{OpenUrlRequest, Opened};
 use crate::traits::gesture::{ChromeElement, PullRefreshIndicator};
-use crate::traits::media_interaction::PreviewMediaRequest;
 use crate::traits::ui::{ManagedSurfaceCompletion, SurfaceRequest};
 use lingxia_error::Error;
 
@@ -100,9 +99,6 @@ pub trait WindowsManagedSurfaces: Send + Sync {
 
 /// Native components drawn over pages.
 pub trait WindowsNativeComponents: Send + Sync {
-    fn open_preview(&self, request: PreviewMediaRequest) -> Result<(), String>;
-    /// Cancel the preview identified by its completion callback id.
-    fn cancel_preview(&self, callback_id: u64) -> Result<(), String>;
     /// Whether the page's refresh indicator took the state.
     fn set_refreshing(&self, webtag: &str, refreshing: bool) -> bool;
     /// A step of a pull on a page that measures its own.

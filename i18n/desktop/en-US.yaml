@@ -62,3 +62,12 @@ sidebar:
 # Desktop navigation bar of a page
 navbar:
   home: "Home"
+
+# The desktop media preview (`lx.media.preview`), drawn over the window.
+media_preview:
+  label: "Media Preview"
+  previous: "Previous"
+  next: "Next"
+  play: "Play"
+  pause: "Pause"
+  failed: "Can't show this item"

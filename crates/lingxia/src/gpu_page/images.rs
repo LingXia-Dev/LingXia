@@ -34,6 +34,10 @@ pub(crate) fn load_image(
     source: String,
     done: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static,
 ) -> ImageLoad {
+    #[cfg(all(feature = "standard", any(target_os = "macos", windows)))]
+    if token < 0 && crate::preview::is_source(&source) {
+        return load_preview_image(source, done);
+    }
     let Some(page) = page_of(token) else {
         done(Err("E_INVALID_ARG: page closed".into()));
         return ImageLoad { _cancel: None };
@@ -64,6 +68,29 @@ pub(crate) fn load_image(
     }
 }
 
+/// An overlay's preview item, on the runtime executor; dropping the handle cancels it.
+#[cfg(all(feature = "standard", any(target_os = "macos", windows)))]
+fn load_preview_image(
+    source: String,
+    done: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static,
+) -> ImageLoad {
+    let (cancel, cancelled) = oneshot::channel::<()>();
+    std::mem::drop(rong_rt::RongExecutor::global().spawn(async move {
+        let result = tokio::select! {
+            biased;
+            _ = cancelled => return,
+            result = crate::preview::image_bytes(&source) => result,
+        };
+        done(result.map_err(|error| {
+            log::warn!("media preview picture failed: {error}");
+            image_failure(&error)
+        }));
+    }));
+    ImageLoad {
+        _cancel: Some(cancel),
+    }
+}
+
 /// The `E_*: message` a page's `onError` hears for a failed load.
 fn image_failure(error: &lingxia_error::Error) -> String {
     use lingxia_error::code;
@@ -79,6 +106,10 @@ fn image_failure(error: &lingxia_error::Error) -> String {
 
 /// The player URL for a page's `<video src>`, resolved under the owning app's authority.
 pub(crate) fn video_url(token: Token, source: &str) -> Result<String, String> {
+    #[cfg(all(feature = "standard", any(target_os = "macos", windows)))]
+    if token < 0 && crate::preview::is_source(source) {
+        return crate::preview::video_url(source);
+    }
     let page = page_of(token).ok_or("VIDEO_SOURCE: page closed")?;
     page.gpu_video_url(source)
         .map_err(|error| error.to_string())

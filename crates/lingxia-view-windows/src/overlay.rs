@@ -57,6 +57,10 @@ pub enum Gone {
 }
 
 struct Owned {
+    /// The owner window, which may hold more than one overlay (feedback and a media preview).
+    owner: isize,
+    /// The hook this overlay set on its owner: each overlay hears only its own.
+    hook: isize,
     page: Weak<Page>,
     region: Region,
     closed: Rc<dyn Fn(Gone)>,
@@ -64,7 +68,7 @@ struct Owned {
 }
 
 thread_local! {
-    /// Overlays on this thread by owner window, for the owner's move and close events.
+    /// Overlays on this thread by their own window, for their owner's move and close events.
     static OWNED: RefCell<HashMap<isize, Owned>> = RefCell::new(HashMap::new());
 }
 
@@ -119,8 +123,10 @@ impl Overlay {
         };
         OWNED.with(|owned| {
             owned.borrow_mut().insert(
-                owner,
+                page.hwnd(),
                 Owned {
+                    owner,
+                    hook: hook.0 as isize,
                     page: Rc::downgrade(&page),
                     region,
                     closed: Rc::from(closed),
@@ -177,7 +183,7 @@ impl Overlay {
     /// Keep the overlay warm and hidden while empty so the next toast reuses its swap chain.
     pub fn hide(&self) {
         OWNED.with(|owned| {
-            if let Some(entry) = owned.borrow_mut().get_mut(&self.owner) {
+            if let Some(entry) = owned.borrow_mut().get_mut(&self.page.hwnd()) {
                 entry.hidden = true;
             }
         });
@@ -189,7 +195,7 @@ impl Overlay {
     /// Unhide a kept overlay and re-fit it to its owner before the next frame presents.
     pub fn show(&self) {
         let region = OWNED.with(|owned| {
-            owned.borrow_mut().get_mut(&self.owner).map(|entry| {
+            owned.borrow_mut().get_mut(&self.page.hwnd()).map(|entry| {
                 entry.hidden = false;
                 entry.region
             })
@@ -213,7 +219,7 @@ impl Overlay {
 
 impl Drop for Overlay {
     fn drop(&mut self) {
-        OWNED.with(|owned| owned.borrow_mut().remove(&self.owner));
+        OWNED.with(|owned| owned.borrow_mut().remove(&self.page.hwnd()));
         // SAFETY: the hook this overlay set.
         let _ = unsafe { UnhookWinEvent(self.hook) };
     }
@@ -288,13 +294,7 @@ fn corner_radius(window: HWND) -> i32 {
 
 /// The page window `hwnd` got no GPU presenter: its overlay reports it cannot draw.
 pub(crate) fn gpu_unavailable(hwnd: isize, error: &str) {
-    let closed = OWNED.with(|owned| {
-        owned
-            .borrow()
-            .values()
-            .find(|o| o.page.upgrade().is_some_and(|page| page.hwnd() == hwnd))
-            .map(|o| o.closed.clone())
-    });
+    let closed = OWNED.with(|owned| owned.borrow().get(&hwnd).map(|o| o.closed.clone()));
     if let Some(closed) = closed {
         closed(Gone::NoGpu(error.to_owned()));
     }
@@ -307,7 +307,7 @@ fn fit_to(page: &Page, owner: isize, region: Region) {
 
 /// The owner moved, showed, hid or went.
 unsafe extern "system" fn owner_event(
-    _: HWINEVENTHOOK,
+    hook: HWINEVENTHOOK,
     event: u32,
     hwnd: HWND,
     object: i32,
@@ -318,34 +318,30 @@ unsafe extern "system" fn owner_event(
     if object != OBJID_WINDOW.0 || child != CHILDID_SELF as i32 {
         return;
     }
-    let owner = hwnd.0 as isize;
-    // A page view under an owner moved, showed or hid (an aside opened, the page card changed):
-    // the owner's overlay fits its page area again.
-    if event != EVENT_OBJECT_DESTROY && OWNED.with(|owned| !owned.borrow().contains_key(&owner)) {
-        if !view::is_page_window(owner) {
-            return;
-        }
-        let fit = OWNED.with(|owned| {
-            owned
-                .borrow()
-                .iter()
-                // SAFETY: plain query on windows that may be gone.
-                .find(|(o, _)| unsafe { IsChild(HWND(**o as *mut _), hwnd).as_bool() })
-                .and_then(|(o, owned)| Some((*o, owned.region, owned.page.upgrade()?)))
-        });
-        if let Some((owner, region, page)) = fit {
+    let hook = hook.0 as isize;
+    // This hook's own overlay: another overlay on the same owner hears the event on its own hook.
+    let Some((owner, page, region, closed, hidden)) = OWNED.with(|owned| {
+        owned
+            .borrow()
+            .values()
+            .find(|o| o.hook == hook)
+            .map(|o| (o.owner, o.page.upgrade(), o.region, o.closed.clone(), o.hidden))
+    }) else {
+        return;
+    };
+    // A page view under the owner moved, showed or hid (an aside opened, the page card changed):
+    // the overlay fits its page area again.
+    if hwnd.0 as isize != owner {
+        // SAFETY: plain query on windows that may be gone.
+        if event != EVENT_OBJECT_DESTROY
+            && view::is_page_window(hwnd.0 as isize)
+            && unsafe { IsChild(HWND(owner as *mut _), hwnd).as_bool() }
+            && let Some(page) = page
+        {
             fit_to(&page, owner, region);
         }
         return;
     }
-    let Some((page, region, closed, hidden)) = OWNED.with(|owned| {
-        owned
-            .borrow()
-            .get(&owner)
-            .map(|o| (o.page.upgrade(), o.region, o.closed.clone(), o.hidden))
-    }) else {
-        return;
-    };
     match event {
         EVENT_OBJECT_DESTROY => closed(Gone::Owner),
         EVENT_OBJECT_LOCATIONCHANGE => {

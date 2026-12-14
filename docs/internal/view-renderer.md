@@ -517,7 +517,13 @@ transparent View page over one window, above every LingXia surface in it and
 below the system viewers, with an input pass-through/block toggle and a focus
 toggle. The overlay knows nothing of its page; Rust is that page's Logic. The
 window feedback layer (`lx.ui.toast` and its dialogs, `lingxia::feedback`) is
-its user; its page is built by `node crates/lingxia/feedback/build.mjs`.
+one user; its page is built by `node crates/lingxia/feedback/build.mjs`. On
+macOS and Windows the media preview (`lx.media.preview`, `lingxia::preview`) is
+the other: a presenter `lingxia-platform` calls in place of the platform's
+viewer, one session at a time, its page built by
+`node crates/lingxia/preview/build.mjs`. An overlay page loads only the live
+preview's items (`lx-preview:<session>/<index>`): Logic resolved their paths and
+checked their URLs, and a remote picture goes through the lxapp's HTTP store.
 Budget: the first feedback of a session is visible within 200 ms of the Logic
 call; every later one takes at most one frame and creates no window. So a closed
 layer is hidden, not destroyed, and released on background or memory pressure.

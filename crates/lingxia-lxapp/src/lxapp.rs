@@ -3635,6 +3635,40 @@ impl LxApp {
     ///
     /// Installed resources use logical mapping and prefix validation. Built-in package
     /// resources are materialized into the app cache for native filesystem consumers.
+    /// A remote picture a host-drawn media preview shows, through the host HTTP store under
+    /// this app's network policy and partition, as one of its GPU pages' images is.
+    pub async fn load_preview_image(
+        self: &Arc<Self>,
+        url: &str,
+    ) -> Result<Vec<u8>, lingxia_error::Error> {
+        crate::network_access::check_url_policy(self, url).map_err(|error| {
+            lingxia_error::Error::invalid_arg(format!(
+                "image URL is not allowed: {}",
+                error.message()
+            ))
+        })?;
+        let mut request = lingxia_transfer::store::FetchRequest::new(url, self.appid.clone());
+        request.max_bytes = GpuFile::Image.limit();
+        request.timeout = std::time::Duration::from_secs(30);
+        // The guard refuses plain http outside a dev session, as for every request.
+        request.allow_http = true;
+        request.stale_on_error = true;
+        request.guard = Some(crate::network_access::guard(self.clone()));
+        let store = lingxia_transfer::store::shared()
+            .ok_or_else(|| lingxia_error::Error::internal("HTTP store unavailable"))?;
+        let mut body = Vec::new();
+        store
+            .fetch_into(request, &mut body)
+            .await
+            .map_err(crate::page::store_error)?;
+        Ok(body)
+    }
+
+    /// The URL a player opens for a local file.
+    pub fn file_url(path: &Path) -> String {
+        crate::page::file_url(path)
+    }
+
     pub fn resolve_accessible_path(&self, path: &str) -> Result<PathBuf, lingxia_error::Error> {
         let path = path.trim();
         if path.is_empty() {

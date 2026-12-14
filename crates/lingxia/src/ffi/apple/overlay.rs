@@ -81,6 +81,9 @@ fn overlays() -> MutexGuard<'static, HashMap<i64, (WindowId, OverlayLogic)>> {
 /// Install the window feedback layer over Apple overlays; called once at startup.
 pub(crate) fn install() {
     let _ = FEEDBACK.set(crate::feedback::install(Arc::new(AppleOverlays)));
+    // iOS keeps its system viewer.
+    #[cfg(target_os = "macos")]
+    crate::preview::install(Arc::new(AppleOverlays));
 }
 
 /// View worker: overlay `token`'s Logic, or `None` when `token` is an lxapp page.
@@ -99,6 +102,8 @@ pub(super) fn window_closed(window: u64) {
     if let Some(feedback) = FEEDBACK.get() {
         feedback.window_closed(WindowId(window));
     }
+    #[cfg(target_os = "macos")]
+    crate::preview::window_closed(WindowId(window));
 }
 
 /// Main thread: the app went to the background or memory runs low.
@@ -119,6 +124,7 @@ impl WindowOverlays for AppleOverlays {
         &self,
         window: WindowId,
         module: &'static str,
+        cover: crate::feedback::OverlayCover,
         logic: OverlayLogic,
     ) -> Result<Box<dyn OverlaySurface>, String> {
         let token = NEXT.fetch_sub(1, Ordering::Relaxed);
@@ -130,7 +136,11 @@ impl WindowOverlays for AppleOverlays {
                     page.host().load(module.to_owned());
                     page.host().connect(ConnectionTicket::new(1));
                     live::insert_page(token, page);
-                    if !super::bridge::gpu_overlays_open(token, window.0) {
+                    if !super::bridge::gpu_overlays_open(
+                        token,
+                        window.0,
+                        cover == crate::feedback::OverlayCover::Window,
+                    ) {
                         window_closed(window.0);
                     }
                 }

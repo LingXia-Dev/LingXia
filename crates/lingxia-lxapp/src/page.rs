@@ -3671,7 +3671,7 @@ fn restore_tabbar_after_back(tabbar: &mut crate::lxapp::tabbar::TabBar, path: &s
 }
 
 /// `path` as a `file:` URL, each segment percent-encoded; a Windows drive stays as it is.
-fn file_url(path: &std::path::Path) -> String {
+pub(crate) fn file_url(path: &std::path::Path) -> String {
     let path = path.to_string_lossy();
     #[cfg(windows)]
     let path = path.replace('\\', "/");
@@ -3806,7 +3806,7 @@ fn data_image_bytes(source: &str) -> Result<Vec<u8>, lingxia_error::Error> {
 }
 
 /// A store failure as the error a page's load reports.
-fn store_error(error: lingxia_transfer::store::FetchError) -> lingxia_error::Error {
+pub(crate) fn store_error(error: lingxia_transfer::store::FetchError) -> lingxia_error::Error {
     use lingxia_transfer::store::FetchErrorKind;
     match error.kind {
         FetchErrorKind::Status(404 | 410) => lingxia_error::Error::not_found(error.message),

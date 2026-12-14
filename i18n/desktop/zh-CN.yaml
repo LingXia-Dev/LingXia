@@ -62,3 +62,12 @@ sidebar:
 # Desktop navigation bar of a page
 navbar:
   home: "首页"
+
+# 桌面媒体预览（`lx.media.preview`），盖在窗口上。
+media_preview:
+  label: "媒体预览"
+  previous: "上一项"
+  next: "下一项"
+  play: "播放"
+  pause: "暂停"
+  failed: "无法显示此项"

@@ -70,8 +70,6 @@ mod host_shell;
 ))]
 mod layered_text;
 #[cfg(all(target_os = "windows", feature = "components"))]
-mod media_preview;
-#[cfg(all(target_os = "windows", feature = "components"))]
 mod native_components;
 #[cfg(all(target_os = "windows", feature = "components"))]
 mod pull_to_refresh;
@@ -86,10 +84,6 @@ mod static_settings;
 mod terminal_fonts;
 #[cfg(all(target_os = "windows", feature = "runtime"))]
 mod tray_icon;
-#[cfg(all(target_os = "windows", feature = "components"))]
-mod video_controls;
-#[cfg(all(target_os = "windows", feature = "components"))]
-mod video_player;
 #[cfg(all(target_os = "windows", feature = "host-api"))]
 pub mod window_host;
 

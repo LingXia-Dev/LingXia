@@ -24,7 +24,8 @@ use lingxia_view::session::state::StateWrite;
 use lxapp::feedback::{FeedbackAnswer, FeedbackDialog, FeedbackLayer, FeedbackToast};
 use model::{Choice, WindowFeedback};
 pub(crate) use overlay::{
-    OverlayAutomationReply, OverlayInput, OverlayLogic, OverlaySurface, WindowId, WindowOverlays,
+    OverlayAutomationReply, OverlayCover, OverlayInput, OverlayLogic, OverlaySurface, WindowId,
+    WindowOverlays,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Weak};
@@ -92,10 +93,22 @@ impl FeedbackLayer for Installed {
         &self,
         appid: &str,
     ) -> Option<Arc<dyn lingxia_automation::gpu::GpuPageAutomation>> {
+        // A media preview covers the window above this layer.
+        if let Some(preview) = crate::preview::automation(appid) {
+            return Some(preview);
+        }
         self.0.automation(appid)
     }
     fn state(&self, appid: &str) -> serde_json::Value {
-        self.0.state(appid)
+        #[allow(unused_mut)]
+        let mut state = self.0.state(appid);
+        #[cfg(feature = "automation")]
+        if crate::preview::automation(appid).is_some() {
+            state["preview"] = true.into();
+            state["focused"] = true.into();
+            state["blocksInput"] = true.into();
+        }
+        state
     }
 }
 
@@ -407,7 +420,7 @@ impl Feedback {
                     me.on_page_messages(window, messages);
                 }
             });
-            match self.overlays.open(window, PAGE, logic) {
+            match self.overlays.open(window, PAGE, OverlayCover::Page, logic) {
                 Ok(surface) => {
                     // The window gives the page its appearance; the product's contrast is ours.
                     surface.update_environment(contrast());

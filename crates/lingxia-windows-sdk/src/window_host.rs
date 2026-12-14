@@ -699,6 +699,10 @@ impl WindowsHostBackend for WindowsHostBackendImpl {
         presentation_region(HWND(hwnd as *mut _))
     }
 
+    fn window_region(&self, hwnd: isize) -> Option<([i32; 4], [i32; 4])> {
+        window_region(HWND(hwnd as *mut _))
+    }
+
     fn present_webview_as_group_main(&self, webtag: &WebTag, group_key: String) -> StdResult<()> {
         present_webview_as_group_main(webtag, group_key)
     }
@@ -3276,6 +3280,36 @@ fn surface_clip_style(hwnd: HWND, webtag_key: &str, rect: RECT) -> ([i32; 4], u3
         ),
         backdrop,
     )
+}
+
+/// The client area under the window's caption buttons (a full-chrome window's caption strip,
+/// a shell window's drawn frame buttons), so they stay usable; the bottom corners round as
+/// Windows 11 rounds the window's.
+fn window_region(hwnd: HWND) -> Option<([i32; 4], [i32; 4])> {
+    let mut client = RECT::default();
+    unsafe { WindowsAndMessaging::GetClientRect(hwnd, &mut client) }.ok()?;
+    let caption = if is_full_chrome_window(hwnd) {
+        full_chrome_drag_strip_pixels(hwnd)
+    } else {
+        frame_buttons_bottom(hwnd).map_or(0, |bottom| bottom - client.top)
+    };
+    let (width, height) = (
+        client.right - client.left,
+        client.bottom - client.top - caption,
+    );
+    if width <= 0 || height <= 0 {
+        return None;
+    }
+    let radius = if unsafe { WindowsAndMessaging::IsZoomed(hwnd).as_bool() } {
+        0
+    } else {
+        let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(hwnd) }.max(96) as i32;
+        8 * dpi / 96
+    };
+    Some((
+        [client.left, client.top + caption, width, height],
+        [0, 0, radius, radius],
+    ))
 }
 
 /// The main page card in client pixels, navigation bar included, and its corner radii.
@@ -8159,6 +8193,22 @@ fn sync_chrome_hover(
         }
     }
     previous.hover_rect != hover_rect
+}
+
+/// The lowest edge of the frame buttons the shell draws, in client pixels; `None` for a
+/// window without drawn chrome.
+fn frame_buttons_bottom(hwnd: HWND) -> Option<i32> {
+    let renderer = windows_chrome_renderer()?;
+    let state = chrome_state_for_window(hwnd)?;
+    [
+        WindowsFrameButton::Minimize,
+        WindowsFrameButton::Maximize,
+        WindowsFrameButton::Close,
+    ]
+    .into_iter()
+    .filter_map(|button| renderer.frame_button_rect(&state, button))
+    .map(|rect| rect.bottom)
+    .max()
 }
 
 /// Invalidates only the caption-button rects; frame-button hover/press

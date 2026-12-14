@@ -1352,7 +1352,6 @@ enum LxAppFile {
         }
 
         let _ = (mimeType, showMenu)
-        LxAppMedia.closeQLController()
         closeQLController()
 
         let controller = MacDocumentQuickLookController(fileURL: fileURL)

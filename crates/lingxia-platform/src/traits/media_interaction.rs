@@ -36,6 +36,8 @@ impl PreviewMediaAdvance {
 /// What to preview full screen.
 #[derive(Debug, Clone)]
 pub struct PreviewMedia {
+    /// The lxapp that asked: a host that draws the preview itself shows it over its window.
+    pub appid: Option<String>,
     pub items: Vec<PreviewMediaItem>,
     pub start_index: i32,
     pub advance: PreviewMediaAdvance,
@@ -46,6 +48,7 @@ pub struct PreviewMedia {
 #[doc(hidden)]
 #[derive(Debug, Clone)]
 pub struct PreviewMediaRequest {
+    pub appid: Option<String>,
     pub items: Vec<PreviewMediaItem>,
     pub start_index: i32,
     pub advance: PreviewMediaAdvance,
@@ -357,6 +360,23 @@ fn parse_preview_end(json: &str) -> Result<PreviewEnd, Error> {
     })
 }
 
+/// A host's own preview in place of the platform's, as the desktop hosts draw it in a View
+/// page. It answers the session's callback as a platform does: `{reason, lastIndex}` once.
+pub trait PreviewPresenter: Send + Sync + 'static {
+    fn start(&self, request: PreviewMediaRequest) -> Result<(), Error>;
+    /// End the session `callback_id`; it answers `interrupted` unless it ended already.
+    fn close(&self, callback_id: u64) -> Result<(), Error>;
+}
+
+static PRESENTER: std::sync::OnceLock<Box<dyn PreviewPresenter>> = std::sync::OnceLock::new();
+
+/// Installs the host's preview once; every later preview is its.
+pub fn install_preview_presenter(presenter: Box<dyn PreviewPresenter>) {
+    if PRESENTER.set(presenter).is_err() {
+        log::warn!("a media preview presenter is already installed");
+    }
+}
+
 /// Show `request` full screen.
 pub fn preview_media<P: MediaPicker>(
     platform: Arc<P>,
@@ -364,18 +384,28 @@ pub fn preview_media<P: MediaPicker>(
 ) -> Result<PreviewSession, Error> {
     let (done, done_rx) = lingxia_messaging::get_callback();
     let native = PreviewMediaRequest {
+        appid: request.appid,
         items: request.items,
         start_index: request.start_index,
         advance: request.advance,
         show_index_indicator: request.show_index_indicator,
         callback_id: done,
     };
-    if let Err(error) = platform.start_native_preview(native) {
+    let presenter = PRESENTER.get();
+    let started = match presenter {
+        Some(presenter) => presenter.start(native),
+        None => platform.start_native_preview(native),
+    };
+    if let Err(error) = started {
         lingxia_messaging::remove_callback(done);
         return Err(error);
     }
     let close = move |done: u64| {
-        if let Err(error) = platform.close_native_preview(done) {
+        let closed = match presenter {
+            Some(presenter) => presenter.close(done),
+            None => platform.close_native_preview(done),
+        };
+        if let Err(error) = closed {
             lingxia_messaging::remove_callback(done);
             log::warn!("closing the media preview failed: {error}");
         }

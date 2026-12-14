@@ -10,7 +10,6 @@ use lingxia_error::Error;
 use lingxia_platform::traits::PlatformFuture;
 use lingxia_platform::traits::app_runtime::{OpenUrlRequest, Opened};
 use lingxia_platform::traits::gesture::PullRefreshIndicator;
-use lingxia_platform::traits::media_interaction::PreviewMediaRequest;
 use lingxia_platform::windows::{
     PagePull, WindowsAutomationProbe, WindowsManagedSurfaces, WindowsNativeComponents,
     WindowsShell, WindowsSwitcher, WindowsTray,
@@ -324,14 +323,6 @@ impl WindowsManagedSurfaces for SdkShell {
 }
 
 impl WindowsNativeComponents for SdkShell {
-    fn open_preview(&self, request: PreviewMediaRequest) -> Result<(), String> {
-        crate::media_preview::open_preview(request)
-    }
-
-    fn cancel_preview(&self, callback_id: u64) -> Result<(), String> {
-        crate::media_preview::cancel_preview(callback_id)
-    }
-
     fn set_refreshing(&self, webtag: &str, refreshing: bool) -> bool {
         crate::pull_to_refresh::set_page_refreshing(webtag, refreshing)
     }

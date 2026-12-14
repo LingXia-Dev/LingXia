@@ -498,9 +498,10 @@ mod bridge {
         fn gpu_pages_picture_webviews(token: i64, web_ids: &str, scale: f32);
 
         // Show overlay page `token` in a transparent window over window number `window`,
-        // passing input through and unfocused; false when no such window is open.
+        // passing input through and unfocused; false when no such window is open. `whole` covers
+        // the whole window, otherwise the shell's page area.
         #[swift_bridge(swift_name = "GpuOverlays.open")]
-        fn gpu_overlays_open(token: i64, window: u64) -> bool;
+        fn gpu_overlays_open(token: i64, window: u64, whole: bool) -> bool;
         // `block` takes every click over the window; otherwise they reach the window below.
         #[swift_bridge(swift_name = "GpuOverlays.input")]
         fn gpu_overlays_input(token: i64, block: bool);

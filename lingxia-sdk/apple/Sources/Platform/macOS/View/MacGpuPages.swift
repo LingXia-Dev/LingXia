@@ -353,14 +353,22 @@ final class GpuPageView: NSView {
         layer.drawableSize = CGSize(width: 1, height: 1)
     }
 
+    /// An overlay's window was ordered in, or its parent's occlusion changed.
+    func overlayVisibilityChanged() {
+        visibilityChanged()
+    }
+
     /// A covered window's page keeps presenting on a slower tick; a minimized, ordered-out or
     /// hidden window releases its presenter.
     @objc private func visibilityChanged() {
         guard let window else { return }
         let shown = window.isVisible && !window.isMiniaturized && !NSApp.isHidden
         // Occlusion only paces the page: AppKit reports a window on screen as occluded while
-        // its app is not active, and the page still presents there.
-        let visible = shown && window.occlusionState.contains(.visible)
+        // its app is not active, and the page still presents there. An overlay is a child
+        // window above its parent: it is as covered as the parent is, and AppKit does not tell
+        // it when that changes.
+        let occluded = (seeThrough ? window.parent ?? window : window).occlusionState
+        let visible = shown && occluded.contains(.visible)
         // A frame asked of a display link that has just stopped comes now instead.
         if !visible, #available(macOS 14.0, *), let link = vsyncLink as? CADisplayLink, !link.isPaused {
             link.isPaused = true

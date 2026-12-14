@@ -346,6 +346,12 @@ pub trait WindowsHostBackend: Send + Sync {
         None
     }
 
+    /// Host window `hwnd`'s client area under its title bar's controls, in the same form: what
+    /// a window-wide overlay (the media preview) covers.
+    fn window_region(&self, _hwnd: isize) -> Option<([i32; 4], [i32; 4])> {
+        None
+    }
+
     fn present_webview_as_group_main(&self, _webtag: &WebTag, _group_key: String) -> StdResult<()> {
         unsupported_operation("present_webview_as_group_main")
     }
@@ -549,6 +555,11 @@ pub fn set_windows_host_backend(backend: Arc<dyn WindowsHostBackend>) {
 /// See [`WindowsHostBackend::presentation_region`]; `None` without a shell.
 pub fn presentation_region(hwnd: isize) -> Option<([i32; 4], [i32; 4])> {
     BACKEND.get()?.presentation_region(hwnd)
+}
+
+/// See [`WindowsHostBackend::window_region`]; `None` without a shell, which covers the window.
+pub fn window_region(hwnd: isize) -> Option<([i32; 4], [i32; 4])> {
+    BACKEND.get()?.window_region(hwnd)
 }
 
 fn backend() -> StdResult<&'static Arc<dyn WindowsHostBackend>> {

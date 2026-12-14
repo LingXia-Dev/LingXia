@@ -119,6 +119,7 @@ impl WindowOverlays for AndroidOverlays {
         &self,
         window: WindowId,
         module: &'static str,
+        _: crate::feedback::OverlayCover,
         logic: OverlayLogic,
     ) -> Result<Box<dyn OverlaySurface>, String> {
         let class = CLASS.get().ok_or("the window overlay is not bound")?;

@@ -37,10 +37,10 @@ public enum GpuOverlays {
         return window.canBecomeMain && !(window is NSPanel)
     }
 
-    static func open(token: Int64, window: UInt64) -> Bool {
+    static func open(token: Int64, window: UInt64, whole: Bool) -> Bool {
         MainActor.assumeIsolated {
             guard let parent = NSApp.window(withWindowNumber: Int(window)) else { return false }
-            hosts[token] = GpuOverlayHost(token: token, parent: parent)
+            hosts[token] = GpuOverlayHost(token: token, parent: parent, whole: whole)
             return true
         }
     }
@@ -130,8 +130,10 @@ final class GpuOverlayWindow: NSWindow {
 final class GpuOverlayHost: NSObject {
     let token: Int64
     weak var parent: NSWindow?
-    /// The shell's page card the overlay covers; nil covers the whole window.
+    /// The shell's page card the overlay covers; nil covers the window.
     private weak var region: NSView?
+    /// Covers the window under its title bar, whose buttons stay in view: a media viewer.
+    private let whole: Bool
     let window: GpuOverlayWindow
     let view: GpuPageView
     private var appearance: NSKeyValueObservation?
@@ -139,16 +141,17 @@ final class GpuOverlayHost: NSObject {
     private var controls: Any?
     private var forwarding = false
 
-    init(token: Int64, parent: NSWindow) {
+    init(token: Int64, parent: NSWindow, whole: Bool) {
         self.token = token
         self.parent = parent
+        self.whole = whole
         view = GpuPages.view(for: token)
         view.seeThrough = true
-        if let shell = macOSLxApp.activeShell(), shell.window === parent {
+        if !whole, let shell = macOSLxApp.activeShell(), shell.window === parent {
             region = shell.presentationRegionView(for: nil)
         }
         window = GpuOverlayWindow(
-            contentRect: Self.cover(parent, region: region), styleMask: [.borderless], backing: .buffered, defer: false)
+            contentRect: Self.cover(parent, region: region, whole: whole), styleMask: [.borderless], backing: .buffered, defer: false)
         super.init()
         window.isOpaque = false
         window.backgroundColor = .clear
@@ -163,6 +166,8 @@ final class GpuOverlayHost: NSObject {
         let radius = region?.layer?.cornerRadius ?? parent.contentView?.superview?.layer?.cornerRadius ?? 0
         view.layer?.cornerRadius = radius > 0 ? radius : 10
         view.layer?.masksToBounds = true
+        // Under the title bar only the window's bottom corners are round.
+        if whole { view.layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner] }
         // The lxapp's scheme reaches its window's appearance; the overlay follows it.
         window.appearance = parent.effectiveAppearance
         appearance = parent.observe(\.effectiveAppearance) { [weak self] _, _ in
@@ -172,7 +177,10 @@ final class GpuOverlayHost: NSObject {
             }
         }
         parent.addChildWindow(window, ordered: .above)
+        // The view joined the window before it was on screen, and reported it covered.
+        view.overlayVisibilityChanged()
         let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(parentOcclusion), name: NSWindow.didChangeOcclusionStateNotification, object: parent)
         for name in [NSWindow.didResizeNotification, NSWindow.didEndLiveResizeNotification,
                      NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
             center.addObserver(self, selector: #selector(fit), name: name, object: parent)
@@ -186,7 +194,8 @@ final class GpuOverlayHost: NSObject {
     }
 
     /// The page card in screen coordinates while it is shown, else the whole window.
-    private static func cover(_ parent: NSWindow, region: NSView?) -> NSRect {
+    private static func cover(_ parent: NSWindow, region: NSView?, whole: Bool) -> NSRect {
+        if whole { return parent.convertToScreen(parent.contentLayoutRect) }
         guard let region, region.window === parent, !region.isHiddenOrHasHiddenAncestor,
               region.bounds.width > 0, region.bounds.height > 0
         else { return parent.frame }
@@ -195,7 +204,7 @@ final class GpuOverlayHost: NSObject {
 
     @objc private func fit() {
         guard let parent else { return }
-        let frame = Self.cover(parent, region: region)
+        let frame = Self.cover(parent, region: region, whole: whole)
         if window.frame != frame { window.setFrame(frame, display: true) }
     }
 
@@ -268,6 +277,11 @@ final class GpuOverlayHost: NSObject {
         parent.addChildWindow(window, ordered: .above)
         if !window.isVisible { window.orderFront(nil) }
         view.keepsPresenterHidden = false
+        view.overlayVisibilityChanged()
+    }
+
+    @objc private func parentOcclusion() {
+        view.overlayVisibilityChanged()
     }
 
     func close() {

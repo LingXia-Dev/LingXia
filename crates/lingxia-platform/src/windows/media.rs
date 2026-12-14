@@ -21,12 +21,15 @@ use crate::traits::media_runtime::{
 use lingxia_error::Error;
 
 impl MediaPicker for Platform {
-    fn start_native_preview(&self, request: PreviewMediaRequest) -> Result<(), Error> {
-        super::media_preview::open_preview(request)
+    // The host draws the preview on its window overlay; nothing native is left to show it.
+    fn start_native_preview(&self, _: PreviewMediaRequest) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "media.preview on Windows needs the host's window overlay",
+        ))
     }
 
-    fn close_native_preview(&self, callback_id: u64) -> Result<(), Error> {
-        super::media_preview::cancel_preview(callback_id)
+    fn close_native_preview(&self, _: u64) -> Result<(), Error> {
+        Err(Error::not_supported("no native media preview on Windows"))
     }
 
     fn pick_media(

@@ -134,7 +134,9 @@ There are three roles:
 - A toast, modal, action sheet or picker is drawn above every surface open
   when it is shown (main, aside, float or window), whichever page raised it.
   The system-level viewers (media preview, camera, document viewer, file
-  chooser, the in-app browser) are drawn above those.
+  chooser, the in-app browser) are drawn above those. On macOS and Windows the
+  media preview is itself a window overlay, opened over the feedback layer; a
+  feedback layer that first opens while a preview shows draws above it.
 
 ### 1.6 Crate boundaries
 

@@ -20,6 +20,15 @@ pub enum OverlayInput {
     Block,
 }
 
+/// What an overlay covers of its window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OverlayCover {
+    /// The page area: a sheet sits over the page and not a sidebar.
+    Page,
+    /// The whole window but its title bar's controls, as a desktop media viewer takes it.
+    Window,
+}
+
 /// What the overlay's page sends its Logic, in order, from the View worker.
 pub type OverlayLogic = Arc<dyn Fn(Vec<ToLogic>) + Send + Sync>;
 
@@ -27,14 +36,15 @@ pub type OverlayLogic = Arc<dyn Fn(Vec<ToLogic>) + Send + Sync>;
 pub trait WindowOverlays: Send + Sync + 'static {
     /// The window showing `appid`'s presentation; the main window for `None` or an lxapp with none.
     fn window_of(&self, appid: Option<&str>) -> Option<WindowId>;
-    /// Put a transparent overlay over `window` running the View page `module`, whose Logic is
-    /// `logic`. It starts passing input through, without focus, and takes the window's
+    /// Put a transparent overlay over `cover` of `window` running the View page `module`, whose
+    /// Logic is `logic`. It starts passing input through, without focus, and takes the window's
     /// environment (insets, keyboard, appearance, text scale, size) as a page does. `logic` is
     /// called from the View worker, never inside `open`.
     fn open(
         &self,
         window: WindowId,
         module: &'static str,
+        cover: OverlayCover,
         logic: OverlayLogic,
     ) -> Result<Box<dyn OverlaySurface>, String>;
     /// Run `task` once, `delay` from now, on any thread but never inside this call.
