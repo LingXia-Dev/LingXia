@@ -19,3 +19,11 @@ pub extern "C" fn lingxia_dev_mark(compact: i32, out: *mut u8, out_len: i32) -> 
     }
     len
 }
+
+/// Live mobile dev-bridge pairing status:
+/// `0` = disabled (release / non-pairing), `1` = unpaired (`PAIR`),
+/// `2` = disconnected (red dot), `3` = connected (green dot).
+#[unsafe(no_mangle)]
+pub extern "C" fn lingxia_dev_pairing_status() -> i32 {
+    lingxia_host_config::dev_pairing_status() as i32
+}

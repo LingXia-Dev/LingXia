@@ -870,6 +870,12 @@ pub fn dev_mark(compact: bool) -> String {
     lingxia_host_config::dev_mark(compact).unwrap_or_default()
 }
 
+/// Live mobile dev-bridge pairing status: 0=disabled, 1=unpaired, 2=disconnected, 3=connected.
+#[napi]
+pub fn dev_pairing_status() -> i32 {
+    lingxia_host_config::dev_pairing_status() as i32
+}
+
 /// Get current active LxApp ID and path from Rust stack
 #[napi]
 fn get_current_lxapp() -> CurrentLxApp {

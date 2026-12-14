@@ -218,6 +218,7 @@ fn build_default_host_app_config(
         splash: None,
         dev_ws_url: None,
         dev_bundle_base_url: None,
+        dev_pairing: None,
         app_links: None,
         theme: None,
         settings_destination: None,
@@ -292,6 +293,37 @@ pub(crate) fn prepare_host_app_config(
     Some(app_config)
 }
 
+/// Active bundle sync endpoint and optional HMAC auth credentials, populated
+/// by `dev-bridge` after authenticating with a paired CLI (or loaded from the
+/// last-known paired endpoint for the 3s pre-init prefetch).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DevBundleAuth {
+    pub device_id: String,
+    pub device_token: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DevBundleEndpoint {
+    pub base_url: String,
+    pub auth: Option<DevBundleAuth>,
+}
+
+static ACTIVE_BUNDLE_ENDPOINT: std::sync::RwLock<Option<DevBundleEndpoint>> =
+    std::sync::RwLock::new(None);
+
+pub fn set_active_bundle_endpoint(endpoint: Option<DevBundleEndpoint>) {
+    *ACTIVE_BUNDLE_ENDPOINT
+        .write()
+        .unwrap_or_else(|e| e.into_inner()) = endpoint;
+}
+
+pub fn active_bundle_endpoint() -> Option<DevBundleEndpoint> {
+    ACTIVE_BUNDLE_ENDPOINT
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+}
+
 /// Pull the home lxapp's dev bundle before the runtime starts. Dev sessions
 /// only; a no-op without a dev bundle server.
 ///
@@ -308,11 +340,29 @@ pub fn prepare_dev_bundles(platform: impl Into<lingxia_platform::Platform>) {
     if home_id.is_empty() {
         return;
     }
+    let (base_url, auth, deadline) = if let Some(endpoint) = active_bundle_endpoint() {
+        (
+            Some(endpoint.base_url),
+            endpoint.auth,
+            std::time::Instant::now() + PREFETCH_PAIRING_DEADLINE,
+        )
+    } else if let Some(url) = config.dev_bundle_base_url.clone() {
+        (
+            Some(url),
+            None,
+            std::time::Instant::now() + PREPARE_DEADLINE,
+        )
+    } else {
+        // Mobile dev-pairing host with no pre-loaded endpoint yet: skip prefetch
+        // and let hot-reload sync once the authenticated bridge connects.
+        return;
+    };
     let outcome = sync::sync_from(
         runtime,
-        config.dev_bundle_base_url.as_deref(),
+        base_url.as_deref(),
+        auth.as_ref(),
         &home_id,
-        std::time::Instant::now() + PREPARE_DEADLINE,
+        deadline,
     );
     *lock(&PREPARED_HOME) = Some((home_id, outcome));
 }
@@ -322,6 +372,9 @@ type Prepared = (String, Result<sync::DevBundleSync, String>);
 static PREPARED_HOME: std::sync::Mutex<Option<Prepared>> = std::sync::Mutex::new(None);
 /// Pre-init, off the UI thread: a whole bundle over a slow link.
 const PREPARE_DEADLINE: std::time::Duration = std::time::Duration::from_secs(60);
+/// Pre-init prefetch for mobile pairing builds: try last-known address briefly,
+/// then defer to hot-reload once the authenticated bridge connects.
+const PREFETCH_PAIRING_DEADLINE: std::time::Duration = std::time::Duration::from_secs(3);
 /// A sync on the thread that needs it (init without a pre-init pull, a dev restart).
 const SYNC_DEADLINE: std::time::Duration = std::time::Duration::from_secs(10);
 /// How long an open waits for its app's sync before using the installed bundle.

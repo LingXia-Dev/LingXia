@@ -52,12 +52,22 @@ pub(crate) fn sync_dev_bundle(
     app_id: &str,
     deadline: Instant,
 ) -> Result<DevBundleSync, String> {
+    if let Some(endpoint) = super::active_bundle_endpoint() {
+        return sync_from(
+            runtime,
+            Some(endpoint.base_url.as_str()),
+            endpoint.auth.as_ref(),
+            app_id,
+            deadline,
+        );
+    }
     let Some(config) = lingxia_host_config::app_config() else {
         return Ok(DevBundleSync::Idle);
     };
     sync_from(
         runtime,
         config.dev_bundle_base_url.as_deref(),
+        None,
         app_id,
         deadline,
     )
@@ -68,6 +78,7 @@ pub(crate) fn sync_dev_bundle(
 pub(crate) fn sync_from(
     runtime: Arc<lingxia_platform::Platform>,
     base_url: Option<&str>,
+    auth: Option<&super::DevBundleAuth>,
     app_id: &str,
     deadline: Instant,
 ) -> Result<DevBundleSync, String> {
@@ -84,7 +95,7 @@ pub(crate) fn sync_from(
         base_url,
         &format!("lxapp/{}/manifest.json", encode_path_component(app_id)),
     );
-    let manifest_bytes = match http_get(&manifest_url, deadline)? {
+    let manifest_bytes = match http_get(&manifest_url, auth, deadline)? {
         (200, body) => body,
         (404, _) => return Ok(DevBundleSync::NotPublished),
         (status, _) => return Err(format!("GET {manifest_url} returned HTTP {status}")),
@@ -159,7 +170,7 @@ pub(crate) fn sync_from(
             ),
         );
         let started = Instant::now();
-        match http_get(&url, deadline)? {
+        match http_get(&url, auth, deadline)? {
             (200, body) => {
                 unpack_bundle(&body, &missing, &staging_dir)?;
                 log::debug!(
@@ -187,7 +198,7 @@ pub(crate) fn sync_from(
                 encode_path_component(&file.hash)
             ),
         );
-        let bytes = match http_get(&blob, deadline)? {
+        let bytes = match http_get(&blob, auth, deadline)? {
             (200, body) => body,
             (status, _) => return Err(format!("GET {blob} returned HTTP {status}")),
         };
@@ -363,17 +374,53 @@ fn verify_file_size(path: &Path, file: &DevManifestFile) -> Result<(), String> {
 /// Status and body of a GET, within `deadline`. Only a transport or framing
 /// failure is an `Err`. The dev server closes every connection, so each file
 /// is its own request.
-fn http_get(url: &str, deadline: Instant) -> Result<(u16, Vec<u8>), String> {
+fn http_get(
+    url: &str,
+    auth: Option<&super::DevBundleAuth>,
+    deadline: Instant,
+) -> Result<(u16, Vec<u8>), String> {
     let parsed = ParsedHttpUrl::parse(url)?;
     let timeout = request_timeout(deadline)
         .ok_or_else(|| format!("dev bundle sync ran out of time before {url}"))?;
     let mut stream = super::net::connect_dev_server(url, timeout)
         .map_err(|err| format!("failed to connect {}: {}", url, err))?;
     let _ = stream.set_read_timeout(Some(timeout));
-    let request = format!(
-        "GET {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+    let mut request = format!(
+        "GET {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n",
         parsed.path, parsed.host_header
     );
+    if let Some(auth) = auth {
+        let sign_path = parsed
+            .path
+            .split_once('?')
+            .map(|(p, _)| p)
+            .unwrap_or(&parsed.path);
+        let now_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        let headers = lingxia_control_protocol::dev_pairing::sign_http_request(
+            &auth.device_id,
+            &auth.device_token,
+            "GET",
+            sign_path,
+            now_secs,
+        )?;
+        use std::fmt::Write as _;
+        let _ = write!(
+            request,
+            "{}: {}\r\n{}: {}\r\n{}: {}\r\n{}: {}\r\n",
+            lingxia_control_protocol::dev_pairing::HTTP_HEADER_DEVICE,
+            headers.device_id,
+            lingxia_control_protocol::dev_pairing::HTTP_HEADER_TIMESTAMP,
+            headers.timestamp,
+            lingxia_control_protocol::dev_pairing::HTTP_HEADER_NONCE,
+            headers.nonce,
+            lingxia_control_protocol::dev_pairing::HTTP_HEADER_AUTH,
+            headers.auth,
+        );
+    }
+    request.push_str("\r\n");
     stream
         .write_all(request.as_bytes())
         .map_err(|err| format!("failed to send request {}: {}", url, err))?;

@@ -10,7 +10,7 @@ repository.workspace = true
 default = []
 # The `lingxia dev` websocket. Development hosts only — it is what drags in
 # tungstenite and rustls, which a shipped product has no reason to carry.
-dev-bridge = ["devtool", "dep:tungstenite", "dep:rustls"]
+dev-bridge = ["devtool", "lingxia-control-protocol/dev-pairing", "dep:tungstenite", "dep:rustls", "dep:jni", "dep:napi-ohos", "dep:napi-derive-ohos"]
 # The lxapp, page, navigation and simulated-device methods and their runtime hooks.
 # Development hosts only: `dev-bridge` and `test-runtime` turn it on.
 devtool = ["lingxia/devtool", "lxapp/automation"]
@@ -73,6 +73,13 @@ windows = { workspace = true, features = [
 
 [target.'cfg(not(any(target_os = "ios", target_os = "macos", target_os = "windows")))'.dependencies]
 lingxia-automation = { workspace = true, optional = true, features = ["runtime"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { version = "0.22.4", optional = true }
+
+[target.'cfg(all(target_os = "linux", target_env = "ohos"))'.dependencies]
+napi-ohos = { workspace = true, optional = true }
+napi-derive-ohos = { workspace = true, optional = true }
 
 [target.'cfg(any(target_os = "android", target_os = "ios", all(target_os = "linux", target_env = "ohos")))'.dependencies]
 rustls = { version = "0.23", optional = true, default-features = false, features = ["ring", "std", "tls12"] }

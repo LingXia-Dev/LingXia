@@ -323,6 +323,15 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_devMark<'a>(
         .resolve::<LogErrorAndDefault>()
 }
 
+/// Live mobile dev-bridge pairing status: 0=disabled, 1=unpaired, 2=disconnected, 3=connected.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_devPairingStatus(
+    _env: EnvUnowned,
+    _class: JClass,
+) -> jint {
+    lingxia_host_config::dev_pairing_status() as jint
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_forwardHostLog(
     mut env: EnvUnowned,

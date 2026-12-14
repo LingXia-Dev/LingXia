@@ -5,11 +5,16 @@
 //! [`crate::local_control`] instead, which reaches the same [`crate::dispatch`]
 //! without any of the network stack below.
 
+use lingxia_control_protocol::dev_pairing::{
+    cli_id_from_key_b64, compute_auth_proof, decrypt_bootstrap_device_token, random_nonce,
+    verify_auth_challenge,
+};
 use lingxia_control_protocol::dev_session::{
-    DEV_SESSION_PROTOCOL_VERSION, DevSessionEvent, DevSessionLog, DevSessionLogLevel,
-    DevSessionMessage, DevSessionRole, PeerBuild, ViewWire, capabilities,
+    AuthMode, DEV_SESSION_PROTOCOL_VERSION, DevSessionEvent, DevSessionLog, DevSessionLogLevel,
+    DevSessionMessage, DevSessionRole, PeerBuild, ViewWire, capabilities, dev_port,
 };
 use lingxia_control_protocol::{ControlRequest, ControlResponse};
+use lingxia_host_config::{DevPairingConfig, DevPairingStatus};
 use lingxia_log::{AttachedLogStream, LogLevel, LogMessage, LogTag, attach_log_stream_default};
 use std::sync::OnceLock;
 use std::thread;
@@ -59,24 +64,41 @@ pub fn start_dev_session_bridge_from_env() {
         return;
     }
 
-    let ws_url = match dev_ws_url() {
-        Some(value) => value,
-        None => {
-            log::info!("Devtool bridge disabled because no dev websocket URL is configured");
-            return;
-        }
-    };
+    if let Some(ws_url) = dev_ws_url() {
+        // Desktop / Runner / simulator loopback path (no pairing).
+        lxapp::keep_responsive_for_development();
+        #[cfg(feature = "browser")]
+        lingxia_browser::page::set_input_file_policy(|_| true);
+        #[cfg(feature = "test-runtime")]
+        lingxia_network_dev::dev::session_starting();
+        thread::spawn(move || run_dev_bridge(ws_url));
+        return;
+    }
 
-    // Specs drive this app from a terminal or editor, often with its window
-    // covered: keep its pages and timers running meanwhile.
-    lxapp::keep_responsive_for_development();
-    // The developer driving `lingxia dev` owns this machine's files, so file
-    // uploads are open here; a shipped product sets its own policy.
-    #[cfg(feature = "browser")]
-    lingxia_browser::page::set_input_file_policy(|_| true);
-    #[cfg(feature = "test-runtime")]
-    lingxia_network_dev::dev::session_starting();
-    thread::spawn(move || run_dev_bridge(ws_url));
+    if let Some(pairing_cfg) = lingxia_host_config::app_config().and_then(|c| c.dev_pairing.clone())
+    {
+        if let Ok(tok) = std::env::var("LX_DEV_BOOTSTRAP") {
+            crate::pairing::inject_usb_bootstrap(tok);
+        }
+        lxapp::keep_responsive_for_development();
+        #[cfg(feature = "browser")]
+        lingxia_browser::page::set_input_file_policy(|_| true);
+        let state = crate::pairing::load_state();
+        let has_creds = crate::pairing::has_credentials(&pairing_cfg, &state);
+        crate::pairing::update_status(if has_creds {
+            DevPairingStatus::Disconnected
+        } else {
+            DevPairingStatus::Unpaired
+        });
+        #[cfg(feature = "test-runtime")]
+        if has_creds {
+            lingxia_network_dev::dev::session_starting();
+        }
+        thread::spawn(move || run_pairing_bridge(pairing_cfg));
+        return;
+    }
+
+    log::info!("Devtool bridge disabled because no dev websocket URL or pairing config is present");
 }
 
 fn dev_ws_url() -> Option<String> {
@@ -96,7 +118,7 @@ fn dev_ws_url() -> Option<String> {
 /// Connect with explicit TCP + handshake timeouts. A plain `connect` blocks
 /// forever when a stale port-forward listener accepts the socket but the far
 /// side is gone — the bridge then never retries.
-fn connect_with_timeout(
+pub(crate) fn connect_with_timeout(
     ws_url: &str,
 ) -> Result<WebSocket<MaybeTlsStream<std::net::TcpStream>>, WsError> {
     let stream =
@@ -235,6 +257,475 @@ fn run_dev_bridge(ws_url: String) {
         }
 
         thread::sleep(reconnect_delay(connect_failures));
+    }
+}
+
+struct DialCandidate {
+    host_port: String,
+    mode: AuthMode,
+    expected_cli_id: Option<String>,
+    expected_cli_key: Option<String>,
+    token: String,
+    is_usb_bootstrap: bool,
+    is_prepaired_bootstrap: bool,
+}
+
+fn build_pairing_candidates(
+    cfg: &DevPairingConfig,
+    state: &crate::pairing::StoredPairingState,
+) -> Vec<DialCandidate> {
+    let mut candidates = Vec::new();
+    let platform = crate::pairing::current_platform_name();
+    let usb_port = match platform {
+        "android" | "harmony" => cfg
+            .host_id
+            .as_deref()
+            .filter(|id| !id.trim().is_empty())
+            .map(|id| dev_port(id.trim(), platform)),
+        _ => None,
+    };
+    let discovered = crate::pairing::discovered_clis();
+    let env_hosts: Vec<String> = std::env::var("LINGXIA_DEV_HOST")
+        .ok()
+        .map(|raw| {
+            raw.split(',')
+                .map(str::trim)
+                .filter(|s| s.contains(':'))
+                .map(ToOwned::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+
+    // 1. USB-injected one-time bootstrap (Path B: adb reverse, hdc rport, or iOS devicectl env).
+    if let Some(usb_token) = crate::pairing::peek_usb_bootstrap() {
+        if let Some(port) = usb_port {
+            candidates.push(DialCandidate {
+                host_port: format!("127.0.0.1:{port}"),
+                mode: AuthMode::Bootstrap,
+                expected_cli_id: None,
+                expected_cli_key: None,
+                token: usb_token.clone(),
+                is_usb_bootstrap: true,
+                is_prepaired_bootstrap: false,
+            });
+        }
+        for host in &env_hosts {
+            candidates.push(DialCandidate {
+                host_port: host.clone(),
+                mode: AuthMode::Bootstrap,
+                expected_cli_id: None,
+                expected_cli_key: None,
+                token: usb_token.clone(),
+                is_usb_bootstrap: true,
+                is_prepaired_bootstrap: false,
+            });
+        }
+        for svc in &discovered {
+            for addr in &svc.addrs {
+                candidates.push(DialCandidate {
+                    host_port: crate::pairing::format_host_port(addr, svc.port),
+                    mode: AuthMode::Bootstrap,
+                    expected_cli_id: None,
+                    expected_cli_key: None,
+                    token: usb_token.clone(),
+                    is_usb_bootstrap: true,
+                    is_prepaired_bootstrap: false,
+                });
+            }
+        }
+    }
+
+    // 2. Paired CLIs (USB reverse -> mDNS discovered -> last_addr -> LINGXIA_DEV_HOST).
+    for cli in &state.paired_clis {
+        if let Some(port) = usb_port {
+            candidates.push(DialCandidate {
+                host_port: format!("127.0.0.1:{port}"),
+                mode: AuthMode::DeviceToken,
+                expected_cli_id: Some(cli.cli_id.clone()),
+                expected_cli_key: Some(cli.cli_key.clone()),
+                token: cli.device_token.clone(),
+                is_usb_bootstrap: false,
+                is_prepaired_bootstrap: false,
+            });
+        }
+        for svc in discovered.iter().filter(|s| s.cli_id == cli.cli_id) {
+            for addr in &svc.addrs {
+                candidates.push(DialCandidate {
+                    host_port: crate::pairing::format_host_port(addr, svc.port),
+                    mode: AuthMode::DeviceToken,
+                    expected_cli_id: Some(cli.cli_id.clone()),
+                    expected_cli_key: Some(cli.cli_key.clone()),
+                    token: cli.device_token.clone(),
+                    is_usb_bootstrap: false,
+                    is_prepaired_bootstrap: false,
+                });
+            }
+        }
+        if let Some(last_addr) = cli.last_addr.as_deref().filter(|a| !a.trim().is_empty()) {
+            candidates.push(DialCandidate {
+                host_port: last_addr.trim().to_string(),
+                mode: AuthMode::DeviceToken,
+                expected_cli_id: Some(cli.cli_id.clone()),
+                expected_cli_key: Some(cli.cli_key.clone()),
+                token: cli.device_token.clone(),
+                is_usb_bootstrap: false,
+                is_prepaired_bootstrap: false,
+            });
+        }
+        for host in &env_hosts {
+            candidates.push(DialCandidate {
+                host_port: host.clone(),
+                mode: AuthMode::DeviceToken,
+                expected_cli_id: Some(cli.cli_id.clone()),
+                expected_cli_key: Some(cli.cli_key.clone()),
+                token: cli.device_token.clone(),
+                is_usb_bootstrap: false,
+                is_prepaired_bootstrap: false,
+            });
+        }
+    }
+
+    // 3. Unconsumed Path A pre-paired bootstrap from app.json.
+    if cfg.has_prepaired_bootstrap()
+        && let (Some(cli_id), Some(cli_key), Some(bootstrap)) = (
+            cfg.cli_id.as_deref(),
+            cfg.cli_key.as_deref(),
+            cfg.bootstrap.as_deref(),
+        )
+        && !state.consumed_bootstraps.iter().any(|c| c == bootstrap)
+    {
+        if let Some(port) = usb_port {
+            candidates.push(DialCandidate {
+                host_port: format!("127.0.0.1:{port}"),
+                mode: AuthMode::Bootstrap,
+                expected_cli_id: Some(cli_id.to_string()),
+                expected_cli_key: Some(cli_key.to_string()),
+                token: bootstrap.to_string(),
+                is_usb_bootstrap: false,
+                is_prepaired_bootstrap: true,
+            });
+        }
+        for svc in discovered.iter().filter(|s| s.cli_id == cli_id) {
+            for addr in &svc.addrs {
+                candidates.push(DialCandidate {
+                    host_port: crate::pairing::format_host_port(addr, svc.port),
+                    mode: AuthMode::Bootstrap,
+                    expected_cli_id: Some(cli_id.to_string()),
+                    expected_cli_key: Some(cli_key.to_string()),
+                    token: bootstrap.to_string(),
+                    is_usb_bootstrap: false,
+                    is_prepaired_bootstrap: true,
+                });
+            }
+        }
+        for host in &env_hosts {
+            candidates.push(DialCandidate {
+                host_port: host.clone(),
+                mode: AuthMode::Bootstrap,
+                expected_cli_id: Some(cli_id.to_string()),
+                expected_cli_key: Some(cli_key.to_string()),
+                token: bootstrap.to_string(),
+                is_usb_bootstrap: false,
+                is_prepaired_bootstrap: true,
+            });
+        }
+    }
+
+    candidates
+}
+
+struct AuthenticatedPeer {
+    cli_id: String,
+    device_id: String,
+    device_token: String,
+    host_port: String,
+}
+
+fn perform_mutual_auth(
+    websocket: &mut WebSocket<MaybeTlsStream<std::net::TcpStream>>,
+    candidate: &DialCandidate,
+    device_id: &str,
+) -> Result<AuthenticatedPeer, String> {
+    let client_nonce_b64 = random_nonce();
+    send_wire_message(
+        websocket,
+        &DevSessionMessage::AuthInit {
+            version: DEV_SESSION_PROTOCOL_VERSION,
+            device_id: device_id.to_string(),
+            device_name: crate::pairing::device_name(),
+            platform: crate::pairing::current_platform_name().to_string(),
+            client_nonce: client_nonce_b64.clone(),
+            mode: candidate.mode,
+            cli_id: candidate.expected_cli_id.clone(),
+        },
+    )?;
+
+    let challenge = read_wire_message(websocket)?;
+    let (cli_id, cli_key, server_nonce_b64, signature) = match challenge {
+        DevSessionMessage::AuthChallenge {
+            cli_id,
+            cli_key,
+            server_nonce,
+            signature,
+        } => (cli_id, cli_key, server_nonce, signature),
+        DevSessionMessage::AuthResult {
+            ok: false,
+            error,
+            revoked,
+            ..
+        } => {
+            if revoked {
+                if candidate.is_prepaired_bootstrap {
+                    crate::pairing::mark_bootstrap_consumed(&candidate.token);
+                } else if candidate.is_usb_bootstrap {
+                    crate::pairing::clear_usb_bootstrap();
+                } else if let Some(cid) = candidate.expected_cli_id.as_deref() {
+                    let _ = crate::pairing::unpair_cli(cid);
+                }
+            }
+            return Err(error.unwrap_or_else(|| "auth rejected before challenge".to_string()));
+        }
+        other => return Err(format!("unexpected auth message: {other:?}")),
+    };
+
+    // Verify CLI identity fingerprint and Ed25519 signature before proving our token.
+    let derived_id = cli_id_from_key_b64(&cli_key)?;
+    if derived_id != cli_id {
+        return Err("CLI identity fingerprint mismatch".to_string());
+    }
+    if let Some(expected_id) = candidate.expected_cli_id.as_deref()
+        && expected_id != cli_id
+    {
+        return Err(format!(
+            "CLI identity mismatch (expected {expected_id}, got {cli_id})"
+        ));
+    }
+    if let Some(expected_key) = candidate.expected_cli_key.as_deref()
+        && expected_key != cli_key
+    {
+        return Err("CLI public key does not match paired identity".to_string());
+    }
+
+    verify_auth_challenge(
+        &cli_key,
+        client_nonce_b64.as_bytes(),
+        server_nonce_b64.as_bytes(),
+        device_id,
+        &signature,
+    )?;
+
+    let proof = compute_auth_proof(
+        &candidate.token,
+        server_nonce_b64.as_bytes(),
+        client_nonce_b64.as_bytes(),
+        device_id,
+    )?;
+    send_wire_message(websocket, &DevSessionMessage::AuthProof { proof })?;
+
+    let result = read_wire_message(websocket)?;
+    let DevSessionMessage::AuthResult {
+        ok,
+        encrypted_device_token,
+        aead_nonce,
+        error,
+        revoked,
+    } = result
+    else {
+        return Err("unexpected message waiting for AuthResult".to_string());
+    };
+
+    if !ok {
+        if revoked {
+            if candidate.is_prepaired_bootstrap {
+                crate::pairing::mark_bootstrap_consumed(&candidate.token);
+            } else if candidate.is_usb_bootstrap {
+                crate::pairing::clear_usb_bootstrap();
+            } else if let Some(cid) = candidate.expected_cli_id.as_deref() {
+                let _ = crate::pairing::unpair_cli(cid);
+            }
+        }
+        return Err(error.unwrap_or_else(|| "authentication rejected by CLI".to_string()));
+    }
+
+    let device_token = match candidate.mode {
+        AuthMode::Bootstrap => {
+            let ct = encrypted_device_token
+                .ok_or_else(|| "CLI omitted rotated deviceToken on bootstrap auth".to_string())?;
+            let nonce =
+                aead_nonce.ok_or_else(|| "CLI omitted AEAD nonce on bootstrap auth".to_string())?;
+            let rotated = decrypt_bootstrap_device_token(
+                &candidate.token,
+                server_nonce_b64.as_bytes(),
+                client_nonce_b64.as_bytes(),
+                &ct,
+                &nonce,
+            )?;
+            let now_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0);
+            let consumed = candidate
+                .is_prepaired_bootstrap
+                .then_some(candidate.token.as_str());
+            if candidate.is_usb_bootstrap {
+                crate::pairing::clear_usb_bootstrap();
+            }
+            crate::pairing::save_paired_cli(
+                crate::pairing::PairedCli {
+                    cli_id: cli_id.clone(),
+                    cli_key,
+                    device_token: rotated.clone(),
+                    label: None,
+                    last_addr: Some(candidate.host_port.clone()),
+                    paired_at_ms: now_ms,
+                },
+                consumed,
+            );
+            rotated
+        }
+        AuthMode::DeviceToken => {
+            crate::pairing::update_last_addr(&cli_id, &candidate.host_port);
+            candidate.token.clone()
+        }
+    };
+
+    Ok(AuthenticatedPeer {
+        cli_id,
+        device_id: device_id.to_string(),
+        device_token,
+        host_port: candidate.host_port.clone(),
+    })
+}
+
+fn run_pairing_bridge(cfg: DevPairingConfig) {
+    let mut connect_failures = 0u32;
+    loop {
+        let state = crate::pairing::load_state();
+        let has_creds = crate::pairing::has_credentials(&cfg, &state);
+        if !has_creds {
+            crate::pairing::update_status(DevPairingStatus::Unpaired);
+            crate::pairing::wait_for_bridge_wake(Duration::from_secs(5));
+            continue;
+        }
+        crate::pairing::update_status(DevPairingStatus::Disconnected);
+
+        let candidates = build_pairing_candidates(&cfg, &state);
+        if candidates.is_empty() {
+            crate::pairing::wait_for_bridge_wake(Duration::from_secs(2));
+            continue;
+        }
+
+        let mut connected_any = false;
+        for candidate in &candidates {
+            let ws_url = format!("ws://{}/", candidate.host_port);
+            let mut websocket = match connect_with_timeout(&ws_url) {
+                Ok(ws) => ws,
+                Err(_) => continue,
+            };
+
+            let peer = match perform_mutual_auth(&mut websocket, candidate, &state.device_id) {
+                Ok(peer) => peer,
+                Err(err) => {
+                    log::warn!(
+                        "Dev pairing auth failed for {}: {}",
+                        candidate.host_port,
+                        err
+                    );
+                    crate::pairing::set_last_error(Some(err));
+                    continue;
+                }
+            };
+
+            connected_any = true;
+            connect_failures = 0;
+            crate::pairing::set_last_error(None);
+            crate::pairing::update_status(DevPairingStatus::Connected);
+
+            lingxia::dev::set_active_bundle_endpoint(Some(lingxia::dev::DevBundleEndpoint {
+                base_url: format!("http://{}/__lingxia/dev", peer.host_port),
+                auth: Some(lingxia::dev::DevBundleAuth {
+                    device_id: peer.device_id,
+                    device_token: peer.device_token,
+                }),
+            }));
+
+            #[cfg(feature = "test-runtime")]
+            lingxia_network_dev::dev::server_connected();
+
+            if let Err(err) = send_wire_message(
+                &mut websocket,
+                &DevSessionMessage::Hello {
+                    version: DEV_SESSION_PROTOCOL_VERSION,
+                    role: DevSessionRole::Runtime,
+                    capabilities: vec![
+                        capabilities::REQUESTS.to_string(),
+                        capabilities::LOG_EVENTS.to_string(),
+                    ],
+                    build: Some(PeerBuild::current(lingxia::dev::view_wire().map(
+                        |(view_abi, contract)| ViewWire {
+                            view_abi,
+                            contract: contract.to_string(),
+                        },
+                    ))),
+                },
+            ) {
+                #[cfg(feature = "test-runtime")]
+                crate::session_network::session_ended();
+                log::warn!("Failed to send devtool hello after pairing auth: {err}");
+                break;
+            }
+
+            log::info!(
+                "Connected authenticated devtool bridge to CLI {} at {}",
+                peer.cli_id,
+                peer.host_port
+            );
+            lingxia::dev::dev_session_connected();
+            let _display_language_lease = RunnerDisplayLanguageLease::acquire();
+            configure_read_timeout(&mut websocket);
+
+            let attached = match attach_log_stream_default() {
+                Ok(attached) => attached,
+                Err(err) => {
+                    log::warn!("Failed to attach devtool log stream: {err}");
+                    #[cfg(feature = "test-runtime")]
+                    crate::session_network::session_ended();
+                    drop(_display_language_lease);
+                    break;
+                }
+            };
+
+            #[cfg(feature = "test-runtime")]
+            let outbox = {
+                crate::bridge_upstream::install();
+                Some(crate::bridge_upstream::attach())
+            };
+            #[cfg(not(feature = "test-runtime"))]
+            let outbox = None;
+
+            let result = bridge_loop(&mut websocket, attached, outbox.as_ref());
+            #[cfg(feature = "test-runtime")]
+            crate::bridge_upstream::detach();
+            if let Err(err) = result {
+                log::warn!("Authenticated devtool bridge disconnected: {err}");
+            }
+            #[cfg(feature = "test-runtime")]
+            crate::session_network::session_ended();
+            break;
+        }
+
+        if !connected_any {
+            #[cfg(feature = "test-runtime")]
+            crate::session_network::session_ended();
+            connect_failures = connect_failures.saturating_add(1);
+        }
+        let next_state = crate::pairing::load_state();
+        crate::pairing::update_status(if crate::pairing::has_credentials(&cfg, &next_state) {
+            DevPairingStatus::Disconnected
+        } else {
+            DevPairingStatus::Unpaired
+        });
+        crate::pairing::wait_for_bridge_wake(reconnect_delay(connect_failures));
     }
 }
 
@@ -576,7 +1067,7 @@ fn dev_session_log_origin(value: LogTag) -> &'static str {
     }
 }
 
-fn send_wire_message(
+pub(crate) fn send_wire_message(
     websocket: &mut WebSocket<MaybeTlsStream<std::net::TcpStream>>,
     message: &DevSessionMessage,
 ) -> Result<(), String> {
@@ -584,6 +1075,51 @@ fn send_wire_message(
     websocket
         .send(Message::Text(text.into()))
         .map_err(|err| err.to_string())
+}
+
+pub(crate) fn read_wire_message(
+    websocket: &mut WebSocket<MaybeTlsStream<std::net::TcpStream>>,
+) -> Result<DevSessionMessage, String> {
+    loop {
+        let frame = websocket.read().map_err(|err| err.to_string())?;
+        if let Some(msg) = parse_wire_message(frame)? {
+            return Ok(msg);
+        }
+    }
+}
+
+pub(crate) fn read_wire_message_cancellable(
+    websocket: &mut WebSocket<MaybeTlsStream<std::net::TcpStream>>,
+    cancelled: &std::sync::atomic::AtomicBool,
+    deadline: std::time::Instant,
+) -> Result<DevSessionMessage, String> {
+    if let MaybeTlsStream::Plain(stream) = websocket.get_ref() {
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
+    }
+    loop {
+        if cancelled.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err("cancelled".to_string());
+        }
+        if std::time::Instant::now() >= deadline {
+            return Err("pairing timed out".to_string());
+        }
+        match websocket.read() {
+            Ok(frame) => {
+                if let Some(msg) = parse_wire_message(frame)? {
+                    return Ok(msg);
+                }
+            }
+            Err(WsError::Io(err))
+                if matches!(
+                    err.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) =>
+            {
+                continue;
+            }
+            Err(err) => return Err(err.to_string()),
+        }
+    }
 }
 
 fn parse_wire_message(message: Message) -> Result<Option<DevSessionMessage>, String> {

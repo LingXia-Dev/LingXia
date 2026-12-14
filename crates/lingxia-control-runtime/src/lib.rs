@@ -36,6 +36,10 @@ mod lxapp;
 mod lxapp_nav;
 #[cfg(feature = "devtool")]
 mod lxapp_page;
+#[cfg(feature = "dev-bridge")]
+pub mod pairing;
+#[cfg(feature = "dev-bridge")]
+mod pairing_ffi;
 #[cfg(feature = "devtool")]
 mod runner;
 #[cfg(feature = "test-runtime")]
