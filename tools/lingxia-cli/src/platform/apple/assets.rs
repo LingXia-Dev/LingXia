@@ -198,8 +198,9 @@ fn active_xcode_contents() -> Option<PathBuf> {
     Path::new(&developer_dir).parent().map(Path::to_path_buf)
 }
 
+/// A cache, so it lives with the disposable state, not the credentials.
 fn runtime_free_tree_root() -> Result<PathBuf> {
-    Ok(crate::state_root::lingxia_dir()?.join("apple/actool/xcode-tree"))
+    Ok(crate::state_root::lingxia_state_dir()?.join("apple/actool/xcode-tree"))
 }
 
 /// The tree's developer dir when it is complete and made from this Xcode.
@@ -252,6 +253,7 @@ fn ensure_runtime_free_developer_dir() -> Result<PathBuf> {
         fs::remove_dir_all(&staging).ok();
     }
     fs::remove_dir_all(&stale).ok();
+    exclude_from_backup(&tree);
     prepared_developer_dir(&tree, &contents)
         .context("the iOS asset compiler tree is incomplete after preparation")
 }
@@ -312,6 +314,15 @@ fn build_runtime_free_tree(xcode_contents: &Path, dest_contents: &Path) -> Resul
             .context("Xcode's macOS AssetRuntime environment is missing")?;
     }
     Ok(())
+}
+
+/// The clone shares Xcode's blocks on disk, but a backup copies all of it:
+/// Time Machine would store another Xcode on every snapshot. Best effort.
+fn exclude_from_backup(tree: &Path) {
+    let _ = Command::new("tmutil")
+        .arg("addexclusion")
+        .arg(tree)
+        .output();
 }
 
 fn link_children(source_dir: &Path, dest_dir: &Path) -> Result<()> {
