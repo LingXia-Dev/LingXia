@@ -152,7 +152,7 @@ export const LX_MOCK_SHAPE: Readonly<Record<string, 'namespace' | 'async' | 'syn
   "lx.media.compressImage": "async",
   "lx.media.compressVideo": "sync",
   "lx.media.imageInfo": "async",
-  "lx.media.preview": "sync",
+  "lx.media.preview": "async",
   "lx.media.saveToLibrary": "async",
   "lx.media.videoInfo": "async",
   "lx.media.videoThumbnail": "async",

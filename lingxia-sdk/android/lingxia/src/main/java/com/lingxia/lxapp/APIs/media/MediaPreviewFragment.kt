@@ -78,8 +78,8 @@ internal class MediaPreviewFragment : Fragment() {
     private var previewItems: List<PreviewItem> = emptyList()
     private var callbackId: Long = 0L
     /**
-     * Callback id for the "first pixel composited" signal that backs the
-     * JS-side `PreviewMediaHandle.presented` Promise. Fired exactly once
+     * Callback id for the runtime's "first pixel composited" signal, which
+     * `lx.media.preview` no longer surfaces to JS. Fired exactly once
      * for the first item that becomes visually ready (image loaded or video
      * first-frame). Zero once signaled, to make the fire idempotent.
      */

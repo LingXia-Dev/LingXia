@@ -88,7 +88,6 @@ export default {
     { "api": "lx.app.update.onError", "mode": "automated", "owner": "HOSTAPP-UPDATE-001" },
     { "api": "DownloadTask.pause", "mode": "automated", "owner": "TRANSFER-PROGRESS-001" },
     { "api": "DownloadTask.resume", "mode": "automated", "owner": "TRANSFER-PROGRESS-001" },
-    { "api": "PreviewMediaHandle.result", "mode": "external-ui", "owner": "PEND-PREVIEW-DISMISS-001" },
     { "api": "CompressVideoTask.result", "mode": "automated", "owner": "MEDIA-PROCESS-001" },
     { "api": "CompressVideoTask.cancel", "mode": "automated", "owner": "MEDIA-PROCESS-CANCEL-001" },
     { "api": "lx.storage.get", "mode": "automated", "owner": "TODO-001" },

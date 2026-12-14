@@ -10,8 +10,6 @@ use rong::{
     HostError, JSArray, JSContext, JSFunc, JSObject, JSResult, JSValue, Promise, RongJSError,
     function::Optional,
 };
-use std::cell::RefCell;
-use std::rc::Rc;
 
 #[derive(Debug, Clone)]
 struct RawPreviewMediaSource {
@@ -22,17 +20,14 @@ struct RawPreviewMediaSource {
     duration_ms: Option<f64>,
 }
 
-/// What the caller passed for one item, kept verbatim so change events and
-/// the completion result can hand the source back without the caller
-/// re-indexing their own array.
+/// What the caller passed for one item, kept verbatim so the result hands the source back
+/// without the caller re-indexing their own array.
 #[derive(Debug, Clone)]
 struct SourceMeta {
     /// The path exactly as the caller provided it (before resolution).
     path: String,
     kind: MediaKind,
 }
-
-type ChangeListeners = Rc<RefCell<Vec<Option<JSFunc>>>>;
 
 struct AbortListener {
     signal: JSObject,
@@ -82,23 +77,44 @@ rong::js_api! {
         namespace MediaApi = crate::media::media_namespace(ctx)?;
         fn preview(
             ts_params = "source: string | PreviewMediaSource | readonly (string | PreviewMediaSource)[], options?: PreviewMediaOptions",
-            ts_return = "PreviewMediaHandle"
+            ts_return = "Promise<PreviewMediaResult>"
         ) = preview_media;
     }
 }
 
-/// Show images and videos full screen: one path or source, or a list. The handle comes back at
-/// once, so listeners attach before the first event.
+/// Show images and videos full screen: one path or source, or a list. Resolves as the preview
+/// closes, with why and the item on screen then; a person closing it is not a failure.
+///
+/// @throws {E_INVALID_ARG} A source or option it cannot take.
+/// @throws {E_NOT_FOUND} No file at a local path.
+/// @throws {E_PERMISSION_DENIED} A remote item the lxapp's network grant does not cover.
+/// @throws {E_ABORT} `signal` aborted.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 ///
 /// @example
 /// ```ts
-/// const { reason } = await lx.media.preview(['lx://userdata/a.jpg', 'lx://userdata/b.mp4'], { startIndex: 1 }).result;
+/// const { reason, index } = await lx.media.preview(['lx://userdata/a.jpg', 'lx://userdata/b.mp4'], { startIndex: 1 });
 /// ```
-fn preview_media(
-    ctx: JSContext,
+fn preview_media(ctx: JSContext, source: JSValue, options: Optional<JSValue>) -> JSResult<Promise> {
+    // A bad argument rejects like every other failure, so one `catch` sees them all.
+    match start_preview(&ctx, source, options) {
+        Ok(result) => Ok(result),
+        Err(error) => {
+            Promise::from_future(
+                &ctx,
+                None,
+                async move { Err::<JSObject, RongJSError>(error) },
+            )
+        }
+    }
+}
+
+fn start_preview(
+    ctx: &JSContext,
     source: JSValue,
     options: Optional<JSValue>,
-) -> JSResult<JSObject> {
+) -> JSResult<Promise> {
+    let ctx = ctx.clone();
     let lxapp = LxApp::from_ctx(&ctx)?;
     let parsed = parse_preview_request(&lxapp, source, options.0)?;
     let ParsedPreviewMediaRequest {
@@ -110,15 +126,15 @@ fn preview_media(
         signal,
     } = parsed;
 
-    let metas: Rc<[SourceMeta]> = metas.into();
-    let initial_index = clamp_item_index(start_index as i64, metas.len());
-
-    // Early-abort: build a handle whose Promises are pre-settled.
     if let Some(signal_obj) = signal.as_ref()
         && signal_obj.get::<_, bool>("aborted").unwrap_or(false)
     {
         let aborted = crate::task_object::signal_abort_error(&ctx, signal_obj);
-        return build_pre_aborted_handle(&ctx, initial_index, &metas, aborted);
+        return Promise::from_future(
+            &ctx,
+            None,
+            async move { Err::<JSObject, RongJSError>(aborted) },
+        );
     }
 
     let (abort_listener, abort_rx) = match signal {
@@ -145,71 +161,13 @@ fn preview_media(
             return Err(js_error(err));
         }
     };
-    let (presented_signal, mut changes, ending) = session.split();
+    let (_presented, _changes, ending) = session.split();
 
-    let handle = JSObject::new(&ctx);
-    let (listeners, latest) = install_current(
-        &ctx,
-        &handle,
-        build_change_obj(&ctx, initial_index, &metas)?,
-    )?;
-
-    // Change pump: runs on the JS thread (Promise::from_future futures need
-    // no Send bounds), reading the change stream until it ends, which the
-    // session's end does on every exit path. The pump Promise is
-    // retained on the handle below: an unreferenced Promise gets collected
-    // and its future cancelled, which would silently kill the stream.
-    let pump = {
-        let ctx = ctx.clone();
-        let latest = latest.clone();
-        let listeners = listeners.clone();
-        let metas = metas.clone();
-        Promise::from_future(&ctx.clone(), None, async move {
-            let mut last_index = initial_index as i64;
-            while let Some(reported) = changes.next().await {
-                if reported < 0 || reported as usize >= metas.len() || reported == last_index {
-                    continue;
-                }
-                last_index = reported;
-                let index = reported as u32;
-                let change = build_change_obj(&ctx, index, &metas)?;
-                *latest.borrow_mut() = change.clone();
-                let snapshot: Vec<JSFunc> = listeners.borrow().iter().flatten().cloned().collect();
-                for listener in snapshot {
-                    // A throwing listener must not break the stream or
-                    // its peers.
-                    let _ = listener.call::<_, JSValue>(None, (change.clone(),));
-                }
-            }
-            Ok::<(), RongJSError>(())
-        })?
-    };
-    handle.set("__lxChangePump", pump)?;
-
-    // The result's future signals this when it finishes, with its error if it failed, so a
-    // preview that never showed rejects `opened` with why.
-    let (presented_fallback_tx, presented_fallback_rx) = oneshot::channel::<Option<RongJSError>>();
-
-    let opened = Promise::from_future(&ctx, None, async move {
-        if presented_signal.await {
-            return Ok(());
-        }
-        match presented_fallback_rx.await {
-            Ok(Some(error)) => Err(error),
-            _ => Err(closed_before_shown()),
-        }
-    })?;
-
-    let completed_ctx = ctx.clone();
-    let completed_metas = metas.clone();
-    let completed = Promise::from_future(&ctx, None, async move {
-        // `result` settles on either the native callback or an external
-        // abort. No wall-clock timeout: a preview session is bound to a
-        // user-visible resource that the JS layer (or its AbortSignal)
-        // is responsible for closing. A lost native callback would be a
-        // bug to fix at the source; quietly tearing down a working
-        // session here would mask it. Dropping an unfinished `finish`
-        // closes the preview.
+    let result_ctx = ctx.clone();
+    Promise::from_future(&ctx, None, async move {
+        // Settles on the native end or the caller's abort. No wall-clock timeout: the preview
+        // is a person's screen, closed by them or by the signal; a lost native callback is a
+        // bug to fix at its source. Dropping an unfinished `finish` closes the preview.
         let outcome: Option<Result<PreviewEnd, lingxia_error::Error>> = match abort_rx {
             Some(abort_rx) => match select(Box::pin(ending.finish()), abort_rx).await {
                 Either::Left((end, _)) => Some(end),
@@ -220,19 +178,16 @@ fn preview_media(
 
         let result: JSResult<JSObject> = match outcome {
             Some(end) => end.map_err(js_error).and_then(|raw| {
-                let index = clamp_item_index(raw.last_index, completed_metas.len());
-                let result = JSObject::new(&completed_ctx);
+                let index = clamp_item_index(raw.last_index, metas.len());
+                let result = JSObject::new(&result_ctx);
                 result.set("reason", preview_close_reason(&raw.reason))?;
                 result.set("index", index)?;
-                result.set(
-                    "source",
-                    build_source_obj(&completed_ctx, index, &completed_metas)?,
-                )?;
+                result.set("source", build_source_obj(&result_ctx, index, &metas)?)?;
                 Ok(result)
             }),
             None => Err(match abort_listener.as_ref() {
                 Some(listener) => {
-                    crate::task_object::signal_abort_error(&completed_ctx, &listener.signal)
+                    crate::task_object::signal_abort_error(&result_ctx, &listener.signal)
                 }
                 None => js_abort_error("media.preview aborted"),
             }),
@@ -241,76 +196,14 @@ fn preview_media(
         if let Some(listener) = abort_listener {
             listener.detach();
         }
-        // Always wake `opened`; if it already resolved, this sender just drops harmlessly.
-        let _ = presented_fallback_tx.send(result.as_ref().err().cloned());
-
         result
-    })?;
-
-    handle.set("opened", opened)?;
-    handle.set("result", completed)?;
-    mark_opened_handled(&ctx, &handle)?;
-    Ok(handle)
-}
-
-/// `opened` rejects with what `result` rejects with, so only `result` reports a failure.
-fn mark_opened_handled(ctx: &JSContext, handle: &JSObject) -> JSResult<()> {
-    let opened = handle.get::<_, JSObject>("opened")?;
-    let ignore = JSFunc::new(ctx, |_: JSValue| {})?;
-    opened
-        .get::<_, JSFunc>("catch")?
-        .call::<_, JSValue>(Some(opened.clone()), (ignore,))?;
-    Ok(())
-}
-
-/// Why `opened` rejects for a preview that closed before its first item showed.
-fn closed_before_shown() -> RongJSError {
-    HostError::new(
-        rong::error::E_ABORT,
-        "the preview closed before its first item was on screen",
-    )
-    .with_name("AbortError")
-    .into()
-}
-
-fn build_pre_aborted_handle(
-    ctx: &JSContext,
-    initial_index: u32,
-    metas: &Rc<[SourceMeta]>,
-    aborted: RongJSError,
-) -> JSResult<JSObject> {
-    let opened_error = aborted.clone();
-    let opened = Promise::from_future(
-        ctx,
-        None,
-        async move { Err::<(), RongJSError>(opened_error) },
-    )?;
-    let completed =
-        Promise::from_future(
-            ctx,
-            None,
-            async move { Err::<JSObject, RongJSError>(aborted) },
-        )?;
-    let handle = JSObject::new(ctx);
-    install_current(ctx, &handle, build_change_obj(ctx, initial_index, metas)?)?;
-    handle.set("opened", opened)?;
-    handle.set("result", completed)?;
-    mark_opened_handled(ctx, &handle)?;
-    Ok(handle)
+    })
 }
 
 /// Clamp a native-reported item index into the items range.
 fn clamp_item_index(index: i64, len: usize) -> u32 {
     let max = len.saturating_sub(1) as i64;
     index.clamp(0, max) as u32
-}
-
-/// `{ index, source }` — one change-stream event / the `current` snapshot.
-fn build_change_obj(ctx: &JSContext, index: u32, metas: &[SourceMeta]) -> JSResult<JSObject> {
-    let obj = JSObject::new(ctx);
-    obj.set("index", index)?;
-    obj.set("source", build_source_obj(ctx, index, metas)?)?;
-    Ok(obj)
 }
 
 /// `{ path, kind }` — the item as the caller passed it.
@@ -325,55 +218,6 @@ fn build_source_obj(ctx: &JSContext, index: u32, metas: &[SourceMeta]) -> JSResu
         source.set("kind", kind)?;
     }
     Ok(source)
-}
-
-/// Install `current`, a `Live` of the item on screen: `get()` reads it, `watch` delivers it
-/// at once and then each change. Returns the watchers and the cell the change pump writes.
-fn install_current(
-    ctx: &JSContext,
-    handle: &JSObject,
-    initial: JSObject,
-) -> JSResult<(ChangeListeners, Rc<RefCell<JSObject>>)> {
-    let listeners: ChangeListeners = Rc::new(RefCell::new(Vec::new()));
-    let latest = Rc::new(RefCell::new(initial));
-    let current = JSObject::new(ctx);
-    let read = latest.clone();
-    current.set(
-        "get",
-        JSFunc::new(ctx, move || -> JSResult<JSObject> {
-            Ok(read.borrow().clone())
-        })?
-        .name("get")?,
-    )?;
-    let (watchers, now) = (listeners.clone(), latest.clone());
-    let watch = JSFunc::new(
-        ctx,
-        move |ctx: JSContext, callback: JSFunc, options: Optional<JSValue>| -> JSResult<JSFunc> {
-            let watchers = watchers.clone();
-            let now = now.clone();
-            lxapp::lx::subscribe(&ctx, options.0, || {
-                let callback =
-                    crate::callback::reported(&ctx, "lx.media.preview().current.watch", callback)?;
-                let value = now.borrow().clone();
-                let _ = callback.call::<_, JSValue>(None, (value,));
-                let slot = {
-                    let mut slots = watchers.borrow_mut();
-                    slots.push(Some(callback));
-                    slots.len() - 1
-                };
-                JSFunc::new(&ctx, move || -> JSResult<()> {
-                    if let Some(entry) = watchers.borrow_mut().get_mut(slot) {
-                        *entry = None;
-                    }
-                    Ok(())
-                })
-            })
-        },
-    )?
-    .name("watch")?;
-    current.set("watch", watch)?;
-    handle.set("current", current)?;
-    Ok((listeners, latest))
 }
 
 /// The items, from one source or a list (a path or a source object each), then the options.

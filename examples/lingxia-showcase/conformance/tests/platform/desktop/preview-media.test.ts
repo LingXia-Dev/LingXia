@@ -4,18 +4,13 @@ import type { DesktopWindowInfo } from '@lingxia/logic/automation';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 import { runtimePlatform } from '@lingxia/test/showcase/helpers/platform.js';
 import { bindFixture, eventually } from '@lingxia/test/showcase/helpers/poll.js';
-import type { PreviewMediaHandle } from '@lingxia/logic';
 
 test.configure({ skip: notDesktop });
 
 /** What the probes keep on Logic's `globalThis` under their spec's key. */
 interface PreviewSession {
-  handle: PreviewMediaHandle;
   controller?: AbortController;
-  presented: boolean;
-  changes?: number;
   completed: unknown;
-  off?: (() => void) | null;
 }
 type Sessions = Record<string, PreviewSession | undefined>;
 
@@ -33,18 +28,13 @@ const HTTPS_MISSING_IMAGE =
   'https://interactive-examples.mdn.mozilla.net/media/cc0-images/lingxia-missing-404.png';
 
 interface HandleState {
-  presented: boolean;
-  currentIndex: number;
-  currentPath: string;
-  changes: number;
-  completed: { reason: string; index: number } | null;
+  completed: { reason: string; index: number; path?: string } | null;
 }
 
 /**
- * `media.preview` hands back a handle synchronously and presents the host's own
- * preview surface. What this case proves is that handle: the host says it
- * presented, `current` describes the source it was opened with, and the change
- * listener is a real subscription.
+ * `media.preview` presents the host's own preview surface and settles only as it
+ * closes. What this case proves: an open preview stays pending, and its signal
+ * closes it with the signal's reason.
  *
  * It deliberately does not assert on desktop windows. The native panel is a
  * persistent singleton — it outlives the page that opened it and stays around
@@ -53,13 +43,11 @@ interface HandleState {
  * on a desktop where another app may hold focus. PEND-PREVIEW-DISMISS-001
  * owns the dismissal contract.
  */
-test('present a local image and report it through the handle', {
+test('present a local image and close it with its signal', {
   skip: previewSkip,
   id: 'DESKTOP-PREVIEW-MEDIA-001',
   covers: [
     'lx.media.preview',
-    'PreviewMediaHandle.opened',
-    'PreviewMediaHandle.current',
   ],
   app: SHOWCASE_APP_ID,
   timeout: 60_000,
@@ -74,13 +62,7 @@ test('present a local image and report it through the handle', {
   const stateKey = `__lingxiaPreview_${namespace.replace(/-/g, '_')}`;
   const readState = () => app.logic.eval((_, key): HandleState => {
     const s = (globalThis as unknown as Sessions)[key];
-    return {
-      presented: !!s?.presented,
-      currentIndex: s?.handle.current.get().index ?? -1,
-      currentPath: s?.handle.current.get().source.path ?? '',
-      changes: s?.changes ?? 0,
-      completed: (s?.completed ?? null) as HandleState['completed'],
-    };
+    return { completed: (s?.completed ?? null) as HandleState['completed'] };
   }, stateKey);
 
   // Teardown ends this session through its own signal and waits for it to
@@ -107,55 +89,39 @@ test('present a local image and report it through the handle', {
     const stray = await strayPanel().catch(() => undefined);
     if (stray) await desktop.window.close({ window: stray.id }).catch(() => undefined);
     await app.logic.eval((_, key) => {
-      const sessions = globalThis as unknown as Sessions;
-      sessions[key]?.off?.();
-      delete sessions[key];
+      delete (globalThis as unknown as Sessions)[key];
     }, stateKey).catch(() => undefined);
   });
 
-  const started = await app.logic.eval({ timeout: 20_000 }, async ({ lx }, key, base) => {
+  await app.logic.eval({ timeout: 20_000 }, async ({ lx }, key, base) => {
     const png = await lx.network.download(base + '/media/sample.png').result;
     const controller = new AbortController();
-    const handle = lx.media.preview({ path: png.path, kind: 'image' }, { signal: controller.signal });
-    const state: PreviewSession = {
-      handle, controller, presented: false, changes: 0, completed: null, off: null,
-    };
+    const state: PreviewSession = { controller, completed: null };
     (globalThis as unknown as Sessions)[key] = state;
-    // `watch` delivers the item on screen at once; only what follows is a change.
-    state.off = handle.current.watch(() => { state.changes = (state.changes ?? 0) + 1; });
-    state.changes = 0;
-    handle.opened.then(() => { state.presented = true; }, () => {});
-    handle.result.then(
+    lx.media.preview({ path: png.path, kind: 'image' }, { signal: controller.signal }).then(
       (result) => { state.completed = { reason: result.reason, index: result.index }; },
-      () => { state.completed = { reason: 'aborted', index: -1 }; },
+      (error: { name?: string } | null) => { state.completed = { reason: String(error?.name), index: -1 }; },
     );
-    return { path: png.path, index: handle.current.get().index, sourcePath: handle.current.get().source.path };
+    return true;
   }, stateKey, httpBase ?? '');
-  // `current` is synchronous and already describes the first source.
-  expect(started.index).toBe(0);
-  expect(started.sourcePath).toBe(started.path);
 
-  await t.step('presented resolves and nothing advanced the sequence', async () => {
-    const state = await eventually(readState, (value) => value.presented, {
-      describe: 'the host to report the preview presented',
-      timeoutMs: 15_000,
-    });
-    expect(state.currentIndex).toBe(0);
-    expect(state.currentPath).toBe(started.path);
-    // A single source with no advance emits no change and does not complete
-    // on its own.
-    expect(state.changes).toBe(0);
-    expect(state.completed).toBe(null);
+  await t.step('an open preview stays pending', async () => {
+    // A refused or failed preview settles at once; a single image with no advance never
+    // closes on its own, so still pending after the host had time to show it means open.
+    await new Promise<void>((resolve) => setTimeout(() => resolve(), 3_000));
+    expect((await readState()).completed).toBe(null);
   });
 
-  await t.step('the change subscription is a real handle', async () => {
-    const offTwice = await app.logic.eval((_, key) => {
-      const s = (globalThis as unknown as Sessions)[key]!;
-      s.off!();
-      s.off!();
+  await t.step('its signal closes it with the signal\'s reason', async () => {
+    await app.logic.eval((_, key) => {
+      (globalThis as unknown as Sessions)[key]?.controller?.abort();
       return true;
     }, stateKey);
-    expect(offTwice).toBe(true);
+    const state = await eventually(readState, (value) => value.completed !== null, {
+      describe: 'the aborted preview to settle',
+      timeoutMs: 10_000,
+    });
+    expect(state.completed?.reason).toBe('AbortError');
   });
 });
 
@@ -164,13 +130,12 @@ test('skip an unreachable https item and keep request indexes', {
   id: 'DESKTOP-PREVIEW-HTTPS-SKIP-001',
   covers: [
     'lx.media.preview',
-    'PreviewMediaHandle.current',
   ],
   app: SHOWCASE_APP_ID,
   timeout: 60_000,
 }, async (t) => {
   const { app, namespace, defer } = bindFixture(t, 'DESKTOP-PREVIEW-HTTPS-SKIP-001');
-  // Windows reports no change stream at all, so `current` cannot move there.
+  // Windows previews show no remote sequence that advances on its own.
   if (await runtimePlatform(app) !== 'macos') return;
   const stateKey = `__lingxiaPreviewSkip_${namespace.replace(/-/g, '_')}`;
   defer(async () => {
@@ -184,39 +149,30 @@ test('skip an unreachable https item and keep request indexes', {
 
   await app.logic.eval(({ lx }, key, missing, image) => {
     const controller = new AbortController();
-    const handle = lx.media.preview([
+    const state: PreviewSession = { controller, completed: null };
+    (globalThis as unknown as Sessions)[key] = state;
+    lx.media.preview([
       { path: missing, kind: 'image' },
-      { path: image, kind: 'image', durationMs: 60000 },
+      { path: image, kind: 'image', durationMs: 3000 },
     ], {
       startIndex: 0,
       advance: 'next',
       signal: controller.signal,
-    });
-    const state: PreviewSession = { handle, controller, presented: false, completed: null };
-    (globalThis as unknown as Sessions)[key] = state;
-    handle.opened.then(() => { state.presented = true; }, () => {});
-    handle.result.then(
-      (result) => { state.completed = result.reason; },
-      () => { state.completed = 'rejected'; },
+    }).then(
+      (result) => { state.completed = { reason: result.reason, index: result.index, path: result.source.path }; },
+      (error: { name?: string } | null) => { state.completed = { reason: String(error?.name), index: -1 }; },
     );
     return true;
   }, stateKey, HTTPS_MISSING_IMAGE, HTTPS_IMAGE);
 
-  // The 404 is left out of what the panel shows, yet the item on screen must
-  // still be reported by its index in the request, not the panel's own.
+  // The 404 is left out of what the panel shows, yet the item it ended on must still be
+  // reported by its index in the request, not the panel's own.
   const state = await eventually(
-    () => app.logic.eval((_, key) => {
-      const s = (globalThis as unknown as Sessions)[key];
-      return {
-        presented: !!s?.presented,
-        index: s?.handle.current.get().index ?? -1,
-        path: s?.handle.current.get().source.path ?? '',
-        completed: (s?.completed ?? null) as string | null,
-      };
-    }, stateKey),
-    (value) => value.presented && value.index === 1,
-    { describe: 'the preview to open on the reachable item as index 1', timeoutMs: 30_000 },
+    () => app.logic.eval((_, key) => ({
+      completed: ((globalThis as unknown as Sessions)[key]?.completed ?? null) as HandleState['completed'],
+    }), stateKey),
+    (value) => value.completed !== null,
+    { describe: 'the sequence to complete on the reachable item', timeoutMs: 30_000 },
   );
-  expect(state.path).toBe(HTTPS_IMAGE);
-  expect(state.completed).toBe(null);
+  expect(state.completed).toEqual({ reason: 'completed', index: 1, path: HTTPS_IMAGE });
 });

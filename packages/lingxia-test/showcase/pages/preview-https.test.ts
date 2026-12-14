@@ -1,7 +1,6 @@
 import { expect, test, type Fixture } from '@lingxia/test';
 import { SHOWCASE_APP_ID } from '../helpers/app.js';
 import { bindFixture, eventually } from '../helpers/poll.js';
-import type { PreviewMediaHandle } from '@lingxia/logic';
 
 const testArgs = globalThis.__LINGXIA_AUTOMATION_HOST__?.args ?? {} as Record<string, string>;
 const selectedGate = testArgs.gate?.toLocaleLowerCase();
@@ -17,27 +16,22 @@ const REMOTE_VIDEO = `${httpBase}/media/sample.mp4`;
 
 /** What the probe keeps on Logic's `globalThis` under its spec's key. */
 interface HttpsPreviewSession {
-  handle: PreviewMediaHandle;
   controller: AbortController;
-  presented: boolean;
   completed: { reason: string; index: number } | null;
   completedError: { name: string; message: string } | null;
 }
 type Sessions = Record<string, HttpsPreviewSession | undefined>;
 
 interface HttpsHandleState {
-  presented: boolean;
-  currentIndex: number;
-  currentPath: string;
   completed: { reason: string; index: number } | null;
   completedError: { name: string; message: string } | null;
 }
 
 /**
  * `media.preview` accepts a remote http(s) source without a download; the fixture serves it.
- * The host overlay is native, so this asserts the JS handle: opened while
- * the session is still open, `current.get().source.path` verbatim, teardown via
- * AbortSignal. Dismissal gestures and desktop window identity are out of
+ * The host overlay is native, so this asserts the call: still pending once the host had
+ * time to show the source (a refused or failed one settles at once), then closed by its
+ * AbortSignal with the signal's reason. Dismissal gestures and desktop window identity are out of
  * scope (PEND-PREVIEW-DISMISS-001).
  */
 async function presentHttpsPreview(
@@ -51,9 +45,6 @@ async function presentHttpsPreview(
   const readState = () => app.logic.eval((_, key): HttpsHandleState => {
     const s = (globalThis as unknown as Sessions)[key];
     return {
-      presented: !!s?.presented,
-      currentIndex: s?.handle.current.get().index ?? -1,
-      currentPath: s?.handle.current.get().source.path ?? '',
       completed: s?.completed ?? null,
       completedError: s?.completedError ?? null,
     };
@@ -68,30 +59,22 @@ async function presentHttpsPreview(
     }, stateKey).catch(() => undefined);
   });
 
-  const started = await app.logic.eval({ timeout: 20_000 }, ({ lx }, key, url, type) => {
+  await app.logic.eval({ timeout: 20_000 }, ({ lx }, key, url, type) => {
     const controller = new AbortController();
-    const handle = lx.media.preview({ path: url, kind: type }, { signal: controller.signal });
-    const state: HttpsPreviewSession = { handle, controller, presented: false, completed: null, completedError: null };
+    const state: HttpsPreviewSession = { controller, completed: null, completedError: null };
     (globalThis as unknown as Sessions)[key] = state;
-    handle.opened.then(() => { state.presented = true; }, () => {});
-    handle.result.then(
+    lx.media.preview({ path: url, kind: type }, { signal: controller.signal }).then(
       (result) => { state.completed = { reason: result.reason, index: result.index }; },
       (error: { name?: string; message?: string } | null) => {
         state.completedError = { name: String(error?.name), message: String(error?.message ?? error) };
       },
     );
-    return { index: handle.current.get().index, sourcePath: handle.current.get().source.path };
+    return true;
   }, stateKey, url, type);
-  expect(started.index).toBe(0);
-  expect(started.sourcePath).toBe(url);
 
-  const state = await eventually(readState, (value) => value.presented, {
-    describe: `the host to present the remote ${type}`,
-    timeoutMs: 30_000,
-  });
-  expect(state.currentIndex).toBe(0);
-  expect(state.currentPath).toBe(url);
-  // An open session is the proof the remote source actually showed.
+  // A remote source the host cannot load closes the preview as `failed` at once.
+  await new Promise<void>((resolve) => setTimeout(() => resolve(), 5_000));
+  const state = await readState();
   expect(state.completed).toBe(null);
   expect(state.completedError).toBe(null);
 
@@ -99,7 +82,7 @@ async function presentHttpsPreview(
     (globalThis as unknown as Sessions)[key]?.controller.abort();
     return true;
   }, stateKey);
-  await eventually(
+  const closed = await eventually(
     readState,
     (value) => value.completedError != null || value.completed != null,
     {
@@ -107,14 +90,13 @@ async function presentHttpsPreview(
       timeoutMs: 10_000,
     },
   );
+  expect(closed.completedError?.name).toBe('AbortError');
 }
 
 test('present a remote image without downloading first', {
   id: 'DESKTOP-PREVIEW-HTTPS-IMAGE-001',
   covers: [
     'lx.media.preview',
-    'PreviewMediaHandle.opened',
-    'PreviewMediaHandle.current',
   ],
   app: SHOWCASE_APP_ID,
   timeout: 60_000,
@@ -126,8 +108,6 @@ test('present a remote video without downloading first', {
   id: 'DESKTOP-PREVIEW-HTTPS-VIDEO-001',
   covers: [
     'lx.media.preview',
-    'PreviewMediaHandle.opened',
-    'PreviewMediaHandle.current',
   ],
   app: SHOWCASE_APP_ID,
   timeout: 60_000,

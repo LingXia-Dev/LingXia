@@ -696,7 +696,6 @@ export const UPLOAD_TASK_API = ["result", "cancel"] as const;
 export const COMPRESS_VIDEO_TASK_API = ["result", "cancel"] as const;
 export const CONTROL_UPDATE_INFO_API = ['apply', 'releaseNotes', 'size', 'version', 'via'] as const;
 export const CONTROL_UPDATE_TASK_API = ["result"] as const;
-export const PREVIEW_MEDIA_API = ['current', 'opened', 'result'] as const;
 export const PAGE_SURFACE_API = [
   'alive',
   'close',
@@ -802,14 +801,6 @@ export const LX_RETURNED_OBJECT_SURFACES = [
     optionalProperties: [],
     fixture: 'external-service',
     factory: 'ControlUpdateInfo.apply',
-  },
-  {
-    name: 'PreviewMediaHandle',
-    members: PREVIEW_MEDIA_API,
-    properties: ['current', 'opened', 'result'],
-    optionalProperties: [],
-    fixture: 'external-ui',
-    factory: 'lx.media.preview',
   },
   {
     name: 'PageSurface',

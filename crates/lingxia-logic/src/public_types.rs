@@ -1574,32 +1574,9 @@ rong::js_api! {
         /// What a preview does when an item ends: wait, go to the next, or loop.
         type PreviewMediaAdvance = r###"'wait' | 'next' | 'loop'"###;
 
-        /// One change-stream event / the `current` snapshot.
-        type PreviewMediaChange = r###"{
-    /** Position of the shown item. */
-    index: number;
-    /** The shown item. */
-    source: PreviewMediaShownSource;
-}"###;
-
         /// Why a media preview closed: the person, the last item ending, the system taking the
         /// screen, or playback failing.
         type PreviewMediaCloseReason = r###"Extract<CloseReason, 'user' | 'completed' | 'interrupted' | 'failed'>"###;
-
-        /// A media preview, returned at once. `opened` settles when the first item is on screen,
-        /// `result` when the preview closes; a playback failure closes it with reason `failed`,
-        /// while a refused request rejects both.
-        type PreviewMediaHandle = r###"{
-    /**
-     * Settles when the first item is on screen; rejects with `result`'s error.
-     * @throws {E_ABORT} The preview closed before anything showed.
-     */
-    readonly opened: Promise<void>;
-    /** The item on screen: read it, or follow it as the person moves through the items. */
-    readonly current: Live<PreviewMediaChange>;
-    /** Settles once, when the preview closes. */
-    readonly result: Promise<PreviewMediaResult>;
-}"###;
 
         /// How `lx.media.preview` shows its items.
         type PreviewMediaOptions = r###"{
@@ -1611,13 +1588,13 @@ rong::js_api! {
     startIndex?: number;
     /**
      * What happens when an item ends: `wait` stays on it, `next` moves on and closes after the
-     * last, `loop` moves on and wraps to the first.
+     * last, `loop` moves on and wraps to the first, so the preview closes only by `signal`,
+     * the person or the system.
      * @default 'wait'
      */
     advance?: PreviewMediaAdvance;
     /**
-     * Closes the preview; the handle's `result` rejects with the signal's reason, and its
-     * `opened` too when nothing was on screen yet.
+     * Closes the preview; the returned Promise rejects with the signal's reason.
      */
     signal?: AbortSignal;
     /**

@@ -2960,36 +2960,11 @@ export type PickedFile = {
 /** What a preview does when an item ends: wait, go to the next, or loop. */
 export type PreviewMediaAdvance = 'wait' | 'next' | 'loop';
 
-/** One change-stream event / the `current` snapshot. */
-export type PreviewMediaChange = {
-    /** Position of the shown item. */
-    index: number;
-    /** The shown item. */
-    source: PreviewMediaShownSource;
-};
-
 /**
  * Why a media preview closed: the person, the last item ending, the system taking the
  * screen, or playback failing.
  */
 export type PreviewMediaCloseReason = Extract<CloseReason, 'user' | 'completed' | 'interrupted' | 'failed'>;
-
-/**
- * A media preview, returned at once. `opened` settles when the first item is on screen,
- * `result` when the preview closes; a playback failure closes it with reason `failed`,
- * while a refused request rejects both.
- */
-export type PreviewMediaHandle = {
-    /**
-     * Settles when the first item is on screen; rejects with `result`'s error.
-     * @throws {E_ABORT} The preview closed before anything showed.
-     */
-    readonly opened: Promise<void>;
-    /** The item on screen: read it, or follow it as the person moves through the items. */
-    readonly current: Live<PreviewMediaChange>;
-    /** Settles once, when the preview closes. */
-    readonly result: Promise<PreviewMediaResult>;
-};
 
 /** How `lx.media.preview` shows its items. */
 export type PreviewMediaOptions = {
@@ -3001,13 +2976,13 @@ export type PreviewMediaOptions = {
     startIndex?: number;
     /**
      * What happens when an item ends: `wait` stays on it, `next` moves on and closes after the
-     * last, `loop` moves on and wraps to the first.
+     * last, `loop` moves on and wraps to the first, so the preview closes only by `signal`,
+     * the person or the system.
      * @default 'wait'
      */
     advance?: PreviewMediaAdvance;
     /**
-     * Closes the preview; the handle's `result` rejects with the signal's reason, and its
-     * `opened` too when nothing was on screen yet.
+     * Closes the preview; the returned Promise rejects with the signal's reason.
      */
     signal?: AbortSignal;
     /**
@@ -4426,7 +4401,7 @@ export interface ClipboardApi {
 
 export interface ControlApi {
   /**
-   * Capture the host app's window as a PNG.
+   * Capture the host app's window as an image (`'low'` compact JPEG by default).
    * App-level semantics, one level above any page/WebView capture: the image
    * is what the user sees of the whole app — host-drawn navigation chrome,
    * native overlays, and every composited WebView, not just this lxapp's web
@@ -4717,14 +4692,19 @@ export interface MediaApi {
    */
   compressImage(path: ManagedPath, options?: CompressImageOptions): Promise<CompressImageResult>;
   /**
-   * Show images and videos full screen: one path or source, or a list. The handle comes back at
-   * once, so listeners attach before the first event.
+   * Show images and videos full screen: one path or source, or a list. Resolves as the preview
+   * closes, with why and the item on screen then; a person closing it is not a failure.
+   * @throws {E_INVALID_ARG} A source or option it cannot take.
+   * @throws {E_NOT_FOUND} No file at a local path.
+   * @throws {E_PERMISSION_DENIED} A remote item the lxapp's network grant does not cover.
+   * @throws {E_ABORT} `signal` aborted.
+   * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
    * @example
    * ```ts
-   * const { reason } = await lx.media.preview(['lx://userdata/a.jpg', 'lx://userdata/b.mp4'], { startIndex: 1 }).result;
+   * const { reason, index } = await lx.media.preview(['lx://userdata/a.jpg', 'lx://userdata/b.mp4'], { startIndex: 1 });
    * ```
    */
-  preview(source: string | PreviewMediaSource | readonly (string | PreviewMediaSource)[], options?: PreviewMediaOptions): PreviewMediaHandle;
+  preview(source: string | PreviewMediaSource | readonly (string | PreviewMediaSource)[], options?: PreviewMediaOptions): Promise<PreviewMediaResult>;
   /**
    * Save a picture or a video to the system photo library; which one comes from
    * the file's extension, else its leading bytes.

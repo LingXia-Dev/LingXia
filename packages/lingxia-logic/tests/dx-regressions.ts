@@ -56,15 +56,12 @@ async function taskBoundary() {
   task.next();
   const result = await task.result;
   result.path.toUpperCase();
-  const preview = lx.media.preview(result.path);
-  const shown: void = await preview.opened;
-  void shown;
-  const { reason } = await preview.result;
+  // A preview is awaited as it is: no handle, so nothing to forget to unwrap.
+  const { reason } = await lx.media.preview(result.path);
   const closedBy: 'user' | 'completed' | 'interrupted' | 'failed' = reason;
   void closedBy;
-  // @ts-expect-error opened settles with nothing; a preview that never showed rejects
-  const wasShown: boolean = await preview.opened;
-  void wasShown;
+  // @ts-expect-error a preview has no handle: await the call itself
+  void lx.media.preview(result.path).result;
 }
 void tracedEval;
 void reader;
