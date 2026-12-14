@@ -56,7 +56,9 @@ flowchart LR
   boundary so downstream extensions cannot call bootstrap directly or mint host authority tokens.
 - **Home app refresh order**: dev-path sources serve directly; otherwise a dev session, changed
   dev bundled-asset digest, or newer bundled version triggers reinstall before any pending
-  downloaded update is applied.
+  downloaded update is applied. The bundle is copied and validated beside the install and
+  renamed into place: a killed install leaves the previous one or none, never a partial copy
+  whose `lxapp.json` reads as current.
 - **Bundled plugins**: a `type: lxplugin` bundle ships at `lxplugin/<lxPluginId>/` in host
   assets. When a session locks plugins, a bundled copy satisfying the declared range replaces any
   installed or pending version older than it (copied to disk, recorded as release); newer versions

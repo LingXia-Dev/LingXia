@@ -209,13 +209,56 @@ impl UpdateManager {
             .join(LINGXIA_DIR)
             .join(LXAPPS_DIR)
             .join(&dir_name);
-        let _cleanup_protection = crate::cache::protect_from_cleanup([destination.clone()]);
-
-        if destination.exists() {
-            fs::remove_dir_all(&destination)?;
+        // The bundle lands beside the install and replaces it by rename, so a process killed
+        // midway leaves the previous install or none, never a partial one that reads as
+        // current. What a kill strands beside it is removed here or by the orphan sweep.
+        let staging = destination.with_file_name(format!("{dir_name}.installing"));
+        let retired = destination.with_file_name(format!("{dir_name}.replaced"));
+        let _cleanup_protection = crate::cache::protect_from_cleanup([
+            destination.clone(),
+            staging.clone(),
+            retired.clone(),
+        ]);
+        for leftover in [&staging, &retired] {
+            if leftover.exists() {
+                fs::remove_dir_all(leftover)?;
+            }
         }
-        fs::create_dir_all(&destination)?;
+        if let Err(e) = Self::copy_bundled_assets(&runtime, lxappid, &staging)
+            .and_then(|()| Self::validate_installed_lxapp_manifest(&staging))
+        {
+            let _ = fs::remove_dir_all(&staging);
+            return Err(e);
+        }
+        if destination.exists() {
+            fs::rename(&destination, &retired)?;
+        }
+        if let Err(e) = fs::rename(&staging, &destination) {
+            if retired.exists() {
+                let _ = fs::rename(&retired, &destination);
+            }
+            let _ = fs::remove_dir_all(&staging);
+            return Err(e.into());
+        }
+        let _ = fs::remove_dir_all(&retired);
+        crate::cache::touch_modified_time(&destination);
 
+        Self::record_install_metadata(
+            lxappid,
+            crate::default_channel(),
+            version,
+            &destination,
+            None,
+        )?;
+        Ok(destination)
+    }
+
+    fn copy_bundled_assets(
+        runtime: &Platform,
+        lxappid: &str,
+        destination: &Path,
+    ) -> Result<(), lingxia_error::Error> {
+        fs::create_dir_all(destination)?;
         for entry in runtime.asset_dir_iter(lxappid) {
             let entry = entry?;
             let rel_path = entry
@@ -233,21 +276,7 @@ impl UpdateManager {
             reader.read_to_end(&mut buffer)?;
             fs::write(&target, buffer)?;
         }
-        crate::cache::touch_modified_time(&destination);
-
-        if let Err(e) = Self::validate_installed_lxapp_manifest(&destination) {
-            let _ = fs::remove_dir_all(&destination);
-            return Err(e);
-        }
-
-        Self::record_install_metadata(
-            lxappid,
-            crate::default_channel(),
-            version,
-            &destination,
-            None,
-        )?;
-        Ok(destination)
+        Ok(())
     }
 
     /// Apply the given tar.zst archive for `lxappid` with explicit release_type and version.
@@ -679,6 +708,65 @@ mod tests {
         assert!(chat.ends_with("_app.tar.zst"), "{chat}");
         assert_ne!(shop, chat);
         assert!(filename_from_url_or_hash("https://cdn.example/download").ends_with(".tar.zst"));
+    }
+
+    fn bundle(runtime: &lingxia_platform::Platform, appid: &str, manifest: &str, page: &str) {
+        runtime.put_asset(format!("{appid}/lxapp.json"), manifest.as_bytes().to_vec());
+        runtime.put_asset(
+            format!("{appid}/pages/home/index.js"),
+            page.as_bytes().to_vec(),
+        );
+    }
+
+    #[test]
+    fn a_bundled_install_replaces_the_last_whole_and_keeps_it_when_the_new_one_is_bad() {
+        crate::lxapp::metadata::init_for_tests();
+        let root = tempfile::tempdir().unwrap();
+        let runtime = std::sync::Arc::new(
+            lingxia_platform::Platform::new(
+                root.path().join("data").display().to_string(),
+                root.path().join("cache").display().to_string(),
+                "en-US".to_string(),
+            )
+            .unwrap(),
+        );
+        let appid = format!("home-{}", uuid::Uuid::new_v4().simple());
+        let manifest = |version: &str| {
+            format!(
+                r#"{{"appId":"{appid}","version":"{version}","pages":[{{"name":"home","path":"pages/home/index"}}]}}"#
+            )
+        };
+        bundle(&runtime, &appid, &manifest("1.0.0"), "v1");
+        let installed =
+            UpdateManager::install_from_assets(runtime.clone(), &appid, "1.0.0").unwrap();
+        std::fs::write(installed.join("stray.js"), "left by 1.0.0").unwrap();
+
+        bundle(&runtime, &appid, &manifest("1.1.0"), "v2");
+        let again = UpdateManager::install_from_assets(runtime.clone(), &appid, "1.1.0").unwrap();
+        assert_eq!(again, installed);
+        let page = installed.join("pages/home/index.js");
+        assert_eq!(std::fs::read_to_string(&page).unwrap(), "v2");
+        assert!(
+            !installed.join("stray.js").exists(),
+            "the last install went whole"
+        );
+        let siblings: Vec<_> = std::fs::read_dir(installed.parent().unwrap())
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| name.contains(".installing") || name.contains(".replaced"))
+            .collect();
+        assert!(
+            siblings.is_empty(),
+            "nothing stranded beside it: {siblings:?}"
+        );
+
+        // A bundle that fails validation leaves the working install as it was.
+        runtime.put_asset(format!("{appid}/lxapp.json"), b"{".to_vec());
+        runtime.put_asset(format!("{appid}/pages/home/index.js"), b"v3".to_vec());
+        assert!(UpdateManager::install_from_assets(runtime.clone(), &appid, "1.2.0").is_err());
+        assert_eq!(std::fs::read_to_string(&page).unwrap(), "v2");
+        assert!(installed.join("lxapp.json").is_file());
     }
 
     fn install_dir(manifest: &str) -> tempfile::TempDir {
