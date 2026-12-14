@@ -280,7 +280,11 @@ export function createHash(alg) {
     },
   };
 }
-export default { createHash };
+export function randomInt(min, max) {
+  if (max === undefined) { max = min; min = 0; }
+  return min + globalThis.__lxHost.randomInt(max - min);
+}
+export default { createHash, randomInt };
 `,
 
   'node:module': `
@@ -513,7 +517,7 @@ const assets = [
 ];
 for (const [path, contents] of assets) {
   if (process.argv.includes('--check')) {
-    if (!readFileSync(path).equals(contents)) throw Error('Stale compiler asset: ' + path);
+    if (!readFileSync(path).equals(contents)) throw Error(`Stale compiler asset: ${path}; run node tools/lingxia-cli/scripts/bundle-view-compiler.mjs`);
   } else {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, contents);

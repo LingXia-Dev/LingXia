@@ -645,6 +645,24 @@ fn install_host_bindings(ctx: &JSContext, state: &Arc<Mutex<HostState>>) -> Resu
             .map_err(|e| anyhow!("bind sha256Hex: {e:?}"))?;
     }
 
+    // randomInt(max): `node:crypto`'s, from the OS generator, for values page code must not guess.
+    {
+        let f = JSFunc::new(ctx, |max: f64| -> JSResult<f64> {
+            if !(max >= 1.0 && max <= u32::MAX as f64) || max.fract() != 0.0 {
+                return Err(host_err(format!(
+                    "randomInt: max must be a whole number from 1, got {max}"
+                )));
+            }
+            let mut bytes = [0u8; 8];
+            rand::Rng::fill_bytes(&mut rand::rng(), &mut bytes);
+            // A 64-bit draw folded into at most 32 bits leaves no bias worth counting.
+            Ok((u64::from_le_bytes(bytes) % max as u64) as f64)
+        })
+        .map_err(|e| anyhow!("randomInt: {e:?}"))?;
+        host.set("randomInt", f)
+            .map_err(|e| anyhow!("bind randomInt: {e:?}"))?;
+    }
+
     // utf8ToBase64(text) / base64ToUtf8(b64) / utf8ByteLength(text)
     {
         let f = JSFunc::new(ctx, |text: String| -> JSResult<String> {
