@@ -6,8 +6,10 @@
 # the root install.sh, rustup/deno-style). NO npm distribution.
 #
 # Job graph:
-#   build (3-target matrix)  ─┐
-#   build-runner (2 arches)  ─┴─> publish (combine + SHASUMS + gh-release)
+#   build (3-target matrix)        ─┐
+#   build-runner (2 arches)        ─┼─> publish (combine + SHASUMS + gh-release)
+#   build-runner-windows (x64)     ─┤
+#   build-android-dev-app (arm64)  ─┘
 #
 # The CLI does NOT support Linux yet, so we build only macOS (arm64 + x86_64)
 # and Windows (x86_64). Each target builds on its OS runner. The arm64
@@ -312,9 +314,86 @@ jobs:
           path: dist/runner-release/*.zip
           if-no-files-found: error
 
+  # Dev-session-capable Android host APK (built with `lingxia dev --release --build-only`,
+  # intentionally without the private cloud client) so developers can install it and
+  # attach with `lingxia dev --installed`.
+  build-android-dev-app:
+    name: Android dev app / arm64
+    needs: guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: release-android-dev-app
+
+      - uses: ./.github/actions/build-web-packages
+
+      - name: Verify tag matches CLI package version
+        id: version
+        run: |
+          tag="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          expected="${tag#lingxia-cli-v}"
+          cli_version="$(awk '
+            /^\[package\]/ {in_section=1; next}
+            /^\[/ {in_section=0}
+            in_section && $1 == "version" { gsub(/"/, "", $3); print $3; exit }' tools/lingxia-cli/Cargo.toml)"
+          [ -n "$cli_version" ] || { echo "Failed to read lingxia-cli version" >&2; exit 1; }
+          [ "$expected" = "$cli_version" ] || { echo "Tag ($expected) != lingxia-cli ($cli_version)" >&2; exit 1; }
+          echo "version=$cli_version" >> "$GITHUB_OUTPUT"
+
+      - name: Build lingxia CLI
+        run: cargo build -p lingxia-cli --bin lingxia
+
+      - uses: ./.github/actions/bootstrap-android-sdk
+        with:
+          cli: ./target/debug/lingxia
+
+      - name: Expose Android NDK to lingxia dev
+        run: echo "ANDROID_NDK_HOME=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_ROOT}" >> "$GITHUB_ENV"
+
+      # Intentionally do NOT invoke cloud-provider-env: the release dev-host APK
+      # ships without the private cloud client.
+      - name: Build Android dev-host APK (--release --build-only)
+        working-directory: examples/lingxia-showcase
+        run: ../../target/debug/lingxia dev --platform android --release --build-only
+
+      - name: Stage Android dev-host APK
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          apk="$(find examples/lingxia-showcase/android/app/build/outputs/apk/release -maxdepth 1 -name 'lingxia-*-dev.apk' | head -n 1)"
+          if [ -z "$apk" ]; then
+            apk="examples/lingxia-showcase/android/app/build/outputs/apk/release/app-release.apk"
+          fi
+          [ -f "$apk" ] || { echo "Expected release APK not found" >&2; exit 1; }
+          mkdir -p dist/android-dev-app
+          cp "$apk" "dist/android-dev-app/lingxia-dev-${version}-android-arm64.apk"
+          ls -lh dist/android-dev-app/
+
+      - name: Upload Android dev-host APK
+        uses: actions/upload-artifact@v6
+        with:
+          name: lingxia-dev-android-arm64
+          path: dist/android-dev-app/*.apk
+          if-no-files-found: error
+
   publish:
     name: Release / Publish CLI assets
-    needs: [build, build-runner, build-runner-windows]
+    needs: [build, build-runner, build-runner-windows, build-android-dev-app]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -353,6 +432,9 @@ jobs:
           # Runner zips (one per macOS arch + the Windows x64 runner).
           cp artifacts/lingxia-runner-macos-*/*.zip release-assets/
           cp artifacts/lingxia-runner-windows-*/*.zip release-assets/
+
+          # Android dev-host APK (`lingxia dev --release --build-only`, no cloud client).
+          cp artifacts/lingxia-dev-android-arm64/*.apk release-assets/
 
           # Combined checksum file over every release asset. `lingxia-*` /
           # `lxdev-*` cover the darwin binaries and the windows `.exe` assets;
