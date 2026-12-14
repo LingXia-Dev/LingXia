@@ -19,8 +19,8 @@ use serde::{Deserialize, Serialize};
 
 pub use lingxia_service::media::{
     CameraFacing, MediaKind, MediaObjectFit, MediaQuality, MediaSource, PickMediaMode,
-    PickMediaRequest, PreviewEnd, PreviewEnding, PreviewMedia, PreviewMediaAdvance,
-    PreviewMediaItem, PreviewSession, SaveMediaRequest, ScanCodeRequest, ScanType,
+    PickMediaRequest, PreviewEnd, PreviewMedia, PreviewMediaAdvance, PreviewMediaItem,
+    PreviewSession, SaveMediaRequest, ScanCodeRequest, ScanType,
 };
 pub use lingxia_service::media::{ScannedCode, UserChoice};
 
@@ -109,8 +109,8 @@ pub async fn copy_picked_media_to_file(
         .await
 }
 
-/// Opens LingXia's native media preview UI. Dropping the session's ending
-/// before it finishes closes the preview.
+/// Opens LingXia's native media preview UI. Dropping the session before it
+/// finishes closes the preview.
 pub fn preview(request: PreviewMedia) -> crate::Result<PreviewSession> {
     lingxia_service::media::preview_media(crate::runtime::platform()?, request)
 }

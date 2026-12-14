@@ -74,12 +74,7 @@ impl MediaPicker for Platform {
         let items_json = serde_json::to_string(&request_payload)
             .map_err(|e| Error::internal(format!("Failed to serialize media items: {}", e)))?;
 
-        if preview_media(
-            &items_json,
-            request.callback_id,
-            request.presented_callback_id,
-            request.change_callback_id,
-        ) {
+        if preview_media(&items_json, request.callback_id) {
             Ok(())
         } else {
             Err(Error::internal(

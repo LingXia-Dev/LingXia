@@ -37,13 +37,6 @@ interface PreviewMediaRequestPayload {
   advance: string;
   showIndexIndicator: boolean;
   callbackId: string;
-  // JS-side `presented` Promise callback id; fired once when the first
-  // item becomes visually ready. May be "0" or empty for callers that
-  // don't care; native side then no-ops.
-  presentedCallbackId: string;
-  // JS-side change-stream callback id; fired with {"index": N} whenever the
-  // displayed item changes (including the initial item). "0"/empty disables.
-  changeCallbackId: string;
 }
 
 interface SaveMediaPayload {
@@ -1040,8 +1033,6 @@ export class LxAppMedia {
         items: items,
         initialIndex: Math.trunc(request.startIndex),
         callbackId: request.callbackId,
-        presentedCallbackId: request.presentedCallbackId,
-        changeCallbackId: request.changeCallbackId,
         advance: LxAppMedia.normalizeAdvance(request.advance),
         showIndexIndicator: request.showIndexIndicator
       };

@@ -77,17 +77,6 @@ internal class MediaPreviewFragment : Fragment() {
     private var windowUiSnapshot: ImmersiveWindowUi.Snapshot? = null
     private var previewItems: List<PreviewItem> = emptyList()
     private var callbackId: Long = 0L
-    /**
-     * Callback id for the runtime's "first pixel composited" signal, which
-     * `lx.media.preview` no longer surfaces to JS. Fired exactly once
-     * for the first item that becomes visually ready (image loaded or video
-     * first-frame). Zero once signaled, to make the fire idempotent.
-     */
-    private var presentedCallbackId: Long = 0L
-    /// JS-side change-stream callback id; fired with {"index": N} whenever the
-    /// displayed item changes (including the initial item). Zero disables.
-    private var changeCallbackId: Long = 0L
-    private var lastNotifiedIndex: Int = -1
     private var currentIndex: Int = 0
     private var currentPagerPosition: Int = 0
     private var advance: PreviewAdvance = PreviewAdvance.MANUAL
@@ -181,8 +170,6 @@ internal class MediaPreviewFragment : Fragment() {
         runtimeProfile = PreviewRuntimeProfile.from(requireContext())
         previewItems = readPreviewItems()
         callbackId = arguments?.getLong(ARG_CALLBACK_ID, 0L) ?: 0L
-        presentedCallbackId = arguments?.getLong(ARG_PRESENTED_CALLBACK_ID, 0L) ?: 0L
-        changeCallbackId = arguments?.getLong(ARG_CHANGE_CALLBACK_ID, 0L) ?: 0L
         advance = PreviewAdvance.fromRaw(arguments?.getString(ARG_ADVANCE))
         currentIndex = clampIndex(arguments?.getInt(ARG_START_INDEX, 0) ?: 0)
         currentPagerPosition = initialPagerPosition(currentIndex)
@@ -314,30 +301,11 @@ internal class MediaPreviewFragment : Fragment() {
     }
 
     private fun sendPreviewResult(reason: String) {
-        // Always settle `presented` before sending the completion result.
-        // Degenerate path: session ends (manual close, error) before any
-        // item rendered. The JS-side fallback already wakes presented on
-        // completion, but native side fires too so the message ordering
-        // stays predictable.
-        signalPresentedOnce()
         if (callbackId <= 0L) return
         val result = JSONObject()
             .put("reason", reason)
             .put("lastIndex", currentIndex)
         NativeApi.onCallback(callbackId, true, result.toString())
-    }
-
-    /**
-     * Fire the JS-side `presented` Promise exactly once. Safe to call from
-     * multiple visual-ready paths (image loaded vs video first frame) — the
-     * second call is a no-op. Always called with a `{}` payload because the
-     * presented Promise carries no useful value, just the timing signal.
-     */
-    private fun signalPresentedOnce() {
-        val id = presentedCallbackId
-        if (id <= 0L) return
-        presentedCallbackId = 0L
-        NativeApi.onCallback(id, true, "{}")
     }
 
     private fun cleanupPreviewResources() {
@@ -490,18 +458,10 @@ internal class MediaPreviewFragment : Fragment() {
         }
     }
 
-    /** Notify the JS-side change stream that [currentIndex] is on screen. */
-    private fun notifyIndexChanged() {
-        if (changeCallbackId == 0L || currentIndex == lastNotifiedIndex) return
-        lastNotifiedIndex = currentIndex
-        NativeApi.onCallback(changeCallbackId, true, "{\"index\":$currentIndex}")
-    }
-
     private fun handlePageSelected(position: Int) {
         clearAutoTimer()
         currentPagerPosition = position
         currentIndex = realIndexFor(position)
-        notifyIndexChanged()
         logPlaybackState("page_selected")
         updateIndicator(currentIndex)
         updateCloseButtonVisibility()
@@ -919,9 +879,6 @@ internal class MediaPreviewFragment : Fragment() {
                 revealPreviewRoot()
                 revealSharedPlayerSurface(host)
                 hideInitialVideoWaitingState()
-                if (firstReveal) {
-                    signalPresentedOnce()
-                }
                 previewAdapter?.notifyVideoRenderedAt(expectedPagerPosition)
                 host.postDelayed({
                     if (canRevealSharedPlayerFrame(gen, expectedPagerPosition) &&
@@ -1189,9 +1146,6 @@ internal class MediaPreviewFragment : Fragment() {
         cancelPendingSwitchPrefetch()
         currentPagerPosition = targetPagerPosition
         currentIndex = targetIndex
-        // In-place image advance bypasses ViewPager paging (no
-        // handlePageSelected), so the change stream must be notified here.
-        notifyIndexChanged()
         updateIndicator(currentIndex)
         scheduleCurrentItemBehavior("inplace_image")
         prefetchUpcomingVisual(currentPagerPosition)
@@ -1232,12 +1186,7 @@ internal class MediaPreviewFragment : Fragment() {
             // player has decoded its first frame yet. Keep the transition
             // overlay up until the shared player's firstframerendered event
             // fires (handled in onSharedPlayerFirstFrame). For images, the
-            // visual is fully on-screen now, so we can hide it immediately
-            // and signal the JS-side `presented` Promise — deferred by one
-            // animation frame so the bitmap has actually been composited to
-            // screen before the consumer's .then() runs. The video path
-            // already goes through postAfterAnimationFrames, so this keeps
-            // the two paths' timing guarantees in sync.
+            // visual is fully on-screen now, so we can hide it immediately.
             scheduleCurrentItemBehavior("visual_ready")
         }
     }
@@ -1247,19 +1196,6 @@ internal class MediaPreviewFragment : Fragment() {
         if (previewItems.getOrNull(currentIndex)?.mediaType == MediaPreviewType.VIDEO) return
         revealPreviewRoot()
         hideTransitionOverlay()
-        val root = previewRoot
-        if (root == null) {
-            signalPresentedOnce()
-            return
-        }
-        root.postOnAnimation {
-            if (!finished &&
-                position == currentPagerPosition &&
-                previewItems.getOrNull(currentIndex)?.mediaType != MediaPreviewType.VIDEO
-            ) {
-                signalPresentedOnce()
-            }
-        }
     }
 
     private fun showTerminalAdvanceOverlay() {
@@ -1724,8 +1660,6 @@ internal class MediaPreviewFragment : Fragment() {
         private const val ARG_ADVANCE = "arg_advance"
         private const val ARG_SHOW_INDEX_INDICATOR = "arg_show_index_indicator"
         private const val ARG_CALLBACK_ID = "arg_callback_id"
-        private const val ARG_PRESENTED_CALLBACK_ID = "arg_presented_callback_id"
-        private const val ARG_CHANGE_CALLBACK_ID = "arg_change_callback_id"
         private const val TAG = "MediaPreviewOverlay"
         private const val LOG_TAG = "LingXia.MediaPreview"
         private const val PLAYER_TIMEUPDATE_LOG_INTERVAL_MS = 5_000L
@@ -1747,9 +1681,7 @@ internal class MediaPreviewFragment : Fragment() {
             startIndex: Int,
             advance: String,
             showIndexIndicator: Boolean,
-            callbackId: Long,
-            presentedCallbackId: Long,
-            changeCallbackId: Long
+            callbackId: Long
         ) {
             val fm = activity.supportFragmentManager
             (fm.findFragmentByTag(TAG) as? MediaPreviewFragment)?.finishPreview("interrupted")
@@ -1771,9 +1703,7 @@ internal class MediaPreviewFragment : Fragment() {
                             startIndex = startIndex,
                             advance = advance,
                             showIndexIndicator = showIndexIndicator,
-                            callbackId = callbackId,
-                            presentedCallbackId = presentedCallbackId,
-                            changeCallbackId = changeCallbackId
+                            callbackId = callbackId
                         )
                     }
                 }
@@ -1786,9 +1716,7 @@ internal class MediaPreviewFragment : Fragment() {
                 startIndex = startIndex,
                 advance = advance,
                 showIndexIndicator = showIndexIndicator,
-                callbackId = callbackId,
-                presentedCallbackId = presentedCallbackId,
-                changeCallbackId = changeCallbackId
+                callbackId = callbackId
             )
         }
 
@@ -1798,9 +1726,7 @@ internal class MediaPreviewFragment : Fragment() {
             startIndex: Int,
             advance: String,
             showIndexIndicator: Boolean,
-            callbackId: Long,
-            presentedCallbackId: Long,
-            changeCallbackId: Long
+            callbackId: Long
         ) {
             val fm = activity.supportFragmentManager
             val fragment = MediaPreviewFragment().apply {
@@ -1810,8 +1736,6 @@ internal class MediaPreviewFragment : Fragment() {
                     putString(ARG_ADVANCE, advance)
                     putBoolean(ARG_SHOW_INDEX_INDICATOR, showIndexIndicator)
                     putLong(ARG_CALLBACK_ID, callbackId)
-                    putLong(ARG_PRESENTED_CALLBACK_ID, presentedCallbackId)
-                    putLong(ARG_CHANGE_CALLBACK_ID, changeCallbackId)
                 }
             }
 

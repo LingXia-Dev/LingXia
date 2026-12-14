@@ -5,7 +5,6 @@ use std::sync::Arc;
 use tokio::sync::oneshot;
 
 use super::UserChoice;
-use crate::subscription::Subscription;
 
 #[derive(Debug, Clone)]
 pub struct PreviewMediaItem {
@@ -55,21 +54,6 @@ pub struct PreviewMediaRequest {
     /// ends (manual/auto/interrupted/error). Payload: serialized
     /// `PreviewMediaResultObj` ({reason, lastIndex}).
     pub callback_id: u64,
-    /// Callback_id for the "first frame composited" signal. Fires once when
-    /// the first pixel of the underlying media has been painted to screen.
-    /// Native MAY skip on degenerate paths (abort before any item rendered,
-    /// process tear-down, etc.) — the JS-side `presented` Promise is also
-    /// woken by a fallback when `completed` settles, and by a total timeout
-    /// after that, so it never hangs. The callback payload, when fired, is
-    /// an empty JSON object `{}`.
-    pub presented_callback_id: u64,
-    /// Stream callback_id for current-item changes. Native fires it with
-    /// payload `{"index": N}` whenever the displayed item changes — including
-    /// the initially displayed item — for swipes, taps, and auto-advance.
-    /// Consecutive duplicates are tolerated (the JS side dedupes); missing
-    /// the initial fire is also tolerated (the JS side seeds the snapshot
-    /// from startIndex).
-    pub change_callback_id: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -322,48 +306,15 @@ pub struct PreviewEnd {
     pub last_index: i64,
 }
 
-/// An open preview. Split it to watch its parts on their own.
+/// An open preview. Dropping it before [`Self::finish`] returns closes the preview.
 pub struct PreviewSession {
-    presented: oneshot::Receiver<CallbackResult>,
-    changes: Subscription<i64>,
-    ending: PreviewEnding,
-}
-
-impl PreviewSession {
-    /// `presented` resolves `true` once the first item is on screen and `false`
-    /// if the session ended without saying so; `changes` reports each item the
-    /// platform shows; `ending` closes the preview when dropped unfinished.
-    pub fn split(
-        self,
-    ) -> (
-        impl Future<Output = bool> + Send + 'static,
-        Subscription<i64>,
-        PreviewEnding,
-    ) {
-        let presented = self.presented;
-        (
-            async move { matches!(presented.await, Ok(CallbackResult::Success(_))) },
-            self.changes,
-            self.ending,
-        )
-    }
-}
-
-/// The end of a preview. Dropping it before [`Self::finish`] returns closes
-/// the preview.
-pub struct PreviewEnding {
     done: Option<oneshot::Receiver<CallbackResult>>,
-    ids: PreviewIds,
+    id: u64,
     close: Option<Box<dyn FnOnce(u64) + Send>>,
 }
 
-struct PreviewIds {
-    done: u64,
-    presented: u64,
-    changes: u64,
-}
-
-impl PreviewEnding {
+impl PreviewSession {
+    /// How the preview ended.
     pub async fn finish(mut self) -> Result<PreviewEnd, Error> {
         let done = self.done.take().expect("finish runs once");
         let result = done.await;
@@ -376,16 +327,12 @@ impl PreviewEnding {
     }
 }
 
-impl Drop for PreviewEnding {
+impl Drop for PreviewSession {
     fn drop(&mut self) {
         if let Some(close) = self.close.take() {
-            lingxia_messaging::remove_callback(self.ids.done);
-            close(self.ids.done);
+            lingxia_messaging::remove_callback(self.id);
+            close(self.id);
         }
-        // A presented signal that never came resolves `false`; the change
-        // stream ends.
-        lingxia_messaging::remove_callback(self.ids.presented);
-        lingxia_messaging::remove_callback(self.ids.changes);
     }
 }
 
@@ -409,71 +356,32 @@ fn parse_preview_end(json: &str) -> Result<PreviewEnd, Error> {
     })
 }
 
-fn parse_preview_change(json: &str) -> Option<i64> {
-    #[derive(serde::Deserialize)]
-    struct Raw {
-        index: i64,
-    }
-    match serde_json::from_str::<Raw>(json) {
-        Ok(raw) => Some(raw.index),
-        Err(_) => {
-            log::warn!("media.preview change payload is not valid JSON: {json}");
-            None
-        }
-    }
-}
-
 /// Show `request` full screen.
 pub fn preview_media<P: MediaPicker>(
     platform: Arc<P>,
     request: PreviewMedia,
 ) -> Result<PreviewSession, Error> {
     let (done, done_rx) = lingxia_messaging::get_callback();
-    let (presented, presented_rx) = lingxia_messaging::get_callback();
-    let (changes, mut changes_rx) = lingxia_messaging::get_stream_callback();
     let native = PreviewMediaRequest {
         items: request.items,
         start_index: request.start_index,
         advance: request.advance,
         show_index_indicator: request.show_index_indicator,
         callback_id: done,
-        presented_callback_id: presented,
-        change_callback_id: changes,
     };
     if let Err(error) = platform.start_native_preview(native) {
         lingxia_messaging::remove_callback(done);
-        lingxia_messaging::remove_callback(presented);
-        lingxia_messaging::remove_callback(changes);
         return Err(error);
     }
-    let (change_tx, change_subscription) = Subscription::channel(|| {});
-    crate::rt::spawn(async move {
-        while let Some(report) = changes_rx.recv().await {
-            if let CallbackResult::Success(json) = report
-                && let Some(index) = parse_preview_change(&json)
-                && change_tx.send(index).is_err()
-            {
-                break;
-            }
-        }
-    });
     let close = move |done: u64| {
         if let Err(error) = platform.close_native_preview(done) {
             log::warn!("closing the media preview failed: {error}");
         }
     };
     Ok(PreviewSession {
-        presented: presented_rx,
-        changes: change_subscription,
-        ending: PreviewEnding {
-            done: Some(done_rx),
-            ids: PreviewIds {
-                done,
-                presented,
-                changes,
-            },
-            close: Some(Box::new(close)),
-        },
+        done: Some(done_rx),
+        id: done,
+        close: Some(Box::new(close)),
     })
 }
 
@@ -533,7 +441,5 @@ mod tests {
             }
         );
         assert!(parse_preview_end(r#"{"reason":" ","lastIndex":0}"#).is_err());
-        assert_eq!(parse_preview_change(r#"{"index":3}"#), Some(3));
-        assert_eq!(parse_preview_change("nope"), None);
     }
 }

@@ -65,7 +65,7 @@ extension LxAppMedia {
         let advance: String?
     }
 
-    nonisolated static func previewMedia(items_json: RustStr, callback_id: UInt64, presented_callback_id: UInt64, change_callback_id: UInt64) -> Bool {
+    nonisolated static func previewMedia(items_json: RustStr, callback_id: UInt64) -> Bool {
         let itemsJson = items_json.toString()
 
         guard let jsonData = itemsJson.data(using: .utf8) else {
@@ -87,12 +87,12 @@ extension LxAppMedia {
 
         if Thread.isMainThread {
             return MainActor.assumeIsolated {
-                previewMediaOnMain(request: request, callbackId: callback_id, presentedCallbackId: presented_callback_id, changeCallbackId: change_callback_id)
+                previewMediaOnMain(request: request, callbackId: callback_id)
             }
         }
         var started = false
         DispatchQueue.main.sync {
-            started = previewMediaOnMain(request: request, callbackId: callback_id, presentedCallbackId: presented_callback_id, changeCallbackId: change_callback_id)
+            started = previewMediaOnMain(request: request, callbackId: callback_id)
         }
         return started
     }
@@ -111,7 +111,7 @@ extension LxAppMedia {
     }
 
     @MainActor
-    private static func previewMediaOnMain(request: PreviewMediaRequestPayload, callbackId: UInt64, presentedCallbackId: UInt64, changeCallbackId: UInt64) -> Bool {
+    private static func previewMediaOnMain(request: PreviewMediaRequestPayload, callbackId: UInt64) -> Bool {
         let urls = request.sources.map { payload -> URL in
             let raw = payload.path.trimmingCharacters(in: .whitespacesAndNewlines)
             if let parsed = URL(string: raw), isRemoteHTTPURL(parsed) {
@@ -136,8 +136,6 @@ extension LxAppMedia {
                 sourceIndexes: Array(urls.indices),
                 startIndex: startIndex,
                 callbackId: callbackId,
-                presentedCallbackId: presentedCallbackId,
-                changeCallbackId: changeCallbackId,
                 cacheDirectory: nil
             )
         }
@@ -167,8 +165,6 @@ extension LxAppMedia {
                     sourceIndexes: materialized.sourceIndexes,
                     startIndex: startIndex,
                     callbackId: callbackId,
-                    presentedCallbackId: presentedCallbackId,
-                    changeCallbackId: changeCallbackId,
                     cacheDirectory: materialized.cacheDirectory
                 )
                 if !shown {
@@ -196,8 +192,6 @@ extension LxAppMedia {
         sourceIndexes: [Int],
         startIndex: Int,
         callbackId: UInt64,
-        presentedCallbackId: UInt64,
-        changeCallbackId: UInt64,
         cacheDirectory: URL?
     ) -> Bool {
         // A requested start that could not be fetched opens on the next item
@@ -209,7 +203,6 @@ extension LxAppMedia {
             sourceIndexes: sourceIndexes,
             startIndex: shownStart,
             callbackId: callbackId,
-            changeCallbackId: changeCallbackId,
             cacheDirectory: cacheDirectory
         )
         // The shell checks this reference when Quick Look asks for panel control.
@@ -217,9 +210,6 @@ extension LxAppMedia {
         guard controller.show() else {
             clearQLController(controller)
             return false
-        }
-        if presentedCallbackId != 0 {
-            let _ = onCallback(presentedCallbackId, true, "{}")
         }
         return true
     }
@@ -389,13 +379,8 @@ final class MacQuickLookController: NSObject, @preconcurrency QLPreviewPanelData
     private let sourceIndexes: [Int]
     private let startIndex: Int
     let callbackId: UInt64
-    /// JS-side change-stream callback id; fired with `{"index": N}` whenever
-    /// the displayed item changes (including the initial item). Zero disables.
-    private let changeCallbackId: UInt64
     private let cacheDirectory: URL?
-    private var lastNotifiedIndex: Int = -1
     private var closeObserver: NSObjectProtocol?
-    private var indexObservation: NSKeyValueObservation?
     private var didFinish = false
 
     init(
@@ -403,14 +388,12 @@ final class MacQuickLookController: NSObject, @preconcurrency QLPreviewPanelData
         sourceIndexes: [Int],
         startIndex: Int,
         callbackId: UInt64,
-        changeCallbackId: UInt64,
         cacheDirectory: URL?
     ) {
         self.items = urls.map { QLPreviewURL(url: $0) }
         self.sourceIndexes = sourceIndexes
         self.startIndex = startIndex
         self.callbackId = callbackId
-        self.changeCallbackId = changeCallbackId
         self.cacheDirectory = cacheDirectory
         super.init()
     }
@@ -435,23 +418,6 @@ final class MacQuickLookController: NSObject, @preconcurrency QLPreviewPanelData
         panel.delegate = self
         panel.reloadData()
         panel.currentPreviewItemIndex = normalizedIndex(startIndex)
-        installIndexObserver(for: panel)
-    }
-
-    /// Observe QuickLook's own page navigation. `.initial` also fires for the
-    /// item displayed at open, so the JS change stream always sees item 0..n
-    /// transitions without a separate initial hook.
-    private func installIndexObserver(for panel: QLPreviewPanel) {
-        guard changeCallbackId != 0 else { return }
-        indexObservation = panel.observe(\.currentPreviewItemIndex, options: [.initial, .new]) { [weak self] panel, _ in
-            DispatchQueue.main.async {
-                guard let self, !self.didFinish else { return }
-                let index = self.sourceIndex(self.normalizedIndex(panel.currentPreviewItemIndex))
-                guard index != self.lastNotifiedIndex else { return }
-                self.lastNotifiedIndex = index
-                let _ = onCallback(self.changeCallbackId, true, "{\"index\":\(index)}")
-            }
-        }
     }
 
     fileprivate func finish(reason: PreviewMediaCloseReason, shouldClosePanel: Bool = true) {
@@ -463,8 +429,6 @@ final class MacQuickLookController: NSObject, @preconcurrency QLPreviewPanelData
         let panel = QLPreviewPanel.shared()
         let lastIndex = sourceIndex(currentIndex(from: panel))
         removeCloseObserver()
-        indexObservation?.invalidate()
-        indexObservation = nil
         panel?.delegate = nil
         panel?.dataSource = nil
 

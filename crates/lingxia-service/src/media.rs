@@ -2,8 +2,8 @@ use lingxia_error::Error;
 pub use lingxia_platform::traits::UserChoice;
 pub use lingxia_platform::traits::media_interaction::{
     CameraFacing, MediaKind, MediaObjectFit, MediaPicker, MediaQuality, MediaSource, PickMediaMode,
-    PickMediaRequest, PickedMedia, PreviewEnd, PreviewEnding, PreviewMedia, PreviewMediaAdvance,
-    PreviewMediaItem, PreviewSession, SaveMediaRequest, ScanCodeRequest, ScanType, ScannedCode,
+    PickMediaRequest, PickedMedia, PreviewEnd, PreviewMedia, PreviewMediaAdvance, PreviewMediaItem,
+    PreviewSession, SaveMediaRequest, ScanCodeRequest, ScanType, ScannedCode,
 };
 
 pub type Result<T> = std::result::Result<T, Error>;

@@ -9,8 +9,7 @@
 //! player engine and the [`VideoControls`] bar; images letterbox onto the
 //! black backdrop (remote images download through the host HTTP store first).
 //!
-//! Session protocol (`PreviewMediaRequest`): `presented_callback_id`
-//! fires `{}` once the first item has painted; `callback_id` fires
+//! Session protocol (`PreviewMediaRequest`): `callback_id` fires
 //! `{reason, lastIndex}` once when the session ends — `manual` (Escape /
 //! the bar's restore button), `completed` (advance ran past the last
 //! item), `interrupted` (`cancel_preview` or a superseding preview) or
@@ -114,8 +113,6 @@ pub(crate) fn cancel_preview(callback_id: u64) -> Result<(), String> {
 struct Session {
     request: PreviewMediaRequest,
     index: usize,
-    /// First pixel reached the screen; `presented_callback_id` fired.
-    presented: bool,
     /// At least one item rendered successfully (a session that never
     /// shows anything completes with reason `error`).
     rendered_any: bool,
@@ -275,7 +272,6 @@ fn run_session(request: PreviewMediaRequest) {
     let session = Box::new(Session {
         request,
         index: start,
-        presented: false,
         rendered_any: false,
         failed_items: 0,
         video_generation: 0,
@@ -584,32 +580,17 @@ fn close_session(window: HWND, reason: &str) {
     session.completed = true;
     let payload = json!({ "reason": reason, "lastIndex": session.index as u32 }).to_string();
     lingxia_messaging::invoke_callback(session.request.callback_id, Ok(payload));
-    if !session.presented {
-        // Degenerate path: never painted; release the presented waiter.
-        lingxia_messaging::invoke_callback(
-            session.request.presented_callback_id,
-            Ok("{}".to_string()),
-        );
-        session.presented = true;
-    }
     unsafe {
         let _ = WindowsAndMessaging::DestroyWindow(window);
     }
 }
 
-fn mark_presented(window: HWND) {
+fn mark_rendered(window: HWND) {
     let Some(session) = session_mut(window) else {
         return;
     };
     session.rendered_any = true;
     session.failed_items = 0;
-    if !session.presented {
-        session.presented = true;
-        lingxia_messaging::invoke_callback(
-            session.request.presented_callback_id,
-            Ok("{}".to_string()),
-        );
-    }
 }
 
 fn layout_children(window: HWND) {
@@ -868,7 +849,7 @@ unsafe extern "system" fn preview_proc(
             if let Some(session) = session_mut(hwnd) {
                 session.video_playing = true;
             }
-            mark_presented(hwnd);
+            mark_rendered(hwnd);
             update_preview_controls(hwnd);
             LRESULT(0)
         }
@@ -934,7 +915,7 @@ unsafe extern "system" fn preview_proc(
 }
 
 /// Paints the current image letterboxed on the black backdrop, plus the
-/// `i/N` indicator; the first successful draw fires `presented`.
+/// `i/N` indicator.
 fn paint_preview(hwnd: HWND) {
     use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, FillRect, PAINTSTRUCT};
     let mut paint = PAINTSTRUCT::default();
@@ -1003,7 +984,7 @@ fn paint_preview(hwnd: HWND) {
         let _ = EndPaint(hwnd, &paint);
     }
     if drew {
-        mark_presented(hwnd);
+        mark_rendered(hwnd);
     }
 }
 

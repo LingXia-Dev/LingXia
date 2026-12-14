@@ -161,7 +161,6 @@ fn start_preview(
             return Err(js_error(err));
         }
     };
-    let (_presented, _changes, ending) = session.split();
 
     let result_ctx = ctx.clone();
     Promise::from_future(&ctx, None, async move {
@@ -169,11 +168,11 @@ fn start_preview(
         // is a person's screen, closed by them or by the signal; a lost native callback is a
         // bug to fix at its source. Dropping an unfinished `finish` closes the preview.
         let outcome: Option<Result<PreviewEnd, lingxia_error::Error>> = match abort_rx {
-            Some(abort_rx) => match select(Box::pin(ending.finish()), abort_rx).await {
+            Some(abort_rx) => match select(Box::pin(session.finish()), abort_rx).await {
                 Either::Left((end, _)) => Some(end),
                 Either::Right(_) => None,
             },
-            None => Some(ending.finish().await),
+            None => Some(session.finish().await),
         };
 
         let result: JSResult<JSObject> = match outcome {

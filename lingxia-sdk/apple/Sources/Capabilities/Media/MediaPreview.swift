@@ -24,7 +24,7 @@ extension LxAppMedia {
         let showIndexIndicator: Bool
     }
 
-    nonisolated static func previewMedia(items_json: RustStr, callback_id: UInt64, presented_callback_id: UInt64, change_callback_id: UInt64) -> Bool {
+    nonisolated static func previewMedia(items_json: RustStr, callback_id: UInt64) -> Bool {
         let itemsJson = items_json.toString()
         guard let jsonData = itemsJson.data(using: .utf8) else {
             LXLog.error("Failed to convert items JSON to data", category: "MediaPreview")
@@ -45,18 +45,18 @@ extension LxAppMedia {
 
         if Thread.isMainThread {
             return MainActor.assumeIsolated {
-                previewMediaOnMain(request: request, callbackId: callback_id, presentedCallbackId: presented_callback_id, changeCallbackId: change_callback_id)
+                previewMediaOnMain(request: request, callbackId: callback_id)
             }
         }
         var started = false
         DispatchQueue.main.sync {
-            started = previewMediaOnMain(request: request, callbackId: callback_id, presentedCallbackId: presented_callback_id, changeCallbackId: change_callback_id)
+            started = previewMediaOnMain(request: request, callbackId: callback_id)
         }
         return started
     }
 
     @MainActor
-    private static func previewMediaOnMain(request: PreviewMediaRequestPayload, callbackId: UInt64, presentedCallbackId: UInt64, changeCallbackId: UInt64) -> Bool {
+    private static func previewMediaOnMain(request: PreviewMediaRequestPayload, callbackId: UInt64) -> Bool {
         guard let windowScene = UIApplication.shared.connectedScenes
             .compactMap({ $0 as? UIWindowScene })
             .first(where: { $0.activationState == .foregroundActive })
@@ -71,8 +71,6 @@ extension LxAppMedia {
             items: previewItems,
             startIndex: request.startIndex,
             callbackId: callbackId,
-            presentedCallbackId: presentedCallbackId,
-            changeCallbackId: changeCallbackId,
             advance: PreviewMediaAdvance(rawValue: request.advance),
             showIndexIndicator: request.showIndexIndicator
         )
@@ -275,14 +273,6 @@ private extension String {
 private final class MediaPreviewViewController: UIViewController, UIGestureRecognizerDelegate {
     private let items: [PreviewMediaItem]
     fileprivate let callbackId: UInt64
-    /// JS-side `presented` Promise callback id; fired exactly once when the
-    /// first item becomes visually ready. Zero once fired, to keep the call
-    /// idempotent across multiple visual-ready paths.
-    private var presentedCallbackId: UInt64
-    /// JS-side change-stream callback id; fired with `{"index": N}` whenever
-    /// the displayed item changes (including the initial item). Zero disables.
-    private let changeCallbackId: UInt64
-    private var lastNotifiedIndex: Int = -1
     private let advance: PreviewMediaAdvance
     private var currentIndex: Int
     private var didCleanup = false
@@ -359,36 +349,15 @@ private final class MediaPreviewViewController: UIViewController, UIGestureRecog
         items: [PreviewMediaItem],
         startIndex: Int = 0,
         callbackId: UInt64,
-        presentedCallbackId: UInt64,
-        changeCallbackId: UInt64,
         advance: PreviewMediaAdvance,
         showIndexIndicator: Bool
     ) {
         self.items = items
         self.currentIndex = max(0, min(startIndex, items.count - 1))
         self.callbackId = callbackId
-        self.presentedCallbackId = presentedCallbackId
-        self.changeCallbackId = changeCallbackId
         self.advance = advance
         self.showIndexIndicator = showIndexIndicator
         super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Fire the JS-side `presented` Promise exactly once. Safe to call
-    /// multiple times — second call is a no-op.
-    fileprivate func signalPresentedOnce() {
-        let id = presentedCallbackId
-        if id == 0 { return }
-        presentedCallbackId = 0
-        let _ = onCallback(id, true, "{}")
-    }
-
-    /// Notify the JS-side change stream that `currentIndex` is now on screen.
-    /// Dedupes consecutive fires for the same index.
-    fileprivate func notifyIndexChanged() {
-        guard changeCallbackId != 0, currentIndex != lastNotifiedIndex else { return }
-        lastNotifiedIndex = currentIndex
-        let _ = onCallback(changeCallbackId, true, "{\"index\":\(currentIndex)}")
     }
 
     required init?(coder: NSCoder) {
@@ -398,15 +367,6 @@ private final class MediaPreviewViewController: UIViewController, UIGestureRecog
     deinit {
         if !didFinish {
             didFinish = true
-            // Settle `presented` first in case it never fired (degenerate
-            // path: deinit before any item rendered). Idempotent — no-op
-            // if already settled. Inlined because `signalPresentedOnce()`
-            // is @MainActor-isolated and unreachable from nonisolated deinit.
-            if presentedCallbackId != 0 {
-                let pid = presentedCallbackId
-                presentedCallbackId = 0
-                let _ = onCallback(pid, true, "{}")
-            }
             if callbackId > 0,
                let jsonData = try? JSONSerialization.data(
                 withJSONObject: [
@@ -573,16 +533,13 @@ private final class MediaPreviewViewController: UIViewController, UIGestureRecog
     /// Decide how aggressively to start the window-present animation when a
     /// controller is first attached. Three regimes:
     ///   - Image controllers: do nothing now; the image's own visualReady
-    ///     callback will drive both the window fade-in and the `presented`
-    ///     signal. We don't fade in over a still-loading image so the user
+    ///     callback drives the window fade-in. We don't fade in over a still-loading image so the user
     ///     never sees an empty window appear before content.
     ///   - Video with embedded poster: poster is already on screen, so
-    ///     fast-path the visual-ready signal — window animates and
-    ///     `presented` fires right after it completes.
+    ///     fast-path the visual-ready signal so the window animates.
     ///   - Video without poster: AVPlayer needs the window in the hierarchy
     ///     (alpha-0 is fine) to reach viewDidAppear. Kick off only the
-    ///     window animation; `presented` still waits for the `.playing`
-    ///     event from the player.
+    ///     window animation.
     private func bootstrapControllerPresentation(_ controller: UIViewController) {
         guard let videoController = controller as? MediaPreviewVideoController else {
             return
@@ -613,7 +570,6 @@ private final class MediaPreviewViewController: UIViewController, UIGestureRecog
 
     fileprivate func markPreviewWindowVisible() {
         previewWindowVisible = true
-        signalPresentedIfReady()
     }
 
     fileprivate func markInitialVisualReady() {
@@ -622,12 +578,6 @@ private final class MediaPreviewViewController: UIViewController, UIGestureRecog
         }
         notifyInitialContentReady()
         animatePreviewWindowIfReady()
-        signalPresentedIfReady()
-    }
-
-    private func signalPresentedIfReady() {
-        guard previewWindowVisible && initialVisualReady else { return }
-        signalPresentedOnce()
     }
 
     private func animatePreviewWindowIfReady() {
@@ -663,7 +613,6 @@ private final class MediaPreviewViewController: UIViewController, UIGestureRecog
             }
             guard let initial = self.viewController(for: index, firstFrame: image) else { return }
             self.displayInitialController(initial)
-            self.notifyIndexChanged()
         }
     }
 
@@ -698,7 +647,6 @@ private final class MediaPreviewViewController: UIViewController, UIGestureRecog
             self.suppressVideoEndedUntil = 0
             self.isCurrentImageZoomed = false
             self.currentIndex = index
-            self.notifyIndexChanged()
             self.updateIndicator()
             self.updateCloseButtonVisibility()
             self.transition(to: controller, direction: direction, animated: animated)
@@ -995,7 +943,6 @@ private final class MediaPreviewViewController: UIViewController, UIGestureRecog
             return
         }
         didFinish = true
-        signalPresentedOnce()
         if callbackId > 0,
            let jsonData = try? JSONSerialization.data(
             withJSONObject: [
