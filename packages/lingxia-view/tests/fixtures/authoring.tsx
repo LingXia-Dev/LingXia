@@ -268,6 +268,13 @@ export async function readonlyResources() {
   // @ts-expect-error typed data refuses unknown fields
   typedView.data.missing;
   typedView.actions.save('ok') satisfies Promise<boolean>;
+  // A union payload stays one parameter: the action takes the union and hands off as a change handler.
+  const modes = useView<{ pick(mode: 'light' | 'dark' | 'auto'): Promise<void> }>().actions;
+  const chosen = 'dark' as 'light' | 'dark' | 'auto';
+  modes.pick(chosen);
+  const onModeChange: (value: 'light' | 'dark' | 'auto') => void = modes.pick;
+  // @ts-expect-error a value outside the union is refused
+  modes.pick('dim');
   typedView.actions.watch() satisfies Stream<number, string>;
   useChannel(typedView.actions.feed, {params: {room: 'a'}});
   // @ts-expect-error actions with more than one argument are not callable from the View

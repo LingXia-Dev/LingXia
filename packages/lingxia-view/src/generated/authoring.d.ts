@@ -176,7 +176,7 @@ export interface CallOptions { readonly signal?: AbortSignal }
 type Callable<P extends unknown[], T> = ([] extends P ? (press: ClickEvent) => T : unknown)
   & ((...args: [...NotAPress<P>, options: CallOptions]) => T) & ((...args: NotAPress<P>) => T);
 type NotAPress<P extends unknown[]> = P extends [infer X]
-  ? (0 extends 1 & X ? P : X extends object ? (ClickEvent extends X ? [payload: X & { readonly [pressed]?: never }] : P) : P)
+  ? (0 extends 1 & X ? P : [X] extends [object] ? (ClickEvent extends X ? [payload: X & { readonly [pressed]?: never }] : P) : P)
   : P;
 declare const pressed: unique symbol;
 /**
