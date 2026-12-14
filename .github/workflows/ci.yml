@@ -2017,9 +2017,20 @@ jobs:
     needs: changes
     name: Showcase feature coverage
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: packages/package-lock.json
+
+      # The coverage check reads pages through the View compiler, which needs esbuild.
+      - name: Install package dependencies
+        working-directory: packages
+        run: npm ci
 
       - name: Check page and View feature coverage
         run: node examples/lingxia-showcase/conformance/tests/feature-coverage.mjs
