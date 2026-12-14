@@ -159,6 +159,9 @@ struct ParseErrorItem {
 
 struct HostState {
     cwd: PathBuf,
+    /// The directories this build may change: its output and its inputs record's. The engine is
+    /// the project's dependency, so the host lets it write nowhere else.
+    writable: Vec<PathBuf>,
     resolvers: HashMap<String, Resolver>,
     bundles: HashMap<i64, BundlerSession>,
     next_bundle_id: i64,
@@ -168,9 +171,22 @@ impl HostState {
     fn new(cwd: PathBuf) -> Self {
         Self {
             cwd,
+            writable: Vec::new(),
             resolvers: HashMap::new(),
             bundles: HashMap::new(),
             next_bundle_id: 1,
+        }
+    }
+
+    /// `path` made absolute and lexically normal, when it lies in a writable directory.
+    fn writable_path(&self, path: &str) -> JSResult<PathBuf> {
+        let absolute = normalize_lexically(&self.cwd.join(path));
+        if self.writable.iter().any(|root| absolute.starts_with(root)) {
+            Ok(absolute)
+        } else {
+            Err(host_err(format!(
+                "EACCES: {path}: the View compiler may change only its output and inputs record directories"
+            )))
         }
     }
 
@@ -376,6 +392,13 @@ impl LocalViewCompiler {
         {
             let mut st = self.state.lock().unwrap_or_else(|p| p.into_inner());
             st.cwd = root.to_path_buf();
+            st.writable = vec![normalize_lexically(&root.join(output))];
+            if let Some(record) = options.get("inputsRecord").and_then(|v| v.as_str()) {
+                let record = normalize_lexically(&root.join(record));
+                if let Some(dir) = record.parent() {
+                    st.writable.push(dir.to_path_buf());
+                }
+            }
         }
         let request = serde_json::json!({
             "root": root.to_string_lossy(),
@@ -425,6 +448,26 @@ impl LocalViewCompiler {
         }
         bail!("GPU View compiler promise did not settle")
     }
+}
+
+fn lock(state: &Mutex<HostState>) -> std::sync::MutexGuard<'_, HostState> {
+    state.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// `..` and `.` folded away without touching the file system: the path may not exist yet.
+fn normalize_lexically(path: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::CurDir => {}
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
 }
 
 fn host_err(msg: impl Into<String>) -> rong::RongJSError {
@@ -618,8 +661,10 @@ fn install_host_bindings(
 
     // writeFileUtf8(path, content)
     {
-        let f = JSFunc::new(ctx, |p: String, content: String| -> JSResult<()> {
-            fs::write(&p, content).map_err(|e| host_err(format!("writeFile {p}: {e}")))
+        let st = state.clone();
+        let f = JSFunc::new(ctx, move |p: String, content: String| -> JSResult<()> {
+            let path = lock(&st).writable_path(&p)?;
+            fs::write(path, content).map_err(|e| host_err(format!("writeFile {p}: {e}")))
         })
         .map_err(|e| anyhow!("writeFileUtf8: {e:?}"))?;
         host.set("writeFileUtf8", f)
@@ -628,11 +673,13 @@ fn install_host_bindings(
 
     // mkdirSync(path, recursive)
     {
-        let f = JSFunc::new(ctx, |p: String, recursive: bool| -> JSResult<()> {
+        let st = state.clone();
+        let f = JSFunc::new(ctx, move |p: String, recursive: bool| -> JSResult<()> {
+            let path = lock(&st).writable_path(&p)?;
             let res = if recursive {
-                fs::create_dir_all(&p)
+                fs::create_dir_all(path)
             } else {
-                fs::create_dir(&p)
+                fs::create_dir(path)
             };
             res.map_err(|e| host_err(format!("mkdir {p}: {e}")))
         })
@@ -643,8 +690,13 @@ fn install_host_bindings(
 
     // renameSync(from, to)
     {
-        let f = JSFunc::new(ctx, |from: String, to: String| -> JSResult<()> {
-            fs::rename(&from, &to).map_err(|e| host_err(format!("rename {from} -> {to}: {e}")))
+        let st = state.clone();
+        let f = JSFunc::new(ctx, move |from: String, to: String| -> JSResult<()> {
+            let (source, target) = {
+                let guard = lock(&st);
+                (guard.writable_path(&from)?, guard.writable_path(&to)?)
+            };
+            fs::rename(source, target).map_err(|e| host_err(format!("rename {from} -> {to}: {e}")))
         })
         .map_err(|e| anyhow!("renameSync: {e:?}"))?;
         host.set("renameSync", f)
@@ -653,10 +705,12 @@ fn install_host_bindings(
 
     // rmSync(path, recursive, force)
     {
+        let st = state.clone();
         let f = JSFunc::new(
             ctx,
-            |p: String, recursive: bool, force: bool| -> JSResult<()> {
-                let path = Path::new(&p);
+            move |p: String, recursive: bool, force: bool| -> JSResult<()> {
+                let path = lock(&st).writable_path(&p)?;
+                let path = path.as_path();
                 if !path.exists() {
                     if force {
                         return Ok(());
@@ -1070,6 +1124,22 @@ mod tests {
         assert_eq!(engine_problem(&newer, read), Some(EngineProblem::NewerAbi));
         let older = manifest(ENGINE_ABIS.start() - 1, &[]);
         assert_eq!(engine_problem(&older, read), Some(EngineProblem::OlderAbi));
+    }
+
+    #[test]
+    fn the_host_changes_only_the_build_directories() {
+        let mut state = HostState::new(PathBuf::from("/app"));
+        state.writable = vec![PathBuf::from("/app/dist"), PathBuf::from("/app/.lingxia")];
+        assert_eq!(
+            state.writable_path("dist/pages/a.js").ok(),
+            Some(PathBuf::from("/app/dist/pages/a.js"))
+        );
+        assert!(state.writable_path("/app/.lingxia/gpu-inputs.json").is_ok());
+        assert!(state.writable_path("/app/dist").is_ok());
+        assert!(state.writable_path("pages/index.tsx").is_err());
+        assert!(state.writable_path("dist/../pages/index.tsx").is_err());
+        assert!(state.writable_path("/app/dist-other/a.js").is_err());
+        assert!(state.writable_path("/etc/passwd").is_err());
     }
 
     #[test]
