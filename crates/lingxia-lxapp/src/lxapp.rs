@@ -99,6 +99,9 @@ pub use shutdown::{
 };
 pub(crate) mod security;
 mod surface;
+// Off Apple: navigation reaches the native host, which Apple's test stubs do not model.
+#[cfg(all(test, not(target_vendor = "apple")))]
+mod system_back_tests;
 pub use security::{LxAppSecurityPrivilege, is_public_network_address};
 pub mod tabbar;
 pub mod theme;

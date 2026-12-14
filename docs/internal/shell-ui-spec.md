@@ -923,6 +923,15 @@ Sidebar, pins, rail and sidebar actions do not render; an app that needs quick
 entries draws them itself. With more than one main, a drawer button showing
 their count opens the switcher.
 
+Android system Back handles overlays first, then the active lxapp's page
+history and leave guard. At a guest root it dismisses that guest. At another
+root page of the home lxapp it returns to the configured entry page; another
+Back at that entry backgrounds the host task, preserving its session and
+process. Only that explicit root outcome permits backgrounding: an empty
+stack, missing app, or failed navigation must not leave the host. Navbar Back
+remains page navigation. Three-button Back and the Android back gesture use
+the same dispatcher; this does not implement predictive-back animations.
+
 ### 9.2 Asides
 
 - An aside covers the main full screen. System Back and edge-swipe Back hide the

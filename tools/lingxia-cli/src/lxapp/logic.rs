@@ -2680,6 +2680,48 @@ mod tests {
     }
 
     #[test]
+    fn logic_bundle_has_no_unicode_property_escapes() {
+        // Harmony's JSVM rejects `\p{…}` when it parses the bundle, which
+        // fails every page of the app; dependencies are lowered too.
+        let temp = TempDir::new().unwrap();
+        write(
+            temp.path(),
+            "node_modules/tok/package.json",
+            r#"{"name":"tok","type":"module","exports":"./index.js"}"#,
+        );
+        write(
+            temp.path(),
+            "node_modules/tok/index.js",
+            "export const word = /[\\p{L}\\p{N}_./@+=%-]+/gu;\n",
+        );
+        write(
+            temp.path(),
+            "logic.js",
+            "import { word } from 'tok';\nconst upper = /^\\P{Lu}$/u;\nconst plain = /\\p{L}/;\nApp({ onLaunch() { return [word, upper, plain]; } });\n",
+        );
+        let bundle = build_test_bundle(temp.path(), "logic.js");
+        assert!(!bundle.contains("\\p{L}\\p{N}"), "{bundle}");
+        assert!(!bundle.contains("\\P{Lu}"), "{bundle}");
+        assert!(bundle.contains("_./@+=%-]+/gu"), "{bundle}");
+        // Without `u`, `\p` is a plain `p` and is left as written.
+        assert!(bundle.contains("/\\p{L}/"), "{bundle}");
+    }
+
+    #[test]
+    fn logic_bundle_keeps_null_escape_separate_from_lowered_digits() {
+        let temp = TempDir::new().unwrap();
+        write(
+            temp.path(),
+            "logic.js",
+            r"App({ onLaunch() { return /[\0\p{N}]/u; } });",
+        );
+
+        let bundle = build_test_bundle(temp.path(), "logic.js");
+
+        assert!(bundle.contains(r"/[\0\u{30}-\u{39}"), "{bundle}");
+    }
+
+    #[test]
     fn resolves_bare_esm_package_from_node_modules() {
         let temp = TempDir::new().unwrap();
         let module_path = temp.path().join("pages").join("home.ts");

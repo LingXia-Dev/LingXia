@@ -43,7 +43,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import android.content.pm.ActivityInfo
-import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import android.view.animation.AccelerateDecelerateInterpolator
@@ -612,37 +611,39 @@ class LxAppActivity : AppCompatActivity() {
         // Defer non-critical setup to post-layout
         rootContainer.post {
             // Setup back press handler
-            onBackPressedDispatcher.addCallback(object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    try {
+            onBackPressedDispatcher.addCallback(
+                this,
+                LxAppSystemBackCallback(
+                    activity = this,
+                    closeOverlay = {
                         // Close browser overlay first if showing (aligned with Harmony behavior)
                         if (LxAppBrowser.isShowing()) {
                             Log.d(TAG, "BackPress: dispatching to LxAppBrowser")
                             LxAppBrowser.handleBack()
-                            return
-                        }
-                        if (LxAppSurface.closeTopUser()) {
+                            true
+                        } else if (LxAppSurface.closeTopUser()) {
                             Log.d(TAG, "BackPress: closing top surface")
-                            return
-                        }
-                        if (sheet?.isShowing() == true && sheet?.handleBackPress() == true) {
+                            true
+                        } else if (sheet?.isShowing() == true && sheet?.handleBackPress() == true) {
                             Log.d(TAG, "BackPress: dispatched to SheetRegion")
-                            return
-                        }
-                        // A GPU page's open dialog or popover takes back before the page leaves.
-                        if (com.lingxia.view.GpuView.closeRequest(this@LxAppActivity)) return
-                        // A side panel over the main is put away whole; its apps stay open.
-                        if (aside.overlay) {
+                            true
+                        } else if (com.lingxia.view.GpuView.closeRequest(this@LxAppActivity)) {
+                            // A GPU page's open dialog or popover takes back before the page leaves.
+                            true
+                        } else if (aside.overlay) {
+                            // A side panel over the main is put away whole; its apps stay open.
                             aside.collapse()
-                            return
+                            true
+                        } else {
+                            false
                         }
+                    },
+                    dispatchBack = {
                         mainPane.currentWebView?.visibility = View.VISIBLE
                         NativeApi.onLxappEvent(appId, NativeApi.UI_EVENT_BACK_PRESS, "")
-                    } catch (e: Exception) {
-                        LxLog.e(TAG, "Error handling back press: ${e.message}")
-                    }
-                }
-            })
+                    },
+                ),
+            )
         }
     }
 

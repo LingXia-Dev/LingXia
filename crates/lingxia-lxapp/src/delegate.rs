@@ -24,6 +24,35 @@ pub enum LxAppUiEventType {
     PullDownRefresh = 4,
 }
 
+/// Native UI dispatch result. The integer values are shared with Android JNI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(i32)]
+pub enum LxAppUiEventResult {
+    Unhandled = 0,
+    Handled = 1,
+    /// System Back reached the home app's entry page. The host may background
+    /// its task; this is not a request to destroy the app or kill its process.
+    BackgroundHost = 2,
+}
+
+impl LxAppUiEventResult {
+    /// Boolean delegates consume root Back until their host supports the
+    /// explicit background outcome. Errors must never imply leaving the app.
+    pub fn is_handled(self) -> bool {
+        self != Self::Unhandled
+    }
+}
+
+impl From<bool> for LxAppUiEventResult {
+    fn from(handled: bool) -> Self {
+        if handled {
+            Self::Handled
+        } else {
+            Self::Unhandled
+        }
+    }
+}
+
 pub trait LxAppDelegate {
     /// Called when lxapp is opened
     /// Returns the resolved path that should be used
@@ -383,14 +412,25 @@ impl LxAppDelegate for LxApp {
     }
 
     fn on_lxapp_event(self: &Arc<Self>, event_type: LxAppUiEventType, data: String) -> bool {
+        self.on_lxapp_event_result(event_type, data).is_handled()
+    }
+}
+
+impl LxApp {
+    /// Dispatch UI input while preserving the host action requested by root Back.
+    pub fn on_lxapp_event_result(
+        self: &Arc<Self>,
+        event_type: LxAppUiEventType,
+        data: String,
+    ) -> LxAppUiEventResult {
         info!("UI event received: {:?}, data: {}", event_type, data).with_appid(self.appid.clone());
 
         let handled = match event_type {
-            LxAppUiEventType::TabBarClick => self.handle_tabbar_click(data),
-            LxAppUiEventType::CapsuleClick => self.handle_capsule_click(data),
-            LxAppUiEventType::NavigationClick => self.handle_navigation_click(data),
+            LxAppUiEventType::TabBarClick => self.handle_tabbar_click(data).into(),
+            LxAppUiEventType::CapsuleClick => self.handle_capsule_click(data).into(),
+            LxAppUiEventType::NavigationClick => self.handle_navigation_click(data).into(),
             LxAppUiEventType::BackPress => self.handle_back_press(),
-            LxAppUiEventType::PullDownRefresh => self.handle_pull_down_refresh(data),
+            LxAppUiEventType::PullDownRefresh => self.handle_pull_down_refresh(data).into(),
         };
 
         self.sync_host_ui();
@@ -620,37 +660,48 @@ impl LxApp {
         }
     }
 
-    /// Handle back button press (system or navigation)
-    pub(crate) fn handle_back_press(self: &Arc<Self>) -> bool {
+    /// System Back: page history, a root page's back handler or leave guard, guest dismissal,
+    /// home tab, then host background.
+    pub(crate) fn handle_back_press(self: &Arc<Self>) -> LxAppUiEventResult {
         let stack_size = self.get_page_stack_size();
-        info!("BackPress trigered, page stack size: {}", stack_size).with_appid(self.appid.clone());
+        info!("BackPress triggered, page stack size: {}", stack_size)
+            .with_appid(self.appid.clone());
 
-        if stack_size <= 1 {
-            // Back on the home root backgrounds the app and loses nothing, so only a
-            // back handler takes it; a leave guard is asked when an lxapp would close.
-            if self.current_page().is_ok_and(|page| {
-                if self.is_home_lxapp {
-                    page.holds_back()
-                } else {
-                    page.is_leave_guarded()
-                }
-            }) {
-                return self.user_leave(LeaveReason::Back).is_ok();
-            }
-            // The home root has nothing to leave: unhandled, so the host backgrounds the app.
+        if stack_size > 1 {
+            return self.user_leave(LeaveReason::Back).is_ok().into();
+        }
+
+        // Back on the home root backgrounds the app and loses nothing, so only a back
+        // handler takes it; a leave guard is asked when a guest lxapp would close.
+        if self.current_page().is_ok_and(|page| {
             if self.is_home_lxapp {
-                return false;
+                page.holds_back()
+            } else {
+                page.is_leave_guarded()
             }
+        }) {
+            return self.user_leave(LeaveReason::Back).is_ok().into();
+        }
+
+        if !self.is_home_lxapp {
             if let Some(manager) = lxapp::get_lxapps_manager() {
                 manager.remove_from_stack(&self.appid);
             }
             let _ = self
                 .platform
                 .hide_lxapp(self.appid.clone(), self.session_id());
-            return true;
+            return LxAppUiEventResult::Handled;
         }
 
-        self.user_leave(LeaveReason::Back).is_ok()
+        // Startup/teardown may have no page yet. Only a resolved home root
+        // authorizes leaving the host; an empty stack or failed navigation does not.
+        let Some(path) = self.peek_current_page_path() else {
+            return LxAppUiEventResult::Unhandled;
+        };
+        if path != self.config().get_initial_route() {
+            return self.go_home().is_ok().into();
+        }
+        LxAppUiEventResult::BackgroundHost
     }
 
     /// Leave the top page the way the user does: a page whose View guards
@@ -692,7 +743,7 @@ impl LxApp {
         if self.get_page_stack_size() > 1 {
             return self.leave(page, LeaveReason::Back).is_ok();
         }
-        self.handle_back_press()
+        self.handle_back_press() == LxAppUiEventResult::Handled
     }
 
     /// The guarded View's "yes" to [`Self::user_leave`]: do what the user
@@ -776,6 +827,7 @@ mod more_action_tests {
 
 #[cfg(test)]
 mod back_press_tests {
+    use crate::LxAppUiEventResult;
     use crate::appservice::LxAppWorkers;
     use crate::lxapp::{AppSessionClass, LxApp, TestApp, register_synthetic_lxapp};
     use crate::page::LeaveGuard;
@@ -805,7 +857,7 @@ mod back_press_tests {
         let app = TestApp(Arc::new(app));
         app.bind_arc();
         assert!(app.get_page_stack_size() <= 1);
-        assert!(!app.handle_back_press());
+        assert_eq!(app.handle_back_press(), LxAppUiEventResult::Unhandled);
         assert!(!app.can_go_back());
     }
 
@@ -840,13 +892,17 @@ mod back_press_tests {
             held: true,
             back: false,
         });
-        assert!(!app.handle_back_press());
+        assert_ne!(app.handle_back_press(), LxAppUiEventResult::Handled);
 
         home.set_leave_guard(LeaveGuard {
             held: true,
             back: true,
         });
-        assert!(app.handle_back_press(), "the back handler is asked");
+        assert_eq!(
+            app.handle_back_press(),
+            LxAppUiEventResult::Handled,
+            "the back handler is asked"
+        );
     }
 
     #[test]

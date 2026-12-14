@@ -84,7 +84,7 @@ pub use cache::product::{
     usage_bytes as product_cache_usage_bytes,
 };
 pub use cache::touch_access_time;
-pub use delegate::{LxAppDelegate, LxAppUiEventType};
+pub use delegate::{LxAppDelegate, LxAppUiEventResult, LxAppUiEventType};
 pub use error::EvalError;
 #[cfg(feature = "js-appservice")]
 pub use error::rong_error;
