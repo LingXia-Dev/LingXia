@@ -13,6 +13,8 @@ import {
   type VideoThumbnailOptions,
 } from '@lingxia/logic';
 
+/** Options as JSON from the View: each exclusive form kept, its `signal` dropped. */
+type WithoutSignal<T> = T extends unknown ? Omit<T, 'signal'> : never;
 type Mode = 'Pictures' | 'Videos' | 'ScanCode' | 'ImageInfo' | 'VideoTools' | 'SaveToAlbum';
 
 const MODES: readonly Mode[] = ['Pictures', 'Videos', 'ScanCode', 'ImageInfo', 'VideoTools', 'SaveToAlbum'];
@@ -105,7 +107,8 @@ export default definePage({
           return lx.media.videoThumbnail(path, options);
         },
         /** Yields the percentage done, then returns the compressed video. */
-        async *compressVideo({ path, options }: { path: string; options: CompressVideoOptions }) {
+        // A View payload is JSON: the stream's own cancel stands in for a signal.
+        async *compressVideo({ path, options }: { path: string; options: WithoutSignal<CompressVideoOptions> }) {
           compression?.cancel();
           const task = lx.media.compressVideo(path, options);
           compression = task;

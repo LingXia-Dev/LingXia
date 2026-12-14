@@ -32,7 +32,8 @@ export default definePage({
           const connectedWifi = await lx.network.wifi.current();
           page.set({ connectedWifi, status: 'connected' });
         },
-        async connectWifi(options: ConnectWifiOptions) {
+        // The View sends JSON; the page's own signal stands in for the call's.
+        async connectWifi(options: Omit<ConnectWifiOptions, 'signal'>) {
           const joined = await lx.network.wifi.connect({ ...options, signal: page.signal });
           if (joined.status === 'canceled') return;
           page.set({ status: 'requested' });
