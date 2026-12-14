@@ -1379,7 +1379,9 @@ export type CanvasContextResult = void | (() => void) | Promise<void | (() => vo
  */
 export type WebGPUCanvas = {
   getContext(type: "webgpu", options?: unknown): GPUCanvasContext;
-  getContext(type: string, options?: unknown): null;
+  getContext(type: "2d" | "webgl" | "webgl2" | "experimental-webgl" | "experimental-webgl2" | "bitmaprenderer", options?: unknown): null;
+  /** A type known only at run time may be `"webgpu"`. */
+  getContext(type: string, options?: unknown): GPUCanvasContext | null;
 } & Omit<LibOffscreenCanvas, "getContext">;
 /** The lib's `OffscreenCanvas` when the project has one, else View's. */
 type LibOffscreenCanvas = typeof globalThis extends { OffscreenCanvas: { prototype: infer C } } ? C : OffscreenCanvas;
@@ -1548,7 +1550,9 @@ export declare class OffscreenCanvas extends EventTarget {
   height: number;
   getContext(type: "2d", options?: { alpha?: boolean; willReadFrequently?: boolean }): OffscreenCanvasRenderingContext2D | null;
   getContext(type: "webgpu", options?: unknown): GPUCanvasContext | null;
-  getContext(type: string, options?: unknown): null;
+  getContext(type: "webgl" | "webgl2" | "experimental-webgl" | "experimental-webgl2" | "bitmaprenderer", options?: unknown): null;
+  /** A type known only at run time may be `"2d"` or `"webgpu"`. */
+  getContext(type: string, options?: unknown): OffscreenCanvasRenderingContext2D | GPUCanvasContext | null;
   /** Snapshots the canvas's pixels into an `ImageBitmap` and clears the canvas. */
   transferToImageBitmap(): ImageBitmap;
   /** Encodes the canvas as a `Blob` (`image/png` by default, or `image/jpeg`). */

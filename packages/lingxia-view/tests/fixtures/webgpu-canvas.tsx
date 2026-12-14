@@ -1,7 +1,7 @@
 // The event's canvas goes straight into the engines, with no cast, under either lib.
 import { WebGPURenderer } from 'three/webgpu';
 import { Application, autoDetectRenderer } from 'pixi.js';
-import { useCanvas, useElement, type CanvasContextEvent, type CanvasProps, type CanvasResizeEvent } from '../../src/index.js';
+import { OffscreenCanvas, useCanvas, useElement, type CanvasContextEvent, type OffscreenCanvasRenderingContext2D, type CanvasProps, type CanvasResizeEvent } from '../../src/index.js';
 
 export async function openThree(event: CanvasContextEvent) {
   const renderer = new WebGPURenderer({ canvas: event.canvas, antialias: true });
@@ -24,6 +24,21 @@ export function contexts(event: CanvasContextEvent) {
   const flat: null = event.canvas.getContext('2d');
   const signal: AbortSignal = event.signal;
   return [context, none, flat, signal];
+}
+
+export function dynamicContexts(event: CanvasContextEvent, type: string) {
+  // A type known only at run time may name the supported context.
+  const maybe: GPUCanvasContext | null = event.canvas.getContext(type);
+  // @ts-expect-error it may be null
+  const sure: GPUCanvasContext = event.canvas.getContext(type);
+  const offscreen = new OffscreenCanvas(4, 4);
+  const flat: OffscreenCanvasRenderingContext2D | null = offscreen.getContext('2d');
+  const gpu: GPUCanvasContext | null = offscreen.getContext('webgpu');
+  const none: null = offscreen.getContext('webgl');
+  const either: OffscreenCanvasRenderingContext2D | GPUCanvasContext | null = offscreen.getContext(type);
+  // @ts-expect-error a run-time type may be 2D, not only WebGPU
+  const onlyGpu: GPUCanvasContext | null = offscreen.getContext(type);
+  return [maybe, sure, flat, gpu, none, either, onlyGpu];
 }
 
 export function page(resize: (event: CanvasResizeEvent) => void) {
