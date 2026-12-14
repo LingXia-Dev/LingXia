@@ -133,11 +133,10 @@ internal object NativeApi {
     external fun splashMinDurationMs(): Long
 
     /**
-     * Touch-through dev mark text, or empty when the mark stays hidden.
-     * `compact` is the phone tab: a session port replaces `DEV`.
+     * Dev mark state: 0=hidden, 1=DEV, 2=PAIR, 3=disconnected, 4=connected.
      */
     @JvmStatic
-    external fun devMark(compact: Boolean): String
+    external fun devMark(): Int
 
     /**
      * A theme role as `#RRGGBB`: [appId]'s theme, or the host's for an empty id; empty

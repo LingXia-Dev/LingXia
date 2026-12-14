@@ -173,8 +173,13 @@ pub fn dev_session_active() -> bool {
         return true;
     }
     lingxia_host_config::app_config()
-        .and_then(|config| config.dev_ws_url.as_deref())
-        .map(|value| !value.trim().is_empty())
+        .map(|config| {
+            config
+                .dev_ws_url
+                .as_deref()
+                .is_some_and(|value| !value.trim().is_empty())
+                || config.dev_pairing.is_some()
+        })
         .unwrap_or(false)
 }
 

@@ -83,11 +83,17 @@ public enum Lingxia {
     public static func initializeRuntime() throws -> LxAppRuntimeInfo {
         CrashBacktrace.install()
         installNotificationDelegate()
+        #if os(iOS)
+        DevPairingManager.shared.bootstrapBeforePrefetch()
+        #endif
         if LxAppRuntime.shared.info == nil { LxAppDevBundles.waitPumpingRunLoop() }
         do {
             let info = try LxAppRuntime.shared.initialize()
             #if os(macOS)
             macOSLxApp.installLifecycleObservers()
+            #endif
+            #if os(iOS)
+            DevPairingManager.shared.startBrowsing()
             #endif
             DevServiceMarkWindow.attachIfNeeded()
             return info

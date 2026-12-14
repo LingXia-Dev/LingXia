@@ -863,11 +863,10 @@ pub fn on_pushlink_received(url: String, trigger: i32) -> i32 {
     lingxia_service::applink::deliver(&url)
 }
 
-/// Touch-through dev mark text. Empty when the mark stays hidden.
-/// `compact` is the phone tab: a session port replaces `DEV`.
+/// Dev mark state: 0=hidden, 1=DEV, 2=PAIR, 3=disconnected, 4=connected.
 #[napi]
-pub fn dev_mark(compact: bool) -> String {
-    lingxia_host_config::dev_mark(compact).unwrap_or_default()
+pub fn dev_mark() -> i32 {
+    lingxia_host_config::dev_mark() as i32
 }
 
 /// Get current active LxApp ID and path from Rust stack

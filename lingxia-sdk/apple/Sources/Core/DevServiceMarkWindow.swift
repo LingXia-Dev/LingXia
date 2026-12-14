@@ -1,23 +1,12 @@
 import Foundation
 
 @_silgen_name("lingxia_dev_mark")
-private func lingxiaDevMark(_ compact: Int32, _ out: UnsafeMutablePointer<UInt8>?, _ outLen: Int32) -> Int32
-
-/// Touch-through dev mark. `nil` keeps it hidden.
-/// `compact` is the phone tab: a session port replaces `DEV`.
-private func devMark(compact: Bool) -> String? {
-    let needed = lingxiaDevMark(compact ? 1 : 0, nil, 0)
-    guard needed > 0 else { return nil }
-    var buffer = [UInt8](repeating: 0, count: Int(needed))
-    let written = lingxiaDevMark(compact ? 1 : 0, &buffer, needed)
-    guard written == needed else { return nil }
-    return String(bytes: buffer, encoding: .utf8)
-}
+private func lingxiaDevMark() -> Int32
 
 /// A dev session or dev service drives this process: lxapp code and automation ask for its
 /// windows, not only the user.
 enum DevSession {
-    static var attached: Bool { devMark(compact: false) != nil }
+    static var attached: Bool { lingxiaDevMark() != 0 }
 }
 
 #if os(iOS)
@@ -33,7 +22,7 @@ enum DevServiceMarkWindow {
     private static var watching = false
 
     static func attachIfNeeded() {
-        guard devMark(compact: true) != nil else { return }
+        guard lingxiaDevMark() != 0 else { return }
         watchScenes()
         for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
             attach(to: scene)
@@ -51,7 +40,10 @@ enum DevServiceMarkWindow {
         center.addObserver(forName: UIScene.didDisconnectNotification, object: nil, queue: .main) { note in
             guard let scene = note.object as? UIWindowScene else { return }
             Task { @MainActor in
-                windows.removeValue(forKey: ObjectIdentifier(scene))?.isHidden = true
+                if let win = windows.removeValue(forKey: ObjectIdentifier(scene)) {
+                    (win.rootViewController as? DevServiceMarkViewController)?.invalidateWatchers()
+                    win.isHidden = true
+                }
             }
         }
     }
@@ -62,7 +54,7 @@ enum DevServiceMarkWindow {
         let mark = PassThroughWindow(windowScene: scene)
         mark.windowLevel = .alert + 2
         mark.backgroundColor = .clear
-        mark.isUserInteractionEnabled = false
+        mark.isUserInteractionEnabled = true
         mark.rootViewController = DevServiceMarkViewController()
         mark.isHidden = false
         windows[id] = mark
@@ -78,11 +70,39 @@ enum DevServiceMarkWindow {
 
 private final class PassThroughWindow: UIWindow {
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        nil
+        guard let vc = rootViewController as? DevServiceMarkViewController,
+              vc.isPairingInteractive else {
+            return nil
+        }
+        let converted = convert(point, to: vc.chipView)
+        return vc.chipView.bounds.contains(converted) ? vc.chipView : nil
     }
 }
 
 private final class DevServiceMarkViewController: UIViewController {
+    let chipView = UIView()
+    private let dotView = UIView()
+    private let labelView = UILabel()
+    private var chipHeightConstraint: NSLayoutConstraint?
+    private var dotTopConstraint: NSLayoutConstraint?
+    private var dotCenterYConstraint: NSLayoutConstraint?
+    private var lastMarkState: Int32 = -1
+    private var statusObserver: NSObjectProtocol?
+    private var statusTimer: Timer?
+
+    var isPairingInteractive: Bool {
+        lingxiaDevMark() >= 2 && DevPairingManager.shared.isAvailable
+    }
+
+    func invalidateWatchers() {
+        statusTimer?.invalidate()
+        statusTimer = nil
+        if let obs = statusObserver {
+            NotificationCenter.default.removeObserver(obs)
+            statusObserver = nil
+        }
+    }
+
     // The topmost full-screen window decides the status bar, and this one sits above the app's:
     // it passes on what the app window's visible controller asks for.
     private var app: UIViewController? {
@@ -103,52 +123,102 @@ private final class DevServiceMarkViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .clear
-        view.isUserInteractionEnabled = false
 
-        let chip = UIView()
-        chip.translatesAutoresizingMaskIntoConstraints = false
-        chip.backgroundColor = UIColor(red: 198.0 / 255.0, green: 40.0 / 255.0, blue: 40.0 / 255.0, alpha: 1)
-        chip.layer.cornerRadius = 12
-        chip.layer.maskedCorners = [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
-        chip.isUserInteractionEnabled = false
+        chipView.translatesAutoresizingMaskIntoConstraints = false
+        chipView.layer.cornerRadius = 12
+        chipView.layer.maskedCorners = [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
+        let tap = UITapGestureRecognizer(target: self, action: #selector(chipTapped))
+        chipView.addGestureRecognizer(tap)
 
-        let dot = UIView()
-        dot.translatesAutoresizingMaskIntoConstraints = false
-        dot.backgroundColor = .white
-        dot.layer.cornerRadius = 3
-        dot.isUserInteractionEnabled = false
+        dotView.translatesAutoresizingMaskIntoConstraints = false
+        dotView.layer.cornerRadius = 3.5
+        dotView.isUserInteractionEnabled = false
 
-        let text = devMark(compact: true) ?? "DEV"
-        let word = text.count <= 3
-        let textWidth: CGFloat = word ? 36 : CGFloat(text.count * 8 + 4)
-        let chipHeight: CGFloat = word ? 60 : textWidth + 28
-        let label = UILabel()
-        label.translatesAutoresizingMaskIntoConstraints = false
-        label.text = text
-        label.font = .systemFont(ofSize: 11, weight: .medium)
-        label.textColor = .white
-        label.textAlignment = .center
-        label.transform = CGAffineTransform(rotationAngle: -.pi / 2)
-        label.isUserInteractionEnabled = false
+        labelView.translatesAutoresizingMaskIntoConstraints = false
+        labelView.font = .systemFont(ofSize: 11, weight: .medium)
+        labelView.textColor = .white
+        labelView.textAlignment = .center
+        labelView.transform = CGAffineTransform(rotationAngle: -.pi / 2)
+        labelView.isUserInteractionEnabled = false
 
-        chip.addSubview(dot)
-        chip.addSubview(label)
-        view.addSubview(chip)
+        chipView.addSubview(dotView)
+        chipView.addSubview(labelView)
+        view.addSubview(chipView)
 
+        let heightConstraint = chipView.heightAnchor.constraint(equalToConstant: 60)
+        chipHeightConstraint = heightConstraint
+        let topConstraint = dotView.topAnchor.constraint(equalTo: chipView.topAnchor, constant: 8)
+        let centerYConstraint = dotView.centerYAnchor.constraint(equalTo: chipView.centerYAnchor)
+        dotTopConstraint = topConstraint
+        dotCenterYConstraint = centerYConstraint
         NSLayoutConstraint.activate([
-            chip.widthAnchor.constraint(equalToConstant: 24),
-            chip.heightAnchor.constraint(equalToConstant: chipHeight),
-            dot.widthAnchor.constraint(equalToConstant: 6),
-            dot.heightAnchor.constraint(equalToConstant: 6),
-            dot.centerXAnchor.constraint(equalTo: chip.centerXAnchor),
-            dot.topAnchor.constraint(equalTo: chip.topAnchor, constant: 8),
-            label.widthAnchor.constraint(equalToConstant: textWidth),
-            label.heightAnchor.constraint(equalToConstant: 16),
-            label.centerXAnchor.constraint(equalTo: chip.centerXAnchor),
-            label.centerYAnchor.constraint(equalTo: chip.centerYAnchor, constant: word ? 7 : 8),
-            chip.leftAnchor.constraint(equalTo: view.leftAnchor),
-            chip.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            chipView.widthAnchor.constraint(equalToConstant: 24),
+            heightConstraint,
+            dotView.widthAnchor.constraint(equalToConstant: 7),
+            dotView.heightAnchor.constraint(equalToConstant: 7),
+            dotView.centerXAnchor.constraint(equalTo: chipView.centerXAnchor),
+            topConstraint,
+            labelView.widthAnchor.constraint(equalToConstant: 44),
+            labelView.heightAnchor.constraint(equalToConstant: 16),
+            labelView.centerXAnchor.constraint(equalTo: chipView.centerXAnchor),
+            labelView.centerYAnchor.constraint(equalTo: chipView.centerYAnchor, constant: 7),
+            chipView.leftAnchor.constraint(equalTo: view.leftAnchor),
+            chipView.centerYAnchor.constraint(equalTo: view.centerYAnchor),
         ])
+
+        applyCurrentState()
+        statusObserver = NotificationCenter.default.addObserver(
+            forName: .lingxiaDevPairingStatusDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.applyCurrentState() }
+        }
+        if DevPairingManager.shared.isAvailable {
+            statusTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.applyCurrentState() }
+            }
+        }
+    }
+
+    @objc private func chipTapped() {
+        guard isPairingInteractive else { return }
+        DevPairingManager.shared.presentPairingPanel(from: nil)
+    }
+
+    private func applyCurrentState() {
+        let markState = lingxiaDevMark()
+        guard markState != lastMarkState else { return }
+        lastMarkState = markState
+        let dotOnly = markState == 3 || markState == 4
+        dotTopConstraint?.isActive = !dotOnly
+        dotCenterYConstraint?.isActive = dotOnly
+        switch markState {
+        case 2: // Pair -> clickable PAIR
+            chipView.backgroundColor = UIColor(red: 217.0 / 255.0, green: 119.0 / 255.0, blue: 6.0 / 255.0, alpha: 0.95)
+            dotView.backgroundColor = .white
+            labelView.text = "PAIR"
+            labelView.isHidden = false
+            chipHeightConstraint?.constant = 64
+        case 3: // Disconnected -> clickable red dot
+            chipView.backgroundColor = UIColor(white: 0.12, alpha: 0.85)
+            dotView.backgroundColor = UIColor(red: 239.0 / 255.0, green: 68.0 / 255.0, blue: 68.0 / 255.0, alpha: 1)
+            labelView.text = nil
+            labelView.isHidden = true
+            chipHeightConstraint?.constant = 24
+        case 4: // Connected -> clickable green dot
+            chipView.backgroundColor = UIColor(white: 0.12, alpha: 0.85)
+            dotView.backgroundColor = UIColor(red: 34.0 / 255.0, green: 197.0 / 255.0, blue: 94.0 / 255.0, alpha: 1)
+            labelView.text = nil
+            labelView.isHidden = true
+            chipHeightConstraint?.constant = 24
+        default: // Dev (1) -> non-clickable DEV mark
+            chipView.backgroundColor = UIColor(red: 198.0 / 255.0, green: 40.0 / 255.0, blue: 40.0 / 255.0, alpha: 1)
+            dotView.backgroundColor = .white
+            labelView.text = "DEV"
+            labelView.isHidden = false
+            chipHeightConstraint?.constant = 60
+        }
     }
 }
 #endif
@@ -165,7 +235,7 @@ enum DevServiceMarkWindow {
     private static var watching = false
 
     static func attachIfNeeded() {
-        guard devMark(compact: false) != nil else { return }
+        guard lingxiaDevMark() != 0 else { return }
         watch()
         guard let app = NSApp else { return }
         for window in app.windows {
@@ -208,16 +278,14 @@ enum DevServiceMarkWindow {
     }
 
     private static func attach(to window: NSWindow) {
-        guard let label = devMark(compact: false) else { return }
+        guard lingxiaDevMark() != 0 else { return }
         guard hostsMark(window) else { return }
         let id = ObjectIdentifier(window)
         if marks[id] != nil {
             raise(on: window)
             return
         }
-        // Size the panel to the chip: a content view is resized to its
-        // panel, so a fixed rect would clip a long label such as a port.
-        let chip = ChipView(label: label)
+        let chip = ChipView(label: "DEV")
         let panel = NSPanel(
             contentRect: NSRect(origin: .zero, size: chip.frame.size),
             styleMask: [.borderless, .nonactivatingPanel],

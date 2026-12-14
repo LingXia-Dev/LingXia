@@ -128,6 +128,7 @@ pub fn launch(
         main_activity: None,
         device_id: device,
         restart,
+        dev_bootstrap: None,
     };
 
     p.run(&run_config)?;

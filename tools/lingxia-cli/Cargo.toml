@@ -103,8 +103,9 @@ tiny-skia = { workspace = true }
 usvg = { workspace = true }
 roxmltree = "0.21"
 jsonschema = "0.58"
-lingxia-control-protocol = { workspace = true, features = ["broker", "project"] }
+lingxia-control-protocol = { workspace = true, features = ["broker", "project", "dev-pairing"] }
 lingxia-log = { workspace = true }
+mdns-sd = "0.22"
 
 # LxApp build — oxc-based JS/TS compilation
 oxc_parser = "0.152"

@@ -394,7 +394,21 @@ pub fn session_ended() {
 static MOCK_BOOTSTRAP: std::sync::LazyLock<tokio::sync::watch::Sender<bool>> =
     std::sync::LazyLock::new(|| {
         // Home Logic can start before HostAddon::start_services dials the bridge.
-        tokio::sync::watch::channel(lxapp::is_dev_session()).0
+        // An unpaired mobile dev-pairing build must NOT enter the 30s mock wait.
+        let initial = match lingxia_host_config::app_config() {
+            Some(cfg) if cfg.dev_pairing.is_some() && cfg.dev_ws_url.is_none() => {
+                matches!(
+                    lingxia_host_config::dev_pairing_status(),
+                    lingxia_host_config::DevPairingStatus::Connected
+                        | lingxia_host_config::DevPairingStatus::Disconnected
+                ) || cfg
+                    .dev_pairing
+                    .as_ref()
+                    .is_some_and(|p| p.has_prepaired_bootstrap())
+            }
+            _ => lxapp::is_dev_session(),
+        };
+        tokio::sync::watch::channel(initial).0
     });
 
 pub fn session_starting() {

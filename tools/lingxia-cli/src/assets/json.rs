@@ -18,10 +18,21 @@ use super::ui::effective_ui_config;
 /// - `env` is always emitted (defaults to `prod`).
 /// - `appLinks.hosts` is the build-env list. Signing reads this list.
 /// - `appLinks.hostsByEnv` retains every configured env, like `lingxiaServers`.
+#[cfg(test)]
 pub(super) fn build_app_json_from_config(
     config: &LingXiaConfig,
     home_bundle: Option<&PreparedResourceBundle>,
     dev_ws_url: Option<&str>,
+    resolved_env: &ResolvedEnv,
+) -> Result<String> {
+    build_app_json_from_config_with_pairing(config, home_bundle, dev_ws_url, None, resolved_env)
+}
+
+pub(super) fn build_app_json_from_config_with_pairing(
+    config: &LingXiaConfig,
+    home_bundle: Option<&PreparedResourceBundle>,
+    dev_ws_url: Option<&str>,
+    dev_pairing: Option<&lingxia_host_config::DevPairingConfig>,
     resolved_env: &ResolvedEnv,
 ) -> Result<String> {
     let app = config
@@ -41,7 +52,7 @@ pub(super) fn build_app_json_from_config(
             serde_json::to_value(&app.product_names)?,
         );
     }
-    let dev_session = dev_ws_url.is_some_and(|url| !url.trim().is_empty());
+    let dev_session = dev_ws_url.is_some_and(|url| !url.trim().is_empty()) || dev_pairing.is_some();
     if dev_session {
         // A dev session's lxapps carry the pseudo-languages; the host must let a preference for one through.
         let mut languages = app.product_languages();
@@ -106,6 +117,9 @@ pub(super) fn build_app_json_from_config(
                 serde_json::json!(dev_bundle_base_url),
             );
         }
+    }
+    if let Some(pairing) = dev_pairing {
+        obj.insert("devPairing".to_string(), serde_json::to_value(pairing)?);
     }
     if let Some(app_links) = app_links_json(config, resolved_env) {
         obj.insert("appLinks".to_string(), app_links);

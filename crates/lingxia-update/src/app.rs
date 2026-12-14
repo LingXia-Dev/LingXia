@@ -403,6 +403,7 @@ mod tests {
             splash: None,
             dev_ws_url: None,
             dev_bundle_base_url: None,
+            dev_pairing: None,
             app_links: None,
             theme: None,
             settings_destination: None,

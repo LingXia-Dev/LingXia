@@ -16,8 +16,11 @@ use icons::PreparedAppUiIcon;
 #[cfg(test)]
 use icons::validate_app_ui_svg_icon;
 use icons::{prepare_app_ui_icons, sync_windows_design_icons};
+#[cfg(test)]
+use json::build_app_json_from_config;
 use json::{
-    build_app_json_from_config, build_ui_json_from_config, build_windows_ui_json_from_config,
+    build_app_json_from_config_with_pairing, build_ui_json_from_config,
+    build_windows_ui_json_from_config,
 };
 use runtime_asset::prepare_runtime_asset;
 use std::collections::HashSet;
@@ -76,7 +79,36 @@ pub(crate) fn prepare_windows_design_icon_assets(assets_root: &Path) -> Result<(
 /// never write the same output; `None` builds into `<bundle>/dist`.
 pub(crate) type DevOutput<'a> = Option<&'a dyn Fn(&str) -> PathBuf>;
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn prepare_configured_host_assets(
+    project_root: &Path,
+    config: &LingXiaConfig,
+    build_profile: BuildProfile,
+    progress_override: Option<&str>,
+    dev: bool,
+    platforms: &[platform::detector::PlatformType],
+    explicit_platforms: bool,
+    dev_ws_url: Option<&str>,
+    resolved_env: &crate::config::ResolvedEnv,
+    dev_output: DevOutput<'_>,
+) -> Result<()> {
+    prepare_configured_host_assets_with_pairing(
+        project_root,
+        config,
+        build_profile,
+        progress_override,
+        dev,
+        platforms,
+        explicit_platforms,
+        dev_ws_url,
+        None,
+        resolved_env,
+        dev_output,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn prepare_configured_host_assets_with_pairing(
     project_root: &Path,
     config: &LingXiaConfig,
     build_profile: BuildProfile,
@@ -85,6 +117,7 @@ pub(crate) fn prepare_configured_host_assets(
     platforms: &[platform::detector::PlatformType],
     _explicit_platforms: bool,
     dev_ws_url: Option<&str>,
+    dev_pairing: Option<&lingxia_host_config::DevPairingConfig>,
     resolved_env: &crate::config::ResolvedEnv,
     dev_output: DevOutput<'_>,
 ) -> Result<()> {
@@ -117,8 +150,13 @@ pub(crate) fn prepare_configured_host_assets(
         dev_output,
         &mut cache,
     )?;
-    let mut app_json =
-        build_app_json_from_config(config, home_bundle.as_ref(), dev_ws_url, resolved_env)?;
+    let mut app_json = build_app_json_from_config_with_pairing(
+        config,
+        home_bundle.as_ref(),
+        dev_ws_url,
+        dev_pairing,
+        resolved_env,
+    )?;
     if let Some(app) = config.app.as_ref()
         && let Some(text) = crate::sdk_text::load(project_root, &app.product_languages())?
     {

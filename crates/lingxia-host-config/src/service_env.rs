@@ -126,6 +126,51 @@ pub fn service_env() -> AppEnv {
     running_snapshot().service_env
 }
 
+use std::sync::atomic::{AtomicU8, Ordering as AtomicOrdering};
+
+/// Live pairing/connection state reported by a mobile `dev-bridge` build.
+/// Release builds never call [`set_dev_pairing_status`], so the status stays
+/// [`DevPairingStatus::Disabled`] and the `DEV` service-env mark stays non-clickable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum DevPairingStatus {
+    Disabled = 0,
+    Unpaired = 1,
+    Disconnected = 2,
+    Connected = 3,
+}
+
+static DEV_PAIRING_STATUS: AtomicU8 = AtomicU8::new(DevPairingStatus::Disabled as u8);
+
+pub fn set_dev_pairing_status(status: DevPairingStatus) {
+    DEV_PAIRING_STATUS.store(status as u8, AtomicOrdering::Release);
+}
+
+pub fn dev_pairing_status() -> DevPairingStatus {
+    match DEV_PAIRING_STATUS.load(AtomicOrdering::Acquire) {
+        1 => DevPairingStatus::Unpaired,
+        2 => DevPairingStatus::Disconnected,
+        3 => DevPairingStatus::Connected,
+        _ => DevPairingStatus::Disabled,
+    }
+}
+
+/// Visual state of the host dev mark overlay across all platforms.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum DevMark {
+    /// Hidden (Runner, or release prod build on prod cloud server).
+    Hidden = 0,
+    /// Non-clickable red `DEV` badge (prod build on `dev` cloud server, or desktop `lingxia dev`).
+    Dev = 1,
+    /// Clickable amber `PAIR` pill (mobile `dev-bridge` build with no paired CLI).
+    Pair = 2,
+    /// Clickable dark pill with red dot (mobile `dev-bridge` build, paired & offline).
+    Disconnected = 3,
+    /// Clickable dark pill with green dot (mobile `dev-bridge` build, paired & connected).
+    Connected = 4,
+}
+
 fn dev_service_mark(build_env: AppEnv, service_env: AppEnv) -> bool {
     build_env == AppEnv::Prod && service_env == AppEnv::Dev
 }
@@ -141,18 +186,22 @@ fn dev_session_port() -> Option<u16> {
         .and_then(dev_ws_port)
 }
 
-/// Text of the touch-through dev mark, or `None` when it stays hidden.
+/// Visual state of the host dev mark overlay.
 ///
-/// One mark covers both signals. A prod build on the dev service says `DEV`.
-/// A baked `devWsUrl` contributes the port the process dials. `compact` is
-/// the phone tab, which fits one token, so a port replaces `DEV`. A desktop
-/// chip shows the port, and `DEV` plus the port when both apply.
-/// Runners never show the mark; their dev connection remains active.
-pub fn dev_mark(compact: bool) -> Option<String> {
+/// Runners always return [`DevMark::Hidden`]; mobile `dev-bridge` builds return
+/// their live pairing state; desktop `lingxia dev` sessions and prod builds
+/// switched to the `dev` service environment return [`DevMark::Dev`].
+pub fn dev_mark() -> DevMark {
     if crate::runner_active() {
-        return None;
+        return DevMark::Hidden;
     }
-    dev_mark_from(dev_service_banner(), dev_session_port(), compact)
+    match dev_pairing_status() {
+        DevPairingStatus::Unpaired => return DevMark::Pair,
+        DevPairingStatus::Disconnected => return DevMark::Disconnected,
+        DevPairingStatus::Connected => return DevMark::Connected,
+        DevPairingStatus::Disabled => {}
+    }
+    dev_mark_from(dev_service_banner(), dev_session_port())
 }
 
 fn dev_ws_port(url: &str) -> Option<u16> {
@@ -168,13 +217,11 @@ fn dev_ws_port(url: &str) -> Option<u16> {
     (port != 0).then_some(port)
 }
 
-fn dev_mark_from(service: bool, port: Option<u16>, compact: bool) -> Option<String> {
-    match (service, port, compact) {
-        (false, None, _) => None,
-        (true, None, _) => Some("DEV".to_string()),
-        (_, Some(port), true) => Some(port.to_string()),
-        (false, Some(port), false) => Some(port.to_string()),
-        (true, Some(port), false) => Some(format!("DEV {port}")),
+fn dev_mark_from(service: bool, port: Option<u16>) -> DevMark {
+    if service || port.is_some() {
+        DevMark::Dev
+    } else {
+        DevMark::Hidden
     }
 }
 
@@ -526,6 +573,7 @@ mod tests {
             splash: None,
             dev_ws_url: None,
             dev_bundle_base_url: None,
+            dev_pairing: None,
             app_links: None,
             theme: None,
             settings_destination: None,
@@ -898,27 +946,11 @@ mod tests {
     }
 
     #[test]
-    fn dev_mark_shows_the_service_word_or_the_session_port() {
-        assert_eq!(dev_mark_from(false, None, true), None);
-        assert_eq!(dev_mark_from(false, None, false), None);
-        assert_eq!(dev_mark_from(true, None, true).as_deref(), Some("DEV"));
-        assert_eq!(dev_mark_from(true, None, false).as_deref(), Some("DEV"));
-        assert_eq!(
-            dev_mark_from(false, Some(39123), true).as_deref(),
-            Some("39123")
-        );
-        assert_eq!(
-            dev_mark_from(false, Some(39123), false).as_deref(),
-            Some("39123")
-        );
-        assert_eq!(
-            dev_mark_from(true, Some(39123), true).as_deref(),
-            Some("39123")
-        );
-        assert_eq!(
-            dev_mark_from(true, Some(39123), false).as_deref(),
-            Some("DEV 39123")
-        );
+    fn dev_mark_shows_dev_for_service_or_session() {
+        assert_eq!(dev_mark_from(false, None), DevMark::Hidden);
+        assert_eq!(dev_mark_from(true, None), DevMark::Dev);
+        assert_eq!(dev_mark_from(false, Some(39123)), DevMark::Dev);
+        assert_eq!(dev_mark_from(true, Some(39123)), DevMark::Dev);
     }
 
     #[test]

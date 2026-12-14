@@ -184,6 +184,13 @@ impl IosPlatform {
                 crate::splash::ResolvedSplash::resolve(&config.project_root, splash, theme_id)
             })
             .transpose()?;
+        let dev_bonjour = config.native_features.iter().any(|f| {
+            f == "dev-bridge"
+                || f.ends_with("/dev-bridge")
+                || f == "devtools"
+                || f.ends_with("/devtools")
+        });
+
         let bundle_config = AppBundleConfig {
             bundle_id,
             bundle_name,
@@ -193,6 +200,7 @@ impl IosPlatform {
             info_plist_path: info_plist,
             splash_ground: splash.as_ref().map(|s| s.ground().clone()),
             product_version: app_config.product_version.clone(),
+            dev_bonjour,
         };
 
         let app_bundle = AppBundler::create_app_bundle(

@@ -1,6 +1,8 @@
 use crate::cargo::resolve_build_profile;
 use crate::config::{LingXiaConfig, append_native_features};
-use crate::host_assets::{prepare_configured_host_assets, prepare_windows_design_icon_assets};
+use crate::host_assets::{
+    prepare_configured_host_assets_with_pairing, prepare_windows_design_icon_assets,
+};
 use crate::platform::detector::PlatformType;
 use crate::platform::{self, BuildConfig, BuildProfile, InstallConfig, Platform, RunConfig};
 use anyhow::{Context, Result, anyhow};
@@ -24,6 +26,7 @@ pub(crate) mod log_store;
 mod lxapp_manifest;
 mod lxapp_watch;
 mod mocks;
+pub(crate) mod pairing;
 pub(crate) mod playground;
 mod server;
 mod session_output;
@@ -101,8 +104,38 @@ pub struct DevExecuteOptions {
     /// `--mock all|none`: the session's mock baseline, over
     /// `mocks/config.json`.
     pub mock: Option<lingxia_control_protocol::mock::MockMode>,
+    /// `--session`: attach a standalone lxapp to a running host dev session.
+    pub session: Option<String>,
+    /// Open a standalone lxapp automatically on the device (`--no-open` clears it).
+    pub open: bool,
     pub action: Option<DevSessionAction>,
 }
+
+/// Error returned when `--background` needs interactive mobile pairing first.
+#[derive(Debug)]
+pub struct NeedsPairingError {
+    pub platform: String,
+}
+
+impl NeedsPairingError {
+    pub fn new(platform: impl Into<String>) -> Self {
+        Self {
+            platform: platform.into(),
+        }
+    }
+}
+
+impl std::fmt::Display for NeedsPairingError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "No paired {} device. Run `lingxia dev -p {}` in the foreground once to complete pairing.",
+            self.platform, self.platform
+        )
+    }
+}
+
+impl std::error::Error for NeedsPairingError {}
 
 /// A session on the host app already installed: nothing native is built or installed.
 #[derive(Clone, Copy)]
@@ -112,15 +145,9 @@ pub struct InstalledHost {
 }
 
 pub enum DevSessionAction {
-    Stop {
-        session: Option<String>,
-    },
-    Listen {
-        port: Option<u16>,
-        session: Option<String>,
-        /// Open the lxapp in the app once attached (`--no-open` clears it).
-        open: bool,
-    },
+    Stop { session: Option<String> },
+    Pair { platform: Option<String> },
+    Devices { unpair: Option<String> },
 }
 
 /// `-p runner`: the lxapp in the local desktop Runner — what `lingxia dev`
@@ -142,6 +169,7 @@ struct DevContext {
     installed: Option<InstalledHost>,
     resolved_env: crate::config::ResolvedEnv,
     extra_native_features: Vec<String>,
+    background: bool,
     stop_requested: Arc<AtomicBool>,
 }
 
@@ -161,10 +189,7 @@ fn host_only_flag(options: &DevExecuteOptions, runner_requested: bool) -> Option
         (options.headless, "`--headless`"),
         (options.reinstall, "`--reinstall`"),
         (options.build_only, "`--build-only`"),
-        (
-            options.installed.is_some(),
-            "`--installed` or `--no-launch`",
-        ),
+        (options.installed.is_some(), "`--no-build` or `--no-launch`"),
         (options.env_version.is_some(), "`--env`"),
         (options.provider_path.is_some(), "`--provider-path`"),
         (options.progress.is_some(), "`--progress`"),
@@ -173,33 +198,34 @@ fn host_only_flag(options: &DevExecuteOptions, runner_requested: bool) -> Option
     .find_map(|(set, flag)| set.then_some(flag))
 }
 
-/// Only a forwarded phone dials a loopback address a later session serves: an iOS device
-/// dials the Mac over the LAN with a session token, and a desktop app has no installed copy
-/// for `--installed` to attach to.
+/// Mobile platforms produce a pairing-enabled dev host with no baked address,
+/// usable with `lingxia dev --installed` (USB or wireless pairing).
 fn refuse_build_only(platform: &PlatformType) -> Result<()> {
-    if matches!(platform, PlatformType::Android | PlatformType::Harmony) {
+    if matches!(
+        platform,
+        PlatformType::Android | PlatformType::Harmony | PlatformType::Ios
+    ) {
         return Ok(());
     }
     Err(anyhow!(
-        "`--build-only` builds a host that `lingxia dev --installed` reaches over a forwarded \
-         port (android, harmony); on {} run `lingxia dev` itself.",
+        "`--build-only` builds a mobile dev host (android, ios, harmony); on {} run `lingxia dev` itself.",
         platform.as_str()
     ))
 }
 
-/// What `--installed` cannot honour: a desktop app has no installed copy to run, and
+/// What `--no-build` cannot honour: a desktop app has no installed copy to run, and
 /// `--reinstall` has nothing to reinstall. Native features and providers also come from the
 /// environment, so they are ignored rather than refused.
 fn refuse_installed(platform: &PlatformType, options: &DevExecuteOptions) -> Result<()> {
     if matches!(platform, PlatformType::MacOs | PlatformType::Windows) {
         return Err(anyhow!(
-            "`--installed` runs the host app already on a phone (android, ios, harmony); \
+            "`--no-build` runs the host app already on a phone (android, ios, harmony); \
              a desktop session builds and starts its own app."
         ));
     }
     if options.reinstall {
         return Err(anyhow!(
-            "`--installed` runs the app as it is installed; drop it to rebuild and `--reinstall`."
+            "`--no-build` runs the app as it is installed; drop it to rebuild and `--reinstall`."
         ));
     }
     Ok(())
@@ -229,50 +255,8 @@ fn refuse_mock_outside_dev(
     Ok(())
 }
 
-/// Per-user token authenticating a physical iOS device's connection to the
-/// host-side dev server.
-fn persistent_device_token() -> Result<String> {
-    let dir = crate::platform::apple::auth::apple_credentials_dir()?;
-    std::fs::create_dir_all(&dir).with_context(|| format!("Failed to create {}", dir.display()))?;
-    let path = dir.join("dev-device-token");
-    if let Ok(existing) = std::fs::read_to_string(&path) {
-        let existing = existing.trim();
-        if !existing.is_empty() {
-            return Ok(existing.to_string());
-        }
-    }
-    let token = uuid::Uuid::new_v4().simple().to_string();
-    std::fs::write(&path, &token)
-        .with_context(|| format!("Failed to persist device token at {}", path.display()))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
-    }
-    Ok(token)
-}
-
-/// The dev server: on its fixed port, which an `--installed` app must find, so a busy port
-/// fails it rather than moving.
-/// The dev address a `--build-only` host embeds: the device port a forwarded session
-/// reverse-maps, fixed by the application id, so `lingxia dev --installed` reaches it.
-fn dev_host_ws_url(
-    config: &LingXiaConfig,
-    platform: &PlatformType,
-    resolved_env: &crate::config::ResolvedEnv,
-) -> Result<String> {
-    let platform_name = platform.as_str();
-    let application_id = config.resolved_package_id_with_suffix(platform_name, resolved_env)?;
-    Ok(loopback_ws_url(server::dev_port(
-        &application_id,
-        platform_name,
-    )))
-}
-
-/// A phone reached through a reverse rule. The app dials a port fixed by its application
-/// id, so an app built from any checkout of the project finds this session; the rule
-/// carries it to whatever port the server got here, so a busy port strands no app either.
-fn start_forwarded_server(
+/// A phone reached through a reverse rule AND wireless LAN/mDNS on the same port.
+fn start_forwarded_server_lan(
     ctx: &DevContext,
     platform_name: &str,
 ) -> Result<(server::DevServerHandle, forward::Ports)> {
@@ -281,7 +265,7 @@ fn start_forwarded_server(
         .resolved_package_id_with_suffix(platform_name, &ctx.resolved_env)?;
     let server = server::start_server_fixed_with_stop(
         &ctx.project_root,
-        "127.0.0.1",
+        "0.0.0.0",
         platform_name,
         ctx.resolved_env.version,
         ctx.stop_requested.clone(),
@@ -326,9 +310,10 @@ enum InstalledApp {
     Missing,
     /// Installed, but the platform does not let the CLI read its `app.json`.
     Unreadable,
-    /// Installed with this `app.json` dev address; none when built without one.
+    /// Installed with this `app.json` dev address or pairing config; none when built without either.
     Read {
         dev_ws_url: Option<String>,
+        has_dev_pairing: bool,
     },
 }
 
@@ -341,13 +326,14 @@ impl InstalledApp {
                     .as_str()
                     .filter(|url| !url.is_empty())
                     .map(str::to_string),
+                has_dev_pairing: json.get("devPairing").is_some_and(|v| !v.is_null()),
             },
         }
     }
 }
 
 /// `--installed` refuses an app it can never reach: one that is not on the phone, or one
-/// built without a dev address (`lingxia build`), which never dials a dev server.
+/// built without a dev address/pairing config (`lingxia build`), which never dials a dev server.
 fn refuse_installed_app(
     app: &InstalledApp,
     app_id: &str,
@@ -357,16 +343,24 @@ fn refuse_installed_app(
     let platform = platform.as_str();
     match app {
         InstalledApp::Missing => Err(anyhow!(
-            "{app_id} is not installed on {device}. Run `lingxia dev` without `--installed` to \
-             build and install it."
+            "{app_id} is not installed on {device}. Run `lingxia dev -p {platform}` without \
+             `--no-build` to build and install it."
         )),
-        InstalledApp::Read { dev_ws_url: None } => Err(anyhow!(
-            "{app_id} on {device} was built without a dev address (as `lingxia build` builds), \
+        InstalledApp::Read {
+            dev_ws_url: None,
+            has_dev_pairing: false,
+        } => Err(anyhow!(
+            "{app_id} on {device} was built without dev-bridge support (as `lingxia build` builds), \
              so it never connects to a dev session. Run `lingxia dev -p {platform}` without \
-             `--installed` once to install a dev build."
+             `--no-build` once to install a dev build."
         )),
         InstalledApp::Read {
             dev_ws_url: Some(_),
+            ..
+        }
+        | InstalledApp::Read {
+            has_dev_pairing: true,
+            ..
         }
         | InstalledApp::Unreadable => Ok(()),
     }
@@ -419,7 +413,17 @@ fn prepare_dev_host_assets(
     platforms_to_build: &[PlatformType],
     dev_ws_url: Option<&str>,
 ) -> Result<()> {
-    prepare_configured_host_assets(
+    prepare_dev_host_assets_with_pairing(ctx, server, platforms_to_build, dev_ws_url, None)
+}
+
+fn prepare_dev_host_assets_with_pairing(
+    ctx: &DevContext,
+    server: &server::DevServerHandle,
+    platforms_to_build: &[PlatformType],
+    dev_ws_url: Option<&str>,
+    dev_pairing: Option<&lingxia_host_config::DevPairingConfig>,
+) -> Result<()> {
+    prepare_configured_host_assets_with_pairing(
         &ctx.project_root,
         &ctx.config,
         ctx.build_profile,
@@ -428,10 +432,11 @@ fn prepare_dev_host_assets(
         platforms_to_build,
         true,
         dev_ws_url,
+        dev_pairing,
         &ctx.resolved_env,
         Some(&|app_id: &str| server.build_dir(app_id)),
     )?;
-    if dev_ws_url.is_some() {
+    if dev_ws_url.is_some() || dev_pairing.is_some() || ctx.installed.is_some() {
         let dev_manifests = server.publish_configured(&ctx.config)?;
         for manifest in &dev_manifests {
             println!(
@@ -565,12 +570,36 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
             }
             return stop_session(&project_root, session.as_deref());
         }
-        Some(DevSessionAction::Listen {
-            port,
-            ref session,
-            open,
-        }) => Some((port, session.clone(), open)),
-        None => None,
+        Some(DevSessionAction::Pair { platform }) => {
+            return pairing::execute_pair(platform);
+        }
+        Some(DevSessionAction::Devices { unpair }) => {
+            return pairing::execute_devices(unpair);
+        }
+        None => {
+            // In a standalone lxapp directory (`lxapp.json`, no `lingxia.yaml`):
+            // - `lingxia dev` (no `-p` / `--session`) launches the desktop Runner.
+            // - `lingxia dev -p android|ios|harmony` pushes this lxapp to an
+            //   already-installed mobile dev host.
+            // - `lingxia dev --session <NAME>` attaches to an existing running host session.
+            let mobile_target = options.platform_arg.as_deref().is_some_and(|p| {
+                matches!(
+                    p.to_ascii_lowercase().as_str(),
+                    "android" | "ios" | "harmony"
+                )
+            });
+            if attach::is_standalone_lxapp(&project_root)
+                && options.target.is_none()
+                && !runner_requested
+                && (mobile_target || options.session.is_some())
+            {
+                // Standalone lxapp mobile/attach mode does not use host `--installed`.
+                options.installed = None;
+                Some((options.session.clone(), options.open))
+            } else {
+                None
+            }
+        }
     };
     refuse_mock_outside_dev(options.mock, options.env_version.as_deref())?;
     mocks::set_baseline(options.mock);
@@ -636,7 +665,7 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
     let stop_requested = Arc::new(AtomicBool::new(false));
     install_ctrlc_handler(stop_requested.clone())?;
 
-    if let Some((port, session, open)) = listen {
+    if let Some((session, open)) = listen {
         return attach::execute(attach::AttachRequest {
             project_root,
             session,
@@ -644,7 +673,6 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
             stop_requested,
             platform_arg: options.platform_arg,
             device: options.device,
-            port,
             name: options.name,
             open,
         });
@@ -791,6 +819,7 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
         installed: options.installed,
         resolved_env,
         extra_native_features,
+        background: options.background,
         stop_requested,
     };
 
@@ -811,12 +840,19 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
 
 fn execute_build_only(ctx: DevContext, platform_type: PlatformType) -> Result<()> {
     let platform = platform::detector::create_platform(&platform_type)?;
-    let dev_ws_url = dev_host_ws_url(&ctx.config, &platform_type, &ctx.resolved_env)?;
+    let application_id = ctx
+        .config
+        .resolved_package_id_with_suffix(platform_type.as_str(), &ctx.resolved_env)?;
+    let dev_pairing = lingxia_host_config::DevPairingConfig {
+        host_id: Some(application_id.clone()),
+        cli_id: None,
+        cli_key: None,
+        bootstrap: None,
+    };
     println!(
-        "  {} Dev host ({}): {} (devtools + dev-bridge)",
+        "  {} Dev host ({}): pairing-enabled, no baked address (devtools + dev-bridge)",
         "•".cyan(),
         platform_type.as_str(),
-        dev_ws_url
     );
     let build_targets = if matches!(platform_type, PlatformType::Android) {
         crate::platform::android_abis::resolve_android_targets_from_abis(&[])?
@@ -842,7 +878,7 @@ fn execute_build_only(ctx: DevContext, platform_type: PlatformType) -> Result<()
         skip_native_build: false,
         native_only: false,
     };
-    prepare_configured_host_assets(
+    prepare_configured_host_assets_with_pairing(
         &ctx.project_root,
         &ctx.config,
         ctx.build_profile,
@@ -850,7 +886,8 @@ fn execute_build_only(ctx: DevContext, platform_type: PlatformType) -> Result<()
         false,
         std::slice::from_ref(&platform_type),
         true,
-        Some(&dev_ws_url),
+        None,
+        Some(&dev_pairing),
         &ctx.resolved_env,
         None,
     )?;
@@ -881,25 +918,22 @@ fn refuse_invalid_command(
     if listen {
         if !attach::is_standalone_lxapp(project_root) {
             return Err(anyhow!(
-                "`lingxia dev listen` develops one lxapp on a device whose host app is already \
-                 installed. Run it in that lxapp's directory (lxapp.json) with `-p <platform> \
-                 --port <the port on the app's dev tab>`. In a host project, run `lingxia dev`."
+                "`--session` attaches a standalone lxapp (`lxapp.json`) to a running host session. \
+                 Run it in that lxapp's directory, or run `lingxia dev -p <platform> --no-build` \
+                 in a host project."
             ));
         }
-        let port = matches!(
-            options.action,
-            Some(DevSessionAction::Listen { port: Some(_), .. })
-        );
-        if options.mock.is_some() && !port {
+        let hosts_own_session = options.platform_arg.is_some();
+        if options.mock.is_some() && !hosts_own_session {
             return Err(anyhow!(
                 "`--mock` sets the baseline of a session this command starts, which needs \
-                 `--port`. A running host session keeps its own."
+                 `-p <platform>`. A running host session keeps its own."
             ));
         }
         if let Some(flag) = host_only_flag(options, runner_requested) {
             return Err(anyhow!(
-                "`lingxia dev listen` does not take {flag}. It builds only this lxapp; the \
-                 host app is already installed."
+                "Standalone lxapp mobile/attach mode does not take {flag}. It builds only this \
+                 lxapp; the host app is already installed."
             ));
         }
         return Ok(());
@@ -913,7 +947,7 @@ fn refuse_invalid_command(
         }
         if options.installed.is_some() {
             return Err(anyhow!(
-                "`--installed` runs a host app already on a phone; the desktop Runner is not \
+                "`--no-build` runs a host app already on a phone; the desktop Runner is not \
                  installed. Run `lingxia dev` in the host project with `-p android|ios|harmony`."
             ));
         }
@@ -946,7 +980,7 @@ fn refuse_invalid_command(
 /// The [`log_store::LaunchKey`] this command line starts a session with.
 fn launch_key(
     options: &DevExecuteOptions,
-    listen: Option<&(Option<u16>, Option<String>, bool)>,
+    listen: Option<&(Option<String>, bool)>,
 ) -> Result<log_store::LaunchKey> {
     let env = options
         .env_version
@@ -987,12 +1021,8 @@ fn launch_key(
         reinstall: options.reinstall,
         native_features,
         providers,
-        listen: listen.map(|(port, session, open)| {
-            format!(
-                "port={} session={} open={open}",
-                port.as_ref().map_or_else(String::new, u16::to_string),
-                session.as_deref().unwrap_or("")
-            )
+        listen: listen.map(|(session, open)| {
+            format!("session={} open={open}", session.as_deref().unwrap_or(""))
         }),
     })
 }
@@ -1698,8 +1728,16 @@ fn wait_for_pid_exit(pid: sysinfo::Pid, timeout: Duration) -> bool {
 }
 
 fn install_ctrlc_handler(stop_requested: Arc<AtomicBool>) -> Result<()> {
+    let presses = std::sync::atomic::AtomicUsize::new(0);
     ctrlc::set_handler(move || {
+        let count = presses.fetch_add(1, Ordering::AcqRel) + 1;
         stop_requested.store(true, Ordering::Release);
+        if count == 1 {
+            eprintln!("\nStopping… (press Ctrl-C again to force exit)");
+        } else {
+            eprintln!("\nForce exiting.");
+            std::process::exit(130);
+        }
     })
     .context("Failed to install Ctrl+C handler for dev mode")
 }
@@ -1746,6 +1784,47 @@ fn wait_for_child_or_interrupt(
 fn wait_for_interrupt(stop_requested: Arc<AtomicBool>) -> Result<()> {
     while !stop_requested.load(Ordering::Acquire) {
         thread::sleep(Duration::from_millis(150));
+    }
+    println!();
+    println!("{}", "Dev workflow stopped.".yellow().bold());
+    Ok(())
+}
+
+fn wait_for_interrupt_with_pairing(
+    stop_requested: Arc<AtomicBool>,
+    pin_rx: &std::sync::mpsc::Receiver<pairing::PinPromptRequest>,
+) -> Result<()> {
+    while !stop_requested.load(Ordering::Acquire) {
+        pairing::poll_pin_prompt(pin_rx);
+        thread::sleep(Duration::from_millis(80));
+    }
+    println!();
+    println!("{}", "Dev workflow stopped.".yellow().bold());
+    Ok(())
+}
+
+fn wait_for_interrupt_hinting_with_pairing(
+    stop_requested: Arc<AtomicBool>,
+    server: &server::DevServerHandle,
+    pin_rx: &std::sync::mpsc::Receiver<pairing::PinPromptRequest>,
+    hint: impl FnOnce() -> String,
+) -> Result<()> {
+    let mut hint = Some(hint);
+    let hint_at = std::time::Instant::now() + UNCONNECTED_HINT_AFTER;
+    let mut settled = false;
+    while !stop_requested.load(Ordering::Acquire) {
+        pairing::poll_pin_prompt(pin_rx);
+        if !settled {
+            if server.runtime_connected() {
+                settled = true;
+            } else if std::time::Instant::now() >= hint_at {
+                settled = true;
+                if let Some(hint) = hint.take() {
+                    println!("  {} {}", "•".yellow(), hint());
+                }
+            }
+        }
+        thread::sleep(Duration::from_millis(80));
     }
     println!();
     println!("{}", "Dev workflow stopped.".yellow().bold());
@@ -1802,8 +1881,8 @@ fn ios_unconnected_hint(app_name: &str, cable_only: bool, installed: bool) -> St
         return hint;
     }
     format!(
-        "{hint} If the installed app was built by `lingxia build`, it has no dev address: run \
-         `lingxia dev -p ios` without `--installed`."
+        "{hint} If the installed app was built by `lingxia build`, it has no dev-bridge support: run \
+         `lingxia dev -p ios` without `--no-build`."
     )
 }
 
@@ -1821,32 +1900,31 @@ fn stop_dev_server(server: server::DevServerHandle, run_result: Result<()>) -> R
     }
 }
 
-fn loopback_ws_url(port: u16) -> String {
-    format!("ws://127.0.0.1:{port}")
-}
-
-fn lan_ws_url(port: u16) -> Result<String> {
-    // Explicit override beats every heuristic below; LAN detection can only
-    // guess when VPNs or container bridges hold the default route.
-    if let Ok(host) = std::env::var("LINGXIA_DEV_HOST")
-        && !host.trim().is_empty()
-    {
-        return Ok(format!("ws://{}:{port}", host.trim()));
-    }
-    // The Bonjour name survives a DHCP change; the address it had now is the
-    // fallback for networks that drop multicast.
-    match (bonjour_host_name(), detect_lan_ip()) {
-        (Some(name), Some(ip)) => Ok(format!("ws://{name}:{port}/?fallback={ip}")),
-        (Some(name), None) => Ok(format!("ws://{name}:{port}")),
-        (None, Some(ip)) => Ok(format!("ws://{ip}:{port}")),
-        (None, None) => {
-            eprintln!(
-                "{} Failed to detect a LAN address; falling back to localhost. Use a reachable host address if your device cannot connect.",
-                "Warning:".yellow(),
-            );
-            Ok(loopback_ws_url(port))
+/// Collect reachable LAN addresses for mDNS advertising and mobile dev sessions
+/// (`LINGXIA_DEV_HOST`, private LAN IP, and macOS Bonjour hostname).
+fn lan_addrs() -> Vec<String> {
+    let mut addrs = Vec::new();
+    if let Ok(host) = std::env::var("LINGXIA_DEV_HOST") {
+        let trimmed = host.trim();
+        if !trimmed.is_empty() {
+            addrs.push(trimmed.to_string());
         }
     }
+    if let Some(ip) = detect_lan_ip() {
+        let s = ip.to_string();
+        if !addrs.contains(&s) {
+            addrs.push(s);
+        }
+    }
+    if let Some(name) = bonjour_host_name()
+        && !addrs.contains(&name)
+    {
+        addrs.push(name);
+    }
+    if addrs.is_empty() {
+        addrs.push("127.0.0.1".to_string());
+    }
+    addrs
 }
 
 /// This Mac's `<LocalHostName>.local`, which an iOS device resolves over mDNS.
@@ -2048,17 +2126,17 @@ mod tests {
     }
 
     #[test]
-    fn build_only_builds_only_a_host_a_forwarded_port_reaches() {
-        for platform in [PlatformType::Android, PlatformType::Harmony] {
+    fn build_only_builds_only_a_mobile_host() {
+        for platform in [
+            PlatformType::Android,
+            PlatformType::Harmony,
+            PlatformType::Ios,
+        ] {
             refuse_build_only(&platform).unwrap();
         }
-        for platform in [
-            PlatformType::Ios,
-            PlatformType::MacOs,
-            PlatformType::Windows,
-        ] {
+        for platform in [PlatformType::MacOs, PlatformType::Windows] {
             let error = refuse_build_only(&platform).unwrap_err();
-            assert!(error.to_string().contains("forwarded port"), "{error}");
+            assert!(error.to_string().contains("mobile dev host"), "{error}");
         }
     }
 
@@ -2083,6 +2161,8 @@ mod tests {
             fresh: false,
             name: None,
             mock: None,
+            session: None,
+            open: true,
             action: None,
         };
         for platform in [
@@ -2110,9 +2190,9 @@ mod tests {
         // `lingxia build` writes no `devWsUrl`: such an app would leave the session waiting forever.
         let built = InstalledApp::from_app_json(Some(serde_json::json!({"env": "dev"})));
         let error = refuse(built).unwrap_err().to_string();
-        assert!(error.contains("built without a dev address"), "{error}");
+        assert!(error.contains("built without dev-bridge"), "{error}");
         assert!(
-            error.contains("`lingxia dev -p android` without `--installed`"),
+            error.contains("`lingxia dev -p android` without `--no-build`"),
             "{error}"
         );
         let empty = InstalledApp::from_app_json(Some(serde_json::json!({"devWsUrl": ""})));
@@ -2154,6 +2234,7 @@ mod tests {
             || {
                 Ok(InstalledApp::Read {
                     dev_ws_url: Some("ws://127.0.0.1:1".into()),
+                    has_dev_pairing: false,
                 })
             },
             "a",
@@ -2498,6 +2579,8 @@ mod tests {
             fresh: false,
             name: None,
             mock: None,
+            session: None,
+            open: true,
             action: None,
         }
     }
@@ -2560,7 +2643,7 @@ mod tests {
                 o.with_provider = vec!["cloud".into()];
                 o.provider_path = Some("/providers/cloud".into());
             }),
-            launch_key(&options(), Some(&(Some(9000), None, true))).unwrap(),
+            launch_key(&options(), Some(&(None, true))).unwrap(),
         ] {
             assert_ne!(other, key, "{other:?}");
             sessions.push(keyed("x", "android", None, &other));
@@ -2611,16 +2694,12 @@ mod tests {
                 o.installed = Some(InstalledHost { launch: true });
                 o.platform_arg = Some("macos".into());
             })
-            .contains("--installed")
+            .contains("--no-build")
         );
-        // A listen outside an lxapp directory, even with a session that would match.
-        let mut listen = options();
-        listen.action = Some(DevSessionAction::Listen {
-            port: None,
-            session: None,
-            open: true,
-        });
-        assert!(refuse_invalid_command(root.path(), &listen, true, false, None).is_err());
+        // A standalone attach outside an lxapp directory fails even with --session.
+        let mut attach_opts = options();
+        attach_opts.session = Some("host".into());
+        assert!(refuse_invalid_command(root.path(), &attach_opts, true, false, None).is_err());
         assert!(refuse_invalid_command(root.path(), &options(), false, false, None).is_ok());
     }
 

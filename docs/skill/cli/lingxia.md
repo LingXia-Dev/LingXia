@@ -91,18 +91,17 @@ web page in a hidden Runner.
   `lingxia doctor --project` prints the window and the pins.
 - **Control app.** The Runner draws no capsule on a host's `controlAppId` lxapp, as
   the host does.
-- **Installed app.** `--installed` / `--no-launch` serve the app already on the phone and
-  refuse an Android app built without a dev address (`lingxia build`); iOS and HarmonyOS
-  cannot be read, so the session says so and waits. `--build-only` (Android, HarmonyOS)
-  builds such a host without a device, for installing elsewhere.
-- **Devices.** Android and Harmony get reverse port forwarding. iOS devices
-  connect over the LAN, so the device must reach the Mac; set
-  `LINGXIA_DEV_HOST` to override the detected address.
+- **Installed app & devices.** `--no-build` (Android, iOS, HarmonyOS) skips native compilation
+  and serves the dev host already on the phone; `--build-only` builds that portable dev host
+  without a device. USB devices connect automatically; wireless devices show a 6-digit PIN when
+  tapping `PAIR` in the app (`lingxia dev pair [-p <platform>]` pairs explicitly;
+  `lingxia dev devices [--unpair <device>]` lists or revokes; `--background` exits with code 12
+  if unpaired). Set `LINGXIA_DEV_HOST` when LAN discovery is blocked.
 - **Remote machines.** Run `lingxia dev` and `lxdev` on the same machine (over
   SSH if needed). On Windows over SSH the same account must be signed in to
   the desktop; use `--background`.
 
-Saving, `lingxia dev listen`: [Auto-reload](./dev-reload.md). The Runner's
+Saving and mobile push: [Auto-reload](./dev-reload.md). The Runner's
 device, appearance and language: [`lxdev simulate`](./lxdev.md#lxdev-simulate).
 
 ## `lingxia build`

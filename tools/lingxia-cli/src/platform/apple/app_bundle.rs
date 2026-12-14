@@ -32,6 +32,10 @@ pub struct AppBundleConfig {
     /// `app.productVersion` — written as CFBundleShortVersionString plus a
     /// derived CFBundleVersion after any custom Info.plist is merged.
     pub product_version: String,
+    /// Enable `NSLocalNetworkUsageDescription` and `NSBonjourServices`
+    /// (`_lingxia-dev._tcp`) for dev-bridge / devtools builds ONLY; release
+    /// builds keep this `false` and emit neither key in Info.plist.
+    pub dev_bonjour: bool,
 }
 
 /// App bundle packager
@@ -420,6 +424,27 @@ let package = Package(
             os_version.build.to_string().into(),
         );
 
+        // Dev-bridge builds only: Local Network usage description and Bonjour
+        // service type `_lingxia-dev._tcp`.
+        if config.dev_bonjour {
+            info.entry("NSLocalNetworkUsageDescription".into())
+                .or_insert_with(|| {
+                    "LingXia dev connects to your development machine on the local network for live reload and debugging."
+                        .into()
+                });
+            let bonjour = info
+                .entry("NSBonjourServices".into())
+                .or_insert_with(|| plist::Value::Array(Vec::new()));
+            if let plist::Value::Array(arr) = bonjour {
+                let svc = plist::Value::String(
+                    lingxia_control_protocol::dev_pairing::MDNS_SERVICE_TYPE.to_string(),
+                );
+                if !arr.contains(&svc) {
+                    arr.push(svc);
+                }
+            }
+        }
+
         // Write Info.plist
         let info_plist_path = app_bundle.join("Info.plist");
         let dict: plist::Dictionary = info.into_iter().collect();
@@ -620,6 +645,7 @@ mod tests {
             info_plist_path: None,
             splash_ground: None,
             product_version: "0.2.5".into(),
+            dev_bonjour: false,
         };
         let app =
             AppBundler::create_bundle_structure(&package, temp.path(), &build, &config).unwrap();
@@ -688,7 +714,7 @@ mod tests {
             .to_file_xml(&custom_path)
             .expect("custom plist");
 
-        let config = AppBundleConfig {
+        let mut config = AppBundleConfig {
             bundle_id: "com.example.demo.dev".to_string(),
             bundle_name: "Demo".to_string(),
             app_name: "Demo".to_string(),
@@ -697,11 +723,26 @@ mod tests {
             info_plist_path: Some(custom_path),
             splash_ground: None,
             product_version: "1.2.3".to_string(),
+            dev_bonjour: false,
         };
         AppBundler::generate_info_plist(&package, &app, &config).expect("generate plist");
 
         let generated = Value::from_file(app.join("Info.plist")).expect("generated plist");
         let generated = generated.as_dictionary().expect("plist dictionary");
+        assert!(generated.get("NSBonjourServices").is_none());
+
+        config.dev_bonjour = true;
+        AppBundler::generate_info_plist(&package, &app, &config).expect("generate dev plist");
+        let dev_plist = Value::from_file(app.join("Info.plist")).expect("dev plist");
+        let dev_plist = dev_plist.as_dictionary().expect("dev plist dictionary");
+        assert_eq!(
+            dev_plist
+                .get("NSBonjourServices")
+                .and_then(Value::as_array)
+                .and_then(|a| a.first())
+                .and_then(Value::as_string),
+            Some("_lingxia-dev._tcp")
+        );
         assert_eq!(
             generated
                 .get("CFBundleIdentifier")

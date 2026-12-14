@@ -195,6 +195,9 @@ pub struct RunConfig {
     pub device_id: Option<String>,
     /// Restart the app by terminating an existing instance before launch.
     pub restart: bool,
+    /// Optional single-use dev-bridge USB bootstrap token injected via Intent/Want
+    /// (`lxDevBootstrap`) when launching an `--installed` Android/HarmonyOS host.
+    pub dev_bootstrap: Option<String>,
 }
 
 /// Platform trait for build, install, and run operations

@@ -762,11 +762,18 @@ impl Platform for AndroidPlatform {
             .unwrap_or_else(|| format!("{base_id}.MainActivity"));
         let activity = format!("{installed_id}/{class_fqcn}");
 
-        let args = if config.restart {
+        let mut args = if config.restart {
             vec!["am", "start", "-S", "-n", activity.as_str()]
         } else {
             vec!["am", "start", "-n", activity.as_str()]
         };
+        if let Some(token) = config
+            .dev_bootstrap
+            .as_deref()
+            .filter(|t| !t.trim().is_empty())
+        {
+            args.extend(["--es", "lxDevBootstrap", token]);
+        }
 
         run_adb_shell_checked(Some(device_id.as_str()), &args, "adb shell am start")?;
 

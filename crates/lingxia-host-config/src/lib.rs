@@ -31,10 +31,10 @@ fn runner_identity(registered: bool, marker: Option<&str>) -> bool {
 pub mod service_env;
 pub mod update;
 pub use service_env::{
-    ServiceEnvError, ServiceEnvSnapshot, ServiceEnvSwitch, build_lingxia_server,
-    can_toggle_service_env, dev_mark, prepare_restore, prepare_switch, prepare_toggle,
-    service_app_link_hosts, service_env, service_lingxia_server, snapshot as service_env_snapshot,
-    toggle_target,
+    DevMark, DevPairingStatus, ServiceEnvError, ServiceEnvSnapshot, ServiceEnvSwitch,
+    build_lingxia_server, can_toggle_service_env, dev_mark, dev_pairing_status, prepare_restore,
+    prepare_switch, prepare_toggle, service_app_link_hosts, service_env, service_lingxia_server,
+    set_dev_pairing_status, snapshot as service_env_snapshot, toggle_target,
 };
 pub use update::UpdateChannel;
 
@@ -305,6 +305,15 @@ pub struct AppConfig {
     )]
     pub dev_bundle_base_url: Option<String>,
 
+    /// Mobile dev-bridge pairing configuration written by `lingxia dev` for
+    /// physical iOS, Android, and HarmonyOS hosts. Absent in release builds.
+    #[serde(
+        rename = "devPairing",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub dev_pairing: Option<DevPairingConfig>,
+
     #[serde(rename = "appLinks", default, skip_serializing_if = "Option::is_none")]
     pub app_links: Option<AppLinksConfig>,
 
@@ -390,6 +399,44 @@ pub struct AppConfig {
         skip_serializing_if = "BTreeMap::is_empty"
     )]
     pub guest_network: BTreeMap<String, Vec<String>>,
+}
+
+/// Mobile dev-bridge pairing metadata baked into `app.json` at build time.
+///
+/// Present only on mobile dev-bridge builds. For local `lingxia dev` builds
+/// (Path A), `cli_id`, `cli_key`, and `bootstrap` pre-pair the build with the
+/// building CLI using a single-use bootstrap token. For prebuilt / `--build-only`
+/// / CI dev hosts (Paths B and C), only `host_id` is present.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevPairingConfig {
+    /// Host application/bundle identifier (e.g. `com.lingxia.showcase`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_id: Option<String>,
+    /// Pre-paired CLI fingerprint (`cliId`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cli_id: Option<String>,
+    /// Pre-paired CLI Ed25519 public key (base64url, no pad).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cli_key: Option<String>,
+    /// Single-use 256-bit bootstrap token (base64url, no pad).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bootstrap: Option<String>,
+}
+
+impl DevPairingConfig {
+    /// Whether this build carries a complete pre-paired bootstrap credential (Path A).
+    pub fn has_prepaired_bootstrap(&self) -> bool {
+        self.cli_id.as_deref().is_some_and(|s| !s.trim().is_empty())
+            && self
+                .cli_key
+                .as_deref()
+                .is_some_and(|s| !s.trim().is_empty())
+            && self
+                .bootstrap
+                .as_deref()
+                .is_some_and(|s| !s.trim().is_empty())
+    }
 }
 
 /// Host-configured service addresses that a prod build may switch between.
@@ -1351,6 +1398,7 @@ mod tests {
             splash: None,
             dev_ws_url: None,
             dev_bundle_base_url: None,
+            dev_pairing: None,
             app_links: None,
             theme: None,
             settings_destination: None,

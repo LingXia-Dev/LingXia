@@ -23,6 +23,7 @@ http = { workspace = true }
 regex = "1"
 flate2 = "1"
 lingxia-log = { workspace = true }
+lingxia-host-config = { workspace = true }
 lingxia-control-protocol = { workspace = true, features = ["scenario-match"] }
 lingxia-transfer = { workspace = true }
 rong_rt = { workspace = true, default-features = false, features = ["network-observer"] }

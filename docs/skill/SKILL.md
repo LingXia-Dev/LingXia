@@ -130,7 +130,7 @@ A JS-Logic lxapp that calls Rust routes is still B. B's id rule:
 |---|---|
 | **Loop** | |
 | `lingxia` commands: new, template, dev, build, check, package, device, api, ui, skill, upgrade, pin | [cli/lingxia.md](./cli/lingxia.md) |
-| Saving an lxapp, `lingxia dev listen` | [cli/dev-reload.md](./cli/dev-reload.md) |
+| Saving an lxapp, mobile push & `--session` | [cli/dev-reload.md](./cli/dev-reload.md) |
 | Drive a running session: `lxdev` app/page/device/host/browser/mock/test/logs/desktop | [cli/lxdev.md](./cli/lxdev.md) |
 | Write and run tests (`@lingxia/test`, `lxdev test`) | [lxapp/testing.md](./lxapp/testing.md) |
 | Gestures, clock, dialogs, baselines, profiles, presets, tags | [lxapp/testing-reference.md](./lxapp/testing-reference.md) |

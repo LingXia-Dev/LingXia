@@ -87,6 +87,10 @@ Dev and test tooling is excluded from shipped products at **compile time**, not 
 runtime-gated:
 - `dev-bridge`, `test-runtime` (`session.test.*`, `session.network.*`, `lingxia-automation`,
   `lingxia-network-dev`), `devtool`, and `desktop-local` are omitted from product builds.
+  Mobile dev-bridge pairing (mDNS browsing, USB bootstrap injection,
+  Info.plist Bonjour/Local Network entries, secure pairing storage, and the
+  native pairing panel) is compile-time isolated under `dev-bridge` and absent
+  from shipped builds.
 - `lingxia-control-runtime` has no default features. `local-control` links the `app.*` window
   methods, `browser.*`, `desktop.*` and host namespaces only; the lxapp, page, navigation and
   simulated-device methods, with `lingxia/devtool` and `lxapp/automation`, come with its `devtool`

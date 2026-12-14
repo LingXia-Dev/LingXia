@@ -4,7 +4,7 @@ For contributors changing `lingxia dev`, the session broker, or `lxdev`
 transport. The usage contract is
 [`docs/skill/cli/lingxia.md`](../skill/cli/lingxia.md#lingxia-dev),
 [`docs/skill/cli/lxdev.md`](../skill/cli/lxdev.md), and
-[auto-reload](../skill/cli/dev-reload.md) (`lingxia dev listen`). How mocks and
+[auto-reload](../skill/cli/dev-reload.md). How mocks and
 scenario functions reach a companion is [companion-protocol.md](companion-protocol.md).
 
 A `lingxia dev` session builds a project, launches a host or Runner, and serves
@@ -16,11 +16,13 @@ per-user broker. Invariants:
   `lingxia build`.
 - Shared build products are replaced by rename and read under a lock, so a
   session never reads half of one.
-- Dev WebSockets are loopback-only, except the authenticated LAN listener for
-  physical iOS devices. They are not a remote machine-management API.
-- Bundle sync never runs on a UI thread, and every sync has an overall deadline.
-- Dev Logic waits for the connection's mocks, but a dev server that never
-  answered never stops an app from launching.
+- Every non-loopback dev listener enforces mutual authentication (Ed25519 CLI
+  identity + HMAC device token); desktop, Runner, and simulators stay loopback-only.
+  They are not a remote machine-management API.
+- Bundle sync never runs on a UI thread, and every sync has an overall deadline
+  (3 s prefetch on last-known address for paired mobile builds).
+- Dev Logic waits for the connection's mocks only when paired or on a loopback
+  dev session; an unpaired mobile dev build starts without waiting 30 s.
 
 ## Registration
 
@@ -58,7 +60,7 @@ after and must answer `info` as this build. If replacing fails, `--name`
 makes it an error; after registering, the session lists the broker and fails
 if its record lacks the name.
 
-A host session lists the lxapps `lingxia dev listen` attached to it (app id
+A host session lists the lxapps `lingxia dev --session` attached to it (app id
 and directory) in `attached.json` in its output, rewritten on each attach and
 detach. `list_sessions` fills each record's `attached` from that file; it is
 never part of the broker record, so a broker of any build serves it and the
@@ -143,10 +145,34 @@ instance tells the old session who replaced it. Runner data lives under
 
 ## Transport
 
-Desktop and Runner dev WebSockets are loopback-only. A physical iOS device
-connects to an authenticated LAN listener using the token in
-`~/.lingxia/apple/dev-device-token`. The LAN address skips VPN and container
-ranges.
+Desktop and Runner dev WebSockets are loopback-only. Physical mobile devices
+(iOS, Android, HarmonyOS) use the pairing model: the CLI owns a long-term
+Ed25519 identity (`$LINGXIA_HOME/dev/identity`) and a paired-device table
+(`$LINGXIA_HOME/dev/devices.json`), advertises `_lingxia-dev._tcp` via mDNS
+(`cli`, `host`, `project`, `v`, `pair`), and enforces mutual authentication
+(Ed25519 signature + HMAC-SHA256 device token) on both WebSocket and HTTP
+bundle endpoints (`X-LingXia-*` headers; `?token=` is rejected). Local builds
+bake a single-use bootstrap token in `app.json` (`devPairing`); `--no-build`
+Android/HarmonyOS launches inject a single-use bootstrap over USB
+(`lxDevBootstrap`, iOS `LX_DEV_BOOTSTRAP`) as `<token>.<cli_key>`: the app
+pins that key as it pins a paired CLI's and refuses a bootstrap without one,
+so a LAN peer cannot stand in for the CLI; wireless prebuilt hosts display a 2-minute 6-digit PIN on
+the phone that the developer enters in the CLI (`lingxia dev pair` or
+`lingxia dev -p <platform>`, SPAKE2, max 3 attempts). When `pair` flips from `0`
+to `1`, the mDNS advertiser re-registers under a `-pair` suffix so mobile OS
+browsers emit a fresh `serviceFound` event. One session binds one device at a
+time. The LAN address skips VPN and container ranges (`LINGXIA_DEV_HOST`
+overrides).
+
+Dev is IPv4 only: the mobile listener binds `0.0.0.0` (never `[::]`, which
+would also listen on the machine's public IPv6 address and is v6-only on
+Windows), the CLI advertises an IPv4 `ip=`, and phones dial IPv4 addresses.
+A session listening past loopback mints a
+session token: a plain `Hello` (`lxdev`, a controller) must come from loopback
+and carry it, because `adb reverse`/`hdc rport` make every app on the phone
+loopback too. `ws_url` in the session record carries the token. The phone
+acts on `revoked` only after verifying the challenge against a CLI key it
+already trusted; the CLI sends no revoke before the challenge.
 
 Android and HarmonyOS runtimes send an `app_state` event
 (`{"foreground": bool}`) on connect and on each change. While it reports
