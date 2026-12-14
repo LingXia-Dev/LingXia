@@ -66,7 +66,11 @@ test('keyCaps answers a bound chord\'s caps for the platform; useKeyCommand refu
   assert.deepEqual(caps, { keys: ['⌘', '↩'], label: 'Command Return' });
   render(view('Mod+Shift+Enter'), { os: 'windows' });
   assert.deepEqual(caps, { keys: ['Ctrl', 'Shift', 'Enter'], label: 'Control Shift Enter' });
-  for (const keys of ['Mod+C', 'Mod+V', 'Mod+Shift+Z', 'Mod+Shift+X', 'Mod+k', 'Ctrl+K', 'Shift+Enter', 'Alt+Enter', 'Mod+ArrowUp', 'Alt+ArrowLeft', 'Shift+ArrowUp', 'Mod+Shift+ArrowLeft'])
+  render(view('ArrowLeft'), { os: 'macos' });
+  assert.deepEqual(caps, { keys: ['←'], label: 'Left Arrow' });
+  render(view('ArrowRight'), { os: 'windows' });
+  assert.deepEqual(caps, { keys: ['→'], label: 'Right Arrow' });
+  for (const keys of ['Mod+C', 'Mod+V', 'Mod+Shift+Z', 'Mod+Shift+X', 'Mod+k', 'Ctrl+K', 'Shift+Enter', 'Alt+Enter', 'Mod+ArrowUp', 'Alt+ArrowLeft', 'ArrowUp', 'Shift+ArrowLeft', 'Shift+ArrowUp', 'Mod+Shift+ArrowLeft'])
     assert.throws(() => render(view(keys)), /VIEW_KEY_COMMAND/, keys);
   assert.throws(() => render(() => { useKeyCommand('Mod+K', () => {}, { enable: true }); return h('page', {}); }), /VIEW_KEY_COMMAND/);
 });

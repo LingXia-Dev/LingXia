@@ -482,3 +482,74 @@ fn backspace_and_enter_edit_after_the_page_hears_them_unless_it_prevents_them() 
         "back@2-2 enter back@2-2 enter back@2-2 enter submit "
     );
 }
+
+/// A page binding the plain arrows beside a slider and an editor, which use them.
+const PLAIN_ARROWS: &str = "function render(){const log=useLocal('');const v=useLocal(5);useKeyCommand('ArrowLeft',()=>log.set(log.value+'prev '));useKeyCommand('ArrowRight',()=>log.set(log.value+'next '));return h('page',{},h('slider',{'data-testid':'s','aria-label':'Level',min:0,max:10,bind:v}),h('textarea',{'data-testid':'q',value:'','aria-label':'Body'}),h('text',{'data-testid':'log'},log.value||'-'))}";
+
+#[test]
+fn plain_arrows_run_page_commands_only_when_nothing_focused_uses_them() {
+    assert_eq!(Key::from_command_name("ArrowLeft"), Some(Key::Left));
+    assert_eq!(
+        Key::from_editor_name("ArrowRight"),
+        None,
+        "an editor's caret keeps them"
+    );
+    let bench = Bench::with("test-key-commands-plain-arrows", PLAIN_ARROWS);
+    let page_key = |key: Key| {
+        let taken = bench.host.key(key, false, false);
+        bench.settle();
+        taken
+    };
+    assert!(page_key(Key::Right));
+    assert!(page_key(Key::Left));
+    assert_eq!(bench.text("log"), "next prev ");
+    assert!(page_key(Key::Tab), "the slider is the first stop");
+    assert!(page_key(Key::Right), "the slider steps");
+    assert_eq!(bench.text("log"), "next prev ", "the slider took it");
+    // In an editor the caret moves: neither its own path nor the page's runs the command.
+    bench.focus("q");
+    assert!(!bench.host.editor_key(Key::Right), "the editor keeps it");
+    bench.settle();
+    page_key(Key::Left);
+    assert_eq!(bench.text("log"), "next prev ", "no command runs while it edits");
+}
+
+#[test]
+fn plain_arrows_stay_with_a_focused_composite() {
+    let bench = Bench::with(
+        "test-key-commands-plain-arrows-composite",
+        "function render(){const log=useLocal('');useKeyCommand('ArrowRight',()=>log.set(log.value+'next '));return h('page',{},h('view',{role:'listbox','aria-label':'Items'},h('button',{role:'option','aria-selected':true,onClick(){}},'A'),h('button',{role:'option','aria-selected':false,onClick(){}},'B')),h('text',{'data-testid':'log'},log.value||'-'))}",
+    );
+    assert!(bench.host.key(Key::Tab, false, false));
+    bench.settle();
+    bench.host.key(Key::Right, false, false);
+    bench.settle();
+    assert_eq!(bench.text("log"), "-", "a list keeps its arrows");
+}
+
+#[test]
+fn plain_arrows_reach_a_viewers_command_in_its_dialog_and_past_an_unzoomed_picture() {
+    let bench = Bench::with(
+        "test-key-commands-plain-arrows-dialog",
+        "function render(){const log=useLocal('');const i=useLocal(0);useKeyCommand('ArrowRight',()=>log.set(log.value+'next '));return h('page',{},h('dialog',{open:true,onOpenChange(){},closedBy:'closerequest','aria-label':'Viewer'},h('view',{'aria-label':'Picture','data-testid':'pic',onPinch(){},style:{width:80,height:60}}),h('text',{'data-testid':'log'},log.value||'-')))}",
+    );
+    assert_eq!(bench.text("log"), "-");
+    let taken = bench.host.key(Key::Right, false, false);
+    bench.settle();
+    assert!(taken);
+    assert_eq!(bench.text("log"), "next ");
+    // On a focused zoomable picture not zoomed in, the arrow has nothing to pan: still the page's.
+    assert!(bench.host.key(Key::Tab, false, false));
+    bench.settle();
+    let focused = bench
+        .host
+        .automation_request(&serde_json::json!({"op": "query", "css": "[data-testid=\"pic\"]"}));
+    assert_eq!(
+        focused.unwrap()["focused"],
+        true,
+        "the picture is the keyboard stop"
+    );
+    assert!(bench.host.key(Key::Right, false, false));
+    bench.settle();
+    assert_eq!(bench.text("log"), "next next ");
+}

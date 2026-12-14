@@ -32,7 +32,7 @@ test('keys takes only the supported keys mapped to functions; a disabled editor 
   reset();
   const page = props => () => prepare(() => h('page', {}, h('input', { value: '', 'aria-label': 'A', ...props })), { env: {} });
   assert.throws(page({ keys: { F1() {} } }), /VIEW_INPUT: keys maps ArrowUp, ArrowDown, Enter, Shift\+Enter, Escape, Home, End, PageUp, PageDown, Backspace, Tab, Shift\+Tab, Mod\+Shift\+<A-Z> or a useKeyCommand chord to functions/);
-  for (const key of ['Mod+C', 'Mod+Shift+v', 'Mod+ArrowUp', 'Alt+ArrowLeft', 'Shift+ArrowUp', 'Alt+Enter'])
+  for (const key of ['Mod+C', 'Mod+Shift+v', 'Mod+ArrowUp', 'Alt+ArrowLeft', 'Shift+ArrowUp', 'Alt+Enter', 'ArrowLeft', 'ArrowRight'])
     assert.throws(page({ keys: { [key]() {} } }), /VIEW_INPUT: keys maps/, key);
   assert.throws(page({ keys: { Enter: true } }), /VIEW_INPUT: keys maps/);
   assert.throws(page({ keys: {} }), /VIEW_INPUT: keys maps/);

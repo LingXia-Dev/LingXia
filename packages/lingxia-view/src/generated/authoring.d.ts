@@ -803,7 +803,7 @@ export interface PointerLeaveEvent extends TimeStamped {}
  * with it (⇧⌘Z redoes on Apple). A listed `Enter` hears a hardware Return before `onSubmit`;
  * the on-screen keyboard's action key still calls `onSubmit`.
  */
-export type EditorKeyName = EditingKeyName | KeyCommandName;
+export type EditorKeyName = EditingKeyName | Exclude<KeyCommandName, PlainArrowKey>;
 /**
  * A key an editor's `keys` take besides every `useKeyCommand` chord. Left out, Shift+Enter breaks a
  * line in a `<textarea>` even when `Enter` is listed: list it only to take it.
@@ -817,6 +817,8 @@ export type KeyLetter =
   | "R" | "S" | "T" | "U" | "V" | "W" | "X" | "Y" | "Z";
 /** The arrow chords an editor's `keys` and `useKeyCommand` take: `Mod+Shift+` or `Alt+` with Up or Down. */
 export type ArrowChord = "Mod+Shift+ArrowUp" | "Mod+Shift+ArrowDown" | "Alt+ArrowUp" | "Alt+ArrowDown";
+/** A plain arrow `useKeyCommand` takes, a viewer's previous and next: only when nothing focused uses it, never in an editor. */
+export type PlainArrowKey = "ArrowLeft" | "ArrowRight";
 /** A key an editor's `keys` lists, before the editor handles it. */
 export interface EditorKeyEvent extends CancelableEvent {
   readonly key: EditorKeyName;
@@ -1047,7 +1049,7 @@ export type KeyCommandKey =
  * A page key command's chord; `Mod` is ⌘ on Apple and Ctrl elsewhere, `Alt` is ⌥ on Apple. With Shift, C and V
  * bind too: plain ⌘C and ⌘V stay with editing.
  */
-export type KeyCommandName = `Mod+${KeyCommandKey}` | `Mod+Shift+${KeyCommandKey | "C" | "V"}` | ArrowChord;
+export type KeyCommandName = `Mod+${KeyCommandKey}` | `Mod+Shift+${KeyCommandKey | "C" | "V"}` | ArrowChord | PlainArrowKey;
 /** A chord as this platform shows it, for `<Kbd>`: `keys` `["⌘", "K"]` or `["Ctrl", "K"]`, `label` "Command K" or "Control K"; an arrow is `↑`, "Up Arrow". */
 export interface KeyCaps { readonly keys: readonly string[]; readonly label: string }
 /**
@@ -1056,7 +1058,8 @@ export interface KeyCaps { readonly keys: readonly string[]; readonly label: str
  * come first, and nothing runs while an input method composes or the View's own picker or a
  * fullscreen player covers the page; a page's own modal dialog does not stop it, so pass `enabled`.
  * The host's menu and system shortcuts (⌘Q, ⌘H, ⌘M on macOS) keep their chords. Without a hardware
- * keyboard it never runs. Its key caps, to show the chord, are `keyCaps(chord)`'s.
+ * keyboard it never runs. Its key caps, to show the chord, are `keyCaps(chord)`'s. A plain `ArrowLeft` or
+ * `ArrowRight` runs only when the focused element does not use it: an editor, a slider, a menu or list does.
  */
 export declare function useKeyCommand(chord: KeyCommandName, run: () => void, options?: { enabled?: boolean }): void;
 /** In render: `chord`'s caps on this platform, for a `<Kbd>` that shows it. */

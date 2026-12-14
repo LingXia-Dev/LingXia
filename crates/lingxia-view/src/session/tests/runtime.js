@@ -7045,15 +7045,16 @@ ${compose(hook, seen)}`;}
   // src/runtime/key-commands.js
   var commandKeys = "BDEFGHIJKLMNOPQRSTUW0123456789/,.";
   var shiftCommandKeys = `${commandKeys}CV`;
-  var name = /^(?:Mod\+(Shift\+)?(Enter|.)|(Mod\+Shift|Alt)\+Arrow(Up|Down))$/;
+  var name = /^(?:Mod\+(Shift\+)?(Enter|.)|(Mod\+Shift|Alt)\+Arrow(Up|Down)|Arrow(Left|Right))$/;
   var holders = [];
   var sent2 = null;
   var apple = (os) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return os === "macos" || os === "ios"};
   var spokenKey = { "/": "Slash", ",": "Comma", ".": "Period" };
-  var arrows = { Up: "\u2191", Down: "\u2193" };
+  var arrows = { Up: "\u2191", Down: "\u2193", Left: "\u2190", Right: "\u2192" };
   function capsOn(chord, os) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    const [, shift, key, held5, arrow] = chord.match(name);
+    const [, shift, key, held5, arrow, plain4] = chord.match(name);
     const mac = apple(os);
+    if (plain4) return Object.freeze({ keys: Object.freeze([arrows[plain4]]), label: `${plain4} Arrow` });
     if (key === "Enter") return Object.freeze({
       keys: Object.freeze(mac ? ["\u2318", ...shift ? ["\u21E7"] : [], "\u21A9"] : ["Ctrl", ...shift ? ["Shift"] : [], "Enter"]),
       label: [mac ? "Command" : "Control", ...shift ? ["Shift"] : [], mac ? "Return" : "Enter"].join(" ")
@@ -7070,9 +7071,12 @@ ${compose(hook, seen)}`;}
     const match = typeof chord === "string" ? chord.match(name) : null;
     return !!match && (match[2] === void 0 || match[2] === "Enter" || (match[1] ? shiftCommandKeys : commandKeys).includes(match[2]));
   }
+  function isEditorChord(chord) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    return isCommandChord(chord) && !/^Arrow(Left|Right)$/.test(chord);
+  }
   function check(chord) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (!isCommandChord(chord))
-      throw Error(`VIEW_KEY_COMMAND: chord is "Mod+<key>" or "Mod+Shift+<key>", <key> Enter or one of ${commandKeys.split("").join(" ")} (and C or V with Shift), or Mod+Shift+ or Alt+ with ArrowUp or ArrowDown; got ${JSON.stringify(chord)}`);
+      throw Error(`VIEW_KEY_COMMAND: chord is "Mod+<key>" or "Mod+Shift+<key>", <key> Enter or one of ${commandKeys.split("").join(" ")} (and C or V with Shift), Mod+Shift+ or Alt+ with ArrowUp or ArrowDown, or a plain ArrowLeft or ArrowRight; got ${JSON.stringify(chord)}`);
   }
   function keyCaps(chord) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (!render.active) throw Error("VIEW_SCOPE: keyCaps outside render");
@@ -16395,7 +16399,7 @@ ${compose(hook, seen)}`;}
         }
         if (props.keys !== void 0) {
           const map = props.keys, keys2 = map && typeof map === "object" ? Object.keys(map) : null;
-          if (!keys2 || !keys2.length || keys2.some((key) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return !(editingKeys.has(key) || shiftLetterKey.test(key) || isCommandChord(key)) || typeof map[key] !== "function"}))
+          if (!keys2 || !keys2.length || keys2.some((key) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return !(editingKeys.has(key) || shiftLetterKey.test(key) || isEditorChord(key)) || typeof map[key] !== "function"}))
             throw Error(`VIEW_INPUT: keys maps ${[...editingKeys].join(", ")}, Mod+Shift+<A-Z> or a useKeyCommand chord to functions`);
           if (!disabled) {
             wire("keyMap", keys2.join(" "));

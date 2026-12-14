@@ -73,6 +73,10 @@ const NAMED_CHORDS: [(&str, Key); 6] = [
     ("Mod+Shift+Enter", Key::ModShiftEnter),
 ];
 
+/// Plain arrows `useKeyCommand` binds: a page's own when nothing focused uses them (a viewer's
+/// previous and next). Never an editor's `keys`: its caret moves with them.
+const PLAIN_ARROWS: [(&str, Key); 2] = [("ArrowLeft", Key::Left), ("ArrowRight", Key::Right)];
+
 /// The keys an editor's `keys` may list besides every `useKeyCommand` chord and `Mod+Shift+<A-Z>`.
 const EDITING_KEYS: [(&str, Key); 12] = [
     ("ArrowUp", Key::Up),
@@ -102,12 +106,17 @@ impl Key {
         {
             return Some(Key::ModShift(letter));
         }
-        Key::from_command_name(name)
+        Key::from_command_name(name).filter(|key| !key.plain_arrow())
+    }
+
+    fn plain_arrow(self) -> bool {
+        matches!(self, Key::Left | Key::Right)
     }
 
     fn named_chord(name: &str) -> Option<Key> {
         NAMED_CHORDS
             .iter()
+            .chain(PLAIN_ARROWS.iter())
             .find(|(chord, _)| *chord == name)
             .map(|(_, key)| *key)
     }
@@ -136,7 +145,7 @@ impl Key {
         }
         match EDITING_KEYS.iter().find(|(_, key)| *key == self) {
             Some((name, _)) => Some((*name).to_owned()),
-            None => self.command_name(),
+            None => self.command_name().filter(|_| !self.plain_arrow()),
         }
     }
 
@@ -162,6 +171,7 @@ impl Key {
             }
             key => NAMED_CHORDS
                 .iter()
+                .chain(PLAIN_ARROWS.iter())
                 .find(|(_, chord)| *chord == key)
                 .map(|(name, _)| (*name).to_owned()),
         }
@@ -555,8 +565,46 @@ impl ViewInteraction {
 
     /// Queues `key` for the page's `useKeyCommand` when one binds it. Not while the View's own
     /// picker or a fullscreen player covers the page: the page does not own those. `None` when
-    /// it is not taken.
+    /// it is not taken. A plain arrow is never one here: [`Self::plain_arrow_command`] runs it,
+    /// once nothing focused used it.
     pub(super) fn key_command(
+        &mut self,
+        frame: &PresentedFrame,
+        key: Key,
+        repeat: Option<bool>,
+    ) -> Option<Vec<Effect>> {
+        if key.plain_arrow() {
+            return None;
+        }
+        self.bound_command(frame, key, repeat)
+    }
+
+    /// A plain ← or → the focused element did not use, for the page's command: not with an
+    /// editor focused (its caret moves) or in a composite (a menu, list, tab list, radio group,
+    /// toolbar, tree or grid moves between its items).
+    fn plain_arrow_command(
+        &mut self,
+        frame: &PresentedFrame,
+        key: Key,
+        origin: Option<usize>,
+        repeat: bool,
+    ) -> Option<Vec<Effect>> {
+        let editing = frame.nodes.iter().any(|node| {
+            node.input
+                .as_ref()
+                .is_some_and(|input| input.edit_token.is_some())
+        });
+        let composite = origin.is_some_and(|index| {
+            frame.node(index).is_some_and(|node| node.input.is_some())
+                || Composites::new(frame).container_of(index).is_some()
+        });
+        if !key.plain_arrow() || editing || composite {
+            return None;
+        }
+        self.bound_command(frame, key, Some(repeat))
+    }
+
+    fn bound_command(
         &mut self,
         frame: &PresentedFrame,
         key: Key,
@@ -871,12 +919,19 @@ impl ViewInteraction {
         {
             return (true, self.zoom_step(target, character != '-'));
         }
-        // Arrows and pages pan a focused `onPinch` element that hears `onWheel`.
+        // Arrows and pages pan a focused `onPinch` element that hears `onWheel`. A ← or → that
+        // does not move it (not zoomed in) is the page's command, a viewer's previous and next.
         if let Some(index) = origin
             && frame.node(index).is_some_and(frame::zoomable)
             && let Some(delta) = self.wheel_key_delta(index, key)
         {
             let effects = self.wheel_step(index, delta);
+            if effects.is_empty()
+                && !shift
+                && let Some(effects) = self.plain_arrow_command(&frame, key, origin, repeat)
+            {
+                return (true, effects);
+            }
             return (!effects.is_empty(), effects);
         }
         // Arrows change a select's choice without opening its picker, as on the Web.
@@ -946,6 +1001,10 @@ impl ViewInteraction {
                     },
                 );
             }
+        }
+        // A plain arrow nothing focused used above is the page's command when it binds one.
+        if !shift && let Some(effects) = self.plain_arrow_command(&frame, key, origin, repeat) {
+            return (true, effects);
         }
         (false, Vec::new())
     }

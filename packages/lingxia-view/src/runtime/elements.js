@@ -16,7 +16,7 @@ import { fieldOptions } from '../generated/wire.js';
 import * as check from './validate.js';
 import { dropValue, isolatesRefusals, resetDropped } from './dropped.js';
 import { keyPositions } from './keys.js';
-import { isCommandChord } from './key-commands.js';
+import { isEditorChord } from './key-commands.js';
 import { expand, invokerHandler, interestTrigger, popoverScope, dragClose, scrimMark, spotlightMark, presenceStyle, backdropOwner, panelMark } from './toplayer.js';
 import { rangeSlider, thumbMark } from './range.js';
 import { recall, enter, leave, remember, noteEnv, noteRead } from './memo.js';
@@ -1155,7 +1155,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       // Keys the page takes from the editor: the map's keys are the capture set.
       if (props.keys !== undefined) {
         const map = props.keys, keys = map && typeof map === 'object' ? Object.keys(map) : null;
-        if (!keys || !keys.length || keys.some(key => !(editingKeys.has(key) || shiftLetterKey.test(key) || isCommandChord(key)) || typeof map[key] !== 'function'))
+        if (!keys || !keys.length || keys.some(key => !(editingKeys.has(key) || shiftLetterKey.test(key) || isEditorChord(key)) || typeof map[key] !== 'function'))
           throw Error(`VIEW_INPUT: keys maps ${[...editingKeys].join(', ')}, Mod+Shift+<A-Z> or a useKeyCommand chord to functions`);
         if (!disabled) {
           wire('keyMap', keys.join(' '));

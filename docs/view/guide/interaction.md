@@ -471,7 +471,8 @@ moves to the next item whose name starts with it. Specs check focus with `toBeFo
 
 `useKeyCommand(chord, run, { enabled? })` binds a hardware-keyboard shortcut for as long as its
 component is mounted: `Mod+K` (`Mod` is ⌘ on Apple, Ctrl elsewhere), `Mod+Shift+…` or an `Alt+Arrow…`
-chord. `run` runs once per press, held or not; the latest mounted binding of a chord wins. A focused
+chord, or a plain `ArrowLeft` or `ArrowRight` (a viewer's previous and next), which runs only when the
+focused element does not use it — an editor, a slider, a menu or list does. `run` runs once per press, held or not; the latest mounted binding of a chord wins. A focused
 editor whose `keys` list the chord hears it first. Nothing runs while an input method composes or a
 picker or full-screen player covers the page; your own modal dialog does not stop it, so pass
 `enabled`. Plain ⌘A, C, V, X, Y, Z stay with editing, and the host keeps its own shortcuts (⌘Q).

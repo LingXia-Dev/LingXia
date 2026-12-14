@@ -11,7 +11,7 @@ import { mark, unmark, KEYS } from './host-words.js';
 // C and V are free (copy-as, paste as plain text).
 const commandKeys = 'BDEFGHIJKLMNOPQRSTUW0123456789/,.';
 const shiftCommandKeys = `${commandKeys}CV`;
-const name = /^(?:Mod\+(Shift\+)?(Enter|.)|(Mod\+Shift|Alt)\+Arrow(Up|Down))$/;
+const name = /^(?:Mod\+(Shift\+)?(Enter|.)|(Mod\+Shift|Alt)\+Arrow(Up|Down)|Arrow(Left|Right))$/;
 
 // Mounted holders, oldest first: the newest enabled one for a chord runs.
 let holders = [];
@@ -20,12 +20,13 @@ let sent = null;
 
 const apple = os => os === 'macos' || os === 'ios';
 const spokenKey = { '/': 'Slash', ',': 'Comma', '.': 'Period' };
-const arrows = { Up: '↑', Down: '↓' };
+const arrows = { Up: '↑', Down: '↓', Left: '←', Right: '→' };
 
 /** The key caps and spoken name of `chord` on `os`: ⌘K and "Command K" on Apple, Ctrl+K elsewhere. */
 function capsOn(chord, os) {
-  const [, shift, key, held, arrow] = chord.match(name);
+  const [, shift, key, held, arrow, plain] = chord.match(name);
   const mac = apple(os);
+  if (plain) return Object.freeze({ keys: Object.freeze([arrows[plain]]), label: `${plain} Arrow` });
   if (key === 'Enter') return Object.freeze({
     keys: Object.freeze(mac ? ['⌘', ...(shift ? ['⇧'] : []), '↩'] : ['Ctrl', ...(shift ? ['Shift'] : []), 'Enter']),
     label: [mac ? 'Command' : 'Control', ...(shift ? ['Shift'] : []), mac ? 'Return' : 'Enter'].join(' '),
@@ -39,15 +40,20 @@ function capsOn(chord, os) {
   });
 }
 
-/** True when `chord` is a `KeyCommandName`; an editor's `keys` take these too. */
+/** True when `chord` is a `KeyCommandName`. */
 export function isCommandChord(chord) {
   const match = typeof chord === 'string' ? chord.match(name) : null;
   return !!match && (match[2] === undefined || match[2] === 'Enter' || (match[1] ? shiftCommandKeys : commandKeys).includes(match[2]));
 }
 
+/** True when an editor's `keys` may list `chord`: every command but the plain arrows, which move its caret. */
+export function isEditorChord(chord) {
+  return isCommandChord(chord) && !/^Arrow(Left|Right)$/.test(chord);
+}
+
 function check(chord) {
   if (!isCommandChord(chord))
-    throw Error(`VIEW_KEY_COMMAND: chord is "Mod+<key>" or "Mod+Shift+<key>", <key> Enter or one of ${commandKeys.split('').join(' ')} (and C or V with Shift), or Mod+Shift+ or Alt+ with ArrowUp or ArrowDown; got ${JSON.stringify(chord)}`);
+    throw Error(`VIEW_KEY_COMMAND: chord is "Mod+<key>" or "Mod+Shift+<key>", <key> Enter or one of ${commandKeys.split('').join(' ')} (and C or V with Shift), Mod+Shift+ or Alt+ with ArrowUp or ArrowDown, or a plain ArrowLeft or ArrowRight; got ${JSON.stringify(chord)}`);
 }
 
 /** In render: the key caps and spoken name of `chord` on this platform, for a chord shown away from its `useKeyCommand`. */
