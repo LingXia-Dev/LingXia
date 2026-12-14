@@ -7,7 +7,7 @@ import { Sfx } from '../../components/pond/sfx';
 import { openBoard } from '../../components/marble/scene';
 import { World } from '../../components/marble/world';
 
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/view';
 import type { View } from './$types';
 
 export const config = { navigationBar: 'none' } satisfies PageConfig;

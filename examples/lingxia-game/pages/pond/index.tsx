@@ -2,7 +2,7 @@ import { AudioContext, t, useAction, useEnv, useLocal, useRef } from '@lingxia/v
 import { Button } from '@liulidesign/core/Button';
 import { Card } from '@liulidesign/core/Card';
 import { Icon } from '@liulidesign/core/Icon';
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/view';
 import { ROUND, World, type Phase } from '../../components/pond/world';
 import { PondView } from '../../components/pond/view';
 import { Sfx } from '../../components/pond/sfx';

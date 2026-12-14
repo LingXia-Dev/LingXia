@@ -3,7 +3,7 @@
 import { AudioContext, t, useAction, useEnv, useLocal, useRef } from '@lingxia/view';
 import type { MessageKey } from '@lingxia/view';
 import { Icon } from '@liulidesign/core/Icon';
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/view';
 import { gpuMissing, useNoGpu } from '../../components/shared/gpu';
 import { NeedsGpu } from '../../components/shared/NeedsGpu';
 import { Coaster, openCoaster, type CoasterView, type Hud, type Notice, type Step } from '../../components/coaster';

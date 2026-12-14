@@ -2,7 +2,7 @@ import { t } from '@lingxia/view';
 import type { CanvasContext, CanvasSize } from '@lingxia/view';
 import { ClickableCard } from '@liulidesign/core/Card';
 import { Icon } from '@liulidesign/core/Icon';
-import type { PageConfig } from '@lingxia/logic';
+import type { PageConfig } from '@lingxia/view';
 import { useNoGpu } from '../../components/shared/gpu';
 import type { View } from './$types';
 
