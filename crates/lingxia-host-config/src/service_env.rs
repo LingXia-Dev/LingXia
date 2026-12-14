@@ -126,6 +126,35 @@ pub fn service_env() -> AppEnv {
     running_snapshot().service_env
 }
 
+use std::sync::atomic::{AtomicU8, Ordering as AtomicOrdering};
+
+/// Live pairing/connection state reported by a mobile `dev-bridge` build.
+/// Release builds never call [`set_dev_pairing_status`], so the status stays
+/// [`DevPairingStatus::Disabled`] and the `DEV` service-env mark stays non-clickable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum DevPairingStatus {
+    Disabled = 0,
+    Unpaired = 1,
+    Disconnected = 2,
+    Connected = 3,
+}
+
+static DEV_PAIRING_STATUS: AtomicU8 = AtomicU8::new(DevPairingStatus::Disabled as u8);
+
+pub fn set_dev_pairing_status(status: DevPairingStatus) {
+    DEV_PAIRING_STATUS.store(status as u8, AtomicOrdering::Release);
+}
+
+pub fn dev_pairing_status() -> DevPairingStatus {
+    match DEV_PAIRING_STATUS.load(AtomicOrdering::Acquire) {
+        1 => DevPairingStatus::Unpaired,
+        2 => DevPairingStatus::Disconnected,
+        3 => DevPairingStatus::Connected,
+        _ => DevPairingStatus::Disabled,
+    }
+}
+
 fn dev_service_mark(build_env: AppEnv, service_env: AppEnv) -> bool {
     build_env == AppEnv::Prod && service_env == AppEnv::Dev
 }
@@ -143,14 +172,20 @@ fn dev_session_port() -> Option<u16> {
 
 /// Text of the touch-through dev mark, or `None` when it stays hidden.
 ///
-/// One mark covers both signals. A prod build on the dev service says `DEV`.
-/// A baked `devWsUrl` contributes the port the process dials. `compact` is
-/// the phone tab, which fits one token, so a port replaces `DEV`. A desktop
-/// chip shows the port, and `DEV` plus the port when both apply.
-/// Runners never show the mark; their dev connection remains active.
+/// Shown as `"DEV"` whenever the app runs against the dev service environment
+/// or under a local dev session (`devWsUrl`), or `"PAIR"` / `"●"` when mobile
+/// `dev-bridge` pairing is active. Runners never show the mark; their dev
+/// connection remains active.
 pub fn dev_mark(compact: bool) -> Option<String> {
     if crate::runner_active() {
         return None;
+    }
+    match dev_pairing_status() {
+        DevPairingStatus::Unpaired => return Some("PAIR".to_string()),
+        DevPairingStatus::Connected | DevPairingStatus::Disconnected => {
+            return Some("●".to_string());
+        }
+        DevPairingStatus::Disabled => {}
     }
     dev_mark_from(dev_service_banner(), dev_session_port(), compact)
 }
@@ -168,14 +203,8 @@ fn dev_ws_port(url: &str) -> Option<u16> {
     (port != 0).then_some(port)
 }
 
-fn dev_mark_from(service: bool, port: Option<u16>, compact: bool) -> Option<String> {
-    match (service, port, compact) {
-        (false, None, _) => None,
-        (true, None, _) => Some("DEV".to_string()),
-        (_, Some(port), true) => Some(port.to_string()),
-        (false, Some(port), false) => Some(port.to_string()),
-        (true, Some(port), false) => Some(format!("DEV {port}")),
-    }
+fn dev_mark_from(service: bool, port: Option<u16>, _compact: bool) -> Option<String> {
+    (service || port.is_some()).then(|| "DEV".to_string())
 }
 
 /// Effective cloud server for discovery, auth, MQTT, and product HTTP.
@@ -526,6 +555,7 @@ mod tests {
             splash: None,
             dev_ws_url: None,
             dev_bundle_base_url: None,
+            dev_pairing: None,
             app_links: None,
             theme: None,
             settings_destination: None,
@@ -898,26 +928,26 @@ mod tests {
     }
 
     #[test]
-    fn dev_mark_shows_the_service_word_or_the_session_port() {
+    fn dev_mark_shows_dev_for_service_or_session() {
         assert_eq!(dev_mark_from(false, None, true), None);
         assert_eq!(dev_mark_from(false, None, false), None);
         assert_eq!(dev_mark_from(true, None, true).as_deref(), Some("DEV"));
         assert_eq!(dev_mark_from(true, None, false).as_deref(), Some("DEV"));
         assert_eq!(
             dev_mark_from(false, Some(39123), true).as_deref(),
-            Some("39123")
+            Some("DEV")
         );
         assert_eq!(
             dev_mark_from(false, Some(39123), false).as_deref(),
-            Some("39123")
+            Some("DEV")
         );
         assert_eq!(
             dev_mark_from(true, Some(39123), true).as_deref(),
-            Some("39123")
+            Some("DEV")
         );
         assert_eq!(
             dev_mark_from(true, Some(39123), false).as_deref(),
-            Some("DEV 39123")
+            Some("DEV")
         );
     }
 

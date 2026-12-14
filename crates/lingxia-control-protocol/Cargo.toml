@@ -13,6 +13,16 @@ serde_yaml_ng = { version = "0.10", optional = true }
 interprocess = { version = "2", optional = true }
 libc = { workspace = true, optional = true }
 regex = { version = "1", optional = true }
+base64 = { workspace = true, optional = true }
+ed25519-dalek = { version = "2.2", optional = true, default-features = false, features = ["std", "rand_core"] }
+aes-gcm = { version = "0.11", optional = true }
+hkdf = { version = "0.13", optional = true }
+hmac = { version = "0.13", optional = true }
+sha2 = { version = "0.11", optional = true }
+spake2 = { version = "0.4", optional = true }
+subtle = { version = "2.6", optional = true }
+rand = { version = "0.8", optional = true }
+zeroize = { version = "1.9", optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { workspace = true, optional = true, features = [
@@ -31,6 +41,20 @@ scenario-match = ["dep:regex"]
 # `dev_session::compat` project reading (manifests, pins, node_modules). Only
 # the CLI binaries enable this; the app runtime checks nothing on disk.
 project = ["dep:serde_yaml_ng"]
+# Mobile dev-bridge mutual authentication, bootstrap rotation, HTTP HMAC, and
+# SPAKE2 pairing primitives. Only enabled by dev-bridge / devtool / CLI builds.
+dev-pairing = [
+    "dep:base64",
+    "dep:ed25519-dalek",
+    "dep:aes-gcm",
+    "dep:hkdf",
+    "dep:hmac",
+    "dep:sha2",
+    "dep:spake2",
+    "dep:subtle",
+    "dep:rand",
+    "dep:zeroize",
+]
 
 [dev-dependencies]
 tempfile = "3"

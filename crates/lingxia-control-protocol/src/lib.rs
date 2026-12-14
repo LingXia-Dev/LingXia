@@ -7,6 +7,8 @@ pub mod invocation {
     pub const CLI_ARGUMENT: &str = "--cli";
 }
 
+#[cfg(feature = "dev-pairing")]
+pub mod dev_pairing;
 pub mod mock;
 #[cfg(feature = "project")]
 pub mod pages;
@@ -678,7 +680,7 @@ pub mod dev_session {
 
     /// Newest dev-session protocol this build speaks. A peer may still speak
     /// an older one, down to [`compat::MIN_DEV_SESSION_PROTOCOL_VERSION`].
-    pub const DEV_SESSION_PROTOCOL_VERSION: u32 = 2;
+    pub const DEV_SESSION_PROTOCOL_VERSION: u32 = 3;
     /// The `hello` version a companion speaks. Separate from
     /// [`DEV_SESSION_PROTOCOL_VERSION`], which runtimes and clients speak:
     /// version 3 requires [`DevSessionPrepareParams::env`], so a companion
@@ -732,6 +734,25 @@ pub mod dev_session {
             .is_some_and(|(_, rest)| rest.contains('/'));
         let separator = if has_path { "?" } else { "/?" };
         format!("{ws_url}{separator}token={token}")
+    }
+
+    /// Deterministic USB reverse port (`39000..=39999`) derived from an app key
+    /// (`applicationId` or project root) and platform name. Shared by CLI and
+    /// Android/HarmonyOS dev hosts so USB reverse needs no baked port in `app.json`.
+    pub fn dev_port(app_key: &str, platform: &str) -> u16 {
+        const FNV_OFFSET: u32 = 0x811c_9dc5;
+        const FNV_PRIME: u32 = 0x0100_0193;
+        let mut hash = FNV_OFFSET;
+        for byte in app_key
+            .as_bytes()
+            .iter()
+            .chain(std::iter::once(&b':'))
+            .chain(platform.as_bytes())
+        {
+            hash ^= u32::from(*byte);
+            hash = hash.wrapping_mul(FNV_PRIME);
+        }
+        39_000 + (hash % 1000) as u16
     }
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -937,6 +958,13 @@ pub mod dev_session {
         }
     }
 
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    pub enum AuthMode {
+        DeviceToken,
+        Bootstrap,
+    }
+
     #[derive(Debug, Clone, Serialize, Deserialize)]
     #[serde(tag = "type", rename_all = "snake_case")]
     pub enum DevSessionMessage {
@@ -954,6 +982,68 @@ pub mod dev_session {
         },
         Request(ControlRequest),
         Response(ControlResponse),
+        /// Mobile dev-bridge mutual auth: client initiates with its device identity and nonce.
+        AuthInit {
+            version: u32,
+            device_id: String,
+            device_name: String,
+            platform: String,
+            client_nonce: String,
+            mode: AuthMode,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            cli_id: Option<String>,
+        },
+        /// Server proves its CLI Ed25519 identity over both nonces and device_id.
+        AuthChallenge {
+            cli_id: String,
+            cli_key: String,
+            server_nonce: String,
+            signature: String,
+        },
+        /// Client proves possession of deviceToken or single-use bootstrap token.
+        AuthProof {
+            proof: String,
+        },
+        /// Server accepts or rejects auth; on bootstrap rotation, delivers AEAD-encrypted deviceToken.
+        AuthResult {
+            ok: bool,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            encrypted_device_token: Option<String>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            aead_nonce: Option<String>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            error: Option<String>,
+            /// True when the server permanently rejected the presented credential (e.g. unpaired/revoked).
+            #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+            revoked: bool,
+        },
+        /// SPAKE2 pairing: client starts with its device metadata and SPAKE2 message A.
+        PairInit {
+            version: u32,
+            device_id: String,
+            device_name: String,
+            platform: String,
+            spake2_msg: String,
+        },
+        /// Server answers with SPAKE2 message B and key-confirmation MAC.
+        PairChallenge {
+            spake2_msg: String,
+            server_confirm: String,
+        },
+        /// Client sends its key-confirmation MAC.
+        PairConfirm {
+            client_confirm: String,
+        },
+        /// Server delivers AEAD-encrypted signed PairGrant or error.
+        PairResult {
+            ok: bool,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            encrypted_grant: Option<String>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            aead_nonce: Option<String>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            error: Option<String>,
+        },
     }
 
     impl DevSessionMessage {
@@ -1027,7 +1117,7 @@ mod tests {
     #[test]
     fn hello_declares_version_role_and_capabilities() {
         let hello: DevSessionMessage = serde_json::from_str(
-            r#"{"type":"hello","version":2,"role":"controller","capabilities":["requests"]}"#,
+            r#"{"type":"hello","version":3,"role":"controller","capabilities":["requests"]}"#,
         )
         .unwrap();
         let DevSessionMessage::Hello {

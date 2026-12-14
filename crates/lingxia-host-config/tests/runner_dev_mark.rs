@@ -13,8 +13,8 @@ fn registering_a_runner_hides_the_mark_without_removing_the_dev_connection() {
     )
     .unwrap();
     set_app_config(config).unwrap();
-    assert_eq!(dev_mark(false).as_deref(), Some("39337"));
-    assert_eq!(dev_mark(true).as_deref(), Some("39337"));
+    assert_eq!(dev_mark(false).as_deref(), Some("DEV"));
+    assert_eq!(dev_mark(true).as_deref(), Some("DEV"));
 
     register_runner_host();
     assert_eq!(dev_mark(false), None);
