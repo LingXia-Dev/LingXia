@@ -565,6 +565,14 @@ pub fn answer(catalogues: &Catalogues, query: &str, json: bool) -> Outcome {
         };
     }
     let part = catalogues.part(query);
+    // A View member that Logic also has as a web global (`fetch`): answer for both runtimes.
+    let logic_global = match &hits {
+        Hits::View(ViewRef::Member(i)) => {
+            let path = &catalogues.view.api.members[*i].path;
+            catalogue.globals.contains_key(path).then(|| path.clone())
+        }
+        _ => None,
+    };
     if json {
         let elsewhere = |entry: Value| serde_json::to_string_pretty(&[entry]).unwrap_or_default();
         return match &hits {
@@ -587,9 +595,18 @@ pub fn answer(catalogues: &Catalogues, query: &str, json: bool) -> Outcome {
                 "kind": "absent",
                 "note": catalogue.absent[name],
             }))),
-            _ => Outcome::Found(
-                serde_json::to_string_pretty(&json_entries(catalogues, &hits)).unwrap_or_default(),
-            ),
+            _ => {
+                let mut entries = json_entries(catalogues, &hits);
+                if let Some(name) = &logic_global {
+                    entries.push(serde_json::json!({
+                        "name": name,
+                        "kind": "global",
+                        "summary": catalogue.globals[name],
+                        "types": "@lingxia/logic/globals",
+                    }));
+                }
+                Outcome::Found(serde_json::to_string_pretty(&entries).unwrap_or_default())
+            }
         };
     }
     let view = &catalogues.view;
@@ -616,6 +633,10 @@ pub fn answer(catalogues: &Catalogues, query: &str, json: bool) -> Outcome {
                 text.push_str(&format!(
                     "Also        UI part {name} in {package} (`lingxia ui info {name}`)\n"
                 ));
+            }
+            if let Some(name) = &logic_global {
+                text.push('\n');
+                text.push_str(&render_global(catalogue, name));
             }
             Outcome::Found(text)
         }
@@ -2344,7 +2365,11 @@ mod tests {
             panic!("a global is a hit");
         };
         let entries: Vec<Value> = serde_json::from_str(&text).unwrap();
-        assert_eq!(entries[0]["kind"], "global");
+        // The View's own fetch, then Logic's web global.
+        assert!(
+            entries.iter().any(|entry| entry["kind"] == "global"),
+            "{text}"
+        );
         let Outcome::Found(text) = answer(&Catalogues::embedded(), "useLocal", true) else {
             panic!("a View hook is a hit");
         };
