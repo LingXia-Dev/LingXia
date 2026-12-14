@@ -1,7 +1,7 @@
 // Shared per-lxapp View chunk and per-language catalogue emission (`lx:view/<id>`).
 import { build, createHash, existsSync, mkdir, readFile, dirname, join, relative, resolve } from './host.mjs';
 import { moduleManifest, viewScript, wrapScript, PREFIX_LINES } from './compatibility.mjs';
-import { boundedRuntime, insertCheckpoints } from './checkpoints.mjs';
+import { boundedRuntime, insertCheckpoints, BOUNDED } from './checkpoints.mjs';
 import { authored, namedSources, packageOf, sourceLabel, viewPackage } from './packages.mjs';
 import { parseSource, scriptModule, scriptLoader } from './source.mjs';
 
@@ -273,7 +273,8 @@ export async function buildSharedChunk(root, output, {
   };
 
   const rawBody = bundled.outputFiles.find(file => !file.path.endsWith('.map')).text.replace(/\n\/\/# sourceMappingURL=.*\n?$/, '\n');
-  const contentHash = createHash('sha256').update(rawBody).digest('hex').slice(0, 12);
+  // The bounded directive is random per compiler process and stripped from the output: hash without it.
+  const contentHash = createHash('sha256').update(rawBody.replaceAll(BOUNDED, '')).digest('hex').slice(0, 12);
   const chunkId = dev ? 'dev' : contentHash;
   // Deterministic content hash keeps untouched sibling pages valid across single-page dev swaps.
   const chunkBuildId = dev ? contentHash : undefined;
