@@ -733,3 +733,169 @@ async fn bypass_fetches_to_sibling_paths_stage_apart() {
     assert!(!mp3.exists());
     stall.abort();
 }
+
+#[tokio::test]
+async fn a_response_that_must_not_be_shared_is_never_stored() {
+    let origin = Origin::start(|path, _| {
+        let header = match path {
+            "/cookie" => "Set-Cookie: id=1",
+            "/vary" => "Vary: Origin",
+            _ => "Cache-Control: private",
+        };
+        Some(response(
+            "200 OK",
+            &["Cache-Control: max-age=60", header],
+            b"mine",
+        ))
+    })
+    .await;
+    let (_dir, store) = store(STORE_BUDGET_BYTES);
+    for path in ["/cookie", "/vary"] {
+        for _ in 0..2 {
+            assert_eq!(
+                store.fetch_bytes(request(&origin, path)).await.unwrap(),
+                "mine"
+            );
+        }
+    }
+    assert_eq!(origin.hits(), 4);
+    // `private` is kept in an app's own partition, never in a shared one.
+    store
+        .fetch_bytes(request(&origin, "/private"))
+        .await
+        .unwrap();
+    store
+        .fetch_bytes(request(&origin, "/private"))
+        .await
+        .unwrap();
+    assert_eq!(origin.hits(), 5);
+    let mut shared = request(&origin, "/private");
+    shared.partition = "host:icons".into();
+    store.fetch_bytes(shared.clone()).await.unwrap();
+    store.fetch_bytes(shared).await.unwrap();
+    assert_eq!(origin.hits(), 7);
+    assert_eq!(store.size().unwrap(), 4);
+}
+
+#[tokio::test]
+async fn a_request_with_bespoke_headers_always_asks_the_origin() {
+    let origin =
+        Origin::start(|_, _| Some(response("200 OK", &["Cache-Control: max-age=60"], b"x"))).await;
+    let (_dir, store) = store(STORE_BUDGET_BYTES);
+    let mut asked = request(&origin, "/a");
+    asked.headers = vec![("X-Token".into(), "secret".into())];
+    store.fetch_bytes(asked.clone()).await.unwrap();
+    store.fetch_bytes(asked).await.unwrap();
+    assert_eq!(origin.hits(), 2);
+    assert_eq!(store.size().unwrap(), 0);
+}
+
+#[tokio::test]
+async fn a_no_cache_entry_is_not_served_stale() {
+    let origin = Origin::start(|_, _| {
+        Some(response(
+            "200 OK",
+            &["ETag: \"v1\"", "Cache-Control: no-cache"],
+            b"live",
+        ))
+    })
+    .await;
+    let (_dir, store) = store(STORE_BUDGET_BYTES);
+    let mut asked = request(&origin, "/a");
+    asked.stale_on_error = true;
+    store.fetch_bytes(asked.clone()).await.unwrap();
+    drop(origin);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(
+        store.fetch_bytes(asked).await.unwrap_err().kind,
+        FetchErrorKind::Network
+    );
+}
+
+#[tokio::test]
+async fn a_stored_body_answers_only_within_the_askers_limit() {
+    let origin =
+        Origin::start(|_, _| Some(response("200 OK", &["Cache-Control: max-age=60"], &[7; 64])))
+            .await;
+    let (_dir, store) = store(STORE_BUDGET_BYTES);
+    store.fetch_bytes(request(&origin, "/a")).await.unwrap();
+    let mut small = request(&origin, "/a");
+    small.max_bytes = 16;
+    assert_eq!(
+        store.fetch_bytes(small).await.unwrap_err().kind,
+        FetchErrorKind::TooLarge
+    );
+    assert_eq!(origin.hits(), 1);
+}
+
+#[tokio::test]
+async fn age_spent_on_the_way_counts_against_freshness() {
+    let origin = Origin::start(|_, _| {
+        Some(response(
+            "200 OK",
+            &["Cache-Control: max-age=60", "Age: 60"],
+            b"old",
+        ))
+    })
+    .await;
+    let (_dir, store) = store(STORE_BUDGET_BYTES);
+    store.fetch_bytes(request(&origin, "/a")).await.unwrap();
+    store.fetch_bytes(request(&origin, "/a")).await.unwrap();
+    assert_eq!(origin.hits(), 2);
+}
+
+#[tokio::test]
+async fn a_reader_keeps_the_body_it_found_while_a_newer_one_replaces_it() {
+    let version = Arc::new(AtomicUsize::new(1));
+    let served = version.clone();
+    let origin = Origin::start(move |_, _| {
+        let body = format!("version-{}", served.load(Ordering::SeqCst));
+        Some(response(
+            "200 OK",
+            &["Cache-Control: max-age=60"],
+            body.as_bytes(),
+        ))
+    })
+    .await;
+    let (dir, store) = store(STORE_BUDGET_BYTES);
+    store.fetch_bytes(request(&origin, "/a")).await.unwrap();
+    let (held, _) = store.fetch_body(request(&origin, "/a")).await.unwrap();
+    version.store(2, Ordering::SeqCst);
+    let mut again = request(&origin, "/a");
+    again.cache = CacheMode::Revalidate;
+    assert_eq!(store.fetch_bytes(again).await.unwrap(), "version-2");
+    let mut old = String::new();
+    held.open()
+        .await
+        .unwrap()
+        .read_to_string(&mut old)
+        .await
+        .unwrap();
+    assert_eq!(old, "version-1");
+    drop(held);
+    // Reopening drops a body no row names (Windows keeps one a reader held).
+    drop(store);
+    let store = Store::open(dir.path(), STORE_BUDGET_BYTES).unwrap();
+    let bodies = walk_bodies(&dir.path().join(LAYOUT));
+    assert_eq!(bodies.len(), 1, "{bodies:?}");
+    assert_eq!(
+        store.fetch_bytes(request(&origin, "/a")).await.unwrap(),
+        "version-2"
+    );
+}
+
+fn walk_bodies(root: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .flat_map(|shard| {
+            std::fs::read_dir(shard.path())
+                .into_iter()
+                .flatten()
+                .flatten()
+        })
+        .map(|file| file.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "body"))
+        .collect()
+}

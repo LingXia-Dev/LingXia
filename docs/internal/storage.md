@@ -131,11 +131,21 @@ must free beyond LingXia's caches. Room is made in the usercache root
 
 Bytes LingXia fetches for itself (remote GPU page images, `lx.audio` sounds,
 favicons, registry icons, preview media) go through the `lingxia-transfer` HTTP store, under the OS
-cache dir at `lingxia/http`. Entries are keyed by partition and URL: an appid, or
-`host:<name>` for bytes shared across apps on purpose. Callers check their own
-grants before a lookup. Freshness follows `Cache-Control`/`Expires`, else 10% of
-the age since `Last-Modified` (at most 24 h); stale entries revalidate with
-validators, and a 304 serves the stored body. The store evicts LRU by bytes
+cache dir at `lingxia/http`. Entries are keyed by partition and URL: an appid
+(`<appid>/plugin:<id>` for a plugin's pages), or `host:<name>` for bytes shared
+across apps on purpose. Callers check their own grants before a lookup.
+Only a request with no headers but `Accept`/`Accept-Language` uses the store;
+only a whole `200` without `no-store`, `Set-Cookie` or a `Vary` beyond
+`Accept-Encoding` is stored, and `private` only in an app's partition.
+Freshness follows `Cache-Control`/`Expires` less `Age`, else 10% of the age
+since `Last-Modified` (at most 24 h); stale entries revalidate with validators,
+and a 304 serves the stored body. A stored body still answers only within the
+asker's `max_bytes`. `stale_on_error` serves an entry the origin cannot be
+reached for, never a `no-cache` or `must-revalidate` one; GPU page images ask
+for it, a View `fetch` does not. Every write takes a new body file and moves the
+row to it before the old one goes, and a hit is returned opened, so neither a
+newer write nor eviction takes a body from its reader; opening the store removes
+bodies no row names. The store evicts LRU by bytes
 within a 256 MB budget. A transfer stages its body in a `.part` file that a
 canceled or failed fetch removes; opening the store sweeps staging left by a
 crash, and `clear()` sweeps any not owned by the running process. Only one live

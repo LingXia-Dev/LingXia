@@ -157,6 +157,28 @@ struct Entry {
     size: u64,
     content_type: Option<String>,
     last_access: u64,
+    /// The body's file name; every write takes a new one, so a reader never meets a body being
+    /// replaced. Rows from before carry none and use `<key>.body`.
+    #[serde(default)]
+    file: Option<String>,
+}
+
+impl Entry {
+    /// A row from before bodies had their own names, for the path it used.
+    fn legacy() -> Self {
+        Self {
+            url: String::new(),
+            etag: None,
+            last_modified: None,
+            fresh_until: 0,
+            no_cache: false,
+            must_revalidate: false,
+            size: 0,
+            content_type: None,
+            last_access: 0,
+            file: None,
+        }
+    }
 }
 
 /// A staging or unstored body file, removed on drop (a canceled transfer
@@ -226,13 +248,17 @@ impl Store {
         };
         // The index lock makes this the only live store here: every staging file is a crash leftover.
         store.sweep_staging(|_| true);
+        store.sweep_orphan_bodies();
         Ok(Arc::new(store))
     }
 
     /// The response body, at most `max_bytes`.
     pub async fn fetch_bytes(self: &Arc<Self>, request: FetchRequest) -> Result<Bytes, FetchError> {
         let (body, _) = self.fetch_body(request).await?;
-        let bytes = tokio::fs::read(body.path()).await.map_err(FetchError::io)?;
+        let mut bytes = Vec::new();
+        tokio::io::AsyncReadExt::read_to_end(&mut body.open().await?, &mut bytes)
+            .await
+            .map_err(FetchError::io)?;
         Ok(Bytes::from(bytes))
     }
 
@@ -259,9 +285,7 @@ impl Store {
         writer: &mut W,
     ) -> Result<FetchMeta, FetchError> {
         let (body, meta) = self.fetch_body(request).await?;
-        let mut file = tokio::fs::File::open(body.path())
-            .await
-            .map_err(FetchError::io)?;
+        let mut file = body.open().await?;
         tokio::io::copy(&mut file, writer)
             .await
             .map_err(FetchError::io)?;
@@ -281,9 +305,15 @@ impl Store {
         }
         let staging = TempFile(staging_path(path));
         let (body, meta) = self.fetch_body(request).await?;
-        tokio::fs::copy(body.path(), &staging.0)
+        let mut file = body.open().await?;
+        let mut out = tokio::fs::File::create(&staging.0)
             .await
             .map_err(FetchError::io)?;
+        tokio::io::copy(&mut file, &mut out)
+            .await
+            .map_err(FetchError::io)?;
+        out.sync_all().await.map_err(FetchError::io)?;
+        drop(out);
         staging.persist(path).await.map_err(FetchError::io)?;
         Ok(meta)
     }
@@ -310,10 +340,7 @@ impl Store {
         request: FetchRequest,
     ) -> Result<(Body, FetchMeta), FetchError> {
         check_url(&request)?;
-        let credentials = request.headers.iter().any(|(name, _)| {
-            name.eq_ignore_ascii_case("cookie") || name.eq_ignore_ascii_case("authorization")
-        });
-        if request.cache == CacheMode::Bypass || credentials {
+        if request.cache == CacheMode::Bypass || !cacheable_request(&request.headers) {
             let temp = TempFile(self.dir.join(format!("bypass-{}.part", unique())));
             let (_, meta, _) = network(&request, None, Target::fresh(&temp.0)).await?;
             return Ok((Body::Temp(temp), meta));
@@ -324,11 +351,11 @@ impl Store {
             && !entry.no_cache
             && entry.fresh_until > now()
         {
-            self.touch(&key);
-            return Ok((
-                Body::Cached(self.body_path(&key)),
-                meta_of(&entry, Source::Fresh),
-            ));
+            within_limit(&entry, &request)?;
+            if let Some(body) = self.open_body(&key, &entry) {
+                self.touch(&key);
+                return Ok((body, meta_of(&entry, Source::Fresh)));
+            }
         }
         // Waiters on one key share a transfer; it stops when the last one leaves.
         let flight = format!("{key}:{}", request.max_bytes);
@@ -361,14 +388,35 @@ impl Store {
             }
         };
         let (temp, meta) = outcome?;
-        Ok(match temp {
-            Some(temp) => (Body::Shared(temp), meta),
-            None => (Body::Cached(self.body_path(&key)), meta),
-        })
+        if let Some(temp) = temp {
+            return Ok((Body::Shared(temp), meta));
+        }
+        // Stored (or revalidated) under its own name: open that before anything replaces it.
+        let entry = self.lookup(&key)?.ok_or_else(|| {
+            FetchError::new(
+                FetchErrorKind::Io,
+                "the stored body went away before it was read",
+            )
+        })?;
+        within_limit(&entry, &request)?;
+        let body = self.open_body(&key, &entry).ok_or_else(|| {
+            FetchError::new(
+                FetchErrorKind::Io,
+                "the stored body went away before it was read",
+            )
+        })?;
+        Ok((body, meta))
+    }
+
+    /// The entry's body, opened: a reader keeps it whatever is written or evicted after.
+    fn open_body(&self, key: &str, entry: &Entry) -> Option<Body> {
+        std::fs::File::open(self.body_path(key, entry))
+            .ok()
+            .map(Body::Cached)
     }
 
     /// Fetch or revalidate `key`; a stored body lands under its path, an unstorable one in a temp file.
-    async fn refresh(&self, key: &str, request: &FetchRequest) -> Outcome {
+    async fn refresh(self: &Arc<Self>, key: &str, request: &FetchRequest) -> Outcome {
         let cached = self.lookup(key)?;
         let temp = TempFile(self.dir.join(format!("{key}-{}.part", unique())));
         let result = network(request, cached.as_ref(), Target::fresh(&temp.0)).await;
@@ -389,8 +437,7 @@ impl Store {
                 Ok((None, meta_of(&entry, Source::Revalidated)))
             }
             Ok((status, meta, headers)) => {
-                let directives = CacheControl::parse(&headers);
-                if directives.no_store {
+                if !storable(status, &headers, request.partition.starts_with("host:")) {
                     return Ok((Some(Arc::new(temp)), meta));
                 }
                 let mut entry = Entry {
@@ -403,18 +450,29 @@ impl Store {
                     size: meta.size,
                     content_type: meta.content_type.clone(),
                     last_access: now(),
+                    file: Some(format!("{key}-{}.body", unique())),
                 };
                 apply_freshness(&mut entry, &headers);
-                let body = self.body_path(key);
+                let body = self.body_path(key, &entry);
                 if let Some(parent) = body.parent() {
                     tokio::fs::create_dir_all(parent)
                         .await
                         .map_err(FetchError::io)?;
                 }
+                // The new body lands under its own name, the row moves to it, then the old body
+                // goes: a reader of either sees a whole one.
                 temp.persist(&body).await.map_err(FetchError::io)?;
                 self.put(key, &entry)?;
-                self.evict(self.budget, Some(key))?;
-                debug_assert!(status.is_success());
+                if let Some(old) = &cached
+                    && old.file != entry.file
+                {
+                    let _ = std::fs::remove_file(self.body_path(key, old));
+                }
+                let store = self.clone();
+                let keep = key.to_string();
+                tokio::task::spawn_blocking(move || store.evict(store.budget, Some(&keep)))
+                    .await
+                    .map_err(|e| FetchError::io(std::io::Error::other(e)))??;
                 Ok((None, meta))
             }
             Err(error) => {
@@ -423,11 +481,12 @@ impl Store {
                     Some(entry)
                         if request.stale_on_error
                             && !entry.must_revalidate
+                            && !entry.no_cache
                             && matches!(
                                 error.kind,
                                 FetchErrorKind::Network | FetchErrorKind::Timeout
                             )
-                            && self.body_path(key).exists() =>
+                            && self.body_path(key, &entry).exists() =>
                     {
                         self.touch(key);
                         Ok((None, meta_of(&entry, Source::StaleOnError)))
@@ -438,11 +497,9 @@ impl Store {
         }
     }
 
-    fn body_path(&self, key: &str) -> PathBuf {
-        self.dir
-            .join(LAYOUT)
-            .join(&key[..2])
-            .join(format!("{key}.body"))
+    fn body_path(&self, key: &str, entry: &Entry) -> PathBuf {
+        let name = entry.file.clone().unwrap_or_else(|| format!("{key}.body"));
+        self.dir.join(LAYOUT).join(&key[..2]).join(name)
     }
 
     /// The row for `key`, if its body is still on disk.
@@ -457,12 +514,13 @@ impl Store {
         };
         match entry {
             Some(entry)
-                if std::fs::metadata(self.body_path(key)).is_ok_and(|m| m.len() == entry.size) =>
+                if std::fs::metadata(self.body_path(key, &entry))
+                    .is_ok_and(|m| m.len() == entry.size) =>
             {
                 Ok(Some(entry))
             }
-            _ => {
-                self.remove(key)?;
+            entry => {
+                self.remove_rows(&[(key.to_string(), entry)])?;
                 Ok(None)
             }
         }
@@ -486,14 +544,24 @@ impl Store {
         }
     }
 
-    fn remove(&self, key: &str) -> Result<(), FetchError> {
-        let _ = std::fs::remove_file(self.body_path(key));
+    /// Drops `rows` in one index transaction, then their bodies.
+    fn remove_rows(&self, rows: &[(String, Option<Entry>)]) -> Result<(), FetchError> {
+        if rows.is_empty() {
+            return Ok(());
+        }
         let tx = self.db.begin_write().map_err(db_error)?;
-        tx.open_table(ENTRIES)
-            .map_err(db_error)?
-            .remove(key)
-            .map_err(db_error)?;
-        tx.commit().map_err(db_error)
+        {
+            let mut table = tx.open_table(ENTRIES).map_err(db_error)?;
+            for (key, _) in rows {
+                table.remove(key.as_str()).map_err(db_error)?;
+            }
+        }
+        tx.commit().map_err(db_error)?;
+        for (key, entry) in rows {
+            let legacy = Entry::legacy();
+            let _ = std::fs::remove_file(self.body_path(key, entry.as_ref().unwrap_or(&legacy)));
+        }
+        Ok(())
     }
 
     /// Remove this store's own staging files (`<key|bypass>-<pid>-<seq>.part`)
@@ -519,6 +587,32 @@ impl Store {
         freed
     }
 
+    /// Bodies no row names: one a reader held open when it was replaced or evicted (Windows
+    /// cannot remove an open file), or one a crash left between writing it and its row.
+    fn sweep_orphan_bodies(&self) {
+        let Ok(entries) = self.entries() else {
+            return;
+        };
+        let named: std::collections::HashSet<PathBuf> = entries
+            .iter()
+            .map(|(key, entry)| self.body_path(key, entry))
+            .collect();
+        let Ok(shards) = std::fs::read_dir(self.dir.join(LAYOUT)) else {
+            return;
+        };
+        for file in shards
+            .flatten()
+            .filter_map(|shard| std::fs::read_dir(shard.path()).ok())
+            .flatten()
+            .flatten()
+        {
+            let path = file.path();
+            if path.extension().is_some_and(|ext| ext == "body") && !named.contains(&path) {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+
     fn entries(&self) -> Result<Vec<(String, Entry)>, FetchError> {
         let tx = self.db.begin_read().map_err(db_error)?;
         let table = tx.open_table(ENTRIES).map_err(db_error)?;
@@ -539,6 +633,7 @@ impl Store {
         let mut total: u64 = entries.iter().map(|(_, entry)| entry.size).sum();
         entries.sort_by_key(|(_, entry)| entry.last_access);
         let mut freed = 0;
+        let mut gone = Vec::new();
         for (key, entry) in entries {
             if total <= budget {
                 break;
@@ -546,29 +641,71 @@ impl Store {
             if Some(key.as_str()) == keep {
                 continue;
             }
-            self.remove(&key)?;
             total -= entry.size;
             freed += entry.size;
+            gone.push((key, Some(entry)));
         }
+        self.remove_rows(&gone)?;
         Ok(freed)
     }
 }
 
 /// A body to read once: cached bodies stay, private ones go when read.
 enum Body {
-    Cached(PathBuf),
+    /// Opened when found, so eviction or a newer write cannot take it from the reader.
+    Cached(std::fs::File),
     Shared(Arc<TempFile>),
     Temp(TempFile),
 }
 
 impl Body {
-    fn path(&self) -> &Path {
+    /// The body to read from; a private one is removed once `self` drops after reading.
+    async fn open(&self) -> Result<tokio::fs::File, FetchError> {
         match self {
-            Self::Cached(path) => path,
-            Self::Shared(temp) => &temp.0,
-            Self::Temp(temp) => &temp.0,
+            Self::Cached(file) => Ok(tokio::fs::File::from_std(
+                file.try_clone().map_err(FetchError::io)?,
+            )),
+            Self::Shared(temp) => tokio::fs::File::open(&temp.0).await.map_err(FetchError::io),
+            Self::Temp(temp) => tokio::fs::File::open(&temp.0).await.map_err(FetchError::io),
         }
     }
+}
+
+/// Only a request whose headers cannot change the answer shares a stored one: credentials,
+/// ranges and anything bespoke go to the origin every time.
+fn cacheable_request(headers: &[(String, String)]) -> bool {
+    headers.iter().all(|(name, _)| {
+        name.eq_ignore_ascii_case("accept") || name.eq_ignore_ascii_case("accept-language")
+    })
+}
+
+/// Whether a response may be stored: a whole `200` the origin allows storing, that sets no
+/// cookie and varies on nothing a request here changes; `private` only in an app's own partition.
+fn storable(status: StatusCode, headers: &HeaderMap, shared_partition: bool) -> bool {
+    let directives = CacheControl::parse(headers);
+    let varies = headers
+        .get_all(header::VARY)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .map(str::trim)
+        .any(|name| !name.is_empty() && !name.eq_ignore_ascii_case("accept-encoding"));
+    status == StatusCode::OK
+        && !directives.no_store
+        && !(directives.private && shared_partition)
+        && !headers.contains_key(header::SET_COOKIE)
+        && !varies
+}
+
+/// A stored body is still bounded by the asker's own limit, whoever stored it.
+fn within_limit(entry: &Entry, request: &FetchRequest) -> Result<(), FetchError> {
+    if entry.size > request.max_bytes {
+        return Err(FetchError::new(
+            FetchErrorKind::TooLarge,
+            "stored body over the limit",
+        ));
+    }
+    Ok(())
 }
 
 fn check_url(request: &FetchRequest) -> Result<(), FetchError> {
@@ -829,6 +966,7 @@ pub async fn download_to_path(
 #[derive(Default)]
 struct CacheControl {
     no_store: bool,
+    private: bool,
     no_cache: bool,
     must_revalidate: bool,
     max_age: Option<u64>,
@@ -845,7 +983,12 @@ impl CacheControl {
                         directives.max_age = seconds.trim_matches('"').parse().ok();
                     }
                     _ if directive == "no-store" => directives.no_store = true,
-                    _ if directive == "no-cache" => directives.no_cache = true,
+                    _ if directive == "private" || directive.starts_with("private=") => {
+                        directives.private = true
+                    }
+                    _ if directive == "no-cache" || directive.starts_with("no-cache=") => {
+                        directives.no_cache = true
+                    }
                     _ if directive == "must-revalidate" => directives.must_revalidate = true,
                     _ => {}
                 }
@@ -873,6 +1016,12 @@ fn apply_freshness(entry: &mut Entry, headers: &HeaderMap) {
     } else {
         Duration::ZERO
     };
+    // Time the response already spent in caches on the way counts against its lifetime.
+    let age = headers
+        .get(header::AGE)
+        .and_then(|value| value.to_str().ok()?.trim().parse::<u64>().ok())
+        .unwrap_or(0);
+    let lifetime = lifetime.saturating_sub(Duration::from_secs(age));
     entry.no_cache = directives.no_cache;
     entry.must_revalidate = directives.must_revalidate;
     entry.fresh_until = now() + lifetime.as_secs();

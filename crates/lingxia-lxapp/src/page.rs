@@ -2693,13 +2693,19 @@ impl PageInstance {
         }
         let store = lingxia_transfer::store::shared()
             .ok_or_else(|| lingxia_error::Error::internal("HTTP store unavailable"))?;
-        let mut request = lingxia_transfer::store::FetchRequest::new(source, app.appid.clone());
+        // A plugin's pages keep their bytes apart from the host lxapp's, as its files are.
+        let partition = match self.plugin_id() {
+            Some(plugin_id) => format!("{}/plugin:{plugin_id}", app.appid),
+            None => app.appid.clone(),
+        };
+        let mut request = lingxia_transfer::store::FetchRequest::new(source, partition);
         request.max_bytes = kind.limit();
         request.timeout = std::time::Duration::from_secs(30);
-        // The app's own guard decides plain http as it does every other request.
+        // The app's guard refuses plain http outside a dev session, as for every request.
         request.allow_http = true;
-        // A page scrolled back offline still shows what it showed.
-        request.stale_on_error = true;
+        // A picture scrolled back to offline still shows what it showed; a `fetch` answers
+        // what the origin says now, or fails, as the Web's does.
+        request.stale_on_error = !matches!(kind, crate::lxapp::GpuFile::Fetch);
         request.guard = Some(crate::network_access::guard(app.clone()));
         let bytes = store.fetch_bytes(request).await.map_err(|error| {
             use lingxia_transfer::store::FetchErrorKind;
