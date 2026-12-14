@@ -4401,7 +4401,7 @@ export interface ClipboardApi {
 
 export interface ControlApi {
   /**
-   * Capture the host app's window as an image (`'low'` compact JPEG by default).
+   * Capture the host app's window as an image.
    * App-level semantics, one level above any page/WebView capture: the image
    * is what the user sees of the whole app — host-drawn navigation chrome,
    * native overlays, and every composited WebView, not just this lxapp's web

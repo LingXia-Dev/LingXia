@@ -19,7 +19,8 @@ struct JSAppScreenshotOptions {
     /// captures the key/main window (desktop) or the sole window (mobile).
     #[js_name = "windowId"]
     window_id: Option<String>,
-    /// Quality preset: `"low"` (default), `"medium"`, or `"high"`.
+    /// Quality preset; `'low'` is a compact JPEG.
+    /// @default 'low'
     quality: Option<String>,
 }
 
@@ -60,7 +61,7 @@ fn parse_quality(options: Option<&JSAppScreenshotOptions>) -> JSResult<Screensho
     }
 }
 
-/// Capture the host app's window as an image (`'low'` compact JPEG by default).
+/// Capture the host app's window as an image.
 ///
 /// App-level semantics, one level above any page/WebView capture: the image
 /// is what the user sees of the whole app — host-drawn navigation chrome,

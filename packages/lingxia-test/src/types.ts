@@ -664,7 +664,7 @@ export interface TestView {
    * next shows. Answers the devices lost and each ended canvas's `data-testid`, else its
    * `aria-label`, else `null`. Rejects `E_NOT_SUPPORTED` on a WebView page.
    */
-  loseDevice(canvas?: Locator): Promise<{ devices: number; canvases: (string | null)[] }>;
+  loseDevice(canvas?: Locator): Promise<{ devices: number; canvases: readonly (string | null)[] }>;
   /**
    * Refuse WebGPU for this attempt, to every page including those opened later: `'adapter'`
    * makes `requestAdapter()` resolve null, `'device'` makes `requestDevice()` reject with an

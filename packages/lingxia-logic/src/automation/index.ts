@@ -993,10 +993,19 @@ export interface PageWebGpu {
   allocatedBytes: number;
   /** Devices the page heard as lost since it opened; its own `destroy()` is not a loss. */
   lostTotal: number;
-  /** Each canvas that presented: its `data-testid`, else its `aria-label`, else `null`; its frames in the window. */
-  canvases: { name: string | null; frames: number }[];
+  /** Each canvas that presented. */
+  canvases: readonly PageWebGpuCanvas[];
 }
 
+/** A canvas that presented, and how often. */
+export interface PageWebGpuCanvas {
+  /** Its `data-testid`, else its `aria-label`, else `null`. */
+  name: string | null;
+  /** Frames it presented in the window. */
+  frames: number;
+}
+
+/** Backdrop filtering work and the images it keeps. */
 export interface PageBackdropCache {
   /** Backdrop images filtered so far. */
   filtered: number;
@@ -1383,7 +1392,7 @@ export interface PageLostDevices {
   /** Devices lost. */
   devices: number;
   /** Each ended canvas's `data-testid`, else its `aria-label`, else `null`. */
-  canvases: (string | null)[];
+  canvases: readonly (string | null)[];
 }
 
 /** Options of `refuseWebGPU`. */
