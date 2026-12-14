@@ -3716,7 +3716,7 @@
       "name": "CanvasImageSource",
       "summary": "What a 2D context draws besides a source string.",
       "description": "What a 2D context draws besides a source string.",
-      "text": "ImageBitmap | OffscreenCanvas",
+      "text": "ImageBitmap | LibOffscreenCanvas",
       "source": "src/generated/authoring.d.ts:1511",
       "kind": "type",
       "fields": []

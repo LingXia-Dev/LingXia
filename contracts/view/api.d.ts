@@ -1519,7 +1519,7 @@ export declare class ImageBitmap {
 /** What `createImageBitmap` decodes or copies. */
 export type ImageBitmapSource = GlobalBlob | ImageData | ImageBitmap;
 /** What a 2D context draws besides a source string. */
-export type CanvasImageSource = ImageBitmap | OffscreenCanvas;
+export type CanvasImageSource = ImageBitmap | LibOffscreenCanvas;
 /** The standard options of `createImageBitmap`. */
 export interface ImageBitmapOptions {
   imageOrientation?: "from-image" | "flipY" | "none";

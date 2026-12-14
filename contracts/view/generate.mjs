@@ -1665,7 +1665,7 @@ export let stalePalette;
 const WEBVIEW_CANVAS_TYPES = [
   'ColorRole', 'AppColor', 'NamedColor', 'SystemColor', 'Color',
   'CanvasMatrix', 'CanvasGradient', 'CanvasPattern', 'ImageData', 'CanvasImageOptions',
-  'CanvasImageSource', 'CanvasPathMethods', 'Path2D', 'TextMetrics', 'CanvasCompositeOperation',
+  'CanvasImageSource', 'LibOffscreenCanvas', 'CanvasPathMethods', 'Path2D', 'TextMetrics', 'CanvasCompositeOperation',
   'CanvasContext', 'CanvasSize', 'CanvasFrame',
 ];
 const WEBVIEW_STDLIB_TYPES = new Set(['Partial', 'Readonly', 'ReadonlyArray', 'Record', 'ArrayLike', 'Uint8ClampedArray', 'ImageBitmap', 'OffscreenCanvas']);
@@ -1682,10 +1682,13 @@ function namedDeclarations(authoring, names) {
   for (const name of names) {
     const node = byName.get(name);
     if (!node) throw new Error(`authoring.d.ts lost ${name}`);
+    // A conditional type's `infer X` binds X for its true branch, which the walk reaches later.
+    const inferred = new Set();
     const checkRefs = cur => {
+      if (ts.isInferTypeNode(cur)) inferred.add(cur.typeParameter.name.text);
       if (ts.isTypeReferenceNode(cur) && ts.isIdentifier(cur.typeName)) {
         const ref = cur.typeName.text;
-        if (!allowed.has(ref)) throw new Error(`webview canvas.ts: ${name} references ${ref}, which is not in WEBVIEW_CANVAS_TYPES`);
+        if (!allowed.has(ref) && !inferred.has(ref)) throw new Error(`webview canvas.ts: ${name} references ${ref}, which is not in WEBVIEW_CANVAS_TYPES`);
       }
       ts.forEachChild(cur, checkRefs);
     };

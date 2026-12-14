@@ -47,7 +47,9 @@ export declare class ImageData {
 /** `toImage`'s options: `scale` device pixels per px (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1. */
 export interface CanvasImageOptions { scale?: number; type?: "png" | "jpeg"; quality?: number }
 /** What a 2D context draws besides a source string. */
-export type CanvasImageSource = ImageBitmap | OffscreenCanvas;
+export type CanvasImageSource = ImageBitmap | LibOffscreenCanvas;
+/** The lib's `OffscreenCanvas` when the project has one, else View's. */
+type LibOffscreenCanvas = typeof globalThis extends { OffscreenCanvas: { prototype: infer C } } ? C : OffscreenCanvas;
 /** The path-building calls a context and a `Path2D` share. */
 export interface CanvasPathMethods {
   closePath(): void;
