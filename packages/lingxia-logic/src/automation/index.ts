@@ -1599,7 +1599,7 @@ export interface PageDriver {
    * Refuse WebGPU to every page for this test run, pages opened later included; the
    * attempt's end and the run's end lift it. Only inside a host automation run.
    * @throws {E_INVALID_ARG} `refuse` is neither `'adapter'` nor `'device'`.
-   * @throws {E_BUSY} Another automation run refuses it.
+   * @throws {E_INVALID_STATE} Another automation run refuses it.
    */
   refuseWebGPU(options?: PageRefuseWebGPUOptions): Promise<null>;
   /**
@@ -1607,7 +1607,7 @@ export interface PageDriver {
    * for this test run, or `clear`; device settings are untouched. The attempt's
    * end and the run's end clear it. Only inside a host automation run, except `{ read: true }`.
    * @throws {E_NOT_SUPPORTED} A WebView page.
-   * @throws {E_INVALID_STATE} A pin or `clear` outside a host automation run: `reason` `'hostRunRequired'`.
+   * @throws {E_INVALID_STATE} A pin or `clear` outside a host automation run: `reason` `'hostRunRequired'`; or another automation run holds the pin.
    */
   environment(options: PageEnvironmentOptions): Promise<PageTestEnvironment>;
   /**

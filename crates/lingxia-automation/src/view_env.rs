@@ -106,11 +106,11 @@ async fn lease(
     with_leases(|leases| match leases.get(&key) {
         Some(lease) if lease.run_id != run_id => Err(match kind {
             Pin::Environment => {
-                "E_BUSY: this page's environment is pinned by another automation run"
+                "E_INVALID_STATE: this page's environment is pinned by another automation run"
             }
-            Pin::Hover => "E_BUSY: this page's hover is pinned by another automation run",
+            Pin::Hover => "E_INVALID_STATE: this page's hover is pinned by another automation run",
             Pin::MotionClock => {
-                "E_BUSY: this page's motion clock is pinned by another automation run"
+                "E_INVALID_STATE: this page's motion clock is pinned by another automation run"
             }
         }
         .to_owned()),
@@ -208,7 +208,8 @@ pub(crate) async fn set(
             && existing.run_id != run_id
         {
             return Err(
-                "E_BUSY: the app's environment is pinned by another automation run".to_owned(),
+                "E_INVALID_STATE: the app's environment is pinned by another automation run"
+                    .to_owned(),
             );
         }
         *active = pin.map(|pin| RunEnvPin {
@@ -400,7 +401,7 @@ pub(crate) fn refuse_webgpu_in_run(
         .as_ref()
         .is_some_and(|held| held.run_id != scope.run_id)
     {
-        return Err("E_BUSY: WebGPU is refused by another automation run".into());
+        return Err("E_INVALID_STATE: WebGPU is refused by another automation run".into());
     }
     crate::gpu::refuse_webgpu(refusal)?;
     *held = refusal.map(|_| RunRefusal {
@@ -635,7 +636,7 @@ pub(crate) mod tests {
             None,
             false,
         ));
-        assert!(busy.unwrap_err().starts_with("E_BUSY"));
+        assert!(busy.unwrap_err().starts_with("E_INVALID_STATE"));
         assert_eq!(
             futures::executor::block_on(reclaim_attempt("hover-attempt", 1)),
             2
@@ -655,7 +656,7 @@ pub(crate) mod tests {
             page.clone(),
             None,
         ));
-        assert!(other.unwrap_err().starts_with("E_BUSY"));
+        assert!(other.unwrap_err().starts_with("E_INVALID_STATE"));
         // Reading is not taking: another run's read answers the owner's pin.
         let read = futures::executor::block_on(read(page.clone())).unwrap();
         assert_eq!(read["appearance"], "dark");
