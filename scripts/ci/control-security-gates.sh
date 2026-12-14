@@ -25,10 +25,10 @@ verify_inputs() {
     packages/lingxia-webview/package.json
     scripts/ci/authority-escape-gate.sh
     lingxia-sdk/android/gradlew
-    lingxia-sdk/android/lingxia/src/test/java/com/lingxia/webview/AndroidDocumentBridgeStateTest.java
-    lingxia-sdk/android/lingxia/src/test/java/com/lingxia/webview/DocumentCommitCallbackPolicyTest.java
-    lingxia-sdk/android/lingxia/src/test/java/com/lingxia/webview/NativeViewIdBindingTest.java
-    lingxia-sdk/android/lingxia/src/test/java/com/lingxia/webview/WebMessageSizePolicyTest.java
+    lingxia-sdk/android/lingxia-webview/src/test/java/com/lingxia/webview/AndroidDocumentBridgeStateTest.java
+    lingxia-sdk/android/lingxia-webview/src/test/java/com/lingxia/webview/DocumentCommitCallbackPolicyTest.java
+    lingxia-sdk/android/lingxia-webview/src/test/java/com/lingxia/webview/NativeViewIdBindingTest.java
+    lingxia-sdk/android/lingxia-webview/src/test/java/com/lingxia/webview/WebMessageSizePolicyTest.java
     lingxia-sdk/apple/Package.swift
     lingxia-sdk/apple/Tests/LingxiaTests/NativeComponentMessageAdmissionTests.swift
     lingxia-sdk/apple/Tests/LingxiaTests/StaticSettingsSourceTests.swift
