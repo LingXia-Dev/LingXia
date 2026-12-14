@@ -329,8 +329,9 @@ impl PreviewSession {
 
 impl Drop for PreviewSession {
     fn drop(&mut self) {
+        // The platform answers a close with the session's end, which consumes the callback;
+        // removing it first would leave that answer nowhere to go.
         if let Some(close) = self.close.take() {
-            lingxia_messaging::remove_callback(self.id);
             close(self.id);
         }
     }
@@ -375,6 +376,7 @@ pub fn preview_media<P: MediaPicker>(
     }
     let close = move |done: u64| {
         if let Err(error) = platform.close_native_preview(done) {
+            lingxia_messaging::remove_callback(done);
             log::warn!("closing the media preview failed: {error}");
         }
     };
