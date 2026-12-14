@@ -15,6 +15,7 @@
   "files": [
     "src/",
     "compiler/",
+    "engine/",
     "messages/",
     "schemas/",
     "api.json"
@@ -51,6 +52,7 @@
     "./api.json": "./api.json"
   },
   "scripts": {
+    "prepare": "node scripts/build-engine.mjs",
     "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {

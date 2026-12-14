@@ -1,40 +1,30 @@
-#!/usr/bin/env node
-// Generates tools/lingxia-cli/assets/view-compiler/bundle.js — a zero-dependency pure-JS CJS
-// bundle of packages/lingxia-view/compiler/index.mjs + tailwindcss@4.3.3 + postcss + regexpu-core,
-// with all Node/esbuild/rolldown APIs bridged to Rust via globalThis.__lxHost.
-//
-// Run from repo root whenever packages/lingxia-view/compiler/ changes:
-//   node tools/lingxia-cli/scripts/bundle-view-compiler.mjs
+// The engine build's host: host.mjs's names, served by the lingxia CLI through `globalThis.__lxHost`.
+// scripts/build-engine.mjs swaps this file in for host.mjs; nothing else imports it.
+// ENGINE_ABI versions this file's `__lxHost` calls and the CLI's `buildPages` call into the engine.
+// A minor line freezes it; a patch may add only a call the engine can do without.
+import theme from 'tailwindcss/theme.css';
 
-import { build } from '../../../packages/node_modules/esbuild/lib/main.js';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+export const ENGINE_ABI = 1;
 
-const here = dirname(fileURLToPath(import.meta.url));
-const repoRoot = resolve(here, '../../..');
-const entry = resolve(repoRoot, 'packages/lingxia-view/compiler/index.mjs');
-const outFile = resolve(repoRoot, 'tools/lingxia-cli/assets/view-compiler/bundle.js');
+const host = globalThis.__lxHost;
 
-const SHIMS = {
-  'node:url': `
+// node:url
 export function fileURLToPath(input) {
   const raw = typeof input === 'string' ? input : (input && input.href ? input.href : String(input));
   if (!raw.startsWith('file://')) return raw;
   let p = decodeURIComponent(raw.slice('file://'.length));
-  if (/^\\/[A-Za-z]:/.test(p)) p = p.slice(1);
+  if (/^\/[A-Za-z]:/.test(p)) p = p.slice(1);
   return p;
 }
 export function pathToFileURL(p) {
-  const normalized = String(p).replace(/\\\\/g, '/');
+  const normalized = String(p).replace(/\\/g, '/');
   const prefix = normalized.startsWith('/') ? 'file://' : 'file:///';
   return new URL(prefix + encodeURI(normalized));
 }
-`,
 
-  'node:path': `
-const isWin = globalThis.__lxHost?.platform === 'win32';
-export const sep = isWin ? '\\\\' : '/';
+// node:path
+const isWin = host.platform === 'win32';
+export const sep = isWin ? '\\' : '/';
 
 function normParts(parts, allowAboveRoot) {
   const res = [];
@@ -55,17 +45,17 @@ export function isAbsolute(p) {
   p = String(p);
   if (!p) return false;
   if (p.startsWith('/')) return true;
-  if (isWin && (/^[A-Za-z]:[\\\\/]/.test(p) || p.startsWith('\\\\\\\\'))) return true;
+  if (isWin && (/^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\'))) return true;
   return false;
 }
 
 export function normalize(p) {
   p = String(p);
   if (!p) return '.';
-  const slash = p.replace(/\\\\/g, '/');
+  const slash = p.replace(/\\/g, '/');
   let prefix = '';
   let body = slash;
-  if (/^[A-Za-z]:\\//.test(body)) {
+  if (/^[A-Za-z]:\//.test(body)) {
     prefix = body.slice(0, 3);
     body = body.slice(3);
   } else if (body.startsWith('/')) {
@@ -77,7 +67,7 @@ export function normalize(p) {
   let out = prefix + parts.join('/');
   if (!out) out = '.';
   else if (trailing && !out.endsWith('/')) out += '/';
-  return isWin ? out.replace(/\\//g, '\\\\') : out;
+  return isWin ? out.replace(/\//g, '\\') : out;
 }
 
 export function join(...args) {
@@ -96,29 +86,29 @@ export function resolve(...args) {
     if (isAbsolute(s)) break;
   }
   if (!isAbsolute(resolved)) {
-    const cwd = globalThis.__lxHost?.cwd ? globalThis.__lxHost.cwd() : '/';
+    const cwd = host.cwd ? host.cwd() : '/';
     resolved = cwd + (resolved ? '/' + resolved : '');
   }
   let out = normalize(resolved);
-  if (out.length > 1 && (out.endsWith('/') || out.endsWith('\\\\'))) out = out.slice(0, -1);
+  if (out.length > 1 && (out.endsWith('/') || out.endsWith('\\'))) out = out.slice(0, -1);
   return out;
 }
 
 export function dirname(p) {
   p = String(p);
   if (!p) return '.';
-  const slash = p.replace(/\\\\/g, '/');
+  const slash = p.replace(/\\/g, '/');
   let end = slash.length;
   while (end > 1 && slash.charCodeAt(end - 1) === 47) end--;
   const idx = slash.lastIndexOf('/', end - 1);
   if (idx < 0) return '.';
-  if (idx === 0) return isWin ? '\\\\' : '/';
+  if (idx === 0) return isWin ? '\\' : '/';
   const out = slash.slice(0, idx);
-  return isWin ? out.replace(/\\//g, '\\\\') : out;
+  return isWin ? out.replace(/\//g, '\\') : out;
 }
 
 export function basename(p, ext) {
-  p = String(p).replace(/\\\\/g, '/');
+  p = String(p).replace(/\\/g, '/');
   let end = p.length;
   while (end > 1 && p.charCodeAt(end - 1) === 47) end--;
   const idx = p.lastIndexOf('/', end - 1);
@@ -134,8 +124,8 @@ export function extname(p) {
 }
 
 export function relative(from, to) {
-  from = resolve(from).replace(/\\\\/g, '/');
-  to = resolve(to).replace(/\\\\/g, '/');
+  from = resolve(from).replace(/\\/g, '/');
+  to = resolve(to).replace(/\\/g, '/');
   const fromCmp = isWin ? from.toLowerCase() : from;
   const toCmp = isWin ? to.toLowerCase() : to;
   if (fromCmp === toCmp) return '';
@@ -150,15 +140,10 @@ export function relative(from, to) {
   for (let i = common; i < fromParts.length; i++) up.push('..');
   const down = toParts.slice(common);
   const joined = up.concat(down).join('/');
-  return isWin ? joined.replace(/\\//g, '\\\\') : joined;
+  return isWin ? joined.replace(/\//g, '\\') : joined;
 }
 
-export default { sep, isAbsolute, normalize, join, resolve, dirname, basename, extname, relative };
-`,
-
-  'node:fs': `
-import { fileURLToPath } from 'node:url';
-
+// node:fs
 function toPath(p) {
   if (p && typeof p === 'object' && p.href) return fileURLToPath(p);
   const s = String(p);
@@ -187,18 +172,16 @@ function decodeBase64(b64) {
 
 export function existsSync(p) {
   const path = toPath(p);
-  if (path === '/__lx_virtual__/tailwindcss/theme.css') return true;
-  return Boolean(globalThis.__lxHost.existsSync(path));
+  return Boolean(host.existsSync(path));
 }
 
 export function readFileSync(p, options) {
   const path = toPath(p);
-  if (path === '/__lx_virtual__/tailwindcss/theme.css') return globalThis.__twDefaultTheme;
   const enc = typeof options === 'string' ? options : options?.encoding;
   if (enc) {
-    return globalThis.__lxHost.readFileUtf8(path);
+    return host.readFileUtf8(path);
   }
-  const b64 = globalThis.__lxHost.readFileBase64(path);
+  const b64 = host.readFileBase64(path);
   const bytes = decodeBase64(b64);
   bytes.readUInt16BE = off => (bytes[off] << 8) | bytes[off + 1];
   bytes.readUInt16LE = off => bytes[off] | (bytes[off + 1] << 8);
@@ -213,15 +196,15 @@ export function readFileSync(p, options) {
 }
 
 export function readdirSync(p) {
-  return JSON.parse(globalThis.__lxHost.readdirSync(toPath(p)));
+  return JSON.parse(host.readdirSync(toPath(p)));
 }
 
 export function realpathSync(p) {
-  return globalThis.__lxHost.realpathSync(toPath(p));
+  return host.realpathSync(toPath(p));
 }
 
 export function statSync(p) {
-  const s = JSON.parse(globalThis.__lxHost.statSync(toPath(p)));
+  const s = JSON.parse(host.statSync(toPath(p)));
   return {
     size: s.size,
     mtimeMs: s.mtimeMs,
@@ -230,45 +213,30 @@ export function statSync(p) {
   };
 }
 
-export default { existsSync, readFileSync, readdirSync, realpathSync, statSync };
-`,
-
-  'node:fs/promises': `
-import { fileURLToPath } from 'node:url';
-import { readFileSync, realpathSync, statSync } from 'node:fs';
-
-function toPath(p) {
-  if (p && typeof p === 'object' && p.href) return fileURLToPath(p);
-  const s = String(p);
-  return s.startsWith('file://') ? fileURLToPath(s) : s;
-}
-
+// node:fs/promises
 export async function readFile(p, options) {
   return readFileSync(p, options);
 }
 export async function mkdir(p, options) {
-  globalThis.__lxHost.mkdirSync(toPath(p), Boolean(options?.recursive));
+  host.mkdirSync(toPath(p), Boolean(options?.recursive));
 }
 export async function writeFile(p, contents) {
-  globalThis.__lxHost.writeFileUtf8(toPath(p), String(contents));
+  host.writeFileUtf8(toPath(p), String(contents));
 }
 export async function realpath(p) {
   return realpathSync(p);
 }
 export async function rename(from, to) {
-  globalThis.__lxHost.renameSync(toPath(from), toPath(to));
+  host.renameSync(toPath(from), toPath(to));
 }
 export async function rm(p, options) {
-  globalThis.__lxHost.rmSync(toPath(p), Boolean(options?.recursive), Boolean(options?.force));
+  host.rmSync(toPath(p), Boolean(options?.recursive), Boolean(options?.force));
 }
 export async function stat(p) {
   return statSync(p);
 }
 
-export default { readFile, mkdir, writeFile, realpath, rename, rm, stat };
-`,
-
-  'node:crypto': `
+// node:crypto
 export function createHash(alg) {
   if (alg !== 'sha256') throw new Error('Unsupported hash algorithm: ' + alg);
   const chunks = [];
@@ -276,53 +244,45 @@ export function createHash(alg) {
     update(data) { chunks.push(String(data)); return this; },
     digest(enc) {
       if (enc && enc !== 'hex') throw new Error('Unsupported digest encoding: ' + enc);
-      return globalThis.__lxHost.sha256Hex(chunks.join(''));
+      return host.sha256Hex(chunks.join(''));
     },
   };
 }
 export function randomInt(min, max) {
   if (max === undefined) { max = min; min = 0; }
-  return min + globalThis.__lxHost.randomInt(max - min);
+  return min + host.randomInt(max - min);
 }
-export default { createHash, randomInt };
-`,
 
-  'node:module': `
-import { dirname } from 'node:path';
+// node:module
 export function createRequire(fromPath) {
   const dir = dirname(String(fromPath));
   const req = () => { throw new Error('Dynamic require() is not supported in embedded compiler'); };
   req.resolve = specifier => {
-    const res = JSON.parse(globalThis.__lxHost.resolveSync('', dir, String(specifier)));
+    const res = JSON.parse(host.resolveSync('', dir, String(specifier)));
     if (res && res.path) return res.path;
     throw new Error("Cannot find module '" + specifier + "'");
   };
   return req;
 }
-export default { createRequire };
-`,
 
-  'rolldown/utils': `
+// rolldown
 export function parseSync(filename, source, options) {
   const lang = options?.lang ?? '';
-  const raw = globalThis.__lxHost.parseSync(String(filename), String(source), String(lang));
+  const raw = host.parseSync(String(filename), String(source), String(lang));
   return JSON.parse(raw);
 }
-`,
 
-  'rolldown/experimental': `
 export class ResolverFactory {
   constructor(options = {}) {
     this._tsconfig = options?.tsconfig?.configFile ?? '';
   }
   sync(dir, specifier) {
-    const raw = globalThis.__lxHost.resolveSync(this._tsconfig, String(dir), String(specifier));
+    const raw = host.resolveSync(this._tsconfig, String(dir), String(specifier));
     return JSON.parse(raw);
   }
 }
-`,
 
-  'esbuild': `
+// esbuild
 export async function build(options) {
   const resolveHandlers = [];
   const loadHandlers = [];
@@ -353,7 +313,7 @@ export async function build(options) {
         });
         if (out) return out;
       }
-      const raw = globalThis.__lxHost.bundleResolve(activeId, String(specifier), String(resolveDir));
+      const raw = host.bundleResolve(activeId, String(specifier), String(resolveDir));
       return JSON.parse(raw);
     },
   };
@@ -385,11 +345,11 @@ export async function build(options) {
     hasLoadPlugins: loadHandlers.length > 0,
   };
 
-  activeId = globalThis.__lxHost.bundleStart(JSON.stringify(serializable));
+  activeId = host.bundleStart(JSON.stringify(serializable));
   let replyJson = '';
   try {
     while (true) {
-      const step = JSON.parse(globalThis.__lxHost.bundleStep(activeId, replyJson));
+      const step = JSON.parse(host.bundleStep(activeId, replyJson));
       if (step.kind === 'done') return step.result;
       if (step.kind === 'error') throw new Error(step.message);
       if (step.kind === 'onResolve') {
@@ -419,107 +379,10 @@ export async function build(options) {
       }
     }
   } finally {
-    globalThis.__lxHost.bundleDrop(activeId);
+    host.bundleDrop(activeId);
   }
 }
-`,
-};
 
+export const packagePath = file => join(host.packageDir, file);
 
-
-const unicodePropsRoot = resolve(repoRoot, 'packages/node_modules/regenerate-unicode-properties');
-function buildUnicodePropsTable() {
-  const entries = [];
-  for (const cat of ['Binary_Property', 'General_Category', 'Property_of_Strings', 'Script', 'Script_Extensions']) {
-    const dir = resolve(unicodePropsRoot, cat);
-    for (const file of readdirSync(dir)) {
-      if (!file.endsWith('.js')) continue;
-      const key = `${cat}/${file.slice(0, -3)}`;
-      entries.push(`  ${JSON.stringify(key)}: () => require(${JSON.stringify(`regenerate-unicode-properties/${key}.js`)}),`);
-    }
-  }
-  return `const TABLE = {\n${entries.join('\n')}\n};\nmodule.exports = function(p) { const fn = TABLE[p]; if (!fn) throw new Error('Unknown unicode prop: ' + p); return fn(); };\n`;
-}
-
-const result = await build({
-  write: false,
-  entryPoints: [entry],
-  outfile: outFile,
-  bundle: true,
-  minifyWhitespace: true,
-  minifySyntax: true,
-  format: 'cjs',
-  platform: 'neutral',
-  mainFields: ['module', 'main'],
-  conditions: ['import', 'default'],
-  target: 'es2020',
-  // Resolve the compiler URL against the installed View package at runtime.
-  define: {
-    'import.meta.url': 'globalThis.__lxViewCompilerUrl',
-  },
-  plugins: [
-    {
-      name: 'lx-host-shims',
-      setup(builder) {
-        builder.onResolve({ filter: /^(?:node:)?(?:fs(?:\/promises)?|path|crypto|url|module)$|^rolldown\/|^esbuild$/ }, args => {
-          const key = args.path.startsWith('node:') || args.path.startsWith('rolldown/') || args.path === 'esbuild'
-            ? args.path
-            : `node:${args.path}`;
-          if (Object.prototype.hasOwnProperty.call(SHIMS, key)) {
-            return { path: key, namespace: 'lx-shim' };
-          }
-          throw new Error(`Unshimmed external import in view compiler: ${args.path}`);
-        });
-        builder.onLoad({ filter: /.*/, namespace: 'lx-shim' }, args => ({
-          contents: SHIMS[args.path],
-          loader: 'js',
-        }));
-        builder.onResolve({ filter: /^__lx_unicode_props__$/ }, () => ({
-          path: '__lx_unicode_props__',
-          namespace: 'lx-unicode-props',
-        }));
-        builder.onLoad({ filter: /.*/, namespace: 'lx-unicode-props' }, () => ({
-          contents: buildUnicodePropsTable(),
-          loader: 'js',
-          resolveDir: resolve(repoRoot, 'packages'),
-        }));
-        // Patch regexpu-core's dynamic require(`regenerate-unicode-properties/${path}.js`) to static dispatch.
-        builder.onLoad({ filter: /regexpu-core[\\/]rewrite-pattern\.js$/ }, async args => {
-          const { readFile } = await import('node:fs/promises');
-          let text = await readFile(args.path, 'utf8');
-          text = text.replace(
-            /require\(`regenerate-unicode-properties\/\$\{\s*path\s*\}\.js`\)/,
-            'require("__lx_unicode_props__")(path)',
-          );
-          return { contents: text, loader: 'js', resolveDir: dirname(args.path) };
-        });
-        // Replace import.meta.resolve('tailwindcss/theme.css') with virtual file URL.
-        builder.onLoad({ filter: /(?:tailwind|suggest)\.mjs$/ }, async args => {
-          const { readFile } = await import('node:fs/promises');
-          let text = await readFile(args.path, 'utf8');
-          text = text.replaceAll(
-            "import.meta.resolve('tailwindcss/theme.css')",
-            "'file:///__lx_virtual__/tailwindcss/theme.css'",
-          );
-          return { contents: text, loader: 'js', resolveDir: dirname(args.path) };
-        });
-      },
-    },
-  ],
-});
-
-const assets = [
-  [outFile, result.outputFiles[0].contents],
-  ...['dist/lib.js', 'theme.css'].map(file => [
-    resolve(repoRoot, 'tools/lingxia-cli/assets/tailwindcss', file.split('/').pop()),
-    readFileSync(resolve(repoRoot, 'packages/node_modules/tailwindcss', file)),
-  ]),
-];
-for (const [path, contents] of assets) {
-  if (process.argv.includes('--check')) {
-    if (!readFileSync(path).equals(contents)) throw Error(`Stale compiler asset: ${path}; run node tools/lingxia-cli/scripts/bundle-view-compiler.mjs`);
-  } else {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, contents);
-  }
-}
+export const tailwindTheme = async () => theme;

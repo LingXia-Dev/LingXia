@@ -1,6 +1,6 @@
 import { compile } from 'tailwindcss';
 import postcss from 'postcss';
-import { readFile } from 'node:fs/promises';
+import { tailwindTheme } from './host.mjs';
 import { tokenSelectorTheme, validateTokens, fontFaces, classRulesAsUtilities } from './stylesheets.mjs';
 import { lowerAnimation, transitionEasing as lowerEasing } from './animation.mjs';
 import { css as cssStyle, keywords, style as styleTable, limits, roles, scales, scaleDefaults } from '../src/generated/contract.js';
@@ -1143,7 +1143,7 @@ export const tailwindWarm = theme => compilers.has(theme);
 function compilerFor(theme) {
   let compiler = compilers.get(theme);
   if (!compiler) {
-    compiler = readFile(new URL(import.meta.resolve('tailwindcss/theme.css')), 'utf8')
+    compiler = tailwindTheme()
       .then(defaults => compile(`${defaults}\n${viewExtensions}\n${theme}\n${roleTheme}\n${scaleTheme}\n@tailwind utilities;`));
     compiler.catch(() => compilers.delete(theme));
     if (compilers.size >= 8) compilers.delete(compilers.keys().next().value);

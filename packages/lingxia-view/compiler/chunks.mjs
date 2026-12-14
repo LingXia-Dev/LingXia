@@ -1,9 +1,5 @@
 // Shared per-lxapp View chunk and per-language catalogue emission (`lx:view/<id>`).
-import { build } from 'esbuild';
-import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { mkdir, readFile } from 'node:fs/promises';
-import { dirname, join, relative, resolve } from 'node:path';
+import { build, createHash, existsSync, mkdir, readFile, dirname, join, relative, resolve } from './host.mjs';
 import { moduleManifest, viewScript, wrapScript, PREFIX_LINES } from './compatibility.mjs';
 import { boundedRuntime, insertCheckpoints } from './checkpoints.mjs';
 import { authored, namedSources, packageOf, sourceLabel, viewPackage } from './packages.mjs';

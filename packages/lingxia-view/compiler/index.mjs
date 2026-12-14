@@ -1,4 +1,4 @@
-import { build } from 'esbuild';
+import { build, existsSync, readFileSync, readdirSync, realpathSync, statSync, readFile, mkdir, writeFile, realpath, rename, rm, resolve, dirname, join, relative, isAbsolute, sep, basename, packagePath } from './host.mjs';
 import { collectClassAnalysis, elementKind, stringLiterals } from './class-usage.mjs';
 import { admissionProblems } from './admission.mjs';
 import { perfWarnings } from './perf.mjs';
@@ -43,20 +43,16 @@ import { loadStylesheet, validateTokens, fontFaces } from './stylesheets.mjs';
 import { checkerOptions, viewTsconfig } from './tsconfig.mjs';
 import { deniedGlobal } from './worker-scope.mjs';
 import { appLogic, appSettings, authored, namedSources, packageOf, sourceLabel, peerTokenPackages, viewPackage } from './packages.mjs';
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { colorProblem } from '../src/style/color.js';
 import { parseFont, parseFontLonghand } from '../src/style/font.js';
-import { readFile, mkdir, writeFile, realpath, rename, rm } from 'node:fs/promises';
-import { resolve, dirname, join, relative, isAbsolute, sep, basename } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { elements, kindOf, style as styleTable, commonProps, limits } from '../src/generated/contract.js';
 import { classElementProblem, appliesTo, gridProblem, gridRefuses, propHint, tagHint, styleValueProblem } from '../src/style/hints.js';
 import { AUDIO_NODES, AUDIO_MISSING_CONSTRUCTORS, AUDIO_MISSING_MEMBERS } from '../src/runtime/audio-nodes.js';
 
-const runtime = fileURLToPath(new URL('../src/internal.js', import.meta.url));
-const publicEntry = fileURLToPath(new URL('../src/index.js', import.meta.url));
-const jsx = fileURLToPath(new URL('../src/runtime/jsx.js', import.meta.url));
-const host = fileURLToPath(new URL('../src/host.js', import.meta.url));
+const runtime = packagePath('src/internal.js');
+const publicEntry = packagePath('src/index.js');
+const jsx = packagePath('src/runtime/jsx.js');
+const host = packagePath('src/host.js');
 const runtimeRoot = dirname(runtime).toLowerCase();
 const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 const literalText = node => isNumericLiteral(node) ? String(node.value) : (stringValue(node) ?? '');
@@ -1282,7 +1278,7 @@ const devTextReported = new Set();
 export async function buildPages(root, pages, output, catalogs = {}, { dev = false, messages: messagesPath, inputsRecord, chunks = true, looks, minify, languages = [] } = {}) {
   if (messagesPath === undefined || (messagesPath !== null && typeof messagesPath !== 'string')) throw TypeError('buildPages: `messages` is required: the compiled i18n index.js, or null');
   if (typeof inputsRecord !== 'string') throw TypeError('buildPages: `inputsRecord` is required: the file a dev build records its inputs in');
-  const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  const { version } = JSON.parse(await readFile(packagePath('package.json'), 'utf8'));
   root = await realpath(resolve(root)); output = resolve(output);
   const { strictClasses } = appSettings(root);
   // A `logic: false` lxapp: links only Logic could follow are build errors.

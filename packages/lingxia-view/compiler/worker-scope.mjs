@@ -2,11 +2,10 @@
 // comes from TypeScript's own lib (scripts/webworker-globals.mjs, run at generation only:
 // the published compiler must not load TypeScript); `denied` from a real View isolate
 // (lingxia-view's `worker_scope` test). Neither is written by hand.
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { readFileSync, packagePath } from './host.mjs';
 import { DENIED_HINTS } from './denied-hints.mjs';
 
-export const WORKER_SCOPE = fileURLToPath(new URL('./worker-scope.json', import.meta.url));
+export const WORKER_SCOPE = packagePath('compiler/worker-scope.json');
 
 let table;
 /** `{ webworker, denied }` as checked in. */

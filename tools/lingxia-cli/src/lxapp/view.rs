@@ -4,7 +4,6 @@ pub(crate) mod compiler;
 mod engine;
 pub(crate) mod gpu;
 mod react;
-pub(crate) mod tailwind_engine;
 mod vite_assets;
 mod vite_html;
 mod vite_pipeline;

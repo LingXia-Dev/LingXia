@@ -1,5 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync, join } from './host.mjs';
 
 // The same rule as the CLI's; both are tested against one case table.
 const VIEW_FILES = ['index.tsx', 'index.jsx', 'index.html'];

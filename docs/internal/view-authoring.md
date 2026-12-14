@@ -57,6 +57,28 @@ tsconfig a file sits under. Authors type-check with `jsxImportSource: "@lingxia/
 may import `@lingxia/view/jsx-runtime`; the compiler resolves it, like `@lingxia/view`, to its own
 copy or the shared chunk, so every node comes from one arena.
 
+### Compiler hosts
+
+The compiler runs in two hosts, and its modules reach either only through
+`compiler/host.mjs` (files, paths, hashing, parsing, resolving, bundling):
+
+- **Node** runs `compiler/` as published: the package tests, `lxappPages`, the
+  feedback and fixture build scripts.
+- **The `lingxia` CLI** runs `engine/engine.js` in its embedded JS engine, with
+  no Node. `scripts/build-engine.mjs` builds it on `npm install` (`prepare`)
+  and `npm pack`, swapping in `compiler/host-engine.mjs`, whose calls the CLI
+  serves as `globalThis.__lxHost`. The CLI loads the engine of the project's
+  own `@lingxia/view`, so the compiler, its contract and the runtime it bundles
+  are always one release, whichever CLI builds them.
+
+`engine/manifest.json` carries `ENGINE_ABI` and a fingerprint of the package
+files the engine took in. The CLI refuses an ABI outside the set it serves and
+an engine whose fingerprint no longer matches the sources beside it: after
+editing the compiler in a checkout, `npm run prepare` rebuilds it.
+`ENGINE_ABI` versions both directions, the `__lxHost` calls and the CLI's
+`buildPages` call. A minor line freezes it; a patch may add only a call the
+engine can do without, so a CLI serves every patch of a line it serves.
+
 ## Elements and props
 
 Each entry in the schema's `elements` table lists its children kind (`any`,

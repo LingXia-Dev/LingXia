@@ -1781,10 +1781,6 @@ jobs:
       - name: Check generated View contract artifacts
         run: node contracts/view/generate.mjs --check
 
-      # The CLI compiles pages with this snapshot, not the project's @lingxia/view compiler.
-      - name: Check the CLI's embedded View compiler
-        run: node tools/lingxia-cli/scripts/bundle-view-compiler.mjs --check
-
       - name: Check View contract style
         run: node contracts/view/check-style.mjs
 

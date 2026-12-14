@@ -32,6 +32,9 @@ workspace version with the Rust crates and SDKs.
   a package version that differs from `package.metadata.lingxia.bridge-version`.
 - Types are not embedded. `lingxia new` uses `~M.m.0` to resolve the latest
   published patch on the base runtime's line.
+- The View compiler is not embedded either: the CLI runs the engine the
+  project's `@lingxia/view` ships, and serves the `ENGINE_ABI` of every line in
+  its build window ([view-authoring.md](view-authoring.md#compiler-hosts)).
 - Bridge and native `lingxia-lxapp` must share the [wire contract](bridge-protocol.md)
   (`v: 2`); both release with the base runtime.
 

@@ -1,5 +1,5 @@
 import { __unstable__loadDesignSystem } from 'tailwindcss';
-import { readFile } from 'node:fs/promises';
+import { tailwindTheme } from './host.mjs';
 import { compileUtilities } from './tailwind.mjs';
 
 // Restricted Damerau-Levenshtein: typos are mostly swaps, drops and stray characters.
@@ -28,7 +28,7 @@ function distance(a, b, limit) {
  */
 export async function nearestSupported(names, theme = '') {
   if (!names.length) return new Map();
-  const defaults = await readFile(new URL(import.meta.resolve('tailwindcss/theme.css')), 'utf8');
+  const defaults = await tailwindTheme();
   const system = await __unstable__loadDesignSystem(`${defaults}\n${theme}`);
   const utilities = system.getClassList().map(([name]) => name);
   const result = new Map();

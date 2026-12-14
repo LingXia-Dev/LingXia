@@ -1,7 +1,4 @@
-import { parseSync } from 'rolldown/utils';
-import { ResolverFactory } from 'rolldown/experimental';
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { parseSync, ResolverFactory, existsSync, readFileSync, statSync, dirname, isAbsolute, join, relative, resolve } from './host.mjs';
 
 /** Script modules a page compiles from, whose string literals hold its classes. */
 export const scriptModule = /\.(?:[jt]sx?|[cm][jt]s)$/;

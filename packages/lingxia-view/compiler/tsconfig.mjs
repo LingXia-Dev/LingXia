@@ -1,6 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { existsSync, readFileSync, statSync, createRequire, dirname, isAbsolute, join, resolve } from './host.mjs';
 
 // Options from the lxapp's tsconfig that change how esbuild emits or resolves View code.
 const carried = ['experimentalDecorators', 'useDefineForClassFields', 'verbatimModuleSyntax', 'preserveValueImports'];

@@ -1,6 +1,5 @@
 import postcss from 'postcss';
-import { readFile, realpath } from 'node:fs/promises';
-import { resolve, dirname } from 'node:path';
+import { readFile, realpath, resolve, dirname } from './host.mjs';
 
 // Expand imports in CSS source order; esbuild's parallel loader completion
 // order must never decide which design token wins.

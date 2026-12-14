@@ -1,5 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, relative, isAbsolute, resolve } from 'node:path';
+import { existsSync, readFileSync, dirname, join, relative, isAbsolute, resolve } from './host.mjs';
 
 const found = new Map();
 

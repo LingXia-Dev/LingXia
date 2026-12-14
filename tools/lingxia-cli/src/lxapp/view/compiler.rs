@@ -7,7 +7,6 @@
 
 use super::bundler::{BundleRequest, BundlerSession};
 use super::engine::{JSContext, JSFunc, JSObject, JSRuntime};
-use super::tailwind_engine::TAILWIND_THEME_CSS;
 use anyhow::{Context, Result, anyhow, bail};
 use base64::Engine as _;
 use oxc_allocator::Allocator;
@@ -25,9 +24,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::UNIX_EPOCH;
 
-/// Embedded pure-JS bundle of `packages/lingxia-view/compiler/index.mjs` + `tailwindcss@4.3.3`
-/// + `postcss` + `regexpu-core`.
-const VIEW_COMPILER_BUNDLE_JS: &str = include_str!("../../../assets/view-compiler/bundle.js");
+/// The `ENGINE_ABI` values this CLI serves: its `__lxHost` calls and its `buildPages` call. A minor
+/// line freezes the set an engine may require; a CLI keeps serving every ABI its build window holds.
+const ENGINE_ABIS: std::ops::RangeInclusive<u32> = 1..=1;
 
 const HOST_POLYFILLS_JS: &str = r#"
 (() => {
@@ -336,20 +335,12 @@ impl Drop for ViewCompiler {
 impl LocalViewCompiler {
     fn new(project_root: &Path) -> Result<Self> {
         let view_pkg = resolve_view_package_dir(project_root)?;
-        let compiler_url = path_to_file_url(&view_pkg.join("compiler/index.mjs"));
+        let engine = load_engine(&view_pkg)?;
 
         let (runtime, context) = super::engine::runtime();
 
         let state = Arc::new(Mutex::new(HostState::new(project_root.to_path_buf())));
-        install_host_bindings(&context, &state)?;
-
-        let global = context.global();
-        global
-            .set("__twDefaultTheme", TAILWIND_THEME_CSS)
-            .map_err(|e| anyhow!("set __twDefaultTheme: {e:?}"))?;
-        global
-            .set("__lxViewCompilerUrl", compiler_url.as_str())
-            .map_err(|e| anyhow!("set __lxViewCompilerUrl: {e:?}"))?;
+        install_host_bindings(&context, &state, &view_pkg)?;
 
         context
             .eval::<()>(Source::from_bytes(HOST_POLYFILLS_JS))
@@ -357,7 +348,7 @@ impl LocalViewCompiler {
 
         let bootstrap = format!(
             "var __lx_mod = {{ exports: {{}} }};\n\
-             (function(module, exports) {{\n{VIEW_COMPILER_BUNDLE_JS}\n}})(__lx_mod, __lx_mod.exports);\n\
+             (function(module, exports) {{\n{engine}\n}})(__lx_mod, __lx_mod.exports);\n\
              globalThis.__lxCompiler = __lx_mod.exports;\n"
         );
         context
@@ -440,7 +431,117 @@ fn host_err(msg: impl Into<String>) -> rong::RongJSError {
     HostError::new(rong::error::E_INTERNAL, msg.into()).into()
 }
 
-fn install_host_bindings(ctx: &JSContext, state: &Arc<Mutex<HostState>>) -> Result<()> {
+#[derive(Deserialize)]
+struct EngineManifest {
+    abi: u32,
+    fingerprint: String,
+    files: Vec<String>,
+}
+
+/// The compiler engine `@lingxia/view` ships (`engine/`), so the compiler, its contract and the
+/// runtime it bundles are always one release. Refuses an engine this CLI cannot serve, and one
+/// older than the package sources it was built from.
+fn load_engine(view_pkg: &Path) -> Result<String> {
+    let checkout = view_pkg.join("scripts/build-engine.mjs").is_file();
+    let rebuild = if checkout {
+        format!("run `npm run prepare` in {}", view_pkg.display())
+    } else {
+        "reinstall it (`npm install`)".to_string()
+    };
+    let manifest_path = view_pkg.join("engine/manifest.json");
+    let Ok(manifest) = fs::read_to_string(&manifest_path) else {
+        if checkout {
+            bail!(
+                "{}: the View compiler engine is not built; {rebuild}",
+                view_pkg.display()
+            );
+        }
+        bail!(
+            "{}: this @lingxia/view ships no compiler engine (engine/manifest.json), so it predates this CLI; \
+             install @lingxia/view ~{}.0",
+            view_pkg.display(),
+            cli_line()
+        );
+    };
+    let manifest: EngineManifest = serde_json::from_str(&manifest)
+        .with_context(|| format!("parse {}", manifest_path.display()))?;
+    if let Some(problem) = engine_problem(&manifest, |file| fs::read(view_pkg.join(file)).ok()) {
+        let fix = match problem {
+            EngineProblem::NewerAbi => "update the CLI: `lingxia upgrade`".to_string(),
+            EngineProblem::OlderAbi => format!("install @lingxia/view ~{}.0", cli_line()),
+            EngineProblem::Stale => rebuild,
+        };
+        bail!(
+            "{}: {}; {fix}",
+            view_pkg.display(),
+            problem.describe(manifest.abi)
+        );
+    }
+    let engine_path = view_pkg.join("engine/engine.js");
+    fs::read_to_string(&engine_path).with_context(|| format!("read {}", engine_path.display()))
+}
+
+fn cli_line() -> String {
+    let version = env!("CARGO_PKG_VERSION");
+    version
+        .rsplit_once('.')
+        .map_or(version, |(line, _)| line)
+        .to_string()
+}
+
+#[derive(Debug, PartialEq)]
+enum EngineProblem {
+    NewerAbi,
+    OlderAbi,
+    Stale,
+}
+
+impl EngineProblem {
+    fn describe(&self, abi: u32) -> String {
+        let (lo, hi) = (ENGINE_ABIS.start(), ENGINE_ABIS.end());
+        match self {
+            Self::NewerAbi => format!(
+                "its View compiler engine speaks ABI {abi}, newer than this CLI serves ({lo}..={hi})"
+            ),
+            Self::OlderAbi => format!(
+                "its View compiler engine speaks ABI {abi}, older than this CLI serves ({lo}..={hi})"
+            ),
+            Self::Stale => "its View compiler engine is older than the package sources".to_string(),
+        }
+    }
+}
+
+fn engine_problem(
+    manifest: &EngineManifest,
+    read: impl Fn(&str) -> Option<Vec<u8>>,
+) -> Option<EngineProblem> {
+    if manifest.abi > *ENGINE_ABIS.end() {
+        return Some(EngineProblem::NewerAbi);
+    }
+    if manifest.abi < *ENGINE_ABIS.start() {
+        return Some(EngineProblem::OlderAbi);
+    }
+    // Same hash as scripts/build-engine.mjs: `${path}\0${bytes}\0` in the manifest's order.
+    let mut hash = Sha256::new();
+    for file in &manifest.files {
+        // A file the package lacks means other sources too.
+        let Some(bytes) = read(file) else {
+            return Some(EngineProblem::Stale);
+        };
+        hash.update(file.as_bytes());
+        hash.update([0]);
+        hash.update(bytes);
+        hash.update([0]);
+    }
+    let fingerprint: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    (fingerprint != manifest.fingerprint).then_some(EngineProblem::Stale)
+}
+
+fn install_host_bindings(
+    ctx: &JSContext,
+    state: &Arc<Mutex<HostState>>,
+    view_pkg: &Path,
+) -> Result<()> {
     ctx.eval::<()>(Source::from_bytes("globalThis.__lxHost = {};"))
         .map_err(|e| anyhow!("init __lxHost: {e:?}"))?;
     let host = ctx
@@ -459,6 +560,8 @@ fn install_host_bindings(ctx: &JSContext, state: &Arc<Mutex<HostState>>) -> Resu
         .map_err(|e| anyhow!("set platform: {e:?}"))?;
     host.set("pid", std::process::id() as i64)
         .map_err(|e| anyhow!("set pid: {e:?}"))?;
+    host.set("packageDir", view_pkg.to_string_lossy().into_owned())
+        .map_err(|e| anyhow!("set packageDir: {e:?}"))?;
 
     // cwd()
     {
@@ -901,11 +1004,79 @@ fn convert_program_spans_to_utf16(program: &mut oxc_ast::ast::Program<'_>, map: 
     conv.visit_program(program);
 }
 
-fn path_to_file_url(path: &Path) -> String {
-    let s = path.to_string_lossy().replace('\\', "/");
-    if s.starts_with('/') {
-        format!("file://{s}")
-    } else {
-        format!("file:///{s}")
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn manifest(abi: u32, files: &[(&str, &[u8])]) -> EngineManifest {
+        let mut hash = Sha256::new();
+        for (file, bytes) in files {
+            hash.update(file.as_bytes());
+            hash.update([0]);
+            hash.update(bytes);
+            hash.update([0]);
+        }
+        EngineManifest {
+            abi,
+            fingerprint: hash.finalize().iter().map(|b| format!("{b:02x}")).collect(),
+            files: files.iter().map(|(file, _)| (*file).to_owned()).collect(),
+        }
+    }
+
+    #[test]
+    fn an_engine_built_from_the_sources_beside_it_loads() {
+        let built = manifest(
+            1,
+            &[
+                ("compiler/index.mjs", b"one"),
+                ("src/generated/contract.js", b"two"),
+            ],
+        );
+        let same = |file: &str| {
+            Some(if file == "compiler/index.mjs" {
+                b"one".to_vec()
+            } else {
+                b"two".to_vec()
+            })
+        };
+        assert_eq!(engine_problem(&built, same), None);
+    }
+
+    #[test]
+    fn an_engine_older_than_its_sources_is_refused() {
+        let built = manifest(
+            1,
+            &[
+                ("compiler/index.mjs", b"one"),
+                ("src/generated/contract.js", b"two"),
+            ],
+        );
+        let edited = |file: &str| {
+            Some(if file == "compiler/index.mjs" {
+                b"edited".to_vec()
+            } else {
+                b"two".to_vec()
+            })
+        };
+        assert_eq!(engine_problem(&built, edited), Some(EngineProblem::Stale));
+        let missing = |file: &str| (file == "compiler/index.mjs").then(|| b"one".to_vec());
+        assert_eq!(engine_problem(&built, missing), Some(EngineProblem::Stale));
+    }
+
+    #[test]
+    fn an_engine_outside_the_served_abis_is_refused() {
+        let read = |_: &str| Some(Vec::new());
+        let newer = manifest(ENGINE_ABIS.end() + 1, &[]);
+        assert_eq!(engine_problem(&newer, read), Some(EngineProblem::NewerAbi));
+        let older = manifest(ENGINE_ABIS.start() - 1, &[]);
+        assert_eq!(engine_problem(&older, read), Some(EngineProblem::OlderAbi));
+    }
+
+    #[test]
+    fn the_repo_engine_matches_its_sources() {
+        let view_pkg = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/lingxia-view");
+        if let Err(err) = load_engine(&view_pkg) {
+            panic!("{err:#}");
+        }
     }
 }

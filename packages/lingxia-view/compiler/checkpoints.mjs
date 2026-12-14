@@ -11,9 +11,7 @@ import {
   parseSource,
   stringValue,
 } from './source.mjs';
-import { randomInt } from 'node:crypto';
-import { readFile, realpath } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { randomInt, readFile, realpath, packagePath } from './host.mjs';
 
 // `__lx_b` counts down to the host's `__lx_cp`, which reads the flag with `Atomics.load` and refills
 // it: a flag read at every checkpoint cost JIT code twice its time. Both are the host's realm-global
@@ -40,7 +38,7 @@ function shuffle(text) {
 }
 
 // The binding's modules: the encoder and the classes on the per-call hot path.
-const BOUNDED_DIR = fileURLToPath(new URL('../src/runtime/webgpu/', import.meta.url));
+const BOUNDED_DIR = packagePath('src/runtime/webgpu/');
 const boundedDirs = (async () => [BOUNDED_DIR, await realpath(BOUNDED_DIR).then(dir => `${dir}/`, () => BOUNDED_DIR)].map(dir => dir.toLowerCase()))();
 
 /** Whether `path` is a module of the runtime's WebGPU binding. */

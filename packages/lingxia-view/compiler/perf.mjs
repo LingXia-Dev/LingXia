@@ -1,5 +1,4 @@
-import { readFile, stat } from 'node:fs/promises';
-import { resolve, relative, isAbsolute } from 'node:path';
+import { readFile, stat, resolve, relative, isAbsolute } from './host.mjs';
 import {
   at,
   forEachChild,
