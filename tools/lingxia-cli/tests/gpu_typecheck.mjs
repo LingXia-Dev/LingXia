@@ -64,6 +64,13 @@ for (const name of ['view', 'logic', 'types', 'test']) {
 fs.mkdirSync(path.join(modules, '@liulidesign'));
 fs.symlinkSync(path.join(packages, 'liuli/core'), path.join(modules, '@liulidesign/core'), 'dir');
 fs.symlinkSync(path.join(packages, 'node_modules/typescript'), path.join(modules, 'typescript'), 'dir');
+// The workspace has no @types/node for the scaffold's Logic tests; stand in for the two modules they import.
+fs.mkdirSync(path.join(modules, '@types/node'), { recursive: true });
+fs.writeFileSync(path.join(modules, '@types/node/index.d.ts'), [
+  "declare module 'node:assert/strict' { const assert: { equal(actual: unknown, expected: unknown, message?: string): void }; export default assert; }",
+  "declare module 'node:test' { export function test(name: string, fn: () => unknown): Promise<void>; }",
+  '',
+].join('\n'));
 if (!fs.existsSync(path.join(app, '.git'))) {
   ok('git', ['init', '-q'], app);
 }
@@ -85,16 +92,16 @@ try {
 } finally {
   fs.writeFileSync(view, source);
 }
-fs.writeFileSync(view, `${source}\nexport const leak = () => setTimeout(() => lx.ui.toast({ title: String(document) }), 1);\n`);
+fs.writeFileSync(view, `${source}\nexport const leak = () => new WebSocket(String(lx.ui.toast({ title: String(document) })));\n`);
 try {
   const result = run(process.execPath, [tsc, '-b'], app);
   assert.notEqual(result.status, 0, result.output);
-  assert.doesNotMatch(result.output, /Cannot find name 'setTimeout'/, result.output);
+  assert.doesNotMatch(result.output, /Cannot find name 'WebSocket'/, result.output);
   assert.match(result.output, /index\.tsx.*Cannot find name 'lx'/, result.output);
   assert.match(result.output, /index\.tsx.*Cannot find name 'document'/, result.output);
   const check = run(cli, ['check'], app);
   assert.notEqual(check.status, 0, check.output);
-  assert.match(check.output, /pages\/home\/index\.tsx:\d+:\d+: VIEW_GLOBAL: View has no setTimeout; /, check.output);
+  assert.match(check.output, /pages\/home\/index\.tsx:\d+:\d+: VIEW_GLOBAL: View has no WebSocket; /, check.output);
 } finally {
   fs.writeFileSync(view, source);
 }
@@ -292,8 +299,9 @@ pub fn rename(input: Rename) -> lingxia::Result<String> { Ok(input.title) }
 }
 
 // A copied page directory is a second page. Composed pages no tsconfig project reaches are named together, with the root tsconfig.json that fixes it.
+// Oxc reads a spread of a local object itself; a call through a member leaves the actions to TypeScript.
 const second = path.join(app, 'pages/second');
-const spread = `import { definePage } from '@lingxia/logic';\nconst shared = { async ping() { return 1; } };\nexport default definePage({ data: { greetCount: 0 }, actions: () => ({ ...shared }) });\n`;
+const spread = `import { definePage } from '@lingxia/logic';\nconst shared = { async ping() { return 1; } };\nexport default definePage({ data: { greetCount: 0 }, actions: () => ({ ...Object.assign({}, shared) }) });\n`;
 try {
   fs.cpSync(path.join(app, 'pages/home'), second, { recursive: true });
   for (const file of [logic, path.join(second, 'index.ts')]) fs.writeFileSync(file, spread);
