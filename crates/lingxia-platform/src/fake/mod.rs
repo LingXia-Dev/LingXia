@@ -231,6 +231,7 @@ struct State {
 pub struct FakePlatform {
     data_dir: PathBuf,
     cache_dir: PathBuf,
+    asset_dir: PathBuf,
     locale: String,
     caps: Capabilities,
     state: Arc<Mutex<State>>,
@@ -268,13 +269,21 @@ impl FakePlatform {
         cache_dir: impl Into<PathBuf>,
         locale: impl Into<String>,
     ) -> Self {
+        let data_dir = data_dir.into();
         Self {
-            data_dir: data_dir.into(),
+            asset_dir: data_dir.join("assets"),
+            data_dir,
             cache_dir: cache_dir.into(),
             locale: locale.into(),
             caps: Self::phone_capabilities(),
             state: Arc::default(),
         }
+    }
+
+    /// The on-disk asset root the Windows host exposes. The fake serves
+    /// assets from memory, so this directory holds none of them.
+    pub fn asset_dir(&self) -> &Path {
+        &self.asset_dir
     }
 
     /// A phone: no desktop chrome. This is the default.
