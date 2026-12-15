@@ -238,7 +238,7 @@ mod tests {
         let want: Vec<u64> = stamps
             .iter()
             .map(|&stamp| {
-                let product = u128::from(stamp) * u128::from(ticks.fixed) >> 16;
+                let product = (u128::from(stamp) * u128::from(ticks.fixed)) >> 16;
                 u64::try_from(product).unwrap_or(u64::MAX)
             })
             .collect();
@@ -356,7 +356,7 @@ mod tests {
             .collect();
         let want: Vec<u64> = got[..2]
             .iter()
-            .map(|&tick| (u128::from(tick) * u128::from(ticks.fixed) >> 16) as u64)
+            .map(|&tick| ((u128::from(tick) * u128::from(ticks.fixed)) >> 16) as u64)
             .collect();
         assert!(got[0] != 0 && got[1] >= got[0], "stamps {got:?}");
         assert_eq!(got[2..], want[..]);

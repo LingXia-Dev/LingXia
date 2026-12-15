@@ -28,6 +28,13 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+type RewrittenEsmModule = (
+    String,
+    Vec<(String, String)>,
+    Vec<String>,
+    HashMap<String, String>,
+);
+
 const RUNTIME_PRELUDE: &str = r#"var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __getOwnPropNames = Object.getOwnPropertyNames;
@@ -881,16 +888,14 @@ impl BundlerSession {
                         kind: imp.kind.clone(),
                         external: true,
                     }),
-                    Some(ResolvedDep::Module(dep_key)) => {
-                        if dep_key.namespace == "file" {
-                            meta_imports.push(MetaImport {
-                                path: meta_rel_path(&self.working_dir, &dep_key.path),
-                                kind: imp.kind.clone(),
-                                external: false,
-                            });
-                        }
+                    Some(ResolvedDep::Module(dep_key)) if dep_key.namespace == "file" => {
+                        meta_imports.push(MetaImport {
+                            path: meta_rel_path(&self.working_dir, &dep_key.path),
+                            kind: imp.kind.clone(),
+                            external: false,
+                        });
                     }
-                    None => {}
+                    Some(ResolvedDep::Module(_)) | None => {}
                 }
             }
             inputs.insert(
@@ -1219,12 +1224,7 @@ impl BundlerSession {
         &self,
         idx: usize,
         external_vars: &BTreeMap<String, String>,
-    ) -> Result<(
-        String,
-        Vec<(String, String)>,
-        Vec<String>,
-        HashMap<String, String>,
-    )> {
+    ) -> Result<RewrittenEsmModule> {
         let m = &self.modules[idx];
         let source_type = source_type_for_loader(&m.loader);
         let allocator = Allocator::default();
@@ -1466,12 +1466,14 @@ impl BundlerSession {
         }
         let mut program = parsed.program;
         let semantic = SemanticBuilder::new().with_enum_eval(true).build(&program);
-        let mut transform_opts = TransformOptions::default();
-        transform_opts.jsx = JsxOptions {
-            runtime: JsxRuntime::Classic,
-            pragma: Some(self.req.jsx_factory.clone()),
-            pragma_frag: Some(self.req.jsx_fragment.clone()),
-            ..JsxOptions::default()
+        let transform_opts = TransformOptions {
+            jsx: JsxOptions {
+                runtime: JsxRuntime::Classic,
+                pragma: Some(self.req.jsx_factory.clone()),
+                pragma_frag: Some(self.req.jsx_fragment.clone()),
+                ..JsxOptions::default()
+            },
+            ..Default::default()
         };
         let virtual_path = Path::new(&m.key.path);
         let ret = Transformer::new(&allocator, virtual_path, &transform_opts)

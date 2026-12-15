@@ -516,7 +516,7 @@ mod tests {
     fn a_corner_read_from_its_table_matches_the_powers() {
         for (radius, sigma) in [(0.0, 8.0), (16.0, 4.0), (24.0, 30.0), (40.0, 2.0)] {
             let shape = BlurredBox::new([10.0, 20.0, 210.0, 160.0], radius, sigma);
-            let r0 = f32::from(radius).hypot(1.15 * sigma).min(70.0);
+            let r0 = radius.hypot(1.15 * sigma).min(70.0);
             let e = 2.0 * shape.r1 / r0.max(1e-6);
             let exact = |p: [f32; 2]| {
                 let x = p[0] - shape.origin[0] - 0.5 * shape.width;

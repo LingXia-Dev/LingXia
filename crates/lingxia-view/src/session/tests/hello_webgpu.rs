@@ -194,9 +194,11 @@ fn shown_rgba(page: &ViewSession) -> Result<(u32, u32, Vec<u8>), String> {
     Ok((width, height, rgba))
 }
 
+type ShownFrame = ([u32; 2], [u8; 4], [u8; 4]);
+
 /// The newest frame of the page's one WebGPU canvas, as the compositor takes it: its size and its
 /// centre and corner pixels (BGRA).
-fn shown(page: &ViewSession) -> Result<([u32; 2], [u8; 4], [u8; 4]), String> {
+fn shown(page: &ViewSession) -> Result<ShownFrame, String> {
     let keys = crate::webgpu::ring::keys_of(page.renderer.videos.scope());
     let key = keys
         .iter()

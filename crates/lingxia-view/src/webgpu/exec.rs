@@ -2478,32 +2478,6 @@ impl CompilePool {
     }
 }
 
-#[cfg(test)]
-mod compile_pool_tests {
-    use super::CompilePool;
-    use std::sync::{Arc, Barrier, mpsc};
-    use std::time::Duration;
-
-    #[test]
-    fn pool_jobs_run_side_by_side() {
-        let pool = CompilePool::new(2);
-        let barrier = Arc::new(Barrier::new(2));
-        let (done, finished) = mpsc::channel();
-        for _ in 0..2 {
-            let (barrier, done) = (Arc::clone(&barrier), done.clone());
-            pool.run(Box::new(move || {
-                barrier.wait();
-                done.send(()).unwrap();
-            }));
-        }
-        for _ in 0..2 {
-            finished
-                .recv_timeout(Duration::from_secs(10))
-                .expect("both jobs met at the barrier, so they ran at once");
-        }
-    }
-}
-
 /// A built pipeline: what the compile thread hands back.
 enum Built {
     Render(wgpu::RenderPipeline),
@@ -2637,4 +2611,30 @@ fn texture_bytes(texture: &wgpu::Texture) -> u64 {
         })
         .sum::<u64>()
         * u64::from(texture.sample_count())
+}
+
+#[cfg(test)]
+mod compile_pool_tests {
+    use super::CompilePool;
+    use std::sync::{Arc, Barrier, mpsc};
+    use std::time::Duration;
+
+    #[test]
+    fn pool_jobs_run_side_by_side() {
+        let pool = CompilePool::new(2);
+        let barrier = Arc::new(Barrier::new(2));
+        let (done, finished) = mpsc::channel();
+        for _ in 0..2 {
+            let (barrier, done) = (Arc::clone(&barrier), done.clone());
+            pool.run(Box::new(move || {
+                barrier.wait();
+                done.send(()).unwrap();
+            }));
+        }
+        for _ in 0..2 {
+            finished
+                .recv_timeout(Duration::from_secs(10))
+                .expect("both jobs met at the barrier, so they ran at once");
+        }
+    }
 }

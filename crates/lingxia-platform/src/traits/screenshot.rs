@@ -378,7 +378,10 @@ fn encode_fast_png(image: &image::RgbaImage) -> Result<Vec<u8>, Error> {
 }
 
 #[cfg(any(target_os = "android", target_env = "ohos", test))]
-fn surfaces_overlap(frames: &[(&CapturedSurface, (u32, u32, Vec<u8>))]) -> bool {
+type CapturedFrame<'a> = (&'a CapturedSurface, (u32, u32, Vec<u8>));
+
+#[cfg(any(target_os = "android", target_env = "ohos", test))]
+fn surfaces_overlap(frames: &[CapturedFrame<'_>]) -> bool {
     for (i, (a, _)) in frames.iter().enumerate() {
         let ax1 = i64::from(a.x) + i64::from(a.width);
         let ay1 = i64::from(a.y) + i64::from(a.height);
@@ -469,7 +472,7 @@ fn composite_under_in_place(
 #[cfg(any(target_os = "android", target_env = "ohos", test))]
 fn composite_window_into_image(
     mut window: image::RgbaImage,
-    frames: Vec<(&CapturedSurface, (u32, u32, Vec<u8>))>,
+    frames: Vec<CapturedFrame<'_>>,
 ) -> image::RgbaImage {
     if !surfaces_overlap(&frames) {
         for (surface, (width, height, rgba)) in frames {
@@ -516,7 +519,7 @@ fn composite_window_into_image(
 #[cfg(any(target_os = "android", target_env = "ohos", test))]
 fn composite_window_with_frames(
     window: image::RgbaImage,
-    frames: Vec<(&CapturedSurface, (u32, u32, Vec<u8>))>,
+    frames: Vec<CapturedFrame<'_>>,
 ) -> Result<Vec<u8>, Error> {
     let composed = composite_window_into_image(window, frames);
     encode_fast_png(&composed)

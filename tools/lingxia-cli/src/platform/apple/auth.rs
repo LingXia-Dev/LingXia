@@ -4,18 +4,8 @@
 //! only defines the credential payloads shared by login, provisioning,
 //! notarization, and developer-services code.
 
-use anyhow::Result;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
-
-const APPLE_CREDENTIALS_SUBDIR: &str = "apple";
-
-/// Resolve the `~/.lingxia/apple` directory used for Apple caches
-/// (anisette device fingerprint, reusable provisioning profiles).
-pub(crate) fn apple_credentials_dir() -> Result<PathBuf> {
-    Ok(crate::state_root::lingxia_dir()?.join(APPLE_CREDENTIALS_SUBDIR))
-}
 
 /// Stored authentication credentials
 #[derive(Debug, Clone, Serialize, Deserialize)]

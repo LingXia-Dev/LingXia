@@ -19,7 +19,7 @@ fn render(graph: &mut Graph, quanta: usize) -> (Vec<f32>, Vec<f32>, Vec<Note>) {
     let mut bus = Bus::default();
     for _ in 0..quanta {
         graph.render(&mut bus);
-        notes.extend(graph.notes.drain(..));
+        notes.append(&mut graph.notes);
         left.extend_from_slice(&bus.data[0]);
         right.extend_from_slice(&bus.data[1]);
     }
@@ -191,12 +191,8 @@ fn gain_scales_its_input_per_frame() {
     g.connect(2, 3);
     g.connect(3, DESTINATION);
     let (left, right, _) = render(&mut g, 2);
-    for i in 0..128 {
-        assert!(
-            close(left[i], i as f64 / 128.0, 1e-5),
-            "frame {i}: {}",
-            left[i]
-        );
+    for (i, &sample) in left.iter().enumerate().take(128) {
+        assert!(close(sample, i as f64 / 128.0, 1e-5), "frame {i}: {sample}");
     }
     assert_eq!(left[200], 1.0);
     assert_eq!(left, right, "a mono source reaches both speakers");

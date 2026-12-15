@@ -477,6 +477,7 @@ mod tests {
         assert_eq!(count_tmp_files(&dir), 0);
 
         let mut perms = fs::metadata(&file).unwrap().permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
         perms.set_readonly(false);
         let _ = fs::set_permissions(&file, perms);
         let _ = fs::remove_dir_all(&dir);

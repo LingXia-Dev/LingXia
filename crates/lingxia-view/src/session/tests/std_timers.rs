@@ -6,7 +6,7 @@ use std::time::Duration;
 fn js(page: &ViewSession, code: &str) -> String {
     page.execute(|| {
         page.context
-            .eval::<String>(rong::Source::from_bytes(code.to_owned()))
+            .eval::<String>(rong::Source::from_bytes(code))
             .map_err(|e| crate::engine::js_error(&page.context, e))
     })
     .unwrap()

@@ -2418,7 +2418,7 @@ mod tests {
     /// standing in for the Rust `PageSvc` class.
     fn load_page_js(ctx: &JSContext, page_svc: &str) -> JSResult<()> {
         crate::appservice::lx_error_classes(ctx, true)?;
-        ctx.eval::<()>(Source::from_bytes(page_svc.to_string()))?;
+        ctx.eval::<()>(Source::from_bytes(page_svc))?;
         ctx.eval::<()>(Source::from_bytes(include_str!("scripts/Page.js")))
     }
 

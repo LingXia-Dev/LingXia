@@ -446,13 +446,15 @@ mod tests {
 
     #[test]
     fn a_drivers_million_bindings_shrink_largest_first_to_what_a_group_holds() {
-        let mut real = wgpu::Limits::default();
-        real.max_bindings_per_bind_group = 1_677_721;
-        real.max_sampled_textures_per_shader_stage = 838_860;
-        real.max_samplers_per_shader_stage = 838_860;
-        real.max_storage_buffers_per_shader_stage = 35;
-        real.max_storage_buffers_in_fragment_stage = 35;
-        real.max_buffer_size = 1 << 40;
+        let mut real = wgpu::Limits {
+            max_bindings_per_bind_group: 1_677_721,
+            max_sampled_textures_per_shader_stage: 838_860,
+            max_samplers_per_shader_stage: 838_860,
+            max_storage_buffers_per_shader_stage: 35,
+            max_storage_buffers_in_fragment_stage: 35,
+            max_buffer_size: 1 << 40,
+            ..Default::default()
+        };
         let shown = adapter_limits(&real, wgpu::Backend::Vulkan);
         let counts = [
             shown.max_sampled_textures_per_shader_stage,

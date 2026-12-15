@@ -494,7 +494,7 @@ mod tests {
             flag.fire();
             Instant::now()
         });
-        let thrown = context.eval::<()>(rong::Source::from_bytes(call.to_owned()));
+        let thrown = context.eval::<()>(rong::Source::from_bytes(call));
         let stopped = Instant::now();
         assert!(thrown.is_err(), "{call} ran through a set flag");
         stopped.saturating_duration_since(fired.join().unwrap())

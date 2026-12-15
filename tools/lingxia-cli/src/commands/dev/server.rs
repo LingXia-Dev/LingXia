@@ -3155,6 +3155,7 @@ fn admit(websocket: &mut WebSocket<TcpStream>) -> Result<()> {
     Ok(())
 }
 
+#[allow(clippy::result_large_err)]
 fn accept_websocket(stream: TcpStream) -> Result<(WebSocket<TcpStream>, Option<String>)> {
     let mut handshake_token = None;
     let mut websocket = accept_hdr(stream, |request: &Request, response: Response| {
