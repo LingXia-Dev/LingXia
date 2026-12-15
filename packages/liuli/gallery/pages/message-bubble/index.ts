@@ -7,9 +7,16 @@ export default definePage({
   follow: { audio: player.state },
   setup(thisPage) {
     let unwatch: (() => void) | undefined;
+    let covered = false;
     return {
       onLoad() {
-        unwatch = returnToWorkspaceWhenWide("message-bubble", thisPage.env);
+        unwatch = returnToWorkspaceWhenWide("message-bubble", thisPage.env, () => covered);
+      },
+      onShow() {
+        covered = false;
+      },
+      onHide() {
+        covered = true;
       },
       onUnload() {
         unwatch?.();

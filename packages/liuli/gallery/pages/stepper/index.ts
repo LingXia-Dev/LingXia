@@ -7,9 +7,16 @@ export default definePage({
   follow: { audio: player.state },
   setup(thisPage) {
     let unwatch: (() => void) | undefined;
+    let covered = false;
     return {
       onLoad() {
-        unwatch = returnToWorkspaceWhenWide("stepper", thisPage.env);
+        unwatch = returnToWorkspaceWhenWide("stepper", thisPage.env, () => covered);
+      },
+      onShow() {
+        covered = false;
+      },
+      onHide() {
+        covered = true;
       },
       onUnload() {
         unwatch?.();

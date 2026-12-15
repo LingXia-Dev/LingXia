@@ -7,9 +7,16 @@ export default definePage({
   follow: { audio: player.state },
   setup(thisPage) {
     let unwatch: (() => void) | undefined;
+    let covered = false;
     return {
       onLoad() {
-        unwatch = returnToWorkspaceWhenWide("text-area", thisPage.env);
+        unwatch = returnToWorkspaceWhenWide("text-area", thisPage.env, () => covered);
+      },
+      onShow() {
+        covered = false;
+      },
+      onHide() {
+        covered = true;
       },
       onUnload() {
         unwatch?.();
