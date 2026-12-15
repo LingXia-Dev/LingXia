@@ -14,7 +14,7 @@ export const mathRecipe = {
   },
   // A plus laid out unseen holds the width; the face's U+2212 is drawn centered over it.
   minus: {
-    base: 'justify-center',
+    base: 'relative justify-center',
     ghost: 'opacity-0',
     glyph: 'absolute inset-0 text-center',
   },

@@ -1,5 +1,5 @@
 import { useLocal } from '@lingxia/view';
-import { callout, codeBlock, createDocument, heading, list, listItem, paragraph, table } from '../schema/helpers';
+import { callout, codeBlock, createDocument, heading, list, listItem, mathBlock, paragraph, table } from '../schema/helpers';
 import { applyOps } from '../schema/ops';
 import { JinshuEditor } from './JinshuEditor';
 
@@ -8,6 +8,7 @@ const draft = createDocument({
   blocks: [
     heading(2, 'What a limit says', { id: 'h1' }),
     paragraph('A limit describes where a function heads.', { id: 'p1' }),
+    mathBlock('\\lim_{x \\to 1} \\frac{x^2 - 1}{x - 1} = 2', { id: 'm1' }),
     list('bullet', [listItem('Definition', { id: 'i1' }), listItem('Exercises', { id: 'i2' })], { id: 'l1' }),
     callout('tip', [paragraph('Sketch the graph before you compute.', { id: 'c1p' })], { title: 'Tip', id: 'c1' }),
     table(['Week', 'Topic', 'Due'], [['3', 'Limits', 'Friday'], ['4', 'Continuity', 'Next Friday']], { id: 't1' }),

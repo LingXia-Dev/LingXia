@@ -73,6 +73,8 @@ export const jinshuEditorRecipe = {
     base: 'w-full pt-2 pb-3',
     // On the page's canvas, so text scrolling past ends at the dock instead of showing between and through its capsules.
     sticky: 'sticky bottom-0 z-10 bg-canvas',
+    // On a compact phone screen, the active editor's dock pins to the bottom of the page instead of floating mid-scroll above later sections.
+    mobileDock: 'fixed start-0 end-0 bottom-0 z-10 pt-2 pb-2',
     keyboard: 'fixed start-0 end-0 z-20 flex-row items-center gap-1.5 border-t border-line bg-surface-raised ps-1.5 pe-2 py-1',
   },
   /** One row, centered under the document: the pill, then the status; the status wraps under it only when both can't fit. */

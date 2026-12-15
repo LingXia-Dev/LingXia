@@ -2224,3 +2224,24 @@ test('a quote saved over a change made after it opened is refused, and the edito
   await settle();
   assert.ok(!hasText(screen, 'Someone changed this while you were editing, so your last change was not applied.'));
 });
+
+test('mobile dock, pointerAxis, dynamic readOnly, and formula minus', async () => {
+  const draftPhone = await renderExample('JinshuEditor/JinshuEditor', 'Draft');
+  const draftRoot = draftPhone.getByTestId('draft');
+  assert.equal(draftRoot.props.pointerAxis, 'none', 'root pointer listener yields both scroll axes on touch');
+  assert.ok(draftPhone.queryAll(n => n.tag === 'text' && n.text === 'lim').length > 0, 'Draft showcase includes the display formula');
+  const minuses = draftPhone.queryAll(n => n.tag === 'text' && n.text === '+').map(n => n.parent);
+  assert.ok(minuses.length >= 2 && minuses.every(n => n.props.position === 'relative'), 'minus box anchors its absolute glyph');
+
+  const idleFooter = draftRoot.children.at(-1);
+  assert.equal(idleFooter.props.position, 'fixed', 'compact phone pins the active dock to the page bottom');
+  assert.equal(idleFooter.props.insetBottom ?? idleFooter.props.bottom, 0);
+
+  // Toggling readOnly true -> false registers the dock dynamically so the desktop toolbar appears.
+  const lockedSource = createJinshuSource({ key: 'w3', defaultDoc: createDocument({ blocks: [paragraph('Hello', { id: 'p' })] }), readOnly: true });
+  const mounted = await mountLive(lockedSource);
+  assert.equal(labeled(mounted.screen, 'Document toolbar').length, 0, 'locked at mount');
+  await lockedSource.setReadOnly(false);
+  await mounted.settle();
+  assert.equal(labeled(mounted.screen, 'Document toolbar').length, 1, 'unlocking registers and floats the dock');
+});

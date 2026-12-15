@@ -950,21 +950,22 @@ function DocumentEditor(props: JinshuEditorProps) {
   const onUnmount = useRef<(() => void) | null>(null);
   const dockTick = useLocal(0);
   const dockKey = useRef(null);
+  const isDocked = useRef(false);
+  const leaveDock = () => {
+    if (!isDocked.current) return;
+    isDocked.current = false;
+    docked.editors = docked.editors.filter(editor => editor.key !== dockKey);
+    if (docked.holder !== dockKey) return;
+    docked.holder = docked.editors[0]?.key ?? null;
+    for (const editor of docked.editors) editor.wake();
+  };
   if (!unmountListened.has(unmounted)) {
     unmountListened.add(unmounted);
-    unmounted.addEventListener('abort', () => onUnmount.current?.(), { once: true });
-    if (props.readOnly !== true) {
-      docked.editors.push({ key: dockKey, wake: () => dockTick.set(tick => tick + 1) });
-      docked.holder ??= dockKey;
-      unmounted.addEventListener('abort', () => {
-        docked.editors = docked.editors.filter(editor => editor.key !== dockKey);
-        if (docked.holder !== dockKey) return;
-        docked.holder = docked.editors[0]?.key ?? null;
-        for (const editor of docked.editors) editor.wake();
-      }, { once: true });
-    }
+    unmounted.addEventListener('abort', () => {
+      onUnmount.current?.();
+      leaveDock();
+    }, { once: true });
   }
-  const floatsDock = docked.holder === dockKey;
 
   const chan = activeChannel
     ? useChannel(activeChannel, {
@@ -1122,6 +1123,16 @@ function DocumentEditor(props: JinshuEditorProps) {
   const agentBatches = liveState.agentBatches ?? [];
   // A read-only stored file reads like `readOnly`; its draft leaves only through "Save as…".
   const readOnly = props.readOnly === true || liveState.readOnly === true;
+  if (!readOnly && !isDocked.current && !unmounted.aborted) {
+    isDocked.current = true;
+    if (!docked.editors.some(editor => editor.key === dockKey)) {
+      docked.editors.push({ key: dockKey, wake: () => dockTick.set(tick => tick + 1) });
+    }
+    docked.holder ??= dockKey;
+  } else if (readOnly && isDocked.current) {
+    leaveDock();
+  }
+  const floatsDock = !readOnly && docked.holder === dockKey;
   // The block being edited, or the object selected, as the block shortcuts take it.
   const currentId = activeId.value ?? selectedNonTextId.value;
   // ⇧⌘↑ and ⇧⌘↓ (Ctrl+Shift elsewhere), as in Notion: the block menu's move, the caret kept.
@@ -1251,6 +1262,7 @@ function DocumentEditor(props: JinshuEditorProps) {
 
   /** One selected block at a time; selecting closes the inspector and ends text editing. */
   const selectBlock = (blockId: string | null) => {
+    if (blockId !== null) claimDock(dockKey);
     if (blockId !== selectedNonTextId.value) inspecting.set(false);
     selectedNonTextId.set(blockId);
   };
@@ -1258,6 +1270,7 @@ function DocumentEditor(props: JinshuEditorProps) {
   /** `pressed`: the rendered text a tap landed on; the caret opens where it landed. */
   const focusBlock = (block: JinshuBlock, pressed?: ClickEvent['text']) => {
     if (readOnly) return;
+    claimDock(dockKey);
     if (activeId.value && doc && activeId.value !== block.id) {
       const prev = doc.blocks.find(b => b.id === activeId.value);
       if (prev && isInlineTextBlock(prev)) commitActiveDraft(prev, draftText.value);
@@ -2552,6 +2565,7 @@ function DocumentEditor(props: JinshuEditorProps) {
   const previewImage = doc && previewId.value ? doc.blocks.find((b): b is Extract<JinshuBlock, { type: 'image' }> => b.id === previewId.value && b.type === 'image') : undefined;
   const isEditingText = !readOnly && activeBlock !== null && isInlineTextBlock(activeBlock) && activeBlock.type !== 'math';
   const isKeyboardBar = !isDesktop && isEditingText;
+  const isMobileDock = !isWide && stickyToolbar && floatsDock && !props.scrollable;
   const showFormatInPill = isWide || isEditingText;
   const keyboardInset = env.keyboard.height;
   // Why the stored file is not saving, or that it was reloaded; a conflict speaks in the queue instead.
@@ -2611,7 +2625,8 @@ function DocumentEditor(props: JinshuEditorProps) {
   const editor = (
     <view
       data-testid={props.scrollable ? undefined : props['data-testid']}
-      className={cx(e.root.base, !props.scrollable && props.className, isKeyboardBar && e.root.keyboardPad, takesFiles && dropOver.value && e.root.dropOver)}
+      className={cx(e.root.base, !props.scrollable && props.className, (isKeyboardBar || isMobileDock) && e.root.keyboardPad, takesFiles && dropOver.value && e.root.dropOver)}
+      pointerAxis="none"
       onPointer={(event: PointerInputEvent) => { if (event.phase === 'down') claimDock(dockKey); }}
       {...(takesFiles ? {
         onDropOver: (event: { over: boolean }) => dropOver.set(event.over),
@@ -2908,6 +2923,7 @@ function DocumentEditor(props: JinshuEditorProps) {
               <button
                 aria-label={jinshuText('@jinshu.editor.title.edit')}
                 onClick={() => {
+                  claimDock(dockKey);
                   titleDraft.set(doc.title ?? '');
                   editingTitle.set(true);
                 }}
@@ -3388,7 +3404,7 @@ function DocumentEditor(props: JinshuEditorProps) {
       {/* One tree in both modes, so the pill's buttons (and a hint or panel anchored on one) outlive the switch. */}
       {!readOnly && (
         <view
-          className={isKeyboardBar ? e.footer.keyboard : cx(e.footer.base, stickyToolbar && floatsDock && e.footer.sticky)}
+          className={isKeyboardBar ? e.footer.keyboard : isMobileDock ? e.footer.mobileDock : cx(e.footer.base, stickyToolbar && floatsDock && e.footer.sticky)}
           style={!isKeyboardBar ? undefined : keyboardInset > 0 ? { bottom: keyboardInset } : { bottom: -env.safeArea.bottom, paddingBottom: env.safeArea.bottom + 4 }}
         >
           <view className={isKeyboardBar ? e.footerInner.keyboard : e.footerInner.base}>
