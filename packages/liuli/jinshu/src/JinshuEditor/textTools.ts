@@ -15,7 +15,7 @@ export function findPattern(query: string, options: FindOptions = {}): FindPatte
   if (!query) return null;
   const source = options.regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   try {
-    return { ok: true, re: new RegExp(source, options.matchCase ? 'gu' : 'giu'), regex: options.regex === true };
+    return { ok: true, re: new RegExp(source, options.matchCase ? 'gdu' : 'giud'), regex: options.regex === true };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
@@ -65,9 +65,17 @@ interface Token {
   readonly kind: Kind;
 }
 
-const CJK_CHAR = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+const CJK_CHAR = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 const LATIN_CHAR = /[\p{Script=Latin}0-9]/u;
 const kindOfChar = (ch: string): Kind => (CJK_CHAR.test(ch) ? 'cjk' : LATIN_CHAR.test(ch) ? 'latin' : 'other');
+
+function edgeKindsOfSpan(inner: string, isMath = false): readonly [Kind, Kind] {
+  const cleaned = isMath ? inner.replace(/^\\(?=[A-Za-z])/, '') : inner;
+  const trimmed = cleaned.trim();
+  if (!trimmed) return ['other', 'other'];
+  const chars = [...trimmed];
+  return [kindOfChar(chars[0]), kindOfChar(chars[chars.length - 1])];
+}
 
 function charTokens(text: string, offset: number, out: Token[], kind?: Kind): void {
   let at = offset;
@@ -102,22 +110,37 @@ function spacePoints(tokens: readonly Token[], from: number, to: number): number
   return out;
 }
 
-// Spans of shorthand nothing is spaced against or inside: code, math, atoms, autolinks; a link's
-// destination is looked through, as its brackets are.
-const SHORTHAND_SPANS = /(`+)[\s\S]*?\1|\$[^$\n]+\$|⟦[^⟧]*⟧|<[a-z][a-z0-9+.-]*:[^>\s]*>|(\]\([^)\s]*\))/giu;
-const SHORTHAND_MARK_CHARS = new Set(['*', '~', '=', '+', '^', ']', '\\']);
+// Spans of shorthand nothing is spaced inside: code, math, atoms, autolinks; a link's
+// destination is looked through, as its brackets are. Code and math space against CJK neighbors.
+const SHORTHAND_SPANS = /(`+)([\s\S]*?)\1|\$([^$\n]+)\$|⟦[^⟧]*⟧|<[a-z][a-z0-9+.-]*:[^>\s]*>|(\]\([^)\s]*\))/giu;
+const SHORTHAND_MARK_CHARS = new Set(['*', '~', '=', '+', '^', ']']);
 
 /**
  * The editor's shorthand with a space added between CJK and Latin text inside `[from, to)`, leaving
- * inline code, math, atoms and link destinations alone, and where the range ends up.
+ * inline code, math, atoms and link destinations alone inside, and where the range ends up.
  */
 export function spaceCjkShorthand(text: string, from = 0, to = text.length): { readonly text: string; readonly start: number; readonly end: number; readonly count: number } {
   const tokens: Token[] = [];
   let cursor = 0;
   for (const m of text.matchAll(SHORTHAND_SPANS)) {
     for (const t of tokenizeShorthand(text.slice(cursor, m.index), cursor)) tokens.push(t);
-    tokens.push({ at: m.index, end: m.index + m[0].length, kind: m[2] ? 'close' : 'other' });
-    cursor = m.index + m[0].length;
+    const start = m.index;
+    const end = start + m[0].length;
+    if (m[4]) {
+      tokens.push({ at: start, end, kind: 'close' });
+    } else if (m[1] !== undefined || m[3] !== undefined) {
+      const [leftKind, rightKind] = edgeKindsOfSpan(m[2] ?? m[3] ?? '', m[3] !== undefined);
+      if (leftKind === rightKind || end - start < 2) {
+        tokens.push({ at: start, end, kind: leftKind });
+      } else {
+        tokens.push({ at: start, end: start + 1, kind: leftKind });
+        tokens.push({ at: start + 1, end: end - 1, kind: 'other' });
+        tokens.push({ at: end - 1, end, kind: rightKind });
+      }
+    } else {
+      tokens.push({ at: start, end, kind: 'other' });
+    }
+    cursor = end;
   }
   for (const t of tokenizeShorthand(text.slice(cursor), cursor)) tokens.push(t);
   const points = spacePoints(tokens, from, to);
@@ -141,28 +164,62 @@ export interface SpaceInsert {
   readonly marks: Omit<InlineRun, 'text'>;
 }
 
-/** Where `runs` need a space between CJK and Latin text; inline code, math and atoms are left alone. */
+/** Where `runs` need a space between CJK and Latin text; inline code, math and atoms are left alone inside. */
 export function cjkSpaceInserts(runs: readonly Inline[]): SpaceInsert[] {
   const tokens: Token[] = [];
-  const marksAt: Omit<InlineRun, 'text'>[] = [];
+  const startMap = new Map<number, Omit<InlineRun, 'text'>>();
+  const endMap = new Map<number, Omit<InlineRun, 'text'>>();
   let at = 0;
   for (const item of runs) {
     if (isInlineRun(item)) {
-      const before = tokens.length;
-      charTokens(item.text, at, tokens, item.code ? 'other' : undefined);
-      const { text: _text, ...marks } = item;
-      for (let i = before; i < tokens.length; i++) marksAt[i] = marks;
-      at += item.text.length;
+      const { text, ...marks } = item;
+      if (item.code) {
+        const end = at + text.length;
+        if (text.length > 0) {
+          const [leftKind, rightKind] = edgeKindsOfSpan(text, false);
+          const outerMarks: Omit<InlineRun, 'text'> = (() => {
+            const copy: Record<string, unknown> = { ...marks };
+            delete copy.code;
+            return copy as Omit<InlineRun, 'text'>;
+          })();
+          if (leftKind === rightKind || text.length < 2) {
+            tokens.push({ at, end, kind: leftKind });
+          } else {
+            tokens.push({ at, end: at + 1, kind: leftKind });
+            tokens.push({ at: at + 1, end: end - 1, kind: 'other' });
+            tokens.push({ at: end - 1, end, kind: rightKind });
+          }
+          startMap.set(at, outerMarks);
+          endMap.set(end, outerMarks);
+        }
+        at = end;
+      } else {
+        let pos = at;
+        for (const ch of text) {
+          const next = pos + ch.length;
+          tokens.push({ at: pos, end: next, kind: kindOfChar(ch) });
+          startMap.set(pos, marks);
+          endMap.set(next, marks);
+          pos = next;
+        }
+        at = pos;
+      }
+    } else if ('math' in item) {
+      const [leftKind, rightKind] = edgeKindsOfSpan(item.math, true);
+      tokens.push({ at, end: at + 1, kind: leftKind === rightKind ? leftKind : leftKind !== 'other' ? leftKind : rightKind });
+      startMap.set(at, {});
+      endMap.set(at + 1, {});
+      at += 1;
     } else {
       tokens.push({ at, end: at + 1, kind: 'other' });
-      marksAt.push({});
+      startMap.set(at, {});
+      endMap.set(at + 1, {});
       at += 1;
     }
   }
-  const index = new Map(tokens.map((t, i) => [t.end, i]));
   return spacePoints(tokens, 0, at).map(point => {
-    const left = marksAt[index.get(point)!];
-    const right = marksAt[index.get(point)! + 1];
+    const left = endMap.get(point) ?? {};
+    const right = startMap.get(point) ?? {};
     const shared: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(left)) if ((right as Record<string, unknown>)[key] === value) shared[key] = value;
     return { at: point, marks: shared as Omit<InlineRun, 'text'> };

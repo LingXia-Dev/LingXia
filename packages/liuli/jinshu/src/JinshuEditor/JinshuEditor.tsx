@@ -317,6 +317,8 @@ interface TextField {
   readonly runs?: readonly Inline[];
   /** Present on a display math block, whose LaTeX updates through `op: 'update'`. */
   readonly mathId?: string;
+  readonly singleLine?: boolean;
+  readonly tableCell?: boolean;
 }
 const textFieldCache = new WeakMap<JinshuBlock, readonly TextField[]>();
 
@@ -325,25 +327,25 @@ function textFields(block: JinshuBlock): readonly TextField[] {
   const hit = textFieldCache.get(block);
   if (hit) return hit;
   const out: TextField[] = [];
-  const runs = (target: TextTarget, inlines: readonly Inline[] | undefined) => {
-    if (inlines && inlines.length > 0) out.push({ target, text: inlinePlainProjection(inlines), runs: inlines });
+  const runs = (target: TextTarget, inlines: readonly Inline[] | undefined, extra?: { readonly singleLine?: boolean; readonly tableCell?: boolean }) => {
+    if (inlines && inlines.length > 0) out.push({ target, text: inlinePlainProjection(inlines), runs: inlines, ...extra });
   };
   const visit = (blk: JinshuBlock) => {
-    if (blk.type === 'paragraph' || blk.type === 'heading') runs({ blockId: blk.id }, blk.runs);
+    if (blk.type === 'paragraph' || blk.type === 'heading') runs({ blockId: blk.id }, blk.runs, blk.type === 'heading' ? { singleLine: true } : undefined);
     else if (blk.type === 'list') {
       for (const item of blk.items) {
         runs({ blockId: item.id }, item.runs);
         for (const child of item.blocks ?? []) visit(child);
       }
     } else if (blk.type === 'table') {
-      for (const row of blk.rows) row.cells.forEach((cell, col) => runs({ blockId: blk.id, field: { cell: [row.id, col] } }, cell.runs));
+      for (const row of blk.rows) row.cells.forEach((cell, col) => runs({ blockId: blk.id, field: { cell: [row.id, col] } }, cell.runs, { tableCell: true }));
     } else if (blk.type === 'callout') {
-      runs({ blockId: blk.id, field: 'title' }, blk.title);
+      runs({ blockId: blk.id, field: 'title' }, blk.title, { singleLine: true });
       for (const child of blk.blocks) visit(child);
     } else if (blk.type === 'quote') {
       for (const child of blk.blocks) visit(child);
     } else if (blk.type === 'details') {
-      runs({ blockId: blk.id, field: 'summary' }, blk.summary);
+      runs({ blockId: blk.id, field: 'summary' }, blk.summary, { singleLine: true });
       for (const child of blk.blocks) visit(child);
     } else if (blk.type === 'columns') {
       for (const col of blk.columns) for (const child of col.blocks) visit(child);
@@ -679,9 +681,26 @@ function makeBlockForSlash(kind: string, seed: BlockSeeds, rows = 2, cols = 3): 
   }
 }
 
+function stripAtomIds(value: unknown): void {
+  if (Array.isArray(value)) {
+    for (const item of value) stripAtomIds(item);
+    return;
+  }
+  if (!value || typeof value !== 'object') return;
+  const rec = value as Record<string, unknown>;
+  if (typeof rec.inline === 'string') {
+    delete rec.id;
+    return;
+  }
+  for (const [k, v] of Object.entries(rec)) {
+    if (k !== 'attributes') stripAtomIds(v);
+  }
+}
+
 /** Clones a block with fresh IDs for Duplicate. */
 function duplicateBlockInput(block: JinshuBlock): BlockInput {
   const copy = JSON.parse(JSON.stringify(block)) as Record<string, unknown>;
+  stripAtomIds(copy);
   delete copy.id;
   if (Array.isArray(copy.blocks)) {
     copy.blocks = (copy.blocks as JinshuBlock[]).map(duplicateBlockInput);
@@ -852,29 +871,93 @@ function findHits(doc: JinshuDocument, pattern: FindPattern, limit = Infinity): 
 
 const sameTarget = (a: TextTarget, b: TextTarget) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Replacement text as a field holds it: a newline is a line break, and it takes the marks of the text it replaces. */
-function replacementInlines(field: TextField, from: number, text: string): Inline[] {
-  if (!field.runs) return text ? [{ text }] : [];
-  const marks = marksAt(field.runs, from);
+/** Replacement inlines preserving matched InlineMath / InlineAtom nodes and respecting line-break rules. */
+function replacementInlines(
+  field: TextField,
+  hit: FindHit,
+  template: string,
+  pattern: FindPattern,
+  format: JinshuFormat,
+): Inline[] {
+  const forbidBreak = field.singleLine === true || (field.tableCell === true && format === 'markdown');
+  const plainChunks = (text: string, marks: Omit<InlineRun, 'text'>): Inline[] => {
+    const normalized = forbidBreak ? text.replace(/\r?\n/g, ' ') : text;
+    const out: Inline[] = [];
+    normalized.split('\n').forEach((line, i) => {
+      if (i > 0) out.push({ break: true });
+      if (line) out.push({ ...marks, text: line });
+    });
+    return out;
+  };
+  if (!field.runs) {
+    const text = replacementFor(template, hit.match, pattern);
+    return text ? [{ text }] : [];
+  }
+  const marks = marksAt(field.runs, hit.from);
+  if (!pattern.ok || !pattern.regex) {
+    return plainChunks(template.replace(/\uFFFC/g, ''), marks);
+  }
+  const seenAtomIds = new Set<string>();
+  const sliceRuns = (start: number, end: number): Inline[] => {
+    const sliced = splitInlinesAt(splitInlinesAt(field.runs!, start)[1], Math.max(0, end - start))[0];
+    return sliced
+      .filter(item => !(forbidBreak && 'break' in item))
+      .map(item => {
+        if ('inline' in item) {
+          if (seenAtomIds.has(item.id)) return { ...item, id: newBlockId('at') };
+          seenAtomIds.add(item.id);
+        }
+        return item;
+      });
+  };
+  const indices = (hit.match as RegExpMatchArray & { indices?: ([number, number] | undefined)[] & { groups?: Record<string, [number, number] | undefined> } }).indices;
+  const groups = hit.match.length - 1;
   const out: Inline[] = [];
-  // A matched atom's placeholder character is not text to write back.
-  text.replace(/\uFFFC/g, '').split('\n').forEach((line, i) => {
-    if (i > 0) out.push({ break: true });
-    if (line) out.push({ ...marks, text: line });
-  });
+  const tokenRe = /\$(\$|&|<([^>]*)>|(\d\d?))/g;
+  let last = 0;
+  for (const m of template.matchAll(tokenRe)) {
+    const idx = m.index!;
+    if (idx > last) out.push(...plainChunks(template.slice(last, idx).replace(/\uFFFC/g, ''), marks));
+    const [, token, name, digits] = m;
+    if (token === '$') {
+      out.push(...plainChunks('$', marks));
+    } else if (token === '&') {
+      out.push(...sliceRuns(hit.from, hit.to));
+    } else if (name !== undefined) {
+      const span = indices?.groups?.[name];
+      if (span) out.push(...sliceRuns(span[0], span[1]));
+      else if (!hit.match.groups || !(name in hit.match.groups)) out.push(...plainChunks(m[0], marks));
+    } else if (digits !== undefined) {
+      let n = Number(digits);
+      let rest = '';
+      if (digits.length === 2 && (n > groups || n === 0)) {
+        n = Number(digits[0]);
+        rest = digits[1];
+      }
+      if (n === 0 || n > groups) {
+        out.push(...plainChunks(m[0], marks));
+      } else {
+        const span = indices?.[n];
+        if (span) out.push(...sliceRuns(span[0], span[1]));
+        if (rest) out.push(...plainChunks(rest, marks));
+      }
+    }
+    last = idx + m[0].length;
+  }
+  if (last < template.length) out.push(...plainChunks(template.slice(last).replace(/\uFFFC/g, ''), marks));
   return out;
 }
 
 /**
- * One text op for every match in a field, `texts[i]` replacing `hits[i]` (in order): a long document's
+ * One text op for every match in a field, replacing `hits` in order: a long document's
  * matches as an op each would outgrow the channel's message.
  */
-function fieldReplaceOp(field: TextField, hits: readonly FindHit[], texts: readonly string[]): AnyJinshuOp {
+function fieldReplaceOp(field: TextField, hits: readonly FindHit[], template: string, pattern: FindPattern, format: JinshuFormat): AnyJinshuOp {
   if (field.mathId) {
     let out = '';
     let cursor = 0;
-    hits.forEach((hit, i) => {
-      out += field.text.slice(cursor, hit.from) + texts[i];
+    hits.forEach(hit => {
+      out += field.text.slice(cursor, hit.from) + replacementFor(template, hit.match, pattern);
       cursor = hit.to;
     });
     out += field.text.slice(cursor);
@@ -884,10 +967,10 @@ function fieldReplaceOp(field: TextField, hits: readonly FindHit[], texts: reado
   const to = hits[hits.length - 1].to;
   const insert: Inline[] = [];
   let at = from;
-  hits.forEach((hit, i) => {
+  hits.forEach(hit => {
     if (field.runs) insert.push(...splitInlinesAt(splitInlinesAt(field.runs, at)[1], hit.from - at)[0]);
     else if (hit.from > at) insert.push({ text: field.text.slice(at, hit.from) });
-    insert.push(...replacementInlines(field, hit.from, texts[i]));
+    insert.push(...replacementInlines(field, hit, template, pattern, format));
     at = hit.to;
   });
   return { op: 'text' as const, target: field.target, from, to, insert: field.runs ? insert : mergeText(insert) };
@@ -1586,14 +1669,36 @@ function DocumentEditor(props: JinshuEditorProps) {
     if ((block.type !== 'paragraph' && block.type !== 'heading') || !allows({ mark: 'link' })) return null;
     const url = urlEndingAt(text, at);
     if (!url) return null;
-    const runs = shorthandToInlines(text, { inHeading: block.type === 'heading', existingAtoms: atomsIn(block.runs), ...dialect });
+    const existingAtoms = atomsIn(block.runs);
+    const runs = shorthandToInlines(text, { inHeading: block.type === 'heading', existingAtoms, ...dialect });
     const shown = text.slice(url.start, url.end);
-    // The same address earlier on the line is passed over: count its copies before this one.
+    const sm = sourceMarks(text, dialect.dialect, { existingAtoms });
+    let srcPos = 0;
+    let projPos = 0;
     let from = -1;
-    for (let copies = text.slice(0, url.start).split(shown).length; copies > 0; copies -= 1) {
-      from = inlinePlainProjection(runs).indexOf(shown, from + 1);
-      if (from < 0) return null;
+    for (const seg of sm.segments) {
+      const segSrcLen = seg.parts.reduce((sum, p) => sum + p.text.length, 0);
+      if (seg.marks.math || seg.marks.atom) {
+        if (url.start >= srcPos && url.start < srcPos + segSrcLen) return null;
+        srcPos += segSrcLen;
+        projPos += 1;
+        continue;
+      }
+      for (const part of seg.parts) {
+        const nextSrc = srcPos + part.text.length;
+        if (!part.shorthand) {
+          if (url.start >= srcPos && url.start <= nextSrc) {
+            from = projPos + (url.start - srcPos);
+            break;
+          }
+          projPos += part.text.length;
+        }
+        srcPos = nextSrc;
+      }
+      if (from >= 0) break;
     }
+    const projection = inlinePlainProjection(runs);
+    if (from < 0 || projection.slice(from, from + shown.length) !== shown) return null;
     const [inside] = splitInlinesAt(splitInlinesAt(runs, from)[1], shown.length);
     if (!inside.every(r => isInlineRun(r) && !r.code && !r.link)) return null;
     return { op: 'mark', target: { blockId: block.id }, from, to: from + shown.length, add: { link: url.href }, noteWord: note('@jinshu.note.link') };
@@ -2011,7 +2116,7 @@ function DocumentEditor(props: JinshuEditorProps) {
       let j = i;
       while (j < hits.length && hits[j].field === hits[i].field) j++;
       const group = hits.slice(i, j);
-      ops.push({ ...fieldReplaceOp(group[0].field, group, group.map(hit => replacementFor(replaceQuery.value, hit.match, pattern))), noteWord });
+      ops.push({ ...fieldReplaceOp(group[0].field, group, replaceQuery.value, pattern, docFormat), noteWord });
       i = j;
     }
     if (ops.length > 0) dispatchOps(ops);
@@ -2029,7 +2134,10 @@ function DocumentEditor(props: JinshuEditorProps) {
     replaceHits([hit], pattern);
     refreshOpenField(open);
     // The next match is the one after the new text, so a replacement that matches again is not stepped on.
-    const end = hit.from + inlinePlainProjection(replacementInlines(hit.field, hit.from, replacementFor(replaceQuery.value, hit.match, pattern))).length;
+    const replacedLen = hit.field.mathId
+      ? replacementFor(replaceQuery.value, hit.match, pattern).length
+      : inlinePlainProjection(replacementInlines(hit.field, hit, replaceQuery.value, pattern, docFormat)).length;
+    const end = hit.from + replacedLen;
     const after = currentDoc();
     const next = after ? findHits(after, pattern, FIND_CAP) : [];
     const inside = next.filter(h => sameTarget(h.field.target, hit.field.target) && h.from >= hit.from && h.from < end).length;

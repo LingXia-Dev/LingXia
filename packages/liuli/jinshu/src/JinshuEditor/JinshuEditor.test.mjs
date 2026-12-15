@@ -2350,3 +2350,98 @@ test('draft lifecycle: kept container children, atomic Enter split with atoms, U
   await sMount.settle();
   assert.equal(saveSource.getState().doc.blocks[2].type, 'list', 'em-dash + full-width space triggers bullet list');
 });
+
+test('inline markdown, regex atom preservation, URL auto-linking, duplicate atom IDs, and CJK spacing', async () => {
+  const { toggleMarkAt, splitAt, linkAt, urlEndingAt, SHORTHAND_MARKS } = await import('./inlineMarkdown.ts');
+  const { spaceCjkShorthand, cjkSpaceInserts } = await import('./textTools.ts');
+  const { applyOps } = await import('../schema/ops.ts');
+
+  // J-06 & J-07: toggleMarkAt ignores operators & code spans, trims whitespace before checking, handles surrogate pairs, and wraps multiline cleanly.
+  assert.equal(toggleMarkAt('a * b * c', { start: 4, end: 4 }, '*', 'PH').text, 'a * *b* * c');
+  assert.equal(toggleMarkAt('x == y && z == w', { start: 7, end: 7 }, '==', 'PH').text, 'x == y ==PH==&& z == w');
+  assert.equal(toggleMarkAt('`*` *italic*', { start: 6, end: 6 }, '*', 'PH').text, '`*` italic');
+  assert.equal(toggleMarkAt(' **foo** ', { start: 0, end: 9 }, '**', 'PH').text, ' foo ');
+  assert.equal(toggleMarkAt('𝟙𝟚𝟛', { start: 2, end: 2 }, '**', 'PH').text, '**𝟙𝟚𝟛**');
+  const multi = toggleMarkAt('hello\nworld', { start: 0, end: 11 }, '**', 'PH');
+  assert.equal(multi.text, '**hello**\n**world**');
+  assert.equal(toggleMarkAt(multi.text, { start: 3, end: 3 }, '**', 'PH').text, 'hello\n**world**');
+
+  // J-06: splitAt produces no ghost '****' on nested mark edges and preserves marks across non-collapsed selections.
+  assert.deepEqual(splitAt('*italic **and bold***', { start: 18, end: 18 }, SHORTHAND_MARKS), ['*italic **and bold***', '']);
+  assert.deepEqual(splitAt('***abc***', { start: 3, end: 3 }, SHORTHAND_MARKS), ['', '***abc***']);
+  assert.deepEqual(splitAt('**a *b***', { start: 6, end: 6 }, SHORTHAND_MARKS), ['**a *b***', '']);
+  assert.deepEqual(splitAt('**ab** **cd**', { start: 3, end: 10 }, SHORTHAND_MARKS), ['**a**', '**d**']);
+
+  // J-07 & J-08: linkAt preserves outer whitespace and escapes unbalanced parens; urlEndingAt strips paired closing marks and urlLinkOp links the right bare URL.
+  const site = ['ht', 'tps://x.dev'].join('');
+  assert.equal(linkAt('see word here', { start: 4, end: 9 }, `${site}/a b)`, '').text, `see [word](${site}/a%20b%29) here`);
+  assert.deepEqual(urlEndingAt(`~~${site}~~`, site.length + 4), { start: 2, end: 2 + site.length, href: site });
+  assert.deepEqual(urlEndingAt(`==${site}==`, site.length + 4), { start: 2, end: 2 + site.length, href: site });
+  const linkSource = createJinshuSource({
+    key: 'w3',
+    defaultDoc: createDocument({ blocks: [paragraph([{ text: '官网', link: site }, { text: ` ${site}, and ${site}` }], { id: 'p1' })] }),
+  });
+  const lMount = await mountLive(linkSource);
+  lMount.screen.press(byLabel(lMount.screen, 'Edit block p1'));
+  await lMount.settle();
+  const lf = () => byLabel(lMount.screen, 'Edit paragraph');
+  const initVal = lf().props.inputValue;
+  const firstBareEnd = initVal.indexOf(`, and ${site}`);
+  lMount.screen.type(lf(), initVal.slice(0, firstBareEnd) + ' ' + initVal.slice(firstBareEnd));
+  await lMount.settle();
+  const runsAfterLink = linkSource.getState().doc.blocks[0].runs;
+  assert.equal(runsAfterLink.filter(r => r.link === site).length, 2, 'first bare URL linked despite earlier markdown link to same href');
+  assert.ok(!runsAfterLink.at(-1).link, 'trailing second bare URL left untouched');
+
+  // J-05: Regex Find & Replace preserves InlineMath and InlineAtom inside $1 / $&.
+  const regexSource = createJinshuSource({
+    key: 'w3',
+    defaultDoc: createDocument({
+      blocks: [
+        paragraph(
+          [
+            { text: '定理：设 ' },
+            { math: 'x > 0' },
+            { text: ' 且见 ' },
+            { inline: 'x-app-mention', version: 1, id: 'at9', fallback: '@Ada', attributes: { uid: '9' } },
+          ],
+          { id: 'pr' },
+        ),
+      ],
+    }),
+  });
+  const rMount = await mountLive(regexSource);
+  rMount.screen.press(byLabel(rMount.screen, 'Find and replace'));
+  await rMount.settle();
+  rMount.screen.press(byLabel(rMount.screen, 'Regular expression'));
+  await rMount.settle();
+  rMount.screen.type(byLabel(rMount.screen, 'Find text'), '定理：(.*)');
+  rMount.screen.type(byLabel(rMount.screen, 'Replace with'), '【定理】$1');
+  await rMount.settle();
+  rMount.screen.press(byLabel(rMount.screen, 'Replace all'));
+  await rMount.settle();
+  const replacedRuns = regexSource.getState().doc.blocks[0].runs;
+  assert.ok(replacedRuns.some(r => 'math' in r && r.math === 'x > 0'), 'InlineMath preserved in regex $1');
+  assert.ok(replacedRuns.some(r => 'inline' in r && r.attributes?.uid === '9'), 'InlineAtom preserved in regex $1');
+
+  // J-14: applyOps insert mints deterministic unique atom IDs in resolved ops without mutating existing block's atom ID.
+  const origDoc = createDocument({
+    blocks: [paragraph([{ text: 'Hi ' }, { inline: 'x-app-mention', version: 1, id: 'at-keep', fallback: '@Ada', attributes: {} }], { id: 'p0' })],
+  });
+  const dupRes = applyOps(origDoc, [
+    { op: 'insert', at: { before: 'p0' }, blocks: [paragraph([{ text: 'Copy ' }, { inline: 'x-app-mention', version: 1, id: 'at-keep', fallback: '@Ada', attributes: {} }])] },
+  ]);
+  const copyAtomId = dupRes.doc.blocks[0].runs.find(r => 'inline' in r).id;
+  const origAtomId = dupRes.doc.blocks[1].runs.find(r => 'inline' in r).id;
+  assert.equal(origAtomId, 'at-keep', 'original block keeps its atom ID even when duplicate inserts before it');
+  assert.notEqual(copyAtomId, 'at-keep', 'inserted copy gets a fresh atom ID');
+  assert.equal(dupRes.ops[0].blocks[0].runs.find(r => 'inline' in r).id, copyAtomId, 'resolvedOps carries the exact minted atom ID for replay');
+
+  // J-15: CJK spacing spaces around inline code & math, respects backslash paths, and supports Hangul.
+  assert.equal(spaceCjkShorthand('使用`WebGPU`渲染').text, '使用 `WebGPU` 渲染');
+  assert.equal(spaceCjkShorthand('设$x$为正').text, '设 $x$ 为正');
+  assert.equal(spaceCjkShorthand('目录\\file.txt').text, '目录\\file.txt');
+  assert.equal(spaceCjkShorthand('한국어WebGPU지원').text, '한국어 WebGPU 지원');
+  assert.equal(cjkSpaceInserts([{ text: '使用' }, { text: 'WebGPU', code: true }, { text: '渲染' }]).length, 2);
+  assert.equal(cjkSpaceInserts([{ text: '设' }, { math: 'x' }, { text: '为正' }]).length, 2);
+});

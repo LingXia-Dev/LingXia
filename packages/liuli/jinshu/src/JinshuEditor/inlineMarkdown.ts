@@ -2,8 +2,11 @@
  * The editor's inline shorthand. Parsing and printing live in the schema's one inline codec (shared with
  * Markdown files); this module re-exports them and adds the format bar's toggles.
  */
-export { atomsIn, inlinesToShorthand, shorthandToInlines, sourceMarks, sourceSegments } from '../schema/inlineMarkdown';
-export type { InlineDialect, SegmentMarks, SourceGroup, SourceMarks, SourcePart, SourceSegment } from '../schema/inlineMarkdown';
+import { atomsIn, inlinesToShorthand, shorthandToInlines, sourceMarks, sourceSegments } from '../schema/inlineMarkdown';
+import type { InlineDialect, SegmentMarks, SourceGroup, SourceMarks, SourcePart, SourceSegment } from '../schema/inlineMarkdown';
+
+export { atomsIn, inlinesToShorthand, shorthandToInlines, sourceMarks, sourceSegments };
+export type { InlineDialect, SegmentMarks, SourceGroup, SourceMarks, SourcePart, SourceSegment };
 
 /** A selection in a field's text: UTF-16 offsets, `start <= end`, equal for a caret. */
 export interface TextRange {
@@ -19,35 +22,93 @@ export interface FormattedText extends TextRange {
   readonly text: string;
 }
 
-/**
- * Where `mark` sits in each delimiter on a line, in order. `*` and `~` come in runs: a run of one or
- * two is that mark, a run of three holds both, the double one outside (`***x***` is bold around italic).
- */
-function delimitersOf(text: string, from: number, to: number, mark: string): number[] {
-  const found: number[] = [];
-  const n = mark.length;
-  const twinned = mark[0] === '*' || mark[0] === '~';
-  for (let at = from; at < to; ) {
-    if (twinned) {
-      if (text[at] !== mark[0]) {
-        at += 1;
-        continue;
-      }
-      let run = 1;
-      while (text[at + run] === mark[0]) run += 1;
-      if (run === n || run === 3) {
-        const opening = found.length % 2 === 0;
-        // Outer marks sit at the run's outside edge: the start of an opener, the end of a closer.
-        const outer = n === 2;
-        found.push(opening === outer ? at : at + run - n);
-      }
-      at += run;
-    } else if (text.startsWith(mark, at)) {
-      found.push(at);
-      at += n;
-    } else at += 1;
+interface MarkSpan {
+  readonly mark: string;
+  readonly open: number;
+  readonly close: number;
+  readonly openLen: number;
+  readonly closeLen: number;
+}
+
+function hasMarkInSegments(segments: readonly SourceSegment[], from: number, to: number, mark: string): boolean {
+  let at = 0;
+  for (const seg of segments) {
+    const len = seg.parts.reduce((sum, p) => sum + p.text.length, 0);
+    const end = at + len;
+    if (end > from && at < to) {
+      const m = seg.marks;
+      if (mark === '**' && m.bold) return true;
+      if (mark === '*' && m.italic) return true;
+      if (mark === '++' && m.underline) return true;
+      if (mark === '~~' && m.strike) return true;
+      if (mark === '`' && m.code) return true;
+      if (mark === '==' && m.highlight) return true;
+      if (mark === '^' && m.script === 'super') return true;
+      if (mark === '~' && m.script === 'sub') return true;
+    }
+    at = end;
   }
-  return found;
+  return false;
+}
+
+/** Active paired mark spans in single-line `text` matching `mark`, derived from the full inline lexer (`sourceMarks`). */
+function markSpansFor(text: string, mark: string, parsed = sourceMarks(text, 'jinshu')): MarkSpan[] {
+  const out: MarkSpan[] = [];
+  const ch = mark[0];
+  const want = mark.length;
+  for (const g of parsed.groups) {
+    if (text[g.start] !== ch || text[g.end - 1] !== ch) continue;
+    if (mark === '`') {
+      let ticks = 0;
+      while (g.start + ticks < g.end && text[g.start + ticks] === '`') ticks += 1;
+      if (ticks === 0 || g.end - g.start <= 2 * ticks || !text.slice(g.end - ticks, g.end).startsWith('`'.repeat(ticks))) continue;
+      if (!hasMarkInSegments(parsed.segments, g.start, g.end, mark)) continue;
+      out.push({ mark: '`'.repeat(ticks), open: g.start, close: g.end - ticks, openLen: ticks, closeLen: ticks });
+      continue;
+    }
+    if (ch === '*' || ch === '~') {
+      const innerOpen = parsed.groups.find(
+        other => other !== g && other.start > g.start && other.end <= g.end && other.start <= g.start + 2 && text[other.start] === ch,
+      );
+      const innerClose = parsed.groups.find(
+        other => other !== g && other.end < g.end && other.start >= g.start && other.end >= g.end - 2 && text[other.end - 1] === ch,
+      );
+      let openRun = 0;
+      const openCap = innerOpen ? innerOpen.start - g.start : 3;
+      while (openRun < openCap && g.start + openRun < g.end && text[g.start + openRun] === ch) openRun += 1;
+      let closeRun = 0;
+      const closeCap = innerClose ? g.end - innerClose.end : 3;
+      while (closeRun < closeCap && g.end - 1 - closeRun >= g.start && text[g.end - 1 - closeRun] === ch) closeRun += 1;
+      if (openRun !== want || closeRun !== want || g.end - g.start <= 2 * want) continue;
+      if (!hasMarkInSegments(parsed.segments, g.start, g.end, mark)) continue;
+      out.push({ mark, open: g.start, close: g.end - want, openLen: want, closeLen: want });
+    } else {
+      if (!text.startsWith(mark, g.start) || !text.endsWith(mark, g.end) || g.end - g.start <= 2 * want) continue;
+      if (!hasMarkInSegments(parsed.segments, g.start, g.end, mark)) continue;
+      out.push({ mark, open: g.start, close: g.end - want, openLen: want, closeLen: want });
+    }
+  }
+  return out;
+}
+
+function lineBoundsAt(text: string, pos: number): { readonly lineStart: number; readonly lineEnd: number } {
+  const lineStart = pos <= 0 ? 0 : text.lastIndexOf('\n', pos - 1) + 1;
+  const nl = text.indexOf('\n', pos);
+  return { lineStart, lineEnd: nl < 0 ? text.length : nl };
+}
+
+function markSpansOnLine(
+  text: string,
+  lineStart: number,
+  lineEnd: number,
+  mark: string,
+  parsed = sourceMarks(text.slice(lineStart, lineEnd), 'jinshu'),
+): MarkSpan[] {
+  return markSpansFor(text.slice(lineStart, lineEnd), mark, parsed).map(s => ({
+    ...s,
+    open: s.open + lineStart,
+    close: s.close + lineStart,
+  }));
 }
 
 /**
@@ -55,22 +116,46 @@ function delimitersOf(text: string, from: number, to: number, mark: string): num
  * the offsets of its two delimiters; null when the selection is not inside one.
  */
 export function markSpanAt(text: string, range: TextRange, mark: string): { readonly open: number; readonly close: number } | null {
-  const lineStart = text.lastIndexOf('\n', range.start - 1) + 1;
-  const newline = text.indexOf('\n', range.end);
-  const lineEnd = newline < 0 ? text.length : newline;
-  const delimiters = delimitersOf(text, lineStart, lineEnd, mark);
-  for (let i = 0; i + 1 < delimiters.length; i += 2) {
-    const open = delimiters[i];
-    const close = delimiters[i + 1];
-    if (close === open + mark.length) continue;
-    const inside = open + mark.length <= range.start && range.end <= close;
-    const whole = range.start <= open && close + mark.length <= range.end && range.end - range.start <= close + mark.length - open;
-    if (inside || whole) return { open, close };
+  if (range.start < range.end && text.slice(range.start, range.end).includes('\n')) return null;
+  const { lineStart, lineEnd } = lineBoundsAt(text, range.start);
+  if (range.end > lineEnd) return null;
+  const spans = markSpansOnLine(text, lineStart, lineEnd, mark);
+  let best: MarkSpan | null = null;
+  for (const span of spans) {
+    const inside = span.open + span.openLen <= range.start && range.end <= span.close;
+    const whole =
+      range.start <= span.open &&
+      span.close + span.closeLen <= range.end &&
+      range.end - range.start <= span.close + span.closeLen - span.open;
+    if (inside || whole) {
+      if (!best || span.open >= best.open) best = span;
+    }
   }
-  return null;
+  return best ? { open: best.open, close: best.close } : null;
 }
 
 const WORD_RE = /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{N}_'’-]/u;
+
+function prevCodePointLen(text: string, index: number): number {
+  if (index >= 2) {
+    const lo = text.charCodeAt(index - 1);
+    const hi = text.charCodeAt(index - 2);
+    if (hi >= 0xd800 && hi <= 0xdbff && lo >= 0xdc00 && lo <= 0xdfff) return 2;
+  }
+  return 1;
+}
+
+function nextCodePointLen(text: string, index: number): number {
+  const cp = text.codePointAt(index);
+  return cp !== undefined && cp > 0xffff ? 2 : 1;
+}
+
+function trimSelection(text: string, range: TextRange): TextRange {
+  let { start, end } = range;
+  while (end > start && /\s/.test(text[end - 1])) end -= 1;
+  while (start < end && /\s/.test(text[start])) start += 1;
+  return { start, end };
+}
 
 /**
  * Turns a mark on or off where the person is: inside a marked span it comes off that span; a
@@ -78,17 +163,47 @@ const WORD_RE = /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{N}_'’-
  * in, so typing replaces it. The selection stays on the same text.
  */
 export function toggleMarkAt(text: string, range: TextRange, mark: string, placeholder: string): FormattedText {
-  const n = mark.length;
-  const span = markSpanAt(text, range, mark);
-  if (span) {
-    const { open, close } = span;
-    const moved = (at: number) => (at <= open ? at : at <= open + n ? open : at <= close ? at - n : at <= close + n ? close - n : at - 2 * n);
-    return { text: text.slice(0, open) + text.slice(open + n, close) + text.slice(close + n), start: moved(range.start), end: moved(range.end) };
+  const trimmed = range.start < range.end ? trimSelection(text, range) : range;
+  const probe = range.start < range.end && trimmed.start < trimmed.end ? trimmed : range;
+  if (!text.slice(probe.start, probe.end).includes('\n')) {
+    const { lineStart, lineEnd } = lineBoundsAt(text, probe.start);
+    const spans = probe.end <= lineEnd ? markSpansOnLine(text, lineStart, lineEnd, mark) : [];
+    let hit: MarkSpan | null = null;
+    for (const span of spans) {
+      const inside = span.open + span.openLen <= probe.start && probe.end <= span.close;
+      const whole =
+        probe.start <= span.open &&
+        span.close + span.closeLen <= probe.end &&
+        probe.end - probe.start <= span.close + span.closeLen - span.open;
+      if (inside || whole) {
+        if (!hit || span.open >= hit.open) hit = span;
+      }
+    }
+    if (hit) {
+      const { open, close, openLen, closeLen } = hit;
+      const moved = (at: number) =>
+        at <= open ? at : at <= open + openLen ? open : at <= close ? at - openLen : at <= close + closeLen ? close - openLen : at - openLen - closeLen;
+      return {
+        text: text.slice(0, open) + text.slice(open + openLen, close) + text.slice(close + closeLen),
+        start: moved(range.start),
+        end: moved(range.end),
+      };
+    }
   }
+
+  const n = mark.length;
   let { start, end } = range;
   if (start === end) {
-    while (start > 0 && WORD_RE.test(text[start - 1])) start -= 1;
-    while (end < text.length && WORD_RE.test(text[end])) end += 1;
+    while (start > 0) {
+      const step = prevCodePointLen(text, start);
+      if (!WORD_RE.test(text.slice(start - step, start))) break;
+      start -= step;
+    }
+    while (end < text.length) {
+      const step = nextCodePointLen(text, end);
+      if (!WORD_RE.test(text.slice(end, end + step))) break;
+      end += step;
+    }
     if (start === end) {
       const out = text.slice(0, start) + mark + placeholder + mark + text.slice(end);
       return { text: out, start: start + n, end: start + n + placeholder.length };
@@ -96,19 +211,58 @@ export function toggleMarkAt(text: string, range: TextRange, mark: string, place
     const out = text.slice(0, start) + mark + text.slice(start, end) + mark + text.slice(end);
     return { text: out, start: range.start + n, end: range.end + n };
   }
-  // A double-click takes the space after a word too; the mark stays on the word.
-  while (end > start && /\s/.test(text[end - 1])) end -= 1;
-  while (start < end && /\s/.test(text[start])) start += 1;
+
+  ({ start, end } = trimmed);
   if (start === end) return { text, start: range.start, end: range.end };
-  const out = text.slice(0, start) + mark + text.slice(start, end) + mark + text.slice(end);
+  const selected = text.slice(start, end);
+  if (selected.includes('\n')) {
+    const wrapped = selected
+      .split('\n')
+      .map(line => {
+        const sub = trimSelection(line, { start: 0, end: line.length });
+        return sub.start === sub.end ? line : line.slice(0, sub.start) + mark + line.slice(sub.start, sub.end) + mark + line.slice(sub.end);
+      })
+      .join('\n');
+    const out = text.slice(0, start) + wrapped + text.slice(end);
+    return { text: out, start: start + n, end: start + wrapped.length - n };
+  }
+  const out = text.slice(0, start) + mark + selected + mark + text.slice(end);
   return { text: out, start: start + n, end: end + n };
+}
+
+function escapeLinkLabel(label: string): string {
+  return label.replace(/\\.|([[\]])/g, (all, bracket: string | undefined) => (bracket ? `\\${bracket}` : all));
+}
+
+function encodeLinkHref(href: string): string {
+  let clean = href.trim().replace(/ /g, '%20');
+  let depth = 0;
+  let balanced = true;
+  for (const ch of clean) {
+    if (ch === '(') depth += 1;
+    else if (ch === ')') {
+      if (depth === 0) {
+        balanced = false;
+        break;
+      }
+      depth -= 1;
+    }
+  }
+  if (!balanced || depth !== 0) {
+    clean = clean.replace(/\(/g, '%28').replace(/\)/g, '%29');
+  }
+  return clean;
 }
 
 /** Replaces the selection with a link to `href` showing `label`, else the selected text, else `href`; the link's text ends selected. */
 export function linkAt(text: string, range: TextRange, href: string, label: string): FormattedText {
-  const shown = label || text.slice(range.start, range.end).trim() || href;
-  const out = `${text.slice(0, range.start)}[${shown}](${href})${text.slice(range.end)}`;
-  return { text: out, start: range.start + 1, end: range.start + 1 + shown.length };
+  const rep = range.start < range.end && !label ? trimSelection(text, range) : range;
+  const replaceRange = rep.start < rep.end ? rep : range;
+  const rawShown = label || text.slice(replaceRange.start, replaceRange.end).trim() || href.trim();
+  const shown = escapeLinkLabel(rawShown);
+  const safeHref = encodeLinkHref(href);
+  const out = `${text.slice(0, replaceRange.start)}[${shown}](${safeHref})${text.slice(replaceRange.end)}`;
+  return { text: out, start: replaceRange.start + 1, end: replaceRange.start + 1 + shown.length };
 }
 
 /**
@@ -117,16 +271,35 @@ export function linkAt(text: string, range: TextRange, href: string, label: stri
  * drops that mark.
  */
 export function splitAt(text: string, range: TextRange, marks: readonly string[]): readonly [string, string] {
-  const held = marks
-    .map(mark => ({ mark, span: markSpanAt(text, { start: range.start, end: range.start }, mark) }))
-    .flatMap(({ mark, span }) => (span && range.end <= span.close ? [{ mark, ...span }] : []))
+  const sLine = lineBoundsAt(text, range.start);
+  const sParsed = sourceMarks(text.slice(sLine.lineStart, sLine.lineEnd), 'jinshu');
+  const startSpans = marks
+    .flatMap(mark => markSpansOnLine(text, sLine.lineStart, sLine.lineEnd, mark, sParsed))
+    .filter(s => s.open + s.openLen <= range.start && range.start <= s.close)
     .sort((a, b) => b.open - a.open);
+
+  const eLine = range.end === range.start ? sLine : lineBoundsAt(text, range.end);
+  const eParsed = range.end === range.start ? sParsed : sourceMarks(text.slice(eLine.lineStart, eLine.lineEnd), 'jinshu');
+  const endSpans = marks
+    .flatMap(mark => markSpansOnLine(text, eLine.lineStart, eLine.lineEnd, mark, eParsed))
+    .filter(s => s.open + s.openLen <= range.end && range.end <= s.close)
+    .sort((a, b) => a.close - b.close);
+
   let before = text.slice(0, range.start);
+  for (const s of startSpans) {
+    if (before.length === s.open + s.openLen) before = before.slice(0, s.open);
+    else before += s.mark;
+  }
+
   let after = text.slice(range.end);
-  // Innermost first: closing it, then the one around it, nests the closers as the openers were.
-  for (const { mark, open, close } of held) {
-    before = range.start === open + mark.length ? before.slice(0, -mark.length) : before + mark;
-    after = range.end === close ? after.slice(mark.length) : mark + after;
+  let afterAt = range.end;
+  for (const s of endSpans) {
+    if (afterAt === s.close) {
+      after = after.slice(s.closeLen);
+      afterAt += s.closeLen;
+    } else {
+      after = s.mark + after;
+    }
   }
   return [before, after];
 }
@@ -163,6 +336,7 @@ const URL_START_RE = /(?:https?:\/\/[\w-]|www\.[\w-]+\.[\w-])/i;
 const URL_CHAR_RE = /[\w\-.~:/?#@!$&'()*+,;=%[\]]/;
 // Sentence punctuation, Latin or Chinese, after a URL ends the sentence, not the address.
 const URL_TRAIL_RE = /[.,;:!?'"*\]。，、；：！？…”’）》」』】]/;
+const PAIRED_CLOSERS = ['~~', '==', '++', '~'] as const;
 
 /**
  * The bare URL that ends at `at` in `text`, give or take sentence punctuation after it (`.`, `)`, `。`,
@@ -181,11 +355,29 @@ export function urlEndingAt(text: string, at: number): { readonly start: number;
   const tail = word[0].slice(found.index);
   let end = 0;
   while (end < tail.length && URL_CHAR_RE.test(tail[end])) end += 1;
-  // `)` belongs to the address only when it closes a `(` in it.
   const unbalanced = (url: string) => (url.match(/\)/g)?.length ?? 0) > (url.match(/\(/g)?.length ?? 0);
-  while (end > 0 && (URL_TRAIL_RE.test(tail[end - 1]) || (tail[end - 1] === ')' && unbalanced(tail.slice(0, end))))) end -= 1;
+  let strippedCloser = true;
+  while (end > 0 && strippedCloser) {
+    strippedCloser = false;
+    while (end > 0 && (URL_TRAIL_RE.test(tail[end - 1]) || (tail[end - 1] === ')' && unbalanced(tail.slice(0, end))))) {
+      end -= 1;
+      strippedCloser = true;
+    }
+    for (const closer of PAIRED_CLOSERS) {
+      if (end > closer.length && tail.slice(0, end).endsWith(closer) && before.includes(closer)) {
+        end -= closer.length;
+        strippedCloser = true;
+        break;
+      }
+    }
+  }
   const url = tail.slice(0, end);
-  if (!URL_START_RE.test(url) || ![...tail.slice(end)].every(c => URL_TRAIL_RE.test(c) || c === ')')) return null;
+  const allowedTrailing = (rest: string) => {
+    let rem = rest;
+    for (const closer of PAIRED_CLOSERS) if (before.includes(closer)) rem = rem.split(closer).join('');
+    return [...rem].every(c => URL_TRAIL_RE.test(c) || c === ')' || c === '^');
+  };
+  if (!URL_START_RE.test(url) || !allowedTrailing(tail.slice(end))) return null;
   const start = lineStart + word.index + found.index;
   return { start, end: start + url.length, href: /^www\./i.test(url) ? `https://${url}` : url };
 }

@@ -808,6 +808,127 @@ function applyOne(
   return failed;
 }
 
+function collectTakenIds(blocks: readonly JinshuBlock[], excluding?: JinshuBlock): Set<string> {
+  const taken = new Set<string>();
+  const scanInlines = (inlines: readonly Inline[] | undefined) => {
+    for (const item of inlines ?? []) {
+      if (inlineKind(item) === 'atom' && typeof (item as InlineAtom).id === 'string') taken.add((item as InlineAtom).id);
+    }
+  };
+  const visit = (list: readonly JinshuBlock[]) => {
+    for (const b of list) {
+      if (b === excluding) continue;
+      if (typeof b.id === 'string') taken.add(b.id);
+      if ('runs' in b && Array.isArray(b.runs)) scanInlines(b.runs);
+      if (b.type === 'callout') {
+        scanInlines(b.title);
+        visit(b.blocks);
+      } else if (b.type === 'quote') {
+        visit(b.blocks);
+      } else if (b.type === 'details') {
+        scanInlines(b.summary);
+        visit(b.blocks);
+      } else if (b.type === 'list') {
+        for (const item of b.items) {
+          if (typeof item.id === 'string') taken.add(item.id);
+          scanInlines(item.runs);
+          if (item.blocks) visit(item.blocks);
+        }
+      } else if (b.type === 'table') {
+        for (const row of b.rows) {
+          if (typeof row.id === 'string') taken.add(row.id);
+          for (const cell of row.cells) scanInlines(cell.runs);
+        }
+      } else if (b.type === 'columns') {
+        for (const col of b.columns) {
+          if (typeof col.id === 'string') taken.add(col.id);
+          visit(col.blocks);
+        }
+      } else if (b.type === 'image' || b.type === 'video') {
+        scanInlines(b.caption);
+      } else if (b.type === 'audio' && b.transcript) {
+        visit(b.transcript);
+      } else if ('blocks' in b && Array.isArray(b.blocks)) {
+        visit(b.blocks as readonly JinshuBlock[]);
+      }
+    }
+  };
+  visit(blocks);
+  return taken;
+}
+
+function ensureUniqueNewAtomIds(blocks: JinshuBlock[], taken: Set<string>): void {
+  const reserveBlocks = (list: readonly JinshuBlock[]) => {
+    for (const b of list) {
+      if (typeof b.id === 'string') taken.add(b.id);
+      if (b.type === 'list') {
+        for (const item of b.items) {
+          if (typeof item.id === 'string') taken.add(item.id);
+          if (item.blocks) reserveBlocks(item.blocks);
+        }
+      } else if (b.type === 'table') {
+        for (const row of b.rows) if (typeof row.id === 'string') taken.add(row.id);
+      } else if (b.type === 'columns') {
+        for (const col of b.columns) {
+          if (typeof col.id === 'string') taken.add(col.id);
+          reserveBlocks(col.blocks);
+        }
+      } else if (b.type === 'audio' && b.transcript) {
+        reserveBlocks(b.transcript);
+      } else if ('blocks' in b && Array.isArray(b.blocks)) {
+        reserveBlocks(b.blocks as readonly JinshuBlock[]);
+      }
+    }
+  };
+  reserveBlocks(blocks);
+  const rewriteInlines = (inlines: Inline[] | undefined) => {
+    if (!Array.isArray(inlines)) return;
+    for (let i = 0; i < inlines.length; i++) {
+      const item = inlines[i];
+      if (inlineKind(item) !== 'atom') continue;
+      const atom = item as InlineAtom;
+      if (typeof atom.id !== 'string' || !atom.id || taken.has(atom.id)) {
+        let fresh = newBlockId('at');
+        while (taken.has(fresh)) fresh = newBlockId('at');
+        inlines[i] = { ...atom, id: fresh };
+        taken.add(fresh);
+      } else {
+        taken.add(atom.id);
+      }
+    }
+  };
+  const walk = (list: JinshuBlock[]) => {
+    for (const b of list) {
+      if ('runs' in b && Array.isArray(b.runs)) rewriteInlines(b.runs as Inline[]);
+      if (b.type === 'callout') {
+        rewriteInlines(b.title as Inline[] | undefined);
+        walk(b.blocks as JinshuBlock[]);
+      } else if (b.type === 'quote') {
+        walk(b.blocks as JinshuBlock[]);
+      } else if (b.type === 'details') {
+        rewriteInlines(b.summary as Inline[]);
+        walk(b.blocks as JinshuBlock[]);
+      } else if (b.type === 'list') {
+        for (const item of b.items) {
+          rewriteInlines(item.runs as Inline[]);
+          if (item.blocks) walk(item.blocks as JinshuBlock[]);
+        }
+      } else if (b.type === 'table') {
+        for (const row of b.rows) for (const cell of row.cells) rewriteInlines(cell.runs as Inline[]);
+      } else if (b.type === 'columns') {
+        for (const col of b.columns) walk(col.blocks as JinshuBlock[]);
+      } else if (b.type === 'image' || b.type === 'video') {
+        rewriteInlines(b.caption as Inline[] | undefined);
+      } else if (b.type === 'audio' && b.transcript) {
+        walk(b.transcript as JinshuBlock[]);
+      } else if ('blocks' in b && Array.isArray(b.blocks)) {
+        walk(b.blocks as JinshuBlock[]);
+      }
+    }
+  };
+  walk(blocks);
+}
+
 /** New blocks as an op carries them once their ids are minted; a copy, as later ops edit `working` in place. */
 function withBlocks<T extends { readonly markup?: string; readonly blocks?: readonly BlockInput[] }>(op: T, blocks: readonly JinshuBlock[]): T {
   const { markup: _markup, ...rest } = op;
@@ -837,6 +958,7 @@ function applyOneInner(
       problems.push(...res.problems);
       if (res.problems.some(p => p.severity === 'error')) return true;
       if (!isRecord(op.at)) return fail({ code: 'INVALID', message: 'insert needs at: { before } | { after } | { start } | { end }.' });
+      ensureUniqueNewAtomIds(res.blocks, collectTakenIds(blocks));
       const err = insertAtPosition(working, op.at, res.blocks, opIndex);
       if (err) {
         problems.push(err);
@@ -854,6 +976,7 @@ function applyOneInner(
       if (res.problems.some(p => p.severity === 'error')) return true;
       // First replacement block inherits the original `id`; remaining blocks keep new ids.
       const replaced = res.blocks.map((b, idx) => (idx === 0 ? { ...b, id: op.id } : b));
+      ensureUniqueNewAtomIds(replaced, collectTakenIds(blocks, loc.list[loc.index]));
       loc.list.splice(loc.index, 1, ...replaced);
       resolve(withBlocks(op, replaced));
       return false;
