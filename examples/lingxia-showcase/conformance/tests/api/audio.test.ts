@@ -85,7 +85,14 @@ test('player lifecycle, queue, Live state, and LxError codes through lx.audio', 
 
     try {
       out.idle = player.state.get().playback;
-      out.loaded = (await player.load(tone)) === undefined;
+      try {
+        out.loaded = (await player.load(tone)) === undefined;
+      } catch (error) {
+        if ((error as { code?: string })?.code === 'E_NOT_SUPPORTED') {
+          return { supported: false, reason: 'host audio playback unavailable (E_NOT_SUPPORTED)' } as const;
+        }
+        throw error;
+      }
       out.afterLoad = player.state.get().playback;
       out.loadedDuration = typeof player.state.get().durationMs;
       await player.play();
@@ -265,7 +272,14 @@ test('exclusive focus, mix participants, and polyphonic sounds', {
     const interruptions: string[] = [];
     first.onInterruption((e) => interruptions.push(`${e.phase}:${e.reason}:${e.shouldResume}`));
     try {
-      await Promise.all([first.load(tone), second.load(tone), ambient.load(tone)]);
+      try {
+        await Promise.all([first.load(tone), second.load(tone), ambient.load(tone)]);
+      } catch (error) {
+        if ((error as { code?: string })?.code === 'E_NOT_SUPPORTED') {
+          return { supported: false, reason: 'host audio playback unavailable (E_NOT_SUPPORTED)' } as const;
+        }
+        throw error;
+      }
       await first.play();
       await ambient.play();
       await second.play();

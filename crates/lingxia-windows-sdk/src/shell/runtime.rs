@@ -842,6 +842,7 @@ pub(crate) fn open_declared_terminal(owner_appid: &str, surface_id: &str) -> Res
         WindowsPanelPosition::Bottom,
     )?;
     crate::window_host::set_host_panel_zoom_control_visible(surface_id, false);
+    super::terminal_panel::set_terminal_panel_presentation(surface_id, true);
     if !lingxia_windows_contract::set_host_panel_maximized(surface_id, true) {
         super::terminal_panel::destroy_windows_terminal_panel(surface_id);
         return Err(format!(
@@ -1056,7 +1057,8 @@ pub(super) fn terminal_surface_is_protected_root(panel_id: &str) -> bool {
 pub(super) fn terminal_surface_presentation(panel_id: &str) -> &'static str {
     let is_main = shell_owner_appid()
         .and_then(|appid| lxapp::try_get(&appid))
-        .is_some_and(|owner| owner.main_surface_content(panel_id).is_some());
+        .is_some_and(|owner| owner.main_surface_content(panel_id).is_some())
+        || super::terminal_panel::terminal_panel_is_main(panel_id);
     if is_main { "main" } else { "aside" }
 }
 
@@ -8329,6 +8331,7 @@ fn commit_terminal_surface_handoff(
                 clear_browser_presentation();
             }
             crate::window_host::set_host_panel_zoom_control_visible(surface_id, role != "main");
+            super::terminal_panel::set_terminal_panel_presentation(surface_id, role == "main");
             super::terminal_panel::set_terminal_panel_maximized(surface_id, role == "main");
             if role == "main"
                 && let Some(owner) = lxapp::try_get(owner_appid)

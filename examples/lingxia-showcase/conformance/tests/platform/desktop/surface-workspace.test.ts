@@ -145,11 +145,14 @@ function windowsHost(windows: readonly DesktopWindowInfo[]): DesktopWindowInfo |
   return windows
     .filter((window) => (
       window.visible
-      && window.title === 'LingXia'
       && window.process.toLocaleLowerCase().includes('lingxiademo')
+      && window.title !== 'LingXia Dev'
+      && window.bounds.w >= 320
+      && window.bounds.h >= 320
     ))
     .sort((left, right) => (
-      right.bounds.w * right.bounds.h - left.bounds.w * left.bounds.h
+      Number(right.focused) - Number(left.focused)
+      || right.bounds.w * right.bounds.h - left.bounds.w * left.bounds.h
     ))[0];
 }
 

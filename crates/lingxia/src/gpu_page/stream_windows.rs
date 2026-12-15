@@ -399,7 +399,15 @@ impl WaveAudioState {
                 .map_err(|e| fail("output info", e))?;
             let _ = mft.ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0);
             let _ = mft.ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0);
-            self.out = Some(AudioOut::open(rate, channels, gain)?);
+            self.out = match AudioOut::open(rate, channels, gain) {
+                Ok(out) => Some(out),
+                Err(error) => {
+                    log::warn!(
+                        "Windows pushed stream audio unavailable, playing video silently: {error}"
+                    );
+                    None
+                }
+            };
             self.aac = Some(AacDecoder {
                 mft,
                 provides_samples: (info.dwFlags & (MFT_OUTPUT_STREAM_PROVIDES_SAMPLES.0 as u32))
@@ -1006,10 +1014,19 @@ impl VideoStreamDecoderHandle for WindowsStreamDecoder {
         match config.codec {
             AudioCodec::PcmS16le => {
                 let format = declared(8000, 1);
-                audio.out = Some(
-                    AudioOut::open(format.sample_rate, u16::from(format.channels), gain)
-                        .map_err(Error::internal)?,
-                );
+                audio.out = match AudioOut::open(
+                    format.sample_rate,
+                    u16::from(format.channels),
+                    gain,
+                ) {
+                    Ok(out) => Some(out),
+                    Err(error) => {
+                        log::warn!(
+                            "Windows pushed stream audio unavailable, playing video silently: {error}"
+                        );
+                        None
+                    }
+                };
             }
             // The stream's own header wins over what the provider declared; ADTS without a
             // config opens at its first frame's header.

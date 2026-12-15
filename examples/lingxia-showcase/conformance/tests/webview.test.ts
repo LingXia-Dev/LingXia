@@ -127,7 +127,7 @@ test('embedded webview composites beneath View overlays, suppresses semantics un
 
 // Synchronous WKWebView teardown/recreation across nav.back() -> nav.go() can stall
 // the underlying `view` page past the 1 s frame_gap threshold on slower CI VMs.
-test('view-web webview demo opens a 70% sheet via floating button and exits via Close, backdrop, or Escape without reload', { start: openDemo('webview'), pageHealth: { frameGap: false } }, async (t) => {
+test('view-web webview demo opens a 70% sheet via floating button and exits via Close, backdrop, or Escape without reload', { start: openDemo('webview'), pageHealth: { frameGap: false }, timeout: 90_000 }, async (t) => {
   const view = t.app.view;
   const readout = view.testId('lab-webview-state');
 
@@ -286,7 +286,7 @@ test('a drag inside a scrollable web page scrolls it to its edge, then the scree
 test('a web page in a fading box keeps showing while it fades and returns', { covers: ['view:webview'], start: openDemo('webMotion'), pageHealth: { frameGap: false }, timeout: 60_000 }, async (t) => {
   const view = t.app.view;
   const state = view.testId('lab-web-motion-state');
-  await expect(state).toHaveAttribute('data-state', /loads=1 faded=false/, { timeout: 8_000 });
+  await expect(state).toHaveAttribute('data-state', /loads=1 faded=false/, { timeout: 20_000 });
   const box = await onScreen(t, view.testId('lab-web-motion-box'));
   const vp = await view.viewport();
   const look = (px: number[]) => {

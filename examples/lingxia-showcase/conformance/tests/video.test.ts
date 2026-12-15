@@ -186,7 +186,7 @@ test('a video scrolled out of view parks on its frame and plays on when it comes
 
 // Needs the network: one public row plays Big Buck Bunny as three progressive files, the other
 // Apple's HLS test stream with five renditions; an unreachable host skips.
-test('public renditions switch quality over the network', { start: { page: 'video' }, tags: ['network'], timeout: 90_000 }, async (t) => {
+test('public renditions switch quality over the network', { start: { page: 'video' }, tags: ['network'], timeout: 150_000 }, async (t) => {
   await skipWhenCovered(t, 'video');
   const view = t.app.view;
   const offline = () => t.skip('needs the network: the public video hosts are unreachable');
@@ -222,7 +222,7 @@ test('public renditions switch quality over the network', { start: { page: 'vide
     await reveal(view, `video-stream-${quality}`);
     await view.testId(`video-stream-${quality}`).click();
     await settle('video-stream-state', text => text.includes(`${quality} · ${quality}`));
-    await expect(view.testId('video-stream-state')).toContainText(`${quality} · ${quality}`, { timeout: 30_000 });
+    await expect(view.testId('video-stream-state')).toContainText(`${quality} · ${quality}`, { timeout: 45_000 });
     expect(await seconds()).toBeGreaterThanOrEqual(before - 0.5);
   }
   await reveal(view, 'video-stream-auto');

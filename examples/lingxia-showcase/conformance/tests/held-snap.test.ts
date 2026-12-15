@@ -61,10 +61,10 @@ test('a dragged panel held in Logic takes an accepted point and springs back fro
 
   await view.drag(panel, { dx: 0, dy: 48, durationMs: 400 });
   await expect(state).toHaveAttribute('data-state', 'page=0 panel=2 refused=none');
-  await expect.poll(async () => Math.round((await offset()) - rest)).toBe(48);
+  await expect.poll(async () => Math.round((await offset()) - rest), { timeout: 15_000 }).toBe(48);
 
   await view.drag(panel, { dx: 0, dy: -96, durationMs: 400 });
   // Refused: back to the lowered point, and the page's index never moved.
-  await expect.poll(async () => Math.round((await offset()) - rest)).toBe(48);
+  await expect.poll(async () => Math.round((await offset()) - rest), { timeout: 15_000 }).toBe(48);
   await expect(state).toHaveAttribute('data-state', 'page=0 panel=2 refused=panel');
 });

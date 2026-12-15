@@ -341,6 +341,8 @@ struct WindowsTerminalPanel {
     /// different value is the layout moving the panel between roles, which
     /// the user's toggle does not get to veto.
     projected_maximized: Option<bool>,
+    /// Whether this panel was presented as a `main` workspace surface.
+    presentation_main: bool,
     /// When set, keyboard input to the panel's panes is dropped (the menu's
     /// "Terminal Read-only" toggle), mirroring the macOS surface.
     read_only: bool,
@@ -797,6 +799,24 @@ pub(super) fn set_terminal_panel_maximized_by_user(panel_id: &str, maximized: bo
     }
     #[cfg(not(feature = "terminal-runtime"))]
     let _ = (panel_id, maximized);
+}
+
+pub(super) fn set_terminal_panel_presentation(panel_id: &str, is_main: bool) {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        if let Some(panel) = windows_terminal_panels().get_mut(panel_id) {
+            panel.presentation_main = is_main;
+        }
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    let _ = (panel_id, is_main);
+}
+
+#[cfg(feature = "terminal-runtime")]
+pub(super) fn terminal_panel_is_main(panel_id: &str) -> bool {
+    windows_terminal_panels()
+        .get(panel_id)
+        .is_some_and(|panel| panel.presentation_main)
 }
 
 /// Applies the shared layout projection without treating it as a user toggle.
@@ -1294,6 +1314,7 @@ fn open_windows_terminal_session_panel(
             active: 0,
             maximized: false,
             projected_maximized: None,
+            presentation_main: false,
             read_only: false,
             stop: Arc::clone(&stop),
             published_tabs: Vec::new(),
