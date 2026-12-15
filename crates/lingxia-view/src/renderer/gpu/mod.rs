@@ -21,9 +21,18 @@ pub use device::SURFACE_REFUSED;
 use device::{Devices, RenderSurface};
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{
+        Arc, Mutex, MutexGuard,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Instant,
 };
+
+static SOFTWARE_ADAPTER: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn is_software_adapter() -> bool {
+    SOFTWARE_ADAPTER.load(Ordering::Relaxed)
+}
 
 /// Device domain shared by related surfaces; page caches remain presenter-owned.
 #[derive(Clone)]
@@ -854,6 +863,9 @@ impl Presenter {
         let mut shared = context.lock()?;
         let surface = pollster::block_on(shared.create_surface(&source, width, height))?;
         let info = shared.devices[surface.dev_id].adapter().get_info();
+        if matches!(info.device_type, wgpu::DeviceType::Cpu) {
+            SOFTWARE_ADAPTER.store(true, Ordering::Relaxed);
+        }
         let adapter = adapter_record(&info);
         let backend = match info.backend {
             wgpu::Backend::Vulkan => "vello-vulkan",

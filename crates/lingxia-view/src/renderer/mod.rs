@@ -38,6 +38,18 @@ pub fn video_stats() -> serde_json::Value {
     video::stats()
 }
 
+/// Whether the active GPU backend selected a software rasterizer (e.g. Windows WARP / llvmpipe).
+pub fn is_software_gpu() -> bool {
+    #[cfg(feature = "gpu")]
+    {
+        gpu::is_software_adapter()
+    }
+    #[cfg(not(feature = "gpu"))]
+    {
+        false
+    }
+}
+
 /// Player `key`'s box is laid out `height` points tall.
 pub(crate) fn video_layout(key: &str, height: f32) {
     video::lay_out(key, height);

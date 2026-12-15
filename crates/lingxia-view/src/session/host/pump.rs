@@ -104,21 +104,36 @@ pub const REFUSED_PRESENTS: u32 = 4;
 /// How long a shown page may owe a frame before a running test hears of it.
 pub const FRAME_GAP: Duration = Duration::from_secs(1);
 
-/// The wait past [`FRAME_GAP`] for a frame asked for at `demand` and presented at `now`, timed
+/// On a software GPU rasterizer (e.g. Windows WARP in headless CI VMs), a single normal frame can
+/// take 1–4 s on CPU; keep the health gate active for real hangs without failing normal frames.
+pub const SOFTWARE_FRAME_GAP: Duration = Duration::from_secs(10);
+
+/// The wait past `threshold` for a frame asked for at `demand` and presented at `now`, timed
 /// from no earlier than the page was shown. None when the window stopped, started, or became
 /// covered or uncovered while the frame was owed: the platform may stall its present then.
-fn frame_gap(
+fn frame_gap_past(
     demand: Duration,
     shown_at: Duration,
     window_changed_at: Option<Duration>,
     now: Duration,
+    threshold: Duration,
 ) -> Option<Duration> {
     let owed_from = demand.max(shown_at);
     if window_changed_at.is_some_and(|at| at >= owed_from) {
         return None;
     }
     let owed = now.saturating_sub(owed_from);
-    (owed > FRAME_GAP).then_some(owed)
+    (owed > threshold).then_some(owed)
+}
+
+#[cfg(test)]
+fn frame_gap(
+    demand: Duration,
+    shown_at: Duration,
+    window_changed_at: Option<Duration>,
+    now: Duration,
+) -> Option<Duration> {
+    frame_gap_past(demand, shown_at, window_changed_at, now, FRAME_GAP)
 }
 
 fn micros(duration: Duration) -> u64 {
@@ -1464,8 +1479,21 @@ impl<A: PlatformAdapter> Inner<A> {
         let now = self.adapter.now();
         let gap = {
             let main = self.main();
+            let threshold = if crate::renderer::is_software_gpu() {
+                SOFTWARE_FRAME_GAP
+            } else {
+                FRAME_GAP
+            };
             (drawn_before && main.visible && main.reveal.counts_frames())
-                .then(|| frame_gap(pacing.demand, main.shown_at, main.window_changed_at, now))
+                .then(|| {
+                    frame_gap_past(
+                        pacing.demand,
+                        main.shown_at,
+                        main.window_changed_at,
+                        now,
+                        threshold,
+                    )
+                })
                 .flatten()
         };
         if let Some(owed) = gap {
