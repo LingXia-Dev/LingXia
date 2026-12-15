@@ -2,7 +2,7 @@
 import { t, useEnv, type Child, type Component, type PageView } from '@lingxia/view';
 import { chrome, count, demos, groups, missing, type GroupId, type Words } from './text';
 
-const speak = (words: Words): string => (typeof words === 'string' ? t(words) : words.speak());
+const speak = (words: Words): string => (typeof words === 'string' ? t(words) : words.speak(t));
 
 /** Speaks lab words in the page's language. */
 export function useSay() {

@@ -1,11 +1,12 @@
 // The View catalogue's words, as keys into i18n/: its groups, each demo's stable id for specs, its
 // title and the one sentence saying what to try, and what each group does not show yet.
 
-import { t, type BareMessageKey, type MessageArgs, type MessageKey } from '@lingxia/view';
+// Types only: the conformance specs import this catalogue, and a spec cannot bundle the View runtime.
+import type { t, BareMessageKey, MessageArgs, MessageKey } from '@lingxia/view';
 
-/** A parameterless catalogue key, or a typed key+args thunk; `useSay()` speaks either. */
-export type Words = BareMessageKey | { readonly speak: () => string };
-const m = <K extends MessageKey>(key: K, ...args: MessageArgs<K>): Words => ({ speak: () => t(key, ...args) });
+/** A parameterless catalogue key, or a typed key+args the page speaks with its `t`. */
+export type Words = BareMessageKey | { readonly speak: (say: typeof t) => string };
+const m = <K extends MessageKey>(key: K, ...args: MessageArgs<K>): Words => ({ speak: say => say(key, ...args) });
 export type GroupId = 'drawing' | 'media' | 'web' | 'controls' | 'layout' | 'text' | 'input' | 'gestures' | 'pointer' | 'overlays' | 'scrolling' | 'motion' | 'appearance' | 'accessibility';
 
 export const groups: readonly { id: GroupId; page: `view-${GroupId}`; title: BareMessageKey; line: BareMessageKey }[] = [
