@@ -241,8 +241,14 @@ function git(args) {
   return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
+/** The api.json `ref` has, or null before the file existed. */
 function apiAt(ref) {
-  return JSON.parse(git(['show', `${ref}:${API_JSON}`]));
+  try {
+    return JSON.parse(git(['show', `${ref}:${API_JSON}`]));
+  } catch (error) {
+    if (/exists on disk, but not in|does not exist in/.test(String(error.stderr))) return null;
+    throw error;
+  }
 }
 
 export function lastRelease() {
@@ -259,6 +265,10 @@ function main(argv) {
   }
   const baseline = apiAt(release);
   const current = apiAt(head);
+  if (!baseline) {
+    process.stdout.write(`api compat: ${release} published no ${API_JSON}, so there is nothing to compare with\n`);
+    return 0;
+  }
   if (baseline.schema !== current.schema) {
     process.stderr.write(`${release} has api.json schema ${baseline.schema}, ${head} has ${current.schema}; compare them by hand.\n`);
     return 2;
@@ -273,7 +283,8 @@ function main(argv) {
       return 2;
     }
     range = `${shared}..${head}`;
-    earlier = new Set(breakingChanges(baseline, apiAt(shared)).map(({ audience, change }) => `${audience} ${change}`));
+    const before = apiAt(shared);
+    if (before) earlier = new Set(breakingChanges(baseline, before).map(({ audience, change }) => `${audience} ${change}`));
   }
   const added = breakingChanges(baseline, current).filter(({ audience, change }) => !earlier.has(`${audience} ${change}`));
   if (added.length === 0) {
