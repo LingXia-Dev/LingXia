@@ -1,4 +1,4 @@
-import { compile } from 'tailwindcss';
+import { compile, __unstable__loadDesignSystem as loadDesignSystem } from 'tailwindcss';
 import postcss from 'postcss';
 import { tailwindTheme } from './host.mjs';
 import { tokenSelectorTheme, validateTokens, fontFaces, classRulesAsUtilities } from './stylesheets.mjs';
@@ -1152,71 +1152,118 @@ function compilerFor(theme) {
   return compiler;
 }
 
-/** Lowered rules for every candidate Tailwind generates; unsupported ones carry an error. */
-export async function compileUtilities(candidates, theme = '') {
-  candidates = candidates instanceof Set ? candidates : new Set(candidates);
+// Per-theme cache of parsed theme metadata and lowered rules per candidate class name.
+// A multi-page build (e.g. liuli-gallery's 132 pages) shares one theme and ~95% of its utility
+// classes, so caching per (theme, candidate) avoids reparsing CSS and re-lowering identical rules.
+const themeStates = new Map();
+
+async function themeStateFor(theme) {
+  let state = themeStates.get(theme);
+  if (state) return state;
   const tokens = postcss.parse(theme);
   const converted = classRulesAsUtilities(tokens);
   validateTokens(tokens);
-  declaredFaces = new Set(fontFaces(tokens).map(face => face.family));
+  const faces = new Set(fontFaces(tokens).map(face => face.family));
   // An empty `@utility` names a class the theme keeps for its web build (a density scope, a
   // focus marker); it lowers to nothing instead of an unknown class.
   // Tailwind's `group`/`peer` markers carry no style either.
   // `snap-mandatory` names what every snap already is.
   const markers = new Set(['group', 'peer', 'snap-mandatory']);
   tokens.walkAtRules('utility', rule => { if (!rule.nodes?.some(node => node.type === 'decl')) { markers.add(rule.params); rule.remove(); } });
-  const compiler = await compilerFor(markers.size > 3 || converted ? tokens.toString() : theme);
-  const root = postcss.parse(compiler.build([...candidates]));
-  const palettes = { light: Object.create(null), dark: Object.create(null) }, rules = [];
-  root.walkAtRules('property', rule => {
-    for (const decl of rule.nodes ?? []) if (decl.type === 'decl' && decl.prop === 'initial-value')
-      for (const palette of Object.values(palettes)) palette[rule.params] = decl.value;
+  const compiledTheme = markers.size > 3 || converted ? tokens.toString() : theme;
+  const defaults = await tailwindTheme();
+  const fullSheet = `${defaults}\n${viewExtensions}\n${compiledTheme}\n${roleTheme}\n${scaleTheme}\n@tailwind utilities;`;
+  const [compiler, designSystem] = await Promise.all([
+    compilerFor(compiledTheme),
+    loadDesignSystem(fullSheet),
+  ]);
+  state = { faces, markers, compiler, designSystem, rulesByCandidate: new Map() };
+  if (themeStates.size >= 8) themeStates.delete(themeStates.keys().next().value);
+  themeStates.set(theme, state);
+  return state;
+}
+
+/** Lowered rules for every candidate Tailwind generates; unsupported ones carry an error. */
+export async function compileUtilities(candidates, theme = '') {
+  candidates = candidates instanceof Set ? candidates : new Set(candidates);
+  const state = await themeStateFor(theme);
+  declaredFaces = state.faces;
+  const { markers, compiler, designSystem, rulesByCandidate } = state;
+  const missing = [];
+  for (const name of candidates) {
+    if (!markers.has(name) && !rulesByCandidate.has(name)) missing.push(name);
+  }
+  if (missing.length) {
+    const missingSet = new Set(missing);
+    const root = postcss.parse(compiler.build(missing));
+    const palettes = { light: Object.create(null), dark: Object.create(null) };
+    const fresh = new Map();
+    for (const name of missing) fresh.set(name, []);
+    root.walkAtRules('property', rule => {
+      for (const decl of rule.nodes ?? []) if (decl.type === 'decl' && decl.prop === 'initial-value')
+        for (const palette of Object.values(palettes)) palette[rule.params] = decl.value;
+    });
+    root.walkRules(rule => {
+      const ruleTheme = tokenSelectorTheme(rule.selector);
+      if (!ruleTheme) return;
+      for (const name of ruleTheme === 'all' ? ['light', 'dark'] : [ruleTheme])
+        for (const decl of rule.nodes) if (decl.type === 'decl' && decl.prop.startsWith('--')) palettes[name][decl.prop] = decl.value;
+    });
+    root.walkRules(rule => {
+      const target = selectorTarget(rule.selector);
+      if (!target || !missingSet.has(target.name) || markers.has(target.name)) return;
+      const { name } = target;
+      const bucket = fresh.get(name);
+      try {
+        if (target.error) unsupported(target.error);
+        const { hoverMedia, starting, ...media } = conditions(rule);
+        if (starting && target.state && (target.state !== 'backdrop' || target.presence)) unsupported('starting: with another state variant');
+        if (starting && target.state === 'backdrop') target.presence = 'starting';
+        else if (starting) target.state = 'starting';
+        if (hoverMedia && target.state !== 'hover') unsupported('(hover: hover) outside a hover variant');
+        if (target.part && (starting || media.reducedMotion !== undefined)) unsupported(`${target.part}: with starting: or motion-*`);
+        const when = { ...media, ...(target.state ? { state: target.state } : {}), ...(target.presence ? { presence: target.presence } : {}), ...(target.part ? { part: target.part } : {}), ...(target.checked ? { checked: true } : {}), ...(target.children ? { children: true } : {}), ...(target.every ? { every: true } : {}),
+          ...(target.direction ? { direction: target.direction } : {}), ...(target.sizeClass ? { sizeClass: target.sizeClass } : {}), ...(target.structure ? { structure: target.structure } : {}), ...(target.data ? { data: target.data } : {}), ...(target.indeterminate ? { indeterminate: true } : {}) };
+        const lower = vars => {
+          const result = declarations(rule.nodes, vars, root);
+          if (!Object.keys(result.style).length && Object.keys(result).length === 1) unsupported(inert(name));
+          // Native drops plain animations under reduced motion; ones authored under motion-reduce:/motion-safe: say so.
+          if (result.style.animation) result.style.animation.whenReduced = when.reducedMotion === undefined ? 'base' : 'keep';
+          if (target.every && (Object.keys(result).some(key => key !== 'style') || !Object.keys(result.style).every(key => placement.has(key))))
+            unsupported('*: places grid children only (col-start-*, col-end-*, col-span-*, row-start-*, row-end-*, row-span-*); put other classes on each child');
+          if (target.part) partProblem(target.part, result);
+          if (!target.placeholder) return result;
+          if (Object.keys(result).some(key => key !== 'style') || Object.keys(result.style).some(key => key !== 'color') || !result.style.color)
+            unsupported('placeholder supports only color');
+          return { style: { placeholderColor: result.style.color } };
+        };
+        const light = when.appearance === 'dark' ? undefined : lower(palettes.light);
+        const dark = lower(palettes.dark);
+        if (when.appearance === 'dark' && paintsRole(dark)) throw new ColorError('roles follow appearance; drop dark:');
+        const looks = when.appearance ? undefined : pairLooks(light, dark);
+        if (when.appearance || JSON.stringify(light) === JSON.stringify(dark)) bucket.push({ name, when, ...dark });
+        else if (looks) bucket.push({ name, when, ...looks });
+        else bucket.push({ name, when: { ...when, appearance: 'light' }, ...light }, { name, when: { ...when, appearance: 'dark' }, ...dark });
+      } catch (error) {
+        if (!(error instanceof Unsupported) && !String(error.message).startsWith('VIEW_ANIMATION')) throw error;
+        bucket.push({ name, error: { category: error instanceof ColorError ? 'color' : 'unsupported', message: error.message } });
+      }
+    });
+    for (const [name, bucket] of fresh) rulesByCandidate.set(name, bucket);
+  }
+  const nonMarkers = [];
+  for (const name of candidates) {
+    if (!markers.has(name) && rulesByCandidate.get(name)?.length) nonMarkers.push(name);
+  }
+  const ordered = designSystem.getClassOrder(nonMarkers);
+  ordered.sort((a, b) => {
+    if (a[1] === b[1]) return 0;
+    if (a[1] === null) return 1;
+    if (b[1] === null) return -1;
+    return a[1] < b[1] ? -1 : 1;
   });
-  root.walkRules(rule => {
-    const theme = tokenSelectorTheme(rule.selector);
-    if (!theme) return;
-    for (const name of theme === 'all' ? ['light', 'dark'] : [theme])
-      for (const decl of rule.nodes) if (decl.type === 'decl' && decl.prop.startsWith('--')) palettes[name][decl.prop] = decl.value;
-  });
-  root.walkRules(rule => {
-    const target = selectorTarget(rule.selector);
-    if (!target || !candidates.has(target.name) || markers.has(target.name)) return;
-    const { name } = target;
-    try {
-      if (target.error) unsupported(target.error);
-      const { hoverMedia, starting, ...media } = conditions(rule);
-      if (starting && target.state && (target.state !== 'backdrop' || target.presence)) unsupported('starting: with another state variant');
-      if (starting && target.state === 'backdrop') target.presence = 'starting';
-      else if (starting) target.state = 'starting';
-      if (hoverMedia && target.state !== 'hover') unsupported('(hover: hover) outside a hover variant');
-      if (target.part && (starting || media.reducedMotion !== undefined)) unsupported(`${target.part}: with starting: or motion-*`);
-      const when = { ...media, ...(target.state ? { state: target.state } : {}), ...(target.presence ? { presence: target.presence } : {}), ...(target.part ? { part: target.part } : {}), ...(target.checked ? { checked: true } : {}), ...(target.children ? { children: true } : {}), ...(target.every ? { every: true } : {}),
-        ...(target.direction ? { direction: target.direction } : {}), ...(target.sizeClass ? { sizeClass: target.sizeClass } : {}), ...(target.structure ? { structure: target.structure } : {}), ...(target.data ? { data: target.data } : {}), ...(target.indeterminate ? { indeterminate: true } : {}) };
-      const lower = vars => {
-        const result = declarations(rule.nodes, vars, root);
-        if (!Object.keys(result.style).length && Object.keys(result).length === 1) unsupported(inert(name));
-        // Native drops plain animations under reduced motion; ones authored under motion-reduce:/motion-safe: say so.
-        if (result.style.animation) result.style.animation.whenReduced = when.reducedMotion === undefined ? 'base' : 'keep';
-        if (target.every && (Object.keys(result).some(key => key !== 'style') || !Object.keys(result.style).every(key => placement.has(key))))
-          unsupported('*: places grid children only (col-start-*, col-end-*, col-span-*, row-start-*, row-end-*, row-span-*); put other classes on each child');
-        if (target.part) partProblem(target.part, result);
-        if (!target.placeholder) return result;
-        if (Object.keys(result).some(key => key !== 'style') || Object.keys(result.style).some(key => key !== 'color') || !result.style.color)
-          unsupported('placeholder supports only color');
-        return { style: { placeholderColor: result.style.color } };
-      };
-      const light = when.appearance === 'dark' ? undefined : lower(palettes.light);
-      const dark = lower(palettes.dark);
-      if (when.appearance === 'dark' && paintsRole(dark)) throw new ColorError('roles follow appearance; drop dark:');
-      const looks = when.appearance ? undefined : pairLooks(light, dark);
-      if (when.appearance || JSON.stringify(light) === JSON.stringify(dark)) rules.push({ name, when, ...dark });
-      else if (looks) rules.push({ name, when, ...looks });
-      else rules.push({ name, when: { ...when, appearance: 'light' }, ...light }, { name, when: { ...when, appearance: 'dark' }, ...dark });
-    } catch (error) {
-      if (!(error instanceof Unsupported) && !String(error.message).startsWith('VIEW_ANIMATION')) throw error;
-      rules.push({ name, error: { category: error instanceof ColorError ? 'color' : 'unsupported', message: error.message } });
-    }
-  });
+  const rules = [];
+  for (const [name] of ordered) rules.push(...rulesByCandidate.get(name));
   for (const name of markers) if (candidates.has(name)) rules.push({ name, when: {}, style: {} });
   return rules;
 }

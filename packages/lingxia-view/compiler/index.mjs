@@ -1137,7 +1137,12 @@ let analysisHits = 0, analysisMisses = 0;
 function analyze(path, contents, label, id, loader, dev, appColors, logic = true) {
   const key = `${dev}\0${logic}\0${[...appColors ?? []]}\0${label}\0${id}\0${path}`;
   const cached = analyses.get(key);
-  if (cached?.contents === contents) { analysisHits++; return cached; }
+  if (cached?.contents === contents) {
+    analysisHits++;
+    analyses.delete(key);
+    analyses.set(key, cached);
+    return cached;
+  }
   analysisMisses++;
   const file = parseSource(path, contents);
   const names = new Set();
@@ -1167,7 +1172,7 @@ function analyze(path, contents, label, id, loader, dev, appColors, logic = true
     annotated: dev ? annotated + insertionMapComment(contents, annotated, stages, basename(path)) : annotated,
   };
   analyses.delete(key);
-  if (analyses.size >= 512) analyses.delete(analyses.keys().next().value);
+  if (analyses.size >= 4096) analyses.delete(analyses.keys().next().value);
   analyses.set(key, analyzed);
   return analyzed;
 }
