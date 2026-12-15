@@ -125,7 +125,13 @@ pub fn apply_dev_theme(appid: Option<&str>, pack: &str) -> usize {
     };
     let mut pages = 0;
     for app in apps {
-        app.state.lock().unwrap().theme_looks = None;
+        {
+            let mut state = app.state.lock().unwrap();
+            if appid.is_some() {
+                state.dev_theme_pack = Some(pack.to_owned());
+            }
+            state.theme_looks = None;
+        }
         app.sync_host_ui();
         for page in app.live_page_instances() {
             // A plugin page that bundles its own theme keeps its isolated palette.

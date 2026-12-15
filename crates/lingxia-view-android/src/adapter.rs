@@ -116,6 +116,10 @@ pub trait StateListener: Send + Sync + 'static {
     fn clear_webviews(&self, owner: i64) {
         let _ = owner;
     }
+    /// Any thread: system high-contrast preference observed during environment sampling.
+    fn high_contrast(&self, high_contrast: bool) {
+        let _ = high_contrast;
+    }
 }
 
 static STATE_LISTENER: OnceLock<Arc<dyn StateListener>> = OnceLock::new();
@@ -757,6 +761,10 @@ impl AndroidAdapter {
             u32::try_from(facts["width"].as_u64()?).ok()?,
             u32::try_from(facts["height"].as_u64()?).ok()?,
         );
+        let high_contrast = facts["high_contrast"].as_bool().unwrap_or(false);
+        if let Some(listener) = STATE_LISTENER.get() {
+            listener.high_contrast(high_contrast);
+        }
         DeviceFacts {
             width,
             height,
@@ -770,7 +778,7 @@ impl AndroidAdapter {
             fine_pointer: facts["fine_pointer"].as_bool().unwrap_or(false),
             animation_scale: facts["animation_scale"].as_f64().map_or(1.0, |v| v as f32),
             reduce_motion: facts["reduce_motion"].as_bool().unwrap_or(false),
-            high_contrast: facts["high_contrast"].as_bool().unwrap_or(false),
+            high_contrast,
             text_scale,
             hour_cycle: facts["hour_cycle"].as_str().map(str::to_owned),
             // java.util.Calendar counts 1 = Sunday.

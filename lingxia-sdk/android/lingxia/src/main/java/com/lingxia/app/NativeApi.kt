@@ -216,6 +216,9 @@ internal object NativeApi {
     @JvmStatic
     external fun onHostAppearanceChanged()
 
+    @JvmStatic
+    external fun onHostHighContrastChanged(highContrast: Boolean)
+
     /** The system asked the process to trim memory; hidden GPU pages give up their surfaces. */
     @JvmStatic
     external fun onMemoryPressure()

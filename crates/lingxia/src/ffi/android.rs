@@ -631,6 +631,15 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onHostAppearanceChanged(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_onHostHighContrastChanged(
+    _env: EnvUnowned,
+    _class: JClass,
+    high_contrast: jboolean,
+) {
+    lxapp::set_system_high_contrast(high_contrast);
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_onHostLocaleChanged(
     mut env: EnvUnowned,
     _class: JClass,

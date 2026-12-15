@@ -81,6 +81,7 @@ object Lingxia {
     /** Set by the notification tap activity on a cold-start entry Intent. */
     const val NOTIFICATION_TOKEN_EXTRA = "com.lingxia.app.NOTIFICATION_TOKEN"
     private const val NOTIFICATION_CONSUMED_EXTRA = "com.lingxia.app.NOTIFICATION_CONSUMED"
+    private const val HIGH_TEXT_CONTRAST_ENABLED = "high_text_contrast_enabled"
 
     @Volatile
     private var appLinkDeliveryEnabled: Boolean = true
@@ -247,6 +248,7 @@ object Lingxia {
             // Same tablet breakpoint as NavigationBar. Set before init so the
             // first tab-bar snapshot already uses the pad strip capacity.
             NativeApi.setPad(ctx.resources.configuration.smallestScreenWidthDp >= 600)
+            pushHostHighContrast(ctx)
 
             val initResultString = NativeApi.lingxiaInit(
                 ctx.filesDir.absolutePath,
@@ -677,6 +679,18 @@ object Lingxia {
             override fun onLowMemory() { NativeApi.onMemoryPressure() }
         })
         pushHostRegion(application)
+        pushHostHighContrast(application)
+        runCatching {
+            application.contentResolver.registerContentObserver(
+                android.provider.Settings.Secure.getUriFor(HIGH_TEXT_CONTRAST_ENABLED),
+                false,
+                object : android.database.ContentObserver(Handler(Looper.getMainLooper())) {
+                    override fun onChange(selfChange: Boolean) {
+                        pushHostHighContrast(application)
+                    }
+                },
+            )
+        }
         val regionFilter = android.content.IntentFilter().apply {
             addAction(android.content.Intent.ACTION_TIMEZONE_CHANGED)
             addAction(android.content.Intent.ACTION_TIME_CHANGED)
@@ -704,5 +718,12 @@ object Lingxia {
         val hourCycle = if (android.text.format.DateFormat.is24HourFormat(context)) "h23" else "h12"
         val firstWeekday = java.util.Calendar.getInstance().firstDayOfWeek
         NativeApi.onHostRegionChanged(timeZone, hourCycle, firstWeekday)
+    }
+
+    private fun pushHostHighContrast(context: Context) {
+        val highContrast = runCatching {
+            android.provider.Settings.Secure.getInt(context.contentResolver, HIGH_TEXT_CONTRAST_ENABLED, 0) == 1
+        }.getOrDefault(false)
+        NativeApi.onHostHighContrastChanged(highContrast)
     }
 }

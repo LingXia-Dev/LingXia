@@ -1424,6 +1424,9 @@ pub(crate) struct LxAppState {
     /// App-declared actions surfaced by the host's secondary action affordance.
     more_actions: LxAppMoreActionState,
 
+    /// Live theme JSON pushed over `apply_dev_theme(Some(appid), ...)`, cleared on manifest reload.
+    pub(crate) dev_theme_pack: Option<String>,
+
     /// The resolved theme, read once per manifest load.
     pub(crate) theme_looks: Option<Arc<lingxia_theme::ThemeLooks>>,
 }
@@ -1447,6 +1450,7 @@ impl LxAppState {
             open_region: None,
             surfaces: Mutex::new(SurfaceRecords::new()),
             more_actions: LxAppMoreActionState::default(),
+            dev_theme_pack: None,
             theme_looks: None,
         }
     }
@@ -3220,6 +3224,7 @@ impl LxApp {
         {
             let mut state = self.state.lock().unwrap();
             state.tabbar = tabbar;
+            state.dev_theme_pack = None;
             state.theme_looks = None;
             if first_load {
                 state.appearance = LxAppAppearanceState {
@@ -3465,8 +3470,11 @@ impl LxApp {
             .or_else(|| lingxia_host_config::host_theme_pack().map(|pack| pack.to_string()))
     }
 
-    /// The theme the lxapp bundles (`theme.json`, completed by `lingxia build`).
+    /// The theme the lxapp bundles (`theme.json`, completed by `lingxia build`), or a live dev push.
     fn read_theme_pack(&self) -> Option<String> {
+        if let Some(pack) = self.state.lock().unwrap().dev_theme_pack.clone() {
+            return Some(pack);
+        }
         const LIMIT: usize = 64 * 1024;
         let bytes = self.read_bytes("theme.json").ok()?;
         if bytes.len() > LIMIT {

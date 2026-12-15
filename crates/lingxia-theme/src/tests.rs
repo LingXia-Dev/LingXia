@@ -2176,3 +2176,43 @@ fn ensure_contrast_falls_back_to_opposite_direction_when_threshold_guesses_short
     );
     assert!(contrast(ensure_contrast(mid, mid, 4.54), mid) >= 4.54);
 }
+
+#[test]
+fn user_accent_solids_hold_readable_hover_and_pressed_states_in_every_look() {
+    let base = complete(default_pack());
+    for seed in ["#fef08a", "#a3e635", "#38bdf8", "#f472b6", "#1e3a8a"] {
+        let accent = Some(hex(seed));
+        for high_contrast in [false, true] {
+            for appearance in [Appearance::Light, Appearance::Dark] {
+                let palette = resolve(
+                    &base,
+                    &Prefs {
+                        appearance,
+                        high_contrast,
+                        accent,
+                        ..Prefs::default()
+                    },
+                )
+                .expect("default pack with user accent resolves");
+                let need = if high_contrast { boosted(4.5) } else { 4.5 };
+                let knob_need = if high_contrast { boosted(3.0) } else { 3.0 };
+                for role in [
+                    Role::AccentSolid,
+                    Role::AccentSolidHover,
+                    Role::AccentSolidPressed,
+                ] {
+                    let ratio = pair_contrast(&palette, Role::OnAccentSolid, role);
+                    assert!(
+                        ratio >= need,
+                        "seed {seed} ({appearance:?}, hc={high_contrast}) {role:?} vs OnAccentSolid: {ratio:.3} < {need:.3}",
+                    );
+                }
+                let knob_ratio = pair_contrast(&palette, Role::Knob, Role::AccentSolid);
+                assert!(
+                    knob_ratio >= knob_need,
+                    "seed {seed} ({appearance:?}, hc={high_contrast}) Knob vs AccentSolid: {knob_ratio:.3} < {knob_need:.3}",
+                );
+            }
+        }
+    }
+}

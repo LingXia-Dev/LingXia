@@ -377,6 +377,7 @@ impl GpuPageView for Endpoint {
                 serde_json::json!({"kind": "contrast", "revision": revision, "more": more})
             }
             PageViewEnvironment::Theme { pack, revision } => {
+                lingxia_theme::set_app_pack(&self.lease.worker, bundled_pack(&pack));
                 let pack: serde_json::Value = serde_json::from_str(&pack).map_err(|error| {
                     lingxia_error::Error::internal(format!("theme pack: {error}"))
                 })?;

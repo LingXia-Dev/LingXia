@@ -941,7 +941,21 @@ impl Build<'_> {
             return states(fill, false);
         }
         let grounds = [self.get(Role::Surface), self.get(Role::Canvas)];
-        shade_states(fill, label, &grounds, need).unwrap_or(deeper)
+        if let Ok(shades) = shade_states(fill, label, &grounds, need) {
+            return shades;
+        }
+        if !self.has(solid)
+            && !self.has(on)
+            && let Some(adjusted) = nearest_passing(fill, label, &grounds, need)
+            && let Ok(shades) = shade_states(adjusted, label, &grounds, need)
+        {
+            self.put(solid, adjusted);
+            if contrast(self.get(Role::Knob), adjusted) < self.need(3.0) {
+                self.put(Role::Knob, label);
+            }
+            return shades;
+        }
+        deeper
     }
 
     /// The fill of a control and its text. In light the plain role is already that; in dark, where

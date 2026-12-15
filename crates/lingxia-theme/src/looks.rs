@@ -77,11 +77,28 @@ pub fn looks(pack: Option<&str>) -> Arc<ThemeLooks> {
     if let Some(looks) = cache.get(&key) {
         return looks.clone();
     }
-    let looks = pack
-        .and_then(|text| serde_json::from_str::<Pack>(text).ok())
-        .map(crate::complete)
-        .filter(|pack| crate::check(pack).is_empty())
-        .and_then(|pack| ThemeLooks::resolve(&pack))
+    let resolved = pack.and_then(|text| match serde_json::from_str::<Pack>(text) {
+        Ok(parsed) => {
+            let completed = crate::complete(parsed);
+            let problems = crate::check(&completed);
+            if problems.is_empty() {
+                ThemeLooks::resolve(&completed)
+            } else {
+                let list: Vec<String> = problems.iter().map(ToString::to_string).collect();
+                eprintln!(
+                    "VIEW_ENVIRONMENT: theme pack {}: {}; the default theme applies",
+                    completed.name,
+                    list.join("; ")
+                );
+                None
+            }
+        }
+        Err(error) => {
+            eprintln!("VIEW_ENVIRONMENT: theme pack: {error}; the default theme applies");
+            None
+        }
+    });
+    let looks = resolved
         .or_else(|| ThemeLooks::resolve(&crate::default_pack()))
         .map(Arc::new)
         .expect("the default theme resolves");
