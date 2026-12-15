@@ -156,16 +156,28 @@ pub fn ensure_contrast(foreground: Rgba, background: Rgba, ratio: f64) -> Rgba {
     if contrast(foreground, background) >= ratio {
         return foreground;
     }
-    let mut color = foreground.oklch();
-    let darker = background.luminance() > 0.18;
-    for _ in 0..200 {
-        color.l = (color.l + if darker { -0.005 } else { 0.005 }).clamp(0.0, 1.0);
-        let candidate = color.rgba(foreground.0[3]);
-        if contrast(candidate, background) >= ratio || color.l == 0.0 || color.l == 1.0 {
-            return candidate;
+    let walk = |darker: bool| {
+        let mut color = foreground.oklch();
+        for _ in 0..200 {
+            color.l = (color.l + if darker { -0.005 } else { 0.005 }).clamp(0.0, 1.0);
+            let candidate = color.rgba(foreground.0[3]);
+            if contrast(candidate, background) >= ratio || color.l == 0.0 || color.l == 1.0 {
+                return candidate;
+            }
         }
+        color.rgba(foreground.0[3])
+    };
+    let darker = background.luminance() > 0.18;
+    let primary = walk(darker);
+    if contrast(primary, background) >= ratio {
+        return primary;
     }
-    color.rgba(foreground.0[3])
+    let opposite = walk(!darker);
+    if contrast(opposite, background) > contrast(primary, background) {
+        opposite
+    } else {
+        primary
+    }
 }
 
 impl Serialize for Rgba {

@@ -58,8 +58,10 @@ pub fn run(command: ThemeCommand) -> Result<()> {
                     .find(|path| path.is_file())
                     .with_context(|| format!("no {THEME_PATH} here; name the theme file"))?,
             };
-            let base = base(extends.as_deref())?;
-            let pack = load_from(&file, &base)?;
+            let pack = match extends.as_deref() {
+                Some(id) => load_from(&file, &base(Some(id))?)?,
+                None => load(Some(&file))?,
+            };
             println!(
                 "{}: {} passes every pair in light, dark and high contrast",
                 file.display(),
@@ -91,9 +93,44 @@ pub fn load(path: Option<&Path>) -> Result<Pack> {
 /// The theme at `path` completed from `base`, which replaces any `extends` it names.
 pub fn load_from(path: &Path, base: &Pack) -> Result<Pack> {
     let (value, _) = read_value(path)?;
-    let pack = serde_json::from_value(value)
+    let explicit: Pack = serde_json::from_value(value.clone())
         .with_context(|| format!("{} is not a theme", path.display()))?;
-    checked(lingxia_theme::complete_from(pack, base))
+    let mut completed = lingxia_theme::complete_from(explicit.clone(), base);
+    if let Some(family) = value.get("type").and_then(|t| t.get("family")) {
+        if family.get("sans").is_some() {
+            completed.typography.family.sans = explicit.typography.family.sans;
+        }
+        if family.get("serif").is_some() {
+            completed.typography.family.serif = explicit.typography.family.serif;
+        }
+        if family.get("mono").is_some() {
+            completed.typography.family.mono = explicit.typography.family.mono;
+        }
+    }
+    if value.get("space").and_then(|s| s.get("unit")).is_some() {
+        completed.space.unit = explicit.space.unit;
+    }
+    if let Some(motion) = value.get("motion") {
+        if motion.get("fast").is_some() {
+            completed.motion.fast = explicit.motion.fast;
+        }
+        if motion.get("base").is_some() {
+            completed.motion.base = explicit.motion.base;
+        }
+        if motion.get("slow").is_some() {
+            completed.motion.slow = explicit.motion.slow;
+        }
+        if motion.get("easing").is_some() {
+            completed.motion.easing = explicit.motion.easing;
+        }
+        if motion.get("enter").is_some() {
+            completed.motion.enter = explicit.motion.enter;
+        }
+        if motion.get("exit").is_some() {
+            completed.motion.exit = explicit.motion.exit;
+        }
+    }
+    checked(completed)
 }
 
 /// A theme file as written, without `$schema`, and the id it `extends`.
@@ -556,5 +593,50 @@ mod tests {
     fn an_unknown_base_says_where_it_looked() {
         let error = base(Some("nowhere")).unwrap_err().to_string();
         assert!(error.contains("themes/nowhere.json"), "{error}");
+    }
+
+    #[test]
+    fn theme_check_honors_in_file_extends_and_load_from_keeps_explicit_resets() {
+        let dir = scratch("check-extends");
+        let warm_path = dir.join("warm.json");
+        let mut warm: Value =
+            serde_json::from_str(include_str!("../../../packages/liuli/themes/warm.json"))
+                .unwrap();
+        warm["space"] = json!({ "unit": 6.0 });
+        warm["type"]["family"] = json!({ "sans": "Warm Sans" });
+        warm["motion"] = json!({ "fast": 110 });
+        fs::write(&warm_path, serde_json::to_string_pretty(&warm).unwrap()).unwrap();
+
+        // A child with in-file `"extends": "warm"` checked via `run(ThemeCommand::Check { extends: None })`
+        // inherits warm's dark surface so a light custom app color on dark surface is checked against warm, not default.
+        let child_path = dir.join("child.json");
+        fs::write(
+            &child_path,
+            r#"{
+                "name": "child",
+                "version": 1,
+                "extends": "warm",
+                "space": { "unit": 4.0 },
+                "type": { "family": { "sans": "system" } },
+                "motion": { "fast": 150 }
+            }"#,
+        )
+        .unwrap();
+        run(ThemeCommand::Check {
+            file: Some(child_path.clone()),
+            extends: None,
+        })
+        .unwrap();
+
+        let warm_pack = load(Some(&warm_path)).unwrap();
+        let explicit_reset = load_from(&child_path, &warm_pack).unwrap();
+        assert_eq!(explicit_reset.space.unit, 4.0);
+        assert_eq!(explicit_reset.typography.family.sans, "system");
+        assert_eq!(explicit_reset.motion.fast, 150);
+        assert_eq!(
+            explicit_reset.appearance.light["surface"],
+            warm_pack.appearance.light["surface"]
+        );
+        fs::remove_dir_all(dir).unwrap();
     }
 }

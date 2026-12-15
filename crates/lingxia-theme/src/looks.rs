@@ -65,8 +65,10 @@ impl ThemeLooks {
     }
 }
 
-/// The looks of a pack's JSON, cached by its text; the default pack for `None` or a pack that
-/// does not resolve.
+const CACHE_LIMIT: usize = 64;
+
+/// The looks of a pack's JSON, completed and checked as `ViewHost` does, cached by its text;
+/// the default pack for `None` or a pack that fails parsing or contrast checks.
 pub fn looks(pack: Option<&str>) -> Arc<ThemeLooks> {
     static CACHE: Mutex<Option<HashMap<Option<String>, Arc<ThemeLooks>>>> = Mutex::new(None);
     let key = pack.map(str::to_owned);
@@ -77,10 +79,15 @@ pub fn looks(pack: Option<&str>) -> Arc<ThemeLooks> {
     }
     let looks = pack
         .and_then(|text| serde_json::from_str::<Pack>(text).ok())
+        .map(crate::complete)
+        .filter(|pack| crate::check(pack).is_empty())
         .and_then(|pack| ThemeLooks::resolve(&pack))
         .or_else(|| ThemeLooks::resolve(&crate::default_pack()))
         .map(Arc::new)
         .expect("the default theme resolves");
+    if cache.len() >= CACHE_LIMIT {
+        cache.clear();
+    }
     cache.insert(key, looks.clone());
     looks
 }

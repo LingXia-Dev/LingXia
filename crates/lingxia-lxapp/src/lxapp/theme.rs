@@ -184,7 +184,7 @@ mod tests {
     fn app_colours_are_root_variables_beside_the_roles() {
         let mut pack = lingxia_theme::default_pack();
         pack.colors = serde_json::from_value(serde_json::json!({
-            "brand": { "light": "#0a7cff", "dark": "#3d9bff", "use": "fill" }
+            "brand": { "light": "#2584ff", "dark": "#3d9bff", "use": "fill" }
         }))
         .unwrap();
         let css = role_stylesheet(
@@ -192,7 +192,7 @@ mod tests {
             false,
             false,
         );
-        assert!(css.contains("--lx-app-brand:#0a7cff;"), "{css}");
+        assert!(css.contains("--lx-app-brand:#2584ff;"), "{css}");
         assert!(css.contains("--lx-app-on-brand:"), "{css}");
     }
 

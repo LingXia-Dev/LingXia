@@ -2073,3 +2073,106 @@ fn type_family_names_a_face_for_each_generic_or_the_system() {
             .any(|problem| problem.message.contains("type.family.mono"))
     );
 }
+
+#[test]
+fn looks_completes_valid_partial_packs_and_refuses_failing_ones() {
+    let default_looks = looks(None);
+    let partial = r##"{"name":"brand","version":1,"accent":{"seed":"#0f9d58","derive":true}}"##;
+    let brand_looks = looks(Some(partial));
+    assert_ne!(
+        brand_looks.role(Role::Accent, false, false),
+        default_looks.role(Role::Accent, false, false)
+    );
+    // An unreadable contrast pair must fall back to the default theme, just like ViewHost.
+    let broken =
+        r##"{"name":"broken","version":1,"appearance":{"light":{"text-muted":"#dddddd"}}}"##;
+    let fallback_looks = looks(Some(broken));
+    assert_eq!(
+        fallback_looks.palette(false, false),
+        default_looks.palette(false, false)
+    );
+}
+
+#[test]
+fn partial_high_contrast_overrides_pin_named_roles_and_boost_the_rest() {
+    let pack: Pack = serde_json::from_str(
+        r##"{"name":"partial-hc","version":1,"accent":{"seed":"#365cdd","derive":true},"appearance":{
+            "high-contrast-light":{"accent":"#10389e"},
+            "high-contrast-dark":{"accent":"#b8ccff"}}}"##,
+    )
+    .unwrap();
+    let pack = complete(pack);
+    assert_eq!(check(&pack), Vec::new());
+
+    let hc_light = resolve(
+        &pack,
+        &Prefs {
+            appearance: Appearance::Light,
+            high_contrast: true,
+            ..Prefs::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(hc_light.color(Role::Accent), hex("#10389e"));
+    // Unpinned roles inherited from normal light are still boosted to AAA (7:1).
+    assert!(pair_contrast(&hc_light, Role::TextMuted, Role::Surface) + 1e-9 >= 7.0);
+
+    // An under-contrasting partial high-contrast override is not masked by moving the surface; check catches it.
+    let mut weak = pack;
+    weak.appearance
+        .high_contrast_light
+        .as_mut()
+        .unwrap()
+        .insert("accent".into(), hex("#5b7cfa"));
+    let problems = check(&weak);
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.appearance == "high-contrast-light" && p.message.starts_with("accent on ")),
+        "{problems:?}"
+    );
+}
+
+#[test]
+fn complete_from_inherits_app_colors_families_space_motion_and_custom_base_roles() {
+    let mut base = warm_pack();
+    base.colors = app_colors_pack().colors;
+    base.typography.family.sans = "Warm Sans".into();
+    base.space.unit = 6.0;
+    base.motion.fast = 110;
+    base.motion.easing = "ease-out".into();
+    base.appearance.light.insert("hue-3".into(), hex("#8a5a2b"));
+    base.appearance.dark.insert("hue-3".into(), hex("#d6a87c"));
+    base.appearance.high_contrast_light =
+        Some(BTreeMap::from([("text-muted".into(), hex("#3b3129"))]));
+
+    let child: Pack = serde_json::from_str(
+        r##"{"name":"child","version":1,"accent":{"seed":"#0f9d58","derive":true}}"##,
+    )
+    .unwrap();
+    let completed = complete_from(child, &base);
+    assert_eq!(check(&completed), Vec::new());
+    assert_eq!(completed.colors.len(), 3);
+    assert_eq!(completed.typography.family.sans, "Warm Sans");
+    assert_eq!(completed.space.unit, 6.0);
+    assert_eq!(completed.motion.fast, 110);
+    assert_eq!(completed.motion.easing, "ease-out");
+    assert_eq!(completed.appearance.light["hue-3"], hex("#8a5a2b"));
+    assert_eq!(
+        completed.appearance.high_contrast_light.as_ref().unwrap()["text-muted"],
+        hex("#3b3129")
+    );
+}
+
+#[test]
+fn ensure_contrast_falls_back_to_opposite_direction_when_threshold_guesses_short_side() {
+    let mid = hex("#767676"); // luminance ~0.181 > 0.18 -> primary walks to black (4.54:1)
+    let just_under = Rgba([119, 117, 119, 255]); // luminance ~0.17976 <= 0.18 -> white caps at 4.570, black reaches 4.595
+    let chosen = ensure_contrast(just_under, just_under, 4.58);
+    assert!(
+        contrast(chosen, just_under) >= 4.58,
+        "opposite direction reached 4.58:1 ({:.3})",
+        contrast(chosen, just_under)
+    );
+    assert!(contrast(ensure_contrast(mid, mid, 4.54), mid) >= 4.54);
+}

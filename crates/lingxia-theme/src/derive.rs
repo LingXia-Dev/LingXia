@@ -516,11 +516,13 @@ fn away(color: Rgba, end: f64, passes: impl Fn(Rgba) -> bool) -> Rgba {
     at(far)
 }
 
-/// One palette being filled in. `written` marks what the pack set; `strong` builds against the
-/// high-contrast thresholds; `movable` lets a status color move to carry its text.
+/// One palette being filled in. `written` marks what the pack set; `locked` marks roles
+/// explicitly pinned in `high-contrast-*`; `strong` builds against the high-contrast thresholds;
+/// `movable` lets unlocked high-contrast roles move to carry their text.
 pub(crate) struct Build<'a> {
     pub palette: &'a mut [Rgba; ROLE_COUNT],
     pub written: [bool; ROLE_COUNT],
+    pub locked: [bool; ROLE_COUNT],
     pub dark: bool,
     pub strong: bool,
     pub movable: bool,
@@ -533,6 +535,10 @@ impl Build<'_> {
 
     fn has(&self, role: Role) -> bool {
         self.written[role as usize]
+    }
+
+    fn is_locked(&self, role: Role) -> bool {
+        self.locked[role as usize]
     }
 
     fn put(&mut self, role: Role, color: Rgba) {
@@ -559,7 +565,14 @@ impl Build<'_> {
         self.overlay();
         let tint = Tint::Chroma(self.pick(STATUS_TINT));
         for [status, on, soft, mark] in STATUSES {
-            self.family(status, on, soft, mark, tint, self.movable);
+            self.family(
+                status,
+                on,
+                soft,
+                mark,
+                tint,
+                self.movable && !self.is_locked(status),
+            );
         }
         // Before the solids, info and the knob are taken from the colors it moves.
         self.text_on_tints();
@@ -673,7 +686,9 @@ impl Build<'_> {
             .collect();
         all.extend_from_slice(washes);
         let passes = |color: Rgba| all.iter().all(|&ground| contrast(color, ground) >= need);
-        let fixed = |me: &Self, role: Role| me.has(role) && role.tier() == crate::Tier::Derived;
+        let fixed = |me: &Self, role: Role| {
+            me.is_locked(role) || (me.has(role) && role.tier() == crate::Tier::Derived)
+        };
         let color = self.get(role);
         if passes(color) {
             return;
@@ -692,6 +707,9 @@ impl Build<'_> {
             }
         }
         let text = self.get(role);
+        if self.is_locked(role) && contrast(text, floor) < need {
+            return;
+        }
         for &ground in grounds {
             if !SOFT_FILLS.contains(&ground) || fixed(self, ground) {
                 continue;
@@ -712,7 +730,7 @@ impl Build<'_> {
     /// Under high contrast a separator stands 3:1 off every ground it is drawn on: the floors,
     /// each soft fill and a `text/8` wash laid over surface or canvas. Moves only a boosted line.
     fn line_on_tints(&mut self) {
-        if !(self.strong && self.movable) {
+        if !(self.strong && self.movable) || self.is_locked(Role::Line) {
             return;
         }
         let floors = [Role::Surface, Role::Canvas, Role::SurfaceSunken].map(|role| self.get(role));
@@ -1040,7 +1058,7 @@ impl Build<'_> {
             self.palette[Role::Info as usize] = ensure_contrast(blue, surface, off);
         }
         let tint = Tint::Chroma(self.get(Role::Info).oklch().c * self.pick(SEED_TINT));
-        let movable = self.movable || !self.has(Role::Info);
+        let movable = (self.movable && !self.is_locked(Role::Info)) || !self.has(Role::Info);
         self.family(
             Role::Info,
             Role::OnInfo,
@@ -1053,6 +1071,9 @@ impl Build<'_> {
 
     /// The overlay moves away from the text read on it until that text reads.
     fn overlay(&mut self) {
+        if self.is_locked(Role::SurfaceOverlay) {
+            return;
+        }
         let mut overlay = self.get(Role::SurfaceOverlay);
         for (text, ratio) in [
             (Role::Text, 4.5),

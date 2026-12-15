@@ -669,15 +669,29 @@ mod tests {
         );
     }
 
+    fn set_roles(colors: &mut lingxia_theme::Colors, roles: &[(&str, u32)]) {
+        for &(role, rgb) in roles {
+            let [_, r, g, b] = rgb.to_be_bytes();
+            colors.insert(role.into(), lingxia_theme::Rgba([r, g, b, 0xff]));
+        }
+    }
+
     /// An lxapp whose `pages/game` pins dark and whose `pages/home` follows, with its own pack.
     fn pinned_app(root: &std::path::Path) -> crate::lxapp::TestApp {
         let mut pack = lingxia_theme::default_pack();
-        for (colors, surface) in [
-            (&mut pack.appearance.light, [0xee, 0xf3, 0xf8, 0xff]),
-            (&mut pack.appearance.dark, [0x1b, 0x24, 0x33, 0xff]),
-        ] {
-            colors.insert("surface".into(), lingxia_theme::Rgba(surface));
-        }
+        // Each surface comes with the roles that keep its pairs passing: a failing pack renders as the default.
+        set_roles(
+            &mut pack.appearance.light,
+            &[
+                ("surface", 0xeef3f8),
+                ("line", 0xd9dee9),
+                ("text-faint", 0x838b9b),
+            ],
+        );
+        set_roles(
+            &mut pack.appearance.dark,
+            &[("surface", 0x1b2433), ("text", 0xedf0f7)],
+        );
         std::fs::create_dir_all(root.join("pages")).unwrap();
         std::fs::write(
             root.join("theme.json"),

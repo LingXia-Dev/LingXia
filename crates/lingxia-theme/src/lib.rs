@@ -46,32 +46,97 @@ pub fn app_pack(key: &str) -> Option<Pack> {
         .cloned()
 }
 
-/// `pack` with every authored and fixed role, the accent seed and every scale step it leaves
-/// out taken from the default pack, so an lxapp pack may change only its accent. Derived roles
-/// and the near-blacks are never copied: [`resolve`] computes them from the pack's own colors.
+/// `pack` with every role, the accent seed and every scale step it leaves out taken from the
+/// default pack, so an lxapp pack may change only its accent. A pack that brings its own accent
+/// takes none of the base's accent-derived roles or knob, and one with its own dark canvas none
+/// of its near-blacks: [`resolve`] computes those from the pack's own colors.
 pub fn complete(pack: Pack) -> Pack {
     complete_from(pack, &default_pack())
 }
 
 /// [`complete`] from `base`, itself complete, in place of the default pack.
 pub fn complete_from(mut pack: Pack, base: &Pack) -> Pack {
-    let own_accent = [&pack.appearance.light, &pack.appearance.dark]
-        .iter()
-        .any(|colors| colors.contains_key(Role::Accent.name()));
-    if pack.accent.is_none() && !own_accent {
+    let default_ref = default_pack();
+    let own_light = pack.appearance.light.clone();
+    let own_dark = pack.appearance.dark.clone();
+    let both_own_accent =
+        own_light.contains_key(Role::Accent.name()) && own_dark.contains_key(Role::Accent.name());
+    let any_own_accent =
+        own_light.contains_key(Role::Accent.name()) || own_dark.contains_key(Role::Accent.name());
+    let replaces_accent = pack.accent.is_some() || any_own_accent;
+    if pack.accent.is_none() && !both_own_accent {
         pack.accent = base.accent;
     }
-    for (colors, defaults) in [
-        (&mut pack.appearance.light, &base.appearance.light),
-        (&mut pack.appearance.dark, &base.appearance.dark),
+    let own_dark_canvas = own_dark.contains_key(Role::Canvas.name());
+    let is_accent_derived = |role: Role| {
+        ACCENT_FAMILY.contains(&role) || matches!(role, Role::Chart1 | Role::Hue1 | Role::Hue1Soft)
+    };
+    for (colors, defaults, def_side) in [
+        (
+            &mut pack.appearance.light,
+            &base.appearance.light,
+            &default_ref.appearance.light,
+        ),
+        (
+            &mut pack.appearance.dark,
+            &base.appearance.dark,
+            &default_ref.appearance.dark,
+        ),
     ] {
-        for (role, color) in defaults {
-            if Role::from_name(role).is_some_and(|role| {
-                role.tier() != Tier::Derived && !NEAR_BLACKS.contains(&role) && role != Role::Knob
-            }) {
-                colors.entry(role.clone()).or_insert(*color);
+        for (role_name, color) in defaults {
+            let Some(role) = Role::from_name(role_name) else {
+                continue;
+            };
+            let copy = if NEAR_BLACKS.contains(&role) {
+                !own_dark_canvas && def_side.get(role_name) != Some(color)
+            } else if role == Role::Knob {
+                !replaces_accent && def_side.get(role_name) != Some(color)
+            } else if role.tier() == Tier::Derived {
+                !(replaces_accent && is_accent_derived(role))
+            } else {
+                true
+            };
+            if copy {
+                colors.entry(role_name.clone()).or_insert(*color);
             }
         }
+    }
+    for (hc, base_hc, own_side) in [
+        (
+            &mut pack.appearance.high_contrast_light,
+            &base.appearance.high_contrast_light,
+            &own_light,
+        ),
+        (
+            &mut pack.appearance.high_contrast_dark,
+            &base.appearance.high_contrast_dark,
+            &own_dark,
+        ),
+    ] {
+        let Some(base_colors) = base_hc else {
+            continue;
+        };
+        let inherited: Colors = base_colors
+            .iter()
+            .filter(|(role_name, _)| {
+                !own_side.contains_key(*role_name)
+                    && Role::from_name(role_name).is_none_or(|role| {
+                        !(replaces_accent && (is_accent_derived(role) || role == Role::Knob))
+                    })
+            })
+            .map(|(k, v)| (k.clone(), *v))
+            .collect();
+        if !inherited.is_empty() {
+            let target = hc.get_or_insert_with(Colors::new);
+            for (k, v) in inherited {
+                target.entry(k).or_insert(v);
+            }
+        }
+    }
+    for (name, color) in &base.colors {
+        pack.colors
+            .entry(name.clone())
+            .or_insert_with(|| color.clone());
     }
     for (values, defaults) in [
         (&mut pack.typography.scale, &base.typography.scale),
@@ -81,6 +146,46 @@ pub fn complete_from(mut pack: Pack, base: &Pack) -> Pack {
         for (key, value) in defaults {
             values.entry(key.clone()).or_insert(*value);
         }
+    }
+    for (slot, base_slot) in [
+        (
+            &mut pack.typography.family.sans,
+            &base.typography.family.sans,
+        ),
+        (
+            &mut pack.typography.family.serif,
+            &base.typography.family.serif,
+        ),
+        (
+            &mut pack.typography.family.mono,
+            &base.typography.family.mono,
+        ),
+    ] {
+        if slot == SYSTEM_FAMILY && base_slot != SYSTEM_FAMILY {
+            slot.clone_from(base_slot);
+        }
+    }
+    if (pack.space.unit - Space::default().unit).abs() < f32::EPSILON {
+        pack.space.unit = base.space.unit;
+    }
+    let def_motion = Motion::default();
+    if pack.motion.fast == def_motion.fast {
+        pack.motion.fast = base.motion.fast;
+    }
+    if pack.motion.base == def_motion.base {
+        pack.motion.base = base.motion.base;
+    }
+    if pack.motion.slow == def_motion.slow {
+        pack.motion.slow = base.motion.slow;
+    }
+    if pack.motion.easing == def_motion.easing {
+        pack.motion.easing.clone_from(&base.motion.easing);
+    }
+    if pack.motion.enter == def_motion.enter {
+        pack.motion.enter.clone_from(&base.motion.enter);
+    }
+    if pack.motion.exit == def_motion.exit {
+        pack.motion.exit.clone_from(&base.motion.exit);
     }
     pack
 }
@@ -373,12 +478,13 @@ const NEAR_BLACKS: [Role; 3] = [Role::Scrim, Role::Media, Role::MediaCanvas];
 /// contrast, then every derived role it left out, built to pass its pairs. A color the pack
 /// wrote is proven by [`check`], not here.
 pub fn resolve(pack: &Pack, prefs: &Prefs) -> Result<ResolvedTheme, String> {
-    let (base, explicit_high_contrast) = colors_for(pack, prefs.appearance, prefs.high_contrast);
+    let (normal, explicit_hc) = colors_for(pack, prefs.appearance, prefs.high_contrast);
     let seeded = pack.accent.filter(|accent| accent.derive);
     // Only a user accent overrides what the pack wrote for its own seed.
     let picked = seeded.is_some_and(|accent| prefs.accent.is_some_and(|user| user != accent.seed));
     let mut palette = [Rgba([0, 0, 0, 255]); ROLE_COUNT];
     let mut written = [false; ROLE_COUNT];
+    let mut locked = [false; ROLE_COUNT];
     for role in Role::ALL {
         // The knob follows the track, so a user accent drops a written one with the family.
         if picked && (ACCENT_FAMILY.contains(&role) || role == Role::Knob) {
@@ -388,7 +494,13 @@ pub fn resolve(pack: &Pack, prefs: &Prefs) -> Result<ResolvedTheme, String> {
         if derive::is_shade(role) {
             continue;
         }
-        if let Some(color) = base.get(role.name()) {
+        if let Some(color) = explicit_hc.and_then(|hc| hc.get(role.name())) {
+            palette[slot] = *color;
+            written[slot] = true;
+            locked[slot] = true;
+            continue;
+        }
+        if let Some(color) = normal.get(role.name()) {
             palette[slot] = *color;
             written[slot] = true;
             continue;
@@ -396,7 +508,7 @@ pub fn resolve(pack: &Pack, prefs: &Prefs) -> Result<ResolvedTheme, String> {
         palette[slot] = match role {
             _ if role.tier() == Tier::Derived => continue,
             Role::Knob => Some(Rgba([255, 255, 255, 255])),
-            _ if NEAR_BLACKS.contains(&role) => near_black(pack, base, role, prefs.appearance),
+            _ if NEAR_BLACKS.contains(&role) => near_black(pack, normal, role, prefs.appearance),
             _ => None,
         }
         .ok_or_else(|| format!("THEME: {} has no {}", pack.name, role.name()))?;
@@ -419,8 +531,7 @@ pub fn resolve(pack: &Pack, prefs: &Prefs) -> Result<ResolvedTheme, String> {
         );
         placed[overlay] = true;
     }
-    let boost = prefs.high_contrast && !explicit_high_contrast;
-    if boost {
+    if prefs.high_contrast {
         for _ in 0..2 {
             for &(foreground, background, ratio) in CONTRAST {
                 let (fg, bg) = (foreground as usize, background as usize);
@@ -428,9 +539,11 @@ pub fn resolve(pack: &Pack, prefs: &Prefs) -> Result<ResolvedTheme, String> {
                     continue;
                 }
                 let target = boosted(ratio);
-                palette[fg] = ensure_contrast(palette[fg], palette[bg], target);
-                // A foreground already at black or white leaves only the background to move.
-                if contrast(palette[fg], palette[bg]) < target {
+                if !locked[fg] {
+                    palette[fg] = ensure_contrast(palette[fg], palette[bg], target);
+                }
+                // A foreground already at black or white leaves only an unlocked background to move.
+                if !locked[fg] && !locked[bg] && contrast(palette[fg], palette[bg]) < target {
                     palette[bg] = ensure_contrast(palette[bg], palette[fg], target);
                 }
             }
@@ -449,9 +562,10 @@ pub fn resolve(pack: &Pack, prefs: &Prefs) -> Result<ResolvedTheme, String> {
     derive::Build {
         palette: &mut palette,
         written,
+        locked,
         dark: prefs.appearance == Appearance::Dark,
         strong: prefs.high_contrast,
-        movable: boost,
+        movable: prefs.high_contrast,
     }
     .run(seed, &sides);
     if !written[Role::Selection as usize] {
@@ -665,17 +779,17 @@ fn check_app_colors(pack: &Pack, problems: &mut Vec<Problem>) {
     }
 }
 
-fn colors_for(pack: &Pack, appearance: Appearance, high_contrast: bool) -> (&Colors, bool) {
+fn colors_for(
+    pack: &Pack,
+    appearance: Appearance,
+    high_contrast: bool,
+) -> (&Colors, Option<&Colors>) {
     let set = &pack.appearance;
     match (appearance, high_contrast) {
-        (Appearance::Light, true) if set.high_contrast_light.is_some() => {
-            (set.high_contrast_light.as_ref().unwrap(), true)
-        }
-        (Appearance::Dark, true) if set.high_contrast_dark.is_some() => {
-            (set.high_contrast_dark.as_ref().unwrap(), true)
-        }
-        (Appearance::Light, _) => (&set.light, false),
-        (Appearance::Dark, _) => (&set.dark, false),
+        (Appearance::Light, true) => (&set.light, set.high_contrast_light.as_ref()),
+        (Appearance::Dark, true) => (&set.dark, set.high_contrast_dark.as_ref()),
+        (Appearance::Light, false) => (&set.light, None),
+        (Appearance::Dark, false) => (&set.dark, None),
     }
 }
 
