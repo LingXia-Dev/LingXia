@@ -29,14 +29,14 @@ fn timers_run_by_due_time_then_creation_order_and_a_cleared_one_never_runs() {
     let page = page("");
     js(
         &page,
-        "setTimeout(()=>log.push('late'),15);setTimeout((a,b)=>log.push(a+b),0,'a','b');\
+        "setTimeout(()=>log.push('late'),200);setTimeout((a,b)=>log.push(a+b),0,'a','b');\
          const gone=setTimeout(()=>log.push('cleared'),0);setTimeout(()=>log.push('second'),0);\
          clearTimeout(gone);queueMicrotask(()=>log.push('micro'));''",
     );
     assert_eq!(js(&page, "log.join()"), "micro");
     after(&page, 5);
     assert_eq!(js(&page, "log.join()"), "micro,ab,second");
-    after(&page, 20);
+    after(&page, 220);
     assert_eq!(js(&page, "log.join()"), "micro,ab,second,late");
     assert_eq!(page.take_standard_due(), Some(None), "nothing waits");
 }
