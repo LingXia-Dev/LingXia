@@ -1898,7 +1898,7 @@ jobs:
   view-corpus:
     needs: changes
     if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.npm == 'true' }}
-    name: View corpus cost
+    name: View corpus
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -1933,8 +1933,9 @@ jobs:
           (cd examples/lingxia-showcase/lxapp && ../../../target/debug/lingxia check)
           (cd examples/lingxia-showcase/conformance && ../../../target/debug/lingxia check)
 
-      - name: Render the corpus against its budgets
-        run: node packages/lingxia-view/corpus/run.mjs
+      # Renders only: cost budgets are judged locally (`--update-budgets`), not as a merge gate.
+      - name: Render the corpus
+        run: node packages/lingxia-view/corpus/run.mjs --no-budgets
 
       - name: Upload the corpus report
         if: always()

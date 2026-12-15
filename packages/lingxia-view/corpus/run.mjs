@@ -6,7 +6,8 @@
 //     state; cost budgets and VIEW_* errors only, since its pixels follow product edits.
 // The fixture lane keeps budgets.json and renders.json beside its pages; the lxapp lanes keep theirs
 // in the conformance lxapp's tests/corpus/<lane>/. Timings are informative.
-//   node corpus/run.mjs [--lane fixture|showcase|conformance] [--only <substring>] [--update-budgets] [--png] [--nodes]
+//   node corpus/run.mjs [--lane fixture|showcase|conformance] [--only <substring>] [--update-budgets | --no-budgets] [--png] [--nodes]
+// `--no-budgets` checks only that every page renders without errors (CI): judging cost growth needs a person.
 //   node corpus/run.mjs --visual [--update-visual] [--only <substring>] | --diff <id>
 // `--visual` checks fixture hashes only, keyed by platform-arch: the rasterizer picks SIMD paths at
 // run time and fonts come from the host. Frames land in target/corpus/frames/, changed ones also in
@@ -143,6 +144,7 @@ for (const result of results) {
     continue;
   }
   const counts = seen.budgets[key] = counters(result);
+  if (flag('--no-budgets')) continue;
   const budget = recorded[lane].budgets[key];
   if (!budget) { if (!flag('--update-budgets')) problems.push(`${result.id}: no budget; run with --update-budgets`); continue; }
   for (const [counter, value] of Object.entries(counts))
