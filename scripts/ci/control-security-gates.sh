@@ -22,6 +22,7 @@ verify_inputs() {
     crates/lingxia/Cargo.toml
     crates/lingxia/tests/fixtures/authority-escape/Cargo.toml
     crates/lingxia/tests/fixtures/authority-escape/src/main.rs
+    crates/lingxia/tests/fixtures/authority-escape/src/bin/sealed.rs
     packages/lingxia-webview/package.json
     scripts/ci/authority-escape-gate.sh
     lingxia-sdk/android/gradlew

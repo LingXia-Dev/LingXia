@@ -119,6 +119,7 @@ run_gate() {
     cargo check \
       --manifest-path "$FIXTURE_MANIFEST" \
       --all-features \
+      --keep-going \
       --color never >"$output" 2>&1
   status=$?
   set -e
