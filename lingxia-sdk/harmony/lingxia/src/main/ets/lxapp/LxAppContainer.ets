@@ -38,7 +38,7 @@ import {
 import { localizedString } from '../app/DisplayLanguageResources';
 import { accessibility } from '@kit.AccessibilityKit';
 import { StatusBarArbiter } from './StatusBarArbiter';
-import { CapsuleMenuManager, CapsuleMenuBottomSheetComponent } from './CapsuleMenuBottomSheet';
+import { CapsuleMenuManager } from './CapsuleMenuBottomSheet';
 
 // Container-specific constants
 const SYSTEM_STATUS_BAR_HEIGHT = 44;     // Default status bar height
@@ -1028,9 +1028,6 @@ export struct LxAppContainer {
       }
 
       this.buildSchemeFade()
-
-      // Capsule menu bottom sheet - renders on top of everything
-      CapsuleMenuBottomSheetComponent()
 
 	    }
 	    .width('100%')

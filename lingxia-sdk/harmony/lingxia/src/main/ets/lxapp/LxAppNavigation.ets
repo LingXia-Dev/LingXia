@@ -6,6 +6,7 @@ import { LxLog } from '../app/LxLog';
 import { Lingxia } from '../app/Lingxia';
 import { LxApp } from './LxApp';
 import { LxAppContainer } from './LxAppContainer';
+import { CapsuleMenuBottomSheetComponent } from './CapsuleMenuBottomSheet';
 import { SplashResources } from './SplashOverlay';
 import { extractWebTag, pauseAllComponentsByAppId } from './WebViewBridge';
 import { onLxappOpened, onLxappClosed, getTabBar, TabBarItem, TabBarState, getCurrentLxapp, CurrentLxApp, onLxappEvent, UiEventType, splashMarkLaunchFace, gpuPagesCancelTouches } from 'liblingxia.so';
@@ -168,25 +169,22 @@ export struct LxAppNavigation {
     return navigation !== null && navigation.handleEntryBackPress();
   }
 
-  // Two guest slots over home: an opener shown full screen and a sheet above it.
-  // An lxapp keeps one slot (one container, so one owner of its WebViews) for
-  // as long as it is mounted; full screen or sheet is only how the slot draws.
-  // Unmounting a container destroys its WebViews, so a closed guest is hidden.
-  @State private guestA: GuestSlot = new GuestSlot()
-  @State private guestB: GuestSlot = new GuestSlot()
+  // One slot per opened guest lxapp over home. An lxapp keeps its own slot
+  // (one container, so one owner of its WebViews) for as long as it is mounted;
+  // full screen or sheet is only how the slot draws. Unmounting a container
+  // destroys its ArkWeb instances while Rust still holds their webtags, so
+  // closed guests stay hidden in their own slot instead of being overwritten.
+  @State private guests: GuestSlot[] = []
   @State private sheetExpanded: boolean = false
   @State private sheetHeightRatio: number = 0.7
   @State private sheetExpandable: boolean = true
   @State private sheetDismissible: boolean = true
   // Each slot's sheet offset, so one sliding out never moves the next.
-  @State private dragA: number = 0
-  @State private dragB: number = 0
+  @State private drags: number[] = []
   // Each slot's sheet height while a drag, settle or exit overrides its detent, else -1.
-  @State private sheetHeightA: number = -1
-  @State private sheetHeightB: number = -1
+  @State private sheetHeights: number[] = []
   // Per slot, set while the sheet's height moves: its app reads the size once it rests.
-  @State private sheetMovingA: boolean = false
-  @State private sheetMovingB: boolean = false
+  @State private sheetMovings: boolean[] = []
   // Height of the area a guest slot fills, in vp; 0 until measured.
   @State private slotHeight: number = 0
   // Top system-bar/cutout inset in vp; the window lays out full screen, so the
@@ -199,14 +197,14 @@ export struct LxAppNavigation {
   private sheetDragStartTop: number = Number.NaN
   // Where the current touch went down, in the card's coordinates; -1 when unknown.
   private sheetTouchDownY: number = -1
-  private sheetAnimators: (AnimatorResult | null)[] = [null, null]
+  private sheetAnimators: (AnimatorResult | null)[] = []
   // The downward speed of the drag that dismissed the sheet, for its slide-out.
   private sheetReleaseVelocity: number = 0
   private keyboardWindow: window.Window | null = null
   private onKeyboardHeight: ((height: number) => void) | null = null
   // Per slot, bumped by each show and hide, so an exit animation that finishes
   // after the slot's next open does not hide it.
-  private closeTokens: number[] = [0, 0]
+  private closeTokens: number[] = []
 
   // Navigation state for triggering path changes
   @State private navigationTrigger: number = 0
@@ -612,60 +610,44 @@ export struct LxAppNavigation {
   }
 
   private guest(index: number): GuestSlot {
-    return index === 0 ? this.guestA : this.guestB;
+    return this.guests[index];
   }
 
   private setGuest(index: number, slot: GuestSlot): void {
-    if (index === 0) {
-      this.guestA = slot;
-    } else {
-      this.guestB = slot;
-    }
+    this.guests[index] = slot;
   }
 
   private drag(index: number): number {
-    return index === 0 ? this.dragA : this.dragB;
+    return this.drags[index] ?? 0;
   }
 
   private setDrag(index: number, value: number): void {
-    if (index === 0) {
-      this.dragA = value;
-    } else {
-      this.dragB = value;
-    }
+    this.drags[index] = value;
   }
 
   private sheetHeightOverride(index: number): number {
-    return index === 0 ? this.sheetHeightA : this.sheetHeightB;
+    return this.sheetHeights[index] ?? -1;
   }
 
   private setSheetHeightOverride(index: number, value: number): void {
-    if (index === 0) {
-      this.sheetHeightA = value;
-    } else {
-      this.sheetHeightB = value;
-    }
+    this.sheetHeights[index] = value;
   }
 
   private sheetMoving(index: number): boolean {
-    return index === 0 ? this.sheetMovingA : this.sheetMovingB;
+    return this.sheetMovings[index] ?? false;
   }
 
   private setSheetMoving(index: number, moving: boolean): void {
-    if (index === 0) {
-      this.sheetMovingA = moving;
-    } else {
-      this.sheetMovingB = moving;
-    }
+    this.sheetMovings[index] = moving;
   }
 
   private guestIndexOf(appId: string): number {
-    return this.guestA.appId === appId ? 0 : (this.guestB.appId === appId ? 1 : -1);
+    return this.guests.findIndex((slot: GuestSlot) => slot.appId === appId);
   }
 
   /** The lxapp shown as the sheet, or ''. */
   private sheetAppId(): string {
-    for (const slot of [this.guestA, this.guestB]) {
+    for (const slot of this.guests) {
       if (slot.visible && slot.sheet && !slot.closing) {
         return slot.appId;
       }
@@ -674,47 +656,41 @@ export struct LxAppNavigation {
   }
 
   private fullGuestVisible(): boolean {
-    return (this.guestA.visible && !this.guestA.sheet) || (this.guestB.visible && !this.guestB.sheet);
+    return this.guests.some((slot: GuestSlot) => slot.visible && !slot.sheet);
   }
 
-  /**
-   * The slot `appId` goes in: its own when mounted, else a hidden one, else a
-   * sheet sliding out; with both showing, the slot being replaced (the sheet
-   * the runtime is closing), never a live full-screen guest.
-   */
-  private pickGuestSlot(appId: string, sheet: boolean): number {
+  /** Return `appId`'s dedicated slot, allocating a new one so no hidden guest's WebViews are torn down. */
+  private ensureGuestSlot(appId: string): number {
     const own: number = this.guestIndexOf(appId);
     if (own >= 0) {
       return own;
     }
-    if (!this.guestA.visible) {
-      return 0;
-    }
-    if (!this.guestB.visible) {
-      return 1;
-    }
-    if (this.guestA.closing || this.guestB.closing) {
-      return this.guestA.closing ? 0 : 1;
-    }
-    if (sheet) {
-      return this.guestA.sheet ? 0 : 1;
-    }
-    return this.guestA.sheet ? 1 : 0;
+    this.drags.push(0);
+    this.sheetHeights.push(-1);
+    this.sheetMovings.push(false);
+    this.sheetAnimators.push(null);
+    this.closeTokens.push(0);
+    this.guests.push(new GuestSlot(appId));
+    return this.guests.length - 1;
   }
 
   private showGuest(appId: string, webtag: string, sheet: boolean): void {
-    const index: number = this.pickGuestSlot(appId, sheet);
-    const other: number = 1 - index;
-    const under: GuestSlot = this.guest(other);
-    if (under.visible && (under.closing || (!sheet && !under.sheet))) {
-      // One full-screen guest at a time; the one under keeps its WebViews. A sheet
-      // still sliding out goes at once rather than over what replaces it.
-      this.closeTokens[other]++;
-      this.stopSheetAnimation(other);
-      this.setGuest(other, under.with(false));
-      this.setDrag(other, 0);
-      this.setSheetHeightOverride(other, -1);
-      this.setSheetMoving(other, false);
+    const index: number = this.ensureGuestSlot(appId);
+    for (let other = 0; other < this.guests.length; other++) {
+      if (other === index) {
+        continue;
+      }
+      const under: GuestSlot = this.guests[other];
+      if (under.visible && (under.closing || (!sheet && !under.sheet) || (sheet && under.sheet))) {
+        // One full-screen guest and one sheet at a time; hidden guests keep their WebViews.
+        // A sheet still sliding out goes at once rather than over what replaces it.
+        this.closeTokens[other]++;
+        this.stopSheetAnimation(other);
+        this.setGuest(other, under.with(false));
+        this.setDrag(other, 0);
+        this.setSheetHeightOverride(other, -1);
+        this.setSheetMoving(other, false);
+      }
     }
     const current: GuestSlot = this.guest(index);
     const alreadyShown: boolean =
@@ -835,9 +811,9 @@ export struct LxAppNavigation {
 
       if (appId === this.homeAppId) {
         hilog.info(DOMAIN, TAG, `Showing home app page: ${webtag}`);
-        for (const index of [0, 1]) {
-          if (this.guest(index).visible && !this.guest(index).sheet) {
-            this.setGuest(index, this.guest(index).with(false));
+        for (let index = 0; index < this.guests.length; index++) {
+          if (this.guests[index].visible && !this.guests[index].sheet) {
+            this.setGuest(index, this.guests[index].with(false));
           }
         }
         this.presentHomePage(webtag);
@@ -1360,7 +1336,7 @@ export struct LxAppNavigation {
   }
 
   aboutToDisappear(): void {
-    for (const index of [0, 1]) {
+    for (let index = 0; index < this.sheetAnimators.length; index++) {
       this.stopSheetAnimation(index);
     }
     if (this.keyboardWindow !== null && this.onKeyboardHeight !== null) {
@@ -1410,12 +1386,9 @@ export struct LxAppNavigation {
         this.buildLoadingPage()
       }
 
-      if (this.guestA.appId.length > 0) {
-        this.buildGuestSlot(0);
-      }
-      if (this.guestB.appId.length > 0) {
-        this.buildGuestSlot(1);
-      }
+      ForEach(this.guests, (slot: GuestSlot, index: number) => {
+        this.buildGuestSlot(index);
+      }, (slot: GuestSlot) => slot.appId)
 
 
       // Surfaces and the side panel sit above the app containers and below toast and dialogs,
@@ -1453,6 +1426,11 @@ export struct LxAppNavigation {
       // In-app browser
       LxAppBrowser()
         .zIndex(10009)
+
+      // Capsule menu bottom sheet: once at window level so a hidden guest
+      // container never steals the singleton ref or clips the scrim to a sheet.
+      CapsuleMenuBottomSheetComponent()
+        .zIndex(15000)
 
       // Custom edge-swipe back gesture zone
       this.buildEdgeBackSwipeZone()
