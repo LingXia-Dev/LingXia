@@ -1,11 +1,13 @@
-import {
-  lx,
-  type FileHandle,
-  type FileHandleWriteOptions,
-  type PickEditableFileResult,
-  type PickFileResult,
-  type SaveFileResult,
-} from '../index.js';
+import type {
+  FileHandle,
+  FileHandleWriteOptions,
+  Lx,
+  PickEditableFileResult,
+  PickFileResult,
+  SaveFileResult,
+} from '../src/index.js';
+
+declare const lx: Lx;
 import type { TerminalSettingsWriteResult } from '../src/internal/terminal-settings.js';
 
 // pick.file overloads: default -> PickedFile; mode: 'readwrite' -> FileHandle.
