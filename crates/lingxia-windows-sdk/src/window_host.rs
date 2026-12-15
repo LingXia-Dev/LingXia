@@ -11690,7 +11690,10 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 #[cfg(feature = "runtime")]
                 dismiss_tray_popover_on_deactivate(hwnd, wparam);
                 dismiss_surface_on_deactivate(hwnd, wparam, lparam);
+                #[cfg(feature = "components")]
                 dispatch_host_focus(hwnd, active);
+                #[cfg(not(feature = "components"))]
+                let _ = active;
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WindowsAndMessaging::WM_ACTIVATEAPP => {
@@ -13246,6 +13249,7 @@ fn dispatch_host_lifecycle_visibility(hwnd: HWND) {
 }
 
 /// Input focus belongs to the lxapps whose pages `hwnd` shows, not to whichever lxapp is current.
+#[cfg(feature = "components")]
 fn dispatch_host_focus(hwnd: HWND, focused: bool) {
     let mut appids: Vec<String> = shown_webtag_keys_in_host(hwnd)
         .iter()
