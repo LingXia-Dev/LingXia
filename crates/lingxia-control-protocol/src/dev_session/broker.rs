@@ -939,7 +939,7 @@ mod tests {
             path: "/work/lumen".into(),
         };
         write_attached(dir.path(), std::slice::from_ref(&lumen)).unwrap();
-        assert_eq!(read_attached(&host), [lumen.clone()]);
+        assert_eq!(read_attached(&host), std::slice::from_ref(&lumen));
         // The list stays out of the record, so a broker of any build serves it.
         host.attached = vec![lumen];
         let wire = serde_json::to_value(&host).unwrap();
