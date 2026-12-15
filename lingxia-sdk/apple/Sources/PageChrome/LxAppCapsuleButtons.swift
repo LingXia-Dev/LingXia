@@ -17,13 +17,15 @@ class LxAppCapsuleButtons {
     static let CAPSULE_BUTTON_TAG = 9999
 
     #if os(iOS)
-    static weak var capsuleButtonView: UIView?
+    private static weak var hostCapsuleButtonView: UIView?
+    private static weak var sheetCapsuleButtonView: UIView?
+    static var capsuleButtonView: UIView? { sheetCapsuleButtonView ?? hostCapsuleButtonView }
     private static var capsuleTopConstraint: NSLayoutConstraint?
     private static var capsuleTrailingConstraint: NSLayoutConstraint?
     /// How far a docked side panel pushes the capsule in from the trailing edge.
     private static var trailingInset: CGFloat = 0
 
-    static func addCapsuleButton(to viewController: UIViewController) {
+    static func addCapsuleButton(to viewController: UIViewController, includesStatusBar: Bool = true) {
         guard viewController.view.viewWithTag(CAPSULE_BUTTON_TAG) == nil else { return }
 
         let capsuleButtons = LxAppUnifiedCapsuleView(
@@ -42,23 +44,29 @@ class LxAppCapsuleButtons {
         hostingController.view.backgroundColor = UIColor.clear
         hostingController.view.tag = CAPSULE_BUTTON_TAG
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-        capsuleButtonView = hostingController.view
+        if includesStatusBar {
+            hostCapsuleButtonView = hostingController.view
+        } else {
+            sheetCapsuleButtonView = hostingController.view
+        }
 
         viewController.view.addSubview(hostingController.view)
         viewController.addChild(hostingController)
         hostingController.didMove(toParent: viewController)
 
-        let statusBarHeight = LxAppTheme.getStatusBarHeight()
+        let statusBarHeight = includesStatusBar ? LxAppTheme.getStatusBarHeight() : 0
         let topMargin = LxAppTheme.Metrics.calculateCapsuleTop(statusBarHeight: statusBarHeight)
         let topConstraint = hostingController.view.topAnchor.constraint(
             equalTo: viewController.view.topAnchor, constant: topMargin
         )
-        capsuleTopConstraint = topConstraint
         let trailingConstraint = hostingController.view.trailingAnchor.constraint(
             equalTo: viewController.view.trailingAnchor,
-            constant: -(LxAppTheme.Metrics.capsuleTrailingMargin + trailingInset)
+            constant: -(LxAppTheme.Metrics.capsuleTrailingMargin + (includesStatusBar ? trailingInset : 0))
         )
-        capsuleTrailingConstraint = trailingConstraint
+        if includesStatusBar {
+            capsuleTopConstraint = topConstraint
+            capsuleTrailingConstraint = trailingConstraint
+        }
 
         NSLayoutConstraint.activate([
             hostingController.view.widthAnchor.constraint(equalToConstant: LxAppTheme.Metrics.capsuleButtonWidth),
@@ -103,11 +111,14 @@ class LxAppCapsuleButtons {
     static func removeCapsuleButton(from viewController: UIViewController) {
         let capsule = viewController.view.viewWithTag(CAPSULE_BUTTON_TAG)
         capsule?.removeFromSuperview()
-        if capsule === capsuleButtonView {
-            capsuleButtonView = nil
+        if capsule === sheetCapsuleButtonView {
+            sheetCapsuleButtonView = nil
         }
-        capsuleTopConstraint = nil
-        capsuleTrailingConstraint = nil
+        if capsule === hostCapsuleButtonView {
+            hostCapsuleButtonView = nil
+            capsuleTopConstraint = nil
+            capsuleTrailingConstraint = nil
+        }
     }
 
     /// Capsule in the current page's coordinate space (WebView CSS pixels or View points), or nil until laid out.

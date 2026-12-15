@@ -353,6 +353,7 @@ import UIKit
 
 @MainActor
 class iOSNavigationBarView: UIView, NavigationBarProtocol {
+    private let includesStatusBar: Bool
     private var hostingController: UIHostingController<ReactiveNavigationBarView>?
     private var currentState: NavigationBarState?
     private var statusBarBackgroundView: UIView?
@@ -360,7 +361,8 @@ class iOSNavigationBarView: UIView, NavigationBarProtocol {
     private let divider = UIView()
     var heightConstraint: NSLayoutConstraint?
 
-    override init(frame: CGRect) {
+    init(frame: CGRect = .zero, includesStatusBar: Bool = true) {
+        self.includesStatusBar = includesStatusBar
         super.init(frame: frame)
         backgroundColor = UIColor.clear
         clipsToBounds = false // Allow content to extend beyond bounds
@@ -368,6 +370,7 @@ class iOSNavigationBarView: UIView, NavigationBarProtocol {
     }
 
     required init?(coder: NSCoder) {
+        self.includesStatusBar = true
         super.init(coder: coder)
         backgroundColor = UIColor.clear
         clipsToBounds = false // Allow content to extend beyond bounds
@@ -415,7 +418,8 @@ class iOSNavigationBarView: UIView, NavigationBarProtocol {
 
         if let statusBarBg = statusBarBackgroundView {
             addSubview(statusBarBg)
-            let height = statusBarBg.heightAnchor.constraint(equalToConstant: LxAppTheme.getStatusBarHeight())
+            let status = includesStatusBar ? LxAppTheme.getStatusBarHeight() : 0
+            let height = statusBarBg.heightAnchor.constraint(equalToConstant: status)
             statusBarHeightConstraint = height
             NSLayoutConstraint.activate([
                 statusBarBg.topAnchor.constraint(equalTo: topAnchor),
@@ -477,7 +481,7 @@ class iOSNavigationBarView: UIView, NavigationBarProtocol {
     }
 
     private func refreshHeight() {
-        let status = LxAppTheme.getStatusBarHeight()
+        let status = includesStatusBar ? LxAppTheme.getStatusBarHeight() : 0
         if statusBarHeightConstraint?.constant != status {
             statusBarHeightConstraint?.constant = status
         }

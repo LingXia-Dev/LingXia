@@ -82,8 +82,12 @@ final class LxAppViewController: UIViewController, ObservableObject {
         return LxAppCore.getCurrentWebView()
     }
 
+    private var isSheetHosted: Bool {
+        sheetDismissHandler != nil
+    }
+
     private var statusBarHeight: CGFloat {
-        return LxAppTheme.getStatusBarHeight()
+        return isSheetHosted ? 0 : LxAppTheme.getStatusBarHeight()
     }
 
     private var navigationAreaHeight: CGFloat {
@@ -159,7 +163,9 @@ final class LxAppViewController: UIViewController, ObservableObject {
 
     public override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        LxAppCapsuleButtons.syncCapsuleTop()
+        if !isSheetHosted {
+            LxAppCapsuleButtons.syncCapsuleTop()
+        }
         reportSurfaceWidth()
         asideRegion?.layout()
     }
@@ -775,7 +781,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         if shouldShow {
             // Create capsule button if it doesn't exist
             if globalCapsuleButton == nil {
-                LxAppCapsuleButtons.addCapsuleButton(to: self)
+                LxAppCapsuleButtons.addCapsuleButton(to: self, includesStatusBar: !isSheetHosted)
                 globalCapsuleButton = view.viewWithTag(9999) // CAPSULE_BUTTON_TAG
             }
             globalCapsuleButton?.isHidden = false
@@ -1591,7 +1597,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
             return
         }
 
-        globalNavigationBar = LingXiaNavigationBar()
+        globalNavigationBar = LingXiaNavigationBar(includesStatusBar: !isSheetHosted)
         globalNavigationBar?.translatesAutoresizingMaskIntoConstraints = false
         rootContainer.addSubview(globalNavigationBar!)
 
