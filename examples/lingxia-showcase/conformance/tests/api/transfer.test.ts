@@ -514,15 +514,15 @@ test('accept PATCH and an empty file as a raw body', {
 test('deny an upload to a host the lxapp never trusted', {
   id: 'TRANSFER-UPLOAD-AUTH-001',
   covers: ['lx.network.upload'],
-  app: SHOWCASE_APP_ID,
+  // Home runs unrestricted; the web showcase's grant names only its chat service and loopback.
+  app: 'lingxia-showcase-web',
   timeout: 45_000,
   ...pending,
 }, async (t) => {
   const { app } = bindFixture(t, 'TRANSFER-UPLOAD-AUTH-001');
 
   // The host network grant governs uploads exactly as it governs downloads,
-  // and the file resolving first must not be mistaken for permission to send it. The refusal
-  // can wait on a resolver that takes seconds to say a reserved name does not exist.
+  // and the file resolving first must not be mistaken for permission to send it.
   const outcome = await app.logic.eval({ timeout: 30_000 }, async ({ lx }, sourceUrl): Promise<Caught> => {
     try {
       const source = await lx.network.download(sourceUrl).result;
