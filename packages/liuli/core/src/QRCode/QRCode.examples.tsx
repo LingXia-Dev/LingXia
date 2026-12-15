@@ -23,6 +23,19 @@ export function Link() {
   );
 }
 
+/** A brand mark centered in the code: level defaults to H and the center modules clear cleanly around it. */
+export function WithLogo() {
+  return (
+    <view className="flex-row items-center gap-4">
+      <QRCode value="https://lingxia.app" label="Code for LingXia" logo="public/lingxia-logo.png" size="lg" data-testid="with-logo" />
+      <view className="shrink min-w-0 gap-1">
+        <text className="text-callout font-semibold text-text">LingXia</text>
+        <text className="text-footnote text-muted">lingxia.app</text>
+      </view>
+    </view>
+  );
+}
+
 /** The three sizes. */
 export function Sizes() {
   return (
@@ -36,5 +49,5 @@ export function Sizes() {
 
 /** The home tile. */
 export function Specimen() {
-  return <QRCode value="https://example.com/liuli" label="Code for Liuli" size="sm" />;
+  return <QRCode value="https://lingxia.app" label="Code for LingXia" logo="public/lingxia-logo.png" size="sm" />;
 }

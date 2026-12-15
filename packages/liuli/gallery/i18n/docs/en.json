@@ -2011,6 +2011,10 @@
     "text": "Small, medium and large",
     "source": "6094bcf5"
   },
+  "QRCode.examples.WithLogo": {
+    "text": "With a center logo",
+    "source": "865251a2"
+  },
   "QRCode.lead": {
     "text": "Use a QR code to hand a link or a code to a phone held up to the screen.",
     "source": "2b432b5f"

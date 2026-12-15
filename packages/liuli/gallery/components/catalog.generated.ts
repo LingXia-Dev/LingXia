@@ -1257,7 +1257,8 @@ export const entries: GalleryEntry[] = [
       "scan",
       "share",
       "pair",
-      "join"
+      "join",
+      "logo"
     ]
   },
   {

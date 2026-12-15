@@ -170,3 +170,134 @@ test('qrCodeSVG: a standalone SVG of the same modules, with the quiet zone; a va
   assert.equal(area, modules.flat().filter(Boolean).length);
   assert.equal(textOf(screen.getByTestId('long')), 'threw');
 });
+
+test('WithLogo: centers a logo image, defaults to level H, clears center modules cleanly and keeps finders intact', async () => {
+  const screen = await renderExample('QRCode/QRCode', 'WithLogo');
+  const code = screen.getByTestId('with-logo');
+  assert.deepEqual([code.props.role, code.props.ariaLabel, code.props.width], ['img', 'Code for LingXia', 240]);
+  assert.equal(code.children.length, 2, 'vector modules and centered logo image');
+  const [vector, frame] = code.children;
+  const [logo] = frame.children;
+  assert.equal(vector.props.ariaHidden, 1);
+  assert.equal(frame.props.ariaHidden, 1);
+  assert.equal(logo.props.ariaHidden, 1);
+  assert.equal(logo.props.src ?? logo.props.imageSrc, 'public/lingxia-logo.png');
+  assert.equal(logo.props.width, logo.props.height);
+  assert.ok(logo.props.width > 0 && logo.props.width < 60);
+
+  const source = wire(vector.props.vectorSource);
+  // Encoded at level H with minVersion 3 -> version 4 (33x33) for 31-byte URL at level H.
+  const modules = encodeQR('https://lingxia.app', 'H', 15, 3);
+  const size = modules.length;
+  assert.deepEqual(source.viewBox, [0, 0, size + 8, size + 8]);
+  const drawn = modules.map(row => row.map(() => 0));
+  for (const path of source.paths.slice(1)) {
+    for (const [, x, y, w, h] of path.d.matchAll(/M(\d+) (\d+)h(\d+)v(\d+)h-\d+z/g)) {
+      for (let dy = 0; dy < Number(h); dy++) for (let dx = 0; dx < Number(w); dx++) drawn[Number(y) - 4 + dy][Number(x) - 4 + dx] += 1;
+    }
+  }
+  const cut = Math.max(7, Math.min(Math.floor(size * 0.22) | 1, size - 20));
+  const start = (size - cut) / 2;
+  const end = start + cut;
+  for (let y = start; y < end; y++) for (let x = start; x < end; x++) assert.equal(drawn[y][x], 0, 'center cutout cleared cleanly');
+  // Finders stay completely untouched.
+  const finder = (x, y) => [0, 1, 2, 3, 4, 5, 6].every(i => drawn[y][x + i] === 1 && drawn[y + 6][x + i] === 1 && drawn[y + i][x] === 1 && drawn[y + i][x + 6] === 1);
+  assert.ok(finder(0, 0) && finder(size - 7, 0) && finder(0, size - 7));
+});
+
+test('logo error: failing to load the logo falls back to the intact code without a cutout', async () => {
+  const value = 'https://example.com/team/harbor';
+  const screen = await renderPage(`
+    import { QRCode } from '@liulidesign/core/QRCode';
+    export function render() { return <page><QRCode value="${value}" label="Team" logo="public/missing.png" data-testid="code" /></page>; }
+  `);
+  const before = screen.getByTestId('code');
+  assert.equal(before.children.length, 2);
+  screen.image(before.children[1].children[0], 'error');
+  const after = screen.getByTestId('code');
+  assert.equal(after.children.length, 1, 'logo removed after load failure');
+  const source = wire(after.children[0].props.vectorSource);
+  const expected = encodeQR(value, 'M', 15);
+  assert.deepEqual(source.viewBox, [0, 0, expected.length + 8, expected.length + 8], 'reverts to default M level without cutout');
+});
+
+test('fitsQRCode with options: honors auto-H for logo and enforces 2 px/module ceiling for size', async () => {
+  const hLimit = qrRoom('', 'H', 15).limit;
+  const smMLimit = qrRoom('', 'M', 5).limit;
+  const smHLimit = qrRoom('', 'H', 5).limit;
+  const mdMLimit = qrRoom('', 'M', 13).limit;
+  const screen = await renderPage(`
+    import { fitsQRCode } from '@liulidesign/core/QRCode';
+    export function render() {
+      const results = {
+        logoFit: fitsQRCode('x'.repeat(${hLimit}), { logo: 'a.png' }),
+        logoOver: fitsQRCode('x'.repeat(${hLimit + 1}), { logo: 'a.png' }),
+        smFit: fitsQRCode('x'.repeat(${smMLimit}), { size: 'sm' }),
+        smDense: fitsQRCode('x'.repeat(${smMLimit + 1}), { size: 'sm' }),
+        smLogoFit: fitsQRCode('x'.repeat(${smHLimit}), { size: 'sm', logo: 'a.png' }),
+        smLogoDense: fitsQRCode('x'.repeat(${smHLimit + 1}), { size: 'sm', logo: 'a.png' }),
+        mdFit: fitsQRCode('x'.repeat(${mdMLimit}), { size: 'md' }),
+        mdDense: fitsQRCode('x'.repeat(${mdMLimit + 1}), { size: 'md' }),
+      };
+      return <page><text data-testid="out">{JSON.stringify(results)}</text></page>;
+    }
+  `);
+  assert.deepEqual(JSON.parse(textOf(screen.getByTestId('out'))), {
+    logoFit: true,
+    logoOver: false,
+    smFit: true,
+    smDense: false,
+    smLogoFit: true,
+    smLogoDense: false,
+    mdFit: true,
+    mdDense: false,
+  });
+});
+
+test('QRCode warns once when a code is too dense for its size or pairs a logo with low error correction', async () => {
+  const warned = [];
+  const warn = console.warn;
+  console.warn = message => warned.push(message);
+  try {
+    const screen = await renderPage(`
+      import { QRCode } from '@liulidesign/core/QRCode';
+      export function render() {
+        return (
+          <page>
+            <QRCode value={'a'.repeat(200)} label="Dense small" size="sm" data-testid="dense" />
+            <QRCode value="https://example.com/ok" label="Low ECC logo" level="L" logo="public/lingxia-logo.png" data-testid="low" />
+            <QRCode value={'b'.repeat(260)} label="Over H logo" logo="public/lingxia-logo.png" data-testid="over-logo" />
+          </page>
+        );
+      }
+    `);
+    assert.equal(screen.getByTestId('dense').children.length, 1, 'dense code still renders');
+    assert.equal(screen.getByTestId('low').children.length, 2, 'logo code still renders');
+    assert.ok(warned.some(m => m.includes('Dense small') && m.includes('each module is')), 'warns about sub-2px modules');
+    assert.ok(warned.some(m => m.includes('Low ECC logo') && m.includes('level Q or H')), 'warns about low ECC with logo');
+    assert.ok(warned.some(m => m.includes('Over H logo') && m.includes('fitsQRCode(value, { logo })')), 'capacity warning with logo points to { logo }');
+  } finally {
+    console.warn = warn;
+  }
+});
+
+test('qrCodeSVG with logo: shares cleared modules with QRCode and embeds an XML-escaped <image>', async () => {
+  const value = 'https://lingxia.app/join/7F3K';
+  const logo = 'https://example.com/mark.png?a=1&b="2"';
+  const screen = await renderPage(`
+    import { QRCode, qrCodeSVG } from '@liulidesign/core/QRCode';
+    export function render() {
+      return (
+        <page>
+          <QRCode value={${JSON.stringify(value)}} label="Join" logo={${JSON.stringify(logo)}} data-testid="code" />
+          <text data-testid="svg">{qrCodeSVG(${JSON.stringify(value)}, { logo: ${JSON.stringify(logo)} })}</text>
+        </page>
+      );
+    }
+  `);
+  const svg = textOf(screen.getByTestId('svg'));
+  const source = wire(screen.getByTestId('code').children[0].props.vectorSource);
+  assert.ok(svg.includes(`viewBox="${source.viewBox.join(' ')}"`));
+  for (const path of source.paths) assert.ok(svg.includes(`<path fill="${path.fill}" d="${path.d}"/>`), 'identical paths');
+  assert.ok(svg.includes('<image href="https://example.com/mark.png?a=1&amp;b=&quot;2&quot;"'), 'XML-escaped logo href');
+});

@@ -2011,6 +2011,10 @@
     "text": "小、中、大",
     "source": "6094bcf5"
   },
+  "QRCode.examples.WithLogo": {
+    "text": "居中 Logo",
+    "source": "865251a2"
+  },
   "QRCode.lead": {
     "text": "用二维码把链接或代码交给对着屏幕的手机。",
     "source": "2b432b5f"

@@ -4120,10 +4120,10 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "name": "QRCode",
     "component": "QRCode",
     "defaults": {
-      "value": "https://example.com",
-      "label": "Code for the example site",
+      "value": "https://lingxia.app",
+      "label": "Code for LingXia",
       "size": "md",
-      "level": "M"
+      "logo": "public/lingxia-logo.png"
     },
     "controls": [
       {
@@ -4156,6 +4156,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "M",
           "Q"
         ]
+      },
+      {
+        "name": "logo",
+        "required": false,
+        "kind": "text"
       }
     ],
     "fixed": [],

@@ -18575,7 +18575,8 @@
         "scan",
         "share",
         "pair",
-        "join"
+        "join",
+        "logo"
       ],
       "props": [
         {
@@ -18606,14 +18607,19 @@
           "name": "level",
           "type": "QRLevel",
           "required": false,
-          "description": "How much of the code may be lost and still read: L 7 %, M 15 %, Q 25 %, H 30 %. Higher levels make denser codes.",
+          "description": "How much of the code may be lost and still read: L 7 %, M 15 %, Q 25 %, H 30 %. Higher levels make denser codes. Defaults to 'H' when `logo` is set, 'M' otherwise.",
           "values": [
             "L",
             "M",
             "Q",
             "H"
-          ],
-          "default": "'M'"
+          ]
+        },
+        {
+          "name": "logo",
+          "type": "string",
+          "required": false,
+          "description": "An image placed in the center of the code: a brand mark or app icon. Raises the default `level` to 'H' and clears the modules behind it."
         },
         {
           "name": "className",
@@ -18632,7 +18638,9 @@
       "choices": [],
       "parts": {
         "root": "view",
-        "code": "vector"
+        "code": "vector",
+        "logoFrame": "view",
+        "logo": "image"
       },
       "accessibility": {
         "pattern": null,
@@ -18659,6 +18667,11 @@
           "source": "import { QRCode } from '@liulidesign/core/QRCode';\n\n/** A link to open on a phone, with the address under it. */\nexport function Link() {\n  return (\n    <view className=\"items-start gap-2\">\n      <QRCode value=\"https://example.com/invite/7Q4M\" label=\"Code for the invite link\" size=\"sm\" data-testid=\"invite\" />\n      <text className=\"text-footnote text-muted\">example.com/invite/7Q4M</text>\n    </view>\n  );\n}"
         },
         {
+          "name": "WithLogo",
+          "title": "With a center logo",
+          "source": "import { QRCode } from '@liulidesign/core/QRCode';\n\n/** A brand mark centered in the code: level defaults to H and the center modules clear cleanly around it. */\nexport function WithLogo() {\n  return (\n    <view className=\"flex-row items-center gap-4\">\n      <QRCode value=\"https://lingxia.app\" label=\"Code for LingXia\" logo=\"public/lingxia-logo.png\" size=\"lg\" data-testid=\"with-logo\" />\n      <view className=\"shrink min-w-0 gap-1\">\n        <text className=\"text-callout font-semibold text-text\">LingXia</text>\n        <text className=\"text-footnote text-muted\">lingxia.app</text>\n      </view>\n    </view>\n  );\n}"
+        },
+        {
           "name": "Sizes",
           "title": "The three sizes",
           "source": "import { QRCode } from '@liulidesign/core/QRCode';\n\n/** The three sizes. */\nexport function Sizes() {\n  return (\n    <view className=\"flex-row flex-wrap items-end gap-4\">\n      <QRCode value=\"https://example.com\" label=\"Small code\" size=\"sm\" />\n      <QRCode value=\"https://example.com\" label=\"Medium code\" />\n      <QRCode value=\"https://example.com\" label=\"Large code\" size=\"lg\" />\n    </view>\n  );\n}"
@@ -18666,16 +18679,17 @@
       ],
       "gaps": [],
       "limits": [
-        "Up to version 15: 520 bytes at level L, 412 at M, 292 at Q, 220 at H. A longer value draws an empty tile and warns once; `fitsQRCode(value, level)` answers before rendering.",
+        "Up to version 15: 520 bytes at level L, 412 at M, 292 at Q, 220 at H. A longer value draws an empty tile and warns once; `fitsQRCode(value, options)` answers before rendering.",
+        "To keep each module at least 2 px wide, `fitsQRCode(value, { size })` caps `sm` at version 5, `md` at version 13, and `lg` at version 15; denser codes still render at `size` with a warning.",
         "Byte mode only, so digits and capitals take as much room as any text.",
-        "No logo in the middle."
+        "With `logo`, encoding starts at version 3 so the cleared center stays away from finder, timing and format patterns; if the logo image fails to load, the full code draws without a cutout."
       ],
       "playground": {
         "props": {
-          "value": "https://example.com",
-          "label": "Code for the example site",
+          "value": "https://lingxia.app",
+          "label": "Code for LingXia",
           "size": "md",
-          "level": "M"
+          "logo": "public/lingxia-logo.png"
         }
       },
       "theming": {
@@ -18687,7 +18701,8 @@
           }
         ],
         "tokens": [
-          "--radius-control"
+          "--radius-control",
+          "--radius-checkbox"
         ],
         "roles": [
           "text"
@@ -18708,6 +18723,10 @@
             {
               "name": "Link",
               "title": "A link, with the address under it"
+            },
+            {
+              "name": "WithLogo",
+              "title": "With a center logo"
             },
             {
               "name": "Sizes",

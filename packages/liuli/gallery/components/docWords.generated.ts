@@ -2015,6 +2015,10 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
       "小、中、大",
       "6094bcf5"
     ],
+    "QRCode.examples.WithLogo": [
+      "居中 Logo",
+      "865251a2"
+    ],
     "QRCode.lead": [
       "用二维码把链接或代码交给对着屏幕的手机。",
       "2b432b5f"
