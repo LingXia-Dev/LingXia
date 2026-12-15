@@ -38,7 +38,15 @@ mod lxapp_nav;
 mod lxapp_page;
 #[cfg(feature = "dev-bridge")]
 pub mod pairing;
-#[cfg(feature = "dev-bridge")]
+// Pairing's native bridge exists only where a phone host calls it.
+#[cfg(all(
+    feature = "dev-bridge",
+    any(
+        target_vendor = "apple",
+        target_os = "android",
+        all(target_os = "linux", target_env = "ohos")
+    )
+))]
 mod pairing_ffi;
 #[cfg(feature = "devtool")]
 mod runner;
