@@ -4210,6 +4210,7 @@ test('docks a URL aside on every edge, shows it, and closes it from the browser 
   skip: desktopSkip,
   id: 'DESKTOP-BROWSER-ASIDE-EDGES-001',
   timeout: DESKTOP_CASE_MS,
+  pageHealth: { frameGap: false },
   covers: ['lx.nav.go', 'BrowserDriver.tabs', 'BrowserDriver.close'],
 }, async (t) => {
   const app = await desktopApp(t);

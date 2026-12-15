@@ -245,6 +245,13 @@ test("restore rendered home content after closing covering web tabs", { id: "DES
     }, BROWSER_APP_ID);
     const downloads = await waitForBrowserSystemPage(t, app, 'downloads', 'Downloads page to open');
     expect(downloads.sessionId).toBe(settings.sessionId);
+    // Let the downloads page finish presenting before tearing down the browser app,
+    // so closing does not race an in-flight native navigate.
+    await eventually(
+      async () => (await t.automation.lxapp(BROWSER_APP_ID).nav.current()).ready,
+      (ready) => ready === true,
+      { describe: 'Downloads page to become ready before close' },
+    );
 
     await t.automation.lxapps.close({ app: BROWSER_APP_ID });
     await eventually(() => browserSystemApp(t), (state) => state === undefined, {
