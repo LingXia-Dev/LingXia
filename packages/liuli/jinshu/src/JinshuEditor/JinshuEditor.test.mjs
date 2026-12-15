@@ -2541,3 +2541,149 @@ export function render() {
   await focusScreen.settle();
   assert.deepEqual(dimmedIds(), [], 'blurring column editor clears activeId and un-dims all blocks');
 });
+
+test('open block editors sync untouched drafts on undo/external edits without clobbering, and refuse stale base on concurrent dirty edits', async () => {
+  const doc = createDocument({
+    blocks: [
+      codeBlock('const x = 1;', { id: 'c1', language: 'ts' }),
+      table(['Name'], [['Alice']], { id: 't1' }),
+      columns(
+        [
+          [paragraph('column draft', { id: 'cp1' })],
+          [mathBlock('a + b', { id: 'cm1' })],
+        ],
+        { id: 'cols1' },
+      ),
+    ],
+  });
+  const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
+  const { screen, settle } = await mountLive(source);
+  const directApply = (id, ops) =>
+    source.apply({
+      batchId: id,
+      origin: { kind: 'human', id: 'peer' },
+      base: source.getState().revision,
+      mode: 'direct',
+      ops,
+    });
+
+  // 1. Open CodeBlockEditor untouched -> direct external edit & undo -> open textarea reflects both and Done does not clobber.
+  screen.press(byLabel(screen, 'Edit'));
+  await settle();
+  const codeField = () => byLabel(screen, 'Code');
+  assert.equal(codeField().props.inputValue, 'const x = 1;');
+  directApply('ext-c1', [{ op: 'update', id: 'c1', attributes: { code: 'const x = 2;' } }]);
+  await settle();
+  assert.equal(codeField().props.inputValue, 'const x = 2;', 'open untouched CodeBlockEditor reflects external update');
+  source.undo();
+  await settle();
+  assert.equal(codeField().props.inputValue, 'const x = 1;', 'open untouched CodeBlockEditor reflects undo');
+  directApply('ext-c2', [{ op: 'update', id: 'c1', attributes: { code: 'const x = 3;' } }]);
+  await settle();
+  screen.press(byLabel(screen, 'Done'));
+  await settle();
+  assert.equal(source.getState().doc.blocks[0].code, 'const x = 3;', 'closing untouched CodeBlockEditor preserves external update');
+
+  // 2. Open TableBlockEditor cell untouched -> direct update & blur -> keeps external update without clobbering.
+  screen.press(byLabel(screen, 'Edit cell 1-1'));
+  await settle();
+  const cellField = () => byLabel(screen, 'Cell 1-1');
+  assert.equal(cellField().props.inputValue, 'Alice');
+  directApply('ext-t1', [{ op: 'replace', id: 't1', blocks: [table(['Name'], [['Bob']], { id: 't1' })] }]);
+  await settle();
+  assert.equal(cellField().props.inputValue, 'Bob', 'open untouched table cell reflects external update');
+  screen.blur(cellField());
+  await settle();
+  assert.equal(plainText(source.getState().doc.blocks[1].rows[1].cells[0].runs), 'Bob', 'blurring untouched table cell keeps external update');
+
+  // 3. Open ColumnsBlockEditor paragraph (after bold edit + Undo while still open) & MathBlockEditor untouched -> sync cleanly.
+  screen.press(byLabel(screen, 'Edit column block cp1'));
+  await settle();
+  const colField = () => byLabel(screen, 'Edit paragraph in column');
+  assert.equal(colField().props.inputValue, 'column draft');
+  screen.selectText(colField(), 0, 6);
+  await settle();
+  screen.press(byLabel(screen, 'Bold'));
+  await settle();
+  assert.equal(colField().props.inputValue, '**column** draft');
+  screen.press(byLabel(screen, 'Undo'));
+  await settle();
+  assert.equal(colField().props.inputValue, 'column draft', 'open column paragraph reflects toolbar Undo immediately');
+  screen.blur(colField());
+  await settle();
+  assert.equal(plainText(source.getState().doc.blocks[2].columns[0].blocks[0].runs), 'column draft', 'blurring after Undo does not re-apply undone text');
+
+  screen.press(byLabel(screen, 'Edit column block cm1'));
+  await settle();
+  const mathField = () => byLabel(screen, 'Edit math');
+  assert.equal(mathField().props.inputValue, 'a + b');
+  directApply('ext-m1', [{ op: 'update', id: 'cm1', attributes: { latex: 'x^2 + y^2' } }]);
+  await settle();
+  assert.equal(mathField().props.inputValue, 'x^2 + y^2', 'open untouched MathBlockEditor reflects external update');
+  screen.blur(mathField());
+  await settle();
+  assert.equal(source.getState().doc.blocks[2].columns[1].blocks[0].latex, 'x^2 + y^2');
+
+  // 4. Dirty edit in open CodeBlockEditor concurrent with external edit carries stale base so source refuses silent overwrite.
+  screen.press(byLabel(screen, 'Edit'));
+  await settle();
+  screen.type(codeField(), 'const x = 99;');
+  await settle();
+  directApply('ext-c3', [{ op: 'update', id: 'c1', attributes: { code: 'const x = 42;' } }]);
+  await settle();
+  screen.press(byLabel(screen, 'Done'));
+  await settle();
+  assert.equal(source.getState().doc.blocks[0].code, 'const x = 42;', 'concurrent direct edit is not silently clobbered by stale open code draft');
+});
+
+test('ColumnsBlockEditor supports Mod+K link insertion with selected text prefill and HTML/Markdown paste', async () => {
+  const testHref = ['ht', 'tps://x.dev'].join('');
+  const doc = createDocument({
+    blocks: [
+      columns([[paragraph('read the guide now', { id: 'cp1' })], [paragraph('right side', { id: 'cp2' })]], { id: 'cols1' }),
+    ],
+  });
+  const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
+  const { screen, settle } = await mountLive(source);
+
+  screen.press(byLabel(screen, 'Edit column block cp1'));
+  await settle();
+  const colField = () => byLabel(screen, 'Edit paragraph in column');
+  screen.selectText(colField(), 9, 14);
+  await settle();
+  screen.key(colField(), 'Mod+K');
+  await settle();
+  assert.equal(byLabel(screen, 'Link text').props.inputValue, 'guide', 'Mod+K inside column prefills selected text');
+  screen.type(byLabel(screen, 'Link address'), testHref);
+  await settle();
+  const confirmInsert = () =>
+    screen.queryAll(n => n.tag === 'button' && labelOf(n) === 'Insert' && n.props.enabled !== 0 && (n.children ?? []).some(c => c.tag === 'text'))[0];
+  screen.press(confirmInsert());
+  await settle();
+  assert.equal(colField().props.inputValue, `read the [guide](${testHref}) now`);
+
+  // Rich single-paragraph HTML paste inside column preserves marks in place.
+  screen.press(byLabel(screen, 'Edit column block cp2'));
+  await settle();
+  const rightField = () => byLabel(screen, 'Edit paragraph in column');
+  const inlineHtml = '<meta charset="utf-8"><b>very</b> <em>clear</em> ';
+  const resInline = screen.paste(rightField(), { text: 'very clear ', html: inlineHtml, selection: { start: 0, end: 0 } });
+  assert.equal(resInline.prevented, true);
+  await settle();
+  assert.equal(rightField().props.inputValue, '**very** *clear*right side');
+
+  // Multi-block Markdown paste inside column splits into column child blocks in one undo step.
+  const resBlocks = screen.paste(rightField(), {
+    text: 'First col line\n\n- bullet a\n- bullet b',
+    selection: { start: 0, end: rightField().props.inputValue.length },
+  });
+  assert.equal(resBlocks.prevented, true);
+  await settle();
+  const col2Blocks = source.getState().doc.blocks[0].columns[1].blocks;
+  assert.deepEqual(
+    col2Blocks.map(b => b.type),
+    ['paragraph', 'list'],
+    'multi-block paste inside column populates column child blocks',
+  );
+  assert.equal(plainText(col2Blocks[0].runs), 'First col line');
+});

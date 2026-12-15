@@ -1574,10 +1574,20 @@ function DocumentEditor(props: JinshuEditorProps) {
    * the block at the selection and goes in between, in one undo step; one paragraph with marks goes in
    * at the caret. Anything else, or a result the document refuses, is left to the field as typed text.
    */
-  const handlePaste = (block: JinshuBlock, event: PasteEvent) => {
+  const pasteIntoTextBlock = (
+    block: JinshuBlock,
+    currentText: string,
+    event: PasteEvent,
+    handlers: {
+      readonly place: (text: string, range: TextRange) => void;
+      readonly open: (id: string, text: string, caret: number) => void;
+      readonly close: () => void;
+    },
+  ) => {
     if (takesFiles && event.files.length > 0) {
       event.preventDefault();
-      addFiles(event.files, block.id);
+      const cur = currentDoc();
+      addFiles(event.files, (cur ? topLevelOf(block.id, cur) : null) ?? block.id);
       return;
     }
     if (block.type !== 'paragraph' && block.type !== 'heading') return;
@@ -1598,7 +1608,7 @@ function DocumentEditor(props: JinshuEditorProps) {
       while (at < head.length && head[at] === whole[at]) at += 1;
       return at;
     };
-    const [beforeText, afterText] = splitAt(draftText.value, event.selection, MARKS);
+    const [beforeText, afterText] = splitAt(currentText, event.selection, MARKS);
     const before = parse(beforeText);
     const after = parse(afterText);
 
@@ -1606,7 +1616,7 @@ function DocumentEditor(props: JinshuEditorProps) {
       const text = write([...before, ...single.runs, ...after]);
       const at = caretAfter([...before, ...single.runs], text);
       event.preventDefault();
-      placeDraft(block, text, { start: at, end: at });
+      handlers.place(text, { start: at, end: at });
       return;
     }
 
@@ -1644,17 +1654,26 @@ function DocumentEditor(props: JinshuEditorProps) {
     dispatchOps(ops);
     const landed = caret && placed.find(b => b.id === caret.id);
     if (!caret || !landed || (landed.type !== 'paragraph' && landed.type !== 'heading')) {
-      activeId.set(null);
+      handlers.close();
       return;
     }
     const text = shorthandOf(landed, dialect);
     const at = caretAfter(caret.prefix, text);
-    activeId.set(landed.id);
-    draftText.set(text);
-    noteDraftBase(landed.id, currentDoc()?.blocks.find(b => b.id === landed.id) ?? landed, text);
-    draftEditor.setSelection(at, at);
-    noteSelection(text, { start: at, end: at });
+    handlers.open(landed.id, text, at);
   };
+
+  const handlePaste = (block: JinshuBlock, event: PasteEvent) =>
+    pasteIntoTextBlock(block, draftText.value, event, {
+      place: (text, range) => placeDraft(block, text, range),
+      open: (id, text, at) => {
+        activeId.set(id);
+        draftText.set(text);
+        noteDraftBase(id, currentDoc()?.blocks.find(b => b.id === id) ?? null, text);
+        draftEditor.setSelection(at, at);
+        noteSelection(text, { start: at, end: at });
+      },
+      close: () => activeId.set(null),
+    });
 
   /** The caret follows the paragraph into the block a line-start rule made of it, holding the text after the marker. */
   const openMade = (id: string, text: string) => {
@@ -2092,6 +2111,8 @@ function DocumentEditor(props: JinshuEditorProps) {
         const key = `${range.start < range.end ? 1 : 0}|${MARKS.filter(mark => markSpanAt(text, range, mark)).join(' ')}|${id}`;
         if (caretMarks.value !== key) caretMarks.set(key);
       },
+      onOpenLink: openLink,
+      onPasteInColumn: pasteIntoTextBlock,
       onTyping() {
         openEditorTyped.set(true);
         if ((live.value as EditorLiveState).autoSave) sendMsg({ t: 'typing' });
@@ -2715,8 +2736,10 @@ function DocumentEditor(props: JinshuEditorProps) {
       placement="top"
       open={linkOpen.value && linkPlace.value === place}
       onOpenChange={open => {
-        const { start, end } = caretRange();
-        if (open && start < end) linkLabel.set(draftText.value.slice(start, end).trim());
+        const nested = nestedInline();
+        const text = nested ? nested.text() : draftText.value;
+        const { start, end } = nested ? nested.range() : caretRange();
+        if (open && start < end) linkLabel.set(text.slice(start, end).trim());
         if (open) linkPlace.set(place);
         linkOpen.set(open);
       }}
