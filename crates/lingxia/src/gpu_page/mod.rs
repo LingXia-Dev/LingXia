@@ -194,9 +194,7 @@ impl Lease {
         let mut holders = PACK_HOLDERS.lock().unwrap_or_else(|p| p.into_inner());
         *holders.entry(worker.clone()).or_default() += 1;
         install_app_package(&worker, chunks, package_base);
-        if let Some(pack) = pack {
-            lingxia_theme::set_app_pack(&worker, Some(pack));
-        }
+        lingxia_theme::set_app_pack(&worker, pack);
         Self {
             token,
             page,

@@ -174,7 +174,7 @@ pub(crate) fn tabbar_overflow_hit(
 pub(super) fn declared_page_background() -> Option<u32> {
     let dark = crate::shell::theme::chrome_is_dark();
     let pack = lingxia_host_config::host_theme_pack()?;
-    let looks = lingxia_theme::looks(Some(pack));
+    let looks = lingxia_theme::looks(Some(&pack));
     let [r, g, b, _] = looks.role(lingxia_theme::Role::Canvas, dark, false).0;
     Some(u32::from_be_bytes([0, r, g, b]))
 }

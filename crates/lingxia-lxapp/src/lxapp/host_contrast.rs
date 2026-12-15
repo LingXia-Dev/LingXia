@@ -6,7 +6,7 @@ use lingxia_platform::traits::prelude::*;
 use std::fmt;
 use std::str::FromStr;
 use std::sync::RwLock;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// What the product's contrast is set to.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -55,12 +55,28 @@ pub struct HostContrastUpdate {
 }
 
 static PREFERENCE: RwLock<ContrastPreference> = RwLock::new(ContrastPreference::Auto);
+static SYSTEM_HIGH_CONTRAST: AtomicBool = AtomicBool::new(false);
 static REVISION: AtomicU64 = AtomicU64::new(1);
 
 pub fn host_contrast_update() -> HostContrastUpdate {
     HostContrastUpdate {
         revision: REVISION.load(Ordering::Acquire),
         preference: *PREFERENCE.read().unwrap_or_else(|error| error.into_inner()),
+    }
+}
+
+/// Whether the operating system currently asks for increased/high contrast.
+pub fn system_high_contrast() -> bool {
+    SYSTEM_HIGH_CONTRAST.load(Ordering::Acquire)
+}
+
+/// Update the operating system's high-contrast state; repaints native chrome and WebView roles
+/// whenever the product's contrast preference follows the system (`auto`).
+pub fn set_system_high_contrast(high_contrast: bool) {
+    let prev = SYSTEM_HIGH_CONTRAST.swap(high_contrast, Ordering::AcqRel);
+    if prev != high_contrast && host_contrast_update().preference == ContrastPreference::Auto {
+        REVISION.fetch_add(1, Ordering::AcqRel);
+        publish(host_contrast_update());
     }
 }
 
@@ -142,5 +158,19 @@ mod tests {
             assert_eq!(preference.as_str().parse(), Ok(preference));
         }
         assert!("high".parse::<ContrastPreference>().is_err());
+    }
+
+    #[test]
+    fn system_high_contrast_drives_auto_mode_and_bumps_revision() {
+        set_system_high_contrast(false);
+        let rev_before = host_contrast_update().revision;
+        set_system_high_contrast(true);
+        assert!(system_high_contrast());
+        if host_contrast_update().preference == ContrastPreference::Auto {
+            assert!(super::super::theme::high_contrast());
+            assert!(host_contrast_update().revision > rev_before);
+        }
+        set_system_high_contrast(false);
+        assert!(!system_high_contrast());
     }
 }

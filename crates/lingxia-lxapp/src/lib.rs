@@ -167,7 +167,7 @@ pub use lxapp::{
 };
 pub use lxapp::{
     ContrastPreference, HostContrastUpdate, host_contrast_update, initialize_host_contrast,
-    set_host_contrast_preference,
+    set_host_contrast_preference, set_system_high_contrast, system_high_contrast,
 };
 #[cfg(feature = "js-appservice")]
 pub use lxapp::{

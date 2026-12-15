@@ -690,6 +690,7 @@ pub fn gpu_page_measured(token: i64, facts: String, origin_x: f64, origin_y: f64
             })
         }),
     };
+    lxapp::set_system_high_contrast(facts.high_contrast);
     with_page(token, |page| {
         page.measured(facts, [origin_x as f32, origin_y as f32])
     });

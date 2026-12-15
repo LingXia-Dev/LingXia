@@ -95,7 +95,7 @@ pub fn try_get(appid: &str) -> Option<Arc<LxApp>> {
 pub fn theme_for(appid: &str) -> Option<String> {
     match try_get(appid) {
         Some(app) => app.theme_pack(),
-        None => lingxia_host_config::host_theme_pack().map(str::to_owned),
+        None => lingxia_host_config::host_theme_pack().map(|pack| pack.to_string()),
     }
 }
 

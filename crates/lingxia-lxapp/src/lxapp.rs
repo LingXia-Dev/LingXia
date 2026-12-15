@@ -138,7 +138,7 @@ pub use host_appearance::{
 };
 pub use host_contrast::{
     ContrastPreference, HostContrastUpdate, host_contrast_update, initialize_host_contrast,
-    set_host_contrast_preference,
+    set_host_contrast_preference, set_system_high_contrast, system_high_contrast,
 };
 pub use lingxia_platform::traits::ui::{SurfaceKind, SurfacePosition};
 pub use lingxia_surface::Role as SurfaceRole;
@@ -3462,7 +3462,7 @@ impl LxApp {
     /// lxapp's own theme was completed from the LingXia default, never from the host's.
     pub fn theme_pack(&self) -> Option<String> {
         self.read_theme_pack()
-            .or_else(|| lingxia_host_config::host_theme_pack().map(str::to_owned))
+            .or_else(|| lingxia_host_config::host_theme_pack().map(|pack| pack.to_string()))
     }
 
     /// The theme the lxapp bundles (`theme.json`, completed by `lingxia build`).
@@ -3477,20 +3477,25 @@ impl LxApp {
         String::from_utf8(bytes).ok()
     }
 
-    pub(crate) fn read_plugin_theme_pack(&self, plugin_id: &str) -> Option<String> {
+    /// The plugin's own bundled `theme.json`, if it declares one.
+    pub(crate) fn read_own_plugin_theme_pack(&self, plugin_id: &str) -> Option<String> {
         const LIMIT: usize = 64 * 1024;
         let internal = crate::plugin::build_plugin_page_path(plugin_id, "theme.json");
-        if let Ok(bytes) = self.read_bytes(&internal) {
-            if bytes.len() <= LIMIT {
-                return String::from_utf8(bytes).ok();
-            }
-            warn!(
-                "{} is over {LIMIT} bytes; falling back to host theme",
-                internal
-            )
-            .with_appid(self.appid.clone());
+        let bytes = self.read_bytes(&internal).ok()?;
+        if bytes.len() <= LIMIT {
+            return String::from_utf8(bytes).ok();
         }
-        self.theme_pack()
+        warn!(
+            "{} is over {LIMIT} bytes; falling back to host theme",
+            internal
+        )
+        .with_appid(self.appid.clone());
+        None
+    }
+
+    pub(crate) fn read_plugin_theme_pack(&self, plugin_id: &str) -> Option<String> {
+        self.read_own_plugin_theme_pack(plugin_id)
+            .or_else(|| self.theme_pack())
     }
 
     pub(crate) fn read_plugin_gpu_image(

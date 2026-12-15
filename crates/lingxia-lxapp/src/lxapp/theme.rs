@@ -15,9 +15,13 @@ pub fn set_host_theme_change_listener(listener: HostThemeListener) {
         .unwrap_or_else(|e| e.into_inner()) = Some(listener);
 }
 
-/// Whether the product is in high contrast as far as the runtime knows: the user's `more`.
+/// Whether the product is in high contrast: the user's `more` override, or the system's
+/// high-contrast setting when contrast preference is `auto`.
 pub fn high_contrast() -> bool {
-    super::host_contrast_update().preference == super::ContrastPreference::More
+    match super::host_contrast_update().preference {
+        super::ContrastPreference::More => true,
+        super::ContrastPreference::Auto => super::system_high_contrast(),
+    }
 }
 
 /// A role of the host's theme, for product chrome; `None` when the product ships no theme, so
@@ -28,13 +32,17 @@ pub fn host_role(role: Role, dark: bool) -> Option<Rgba> {
 
 /// The host theme's looks, cached by the pack's text, which a dev session may replace.
 pub fn host_looks() -> Option<Arc<ThemeLooks>> {
-    Some(looks(Some(lingxia_host_config::host_theme_pack()?)))
+    Some(looks(Some(&lingxia_host_config::host_theme_pack()?)))
 }
 
-/// A role of the theme `appid` renders with (its own, else the host's, else the default).
+/// A role of the theme `appid` renders with (its active plugin's, else its own, else the host's,
+/// else the default).
 pub fn app_role(appid: &str, role: Role, dark: bool) -> Rgba {
     let looks = match super::try_get(appid) {
-        Some(app) => app.theme_looks(),
+        Some(app) => match app.peek_current_page_path() {
+            Some(path) => app.theme_looks_for_path(&path),
+            None => app.theme_looks(),
+        },
         None => host_looks().unwrap_or_else(|| looks(None)),
     };
     looks.role(role, dark, high_contrast())
@@ -120,6 +128,13 @@ pub fn apply_dev_theme(appid: Option<&str>, pack: &str) -> usize {
         app.state.lock().unwrap().theme_looks = None;
         app.sync_host_ui();
         for page in app.live_page_instances() {
+            // A plugin page that bundles its own theme keeps its isolated palette.
+            if page
+                .plugin_id()
+                .is_some_and(|id| app.read_own_plugin_theme_pack(&id).is_some())
+            {
+                continue;
+            }
             page.push_theme(pack, revision);
             pages += 1;
         }
@@ -141,8 +156,19 @@ impl super::LxApp {
         resolved
     }
 
-    fn role_stylesheet(&self, dark: bool) -> String {
-        role_stylesheet(&self.theme_looks(), dark, high_contrast())
+    /// The looks of the theme the page at `path` renders with: its owning plugin's own
+    /// `theme.json` if it is a plugin page that bundles one, else this lxapp's theme.
+    pub fn theme_looks_for_path(&self, path: &str) -> Arc<ThemeLooks> {
+        if let Some((plugin_id, _)) = crate::plugin::parse_plugin_page_path(path)
+            && let Some(pack) = self.read_own_plugin_theme_pack(&plugin_id)
+        {
+            return looks(Some(&pack));
+        }
+        self.theme_looks()
+    }
+
+    fn role_stylesheet_for_path(&self, path: &str, dark: bool) -> String {
+        role_stylesheet(&self.theme_looks_for_path(path), dark, high_contrast())
     }
 
     /// The `<style>` a WebView page's HTML carries, so the roles are there before first paint.
@@ -150,13 +176,14 @@ impl super::LxApp {
         let dark = self.page_appearance(path).is_dark();
         format!(
             "<style id=\"{ROLE_STYLE_ID}\">{}</style>",
-            self.role_stylesheet(dark)
+            self.role_stylesheet_for_path(path, dark)
         )
     }
 
     /// Replaces a loaded page's role variables in place after an appearance or contrast change.
-    pub(crate) fn role_style_script(&self, dark: bool) -> String {
-        let css = serde_json::to_string(&self.role_stylesheet(dark)).unwrap_or_default();
+    pub(crate) fn role_style_script(&self, path: &str, dark: bool) -> String {
+        let css =
+            serde_json::to_string(&self.role_stylesheet_for_path(path, dark)).unwrap_or_default();
         format!(
             "(function(){{var s=document.getElementById('{ROLE_STYLE_ID}');if(s)s.textContent={css};}})();"
         )

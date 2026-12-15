@@ -343,7 +343,7 @@ impl LxApp {
                 .exec_js(&publication_script(&layout, appearance))
                 .map_err(lingxia_error::Error::from)?;
             // The role variables follow the scheme this publication stamps.
-            let _ = webview.exec_js(&self.role_style_script(appearance.is_dark()));
+            let _ = webview.exec_js(&self.role_style_script(&page.path(), appearance.is_dark()));
         }
         Ok(())
     }
@@ -928,5 +928,124 @@ mod tests {
 
         assert_eq!(current, original);
         assert_eq!(rollback_revision(5, 5), current.revision);
+    }
+
+    #[test]
+    fn a_plugin_page_keeps_its_own_theme_in_chrome_and_webview_roles() {
+        use super::super::navbar::chrome_color;
+        use lingxia_theme::Role;
+
+        let root = tempfile::tempdir().unwrap();
+        let _host = crate::headless_webviews();
+
+        let mut host_pack = lingxia_theme::default_pack();
+        set_roles(
+            &mut host_pack.appearance.light,
+            &[
+                ("surface", 0xf1f2f3),
+                ("line", 0xd9dee9),
+                ("text-faint", 0x838b9b),
+            ],
+        );
+        let mut plugin_pack = lingxia_theme::default_pack();
+        set_roles(
+            &mut plugin_pack.appearance.light,
+            &[
+                ("surface", 0xe1e8f5),
+                ("line", 0xcfd4df),
+                ("text", 0x151e30),
+                ("text-faint", 0x7d8595),
+                ("line-strong", 0x7c8493),
+            ],
+        );
+
+        let plugin_id = format!("plugin.theme.{}", uuid::Uuid::new_v4());
+        let plugin_dir = root.path().join(".dev-plugins").join(&plugin_id);
+        std::fs::create_dir_all(plugin_dir.join("pages")).unwrap();
+        std::fs::write(
+            plugin_dir.join("lxplugin.json"),
+            serde_json::json!({
+                "lxPluginId": plugin_id,
+                "version": "1.0.0",
+                "logic": false,
+                "pages": [{"name": "entry", "path": "pages/entry"}]
+            })
+            .to_string(),
+        )
+        .unwrap();
+        std::fs::write(
+            plugin_dir.join("theme.json"),
+            serde_json::to_string(&plugin_pack).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(plugin_dir.join("pages/entry.json"), "{}").unwrap();
+
+        std::fs::create_dir_all(root.path().join("pages")).unwrap();
+        std::fs::write(
+            root.path().join("theme.json"),
+            serde_json::to_string(&host_pack).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(root.path().join("pages/home.json"), "{}").unwrap();
+
+        let appid = format!("app.lingxia.plugin-theme.{}", uuid::Uuid::new_v4());
+        std::fs::write(
+            root.path().join("lxapp.json"),
+            serde_json::json!({
+                "appId": appid,
+                "version": "1.0.0",
+                "logic": false,
+                "pages": [{"name": "home", "path": "pages/home"}],
+                "plugins": {
+                    "ext": {"lxPluginId": plugin_id, "version": "^1.0.0"}
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+        crate::lxapp::register_dev_bundle_source(appid.clone(), root.path());
+        let platform = std::sync::Arc::new(
+            lingxia_platform::Platform::new(
+                root.path().join("data").display().to_string(),
+                root.path().join("cache").display().to_string(),
+                "en-US".to_string(),
+            )
+            .unwrap(),
+        );
+        let app = LxApp::new_with_session_class_for_test(
+            appid,
+            platform,
+            crate::appservice::LxAppWorkers::init(1).unwrap(),
+            crate::lxapp::AppSessionClass::StandardApp,
+        )
+        .unwrap();
+        let app = std::sync::Arc::new(app);
+        app.bind_arc();
+        let app = crate::lxapp::TestApp(app);
+
+        let plugin_path = crate::plugin::build_plugin_page_path(&plugin_id, "pages/entry");
+        let host_surface = app.theme_looks().role(Role::Surface, false, false);
+        let plugin_surface =
+            app.theme_looks_for_path(&plugin_path)
+                .role(Role::Surface, false, false);
+        assert_eq!(host_surface, lingxia_theme::Rgba([0xf1, 0xf2, 0xf3, 0xff]));
+        assert_eq!(
+            plugin_surface,
+            lingxia_theme::Rgba([0xe1, 0xe8, 0xf5, 0xff])
+        );
+
+        assert_eq!(
+            app.resolved_navigation_bar_style(&plugin_path)
+                .background_color,
+            chrome_color(plugin_surface)
+        );
+        assert_eq!(
+            app.resolved_capsule_style(&plugin_path).background_color,
+            chrome_color(plugin_surface)
+        );
+        assert!(
+            app.role_style_tag(&plugin_path)
+                .contains(&format!("--lx-surface:{};", plugin_surface.hex()))
+        );
     }
 }

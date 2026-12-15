@@ -2,7 +2,7 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicBool, Ordering};
 use thiserror::Error;
 
@@ -941,29 +941,33 @@ pub fn take_pending_campaign() -> Option<(String, u32)> {
 }
 
 /// A host theme a dev session saved, replacing the one the config shipped.
-static DEV_HOST_PACK: std::sync::RwLock<Option<&'static str>> = std::sync::RwLock::new(None);
+static DEV_HOST_PACK: std::sync::RwLock<Option<Arc<str>>> = std::sync::RwLock::new(None);
 
-/// Dev sessions: replace the host theme pack (JSON, completed and checked by the CLI) for the rest
-/// of the process. Each save leaks its text, which only a developer's saves produce.
+/// Dev sessions: replace the host theme pack (JSON, completed and checked by the CLI).
 pub fn set_dev_host_theme_pack(pack: String) {
     *DEV_HOST_PACK
         .write()
-        .unwrap_or_else(|error| error.into_inner()) = Some(Box::leak(pack.into_boxed_str()));
+        .unwrap_or_else(|error| error.into_inner()) = Some(Arc::from(pack));
 }
 
 /// The host theme pack as JSON, if the product ships one.
-pub fn host_theme_pack() -> Option<&'static str> {
-    if let Some(pack) = *DEV_HOST_PACK
+pub fn host_theme_pack() -> Option<Arc<str>> {
+    if let Some(pack) = DEV_HOST_PACK
         .read()
         .unwrap_or_else(|error| error.into_inner())
+        .clone()
     {
         return Some(pack);
     }
-    static PACK: OnceLock<Option<String>> = OnceLock::new();
+    static PACK: OnceLock<Option<Arc<str>>> = OnceLock::new();
     // The config is set once, so the pack is serialised once it exists.
     let config = APP_CONFIG.get()?;
-    PACK.get_or_init(|| serde_json::to_string(config.theme.as_ref()?.pack.as_ref()?).ok())
-        .as_deref()
+    PACK.get_or_init(|| {
+        serde_json::to_string(config.theme.as_ref()?.pack.as_ref()?)
+            .ok()
+            .map(Arc::from)
+    })
+    .clone()
 }
 
 pub fn product_name() -> Option<&'static str> {

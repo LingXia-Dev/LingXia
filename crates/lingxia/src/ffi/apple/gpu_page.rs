@@ -624,6 +624,7 @@ fn gpu_page_measured(
             }
         }),
     };
+    lxapp::set_system_high_contrast(high_contrast);
     live::record_measured_facts(token, chrome_top, facts.clone());
     with_page(token, |page| page.measured(facts));
 }

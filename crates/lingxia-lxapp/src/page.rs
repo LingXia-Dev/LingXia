@@ -1881,7 +1881,7 @@ impl PageInstance {
         if let Some(webview) = self.webview() {
             let app = self.owning_lxapp();
             let dark = app.appearance_of(self).is_dark();
-            let _ = webview.exec_js(&app.role_style_script(dark));
+            let _ = webview.exec_js(&app.role_style_script(&self.path(), dark));
         }
     }
 
@@ -1895,7 +1895,7 @@ impl PageInstance {
         if let Some(webview) = self.webview() {
             let app = self.owning_lxapp();
             let dark = app.appearance_of(self).is_dark();
-            let _ = webview.exec_js(&app.role_style_script(dark));
+            let _ = webview.exec_js(&app.role_style_script(&self.path(), dark));
         }
     }
 
