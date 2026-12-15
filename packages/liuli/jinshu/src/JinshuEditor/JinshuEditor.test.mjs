@@ -2245,3 +2245,108 @@ test('mobile dock, pointerAxis, dynamic readOnly, and formula minus', async () =
   await mounted.settle();
   assert.equal(labeled(mounted.screen, 'Document toolbar').length, 1, 'unlocking registers and floats the dock');
 });
+
+test('draft lifecycle: kept container children, atomic Enter split with atoms, Undo sync, channel Save flush, and Markdown table cells', async () => {
+  // J-01: opening and closing a quote/callout that holds only a list must NOT delete the block or inject a ghost paragraph.
+  const containerDoc = createDocument({
+    blocks: [
+      quote([list('bullet', [listItem('Kept item', { id: 'li1' })], { id: 'ql' })], { id: 'q' }),
+      callout('info', [list('bullet', [listItem('Callout item', { id: 'cli1' })], { id: 'cl' })], { id: 'c' }),
+      codeBlock('', { language: 'ts', filename: 'empty.ts', id: 'k' }),
+    ],
+  });
+  const containerSource = createJinshuSource({ key: 'w3', defaultDoc: containerDoc, format: 'markdown' });
+  const cMount = await mountLive(containerSource);
+  cMount.screen.press(byLabel(cMount.screen, 'Edit quote q'));
+  await cMount.settle();
+  cMount.screen.blur(byLabel(cMount.screen, 'Quote text'));
+  await cMount.settle();
+  cMount.screen.press(byLabel(cMount.screen, 'Edit callout c'));
+  await cMount.settle();
+  pressText(cMount.screen, 'Done');
+  await cMount.settle();
+  assert.deepEqual(containerSource.getState().doc.blocks.map(b => b.id), ['q', 'c', 'k'], 'non-paragraph containers survive open+close');
+  assert.equal(containerSource.getState().doc.blocks[0].blocks.length, 1, 'no ghost empty paragraph injected');
+  assert.equal(containerSource.getState().doc.blocks[0].blocks[0].type, 'list');
+
+  // J-02: Enter split preserves InlineAtom after caret and records one atomic undo batch.
+  const atomDoc = createDocument({
+    blocks: [paragraph([{ text: 'Hello ' }, { inline: 'x-app-mention', version: 1, id: 'at1', fallback: '@Ada', attributes: { userId: 'u1' } }], { id: 'p1' })],
+  });
+  const atomSource = createJinshuSource({ key: 'w3', defaultDoc: atomDoc });
+  const aMount = await mountLive(atomSource);
+  aMount.screen.press(byLabel(aMount.screen, 'Edit block p1'));
+  await aMount.settle();
+  const pField = () => byLabel(aMount.screen, 'Edit paragraph');
+  aMount.screen.selectText(pField(), 5);
+  await aMount.settle();
+  aMount.screen.key(pField(), 'Enter');
+  await aMount.settle();
+  const splitBlocks = atomSource.getState().doc.blocks;
+  assert.equal(splitBlocks.length, 2);
+  assert.equal(splitBlocks[1].runs.find(r => r.inline === 'x-app-mention')?.attributes?.userId, 'u1', 'atom preserved across Enter split');
+  atomSource.undo();
+  await aMount.settle();
+  assert.equal(atomSource.getState().doc.blocks.length, 1, 'one Undo restores the unsplit paragraph');
+  assert.equal(plainText(atomSource.getState().doc.blocks[0].runs), 'Hello @Ada');
+
+  // J-03: Undo while a field is open refreshes draftText and blurring does not overwrite the undo.
+  const undoSource = createJinshuSource({ key: 'w3', defaultDoc: createDocument({ blocks: [paragraph('alpha', { id: 'p1' })] }) });
+  const uMount = await mountLive(undoSource);
+  uMount.screen.press(byLabel(uMount.screen, 'Edit block p1'));
+  await uMount.settle();
+  uMount.screen.selectText(byLabel(uMount.screen, 'Edit paragraph'), 0, 5);
+  await uMount.settle();
+  uMount.screen.press(byLabel(uMount.screen, 'Bold'));
+  await uMount.settle();
+  assert.equal(byLabel(uMount.screen, 'Edit paragraph').props.inputValue, '**alpha**');
+  uMount.screen.press(byLabel(uMount.screen, 'Undo'));
+  await uMount.settle();
+  assert.equal(byLabel(uMount.screen, 'Edit paragraph').props.inputValue, 'alpha', 'open field syncs with Undo');
+  uMount.screen.blur(byLabel(uMount.screen, 'Edit paragraph'));
+  await uMount.settle();
+  assert.equal(undoSource.getState().doc.blocks[0].runs[0].bold, undefined, 'blurring after Undo does not re-apply stale draft');
+
+  // J-04 & J-13 & J-16: Channel Save flushes open code block draft; Markdown table cell normalizes newlines; Chinese em-dash + full-width space starts a bullet list.
+  const savedTexts = [];
+  const saveSource = createJinshuSource({
+    key: 'w3',
+    defaultDoc: createDocument({
+      blocks: [
+        codeBlock('const a = 1;', { language: 'ts', id: 'k1' }),
+        table(['Col'], [['old']], { id: 't1' }),
+        paragraph('', { id: 'p2' }),
+      ],
+    }),
+    format: 'markdown',
+    save: async ({ text }) => {
+      savedTexts.push(text);
+      return { status: 'saved', version: 'v2' };
+    },
+  });
+  const sMount = await mountLive(saveSource);
+  pressText(sMount.screen, 'Edit');
+  await sMount.settle();
+  const codeInput = sMount.screen.queryAll(n => n.tag === 'textarea' && n.props.inputValue === 'const a = 1;')[0];
+  sMount.screen.type(codeInput, 'const a = 2;');
+  await sMount.settle();
+  pressText(sMount.screen, 'Save');
+  await sMount.settle();
+  assert.ok(savedTexts.at(-1)?.includes('const a = 2;'), 'channel Save flushes unblurred CodeBlockEditor draft');
+
+  const cellBtn = byLabel(sMount.screen, 'Edit cell 1-1');
+  sMount.screen.press(cellBtn);
+  await sMount.settle();
+  const cellField = () => sMount.screen.queryAll(n => n.tag === 'textarea' && (n.props.inputValue === 'old' || n.props.inputValue === 'line1\nline2'))[0];
+  sMount.screen.type(cellField(), 'line1\nline2');
+  await sMount.settle();
+  sMount.screen.blur(cellField());
+  await sMount.settle();
+  assert.equal(plainText(saveSource.getState().doc.blocks[1].rows[1].cells[0].runs), 'line1 line2', 'Markdown table cell normalizes multiline text');
+
+  sMount.screen.press(byLabel(sMount.screen, 'Edit block p2'));
+  await sMount.settle();
+  sMount.screen.type(byLabel(sMount.screen, 'Edit paragraph'), '——\u3000项目');
+  await sMount.settle();
+  assert.equal(saveSource.getState().doc.blocks[2].type, 'list', 'em-dash + full-width space triggers bullet list');
+});

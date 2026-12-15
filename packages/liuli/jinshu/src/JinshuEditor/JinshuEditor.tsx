@@ -313,8 +313,10 @@ function topIdsOf(doc: JinshuDocument | null, ops: readonly AnyJinshuOp[]): stri
 interface TextField {
   readonly target: TextTarget;
   readonly text: string;
-  /** Absent for code, whose text carries no marks. */
+  /** Absent for code and math, whose text carries no marks. */
   readonly runs?: readonly Inline[];
+  /** Present on a display math block, whose LaTeX updates through `op: 'update'`. */
+  readonly mathId?: string;
 }
 const textFieldCache = new WeakMap<JinshuBlock, readonly TextField[]>();
 
@@ -326,15 +328,40 @@ function textFields(block: JinshuBlock): readonly TextField[] {
   const runs = (target: TextTarget, inlines: readonly Inline[] | undefined) => {
     if (inlines && inlines.length > 0) out.push({ target, text: inlinePlainProjection(inlines), runs: inlines });
   };
-  walkBlocks([block], blk => {
+  const visit = (blk: JinshuBlock) => {
     if (blk.type === 'paragraph' || blk.type === 'heading') runs({ blockId: blk.id }, blk.runs);
-    else if (blk.type === 'list') for (const item of blk.items) runs({ blockId: item.id }, item.runs);
-    else if (blk.type === 'table') for (const row of blk.rows) row.cells.forEach((cell, col) => runs({ blockId: blk.id, field: { cell: [row.id, col] } }, cell.runs));
-    else if (blk.type === 'callout') runs({ blockId: blk.id, field: 'title' }, blk.title);
-    else if (blk.type === 'details') runs({ blockId: blk.id, field: 'summary' }, blk.summary);
-    else if (blk.type === 'image' || blk.type === 'video') runs({ blockId: blk.id, field: 'caption' }, blk.caption);
-    else if (blk.type === 'code') out.push({ target: { blockId: blk.id, field: 'code' }, text: blk.code });
-  });
+    else if (blk.type === 'list') {
+      for (const item of blk.items) {
+        runs({ blockId: item.id }, item.runs);
+        for (const child of item.blocks ?? []) visit(child);
+      }
+    } else if (blk.type === 'table') {
+      for (const row of blk.rows) row.cells.forEach((cell, col) => runs({ blockId: blk.id, field: { cell: [row.id, col] } }, cell.runs));
+    } else if (blk.type === 'callout') {
+      runs({ blockId: blk.id, field: 'title' }, blk.title);
+      for (const child of blk.blocks) visit(child);
+    } else if (blk.type === 'quote') {
+      for (const child of blk.blocks) visit(child);
+    } else if (blk.type === 'details') {
+      runs({ blockId: blk.id, field: 'summary' }, blk.summary);
+      for (const child of blk.blocks) visit(child);
+    } else if (blk.type === 'columns') {
+      for (const col of blk.columns) for (const child of col.blocks) visit(child);
+    } else if (blk.type === 'image' || blk.type === 'video') {
+      runs({ blockId: blk.id, field: 'caption' }, blk.caption);
+    } else if (blk.type === 'audio') {
+      for (const child of blk.transcript ?? []) visit(child);
+    } else if (blk.type === 'code') {
+      out.push({ target: { blockId: blk.id, field: 'code' }, text: blk.code });
+    } else if (blk.type === 'math') {
+      if (blk.latex) out.push({ target: { blockId: blk.id }, text: blk.latex, mathId: blk.id });
+    } else if (blk.type.startsWith('x-')) {
+      const ext = blk as { id: string; runs?: readonly Inline[]; blocks?: readonly JinshuBlock[] };
+      if (ext.runs) runs({ blockId: ext.id }, ext.runs);
+      for (const child of ext.blocks ?? []) visit(child);
+    }
+  };
+  visit(block);
   textFieldCache.set(block, out);
   return out;
 }
@@ -523,10 +550,60 @@ function noteText(item: { readonly note?: string; readonly noteWord?: NoteWord }
   return item.noteWord ? jinshuText(item.noteWord.key, item.noteWord.args) : item.note;
 }
 
+const topOwnerCache = new WeakMap<JinshuDocument, ReadonlyMap<string, string>>();
+function topOwnersOf(doc: JinshuDocument): ReadonlyMap<string, string> {
+  const cached = topOwnerCache.get(doc);
+  if (cached) return cached;
+  const map = new Map<string, string>();
+  const markInlines = (inlines: readonly Inline[] | undefined, topId: string) => {
+    for (const item of inlines ?? []) {
+      const atom = item as { inline?: unknown; id?: unknown };
+      if (typeof atom.inline === 'string' && typeof atom.id === 'string') map.set(atom.id, topId);
+    }
+  };
+  const visit = (blk: JinshuBlock, topId: string) => {
+    map.set(blk.id, topId);
+    if ('runs' in blk && Array.isArray(blk.runs)) markInlines(blk.runs, topId);
+    if (blk.type === 'callout') {
+      markInlines(blk.title, topId);
+      for (const child of blk.blocks) visit(child, topId);
+    } else if (blk.type === 'quote') {
+      for (const child of blk.blocks) visit(child, topId);
+    } else if (blk.type === 'details') {
+      markInlines(blk.summary, topId);
+      for (const child of blk.blocks) visit(child, topId);
+    } else if (blk.type === 'list') {
+      for (const item of blk.items) {
+        map.set(item.id, topId);
+        markInlines(item.runs, topId);
+        for (const child of item.blocks ?? []) visit(child, topId);
+      }
+    } else if (blk.type === 'table') {
+      for (const row of blk.rows) {
+        map.set(row.id, topId);
+        for (const cell of row.cells) markInlines(cell.runs, topId);
+      }
+    } else if (blk.type === 'columns') {
+      for (const col of blk.columns) {
+        map.set(col.id, topId);
+        for (const child of col.blocks) visit(child, topId);
+      }
+    } else if (blk.type === 'image' || blk.type === 'video') {
+      markInlines(blk.caption, topId);
+    } else if (blk.type === 'audio') {
+      for (const child of blk.transcript ?? []) visit(child, topId);
+    } else if ('blocks' in blk && Array.isArray(blk.blocks)) {
+      for (const child of blk.blocks as readonly JinshuBlock[]) visit(child, topId);
+    }
+  };
+  for (const top of doc.blocks) visit(top, top.id);
+  topOwnerCache.set(doc, map);
+  return map;
+}
+
 /** The top-level block that holds `id`, for marks and jumps on nested changes. */
 function topLevelOf(id: string, doc: JinshuDocument): string | null {
-  if (doc.blocks.some(b => b.id === id)) return id;
-  return doc.blocks.find(b => JSON.stringify(b).includes(`"id":"${id}"`))?.id ?? null;
+  return topOwnersOf(doc).get(id) ?? null;
 }
 
 /** Blocks an unselected tap selects on a coarse pointer, instead of reaching their own controls. */
@@ -653,8 +730,8 @@ function suggestionAnchor(sug: Suggestion, doc: JinshuDocument): string | null {
   }
   for (const id of candidates) {
     if (topIds.has(id)) return id;
-    const owner = doc.blocks.find(b => JSON.stringify(b).includes(`"id":"${id}"`));
-    if (owner) return owner.id;
+    const owner = topLevelOf(id, doc);
+    if (owner) return owner;
   }
   return null;
 }
@@ -792,7 +869,17 @@ function replacementInlines(field: TextField, from: number, text: string): Inlin
  * One text op for every match in a field, `texts[i]` replacing `hits[i]` (in order): a long document's
  * matches as an op each would outgrow the channel's message.
  */
-function fieldReplaceOp(field: TextField, hits: readonly FindHit[], texts: readonly string[]) {
+function fieldReplaceOp(field: TextField, hits: readonly FindHit[], texts: readonly string[]): AnyJinshuOp {
+  if (field.mathId) {
+    let out = '';
+    let cursor = 0;
+    hits.forEach((hit, i) => {
+      out += field.text.slice(cursor, hit.from) + texts[i];
+      cursor = hit.to;
+    });
+    out += field.text.slice(cursor);
+    return { op: 'update', id: field.mathId, attributes: { latex: out } };
+  }
   const from = hits[0].from;
   const to = hits[hits.length - 1].to;
   const insert: Inline[] = [];
@@ -870,22 +957,38 @@ function DocumentEditor(props: JinshuEditorProps) {
 
   // The document is held here, not in `live`: a cell copies what it is set to, which would give every block a
   // new identity and miss the per-block checks and memoised blocks. `received` is Logic's copy, which deltas patch.
+  const editingTitle = useLocal<boolean>(false);
+  const titleDraft = useLocal<string>('');
+  const activeId = useLocal<string | null>(null);
+  const draftText = useLocal<string>('');
+  const openEditorTyped = useLocal(false);
+  const draftBaseRef = useRef<{ id: string | null; block: JinshuBlock | null; baseText: string; base: number }>({ id: null, block: null, baseText: '', base: 0 });
   const docHold = useRef<{ doc: JinshuDocument | null; received: { readonly doc: JinshuDocument; readonly revision: number } | null }>({ doc: null, received: null });
   const showDoc = (doc: JinshuDocument, patch: Partial<EditorLiveState> = {}) => {
     docHold.current.doc = doc;
     const cur = live.value as EditorLiveState;
     live.set({ ...cur, ...patch, docTick: cur.docTick + 1 });
   };
-  const receiveDoc = (doc: JinshuDocument, revision: number, patch: Partial<EditorLiveState> = {}) => {
-    docHold.current.received = { doc, revision };
-    showDoc(doc, { ...patch, revision });
+  const receiveDoc = (nextDoc: JinshuDocument, revision: number, patch: Partial<EditorLiveState> = {}) => {
+    docHold.current.received = { doc: nextDoc, revision };
+    const openId = activeId.value;
+    const openTop = openId ? nextDoc.blocks.find(blk => blk.id === openId) : undefined;
+    if (openTop && isInlineTextBlock(openTop) && draftBaseRef.current.id === openTop.id && draftBaseRef.current.block !== openTop) {
+      const fmt = patch.format ?? (live.value as EditorLiveState).format ?? props.format ?? 'json';
+      const nextShorthand = shorthandOf(openTop, { dialect: fmt === 'markdown' ? 'markdown' : 'jinshu' });
+      if (draftText.value === draftBaseRef.current.baseText) {
+        if (draftText.value !== nextShorthand) draftText.set(nextShorthand);
+        lastInput.set(draftText, { id: openTop.id, text: nextShorthand });
+        draftBaseRef.current = { id: openTop.id, block: openTop, baseText: nextShorthand, base: revision };
+      } else {
+        draftBaseRef.current = { ...draftBaseRef.current, block: openTop };
+      }
+    }
+    showDoc(nextDoc, { ...patch, revision });
   };
 
   const seed = blockSeeds();
-  const editingTitle = useLocal<boolean>(false);
-  const titleDraft = useLocal<string>('');
-  const activeId = useLocal<string | null>(null);
-  const draftText = useLocal<string>('');
+
   // The open block's editor: the caret and page edits go through it.
   const draftEditor = useEditor();
   // Which ends of the bottom toolbar's scroll are reached; a cut end fades to say there is more.
@@ -1026,6 +1129,7 @@ function DocumentEditor(props: JinshuEditorProps) {
             // Auto-save is due mid-typing.
             flushDrafts();
           } else if (msg.t === 'save-state') {
+            if (msg.saveStatus === 'saved') openEditorTyped.set(false);
             live.set({
               ...cur,
               saveState: {
@@ -1077,41 +1181,6 @@ function DocumentEditor(props: JinshuEditorProps) {
       })
     : null;
 
-  const sourceSave = activeChannel ? (live.value as EditorLiveState).saveState : undefined;
-  const saveStatus = props.saveStatus ?? sourceSave?.saveStatus;
-  const isDirty = saveStatus !== undefined && saveStatus !== 'saved';
-  // The save "Save and leave" waits for; the guard stays up meanwhile, or turning clean would answer "stay".
-  const leaving = useLocal<string | null>(null);
-  const guard = useConfirmLeave({
-    enabled: !props.readOnly && props.confirmLeave !== false && (isDirty || leaving.value !== null),
-  });
-
-  /** Puts text still in open fields into the document; the fields stay open. */
-  const flushDrafts = () => {
-    const cur = live.value as EditorLiveState;
-    const block = docHold.current.doc?.blocks.find(b => b.id === activeId.value);
-    if (block && (block.type === 'paragraph' || block.type === 'heading' || block.type === 'math') && slashAfterId.value !== block.id) {
-      commitActiveDraft(block, draftText.value, cur.revision);
-    }
-    // An open list, quote, callout, code block or table cell saves too.
-    for (const { save } of openEditors.get(activeId)?.values() ?? []) {
-      try {
-        save();
-      } catch {
-        // Its block left the document; nothing is left to save.
-      }
-    }
-  };
-
-  onUnmount.current = () => {
-    if (!(live.value as EditorLiveState).autoSave) return;
-    try {
-      flushDrafts();
-    } catch {
-      // The channel already closed; the source saves what it has.
-    }
-  };
-
   const liveState = live.value as EditorLiveState;
   const doc = activeChannel ? docHold.current.doc : (props.doc ?? null);
   const suggestions = liveState.suggestions;
@@ -1123,6 +1192,46 @@ function DocumentEditor(props: JinshuEditorProps) {
   const agentBatches = liveState.agentBatches ?? [];
   // A read-only stored file reads like `readOnly`; its draft leaves only through "Save as…".
   const readOnly = props.readOnly === true || liveState.readOnly === true;
+  const docFormat: JinshuFormat = props.format ?? liveState.format ?? 'json';
+  const allows = (what: Parameters<typeof formatAllows>[1]) => formatAllows(docFormat, what);
+  const dialect: Dialect = { dialect: docFormat === 'markdown' ? 'markdown' : 'jinshu' };
+
+  // Track controlled props.doc changes on an open top-level text field without mutating state during render.
+  const pendingControlledSync = useRef<{ id: string; block: JinshuBlock; text: string } | null>(null);
+  const openTopBlock = doc && activeId.value ? doc.blocks.find(blk => blk.id === activeId.value) : undefined;
+  if (!activeId.value) {
+    draftBaseRef.current = { id: null, block: null, baseText: '', base: 0 };
+    pendingControlledSync.current = null;
+  } else if (!activeChannel && openTopBlock && isInlineTextBlock(openTopBlock)) {
+    if (draftBaseRef.current.id !== openTopBlock.id) {
+      draftBaseRef.current = { id: openTopBlock.id, block: openTopBlock, baseText: shorthandOf(openTopBlock, dialect), base: liveState.revision };
+      pendingControlledSync.current = null;
+    } else if (draftBaseRef.current.block !== openTopBlock) {
+      if (draftText.value === draftBaseRef.current.baseText) {
+        pendingControlledSync.current = { id: openTopBlock.id, block: openTopBlock, text: shorthandOf(openTopBlock, dialect) };
+      } else {
+        draftBaseRef.current = { ...draftBaseRef.current, block: openTopBlock };
+        pendingControlledSync.current = null;
+      }
+    }
+  }
+
+  const sourceSave = activeChannel ? liveState.saveState : undefined;
+  const saveStatus = props.saveStatus ?? sourceSave?.saveStatus;
+  const isDirty = saveStatus !== undefined && saveStatus !== 'saved';
+  // Text typed in the open field (or an open block editor) counts as a change before it reaches the document.
+  const typedBlock = openTopBlock;
+  const hasOpenDraft =
+    openEditorTyped.value ||
+    (editingTitle.value && titleDraft.value !== (doc?.title ?? '')) ||
+    (typedBlock !== undefined && isInlineTextBlock(typedBlock) && slashAfterId.value !== typedBlock.id && draftText.value !== shorthandOf(typedBlock, dialect));
+  const hasChanges = isDirty || hasOpenDraft;
+  // The save "Save and leave" waits for; the guard stays up meanwhile, or turning clean would answer "stay".
+  const leaving = useLocal<string | null>(null);
+  const guard = useConfirmLeave({
+    enabled: !readOnly && props.confirmLeave !== false && (hasChanges || leaving.value !== null),
+  });
+
   if (!readOnly && !isDocked.current && !unmounted.aborted) {
     isDocked.current = true;
     if (!docked.editors.some(editor => editor.key === dockKey)) {
@@ -1144,9 +1253,37 @@ function DocumentEditor(props: JinshuEditorProps) {
   const isCoarse = env.pointer === 'coarse';
   // A large screen, touch or not: room for the common inserts in the bar.
   const isWide = env.sizeClass === 'regular';
-  const docFormat: JinshuFormat = props.format ?? liveState.format ?? 'json';
-  const allows = (what: Parameters<typeof formatAllows>[1]) => formatAllows(docFormat, what);
-  const dialect: Dialect = { dialect: docFormat === 'markdown' ? 'markdown' : 'jinshu' };
+
+  /** Puts text still in open fields into the document; the fields stay open. */
+  const flushDrafts = () => {
+    const cur = live.value as EditorLiveState;
+    const latest = currentDoc();
+    if (editingTitle.value && latest && titleDraft.value !== (latest.title ?? '')) {
+      dispatchOps([{ op: 'set-meta', title: titleDraft.value, noteWord: note('@jinshu.note.title') }], cur.revision);
+    }
+    const block = latest?.blocks.find(b => b.id === activeId.value);
+    if (block && (block.type === 'paragraph' || block.type === 'heading' || block.type === 'math') && slashAfterId.value !== block.id) {
+      commitActiveDraft(block, draftText.value);
+    }
+    // An open list, quote, callout, code block, media inspector or table cell saves too.
+    for (const { save } of openEditors.get(activeId)?.values() ?? []) {
+      try {
+        save();
+      } catch {
+        // Its block left the document; nothing is left to save.
+      }
+    }
+    openEditorTyped.set(false);
+  };
+
+  onUnmount.current = () => {
+    if (!(live.value as EditorLiveState).autoSave) return;
+    try {
+      flushDrafts();
+    } catch {
+      // The channel already closed; the source saves what it has.
+    }
+  };
   const tools = new Set<JinshuEditorTool>(props.tools ?? (docFormat === 'markdown' ? ['find', 'history', 'source'] : ['find', 'history']));
   useKeyCommand('Mod+F', () => showFind.set(true), { enabled: !readOnly && tools.has('find') });
 
@@ -1169,14 +1306,15 @@ function DocumentEditor(props: JinshuEditorProps) {
     return held && held.from === props.doc ? held.doc : (props.doc ?? null);
   };
 
-  /** Sends one human batch; returns its id on a live channel. */
-  const dispatchOps = (ops: readonly AnyJinshuOp[], base = liveState.revision): string | undefined => {
+  /** Sends one human batch; returns its id on a live channel, or false when validation rejected a local edit. */
+  const dispatchOps = (ops: readonly AnyJinshuOp[], base = liveState.revision): string | false | undefined => {
     if (readOnly || ops.length === 0) return undefined;
     // Applied here first, so the page shows it at once (keys typed while a line-start rule swaps the field
     // land in the new one); the ops sent on carry the ids this made, so the owner's copy agrees.
     const from = currentDoc();
     const local = from ? applyOps(from, ops, undefined, { format: docFormat }) : null;
-    const applied = local && !local.problems.some(p => p.severity === 'error') ? local : null;
+    const hasError = Boolean(local?.problems.some(p => p.severity === 'error'));
+    const applied = local && !hasError ? local : null;
     const sent = applied?.ops ?? ops;
     if (chan) {
       // Logic's snapshot replaces this copy. A batch the page cannot apply alone waits for Logic.
@@ -1186,6 +1324,7 @@ function DocumentEditor(props: JinshuEditorProps) {
       sendMsg({ t: 'ops', batch });
       return batch.batchId;
     }
+    if (hasError) return false;
     if (applied && props.doc) heldDocs.set(activeId, { from: props.doc, doc: applied.doc });
     props.onOps?.(sent);
     return undefined;
@@ -1203,9 +1342,30 @@ function DocumentEditor(props: JinshuEditorProps) {
     return block.type === 'math' ? [{ op: 'update', id: block.id, attributes: { latex: nextValue } }] : [];
   };
 
+  const noteDraftBase = (id: string | null, block: JinshuBlock | null, baseText: string, base = (live.value as EditorLiveState).revision) => {
+    draftBaseRef.current = { id, block, baseText, base };
+  };
+
   const commitActiveDraft = (block: JinshuBlock, nextValue: string, base?: number) => {
+    const synced = pendingControlledSync.current;
+    if (synced && synced.id === block.id && nextValue === draftBaseRef.current.baseText) {
+      pendingControlledSync.current = null;
+      draftText.set(synced.text);
+      lastInput.set(draftText, { id: block.id, text: synced.text });
+      noteDraftBase(block.id, synced.block, synced.text);
+      return;
+    }
     const ops = draftOps(block, nextValue);
-    if (ops.length > 0) dispatchOps(ops, base);
+    const effectiveBase = base ?? (draftBaseRef.current.id === block.id && draftBaseRef.current.base > 0 ? draftBaseRef.current.base : undefined);
+    if (ops.length > 0) {
+      const ok = dispatchOps(ops, effectiveBase);
+      if (ok !== false) {
+        const updated = currentDoc()?.blocks.find(b => b.id === block.id) ?? block;
+        noteDraftBase(block.id, updated, shorthandOf(updated, dialect));
+      }
+    } else if (draftBaseRef.current.id === block.id) {
+      noteDraftBase(block.id, block, nextValue);
+    }
   };
 
   /** The current block's index in the document as sent, and the block with its open field's text. */
@@ -1256,7 +1416,12 @@ function DocumentEditor(props: JinshuEditorProps) {
     if (!plan) return;
     dispatchOps(plan.ops);
     if (block.id !== activeId.value) return;
-    if (plan.made.type === 'paragraph' || plan.made.type === 'heading') draftText.set(shorthandOf(plan.made, dialect));
+    if (plan.made.type === 'paragraph' || plan.made.type === 'heading') {
+      const nextText = shorthandOf(plan.made, dialect);
+      draftText.set(nextText);
+      const updated = currentDoc()?.blocks.find(b => b.id === block.id) ?? plan.made;
+      noteDraftBase(block.id, updated, nextText);
+    }
     else activeId.set(null);
   };
 
@@ -1282,6 +1447,7 @@ function DocumentEditor(props: JinshuEditorProps) {
     activeId.set(block.id);
     const text = shorthandOf(block, dialect);
     draftText.set(text);
+    noteDraftBase(block.id, block, text);
     lastInput.delete(draftText);
     if (pressed && pressed.id === blockElementId(scope, block.id) && (block.type === 'paragraph' || block.type === 'heading')) {
       // The shown text drops the marks; the caret goes past as much shorthand as the runs before the tap write.
@@ -1400,6 +1566,7 @@ function DocumentEditor(props: JinshuEditorProps) {
     const at = caretAfter(caret.prefix, text);
     activeId.set(landed.id);
     draftText.set(text);
+    noteDraftBase(landed.id, currentDoc()?.blocks.find(b => b.id === landed.id) ?? landed, text);
     draftEditor.setSelection(at, at);
     noteSelection(text, { start: at, end: at });
   };
@@ -1451,6 +1618,7 @@ function DocumentEditor(props: JinshuEditorProps) {
     // What follows the caret reads back as it was typed.
     const caret = Math.max(0, text.length - (next.length - at - 1));
     draftText.set(text);
+    noteDraftBase(block.id, linked, text);
     lastInput.set(draftText, { id: block.id, text });
     draftEditor.setSelection(caret, caret);
     noteSelection(text, { start: caret, end: caret });
@@ -1492,6 +1660,8 @@ function DocumentEditor(props: JinshuEditorProps) {
           { op: 'replace', id: block.id, blocks: [{ id: block.id, type: 'heading', level, runs: shorthandToInlines(rest, { inHeading: true, existingAtoms: atomsIn(block.runs), ...dialect }) }], noteWord: note('@jinshu.note.turnInto', { kind: 'heading', level }) },
         ]);
         draftText.set(rest);
+        const turned = currentDoc()?.blocks.find(b => b.id === block.id) ?? null;
+        noteDraftBase(block.id, turned, rest);
         lastInput.set(draftText, { id: block.id, text: rest });
         return;
       }
@@ -1650,6 +1820,7 @@ function DocumentEditor(props: JinshuEditorProps) {
   const openTextAt = (id: string, text: string, at: number) => {
     activeId.set(id);
     draftText.set(text);
+    noteDraftBase(id, currentDoc()?.blocks.find(b => b.id === id) ?? null, text);
     lastInput.set(draftText, { id, text });
     const caret = Math.min(at, text.length);
     draftEditor.setSelection(caret, caret);
@@ -1776,6 +1947,7 @@ function DocumentEditor(props: JinshuEditorProps) {
         held.set(blockId, { close: () => void (present() && close()), save: () => void (present() && save?.()) });
       },
       onTyping() {
+        openEditorTyped.set(true);
         if ((live.value as EditorLiveState).autoSave) sendMsg({ t: 'typing' });
       },
       onFocusBlock(blockId: string) {
@@ -1785,6 +1957,7 @@ function DocumentEditor(props: JinshuEditorProps) {
         sendMsg({ t: 'focus', blockIds: [blockId] });
       },
       onBlurBlock() {
+        openEditorTyped.set(false);
         opening.set(null);
         sendMsg({ t: 'focus', blockIds: [] });
       },
@@ -1824,7 +1997,11 @@ function DocumentEditor(props: JinshuEditorProps) {
   // The open field takes the replaced text.
   const refreshOpenField = (open: JinshuBlock | undefined) => {
     const after = open && currentDoc()?.blocks.find(b => b.id === open.id);
-    if (after && activeId.value === after.id) draftText.set(shorthandOf(after, dialect));
+    if (after && activeId.value === after.id) {
+      const nextText = shorthandOf(after, dialect);
+      draftText.set(nextText);
+      noteDraftBase(after.id, after, nextText);
+    }
   };
   /** One op per field holding a match, each match taking `texts[i]`, as one batch: one undo step. */
   const replaceHits = (hits: readonly FindHit[], pattern: FindPattern) => {
@@ -1947,9 +2124,7 @@ function DocumentEditor(props: JinshuEditorProps) {
   const currentHit = found.length > 0 ? found[Math.min(findAt.value, found.length - 1)] : undefined;
   const matchingBlockIds = new Set(found.map(hit => hit.blockId));
 
-  // Text typed in the open field counts as a change before it reaches the document.
-  const typedBlock = activeId.value && doc ? doc.blocks.find(blk => blk.id === activeId.value) : undefined;
-  const hasChanges = isDirty || (typedBlock !== undefined && isInlineTextBlock(typedBlock) && draftText.value !== shorthandOf(typedBlock, dialect));
+  // hasChanges is computed above before useConfirmLeave so leaving with an open field is guarded too.
   // An auto-saving document is saving whenever it has changes: no Save to press, unless saving failed or waits on a conflict.
   const savesItself = liveState.autoSave === true && saveStatus !== 'failed' && conflicts.length === 0;
   const saveLabel =
@@ -1993,8 +2168,8 @@ function DocumentEditor(props: JinshuEditorProps) {
         variant={saveStatus === 'failed' ? 'destructive' : 'primary'}
         disabled={saveStatus === 'saving'}
         clickAction={() => {
-          if (chan) return sendMsg({ t: 'save', action: 'save' });
           flushDrafts();
+          if (chan) return sendMsg({ t: 'save', action: 'save' });
           return saveAction?.();
         }}
       />
@@ -2529,16 +2704,19 @@ function DocumentEditor(props: JinshuEditorProps) {
   const canSource = doc !== null && !readOnly && profileProblems.length === 0;
   const enterSource = () => {
     if (!doc) return;
+    closeOpenEditors();
     endEditing();
+    flushDrafts();
     selectBlock(null);
+    const latest = currentDoc() ?? doc;
     // A Markdown file comes from the source, as written: untouched blocks keep their bytes.
     if (activeChannel && docFormat === 'markdown') {
-      source.set({ text: '', entered: doc, enteredText: '', base: liveState.revision, fetching: true });
+      source.set({ text: '', entered: latest, enteredText: '', base: liveState.revision, fetching: true });
       sendMsg({ t: 'file' });
       return;
     }
-    const text = documentToMarkdown(doc).text;
-    source.set({ text, entered: doc, enteredText: text, base: liveState.revision });
+    const text = documentToMarkdown(latest).text;
+    source.set({ text, entered: latest, enteredText: text, base: liveState.revision });
   };
   /** Parses the text against the document it started from and sends only the blocks the person changed, as one batch. */
   const leaveSource = (acceptWarnings = false) => {
@@ -2548,8 +2726,8 @@ function DocumentEditor(props: JinshuEditorProps) {
       source.set(null);
       return;
     }
-    // A JSON document's title went out as the leading heading; it comes back as the title.
-    const read = markdownToDocument(cur.text, { previous: cur.entered, ...(docFormat === 'json' && cur.entered.title !== undefined ? { title: 'leading-heading' as const } : {}) });
+    // A JSON document's non-empty title went out as the leading heading; an empty title must not swallow a body H1.
+    const read = markdownToDocument(cur.text, { previous: cur.entered, ...(docFormat === 'json' && Boolean(cur.entered.title?.trim()) ? { title: 'leading-heading' as const } : {}) });
     if (read.problems.length > 0 && !acceptWarnings) {
       source.set({ ...cur, warnings: formatWordsWith(read.problems, jinshuText), warningCount: read.problems.length, refused: undefined });
       return;
@@ -2594,8 +2772,8 @@ function DocumentEditor(props: JinshuEditorProps) {
         <view className={e.toolbarRow.base} onLayout={({ width }) => { if (width !== barWidths.value.row) barWidths.set({ ...barWidths.value, row: width }); }}>
           {chan && (
             <>
-              <Tooltip content={jinshuText('@jinshu.editor.undo')} placement="top"><IconButton label={jinshuText('@jinshu.editor.undo')} icon="undo" size="sm" disabled={!liveState.canUndo} onClick={() => sendMsg({ t: 'history', action: 'undo' })} /></Tooltip>
-              <Tooltip content={jinshuText('@jinshu.editor.redo')} placement="top"><IconButton label={jinshuText('@jinshu.editor.redo')} icon="redo" size="sm" disabled={!liveState.canRedo} onClick={() => sendMsg({ t: 'history', action: 'redo' })} /></Tooltip>
+              <Tooltip content={jinshuText('@jinshu.editor.undo')} placement="top"><IconButton label={jinshuText('@jinshu.editor.undo')} icon="undo" size="sm" disabled={!liveState.canUndo} onClick={() => { if (hasOpenDraft) flushDrafts(); sendMsg({ t: 'history', action: 'undo' }); }} /></Tooltip>
+              <Tooltip content={jinshuText('@jinshu.editor.redo')} placement="top"><IconButton label={jinshuText('@jinshu.editor.redo')} icon="redo" size="sm" disabled={!liveState.canRedo} onClick={() => { if (hasOpenDraft) flushDrafts(); sendMsg({ t: 'history', action: 'redo' }); }} /></Tooltip>
               <ToolbarSep />
             </>
           )}
@@ -3171,14 +3349,15 @@ function DocumentEditor(props: JinshuEditorProps) {
                             }
                             // The line breaks at the caret: what follows it moves into a new paragraph below, the caret at its start.
                             const [before, after] = splitAt(draftText.value, caretRange(), MARKS);
-                            commitActiveDraft(block, before);
-                            const nextP = paragraph(after ? shorthandToInlines(after, dialect) : '');
-                            dispatchOps([{ op: 'insert', at: { after: block.id }, blocks: [nextP] }]);
+                            const existingAtoms = 'runs' in block ? atomsIn(block.runs) : [];
+                            const nextP = paragraph(after ? shorthandToInlines(after, { existingAtoms, ...dialect }) : '');
+                            dispatchOps([...draftOps(block, before), { op: 'insert', at: { after: block.id }, blocks: [nextP] }]);
                             // A URL the break ends is linked last, so the first undo takes off only the link.
                             const linking = urlLinkOp(block, before, before.length);
                             if (linking) dispatchOps([linking]);
                             activeId.set(nextP.id);
                             draftText.set(after);
+                            noteDraftBase(nextP.id, currentDoc()?.blocks.find(b => b.id === nextP.id) ?? nextP, after);
                             draftEditor.setSelection(0, 0);
                             noteSelection(after, { start: 0, end: 0 });
                             event.preventDefault();
@@ -3532,7 +3711,9 @@ function DocumentEditor(props: JinshuEditorProps) {
                       guard.leave();
                     },
                     () => {
-                      if (leaving.value === requestId) leaving.set(null);
+                      if (leaving.value !== requestId) return;
+                      leaving.set(null);
+                      guard.stay();
                     },
                   );
                 }}

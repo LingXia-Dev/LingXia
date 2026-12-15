@@ -144,7 +144,7 @@ export function readLineStart(text: string): { readonly text: string; readonly t
   let read = '';
   const from: number[] = [];
   let i = 0;
-  if (text.startsWith('—— ')) {
+  if (text.startsWith('—— ') || text.startsWith('——\u3000')) {
     read = '-';
     from.push(0);
     i = 2;
