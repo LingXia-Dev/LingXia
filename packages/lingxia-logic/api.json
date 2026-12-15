@@ -2984,8 +2984,8 @@
       "kind": "function",
       "entry": "global",
       "audience": "controlApp",
-      "summary": "Capture the host app's window as an image (`'low'` compact JPEG by default).",
-      "description": "Capture the host app's window as an image (`'low'` compact JPEG by default).\nApp-level semantics, one level above any page/WebView capture: the image\nis what the user sees of the whole app — host-drawn navigation chrome,\nnative overlays, and every composited WebView, not just this lxapp's web\ncontent, other lxapps' UI included.",
+      "summary": "Capture the host app's window as an image.",
+      "description": "Capture the host app's window as an image.\nApp-level semantics, one level above any page/WebView capture: the image\nis what the user sees of the whole app — host-drawn navigation chrome,\nnative overlays, and every composited WebView, not just this lxapp's web\ncontent, other lxapps' UI included.",
       "signatures": [
         {
           "text": "screenshot(options?: ScreenshotOptions): Promise<ScreenshotResult>",
@@ -12048,8 +12048,8 @@
           "name": "screenshot",
           "type": "(options?: ScreenshotOptions) => Promise<ScreenshotResult>",
           "required": true,
-          "summary": "Capture the host app's window as an image (`'low'` compact JPEG by default).",
-          "description": "Capture the host app's window as an image (`'low'` compact JPEG by default).\nApp-level semantics, one level above any page/WebView capture: the image\nis what the user sees of the whole app — host-drawn navigation chrome,\nnative overlays, and every composited WebView, not just this lxapp's web\ncontent, other lxapps' UI included.",
+          "summary": "Capture the host app's window as an image.",
+          "description": "Capture the host app's window as an image.\nApp-level semantics, one level above any page/WebView capture: the image\nis what the user sees of the whole app — host-drawn navigation chrome,\nnative overlays, and every composited WebView, not just this lxapp's web\ncontent, other lxapps' UI included.",
           "tags": {
             "throws": [
               {
