@@ -11,7 +11,7 @@ import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
-import { pastOrProgressive, placeWords, booleanVerb, british, defaultTrue, hasParts, initialTargets, vocabularyExceptions, britishIn, eventTense, facts as sharedFacts, instants, isStandardProp, kebab, kindParameters, nameFindings, physical, statusDomains, statuses, timeName, vocabularies, webTwins, words } from '../../../contracts/naming/rules.mjs';
+import { pastOrProgressive, placeWords, booleanVerb, british, defaultTrue, hasParts, initialTargets, vocabularyExceptions, britishIn, eventTense, facts as sharedFacts, instants, isStandardProp, kebab, kindParameters, nameFindings, physical, standardTypes, statusDomains, statuses, timeName, vocabularies, webTwins, words } from '../../../contracts/naming/rules.mjs';
 
 const liuli = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -428,6 +428,9 @@ export function checkNames({ dirs, compilerOptions, base = liuli } = {}) {
   function walk(type, owner, from, position = true) {
     if (!type) return;
     if (type.flags & (ts.TypeFlags.TypeParameter | ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.Never)) return;
+    // A View type copied from a web standard keeps that standard's values (`'ArrowLeft'`).
+    const alias = type.aliasSymbol?.declarations?.[0];
+    if (alias && standardTypes.has(type.aliasSymbol.name) && !own(alias.getSourceFile().fileName)) return;
     if (type.flags & ts.TypeFlags.StringLiteral) {
       checkValue(type.value, type.aliasSymbol?.declarations?.[0] ?? from, owner);
       return;
