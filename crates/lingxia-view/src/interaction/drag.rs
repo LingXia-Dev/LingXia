@@ -35,9 +35,22 @@ pub struct DragModel {
     released: Vec<Release>,
     /// The snap point each element rests on or springs to, once input moved it.
     targets: HashMap<String, usize>,
+    /// Flight recorded when `drag_settled` was sent to JS: any frame built after it
+    /// (`flight > after`) reflects the View's answer even if an intermediate hold frame
+    /// was superseded before presenting.
+    settled_flight: HashMap<String, u64>,
+    /// Flight of the frame currently being accepted.
+    flight: u64,
 }
 
 impl DragModel {
+    pub fn set_flight(&mut self, flight: u64) {
+        self.flight = flight;
+    }
+
+    pub fn note_settled(&mut self, identity: &str, flight: u64) {
+        self.settled_flight.insert(identity.to_owned(), flight);
+    }
     /// A frame keeps each element where the finger or its spring left it. One that enters sits
     /// at its resting point; one whose snap index the View changed springs there. True when an
     /// entering element was drawn at an offset kept from before, so the next frame must redraw.
@@ -58,29 +71,34 @@ impl DragModel {
                         self.targets.remove(&*node.identity);
                     }
                 }
-                Some(before)
-                    if before.index != drag.index
-                        && !self.held.contains(&*node.identity)
-                        && self.targets.get(&*node.identity) != Some(&drag.index) =>
-                {
-                    let from = self.offset(&node.identity);
-                    self.regions.insert(node.identity.to_string(), drag.clone());
-                    self.spring_to(&node.identity, from, drag.index, 0.0);
-                }
-                // Points that moved (a resize resolving `%` anew) carry an element at rest along.
-                Some(before)
-                    if before.points != drag.points && !self.moving.contains(&*node.identity) =>
-                {
-                    let index = self
-                        .targets
+                Some(before) => {
+                    let answered = self
+                        .settled_flight
                         .get(&*node.identity)
-                        .copied()
-                        .filter(|index| *index < drag.points.len())
-                        .unwrap_or(drag.index);
-                    self.offsets
-                        .insert(node.identity.to_string(), drag.points[index]);
+                        .is_some_and(|&after| self.flight > after);
+                    if answered {
+                        self.settled_flight.remove(&*node.identity);
+                    }
+                    if (before.index != drag.index || answered)
+                        && !self.held.contains(&*node.identity)
+                        && self.targets.get(&*node.identity) != Some(&drag.index)
+                    {
+                        let from = self.offset(&node.identity);
+                        self.regions.insert(node.identity.to_string(), drag.clone());
+                        self.spring_to(&node.identity, from, drag.index, 0.0);
+                    } else if before.points != drag.points && !self.moving.contains(&*node.identity)
+                    {
+                        // Points that moved (a resize resolving `%` anew) carry an element at rest along.
+                        let index = self
+                            .targets
+                            .get(&*node.identity)
+                            .copied()
+                            .filter(|index| *index < drag.points.len())
+                            .unwrap_or(drag.index);
+                        self.offsets
+                            .insert(node.identity.to_string(), drag.points[index]);
+                    }
                 }
-                Some(_) => {}
             }
             self.regions.insert(node.identity.to_string(), drag.clone());
         }
@@ -88,6 +106,7 @@ impl DragModel {
         let regions = &self.regions;
         self.moving.retain(|id| regions.contains_key(id));
         self.held.retain(|id| regions.contains_key(id));
+        self.settled_flight.retain(|id, _| regions.contains_key(id));
         if self.offsets.len() > KEPT {
             let regions = &self.regions;
             self.offsets.retain(|id, _| regions.contains_key(id));
@@ -152,6 +171,7 @@ impl DragModel {
     pub fn hold(&mut self, identity: &str) {
         self.moving.insert(identity.to_owned());
         self.held.insert(identity.to_owned());
+        self.settled_flight.remove(identity);
         self.released.retain(|release| release.identity != identity);
     }
 
@@ -234,6 +254,7 @@ impl DragModel {
     /// Spring `identity` from `from` to snap point `index`.
     fn spring_to(&mut self, identity: &str, from: f32, index: usize, velocity: f32) -> Release {
         self.held.remove(identity);
+        self.settled_flight.remove(identity);
         let drag = &self.regions[identity];
         let release = Release {
             identity: identity.to_owned(),

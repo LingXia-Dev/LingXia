@@ -12,6 +12,19 @@ const INACTIVE: &str = "page is not active: the GPU page was disposed";
 /// inside the 5 s locator action budget, so a stuck act reports itself.
 const ACT_POLL: std::time::Duration = std::time::Duration::from_millis(16);
 const ACT_SETTLE: std::time::Duration = std::time::Duration::from_secs(4);
+const SOFTWARE_ACT_SETTLE: std::time::Duration = std::time::Duration::from_secs(10);
+
+fn act_settle() -> std::time::Duration {
+    #[cfg(target_os = "windows")]
+    let software = lingxia_view_windows::lingxia_view::renderer::is_software_gpu();
+    #[cfg(not(target_os = "windows"))]
+    let software = false;
+    if software {
+        SOFTWARE_ACT_SETTLE
+    } else {
+        ACT_SETTLE
+    }
+}
 const NO_FRAME: &str = "E_PAGE_NOT_READY: no presented frame";
 /// How long a screenshot waits for a page's next frame: a tab revealed after its surface was
 /// trimmed has nothing to read until it presents again.
@@ -111,7 +124,8 @@ impl<T: ?Sized + Automated> GpuPageAutomation for GpuAutomation<T> {
                 return Ok(());
             };
             let poll = GpuAutomation { native };
-            let deadline = std::time::Instant::now() + ACT_SETTLE;
+            let settle = act_settle();
+            let deadline = std::time::Instant::now() + settle;
             loop {
                 let answer = tokio::time::timeout_at(
                     deadline.into(),
@@ -131,7 +145,7 @@ impl<T: ?Sized + Automated> GpuPageAutomation for GpuAutomation<T> {
                 if std::time::Instant::now() >= deadline {
                     return Err(format!(
                         "E_TIMEOUT: the act on {css} did not settle within {}ms",
-                        ACT_SETTLE.as_millis()
+                        settle.as_millis()
                     ));
                 }
                 tokio::time::sleep(ACT_POLL).await;

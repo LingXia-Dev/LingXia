@@ -396,8 +396,19 @@ impl ViewInteraction {
         }
     }
 
+    pub fn set_presented_flight(&mut self, flight: u64) {
+        self.drag.set_flight(flight);
+    }
+
     /// A release's spring landed on point `index`: the View learns it (and its `bind`).
     pub fn drag_settled(&mut self, identity: &str, index: usize) -> Vec<Effect> {
+        self.drag_settled_at(identity, index, 0)
+    }
+
+    pub fn drag_settled_at(&mut self, identity: &str, index: usize, flight: u64) -> Vec<Effect> {
+        if flight > 0 {
+            self.drag.note_settled(identity, flight);
+        }
         let hidden = self.frame.as_ref().is_some_and(|frame| {
             frame.index_of(identity).is_some_and(|node| {
                 frame.nodes[node]

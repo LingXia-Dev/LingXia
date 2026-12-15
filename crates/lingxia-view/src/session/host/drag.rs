@@ -72,10 +72,12 @@ impl<A: PlatformAdapter> Inner<A> {
             let mut effects = vec![crate::interaction::view::Effect::Redraw];
             if done {
                 main.drags.serials.remove(&*release.identity);
-                effects.extend(
-                    main.interaction
-                        .drag_settled(&release.identity, release.index),
-                );
+                let flight = main.next_flight;
+                effects.extend(main.interaction.drag_settled_at(
+                    &release.identity,
+                    release.index,
+                    flight,
+                ));
             }
             effects
         };

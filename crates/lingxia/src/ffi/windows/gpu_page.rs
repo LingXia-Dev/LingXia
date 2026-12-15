@@ -802,6 +802,8 @@ pub(super) fn automation_answer(
     if request["op"] != "screenshot" {
         return page.host().automation_request(request);
     }
+    let allow = request["allowNotReady"] == true;
+    page.host().prepare_web_capture(allow)?;
     use base64::Engine;
     match page.screenshot_png() {
         Ok(Some(png)) => Ok(serde_json::json!({

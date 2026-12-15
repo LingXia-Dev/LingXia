@@ -250,7 +250,7 @@ test('an HLS quality chosen before playback starts plays from its first frame', 
   expect(seconds(await state.textContent()), 'nothing plays before the quality is chosen').toBe(0);
   await view.testId('video-pinned-play').click();
   const first = await t.waitFor(() => state.textContent(), {
-    until: text => seconds(text) > 0, timeout: 30_000,
+    until: text => seconds(text) > 0 && /· [1-9]\d*p ·/.test(text), timeout: 30_000,
   });
   expect(first, 'the first frame that plays is the chosen rendition').toContain('360p · 360p');
   await expect.poll(async () => seconds(await state.textContent()), { timeout: 10_000 }).toBeGreaterThan(seconds(first) + 1);

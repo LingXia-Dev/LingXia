@@ -545,14 +545,24 @@ async function ensureFullSidebar(
   return (await desktop.windows()).find((window) => window.id === current.id) ?? current;
 }
 
+function resolveWindowsHostIn(
+  host: DesktopWindowInfo,
+  windows: readonly DesktopWindowInfo[],
+): DesktopWindowInfo {
+  return windows.find((window) => window.id === host.id)
+    ?? (current?.platform === 'windows' ? windowsHost(windows) : undefined)
+    ?? host;
+}
+
 function visibleHostWebViews(
   host: DesktopWindowInfo,
   windows: readonly DesktopWindowInfo[],
 ): readonly DesktopWindowInfo[] {
+  const liveHost = resolveWindowsHostIn(host, windows);
   return windows.filter((window) => (
     window.visible
     && window.process.toLocaleLowerCase() === 'msedgewebview2'
-    && windowContains(host, window)
+    && windowContains(liveHost, window)
     && window.bounds.w > 0
     && window.bounds.h > 0
   ));
@@ -2108,15 +2118,20 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
 
     await waitForChatInput(desktop, host!, 'dynamic Chat physical main after open');
     if (rootMain) {
+      host = resolveWindowsHostIn(host!, await desktop.windows());
       chatMain = await waitForDesktopWindow(
         () => desktop.windows(),
-        (windows) => visibleHostWebViews(host!, windows).find((window) => (
-          window.id !== rootMain.id
-          && window.bounds.w > host!.bounds.w * 0.6
-          && window.bounds.h > host!.bounds.h * 0.6
-        )),
+        (windows) => {
+          const liveHost = resolveWindowsHostIn(host!, windows);
+          return visibleHostWebViews(liveHost, windows).find((window) => (
+            window.id !== rootMain.id
+            && window.bounds.w > liveHost.bounds.w * 0.6
+            && window.bounds.h > liveHost.bounds.h * 0.6
+          ));
+        },
         'dynamic Chat WebView physically replaced the root',
       );
+      host = resolveWindowsHostIn(host!, await desktop.windows());
       await expectExactMainPresentation(host, rootMain, chatMain, () => desktop.windows());
     }
 
@@ -3028,15 +3043,20 @@ async function visibleHostAxNode(
   host: DesktopWindowInfo,
   match: string,
 ): Promise<DesktopAxNode | undefined> {
-  const nodes = await desktop.ax.query({ window: host.id, match, all: true }).catch(() => []);
+  let target = host;
+  if (current?.platform !== 'macos') {
+    const windows = await desktop.windows().catch(() => []);
+    target = resolveWindowsHostIn(host, windows);
+  }
+  const nodes = await desktop.ax.query({ window: target.id, match, all: true }).catch(() => []);
   return nodes
     .filter((node) => (
       node.rect.w > 0
       && node.rect.h > 0
-      && node.rect.x >= host.bounds.x - CHAT_INPUT_AX_SLOP_PX
-      && node.rect.y >= host.bounds.y - CHAT_INPUT_AX_SLOP_PX
-      && node.rect.x + node.rect.w <= host.bounds.x + host.bounds.w + CHAT_INPUT_AX_SLOP_PX
-      && node.rect.y + node.rect.h <= host.bounds.y + host.bounds.h + CHAT_INPUT_AX_SLOP_PX
+      && node.rect.x >= target.bounds.x - CHAT_INPUT_AX_SLOP_PX
+      && node.rect.y >= target.bounds.y - CHAT_INPUT_AX_SLOP_PX
+      && node.rect.x + node.rect.w <= target.bounds.x + target.bounds.w + CHAT_INPUT_AX_SLOP_PX
+      && node.rect.y + node.rect.h <= target.bounds.y + target.bounds.h + CHAT_INPUT_AX_SLOP_PX
     ))
     .sort((a, b) => b.rect.w * b.rect.h - a.rect.w * a.rect.h)[0];
 }

@@ -1389,6 +1389,7 @@ impl<A: PlatformAdapter> Inner<A> {
                 );
             }
             main.panics = 0;
+            main.interaction.set_presented_flight(flight);
             let presented =
                 main.interaction
                     .presented(snapshot.frame.clone(), revision, &offsets, page);

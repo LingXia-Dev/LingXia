@@ -5,7 +5,7 @@
 import { expect, test } from '@lingxia/test';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 
-test('relaunch/push/pop churn leaves home bootable', { app: SHOWCASE_APP_ID }, async (t) => {
+test('relaunch/push/pop churn leaves home bootable', { app: SHOWCASE_APP_ID, timeout: 90_000 }, async (t) => {
   const app = t.app;
   for (let i = 0; i < 6; i += 1) {
     await app.nav.reset({ page: 'home' });

@@ -986,3 +986,35 @@ fn a_drag_element_takes_the_swipe_from_the_scroll_around_it() {
     let at = interaction.offsets()[&DragSnapshot::key("page/sheet")];
     assert_eq!((at, scrolled(&interaction, "page")), (90.0, 0.0));
 }
+
+#[test]
+fn a_refused_snap_springs_back_even_when_its_hold_frame_was_superseded() {
+    let mut interaction = ViewInteraction::default();
+    let page = PageTicket::new(1);
+    interaction.set_presented_flight(1);
+    present(&mut interaction, vec![panel(2)], 1);
+    // Drag from point 2 (200) to point 0 (0) and settle there.
+    interaction.pointer(pointer(PointerPhase::Down, 190.0, 0.0), page);
+    interaction.pointer(pointer(PointerPhase::Move, 180.0, 10.0), page);
+    interaction.pointer(pointer(PointerPhase::Move, 0.0, 20.0), page);
+    interaction.pointer(pointer(PointerPhase::Up, 0.0, 30.0), page);
+    let release = interaction.take_drag_releases().pop().expect("released");
+    assert_eq!(release.index, 0);
+    interaction.set_drag_offset("sheet", release.to, true);
+    interaction.drag_settled_at("sheet", release.index, 1);
+
+    // An older in-flight frame (flight == 1) still carries index 2: must NOT spring back yet.
+    interaction.set_presented_flight(1);
+    present(&mut interaction, vec![panel(2)], 2);
+    assert!(interaction.take_drag_releases().is_empty());
+
+    // The intermediate hold frame (index 0) was superseded before presenting; the refusal frame
+    // (flight == 3 > 1) arrives directly with index 2 and must spring back from 0 to 180.
+    interaction.set_presented_flight(3);
+    present(&mut interaction, vec![panel(2)], 3);
+    let back = interaction
+        .take_drag_releases()
+        .pop()
+        .expect("springs back");
+    assert_eq!((back.index, back.from, back.to), (2, 0.0, 180.0));
+}
