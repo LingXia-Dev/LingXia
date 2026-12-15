@@ -36,15 +36,13 @@ internal struct LxAppSheetOptions {
     }
 }
 
-/// Hosts a single lxapp inside an iOS bottom sheet (`UISheetPresentationController`)
-/// while preserving the underlying host `LxAppViewController`.
+/// Hosts a single lxapp inside an edge-attached bottom sheet
+/// (`LxAppSheetPresentationController`) while preserving the underlying host `LxAppViewController`.
 @MainActor
 internal final class LxAppSheetViewController: UIViewController,
-    UISheetPresentationControllerDelegate,
-    UIAdaptivePresentationControllerDelegate
+    UIViewControllerTransitioningDelegate
 {
     private static let log = OSLog(subsystem: "com.lingxia.sdk", category: "LxAppSheetVC")
-    private static let customDetentId = UISheetPresentationController.Detent.Identifier("lxAppSheet")
 
     let appId: String
     let sessionId: UInt64
@@ -79,7 +77,8 @@ internal final class LxAppSheetViewController: UIViewController,
         self.contentController = LxAppViewController()
         self.onDismiss = onDismiss
         super.init(nibName: nil, bundle: nil)
-        modalPresentationStyle = .pageSheet
+        modalPresentationStyle = .custom
+        transitioningDelegate = self
         isModalInPresentation = !options.dismissible
         contentController.sheetDismissHandler = { [weak self] closedAppId, _, notifyRuntime in
             guard let self, closedAppId == self.appId else { return }
@@ -94,7 +93,11 @@ internal final class LxAppSheetViewController: UIViewController,
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemBackground
+        // The sheet surface every host uses: white, or elevated dark gray.
+        view.backgroundColor = UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 0x1C / 255, green: 0x1C / 255, blue: 0x1E / 255, alpha: 1) : .white
+        }
         view.clipsToBounds = true
 
         addChild(contentController)
@@ -108,7 +111,6 @@ internal final class LxAppSheetViewController: UIViewController,
             contentController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
         contentController.didMove(toParent: self)
-        configureSheetPresentation()
     }
 
     /// Keep the sheet aligned with the presenting host orientation so a sheet never rotates the host.
@@ -130,8 +132,7 @@ internal final class LxAppSheetViewController: UIViewController,
     func apply(options: LxAppSheetOptions) {
         sheetOptions = options
         isModalInPresentation = !options.dismissible
-        guard let sheet = sheetPresentationController else { return }
-        sheet.animateChanges { configureSheetPresentation() }
+        (presentationController as? LxAppSheetPresentationController)?.optionsDidChange()
     }
 
     func handleNavigation(path: String, pageInstanceId: String?, animationType: LxAppAnimation) {
@@ -159,59 +160,55 @@ internal final class LxAppSheetViewController: UIViewController,
         }
     }
 
-    private func configureSheetPresentation() {
-        guard let sheet = sheetPresentationController else { return }
-        sheet.delegate = self
-        sheet.prefersGrabberVisible = true
-        sheet.preferredCornerRadius = 16
-        sheet.prefersEdgeAttachedInCompactHeight = true
-        sheet.widthFollowsPreferredContentSizeWhenEdgeAttached = false
+    // MARK: - UIViewControllerTransitioningDelegate
 
-        if #available(iOS 16.0, *) {
-            let ratio = sheetOptions.heightRatio
-            let custom = UISheetPresentationController.Detent.custom(identifier: Self.customDetentId) {
-                context in
-                context.maximumDetentValue * ratio
-            }
-            sheet.detents = sheetOptions.expandable ? [custom, .large()] : [custom]
-            sheet.selectedDetentIdentifier = Self.customDetentId
-        } else {
-            sheet.detents = sheetOptions.expandable ? [.medium(), .large()] : [.medium()]
-            sheet.selectedDetentIdentifier = .medium
-        }
+    func presentationController(
+        forPresented presented: UIViewController,
+        presenting: UIViewController?,
+        source: UIViewController
+    ) -> UIPresentationController? {
+        LxAppSheetPresentationController(presentedViewController: presented, presenting: presenting)
     }
 
-    // MARK: - UISheetPresentationControllerDelegate / UIAdaptivePresentationControllerDelegate
+    func animationController(
+        forPresented presented: UIViewController,
+        presenting: UIViewController,
+        source: UIViewController
+    ) -> UIViewControllerAnimatedTransitioning? {
+        LxAppSheetTransition(presenting: true)
+    }
 
-    func sheetPresentationControllerDidChangeSelectedDetentIdentifier(
-        _ sheetPresentationController: UISheetPresentationController
-    ) {
-        // Trigger layout so both GPU View (`useEnv()`) and WebView (`window.lxPageChrome`)
-        // re-measure viewport, insets, and capsule geometry after expanding to full screen.
+    func animationController(forDismissed dismissed: UIViewController)
+        -> UIViewControllerAnimatedTransitioning?
+    {
+        LxAppSheetTransition(presenting: false)
+    }
+
+    /// Expanded or collapsed: GPU View (`useEnv()`) and WebView (`window.lxPageChrome`)
+    /// re-measure viewport, insets, and capsule geometry.
+    func detentDidChange() {
         view.setNeedsLayout()
         contentController.view.setNeedsLayout()
     }
 
-    /// What a tap on the dimmed area does; false while the sheet is not settled on screen,
-    /// when UIKit takes no tap there either.
+    override func accessibilityPerformEscape() -> Bool {
+        dismissByUser()
+    }
+
+    /// The user dismisses the sheet (a tap on the dim, a drag down, the escape gesture);
+    /// false while it is not settled on screen. Closed at once, as the runtime's close is:
+    /// a reopen during the slide-out gets a sheet of its own.
     func dismissByUser() -> Bool {
         guard presentingViewController != nil, !isBeingPresented, !isBeingDismissed,
               !dismissedNotified else { return false }
         guard !isModalInPresentation else { return true }
-        dismiss(animated: true) { [weak self] in
-            guard let self, let controller = self.presentationController else { return }
-            self.presentationControllerDidDismiss(controller)
+        os_log("Sheet dismissed by user for %@", log: Self.log, type: .info, appId)
+        if iOSLxApp.activeSheetController === self {
+            iOSLxApp.closeLxApp(appId: appId, sessionId: sessionId, notifyRuntime: true)
+        } else {
+            dismissSheet(notifyRuntime: true)
         }
         return true
-    }
-
-    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
-        guard !dismissedNotified else { return }
-        dismissedNotified = true
-        os_log("Sheet dismissed by user for %@", log: Self.log, type: .info, appId)
-        contentController.releaseSheetHostedApp()
-        onDismiss(appId, sessionId, true)
-        runAfterDismiss()
     }
 
     private func runAfterDismiss() {

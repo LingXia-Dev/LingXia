@@ -201,6 +201,11 @@ text_menu:
   undo: "撤销"
   redo: "重做"
 
+# 承载另一个 lxapp 的底部面板：把手的无障碍操作。
+sheet:
+  expand: "展开"
+  collapse: "收起"
+
 # 侧边面板：标签栏按钮、lxapp 在侧边与主区之间移动，以及收起后的把手。
 aside:
   collapse: "收起侧边面板"

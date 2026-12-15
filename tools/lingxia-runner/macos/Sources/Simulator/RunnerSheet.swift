@@ -22,6 +22,42 @@ struct RunnerSheetOptions: Equatable {
     }
 }
 
+/// Geometry and motion every host's lxapp sheet shares (iOS `LxAppSheetMetrics`, Android
+/// `SheetRegion`, Harmony `LxAppNavigation`), in device points; the Runner scales them by
+/// the skin's fit.
+enum RunnerSheetMetrics {
+    static let cornerRadius: CGFloat = 16
+    static let expandedTopGap: CGFloat = 10
+    static let minCompactHeight: CGFloat = 240
+    static let flingProjection: CGFloat = 0.2
+    static let enterDuration: TimeInterval = 0.3
+    static let maxExitDuration: TimeInterval = 0.22
+    static let minExitDuration: TimeInterval = 0.08
+    static let maxSettleDuration: TimeInterval = 0.26
+    static let minSettleDuration: TimeInterval = 0.12
+    /// Material's emphasized decelerate and accelerate curves, as Android and Harmony use.
+    static let decelerate = CAMediaTimingFunction(controlPoints: 0.05, 0.7, 0.1, 1)
+    static let accelerate = CAMediaTimingFunction(controlPoints: 0.3, 0, 0.8, 0.15)
+
+    static func rubberBand(_ distance: CGFloat, scale: CGFloat) -> CGFloat {
+        distance / (1 + distance / (120 * scale))
+    }
+
+    /// Slide-out time for `remaining` of `height`: shorter as less is left, and no slower
+    /// than a release's downward `speed`.
+    static func exitDuration(remaining: CGFloat, height: CGFloat, speed: CGFloat) -> TimeInterval {
+        var duration = maxExitDuration * TimeInterval(remaining / max(height, 1))
+        if speed > 0 { duration = min(duration, TimeInterval(remaining / speed)) }
+        return min(max(duration, minExitDuration), maxExitDuration)
+    }
+
+    /// Settle time over `distance`: a release moving toward the detent arrives sooner.
+    static func settleDuration(distance: CGFloat, speedTowardTarget speed: CGFloat) -> TimeInterval {
+        guard speed > 0, distance > 0 else { return maxSettleDuration }
+        return min(max(TimeInterval(2 * distance / speed), minSettleDuration), maxSettleDuration)
+    }
+}
+
 enum RunnerSheetDrag {
     case began
     /// Pointer travel since `began`, in screen points; positive is up.
@@ -49,7 +85,7 @@ final class RunnerSheetWindow: NSWindow {
 
 /// The sheet's surface: rounded top corners, bottom corners following the device screen.
 final class RunnerSheetSurfaceView: NSView {
-    static let topRadius: CGFloat = 12
+    static let topRadius: CGFloat = RunnerSheetMetrics.cornerRadius
     var bottomRadius: CGFloat = 0 { didSet { needsLayout = true } }
 
     override init(frame: NSRect) {
@@ -156,7 +192,10 @@ final class RunnerSheetGrabberView: NSView {
 
     private func updateColors() {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        handle.layer?.backgroundColor = (dark ? NSColor.white : NSColor.black).withAlphaComponent(0.25).cgColor
+        // iOS's tertiary label, as every host's grabber.
+        handle.layer?.backgroundColor = (dark
+            ? NSColor(srgbRed: 235 / 255, green: 235 / 255, blue: 245 / 255, alpha: 0.3)
+            : NSColor(srgbRed: 60 / 255, green: 60 / 255, blue: 67 / 255, alpha: 0.3)).cgColor
     }
 
     // The handle is drawing only: the whole strip takes the drag, on the first click too.
@@ -176,10 +215,20 @@ final class RunnerSheetBackdropView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.backgroundColor = NSColor.black.withAlphaComponent(0.4).cgColor
+        updateColor()
     }
 
     required init?(coder: NSCoder) { nil }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColor()
+    }
+
+    private func updateColor() {
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        layer?.backgroundColor = NSColor.black.withAlphaComponent(dark ? 0.6 : 0.4).cgColor
+    }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) { onTap?() }

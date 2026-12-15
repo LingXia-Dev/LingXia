@@ -651,6 +651,8 @@ declare module 'liblingxia.so' {
   export function gpuPageWindowFocus(token: number, focused: boolean): void;
   /** The wall clock was set or the time zone changed. */
   export function gpuPagesTimeChanged(): void;
+  /** A sheet drag took the touches: GPU pages end theirs as cancels. */
+  export function gpuPagesCancelTouches(): void;
   /** Answers a `focusGained` event whose focus a key moved: keyboard focus walks into the page. */
   export function gpuPageFocusByKey(token: number): void;
   export function gpuPageReveal(token: number, surfaceHoldsFrame: boolean): void;

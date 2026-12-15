@@ -1,23 +1,34 @@
 package com.lingxia.lxapp
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.content.res.Configuration
 import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
+import com.lingxia.app.Lingxia
 import com.lingxia.app.NativeApi
-import com.lingxia.lxapp.chrome.OverlayPalette
 import org.json.JSONObject
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
  * Hosts at most one mobile bottom-sheet lxapp (default 70% viewport height) inside
  * [LxAppActivity] by reusing [LxAppPane] for both GPU View and WebView pages.
+ *
+ * Geometry and motion match the iOS (`LxAppSheetMetrics`), Harmony and Runner sheets.
  */
 internal class SheetRegion(private val activity: LxAppActivity) {
     data class Options(
@@ -54,12 +65,11 @@ internal class SheetRegion(private val activity: LxAppActivity) {
         elevation = dp(16f).toFloat()
     }
     private val backdrop = View(activity)
-    private val sheetCard = FrameLayout(activity).apply {
+    private val sheetCard = SheetCard().apply {
         clipToOutline = true
         clipChildren = true
         clipToPadding = true
     }
-    private val grabberBar = FrameLayout(activity)
     private val grabberPill = View(activity)
     private val paneHost = FrameLayout(activity)
 
@@ -70,8 +80,10 @@ internal class SheetRegion(private val activity: LxAppActivity) {
     private var options: Options = Options()
     private var expanded: Boolean = false
 
+    /** Sheet top (in [overlay]) and finger at the start of a drag; NaN when not dragging. */
+    private var dragStartTop = Float.NaN
     private var dragStartRawY = 0f
-    private var dragDeltaY = 0f
+    private var settleAnimator: ValueAnimator? = null
 
     /** The pane of a sheet sliding out: the runtime has let it go, the screen not yet. */
     private var exitingPane: LxAppPane? = null
@@ -85,25 +97,20 @@ internal class SheetRegion(private val activity: LxAppActivity) {
             ),
         )
         backdrop.setOnClickListener {
-            if (options.dismissible && activePane != null) {
+            if (options.dismissible && isSettled()) {
                 closeActive(notifyRuntime = true)
             }
         }
 
-        val grabberHeight = dp(GRABBER_BAR_DP)
         grabberPill.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(2f).toFloat()
+            cornerRadius = dp(GRABBER_HEIGHT_DP / 2).toFloat()
         }
-        grabberBar.addView(
-            grabberPill,
-            FrameLayout.LayoutParams(dp(36f), dp(4f), Gravity.CENTER_HORIZONTAL or Gravity.TOP)
-                .apply { topMargin = dp(6f) },
-        )
-        grabberBar.setOnTouchListener { _, event -> handleGrabberTouch(event) }
+        // Drawing only for touch; for TalkBack a button that changes the detent.
+        grabberPill.isClickable = false
+        grabberPill.isFocusable = false
 
-        // The page runs to the sheet's top edge; the grabber floats over its bar, narrow
-        // enough to leave the bar's back button and capsule their touches.
+        // The page runs to the sheet's top edge; the grabber only marks its drag band.
         sheetCard.addView(
             paneHost,
             FrameLayout.LayoutParams(
@@ -112,8 +119,12 @@ internal class SheetRegion(private val activity: LxAppActivity) {
             ),
         )
         sheetCard.addView(
-            grabberBar,
-            FrameLayout.LayoutParams(dp(GRABBER_TOUCH_WIDTH_DP), grabberHeight, Gravity.TOP or Gravity.CENTER_HORIZONTAL),
+            grabberPill,
+            FrameLayout.LayoutParams(
+                dp(GRABBER_WIDTH_DP),
+                dp(GRABBER_HEIGHT_DP),
+                Gravity.CENTER_HORIZONTAL or Gravity.TOP,
+            ).apply { topMargin = dp(GRABBER_TOP_DP) },
         )
         overlay.addView(
             sheetCard,
@@ -125,7 +136,12 @@ internal class SheetRegion(private val activity: LxAppActivity) {
         )
         // Rotation and window resizes change the height the ratio applies to.
         activity.contentRoot().addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
-            if (bottom - top != oldBottom - oldTop && isShowing()) layoutSheet()
+            if (bottom - top != oldBottom - oldTop && isShowing() && dragStartTop.isNaN() &&
+                settleAnimator == null && exitingPane == null
+            ) {
+                sheetCard.translationY = 0f
+                layoutSheet()
+            }
         }
         activity.contentRoot().addView(
             overlay,
@@ -143,13 +159,14 @@ internal class SheetRegion(private val activity: LxAppActivity) {
     fun open(appId: String, sessionId: Long, wirePayload: String) {
         val nextOptions = Options.parse(wirePayload)
         if (activeAppId == appId && activePane != null) {
-            // Opened again: it stays up and takes the new call's presentation.
-            val from = sheetHeightPx()
+            // Opened again: it stays up and moves to the new call's presentation.
+            cancelDrag()
             options = nextOptions
             if (!options.expandable) expanded = false
             activeSessionId = sessionId
             activePane?.openLxApp(appId, sessionId)
-            resizeSheet(from)
+            layoutSheet(resize = false)
+            settleTo(expanded, velocityY = 0f, notify = true)
             return
         }
         // A sheet sliding out, or one this replaces, leaves at once: a new one rises alone.
@@ -184,16 +201,20 @@ internal class SheetRegion(private val activity: LxAppActivity) {
         overlay.visibility = View.VISIBLE
         overlay.bringToFront()
         layoutSheet()
+        updateGrabberAccessibility()
         pane.openLxApp(appId, sessionId)
 
         // Rise with the scrim; a replacement keeps the scrim that is already down.
-        sheetCard.translationY = sheetHeightPx().toFloat()
+        val compact = compactHeightPx().toFloat()
+        sheetCard.translationY = compact
         backdrop.alpha = if (replacing) 1f else 0f
         sheetCard.animate()
             .translationY(0f)
             .setInterpolator(ENTER)
             .setDuration(ENTER_MS)
-            .setUpdateListener(if (replacing) null else ValueAnimator.AnimatorUpdateListener { trackBackdrop() })
+            .setUpdateListener(
+                if (replacing) null else ValueAnimator.AnimatorUpdateListener { trackBackdrop() },
+            )
             .start()
     }
 
@@ -219,7 +240,20 @@ internal class SheetRegion(private val activity: LxAppActivity) {
         if (paused) pane.currentWebView?.pause() else pane.currentWebView?.resume()
     }
 
-    private fun closeActive(notifyRuntime: Boolean) {
+    /** A field focused in a compact sheet leaves little room above the keyboard. */
+    fun onKeyboardChanged(visible: Boolean) {
+        val pane = activePane ?: return
+        pane.updateLayoutMargins()
+        if (visible && options.expandable && !expanded && isSettled() && dragStartTop.isNaN()) {
+            settleTo(true, velocityY = 0f, notify = true)
+        }
+    }
+
+    /** Up and not moving under a finger or sliding out. */
+    private fun isSettled(): Boolean =
+        activePane != null && exitingPane == null && overlay.visibility == View.VISIBLE
+
+    private fun closeActive(notifyRuntime: Boolean, velocityY: Float = 0f) {
         val pane = activePane ?: return
         val appId = activeAppId
         val sessionId = activeSessionId
@@ -227,6 +261,10 @@ internal class SheetRegion(private val activity: LxAppActivity) {
         activeAppId = null
         activeSessionId = 0L
         expanded = false
+        cancelDrag()
+        settleAnimator?.cancel()
+        settleAnimator = null
+        pane.holdsSurfaceReports = false
 
         if (notifyRuntime && appId != null && sessionId > 0L) {
             NativeApi.onLxAppClosed(appId, sessionId)
@@ -234,13 +272,15 @@ internal class SheetRegion(private val activity: LxAppActivity) {
         // Slide out from wherever it is (a drag may have moved it), then let the pane go.
         exitingPane = pane
         backdrop.isClickable = false
-        val remaining = (sheetCard.height - sheetCard.translationY).coerceAtLeast(0f)
-        val duration = (EXIT_MS * remaining / sheetCard.height.coerceAtLeast(1)).toLong()
-            .coerceIn(80L, EXIT_MS)
+        val height = sheetCard.height.coerceAtLeast(1)
+        val remaining = (height - sheetCard.translationY).coerceAtLeast(0f)
+        val flung = velocityY > 0f
+        var durationMs = EXIT_MS * remaining / height
+        if (flung) durationMs = minOf(durationMs, remaining / velocityY * 1000f)
         sheetCard.animate()
-            .translationY(sheetCard.height.toFloat())
-            .setInterpolator(EXIT)
-            .setDuration(duration)
+            .translationY(height.toFloat())
+            .setInterpolator(if (flung) LINEAR else EXIT)
+            .setDuration(durationMs.toLong().coerceIn(MIN_EXIT_MS, EXIT_MS))
             .setUpdateListener { trackBackdrop() }
             .withEndAction { if (exitingPane === pane) finishExit() }
             .start()
@@ -265,114 +305,261 @@ internal class SheetRegion(private val activity: LxAppActivity) {
         backdrop.alpha = (1f - sheetCard.translationY / height).coerceIn(0f, 1f)
     }
 
-    /**
-     * Moves the sheet from [fromHeight] to its current height without a jump: it grows from
-     * below its old top, or slides down to the new height before it shrinks.
-     */
-    private fun resizeSheet(fromHeight: Int) {
-        val to = sheetHeightPx()
-        sheetCard.animate().cancel()
-        if (!sheetCard.isLaidOut || to == fromHeight) {
-            sheetCard.translationY = 0f
-            layoutSheet()
-            return
+    /** Colors and corners; with [resize], also the resting height. */
+    private fun layoutSheet(resize: Boolean = true) {
+        if (resize) {
+            val heightPx = sheetHeightPx()
+            val lp = sheetCard.layoutParams as FrameLayout.LayoutParams
+            if (lp.height != heightPx) {
+                lp.height = heightPx
+                sheetCard.layoutParams = lp
+            }
         }
-        if (to > fromHeight) {
-            layoutSheet()
-            sheetCard.translationY = (to - fromHeight).toFloat()
-            sheetCard.animate().translationY(0f).setInterpolator(ENTER).setDuration(RESIZE_MS)
-                .setUpdateListener(null).start()
-        } else {
-            sheetCard.animate().translationY((fromHeight - to).toFloat()).setInterpolator(ENTER)
-                .setDuration(RESIZE_MS).setUpdateListener(null)
-                .withEndAction {
-                    sheetCard.translationY = 0f
-                    layoutSheet()
-                }
-                .start()
-        }
-    }
-
-    private fun expandToFullScreen() {
-        if (expanded || !options.expandable) return
-        val from = sheetHeightPx()
-        expanded = true
-        resizeSheet(from)
-        activePane?.reportSurfaceWidthIfNeeded()
-        activePane?.updateLayoutMargins()
-    }
-
-    private fun layoutSheet() {
-        val heightPx = sheetHeightPx()
-        val cornerPx = if (expanded) 0f else dp(CORNER_RADIUS_DP).toFloat()
-        val lp = sheetCard.layoutParams as FrameLayout.LayoutParams
-        if (lp.height != heightPx) {
-            lp.height = heightPx
-            sheetCard.layoutParams = lp
-        }
-        val palette = OverlayPalette.of(activity)
-        sheetCard.setBackgroundColor(palette.surface)
-        backdrop.setBackgroundColor(palette.scrim)
-        (grabberPill.background as GradientDrawable).setColor(
-            (palette.body and 0x00FFFFFF) or (0x66 shl 24),
-        )
+        val dark = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        sheetCard.setBackgroundColor(if (dark) SURFACE_DARK else SURFACE_LIGHT)
+        backdrop.setBackgroundColor(if (dark) SCRIM_DARK else SCRIM_LIGHT)
+        (grabberPill.background as GradientDrawable).setColor(if (dark) GRABBER_DARK else GRABBER_LIGHT)
+        val cornerPx = dp(CORNER_RADIUS_DP).toFloat()
         sheetCard.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
-                if (cornerPx <= 0f) {
-                    outline.setRect(0, 0, view.width, view.height)
-                } else {
-                    outline.setRoundRect(
-                        0,
-                        0,
-                        view.width,
-                        view.height + cornerPx.roundToInt(),
-                        cornerPx,
-                    )
-                }
+                outline.setRoundRect(0, 0, view.width, view.height + cornerPx.roundToInt(), cornerPx)
             }
         }
         sheetCard.invalidateOutline()
-        grabberBar.visibility = if (expanded) View.GONE else View.VISIBLE
     }
 
-    private fun sheetHeightPx(): Int {
-        val parentHeight = activity.contentRoot().height.takeIf { it > 0 }
-            ?: activity.resources.displayMetrics.heightPixels
-        if (expanded) return parentHeight
-        return (parentHeight * options.heightRatio).roundToInt().coerceAtLeast(dp(240f))
-    }
-
-    private fun handleGrabberTouch(event: MotionEvent): Boolean {
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                dragStartRawY = event.rawY
-                dragDeltaY = 0f
-                return true
-            }
-            MotionEvent.ACTION_MOVE -> {
-                dragDeltaY = event.rawY - dragStartRawY
-                if (dragDeltaY > 0f && options.dismissible) {
-                    sheetCard.animate().cancel()
-                    sheetCard.translationY = dragDeltaY
-                    trackBackdrop()
-                }
-                return true
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                val threshold = dp(DRAG_THRESHOLD_DP).toFloat()
-                if (dragDeltaY > threshold && options.dismissible) {
-                    closeActive(notifyRuntime = true)
-                } else if (dragDeltaY < -threshold && options.expandable && !expanded) {
-                    sheetCard.translationY = 0f
-                    expandToFullScreen()
-                } else {
-                    sheetCard.animate().translationY(0f).setInterpolator(ENTER)
-                        .setDuration(SETTLE_MS).setUpdateListener { trackBackdrop() }.start()
-                }
-                return true
-            }
+    private fun updateGrabberAccessibility() {
+        ViewCompat.removeAccessibilityAction(grabberPill, AccessibilityActionCompat.ACTION_CLICK.id)
+        if (!options.expandable) {
+            grabberPill.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            return
         }
-        return false
+        grabberPill.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        val label = Lingxia.localizedString(
+            activity, if (expanded) R.string.lx_sheet_collapse else R.string.lx_sheet_expand,
+        )
+        grabberPill.contentDescription = label
+        ViewCompat.replaceAccessibilityAction(
+            grabberPill, AccessibilityActionCompat.ACTION_CLICK, label,
+        ) { _, _ ->
+            if (!options.expandable || !isSettled()) return@replaceAccessibilityAction false
+            cancelDrag()
+            settleTo(!expanded, velocityY = 0f, notify = true)
+            true
+        }
+    }
+
+    private fun parentHeightPx(): Int =
+        overlay.height.takeIf { it > 0 }
+            ?: activity.contentRoot().height.takeIf { it > 0 }
+            ?: activity.resources.displayMetrics.heightPixels
+
+    /** Expanded height: below the status bar with a gap, so the opener still shows above. */
+    private fun maxHeightPx(): Int =
+        parentHeightPx() - LxAppActivity.getStatusBarHeight(activity) - dp(EXPANDED_TOP_GAP_DP)
+
+    private fun compactHeightPx(): Int {
+        val max = maxHeightPx()
+        return (max * options.heightRatio).roundToInt().coerceAtLeast(dp(MIN_COMPACT_DP)).coerceAtMost(max)
+    }
+
+    private fun sheetHeightPx(): Int = if (expanded) maxHeightPx() else compactHeightPx()
+
+    /** The sheet's top edge in [overlay], following any drag offset. */
+    private fun currentTop(): Float =
+        parentHeightPx() - sheetCard.layoutParams.height + sheetCard.translationY
+
+    /**
+     * Places the sheet's top at [top]: above the compact detent it grows to the bottom
+     * edge, below it it keeps the compact height and slides down.
+     */
+    private fun placeTop(top: Float) {
+        val parent = parentHeightPx()
+        val compact = compactHeightPx()
+        val compactTop = (parent - compact).toFloat()
+        val lp = sheetCard.layoutParams as FrameLayout.LayoutParams
+        val height = if (top < compactTop) (parent - top).roundToInt() else compact
+        if (lp.height != height) {
+            lp.height = height
+            sheetCard.layoutParams = lp
+        }
+        sheetCard.translationY = (top - compactTop).coerceAtLeast(0f)
+        backdrop.alpha = (1f - sheetCard.translationY / compact).coerceIn(0f, 1f)
+    }
+
+    private fun beginDrag(rawY: Float): Boolean {
+        if (!isSettled()) return false
+        settleAnimator?.cancel()
+        settleAnimator = null
+        sheetCard.animate().cancel()
+        dragStartTop = currentTop()
+        dragStartRawY = rawY
+        activePane?.holdsSurfaceReports = true
+        return true
+    }
+
+    private fun dragTo(rawY: Float) {
+        if (dragStartTop.isNaN()) return
+        val parent = parentHeightPx()
+        val compactTop = (parent - compactHeightPx()).toFloat()
+        val highest = (parent - if (options.expandable) maxHeightPx() else compactHeightPx()).toFloat()
+        var top = dragStartTop + rawY - dragStartRawY
+        if (top < highest) top = highest - rubberBand(highest - top)
+        if (!options.dismissible && top > compactTop) top = compactTop + rubberBand(top - compactTop)
+        placeTop(top)
+    }
+
+    /** Settles on the detent nearest where the fling would carry the sheet. */
+    private fun endDrag(velocityY: Float) {
+        if (dragStartTop.isNaN()) return
+        dragStartTop = Float.NaN
+        val parent = parentHeightPx().toFloat()
+        val projected = currentTop() + velocityY * FLING_PROJECTION_S
+        val stops = buildList {
+            add(parent - compactHeightPx() to Detent.COMPACT)
+            if (options.expandable) add(parent - maxHeightPx() to Detent.EXPANDED)
+            if (options.dismissible) add(parent to Detent.DISMISSED)
+        }
+        val target = stops.minByOrNull { abs(it.first - projected) }?.second ?: Detent.COMPACT
+        if (target == Detent.DISMISSED) {
+            closeActive(notifyRuntime = true, velocityY = velocityY)
+            return
+        }
+        val expand = target == Detent.EXPANDED
+        settleTo(expand, velocityY, notify = expand != expanded)
+    }
+
+    /** Ends a drag where it is, without a fling; the caller settles the sheet. */
+    private fun cancelDrag() {
+        sheetCard.cancelDrag()
+        dragStartTop = Float.NaN
+    }
+
+    private fun settleTo(expand: Boolean, velocityY: Float, notify: Boolean) {
+        expanded = expand
+        // A rise still in flight hands over from where it is.
+        sheetCard.animate().cancel()
+        val from = currentTop()
+        val to = (parentHeightPx() - sheetHeightPx()).toFloat()
+        val distance = abs(to - from)
+        val towardTarget = if (to > from) velocityY else -velocityY
+        // A release moving toward the detent arrives at about its own speed.
+        val durationMs = if (towardTarget > 0f && distance > 0f) {
+            (2f * distance / towardTarget * 1000f).toLong().coerceIn(MIN_SETTLE_MS, SETTLE_MS)
+        } else {
+            SETTLE_MS
+        }
+        settleAnimator?.cancel()
+        val pane = activePane
+        pane?.holdsSurfaceReports = true
+        settleAnimator = ValueAnimator.ofFloat(from, to).apply {
+            duration = durationMs
+            interpolator = ENTER
+            addUpdateListener { placeTop(it.animatedValue as Float) }
+            addListener(object : AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: Animator) {
+                    cancelled = true
+                }
+
+                override fun onAnimationEnd(animation: Animator) {
+                    if (cancelled || settleAnimator !== animation) return
+                    settleAnimator = null
+                    if (activePane !== pane) return
+                    pane?.holdsSurfaceReports = false
+                    if (notify) pane?.updateLayoutMargins()
+                }
+            })
+            start()
+        }
+        updateGrabberAccessibility()
+    }
+
+    private fun rubberBand(distance: Float): Float = distance / (1f + distance / dp(RUBBER_BAND_DP))
+
+    private enum class Detent { COMPACT, EXPANDED, DISMISSED }
+
+    /**
+     * Drags from its top band once a vertical move passes touch slop, leaving taps there
+     * to the bar's buttons; takes every touch its children leave, so none reaches the scrim.
+     */
+    private inner class SheetCard : FrameLayout(activity) {
+        private val touchSlop = ViewConfiguration.get(activity).scaledTouchSlop
+        private var velocity: VelocityTracker? = null
+        private var downX = 0f
+        private var downY = 0f
+        private var inBand = false
+        private var dragging = false
+
+        /** The drag in progress, if any, stops following this touch sequence. */
+        fun cancelDrag() {
+            dragging = false
+            inBand = false
+        }
+
+        override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+            val action = ev.actionMasked
+            if (action == MotionEvent.ACTION_DOWN) {
+                velocity?.recycle()
+                velocity = VelocityTracker.obtain()
+                downX = ev.rawX
+                downY = ev.rawY
+                inBand = ev.y <= dp(DRAG_BAND_DP) && isSettled()
+                dragging = false
+            }
+            // Raw coordinates: the sheet itself moves under the finger.
+            val dx = ev.rawX - ev.x
+            val dy = ev.rawY - ev.y
+            ev.offsetLocation(dx, dy)
+            velocity?.addMovement(ev)
+            ev.offsetLocation(-dx, -dy)
+            val handled = super.dispatchTouchEvent(ev)
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                velocity?.recycle()
+                velocity = null
+            }
+            return handled
+        }
+
+        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean =
+            ev.actionMasked == MotionEvent.ACTION_MOVE && startDragIfVertical(ev)
+
+        override fun onTouchEvent(ev: MotionEvent): Boolean {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_MOVE -> if (dragging || startDragIfVertical(ev)) dragTo(ev.rawY)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (dragging) {
+                        // A sequence the system took away carries no intent.
+                        val fling = if (ev.actionMasked == MotionEvent.ACTION_UP) {
+                            velocity?.let {
+                                it.computeCurrentVelocity(1000)
+                                it.yVelocity
+                            } ?: 0f
+                        } else {
+                            0f
+                        }
+                        endDrag(fling)
+                    }
+                    dragging = false
+                }
+            }
+            return true
+        }
+
+        private fun startDragIfVertical(ev: MotionEvent): Boolean {
+            if (dragging) return true
+            if (!inBand) return false
+            val dy = ev.rawY - downY
+            if (abs(dy) <= touchSlop || abs(dy) <= abs(ev.rawX - downX)) return false
+            if (!beginDrag(downY)) {
+                inBand = false
+                return false
+            }
+            dragging = true
+            parent?.requestDisallowInterceptTouchEvent(true)
+            return true
+        }
     }
 
     private fun dp(value: Float): Int =
@@ -380,15 +567,29 @@ internal class SheetRegion(private val activity: LxAppActivity) {
 
     companion object {
         private const val CORNER_RADIUS_DP = 16f
-        private const val GRABBER_BAR_DP = 24f
-        private const val GRABBER_TOUCH_WIDTH_DP = 120f
-        private const val DRAG_THRESHOLD_DP = 84f
-        private const val ENTER_MS = 320L
+        private const val GRABBER_WIDTH_DP = 36f
+        private const val GRABBER_HEIGHT_DP = 5f
+        private const val GRABBER_TOP_DP = 5f
+        /** Top band that drags the sheet; the grabber and the nav bar. */
+        private const val DRAG_BAND_DP = 48f
+        private const val EXPANDED_TOP_GAP_DP = 10f
+        private const val MIN_COMPACT_DP = 240f
+        private const val RUBBER_BAND_DP = 120f
+        private const val FLING_PROJECTION_S = 0.2f
+        private const val ENTER_MS = 300L
         private const val EXIT_MS = 220L
-        private const val RESIZE_MS = 260L
-        private const val SETTLE_MS = 180L
+        private const val MIN_EXIT_MS = 80L
+        private const val SETTLE_MS = 260L
+        private const val MIN_SETTLE_MS = 120L
+        private const val SCRIM_LIGHT = 0x66000000
+        private const val SCRIM_DARK = 0x99000000.toInt()
+        private const val SURFACE_LIGHT = 0xFFFFFFFF.toInt()
+        private const val SURFACE_DARK = 0xFF1C1C1E.toInt()
+        private const val GRABBER_LIGHT = 0x4D3C3C43
+        private const val GRABBER_DARK = 0x4DEBEBF5
         // Material's emphasized decelerate and accelerate curves.
         private val ENTER = PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
         private val EXIT = PathInterpolator(0.3f, 0f, 0.8f, 0.15f)
+        private val LINEAR = LinearInterpolator()
     }
 }

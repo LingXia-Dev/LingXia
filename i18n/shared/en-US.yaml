@@ -203,6 +203,11 @@ text_menu:
   undo: "Undo"
   redo: "Redo"
 
+# Bottom sheet holding another lxapp: its grabber's accessibility actions.
+sheet:
+  expand: "Expand"
+  collapse: "Collapse"
+
 # Side panel: its strip controls, moving an lxapp between it and the main, and the collapsed tongue.
 aside:
   collapse: "Collapse Side Panel"

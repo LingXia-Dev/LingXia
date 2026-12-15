@@ -271,6 +271,7 @@ class iOSLxApp {
         os_log("Closing LxApp: %@", log: log, type: .info, appId)
         if let sheet = activeSheetController, sheet.appId == appId {
             activeSheetController = nil
+            leavingSheetController = sheet
             confirmSheetClose(appId: appId, sessionId: sessionId, notifyRuntime: notifyRuntime)
             // The opener is current again before the slide-out ends: a close of it can
             // follow at once. Queued, since the runtime is mid-close on this call.
@@ -434,6 +435,9 @@ extension iOSLxApp {
     /// Active mobile bottom-sheet lxapp controller (at most one at a time).
     @MainActor
     internal static weak var activeSheetController: LxAppSheetViewController?
+    /// The last sheet closed, while it may still be sliding out.
+    @MainActor
+    internal static weak var leavingSheetController: LxAppSheetViewController?
 
     /// Presents an lxapp in a mobile 70% bottom sheet over the current host controller.
     internal static func openLxAppSheetDirect(
@@ -462,12 +466,12 @@ extension iOSLxApp {
                 return true
             }
             activeSheetController = nil
+            leavingSheetController = existing
             confirmSheetClose(appId: existing.appId, sessionId: existing.sessionId, notifyRuntime: true)
             existing.dismissSheet(notifyRuntime: false)
             outgoing = existing
-        } else if let dismissing = presenter.presentedViewController as? LxAppSheetViewController,
-                  dismissing.isDismissing {
-            outgoing = dismissing
+        } else if let leaving = leavingSheetController, leaving.presentingViewController != nil {
+            outgoing = leaving
         }
 
         // By identity: a sheet of the same lxapp may already have replaced this one.

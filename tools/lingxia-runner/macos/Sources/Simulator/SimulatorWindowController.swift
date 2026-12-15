@@ -161,6 +161,8 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
     private var sheetExpanded = false
     private var sheetDragStartHeight: CGFloat?
     private var sheetClosing = false
+    /// The downward speed of the drag that dismissed the sheet, for its slide-out.
+    private var sheetReleaseVelocity: CGFloat = 0
     nonisolated(unsafe) private var sheetOpenerObservers: [NSObjectProtocol] = []
     /// The dim over this phone's screen while a sheet is up over it.
     private var sheetBackdrop: RunnerSheetBackdropView?
@@ -1646,7 +1648,7 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
             guard !sheetClosing else { return }
             sheetClosing = true
             stopFollowingOpener()
-            sheetOpener?.hideSheetBackdrop(animated: false)
+            sheetOpener?.hideSheetBackdrop(duration: nil)
             RunnerApp.shared.sheetWindowClosed(self)
             return
         }
@@ -1859,7 +1861,7 @@ extension SimulatorWindowController {
         return window.convertToScreen(view.convert(view.bounds, to: nil))
     }
 
-    func showSheetBackdrop(onTap: @escaping () -> Void) {
+    func showSheetBackdrop(duration: TimeInterval, onTap: @escaping () -> Void) {
         guard let phoneContent = phoneContentView else { return }
         let backdrop = sheetBackdrop ?? RunnerSheetBackdropView(frame: phoneContent.bounds)
         backdrop.frame = phoneContent.bounds
@@ -1870,22 +1872,34 @@ extension SimulatorWindowController {
         sheetBackdrop = backdrop
         guard appearing else { return }
         backdrop.alphaValue = 0
+        setSheetBackdropAlpha(1, duration: duration)
+    }
+
+    /// The dim follows how much of the sheet is up.
+    func setSheetBackdropAlpha(_ alpha: CGFloat, duration: TimeInterval = 0) {
+        guard let backdrop = sheetBackdrop else { return }
+        guard duration > 0 else {
+            backdrop.alphaValue = alpha
+            return
+        }
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.25
-            backdrop.animator().alphaValue = 1
+            context.duration = duration
+            context.timingFunction = RunnerSheetMetrics.decelerate
+            backdrop.animator().alphaValue = alpha
         }
     }
 
-    func hideSheetBackdrop(animated: Bool) {
+    /// `duration` nil: at once.
+    func hideSheetBackdrop(duration: TimeInterval?) {
         guard let backdrop = sheetBackdrop else { return }
         sheetBackdrop = nil
         backdrop.onTap = nil
-        guard animated else {
+        guard let duration else {
             backdrop.removeFromSuperview()
             return
         }
         NSAnimationContext.runAnimationGroup({ context in
-            context.duration = 0.25
+            context.duration = duration
             backdrop.animator().alphaValue = 0
         }, completionHandler: {
             backdrop.removeFromSuperview()
@@ -1896,13 +1910,18 @@ extension SimulatorWindowController {
 
     private var openerScreen: NSRect? { sheetOpener?.simulatedScreenRect() }
 
-    private func sheetNormalHeight(in screen: NSRect) -> CGFloat {
-        (screen.height * (sheetOptions?.heightRatio ?? RunnerSheetOptions.defaultHeightRatio)).rounded()
+    /// Device points to screen points at this skin's fit.
+    private var sheetScale: CGFloat { sheetOpener?.appliedScale ?? appliedScale }
+
+    /// Expanded, the sheet leaves the status bar and a gap above it showing.
+    private func sheetExpandedHeight(in screen: NSRect) -> CGFloat {
+        max(screen.height - Layout.systemStatusBarHeight - RunnerSheetMetrics.expandedTopGap * sheetScale, 1)
     }
 
-    /// Expanded, the sheet leaves the status bar showing, as a phone's full-height sheet does.
-    private func sheetExpandedHeight(in screen: NSRect) -> CGFloat {
-        screen.height - Layout.systemStatusBarHeight
+    private func sheetNormalHeight(in screen: NSRect) -> CGFloat {
+        let maxHeight = sheetExpandedHeight(in: screen)
+        let ratio = sheetOptions?.heightRatio ?? RunnerSheetOptions.defaultHeightRatio
+        return min(max((maxHeight * ratio).rounded(), RunnerSheetMetrics.minCompactHeight * sheetScale), maxHeight)
     }
 
     private func sheetRestingHeight(in screen: NSRect) -> CGFloat {
@@ -1924,35 +1943,45 @@ extension SimulatorWindowController {
         window.setFrame(sheetFrame(height: 1, in: screen), display: false)
         openerWindow.addChildWindow(window, ordered: .above)
         if !window.isVisible { window.orderFront(nil) }
-        opener.showSheetBackdrop { [weak self] in self?.sheetBackdropTapped() }
+        opener.showSheetBackdrop(duration: RunnerSheetMetrics.enterDuration) { [weak self] in
+            self?.sheetBackdropTapped()
+        }
         followOpener(openerWindow)
-        animateSheet(to: sheetFrame(height: height, in: screen))
+        animateSheet(to: sheetFrame(height: height, in: screen), duration: RunnerSheetMetrics.enterDuration,
+                     timing: RunnerSheetMetrics.decelerate)
     }
 
-    /// The same lxapp opened as a sheet again takes the new call's options.
+    /// The same lxapp opened as a sheet again moves to the new call's options, keeping
+    /// its detent where they still allow it.
     func updateSheetOptions(_ options: RunnerSheetOptions) {
         guard isSheet, !sheetClosing else { return }
+        sheetDragStartHeight = nil
         sheetOptions = options
-        sheetExpanded = false
-        guard let screen = openerScreen else { return }
-        let height = sheetRestingHeight(in: screen)
-        sheetSurfaceHeight?.constant = height
-        animateSheet(to: sheetFrame(height: height, in: screen))
+        if !options.expandable { sheetExpanded = false }
+        settleSheet(velocity: 0)
     }
 
     /// Slide down and go; the caller has already settled the runtime side.
     func closeSheet(animated: Bool) {
         guard isSheet, !sheetClosing else { return }
         sheetClosing = true
+        sheetDragStartHeight = nil
         stopFollowingOpener()
-        sheetOpener?.hideSheetBackdrop(animated: animated)
+        let velocity = sheetReleaseVelocity
+        sheetReleaseVelocity = 0
         guard animated, let window, window.isVisible, let screen = openerScreen else {
+            sheetOpener?.hideSheetBackdrop(duration: nil)
             removeSheetWindow()
             return
         }
+        let height = max(sheetSurfaceHeight?.constant ?? window.frame.height, 1)
+        let duration = RunnerSheetMetrics.exitDuration(
+            remaining: window.frame.height, height: height, speed: velocity)
+        sheetOpener?.hideSheetBackdrop(duration: duration)
         NSAnimationContext.runAnimationGroup({ context in
-            context.duration = 0.22
-            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            context.duration = duration
+            // A flung sheet keeps the pointer's pace; one let go of or closed accelerates out.
+            context.timingFunction = velocity > 0 ? CAMediaTimingFunction(name: .linear) : RunnerSheetMetrics.accelerate
             window.animator().setFrame(sheetFrame(height: 1, in: screen), display: true)
         }, completionHandler: {
             // Strong: nothing else holds a closing sheet's controller.
@@ -1967,17 +1996,21 @@ extension SimulatorWindowController {
     }
 
     private func sheetBackdropTapped() {
-        guard sheetOptions?.dismissible == true else { return }
+        guard sheetOptions?.dismissible == true, !sheetClosing else { return }
         RunnerApp.shared.dismissSheetByUser(self)
     }
 
-    private func animateSheet(to frame: NSRect) {
+    private func animateSheet(to frame: NSRect, duration: TimeInterval, timing: CAMediaTimingFunction,
+                              completion: (() -> Void)? = nil) {
         guard let window else { return }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.28
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = duration
+            context.timingFunction = timing
+            context.allowsImplicitAnimation = true
             window.animator().setFrame(frame, display: true)
-        }
+        }, completionHandler: {
+            MainActor.assumeIsolated { completion?() }
+        })
     }
 
     /// Keep to the opener's screen when it is refitted (device, rotation, display).
@@ -2009,59 +2042,70 @@ extension SimulatorWindowController {
         let height = sheetRestingHeight(in: screen)
         sheetSurfaceHeight?.constant = height
         window.setFrame(sheetFrame(height: height, in: screen), display: true)
+        sheetOpener?.setSheetBackdropAlpha(1)
     }
 
-    /// Drag the grabber or the navigation bar: down to dismiss, up to expand.
+    /// Moves the sheet from where it is to its detent; a release toward it arrives at its speed.
+    private func settleSheet(velocity: CGFloat) {
+        guard let window, let screen = openerScreen else { return }
+        let rest = sheetRestingHeight(in: screen)
+        let current = window.frame.height
+        let distance = abs(rest - current)
+        // Positive velocity is up, which grows the sheet.
+        let towardTarget = rest > current ? velocity : -velocity
+        let duration = RunnerSheetMetrics.settleDuration(distance: distance, speedTowardTarget: towardTarget)
+        // Growing resizes the page once, up front; shrinking keeps it until it rests.
+        sheetSurfaceHeight?.constant = max(rest, current)
+        sheetOpener?.setSheetBackdropAlpha(1, duration: duration)
+        animateSheet(to: sheetFrame(height: rest, in: screen), duration: duration,
+                     timing: RunnerSheetMetrics.decelerate) { [weak self] in
+            guard let self, !self.sheetClosing, self.sheetDragStartHeight == nil else { return }
+            self.sheetSurfaceHeight?.constant = rest
+        }
+    }
+
+    /// Drag the grabber or the navigation bar: the sheet follows the pointer and settles
+    /// on the detent nearest where the release would carry it, as on a phone.
     private func handleSheetDrag(_ drag: RunnerSheetDrag) {
         guard let options = sheetOptions, !sheetClosing, let window, let screen = openerScreen else { return }
+        let normal = sheetNormalHeight(in: screen)
+        let ceiling = options.expandable ? sheetExpandedHeight(in: screen) : normal
+        let band = { (distance: CGFloat) in RunnerSheetMetrics.rubberBand(distance, scale: self.sheetScale) }
         switch drag {
         case .began:
-            sheetDragStartHeight = window.frame.height
+            // Catch a settle in flight where it is on screen.
+            let current = window.frame
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0
+                window.animator().setFrame(current, display: false)
+            }
+            sheetDragStartHeight = current.height
         case .changed(let travel):
             guard let start = sheetDragStartHeight else { return }
-            let ceiling = options.expandable ? sheetExpandedHeight(in: screen) : start
             var height = start + travel
-            if height > ceiling {
-                height = ceiling + (height - ceiling) * 0.2
-            }
-            if !options.dismissible, height < start {
-                height = start - (start - height) * 0.3
-            }
+            if height > ceiling { height = ceiling + band(height - ceiling) }
+            if !options.dismissible, height < normal { height = normal - band(normal - height) }
             height = min(max(height, 1), screen.height)
-            // Growing past rest resizes the page; shrinking only slides it down.
-            sheetSurfaceHeight?.constant = max(height, start)
+            // Growing past compact resizes the page; shrinking below it only slides it down.
+            sheetSurfaceHeight?.constant = max(height, normal)
             window.setFrame(sheetFrame(height: height, in: screen), display: true)
-        case .ended(let travel, let velocity):
-            guard let start = sheetDragStartHeight else { return }
+            sheetOpener?.setSheetBackdropAlpha(min(1, max(0, height / normal)))
+        case .ended(_, let velocity):
+            guard sheetDragStartHeight != nil else { return }
             sheetDragStartHeight = nil
-            let normal = sheetNormalHeight(in: screen)
-            let height = start + travel
-            let flickDown = velocity < -800
-            let flickUp = velocity > 800
-            if travel < 0 {
-                if options.dismissible,
-                   sheetExpanded ? height < normal * 0.6 : (-travel > start * 0.25 || flickDown) {
-                    RunnerApp.shared.dismissSheetByUser(self)
-                    return
-                }
-                if sheetExpanded, -travel > 60 || flickDown {
-                    sheetExpanded = false
-                }
-            } else if options.expandable, !sheetExpanded, travel > 40 || flickUp {
-                sheetExpanded = true
+            let projected = window.frame.height + velocity * RunnerSheetMetrics.flingProjection
+            var stops: [(height: CGFloat, target: Int)] = [(normal, 0)]
+            if options.expandable { stops.append((sheetExpandedHeight(in: screen), 1)) }
+            if options.dismissible { stops.append((0, -1)) }
+            let target = stops.min { abs($0.height - projected) < abs($1.height - projected) }?.target ?? 0
+            if target == -1 {
+                sheetReleaseVelocity = max(-velocity, 0)
+                RunnerApp.shared.dismissSheetByUser(self)
+                sheetReleaseVelocity = 0
+                return
             }
-            let rest = sheetRestingHeight(in: screen)
-            sheetSurfaceHeight?.constant = max(rest, window.frame.height)
-            NSAnimationContext.runAnimationGroup({ context in
-                context.duration = 0.25
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                window.animator().setFrame(sheetFrame(height: rest, in: screen), display: true)
-            }, completionHandler: { [weak self] in
-                MainActor.assumeIsolated {
-                    guard let self, !self.sheetClosing, self.sheetDragStartHeight == nil else { return }
-                    self.sheetSurfaceHeight?.constant = rest
-                }
-            })
+            sheetExpanded = target == 1
+            settleSheet(velocity: velocity)
         }
     }
 }

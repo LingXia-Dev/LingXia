@@ -332,7 +332,19 @@ internal class LxAppPane(
         return current.appId == targetAppId && current.sessionId == targetSessionId
     }
 
+    /**
+     * Set while a sheet's height follows a drag or a settle: the size the app reads is
+     * reported once it comes to rest, not on every frame.
+     */
+    internal var holdsSurfaceReports = false
+        set(value) {
+            val released = field && !value
+            field = value
+            if (released) reportSurfaceWidthIfNeeded()
+        }
+
     internal fun reportSurfaceWidthIfNeeded() {
+        if (holdsSurfaceReports) return
         if (!hasWebViewContainer ||
             !hasAppId || appId.isBlank()
         ) return

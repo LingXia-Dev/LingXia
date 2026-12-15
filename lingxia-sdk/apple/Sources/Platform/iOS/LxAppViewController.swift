@@ -172,6 +172,14 @@ final class LxAppViewController: UIViewController, ObservableObject {
 
     private var lastReportedSurfaceSize: ReportedSurfaceSize?
 
+    /// Set while a sheet's height follows a drag or a settle: the size the app reads is
+    /// reported once it comes to rest, not on every frame.
+    var holdsSurfaceReports = false {
+        didSet {
+            if oldValue && !holdsSurfaceReports && isViewLoaded { reportSurfaceWidth() }
+        }
+    }
+
     /// Makes room for a docked side panel at the right edge.
     func setAsideInset(_ inset: CGFloat) {
         guard let constraint = rootRightConstraint, constraint.constant != -inset else { return }
@@ -197,6 +205,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
     /// Reports only a size the core has not had for this app, as macOS guards its own: a
     /// layout pass that repeats at one size must not reach the core each time.
     private func reportSurfaceWidth(force: Bool = false) {
+        guard !holdsSurfaceReports || force else { return }
         guard let appId = LxAppCore.currentAppId, !appId.isEmpty else { return }
         let width = view.bounds.width
         let height = view.bounds.height

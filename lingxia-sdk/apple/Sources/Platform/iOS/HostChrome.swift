@@ -108,6 +108,9 @@ final class HostChrome: NSObject {
     /// An app sheet waiting to rise, rising or sliding out: the screen under a tap is not
     /// what it is about to be.
     @objc static func sheetIsMoving() -> Bool {
+        if let leaving = iOSLxApp.leavingSheetController, leaving.presentingViewController != nil {
+            return true
+        }
         guard let sheet = iOSLxApp.activeSheetController else { return false }
         return sheet.presentingViewController == nil || sheet.isBeingPresented
             || sheet.isBeingDismissed

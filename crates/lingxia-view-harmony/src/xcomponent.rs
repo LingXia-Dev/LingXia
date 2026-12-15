@@ -766,6 +766,25 @@ fn touch(host: &pages::Host, input: *mut sys::ArkUI_UIInputEvent) {
     }
 }
 
+/// An ancestor took this page's touches over (a sheet drag): each tracked pointer ends
+/// as a cancel, and the rest of the sequence finds none to move.
+pub(crate) fn cancel_touches(host: &pages::Host) {
+    let adapter = host.adapter();
+    let cancelled: Vec<Pointer> = adapter
+        .pointers()
+        .drain(..)
+        .map(|tracked| Pointer {
+            phase: PointerPhase::Cancel,
+            id: tracked.id as u32 as u64,
+            kind: tracked.kind,
+            ..Pointer::default()
+        })
+        .collect();
+    for event in cancelled {
+        host.pointer(event);
+    }
+}
+
 /// Pointer `id`'s batched samples, oldest first, as `(time, x, y, pressure)`; a history entry
 /// lists its pointers in its own order, so they are found by id.
 fn samples(

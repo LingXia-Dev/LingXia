@@ -160,6 +160,10 @@ mod pages {
         Some(work(&host))
     }
 
+    pub(crate) fn all() -> Vec<Host> {
+        PAGES.with(|pages| pages.borrow().hosts.values().cloned().collect())
+    }
+
     pub(crate) fn provider(token: i64) -> Option<*mut sys::ArkUI_AccessibilityProvider> {
         PAGES.with(|pages| {
             let provider = pages.borrow().nodes.get(&token)?.provider;
@@ -410,6 +414,14 @@ pub fn focus_by_key(token: i64) {
 /// ArkTS reads them from resources.
 pub fn set_accessibility_strings(phrases: &str) {
     accessibility::set_strings(accessibility::Phrases::from_json(phrases));
+}
+
+/// Main thread: a host gesture above the pages (a sheet drag) took the touches; every page
+/// ends the pointers it tracks as cancels.
+pub fn cancel_touches() {
+    for host in pages::all() {
+        xcomponent::cancel_touches(&host);
+    }
 }
 
 /// A drag an embedded `<webview>` yielded at its page's edge, which the page takes from where

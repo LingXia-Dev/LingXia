@@ -8,7 +8,8 @@ import { LxApp } from './LxApp';
 import { LxAppContainer } from './LxAppContainer';
 import { SplashResources } from './SplashOverlay';
 import { extractWebTag, pauseAllComponentsByAppId } from './WebViewBridge';
-import { onLxappOpened, onLxappClosed, getTabBar, TabBarItem, TabBarState, getCurrentLxapp, CurrentLxApp, onLxappEvent, UiEventType, splashMarkLaunchFace } from 'liblingxia.so';
+import { onLxappOpened, onLxappClosed, getTabBar, TabBarItem, TabBarState, getCurrentLxapp, CurrentLxApp, onLxappEvent, UiEventType, splashMarkLaunchFace, gpuPagesCancelTouches } from 'liblingxia.so';
+import { AnimatorResult, window } from '@kit.ArkUI';
 import { LxAppSurface, SurfaceManager } from './APIs/LxAppSurface';
 import { AsidePart, AsideRegion, AsideRegionModel, AsideState, NO_TOUCH } from './AsideRegion';
 import { MediaPreviewOverlay, MediaPreviewOverlayManager } from './APIs/media/MediaPreviewOverlay';
@@ -21,6 +22,40 @@ const DOMAIN = 0xA000;
 const TAG = 'LingXia.Navigation';
 // Far enough below any phone screen that a sheet translated by it is out of view.
 const SHEET_OFFSCREEN_VP: number = 1200;
+// Sheet geometry and motion shared with Android, iOS and the Runner.
+const SHEET_CORNER_VP: number = 16;
+const SHEET_GRABBER_WIDTH_VP: number = 36;
+const SHEET_GRABBER_HEIGHT_VP: number = 5;
+const SHEET_GRABBER_TOP_VP: number = 5;
+// A gap above the expanded sheet, so the opener still shows there.
+const SHEET_EXPANDED_TOP_GAP_VP: number = 10;
+const SHEET_MIN_HEIGHT_VP: number = 240;
+// Only this band at the sheet's top drags it, so page content keeps its own scrolling.
+const SHEET_DRAG_BAND_VP: number = 48;
+// How far ahead a release's speed carries the sheet when it picks a detent.
+const SHEET_FLING_PROJECTION_S: number = 0.2;
+const SHEET_ENTER_MS: number = 300;
+const SHEET_EXIT_MS: number = 220;
+const SHEET_MIN_EXIT_MS: number = 80;
+const SHEET_SETTLE_MS: number = 260;
+const SHEET_MIN_SETTLE_MS: number = 120;
+// Material's emphasized decelerate and accelerate curves, as Android uses.
+const SHEET_EASE_DECELERATE: string = 'cubic-bezier(0.05, 0.7, 0.1, 1.0)';
+const SHEET_EASE_ACCELERATE: string = 'cubic-bezier(0.3, 0.0, 0.8, 0.15)';
+const SHEET_SCRIM_LIGHT: string = '#66000000';
+const SHEET_SCRIM_DARK: string = '#99000000';
+const SHEET_SURFACE_LIGHT: string = '#FFFFFFFF';
+const SHEET_SURFACE_DARK: string = '#FF1C1C1E';
+const SHEET_GRABBER_LIGHT: string = '#4D3C3C43';
+const SHEET_GRABBER_DARK: string = '#4DEBEBF5';
+
+function rubberBand(distance: number): number {
+  return distance / (1 + distance / 120);
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}
 
 /** One guest slot: which lxapp it holds and how it draws. Replaced, never mutated. */
 class GuestSlot {
@@ -146,6 +181,29 @@ export struct LxAppNavigation {
   // Each slot's sheet offset, so one sliding out never moves the next.
   @State private dragA: number = 0
   @State private dragB: number = 0
+  // Each slot's sheet height while a drag, settle or exit overrides its detent, else -1.
+  @State private sheetHeightA: number = -1
+  @State private sheetHeightB: number = -1
+  // Per slot, set while the sheet's height moves: its app reads the size once it rests.
+  @State private sheetMovingA: boolean = false
+  @State private sheetMovingB: boolean = false
+  // Height of the area a guest slot fills, in vp; 0 until measured.
+  @State private slotHeight: number = 0
+  // Top system-bar/cutout inset in vp; the window lays out full screen, so the
+  // expanded sheet has to clear it itself.
+  @State private sheetTopInset: number = 0
+  private avoidAreaWindow: window.Window | null = null
+  private onAvoidAreaChange: ((options: window.AvoidAreaOptions) => void) | null = null
+  // The scheme of the lxapp on screen, the sheet's while one is up.
+  @StorageProp('lxAppearanceDark') private appearanceDark: boolean = false
+  private sheetDragStartTop: number = Number.NaN
+  // Where the current touch went down, in the card's coordinates; -1 when unknown.
+  private sheetTouchDownY: number = -1
+  private sheetAnimators: (AnimatorResult | null)[] = [null, null]
+  // The downward speed of the drag that dismissed the sheet, for its slide-out.
+  private sheetReleaseVelocity: number = 0
+  private keyboardWindow: window.Window | null = null
+  private onKeyboardHeight: ((height: number) => void) | null = null
   // Per slot, bumped by each show and hide, so an exit animation that finishes
   // after the slot's next open does not hide it.
   private closeTokens: number[] = [0, 0]
@@ -174,6 +232,7 @@ export struct LxAppNavigation {
     hilog.info(DOMAIN, TAG, 'LxAppNavigation starting with WebView preservation');
     LxApp.setNavigationInstance(this);
     LxAppNavigation.current = this;
+    this.readSheetAvoidArea();
 
     if (LxApp.getInstance().getHomeAppId() !== null) {
       this.initializeLxApp();
@@ -522,7 +581,8 @@ export struct LxAppNavigation {
     this.openAndPresent(appId, route, sessionId, webtag, openMode, modePayload);
   }
 
-  private applySheetOptions(modePayload: string): void {
+  /** `reopening`: the sheet showing is opened again and keeps its detent where it can. */
+  private applySheetOptions(modePayload: string, reopening: boolean): void {
     let ratio: number = 0.7;
     let expandable: boolean = true;
     let dismissible: boolean = true;
@@ -543,7 +603,9 @@ export struct LxAppNavigation {
         // Fall back to default 70% sheet configuration.
       }
     }
-    this.sheetExpanded = false;
+    if (!reopening || !expandable) {
+      this.sheetExpanded = false;
+    }
     this.sheetHeightRatio = ratio;
     this.sheetExpandable = expandable;
     this.sheetDismissible = dismissible;
@@ -570,6 +632,30 @@ export struct LxAppNavigation {
       this.dragA = value;
     } else {
       this.dragB = value;
+    }
+  }
+
+  private sheetHeightOverride(index: number): number {
+    return index === 0 ? this.sheetHeightA : this.sheetHeightB;
+  }
+
+  private setSheetHeightOverride(index: number, value: number): void {
+    if (index === 0) {
+      this.sheetHeightA = value;
+    } else {
+      this.sheetHeightB = value;
+    }
+  }
+
+  private sheetMoving(index: number): boolean {
+    return index === 0 ? this.sheetMovingA : this.sheetMovingB;
+  }
+
+  private setSheetMoving(index: number, moving: boolean): void {
+    if (index === 0) {
+      this.sheetMovingA = moving;
+    } else {
+      this.sheetMovingB = moving;
     }
   }
 
@@ -624,47 +710,85 @@ export struct LxAppNavigation {
       // One full-screen guest at a time; the one under keeps its WebViews. A sheet
       // still sliding out goes at once rather than over what replaces it.
       this.closeTokens[other]++;
+      this.stopSheetAnimation(other);
       this.setGuest(other, under.with(false));
       this.setDrag(other, 0);
+      this.setSheetHeightOverride(other, -1);
+      this.setSheetMoving(other, false);
     }
     const current: GuestSlot = this.guest(index);
     const alreadyShown: boolean =
       current.appId === appId && current.visible && current.sheet === sheet && !current.closing;
     this.closeTokens[index]++;
     this.setGuest(index, new GuestSlot(appId, webtag, true, sheet));
-    if (sheet && !alreadyShown) {
+    if (sheet && alreadyShown) {
+      return;
+    }
+    this.stopSheetAnimation(index);
+    this.setSheetHeightOverride(index, -1);
+    this.setSheetMoving(index, false);
+    if (!sheet) {
+      this.setDrag(index, 0);
+      return;
+    }
+    this.watchKeyboard();
+    if (this.slotHeight <= 0) {
       this.setDrag(index, SHEET_OFFSCREEN_VP);
-      animateTo({ duration: 220, curve: Curve.EaseOut }, () => {
+      animateTo({ duration: SHEET_ENTER_MS, curve: Curve.EaseOut }, () => {
         this.setDrag(index, 0);
       });
-    } else if (!sheet) {
-      this.setDrag(index, 0);
+      return;
     }
+    // Rise from below the bottom edge with the scrim.
+    const compactTop: number = this.slotHeight - this.sheetCompactHeight();
+    this.placeSheetTop(index, this.slotHeight);
+    this.animateSheet(index, this.slotHeight, compactTop, SHEET_ENTER_MS, SHEET_EASE_DECELERATE, (top: number) => {
+      this.placeSheetTop(index, top);
+    }, () => {
+      this.setSheetHeightOverride(index, -1);
+      this.setDrag(index, 0);
+    });
   }
 
   private hideGuest(index: number): void {
     const slot: GuestSlot = this.guest(index);
-    if (!slot.sheet || this.sheetExpanded) {
+    if (!slot.sheet) {
       this.setGuest(index, slot.with(false));
-      if (slot.sheet) {
-        this.sheetExpanded = false;
-      }
       return;
     }
+    this.sheetDragStartTop = Number.NaN;
+    const velocity: number = this.sheetReleaseVelocity;
+    this.sheetReleaseVelocity = 0;
     const token: number = ++this.closeTokens[index];
     this.setGuest(index, slot.exiting());
-    animateTo({
-      duration: 200,
-      curve: Curve.EaseIn,
-      onFinish: () => {
-        if (token === this.closeTokens[index] && this.guest(index).appId === slot.appId) {
-          this.setGuest(index, this.guest(index).with(false));
-          this.setDrag(index, 0);
-        }
+    this.setSheetMoving(index, false);
+    const finish = (): void => {
+      if (token === this.closeTokens[index] && this.guest(index).appId === slot.appId) {
+        this.setGuest(index, this.guest(index).with(false));
+        this.setDrag(index, 0);
+        this.setSheetHeightOverride(index, -1);
       }
-    }, () => {
-      this.setDrag(index, SHEET_OFFSCREEN_VP);
-    });
+    };
+    if (this.slotHeight <= 0) {
+      this.stopSheetAnimation(index);
+      animateTo({ duration: SHEET_EXIT_MS, curve: Curve.EaseIn, onFinish: finish }, () => {
+        this.setDrag(index, SHEET_OFFSCREEN_VP);
+      });
+      return;
+    }
+    // The whole card slides out at the height it has now, from wherever a drag left it.
+    const height: number = this.sheetCardHeight(index);
+    this.setSheetHeightOverride(index, height);
+    const from: number = this.drag(index);
+    const remaining: number = Math.max(height - from, 0);
+    let duration: number = SHEET_EXIT_MS * remaining / Math.max(height, 1);
+    if (velocity > 0) {
+      duration = Math.min(duration, remaining / velocity * 1000);
+    }
+    duration = clamp(duration, SHEET_MIN_EXIT_MS, SHEET_EXIT_MS);
+    // A flung sheet keeps the finger's pace; one let go of or closed accelerates out.
+    this.animateSheet(index, from, height, duration, velocity > 0 ? 'linear' : SHEET_EASE_ACCELERATE,
+      (drag: number) => this.setDrag(index, drag), finish);
   }
 
   /**
@@ -696,8 +820,16 @@ export struct LxAppNavigation {
 
       if (openMode === 2) {
         hilog.info(DOMAIN, TAG, `Showing sheet LxApp page: ${webtag}`);
-        this.applySheetOptions(modePayload);
+        // Opened again while it shows: it moves from where it is to the new presentation.
+        const shown: number = this.sheetAppId() === appId ? this.guestIndexOf(appId) : -1;
+        const fromTop: number = shown >= 0 && this.slotHeight > 0 ? this.sheetTop(shown) : Number.NaN;
+        this.applySheetOptions(modePayload, shown >= 0);
         this.showGuest(appId, webtag, true);
+        if (shown >= 0 && !Number.isNaN(fromTop)) {
+          this.sheetDragStartTop = Number.NaN;
+          this.placeSheetTop(shown, fromTop);
+          this.settleSheet(shown, this.sheetExpanded, 0);
+        }
         return;
       }
 
@@ -878,9 +1010,10 @@ export struct LxAppNavigation {
       Column()
         .width('100%')
         .height('100%')
-        .backgroundColor('#80000000')
-        .opacity(Math.max(0, 1 - this.drag(index) / 600))
-        .visibility(this.guest(index).sheet && !this.sheetExpanded ? Visibility.Visible : Visibility.None)
+        .backgroundColor(this.appearanceDark ? SHEET_SCRIM_DARK : SHEET_SCRIM_LIGHT)
+        .opacity(this.sheetScrimOpacity(index))
+        .visibility(this.guest(index).sheet ? Visibility.Visible : Visibility.None)
+        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
         .onClick(() => {
           const slot: GuestSlot = this.guest(index);
           if (this.sheetDismissible && slot.visible && slot.sheet && !slot.closing) {
@@ -888,41 +1021,7 @@ export struct LxAppNavigation {
           }
         })
 
-      Column() {
-        Row() {
-          Column()
-            .width(36)
-            .height(4)
-            .borderRadius(2)
-            .backgroundColor('#6E808080')
-        }
-        .width('100%')
-        .height(24)
-        .justifyContent(FlexAlign.Center)
-        .alignItems(VerticalAlign.Center)
-        .visibility(this.guest(index).sheet && !this.sheetExpanded ? Visibility.Visible : Visibility.None)
-        .gesture(
-          PanGesture({ direction: PanDirection.Vertical })
-            .onActionUpdate((event: GestureEvent) => {
-              if (event.offsetY > 0 && this.sheetDismissible) {
-                this.setDrag(index, event.offsetY);
-              }
-            })
-            .onActionEnd((event: GestureEvent) => {
-              const slot: GuestSlot = this.guest(index);
-              if (event.offsetY > 84 && this.sheetDismissible && slot.visible && !slot.closing) {
-                this.closeLxApp(slot.appId);
-                return;
-              }
-              animateTo({ duration: 160 }, () => {
-                this.setDrag(index, 0);
-              });
-              if (event.offsetY < -84 && this.sheetExpandable) {
-                this.sheetExpanded = true;
-              }
-            })
-        )
-
+      Stack({ alignContent: Alignment.Top }) {
         // Keyed by app: a slot handed to another lxapp gets a fresh container.
         ForEach([this.guest(index).appId], (appId: string) => {
           LxAppContainer({
@@ -931,32 +1030,355 @@ export struct LxAppNavigation {
             navigationMode: true,
             closeCallback: 'navigation',
             navigationTrigger: 0,
-            hidden: !this.guest(index).visible
+            hidden: !this.guest(index).visible,
+            holdsSurfaceReports: this.sheetMoving(index)
           })
           .width('100%')
-          .layoutWeight(1)
+          .height('100%')
         }, (appId: string) => appId)
+
+        // The grabber only marks the drag band; touches pass to the bar under it.
+        Column()
+          .width(SHEET_GRABBER_WIDTH_VP)
+          .height(SHEET_GRABBER_HEIGHT_VP)
+          .borderRadius(SHEET_GRABBER_HEIGHT_VP / 2)
+          .backgroundColor(this.appearanceDark ? SHEET_GRABBER_DARK : SHEET_GRABBER_LIGHT)
+          .margin({ top: SHEET_GRABBER_TOP_VP })
+          .hitTestBehavior(HitTestMode.Transparent)
+          .visibility(this.guest(index).sheet ? Visibility.Visible : Visibility.None)
       }
       .width('100%')
-      .height(this.isSheetDrawn(index) ? `${Math.round(this.sheetHeightRatio * 100)}%` : '100%')
-      .backgroundColor(Color.White)
-      .borderRadius(this.isSheetDrawn(index) ? { topLeft: 16, topRight: 16 } : 0)
+      .height(this.slotCardHeight(index))
+      .backgroundColor(this.guest(index).sheet
+        ? (this.appearanceDark ? SHEET_SURFACE_DARK : SHEET_SURFACE_LIGHT) : Color.White)
+      .borderRadius(this.guest(index).sheet ? { topLeft: SHEET_CORNER_VP, topRight: SHEET_CORNER_VP } : 0)
       .clip(true)
       .expandSafeArea(
-        this.isSheetDrawn(index) ? [] : [SafeAreaType.SYSTEM],
-        this.isSheetDrawn(index) ? [] : [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM]
+        [SafeAreaType.SYSTEM],
+        this.guest(index).sheet ? [SafeAreaEdge.BOTTOM] : [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM]
       )
       .translate({ y: this.guest(index).sheet ? this.drag(index) : 0 })
+      // A vertical drag from the top band moves the sheet; taps there still reach the bar.
+      .priorityGesture(
+        PanGesture({ direction: PanDirection.Vertical })
+          .onActionStart(() => this.beginSheetDrag(index))
+          .onActionUpdate((event: GestureEvent) => this.dragSheet(index, event.offsetY))
+          .onActionEnd((event: GestureEvent) => this.endSheetDrag(index, event.velocityY))
+          // A drag the system took away carries no intent.
+          .onActionCancel(() => this.endSheetDrag(index, 0))
+      )
+      .onTouch((event: TouchEvent) => this.noteSheetTouch(event))
+      .onGestureJudgeBegin((info: GestureInfo, event: BaseGestureEvent): GestureJudgeResult => {
+        if (info.type !== GestureControl.GestureType.PAN_GESTURE) {
+          return GestureJudgeResult.CONTINUE;
+        }
+        const slot: GuestSlot = this.guest(index);
+        const finger: FingerInfo | undefined = event.fingerList.length > 0 ? event.fingerList[0] : undefined;
+        // Prefer the recorded touch-down point: a pan may be judged before its offset exists.
+        const offsetY: number = (event as PanGestureEvent).offsetY ?? 0;
+        const downY: number = this.sheetTouchDownY >= 0
+          ? this.sheetTouchDownY
+          : (finger !== undefined && Number.isFinite(offsetY) ? finger.localY - offsetY : Number.NaN);
+        const inBand: boolean = Number.isFinite(downY) && downY <= SHEET_DRAG_BAND_VP;
+        return slot.sheet && slot.visible && !slot.closing && inBand && this.slotHeight > 0
+          ? GestureJudgeResult.CONTINUE : GestureJudgeResult.REJECT;
+      })
     }
     .width('100%')
     .height('100%')
     .zIndex(this.guest(index).sheet ? 1001 : 1000)
     .visibility(this.guest(index).visible ? Visibility.Visible : Visibility.Hidden)
     .hitTestBehavior(this.guest(index).visible && !this.guest(index).closing ? HitTestMode.Default : HitTestMode.None)
+    .onAreaChange((_old: Area, area: Area) => {
+      const height: number = Number(area.height);
+      if (height > 0 && height !== this.slotHeight) {
+        this.slotHeight = height;
+      }
+    })
   }
 
-  private isSheetDrawn(index: number): boolean {
-    return this.guest(index).sheet && !this.sheetExpanded;
+  /** Expanded height: below the top inset with a gap, so the opener still shows above. */
+  private sheetMaxHeight(): number {
+    return Math.max(this.slotHeight - this.sheetTopInset - SHEET_EXPANDED_TOP_GAP_VP, 0);
+  }
+
+  private sheetCompactHeight(): number {
+    const max: number = this.sheetMaxHeight();
+    return Math.min(Math.max(Math.round(max * this.sheetHeightRatio), SHEET_MIN_HEIGHT_VP), max);
+  }
+
+  /** The detent's height, or the height a drag, settle or exit holds the card at. */
+  private sheetCardHeight(index: number): number {
+    const override: number = this.sheetHeightOverride(index);
+    if (override >= 0) {
+      return override;
+    }
+    return this.sheetExpanded ? this.sheetMaxHeight() : this.sheetCompactHeight();
+  }
+
+  private slotCardHeight(index: number): Length {
+    if (!this.guest(index).sheet) {
+      return '100%';
+    }
+    if (this.slotHeight <= 0) {
+      return `${Math.round(this.sheetHeightRatio * 100)}%`;
+    }
+    return this.sheetCardHeight(index);
+  }
+
+  /** The scrim fades with how much of the card is up; growing above compact keeps it full. */
+  private sheetScrimOpacity(index: number): number {
+    const height: number = this.slotHeight > 0 ? this.sheetCardHeight(index) : SHEET_OFFSCREEN_VP / 2;
+    return clamp(1 - this.drag(index) / Math.max(height, 1), 0, 1);
+  }
+
+  private sheetTop(index: number): number {
+    return this.slotHeight - this.sheetCardHeight(index) + this.drag(index);
+  }
+
+  /** Above the compact detent the sheet grows to the bottom edge; below it, it slides down. */
+  private placeSheetTop(index: number, top: number): void {
+    const compact: number = this.sheetCompactHeight();
+    const compactTop: number = this.slotHeight - compact;
+    this.setSheetHeightOverride(index, top < compactTop ? this.slotHeight - top : compact);
+    this.setDrag(index, Math.max(top - compactTop, 0));
+  }
+
+  private stopSheetAnimation(index: number): void {
+    const running: AnimatorResult | null = this.sheetAnimators[index];
+    this.sheetAnimators[index] = null;
+    running?.cancel();
+  }
+
+  /**
+   * Drives `apply` from `from` to `to` frame by frame, so a drag that catches the sheet
+   * starts where it is on screen.
+   */
+  private animateSheet(index: number, from: number, to: number, duration: number, easing: string,
+    apply: (value: number) => void, done: () => void): void {
+    this.stopSheetAnimation(index);
+    const result: AnimatorResult = this.getUIContext().createAnimator({
+      duration: Math.max(Math.round(duration), 1),
+      easing: easing,
+      delay: 0,
+      fill: 'forwards',
+      direction: 'normal',
+      iterations: 1,
+      begin: from,
+      end: to
+    });
+    result.onFrame = (value: number) => {
+      if (this.sheetAnimators[index] === result) {
+        apply(value);
+      }
+    };
+    result.onFinish = () => {
+      if (this.sheetAnimators[index] === result) {
+        this.sheetAnimators[index] = null;
+        apply(to);
+        done();
+      }
+    };
+    this.sheetAnimators[index] = result;
+    result.play();
+  }
+
+  /** Records where a touch starts so the drag band is judged from the press, not the pan. */
+  private noteSheetTouch(event: TouchEvent): void {
+    if (event.type === TouchType.Down) {
+      const touch: TouchObject | undefined = event.changedTouches.length > 0
+        ? event.changedTouches[0]
+        : (event.touches.length > 0 ? event.touches[0] : undefined);
+      this.sheetTouchDownY = touch !== undefined ? touch.y : -1;
+    } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+      this.sheetTouchDownY = -1;
+    }
+  }
+
+  /** Up and not moving under a finger or sliding out. */
+  private sheetSettledOnScreen(index: number): boolean {
+    const slot: GuestSlot = this.guest(index);
+    return slot.sheet && slot.visible && !slot.closing && this.slotHeight > 0;
+  }
+
+  private beginSheetDrag(index: number): void {
+    if (!this.sheetSettledOnScreen(index)) {
+      return;
+    }
+    this.stopSheetAnimation(index);
+    // The pages under the finger stop following it.
+    try {
+      gpuPagesCancelTouches();
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, `gpuPagesCancelTouches failed: ${error}`);
+    }
+    this.sheetDragStartTop = this.sheetTop(index);
+    this.setSheetMoving(index, true);
+  }
+
+  private dragSheet(index: number, offsetY: number): void {
+    if (Number.isNaN(this.sheetDragStartTop) || !this.sheetSettledOnScreen(index)) {
+      return;
+    }
+    const compactTop: number = this.slotHeight - this.sheetCompactHeight();
+    const highest: number = this.slotHeight -
+      (this.sheetExpandable ? this.sheetMaxHeight() : this.sheetCompactHeight());
+    let top: number = this.sheetDragStartTop + offsetY;
+    if (top < highest) {
+      top = highest - rubberBand(highest - top);
+    }
+    if (!this.sheetDismissible && top > compactTop) {
+      top = compactTop + rubberBand(top - compactTop);
+    }
+    this.placeSheetTop(index, top);
+  }
+
+  /** Settles on the detent nearest where the fling would carry the sheet. */
+  private endSheetDrag(index: number, velocityY: number): void {
+    if (Number.isNaN(this.sheetDragStartTop)) {
+      return;
+    }
+    this.sheetDragStartTop = Number.NaN;
+    const slot: GuestSlot = this.guest(index);
+    if (!this.sheetSettledOnScreen(index)) {
+      return;
+    }
+    const projected: number = this.sheetTop(index) + velocityY * SHEET_FLING_PROJECTION_S;
+    const stops: number[] = [this.slotHeight - this.sheetCompactHeight()];
+    if (this.sheetExpandable) {
+      stops.push(this.slotHeight - this.sheetMaxHeight());
+    }
+    if (this.sheetDismissible) {
+      stops.push(this.slotHeight);
+    }
+    let target: number = 0;
+    for (let i = 1; i < stops.length; i++) {
+      if (Math.abs(stops[i] - projected) < Math.abs(stops[target] - projected)) {
+        target = i;
+      }
+    }
+    if (stops[target] === this.slotHeight && this.sheetDismissible) {
+      this.sheetReleaseVelocity = Math.max(velocityY, 0);
+      this.closeLxApp(slot.appId);
+      this.sheetReleaseVelocity = 0;
+      if (!this.sheetSettledOnScreen(index)) {
+        return;
+      }
+      // The close was refused: the sheet goes back up rather than stay where it was let go.
+      target = 0;
+    }
+    this.settleSheet(index, this.sheetExpandable && target === 1, velocityY);
+  }
+
+  /** Moves the sheet from where it is to its detent; a release toward it arrives at its speed. */
+  private settleSheet(index: number, expand: boolean, velocityY: number): void {
+    this.sheetExpanded = expand;
+    const from: number = this.sheetTop(index);
+    const to: number = this.slotHeight -
+      (expand ? this.sheetMaxHeight() : this.sheetCompactHeight());
+    const distance: number = Math.abs(to - from);
+    const towardTarget: number = to > from ? velocityY : -velocityY;
+    const duration: number = towardTarget > 0 && distance > 0
+      ? clamp(2 * distance / towardTarget * 1000, SHEET_MIN_SETTLE_MS, SHEET_SETTLE_MS)
+      : SHEET_SETTLE_MS;
+    this.setSheetMoving(index, true);
+    this.animateSheet(index, from, to, duration, SHEET_EASE_DECELERATE, (top: number) => {
+      this.placeSheetTop(index, top);
+    }, () => {
+      this.setSheetHeightOverride(index, -1);
+      this.setDrag(index, 0);
+      this.setSheetMoving(index, false);
+    });
+  }
+
+  private applySheetAvoidArea(win: window.Window): void {
+    const system = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+    const cutout = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT);
+    const top: number = Math.round(this.getUIContext().px2vp(Math.max(system.topRect.height, cutout.topRect.height)));
+    if (top !== this.sheetTopInset) {
+      this.sheetTopInset = top;
+    }
+  }
+
+  private readSheetAvoidArea(): void {
+    try {
+      const win: window.Window | undefined = Lingxia.windowStage?.getMainWindowSync();
+      if (win === undefined) {
+        return;
+      }
+      this.applySheetAvoidArea(win);
+      if (this.avoidAreaWindow !== win || this.onAvoidAreaChange === null) {
+        if (this.avoidAreaWindow !== null && this.onAvoidAreaChange !== null) {
+          try {
+            this.avoidAreaWindow.off('avoidAreaChange', this.onAvoidAreaChange);
+          } catch (_) {
+          }
+        }
+        const onAvoidArea = (_options: window.AvoidAreaOptions): void => {
+          try {
+            this.applySheetAvoidArea(win);
+          } catch (error) {
+            hilog.warn(DOMAIN, TAG, `sheet avoid area failed: ${error}`);
+          }
+        };
+        win.on('avoidAreaChange', onAvoidArea);
+        this.avoidAreaWindow = win;
+        this.onAvoidAreaChange = onAvoidArea;
+      }
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, `sheet avoid area unavailable: ${error}`);
+    }
+  }
+
+  /** A field focused in a compact sheet leaves little room above the keyboard. */
+  private watchKeyboard(): void {
+    if (this.onKeyboardHeight !== null) {
+      return;
+    }
+    try {
+      const win: window.Window | undefined = Lingxia.windowStage?.getMainWindowSync();
+      if (win === undefined) {
+        return;
+      }
+      const onKeyboardHeight = (height: number): void => {
+        if (height <= 0 || !this.sheetExpandable || this.sheetExpanded ||
+          !Number.isNaN(this.sheetDragStartTop)) {
+          return;
+        }
+        const appId: string = this.sheetAppId();
+        const index: number = appId.length > 0 ? this.guestIndexOf(appId) : -1;
+        if (index >= 0 && this.sheetSettledOnScreen(index) && this.sheetAnimators[index] === null) {
+          this.settleSheet(index, true, 0);
+        }
+      };
+      win.on('keyboardHeightChange', onKeyboardHeight);
+      this.keyboardWindow = win;
+      this.onKeyboardHeight = onKeyboardHeight;
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, `keyboardHeightChange unavailable: ${error}`);
+    }
+  }
+
+  aboutToDisappear(): void {
+    for (const index of [0, 1]) {
+      this.stopSheetAnimation(index);
+    }
+    if (this.keyboardWindow !== null && this.onKeyboardHeight !== null) {
+      try {
+        this.keyboardWindow.off('keyboardHeightChange', this.onKeyboardHeight);
+      } catch (_) {
+      }
+    }
+    this.keyboardWindow = null;
+    this.onKeyboardHeight = null;
+    if (this.avoidAreaWindow !== null && this.onAvoidAreaChange !== null) {
+      try {
+        this.avoidAreaWindow.off('avoidAreaChange', this.onAvoidAreaChange);
+      } catch (_) {
+      }
+    }
+    this.avoidAreaWindow = null;
+    this.onAvoidAreaChange = null;
   }
 
   build() {

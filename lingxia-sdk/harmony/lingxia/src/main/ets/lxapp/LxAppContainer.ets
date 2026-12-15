@@ -143,6 +143,8 @@ export struct LxAppContainer {
   @Prop closeCallback: string = ''
   /** Kept mounted under another app or out of view: its tab bar is not on screen. */
   @Prop @Watch('onHiddenChanged') hidden: boolean = false
+  /** Set while a sheet's height follows a drag or a settle: the app reads its size once it rests. */
+  @Prop @Watch('onSurfaceReportsHeld') holdsSurfaceReports: boolean = false
   @State path: string = ''
   @StorageProp('lxAsideState') private asideState: AsideState = AsideRegionModel.emptyState()
 
@@ -2657,7 +2659,16 @@ export struct LxAppContainer {
     return LxAppSurface.isSurfacePageWebView(this.appId, info.webtag);
   }
 
+  onSurfaceReportsHeld(): void {
+    if (!this.holdsSurfaceReports) {
+      this.reportCurrentPageViewport();
+    }
+  }
+
   private reportSurfaceViewport(widthVp: number, heightVp: number): void {
+    if (this.holdsSurfaceReports) {
+      return;
+    }
     if (!Number.isFinite(widthVp) || !Number.isFinite(heightVp) || widthVp <= 0 || heightVp <= 0) {
       return;
     }

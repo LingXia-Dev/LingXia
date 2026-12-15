@@ -600,6 +600,7 @@ class LxAppActivity : AppCompatActivity() {
             mainPane.layoutCapsuleButton()
             mainPane.reportSurfaceWidthIfNeeded()
             if (::aside.isInitialized) aside.layout()
+            sheet?.onKeyboardChanged(keyboardVisible)
             insets
         }
 

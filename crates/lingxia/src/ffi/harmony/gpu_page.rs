@@ -771,6 +771,12 @@ pub fn gpu_pages_time_changed() {
     });
 }
 
+/// A sheet drag took the touches: GPU pages end theirs as cancels.
+#[napi]
+pub fn gpu_pages_cancel_touches() {
+    lingxia_view_harmony::cancel_touches();
+}
+
 #[napi]
 pub fn gpu_page_window_focus(token: i64, focused: bool) {
     with_page(token, |page| {
