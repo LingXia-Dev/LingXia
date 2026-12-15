@@ -35,7 +35,7 @@ if [[ -z "$fixture_base" ]]; then
 fi
 
 if [[ "${LINGXIA_CI_RESOLVED_CLI:-}" == 1 ]]; then
-  (cd "$repo_root" && bash scripts/ci/resolve-cli.sh --dest "$cargo_target_dir/debug")
+  (cd "$repo_root" && bash scripts/ci/resolve-cli.sh --dest "$cargo_target_dir/debug" --profile release)
 else
   echo 'Building automation CLIs from the current checkout...'
   (cd "$repo_root" && cargo build -p lingxia-cli -p lingxia-devtools-cli)

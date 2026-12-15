@@ -68,7 +68,7 @@ function Install-AutomationTools {
   if ($env:LINGXIA_CI_RESOLVED_CLI -eq '1') {
     Push-Location $repoRoot
     try {
-      Invoke-Checked 'bash' @('scripts/ci/resolve-cli.sh', '--dest', 'target/debug')
+      Invoke-Checked 'bash' @('scripts/ci/resolve-cli.sh', '--dest', 'target/debug', '--profile', 'release')
     } finally {
       Pop-Location
     }
