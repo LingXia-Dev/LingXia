@@ -10,11 +10,13 @@
 
 #[cfg(feature = "window")]
 use crate::error::{Error, Result};
+#[cfg(any(feature = "window", feature = "input"))]
+use crate::model::Rect;
 #[cfg(feature = "diagnostics")]
 use crate::model::{Capabilities, Doctor, Permissions};
 #[cfg(feature = "window")]
-use crate::model::{Display, Rect, Window, WindowQuery};
-#[cfg(feature = "window")]
+use crate::model::{Display, Window, WindowQuery};
+#[cfg(any(feature = "window", feature = "input"))]
 use objc2_core_foundation::CGRect;
 #[cfg(feature = "window")]
 use objc2_core_graphics::{
@@ -38,7 +40,7 @@ mod ax_permission;
 mod axui;
 #[cfg(feature = "desktop-capture-engine")]
 mod capture;
-#[cfg(feature = "window")]
+#[cfg(any(feature = "window", feature = "input"))]
 mod cf;
 #[cfg(feature = "clipboard")]
 mod clipboard;
@@ -46,7 +48,7 @@ mod clipboard;
 mod input;
 #[cfg(feature = "input")]
 mod keymap;
-#[cfg(feature = "window")]
+#[cfg(any(feature = "window", feature = "input"))]
 mod own;
 #[cfg(feature = "supervision")]
 mod pip;
@@ -59,10 +61,10 @@ mod window_ops;
 // it as kCGWindowName when Screen Recording metadata is available. Every host
 // uses the same deliberately collision-resistant sentinel so one product does
 // not enumerate and automate another product's activity viewer.
-#[cfg(feature = "window")]
+#[cfg(any(feature = "window", feature = "input"))]
 const VIEWER_WINDOW_SENTINEL: &str = "__lingxia_activity_viewer_8d61c5b2_v1__";
 
-#[cfg(feature = "window")]
+#[cfg(any(feature = "window", feature = "input"))]
 fn current_viewer_window() -> u32 {
     #[cfg(feature = "supervision")]
     {
@@ -112,7 +114,7 @@ pub use window_ops::{
 };
 
 /// Convert a `CGRect` (points) to the model's integer `Rect`.
-#[cfg(feature = "window")]
+#[cfg(any(feature = "window", feature = "input"))]
 pub(crate) fn rect_to(r: CGRect) -> Rect {
     Rect {
         x: r.origin.x.round() as i32,
@@ -454,7 +456,7 @@ fn enumerate(query: &WindowQuery, only_onscreen: bool) -> Result<Vec<Window>> {
     Ok(out)
 }
 
-#[cfg(feature = "window")]
+#[cfg(any(feature = "window", feature = "input"))]
 fn is_viewer_window(number: u32, viewer_window: u32, title: &str) -> bool {
     (viewer_window != 0 && number == viewer_window) || title == VIEWER_WINDOW_SENTINEL
 }

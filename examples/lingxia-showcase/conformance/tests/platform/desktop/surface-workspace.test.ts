@@ -455,12 +455,12 @@ async function parkPointerOverContent(
   ] });
 }
 
-async function revealRailSidebar(
+async function revealRailSidebar<T>(
   desktop: DesktopDriver,
   platform: string,
   host: DesktopWindowInfo,
-  readExpanded: () => Promise<number | undefined>,
-): Promise<number> {
+  readExpanded: () => Promise<T | undefined>,
+): Promise<T> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     const alreadyExpanded = await readExpanded();

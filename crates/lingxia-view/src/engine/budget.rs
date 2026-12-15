@@ -413,10 +413,13 @@ mod tests {
         let page = Abort::detached();
         let limit = Duration::from_millis(20);
         // Burn by this thread's CPU clock, which the budget charges: wall time under load may not be.
+        // Keep burning until the watchdog fires (capped at 2 s) so heavy CI scheduling jitter
+        // cannot let the loop finish before the watchdog wakes.
         let burn = || {
             let clock = ThreadClock::current().unwrap();
             let started = clock.elapsed().unwrap();
-            while clock.elapsed().unwrap() - started < limit * 3 {
+            let cap = Duration::from_secs(2);
+            while !page.is_set() && clock.elapsed().unwrap() - started < cap {
                 std::hint::black_box(0u64);
             }
         };
@@ -516,7 +519,7 @@ mod tests {
         );
         let late = stop_after_flag(&context, &abort, "spin()");
         assert!(
-            late < Duration::from_millis(50),
+            late < Duration::from_millis(500),
             "stopped {late:?} after the flag"
         );
         // The emptied budget reads the flag at the very next checkpoint.

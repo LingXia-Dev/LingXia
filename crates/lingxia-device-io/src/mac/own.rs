@@ -4,9 +4,10 @@
 //! the system's.
 
 use crate::error::{Error, Result};
-#[cfg(any(feature = "input", feature = "ax"))]
-use crate::model::WindowQuery;
-use crate::model::{Rect, Window};
+#[cfg(any(feature = "window", feature = "input"))]
+use crate::model::Rect;
+#[cfg(feature = "window")]
+use crate::model::Window;
 #[cfg(feature = "input")]
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -15,8 +16,16 @@ use objc2::{class, msg_send};
 use objc2_core_foundation::CGPoint;
 #[cfg(feature = "input")]
 use objc2_core_graphics::CGEvent;
-use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
+#[cfg(any(feature = "input", feature = "ax"))]
+use objc2_core_graphics::{
+    CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowAlpha, kCGWindowBounds,
+    kCGWindowLayer, kCGWindowName, kCGWindowNumber, kCGWindowOwnerPID,
+};
+#[cfg(feature = "window")]
+use objc2_foundation::NSSize;
+use objc2_foundation::{NSPoint, NSRect, NSString};
 
+#[cfg(feature = "window")]
 const NS_WINDOW_STYLE_CLOSABLE: usize = 1 << 1;
 
 pub(super) fn is_own(pid: u32) -> bool {
@@ -42,11 +51,66 @@ pub(super) fn on_main<T: Send>(work: impl FnOnce() -> Result<T> + Send) -> Resul
     })
 }
 
+#[cfg(any(feature = "input", feature = "ax"))]
+#[derive(Clone, Copy)]
+struct HitWindow {
+    id: u32,
+    pid: u32,
+    bounds: Rect,
+    always_on_top: bool,
+}
+
 /// The topmost window under a global point, when it is this process's: what a physical
 /// pointer there would reach.
 #[cfg(any(feature = "input", feature = "ax"))]
 pub(super) fn window_at(x: i32, y: i32) -> Result<Option<u32>> {
-    let windows = super::windows(&WindowQuery::default())?;
+    let option =
+        CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements;
+    let Some(info) = CGWindowListCopyWindowInfo(option, 0) else {
+        return Err(Error::Unavailable(
+            "CGWindowListCopyWindowInfo failed".into(),
+        ));
+    };
+    let array = (&*info as *const objc2_core_foundation::CFArray).cast::<std::ffi::c_void>();
+    let viewer_window = super::current_viewer_window();
+    let mut windows = Vec::new();
+    unsafe {
+        let n = super::cf::array_count(array);
+        for z in 0..n {
+            let dict = super::cf::array_get(array, z);
+            if dict.is_null() {
+                continue;
+            }
+            let layer = super::cf::dict_i64(dict, kCGWindowLayer).unwrap_or(0);
+            if layer < 0 {
+                continue;
+            }
+            if super::cf::dict_f64(dict, kCGWindowAlpha).is_some_and(|a| a <= 0.0) {
+                continue;
+            }
+            let Some(number) = super::cf::dict_i64(dict, kCGWindowNumber) else {
+                continue;
+            };
+            let title = super::cf::dict_string(dict, kCGWindowName).unwrap_or_default();
+            if super::is_viewer_window(number as u32, viewer_window, &title) {
+                continue;
+            }
+            let Some(bounds) = super::cf::dict_rect(dict, kCGWindowBounds) else {
+                continue;
+            };
+            let rect = super::rect_to(bounds);
+            if rect.w <= 0 || rect.h <= 0 {
+                continue;
+            }
+            let pid = super::cf::dict_i64(dict, kCGWindowOwnerPID).unwrap_or(0) as u32;
+            windows.push(HitWindow {
+                id: number as u32,
+                pid,
+                bounds: rect,
+                always_on_top: layer > 0,
+            });
+        }
+    }
     Ok(own_topmost_at(&windows, x, y, std::process::id()))
 }
 
@@ -54,15 +118,16 @@ pub(super) fn window_at(x: i32, y: i32) -> Result<Option<u32>> {
 /// the normal layer (the menu bar, the Dock's full-screen layer) let clicks through, so
 /// only this process's own count there.
 #[cfg(any(feature = "input", feature = "ax"))]
-fn own_topmost_at(windows: &[Window], x: i32, y: i32, own: u32) -> Option<u32> {
+fn own_topmost_at(windows: &[HitWindow], x: i32, y: i32, own: u32) -> Option<u32> {
     let hit = windows.iter().find(|w| {
         let b = &w.bounds;
         !(w.always_on_top && w.pid != own) && x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h
     })?;
-    (hit.pid == own).then(|| hit.id.parse().ok()).flatten()
+    (hit.pid == own).then_some(hit.id)
 }
 
 /// The window that takes this process's keyboard input.
+#[cfg(feature = "input")]
 pub(super) fn key_window() -> Result<u32> {
     on_main(|| unsafe {
         let app = shared_app()?;
@@ -118,6 +183,7 @@ unsafe fn primary_height() -> Result<f64> {
     Ok(frame.size.height)
 }
 
+#[cfg(feature = "window")]
 unsafe fn top_left_frame(window: *mut AnyObject) -> Result<Rect> {
     let height = unsafe { primary_height()? };
     let frame: NSRect = unsafe { msg_send![window, frame] };
@@ -131,6 +197,7 @@ unsafe fn top_left_frame(window: *mut AnyObject) -> Result<Rect> {
 
 /// Tell in-process shells that automation is about to set a window frame, so a
 /// pending panel-layout frame restoration does not fight the new geometry. Main thread.
+#[cfg(feature = "window")]
 unsafe fn notify_mutation() {
     let center: *mut AnyObject = unsafe { msg_send![class!(NSNotificationCenter), defaultCenter] };
     if center.is_null() {
@@ -143,6 +210,7 @@ unsafe fn notify_mutation() {
 }
 
 /// Run `op` against one of this process's windows and report its frame afterwards.
+#[cfg(feature = "window")]
 fn with_window(w: &Window, op: impl FnOnce(*mut AnyObject) -> Result<()> + Send) -> Result<Window> {
     let number: u32 = super::parse_window_id(&w.id)?;
     let bounds = on_main(move || unsafe {
@@ -156,6 +224,7 @@ fn with_window(w: &Window, op: impl FnOnce(*mut AnyObject) -> Result<()> + Send)
     })
 }
 
+#[cfg(feature = "window")]
 pub(super) fn focus(w: &Window) -> Result<Window> {
     let mut out = with_window(w, |window| unsafe {
         let app = shared_app()?;
@@ -180,6 +249,7 @@ pub(super) fn focus(w: &Window) -> Result<Window> {
 
 /// In front of every app's windows at its level, as AXRaise puts another app's window,
 /// without activating this app.
+#[cfg(feature = "window")]
 pub(super) fn raise(w: &Window) -> Result<Window> {
     with_window(w, |window| unsafe {
         let _: () = msg_send![window, orderFrontRegardless];
@@ -188,6 +258,7 @@ pub(super) fn raise(w: &Window) -> Result<Window> {
 }
 
 /// Set the frame from a top-left global rect, keeping the window on screen as AppKit does.
+#[cfg(feature = "window")]
 pub(super) fn set_frame(w: &Window, rect: Rect) -> Result<Window> {
     with_window(w, move |window| unsafe {
         notify_mutation();
@@ -205,6 +276,7 @@ pub(super) fn set_frame(w: &Window, rect: Rect) -> Result<Window> {
     })
 }
 
+#[cfg(feature = "window")]
 pub(super) fn minimize(w: &Window) -> Result<Window> {
     with_window(w, |window| unsafe {
         let _: () = msg_send![window, miniaturize: std::ptr::null_mut::<AnyObject>()];
@@ -212,6 +284,7 @@ pub(super) fn minimize(w: &Window) -> Result<Window> {
     })
 }
 
+#[cfg(feature = "window")]
 pub(super) fn restore(w: &Window) -> Result<Window> {
     with_window(w, |window| unsafe {
         let _: () = msg_send![window, deminiaturize: std::ptr::null_mut::<AnyObject>()];
@@ -220,6 +293,7 @@ pub(super) fn restore(w: &Window) -> Result<Window> {
 }
 
 /// Close as the title-bar close button does, so `windowShouldClose:` still decides.
+#[cfg(feature = "window")]
 pub(super) fn close(w: &Window) -> Result<()> {
     let number: u32 = super::parse_window_id(&w.id)?;
     on_main(move || unsafe {
@@ -338,6 +412,7 @@ pub(super) fn send_scroll(window: u32, at: CGPoint, event: &CGEvent) -> Result<(
 }
 
 /// Queue behind earlier input, as the system queue would deliver it. Main thread.
+#[cfg(feature = "input")]
 unsafe fn post(event: &AnyObject) -> Result<()> {
     let app = unsafe { shared_app()? };
     let _: () = unsafe { msg_send![app, postEvent: event, atStart: false] };
@@ -346,14 +421,12 @@ unsafe fn post(event: &AnyObject) -> Result<()> {
 
 #[cfg(all(test, any(feature = "input", feature = "ax")))]
 mod tests {
-    use super::own_topmost_at;
-    use crate::model::{Rect, Window};
+    use super::{HitWindow, own_topmost_at};
+    use crate::model::Rect;
 
-    fn window(id: u32, pid: u32, bounds: (i32, i32, i32, i32), on_top: bool) -> Window {
-        Window {
-            id: id.to_string(),
-            title: String::new(),
-            process: String::new(),
+    fn window(id: u32, pid: u32, bounds: (i32, i32, i32, i32), on_top: bool) -> HitWindow {
+        HitWindow {
+            id,
             pid,
             bounds: Rect {
                 x: bounds.0,
@@ -361,15 +434,7 @@ mod tests {
                 w: bounds.2,
                 h: bounds.3,
             },
-            display_id: String::new(),
-            scale: 1.0,
-            dpi: 72,
-            visible: true,
-            focused: false,
-            minimized: false,
-            maximized: false,
             always_on_top: on_top,
-            z: 0,
         }
     }
 
