@@ -6,6 +6,8 @@ set -euo pipefail
 seconds="${1:-30}"
 fuzz="$(cd "$(dirname "$0")/../../crates/lingxia-view/fuzz" && pwd)"
 cd "$fuzz"
+# fontconfig's process-lifetime font set is not a leak of ours.
+export LSAN_OPTIONS="suppressions=$fuzz/lsan.supp${LSAN_OPTIONS:+:$LSAN_OPTIONS}"
 cargo +nightly fuzz build
 for target in $(cargo +nightly fuzz list); do
   corpus="$(mktemp -d)"
