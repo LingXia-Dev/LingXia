@@ -14,6 +14,8 @@ export interface PageConfig {
    * @default 'native'
    */
   navigationBar?: 'native' | 'none';
+  /** `'hidden'`: no Home button on the bar, from the first frame. @default 'auto' */
+  homeButton?: 'auto' | 'hidden';
   /** The first frame's title: literal text, or a catalogue key. A GPU page's `<page title>` takes over once it renders. */
   title?: string | {
     /** The catalogue key whose text is the title. */

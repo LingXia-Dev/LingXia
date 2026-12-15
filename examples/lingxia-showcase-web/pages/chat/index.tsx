@@ -13,7 +13,7 @@ import {
 import '../../tailwind.css';
 import type { PageConfig } from '@lingxia/webview';
 
-export const config = { title: 'AI Chat' } satisfies PageConfig;
+export const config = { title: 'AI Chat', homeButton: 'hidden' } satisfies PageConfig;
 
 const PALETTE = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#06b6d4'];
 

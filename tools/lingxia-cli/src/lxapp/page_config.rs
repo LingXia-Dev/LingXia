@@ -14,7 +14,8 @@ use serde_json::{Map, Value};
 use std::fs;
 use std::path::Path;
 
-const FIELDS: &str = "navigationBar, title, orientation, appearance, maxTextScale or pullToRefresh";
+const FIELDS: &str =
+    "navigationBar, homeButton, title, orientation, appearance, maxTextScale or pullToRefresh";
 
 /// One page's config as the runtime reads it, and the View file it came from.
 #[derive(Debug, Clone, PartialEq)]
@@ -293,6 +294,7 @@ fn literal(expression: &Expression<'_>, at: &dyn Fn(u32) -> String) -> Result<Va
 fn field(key: &str, value: Value) -> std::result::Result<Value, String> {
     match key {
         "navigationBar" => one_of(&value, &["native", "none"])?,
+        "homeButton" => one_of(&value, &["auto", "hidden"])?,
         "orientation" => one_of(&value, &["portrait", "landscape", "auto"])?,
         "appearance" => one_of(&value, &["light", "dark"])?,
         "title" => {
@@ -358,6 +360,7 @@ fn from_html(file: &str, source: &str) -> Result<Option<Map<String, Value>>> {
             .ok_or_else(|| anyhow!("{at}: <meta name=\"{name}\"> needs a content"))?;
         let (key, value) = match meta {
             "navigation-bar" => ("navigationBar", Value::String(content)),
+            "home-button" => ("homeButton", Value::String(content)),
             "title" => ("title", Value::String(content)),
             "title-message" => ("title", serde_json::json!({ "message": content })),
             "orientation" => ("orientation", Value::String(content)),
@@ -384,7 +387,7 @@ fn from_html(file: &str, source: &str) -> Result<Option<Map<String, Value>>> {
             }
             _ => bail!(
                 "{at}: <meta name=\"{name}\">: unknown; a page sets lingxia:navigation-bar, \
-                 lingxia:title (or lingxia:title-message), lingxia:orientation, \
+                 lingxia:home-button, lingxia:title (or lingxia:title-message), lingxia:orientation, \
                  lingxia:appearance, lingxia:max-text-scale or lingxia:pull-to-refresh"
             ),
         };

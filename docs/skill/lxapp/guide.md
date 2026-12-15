@@ -379,6 +379,7 @@ import type { PageConfig } from '@lingxia/view';  // a WebView page: from '@ling
 
 export const config = {
   navigationBar: 'native',            // 'none': the page draws its own header
+  homeButton: 'hidden',               // 'hidden': no Home on the bar from the first frame
   title: { message: 'profile.title' }, // or literal text
   orientation: 'portrait',
   pullToRefresh: true,                // setup must return onRefresh

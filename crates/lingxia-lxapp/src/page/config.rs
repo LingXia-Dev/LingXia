@@ -1,7 +1,7 @@
 use crate::lxapp::LxApp;
 use crate::lxapp::localized_text::LocalizedText;
 use crate::lxapp::navbar::{NavigationBarConfig, NavigationBarMode, NavigationBarState};
-use crate::lxapp::page_chrome::ResolvedAppearance;
+use crate::lxapp::page_chrome::{ResolvedAppearance, VisibilityPreference};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -184,6 +184,10 @@ pub struct PageConfig {
     #[serde(default)]
     pub navigation_bar: NavigationBarMode,
 
+    /// No Home button on the bar when `hidden`, from the first frame.
+    #[serde(default)]
+    pub home_button: VisibilityPreference,
+
     /// The first frame's title: a string, or `{ message }` from the catalogues.
     #[serde(default)]
     pub title: LocalizedText,
@@ -261,7 +265,9 @@ impl PageConfig {
         let manifest = NavigationBarConfig {
             title: self.title.clone(),
         };
-        NavigationBarState::from_config(self.navigation_bar, &manifest)
+        let mut state = NavigationBarState::from_config(self.navigation_bar, &manifest);
+        state.home_button = self.home_button;
+        state
     }
 
     /// Get page-level orientation overrides
