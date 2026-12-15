@@ -26,7 +26,7 @@ An lxapp is a page-based mini-app with a strict split between:
 
 | Layer | Runs in | Owns |
 |---|---|---|
-| **View** | WebView | React or HTML rendering |
+| **View** | Native renderer (GPU, or CPU — common on Android), or a WebView | TSX GPU Views (default), or React/HTML pages |
 | **Logic** | Native JavaScript runtime or Rust host code | state, business logic, platform API calls |
 | **Bridge** | Rust runtime | Page state, streams, channels, and native calls |
 
@@ -113,8 +113,11 @@ Browse the source directly at [docs/skill/SKILL.md](docs/skill/SKILL.md) — tha
 
 | Package | Purpose |
 |---|---|
+| `@lingxia/view` | GPU View pages: the View runtime, its JSX, the build-time compiler and the Node test host |
 | `@lingxia/webview` | WebView pages: the page API, the bridge (`/bridge`), React hooks (`/react`), the View's canvas, the Tailwind role preset |
 | `@lingxia/logic` | What Logic imports: `lx`, `definePage`, `defineApp` and every API type |
+| `@lingxia/test` | Authoring SDK and clock for lxapp tests run by `lxdev test` |
+| `@liulidesign/core` | Liuli (琉璃), the design system for GPU pages, as TSX source components |
 
 ## Repository Layout
 
